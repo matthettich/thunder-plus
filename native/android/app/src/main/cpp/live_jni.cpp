@@ -76,6 +76,7 @@ std::atomic<double> g_load{0.0};   // CORE-BRIDGE 7 G9: the callback's time over
 // ELECTRO, 40 pads) counted 12 234 xruns. nativeStatus (the session poller, every 500 ms) sets a safer start size once per stream, then grows it by one burst in each round where AAudio counted new
 // xruns, up to a cap (and the stream's capacity). It never shrinks during a stream. Not the audio thread: AAudioStream_setBufferSizeInFrames is documented as callable while the stream runs.
 // State: only nativeStatus writes `stream` / `lastX` (under g_dev + rerouteLock); the display copies are atomics.
+constexpr ma_uint32 kCallbackMs = 16;   // F4c: see the device config
 constexpr double kTuneStartS = 0.012;   // the start size, at least 2 bursts (GUESS: 12 ms keeps the latency near what the web path had on screen-on while leaving room for a heavy block)
 constexpr double kTuneMaxS = 0.080;     // the cap: past ~80 ms a bigger buffer only hides a callback that is too slow (the `load` figure then says so)
 struct Tune {
@@ -92,7 +93,8 @@ int tuneLocked(void* stream, int x, int b, int sr) {
   const int maxF = std::max(2 * burst, std::min(cap > 0 ? cap : (int)(kTuneMaxS * sr), (int)(kTuneMaxS * sr)));
   if (stream != g_tune.stream || x < g_tune.lastX) {   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
     g_tune.stream = stream; g_tune.lastX = x; g_tune.grows = 0;
-    int want = std::max(2 * burst, ((int)(kTuneStartS * sr) + burst - 1) / burst * burst);
+    const int cb = (int)((int64_t)sr * kCallbackMs / 1000);   // F4c: the buffer must hold two callbacks, or every callback is an xrun
+    int want = std::max({2 * burst, 2 * cb, ((int)(kTuneStartS * sr) + burst - 1) / burst * burst});
     want = std::min(want, maxF);
     if (want > b) { const int r = g.aaSetBuf(stream, want); if (r > 0) b = r; }
     g_tune.startBuf = b;
@@ -181,7 +183,12 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   cfg.sampleRate = 0;   // the device's native rate
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  cfg.performanceProfile = ma_performance_profile_conservative;   // F4b (28 Nov): the low-latency stream gave 96-frame callbacks at 117% load (8 442 xruns in 24 s on the Fold); TEST: the power-saving path's bigger callbacks, to tell per-callback overhead from per-sample cost
+  // F4c (28 Nov): fixed-size ~16 ms callbacks on the low-latency path. The Fold measured ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% load, 8 442 xruns in 24 s;
+  // 4800-frame callbacks on the power-saving profile: 24% avg, 0 xruns), so 2 ms callbacks can never keep up. 768 frames at 48 kHz: ~35% load, 3 periods of capacity (~48 ms).
+  // The real fix is removing that per-callback cost (docs/port/SCREENOFF-NOTES.md F4c); then this can come down again.
+  cfg.performanceProfile = ma_performance_profile_low_latency;
+  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
+  cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only; older phones keep AAudio's own sizes)
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
   auto eng = std::make_shared<tpa::LiveEngine>();
@@ -292,7 +299,12 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   cfg.sampleRate = (ma_uint32)eng->config().sampleRate;
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  cfg.performanceProfile = ma_performance_profile_conservative;   // F4b (28 Nov): the low-latency stream gave 96-frame callbacks at 117% load (8 442 xruns in 24 s on the Fold); TEST: the power-saving path's bigger callbacks, to tell per-callback overhead from per-sample cost
+  // F4c (28 Nov): fixed-size ~16 ms callbacks on the low-latency path. The Fold measured ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% load, 8 442 xruns in 24 s;
+  // 4800-frame callbacks on the power-saving profile: 24% avg, 0 xruns), so 2 ms callbacks can never keep up. 768 frames at 48 kHz: ~35% load, 3 periods of capacity (~48 ms).
+  // The real fix is removing that per-callback cost (docs/port/SCREENOFF-NOTES.md F4c); then this can come down again.
+  cfg.performanceProfile = ma_performance_profile_low_latency;
+  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
+  cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only; older phones keep AAudio's own sizes)
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
   if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_init failed: the host ends"); teardownLocked(); return -1; }
@@ -696,8 +708,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
   char b[400];
-  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (power-saving profile)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
-                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (%u ms callbacks)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
+                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), (unsigned)kCallbackMs, g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
   return env->NewStringUTF(b);
 }
 JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }
