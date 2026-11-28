@@ -4,6 +4,24 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
+## PICK UP HERE (28 Nov 2026, 10:50): beta = main = build 704, desktop v1.3.22
+
+- **Build 704 (28 Nov; PR #362 into `beta`, PR #363 beta → main; desktop v1.3.22; the owner's tests are in the punch list):** nine new tracker commands after the OP-Z / OP-XY step components, all in `makeSeq` (so `core/seq-core.js`, regenerated): RST RUP RDN MUL SWP GTO SPK PUL HLD (details in the 28 Nov entry under To-do; tests `tests/step-components.test.js`; punch list "Step components"). UI: command list groups, tooltips, value descriptions, manual, README, changelog. Not wired: the master column (`MST_FXC` unchanged), the native engine port (`docs/port/ENGINE-INVENTORY.md` has a line).
+- **Build 703 (27 Nov, 14:30):** FOLLOW froze on a track that had played one stray block and gone quiet (tp.pos kept its old row; `posLive` in followPlay now goes by tracks that played in the last 16 lines). PLY on live engines: a reversed note swells up from silence and stops dead (bassNote, `rvd` from the sequencer: until KIL / OFF, else PLY X1 = X lines, 01 = 4). Not heard by the lead: on the punch list.
+- **Shipped 27 Nov:** the 27 Nov code review (builds 690–698, its entry under To-do), tempo-synced envelopes follow the song
+  (699), and Song sections (702: + on any row; the lane follows the grid's real scroll). Builds 700–701 came from another session.
+  Desktop v1.3.17, v1.3.18, v1.3.20 (v1.3.19 from the other session).
+- **Waiting on the owner:** the punch-list items dated 27 Nov (backups with a long sample, helper reset, offline link,
+  update offer, PERFORM songs, tempo-synced envelopes, song sections). **Section drift while scrolling is not reproduced**:
+  headless Chrome kept the boxes on their rows before and after build 702; if it still drifts, get the device and the way of
+  scrolling (finger, trackpad, wheel, scrollbar) and whether Arrange was beside Song or Phrase.
+- **Open, small, not started:** `tpLog` stops after 200 distinct entries (no rotation); redo pushes into undo.past skip
+  `undoTrim` (bounded at the next edit); other permanent timers (500 ms io tick, 1 s lock drift) unchecked for hidden use; review
+  P3-2 (CSP), P3-3 (`?seqtest` in desktop builds), P3-4 (GENERATED banner / `.coderabbit.yaml`) need the owner. The reviewer's
+  branch `freebuff/986ec098e9c1087fd3df6245` can be deleted (its docs are on beta and main).
+- **Checks to run before any merge:** full `npm test` (with `npm i --no-save acorn@8 acorn-walk@8 eslint@9 globals@15`; ~5 min,
+  the per-file runs miss source pins), `npm run lint`, `node tools/precache-check.mjs`, both generator `--check`s.
+
 ## Where things stand (13 Oct 2026, morning; newest work is in the dated entries below)
 
 - **One repo now:** `matthettich/thunder-plus` (this one), branch `main`, pushed, nothing uncommitted.
@@ -374,6 +392,12 @@ clock mapping at that latency (7 Nov (16)). Re-check MIDI timing with Measure…
 
 ## Desktop releases
 
+- **v1.3.22** (28 Nov 2026, a regular release; owner, 28 Nov 10:24: "Merge and push a new desktop"; PR #362 into `beta`, PR #363 beta → main at build 704 (merge commit 4610edb), Run workflow through the API from `main`, run 46170743016, 11 assets, the latest release; macOS and Windows logs show thunder_io.node and thunder_link.node built, macOS adhoc-signed): build 704 (step components RST RUP RDN MUL SWP GTO SPK PUL HLD).
+- **v1.3.21** (27 Nov 2026, a regular release; owner, 27 Nov 14:15: "please add it and push a new main and desktop"; PR #360 into `beta`, PR #361 beta → main at build 703 (merge commit 8c2f9cc), Run workflow through the API from `main`, run 46070929940, the latest release): build 703 (FOLLOW with a stray block; PLY on live synths).
+- **v1.3.20** (27 Nov 2026, a regular release; owner, 27 Nov 13:46: "push to main and build a desktop"; PR #359 beta → main at build 702 (merge commit 3d3a5fc), Run workflow through the API from `main`, run 46065958742, all three platforms and 11 assets, the latest release): Song sections, + on any row and the lane following the grid's scroll.
+- **v1.3.19** (27 Nov 2026, a regular release; owner, 27 Nov 12:27: "merge with main and push a new desktop build"; PR #357 into `beta`, PR #358 beta → main at build 701 (merge commit e8d53aa), Run workflow through the API from `main`, run 46057548764, the latest release): build 701 (FX slot Enter, CLN↓ keeps mutes, Arrange loop-back with FOLLOW off, TRIM light, menu wording).
+- **v1.3.18** (27 Nov 2026, a regular release; owner, 27 Nov 11:11: "Push to main and desktop"; PR #355 beta → main at build 699 (merge commit e29273a), Run workflow through the API from `main`, run 46047667178, all three platforms and 11 assets, the latest release): build 699, tempo-synced envelopes follow the song's tempo.
+- **v1.3.17** (27 Nov 2026, a regular release; owner, 27 Nov 10:01: "You can push to main and build a new desktop once you're done"; PR #354 beta → main at build 698 (merge commit da4d373), Run workflow through the API from `main`, run 46043714322, all three platforms and 11 assets, the latest release (checked 27 Nov)): the 27 Nov code review, builds 690–698 (see its entry under To-do).
 - **v1.3.16** (26 Nov 2026, a regular release; owner, 26 Nov 19:04: "Go ahead" (merge and build); PR #347 into `beta`, PR #348 beta → main at build 686 (merge commit 045d654), Run workflow through the API from `main`, run 45926543825, 11 assets, the latest release): build 686 (silent effect pick-up, own-Track-In bus toast, stronger in-use outline + tint, Pad preset ◀ ▶, CLN↓ during playback fix) and 685 (PC7).
 - **v1.3.15** (26 Nov 2026, a regular release; owner, 26 Nov 10:13: "Make a build please"; PR #341 beta → main at build 684 (merge commit bf02525), Run workflow through the API from `main`, run 45865888087, all three platforms (Mac, Windows, Linux) and 11 assets, the latest release (checked 26 Nov 10:25)): build 684 (the Electron file-access fix S-1: file channels only touch dialog-picked / opened / dropped paths or the last 64 kept in userData; recent projects from before 684 need one Open each) and 681–683 (native-engine client, inert with the switch off). Next is 1.3.16.
 - **v1.3.14** (24 Nov 2026, a regular release; owner, 24 Nov 14:39: "Can we merge beta to main and push a release?"; PR #305 beta → main at build 674 (merge commit c98b410), Run workflow through the API from `main`, run 45494033754, all three platforms (Mac, Windows, Linux) and 11 assets, the latest release (checked 24 Nov 22:11 UTC)): builds 648 to 674, including 674's fix: since build 660 a saved song could not be read at start-up, so the app opened the starter beat and autosaved it over the song. Next is 1.3.15.
@@ -542,6 +566,55 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
    follows Ableton's guidelines (the name in full, Enabled / Disabled).
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
+
+### 28 Nov: build 704, step components (RST RUP RDN MUL SWP GTO SPK PUL HLD; branch `step-components`, from `beta`, PR into `beta`)
+
+- Owner's idea: the OP-Z and OP-XY step components as tracker commands. Nine new names on the end of `FXC` after FLZ (saved songs keep their numbers; `tests/patch-knobs.test.js` pins the tail). All in `makeSeq`; `core/seq-core.js` regenerated. Not in `MST_FXC`.
+- `RST XX`: this track's pass counters (NTH, CND 1ST, RUP / RDN ramps) start again from this row (an NTH on the same row counts this pass as the first); `RST 01` every track's. `RUP` / `RDN XY`: each play of the row's note climbs / falls X more (1–F, 0 = 1) and is back at the written note after Y plays (2–F, 0 = 4); scale steps on a KEY FOLLOW instrument when a scale is set (SCA, SCG or the song's), else semitones; one counter per row (phrase:row) per track. `MUL XY`: Y hits (2–F) evenly across the step whatever the ticks, X fades each like RET's X, RTV shapes them, wins over RET. `SWP XY`: the row's TVL, TPN and FXV glide to their value over XY ticks (00 across the step) from the track's last value of that command, a point a tick (at most 32); the first value jumps. `GTO XX`: after the row go on from row XX of the phrase (clamped); the pass still lasts the phrase's length (like DIR: `T.gj`, `T.cnt`), then the next song row. `SPK Y`: what NTH / chance (CHA, TCH, PRB as note chance) / CND decide: 00 the whole row, 01 the note only (the commands always run), 02 the commands only (the note plays plain when the condition says no; `STEP_CMDS` lists what is taken off). `PUL` / `HLD XY`: the row plays Y times before this track moves on (HLD: the note once, ringing on); X 1: a random 1–Y from the seeded stream (SED repeats it); only this track waits (`T.ph`, `T.xs` keeps the swing grid moving, `T.cnt` waits).
+- UI: value descriptions, `FXB` tooltips, `FXC_GROUPS` (RUP / RDN Pitch and arpeggio; MUL Note timing and repeat; SWP Volume and pan; GTO / PUL / HLD Play order; SPK / RST Chance and random), the in-app manual, README, changelog 704, `BUILD` 704, `sw.js` v704.
+- Tests: `tests/step-components.test.js` (18 tests); full suite 2055 pass, 0 fail (lint, precache-check and both generator checks clean). Things to know: a PUL repeat is not a new pass (lead, 28 Nov): the row's NTH / chance / CND are decided on its first read and the repeats follow (T.phc), so `NTH 21` with `PUL 3` pulses three times on every other pass; GTO keeps the pass at the phrase's length, wrapping to row 00 like DIR (row 00 with `GTO 04` in 8 rows plays 0 4 5 6 7 0 4 5); SWP glides TVL / TPN / FXV only (a pad filter sweep: a filter effect + FXS / FXV + SWP); a random PUL count (X 1) is seeded only from the SED read before it (a master-column SED on the same step is read after track 0's row).
+
+### 27 Nov (11:22): build 701, Enter on an FX slot opens the effect list
+
+- Owner: "pressing enter on an empty fx slot opens the fx menu rather than popping up a prompt to type a number". `keyType` now declines rows with `tap` (the FX screen's SLOT rows), so Enter falls through to `editTap` → the slot's `tap` → `fxsOpen`, as EDIT. Applies to filled slots too (a number prompt there made no sense either). Other values on FX / INST / Mixer still type on Enter. `CACHE` v701, changelog 701.
+- Owner, 12:02: Arrange with FOLLOW OFF waited `ARR_IDLE` (a minute after a touch, CLN↓ included via markHands) before paging, even after the song wrapped; "I'd like loop to loop back with follow off after a wait". `arrFollowPage` now uses `FOLLOW_HOLD` (4 s) when the playhead is above the view (wrap / jump back); paging down keeps the minute.
+- Owner, 12:04: TRIM row numbers shifted. The TRIM light's classes were `ih` / `ic`, and `.ic` is the global icon class (1.05em box, vertical-align −.17em). Renamed `tlh` / `tlc`.
+- Owner, 12:02: master VOL 00 "doesn't drop the volume completely": not reproduced in headless Chrome (demo song, master block VOL 00, both sequencers: master peak 0 after the row; only the row's own first hit gets through the 4 ms glide). Asked the owner for the song / what they hear.
+- Owner, 12:12–12:21: wording in View / Settings (see the changelog for 701); METERS WHILE PLAYING → METER ANIMATION QUALITY with HIGH / LOW / OFF (same modes underneath); "Song at start" hidden by CSS (`.btnrow:has(> #appOpened)`, still set for reports and tests); Link's Start/stop seg is Off | On like Link's; RUNAWAY KICK (TEST) label wraps in its 70 px column. "Arrange at the left" became "Show Arrange left of phrase" (the owner asked for "Show Arrange next to phrase", but the row picks the SIDE, LEFT / RIGHT; ARRANGE above it is the show / hide). Edit ▾ LOOP SEL kept: it is not the same as "Loop the selection" (see the chat answer). SONG PEEK's label is now "Show the phrase under the cursor next to Song" (owner, 12:41; on `beta` for the next build, no build bump).
+- Owner, 11:43: "is it deliberate that clone down seems to forget the mute state of tracks muted with the alt key on arrange?" No: `cloneDown` never copied the block-mute bit. It now reads `bmu(y, x)` for each source block and `setBlockMute`s the clone the same (master column too, via `setMasterBlockMute`).
+
+### 27 Nov review, second pass: every finding re-verified on `beta`; build 700 closes P3-5
+
+Owner, 27 Nov: verify the review's findings and fix what is valid. Re-checked each package's fix on `beta` at `ea1fa86` (not from the notes above):
+- **Acceptance tests run:** `node --test` on updater-version, updater, backup-refs, precache, silent-catch, undo-budget, hidden-timers, startup-song, io, app-logic, core, fx-cores → 108 pass, 1 skip, 0 fail. `npm run lint` → 0 errors.
+- **The gates catch what they claim:** a wrong `?v=` in `index.html` (waves-worklet 50→51, eq 2→99) makes `tools/precache-check.mjs` exit 1; a misspelled `backupNow` makes `npm run lint` exit 1.
+- **P2-7 dismissal confirmed:** full `npm test` exits 0 in 5 min 1 s on 2 vCPU (2084 tests, 2027 pass, 0 fail, 57 skipped).
+- **P1-1 de-dup note (`told` keyed by raw string):** not a live bug: both paths into `announce()` pass a bare `1.3.17` (the GitHub path strips `v`, electron-updater's `info.version` has none). Left as is.
+- **Fixed, build 700 · P3-5:** the CHAINS and WAVES pages' own `icons/icon-192.png` **and `manifest.webmanifest`** (the review missed the manifests) were not precached; added to `sw.js` `OPTIONAL` (fault-tolerant), `CACHE` v700. `tools/precache-check.mjs` now also fails on any unversioned local `<link href>` / `<script src>` a page loads that `sw.js` does not precache (on the old `sw.js` it reports all four; now clean).
+- **Still dismissed (agree with the first pass):** P2-4's 60 s trim and 3-min backup timers; P3-6 (the activate step deletes old `thunderplus-` caches, so the runtime cache is bounded per build); P3-2/P3-3/P3-4 need the owner (CSP, `?seqtest` in packaged builds, a GENERATED banner + `.coderabbit.yaml`, which the fix prompt says to ask about first).
+- **Checks after build 700:** `precache-check` ok, `npm run lint` 0 errors, `tools/browser-check.mjs` exit 0, `tools/recorder-check.mjs` exit 0 (Chrome + playwright), full `npm test` 2084 tests, 2027 pass, 0 fail, 57 skipped, exit 0.
+
+### 27 Nov code review implemented: builds 690–698 (`docs/audits/2026-11-27-code-review.md`, §8 packages 1–11)
+
+Owner, 27 Nov: work through the review's §8, may dismiss findings, then merge to `main` and build a desktop. One commit per package on `beta`:
+- **1 · P1-1** `electron/updater.js` `newer()`: real semver (1.3.0 > 1.3.0-beta.2; leading `v`s stripped, so the stray `vv1.2.23` tag reads right). `tests/updater-version.test.js`.
+- **2 · P1-2 (build 690)** backups store sample refs, not base64 audio (`projText(ref)`; files and exports unchanged); refs listed in `bkIndex` / `rescueIndex` and kept by `smpTidy`; `kvSet` returns true/false; a failing backup logs and toasts once. `tests/backup-refs.test.js`.
+- **8 · P2-6 (build 691)** Reset audio engine gives a twice-crashed input helper another start (`ioGate.reset`, `thunder:io-reset`, `io.reset` in preload). `tests/io.test.js`.
+- **3 · P1-3 (build 692)** `sw.js` installs file by file (a failure is filled from the old cache), `tools/precache-check.mjs` (run by `tests/precache.test.js`, so by CI).
+- **11 · P3-1, P3-8** permissions only for `app://thunder`; no allow-list disk write when nothing changed. **P3-7 (build 694)** offline `?query` navigations fall back with `ignoreSearch`.
+- **4 · P2-1 (build 693)** 30 consequential empty catches now `tpLog`; Copy playback report ends with the last 20 tpLog entries (part of P3-9). `tests/silent-catch.test.js` keeps a ceiling (186) on empty catches on those paths.
+- **5 · P2-2 (build 695)** undo `undoTrim()`: the 200 cap plus a 32e6-char budget, newest always kept. `tests/undo-budget.test.js`.
+- **6 · P2-4 (build 696)** the 100 ms tempo/prerender and 50 ms settle timers sleep while hidden **and stopped** (background play unchanged). `tests/hidden-timers.test.js`.
+- **10 · P2-8 (build 697)** lint gate: `npm run lint` (`tools/lint.mjs`, `eslint.config.mjs`; no-undef, dupe keys, unreachable, fallthrough…), a CI step before the Node tests. Its one finding: chains' duplicate `adsr` help key (same text), removed.
+- **7 · P2-5 (build 698)** PERFORM sizes / LFO lists declared once; `tests/startup-song.test.js` now fails on any var/function declared twice in a top-level scope.
+- **Dismissed:** P2-7 (`npm test` completes: 5 min 10 s here on 2 vCPU, ~3 min in CI, which already has a 20-minute timeout; the review killed it at 4 min), so package 9 is not needed. The 60 s trim and 3-min backup timers stay as they are (P2-4: deliberate in the battery audit; a backup while hidden is the last chance to keep recent edits). P3-6 (each build's new `CACHE` replaces the runtime cache). P3-2, P3-3, P3-4 are notes or need the owner (CSP, `?seqtest`, a GENERATED banner / `.coderabbit.yaml`).
+- **Checks run:** full `npm test` 2080 tests, 2027 pass, 0 fail, 53 skipped (with acorn, as CI); `npm run lint` 0 errors; `make-core` / `make-fx-cores --check` up to date; `tools/browser-check.mjs` all ok.
+- **Fixed after the review (build 699, owner 27 Nov: "Do both"):** `songBpm()` / `songLpb()` read 120 / 4 on the page (they sit outside the app's IIFE and could not see `S`), so line-synced envelopes were rendered for 120 BPM, never re-rendered on a tempo change, and the envelope editor's times were for 120 BPM. They now read the song through `globalThis.tpSongNow` (the worker still uses its own `S`); `tests/song-tempo-page.test.js`. `tools/recorder-check.mjs`'s sample-rate toast regex took the current wording (34 ok, exit 0). Still open: `tpLog` stops after 200 distinct entries in a session (it never rotates).
+
+### Pump code sent to the track-FX worklet over the port is lost in Chrome 153: FIXED in build 689 (26 Nov)
+
+Both port messages now send `{pumpBytes}` (see the 26 Nov build 689 entry). Left for later: none known; `tests/port-no-module.test.js`
+guards every `port.postMessage` in the page, the editors and the pump-synth files.
 
 ### Time stretch: what is left (20 Nov; design `docs/STRETCH-DESIGN.md` on branch `beta-stretch-design`)
 
@@ -902,6 +975,17 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 
 The web app stays on pump deb07d3 (build 642's `pump/pump.wasm` and `pump/synth/pump-synth.wasm`). It re-pins once pump builds FREEZE's seven spectra lazily per source, or in chunks, or behind a build option, so creation no longer costs about 0.9 s on the audio thread. The request to pump is in `docs/port/PUMP-REQUESTS.md` on the `native` branch. When it lands: re-pin both wasm files, regenerate the six golden rows (`tests/golden/chains-modules.json`, `tests/golden/pump-synth.json`), and flip `tests/pump-wob-extreme.test.js` (it asserts the known WOB trap today).
 
+**26 Nov: the pump side is done, waiting for its merge.** pump PR #8 (branch `freeze-warm`, https://github.com/matthettich/pump/pull/8)
+does PUMP-REQUESTS items 1 and 2: `psyn_new` builds no FREEZE spectra; new export `psyn_warm(units)` builds a bounded slice (one
+256-sample engine block or one FFT frame a unit, about 0.17 ms on average; the slowest single units, engine set-up, 2 to 8 ms in
+Node, once each) and returns how many of the seven sources are left; a note on a source not ready finishes that one source then
+(deb07d3's behaviour, so renders that never warm still play); `-DPUMP_FREEZE_EAGER=1` keeps e43ee10's build-all-in-`psyn_new`
+for native if it wants it (single-threaded: warm and process from one thread). FREEZE's output is sample-identical to e43ee10's for
+all seven sources, cold and warmed. Oversampler `dot4` has `#pragma clang fp reassociate(off)`. **Still to do here when it is merged:**
+re-pin both wasm files to the merge commit (wasi-sdk 25, `pump/wasm/build.sh`), have `pump/synth/pump-synth-worklet.js` call
+`X.psyn_warm(2)` once per `process()` (any node; stop when it returns 0) while a FREEZE node exists, bump `?v=`, then the goldens and
+the WOB test as above; native re-pins (PR #225) to the same commit.
+
 ### Owner's to-do: what only Matt can do (keep it current; newest state 25 Nov)
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
@@ -919,6 +1003,41 @@ The web app stays on pump deb07d3 (build 642's `pump/pump.wasm` and `pump/synth/
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)**
+- [ ] **Phone or computer, ramps: on a one-row pattern repeated (or a loop) type a note with `RUP 14`, then `RDN 23`; then give the track a KEY FOLLOW instrument, set SCA (or the song's scale) to major and try `RUP 13` again.** Pass: with `RUP 14` the note climbs a semitone each pass for 4 passes, then starts over (C C# D D# C ...); `RDN 23` falls 2 semitones for 3 passes; with KEY FOLLOW and a scale the same steps are scale steps (C D E, never a note outside the scale).
+- [ ] **Phone or computer, ratchet: a note with `MUL 03`, then `MUL 05`, then `MUL 43`, then `MUL 03` and `RET 04` together.** Pass: 3 even hits (triplet), 5 even hits across the step, 3 hits each softer, and MUL 03 wins over RET 04. Change the ticks (TIC) and the hits stay even.
+- [ ] **Phone or computer, sweep: `TVL FF` on one row, then 4 rows later `TVL 20` with `SWP 00`; the same with `TPN` (80 → 00) and with a filter effect, `FXS` and `FXV` plus `SWP 18`.** Pass: the level / pan / filter glides over the step (or 24 ticks) instead of jumping; the first TVL a track ever gets jumps.
+- [ ] **Computer (or phone), order: an 8-row pattern with notes on every row, `GTO 04` on row 00; then add `DIR 01` on row 00 too.** Pass: row 00 then rows 04 05 06 07 then it wraps, the pattern still lasts 8 steps and then the next song row plays on time; with DIR 01 it goes backwards after the jump.
+- [ ] **Phone or computer, SPK: a note with `NTH 21` and `PIT 0C` (an octave up); then add `SPK 01`; then `SPK 02`; then `CHA 80` with `SPK 02`.** Pass: without SPK the row plays every other pass; SPK 01: the note keeps NTH 21 but a FXV or CC on the row would always run; SPK 02: the note plays every pass and the octave only on the passes NTH says yes.
+- [ ] **Phone or computer, pulse and hold: a 4-row pattern with notes, `PUL 03` on row 01, then `HLD 03` on row 01, and a second track with the same notes and no command; then `PUL 14` with `SED 07` earlier.** Pass: with PUL 03 row 01 sounds three times and rows 02 and 03 come 2 steps later on that track only (the other track keeps time); HLD 03 plays row 01's note once and it rings on for the 3 steps; PUL 14 sounds 1 to 4 times, the same each play.
+- [ ] **Phone or computer, RST: two tracks with `NTH 21` on every row; put `RST 00` on the last row of the first track's pattern, then `RST 01`.** Pass: with RST 00 only that track plays every pass (its NTH counts again from the start); with RST 01 both do.
+
+**FOLLOW with a stray block, and PLY on live synths (27 Nov; build 703)**
+- [ ] **Computer: a song where an otherwise unused track has one block near the top (the stray empty pattern), FOLLOW ON or PATTERN, play the song with the cursor on that track and then on an empty track.** Pass: Song / Arrange keep following and paging with the playhead after the stray block has played.
+- [ ] **Phone or computer: on a live synth track (Bass, Acid, Voice, Machine, a pump or …waves synth) put PLY 01 on a note, then PLY 81, then PLY 01 with KIL 10 on the same row.** Pass: the note swells up from silence and stops dead: over 4 lines, 8 lines, then up to the KIL. A sample / rendered pad with PLY 01 still plays backwards.
+
+**Song sections (27 Nov; build 702)**
+- [ ] **Computer and phone (Fold open), Arrange beside Song: add three sections with the + (put the cursor inside VERSE and press +), then scroll Arrange with a trackpad / finger, slowly and fast.** Pass: each name box stays on its rows the whole time, and a new section can be started inside an existing one. If a box still drifts, say which device and how you scrolled: in headless Chrome (desktop and Fold widths) the old code stayed aligned too, so that report is not reproduced yet.
+
+**Tempo-synced envelopes follow the song (27 Nov; build 699 — changes how existing songs sound)**
+- [ ] **Phone or computer: a song at a tempo other than 120 (or other than 4 lines a beat) with a pad whose envelope is set in lines.** Pass: the envelope's length matches the song (e.g. 4 lines lasts 4 rows); the envelope editor's ms value matches that tempo; changing the tempo re-renders the pad within a moment of the change.
+
+**27 Nov review fixes (builds 690–698, desktop v1.3.17)**
+- [ ] **Computer: build 701, FOLLOW off, Arrange with the keys: touch Arrange, let the song loop back to the top.** Pass: about 4 s later Arrange shows the top again.
+- [ ] **Computer: build 701, Mixer, a track loud enough to light TRIM.** Pass: the TRIM numbers stay still while the light flickers.
+- [ ] **Computer: build 701, Arrange, Alt-click a block to mute it, then CLN↓.** Pass: the clone is muted too; an unmuted block clones unmuted.
+- [ ] **Computer: build 701, FX screen, cursor on an empty SLOT, press Enter.** Pass: the effect list opens (no "type a number" box); Enter on a filled slot opens the list too.
+- [ ] **Phone: after build 700, open CHAINS or WAVES once online, then offline (airplane mode) open it again.** Pass: the page opens with its own icon (no broken icon) and can still be added to the home screen.
+- [ ] **Phone and computer: record or load a long sample, keep working past two backups (3 min each), then File → Restore a backup.** Pass: the backup opens with the sample's audio; Settings › App storage is not growing by the sample's size every 3 minutes.
+- [ ] **Desktop app (Mac): if the input helper ever says it stopped, press Settings › Audio › Reset audio engine.** Pass: native inputs / MIDI come back without quitting the app.
+- [ ] **Phone: open the app once online after this build, then offline (airplane mode) open a shared-project link or the app.** Pass: the app opens, not an error page.
+- [ ] **Desktop app (beta tester on a -beta build): when v1.3.17 is out, Check for update.** Pass: it offers v1.3.17 (a -beta was wrongly ranked above its release before).
+- [ ] **Phone: a song with PERFORM scenes, macros and track LFOs opens and plays as before.** Pass: scenes A/B, parts and LFOs are intact.
+
+**…pump effects that get their code late (26 Nov; build 689, branch `fix/pump-port-bytes`)**
+- [ ] **Computer (Chrome / desktop app) and phone: open a song with a …pump effect on a track (TUBE, CRUSH, SPRING…) and press PLAY straight away.** Pass: the effect is heard from the first bars (before, in Chrome 153, a track whose effects were set up before pump had loaded could stay dry until reload).
+- [ ] **Computer: on a track with no …pump effect, add one from the FX picker while the song plays.** Pass: it is heard as soon as it is added.
 
 **Quiet effect pick-up + own-Track-In bus toast (26 Nov; build 686, branch `fx-pickup-quiet`)**
 - [ ] **Phone or computer: Enter on a filled effect command picks it up with no toast.** Pass: no message; Enter on an empty effect cell drops it; note pick-ups still say "Picked up".
@@ -1848,6 +1967,23 @@ Suggested order: N0 → N1 → N2 (phone cured) → N4 with N3 alongside → N5 
   the edge `R.t0`, "waiting…" while armed), `rcdClk` / `rcdFmt` / `rcdFreeSecs`, a 250 ms timer only while recording; the
   final length stays until the next take. recorder-check covers FREE, PATTERN, Stop, next take and closing mid-take.
 
+
+## 26 Nov (build 689: …pump code over the port as bytes, never a Module; branch `fix/pump-port-bytes`, PR into `beta`)
+
+The 26 Nov to-do. **Confirmed in Chrome 153.0.8010** (`/usr/bin/google-chrome` here): a minimal page shows a Module in
+`processorOptions` arrives, the same Module on `node.port.postMessage` gives the processor a `messageerror`, and bytes on the port
+arrive. **In the app:** `tools/pump-port-check.mjs` holds pump.wasm back 6 s (a Playwright route; `tests/sweep/lib.mjs` `openApp`
+takes `opts.route` for it), plays a song where only one track plays, with pump CRUSH (3 bits, 2 kHz) alone in its chain, and
+measures the master's spectrum once pump has arrived, against an empty chain. **Before the fix: FAIL** (with and without CRUSH
+4.3 dB apart, two takes with it 4.4 dB: the slot was dry). **After: PASS** (37.6 dB against 0.9 dB). So the race is real: any
+track-FX node made before pump.wasm arrived (PLAY soon after opening; a slow phone) played its pump slots dry until it was made again.
+**Fix:** `index.html` `pumpWait` (when pump.wasm arrives) and `needPump` (a node asking later) both post `{pumpBytes}`; the worklet's
+existing handler compiles them (a one-off compile of pump.wasm on that audio thread, the pre-WASM_PRECOMPILE path). Modules still
+go in `processorOptions` (works) and to the render Worker (a dedicated Worker: works). A sweep of every `port.postMessage` in
+`index.html`, `chains/`, `waves/`, `pump/synth/` and `thunder-core-client.js` found no other Module on a port (chains' `op:'pump'`
+already sends bytes). **Tests:** `tests/port-no-module.test.js` (no `port.postMessage` argument names a page-compiled Module or a
+`*Module` key; the two pump sends are bytes; fails on build 688's file); `tests/native-client-pc7.test.js` now checks that `sw.js`'s
+cache follows `BUILD` instead of pinning 688. `npm test` passes. Punch list: "…pump effects that get their code late".
 
 ## 26 Nov (build 688: the page's last script threw on every load since build 677; found on the owner's Fold)
 
