@@ -69,6 +69,7 @@ std::mutex g_life;   // start / shutdown / the state a load reads and writes: sh
 std::mutex g_loadM;  // the three loads (project / song / kit) run one at a time, as g_life made them before; shutdown never takes it
 rtlog g_lrt;         // A5's clock-drift logger on the live callback
 tpa::XrunGate g_xrun;   // the stream's xrun count since the A5 run began: fed to g_lrt by the status poll (verify-n2 F2)
+std::atomic<double> g_loadAvg{0.0}; std::atomic<int> g_cbFrames{0};   // F4b: the AVERAGE load (no peak hold) and the last callback's size, for the tuner line
 std::atomic<double> g_load{0.0};   // CORE-BRIDGE 7 G9: the callback's time over its period, peak-held with decay (written by the audio thread, read by Kotlin)
 
 // F4 (docs/port/SCREENOFF-NOTES.md): the output buffer tuner. The low-latency stream opens near its minimum (about 2 bursts) and nothing grew it: the first real native run on the Fold (28 Nov,
@@ -123,6 +124,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   const double period = (double)frames / (double)dev->sampleRate, work = (double)(t1 - t0) * 1e-9, prev = g_load.load(std::memory_order_relaxed);
   const double now = work / period;
   g_load.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // no allocation, no lock
+  g_loadAvg.store(g_loadAvg.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed); g_cbFrames.store((int)frames, std::memory_order_relaxed);
 }
 
 // miniaudio's notification callback. It runs on miniaudio's OWN thread (the job thread that re-routed the stream, or the thread that started / stopped it): atomics only, no lock, no JNI, no log.
@@ -179,7 +181,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   cfg.sampleRate = 0;   // the device's native rate
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  cfg.performanceProfile = ma_performance_profile_low_latency;
+  cfg.performanceProfile = ma_performance_profile_conservative;   // F4b (28 Nov): the low-latency stream gave 96-frame callbacks at 117% load (8 442 xruns in 24 s on the Fold); TEST: the power-saving path's bigger callbacks, to tell per-callback overhead from per-sample cost
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
   auto eng = std::make_shared<tpa::LiveEngine>();
@@ -290,7 +292,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   cfg.sampleRate = (ma_uint32)eng->config().sampleRate;
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  cfg.performanceProfile = ma_performance_profile_low_latency;
+  cfg.performanceProfile = ma_performance_profile_conservative;   // F4b (28 Nov): the low-latency stream gave 96-frame callbacks at 117% load (8 442 xruns in 24 s on the Fold); TEST: the power-saving path's bigger callbacks, to tell per-callback overhead from per-sample cost
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
   if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_init failed: the host ends"); teardownLocked(); return -1; }
@@ -693,9 +695,9 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[256];
-  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load %.0f%%%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
-                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+  char b[400];
+  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (power-saving profile)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
+                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
   return env->NewStringUTF(b);
 }
 JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }
