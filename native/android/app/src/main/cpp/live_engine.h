@@ -3,6 +3,8 @@
 //   CONTROL   ONE thread (the control thread) makes every CONTROL call of live.h: callers hand it a function with call() and wait for the result; it retries E_BUSY after the next audio
 //             callback and runs thunder_live_collect every few ms (live.h: "a host that makes no call for a while must call it every few milliseconds").
 //   POLLER    ONE thread calls thunder_live_poll and keeps the latest state for the UI; it also hands the host's latency and underrun counts to thunder_live_host_stats every 100 ms.
+//   RENDERER  (F4d step 3, only with Config::renderAhead) ONE ordinary thread that makes every thunder_live_process call: whole 128-frame quanta into a lock-free ring (ahead_ring.h), kept `target` frames full.
+//             render() then only COPIES out of the ring (zeros and a count when it is short; it never waits and never calls the core). Design: docs/port/SCREENOFF-NOTES.md, "the render-ahead thread".
 // Threads: see docs/port/N2-PLAN.md section 5 and live.h THREAD LEGEND. Nothing here is on the audio thread but render().
 #ifndef TPA_LIVE_ENGINE_H
 #define TPA_LIVE_ENGINE_H
@@ -19,6 +21,7 @@
 #include <thread>
 #include <vector>
 
+#include "ahead_ring.h"
 #include "live_events.h"
 #include "thunder/live.h"
 
@@ -30,14 +33,39 @@ inline int stateOfRecord(int st) { return st == THUNDER_LIVE_ST_PLAYING ? THUNDE
 
 void setFlushToZero();   // arm64 FPCR.FZ / x86 FTZ+DAZ for the calling thread (the audio thread is the system's: set at the top of every callback; cheap)
 
+// F4d step 3: what the shell does ON the renderer thread (its priority, its ADPF session). Plain function pointers, called by that thread only: start once before its first quantum,
+// work after every quantum (the time the quantum took, and the quantum's own length), stop once when it leaves. All optional.
+struct RendererHooks {
+  void* user = nullptr;
+  void (*start)(void* user, int64_t quantumNs) = nullptr;
+  void (*work)(void* user, int64_t workNs, int64_t quantumNs) = nullptr;
+  void (*stop)(void* user) = nullptr;
+};
+
+// F4d step 3: the ring and the renderer as a status line needs them (LiveEngine::aheadStats). Any thread.
+struct AheadStats {
+  bool on = false, parked = false;
+  int depth = 0, target = 0, fill = 0, fillMin = 0, cbMax = 0;   // quanta; frames; frames now; the lowest fill a callback met since the last read (-1: no callback since); the largest callback seen
+  uint64_t shortReads = 0, shortFrames = 0, quanta = 0;          // since create
+  double loadPeak = 0, loadAvg = 0;                               // the renderer's time for a quantum over the quantum's length (1 = real time)
+  int64_t worstNs = 0;                                            // the slowest quantum since the last read
+  int64_t wakeNs = 0;                                             // the longest time from a callback's wake to the renderer's next quantum since the last read (how long the thread was kept waiting)
+  int floor = 0;                                                  // the shell's floor on the depth, quanta (0: none): setAheadFloor
+};
+
 class LiveEngine {
  public:
+  static constexpr int kAheadMin = 2, kAheadMax = 64;   // quanta
   struct Config {
     double sampleRate = 48000;
     int maxBlock = 4096;                      // the most frames one render() piece passes to the core (render() splits a larger callback)
     uint64_t padBytes = (uint64_t)128 << 20;  // opts.max_pad_bytes: a phone host passes 128 MiB (live.h THUNDER_LIVE_DEFAULT_PAD_BYTES)
     uint64_t chainsBytes = (uint64_t)256 << 20;   // opts.chains_bytes, used only when the header has F_CHAINS (GUESS: 256 MiB on a phone; the lead decides in H1d)
     bool chains = true;                       // ask for F_CHAINS when the header has it
+    // F4d step 3. false (the default: every host test of the direct path): render() calls the core itself, as before. true: the renderer thread does, render() copies.
+    bool renderAhead = false;
+    int aheadQuanta = 4;                      // the ring depth the renderer keeps, in quanta (kAheadMin .. kAheadMax); setAhead changes it while running
+    int ringFrames = 16384;                   // the ring's size (a power of two; the target never passes it less one quantum)
   };
 
   LiveEngine() = default;
@@ -59,7 +87,29 @@ class LiveEngine {
   int64_t engineOffset();                       // ANY thread: host frame - engine frame, 0 when destroyed (guarded against destroy(), verify-n2 F10)
 
   // AUDIO. `out` is interleaved stereo, `frames` frames. Never allocates, never blocks. Silence when the engine is not created or the handle is dead.
+  // With renderAhead it copies from the ring: what is missing is zeros, counted (shortReads / shortFrames); the host frame does not move over zeros.
   void render(float* out, int frames, int64_t wallNs);
+
+  // F4d step 3 (all no-ops / zeros without renderAhead).
+  bool renderAhead() const { return cfg_.renderAhead; }
+  void setRendererHooks(const RendererHooks& h) { hooks_ = h; }   // before startThreads
+  int setAhead(int quanta);                                       // ANY thread, while running too: the depth it kept (clamped). The renderer fills up to it / lets the callback drain down to it
+  int ahead() const { return depth_.load(std::memory_order_relaxed); }
+  // ANY thread. A floor under the depth for as long as the shell says so (0: none; the screen is off / the app is not in front: nobody plays pads, so latency is free and a deep ring
+  // rides out a renderer the system keeps waiting). The user's depth is not touched: floor 0 and the ring drains back to it by itself (the renderer waits while the callback reads).
+  void setAheadFloor(int quanta);
+  int aheadTarget() const;                                        // frames: max(max(depth, floor) x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
+  // CONTROL side (one caller at a time: the shell holds g_life). park: returns when the renderer has finished its quantum and waits: no process call runs until unpark. Also returns when the threads are stopped.
+  void parkRenderer();
+  void unparkRenderer();
+  // Parked AND no callback running (the stream is stopped): drops the ring's content and forgets the old stream's callback size. Returns the frames dropped.
+  int discardRing();
+  AheadStats aheadStats(bool resetWindow);
+  int ringFill() const { return ring_.ready() ? ring_.fill() : 0; }   // ANY: frames in the ring now (a status figure; the callback's own view is aheadStats().fill)
+  uint64_t shortReads() const { return shortReads_.load(std::memory_order_relaxed); }
+  double rendererLoad() const { return rLoadPeak_.load(std::memory_order_relaxed); }
+  // process calls so far, by whoever makes them (the callback, or the renderer): what empties the core's command and song rings. audioCalls() stays the count of DEVICE callbacks.
+  int64_t engineCalls() const { return procCalls_.load(std::memory_order_relaxed); }
 
   // H2: the host frame the LAST callback started at, and when (CLOCK_MONOTONIC): the shell's estimate of "now" on the host's frame count (a MIDI-in message's `f`). hostFrameAt(ns) = that frame plus the time since
   // at the stream's rate. 0 before the first callback. Any thread.
@@ -70,7 +120,8 @@ class LiveEngine {
     return f + (int64_t)((double)d * 1e-9 * cfg_.sampleRate);
   }
   // The host frame the NEXT callback will start at (audio thread, or any after it stopped). With offset(), what the MIDI clock map needs.
-  int64_t hostFrameNow() const { return frame0_; }
+  // With renderAhead: the ring's read position (the renderer counts the host's frames; the callback's place on that count is what it has read).
+  int64_t hostFrameNow() const { return cfg_.renderAhead ? (int64_t)ring_.readPos() : frame0_; }
   // The engine offset (host frame - engine frame), thunder_live_engine_offset: wait-free, any thread. 0 when no host.
   int64_t engineOffsetRT() const { int64_t o = 0; if (L_) thunder_live_engine_offset(L_, &o); return o; }   // AUDIO thread only (no lock: the stream is stopped before destroy()); every other thread uses engineOffset()
   // A bridge event made by the shell itself (midi.in, midi.ports ...): goes out with the core's, in the same drained list. Any thread.
@@ -111,6 +162,12 @@ class LiveEngine {
   };
   void controlLoop();
   void pollLoop();
+  void renderLoop();                          // the RENDERER thread
+  void renderFromRing(float* out, int frames, int64_t wallNs);   // AUDIO, renderAhead
+  void applyDuck(float* out, int frames);     // AUDIO
+  void outPeak(const float* out, int frames); // AUDIO
+  void wakeRenderer();                        // ANY (the callback: one atomic add, and a futex wake only when the renderer sleeps)
+  int64_t wallOfFrame(int64_t f) const;       // RENDERER: when the callback will reach host frame f (0: no callback yet)
   void drainQueue();   // completes every queued task with -1000
   static int64_t monoNs();
 
@@ -120,6 +177,7 @@ class LiveEngine {
   bool chainsOn_ = false;
   std::vector<float> l_, r_;                  // the audio thread's de-interleave scratch (max_block each), made at create
   int64_t frame0_ = 0;                        // the running host frame: the audio thread's alone
+  std::atomic<float> outPk_[2] = {{0.f}, {0.f}};   // F4d: the output peak of the last callbacks (audio thread writes, statusJson reads)
   std::atomic<int64_t> calls_{0};
   std::atomic<float> duckTarget_{1.f};
   std::atomic<int64_t> cbFrame_{0}, cbNs_{0};
@@ -134,12 +192,33 @@ class LiveEngine {
   std::atomic<bool> run_{false};
   std::thread control_, poller_;
 
+  // F4d step 3
+  RendererHooks hooks_;
+  AheadRing ring_;
+  std::vector<float> ql_, qr_;                // the renderer's quantum (128 each), made at create
+  std::thread renderer_;
+  std::atomic<int64_t> procCalls_{0};
+  std::atomic<int> depth_{4}, floor_{0};
+  std::atomic<int64_t> rWakeNs_{0};
+  std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
+  std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
+  std::atomic<bool> rSleeping_{false};        // the renderer is in (or about to enter) its futex wait
+  std::atomic<uint32_t> cbSeq_{0};            // seqlock over (cbFrame_, cbNs_) for wallOfFrame: the callback is the one writer
+  std::atomic<uint64_t> shortReads_{0}, shortFrames_{0}, rQuanta_{0};
+  std::atomic<int> fillLast_{0}, fillMin_{-1};
+  std::atomic<double> rLoadPeak_{0.0}, rLoadAvg_{0.0};
+  std::atomic<int64_t> rWorstNs_{0};
+  std::mutex pm_; std::condition_variable pcv_;
+  std::atomic<bool> parkWant_{false};         // written under pm_
+  bool parked_ = false;                       // under pm_
+  std::atomic<bool> parkedPub_{false};
+
   EventQueue events_;
   std::mutex sm_;                             // the status (poller writes, anyone reads)
   struct Status {
     int state = 0; int row = 0, step = 0; double bpm = 0; int64_t clockF = 0; int voices = 0; uint32_t under = 0; int outLat = 0;
     int64_t songRev = -1, padsId = -1; uint32_t lastSeq = 0; uint64_t records = 0, gaps = 0;
-    float masterPk[2] = {0, 0};
+    float masterPk[2] = {0, 0};   // the meter bank's master peak (kept for the tests that read the record; the status JSON's pkL / pkR are outPk_)
     int errors = 0, fatal = 0; std::string lastError;
     uint32_t notesLate = 0, runnerSkips = 0;
   } st_;

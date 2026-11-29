@@ -315,6 +315,8 @@ void FxHost::slotRun(Slot& s, int n) {
   // (the worklet's "state went bad" test, |x| > 1e4, cannot fire after that guard)
   if (s.wi >= 0) { const double dg = s.rvDry, wg = s.rvWet; for (int k = 0; k < n; k++) { Lb_[k] = (float)((double)cL_[k] * dg + (double)Lb_[k] * wg); Rb_[k] = (float)((double)cR_[k] * dg + (double)Rb_[k] * wg); } }   // REVERB MIX
 }
+constexpr float kCabFloor = 1e-4f;   // -80 dB: over the limit cycle seen (1.4e-5), under any tail worth hearing
+constexpr double kCabNapS = 1.0;
 void FxHost::slotNap(Slot& s, int n) {
   if (s.nn) { slotRun(s, n); return; }
   float ip = 0;
@@ -322,7 +324,11 @@ void FxHost::slotNap(Slot& s, int n) {
   if (s.zz) { if (ip < 1e-9) { for (int k = 0; k < n; k++) { Lb_[k] = 0; Rb_[k] = 0; } return; } s.zz = false; s.zq = 0; }
   slotRun(s, n);
   if (ip < 1e-9) { float op = 0; for (int k = 0; k < n; k++) { const float a = Lb_[k] < 0 ? -Lb_[k] : Lb_[k], b = Rb_[k] < 0 ? -Rb_[k] : Rb_[k]; if (a > op) op = a; if (b > op) op = b; }
-    if (op < 1e-9) { s.zq = s.zq + n; if (s.zq >= sr_ * 30) s.zz = true; } else s.zq = 0; }
+    // F4d (29 Nov, NATIVE ONLY until the page's slotNap takes the same two numbers: docs/port/SCREENOFF-NOTES.md): the Cabinet (32) never reaches 1e-9 on silence. Its head-bump filter settles into a
+    // limit cycle (1.4e-5 peak with ELECTRO's settings, about -97 dB), which kept the slot, every slot after it and so the whole host awake for ever (a third of a stopped ELECTRO's time). A cabinet
+    // has no long tail (the 30 s is for a delay that is silent between echoes), so: silent input and an output under kCabFloor for kCabNapS is its nap. What changes: that floor is cut after 1 s.
+    const bool cab = s.t == 32;
+    if (op < (cab ? kCabFloor : 1e-9f)) { s.zq = s.zq + n; if (s.zq >= sr_ * (cab ? kCabNapS : 30)) s.zz = true; } else s.zq = 0; }
 }
 
 bool FxHost::process(float* L, float* R, int n, double t0, const float* bp, int bpn) {

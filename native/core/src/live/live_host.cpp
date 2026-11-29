@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -853,7 +854,28 @@ void LiveHost::reanchor(int64_t frame0) {
   if (reanchorRecAt_ != (int64_t)quanta_) { reanchorRecAt_ = (int64_t)quanta_; post(&e, sizeof e); }   // at most one record a quantum (a jittery counter re-anchors on every call); every one is counted
 }
 
+#ifdef THUNDER_LIVE_PROF
+// F4d: a MEASURING build only (never defined in a product: configure with -DCMAKE_CXX_FLAGS=-DTHUNDER_LIVE_PROF for tests/prof_live_callback). Time per stage of the quantum, summed and the worst.
+namespace { enum { PF_CMD, PF_SEQ, PF_PLAYERS, PF_MIX, PF_METERS, PF_AFTER, PF_N };
+  const char* const kPfName[PF_N] = {"commands+adopt", "midi+steps", "chains begin+players", "mixer (fx, chains, master)", "meter bank", "after block"};
+  double g_pfSum[PF_N], g_pfMax[PF_N]; uint64_t g_pfN;
+  inline double pfNow() { return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+  struct PfMark { double t = pfNow(); void go() { t = pfNow(); } void lap(int i) { const double n = pfNow(), d = n - t; t = n; g_pfSum[i] += d; if (d > g_pfMax[i]) g_pfMax[i] = d; } }; }
+extern "C" void thunder_live_prof_reset(void) { for (int i = 0; i < PF_N; i++) g_pfSum[i] = g_pfMax[i] = 0; g_pfN = 0; }
+extern "C" void thunder_live_prof_dump(void) { if (!g_pfN) return; double tot = 0; for (int i = 0; i < PF_N; i++) tot += g_pfSum[i];
+  std::printf("   per quantum (%llu quanta, mean %.1f us):\n", (unsigned long long)g_pfN, tot / (double)g_pfN);
+  for (int i = 0; i < PF_N; i++) std::printf("     %-28s mean %7.1f us  max %7.1f us  %4.1f %%\n", kPfName[i], g_pfSum[i] / (double)g_pfN, g_pfMax[i], tot > 0 ? 100 * g_pfSum[i] / tot : 0.0); }
+#define PF_MARK PfMark pf_
+#define PF_LAP(i) pf_.lap(i)
+#define PF_GO pf_.go()
+#else
+#define PF_MARK
+#define PF_LAP(i)
+#define PF_GO
+#endif
+
 void LiveHost::quantum() {
+  PF_MARK;
   const int64_t qStart = qFrame_;
   const double t0 = (double)qStart / sr_;
   // 1. APPLY COMMANDS
@@ -870,6 +892,7 @@ void LiveHost::quantum() {
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
+  PF_LAP(PF_CMD);
   // 3. CLOCKS
   players_->setTime(t0, qStart); mix_->setTime(t0);
   // 4. MIDI BEGIN: midi_begin(t0 ...), then the Starts and Stops queued by step 1 and the ENDED timer, DIRECTLY on the scheduler (before the step loop: the Start never comes after the first step of the Seq).
@@ -880,12 +903,18 @@ void LiveHost::quantum() {
   midiEnd(t0);
   // 7. SONG OVER, and the ENDED timer
   songEnded(t0, qStart, pr);
+  PF_LAP(PF_SEQ);
   // 8. SOUND. HOOK POINT for the next units (U37 P3 effects bank, C2 chains host, the master chain): call them from render() right after players_->render and before/around mix_->render, with the ENGINE frame
   //    qStart (time t0 = qStart / sr_), never a host frame: the engine's timeline is gapless (a re-anchor changes off_ only), which is what the chains host and the effects bank rely on.
   render(t0, qStart);
   // 9. AFTER THE BLOCK (the counters first: stats.frames is the frame the NEXT quantum starts at)
   qFrame_ += kLiveQuantum; quanta_++;
+  PF_GO;   // (the render laps are taken inside render())
   afterBlock(qStart);
+  PF_LAP(PF_AFTER);
+#ifdef THUNDER_LIVE_PROF
+  g_pfN++;
+#endif
 }
 
 // Step 1. Pop the ring into the waiting list (ring order); apply, in ring order, what is due in this quantum [qStart, qEnd): `at` < 0, in the past, or inside the quantum. A waiting command waits for the quantum
@@ -1363,12 +1392,16 @@ void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
 
 // Step 8: the voices into the tracks' inputs, then the mixer and the meters (render.cpp:112-117 without the tap and the chains).
 void LiveHost::render(double t0, int64_t qStart) {
+  PF_MARK;
   if (chains_) chains_->beginBlock(qStart);   // C2 R11, FIRST: the ENGINE frame (a multiple of 128: both due rules are exact): the chc / tempo events due at or before this quantum reach the nodes before any node runs
   players_->render(mix_->inputsL(), mix_->inputsR(), kLiveQuantum, t0, qStart);
+  PF_LAP(PF_PLAYERS);
   if (testTap_) testTap_(testTapUser_, *mix_, qStart);   // TEST ONLY (null in a product: one pointer test a quantum)
   float* const qL = q_.get(); float* const qR = q_.get() + kLiveQuantum;
   mix_->render(qL, qR, kLiveQuantum, t0);   // (the track effects, the master effects and the master chain run inside, through the hooks)
+  PF_LAP(PF_MIX);
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
+  PF_LAP(PF_METERS);
 }
 
 // Step 9: CLOCK (10 a second), POS (30 a second, while playing, when a step was played), LATE (4 a second, when a counter changed), the published numbers, the state.

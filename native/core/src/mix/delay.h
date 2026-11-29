@@ -31,6 +31,7 @@ class DelayRing {
   std::unique_ptr<float[]> b_;
   int R_ = 0, cap_ = 0, nch_ = 2;
   int64_t n_ = 0;   // samples pushed so far (the next one's absolute index)
+  int64_t zrun_ = 0; // zero-bit samples pushed in a row, in whole blocks (>= R_: the whole ring is zeros, and a zero block need not be written)
 };
 
 // A DelayNode's delayTime: seconds as an Auto lane. pdcSync's `set(n, v)`: v is 0 while idle, else clamped to 0..0.99 (here: to the ring's cap

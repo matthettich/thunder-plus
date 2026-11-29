@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
   rc = E.call([](thunder_live* L) { thunder_live_meters_want(L, 10.0); thunder_live_play_opts po; std::memset(&po, 0, sizeof po); po.size = sizeof po; po.t0 = THUNDER_LIVE_NOW; po.pdc_mode = 1; po.random_seed = 7; po.spp = -1; return thunder_live_play(L, &po); }, 10000);
   if (rc) { std::printf("play rc %d\n", rc); return 2; }
   for (int i = 0; i < 300 && E.statusJson().find("\"state\":1") == std::string::npos; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  // PROF_IDLE=1: measure the STOPPED engine (the Fold's 29 Nov reading: the same load with 0 voices). The song has played for a moment first, as on the phone, so every effect and chain is built.
+  if (std::getenv("PROF_IDLE") && std::atoi(std::getenv("PROF_IDLE"))) { std::this_thread::sleep_for(std::chrono::milliseconds(500)); const int sr = E.call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }, 2000); if (sr) { std::printf("stop rc %d: not measuring a stopped engine\n", sr); return 2; } std::this_thread::sleep_for(std::chrono::milliseconds(1500)); std::printf("IDLE: transport stopped\n"); }
   pump = false; bg.join();
   const double secs = std::getenv("PROF_SECS") ? std::atof(std::getenv("PROF_SECS")) : 8.0;
   int64_t wall = 2000000000LL;
