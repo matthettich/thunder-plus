@@ -3,9 +3,16 @@
 
 #include <time.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+
+#if defined(__linux__)
+#include <linux/futex.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 #if defined(__x86_64__)
 #include <xmmintrin.h>
@@ -20,6 +27,24 @@ void setFlushToZero() {
   _mm_setcsr(_mm_getcsr() | 0x8040);
 #endif
 }
+
+// F4d step 3: the renderer's sleep and the callback's wake. A futex on the wake word: FUTEX_WAKE never blocks (the one syscall the callback may make, and only when the renderer says it sleeps);
+// FUTEX_WAIT returns at once when the word is no longer `seen`, so a wake between the renderer's last look and its sleep is not lost. Elsewhere (no futex): a short sleep, no wake.
+namespace {
+constexpr int kQ = THUNDER_LIVE_QUANTUM;
+constexpr int64_t kRendererNapNs = 20000000LL;   // the backstop: a sleeping renderer looks again after 20 ms whatever happens
+#if defined(__linux__)
+inline void futexWait(std::atomic<uint32_t>* w, uint32_t seen, int64_t ns) {
+  timespec ts; ts.tv_sec = (time_t)(ns / 1000000000LL); ts.tv_nsec = (long)(ns % 1000000000LL);
+  syscall(SYS_futex, reinterpret_cast<uint32_t*>(w), FUTEX_WAIT_PRIVATE, seen, &ts, nullptr, 0);
+}
+inline void futexWake(std::atomic<uint32_t>* w) { syscall(SYS_futex, reinterpret_cast<uint32_t*>(w), FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0); }
+#else
+inline void futexWait(std::atomic<uint32_t>* w, uint32_t seen, int64_t) { if (w->load() == seen) std::this_thread::sleep_for(std::chrono::microseconds(500)); }
+inline void futexWake(std::atomic<uint32_t>*) {}
+#endif
+static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t), "the futex word is the atomic itself");
+}  // namespace
 
 int64_t LiveEngine::monoNs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec; }
 
@@ -39,7 +64,16 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   L_ = thunder_live_create(&o, e, sizeof e);
   if (!L_) { if (err) *err = e[0] ? e : "thunder_live_create failed"; return false; }
   l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f);
-  frame0_ = 0; calls_.store(0);
+  frame0_ = 0; calls_.store(0); procCalls_.store(0);
+  if (c.renderAhead) {
+    ring_.init(c.ringFrames);
+    ql_.assign((size_t)kQ, 0.f); qr_.assign((size_t)kQ, 0.f);
+    depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
+    cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
+    shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1);
+    rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
+    { std::lock_guard<std::mutex> g(pm_); parkWant_.store(false); parked_ = false; parkedPub_.store(false); }
+  }
   { std::lock_guard<std::mutex> g(sm_); st_ = Status(); }
   return true;
 }
@@ -48,6 +82,7 @@ void LiveEngine::startThreads() {
   if (!L_ || run_.exchange(true)) return;
   control_ = std::thread([this] { controlLoop(); });
   poller_ = std::thread([this] { pollLoop(); });
+  if (cfg_.renderAhead) renderer_ = std::thread([this] { renderLoop(); });
 }
 
 void LiveEngine::stopThreads() {
@@ -58,6 +93,11 @@ void LiveEngine::stopThreads() {
   drainQueue();   // B4: BEFORE the poller join: the poller's state / tick hook may be waiting in call() on a task the control thread never popped
   if (poller_.joinable()) poller_.join();
   drainQueue();
+  // the renderer last: a sleeping one is woken, a parked one is released (its loop sees run_ false), a waiter in parkRenderer() is let go
+  wakeWord_.fetch_add(1); futexWake(&wakeWord_);
+  { std::lock_guard<std::mutex> g(pm_); }
+  pcv_.notify_all();
+  if (renderer_.joinable()) renderer_.join();
 }
 
 void LiveEngine::drainQueue() {
@@ -71,12 +111,14 @@ void LiveEngine::destroy() {
   std::unique_lock<std::shared_mutex> w(lifeM_);   // waits for every any-thread reader (statsJson, engineOffset) that is inside the host; later ones see L_ == nullptr
   if (L_) { thunder_live_destroy(L_); L_ = nullptr; }
   l_.clear(); l_.shrink_to_fit(); r_.clear(); r_.shrink_to_fit();
+  ring_.release(); ql_.clear(); ql_.shrink_to_fit(); qr_.clear(); qr_.shrink_to_fit();
 }
 
-// THE AUDIO CALLBACK BODY. Only: flush-to-zero, thunder_live_process in pieces, interleave. The scratch is the engine's, made at create.
+// THE AUDIO CALLBACK BODY. Direct: flush-to-zero, thunder_live_process in pieces, interleave. The scratch is the engine's, made at create. With renderAhead: renderFromRing (a copy).
 void LiveEngine::render(float* out, int frames, int64_t wallNs) {
   setFlushToZero();
   if (!L_ || l_.empty()) { std::memset(out, 0, sizeof(float) * 2 * (size_t)frames); return; }
+  if (cfg_.renderAhead) { renderFromRing(out, frames, wallNs); return; }
   float* const l = l_.data(); float* const r = r_.data();
   const int mb = cfg_.maxBlock;
   cbFrame_.store(frame0_, std::memory_order_relaxed); cbNs_.store(wallNs, std::memory_order_relaxed);
@@ -89,7 +131,13 @@ void LiveEngine::render(float* out, int frames, int64_t wallNs) {
     for (int i = 0; i < n; i++) { o[2 * i] = l[i]; o[2 * i + 1] = r[i]; }
     frame0_ += n; done += n;
   }
-  // the shell's gain: a linear ramp to the target over 150 ms, per call (no allocation, no lock)
+  applyDuck(out, frames);
+  procCalls_.fetch_add(1, std::memory_order_release);
+  calls_.fetch_add(1, std::memory_order_release);
+}
+
+// the shell's gain: a linear ramp to the target over 150 ms, per call (no allocation, no lock)
+void LiveEngine::applyDuck(float* out, int frames) {
   const float tgt = duckTarget_.load(std::memory_order_relaxed);
   if (duckCur_ != tgt || duckCur_ != 1.f) {
     const float step = (float)(1.0 / (0.15 * cfg_.sampleRate));
@@ -100,7 +148,130 @@ void LiveEngine::render(float* out, int frames, int64_t wallNs) {
     }
     duckCur_ = g;
   }
+}
+
+// ---------------------------------------------------------------- F4d step 3: render-ahead ----------------------------------------------------------------
+
+// THE AUDIO CALLBACK BODY with renderAhead: publish where the callback is, copy, zero what is missing and count it, the duck ramp, wake the renderer. No core call, no lock, never waits.
+void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
+  // (frame, time) of this callback, as a pair the renderer can read whole: seq odd while it is written
+  cbSeq_.fetch_add(1); cbFrame_.store((int64_t)ring_.readPos()); cbNs_.store(wallNs); cbSeq_.fetch_add(1);
+  if (frames > cbMaxSeen_.load(std::memory_order_relaxed)) cbMaxSeen_.store(frames, std::memory_order_relaxed);
+  const int have = ring_.avail();
+  fillLast_.store(have, std::memory_order_relaxed);
+  { const int m = fillMin_.load(std::memory_order_relaxed); if (m < 0 || have < m) fillMin_.store(have, std::memory_order_relaxed); }
+  const int n = ring_.pop(out, frames);
+  if (n < frames) {
+    std::memset(out + 2 * (size_t)n, 0, sizeof(float) * 2 * (size_t)(frames - n));
+    shortReads_.fetch_add(1, std::memory_order_relaxed); shortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed);
+  }
+  applyDuck(out, frames);
   calls_.fetch_add(1, std::memory_order_release);
+  wakeRenderer();
+}
+
+// Sequentially consistent on purpose (word, then the sleeping flag; the renderer: flag, then the fill and the word): with weaker orders both sides could miss the other's store.
+void LiveEngine::wakeRenderer() {
+  wakeWord_.fetch_add(1);
+  if (rSleeping_.load()) futexWake(&wakeWord_);
+}
+
+int LiveEngine::aheadTarget() const {
+  if (!ring_.ready()) return 0;
+  const int cb = cbMaxSeen_.load(std::memory_order_relaxed);
+  const int byCb = (cb + kQ - 1) / kQ * kQ + 2 * kQ;
+  return std::min(std::max(depth_.load(std::memory_order_relaxed) * kQ, byCb), ring_.capacity() - kQ);
+}
+
+int LiveEngine::setAhead(int quanta) {
+  const int q = std::min(std::max(quanta, kAheadMin), kAheadMax);
+  depth_.store(q, std::memory_order_relaxed);
+  if (cfg_.renderAhead && run_.load()) { wakeWord_.fetch_add(1); futexWake(&wakeWord_); }   // a deeper target is filled now, not at the next callback
+  return q;
+}
+
+int64_t LiveEngine::wallOfFrame(int64_t f) const {
+  int64_t fr = 0, ns = 0;
+  for (int i = 0; i < 4; i++) {   // the callback writes the pair in well under a microsecond: a fourth torn read in a row is taken as it is (the value is an estimate for the CLOCK record)
+    const uint32_t s1 = cbSeq_.load();
+    fr = cbFrame_.load(); ns = cbNs_.load();
+    if (!(s1 & 1u) && cbSeq_.load() == s1) break;
+  }
+  if (ns <= 0) return 0;
+  return ns + (int64_t)((double)(f - fr) * 1e9 / cfg_.sampleRate);
+}
+
+void LiveEngine::parkRenderer() {
+  if (!cfg_.renderAhead || !run_.load() || !renderer_.joinable()) return;
+  std::unique_lock<std::mutex> lk(pm_);
+  parkWant_.store(true);
+  wakeWord_.fetch_add(1); futexWake(&wakeWord_);
+  pcv_.wait(lk, [&] { return parked_ || !run_.load(); });
+}
+
+void LiveEngine::unparkRenderer() {
+  { std::lock_guard<std::mutex> g(pm_); parkWant_.store(false); }
+  pcv_.notify_all();
+}
+
+int LiveEngine::discardRing() {
+  if (!cfg_.renderAhead || !ring_.ready()) return 0;
+  cbMaxSeen_.store(0, std::memory_order_relaxed); fillMin_.store(-1, std::memory_order_relaxed);
+  return ring_.discard();
+}
+
+AheadStats LiveEngine::aheadStats(bool resetWindow) {
+  AheadStats a;
+  a.on = cfg_.renderAhead;
+  if (!a.on) return a;
+  a.parked = parkedPub_.load(std::memory_order_relaxed);
+  a.depth = depth_.load(std::memory_order_relaxed); a.target = aheadTarget(); a.fill = fillLast_.load(std::memory_order_relaxed); a.cbMax = cbMaxSeen_.load(std::memory_order_relaxed);
+  a.fillMin = resetWindow ? fillMin_.exchange(-1, std::memory_order_relaxed) : fillMin_.load(std::memory_order_relaxed);
+  a.shortReads = shortReads_.load(std::memory_order_relaxed); a.shortFrames = shortFrames_.load(std::memory_order_relaxed); a.quanta = rQuanta_.load(std::memory_order_relaxed);
+  a.loadPeak = rLoadPeak_.load(std::memory_order_relaxed); a.loadAvg = rLoadAvg_.load(std::memory_order_relaxed);
+  a.worstNs = resetWindow ? rWorstNs_.exchange(0, std::memory_order_relaxed) : rWorstNs_.load(std::memory_order_relaxed);
+  return a;
+}
+
+// THE RENDERER THREAD: the one caller of thunder_live_process with renderAhead. Whole quanta while the ring is under its target, then asleep until a callback has read (or 20 ms).
+// It is the core's "audio thread" in every sense but the device's: flush-to-zero, no lock and no allocation inside the quantum. Parking and the hooks are outside it.
+void LiveEngine::renderLoop() {
+  setFlushToZero();
+  const int64_t quantumNs = (int64_t)((double)kQ * 1e9 / cfg_.sampleRate);
+  if (hooks_.start) hooks_.start(hooks_.user, quantumNs);
+  float* const l = ql_.data(); float* const r = qr_.data();
+  while (run_.load()) {
+    if (parkWant_.load()) {
+      std::unique_lock<std::mutex> lk(pm_);
+      if (parkWant_.load() && run_.load()) {
+        parked_ = true; parkedPub_.store(true); pcv_.notify_all();
+        pcv_.wait(lk, [&] { return !parkWant_.load() || !run_.load(); });
+        parked_ = false; parkedPub_.store(false);
+      }
+      continue;
+    }
+    const uint32_t seen = wakeWord_.load();   // BEFORE the fill is read: a callback that reads after this changes the word, and the wait below returns at once
+    if (ring_.fill() + kQ <= aheadTarget()) {
+      const int64_t t0 = monoNs();
+      const int64_t f0 = (int64_t)ring_.written();   // the host's frame count IS the frames rendered: always the previous call's end, never a re-anchor
+      const int rc = thunder_live_process(L_, l, r, kQ, f0, wallOfFrame(f0));   // the outputs are written even on an error (zeros)
+      (void)rc;
+      ring_.push(l, r, kQ);
+      procCalls_.fetch_add(1, std::memory_order_release);
+      const int64_t work = monoNs() - t0;
+      const double now = (double)work / (double)quantumNs, prev = rLoadPeak_.load(std::memory_order_relaxed);
+      rLoadPeak_.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);
+      rLoadAvg_.store(rLoadAvg_.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed);
+      if (work > rWorstNs_.load(std::memory_order_relaxed)) rWorstNs_.store(work, std::memory_order_relaxed);
+      rQuanta_.fetch_add(1, std::memory_order_relaxed);
+      if (hooks_.work) hooks_.work(hooks_.user, work, quantumNs);
+      continue;
+    }
+    rSleeping_.store(true);
+    if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) futexWait(&wakeWord_, seen, kRendererNapNs);
+    rSleeping_.store(false);
+  }
+  if (hooks_.stop) hooks_.stop(hooks_.user);
 }
 
 int LiveEngine::call(std::function<int(thunder_live*)> fn, int timeoutMs) {
@@ -132,9 +303,9 @@ void LiveEngine::controlLoop() {
       for (;;) {
         rc = t->fn(L_);
         if (rc != THUNDER_LIVE_E_BUSY || !run_.load() || monoNs() > t->deadlineNs) break;
-        // E_BUSY: nothing changed, the caller owns the retry, and only a process call empties a ring: wait for the next callback (at most 20 ms), collect, retry.
-        const int64_t c0 = calls_.load(std::memory_order_acquire);
-        for (int i = 0; i < 20 && calls_.load(std::memory_order_acquire) == c0 && run_.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // E_BUSY: nothing changed, the caller owns the retry, and only a process call empties a ring: wait for the next one (at most 20 ms), collect, retry.
+        const int64_t c0 = procCalls_.load(std::memory_order_acquire);   // (F4d step 3: the process call, whoever makes it: the callback, or the renderer thread)
+        for (int i = 0; i < 20 && procCalls_.load(std::memory_order_acquire) == c0 && run_.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         thunder_live_collect(L_);
       }
       if (rc == THUNDER_LIVE_E_BUSY && !run_.load()) rc = -1000;   // ANR fix: the engine is being shut down while this task still waited for room: nothing was applied (E_BUSY changes nothing), the caller is told like a dropped task

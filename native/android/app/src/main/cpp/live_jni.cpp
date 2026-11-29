@@ -6,12 +6,14 @@
 #include <jni.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <time.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -202,12 +204,14 @@ void hintCloseLocked() {
 }
 
 // The audio callback's part: no lock, no allocation. tid once per thread, the CPU every 64 callbacks (for the tune line), then the target (only when the period changed) and the report.
-inline void hintCallback(int64_t periodNs, int64_t workNs) {
+// `session` false (F4d step 3, render-ahead: the callback only copies): the cpu figure only. The callback thread then never publishes its tid, so the poller makes no session for it.
+inline void hintCallback(int64_t periodNs, int64_t workNs, bool session) {
+  if ((g_hint.cbN++ & 63) == 0) g_hint.cpu.store(sched_getcpu(), std::memory_order_relaxed);
+  if (!session) return;
   static thread_local int32_t myTid = 0;
   if (!myTid) myTid = (int32_t)gettid();
   if (g_hint.cbTid.load(std::memory_order_relaxed) != myTid) g_hint.cbTid.store(myTid, std::memory_order_relaxed);
   if (g_hint.periodNs.load(std::memory_order_relaxed) != periodNs) g_hint.periodNs.store(periodNs, std::memory_order_relaxed);
-  if ((g_hint.cbN++ & 63) == 0) g_hint.cpu.store(sched_getcpu(), std::memory_order_relaxed);
   void* s = g_hint.sess.load(std::memory_order_acquire);
   if (!s) return;
   if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = g_hint.sessTarget.load(std::memory_order_relaxed); }   // the target the poller created it with (the size may have changed since)
@@ -218,12 +222,47 @@ inline void hintCallback(int64_t periodNs, int64_t workNs) {
   if (g_hint.report(s, workNs > 0 ? workNs : 1) == 0) g_hint.reports.fetch_add(1, std::memory_order_relaxed); else g_hint.fails.fetch_add(1, std::memory_order_relaxed);
 }
 
+// F4d step 3 (29 Nov, docs/port/SCREENOFF-NOTES.md "the render-ahead thread"). The switch and the depth: what the NEXT nativeStart uses (Kotlin sets both before it; the depth also reaches a running engine).
+// true: the engine renders on its own ordinary thread into a ring and dataCallback only copies. false: the direct path of every build before this one (dataCallback calls the core).
+std::atomic<bool> g_renderAhead{true};
+std::atomic<int> g_aheadQ{4};            // quanta of 128 frames (GUESS: 4 = 10.7 ms of ring; the owner plays pads live, so start small and count the short reads)
+constexpr int kRendHintPct = 50;         // the renderer's ADPF target as a share of one quantum's length (GUESS, as kHintTargetPct)
+// The renderer thread's own business, done ON that thread through LiveEngine's hooks: its nice value and its ADPF session. It is an ordinary (CFS) thread, so the binder call that makes the session is fine here.
+// The five APerformanceHint calls are g_hint's (resolved under g_dev in nativeStart before the thread exists; never changed afterwards).
+struct RendHint {
+  void* sess = nullptr; uint32_t n = 0;   // the renderer thread's alone
+  std::atomic<int> state{0}, reports{0}, fails{0}, cpu{-1}, nice{0}, tid{0};   // state as g_hint.state
+};
+RendHint g_rh;
+void rendStart(void*, int64_t quantumNs) {
+  pthread_setname_np(pthread_self(), "ThunderRender");
+  const int tid = (int)gettid();
+  g_rh.tid = tid; g_rh.n = 0; g_rh.reports = 0; g_rh.fails = 0; g_rh.cpu = -1; g_rh.sess = nullptr;
+  // nice -19 (Android's THREAD_PRIORITY_URGENT_AUDIO), -16 (AUDIO) if that is refused; the scheduling class stays the ordinary one (the point of this thread: the low-latency callback thread is the one the Fold runs slowly)
+  if (setpriority(PRIO_PROCESS, (id_t)tid, -19) != 0) setpriority(PRIO_PROCESS, (id_t)tid, -16);
+  errno = 0; g_rh.nice = getpriority(PRIO_PROCESS, (id_t)tid);
+  if (!g_hint.getManager || !g_hint.create || !g_hint.report || !g_hint.close) { g_rh.state = 1; return; }
+  void* mgr = g_hint.getManager();
+  const int32_t t = (int32_t)tid;
+  g_rh.sess = mgr ? g_hint.create(mgr, &t, 1, quantumNs * kRendHintPct / 100) : nullptr;
+  g_rh.state = g_rh.sess ? 2 : 3;
+}
+void rendWork(void*, int64_t workNs, int64_t) {
+  if ((g_rh.n++ & 63) == 0) g_rh.cpu.store(sched_getcpu(), std::memory_order_relaxed);
+  if (!g_rh.sess) return;
+  if (g_hint.report(g_rh.sess, workNs > 0 ? workNs : 1) == 0) g_rh.reports.fetch_add(1, std::memory_order_relaxed); else g_rh.fails.fetch_add(1, std::memory_order_relaxed);
+}
+void rendStop(void*) {
+  if (g_rh.sess && g_hint.close) g_hint.close(g_rh.sess);
+  g_rh.sess = nullptr; g_rh.state = 0; g_rh.tid = 0;
+}
+
 std::mutex g_inMu;
 std::shared_ptr<tpa::LiveEngine> g_inEng;   // the engine the MIDI-in sink pushes to (a copy under g_inMu: the reader thread never meets a freed one)
 
 inline int64_t monoNs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec; }
 
-// THE AUDIO CALLBACK: the logger, then LiveEngine::render (flush-to-zero, thunder_live_process, interleave). No allocation, no lock, no JNI, no log.
+// THE AUDIO CALLBACK: the logger, then LiveEngine::render (direct: flush-to-zero, thunder_live_process, interleave; render-ahead: a copy out of the ring, zeros and a count when it is short). No allocation, no lock, no JNI, no log.
 void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   const int64_t t0 = monoNs();
   Live* lv = static_cast<Live*>(dev->pUserData);
@@ -244,7 +283,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   if ((int)frames > g_cbMax.load(std::memory_order_relaxed)) g_cbMax.store((int)frames, std::memory_order_relaxed);
   // F4d step 1: after the load figures, so its own cost is not in them. The TARGET is kHintTargetPct of the callback period, not the whole of it: a session told "the period" is satisfied by work that
   // just fits (the Fold sat at 84 % of its period stopped or playing, on a small core or a big one: the clock was lowered until the work filled the target), which leaves nothing for a heavy block.
-  hintCallback((int64_t)frames * 1000000000LL / (int64_t)dev->sampleRate * kHintTargetPct / 100, t1 - t0);
+  hintCallback((int64_t)frames * 1000000000LL / (int64_t)dev->sampleRate * kHintTargetPct / 100, t1 - t0, !e->renderAhead());
   }
 }
 
@@ -311,8 +350,10 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   auto eng = std::make_shared<tpa::LiveEngine>();
   { std::lock_guard<std::mutex> dl(g_dev);
     if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { LOGI("ma_device_init failed"); return -1; }
-    g.deviceInit = true; }
+    g.deviceInit = true;
+    hintResolveLocked(); }   // (F4d step 3) before the renderer thread exists: it makes its own session with these calls
   tpa::LiveEngine::Config ec; ec.sampleRate = (double)g.device.sampleRate; ec.maxBlock = 4096; ec.chains = chains == JNI_TRUE;
+  ec.renderAhead = g_renderAhead.load(); ec.aheadQuanta = g_aheadQ.load();   // F4d step 3: the mode is fixed for this engine's life; the depth can still be changed (nativeSetAhead)
   std::string err;
   if (!eng->create(ec, &err)) { LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked(); } return -2; }
   // H2: the MIDI host on the live handle's thunder_midi (U37-P5-NOTES call order: create, thunder_midiout_create + devices / ports on the control thread, then the audio callback). Before the control
@@ -327,6 +368,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     if (rc == 0) g.lastLatNs = v;
     if (rc != THUNDER_LIVE_E_BUSY) { int64_t exp = v; g.pendLatNs.compare_exchange_strong(exp, -1); }
   });
+  { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
   eng->startThreads();
   if (g.midiOn) {
@@ -360,7 +402,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
       if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); }
     return -3;
   }
-  LOGI("live engine started at %u Hz", g.device.sampleRate);
+  LOGI("live engine started at %u Hz (%s)", g.device.sampleRate, eng->renderAhead() ? "render-ahead" : "direct render");
   return (jint)g.device.sampleRate;
 }
 
@@ -372,15 +414,15 @@ void teardownLocked() {
   if (!eng && !g.deviceInit) return;
   if (eng && g.deviceInit) {
     eng->call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }, 500);
-    const int64_t c0 = eng->audioCalls();
-    for (int i = 0; i < 100 && eng->audioCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const int64_t c0 = eng->engineCalls();   // process calls (F4d step 3: the renderer's, with render-ahead; they go on while the stream reads the ring)
+    for (int i = 0; i < 100 && eng->engineCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } hintCloseLocked(); }   // stops the callback
   g.audioEng.store(nullptr, std::memory_order_release);
   tpa::setMidiInSink(nullptr);
   tpa::midiInStop();   // B3: the reader leaves with the engine (joined, 200 ms bound); the next start restarts it
   { std::lock_guard<std::mutex> lk(g_inMu); g_inEng.reset(); }
-  if (eng) eng->stopThreads();   // the control thread is the live handle's ONE control thread: it ends before this thread makes the MIDI control calls below
+  if (eng) eng->stopThreads();   // the control thread is the live handle's ONE control thread: it ends before this thread makes the MIDI control calls below. The renderer thread (F4d step 3) is joined here too, parked or not: no process call after this line
   if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }   // the sender delivers the Stop (<= about 0.5 s), then thunder_midiout_free: BEFORE destroy (live.h thunder_live_midi)
   if (eng) eng->destroy();       // joins what is left, then thunder_live_destroy
   eng.reset();
@@ -405,13 +447,15 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   auto eng = g.eng.get();
   if (!g.deviceInit || !eng) return -2;
   eng->call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }, 500);
-  const int64_t c0 = eng->audioCalls();
-  for (int i = 0; i < 40 && eng->audioCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));   // a dead stream makes no calls: the wait is 200 ms at most
+  const int64_t c0 = eng->engineCalls();
+  for (int i = 0; i < 40 && eng->engineCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));   // a dead stream makes no calls (and, with render-ahead, a full ring no quantum): the wait is 200 ms at most
+  eng->parkRenderer();   // F4d step 3: BEFORE the stream goes. From here no process call runs until unparkRenderer (a failed reopen below goes to teardown, which joins a parked renderer)
   std::unique_lock<std::mutex> dl(g_dev);   // status / stream-state readers skip their round while the stream is rebuilt
   ma_device_uninit(&g.device);
   g.deviceInit = false;
   hintCloseLocked();   // the old stream's callback thread is gone: its session goes with it
   g_cbMax.store(0, std::memory_order_relaxed);
+  eng->discardRing();   // parked and no callback: what was rendered for the old stream is dropped (the transport is stopped: tails at most), the new stream's callbacks are measured afresh
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
@@ -423,6 +467,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   cfg.notificationCallback = onDeviceNotification;
   if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_init failed: the host ends"); teardownLocked(); return -1; }
   g.deviceInit = true;
+  eng->unparkRenderer();   // before the start: the ring is full again when the first callback reads
   if (ma_device_start(&g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_start failed: the host ends"); teardownLocked(); return -1; }
   g_xrun.newStream();   // AAudio counts xruns per stream
   g_tuneGen.fetch_add(1, std::memory_order_relaxed);
@@ -543,7 +588,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
           const int x = g.aaXrun ? g.aaXrun(stream) : 0;
           const int b = tuneLocked(stream, x, g.aaBuf ? g.aaBuf(stream) : 0, (int)g.device.sampleRate);   // F4: may grow the buffer first; the stats then report the new size
           g_outLat.set(b > 0 ? b : 0, (int)g.device.sampleRate);
-          eng->setHostStats(b > 0 ? b : 0, x > 0 ? x : 0);   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
+          const uint64_t sh = eng->shortReads();   // F4d step 3: a short read of the ring is heard like an xrun: the host's underrun figure is the two together
+          eng->setHostStats(b > 0 ? b : 0, (x > 0 ? x : 0) + (int)(sh > 0x3fffffffu ? 0x3fffffffu : sh));   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
           // F2: the xruns AAudio counted since the A5 run began reach the gate's logger (N0 does the same in jni.cpp): "0 underruns" is then a measurement
           rtlog_host_underruns(&g_lrt, g_xrun.onStream(x));
           if (g.midiOn && b > 0 && g.device.sampleRate > 0) {   // the clock map's floor: one output buffer (an upper bound, as the host stats use it); only when it changed
@@ -823,17 +869,44 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[600];
+  char b[1200];
   const int cbMax = g_cbMax.load(std::memory_order_relaxed);
+  auto eng = g.eng.get();
+  tpa::AheadStats ah; if (eng) ah = eng->aheadStats(true);   // (the reader of the line resets the two windows: lowest fill, slowest quantum)
   std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, max %d of cap %d, burst %d%s) grew %d  xruns %d  load peak %.0f%% avg %.0f%% of the callback period  callback %d fr, largest %d  (%s)%s%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.ceil.load(), g_tune.cap.load(),
                 g_tune.burst.load(), g_tune.stuckPub.load() > 0 ? ", device refused more" : "", g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), cbMax, kForceCallback ? "forced 16 ms callbacks" : "device callbacks",
                 tpa::tuneHoldsTwo(g_tune.buf.load(), cbMax) ? "" : "  BUFFER UNDER 2 CALLBACKS", g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
   static const char* const kHint[] = {"not yet", "no API on this phone", "on", "createSession failed"};
   const int hs = g_hint.state.load();
   const size_t n = std::strlen(b);
-  std::snprintf(b + n, sizeof b - n, "  hint %s (target %d%%, sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], kHintTargetPct, g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
+  if (ah.on) std::snprintf(b + n, sizeof b - n, "  callback hint not used (it only copies)  cpu %d", g_hint.cpu.load());
+  else std::snprintf(b + n, sizeof b - n, "  hint %s (target %d%%, sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], kHintTargetPct, g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
+  // F4d step 3: the ring and the renderer. `min` = the lowest fill a callback met since this line was last read (0 with short reads counted = the renderer was late); the load is the engine's real cost now.
+  const size_t m = std::strlen(b);
+  if (ah.on) {
+    const int rs = g_rh.state.load();
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : "", ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6,
+                  (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());
+  } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
 }
-JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }
+// The page's CPU meter: the time the ENGINE takes over the time it has. Direct: the callback's. Render-ahead: the renderer's quantum over a quantum's length (the callback is a copy).
+JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) {
+  auto eng = g.eng.get();
+  if (eng && eng->renderAhead()) return (jdouble)eng->rendererLoad();
+  return (jdouble)g_load.load(std::memory_order_relaxed);
+}
+
+// F4d step 3: the switch (for the NEXT engine start; a running engine keeps its mode) and the ring depth in quanta (2 .. 64; a running engine takes it at once). Any thread.
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetRenderAhead(JNIEnv*, jobject, jboolean on) { g_renderAhead.store(on == JNI_TRUE); }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderAhead(JNIEnv*, jobject) { return g_renderAhead.load() ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead(JNIEnv*, jobject, jint quanta) {
+  const int q = std::min(std::max((int)quanta, tpa::LiveEngine::kAheadMin), tpa::LiveEngine::kAheadMax);
+  g_aheadQ.store(q);
+  auto eng = g.eng.get(); if (eng) eng->setAhead(q);
+  return (jint)q;
+}
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load()); }
 
 }  // extern "C"
