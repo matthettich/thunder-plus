@@ -16,12 +16,11 @@ object ThunderHost {
     val listeners = CopyOnWriteArrayList<(String) -> Unit>()   // every core event, as JSON text
     @Volatile var sampleRate = 0
         private set
-    @Volatile private var running = false
-    private var poller: Thread? = null
-    // N1 review A4 (UNVERIFIED at run time: no Android here). The core must never be destroyed while the poller may be inside it.
-    // shutdown() waits for the poller; if a listener keeps it longer, the core is left alone and the poller itself ends the engine
-    // when it leaves its loop (it is the only thread that calls nativePoll).
-    private val pendingStop = java.util.concurrent.atomic.AtomicBoolean(false)
+    // N1 review A4 / review P1-2 (UNVERIFIED at run time: no Android here). The core must never be destroyed while the poller may be inside it.
+    // shutdown() waits for the poller; if a listener keeps it longer, the core is left alone and the poller itself ends ITS generation
+    // when it leaves its loop; a new start is refused (startLocked -> -1) until then. See EngineCoordinator (JVM-tested).
+    private val engine = EngineCoordinator({ NativeEngine.nativeStop() })
+    private val running: Boolean get() = engine.isRunning
     private val main = Handler(Looper.getMainLooper())
 
     // ---- the owner's three 5-minute runs (A6) -------------------------------------------------------------------------
@@ -65,6 +64,7 @@ object ThunderHost {
     fun ensureRunning(ctx: Context): Boolean {
         for (round in 0 until 3) {
             if (!running) LiveEngine.shutdownAndWait()   // N2 H1a: the live host and the N0 test core would both open the output
+            if (!running) engine.awaitSettled(300)       // P1-2: an abandoned poller still owes its stop (outside the lock; it never needs ours)
             when (startLocked(ctx)) { 1 -> return true; 0 -> return false }
         }
         return false
@@ -72,25 +72,27 @@ object ThunderHost {
 
     private fun ensureRunningLocked(ctx: Context): Boolean = startLocked(ctx) == 1
 
-    /** 1: running; 0: the core did not start; -1: the live engine is (being) started again: the caller waits for its shutdown OUTSIDE this lock and retries. */
+    /** 1: running; 0: the core did not start; -1: the live engine is (being) started again, or an abandoned poller has not stopped its core yet: the caller waits OUTSIDE this lock and retries. */
     @Synchronized private fun startLocked(ctx: Context): Int {
         if (running) return 1
         if (LiveEngine.isUpOrStarting()) { LiveEngine.shutdown(); return -1 }
-        val sr = NativeEngine.nativeStart()
-        if (sr <= 0) return 0
-        sampleRate = sr
-        appCtx = ctx.applicationContext
-        running = true
-        clock.reset()
-        poller = Thread({ pollLoop() }, "thunder-poller").also { it.start() }
+        val r = engine.begin("thunder-poller", {
+            val sr = NativeEngine.nativeStart()
+            if (sr <= 0) false else { sampleRate = sr; appCtx = ctx.applicationContext; clock.reset(); true }
+        }, { gen -> pollLoop(gen) })
+        when (r) {
+            EngineCoordinator.Begin.BUSY -> return -1
+            EngineCoordinator.Begin.FAILED -> return 0
+            else -> {}
+        }
         try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.TEST.extra)) } catch (e: Exception) { /* engine still runs; the owner is told by the overlay */ }
         return 1
     }
 
-    private fun pollLoop() {
-        while (running) {
+    private fun pollLoop(gen: Long) {
+        while (engine.isActive(gen)) {
             var any = false
-            while (running) {
+            while (engine.isActive(gen)) {
                 val s = NativeEngine.nativePoll() ?: break
                 any = true
                 clock.onEvent(s)
@@ -105,23 +107,11 @@ object ThunderHost {
             }
             if (!any) try { Thread.sleep(5) } catch (e: InterruptedException) { }
         }
-        if (pendingStop.compareAndSet(true, false)) NativeEngine.nativeStop()   // shutdown() gave up waiting: the poller is out of the core now
+        // the generation's stop (if shutdown() abandoned it) is done by EngineCoordinator when this returns
     }
 
     /** Ends the engine. Safe to call twice. */
-    @Synchronized fun shutdown() {
-        if (!running) return
-        running = false
-        val p = poller
-        poller = null
-        try { p?.join(2000) } catch (e: InterruptedException) { }
-        if (p != null && p.isAlive) {
-            pendingStop.set(true)   // the poller is inside a listener: do not destroy the core under it; it ends the engine itself
-            if (!p.isAlive && pendingStop.compareAndSet(true, false)) NativeEngine.nativeStop()   // it left in the meantime
-            return
-        }
-        NativeEngine.nativeStop()
-    }
+    @Synchronized fun shutdown() = engine.shutdown()   // same lock as startLocked / commandLocked, as before
 
     /** Stops the foreground service, whose onDestroy ends the engine. */
     fun stop(ctx: Context) {
@@ -129,7 +119,7 @@ object ThunderHost {
         shutdown()
     }
 
-    val isRunning: Boolean get() = running
+    val isRunning: Boolean get() = engine.isRunning
 
     /** A command from the page or the overlay (JSON text). `open` / `close` / `play` / `stop` also manage the engine and service. */
     fun command(ctx: Context, json: String): Boolean {

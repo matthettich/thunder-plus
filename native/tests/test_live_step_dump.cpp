@@ -196,7 +196,7 @@ int main() {
   }
   { // 3. the edit goldens
     JsonDoc cd; cd.parse(readFile(root + "/native/tests/golden/seq-edit-cases.json")); const Json ids = cd.root().arr("ids");
-    CHECK(ids.size() == 24, "24 edit cases (%zu)", ids.size());
+    CHECK(ids.size() == 25, "25 edit cases (%zu)", ids.size());
     for (size_t k = 0; k < ids.size(); k++) {
       const std::string id(ids.at(k).asStr()); const std::string gt = readFile(root + "/native/tests/golden/seq-edit-" + id + ".json");
       JsonDoc gd; if (!gd.parse(gt)) { CHECK(false, "edit-%s: no golden", id.c_str()); continue; }
