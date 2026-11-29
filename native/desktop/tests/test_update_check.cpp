@@ -51,6 +51,9 @@ int main() {
     ReleaseInfo r = newestRelease(g); CHECK(r.found && r.version == "1.4.0", "a release with a native asset of a higher version is offered (got %s)", r.version.c_str());
     ReleaseInfo o = newestRelease(g, "other-platform.zip"); CHECK(!o.found, "a native asset for another platform does not count");
     CHECK(!newestRelease("[{\"tag_name\":\"v2.0.0\",\"assets\":[{\"name\":\"Thunder-Plus-native-2.0.1-" + std::string(kNativeAssetSuffix) + "\"}]}]").found, "a native asset of another version than the tag does not count"); }
+    { const std::string f = "[{\"tag_name\":\"v2.0.0\",\"assets\":[{\"name\":\"Thunder-Plus-native-2.0.0-mac-arm64.zip\"}]}]";   // owner, 29 Nov: Mac is arm64 only
+      CHECK(newestRelease(f, "mac-arm64.zip").found, "the Mac asset suffix is mac-arm64.zip: an arm64 asset counts");
+      CHECK(!newestRelease(f, "mac-universal.zip").found, "a mac-universal suffix no longer matches the arm64 asset"); }
   CHECK(!newestRelease("").found && !newestRelease("not json").found && !newestRelease("[]").found && !newestRelease("{\"message\":\"rate limited\"}").found && !newestRelease("[1,null,\"x\"]").found, "garbage and empty feeds offer nothing");
   CHECK(newestRelease(rel("v9.0.0")).found, "a single release object is accepted");
 

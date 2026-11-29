@@ -304,10 +304,10 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # N4 release assets, named the way the shells own update check reads them (native/desktop/shared/update_check.h: Thunder-Plus-native-<version>-<win-x64|mac-universal>.zip).
+  # N4 release assets, named the way the shells own update check reads them (native/desktop/shared/update_check.h: Thunder-Plus-native-<version>-<win-x64|mac-arm64>.zip).
   # ONLY on a push to native whose head commit message contains [release-desktop], or a manual run with the release box ticked; never for a pull request.
-  # TRUTHFUL NAMES: the Mac build here is arm64 only, so its asset is ...-mac-arm64.zip, NOT ...-mac-universal.zip, and it is a PRE-release with tag native-desktop-<version> (not v<digit>).
-  # The shells updater therefore offers none of this yet: it wants a non-pre-release, a v<digit> tag and the name ...-mac-universal.zip. docs/port/DESKTOP-RELEASE-NOTES.md lists what the lead must decide.
+  # NAMES: the Mac build here is arm64 only (owner, 29 Nov: no Intel Mac) and the shells updater reads ...-mac-arm64.zip; it is a PRE-release with tag native-desktop-<version> (not v<digit>).
+  # The shells updater therefore offers none of this yet: it wants a non-pre-release and a v<digit> tag (the asset name now matches). docs/port/DESKTOP-RELEASE-NOTES.md lists what the lead must decide.
   desktop-release-publish:
     name: Attach the desktop builds to a pre-release (shell asset names)
     needs: [windows, macos]

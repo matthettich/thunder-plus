@@ -30,19 +30,19 @@ Windows:
 
 To update: click the link again and replace the old folder / app. It is a different program from the Electron app and does not touch it.
 
-## Updater naming mismatch (decisions open for the lead)
+## Updater naming (Mac name decided; tag rules still open)
 The shells' check (`native/desktop/shared/update_check.{h,cpp}`, H8 section "Open questions" 1) offers a release only if ALL of these hold:
 - it is not a draft and NOT a pre-release;
 - the tag is exactly `v<digits>(.<digits>)*`;
-- it carries `Thunder-Plus-native-<tag without v>-win-x64.zip` (Windows) or `Thunder-Plus-native-<tag without v>-mac-universal.zip` (Mac);
+- it carries `Thunder-Plus-native-<tag without v>-win-x64.zip` (Windows) or `Thunder-Plus-native-<tag without v>-mac-arm64.zip` (Mac);
 - its version is newer than the app's.
 
 What this workflow does differs on purpose:
-- **Mac is arm64 only** (CI builds one architecture). The asset is therefore named `...-mac-arm64.zip`, not `mac-universal`. I did not rename it.
+- **Mac is arm64 only** (CI builds one architecture). DECIDED (owner, 29 Nov: no Intel Mac): arm64 only. The shells updater now reads `...-mac-arm64.zip` (`kNativeAssetSuffix` in `update_check.h`), so the asset name matches.
 - **Pre-release and non-`v` tag**, so the Electron updater (which follows `v<digit>` tags) and the shells can never pick it up by accident. A real offer to users needs a non-pre-release `v<digit>` tag, which the Electron updater also sees.
 
 So today the shells' "Check for update" offers nothing from these releases. Decisions:
-1. Mac: build universal in CI (`CMAKE_OSX_ARCHITECTURES="arm64;x86_64"`, about double the build time) and rename to `mac-universal`, OR change `kNativeAssetSuffix` for Mac to `mac-arm64` in `update_check.h` (a one-line change plus its tests).
+1. Mac asset name: DECIDED. arm64 only; owner, 29 Nov: no Intel Mac. `kNativeAssetSuffix` is `mac-arm64.zip` (tests updated). No universal build is needed.
 2. When a real native release exists: tag `v<digits>` and not a pre-release, and settle how the Electron updater must treat that tag (it reads the same tag form; check `electron/updater.js` first). The `desktop-release-publish` job would then need `--prerelease` removed and the tag changed; I left it safe.
 3. Windows asset name already matches (`win-x64`), only the tag / pre-release rules differ.
 

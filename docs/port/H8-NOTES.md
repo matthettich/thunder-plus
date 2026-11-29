@@ -42,6 +42,6 @@ Branch `n4/h8-files-updater` (PR into `native`). `native/core` and every audio-t
 - Windows code signing (Authenticode) is not part of H8.
 
 ## Open questions for the lead
-1. **Native release tags / feed (decided by the lead).** A release is offered only if it carries a native desktop asset for the running platform: `Thunder-Plus-native-<version>-mac-universal.zip` or `Thunder-Plus-native-<version>-win-x64.zip` (`<version>` = the tag without the v; defined once, `kNativeAssetPrefix` / `kNativeAssetSuffix` in `update_check.h`). Electron releases are ignored until the first native release exists. Tag / pre-release / draft rules still apply. The native release workflow must name its assets this way.
+1. **Native release tags / feed (decided by the lead; Mac asset arm64 only, owner, 29 Nov: no Intel Mac).** A release is offered only if it carries a native desktop asset for the running platform: `Thunder-Plus-native-<version>-mac-arm64.zip` or `Thunder-Plus-native-<version>-win-x64.zip` (`<version>` = the tag without the v; defined once, `kNativeAssetPrefix` / `kNativeAssetSuffix` in `update_check.h`). Electron releases are ignored until the first native release exists. Tag / pre-release / draft rules still apply. The native release workflow must name its assets this way.
 2. Check-only is by design (an unsigned build cannot replace itself); Sparkle / WinSparkle are not used.
 3. Windows installer: not built here (`--register-file-type` is the documented hook).
