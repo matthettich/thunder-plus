@@ -97,10 +97,11 @@ test('wvLiveMod + wavesChanged: mirrored edits go to the nodes at once and the h
 test('the editor forwards every engine edit to the host, and the page takes them', () => {
   const n = (s, re) => (s.match(re) || []).length;
   // every place that edits the engine's patch also tells the host (a new bridge call without a hostEd beside it would be heard in the editor only)
-  for (const [op, br] of [['add', /bridge\.addModule\(/g], ['remove', /bridge\.removeModule\(/g], ['connect', /bridge\.connect\(/g], ['disconnect', /bridge\.disconnect\(/g], ['text', /bridge\.setText\(/g]])
+  for (const [op, br] of [['add', /bridge\.addModule\(/g], ['remove', /bridge\.removeModule\(/g], ['connect', /bridge\.connect\(/g], ['disconnect', /bridge\.disconnect\(/g]])
     assert.equal(n(ed, new RegExp("hostEd\\([^;]*op:'" + op + "'", 'g')), n(ed, br), op + ': one hostEd per bridge call');
   assert.equal(n(ed, /bridge\.setParam\(/g), n(ed, /hostEd\.param\(/g), 'param: one hostEd.param per bridge.setParam');
   assert.ok(/hostEd\.flush\(\); TW\.save\(/.test(ed), 'waiting values go before the hand-off');
+  assert.ok(/const LIVE_MIRROR = true;/.test(ed) && /TW\.mod && \(!bridge \|\| LIVE_MIRROR\)\) TW\.mod\(\{ op:'text'/.test(ed) && /const LIVE_MIRROR = false;/.test(H.read('chains/index.html')), 'a typed formula (the shared block): waves tells the host too, chains as before');
   assert.ok(/mod: m => \{ try \{ wvLiveMod\(m\); \}/.test(src), 'thunderWaves.mod');
   assert.ok(/doc:\(WV\.live && WV\.liveOf === WV\.doc \? WV\.live : WV\.doc\)/.test(src), 'a new node starts from the edited patch');
   const v = src.match(/waves\/waves-worklet\.js\?v=(\d+)/g); assert.ok(v && new Set(v).size === 1, 'one worklet version in the page');

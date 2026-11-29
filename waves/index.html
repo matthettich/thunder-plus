@@ -1877,7 +1877,7 @@ function exprMessage(code, pos){
 function exprShort(t){ const s = exprText({ text:t }).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; }
 function exprSend(m, v){
   if (bridge) bridge.setText(m.id, v);
-  hostEd({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines)
+  if (EMBED && TW && TW.mod && (!bridge || LIVE_MIRROR)) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines; LIVE_MIRROR: …waves has its own engine AND the song's live pads to tell)
 }
 function buildExpr(n){
   const m = n.m, id = 'exerr-' + String(m.id).replace(/[^\w-]/g, '');
@@ -2705,6 +2705,7 @@ const newId = p => (p || 'm') + Date.now().toString(36) + Math.floor(Math.random
    and everything else is saved under its own names so it never mixes with the standalone waves. */
 const TW = (() => { try { return window.parent !== window && window.parent.thunderWaves || null; } catch (e) { return null; } })();
 const EMBED = !!TW, KP = EMBED ? 'thunderplus.waves.' : 'waves.';
+const LIVE_MIRROR = true;   // (the shared block's exprSend: a typed formula goes to the host as well as to this editor's own engine; false in …chains)
 /* LIVE EDITS (29 Nov): inside Thunder Plus every edit of the patch also goes to the app AT ONCE (TW.mod: the message this editor's own engine gets), so the song's live waves pads follow a
    control as it moves; the whole patch is still handed over 1.2 s after the last edit (store.save), for saving and undo. Values are gathered per frame (a drag sends many), the latest of each wins;
    anything else goes in order, the waiting values first. hostEd.flush() before a hand-off: the app's copy is then the patch being handed over, and it does not reload its engines. */
@@ -2793,7 +2794,7 @@ class PatchStore {
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
-    if (EMBED){ try { hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+    if (EMBED){ try { if (typeof hostEd === 'function') hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
