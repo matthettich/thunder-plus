@@ -114,7 +114,7 @@ int tuneLocked(void* stream, int x, int b, int sr) {
   if (burst <= 0 || x < 0) return b;   // a negative count is an AAudio error (a disconnected stream), not a new stream
   const int gen = g_tuneGen.load(std::memory_order_relaxed);
   const bool fresh = stream != g_tune.stream || gen != g_tune.gen || x < g_tune.lastX;   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
-  if (fresh) { g_tune.stream = stream; g_tune.gen = gen; g_tune.lastX = x; g_tune.grows = 0; g_tune.stuck = 0; g_cbMax.store(0, std::memory_order_relaxed); }
+  if (fresh) { g_tune.stream = stream; g_tune.gen = gen; g_tune.lastX = x; g_tune.grows = 0; g_tune.stuck = 0; }   // (g_cbMax is zeroed where a stream is MADE: start, reopen, the re-route notice. Not here: the first poll would throw away the callbacks already seen)
   int ceil = tpa::tuneCeil(burst, cap, sr, kTuneMaxS);
   if (g_tune.stuck > 0) ceil = std::min(ceil, g_tune.stuck);   // AAudio refused to go past this size on this stream: stop asking
   const int cbMax = kForceCallback ? std::max(g_cbMax.load(std::memory_order_relaxed), (int)((int64_t)sr * kCallbackMs / 1000)) : g_cbMax.load(std::memory_order_relaxed);
@@ -148,6 +148,7 @@ struct Hint {
   int (*report)(void*, int64_t) = nullptr;
   void (*close)(void*) = nullptr;
   std::atomic<void*> sess{nullptr};
+  std::atomic<int64_t> sessTarget{0};   // the target `sess` was created with: stored BEFORE sess is published, read by the callback when it meets a new sess
   std::atomic<int32_t> cbTid{0};        // written by the callback
   std::atomic<int64_t> periodNs{0};     // written by the callback: the deadline the session is created with
   int32_t sessTid = 0;                  // poller only (under g_dev)
@@ -182,6 +183,7 @@ void hintPollLocked() {
   void* s = mgr ? g_hint.create(mgr, &tid, 1, target) : nullptr;
   g_hint.sessTid = tid;   // one try per thread: a failed create is not retried every 500 ms
   if (!s) { g_hint.state = 3; return; }
+  g_hint.sessTarget.store(target, std::memory_order_relaxed);   // before the exchange below publishes the session (release): the callback's acquire load of sess sees it
   if (void* old = g_hint.sess.exchange(s, std::memory_order_acq_rel)) g_hint.retired.push_back(old);
   g_hint.sessions++; g_hint.state = 2;
 }
@@ -204,7 +206,7 @@ inline void hintCallback(int64_t periodNs, int64_t workNs) {
   if ((g_hint.cbN++ & 63) == 0) g_hint.cpu.store(sched_getcpu(), std::memory_order_relaxed);
   void* s = g_hint.sess.load(std::memory_order_acquire);
   if (!s) return;
-  if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = periodNs; }   // created with this period by the poller (or close to it)
+  if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = g_hint.sessTarget.load(std::memory_order_relaxed); }   // the target the poller created it with (the size may have changed since)
   if ((periodNs > 2 * g_hint.cbTarget || 2 * periodNs < g_hint.cbTarget) && g_hint.update) { g_hint.update(s, periodNs); g_hint.cbTarget = periodNs; }   // only a real change of size (2x): AAudio may vary the callback by a few frames, and this is a binder call
   if (g_hint.report(s, workNs > 0 ? workNs : 1) == 0) g_hint.reports.fetch_add(1, std::memory_order_relaxed); else g_hint.fails.fetch_add(1, std::memory_order_relaxed);
 }
@@ -242,6 +244,7 @@ void onDeviceNotification(const ma_device_notification* n) {
   if (n->type == ma_device_notification_type_rerouted) {
     g_xrun.newStream();
     g_tuneGen.fetch_add(1, std::memory_order_relaxed);   // the tuner sets the new stream's start size
+    g_cbMax.store(0, std::memory_order_relaxed);          // the new stream's callbacks are measured afresh
     if (g.midiOn.load(std::memory_order_relaxed)) tpa::host().remap();   // a new AAudio stream is a new timestamp pair: MidiHost::remap() is one atomic store (midi_out.h); host() is a function-local static, already built by the engine start
   }
 }
@@ -330,7 +333,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
                    g.aaTs = (int32_t(*)(void*, int32_t, int64_t*, int64_t*))dlsym(g.aaLib, "AAudioStream_getTimestamp"); g.aaWritten = (int64_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesWritten");
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
                    g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
-  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear();
+  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear(); g_cbMax.store(0, std::memory_order_relaxed);
   rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
   g.eng.set(eng);
   g.audioEng.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
@@ -397,6 +400,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   ma_device_uninit(&g.device);
   g.deviceInit = false;
   hintCloseLocked();   // the old stream's callback thread is gone: its session goes with it
+  g_cbMax.store(0, std::memory_order_relaxed);
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
