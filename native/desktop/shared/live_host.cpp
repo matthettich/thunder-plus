@@ -211,15 +211,18 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
 }
 
 bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* json) {
-  std::lock_guard<std::mutex> lk(life_);
-  auto eng = eng_.get();
-  if (!eng || !songText_) { if (json) *json = "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}"; return false; }
+  // Review P2-2: life_ only to copy the engine and the two texts (shared_ptrs: they keep the strings alive); songFit parses the whole song (up to 16 MiB) and runs OUTSIDE it, so a shutdown / start / reset never waits behind a fit (the nativePadTake rule, A3).
+  std::shared_ptr<std::string> song, kit; FitFn fitFn;
   uint32_t caps = thunder_live_caps();
+  { std::lock_guard<std::mutex> lk(life_);
+    auto eng = eng_.get();
+    if (!eng || !songText_) { if (json) *json = "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}"; return false; }
 #ifdef THUNDER_LIVE_F_CHAINS
-  if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
+    if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
 #endif
+    song = songText_; kit = kitText_; fitFn = fitFn_; }
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
-  tpa::FitResult r = tpa::songFit(*songText_, kitText_ ? std::string_view(*kitText_) : std::string_view(), caps, 0, hasLxr(), ctx);
+  tpa::FitResult r = (fitFn ? fitFn : FitFn(tpa::songFit))(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, hasLxr(), ctx);
   if (json) *json = r.json(rev);
   if (out) *out = std::move(r);
   return true;
