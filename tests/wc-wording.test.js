@@ -91,9 +91,9 @@ for (const [ed, src] of Object.entries(ED)) {
     // sentence case: a capital after the first word only for acronyms and In / Out
     for (const [t, l] of lab) for (const w of l.split(/\s+/).slice(1)) assert.ok(!/^[A-Z]/.test(w) || /^[A-Z0-9&+\/-]+$/.test(w) || w === 'In' || w === 'Out', t + ': "' + l + '" is not sentence case');
   });
-  test(ed + ' U5: the bus meters of waves are Waves In, as the Out module says', () => {
+  test(ed + ' U5: the bus meters of waves are Bus, as the Out module says', () => {
     if (ed !== 'waves') return;
-    assert.match(src, /id="meters" title="Waves In 1–8"/); assert.match(src, /title:'Waves In ' \+ \(k \+ 1\)/); assert.doesNotMatch(src, /title="Out 1–8"|'Out ' \+ \(k \+ 1\) \+ ' \/ Waves In'/);
+    assert.match(src, /id="meters" title="Bus 1–8"/); assert.match(src, /title:'Bus ' \+ \(k \+ 1\)/); assert.doesNotMatch(src, /title="Out 1–8"|'Out ' \+ \(k \+ 1\) \+ ' \/ Bus'|Waves In|Host In/);
   });
 }
 

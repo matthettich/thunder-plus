@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 29 Nov: build 706, …waves live edits (branch `waves-live-edits`, PR into `beta`; 705 is an open PR)
+
+- Owner: "I can't hear updates when I make them in a waves patch", and "it's hard to tell what 'host input' is connected to what voice". **Cause:** the waves screen handed the patch to the app 1.2 s after the last edit, and every live waves node then reloaded it (held notes cut, voices reset); what the editor plays is its own engine, so a control turned there was never heard on the song's pads. **Fix** (the lead's two commits; comments at `wvAudioKey` / `wvLiveMod` in `index.html`): each edit also goes at once through `thunderWaves.mod` to `wvLiveMod`, which keeps `WV.live` (the app's copy of what the nodes play) and sends the same message to the nodes (`{ed}` in WavesLiveProc), applied in place; at the hand-off the nodes reload only when `wvAudioKey` says the audible patch is not what they already play. `thunderWaves.liveState()` returns 'live' | 'render' | 'wait'.
+- **Not changed:** a pad on Rendered (Settings, Audio, Live engines, or the safety net switched live engines off on this device) still updates only when it re-renders; one patch per song, eight buses; stored data, parameter names and the module ids `hostIn` / `out` are as before (the renames are text only).
+- **Renames (text only):** the `hostIn` module "Host In" is now **Notes In** (module title, module list, help, tips, the Synth page's pad status; its text says it is the notes of whichever instrument plays the patch, not tied to an instrument number). The Out module's Output "Waves In 1..8" is now **Bus 1..8** (editor meters' titles, Out help and note, the Synth page's waves selector and status text: a waves instrument set to Bus N plays that output). The tip / help text lives in the SHARED EDITOR block, so it was edited in `chains/` and synced (`tools/sync-shared.py`); chains' own modules (Track In, Chain Out) are unchanged.
+- **Chip:** a small LIVE / RENDERED chip in the waves top bar (`#lvchip`, after the bus meters; only inside Thunder Plus), polled once a second while the editor is visible (and on open / resume) from `TW.liveState()`; nothing for 'wait'. Under 760 px it leaves the bar, under 640 px it sits in the overflow menu with the CPU readout.
+- Tests: `tests/waves-live-edits.test.js` (the lead's) and the wording tests (`tests/wc-wording.test.js`, sweep scripts) follow the new names. Build 706, `sw.js` v706, changelog 706.
+
 ### 28 Nov: build 704, step components (RST RUP RDN MUL SWP GTO SPK PUL HLD; branch `step-components`, from `beta`, PR into `beta`)
 
 - Owner's idea: the OP-Z and OP-XY step components as tracker commands. Nine new names on the end of `FXC` after FLZ (saved songs keep their numbers; `tests/patch-knobs.test.js` pins the tail). All in `makeSeq`; `core/seq-core.js` regenerated. Not in `MST_FXC`.
@@ -969,6 +977,15 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
    message or a song table; read only what has played, r ≤ p, as tests/flex.test.js checks), FlexCore regenerated with
    `node tools/make-fx-cores.mjs`. The lead writes the engine family; editor, saving and tests can be delegated. Songs keep their user
    bank (Drive sync carries it). Not started.
+   **Noted (owner, 29 Nov): a modulation display for the …chains LFO.** It should show the waveform and where the LFO is on it right now, like the MOD
+   window's display, either inside the LFO module itself or as a separate "display" module. Not started, not decided which of the two (a display
+   module would also serve other control sources; the existing scope module and the collapsed-module summary are the places to look first).
+   **Wanted (owner, 29 Nov): pump's bouncing ball delay (pump BOUNCE) as a Thunder Plus effect.** Where it is: `matthettich/pump`, branch
+   `feat/bounce` (3 commits of 23 Nov on top of `e43ee10`, the commit Thunder Plus pins: `plugins/bounce/BounceEngine.hpp`, 22 parameters,
+   `tests/test_bounce.cpp`). It is NOT in pump's `main`, so the bundled `pump/pump.wasm` and the native pin do not have it. Steps: (1) the owner
+   merges `feat/bounce` into pump `main` (his repo, his call); (2) re-pin pump on `beta` (wasm, `pump-meta.js`, the effect list, its own effect
+   like the other creative pump effects) and on `native` (the pin and the prepare-pump step: see PR #225 / #353 for how a re-pin goes);
+   (3) tests and a punch-list item. Mostly delegable; the lead reads the re-pin. Not started.
 10. **Put off for now, in one bucket:** sampler key zones, velocity layers and round robin (5 Nov); pump AMP (on hold); porting pump TABLE (skipped).
 
 ### Pump re-pin: waits on pump (18 Nov)
@@ -1003,6 +1020,12 @@ the WOB test as above; native re-pins (PR #225) to the same commit.
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**…waves live edits, Notes In / Bus names, LIVE chip (29 Nov; build 706, branch `waves-live-edits`: not merged until you have tried them)**
+- [ ] **Computer: a song with a waves instrument playing in a loop; open Waves and turn a filter cutoff or a level control while it plays.** Pass: the change is heard while you turn, and held notes do not cut.
+- [ ] **Computer: same song, add a cable or remove a module in the waves patch while it plays.** Pass: heard at once, with no restart of the sound.
+- [ ] **Phone: open Waves (on the Fold cover screen the chip is in the More menu) and read the chip.** Pass: it says LIVE or RENDERED and matches Settings, Audio, Live engines (Auto is LIVE unless this device switched live engines off; Rendered is RENDERED).
+- [ ] **Computer: in Waves look at the Out module's Output, then at the waves instrument's selector on the Synth page.** Pass: Output shows Bus 1 to 8, the Synth page selector shows Bus 1 to 8 and the same bus number plays the same Out; the input module is called Notes In.
 
 **Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)**
 - [ ] **Phone or computer, ramps: on a one-row pattern repeated (or a loop) type a note with `RUP 14`, then `RDN 23`; then give the track a KEY FOLLOW instrument, set SCA (or the song's scale) to major and try `RUP 13` again.** Pass: with `RUP 14` the note climbs a semitone each pass for 4 passes, then starts over (C C# D D# C ...); `RDN 23` falls 2 semitones for 3 passes; with KEY FOLLOW and a scale the same steps are scale steps (C D E, never a note outside the scale).

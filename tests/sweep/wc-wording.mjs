@@ -90,7 +90,7 @@ async function run(ed, CSS, OLD) {
     ok(`${ed} U6: no two modules share a name`, !dup.length, dup.join(', '));
     const AC = /^[A-Z0-9][A-Z0-9&+\/-]*$/, IO = new Set(['In', 'Out']);
     const caseBad = [...new Set(titles)].filter(t => t.split(/\s+/).slice(1).some(w => /^[A-Z]/.test(w) && !AC.test(w) && !IO.has(w)));
-    ok(`${ed} U6: sentence case (a capital only on the first word, acronyms, and In / Out in Track In, Chain Out, Host In, Sidechain In / Out)`, !caseBad.length, caseBad.join(' | '));
+    ok(`${ed} U6: sentence case (a capital only on the first word, acronyms, and In / Out in Track In, Chain Out, Notes In, Sidechain In / Out)`, !caseBad.length, caseBad.join(' | '));
     // palette descriptors moved into the tooltip
     const noBr = pal.filter(p => /[(·]/.test(p[1]) && p[1] !== 'Pump (ducking)');   // (Pump (ducking) is the module's own name, on the title bar and in Help too)
     ok(`${ed} U6: no list entry carries a bracketed descriptor any more (the tooltip has it)`, !noBr.length, JSON.stringify(noBr.slice(0, 3)));
@@ -117,7 +117,7 @@ async function run(ed, CSS, OLD) {
     ok(`${ed} U5: Help says Audio, Control and Gate for the three kinds (no "Sound:" or "CV")`, /Audio:/.test(ht.legend) && /Control:/.test(ht.legend) && /Gate:/.test(ht.legend) && !/Sound:/.test(ht.legend) && !/\bCV\b/.test(ht.all) && !/control voltage/i.test(ht.all), ht.legend);
     await page.keyboard.press('Escape');
     const wv = ed === 'waves' ? await page.evaluate(() => ({ m: document.getElementById('meters').title, b: [...document.querySelectorAll('#meters .b')].map(x => x.title) })) : null;
-    if (wv) ok(`waves U5: the bus meters say Waves In, as the Out module does (${wv.m}; ${wv.b[0]})`, /^Waves In 1/.test(wv.m) && wv.b.every((t, i) => t === 'Waves In ' + (i + 1)) && !/Out 1/.test(wv.m + wv.b.join('')));
+    if (wv) ok(`waves U5: the bus meters say Bus, as the Out module does (${wv.m}; ${wv.b[0]})`, /^Bus 1/.test(wv.m) && wv.b.every((t, i) => t === 'Bus ' + (i + 1)) && !/Out 1/.test(wv.m + wv.b.join('')));
 
     // ============ U7: nothing cut (open, Compact; 1440 mouse) ============
     const fit = () => S(page, `(() => { const o = { title: [], word: [], brk: [], val: [], port: [], valsOut: [] };

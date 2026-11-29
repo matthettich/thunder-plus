@@ -56,6 +56,7 @@ button{cursor:pointer}
 /* U8 (13 Nov): the readout's green, amber and red are mixed with the skin's ink, so they keep 4.5 : 1 on a white page and on a dark skin alike (the amber was 2.6 : 1) */
 .fps.good{--c:color-mix(in srgb, #1f8a4c 55%, var(--ink)); color:var(--c); border-color:var(--c)} .fps.ok{--c:color-mix(in srgb, #b07a00 45%, var(--ink)); color:var(--c); border-color:var(--c)} .fps.low{--c:color-mix(in srgb, var(--rec) 60%, var(--ink)); color:var(--c); border-color:var(--c)}
 .meters{display:inline-flex; align-items:center; gap:3px; padding:6px 8px}
+.lvchip[hidden]{display:none} .lvchip.live{--c:color-mix(in srgb, var(--audio) 70%, var(--ink)); color:var(--c); border-color:var(--c)} .lvchip.rend{opacity:.6}   /* B (29 Nov): LIVE / RENDERED chip, only inside Thunder Plus */
 .meters .b{width:12px; height:9px; background:var(--track); position:relative; overflow:hidden}
 .meters .b i{position:absolute; inset:0; transform-origin:left; background:var(--audio); transform:scaleX(0)}
 .zoomctl{display:flex; align-items:center; gap:4px}
@@ -406,7 +407,7 @@ body.learning .row.sl{outline:1px dashed var(--muted); outline-offset:3px}
 /* T2 (13 Nov, audit T2): Fit stays at every width; on a very narrow screen the percent readout goes first */
 @media (max-width: 520px){ .bar #zoomval{display:none} }
 @media (max-width: 1340px){ .bar .vsep{display:none} .bar h1{font-size:17px} .bar .pname{width:96px; font-size:14px} .bar .fps{font-size:12.5px; padding:5px 6px} }
-@media (max-width: 760px){ .bar .meters, #vcount{display:none} .hint{max-width:calc(100% - 24px)} }
+@media (max-width: 760px){ .bar .meters, #vcount, .bar > .lvchip{display:none} .hint{max-width:calc(100% - 24px)} }
 /* ═══ PASS 3 (13 Nov 2026, "Phone": audit M10, T4, T6, T7, T8, T9, T12, T14) ═══ */
 /* PLAY / EDIT (M10): two buttons in the bar; the one that is on is filled (the skins' own .on look, so it reads in every skin). In Play the patch also wears a
    frame and a PLAY tag in the skin's ink, and what cannot be done there is dimmed. Colours are the editors' variables only. */
@@ -535,7 +536,8 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
   <div class="spacer"></div>
   <span class="fps" id="cpuv" title="How busy the sound engine is">CPU –</span>
   <span class="fps" id="vcount" title="Notes sounding now">0 voices</span>
-  <span class="fps meters" id="meters" title="Waves In 1–8"></span>
+  <span class="fps meters" id="meters" title="Bus 1–8"></span>
+  <span class="fps lvchip" id="lvchip" hidden></span>
   <button class="tb" id="midilearn">MIDI learn</button>
   <button class="tb barsel" id="selbtn" aria-pressed="false" title="Select: while on, tap modules to pick several and drag the background for a box (then hold a module for Group, Copy, Delete)">Select</button>
   <button class="tb baradd" id="baradd" aria-label="Add a module" title="Add a module (the module list)"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -1437,16 +1439,16 @@ const MODULE_USE = {
   scin:'Set Source to the kick’s track, then patch Duck into a VCA’s Control on a pad for a pump, or Envelope into a filter’s Cutoff jack so the filter opens on every kick.',
   scout:'In the drum chain, patch the drums into a Sidechain Out on Send 1. In the pad’s chain, a Sidechain In on Send 1 → the SC of a compressor makes the drums duck the pad.',
   resample:'Put it after a chain you like, set Bars to 2 and Record to Armed while the song plays: the next two bars land in a pad, sliced and ready to chop.',
-  out:'The last module of every patch: patch your VCA (or its effects) into In L and In R. In Thunder, Output picks which Waves In it plays on.',
+  out:'The last module of every patch: patch your VCA (or its effects) into In L and In R. The patch comes out here: a waves instrument (Synth page) set to Bus N plays the Output you pick.',
   hostIn:'Start each voice here: Pitch → an oscillator’s Pitch, Gate → an ADSR’s Gate, and Velocity into a VCA’s Gain jack so harder notes play louder.',
-  seq:'Set eight notes, turn Run on and you hear a bass line without a keyboard (it plays through Host In). Set a step to Rest for space.',
-  string:'Host In Pitch and Gate in, Decay long and Position near the bridge for a twangy pluck; raise Mute for palm-muted chugs.',
-  vco:'Wave saw, Host In Pitch into Pitch, then a VCF and a VCA with an ADSR on its Control: the classic subtractive synth voice.',
+  seq:'Set eight notes, turn Run on and you hear a bass line without a keyboard (it plays through Notes In). Set a step to Rest for space.',
+  string:'Notes In Pitch and Gate in, Decay long and Position near the bridge for a twangy pluck; raise Mute for palm-muted chugs.',
+  vco:'Wave saw, Notes In Pitch into Pitch, then a VCF and a VCA with an ADSR on its Control: the classic subtractive synth voice.',
   fm:'Model 2-operator, Ratio 2, and an envelope into the Index jack: each note starts bright and metallic and mellows, for FM bells and basses.',
-  additive:'Model bell, Host In Pitch and Gate in, into a VCA with a short envelope: struck bell and mallet tones.',
+  additive:'Model bell, Notes In Pitch and Gate in, into a VCA with a short envelope: struck bell and mallet tones.',
   noise:'White noise through a band-pass VCF and a VCA with a short envelope makes hi-hats and snares; pink noise through a slowly swept filter makes wind or surf.',
-  plaits:'Patch Host In Pitch and Gate, pick an Engine, then turn Harmonics, Timbre and Morph: 24 different instruments from one module.',
-  elements:'Patch Host In Pitch and Gate and play: raise Strike for a mallet, Bow for a bowed string or Blow for a breathy pipe.',
+  plaits:'Patch Notes In Pitch and Gate, pick an Engine, then turn Harmonics, Timbre and Morph: 24 different instruments from one module.',
+  elements:'Patch Notes In Pitch and Gate and play: raise Strike for a mallet, Bow for a bowed string or Blow for a breathy pipe.',
   bytebeat:'Pick a formula with Rate at 8 kHz, then turn a, b and c slowly while it plays to find new melodies. A sequencer’s pitch into Pitch plays it in tune.',
   blipdrum:'Patch a Euclidean’s Gate into 1 (a kick) and a Clock into 3 (a hat), then set each voice with Edit and the bars. Life’s outputs 1–8 make a groove that changes by itself.',
   // mix and level
@@ -1544,7 +1546,7 @@ const MODULE_USE = {
   flex:'On a drum loop with the song playing: pick a Pattern (a stutter, a reverse, a tape stop) for a one-bar fill, or patch a sequencer into Pattern to change it every bar.',
   // modulation sources
   lfo:'Sync on, a slow Rate and Shape sine into a filter’s Cutoff jack for a sweep, or a square into a VCA’s Control for a choppy tremolo.',
-  adsr:'Patch a gate (a Clock, a Euclidean or Host In) into Gate and Out into a slider’s jack: on a VCA’s Control it shapes each note’s level, on a filter’s Cutoff each note’s sweep.',
+  adsr:'Patch a gate (a Clock, a Euclidean or Notes In) into Gate and Out into a slider’s jack: on a VCA’s Control it shapes each note’s level, on a filter’s Cutoff each note’s sweep.',
   tides:'Mode AD with a gate into Trig and Out 1 into a VCA or filter for a snappy envelope. Mode Looping is an LFO with four related outputs.',
   random:'A clock into Clock (or set Rate), Smooth off and Out into a filter’s Cutoff jack for random steps; turn Smooth up for a slow, drifting wander.',
   marbles:'Patch t1 and t3 into two drum voices and x1 through a Quantizer into a pitch, for a melody and rhythm that write themselves. Raise Déjà vu to make them repeat.',
@@ -1877,7 +1879,7 @@ function exprMessage(code, pos){
 function exprShort(t){ const s = exprText({ text:t }).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; }
 function exprSend(m, v){
   if (bridge) bridge.setText(m.id, v);
-  else if (EMBED && TW && TW.mod) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines)
+  if (EMBED && TW && TW.mod && (!bridge || LIVE_MIRROR)) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines; LIVE_MIRROR: …waves has its own engine AND the song's live pads to tell)
 }
 function buildExpr(n){
   const m = n.m, id = 'exerr-' + String(m.id).replace(/[^\w-]/g, '');
@@ -2542,7 +2544,7 @@ function mixDef(label, scope){
 const mixChan = k => { const r = /^(?:p:)?(?:in|l)(\d+)$/.exec(k); return r ? +r[1] : 0; };
 const mixShown = (m, k) => !MIXT.has(m.type) || mixChan(k) <= (Math.round(m.params.chans) || 4);
 const MODULES = {
-  hostIn:{ label:'Host In', scope:'root', inputs:{}, outputs:{ pitch:'cv', gate:'gate', vel:'cv' },
+  hostIn:{ label:'Notes In', scope:'root', inputs:{}, outputs:{ pitch:'cv', gate:'gate', vel:'cv' },
     params:{ transpose:[0,-48,48,1] }, ui:{ transpose:{l:'Transpose', f:semis} } },
   seq:{ label:'Sequencer', scope:'mono', inputs:{ clock:'gate', reset:'gate' }, outputs:{ pitch:'cv', gate:'gate', clock:'gate' },
     params:{ run:[1,0,1,1], rate:[3,0,5,1], steps:[8,1,8,1], length:[.5,.05,1,.01],
@@ -2626,7 +2628,7 @@ const MODULES = {
 
   out:{ label:'Out', scope:'mono', inputs:{ in:'audio', inR:'audio' }, outputs:{},
     params:{ slot:[1,1,BUS_COUNT,1], level:[1,0,2,.01] },
-    ui:{ slot:{l:'Output', c:Array.from({length:BUS_COUNT}, (_, i) => [i + 1, 'Waves In ' + (i + 1)])}, level:{l:'Level', f:pct} } }
+    ui:{ slot:{l:'Output', c:Array.from({length:BUS_COUNT}, (_, i) => [i + 1, 'Bus ' + (i + 1)])}, level:{l:'Level', f:pct} } }
 };
 Object.assign(MODULES, SHARED_MODULES);
 for (const [t, d] of Object.entries(MODULES)){
@@ -2654,12 +2656,12 @@ const PORT_LABEL = { pitch:'Pitch', gate:'Gate', vel:'Velocity', fm:'FM', out:'O
 };
 for (let k = 1; k <= MIXN; k++) PORT_LABEL['in' + k] = 'In ' + k;
 const NOTES = {
-  hostIn:'Notes from your computer keyboard, MIDI, the on-screen keys and Sequencers.',
-  seq:'Plays its steps through Host In, like a keyboard. Set the tempo in Settings.',
+  hostIn:'The notes (pitch, gate, velocity) of whichever instrument is playing this patch. Not tied to an instrument number.',
+  seq:'Plays its steps through Notes In, like a keyboard. Set the tempo in Settings.',
   plaits: () => WASM_OK.dsp ? null : 'Couldn’t load the Plaits sound engine.',
   elements: () => WASM_OK.dsp ? null : 'Couldn’t load the Elements sound engine.',
-  out: m => EMBED ? 'Plays on Waves In ' + m.params.slot + '. In Thunder Plus, choose “waves” as a layer’s oscillator and pick Waves In ' + m.params.slot + '.'
-    : 'Plays on Waves In ' + m.params.slot + '. On its own, waves plays every output through your speakers. Patch only In for mono.'
+  out: m => EMBED ? 'The patch comes out on Bus ' + m.params.slot + '. A waves instrument (Synth page) set to Bus ' + m.params.slot + ' plays it.'
+    : 'Comes out on Bus ' + m.params.slot + '. On its own, waves plays every output through your speakers. Patch only In for mono.'
 };
 for (const t in MODULES) if (MODULES[t].fx && !NOTES[t]) NOTES[t] = () => WASM_OK.tfx ? null : 'Couldn’t load the effects code (dsp/tfx.wasm), so this passes sound through unchanged.';
 NOTES.send = NOTES.recv = m => srStatus(m) || null;   // SEND / RECEIVE: what the label does not find
@@ -2705,6 +2707,19 @@ const newId = p => (p || 'm') + Date.now().toString(36) + Math.floor(Math.random
    and everything else is saved under its own names so it never mixes with the standalone waves. */
 const TW = (() => { try { return window.parent !== window && window.parent.thunderWaves || null; } catch (e) { return null; } })();
 const EMBED = !!TW, KP = EMBED ? 'thunderplus.waves.' : 'waves.';
+const LIVE_MIRROR = true;   // (the shared block's exprSend: a typed formula goes to the host as well as to this editor's own engine; false in …chains)
+/* LIVE EDITS (29 Nov): inside Thunder Plus every edit of the patch also goes to the app AT ONCE (TW.mod: the message this editor's own engine gets), so the song's live waves pads follow a
+   control as it moves; the whole patch is still handed over 1.2 s after the last edit (store.save), for saving and undo. Values are gathered per frame (a drag sends many), the latest of each wins;
+   anything else goes in order, the waiting values first. hostEd.flush() before a hand-off: the app's copy is then the patch being handed over, and it does not reload its engines. */
+const hostEd = (() => {
+  const P = new Map(); let raf = 0;
+  const send = m => { if (EMBED && TW && TW.mod) try { TW.mod(m); } catch (e) {} };
+  const flush = () => { if (raf){ cancelAnimationFrame(raf); raf = 0; } if (P.size){ const list = Array.from(P.values()); P.clear(); send({ op:'params', list }); } };
+  const f = m => { flush(); send(m); };
+  f.param = (id, name, v) => { if (!EMBED || typeof v !== 'number') return; P.set(id + '\u0000' + name, [id, name, v]); if (!raf) raf = requestAnimationFrame(() => { raf = 0; flush(); }); };
+  f.flush = flush;
+  return f;
+})();
 /* EMBEDDED ENGINE (Thunder Plus, 10 Nov, audio review): inside Thunder Plus this page started its own AudioContext and worklet at load,
    even if nothing was ever played here, and its timers ran on after the screen was left. Embedded, the engine now starts on the first
    note (key, on-screen key, MIDI: engNote), the patch goes to it as it starts (wireBridge), the context is suspended when the host
@@ -2781,7 +2796,7 @@ class PatchStore {
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
-    if (EMBED){ try { TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+    if (EMBED){ try { if (typeof hostEd === 'function') hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
@@ -2899,7 +2914,7 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=50';
+    const url = opts.url || './waves-worklet.js?v=51';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
@@ -3036,6 +3051,7 @@ function portEl(n, port, kind, dir){
 function setParam(n, key, v, fromUser){
   n.m.params[key] = v;
   if (bridge) bridge.setParam(n.m.id, key, v);
+  hostEd.param(n.m.id, key, v);
   if (key === 'chans' && MIXT.has(n.m.type)){ mixResize(n); return; }
   const c = n.ctl[key]; if (c && !fromUser) c.show();
   if (key === 'lab' && (n.m.type === 'send' || n.m.type === 'recv')){ try { paintSr(); paintXc(); } catch (e) {} }   // SEND / RECEIVE: the chips, the status lines and the cross-chain marks follow the label
@@ -3509,17 +3525,19 @@ function addModule(type, x, y, params){
   if (def.text === true) m.text = EXPR_DEFAULT;   // TEXT: a new Expression says its formula in the patch
   doc.modules.push(m);
   if (bridge) bridge.addModule(m.id, type, { params:m.params, pos:m.pos, text:m.text });
+  hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type, params:m.params, pos:m.pos });
   buildNode(m); store.touch();
   return m;
 }
 function removeModule(id){
   const n = nodes.get(id);
-  for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) if (bridge) bridge.disconnect(c.from, c.to);
+  for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   doc.cables = doc.cables.filter(c => c.from[0] !== id && c.to[0] !== id);
   doc.modules = doc.modules.filter(m => m.id !== id);
   for (const g of doc.groups) g.modules = (g.modules || []).filter(x => x !== id);
   const gBefore = doc.groups.length; doc.groups = doc.groups.filter(g => (g.modules || []).length);   // M6: a group with no modules left goes
   if (bridge) bridge.removeModule(id);
+  hostEd({ op:'remove', id });
   normFeedback();   // FEEDBACK: a loop through this module is gone, so the mark on the cable that closed it goes too
   if (n){ n.el.remove(); const t = n.head && n.head.querySelector('.t'); if (t) titleFit.drop(t); } nodes.delete(id); selected.delete(id);
   if (doc.groups.length !== gBefore) renderGroups(); else groupsFollow();
@@ -3834,6 +3852,7 @@ function reaches(a, b){ return fbReach(doc.cables, a, b); }
 // Tell the engine a cable's mark (connecting a cable again with another mark only changes its mark).
 function fbSend(c){
   if (bridge) bridge.connect(c.from, c.to, c.fb === true);
+  hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to });
 }
 function normFeedback(){ const ch = fbFix(doc.cables); for (const c of ch) fbSend(c); return ch; }
 let fbToldOnce = false;
@@ -3848,13 +3867,14 @@ function connect(from, to, pts, snap){
   const c = { from, to, bend:0 }; if (pts && pts.length) c.pts = pts; if (loop) c.fb = true;
   doc.cables.push(c);
   if (bridge) bridge.connect(from, to, loop);
+  hostEd(loop === true ? { op:'connect', a:from, b:to, fb:true } : { op:'connect', a:from, b:to });
   syncCableEls(); store.touch();
   if (loop) fbToast(); else if (had) toast('Two cables feed this input and add together. Undo removes the new one; drag the old one off to replace it.', 4200);
   return true;
 }
 function disconnect(c, quiet){
   doc.cables = doc.cables.filter(x => x !== c);
-  if (bridge) bridge.disconnect(c.from, c.to);
+  { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   normFeedback();   // FEEDBACK: a loop this cable was part of may be gone: its closing cable loses the mark
   if (!quiet){ syncCableEls(); store.touch(); }
 }
@@ -4310,6 +4330,7 @@ function pasteGraph(graph, pos){
     textFix(m);   // TEXT: the copy keeps the formula (cut to 200; dropped from a module that takes none)
     idmap.set(cm.id, m.id); doc.modules.push(m);
     if (bridge) bridge.addModule(m.id, m.type, { params:m.params, pos:m.pos, text:m.text });
+    hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos });
     buildNode(m); ids.push(m.id);
   }
   const pasted = [];
@@ -4320,7 +4341,7 @@ function pasteGraph(graph, pos){
     doc.cables.push(c); pasted.push(c);
   }
   const fbChg = fbFix(doc.cables);   // FEEDBACK: marks that do not fit the pasted cables (a copy of a loop's other half, an old custom module) are put right before the engine hears them
-  if (bridge) for (const c of pasted) bridge.connect(c.from, c.to, c.fb === true);
+  for (const c of pasted){ if (bridge) bridge.connect(c.from, c.to, c.fb === true); hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to }); }
   for (const c of fbChg) if (!pasted.includes(c)) fbSend(c);
   syncCableEls(); store.touch();
   return ids;
@@ -4480,7 +4501,7 @@ const PALETTE = [
   ['Effects', [['eq','EQ'],['comp','Simple compressor'],['saturation','Saturation'],['tape','Tape'],['chorus','Chorus'],['crush','Bitcrush'],['delay','Tape delay'],['reverb','Reverb'],['rings','Rings'],['clouds','Clouds']]],
   ['Output', [['out','Out']]],
   ['§Control', []],
-  ['Notes and MIDI', [['hostIn','Host In'],['seq','Sequencer']]],
+  ['Notes and MIDI', [['hostIn','Notes In'],['seq','Sequencer']]],
   ['Modulation sources', [['lfo','LFO'],['adsr','ADSR'],['random','Random'],['atten','Attenuverter']]]
 ];
 const GROUP_FAM = { 'Sound sources':'gen', 'Filters and amps':'util', 'Effects':'afx', 'Output':'aout', 'Notes and MIDI':'midi', 'Modulation sources':'mod' };
@@ -4664,7 +4685,7 @@ const canRedo = () => sharedUndo() ? !!(TW.canRedo && TW.canRedo()) : !!store.re
 function newPatch(){
   store.snapshot();
   const b = blankDoc(); for (const k of Object.keys(doc)) delete doc[k]; Object.assign(doc, b);
-  clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); store.touch();
+  clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); store.touch(); if (EMBED) flushToHost();   // (a whole new patch: handed over now, the live pads reload it)
   toast('New empty patch · ' + MOD + '+Z brings the old one back');
 }
 const fileLoad = document.getElementById('fileload');
@@ -4781,14 +4802,14 @@ keysBox.addEventListener('change', () => { settings.keys = keysBox.checked; save
 // Each module type's description: the Help page's cards and the ? on each module's title bar (with SHARED_ABOUT and the
 // modules' own about for the shared ones).
 const PAGE_ABOUT = {
-  hostIn:'Turns the notes you play into control signals: Pitch, Gate (held while a key is down) and Velocity. One copy runs for every voice, so anything it feeds becomes polyphonic.',
-  seq:'An 8-step sequencer. It plays its steps through Host In, like a keyboard, at the tempo in Settings (or from a Clock cable). Set a step to Rest for silence. Clock, Pitch and Gate come out for driving other modules.',
-  vco:'A simple oscillator: saw, square, triangle or sine. Patch Pitch from Host In; FM bends the pitch for vibrato or harsher sounds.',
+  hostIn:'Notes of whichever instrument is playing this patch (not tied to an instrument number), as control signals: Pitch, Gate (held while a key is down) and Velocity. One copy runs for every voice, so anything it feeds becomes polyphonic.',
+  seq:'An 8-step sequencer. It plays its steps through Notes In, like a keyboard, at the tempo in Settings (or from a Clock cable). Set a step to Rest for silence. Clock, Pitch and Gate come out for driving other modules.',
+  vco:'A simple oscillator: saw, square, triangle or sine. Patch Pitch from Notes In; FM bends the pitch for vibrato or harsher sounds.',
   fm:'FM oscillators from Thunder: 2-operator, feedback, 808-style metal and cross-modulation. Ratio picks the modulator’s pitch, Index how much it bends the sound.',
   additive:'Additive oscillators from Thunder: harmonic and odd-harmonic stacks, membrane, bell and bar partials, and chords. A Gate restarts the partials’ decay, for struck sounds.',
   noise:'Noise from Thunder: white, pink, brown and blue (Shape lowers the rate, Color the bit depth), 808 metal, digital, crackle and sample-and-hold. Pitch moves the metal, digital and S&H noises.',
   plaits:'A macro oscillator with 24 sound engines (Mutable Instruments Plaits, as in Thunder). Patch a Gate to strike its built-in envelope and low-pass gate; without one it drones. Harmonics, Timbre and Morph change the sound.',
-  elements:'Mutable Instruments Elements: a modal voice where a bow, a breath and a mallet excite a resonator. Patch Pitch and Gate from Host In.',
+  elements:'Mutable Instruments Elements: a modal voice where a bow, a breath and a mallet excite a resonator. Patch Pitch and Gate from Notes In.',
   vcf:'A filter. Low-pass softens, band-pass keeps the middle, high-pass thins. Patch an envelope into Cutoff for classic sweeps.',
   vca:'An amplifier. Patch an envelope into Control so notes start and stop (with nothing in Control it stays open); Gain sets the loudness.',
   mixer:'Mixes up to 16 sounds, each with its own level, plus a master level. Inputs sets how many channels it shows (4 to start).',
@@ -4802,12 +4823,12 @@ const PAGE_ABOUT = {
   reverb:'Airwindows Galactic: a huge, lush reverb.',
   rings:'Mutable Instruments Rings: sound in excites a resonator tuned to Note (plus the Pitch input).',
   clouds:'Mutable Instruments Clouds: granular textures, time stretch, looping delay and spectral blur. Freeze holds what it heard.',
-  string:'String: a Karplus–Strong plucked string, one per voice. Patch Host In’s Pitch and Gate in: each gate plucks it. Bright sets the pluck and how fast the highs fade, Decay how long it rings, Position where it is plucked (near the bridge is twangy, the middle is round and hollow), and Mute how much the string is damped once the gate is let go.',
+  string:'String: a Karplus–Strong plucked string, one per voice. Patch Notes In’s Pitch and Gate in: each gate plucks it. Bright sets the pluck and how fast the highs fade, Decay how long it rings, Position where it is plucked (near the bridge is twangy, the middle is round and hollow), and Mute how much the string is damped once the gate is let go.',
   lfo:'A slow oscillator for wobbles and sweeps. Depth sets how far it moves a slider; Sync to tempo follows the tempo. Reset restarts its cycle.',
   adsr:'An envelope: Attack, Decay, Sustain and Release shape each note from its Gate.',
   random:'A new random value at Rate, or each time Clock fires. Smooth glides between values.',
   atten:'Scales a modulation signal (negative turns it upside down) and adds an offset.',
-  out:'Sends sound out, in stereo if you patch In R. Output picks which Waves In bus it plays on (in Thunder each is its own input); on its own waves plays them all.'
+  out:'Sends sound out, in stereo if you patch In R. The patch comes out here. Output picks the bus; a waves instrument (Synth page) set to Bus N plays that output. On its own, waves plays every bus.'
 };
 /* HELP LIST (round 2, 13 Nov): Help is a srcdoc frame, so its base address is this page's: an anchor "#g5" resolved to this page + "#g5" and the
    frame navigated to a second copy of the editor. A click on a list entry scrolls to its section here instead, and nothing navigates. */
@@ -4833,7 +4854,7 @@ function helpDoc(){
     ['Seeing signals', 'Meter (in Mix and level in the Modules list) shows how loud a sound is and Scope draws a signal as it moves, with a sound or an LFO patched into A and a second signal such as an envelope into B so you can watch them together, Trigger on Rising to hold a steady wave still and Freeze to keep the picture, and both only work while this editor is open.'],
     ['Building blocks', 'Building blocks in the Modules list are the small parts bigger effects are made of, each one channel (patch two for stereo). One-pole filter is the gentlest tone control, and it smooths a control signal. Allpass turns the phase (four in a row, mixed with the dry sound, make a phaser) or, in Echo, makes the short echoes a reverb is built from. Delay line is a bare delay from one sample to two seconds with exact feedback of its own: short it rings at a pitch (a comb, a plucked string), long it echoes, and you mix it with the dry sound yourself. DC blocker takes a steady offset out of a signal. Mid / side splits left and right into centre and width, so you can treat them differently, and puts them back.'],
     ['Expression', 'Expression (in Control utilities in the Modules list) is a module you type into: a line of maths whose answer is the sound, worked out one sample at a time. Names: a and b are its two audio inputs, c and d its two control inputs, k1 and k2 its two sliders, t the seconds since the song started (or since the module was made), y this module’s own output one sample ago (so one line can be a filter or a counter), rnd a new random number from −1 to 1 every sample, and pi and sr (the sample rate). Operators: + − * / % ^ < <= > >= == != && || ! and a ? b : c. Functions: sin cos tan tanh abs sqrt exp log floor ceil round sign fract, min max pow mod, clip(x, low, high), mix(a, b, amount), and tri saw sq (waves from −1 to 1 that repeat every 1, so saw(220 * t) is a 220 Hz saw). The result is held between −4 and 4. What you type is only ever read as maths, never run as a program, and a formula that cannot be read gives silence and a short message under the field saying where. 200 characters at most. Enter or tapping away applies it and Escape puts back the last one; Examples fills the field with a working formula (a soft clipper, a ring modulator, a bit crusher, a sample and hold). The ? on the module’s title bar also lists worked examples to copy: a sine, saw, triangle and square, a pitch from K1 and a smooth glide, FM, a chord, tremolo, a low-pass filter, a wavefolder and noise.'],
-    ['Polyphony', 'Host In runs once for every voice, and so does anything it feeds; everything else (effects, LFOs, Out) runs once. Put effects after the voices, before Out.'],
+    ['Polyphony', 'Notes In runs once for every voice, and so does anything it feeds; everything else (effects, LFOs, Out) runs once. Put effects after the voices, before Out.'],
     ['Moving around', 'Scroll with two fingers or turn the mouse wheel to pan (Shift+wheel sideways); with a mouse a middle-button drag pans too, and on a touch screen dragging the background does. Rest the pointer on a slider for a moment (it gets an outline) and the wheel changes that slider instead, Shift+wheel in fine steps. Pinch or Ctrl/⌘+wheel zooms; the zoom buttons are in the top bar (click the percentage to type one, Fit shows everything).'],
     ['Play and Edit', 'The Play and Edit switch in the top bar (Alt+E on a keyboard) decides what a touch or a click does. In Edit everything works. In Play the patch is locked for playing: sliders, selects, buttons and readouts work, but no module can be moved, selected, folded, removed or given a menu, no cable can be made or removed, and a drag on anything that is not a control moves the view. The patch is framed and tagged PLAY while it is on. The choice is remembered for this editor on this device, not saved in the patch.'],
     ['On a touch screen', 'Drag a slider sideways to change it from where it is; drag up or down from it to move the view instead; move your finger well above or below the slider while you drag for fine steps; double-tap to reset; tap the value to type a number (1e3 works too). Hold a finger on a module, a cable, a slider or the background to open its menu (on a cable: Add a bend here; on the background: Add a module here). Select (in the top bar, or in its overflow menu on a narrow screen) makes a tap on a module pick it, and a drag on the background draw a box. Two fingers pan and zoom from anywhere. The ⋯ button holds File, Settings, Help, MIDI learn and zoom. A module with many controls is cut into sections: tap a section bar to open or close it.'],
@@ -4892,7 +4913,7 @@ window.addEventListener('keydown', e => { const ov = document.getElementById('he
 const meterBars = [];
 {
   const host = document.getElementById('meters');
-  for (let k = 0; k < BUS_COUNT; k++){ const b = h('span', {class:'b', title:'Waves In ' + (k + 1)}, h('i')); host.append(b); meterBars.push(b.firstChild); }
+  for (let k = 0; k < BUS_COUNT; k++){ const b = h('span', {class:'b', title:'Bus ' + (k + 1)}, h('i')); host.append(b); meterBars.push(b.firstChild); }
 }
 /* Jack meters: [id, 'in'|'out', port, peak] from the engine, each one falling back smoothly when it goes quiet. */
 let jackSeen = 0;
@@ -5083,7 +5104,7 @@ selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!
 {
   const bar = document.querySelector('.bar'), pop = document.getElementById('morepop'), moreBtn = document.getElementById('morebtn'), mq = matchMedia('(max-width: 640px)');
   const zrow = h('div', { class:'zrow' });
-  const items = [...bar.querySelectorAll(':scope > .setwrap')].concat(['helpbtn', 'midilearn', 'selbtn', 'cpuv'].map(id => document.getElementById(id)));
+  const items = [...bar.querySelectorAll(':scope > .setwrap')].concat(['helpbtn', 'midilearn', 'selbtn', 'cpuv', 'lvchip'].map(id => document.getElementById(id)));
   const zoom = ['zoomout', 'zoomval', 'zoomin'].map(id => document.getElementById(id));
   const park = el => { if (!el._ph){ el._ph = document.createComment(''); el.before(el._ph); } };
   const place = narrow => {
@@ -5098,6 +5119,20 @@ selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!
   mq.addEventListener('change', e => place(e.matches)); place(mq.matches);
   document.getElementById('baradd').addEventListener('click', () => { if (playBlocked()) return; setDrawer(drawer.classList.contains('collapsed')); if (!drawer.classList.contains('collapsed') && matchMedia('(pointer: fine)').matches){ const q = palette.querySelector('.psearch'); if (q) q.focus(); } });   // M4: on a mouse the list opens with its search ready
   document.getElementById('barundo').addEventListener('click', () => { if (canUndo()) undo(); else toast('Nothing to undo.'); });
+}
+/* LIVE / RENDERED chip (embedded only): is the song playing this patch on live engines (edits heard at once) or a rendered copy? Asked once when the editor opens or comes back, then about once a second while it is visible. Under 760 px it leaves the bar (under 640 it sits in the overflow menu with the CPU readout). */
+if (EMBED){
+  const chip = document.getElementById('lvchip'); let last = null;
+  const tick = () => {
+    if (document.hidden) return;   // (not `offsetParent`: the chip starts hidden, and a hidden element has none: it would never be asked for: CodeRabbit on #395)
+    let st = 'wait'; try { st = TW.liveState ? TW.liveState() : 'wait'; } catch (e) {}
+    if (st === last) return; last = st;
+    chip.hidden = st !== 'live' && st !== 'render';
+    chip.className = 'fps lvchip ' + (st === 'live' ? 'live' : 'rend');
+    chip.textContent = st === 'live' ? 'LIVE' : 'RENDERED';
+    chip.title = st === 'live' ? 'Edits are heard as you make them on the song’s waves instruments.' : 'The song is playing a rendered copy of this patch, so edits are heard only after it re-renders (leave this screen). Settings, Audio, Live engines: Auto plays it live.';
+  };
+  setInterval(tick, 1000); document.addEventListener('visibilitychange', () => { last = null; tick(); }); addEventListener('focus', () => { last = null; tick(); }); setTimeout(tick, 0);
 }
 setMode(settings.mode === 'play', true);   // (remembered per editor, in its settings; Edit when nothing is stored)
 
