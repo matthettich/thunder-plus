@@ -116,3 +116,8 @@ closed only after the stream is gone. The tune line now ends with `hint on (sess
 Owner test: same song (ELECTRO), same 24 s, COPY RESULTS. Compare load avg / peak and xruns with the F4c row; note `cpu`.
 - If load drops well under 50 % and xruns go to ~0: step 2 (burst-sized callbacks, tuner kept) next.
 - If `hint` is not "on": the line says why. If load is unchanged: step 2 anyway, then (3) a render-ahead thread.
+
+**F4d step 2 (stacked PR):** `kForceCallback = false`: the low-latency stream goes back to AAudio's burst-sized
+callbacks (F4c's 16 ms callbacks are one switch away), the hint from step 1 stays, the tuner still grows the buffer
+on xruns (start: 2 bursts / 12 ms). Tune line says "burst callbacks" or "forced 16 ms callbacks".
+Owner test: same as step 1. If it still glitches with the hint on: step 3, a render-ahead thread.
