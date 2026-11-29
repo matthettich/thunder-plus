@@ -21,6 +21,10 @@ export const DEAD_OPTION = new Set(['KeyE', 'KeyI', 'KeyN', 'KeyU', 'Backquote']
 
 export function parse(spec) {
   const parts = spec.split('+'); let code = parts.pop(); if (code === '' ) { code = '+'; parts.pop(); }
+  if (code.length === 1) {   // Playwright also takes the character: 'Alt+1', 'Alt+r'
+    if (/\d/.test(code)) code = 'Digit' + code; else if (/[a-z]/i.test(code)) code = 'Key' + code.toUpperCase(); else if (code === ' ') code = 'Space';
+    else { const hit = Object.entries(PUNCT).find(([, v]) => v[0] === code || v[1] === code); if (hit) code = hit[0]; }
+  }
   const mods = new Set(parts.map(m => ({ Control: 'ctrl', Ctrl: 'ctrl', Alt: 'alt', Option: 'alt', Shift: 'shift', Meta: 'meta', Command: 'meta', ControlOrMeta: 'ctrl' }[m] || (() => { throw new Error('unknown modifier ' + m); })())));
   return { code, mods };
 }

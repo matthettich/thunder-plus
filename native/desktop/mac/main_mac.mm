@@ -136,6 +136,14 @@ static NSEventModifierFlags sweepMods(NSArray* a) {
   return f;
 }
 
+// H9: in a sweep run the window may be as large as the sweep asks (a CI runner's screen is 1024x768; AppKit would shrink a titled window to fit its screen). Otherwise an ordinary NSWindow.
+static bool g_sweepWindow = false;
+@interface TPDWindow : NSWindow
+@end
+@implementation TPDWindow
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen { return g_sweepWindow ? frameRect : [super constrainFrameRect:frameRect toScreen:screen]; }
+@end
+
 // ---- the app --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @interface TPDApp : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @end
@@ -192,7 +200,8 @@ static NSEventModifierFlags sweepMods(NSArray* a) {
   [cfg.userContentController addScriptMessageHandler:self name:@"thunder"];
 
   NSRect frame = NSMakeRect(0, 0, 1400, 900);
-  _win = [[NSWindow alloc] initWithContentRect:frame styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable) backing:NSBackingStoreBuffered defer:NO];
+  g_sweepWindow = !_sweepDir.empty();
+  _win = [[TPDWindow alloc] initWithContentRect:frame styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable) backing:NSBackingStoreBuffered defer:NO];
   _win.title = @"Thunder Plus"; _win.minSize = _sweepDir.empty() ? NSMakeSize(380, 500) : NSMakeSize(100, 100); _win.delegate = self; _win.releasedWhenClosed = NO; [_win center];
   _web = [[WKWebView alloc] initWithFrame:frame configuration:cfg];
   _web.navigationDelegate = self; _web.UIDelegate = self; _web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;

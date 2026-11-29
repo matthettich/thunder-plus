@@ -1,0 +1,17 @@
+#!/bin/bash
+# H9: runs ONE node sweep against a fresh Mac shell (the CI macOS job calls this once per sweep, so a hang in one cannot take the others with it).
+#   sh run-one.sh <name> <node arguments after --import register.mjs ...>
+# Starts "Thunder Plus --null-audio --sweep-dir <tmp>", waits for it (ready.mjs), runs the sweep with its output in sweep-<name>-macos.txt, tells the shell to quit. Exit code = the sweep's.
+cd "$(dirname "$0")/../../../../.." || exit 2   # the repo root
+NAME="$1"; shift
+APP="build/desktop/Thunder Plus.app/Contents/MacOS/Thunder Plus"
+export TPD_SWEEP_DIR="$(mktemp -d)" TPD_SWEEP_SHIM=wk SWEEP_LIVE=1
+"$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > "shell-$NAME.txt" 2>&1 &
+export TPD_SHELL_PID=$!
+if ! node native/desktop/tests/sweep/wk/ready.mjs; then cat "shell-$NAME.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; fi
+node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
+CODE=${PIPESTATUS[0]}
+node native/desktop/tests/sweep/wk/quit.mjs 0
+sleep 2; kill $TPD_SHELL_PID 2>/dev/null
+echo "--- shell output (last 20 lines)"; tail -20 "shell-$NAME.txt"
+exit $CODE

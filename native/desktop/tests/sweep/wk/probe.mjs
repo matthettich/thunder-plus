@@ -7,7 +7,7 @@ import { parse, domKey, DEAD_OPTION } from './keymap.mjs';
 
 const T = new Table('probe'); fs.mkdirSync(OUT, { recursive: true });
 const B = await boot({ width: 1440, height: 900 }); const { page, errors } = B;
-const facts = {}; const fact = (k, v) => { facts[k] = v; T.add(k, 'INFO', typeof v === 'string' ? v : JSON.stringify(v)); };
+const facts = {}; const fact = (k, v) => { facts[k] = v; T.add(k, 'INFO', typeof v === 'string' ? v : JSON.stringify(v)); console.log('FACT ' + k + ' ' + (typeof v === 'string' ? v : JSON.stringify(v))); };   // (the table cuts long rows; FACT lines are whole)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const link = page.link;
 try {
@@ -64,7 +64,8 @@ try {
     await page.evaluate(() => { window.__k.length = 0; });
     const { code, mods } = parse(spec), want = domKey(code, mods.has('shift'));
     const { nsKey } = await import('./keymap.mjs'); const k = nsKey(code, mods), m = [...mods];
-    await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await sleep(120);
+    await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m });
+    for (let i = 0; i < 12 && !(await page.evaluate(() => window.__k.length)); i++) await sleep(50);
     const got = (await page.evaluate(() => window.__k.slice())).filter(r => r[0] === 'keydown'); await app(page, `(askOpen && askOpen(null), hideHelp(), gsetToggle(false), tStop && tp.on && tStop(true), setView('tracker'), go('phrase'), 1)`).catch(() => {});
     const g = got[got.length - 1];
     const row = { spec, want: [want.key, code], got: g ? { key: g[1], code: g[2], keyCode: g[3] } : null };
@@ -74,25 +75,6 @@ try {
     else T.add(`NSEvent key ${spec}`, g[1] === want.key || mods.has('alt') && g[1] !== want.key ? (g[1] === want.key ? true : 'NOTE') : 'NOTE', `code ${g[2]} ok; key ${JSON.stringify(g[1])}${g[1] === want.key ? '' : ' (a US Chrome gives ' + JSON.stringify(want.key) + ')'}; keyCode ${g[3]}${DEAD_OPTION.has(code) && mods.has('alt') ? '; dead key' : ''}`);
   }
   fact('native key table', keyRows);
-
-  // ---- the app reacting to real keys ----
-  const react = async (name, setup, spec, expr, ok) => {
-    try { await app(page, setup); await page.evaluate(() => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });
-      const { code, mods } = parse(spec), { nsKey } = await import('./keymap.mjs'), k = nsKey(code, mods), m = [...mods];
-      await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await sleep(250);
-      const v = await app(page, expr); T.add(name, ok(v), JSON.stringify(v)); } catch (e) { T.add(name, false, 'threw ' + e.message); }
-  };
-  await react('real Alt+3 → Phrase', `(setView('tracker'), go('song'), 1)`, 'Alt+Digit3', 'view + "/" + tv', v => v === 'tracker/phrase');
-  await react('real Alt+0 → Synth', `(setView('tracker'), go('song'), 1)`, 'Alt+Digit0', 'view', v => v === 'synth');
-  await react('real F5 plays', `(tp.on && tStop(true), setView('tracker'), go('song'), 1)`, 'F5', 'tp.on', v => v === true);
-  await react('real F8 stops', `1`, 'F8', 'tp.on', v => v === false);
-  await react('real Space plays', `(setView('tracker'), go('phrase'), 1)`, 'Space', 'tp.on', v => v === true);
-  await react('real Space stops', `1`, 'Space', 'tp.on', v => v === false);
-  await react('real Alt+R toggles REC', `(setView('tracker'), go('phrase'), setRec(false), 1)`, 'Alt+KeyR', 'rec.on', v => v === true);
-  await react('real Alt+L (Option: ¬) loops pattern', `(setRec(false), setView('tracker'), go('phrase'), 1)`, 'Alt+KeyL', 'JSON.stringify([loopSel, loopPat])', v => v !== undefined);
-  await react('real Ctrl+, opens Settings', `(setView('tracker'), go('phrase'), gsetToggle(false), 1)`, 'Control+Comma', 'gsetOpen()', v => v === true);
-  await react('real Meta+, opens Settings (⌘,)', `(gsetToggle(false), 1)`, 'Meta+Comma', 'gsetOpen()', v => v === true);
-  await app(page, `(gsetToggle(false), tp.on && tStop(true), setRec(false), 1)`).catch(() => {});
 
   // ---- real NSEvent mouse and wheel ----
   const center = async sel => page.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
@@ -128,6 +110,25 @@ try {
   }
   const w = (await page.evaluate(() => window.__w.slice()));
   T.add('real wheel events reach the page', facts['real wheel pixel (shell said ok)'] ? facts['real wheel pixel (shell said ok)'].length > 0 || 'NOTE' : 'NOTE', 'see the rows above: deltaMode / deltaX / deltaY as WebKit reports them');
+  // ---- the app reacting to real keys ----
+  const react = async (name, setup, spec, expr, ok) => {
+    try { await app(page, setup); await page.evaluate(() => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });
+      const { code, mods } = parse(spec), { nsKey } = await import('./keymap.mjs'), k = nsKey(code, mods), m = [...mods];
+      await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await sleep(250);
+      const v = await app(page, expr); T.add(name, ok(v), JSON.stringify(v)); } catch (e) { T.add(name, false, 'threw ' + e.message); }
+  };
+  await react('real Alt+3 → Phrase', `(setView('tracker'), go('song'), 1)`, 'Alt+Digit3', 'view + "/" + tv', v => v === 'tracker/phrase');
+  await react('real Alt+0 → Synth', `(setView('tracker'), go('song'), 1)`, 'Alt+Digit0', 'view', v => v === 'synth');
+  await react('real F5 plays', `(tp.on && tStop(true), setView('tracker'), go('song'), 1)`, 'F5', 'tp.on', v => v === true);
+  await react('real F8 stops', `1`, 'F8', 'tp.on', v => v === false);
+  await react('real Space plays', `(setView('tracker'), go('phrase'), 1)`, 'Space', 'tp.on', v => v === true);
+  await react('real Space stops', `1`, 'Space', 'tp.on', v => v === false);
+  await react('real Alt+R toggles REC', `(setView('tracker'), go('phrase'), setRec(false), 1)`, 'Alt+KeyR', 'rec.on', v => v === true);
+  await react('real Alt+L (Option: ¬) loops pattern', `(setRec(false), setView('tracker'), go('phrase'), 1)`, 'Alt+KeyL', 'JSON.stringify([loopSel, loopPat])', v => v !== undefined);
+  await react('real Ctrl+, opens Settings', `(setView('tracker'), go('phrase'), gsetToggle(false), 1)`, 'Control+Comma', 'gsetOpen()', v => v === true);
+  await react('real Meta+, opens Settings (⌘,)', `(gsetToggle(false), 1)`, 'Meta+Comma', 'gsetOpen()', v => v === true);
+  await app(page, `(gsetToggle(false), tp.on && tStop(true), setRec(false), 1)`).catch(() => {});
+
 } catch (e) { console.error(e); T.add('probe', false, 'threw ' + e.message); }
 fs.writeFileSync(path.join(OUT, 'wk-probe.json'), JSON.stringify(facts, null, 1));
 const f = T.print();
