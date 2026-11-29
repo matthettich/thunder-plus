@@ -136,6 +136,9 @@ int tuneLocked(void* stream, int x, int b, int sr) {
   // every round, not only the first: the first poll of a stream can come before its first callback, and the floor depends on the callback size seen
   const int floor = tpa::tuneFloor(burst, cbMax, sr, g_aheadRunning.load(std::memory_order_relaxed) ? kTuneStartAheadS : kTuneStartS, ceil);
   if (b < floor) setTo(floor);
+  // F4d step 3b: with render-ahead a NEW stream is brought DOWN to the start size, once (the Fold opens at 768 fr = 16 ms, which the tuner, growing only, left as it was: 10 ms of pad latency for a
+  // callback that takes 2 % of its period). From there the tuner grows it on xruns as ever; it is never shrunk again on this stream.
+  else if (fresh && b > floor && g_aheadRunning.load(std::memory_order_relaxed)) { const int r = g.aaSetBuf(stream, floor); if (r > 0) b = r; }
   if (fresh) g_tune.startBuf = b;
   else if (x > g_tune.lastX) { g_tune.lastX = x; if (b < ceil && setTo(tpa::tuneGrow(b, burst, ceil))) g_tune.grows++; }   // +25 % (whole bursts) in a round with new xruns
   g_tune.buf = b; g_tune.cap = cap; g_tune.burst = burst; g_tune.lastXr = x; g_tune.ceil = ceil; g_tune.stuckPub = g_tune.stuck;
