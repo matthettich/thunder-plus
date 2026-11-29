@@ -275,6 +275,7 @@
     if (o.only && o.only.length != null) m.only = Array.prototype.slice.call(o.only);
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
     playSent = true; active = false; send(m); liveSoon(); mtrNote(false);
+    try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
     // the live state the JS core got at PLAY: PERFORM, the look-ahead, the tempo set while waiting
     try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
     if (NC.pendBpm != null) { var b = NC.pendBpm; NC.pendBpm = null; NC.bpm(b); }
@@ -354,6 +355,7 @@
       var was = active || playSent; playTok++; playSent = false; active = false; watch(false);
       if (was){ host.stopped(); var T = { noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'the audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'the audio output changed') + '.', 3000); }
     });
+    on('pos', function (m) { if (playSent && host.pos) { try { host.pos(m); } catch (e) { /* ignore */ } } });   // the engine's playhead {row, step}: the page's header countdown reads it (display only)
     on('state', function (m) { if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
     if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('visibilitychange', onVisible); offs.push(function () { document.removeEventListener('visibilitychange', onVisible); }); }
   }
