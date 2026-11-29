@@ -37,6 +37,10 @@ try {
   T.add('localStorage works on app://thunder', feat.apis.localStorage === true, String(feat.apis.localStorage));
   T.add('page runs as a secure context', feat.secureContext ? true : 'NOTE', 'isSecureContext=' + feat.secureContext + (feat.secureContext ? '' : ' (AudioWorklet, getUserMedia, clipboard, crypto.subtle need it)'));
 
+  const colors = await page.evaluate(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;visibility:hidden;color:color-mix(in srgb, #ff0000 50%, #0000ff);background-color:rgba(10,20,30,0.5)'; document.body.appendChild(e); const cs = getComputedStyle(e), r = { computedColor: cs.color, computedBg: cs.backgroundColor };
+    const g = document.createElement('canvas').getContext('2d'); g.fillStyle = 'color-mix(in srgb, #ff0000 50%, #0000ff)'; r.canvasFill = g.fillStyle; g.fillStyle = '#336699'; r.canvasHex = g.fillStyle; g.fillStyle = 'rgba(10,20,30,0.5)'; r.canvasRgba = g.fillStyle; e.remove(); return r; });
+  fact('computed colour serialisation', colors);   // Chrome: rgb(128, 0, 128); WebKit may say color(srgb ...) (the app's fxSkinRgb handles both)
+
   // ---- fonts and canvas text ----
   const fonts = await page.evaluate(async () => {
     const rs = getComputedStyle(document.documentElement), o = { font: rs.getPropertyValue('--font').trim(), mono: rs.getPropertyValue('--mono').trim(), body: getComputedStyle(document.body).fontFamily };
@@ -53,28 +57,6 @@ try {
   fact('fonts', fonts);
   T.add('Jost (bundled woff) loaded', fonts.faces.some(f => /Jost/.test(f) && /loaded/.test(f)), fonts.faces.filter(f => /Jost/.test(f)).join(', ') || 'no Jost face');
   T.add('mono font stays monospaced (tracker columns)', fonts.monoIsMonospaced, `--mono: ${fonts.mono} · canvas ${fonts.canvasMono}`);
-
-  // ---- real NSEvent keys ----
-  const SPECS = ['KeyZ', 'KeyS', 'Digit1', 'Space', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'F5', 'F8', 'Minus', 'Equal', 'Alt+Digit1', 'Alt+Digit0', 'Alt+KeyR', 'Alt+KeyL', 'Alt+KeyM', 'Alt+KeyE', 'Alt+KeyN', 'Alt+Backquote', 'Alt+Period', 'Alt+Comma', 'Alt+ArrowRight', 'Alt+ArrowUp', 'Shift+Alt+KeyL', 'Shift+Alt+Period',
-    'Control+KeyZ', 'Control+Space', 'Control+Comma', 'Control+ArrowRight', 'Shift+Slash', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS', 'Meta+Comma'];
-  await page.evaluate(() => { window.__k = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => window.__k.push([t, e.key, e.code, e.keyCode, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey, e.defaultPrevented]), true); });
-  await app(page, `(setView('tracker'), go('phrase'), 1)`); await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
-  const keyRows = [];
-  for (const spec of SPECS) {
-    await page.evaluate(() => { window.__k.length = 0; });
-    const { code, mods } = parse(spec), want = domKey(code, mods.has('shift'));
-    const { nsKey } = await import('./keymap.mjs'); const k = nsKey(code, mods), m = [...mods];
-    await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m });
-    for (let i = 0; i < 12 && !(await page.evaluate(() => window.__k.length)); i++) await sleep(50);
-    const got = (await page.evaluate(() => window.__k.slice())).filter(r => r[0] === 'keydown'); await app(page, `(askOpen && askOpen(null), hideHelp(), gsetToggle(false), tStop && tp.on && tStop(true), setView('tracker'), go('phrase'), 1)`).catch(() => {});
-    const g = got[got.length - 1];
-    const row = { spec, want: [want.key, code], got: g ? { key: g[1], code: g[2], keyCode: g[3] } : null };
-    keyRows.push(row);
-    if (!g) T.add(`NSEvent key ${spec}`, mods.has('meta') ? 'NOTE' : false, 'no keydown reached the page' + (mods.has('meta') ? ' (a menu key equivalent may have taken it)' : ''));
-    else if (g[2] !== code && !(code === 'Delete' && g[2] === 'Delete')) T.add(`NSEvent key ${spec}`, false, `code ${g[2]} (key ${JSON.stringify(g[1])}, keyCode ${g[3]}), wanted code ${code}`);
-    else T.add(`NSEvent key ${spec}`, g[1] === want.key || mods.has('alt') && g[1] !== want.key ? (g[1] === want.key ? true : 'NOTE') : 'NOTE', `code ${g[2]} ok; key ${JSON.stringify(g[1])}${g[1] === want.key ? '' : ' (a US Chrome gives ' + JSON.stringify(want.key) + ')'}; keyCode ${g[3]}${DEAD_OPTION.has(code) && mods.has('alt') ? '; dead key' : ''}`);
-  }
-  fact('native key table', keyRows);
 
   // ---- real NSEvent mouse and wheel ----
   const center = async sel => page.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
@@ -110,6 +92,28 @@ try {
   }
   const w = (await page.evaluate(() => window.__w.slice()));
   T.add('real wheel events reach the page', facts['real wheel pixel (shell said ok)'] ? facts['real wheel pixel (shell said ok)'].length > 0 || 'NOTE' : 'NOTE', 'see the rows above: deltaMode / deltaX / deltaY as WebKit reports them');
+  // ---- real NSEvent keys ----
+  const SPECS = ['KeyZ', 'KeyS', 'Digit1', 'Space', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'F5', 'F8', 'Minus', 'Equal', 'Alt+Digit1', 'Alt+Digit0', 'Alt+KeyR', 'Alt+KeyL', 'Alt+KeyM', 'Alt+KeyE', 'Alt+KeyN', 'Alt+Backquote', 'Alt+Period', 'Alt+Comma', 'Alt+ArrowRight', 'Alt+ArrowUp', 'Shift+Alt+KeyL', 'Shift+Alt+Period',
+    'Control+KeyZ', 'Control+Space', 'Control+Comma', 'Control+ArrowRight', 'Shift+Slash', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS', 'Meta+Comma'];
+  await page.evaluate(() => { window.__k = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => window.__k.push([t, e.key, e.code, e.keyCode, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey, e.defaultPrevented]), true); });
+  await app(page, `(setView('tracker'), go('phrase'), 1)`); await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+  const keyRows = [];
+  for (const spec of SPECS) {
+    await page.evaluate(() => { window.__k.length = 0; });
+    const { code, mods } = parse(spec), want = domKey(code, mods.has('shift'));
+    const { nsKey } = await import('./keymap.mjs'); const k = nsKey(code, mods), m = [...mods];
+    await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m });
+    for (let i = 0; i < 12 && !(await page.evaluate(() => window.__k.length)); i++) await sleep(50);
+    const got = (await page.evaluate(() => window.__k.slice())).filter(r => r[0] === 'keydown'); await app(page, `(askOpen && askOpen(null), hideHelp(), gsetToggle(false), tStop && tp.on && tStop(true), setView('tracker'), go('phrase'), 1)`).catch(() => {});
+    const g = got[got.length - 1];
+    const row = { spec, want: [want.key, code], got: g ? { key: g[1], code: g[2], keyCode: g[3] } : null };
+    keyRows.push(row);
+    if (!g) T.add(`NSEvent key ${spec}`, mods.has('meta') ? 'NOTE' : false, 'no keydown reached the page' + (mods.has('meta') ? ' (a menu key equivalent may have taken it)' : ''));
+    else if (g[2] !== code && !(code === 'Delete' && g[2] === 'Delete')) T.add(`NSEvent key ${spec}`, false, `code ${g[2]} (key ${JSON.stringify(g[1])}, keyCode ${g[3]}), wanted code ${code}`);
+    else T.add(`NSEvent key ${spec}`, g[1] === want.key || mods.has('alt') && g[1] !== want.key ? (g[1] === want.key ? true : 'NOTE') : 'NOTE', `code ${g[2]} ok; key ${JSON.stringify(g[1])}${g[1] === want.key ? '' : ' (a US Chrome gives ' + JSON.stringify(want.key) + ')'}; keyCode ${g[3]}${DEAD_OPTION.has(code) && mods.has('alt') ? '; dead key' : ''}`);
+  }
+  fact('native key table', keyRows);
+
   // ---- the app reacting to real keys ----
   const react = async (name, setup, spec, expr, ok) => {
     try { await app(page, setup); await page.evaluate(() => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });

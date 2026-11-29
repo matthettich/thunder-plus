@@ -9,6 +9,8 @@ export class Link {
     const w = spawnSync('pgrep', ['-f', 'com.apple.WebKit.WebContent'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).slice(0, 3);
     for (const p of w) spawnSync('sample', [p, '3', '-file', `hang-sample-web-${p}-${process.pid}.txt`], { timeout: 30000 });
     console.log(`HANG in '${op}': sampled the shell (${pid}) and web content processes ${w.join(',')}`);
+    for (const f of fs.readdirSync('.').filter(n => n.startsWith('hang-sample-') && n.endsWith(`-${process.pid}.txt`))) {   // the busiest part of each sample into the log (the files go to the artifact)
+      const t = fs.readFileSync(f, 'utf8').split('\n'), i = t.findIndex(l => l.includes('Call graph')); console.log(`--- ${f}`); console.log(t.slice(i < 0 ? 0 : i, (i < 0 ? 0 : i) + 45).join('\n')); }
   }
   constructor(dir = process.env.TPD_SWEEP_DIR) {
     if (!dir) throw new Error('TPD_SWEEP_DIR is not set (the folder the shell was started with: --sweep-dir)');

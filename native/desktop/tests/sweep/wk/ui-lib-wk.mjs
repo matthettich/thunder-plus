@@ -17,7 +17,7 @@ export async function boot({ width = 1600, height = 1000, query = '?seqtest=1', 
   const page = new WkPage(link), errors = [];
   if (!injected) { await link.call('inject', { js: INJECT }); injected = true; }
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+  page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/^\[thunder\] native core client/.test(m.text())) errors.push(m.type() + ': ' + m.text()); });   // (the page tells its log with console.warn when the native engine answers: not an error)
   const got = await page.setViewportSize({ width, height });
   sizeNote = Math.abs(got.w - width) > 1 || Math.abs(got.h - height) > 1 ? `window is ${Math.round(got.w)}x${Math.round(got.h)}, not ${width}x${height}` : '';   // (a phone's touch / mobile UA is not emulated: only its size and the page's own Mobile setup)
   const url = 'app://thunder/index.html' + query;

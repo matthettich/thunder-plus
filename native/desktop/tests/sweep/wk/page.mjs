@@ -8,7 +8,12 @@ import { parse, domKey, nsKey } from './keymap.mjs';
 export const INJECT = `(() => { if (window.__sweepLog) return; const L = window.__sweepLog = [], push = (t, m) => { if (L.length < 300) L.push([t, String(m).slice(0, 600)]); };
   addEventListener('error', e => { if (e.target && e.target !== window) return; push('pageerror', (e.message || 'error') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno); }, true);
   addEventListener('unhandledrejection', e => push('pageerror', 'unhandledrejection: ' + ((e.reason && e.reason.message) || e.reason)));
-  for (const k of ['error', 'warn']) { const o = console[k]; console[k] = function (...a) { try { push(k === 'warn' ? 'warning' : 'error', a.map(x => typeof x === 'string' ? x : (x && x.message) || JSON.stringify(x)).join(' ')); } catch (_) {} return o.apply(this, a); }; }
+  // WebKit writes a color-mix() result as color(srgb r g b), Chrome as rgb(): the sweep's contrast check reads the first three numbers as 0..255. The app itself copes with both (fxSkinRgb), so only the driver's reads are normalised.
+  try { const fix = v => { const m = /^color\\(srgb ([-\\d.e]+) ([-\\d.e]+) ([-\\d.e]+)(?: \\/ ([-\\d.e]+))?\\)$/.exec(v); if (!m) return v; const c = i => Math.round(Math.max(0, Math.min(1, +m[i])) * 255); return m[4] !== undefined && +m[4] < 1 ? 'rgba(' + c(1) + ', ' + c(2) + ', ' + c(3) + ', ' + m[4] + ')' : 'rgb(' + c(1) + ', ' + c(2) + ', ' + c(3) + ')'; };
+    for (const p of ['color', 'backgroundColor']) { const d = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, p); if (d && d.get) Object.defineProperty(CSSStyleDeclaration.prototype, p, Object.assign({}, d, { get() { return fix(d.get.call(this)); } })); } } catch (_) {}
+  // keys.mjs counts showSaveFilePicker / showOpenFilePicker calls in window.__picks; the shell's page asks the native dialogs through thunderDesktop.files instead (the Chrome sweep has no thunderDesktop): count those too
+  try { const f = window.thunderDesktop && window.thunderDesktop.files; if (f) for (const k of ['open', 'saveAs', 'save', 'outPick']) { const o = f[k]; if (typeof o === 'function') f[k] = function () { window.__picks = (window.__picks || 0) + 1; return o.apply(this, arguments); }; } } catch (_) {}
+  for (const k of ['error', 'warn']) { const o = console[k]; console[k] = function (...a) { try { push(k === 'warn' ? 'warning' : 'error', a.map(x => typeof x === 'string' ? x : (x && x.message) || String(JSON.stringify(x))).join(' ')); } catch (_) {} return o.apply(this, a); }; }
 })();`;
 
 const fill = (tpl, o) => { const j = JSON.stringify(o); return tpl.replace('__ARG__', () => j); };   // (a function replacer: a `$&` inside the JSON is not a pattern)

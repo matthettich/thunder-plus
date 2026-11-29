@@ -1,0 +1,8 @@
+# Checks that FAIL in tests/sweep/keys.mjs the same way in the sweep's own headless Chrome (measured 29 Nov 2026 on Linux, 136 checks, 5 FAIL): app or sweep issues, nothing to do with WKWebView.
+Alt+7 → tracker/project             # Alt+7 goes to the Mod screen (tracker/mod) while the check expects Project
+Alt+▼ Inst → Mixer                  # Alt+Down on the Inst screen does not leave it
+Alt+▲ Inst → Project                # Alt+Up on the Inst screen does not leave it
+Alt+▲ Mixer → back to the middle    # Alt+Up on the Mixer does not leave it
+Mixer hex                           # two hex digits on the Mixer pan column give 112, not 0x40
+# Real NSEvent keys (TPD_KEYS=native) only:
+? opens Help from …waves            # the …waves frame keeps the key (K9: the check's own note); a synthetic key reaches the page, a real one does not
