@@ -78,3 +78,46 @@ Cause list: `/home/claude/reports/HELLO-ROOTCAUSE.md` (the page's native client 
 - **Show it.** `LiveEngine.statusText` (also when off) adds: hello count, time since last hello, its result, `lastStartError`, and whether/how the port was handed over this load (ask / pageFinished). COPY RESULTS includes it.
 - Tests: `HelloDiagTest` (PortGate once-per-load, HelloLog lines).
 - Unverified on a device; CI compiles it.
+
+## 28 Nov: F4 built and measured on the Fold (PRs #365, #366, #367; owner's results)
+
+The first real native-engine run (ELECTRO, page build 688) was very stuttery: **12 234 xruns**.
+
+| build | callback | buffer | load | xruns |
+|---|---|---|---|---|
+| F4 (#365): the buffer grows on xruns, low-latency profile | 96 fr (2 ms) | grew 768 → 1440 of cap 1536 | **117 % peak** | 8 442 in 24 s |
+| F4b (#366): power-saving profile (TEST) | 4800 fr (100 ms) | 4800 | 24 % avg, 32 % peak | **0** ("much better") |
+| F4c (#367): low-latency, fixed 16 ms callbacks, 3 periods | 768 fr | 1536 start, cap 2304 | expected ~35 % | owner to test |
+
+**Finding:** load ≈ (c + k·frames) / period with **c ≈ 1.9 ms fixed per callback** and k ≈ 4.6 µs per frame (~22 % of real time).
+The engine is not too slow for ELECTRO: something costs ~1.9 ms on EVERY callback whatever its size.
+
+**F4d (top model, real-time code): find and remove that per-callback cost**, then bring kCallbackMs back down (8 ms, then
+the burst). Suspects: a pass over all 40 pads / every track per block, per-block buffer clears sized to the max block,
+…chains or pump FX re-preparing per block, event-queue scans, rtlog, the MIDI clock map (`audioBlockLive`, only with MIDI
+on). Measure first: time each stage of `thunder_live_process` for one block on the Fold (or a desktop with 96-frame blocks).
+
+Also seen: the shell's status says "no song loaded" when the PAGE loaded the song (the shell's own loader did not): the
+line should say the page's song is playing.
+
+## 28 Nov: F4c results and F4d step 1 (ADPF hint)
+
+F4c on the Fold (#367): 768 fr callbacks, low-latency: **70 % avg, 76 % peak, 1 980 xruns** (buffer 2208 of cap 2304).
+That is ~14.6 µs per frame against the power-saving path's ~5 µs (4800 fr, 24 % of 100 ms): bigger callbacks did NOT
+bring the load down to the ~35 % the "1.9 ms fixed cost" model predicted. The per-frame cost itself is ~3x higher on
+the low-latency thread, which looks like scheduling (small-core placement / a low clock), not engine work.
+
+**F4d step 1 (this PR):** an `APerformanceHint` session on the audio callback thread (API 33+, dlsym from libandroid).
+The callback publishes its tid and reports each callback's work duration (target = the callback period); the poller
+(nativeStatus) creates the session off the audio thread; a re-route's new thread gets a new session, the old one is
+closed only after the stream is gone. The tune line now ends with `hint on (sessions, reports, fails)  cpu N`
+(the core the callback last ran on: on the Fold 6, low numbers are the small cores).
+
+Owner test: same song (ELECTRO), same 24 s, COPY RESULTS. Compare load avg / peak and xruns with the F4c row; note `cpu`.
+- If load drops well under 50 % and xruns go to ~0: step 2 (burst-sized callbacks, tuner kept) next.
+- If `hint` is not "on": the line says why. If load is unchanged: step 2 anyway, then (3) a render-ahead thread.
+
+**F4d step 2 (stacked PR):** `kForceCallback = false`: the low-latency stream goes back to AAudio's burst-sized
+callbacks (F4c's 16 ms callbacks are one switch away), the hint from step 1 stays, the tuner still grows the buffer
+on xruns (start: 2 bursts / 12 ms). Tune line says "burst callbacks" or "forced 16 ms callbacks".
+Owner test: same as step 1. If it still glitches with the hint on: step 3, a render-ahead thread.
