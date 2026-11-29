@@ -78,3 +78,24 @@ Cause list: `/home/claude/reports/HELLO-ROOTCAUSE.md` (the page's native client 
 - **Show it.** `LiveEngine.statusText` (also when off) adds: hello count, time since last hello, its result, `lastStartError`, and whether/how the port was handed over this load (ask / pageFinished). COPY RESULTS includes it.
 - Tests: `HelloDiagTest` (PortGate once-per-load, HelloLog lines).
 - Unverified on a device; CI compiles it.
+
+## 28 Nov: F4 built and measured on the Fold (PRs #365, #366, #367; owner's results)
+
+The first real native-engine run (ELECTRO, page build 688) was very stuttery: **12 234 xruns**.
+
+| build | callback | buffer | load | xruns |
+|---|---|---|---|---|
+| F4 (#365): the buffer grows on xruns, low-latency profile | 96 fr (2 ms) | grew 768 → 1440 of cap 1536 | **117 % peak** | 8 442 in 24 s |
+| F4b (#366): power-saving profile (TEST) | 4800 fr (100 ms) | 4800 | 24 % avg, 32 % peak | **0** ("much better") |
+| F4c (#367): low-latency, fixed 16 ms callbacks, 3 periods | 768 fr | 1536 start, cap 2304 | expected ~35 % | owner to test |
+
+**Finding:** load ≈ (c + k·frames) / period with **c ≈ 1.9 ms fixed per callback** and k ≈ 4.6 µs per frame (~22 % of real time).
+The engine is not too slow for ELECTRO: something costs ~1.9 ms on EVERY callback whatever its size.
+
+**F4d (top model, real-time code): find and remove that per-callback cost**, then bring kCallbackMs back down (8 ms, then
+the burst). Suspects: a pass over all 40 pads / every track per block, per-block buffer clears sized to the max block,
+…chains or pump FX re-preparing per block, event-queue scans, rtlog, the MIDI clock map (`audioBlockLive`, only with MIDI
+on). Measure first: time each stage of `thunder_live_process` for one block on the Fold (or a desktop with 96-frame blocks).
+
+Also seen: the shell's status says "no song loaded" when the PAGE loaded the song (the shell's own loader did not): the
+line should say the page's song is playing.
