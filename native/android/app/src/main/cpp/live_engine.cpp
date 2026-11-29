@@ -56,7 +56,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   o.size = (uint32_t)sizeof o;
   o.sample_rate = c.sampleRate;
   o.max_pad_bytes = c.padBytes;
-  o.max_block = c.maxBlock;
+  o.max_block = c.renderAhead && c.maxBlock < THUNDER_LIVE_QUANTUM ? THUNDER_LIVE_QUANTUM : c.maxBlock;   // the renderer asks for whole quanta whatever the callback's limit is
   o.flags = THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_MASTER | THUNDER_LIVE_F_METERS | THUNDER_LIVE_F_MIDI;
 #ifdef THUNDER_LIVE_F_CHAINS
   if (c.chains) { o.flags |= THUNDER_LIVE_F_CHAINS; o.chains_bytes = c.chainsBytes; chainsOn_ = true; }
@@ -236,7 +236,8 @@ int LiveEngine::discardRing() {
 
 AheadStats LiveEngine::aheadStats(bool resetWindow) {
   AheadStats a;
-  a.on = cfg_.renderAhead;
+  std::shared_lock<std::shared_mutex> rd(lifeM_);   // a status reader may still hold the engine while destroy() frees the ring (its size is a plain field): as statsJson
+  a.on = cfg_.renderAhead && L_ != nullptr;
   if (!a.on) return a;
   a.parked = parkedPub_.load(std::memory_order_relaxed);
   a.depth = depth_.load(std::memory_order_relaxed); a.target = aheadTarget(); a.fill = fillLast_.load(std::memory_order_relaxed); a.cbMax = cbMaxSeen_.load(std::memory_order_relaxed);

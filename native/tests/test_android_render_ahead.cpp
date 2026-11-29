@@ -137,6 +137,7 @@ int main() {
     CHECK(firstDiff == n, "ahead != direct at sample %zu (frame %zu): %g vs %g", firstDiff, firstDiff / 2, firstDiff < n ? (double)gotA[firstDiff] : 0.0, firstDiff < n ? (double)refD[firstDiff] : 0.0);
     CHECK(pk > 0.01, "the song is audible: peak %g", pk);
     A.setAhead(4);
+    A.parkRenderer();   // the counters below are compared with each other: no quantum may run between the reads (section 3 parks again: a second park returns at once)
     const AheadStats st = A.aheadStats(false);
     CHECK(st.on && st.shortReads == 0 && st.shortFrames == 0, "no short read while the callback waits for its frames: %llu", (unsigned long long)st.shortReads);
     CHECK(st.cbMax == 480 && st.target == 768 && A.aheadTarget() == 768, "the target follows the largest callback at depth 4: 480 -> 4 quanta + 2 = 768, got %d (cbMax %d)", st.target, st.cbMax);
@@ -230,6 +231,10 @@ int main() {
     std::fill(o.begin(), o.end(), 1.f); A.render(o.data(), 96, 0);
     float s = 0; for (float v : o) s += std::fabs(v); CHECK(s == 0.f, "silence after destroy");
     CHECK(A.aheadTarget() == 0 && A.ringFill() == 0, "no ring after destroy");
+    CHECK(!A.aheadStats(true).on, "no ring figures after destroy");
+    { LiveEngine S; LiveEngine::Config cs; cs.sampleRate = 48000; cs.maxBlock = 64; cs.renderAhead = true; CHECK(S.create(cs, &err), "create: %s", err.c_str()); S.startThreads();   // a callback limit under one quantum: the renderer still gets its quanta
+      CHECK(waitFor([&] { return S.ringFill() == 512; }, 3000) && S.call([](thunder_live* L) { thunder_live_stats t; std::memset(&t, 0, sizeof t); t.size = sizeof t; return thunder_live_stats_get(L, &t) == 0 && t.quanta >= 4 ? 0 : -1; }) == 0, "maxBlock 64 with renderAhead: the core ran the quanta");
+      S.stopThreads(); S.destroy(); }
     D.stopThreads(); D.destroy();
   }
   // a second life: create again in ring mode, start, stop unparked while a callback thread reads
