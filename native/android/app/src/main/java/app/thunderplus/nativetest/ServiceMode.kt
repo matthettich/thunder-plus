@@ -7,9 +7,10 @@ enum class ServiceMode(val extra: String) {
     TEST("test"), LIVE("live");
     companion object {
         const val EXTRA = "app.thunderplus.nativetest.MODE"
-        /** The mode an Intent asks for; when the extra is absent or unknown (an old PendingIntent, a plain start), the live engine's state decides, as before. */
+        /** The mode an Intent asks for. While the live engine is up, LIVE always wins: a stale N0 (TEST) Stop must never take the test path, whose stopService would end the live engine.
+         *  Otherwise the extra decides (a LIVE intent after the live engine ended still gets the live handling); without it, TEST, as before. */
         fun resolve(extra: String?, liveActive: Boolean): ServiceMode =
-            entries.firstOrNull { it.extra == extra } ?: if (liveActive) LIVE else TEST
+            if (liveActive) LIVE else entries.firstOrNull { it.extra == extra } ?: TEST
     }
 }
 

@@ -36,7 +36,7 @@ class OverlayHygieneTest {
     }
 
     @Test fun modeComesFromTheExtraAndFallsBackToTheEngineState() {
-        assertEquals(ServiceMode.TEST, ServiceMode.resolve("test", true))    // a stale N0 intent while the live engine is up still means N0
+        assertEquals(ServiceMode.LIVE, ServiceMode.resolve("test", true))    // a stale N0 intent while the live engine is up must not take the N0 path (its stopService would end the live engine)
         assertEquals(ServiceMode.LIVE, ServiceMode.resolve("live", false))
         assertEquals(ServiceMode.LIVE, ServiceMode.resolve(null, true))
         assertEquals(ServiceMode.TEST, ServiceMode.resolve(null, false))
