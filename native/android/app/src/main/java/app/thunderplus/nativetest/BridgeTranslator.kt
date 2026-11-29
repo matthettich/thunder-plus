@@ -34,6 +34,8 @@ object BridgeTranslator {
     /** F4d: the rate the shell keeps the engine's METERS record at (the status line's master peak reads it). The page's own meters.want may ask for less (0 = off) but never switches the shell's record off. */
     const val SHELL_METERS_HZ = 10.0
     fun shellMetersHz(pageHz: Double): Double = if (pageHz > 0.0) pageHz else SHELL_METERS_HZ
+    /** F4d: what a Play should do about the METERS record: the rate to switch it on at, or null = leave it alone. Once the page has sent any meters.want (it sent a rate, and maybe a replacement state) the record is on through [shellMetersHz] and a rate-only call would only touch the rate (and could lower it): so only a page that never asked gets the shell's rate. */
+    fun playMetersHz(pageAsked: Boolean): Double? = if (pageAsked) null else SHELL_METERS_HZ
     const val MK_FXLVL = 1
     const val MK_FXDYN = 2
     const val MK_CHLVL = 4

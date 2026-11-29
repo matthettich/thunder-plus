@@ -20,6 +20,8 @@ object LiveBridge {
     @Volatile private var flag = false
     /** True from the page's hello {live:true} until a hello without live (verify-n2 F16): it survives engine.reset and a failed stream reopen, so a page that talks to the live host never falls through to the N0 test core while the engine is down. */
     @Volatile private var session = false
+    /** F4d: the page has sent a meters.want / meters.set since this engine started (hello, engine reset): then Play leaves the METERS record alone. */
+    @Volatile private var pageMeters = false
     val liveSession: Boolean get() = session
     fun endSession() { session = false }
     /** What only the page knows and SongFit needs (songfit.h FitContext): bit 0 live transpose on (lxp st != 0), bit 1 external MIDI clock follow (midi.cfg clockIn; set by H2's MIDI handling). */
@@ -110,7 +112,7 @@ object LiveBridge {
                 emit("{\"t\":\"kit\"," + r.substring(1))   // {ok, rc, err, pads, skipped, dry, renderMs, empty:[the slots the page must put]}
                 emit(LiveNative.nativeFit(lastRev, fitFlags()))
             }
-            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else { LiveNative.nativeMetersWant(BridgeTranslator.SHELL_METERS_HZ); check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly)) }   // F4d: the page's play never switched the METERS record on (only the shell's own nativePlay did), so the status peak read 0.00
+            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else { BridgeTranslator.playMetersHz(pageMeters)?.let { LiveNative.nativeMetersWant(it) }; check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly)) }   // F4d: the page's play never switched the METERS record on (only the shell's own nativePlay did), so the status peak read 0.00
             is BridgeTranslator.LiveCall.Stop -> { check(type, LiveNative.nativeTransportStop(c.at)); LiveSession.afterUserStop() }
             is BridgeTranslator.LiveCall.Hold -> check(type, LiveNative.nativeHold(c.at))
             is BridgeTranslator.LiveCall.Bpm -> check(type, LiveNative.nativeBpm(c.bpm, c.at))
@@ -127,8 +129,8 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.FxParam -> check(type, LiveNative.nativeFxParam(c.track, c.slot, c.p, c.at))
             is BridgeTranslator.LiveCall.MasterConfig -> check(type, LiveNative.nativeMasterConfig(c.mstJson, c.safety))
             is BridgeTranslator.LiveCall.ChainEdit -> check(type, LiveNative.nativeChainEdit(c.opsJson, c.at))
-            is BridgeTranslator.LiveCall.MetersWant -> check(type, LiveNative.nativeMetersWant(BridgeTranslator.shellMetersHz(c.hz)))
-            is BridgeTranslator.LiveCall.MetersSet -> check(type, LiveNative.nativeMetersSet(BridgeTranslator.shellMetersHz(c.hz), c.kinds, c.fxTracks, c.chainsTracks))   // E_ARG: a bad rate / track bit, E_STATE: no meters in this build, E_BUSY: ring full (the page re-sends its whole state on its next change)
+            is BridgeTranslator.LiveCall.MetersWant -> { pageMeters = true; check(type, LiveNative.nativeMetersWant(BridgeTranslator.shellMetersHz(c.hz))) }
+            is BridgeTranslator.LiveCall.MetersSet -> { pageMeters = true; check(type, LiveNative.nativeMetersSet(BridgeTranslator.shellMetersHz(c.hz), c.kinds, c.fxTracks, c.chainsTracks)) }   // E_ARG: a bad rate / track bit, E_STATE: no meters in this build, E_BUSY: ring full (the page re-sends its whole state on its next change)
             is BridgeTranslator.LiveCall.FxValues -> LiveNative.nativeFxValues(c.track, c.slot, c.kind, c.v, c.at).let { rc ->
                 // the core refuses the EQ's phase / lin_quality and a linear-phase EQ (they ride in the song), a wrong value count, an empty or non-hosted slot; the audio is untouched.
                 // An ask (id) is answered either way; without an id a refusal is an err event.
@@ -161,6 +163,7 @@ object LiveBridge {
 
     private fun helloBody(ctx: Context, h: BridgeTranslator.LiveCall.Hello) {
         session = h.live
+        pageMeters = false
         Recovery.tracker.onHello()   // a new page session
         if (!LiveEngine.start(ctx)) {
             val why = "live engine did not start: " + LiveEngine.lastStartError.ifEmpty { "unknown (up but not active)" }
@@ -200,6 +203,7 @@ object LiveBridge {
         val was = flag
         LiveEngine.shutdown()
         puts.clear()
+        pageMeters = false   // a new engine: the METERS record is off again until a Play or the page's meters.want
         if (!LiveEngine.start(ctx)) { err("engine.reset", "the live engine did not restart"); return }
         flag = was
         startPump()
