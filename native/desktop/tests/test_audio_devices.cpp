@@ -1,6 +1,7 @@
 // H7: the audio device model (audio_devices.h): merging, the dev.list JSON, dev.open validation, the output / input choice with the fall-back, the saved settings.
 #include <filesystem>
 #include "audio_devices.h"
+#include "audio_out.h"
 #include "check.h"
 #include "rt/json.h"
 
@@ -52,5 +53,27 @@ int main() {
   CHECK(!AudioSettingsStore("").save(a) && AudioSettingsStore("").load() == AudioSettings(), "no folder: nothing is kept");
   fs::remove_all(dir);
   auto ne = makeNullEnumerator()->list(); CHECK(ne.size() == 1 && ne[0].isDefaultOut && ne[0].inputs == 2, "the null enumerator");
+  // the device-detail cache: an entry not seen for 10 consecutive scans is evicted; a seen one stays; a re-plugged one is asked for again
+  { DeviceDetailCache c(10); DeviceDetail d; d.channels = 28;
+    c.beginScan(); c.put("oA", d); c.put("iA", d); c.put("oB", d); c.endScan();
+    CHECK(c.size() == 3, "three devices cached");
+    for (int s = 0; s < 9; s++) { c.beginScan(); CHECK(c.find("oA") && c.find("iA"), "A seen"); c.endScan(); }   // B unseen for 9 scans
+    CHECK(c.size() == 3, "an entry unseen for 9 scans stays");
+    c.beginScan(); CHECK(c.find("oA") != nullptr, "A seen"); c.endScan();   // B unseen for 10
+    CHECK(c.size() == 2 && c.find("oB") == nullptr, "an entry unseen for 10 scans is evicted: %zu", c.size());
+    for (int s = 0; s < 40; s++) { c.beginScan(); c.put("tmp" + std::to_string(s), d); c.endScan(); }   // a stream of one-off devices stays bounded
+    CHECK(c.size() <= 11, "the cache is bounded: %zu", c.size());
+    CHECK(c.find("oA") == nullptr && c.find("iA") == nullptr, "A, no longer seen, is gone too"); }
+
+  // one open per output object: the second is refused with a reason and the first keeps running; after close it opens again
+  { auto o = makeNullAudioOut(48000, 128); double sr = 0; std::string er; static std::atomic<int> calls{0};
+    auto cb = [](void*, float*, int, int64_t) { calls++; };
+    CHECK(o->open(cb, nullptr, &sr, &er) && sr == 48000, "first open");
+    CHECK(o->start(&er) && o->state() == 3, "started");
+    double sr2 = 0; er.clear();
+    CHECK(!o->open(cb, nullptr, &sr2, &er) && !er.empty() && sr2 == 0, "a second open while open is refused, with a reason");
+    CHECK(o->state() == 3, "the first output is still running");
+    o->close();
+    CHECK(o->open(cb, nullptr, &sr2, &er) && sr2 == 48000, "after close it opens again"); o->close(); }
   DONE("audio_devices");
 }

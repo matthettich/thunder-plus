@@ -36,7 +36,6 @@ bool InputCapture::open(const AudioInConfig& cfg, std::string* err) {
   frame_.store(0); startNs_.store(0); dropped_.store(0); nextFrame_ = 0;
   // the ring is made first with a channel count the open will confirm: open() tells the channels before the stream starts, the callback is only called after start()
   std::string e;
-  struct Probe { InputCapture* s; } probe{this};
   if (!in->open(cfg, &InputCapture::onCapture, this, &inf, &e)) { if (err) *err = e.empty() ? "the input did not open" : e; return false; }
   if (inf.channels <= 0 || inf.sampleRate <= 0 || !ring_.init((uint32_t)inf.channels, (size_t)inf.sampleRate)) { in->close(); if (err) *err = "could not set up the input buffer"; return false; }
   rate_ = inf.sampleRate; stamped_ = false; lastNs_ = 0;   // read by the capture thread only, which starts below
@@ -123,7 +122,7 @@ void InputCapture::drain() {
       }
       if (got > 0) {
         // a gap: the capture thread dropped callbacks between the last frame we saw and this one. A take is filled with silence for it, in place.
-        if (f0 > nextFrame_ && recording_ && cur_) {
+        if (f0 > nextFrame_ && recording_ && cur_ && !takeFull_) {
           const uint64_t gap = f0 - nextFrame_;
           if (curFrame0_ != UINT64_MAX) { for (auto& d : cur_->data) d.insert(d.end(), (size_t)gap, 0.f); cur_->frames += (int64_t)gap; cur_->gaps++; }
         }
@@ -133,10 +132,11 @@ void InputCapture::drain() {
           for (uint32_t i = 0; i < got; i++) { const float v = std::fabs(buf[(size_t)i * (size_t)ch + (size_t)c]); if (v > pk) pk = v; }
           peaks_[k] = pk;
         }
-        if (recording_ && cur_) {
+        if (recording_ && cur_ && takeFull_) { cur_->lost += (int64_t)got; }   // a full take stops growing; the frames that no longer fit are counted
+        else if (recording_ && cur_) {
           if (curFrame0_ == UINT64_MAX) { curFrame0_ = f0; curStartNs_ = startNs_.load(std::memory_order_acquire); }
           const int64_t bytes = (cur_->frames + (int64_t)got) * (int64_t)chans_.size() * 4;
-          if (bytes > kMaxTakeBytes) { takeFull_ = true; }
+          if (bytes > maxTakeBytes_) { takeFull_ = true; cur_->full = true; cur_->lost += (int64_t)got; }
           else {
             for (size_t k = 0; k < chans_.size(); k++) {
               auto& d = cur_->data[k]; const size_t o = d.size(); d.resize(o + got);

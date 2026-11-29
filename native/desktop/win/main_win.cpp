@@ -83,11 +83,11 @@ void openFromOs(const std::string& p) {
 }
 void bringForward(HWND h) { if (IsIconic(h)) ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); }
 
-void finishSelfTest(bool ok, const std::string& rep) {
+void finishSelfTest(bool ok, const std::string& rep, UINT code = 0) {
   const std::string text = std::string("SELFTEST ") + (ok ? "PASS" : "FAIL") + "\n" + rep;
   if (!g_report.empty()) { FILE* f = _wfopen(W(g_report).c_str(), L"wb"); if (f) { fwrite(text.data(), 1, text.size(), f); fclose(f); } }
   if (AttachConsole(ATTACH_PARENT_PROCESS)) { FILE* o; freopen_s(&o, "CONOUT$", "w", stdout); std::fputs(text.c_str(), stdout); std::fflush(stdout); }
-  ExitProcess(ok ? 0 : 1);
+  ExitProcess(code ? code : (ok ? 0 : 1));
 }
 
 class WinPlatform : public tpd::IPlatform {
@@ -326,7 +326,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:
       if (w == TIMER_TICK) { if (g_core) g_core->tick(); }
       else if (w == TIMER_SELFTEST) { KillTimer(h, TIMER_SELFTEST); if (g_web) g_web->ExecuteScript(W(tpd::ShellCore::selfTestCall()).c_str(), nullptr); }
-      else if (w == TIMER_WATCHDOG) finishSelfTest(false, "no result in 120 s\n"), ExitProcess(2);
+      else if (w == TIMER_WATCHDOG) finishSelfTest(false, "no result in 120 s\n", 2);
       return 0;
     case WM_CLOSE:
       if (g_core && !g_core->api().requestClose(false)) return 0;   // the page was asked (close-ask); it answers, or 3 s pass
@@ -334,10 +334,16 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DESTROY:
       KillTimer(h, TIMER_TICK);
       // L-2: the window is gone first; the worker may be inside a long song load: wait for it at most 3 s, then leave the process (the objects it uses are never destroyed under it)
-      if (g_core && !g_core->shutdown(3000)) ExitProcess(0);
+      if (g_core && !g_core->shutdown(3000)) {
+        // P2-10: abandoned shutdown is not a clean quit: exit 2 (the watchdog's code); under --selftest the reason goes to the report file too
+        if (g_selftest) finishSelfTest(false, "shutdown abandoned: the bridge worker was still inside a long load after 3 s\n", 2);
+        ExitProcess(2);
+      }
       PostQuitMessage(0); return 0;
     case WM_DEVICECHANGE: if (w == DBT_DEVNODES_CHANGED) tpd::winMmDeviceChanged(); return TRUE;   // H7: WinMM has no hot-plug notification: a device node came or went, the MIDI manager rescans (a flag only)
-    case WM_POWERBROADCAST: if (w == PBT_APMRESUMEAUTOMATIC && g_core) g_core->api().push("thunder:power", "\"resume\""); return TRUE;   // DEVICE RECOVERY: the computer woke
+    case WM_POWERBROADCAST:   // DEVICE RECOVERY: the computer woke. P2-10: TRUE only for the event handled here; every other power event goes to DefWindowProc
+      if (w == PBT_APMRESUMEAUTOMATIC) { if (g_core) g_core->api().push("thunder:power", "\"resume\""); return TRUE; }
+      break;
   }
   return DefWindowProcW(h, m, w, l);
 }
@@ -393,7 +399,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   }
   if (g_webDir.empty()) { wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH); PathRemoveFileSpecW(exe); g_webDir = U(std::wstring(exe) + L"\\web"); }
 
-  WNDCLASSEXW wc{}; wc.cbSize = sizeof wc; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.hbrBackground = CreateSolidBrush(RGB(0xf0, 0xe6, 0xf4)); wc.lpszClassName = kClassName;
+  WNDCLASSEXW wc{}; wc.cbSize = sizeof wc; wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); HBRUSH bgBrush = CreateSolidBrush(RGB(0xf0, 0xe6, 0xf4)); wc.hbrBackground = bgBrush; wc.lpszClassName = kClassName;
   RegisterClassExW(&wc);
   g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Thunder Plus", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
 
@@ -413,11 +419,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (g_selftest) SetTimer(g_hwnd, TIMER_WATCHDOG, 120000, nullptr);
   createWebView();
   MSG msg;
-  while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+  int gm;
+  while ((gm = GetMessageW(&msg, nullptr, 0, 0)) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
   g_core.reset();
   // L-2: release the WebView2 objects while COM is still up (their static destructors would run after CoUninitialize)
   if (g_ctrl) g_ctrl->Close();
   g_web.Reset(); g_ctrl.Reset(); g_env.Reset();
   CoUninitialize();
-  return (int)msg.wParam;
+  UnregisterClassW(wc.lpszClassName, inst);
+  if (bgBrush) DeleteObject(bgBrush);   // P3-10: the class is gone, the brush is ours to free
+  return gm == -1 ? 1 : (int)msg.wParam;   // P3-10: GetMessageW == -1 is an error, not success
 }
