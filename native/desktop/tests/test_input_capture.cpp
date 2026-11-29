@@ -61,6 +61,18 @@ int main() {
   CHECK(id2 == 2 && t2 && t2->frames <= 76928 && (uint64_t)t2->frames + ic.dropped() >= 76928, "a gap is filled with silence in place: take frames <= delivered <= take frames + dropped (%lld + %llu)", t2 ? (long long)t2->frames : -1, (unsigned long long)ic.dropped());
   ic.freeTake(id2); CHECK(ic.take(id2) == nullptr && ic.take(id) != nullptr, "freeTake releases one take");
 
+  // the take cap: at the cap the take stops growing, says `full`, and counts what it could not keep (frames kept + lost = frames delivered); a gap after that does not grow it either
+  ic.setMaxTakeBytes(12 * 1000);   // 3 armed channels * 4 bytes: 1000 frames
+  { const uint64_t dr0 = ic.dropped();
+    CHECK(ic.start(&e), "capped take");
+    for (int k = 0; k < 15; k++) { fi->feed(128, 0); waitFor(ic, 0); }   // 1920 frames, one callback at a time so the ring never drops
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    const int idc = ic.stop(&e); auto tc = ic.take(idc);
+    CHECK(tc && tc->full && tc->frames > 0 && tc->frames * 12 <= 12 * 1000 && tc->lost > 0 && tc->frames + tc->lost + (int64_t)(ic.dropped() - dr0) == 1920 && (int64_t)tc->data[0].size() == tc->frames,
+          "at the cap the take is full, stops growing and counts the rest: kept %lld lost %lld", tc ? (long long)tc->frames : -1, tc ? (long long)tc->lost : -1);
+    ic.setMaxTakeBytes(kMaxTakeBytes);
+    CHECK(ic.start(&e), "a new take starts clean"); const int idn = ic.stop(&e); auto tn = ic.take(idn); CHECK(tn && !tn->full && tn->lost == 0, "a take under the cap is not full"); }
+
   fi->lostFlag = true; CHECK(ic.lost(), "a device that stops by itself is reported lost");
   fi->lostFlag = false;
   g_closed = false; ic.close(); CHECK(!ic.isOpen() && g_closed, "close stops the device"); ic.close();   // twice is fine
