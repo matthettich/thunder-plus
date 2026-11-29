@@ -79,8 +79,12 @@ object UpdateCheck {
     fun setCheckOnStart(ctx: Context, on: Boolean) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON_START, on).apply() }
 
     /** Up to [ReleaseTags.MAX_PAGES] GETs on a worker thread (stops at the first page that has a build of this channel); [done] is called on that thread with the verdict, or with the error text. */
+    private val gate = OneAtATime()
+
+    /** P3-6: one check at a time. A second call while one runs is answered at once with (null, "A check is already running") and starts nothing, so no second request and no second dialog. */
     fun check(done: (ReleaseTags.Verdict?, String) -> Unit) {
-        Thread({
+        if (!gate.tryEnter()) { done(null, "A check is already running"); return }
+        try { Thread({
             try {
                 var v: ReleaseTags.Verdict = ReleaseTags.Verdict.NoneFound
                 for (page in 1..ReleaseTags.MAX_PAGES) {
@@ -97,6 +101,7 @@ object UpdateCheck {
                 }
                 done(v, ReleaseTags.describe(v, BuildConfig.CHANNEL, BuildConfig.BUILD_NUMBER))
             } catch (e: Exception) { done(null, "Could not check: ${e.javaClass.simpleName}") }
-        }, "thunder-update-check").start()
+            finally { gate.leave() }
+        }, "thunder-update-check").start() } catch (t: Throwable) { gate.leave(); throw t }
     }
 }
