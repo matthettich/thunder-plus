@@ -11,6 +11,7 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#include <dbt.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -25,6 +26,7 @@
 #include "app_scheme.h"
 #include "audio_out.h"
 #include "bootstrap_js.h"
+#include "midi_backend.h"
 #include "shell_core.h"
 #include "text_util.h"
 
@@ -232,6 +234,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       // L-2: the window is gone first; the worker may be inside a long song load: wait for it at most 3 s, then leave the process (the objects it uses are never destroyed under it)
       if (g_core && !g_core->shutdown(3000)) ExitProcess(0);
       PostQuitMessage(0); return 0;
+    case WM_DEVICECHANGE: if (w == DBT_DEVNODES_CHANGED) tpd::winMmDeviceChanged(); return TRUE;   // H7: WinMM has no hot-plug notification: a device node came or went, the MIDI manager rescans (a flag only)
     case WM_POWERBROADCAST: if (w == PBT_APMRESUMEAUTOMATIC && g_core) g_core->api().push("thunder:power", "\"resume\""); return TRUE;   // DEVICE RECOVERY: the computer woke
   }
   return DefWindowProcW(h, m, w, l);
@@ -260,6 +263,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Thunder Plus", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
 
   tpd::ShellCore::Options o; o.nullAudio = g_nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
+  o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };
   o.deliver = [](const std::string& text) { if (g_web) g_web->PostWebMessageAsString(W(text).c_str()); };
   o.selfTest = g_selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest
