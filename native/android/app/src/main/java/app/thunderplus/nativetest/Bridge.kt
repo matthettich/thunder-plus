@@ -102,7 +102,9 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         if (BridgeTranslator.typeOf(s)?.startsWith("recovery.") == true) { Recovery.handle(activity, s); return }
         // N2 H1b: a page that said hello {live:true} talks to the LIVE host (LiveBridge, BridgeTranslator.kt); the N0 test core's messages below are unchanged for every other page.
         if (BridgeTranslator.typeOf(s) == "hello" && s.length < 1024 && (try { JSONObject(s).optBoolean("live", false) } catch (e: Exception) { false })) { LiveBridge.handle(activity, s); return }
-        if (LiveBridge.liveSession) { LiveBridge.handle(activity, s); return }   // F16: also while the live engine is down: an error, never the N0 test core
+        // F16: also while the live engine is down: an error, never the N0 test core. A hello WITHOUT live is the exception (CORE-BRIDGE 9.4 item 1): a new page that is not the live client
+        // ends the live session and gets the N0 core's answer below, as on the desktop (which starts nothing for it); before this, LiveBridge answered it as a live hello and started the engine.
+        if (LiveBridge.liveSession && BridgeTranslator.typeOf(s) != "hello") { LiveBridge.handle(activity, s); return }
         val j = try { JSONObject(s) } catch (e: Exception) { return }
         when (j.optString("t")) {
             "hello" -> { LiveBridge.endSession(); Recovery.tracker.onHello(); Recovery.announce(activity); sendToPage(JSONObject().put("t", "reply").put("id", j.optInt("id")).put("v", 1).put("core", "n0-test")

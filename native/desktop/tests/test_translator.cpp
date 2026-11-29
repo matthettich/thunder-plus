@@ -38,6 +38,8 @@ int main() {
   { auto t = T("{\"t\":\"buf.use\",\"id\":3,\"pad\":9,\"layer\":1,\"kind\":\"var\",\"ii\":4,\"vk\":\"m12\"}"); CHECK(isCall(t, Op::BufUse) && t.call.kind == "var" && t.call.vk == 'm' && t.call.vkNum == 12 && t.call.ii == 4 && t.call.frames == -1, "buf.use var"); }
   { auto t = T("{\"t\":\"buf.use\",\"id\":-1,\"pad\":9,\"layer\":0,\"kind\":\"pad\",\"frames\":0}"); CHECK(isCall(t, Op::BufUse) && t.call.frames == 0 && t.call.kind == "pad", "buf.use pad removal"); }
   CHECK(refusedWith(T("{\"t\":\"buf.use\",\"id\":1,\"pad\":1,\"kind\":\"sf\"}"), "not an input") && refusedWith(T("{\"t\":\"buf.use\",\"id\":1,\"pad\":1,\"kind\":\"var\",\"ii\":1}"), "vk") && refusedWith(T("{\"t\":\"buf.use\",\"pad\":1}"), "needs id"), "buf.use refusals");
+  { auto t = T("{\"t\":\"buf.use\",\"id\":7,\"pad\":1,\"kind\":\"sf\"}"); CHECK(t.kind == Translation::kRefused && t.replyId == -1, "a refused buf.use has no reply id: its id is the buffer's (9.4 item 3): %d", t.replyId); }
+  { auto t = T("{\"t\":\"fx.set\",\"id\":7}"); CHECK(t.kind == Translation::kRefused && t.replyId == 7, "other refusals keep the ask's id"); }
   CHECK(isCall(T("{\"t\":\"buf.free\",\"id\":3}"), Op::BufFree), "buf.free");
   { auto t = T("{\"t\":\"midi.cfg\",\"outs\":[\"a\",\"\",\"c\"],\"clockOut\":[true,0,1],\"gearDelay\":[500,-99,12.4],\"clockIn\":\"x\"}"); const Call& c = t.call;
     CHECK(isCall(t, Op::MidiCfg) && c.outs.size() == 4 && c.outs[0] == "a" && c.outs[3] == "" && c.clockOut[0] && !c.clockOut[1] && c.clockOut[2] && c.gear[0] == 200 && c.gear[1] == -50 && c.gear[2] == 12 && c.clockIn, "midi.cfg"); }
