@@ -30,6 +30,7 @@ ShellCore::ShellCore(IPlatform* plat, Options opt)
   io.devices = real && opt_.devices ? opt_.devices : makeNullEnumerator();
   settings_.reset(new AudioSettingsStore(under(opt_.dataDir, "audio")));
   io.settings = settings_.get();
+  io.waitDrained = [this](int ms) { return waitDrained(ms); };
   io.devWatchMs = real ? opt_.devWatchMs : 0;
   if (real && opt_.input) { input_.reset(new InputCapture(opt_.input, [this](const std::string& j) { toPage(j); })); io.input = input_.get(); }
 #ifndef TPD_NO_MIDI
@@ -54,6 +55,8 @@ ShellCore::ShellCore(IPlatform* plat, Options opt)
 ShellCore::~ShellCore() { shutdown(); }
 
 bool ShellCore::shutdown(int timeoutMs) {
+  { std::lock_guard<std::mutex> g(m_); stopping_ = true; }
+  drainCv_.notify_all();   // a take fetch waiting for the UI thread must not hold the worker back
   api_.stopIo();   // the IO worker emits through toPage: it ends before anything it uses
   if (session_ && !session_->shutdown(timeoutMs)) return false;   // the worker is inside a call on the host: the host must not be torn down under it
   { std::lock_guard<std::mutex> g(a5m_); a5stop_ = true; }
@@ -66,14 +69,29 @@ bool ShellCore::shutdown(int timeoutMs) {
 
 void ShellCore::toPage(const std::string& lines) {
   bool request = false;
-  { std::lock_guard<std::mutex> g(m_); if (!buf_.empty()) buf_ += '\n'; buf_ += lines; if (!flushPending_) { flushPending_ = true; request = true; } }
+  {
+    std::lock_guard<std::mutex> g(m_);
+    if (!buf_.empty() && buf_.size() + 1 + lines.size() > opt_.maxBuffered) dropped_++;   // P2-6: the UI thread is not draining; an empty queue always takes one line
+    else { if (!buf_.empty()) buf_ += '\n'; buf_ += lines; }
+    if (!flushPending_) { flushPending_ = true; request = true; }
+  }
   if (request && opt_.requestFlush) opt_.requestFlush();
 }
 
 void ShellCore::flush() {
-  std::string out;
-  { std::lock_guard<std::mutex> g(m_); out.swap(buf_); flushPending_ = false; }
+  std::string out; size_t dropped = 0;
+  { std::lock_guard<std::mutex> g(m_); out.swap(buf_); dropped = dropped_; dropped_ = 0; flushPending_ = false; }
+  drainCv_.notify_all();
+  if (dropped) {   // the same err shape the shell already sends (see onPageMessage); the page's core error path takes it
+    if (!out.empty()) out += '\n';
+    out += "{\"t\":\"err\",\"where\":\"shell\",\"msg\":\"the page is not listening; " + std::to_string(dropped) + " events dropped\",\"fatal\":false}";
+  }
   if (!out.empty() && opt_.deliver) opt_.deliver(out);
+}
+
+bool ShellCore::waitDrained(int ms) {
+  std::unique_lock<std::mutex> lk(m_);
+  return drainCv_.wait_for(lk, std::chrono::milliseconds(ms), [&] { return stopping_ || buf_.size() <= opt_.maxBuffered / 2; }) ;
 }
 
 void ShellCore::onPageMessage(const std::string& m) {

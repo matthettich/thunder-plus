@@ -409,6 +409,7 @@ void BridgeSession::takeFetch(const Call& c) {
   for (int ch = c0; ch < c1; ch++) {
     const std::vector<float>& d = t->data[(size_t)ch];
     for (int64_t o = 0; o < n; o += piece) {
+      if (io_.waitDrained && !io_.waitDrained(5000)) { fail("take: the page is not listening (the shell's outbound queue is full)"); return; }   // P2-6: back-pressure on the worker
       const int64_t m = std::min<int64_t>(piece, n - o);
       std::string b64 = base64Encode(reinterpret_cast<const uint8_t*>(d.data() + off + o), (size_t)m * 4);
       emit("{\"t\":\"take.chunk\",\"rid\":" + std::to_string(c.id) + ",\"c\":" + std::to_string(ch - c0) + ",\"off\":" + std::to_string((long long)o) + ",\"b\":\"" + b64 + "\"}");

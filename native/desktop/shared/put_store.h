@@ -34,7 +34,9 @@ class PutStore {
 
  private:
   struct Hdr { bool valid = false; int pid = -1, id = -1, c = 0; int64_t o = 0, n = 0; bool last = false; int ch = 1; double sr = 0; int64_t frames = 0; bool hasFrames = false; };
-  struct Pending { int pid, id, ch, frames; double sr; std::vector<std::vector<uint8_t>> data; std::vector<std::vector<bool>> got; std::vector<int> gotN; int64_t born; int64_t bytes() const { return (int64_t)frames * 4 * ch; } };
+  struct Pending { int pid, id, ch, frames; double sr; std::vector<std::vector<uint8_t>> data; std::vector<std::map<int64_t, int64_t>> got; int64_t born; int64_t bytes() const { return (int64_t)frames * 4 * ch; } };
+  // P3-8: per channel, the received float ranges as disjoint, non-adjacent [start, end) intervals: a chunk is one map insert, not one step per float. Overlapping / repeated chunks merge.
+  static void addRange(std::map<int64_t, int64_t>& r, int64_t a, int64_t b);
   void dropPid(int pid);
   int64_t maxBytes_, staleMs_;
   std::function<int64_t()> clock_;

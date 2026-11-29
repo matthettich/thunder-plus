@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <iterator>
 
 #include "rt/json.h"
 
@@ -43,16 +44,16 @@ std::pair<std::string, int> PutStore::chunk(const uint8_t* bytes, size_t nb) {
     if (held_ + need > maxBytes_) return {"put: too much audio held", -1};
     Pending p; p.pid = h.pid; p.id = h.id; p.ch = h.ch; p.frames = (int)h.n; p.sr = h.sr; p.born = clock_();
     p.data.assign((size_t)h.ch, std::vector<uint8_t>((size_t)h.n * 4));
-    p.got.assign((size_t)h.ch, std::vector<bool>((size_t)h.n, false)); p.gotN.assign((size_t)h.ch, 0);
+    p.got.assign((size_t)h.ch, std::map<int64_t, int64_t>());
     it = parts_.emplace(h.pid, std::move(p)).first; held_ += need;
   } else if (it->second.id != h.id) return fail("put: pid was started for another id");
   Pending& p = it->second;
   if (h.c < 0 || h.c >= p.ch) return fail("put: channel out of range");
   if (h.o < 0 || (uint64_t)h.o * 4 + nb > p.data[(size_t)h.c].size()) return fail("put: chunk past the end of the buffer");
   if (nb) std::memcpy(p.data[(size_t)h.c].data() + (size_t)h.o * 4, bytes, nb);
-  for (size_t k = 0; k < nb / 4; k++) { auto b = p.got[(size_t)h.c][(size_t)h.o + k]; if (!b) { p.got[(size_t)h.c][(size_t)h.o + k] = true; p.gotN[(size_t)h.c]++; } }
+  if (nb) addRange(p.got[(size_t)h.c], h.o, h.o + (int64_t)(nb / 4));
   if (h.last) {
-    for (int k = 0; k < p.ch; k++) if (p.gotN[(size_t)k] != p.frames) return fail("put: incomplete (a channel has missing floats)");
+    for (int k = 0; k < p.ch; k++) if (!(p.got[(size_t)k].size() == 1 && p.got[(size_t)k].begin()->first == 0 && p.got[(size_t)k].begin()->second == p.frames)) return fail("put: incomplete (a channel has missing floats)");
     Buf b; b.id = p.id; b.sr = p.sr; b.ch = p.ch; b.frames = p.frames; b.data = std::move(p.data);
     const int id = p.id;
     parts_.erase(it);
@@ -61,6 +62,14 @@ std::pair<std::string, int> PutStore::chunk(const uint8_t* bytes, size_t nb) {
     return {"", id};
   }
   return {"", -1};
+}
+
+void PutStore::addRange(std::map<int64_t, int64_t>& r, int64_t a, int64_t b) {
+  if (b <= a) return;
+  auto it = r.upper_bound(a);                       // first interval starting after a
+  if (it != r.begin()) { auto pv = std::prev(it); if (pv->second >= a) { a = pv->first; if (pv->second > b) b = pv->second; it = r.erase(pv); } }   // the one before touches or overlaps: absorb it
+  while (it != r.end() && it->first <= b) { if (it->second > b) b = it->second; it = r.erase(it); }                                              // every later one that starts inside or touching
+  r.emplace(a, b);
 }
 
 void PutStore::dropPid(int pid) { auto it = parts_.find(pid); if (it != parts_.end()) { held_ -= it->second.bytes(); parts_.erase(it); } }
