@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -14,6 +13,7 @@ import java.util.concurrent.TimeUnit
  */
 object LiveBridge {
     private const val TAG = "ThunderLiveBridge"
+    private const val MAX_SONG_BYTES = 16 * 1048576   // = hello's maxSongBytes and the desktop's kMaxSongBytes
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "thunder-live-bridge") }
     private val timers = Executors.newSingleThreadScheduledExecutor { Thread(it, "thunder-live-timers").also { t -> t.isDaemon = true } }
     private val puts = PutStore()
@@ -28,7 +28,7 @@ object LiveBridge {
     private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0)
     /** The fit event again (a condition the verdict depends on changed). */
     fun refit() { if (LiveEngine.active) emit(LiveNative.nativeFit(lastRev, fitFlags())) }
-    private var pump: ScheduledFuture<*>? = null
+    private val pump = PumpScheduler { r -> val f = timers.scheduleWithFixedDelay(r, 20, 20, TimeUnit.MILLISECONDS); { f.cancel(false); Unit } }   // P2-3: owns the future behind its own lock
     @Volatile private var lastRev = 0L
 
     /** True once the page said hello {live:true} and while the live engine runs. */
@@ -82,7 +82,10 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.SongLoad -> {
                 // CORE-BRIDGE 7 G14: sent as an ask, the reply is {ok, rev, reasons, warn}; ok:false is the fallback verdict (the core refused the song, or SongFit says it cannot play natively)
                 val text = String(c.raw, Charsets.UTF_8)
-                val id = idOf(text); lastRev = revOf(text)
+                val id = idOf(text)
+                // CORE-BRIDGE 9.4 item 6: hello tells the page maxSongBytes (16 MiB); the desktop refuses a bigger song.load (bridge_session.cpp post), now Android does too (same words)
+                if (c.raw.size > MAX_SONG_BYTES) { val why = "refused: a song.load over 16 MiB (maxSongBytes)"; err("song.load", why); reply(id, JSONObject().put("ok", false).put("err", why)); return }
+                lastRev = revOf(text)
                 Recovery.tracker.onSongLoad(c.raw, SongTitle.fromMessage(text, LiveEngine.projectFile))   // H5-1: what a swipe-away from recents keeps if it was not saved
                 val r = LiveNative.nativeSongLoad(c.raw)
                 val published = FlatJson.bool(r, "ok") ?: false
@@ -149,9 +152,18 @@ object LiveBridge {
 
 
     private fun hello(ctx: Context, h: BridgeTranslator.LiveCall.Hello) {
+        HelloDiag.hello.began(System.currentTimeMillis())
+        try { helloBody(ctx, h); if (HelloDiag.hello.lastResult == "running") HelloDiag.hello.ok() }
+        catch (e: Throwable) { Log.i(TAG, "hello: $e"); val why = "live engine did not start: exception: $e"; HelloDiag.hello.failed(why); err("hello", why); reply(h.id, JSONObject().put("t", "reply").put("v", 1).put("err", why).put("ok", false)) }
+    }
+
+    private fun helloBody(ctx: Context, h: BridgeTranslator.LiveCall.Hello) {
         session = h.live
         Recovery.tracker.onHello()   // a new page session
-        if (!LiveEngine.start(ctx)) { err("hello", "the live engine did not start"); reply(h.id, JSONObject().put("err", "live engine did not start")); return }
+        if (!LiveEngine.start(ctx)) {
+            val why = "live engine did not start: " + LiveEngine.lastStartError.ifEmpty { "unknown (up but not active)" }
+            HelloDiag.hello.failed(why); err("hello", why); reply(h.id, JSONObject().put("v", 1).put("err", why).put("ok", false)); return
+        }
         flag = h.live
         startPump()
         val caps = LiveNative.nativeCaps()
@@ -168,18 +180,16 @@ object LiveBridge {
         Recovery.announce(ctx)  // H5-1: {t:'recovery', ...} when a swipe-away left an unsaved copy
     }
 
-    private fun startPump() {
-        if (pump != null) return
-        pump = timers.scheduleWithFixedDelay(Runnable {
-            try {
-                if (!LiveEngine.active) { pump?.cancel(false); pump = null; return@Runnable }
-                val ev = LiveNative.nativeDrainEvents()
-                if (ev.isNotEmpty()) {
-                    val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad())
-                    for (line in ev.split('\n')) if (line.isNotEmpty()) emit(if (line.startsWith("{\"t\":\"clock\"")) line.dropLast(1) + ",\"load\":" + load + "}" else line)   // CORE-BRIDGE 7 G9
-                }
-            } catch (e: Exception) { Log.i(TAG, "pump: $e") }
-        }, 20, 20, TimeUnit.MILLISECONDS)
+    private fun startPump() = pump.start {
+        try {
+            if (!LiveEngine.active) return@start false
+            val ev = LiveNative.nativeDrainEvents()
+            if (ev.isNotEmpty()) {
+                val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad())
+                for (line in ev.split('\n')) if (line.isNotEmpty()) emit(if (line.startsWith("{\"t\":\"clock\"")) line.dropLast(1) + ",\"load\":" + load + "}" else line)   // CORE-BRIDGE 7 G9
+            }
+        } catch (e: Exception) { Log.i(TAG, "pump: $e") }
+        true
     }
 
     /** CORE-BRIDGE 7 G13: stop, destroy, create. The page re-sends song, kit and pads when it sees {t:'engine', up:true}. */
@@ -195,5 +205,5 @@ object LiveBridge {
     }
 
     /** Forgets what the page put (the engine was shut down or rebuilt). */
-    fun reset() { flag = false; puts.clear(); pump?.cancel(false); pump = null }
+    fun reset() { flag = false; puts.clear(); pump.stop() }
 }

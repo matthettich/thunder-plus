@@ -41,22 +41,19 @@ if(MSVC)
   target_compile_options(thunder_desktop_shared PRIVATE /EHsc /utf-8)
 endif()
 
-# H7: desktop MIDI = the Android shell's plain-C++ MIDI host (midi_out.cpp / midi_in.cpp, compiled in place) behind shared/midi_manager.cpp. They use POSIX (sched.h, nanosleep): MSVC (Windows) has no MIDI until its
-# own half of H7 (TPD_NO_MIDI: the session and the shell core compile without it).
-if(MSVC)
-  target_compile_definitions(thunder_desktop_shared PUBLIC TPD_NO_MIDI)
-else()
-  target_sources(thunder_desktop_shared PRIVATE shared/midi_manager.cpp ${TPA_CPP}/midi_out.cpp ${TPA_CPP}/midi_in.cpp)
-  if(APPLE)   # midi_out.cpp sleeps with clock_nanosleep(TIMER_ABSTIME), which macOS lacks: shared/apple_shim.h supplies it on the host clock
-    set_source_files_properties(${TPA_CPP}/midi_out.cpp PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/shared/apple_shim.h")
-  endif()
+# H7: desktop MIDI = the Android shell's plain-C++ MIDI host (midi_out.cpp / midi_in.cpp, compiled in place) behind shared/midi_manager.cpp. They use POSIX (sched.h, clock_nanosleep): shims are force-included
+# into midi_out.cpp (the Android file is not edited): apple_shim.h on macOS, win_midi_shim.h (+ the stub <sched.h> in shared/win_compat) on MSVC. The OS side is the backend in the shell library:
+# midi_coremidi.cpp (Mac), midi_winmm.cpp (Windows, plain WinMM).
+target_sources(thunder_desktop_shared PRIVATE shared/midi_manager.cpp ${TPA_CPP}/midi_out.cpp ${TPA_CPP}/midi_in.cpp)
+if(APPLE)   # midi_out.cpp sleeps with clock_nanosleep(TIMER_ABSTIME), which macOS lacks: shared/apple_shim.h supplies it on the host clock
+  set_source_files_properties(${TPA_CPP}/midi_out.cpp PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/shared/apple_shim.h")
+elseif(MSVC)
+  set_source_files_properties(${TPA_CPP}/midi_out.cpp PROPERTIES COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/shared/win_midi_shim.h;/I${CMAKE_CURRENT_SOURCE_DIR}/shared/win_compat")
 endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
-  set(TPD_TESTS app_scheme translator put_store desktop_api live_host session shell_core audio_devices midi_registry input_capture audio_session tfx launch_args update_check)
-  if(NOT MSVC)
-    list(APPEND TPD_TESTS midi_manager)
-  endif()
+  set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx launch_args update_check)
+  list(APPEND TPD_TESTS midi_manager midi_slots)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
     target_link_libraries(test_desktop_${t} PRIVATE thunder_desktop_shared)
@@ -66,6 +63,8 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
     endif()
     add_test(NAME desktop_${t} COMMAND test_desktop_${t})
   endforeach()
+  # The Windows / macOS CI jobs build their test targets BY NAME (native-desktop.yml): building desktop_api's test also builds the render-write test (P1-1), so ctest finds it there too
+  add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
   endif()
@@ -75,7 +74,15 @@ endif()
 if(THUNDER_DESKTOP_SHELL)
   set(MA_DIR "${TPD_REPO}/io/vendor/miniaudio")
   add_library(thunder_desktop_audio STATIC shared/audio_miniaudio.cpp shared/miniaudio_impl.c)
-  if(APPLE)
+  if(WIN32)
+    target_sources(thunder_desktop_audio PRIVATE shared/midi_winmm.cpp)
+    target_link_libraries(thunder_desktop_audio PUBLIC winmm avrt)   # WinMM MIDI + timeBeginPeriod; avrt: MMCSS "Pro Audio" for the MIDI sender thread
+    if(THUNDER_BUILD_DESKTOP_TESTS)   # the WinMM backend against whatever the machine has (the CI runner: the "Microsoft GS Wavetable Synth" output, no inputs)
+      add_executable(test_desktop_midi_winmm tests/test_midi_winmm.cpp)
+      target_link_libraries(test_desktop_midi_winmm PRIVATE thunder_desktop_audio)
+      add_test(NAME desktop_midi_winmm COMMAND test_desktop_midi_winmm)
+    endif()
+  elseif(APPLE)
     target_sources(thunder_desktop_audio PRIVATE shared/midi_coremidi.cpp)
     target_compile_options(thunder_desktop_audio PRIVATE -Wno-deprecated-declarations)   # MIDIReadProc / MIDIInputPortCreate: the plain-C API (no blocks) is the one this file uses
     target_link_libraries(thunder_desktop_audio PUBLIC "-framework CoreMIDI")

@@ -142,11 +142,11 @@ object SaveRules {
 /** H3-1: the shell's private backups of a file's previous content: dir/<tag>-<time>.bak, the newest [keep] stay. */
 object Backups {
     /** Writes [old] as a new backup and checks it reads back the same length; prunes older ones only after that. false (and no partial file) when it could not be made. */
-    fun make(dir: java.io.File, tag: String, old: ByteArray, keep: Int, now: Long): Boolean {
+    fun make(dir: java.io.File, tag: String, old: ByteArray, keep: Int, now: Long, alsoTags: List<String> = emptyList()): Boolean {   // [alsoTags]: older slot names of the same file (their backups count toward [keep] and are pruned, never orphaned)
         val f = java.io.File(dir, "$tag-$now.bak")
         try {
             if (!dir.isDirectory && !dir.mkdirs()) return false
-            val older = dir.listFiles { x -> x.name.startsWith("$tag-") }?.sortedBy { it.lastModified() } ?: emptyList()
+            val older = dir.listFiles { x -> (listOf(tag) + alsoTags).any { t -> x.name.startsWith("$t-") } }?.sortedBy { it.lastModified() } ?: emptyList()
             f.writeBytes(old)
             if (f.length() != old.size.toLong()) { f.delete(); return false }
             older.dropLast(keep - 1).forEach { it.delete() }

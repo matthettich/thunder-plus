@@ -121,7 +121,8 @@ function diffOps(a, b) {
 const ph = (S, row, t) => { const c = S.chains[S.song[row][t]]; return c ? c[0][0] : -1; };   // the first phrase of the chain at (row, track)
 const FXN = n => ['ARP','ARC','CHA','DEL','GRV','GGR','HOP','INS','KIL','OFF','NTH','RET','REP','RND','RNL','PSL','PBN','PVB','SED','TPO','TSP','VOL','PIT','FIN','PLY','STA','PAN','TIC','WOB','FXO','FLX','GAT','RTG',
   'CCA','CCB','CCC','CCD','PGM','BYP','CSL','DIR','MUT','GEN','PRB','FXS','FXV','SCA','SCG','CUT','RES','DEC','FDI','TRM','APN','TVL','TPN','STP','LPB','PDL','ONE','MPB','MAT','CND','NUD','RTV','SLC','XFD','MAC',
-  'LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD'].indexOf(n);
+  'LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD','KN1','KN2','KN3','KN4','KN5','KN6','KN7','KN8','FLZ',
+  'RST','RUP','RDN','MUL','SWP','GTO','SPK','PUL','HLD'].indexOf(n);
 const setCmd = (S, pid, y, col, name, v) => { const r = S.phrases[pid][y]; r[6 + 2 * col] = FXN(name); r[7 + 2 * col] = v; };
 const setNote = (S, pid, y, n) => { S.phrases[pid][y][0] = n; if (S.phrases[pid][y][5] < 0) S.phrases[pid][y][5] = 0; };
 // variants of ELECTRO (base edits)
@@ -143,6 +144,29 @@ const vSeed = S => {
 };
 const vFx = S => { const p0 = ph(S, 0, 0), p1 = ph(S, 0, 1); S.tfx[0][1] = { type: 'flex', on: true }; S.tfx[1][0] = { type: 'sgate', on: true }; S.tfx[1][2] = { type: 'retrig', on: true };
   setCmd(S, p0, 3, 0, 'FLX', 0x20); setCmd(S, p0, 9, 0, 'GAT', 0x30); setCmd(S, p1, 5, 0, 'RTG', 0x40); setCmd(S, p1, 13, 0, 'FXV', 0x10); setCmd(S, p0, 17, 0, 'FXO', 0x31); };
+// STEP COMPONENTS (build 704): RST RUP RDN MUL SWP GTO SPK PUL HLD (and FLZ, build 672), on notes, with NTH / CHA / CND / DIR / SCA around them
+const vSteps = S => {
+  const p0 = ph(S, 0, 0), p1 = ph(S, 0, 2), p2 = ph(S, 0, 8), p3 = ph(S, 0, 4);   // (tracks 0, 2, 8 (poly), 4: not muted on song row 0)
+  const ok = p => p >= 0 && Array.isArray(S.phrases[p]);
+  const R = (p, y) => { if (!S.phrases[p][y]) S.phrases[p][y] = Array(12).fill(-1); return S.phrases[p][y]; };
+  const n = (p, y, v) => { if (p >= 0 && !(R(p, y)[0] >= 0 && R(p, y)[0] < 120)) setNote(S, p, y, v); };
+  S.tfx[0][1] = { type: 'flex', on: true }; S.swing = 62;   // (swing: the PUL / HLD repeats move the swing slot on)
+  if (ok(p0)) { [0, 4, 8, 12, 16, 20, 24, 28].forEach((y, i) => n(p0, y, 48 + i));
+    setCmd(S, p0, 0, 0, 'PUL', 0x03); setCmd(S, p0, 4, 0, 'HLD', 0x13); setCmd(S, p0, 8, 0, 'MUL', 0x23); setCmd(S, p0, 8, 1, 'RTV', 0x10);
+    setCmd(S, p0, 12, 0, 'RUP', 0x24); setCmd(S, p0, 12, 1, 'PUL', 0x03); setCmd(S, p0, 16, 0, 'RDN', 0x13); setCmd(S, p0, 16, 1, 'PUL', 0x04); setCmd(S, p0, 20, 0, 'GTO', 0x1A); setCmd(S, p0, 24, 0, 'RST', 0x00); setCmd(S, p0, 24, 1, 'NTH', 0x21);
+    setCmd(S, p0, 28, 0, 'FLZ', 0x21); setCmd(S, p0, 28, 1, 'PUL', 0x12); setCmd(S, p0, 2, 0, 'CND', 0x06); setCmd(S, p0, 2, 1, 'PUL', 0x02); }
+  if (ok(p1)) { [2, 4, 6, 8, 10, 14, 18, 22].forEach((y, i) => n(p1, y, 55 + i));
+    setCmd(S, p1, 2, 0, 'NTH', 0x22); setCmd(S, p1, 2, 1, 'SPK', 0x01); setCmd(S, p1, 2, 2, 'CCA', 0x20);
+    setCmd(S, p1, 4, 0, 'NTH', 0x22); setCmd(S, p1, 4, 1, 'SPK', 0x01); setCmd(S, p1, 4, 2, 'PUL', 0x03);
+    setCmd(S, p1, 6, 0, 'NTH', 0x22); setCmd(S, p1, 6, 1, 'SPK', 0x02); setCmd(S, p1, 6, 2, 'PIT', 0x0C);
+    setCmd(S, p1, 8, 0, 'NTH', 0x22); setCmd(S, p1, 8, 1, 'SPK', 0x02); setCmd(S, p1, 8, 2, 'DEL', 0x02);
+    setCmd(S, p1, 10, 0, 'TVL', 0x40); setCmd(S, p1, 14, 0, 'TVL', 0xC0); setCmd(S, p1, 14, 1, 'SWP', 0x08);
+    setCmd(S, p1, 18, 0, 'TPN', 0x20); setCmd(S, p1, 18, 1, 'SWP', 0x00); setCmd(S, p1, 20, 0, 'TPN', 0xE0); setCmd(S, p1, 20, 1, 'SWP', 0x00);
+    setCmd(S, p1, 22, 0, 'FXS', 0x11); setCmd(S, p1, 22, 1, 'FXV', 0x80); setCmd(S, p1, 26, 0, 'FXV', 0x10); setCmd(S, p1, 26, 1, 'SWP', 0x04); setCmd(S, p1, 30, 0, 'RST', 0x01); }
+  if (ok(p2)) { [0, 4, 8, 12, 16].forEach((y, i) => n(p2, y, 50 + 2 * i)); for (const y of [0, 4, 8, 12, 16]) { const ii = R(p2, y)[5]; if (ii >= 0 && S.insts[ii]) S.insts[ii].kf = 1; }
+    setCmd(S, p2, 16, 0, 'CHA', 0x80); setCmd(S, p2, 16, 1, 'PUL', 0x04); setCmd(S, p2, 16, 2, 'SPK', 0x01); setCmd(S, p2, 0, 0, 'SCA', 0x22); setCmd(S, p2, 4, 0, 'RUP', 0x24); setCmd(S, p2, 4, 1, 'PUL', 0x03); setCmd(S, p2, 8, 0, 'RDN', 0x23); setCmd(S, p2, 8, 1, 'PUL', 0x05); setCmd(S, p2, 12, 0, 'MUL', 0x05); setCmd(S, p2, 12, 1, 'RET', 0x02); }
+  if (ok(p3)) { [0, 3, 8].forEach((y, i) => n(p3, y, 60 + i)); setCmd(S, p3, 0, 0, 'DIR', 0x02); setCmd(S, p3, 3, 0, 'GTO', 0x0C); setCmd(S, p3, 8, 0, 'HLD', 0x03); setCmd(S, p3, 8, 1, 'SPK', 0x02); setCmd(S, p3, 8, 2, 'CHA', 0x30); }
+};
 const vNth = S => {   // NTH on rows s and s + 16 (different values) of the first three phrases, which loop
   const P = [ph(S, 0, 0), ph(S, 0, 1), ph(S, 0, 2)];
   P.forEach((p, k) => [[2 + 2 * k, 0x21], [18 + 2 * k, 0x32]].forEach(([y, v], i) => { setNote(S, p, y, 58 + 3 * k + i); setCmd(S, p, y, 0, 'NTH', v); }));
@@ -183,6 +207,7 @@ const EDIT_SONGS = [
   { id: 'ticks', base: vTic, edits: [{ after: 40, fn: S => { S.ticks = 4; } }, { after: 90, fn: S => { S.ticks = 9; } }] },
   { id: 'lpb', edits: [{ after: 30, fn: S => { S.lpb = 6; } }, { after: 80, fn: S => { S.lpb = 3; } }] },
   { id: 'grv', base: vGrv, edits: [{ after: 40, fn: S => { S.ticks = 4; } }, { after: 70, fn: S => { setNote(S, ph(S, 1, 0), 9, 70); } }] },
+  { id: 'steps', base: vSteps, max: 700, edits: [{ after: 6, fn: S => { setCmd(S, ph(S, 0, 0), 12, 0, 'RUP', 0x15); } }, { after: 12, fn: S => { setCmd(S, ph(S, 0, 2), 10, 1, 'SWP', 0x02); setCmd(S, ph(S, 0, 0), 0, 0, 'HLD', 0x04); } }] },
   { id: 'dlen', base: vDlen, edits: [{ after: 20, fn: S => { S.dlen = 8; } }, { after: 70, fn: S => { S.dlen = 4; } }] },
 ];
 function editHarness() {

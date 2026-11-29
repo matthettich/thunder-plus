@@ -193,6 +193,8 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.BufUse(5, 9, 0, "var", 3, 'm'.code, 7), call("{\"t\":\"buf.use\",\"id\":5,\"pad\":9,\"kind\":\"var\",\"ii\":3,\"vk\":\"m7\"}"))
         assertEquals(LiveCall.BufUse(6, 2, 0, "var", 0, 'g'.code, 1), call("{\"t\":\"buf.use\",\"id\":6,\"pad\":2,\"kind\":\"var\",\"ii\":0,\"vk\":\"g1\"}"))
         assertTrue(refused("{\"t\":\"buf.use\",\"id\":5,\"pad\":9,\"kind\":\"var\",\"ii\":3,\"vk\":\"x7\"}").msg.contains("vk"))
+        assertEquals(-1, refused("{\"t\":\"buf.use\",\"id\":5,\"pad\":9,\"kind\":\"sf\"}").replyId)   // the buffer's id is not a reply id (CORE-BRIDGE 9.4 item 3)
+        assertEquals(-1, refused("{\"t\":\"buf.use\",\"id\":5}").replyId)
         assertTrue(refused("{\"t\":\"buf.use\",\"id\":5,\"pad\":9,\"kind\":\"ir\"}").msg.contains("ir"))
         assertTrue(refused("{\"t\":\"buf.use\",\"id\":5,\"pad\":9,\"kind\":\"var\"}").msg.contains("ii"))
         assertEquals(LiveCall.BufFree(5), call("{\"t\":\"buf.free\",\"id\":5}"))

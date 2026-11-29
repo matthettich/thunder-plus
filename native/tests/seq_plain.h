@@ -40,7 +40,7 @@ inline void event(std::string& o, const thunder::SeqEvent& e, const thunder::Seq
     case SEV_FXP: if (e.has & SH_BAND) w.n("b", e.band); w.n("pi", e.pi); w.n("slot", e.slot); w.n("t", e.t); w.n("track", e.track); w.s("type", ty); w.n("v", e.v); break;
     case SEV_STP: w.b("all", e.flag); w.n("t", e.t); w.n("track", e.track); w.s("type", ty); break;
     case SEV_FXC: w.s("p", e.p < 8 ? "sw" + std::to_string(e.p) : e.p == 8 ? "flx" : e.p == 9 ? "gat" : "rtg"); w.n("t", e.t); w.n("track", e.track); w.s("type", ty); w.n("v", e.v); break;
-    case SEV_CHC: w.s("p", "b" + std::to_string(e.p)); w.n("t", e.t); w.n("track", e.track); w.s("type", ty); w.n("v", e.v); break;
+    case SEV_CHC: w.s("p", e.p > 15 ? "k" + std::to_string(e.p - 15) : "b" + std::to_string(e.p)); w.n("t", e.t); w.n("track", e.track); w.s("type", ty); w.n("v", e.v); break;
     case SEV_MVOL: w.n("t", e.t); w.s("type", ty); w.n("v", e.v); break;
     case SEV_ENG:   // (c and o are objects: corePlain drops them)
       if (full) { w.key("c"); W b(o); b.n("atk", e.engC[3]); b.n("cut", e.engC[0]); b.n("dec", e.engC[2]); b.n("rel", e.engC[4]); b.n("res", e.engC[1]); b.end();
@@ -55,7 +55,7 @@ inline void event(std::string& o, const thunder::SeqEvent& e, const thunder::Seq
       if (!(e.has & SH_ARP)) w.nul("arp"); else if (full) { w.key("arp"); arpFull(o, e, sq); } else if (e.arpN == 0) { w.key("arp"); o += "[]"; }   // (an arpeggio is an array of pairs: dropped; an empty one is kept)
       if (!(e.has & SH_BEND)) w.nul("bend"); else bend(w);
       w.n("col", e.col); w.opt("cut", (e.has & SH_CUT) != 0, e.cut); if (e.has & SH_CHOP) w.n("durSec", e.durSec); w.n("fdi", e.fdi); w.n("gain", e.gain); w.n("ii", e.ii); w.n("mn", e.mn); w.n("ofs", e.ofs); if (e.has & SH_CHOP) w.n("ofsSec", e.ofsSec); w.n("pad", e.pad); w.n("pan", e.pan);
-      w.b("poly", e.poly); w.n("rate", e.rate); w.opt("rel", (e.has & SH_REL) != 0, e.rel); w.b("rev", e.rev); if (e.has & SH_RLO) w.n("rlo", e.rlo); w.opt("slc", (e.has & SH_SLC) != 0, e.slc);
+      w.b("poly", e.poly); w.n("rate", e.rate); w.opt("rel", (e.has & SH_REL) != 0, e.rel); w.b("rev", e.rev); if (e.has & SH_RLO) w.n("rlo", e.rlo); if (e.has & SH_RVD) w.n("rvd", e.rvd); w.opt("slc", (e.has & SH_SLC) != 0, e.slc);
       if (!(e.has & SH_SLIDE)) w.nul("slide"); else if (full) { w.key("slide"); W b(o); b.n("dur", e.slideDur); b.n("from", e.slideFrom); b.end(); }
       if (e.has & SH_ST) { w.key("st"); W b(o); b.n("beats", e.stBeats); b.n("bpm", e.stBpm); b.n("grain", e.stGrain); if (e.stSx) b.n("gs", e.stGs); b.n("mode", e.stMode); if (e.stSx) { b.n("pt", e.stPt); b.n("rp", e.stRp); b.n("sx", e.stSx); b.n("x", e.stX); } b.end(); }   // (the JS's ev.st; corePlain drops it, the chop goldens' chopPlain keeps it)
       w.n("t", e.t); w.n("tick", e.tick); w.n("track", e.track); w.n("trm", e.trm);

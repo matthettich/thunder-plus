@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+// RULE: a new bridge message is added to both shells (this file and desktop/shared/bridge_translator.cpp) or marked in the message-support table, docs/port/CORE-BRIDGE.md section 9.
 // N2 H1b: the PURE translation of the page's CORE-BRIDGE v1 messages (docs/port/CORE-BRIDGE.md section 3) into thunder_live_* calls. No android.* import: LiveBridgeTest runs it on the JVM.
 // THE SHELL'S READING OF THE CONTRACT (where CORE-BRIDGE gives only a message name and a field list; the page-client designer (docs/port/N2-PAGE-CLIENT.md) and this file must agree):
 //   * `at` (any command): a HOST frame (a number), absent or null = NOW (-1). `play.at` is play's t0.
@@ -120,7 +121,8 @@ object BridgeTranslator {
         if (t == "song.load") return Translation.Call(LiveCall.SongLoad(raw.toByteArray(Charsets.UTF_8)))
         if (t == "kit.load") return Translation.Call(LiveCall.KitLoad(raw.toByteArray(Charsets.UTF_8)))
         val j = try { JSONObject(raw) } catch (e: JSONException) { return Translation.Refused(t, "the message is not JSON") }
-        val id = if (j.has("id")) j.optInt("id", -1) else -1
+        // buf.use / buf.free carry the BUFFER's id in `id` and are sends: a refusal is an err event, never a reply (a reply with the buffer id could settle an unrelated ask; CORE-BRIDGE 9.4 item 3)
+        val id = if (t == "buf.use" || t == "buf.free") -1 else if (j.has("id")) j.optInt("id", -1) else -1
         UNSUPPORTED[t]?.let { return Translation.Refused(t, it, id) }
         fun refuse(msg: String) = Translation.Refused(t, msg, id)
         fun call(c: LiveCall) = Translation.Call(c)

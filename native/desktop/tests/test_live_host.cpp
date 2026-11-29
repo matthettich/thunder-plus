@@ -2,6 +2,11 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <future>
+#include <mutex>
 #include <thread>
 #include "check.h"
 #include "live_host.h"
@@ -44,6 +49,29 @@ int main() {
   host.shutdown();
   CHECK(!host.active(), "shutdown closes the output");
   CHECK(host.start(true, &err) == 48000 && host.active(), "start again after a shutdown");
+  // Review P2-2: a fit in flight must not hold the life lock. Hold a fit open inside the hook (a latch), then shutdown must return while it is still held.
+  CHECK(host.songLoad("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + std::string(S) + ",\"vars\":null,\"rev\":4,\"id\":2}").ok, "song.load for the fit test");
+  CHECK(host.kitLoad("{\"t\":\"kit.load\",\"kit\":" + std::string(K) + ",\"rev\":2}").ok, "kit.load for the fit test");
+  std::mutex hm; std::condition_variable hcv; bool entered = false, release = false; size_t seenSong = 0, seenKit = 0; std::atomic<bool> fitDone{false};
+  host.setFitHook([&](std::string_view song, std::string_view kit, uint32_t caps, uint64_t mx, bool lxr, const tpa::FitContext& ctx) {
+    std::unique_lock<std::mutex> lk(hm); entered = true; hcv.notify_all();
+    hcv.wait(lk, [&] { return release; });   // held open
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));   // the shutdown has torn the host down by now: the copied texts must still be alive
+    seenSong = song.size(); seenKit = kit.size();
+    return tpa::songFit(song, kit, caps, mx, lxr, ctx);
+  });
+  tpa::FitResult slow; std::string sj; bool fitOk = false;
+  std::thread fitter([&] { fitOk = host.fit(5, 0, &slow, &sj); fitDone = true; });
+  { std::unique_lock<std::mutex> lk(hm); CHECK(hcv.wait_for(lk, std::chrono::seconds(10), [&] { return entered; }), "the fit reached the hook"); }
+  auto sd = std::async(std::launch::async, [&] { host.shutdown(); });
+  const bool prompt = sd.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  CHECK(prompt && !fitDone, "shutdown returns while the fit is still running (prompt %d, fit done %d)", (int)prompt, (int)fitDone);
+  { std::lock_guard<std::mutex> lk(hm); release = true; } hcv.notify_all();
+  fitter.join(); sd.wait();
+  CHECK(fitOk && !sj.empty() && seenSong > 1000 && seenKit > 0, "the fit finishes on its own copies after the shutdown: ok %d, song %zu, kit %zu bytes", (int)fitOk, seenSong, seenKit);
+  CHECK(!host.active(), "the host is down");
+  host.setFitHook(nullptr);
+  CHECK(!host.fit(6, 0, nullptr, &sj) && sj.find("no song loaded") != std::string::npos, "after the shutdown there is no song to fit");
   host.shutdown();
   DONE("test_desktop_live_host");
 }

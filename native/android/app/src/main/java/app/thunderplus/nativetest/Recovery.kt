@@ -116,8 +116,11 @@ object Recovery {
     /** The page's own limit (RCV_MAX): a longer project text is not stored; the song.load copy stays. */
     const val PUT_MAX_CHARS = 24_000_000
 
+    /** P2-7: what the last successful put wrote; a put equal to it is not written again. */
+    private val dedupe = PutDedupe()
+
     /** `file.save` / `file.saveAs` succeeded: the tracker's baseline moves, and the page's last put (older than the save) is deleted. */
-    fun onSaved(ctx: Context, key: String?) { tracker.onSaved(key); io.execute { try { store(ctx).dropPut() } catch (t: Throwable) { Log.i(TAG, "onSaved: $t") } } }
+    fun onSaved(ctx: Context, key: String?) { tracker.onSaved(key); io.execute { try { dedupe.reset(); store(ctx).dropPut() } catch (t: Throwable) { Log.i(TAG, "onSaved: $t") } } }
 
     /** ThunderService.onTaskRemoved (off the main thread): keep what was not saved. Never throws. */
     fun saveForTaskRemoved(ctx: Context) {
@@ -132,11 +135,13 @@ object Recovery {
     /** The project text of a `recovery.put` message, or null: not a string, empty, or above the page's cap (the song.load copy stays then). */
     fun putText(j: JSONObject): String? = (j.opt("project") as? String)?.takeIf { it.isNotEmpty() && it.length <= PUT_MAX_CHARS }
 
-    /** `recovery.put {project}`: stored now, off the main and audio threads (this runs on the recovery thread). Over the cap, not a string, or a failed write: ignored, the older copy stays. */
+    /** `recovery.put {project}`: stored now (no trailing-edge rate limit: it would hold the latest text in memory for seconds, which a process kill loses; the page already paces itself at ~10 s and [PutDedupe] removes the repeats), off the main and audio threads (this runs on the recovery thread). Over the cap, not a string, or a failed write: ignored, the older copy stays. */
     private fun put(s: RecoveryStore, j: JSONObject) {
         val p = putText(j) ?: return
         val (title, file) = tracker.info()
-        if (!s.writePut(p.toByteArray(Charsets.UTF_8), title, file, System.currentTimeMillis())) Log.i(TAG, "recovery.put not written")
+        val sig = dedupe.sign(p, title, file)
+        if (dedupe.isDuplicate(sig) && s.hasPut()) return   // P2-7: same text, title and file as the last successful write, and it is still on disk
+        if (s.writePut(p.toByteArray(Charsets.UTF_8), title, file, System.currentTimeMillis())) dedupe.wrote(sig) else { dedupe.reset(); Log.i(TAG, "recovery.put not written") }
     }
 
     /** `recovery.get {id}` -> `{t:'reply', id, ok, title, time, file, source:'put'|'song.load', text}`; `recovery.drop {id}` -> `{t:'reply', id, ok}`. */
@@ -148,7 +153,7 @@ object Recovery {
                 var r = JSONObject().put("t", "reply").put("id", id)
                 when (j.optString("t")) {
                     "recovery.get" -> r = s.getReply(id)
-                    "recovery.drop" -> { s.drop(); r.put("ok", true) }
+                    "recovery.drop" -> { dedupe.reset(); s.drop(); r.put("ok", true) }
                     "recovery.put" -> { put(s, j); return@execute }   // no reply
                     else -> return@execute
                 }

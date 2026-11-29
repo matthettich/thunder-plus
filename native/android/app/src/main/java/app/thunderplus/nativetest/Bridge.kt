@@ -48,15 +48,27 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                 onFileMessage(message.data ?: "", reply)
             }
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            // Hello fixes (26 Nov): the shim posts 'port' here once at document start: the port goes to the page as early as it can work (callback: main thread)
+            WebViewCompat.addWebMessageListener(webView, "thunderPortAsk", rules) { _, _, _, isMainFrame, _ -> if (isMainFrame) attach("ask") }
+        }
         ThunderHost.listeners.add(forward)
     }
 
+    /** A new page load begins: the next attach counts as the first of this load. */
+    fun pageStarted() { HelloDiag.port.onPageStarted() }
+
     fun close() { ThunderHost.listeners.remove(forward); port?.close(); port = null }
 
-    /** After each page load: a fresh channel; port 1 goes to the page. */
-    fun attach() {
+    /** A fresh channel; port 1 goes to the page. At most once per page load (the shim's ask or onPageFinished, whichever is first): a port the page already uses is never closed and replaced. [via]: "ask" or "pageFinished". Main thread. */
+    fun attach(via: String) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.CREATE_WEB_MESSAGE_CHANNEL) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.POST_WEB_MESSAGE)) return
+        if (!HelloDiag.port.claim(via, System.currentTimeMillis())) return
+        try { doAttach() } catch (e: Exception) { HelloDiag.port.release(); throw e }
+    }
+
+    private fun doAttach() {
         port?.close()
         SongFiles.pageAttached()
         val ports = WebViewCompat.createWebMessageChannel(webView)
@@ -90,7 +102,9 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         if (BridgeTranslator.typeOf(s)?.startsWith("recovery.") == true) { Recovery.handle(activity, s); return }
         // N2 H1b: a page that said hello {live:true} talks to the LIVE host (LiveBridge, BridgeTranslator.kt); the N0 test core's messages below are unchanged for every other page.
         if (BridgeTranslator.typeOf(s) == "hello" && s.length < 1024 && (try { JSONObject(s).optBoolean("live", false) } catch (e: Exception) { false })) { LiveBridge.handle(activity, s); return }
-        if (LiveBridge.liveSession) { LiveBridge.handle(activity, s); return }   // F16: also while the live engine is down: an error, never the N0 test core
+        // F16: also while the live engine is down: an error, never the N0 test core. A hello WITHOUT live is the exception (CORE-BRIDGE 9.4 item 1): a new page that is not the live client
+        // ends the live session and gets the N0 core's answer below, as on the desktop (which starts nothing for it); before this, LiveBridge answered it as a live hello and started the engine.
+        if (LiveBridge.liveSession && BridgeTranslator.typeOf(s) != "hello") { LiveBridge.handle(activity, s); return }
         val j = try { JSONObject(s) } catch (e: Exception) { return }
         when (j.optString("t")) {
             "hello" -> { LiveBridge.endSession(); Recovery.tracker.onHello(); Recovery.announce(activity); sendToPage(JSONObject().put("t", "reply").put("id", j.optInt("id")).put("v", 1).put("core", "n0-test")

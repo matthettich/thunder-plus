@@ -1,4 +1,4 @@
-// H7: the OS side of desktop MIDI (CoreMIDI on the Mac: midi_coremidi.mm; WinMM / WinRT MIDI on Windows later; a fake in the tests). Small on purpose: everything with a rule in it (ids, tokens, the port table,
+// H7: the OS side of desktop MIDI (CoreMIDI on the Mac: midi_coremidi.cpp; plain WinMM on Windows: midi_winmm.cpp; a fake in the tests). Small on purpose: everything with a rule in it (ids, tokens, the port table,
 // the scheduler, the clock, the parser, the events) is platform neutral (midi_registry.h, midi_manager.h) and tested on Linux.
 #ifndef TPD_MIDI_BACKEND_H
 #define TPD_MIDI_BACKEND_H
@@ -38,6 +38,13 @@ class MidiBackend {
 
 // midi_coremidi.cpp (macOS only: built into the shell): CoreMIDI. null on a failure to make the client.
 std::shared_ptr<MidiBackend> makeCoreMidiBackend();
+
+// midi_winmm.cpp (Windows only: built into the shell): plain WinMM (docs/port/WINMM-NOTES.md). Never null (WinMM has no client object that can fail).
+std::shared_ptr<MidiBackend> makeWinMmBackend();
+// Windows: the shell's window procedure calls this on WM_DEVICECHANGE / DBT_DEVNODES_CHANGED (WinMM has no hot-plug notification): it only sets the manager's rescan flag. Any thread; a no-op without a backend.
+void winMmDeviceChanged();
+// Windows: messages the WinMM backend dropped because a device stayed busy (MIDIERR_NOTREADY for about 5 ms). The port is NOT reported gone for these (docs/port/WINMM-NOTES.md).
+uint64_t winMmBusyDrops();
 
 }  // namespace tpd
 #endif

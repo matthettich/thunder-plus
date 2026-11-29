@@ -15,7 +15,7 @@ function rig(o = {}) {
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), d2: n => String(n).padStart(2, '0'), freshMix: () => ({ vol: 224, trim: 128, pan: 128, mute: false, solo: false, sc: false, nm: '', col: 0 }),
     sckTrack: v => { v = Math.round(+v) || 0; return v > 8 ? v - 9 : -1; }, cTrack: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, cFxT: 0, tp: {}, busPlanH: 1, rt: null, CH: {}, chainsDropFrame() {}, PumpFX: { _notifyAll() {} },
     dirty: [], cache: [], arrSig: 'x', draws: 0, draw() { c.draws++; }, growKit() {}, saves: [], voiceToJSON: v => ({ name: v.name, x: v.x }),
-    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveS() { c.saves.push(JSON.stringify(c.S)); },
+    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveS() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); },
     toasts: [], briefs: [], asks: [], answer: true, toast(m) { c.toasts.push(m); }, toastBrief(k, m) { c.briefs.push(m); }, buildProj() {},
     askYes(msg, ok) { c.asks.push({ msg, ok }); return Promise.resolve(c.answer); } };
   vm.createContext(c);
@@ -80,7 +80,7 @@ test('shrinking a track that holds something asks first: Cancel leaves everythin
 test('a growth the may-it-grow rule refuses shows its reason and leaves the counts alone; setNtr shows it too', () => {
   const spare = Array.from({ length: 16 }, (_, i) => 16 + i), c = rig({ empty: spare }); set(c, 2, 8); set(c, 2, 24); const was = JSON.stringify(c.S), n = c.saves.length;
   row(c, 'POLY TRACKS').set(25);
-  assert.equal(c.toasts.length, 1); assert.match(c.toasts[0], /hidden mono tracks? \(.*\) still holds? something, so POLY cannot grow into (it|them)\. Clear (it|them) first, or lower MONO\./);
+  assert.equal(c.toasts.length, 1); assert.match(c.toasts[0], /^POLY can’t grow: \d+ hidden MONO tracks? \(.*\) still holds? data\. Clear (it|them) first, or lower MONO\.$/);
   assert.equal(JSON.stringify(c.S), was); assert.equal(c.saves.length, n); assert.equal(c.asks.length, 0);
   c.setNtr(27); assert.equal(c.toasts.length, 2, 'the total-only entry point says why too'); assert.equal(JSON.stringify(c.S), was);
   // every caller of setNtr / setTracks shows why

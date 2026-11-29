@@ -81,15 +81,45 @@ static std::string writeProjImpl_(const std::string& p, const std::string& text)
   return "{\"ok\":true,\"path\":" + jsonQuote(p) + "}";
 }
 
+// One render file being written: a temp file beside the target, renamed over it on commit. The one-message writeOut and the chunked transfers both go through this, so there is one writer.
+struct OutFile {
+  std::string path, tmp; std::ofstream f; uint64_t total = 0, next = 0; int64_t lastMs = 0; bool open_ = false;
+  ~OutFile() { discard(); }
+  std::string begin(const std::string& p, uint64_t bytes, int64_t tid) {   // "" or an error reply
+    if (bytes > kMaxOutBytes) return err("that file is too large (over 512 MiB)");
+    const std::string e = lowerExt(p);
+    if (e != "wav" && e != "zip" && e != "mid") return err("not a render file");
+    path = p; total = bytes; tmp = p + ".tpd-" + std::to_string(tid) + ".part";
+    f.open(u8(tmp), std::ios::binary | std::ios::trunc);
+    if (!f) return err("could not write the file");
+    open_ = true; return "";
+  }
+  std::string append(uint64_t off, const char* d, size_t n) {
+    if (!open_) return err("that transfer is closed");
+    if (off != next) return err("chunk out of order (expected offset " + std::to_string(next) + ")");
+    if (n > total - next) return err("more data than the transfer announced");
+    f.write(d, (std::streamsize)n);
+    if (!f) return err("write failed");
+    next += n; return "";
+  }
+  std::string commit() {
+    if (!open_) return err("that transfer is closed");
+    if (next != total) return err("the transfer ended early (" + std::to_string(next) + " of " + std::to_string(total) + " bytes)");
+    f.flush(); const bool ok = (bool)f; f.close();
+    if (!ok) return err("write failed");
+    std::error_code ec; fs::rename(u8(tmp), u8(path), ec);
+    if (ec) return err(ec.message());
+    open_ = false;
+    return "{\"ok\":true,\"path\":" + jsonQuote(path) + ",\"bytes\":" + std::to_string(total) + "}";
+  }
+  void discard() { if (open_) { f.close(); std::error_code ec; fs::remove(u8(tmp), ec); open_ = false; } }
+};
+
 static std::string writeOutImpl_(const std::string& p, const std::string& bytes) {
-  if (bytes.size() > kMaxOutBytes) return err("that file is too large (over 512 MiB)");
-  const std::string e = lowerExt(p);
-  if (e != "wav" && e != "zip" && e != "mid") return err("not a render file");
-  std::ofstream o(u8(p), std::ios::binary | std::ios::trunc);
-  if (!o) return err("could not write the file");
-  o.write(bytes.data(), (std::streamsize)bytes.size()); o.flush();
-  if (!o) return err("write failed");
-  return "{\"ok\":true,\"path\":" + jsonQuote(p) + "}";
+  OutFile o;
+  std::string e = o.begin(p, bytes.size(), 0); if (!e.empty()) return e;
+  e = o.append(0, bytes.data(), bytes.size()); if (!e.empty()) return e;   // (the OutFile destructor deletes the temp file on any failure)
+  return o.commit();
 }
 
 std::string DesktopApi::writeProj(const std::string& p, const std::string& text) {
@@ -117,7 +147,7 @@ DesktopApi::DesktopApi(IPlatform* plat, Emit emit, Config cfg) : plat_(plat), em
   if (cfg_.asyncIo) io_ = std::thread([this] { ioLoop(); });
 }
 
-DesktopApi::~DesktopApi() { upd_.reset(); stopIo(); }
+DesktopApi::~DesktopApi() { upd_.reset(); stopIo(); abortAllXfers(); }
 void DesktopApi::stopIo() {
   { std::lock_guard<std::mutex> g(ioM_); ioStop_ = true; }
   ioCv_.notify_all();
@@ -161,6 +191,38 @@ void DesktopApi::saveAllowed() {
   std::string all; { std::lock_guard<std::mutex> g(allowM_); for (auto& a : allowed_) all += a.second + "\n"; }
   const std::string file = cfg_.allowFile;
   runIo([file, all] { try { const fs::path f = u8(file); std::error_code ec; fs::create_directories(f.parent_path(), ec); std::ofstream o(f, std::ios::binary | std::ios::trunc); o.write(all.data(), (std::streamsize)all.size()); } catch (...) {} });
+}
+
+// ---- render transfers (P1-1). Every call arrives on the IO worker (or inline in tests); tick() / onLoadStart() / the destructor come from other threads: all of it under xferM_.
+size_t DesktopApi::openTransfers() const { std::lock_guard<std::mutex> g(xferM_); return xfers_.size(); }
+std::string DesktopApi::xferBegin(const std::string& path, uint64_t bytes) {
+  std::lock_guard<std::mutex> g(xferM_);
+  if ((int)xfers_.size() >= kMaxOutTransfers) return err("too many renders being written at once");
+  const int64_t tid = nextTid_++;
+  auto x = std::make_shared<OutFile>();
+  const std::string e = x->begin(path, bytes, tid); if (!e.empty()) return e;
+  x->lastMs = cfg_.nowMs(); xfers_[tid] = x;
+  return "{\"ok\":true,\"tid\":" + std::to_string(tid) + "}";
+}
+std::string DesktopApi::xferChunk(int64_t tid, uint64_t off, const std::string& b64) {
+  std::lock_guard<std::mutex> g(xferM_);
+  auto it = xfers_.find(tid); if (it == xfers_.end()) return err("no such transfer (it timed out, was aborted, or the page reloaded)");
+  std::string bytes;
+  std::string e = b64.empty() ? err("no data") : b64.size() / 4 * 3 > kOutChunkBytes + 3 ? err("that chunk is too large") : !base64Decode(b64, &bytes) ? err("no data") : it->second->append(off, bytes.data(), bytes.size());
+  if (!e.empty()) { xfers_.erase(it); return e; }   // any fault ends the transfer: the OutFile destructor deletes the temp file
+  it->second->lastMs = cfg_.nowMs();
+  return "{\"ok\":true}";
+}
+std::string DesktopApi::xferEnd(int64_t tid) {
+  std::lock_guard<std::mutex> g(xferM_);
+  auto it = xfers_.find(tid); if (it == xfers_.end()) return err("no such transfer (it timed out, was aborted, or the page reloaded)");
+  const std::string r = it->second->commit(); xfers_.erase(it); return r;
+}
+void DesktopApi::xferAbort(int64_t tid) { std::lock_guard<std::mutex> g(xferM_); xfers_.erase(tid); }
+void DesktopApi::abortAllXfers() { std::lock_guard<std::mutex> g(xferM_); xfers_.clear(); }
+void DesktopApi::expireXfers() {
+  const int64_t now = cfg_.nowMs(); std::lock_guard<std::mutex> g(xferM_);
+  for (auto it = xfers_.begin(); it != xfers_.end();) { if (now - it->second->lastMs >= kOutIdleMs) it = xfers_.erase(it); else ++it; }
 }
 
 void DesktopApi::reply(const std::string& id, const std::string& v) { if (id.empty()) return; emit_("{\"t\":\"dreply\",\"id\":" + id + ",\"v\":" + v + "}"); }
@@ -242,10 +304,27 @@ bool DesktopApi::handleImpl(const std::string& json) {
     return done(jsonQuote(p));
   }
   if (ch == "thunder:out-write") {
-    thunder::Json data = a.at(1);   // {"b64": "..."}: the page's ArrayBuffer as base64
+    // a[1] = {op:'begin', bytes} -> {ok, tid} | {op:'chunk', tid, o, b64} -> {ok} | {op:'end', tid} -> {ok, path, bytes} | {op:'abort', tid} -> {ok}; or the older one-message {b64}. All write a temp file beside the target and rename it.
+    thunder::Json data = a.at(1);
     const std::string p = argStr(a, 0);
     if (!data.isObj()) return done(err("no data"));
+    const std::string op(data.str("op"));
+    if (op == "chunk" || op == "end" || op == "abort") {
+      const int64_t tid = (int64_t)data.num("tid");
+      if (op == "abort") { runIo([this, id, tid] { xferAbort(tid); reply(id, "{\"ok\":true}"); }); return true; }
+      if (op == "end") { runIo([this, id, tid] { reply(id, xferEnd(tid)); }); return true; }
+      const double o = data.num("o"); if (!(o >= 0)) return done(err("bad offset"));
+      runIo([this, id, tid, off = (uint64_t)o, b64 = std::string(data.str("b64"))] { reply(id, xferChunk(tid, off, b64)); });
+      return true;
+    }
     if (!pathAllowed(p)) return done(err(notPicked));
+    if (op == "begin") {
+      if (!data.get("bytes").isNum()) return done(err("bad size"));
+      const double n = data.num("bytes"); if (!(n >= 0)) return done(err("bad size"));
+      if (n > (double)kMaxOutBytes) return done(err("that file is too large (over 512 MiB)"));
+      runIo([this, id, p, bytes = (uint64_t)n] { reply(id, xferBegin(p, bytes)); });
+      return true;
+    }
     const std::string_view b64v = data.str("b64");
     if (b64v.size() / 4 * 3 > kMaxOutBytes + 3) return done(err("that file is too large (over 512 MiB)"));
     runIo([this, id, p, b64 = std::string(b64v)] { std::string bytes; if (!base64Decode(b64, &bytes)) { reply(id, err("no data")); return; } reply(id, writeOut(p, bytes)); });
@@ -278,10 +357,11 @@ void DesktopApi::tick() {
     if (!nextAuto_) nextAuto_ = now + 8000;
     else if (now >= nextAuto_) { nextAuto_ = now + 4LL * 3600 * 1000; upd_->check(false, nullptr); }
   }
+  expireXfers();
   if (closeDeadline_ && cfg_.nowMs() >= closeDeadline_) { closeDeadline_ = 0; closeOk_ = true; plat_->closeWindow(quitting_); }   // a page that does not answer in 3 s does not stop the window closing
 }
 
-void DesktopApi::onLoadStart() { pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
+void DesktopApi::onLoadStart() { abortAllXfers(); pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
 
 void DesktopApi::openPath(const std::string& path) { allowPath(path); if (pageReady_) push("thunder:open-path", jsonQuote(path)); else pendingPath_ = path; }
 

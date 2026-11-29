@@ -1,5 +1,6 @@
 // H7: the MIDI id / token / diff logic (midi_registry.h), mirroring the Android MidiModelTest, and the lock-free hand-over ring (midi_rx.h) under a producer thread.
 #include <atomic>
+#include <chrono>
 #include <thread>
 #include "check.h"
 #include "midi_registry.h"
@@ -54,8 +55,9 @@ int main() {
   MidiRxRing r3; r3.init(1 << 12);
   std::atomic<bool> stop{false}; std::atomic<int> sent{0};
   std::thread prod([&] { uint8_t m[3] = {0x90, 1, 2}; int64_t i = 0; while (!stop) { m[1] = (uint8_t)(i & 0x7f); if (r3.push(i, m, 3)) { i++; sent = (int)i; } else std::this_thread::yield(); if (i >= 200000) break; } });
-  int64_t expect = 0; bool ok = true; uint64_t guard = 0;
-  while (expect < 200000 && guard < 400000000ull) { int n = r3.pop(&ts, out, sizeof out); guard++; if (n < 0) continue; if (ts != expect || n != 3 || out[1] != (uint8_t)(expect & 0x7f)) { ok = false; break; } expect++; }
+  // a time limit, not a spin count: on a loaded CI Mac 400M empty pops ran out at 177 017 (28 Nov) while the producer was still going
+  int64_t expect = 0; bool ok = true; const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (expect < 200000 && std::chrono::steady_clock::now() < until) { int n = r3.pop(&ts, out, sizeof out); if (n < 0) { std::this_thread::yield(); continue; } if (ts != expect || n != 3 || out[1] != (uint8_t)(expect & 0x7f)) { ok = false; break; } expect++; }
   stop = true; prod.join();
   CHECK(ok && expect == 200000, "200000 packets across two threads, in order, intact (%lld)", (long long)expect);
   DONE("midi_registry");
