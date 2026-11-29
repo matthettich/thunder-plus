@@ -411,7 +411,7 @@ static bool g_sweepWindow = false;
       CGEventSetIntegerValueField(cg, kCGMouseEventWindowUnderMousePointer, (int64_t)_win.windowNumber);
       if (![c[@"line"] boolValue]) CGEventSetIntegerValueField(cg, kCGScrollWheelEventIsContinuous, 1);
       NSEvent* ev = [NSEvent eventWithCGEvent:cg]; CFRelease(cg);
-      if (ev) { [_win sendEvent:ev]; sent = true; }
+      if (ev) { [_web scrollWheel:ev]; sent = true; }   // straight to the web view: an event from a CGEvent has no window of its own to be routed by
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [me sweepAnswer:cid with:@{ @"r" : sent ? @"ok" : @"no event" }]; });
   } else if ([op isEqualToString:@"info"]) {

@@ -95,7 +95,7 @@ try {
   T.add('real wheel events reach the page', facts['real wheel pixel (shell said ok)'] ? facts['real wheel pixel (shell said ok)'].length > 0 || 'NOTE' : 'NOTE', 'see the rows above: deltaMode / deltaX / deltaY as WebKit reports them');
   // ---- real NSEvent keys ----
   const SPECS = ['KeyZ', 'KeyS', 'Digit1', 'Space', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'F5', 'F8', 'Minus', 'Equal', 'Alt+Digit1', 'Alt+Digit0', 'Alt+KeyR', 'Alt+KeyL', 'Alt+KeyM', 'Alt+KeyE', 'Alt+KeyN', 'Alt+Backquote', 'Alt+Period', 'Alt+Comma', 'Alt+ArrowRight', 'Alt+ArrowUp', 'Shift+Alt+KeyL', 'Shift+Alt+Period',
-    'Control+KeyZ', 'Control+Space', 'Control+ArrowRight', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS', 'Shift+Slash'];
+    'Control+KeyZ', 'Control+Space', 'Control+ArrowRight', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS'];   // (Shift+Slash, the Help key, is covered by keys.mjs with real keys)
   await page.evaluate(() => { window.__k = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => window.__k.push([t, e.key, e.code, e.keyCode, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey, e.defaultPrevented]), true); });
   await app(page, `(setView('tracker'), go('phrase'), 1)`); await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
   const keyRows = [];

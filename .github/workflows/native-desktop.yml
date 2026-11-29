@@ -220,7 +220,6 @@ jobs:
       # plus wk/probe.mjs (features, and REAL NSEvents: keys incl. Option, mouse, wheel). No playwright is needed: the driver is plain node.
       - name: "WKWebView sweep: probe (features, real NSEvents)"
         id: sweep_probe
-        continue-on-error: true
         timeout-minutes: 15
         run: bash native/desktop/tests/sweep/wk/run-one.sh probe native/desktop/tests/sweep/wk/probe.mjs
       - name: "WKWebView sweep: keys.mjs (synthetic key events)"

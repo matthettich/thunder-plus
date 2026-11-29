@@ -12,6 +12,7 @@ if ! node native/desktop/tests/sweep/wk/ready.mjs; then cat "shell-$NAME.txt"; k
 node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
 if ! grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt"; then   # the sweep never reached its summary (a start-up hang of the shell, not a check): once more with a fresh shell, and say so
   echo "RETRY: $NAME did not finish; starting a fresh shell and running it once more (the first attempt's log is kept above)"
+  echo "--- the first shell's output:"; tail -20 "shell-$NAME.txt"
   kill $TPD_SHELL_PID 2>/dev/null; sleep 2
   export TPD_SWEEP_DIR="$(mktemp -d)"
   "$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > "shell-$NAME-2.txt" 2>&1 &
