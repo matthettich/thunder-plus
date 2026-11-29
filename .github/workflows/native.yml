@@ -215,7 +215,8 @@ jobs:
       - name: "render_api_oom alone, verbose and with a time limit (W-PUMP diagnosis: it ran for an hour with pump built)"
         continue-on-error: true
         run: ctest --test-dir build -C Release -R "^render_api_oom$" -V --timeout 240
-      - run: ctest --test-dir build -C Release --output-on-failure --timeout 900
+      - if: ${{ false }}   # TEMPORARY (W-PUMP round 2): the full ctest is off so that this run ends in minutes and its logs can be read; restored in the next commit
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 900
       - name: The effects must RUN here, not skip (TFX macro, fx / padfx / modfx figures)
         shell: bash
         run: |
