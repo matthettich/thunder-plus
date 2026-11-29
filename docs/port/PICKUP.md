@@ -30,6 +30,13 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
   every other upstream; start it when a compiling slot is free); **U36 Link / recording / inputs** (lead reviews); **Stage N2 (the Android shell)** and **N4 (Windows and Mac shells)**.
 - **Fastest route to something the owner can install:** N1 steps 10 and 11, then N2. U31 can run in parallel with a worker.
 
+## START HERE (28 Nov, 18:30, Opus): four PRs open, merge each on green CI (CodeRabbit up to 15 min)
+- **#369** `n2/desktop-client-bundle` → native: the Mac / Windows bundle lacked `thunder-core-client.js` (owner's Mac alpha report: every PLAY fell back to the page engine). One cmake line.
+- **#367** F4c (16 ms callbacks), then **#370** F4d on top of it (`n2/f4d-callback-cost`): no per-callback cost in the engine (desktop profile, SCREENOFF-NOTES "F4d"); ADPF hint session (`adpf.h`) + 8 ms callbacks. Owner's Fold test is in SCREENOFF-NOTES.
+- **#368** beta 704 into native, then **#371** `n2/fxc-step-components` on top: FXC 90-98 + PLY `rvd` in the native seq, web-ref re-pinned to 704, golden `seq-edit-steps` (FXC704-NOTES.md).
+- Owner's to-do once a build has #369 / #370: Fold ELECTRO screen on / off with COPY RESULTS; Mac re-run of the playback report (expect "client loaded yes"); then a Windows smoke test (no MIDI backend on Windows yet).
+- Still open: the shell's "no song loaded" status when the page loaded the song; `rvd` playback in the live engines; Windows MIDI.
+
 ## START HERE (26 Nov, 12:05): H7 MERGED. Opus from here. Read this section, then the 06:45 one below.
 **H7 #342 is merged** (ffa2c69: Mac desktop audio + MIDI; `native/core` untouched). **The Fable review is done: accepted**, written up at the end of `docs/port/H7-NOTES.md`. One change by the lead: the capture start time is now the Electron helper's rule (frame 0 = callback time minus the frames delivered, lower envelope, 100 ppm let-up), which removes a one-buffer lateness of takes and decision 10's drift. Decisions 7 and 13, the shim and the two loose ends are accepted as they are.
 **WEB-MARBLES (26 Nov, PR #344; docs/port/MARBLES-OOB-NOTES.md): the same clamp in dsp/mods/build.sh + rebuild mods.wasm, by PR into beta; until then web and native differ only when Marbles' clock input is driven at audio rate (the web reads 10.0 from the neighbouring table: a loud wrong value).**
