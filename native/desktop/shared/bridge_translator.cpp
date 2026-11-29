@@ -1,3 +1,4 @@
+// RULE: a new bridge message is added to both shells (this file and android/.../BridgeTranslator.kt) or marked in the message-support table, docs/port/CORE-BRIDGE.md section 9.
 #include "bridge_translator.h"
 
 #include <cmath>
@@ -99,7 +100,8 @@ Translation translate(const std::string& raw) {
   thunder::JsonDoc doc;
   if (!doc.parse(raw) || !doc.root().isObj()) return refused(t, "the message is not JSON", -1);
   const Json j = doc.root();
-  const int id = ival(j, "id", -1);
+  // buf.use / buf.free carry the BUFFER's id in `id` and are sends: a refusal is an err event, never a reply (a reply with the buffer id could settle an unrelated ask; CORE-BRIDGE 9.4 item 3)
+  const int id = (t == "buf.use" || t == "buf.free") ? -1 : ival(j, "id", -1);
   auto un = unsupported().find(t);
   if (un != unsupported().end()) return refused(t, un->second, id);
   auto refuse = [&](const std::string& m) { return refused(t, m, id); };

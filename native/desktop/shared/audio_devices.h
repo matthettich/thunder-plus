@@ -5,6 +5,8 @@
 #ifndef TPD_AUDIO_DEVICES_H
 #define TPD_AUDIO_DEVICES_H
 
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,6 +67,23 @@ class AudioEnumerator {
   virtual ~AudioEnumerator() = default;
   virtual std::vector<AudioDevice> list() = 0;
 };
+// What the OS enumerator remembers per device id (channels, rates), so a driver is asked once per device, not once per scan. NOT thread-safe: the owner calls it under its own enumeration lock
+// (audio_miniaudio.cpp: g_ctxM). An entry not seen in `keepScans` consecutive scans is dropped, so a USB interface plugged in once does not stay for the life of the process.
+struct DeviceDetail { int channels = 0; std::vector<int> rates; };
+class DeviceDetailCache {
+ public:
+  explicit DeviceDetailCache(uint32_t keepScans = 10) : keep_(keepScans ? keepScans : 1) {}
+  void beginScan() { scan_++; }
+  const DeviceDetail* find(const std::string& key) { auto it = m_.find(key); if (it == m_.end()) return nullptr; it->second.seen = scan_; return &it->second.d; }
+  const DeviceDetail& put(const std::string& key, DeviceDetail d) { Entry& e = m_[key]; e.d = std::move(d); e.seen = scan_; return e.d; }
+  void endScan() { for (auto it = m_.begin(); it != m_.end();) { if (scan_ - it->second.seen >= keep_) it = m_.erase(it); else ++it; } }   // only after a scan that completed
+  size_t size() const { return m_.size(); }
+ private:
+  struct Entry { DeviceDetail d; uint64_t seen = 0; };
+  std::map<std::string, Entry> m_;
+  uint64_t scan_ = 0; uint32_t keep_;
+};
+
 // One "null (no device)" device with 2 in / 2 out: CI and headless runs.
 std::shared_ptr<AudioEnumerator> makeNullEnumerator();
 

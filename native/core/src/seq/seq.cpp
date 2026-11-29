@@ -48,8 +48,9 @@ constexpr int NT = kSongNT, MT = kSeqMT, NI = kNI, ROOT = 48, NOTE_OFF = 200, TI
 // FXC, in index.html's order (the numbers a phrase stores)
 enum Fxc { ARP = 0, ARC, CHA, DEL, GRV, GGR, HOP, INS, KIL, OFF, NTH, RET, REP, RND, RNL, PSL, PBN, PVB, SED, TPO, TSP, VOL, PIT, FIN, PLY, STA, PAN, TIC, WOB, FXO, FLX, GAT, RTG,
   CCA, CCB, CCC, CCD, PGM, BYP, CSL, DIR, MUT, GEN, PRB, FXS, FXV, SCA, SCG, CUT, RES, DEC, FDI, TRM, APN, TVL, TPN, STP, LPB, PDL, ONE, MPB, MAT, CND, NUD, RTV, SLC, XFD, MAC,
-  LK1, LK2, LK3, LK4, PRT, END, JMP, FLY, ATK, REL, TCH, SKP, CHD, KN1, KN2, KN3, KN4, KN5, KN6, KN7, KN8, FLZ, FXC_N };   // KN1-KN8 (patch knobs, build 663) and FLZ (build 672) are at the end, as in index.html
-static_assert(FXC_N == kFxcCount, "FXC has 90 commands");
+  LK1, LK2, LK3, LK4, PRT, END, JMP, FLY, ATK, REL, TCH, SKP, CHD, KN1, KN2, KN3, KN4, KN5, KN6, KN7, KN8, FLZ,
+  RST, RUP, RDN, MUL, SWP, GTO, SPK, PUL, HLD, FXC_N };   // KN1-KN8 (patch knobs, build 663), FLZ (build 672) and the step components (build 704) are at the end, as in index.html
+static_assert(FXC_N == kFxcCount, "FXC has 99 commands");
 
 inline bool isSigned(int c) { return c == PBN || c == TSP || c == PIT || c == FIN || c == NUD || c == RTV; }
 inline int rstep(int c) {   // RSTEP[c] || 17
@@ -75,6 +76,15 @@ double scaleSnap(int scale, int sroot, double n) {
   const double pc = std::fmod(std::fmod(n - sroot, 12) + 12, 12); if (scaleHas(scale, pc)) return n;
   for (int d = 1; d < 7; d++) { if (scaleHas(scale, std::fmod(pc - d + 12, 12))) return n - d; if (scaleHas(scale, std::fmod(pc + d, 12))) return n + d; }
   return n;
+}
+// degStep(Sx, n, k) (build 704, RUP / RDN): note n moved k steps along the scale (n on the scale); with no scale, or n off it, k semitones
+double degStep(int scale, int sroot, double n, int k) {
+  if (!k || scale < 1 || scale > 14) return n + k;
+  const int L = SCALE_N[scale]; const double rl = n - sroot, oc = std::floor(rl / 12), pc = rl - oc * 12;
+  int d = -1; for (int i = 0; i < L; i++) if ((double)SCALE_PC[scale][i] == pc) { d = i; break; }
+  if (d < 0) return n + k;
+  d += k; const int o2 = (int)std::floor((double)d / L);
+  return sroot + (oc + o2) * 12 + SCALE_PC[scale][d - o2 * L];
 }
 
 // lfoAt(sh, ph, cyc)
@@ -180,6 +190,10 @@ struct Seq::Tr {
   bool hasFxs = false; int fxsS = 0, fxsP = 0; bool hasScl = false; int sclScale = 0, sclRoot = 0;
   int cut = -1, dec = -1, cAtk = -1, cRel = -1 /* -1: null / undefined */, res = 0; bool rsg = false;
   int eng = 0 /* 0 none yet, 1 '' (unknown), 2 engC / engO */; double engC[5], engO[7]; bool mut = false;
+  // the step components (build 704): fresh() resets these (ramp is the session counters' Cnt::Ramp, reset with nth)
+  int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far (the swing slot); gj: GTO jumped this pass
+  int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value sent, -1 none
+  int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
 };
 struct Seq::Fx {
   bool has[FXC_N]; int v[FXC_N];
@@ -195,7 +209,8 @@ void Seq::fresh(Tr& T) {
   T.on = false; T.empty = false; T.row = 0; T.cr = 0; T.step = 0; T.inst = 0; T.rate = 1; T.tsp = 0; T.next = -1; T.hasLast = false; T.lastC = 0; T.lastV = 0;
   std::memset(T.rnlHas, 0, sizeof T.rnlHas); T.rnlNote = 0; T.arcMode = 0; T.arcSpd = 1; T.rel = 0; T.g = 0; T.hasGrv = false; T.dir = 0; T.pp = 1; T.cnt = 0; T.r0 = 0; T.wr = 0;
   T.tch = -1; T.skp = 0; T.chd = 0; T.hasSeed = false; T.seed = 0; T.vn = -1;
-  trGen_[&T - tr_.get()]++;   // nth: new Map()
+  T.ph = -1; T.phv = 0; T.phh = false; T.xs = 0; T.gj = 0; T.tvlv = -1; T.tpnv = -1; std::memset(T.fxvv, 0xff, sizeof T.fxvv);
+  trGen_[&T - tr_.get()]++;   // nth: new Map(), ramp: new Map()
 }
 
 // ---- construction ----------------------------------------------------------------------------------------------------
@@ -339,20 +354,20 @@ void Seq::buildCounters() {
   rowSlot_.assign(S_.phraseData.size() / RW, -1);
   for (int pid = 0; pid < kNPH; pid++) { const int32_t off = S_.phraseOff[(size_t)pid]; if (off < 0) continue;
     for (int s = 0; s < PROWS; s++) { const size_t i = (size_t)off / RW + (size_t)s; const int16_t* r = S_.phraseData.data() + i * RW;
-      for (int k = FX0; k < RW; k += 2) if (r[k] == NTH || r[k] == CND || r[k] == REP) { rowSlot_[i] = R.slotFor((uint32_t)(pid * PROWS + s)); break; } } }
+      for (int k = FX0; k < RW; k += 2) if (r[k] == NTH || r[k] == CND || r[k] == REP || r[k] == RUP || r[k] == RDN) { rowSlot_[i] = R.slotFor((uint32_t)(pid * PROWS + s)); break; } } }
   nthK_ = R.nSlots_;
   chunks_.reset(new SeqCountChunk*[kSeqMaxChunks]); R.copyChunks(chunks_.get());
-  for (int t = 0; t < kSeqTracks; t++) trGen_[t] = 1;
+  for (int t = 0; t < kSeqTracks; t++) trGen_[t] = trC1Gen_[t] = 1;
   arpPool_.reset(new double[(size_t)kSeqTracks * kSeqArpMax * 2]());
 }
-uint32_t* Seq::nthSlot(int t, int pid, int step, bool c1) {
+uint32_t* Seq::nthSlot(int t, int pid, int step, Cnt k) {
   const int32_t off = pid >= 0 && pid < kNPH ? S_.phraseOff[(size_t)pid] : -1; const int slot = off >= 0 && step >= 0 && step < PROWS ? rowSlot_[(size_t)off / RW + (size_t)step] : -1;
   SeqCountChunk* ch = slot >= 0 ? chunks_[(size_t)slot >> 8] : nullptr;
   if (!ch) { dropped_++; return nullptr; }
   const size_t i = (size_t)t * kSeqChunkSlots + ((size_t)slot & (kSeqChunkSlots - 1));
-  if (c1) return &ch->c1[i];
-  if (ch->gen[i] != trGen_[t]) { ch->gen[i] = trGen_[t]; ch->nth[i] = 0; }
-  return &ch->nth[i];
+  if (k == Cnt::C1) { if (ch->c1gen[i] != trC1Gen_[t]) { ch->c1gen[i] = trC1Gen_[t]; ch->c1[i] = 0; } return &ch->c1[i]; }
+  if (ch->gen[i] != trGen_[t]) { ch->gen[i] = trGen_[t]; ch->nth[i] = 0; ch->ramp[i] = 0; }   // nth and ramp: fresh() and RST clear both
+  return k == Cnt::Ramp ? &ch->ramp[i] : &ch->nth[i];
 }
 // chaseChance(row) for every row, once: the song is immutable, so the seeds and track chances "the rows above would have left"
 // are a table (a JMP on the audio thread then costs a copy, not a walk through the song).
@@ -429,7 +444,7 @@ bool Seq::takeOver(const Seq& old) {
   hasLoop_ = old.hasLoop_; loopY0_ = old.loopY0_; loopY1_ = old.loopY1_;
   pfXf_ = old.pfXf_; pfFill_ = old.pfFill_; pfPart_ = old.pfPart_; perfFirst_ = old.perfFirst_;
   std::memcpy(pnoHas_, old.pnoHas_, sizeof pnoHas_); std::memcpy(pno_, old.pno_, sizeof pno_);
-  std::memcpy(trGen_, old.trGen_, sizeof trGen_);
+  std::memcpy(trGen_, old.trGen_, sizeof trGen_); std::memcpy(trC1Gen_, old.trC1Gen_, sizeof trC1Gen_);
   badSets_ = old.badSets_; chopped_ = old.chopped_; chopSkipped_ = old.chopSkipped_; chopNoHits_ = old.chopNoHits_; chopStretched_ = old.chopStretched_; dropped_ = old.dropped_; maxEvs_ = old.maxEvs_; maxArp_ = old.maxArp_;
   // what the JS computes once, at PLAY (ruling 1): the idle-LFO set and the INS clamp stay the PLAY's (the bus set does not: see rebus below)
   // WEB-FOLLOW (web api.rebus, 20 Nov): the NOTES of a track that became a bus (or stopped being one) follow the NEW plan from the next row, so busT_ is the one this Seq built from its own song,
@@ -763,12 +778,12 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     { const int16_t* r = rowOf(T, t, pid); if (r) { int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; } if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
       int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
     const double tick = line / tks_; const bool hasGv = T.hasGrv || hasGrv_; const int* gv = T.hasGrv ? T.grv : grv_;
-    const int pair = 2 * swB, slot = ((T.dir && !(hasLoop_ && phrase) ? T.cnt : T.step) + (song ? offInSong(T, t) : 0)) % pair; const bool offB = slot >= swB;
+    const int pair = 2 * swB, slot = (((T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step) + (song ? offInSong(T, t) : 0) + T.xs) % pair; const bool offB = slot >= swB;   // (GTO counts steps as DIR; PUL / HLD repeats move the swing on)
     const double dur = hasGv ? gv[T.g % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
     SeqPos& P = pos[t]; P.valid = true; P.row = T.row; P.cr = T.cr; P.step = T.step; P.sect = cid; P.phrase = pid;
     const bool muted = mutedAt(t, T.row); const int ev0 = c.n;
-    const int16_t* r = rowOf(T, t, pid);
-    int hop = -1; T.vn = -1;
+    const int16_t* r = T.phh && T.phv ? nullptr : rowOf(T, t, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
+    int hop = -1, gto = -1; T.vn = -1;
     if (r) {
       // the three FX columns left to right
       Cmd cmds[3]; int nc = 0, nrnd = 0;
@@ -801,8 +816,15 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(TSP)) T.tsp = s8(fx[TSP]);
       if (fx.H(LPB)) { hasLpb_ = true; lpb_ = fx[LPB] ? ci(fx[LPB], 1, 16) : 0; }
       if (fx.T(PDL)) pdl = std::max(pdl, fx[PDL] * line);
-      if (fx.H(TVL)) { SeqEvent* e = push(c); e->type = SEV_TVL; e->t = t0; e->track = t; e->v = fx[TVL]; }
-      if (fx.H(TPN)) { SeqEvent* e = push(c); e->type = SEV_TPN; e->t = t0; e->track = t; e->v = fx[TPN]; }
+      // SWP XY (build 704, the OP-Z's sweep): this row's TVL, TPN and FXV glide to their value over XY ticks (00: across the step) from where the last one left them, a point a tick (at most 32);
+      // the first value a track is given jumps, as without SWP
+      const auto sweep = [&](int v0, int v1, double a0, uint8_t type, int slot, int pi) {
+        const auto mk = [&](double tt, double v) { SeqEvent* e = push(c); e->type = type; e->t = tt; e->track = t; e->v = v; if (type == SEV_FXP) { e->slot = slot; e->pi = pi; } };
+        if (!fx.H(SWP) || v0 < 0 || v0 == v1) { mk(a0, v1); return; }
+        const double span = fx[SWP] ? fx[SWP] * tick : std::max(tick, t0 + dur - a0); const int n = (int)cd(js_round(span / tick), 1, 32);
+        for (int k = 1; k <= n; k++) mk(a0 + span * (k - 1) / n, js_round(v0 + (double)(v1 - v0) * k / n)); };
+      if (fx.H(TVL)) { sweep(T.tvlv, fx[TVL], t0, SEV_TVL, 0, 0); T.tvlv = fx[TVL]; }
+      if (fx.H(TPN)) { sweep(T.tpnv, fx[TPN], t0, SEV_TPN, 0, 0); T.tpnv = fx[TPN]; }
       if (fx.H(STP)) { SeqEvent* e = push(c); e->type = SEV_STP; e->t = t0; e->track = t; e->flag = fx[STP] > 0; }
       if (fx.H(FXS)) { T.hasFxs = true; T.fxsS = std::max(1, fx[FXS] >> 4) - 1; T.fxsP = std::max(1, fx[FXS] & 15) - 1; }
       if (fx.H(SCA)) { T.hasScl = true; T.sclScale = std::min(14, fx[SCA] & 15); T.sclRoot = (fx[SCA] >> 4) % 12; }
@@ -815,8 +837,10 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(ARC)) { T.arcMode = fx[ARC] >> 4; T.arcSpd = (fx[ARC] & 15) ? (fx[ARC] & 15) : 1; }
       if (fx.H(DIR)) { T.dir = std::min(3, fx[DIR]); T.pp = T.dir == 1 ? -1 : 1; }
       if (fx.H(HOP)) hop = std::min(fx[HOP], PROWS - 1);
+      // RST (build 704, the OP-Z spark's reset counter): this track's pass counters (NTH, CND 1ST, RUP / RDN) start again from this row; RST 01 every track's
+      if (fx.H(RST)) for (int u = fx[RST] ? 0 : t; u <= (fx[RST] ? MT : t); u++) { trGen_[u]++; trC1Gen_[u]++; }
       const double nud = fx.H(NUD) ? s8(fx[NUD]) * tick : 0;
-      const double at = std::max(t0 - line * 0.5, t0 + std::min(fx.or0(DEL) * tick, dur * 0.98) + nud), end = t0 + dur;
+      double at = std::max(t0 - line * 0.5, t0 + std::min(fx.or0(DEL) * tick, dur * 0.98) + nud); const double end = t0 + dur;
       // PERFORM commands: XFD, MAC, PRT, LK1-LK4
       if (fx.H(XFD)) { pfXf_ = fx[XFD]; perfDiff(c, at); }
       if (fx.H(MAC)) { const int X = fx[MAC] >> 4; if (X >= 1 && X <= PERF_MACROS) { pfMac_[(size_t)X - 1] = (fx[MAC] & 15) * 17; pfMacSet_[(size_t)X - 1] = 1; perfDiff(c, at); } }
@@ -827,7 +851,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         sentN_ = 0; perfDiff(c, at); }
       for (int n = 0; n < 4; n++) { const int id = lk_[t][n]; if (!fx.H(LK1 + n) || id < 0) continue; tgtEvs(c, id, false, fx[LK1 + n], at); T.hasLk = true; T.lk[n] = id; }
       bool play = true;
-      if (fx.H(NTH)) { const int X = (fx[NTH] >> 4) ? (fx[NTH] >> 4) : 1, Y = (fx[NTH] & 15) ? (fx[NTH] & 15) : 1; uint32_t* cnt = nthSlot(t, pid, T.step, false); const uint32_t n = cnt ? (*cnt)++ : 0;
+      if (fx.H(NTH)) { const int X = (fx[NTH] >> 4) ? (fx[NTH] >> 4) : 1, Y = (fx[NTH] & 15) ? (fx[NTH] & 15) : 1; uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::Nth); uint32_t n = 0;
+        if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; }   // (PUL / HLD repeats are not new passes)
         play = (int)(n % (uint32_t)X) == (Y - 1) % X; T.cres = play ? 1 : 2; }
       // CHANCE: the note's own (CHA) times the track's (TCH, else a MOD on CHANCE) times the master column's TCH
       const bool polyT = isPolyT(t); bool hasN = false, hasKeep = false; bool keepC[NCOL] = {false, false, false, false};
@@ -846,14 +871,27 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         if (kind == 0) ok = pfFill_;
         else if (kind == 1) ok = T.cres == 1;
         else if (kind == 2) { const int nbi = X ? std::min(MT, X - 1) : t - 1; ok = nbi >= 0 && tr[nbi].cres == 1; }
-        else { uint32_t* cnt = nthSlot(t, pid, T.step, true); const uint32_t n = cnt ? (*cnt)++ : 0; ok = n == 0; }
+        else { uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::C1); uint32_t n = 0; if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; } ok = n == 0; }
         if (ty & 1) ok = !ok;
         if (kind == 3) T.cres = ok ? 1 : 2;
         if (!ok) play = false; }
-      if (play) fxEvs(c, t, fx, at, line);
-      if (play && fx.H(FXV)) { SeqEvent* e = push(c); e->type = SEV_FXP; e->t = at; e->track = t; e->slot = T.hasFxs ? T.fxsS : 0; e->pi = T.hasFxs ? T.fxsP : 0; e->v = fx[FXV]; }
+      // SPK Y (build 704; OP-XY skip trigger / skip parameter lock, OP-Z sparks): what this row's NTH, chance and CND decide. 00 the whole row, 01 the note only (its commands always run),
+      // 02 the commands only (the note always plays, plain, when they say no). PUL repeats play as the first read did: the decision is made once.
+      if (T.phv && T.phc >= 0) { play = T.phc != 0; hasKeep = false; } else T.phc = play ? 1 : 0;
+      const int spk = fx.H(SPK) ? std::min(2, fx[SPK]) : 0; const bool cOn = spk == 1 || play;
+      if (spk == 2) { if (!play) { static const int kStepCmds[] = {VOL, PAN, PIT, FIN, STA, PLY, KIL, OFF, ARP, PBN, PVB, PSL, RET, RTV, MUL, RUP, RDN, DEL, NUD, INS, SLC, MUT, GEN, FDI, TRM, APN, WOB, ONE, PUL, HLD, GTO};
+          for (int k : kStepCmds) { fx.has[k] = false; } at = t0; }
+        play = true; T.cres = cOn ? 1 : 2; hasKeep = false; }
+      // PUL / HLD XY (build 704, the OP step components): the row plays Y times in all (2-F) before the track moves on, PUL playing it again each time, HLD letting its note ring; X 1: a random
+      // count, 1 to Y. Only this track waits. A row a condition skips does not pulse.
+      if (T.ph < 0 && cOn && (fx.T(PUL) || fx.T(HLD))) { const int v = fx.T(PUL) ? fx[PUL] : fx[HLD], Y = v & 15; const int n = (v >> 4) ? 1 + (int)std::floor(rnd() * std::max(1, Y)) : Y;
+        if (n > 1) { T.ph = n - 1; T.phh = !fx.T(PUL); } }
+      // GTO XX (build 704, the OP jump): after this row the track goes on from row XX of the same phrase; the pass still lasts the phrase's length
+      if (fx.H(GTO) && cOn) gto = std::min(fx[GTO], PROWS - 1);
+      if (cOn) fxEvs(c, t, fx, at, line);
+      if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; }
       // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes
-      if (play && t < MT) {
+      if (cOn && t < MT) {
         const int mi = fx.H(INS) ? ci(fx[INS], 0, NIs_ - 1) : r[IC] >= 0 ? r[IC] : T.inst;
         if (fx.H(PGM)) { SeqEvent* e = push(c); e->type = SEV_MPG; e->t = at; e->track = t; e->ii = mi; e->v = std::min(127, fx[PGM]); }
         const double ramp = fx.H(CSL) ? (fx[CSL] ? fx[CSL] * tick : std::max(0.0, end - at)) : 0;
@@ -886,12 +924,17 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         if (fx.T(ARP)) { hasArp = true; arpN = arpOf(fx[ARP], T, at, end, tick, &arpOff); }
         else if (fx.T(PBN)) { hasBend = true; bendMul = js_pow(2, (double)s8(fx[PBN]) / 12); }
         else if (fx.T(PVB)) { hasVib = true; vibSpd = fx[PVB] >> 4; vibDep = fx[PVB] & 15; }
-        const int every = fx.or0(RET) & 15, fade = fx.or0(RET) >> 4;
+        // MUL XY (build 704, the OP multiply): Y hits evenly across the step (2-F), whatever the ticks; X fades each hit as RET's X. RTV shapes them too.
+        const int mulN = fx.H(MUL) && (fx[MUL] & 15) >= 2 ? fx[MUL] & 15 : 0;
+        const int every = mulN ? 1 : fx.or0(RET) & 15, fade = mulN ? fx[MUL] >> 4 : fx.or0(RET) >> 4; const double gap = mulN ? dur / mulN : every * tick;
+        // RUP / RDN XY (build 704, the OP ramps): each time this row's note plays it climbs (falls) X more (scale steps on a KEY FOLLOW instrument with a scale, else semitones), back after Y plays (0: 4)
+        int rk = 0; { const bool up = fx.H(RUP); if (up || fx.H(RDN)) { const int rv = up ? fx[RUP] : fx[RDN], X = (rv >> 4) ? (rv >> 4) : 1, Y = (rv & 15) ? (rv & 15) : 4;
+            uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::Ramp); const uint32_t n = cnt ? (*cnt)++ : 0; rk = (int)(n % (uint32_t)Y) * X * (up ? 1 : -1); } }
         double firstRate = 0;
         // KEY FOLLOW instruments: live transpose and the song's scale, before PIT / FIN. HUMAN TIME / HUMAN VEL
         const bool kf = I.kf; const int lx = kf && o_.live ? o_.lx : 0;
         const int sScale = T.hasScl ? T.sclScale : hasGscl_ ? gsclScale_ : S_.scale, sRoot = T.hasScl ? T.sclRoot : hasGscl_ ? gsclRoot_ : S_.sroot;
-        const auto nOf = [&](int x) { const double b = x + ctsp + I.tsp + T.tsp + nrnd + lx; return (kf ? scaleSnap(sScale, sRoot, b) : b) + pit; };
+        const auto nOf = [&](int x) { const double b = x + ctsp + I.tsp + T.tsp + nrnd + lx; return (kf ? degStep(sScale, sRoot, scaleSnap(sScale, sRoot, b), rk) : b + rk) + pit; };
         const double hut = (double)ci(I.hut, 0, 50) / 1000, huv = (double)ci(I.huv, 0, 90) / 100;
         for (int q = 0; q < nn; q++) {
           const int n = notes[q];
@@ -902,6 +945,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
           if (!q) firstRate = rate;
           SeqEvent ev; ev.type = SEV_NOTE; ev.t = nat; ev.track = t; ev.poly = poly; ev.col = ncol[q]; ev.pad = V_.vtrk ? NPAD + t : I.pad; ev.rate = rate; ev.gain = gain * hg;
           ev.pan = fx.H(PAN) ? fx[PAN] : I.pan; ev.ofs = fx.H(STA) ? fx[STA] : I.ofs; ev.rev = fx.H(PLY) ? (fx[PLY] & 1) == 1 : I.rev;
+          if (ev.rev) { ev.has |= SH_RVD; const int xl = fx.H(PLY) ? (fx[PLY] >> 4 & 15) : 0; ev.rvd = (xl ? xl : 4) * line; }   // PLY X1 (build 703): a live engine's reversed note lasts X lines (00 / 01: four)
           if (fx.H(KIL)) { ev.has |= SH_CUT; ev.cut = nat + fx[KIL] * tick; }
           if (fx.H(OFF)) { ev.has |= SH_REL; ev.rel = nat + fx[OFF] * tick; }
           if (fx.T(PSL) && !q) { ev.has |= SH_SLIDE; ev.slideFrom = T.rate; ev.slideDur = fx[PSL] * tick; }
@@ -920,13 +964,13 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
           if (!o_.sim && (I.slc > 1 || I.sync)) { applyChop(ev, I, n, note - n, nb); if (!q) firstRate = ev.rate; }
           if (every) {
             // RTV: the retriggers' level curve, signed; without it RET's own fade
-            const double K = std::max(1.0, std::ceil((end - 1e-6 - nat) / (every * tick)) - 1); const bool hasRv = fx.H(RTV); const int rv = hasRv ? s8(fx[RTV]) : 0;
+            const double K = std::max(1.0, std::ceil((end - 1e-6 - nat) / gap) - 1); const bool hasRv = fx.H(RTV); const int rv = hasRv ? s8(fx[RTV]) : 0;
             const auto lvl = [&](int k) { return !hasRv ? std::max(0.0, 1 - (double)(fade * k) / 16) : rv > 0 ? std::max(0.0, 1 - rv * (K - k) / 32) : std::max(0.0, 1 + (double)(rv * k) / 32); };
             if (hasRv) { const double g0 = lvl(0); ev.gain *= g0; ev.vel *= g0; }
             const double g0b = hasRv ? std::max(1e-6, lvl(0)) : 1;
             *push(c) = ev;
             int k = 1;
-            for (double tt = nat + every * tick; tt < end - 1e-6 && k < 64; tt += every * tick, k++) {
+            for (double tt = nat + gap; tt < end - 1e-6 && k < 64; tt += gap, k++) {
               SeqEvent* e = push(c); *e = ev; e->t = tt; e->has &= ~(uint32_t)(SH_SLIDE | SH_ARP | SH_BEND | SH_VIB);
               if (ev.has & SH_CUT) e->cut = tt + (ev.cut - nat);
               if (ev.has & SH_REL) e->rel = tt + (ev.rel - nat);
@@ -937,7 +981,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         // SOUNDING NOTES: the pitches this row really starts, by note column
         P.nsc = 0; for (int i = 0; i < nns; i++) if (r[i] >= 0 && r[i] < 120) { P.scCol[P.nsc] = (int8_t)i; P.scNote[P.nsc] = js_round(nOf(r[i])); P.nsc++; }
         P.hasPd = true; P.pd = V_.vtrk ? NPAD + t : I.pad;
-      } else if (!nn && !offN && play && t < MT) {
+      } else if (!nn && !offN && cOn && t < MT) {
         // no note on this row: instrument commands change the note that is already playing
         SeqEvent m; m.type = SEV_MOD; m.t = at; m.track = t; bool any = false;
         if (fx.H(VOL)) { m.has |= SH_GAIN; m.gain = curve(fx[VOL]); any = true; }
@@ -959,15 +1003,18 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     const int L = (song && pid < 0) ? emptyLen() : lenOf(pid);
     // DIR: backwards, ping-pong or random steps; a pass still lasts L steps
     int dirGo = 0, dirRow = 0;   // dirGo: 0 the top (-1 in the JS), 1 the bottom (Infinity), 2 a random row (-2), 3 the row dirRow
-    T.cnt++;
-    if (hop >= 0) { T.step = L; T.next = hop; }
-    else if (!T.dir || (hasLoop_ && phrase)) T.step++;
-    else if (T.cnt >= L) { if (T.dir == 1) dirGo = 1; else if (T.dir == 3) dirGo = 2; else { dirGo = 3; dirRow = dirNext(T, T.step, L); } T.step = L; }
-    else T.step = dirNext(T, T.step, L);
-    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) T.step = loopY0_;
     bool newRow = false;
+    if (T.ph > 0) { T.ph--; T.phv = 1; T.xs++; }   // PUL / HLD: this row again (the pass count, T.cnt, waits with it)
+    else { T.ph = -1; T.phv = 0; T.phh = false; T.cnt++;
+    // GTO: the next row is XX; from then on this pass counts its steps (T.cnt) as DIR does, so it still lasts L steps
+    if (hop >= 0) { T.step = L; T.next = hop; }
+    else if (gto >= 0 && !(hasLoop_ && phrase)) { T.gj = 1; T.step = T.cnt >= L ? L : std::min(gto, L - 1); }
+    else if ((!T.dir && !T.gj) || (hasLoop_ && phrase)) T.step = gto >= 0 ? std::min(gto, L - 1) : T.step + 1;
+    else if (T.cnt >= L) { if (T.dir == 1) dirGo = 1; else if (T.dir == 3) dirGo = 2; else if (T.dir) { dirGo = 3; dirRow = dirNext(T, T.step, L); } T.step = L; }
+    else T.step = T.dir ? dirNext(T, T.step, L) : T.step + 1 < L ? T.step + 1 : 0;
+    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) T.step = loopY0_;
     if (T.step >= L) {
-      T.cnt = 0;
+      T.cnt = 0; T.gj = 0;
       T.step = T.next >= 0 ? T.next : 0; T.next = -1;
       if (phrase) { if (hasLoop_ && T.step >= loopY1_ + 1) T.step = loopY0_; }
       else { T.cr++;
@@ -978,6 +1025,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     { const int np = phrase ? o_.phrase : T.on && !T.empty ? chainPhrase(sectId(T, t), T.cr) : -1, L2 = (song && np < 0) ? emptyLen() : lenOf(np);
       if (dirGo) T.step = dirGo == 1 ? L2 - 1 : dirGo == 2 ? (int)std::floor(rnd() * L2) : ci(dirRow, 0, L2 - 1);
       if (T.step >= L2) T.step = 0; }
+    }
     T.rel += dur; T.g++;
     if (newRow) T.r0 = T.rel;
   }

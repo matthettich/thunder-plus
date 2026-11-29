@@ -32,7 +32,7 @@
       return new Promise(function (res, rej) {
         var id = nextId++; msg.id = id;
         pending[id] = { res: res, to: setTimeout(function () { delete pending[id]; rej(new Error('ask timeout')); }, ms || 5000) };
-        post(JSON.stringify(msg));
+        try { post(JSON.stringify(msg)); } catch (e) { clearTimeout(pending[id].to); delete pending[id]; rej(e); }   /* P3-9: a post that throws leaves nothing registered */
       });
     },
     on: function (t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
@@ -44,13 +44,15 @@
         var pid = nextId++, to = setTimeout(function () { tc.off('put.done', onDone); rej(new Error('put timeout')); }, 120000);
         var onDone = function (m) { if (m.pid === pid) { tc.off('put.done', onDone); clearTimeout(to); if (m.ok === false) rej(new Error(m.info || 'put refused')); else res(m); } };
         tc.on('put.done', onDone);
-        for (var c = 0; c < ch; c++) {
-          for (var o = 0; o < frames; o += cf) {
-            var n = Math.min(cf, frames - o), piece = data[c].slice(o, o + n);
-            post(JSON.stringify({ t: 'put.header', pid: pid, id: id, c: c, o: o, n: frames, last: (c === ch - 1) && (o + n >= frames), sr: meta.sr, ch: meta.ch || ch, frames: frames }));
-            post('B:' + b64(new Uint8Array(piece.buffer), 0, piece.byteLength));
+        try {   /* P3-9: a post that throws (a message too big for the boundary) must not leave the handler and the 120 s timer behind */
+          for (var c = 0; c < ch; c++) {
+            for (var o = 0; o < frames; o += cf) {
+              var n = Math.min(cf, frames - o), piece = data[c].slice(o, o + n);
+              post(JSON.stringify({ t: 'put.header', pid: pid, id: id, c: c, o: o, n: frames, last: (c === ch - 1) && (o + n >= frames), sr: meta.sr, ch: meta.ch || ch, frames: frames }));
+              post('B:' + b64(new Uint8Array(piece.buffer), 0, piece.byteLength));
+            }
           }
-        }
+        } catch (e) { tc.off('put.done', onDone); clearTimeout(to); rej(e); }
       });
     },
     /* take(id[, {ch, off, n}]) (H7): the result of a recording (rec.stop answers with the take id). The shell sends `take.chunk` events {rid, ch, off, n, b} (base64 of little-endian float32) and then the
@@ -92,11 +94,33 @@
     return new Promise(function (res, rej) {
       var id = dnext++;
       dpending[id] = { res: res, rej: rej, to: setTimeout(function () { delete dpending[id]; rej(new Error('no answer from the shell: ' + ch)); }, 60000) };
-      post('D:' + JSON.stringify({ ch: ch, id: id, a: args || [] }));
+      try { post('D:' + JSON.stringify({ ch: ch, id: id, a: args || [] })); } catch (e) { clearTimeout(dpending[id].to); delete dpending[id]; rej(e); }   /* P3-9 */
     });
   }
   function onPush(ch) { return function (cb) { (dpush[ch] = dpush[ch] || []).push(cb); return function () { dpush[ch] = (dpush[ch] || []).filter(function (f) { return f !== cb; }); }; }; }
-  function buf64(data) { var u = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength); return { b64: b64(u, 0, u.length) }; }
+  /* P1-1: a render is never one message. outWrite(path, data) keeps its shape (resolves {ok, path, bytes} or {error}) but sends begin, then one chunk of at most OUT_CHUNK bytes (base64) at a time, each answered before the next
+     (that is the back-pressure), then end; the shell writes a temp file beside the target and renames it on end. Any failure sends abort (the shell also drops a silent transfer after 30 s and on a page reload). */
+  var OUT_CHUNK = 1 << 20;
+  function outWrite(p, data) {
+    var u;
+    try { u = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength); } catch (e) { return Promise.reject(e); }
+    var tid = null;
+    function abort() { if (tid !== null) { var t = tid; tid = null; dinvoke('thunder:out-write', [p, { op: 'abort', tid: t }]).then(function () {}, function () {}); } }
+    return dinvoke('thunder:out-write', [p, { op: 'begin', bytes: u.length }]).then(function (r) {
+      if (!r || r.error || !r.ok) return r;
+      tid = r.tid;
+      var o = 0;
+      function next() {
+        if (o >= u.length) { var t = tid; tid = null; return dinvoke('thunder:out-write', [p, { op: 'end', tid: t }]); }
+        var end = Math.min(o + OUT_CHUNK, u.length), at = o;
+        return dinvoke('thunder:out-write', [p, { op: 'chunk', tid: tid, o: at, b64: b64(u, at, end) }]).then(function (c) {
+          if (!c || c.error) { tid = null; return c || { error: 'no answer' }; }   /* the shell already dropped the transfer */
+          o = end; return next();
+        });
+      }
+      return next();
+    }).then(function (r) { tid = null; return r; }, function (e) { abort(); throw e; });
+  }
   window.thunderDesktop = {
     files: {
       open: function () { return dinvoke('thunder:file-open'); },
@@ -104,7 +128,7 @@
       save: function (p, text) { return dinvoke('thunder:file-save', [p, text]); },
       saveAs: function (name, text, near) { return dinvoke('thunder:file-saveas', [name, text, near]); },
       outPick: function (name, near) { return dinvoke('thunder:out-pick', [name, near]); },
-      outWrite: function (p, data) { return dinvoke('thunder:out-write', [p, buf64(data)]); },
+      outWrite: outWrite,
       outShow: function (p) { return dinvoke('thunder:out-show', [p]); },
       pathOf: function () { return ''; }   /* NOT YET: a dropped File's path (WebView2 / WKWebView do not give it to the page); Save then asks where, as the website does */
     },
@@ -163,7 +187,7 @@
     var td = window.thunderDesktop, jobs = [
       ['thunder:file-open', function () { return td.files.open(); }], ['thunder:file-read', function () { return td.files.read('/nonexistent/x.thunder'); }],
       ['thunder:file-save', function () { return td.files.save('/nonexistent-dir/x.thunder', '{}'); }], ['thunder:file-saveas', function () { return td.files.saveAs('x.thunder', '{}', ''); }],
-      ['thunder:out-pick', function () { return td.files.outPick('x.wav', ''); }], ['thunder:out-write', function () { return td.files.outWrite('/nonexistent-dir/x.wav', new ArrayBuffer(4)); }],
+      ['thunder:out-pick', function () { return td.files.outPick('x.wav', ''); }], 
       ['thunder:out-show', function () { return td.files.outShow('/nonexistent'); }],
       ['thunder:link-enable', function () { return td.link.enable(false, 120); }], ['thunder:link-sync', function () { return td.link.sync(false); }], ['thunder:link-tempo', function () { return td.link.setTempo(120); }],
       ['thunder:link-start', function () { return td.link.start(0, false); }], ['thunder:link-stop', function () { return td.link.stop(); }], ['thunder:link-now', function () { return td.link.now(); }],
@@ -171,6 +195,20 @@
       ['thunder:upd-state', function () { return td.updates.state(); }], ['thunder:upd-check', function () { return td.updates.check(); }], ['thunder:upd-act', function () { return td.updates.act(); }]
     ];
     var chain = Promise.resolve();
+    /* thunder:out-write (P1-1): the real chunked path. The shell's selftest Save dialog hands back a temp file for a name starting "tpd-selftest-"; 2.5 MB is three chunks. Then the refusal of a path nobody picked. */
+    chain = chain.then(function () {
+      var N = 2621440 + 7, u = new Uint8Array(N); for (var i = 0; i < N; i++) u[i] = (i * 31 + (i >> 8)) & 255;
+      return within(td.files.outPick('tpd-selftest-render.wav', ''), 5000).then(function (p) {
+        if (p === '__timeout__' || typeof p !== 'string' || !p) { res.ok = false; res.failed.push('thunder:out-write (no temp path from out-pick: ' + p + ')'); return; }
+        return within(td.files.outWrite(p, u.buffer), 20000).then(function (r) {
+          if (r === '__timeout__') { res.ok = false; res.failed.push('thunder:out-write'); return; }
+          if (!r || !r.ok || r.bytes !== N) { res.ok = false; res.failed.push('thunder:out-write wrote ' + JSON.stringify(r)); return; }
+          return within(td.files.outWrite('/nonexistent-dir/x.wav', new ArrayBuffer(4)), 5000).then(function (r2) {
+            if (r2 === '__timeout__' || !r2 || !r2.error) { res.ok = false; res.failed.push('thunder:out-write accepted a path nobody picked'); } else res.answered.push('thunder:out-write');
+          });
+        });
+      }, function (e) { res.ok = false; res.failed.push('thunder:out-write threw: ' + e); });
+    });
     jobs.forEach(function (j) { chain = chain.then(function () { return within(j[1](), 5000).then(function (v) { chk(j[0], v); }, function () { chk(j[0], null); }); }); });
     return chain.then(function () {
       /* the five send channels have no reply: they must not throw */

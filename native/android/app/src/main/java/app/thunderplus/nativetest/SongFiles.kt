@@ -51,7 +51,7 @@ object SongFiles {
 
     /** What the shell knows of an open file: the stamp at open / last save, the BOM flag (kept on save), the name. */
     private class Session(var stamp: Stamp, val bom: Boolean, var name: String)
-    private val sessions = ConcurrentHashMap<String, Session>()
+    private val sessions = LruMap<String, Session>(32)   // P3-5: bounded; a save/open in flight holds its own Session and re-inserts at its end
 
     /** A request waiting for a picker (the answer comes in onActivityResult). */
     private class Pending(val req: Int, val id: Int, val kind: String, val text: String?, val name: String?, val bom: Boolean)
@@ -255,8 +255,9 @@ object SongFiles {
         val d = TextCodec.decode(bytes)
         if (d.text == null) return FileProtocol.error(d.error ?: "not a text file")
         val name = nameOf(ctx, uri)
-        sessions[key] = Session(stamp ?: Stamp(0, bytes.size.toLong()), d.bom, name)
-        val s = sessions[key]!!.stamp
+        val sess = Session(stamp ?: Stamp(0, bytes.size.toLong()), d.bom, name)
+        sessions[key] = sess
+        val s = sess.stamp
         Recovery.tracker.onOpened(key)
         return JSONObject().put("ok", true).put("uri", key).put("name", name).put("text", d.text).put("mtime", s.mtime).put("size", s.size)
     }
@@ -305,7 +306,7 @@ object SongFiles {
             old = try { readBytes(ctx, uri, MAX_TEXT) } catch (e: Exception) { null }
             if (old == null) return FileProtocol.error("the file on disk cannot be read, so no backup can be kept: not saved").put("noBackup", true)
             if (!SaveRules.backupSpaceOk(ctx.filesDir.usableSpace, old.size.toLong())) return FileProtocol.error("not enough free space on the phone to keep a backup: not saved").put("noBackup", true).put("noSpace", true)
-            if (!Backups.make(File(ctx.filesDir, "song-backups"), Integer.toHexString(key.hashCode()), old, KEEP_BACKUPS, System.currentTimeMillis())) return FileProtocol.error("the backup could not be written: not saved").put("noBackup", true)
+            if (!Backups.make(File(ctx.filesDir, "song-backups"), BackupNames.tag(key), old, KEEP_BACKUPS, System.currentTimeMillis(), listOf(BackupNames.legacyTag(key)))) return FileProtocol.error("the backup could not be written: not saved").put("noBackup", true)
         }
         if (!SaveRules.targetSpaceOk(freeSpace(ctx, uri), old?.size?.toLong() ?: 0L, bytes.size.toLong())) return FileProtocol.error("not enough free space where this file is: not saved (the file is unchanged)").put("noSpace", true)
         val w = overwrite(ctx, uri, bytes)

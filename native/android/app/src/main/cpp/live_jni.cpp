@@ -29,6 +29,7 @@
 #include "miniaudio.h"
 #include "pad_block.h"
 #include "pad_filler.h"
+#include "rt_snapshot.h"
 #include "songfit.h"
 #include "rt/json.h"
 #include "thunder/rtlog.h"
@@ -96,6 +97,7 @@ struct Tune {
   std::atomic<int> buf{0}, cap{0}, burst{0}, grows{0}, startBuf{0}, lastXr{0};
 };
 Tune g_tune;
+tpa::OutLatency g_outLat;   // P2-1: the output buffer nativeStatus last read, as ms for nativeRtSnapshot; 0 = not measured / engine off
 
 // Under g_dev + rerouteLock with a live stream. Returns the buffer size after tuning.
 int tuneLocked(void* stream, int x, int b, int sr) {
@@ -312,7 +314,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
                    g.aaTs = (int32_t(*)(void*, int32_t, int64_t*, int64_t*))dlsym(g.aaLib, "AAudioStream_getTimestamp"); g.aaWritten = (int64_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesWritten");
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
                    g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
-  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0;
+  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear();
   rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
   g.eng.set(eng);
   g.audioEng.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
@@ -325,7 +327,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     eng->stopThreads(); if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }
     eng->destroy();
     { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked();
-      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; }
+      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); }
     return -3;
   }
   LOGI("live engine started at %u Hz", g.device.sampleRate);
@@ -356,7 +358,7 @@ void teardownLocked() {
   g.lastLatNs = -1; g.pendLatNs = -1;
   g.songText.reset(); g.kitText.reset(); g.kitDoc.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
   { std::lock_guard<std::mutex> dl(g_dev); if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaTs = nullptr; g.aaWritten = nullptr;
-    g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; }
+    g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); }
 }
 
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeShutdown(JNIEnv*, jobject) {
@@ -509,6 +511,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
         if (stream) {
           const int x = g.aaXrun ? g.aaXrun(stream) : 0;
           const int b = tuneLocked(stream, x, g.aaBuf ? g.aaBuf(stream) : 0, (int)g.device.sampleRate);   // F4: may grow the buffer first; the stats then report the new size
+          g_outLat.set(b > 0 ? b : 0, (int)g.device.sampleRate);
           eng->setHostStats(b > 0 ? b : 0, x > 0 ? x : 0);   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
           // F2: the xruns AAudio counted since the A5 run began reach the gate's logger (N0 does the same in jni.cpp): "0 underruns" is then a measurement
           rtlog_host_underruns(&g_lrt, g_xrun.onStream(x));
@@ -532,11 +535,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStats
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.beginRun(); } }
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtSnapshot(JNIEnv* env, jobject) {
   char b[600];
-  rtlog_snapshot sn = rtlog_read(&g_lrt);
-  const int sr = g_lrt.sample_rate;
-  std::snprintf(b, sizeof b,
-    "{\"pending\":0,\"sr\":%d,\"frames\":%lld,\"calls\":%lld,\"late\":%lld,\"under\":%lld,\"audioS\":%.6f,\"wallS\":%.6f,\"ratioPpm\":%.2f,\"maxGapMs\":%.3f,\"maxWorkMs\":%.3f,\"pass\":%d,\"outLatMs\":0}",
-    sr, (long long)sn.frames, (long long)sn.calls, (long long)sn.late, (long long)sn.underruns, sn.audio_s, sn.wall_s, sn.ratio_ppm, sn.max_gap_ms, sn.max_work_ms, sn.pass);
+  tpa::formatRtSnapshot(b, sizeof b, g_lrt.sample_rate, rtlog_read(&g_lrt), g_outLat.ms());
   return env->NewStringUTF(b);
 }
 
@@ -634,18 +633,21 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
 
 // SongFit over the last song and kit: the bridge's `fit` event (songfit.h). Chains count as available only when the host was made with F_CHAINS.
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(JNIEnv* env, jobject, jlong rev, jint flags) {   // flags: bit 0 the page's live transpose is on (lxp), bit 1 it follows an external MIDI clock
-  std::lock_guard<std::mutex> lk(g_life);
-  auto eng = g.eng.get(); if (!eng || !g.songText) return jstr(env, "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}");
+  // Review P2-2: g_life only to copy the engine flag and the two texts (shared_ptrs keep the strings alive); songFit parses the whole song (up to 16 MiB) OUTSIDE it: a shutdown / start / reset never waits behind a fit (as nativePadTake, A3)
+  std::shared_ptr<std::string> song, kit;
   uint32_t caps = thunder_live_caps();
-#ifdef THUNDER_LIVE_F_CHAINS
-  if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
-#endif
   bool lxr = false;
+  { std::lock_guard<std::mutex> lk(g_life);
+    auto eng = g.eng.get(); if (!eng || !g.songText) return jstr(env, "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}");
+#ifdef THUNDER_LIVE_F_CHAINS
+    if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
+#endif
+    song = g.songText; kit = g.kitText; }
 #ifdef THUNDER_HAVE_LXR
   lxr = thunder_lxr_api() != nullptr;
 #endif
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
-  return jstr(env, tpa::songFit(*g.songText, g.kitText ? std::string_view(*g.kitText) : std::string_view(), caps, 0, lxr, ctx).json(rev));
+  return jstr(env, tpa::songFit(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, lxr, ctx).json(rev));
 }
 
 // put + buf.use kind 'pad': `l` (and `r` for a stereo pad) are little-endian float32 as the page sent them. The block comes from thunder_live_alloc, all of L then all of R (pad_take's layout).

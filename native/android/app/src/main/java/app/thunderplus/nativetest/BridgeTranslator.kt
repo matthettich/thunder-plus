@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+// RULE: a new bridge message is added to both shells (this file and desktop/shared/bridge_translator.cpp) or marked in the message-support table, docs/port/CORE-BRIDGE.md section 9.
 // N2 H1b: the PURE translation of the page's CORE-BRIDGE v1 messages (docs/port/CORE-BRIDGE.md section 3) into thunder_live_* calls. No android.* import: LiveBridgeTest runs it on the JVM.
 // THE SHELL'S READING OF THE CONTRACT (where CORE-BRIDGE gives only a message name and a field list; the page-client designer (docs/port/N2-PAGE-CLIENT.md) and this file must agree):
 //   * `at` (any command): a HOST frame (a number), absent or null = NOW (-1). `play.at` is play's t0.
@@ -97,11 +98,13 @@ object BridgeTranslator {
     /** The engines the core's pad renderer has (xeng.h and the layer stack; GUESS: kept by hand, a mismatch costs a fit reason, never a wrong sound) and the effect families (GUESS).
      *  The optional drum module's engines are listed only when the build has it (LiveNative.nativeHasLxr: thunder_lxr_api() != null), so the page never counts on renders the core cannot make (verify-n2 F13). */
     private val CORE_ENGINES = listOf("layers", "tone", "modal", "swarm", "drift", "piano", "ep", "organ", "breath", "strings", "fmdrum", "wind", "phase", "partials", "skin", "chip", "table", "vector", "scanned", "resynth", "bytebeat", "acid", "mach", "blip", "bass", "vox")
+    private val VK_RE = Regex("^([gm])([0-9]{1,3})$")
     private val LXR_ENGINES = listOf("lxdrum", "lxsnare", "lxcym", "lxhat")
     fun engineList(hasLxr: Boolean): List<String> = if (hasLxr) CORE_ENGINES + LXR_ENGINES else CORE_ENGINES
 
     /** The message's type without parsing the whole text (a song.load is a megabyte): the "t" member near the front, which JSON.stringify of {t: ..} writes first. */
-    fun typeOf(raw: String): String? = Regex("\"t\"\\s*:\\s*\"([^\"]*)\"").find(raw.take(256))?.groupValues?.get(1)
+    private val TYPE_RE = Regex("\"t\"\\s*:\\s*\"([^\"]*)\"")   // P3-1: compiled once
+    fun typeOf(raw: String): String? = TYPE_RE.find(raw.take(256))?.groupValues?.get(1)
 
     /** The reply body to an fx.values ASK (PC6): {ok:true}; {ok:false, busy:true, error:'busy'} for E_BUSY (-8); {ok:false, error:'rc N ...'} for anything else. */
     fun fxValuesReply(rc: Int): JSONObject = when (rc) {
@@ -120,7 +123,8 @@ object BridgeTranslator {
         if (t == "song.load") return Translation.Call(LiveCall.SongLoad(raw.toByteArray(Charsets.UTF_8)))
         if (t == "kit.load") return Translation.Call(LiveCall.KitLoad(raw.toByteArray(Charsets.UTF_8)))
         val j = try { JSONObject(raw) } catch (e: JSONException) { return Translation.Refused(t, "the message is not JSON") }
-        val id = if (j.has("id")) j.optInt("id", -1) else -1
+        // buf.use / buf.free carry the BUFFER's id in `id` and are sends: a refusal is an err event, never a reply (a reply with the buffer id could settle an unrelated ask; CORE-BRIDGE 9.4 item 3)
+        val id = if (t == "buf.use" || t == "buf.free") -1 else if (j.has("id")) j.optInt("id", -1) else -1
         UNSUPPORTED[t]?.let { return Translation.Refused(t, it, id) }
         fun refuse(msg: String) = Translation.Refused(t, msg, id)
         fun call(c: LiveCall) = Translation.Call(c)
@@ -235,7 +239,7 @@ object BridgeTranslator {
                 if (!j.has("id") || !j.has("pad")) return refuse("buf.use needs id and pad")
                 // the page's variation key (G4): vk 'm3' = a MUT variation number 3, 'g1' = GEN number 1; `ii` the instrument
                 val vk = j.optString("vk", "")
-                val m = Regex("^([gm])([0-9]{1,3})$").find(vk)
+                val m = VK_RE.find(vk)
                 if (kind == "var" && (!j.has("ii") || m == null)) return refuse("buf.use var needs ii and vk like 'm3' or 'g1'")
                 call(LiveCall.BufUse(j.optInt("id"), j.optInt("pad"), j.optInt("layer", 0), kind, j.optInt("ii", 0), m?.groupValues?.get(1)?.get(0)?.code ?: 'g'.code, m?.groupValues?.get(2)?.toInt() ?: 0, j.optInt("frames", -1)))
             }

@@ -80,7 +80,7 @@ object LiveEngine {
                 return false
             }
             LiveMidi.engineUp()
-            try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java)) } catch (e: Exception) { Log.i(TAG, "service did not start: $e") }
+            try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.LIVE.extra)) } catch (e: Exception) { Log.i(TAG, "service did not start: $e") }
             lastStartError = ""
             return true
         } catch (e: Throwable) {

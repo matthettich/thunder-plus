@@ -128,10 +128,10 @@ class MaEnum : public AudioEnumerator {
       for (ma_uint32 i = 0; i < n; i++) {
         AudioEndpoint e; e.input = input; e.raw = idHex(&arr[i].id); e.name = arr[i].name; e.backend = be ? be : ""; e.isDefault = arr[i].isDefault != 0;
         const std::string key = (input ? "i" : "o") + e.raw;
-        auto it = cache_.find(key);
-        if (it == cache_.end()) {   // the details (channels, rates) once per device id: asking a driver every second is not free
+        const DeviceDetail* cached = cache_.find(key);
+        if (!cached) {   // the details (channels, rates) once per device id: asking a driver every second is not free
           ma_device_info info; std::memset(&info, 0, sizeof info);
-          Detail d; bool any = false;
+          DeviceDetail d; bool any = false;
           if (ma_context_get_device_info(&g_ctx, input ? ma_device_type_capture : ma_device_type_playback, &arr[i].id, &info) == MA_SUCCESS) {
             for (ma_uint32 k = 0; k < info.nativeDataFormatCount && k < 64; k++) {
               const ma_uint32 c = info.nativeDataFormats[k].channels;
@@ -140,19 +140,20 @@ class MaEnum : public AudioEnumerator {
             }
           }
           if (d.channels == 0 && (any || info.nativeDataFormatCount == 0)) d.channels = 2;   // unknown is reported as 2 (the helper's rule)
-          it = cache_.emplace(key, d).first;
+          cached = &cache_.put(key, std::move(d));
         }
-        e.channels = it->second.channels; e.rates = it->second.rates;
+        e.channels = cached->channels; e.rates = cached->rates;
         eps.push_back(std::move(e));
       }
     };
+    cache_.beginScan();
     side(pPlay, nPlay, false);
     side(pCap, nCap, true);
+    cache_.endScan();   // devices not seen for 10 scans are forgotten
     return mergeAudioEndpoints(eps);
   }
  private:
-  struct Detail { int channels = 0; std::vector<int> rates; };
-  std::map<std::string, Detail> cache_;
+  DeviceDetailCache cache_;   // only list() touches it, and only under g_ctxM
 };
 
 // ---- the output ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -161,6 +162,8 @@ class MaOut : public AudioOut {
   ~MaOut() override { close(); }
   void configure(const AudioConfig& c) override { want_ = c; }
   bool open(Callback cb, void* user, double* sampleRate, std::string* err) override {
+    if (init_) { if (err) *err = "the output is already open (one open per object: close it first)"; return false; }   // the first stays as it was
+    closing_ = false; lost_ = false; reroutes_ = 0;   // a reused object starts clean (no callback can be running: init_ is false)
     cb_ = cb; user_ = user;
     ma_device_id id; const bool haveId = !want_.outId.empty();
     if (haveId && !parseId(want_.outId, "out:", &id)) { if (err) *err = "not a device id: " + want_.outId; return false; }
@@ -222,6 +225,8 @@ class MaIn : public AudioIn {
  public:
   ~MaIn() override { close(); }
   bool open(const AudioInConfig& c, Callback cb, void* user, AudioInInfo* info, std::string* err) override {
+    if (init_) { if (err) *err = "the input is already open (one open per object: close it first)"; return false; }
+    closing_ = false; lost_ = false;
     cb_ = cb; user_ = user;
     ma_device_id id; const bool haveId = !c.inId.empty();
     if (haveId && !parseId(c.inId, "in:", &id)) { if (err) *err = "not a device id: " + c.inId; return false; }

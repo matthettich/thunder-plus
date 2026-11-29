@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "live_engine.h"
@@ -110,6 +111,9 @@ class LiveHost {
   LoadResult kitLoad(const std::string& raw);             // kit.load {kit}: the pads the core can render are rendered and published
   // SongFit over the last song and kit (flags: bit 0 lxp on, bit 1 clock follow). false: no song yet (json then says so).
   bool fit(int64_t rev, int flags, tpa::FitResult* out, std::string* json);
+  // Test seam (review P2-2): replaces tpa::songFit so a test can hold a fit open. Default (empty) = tpa::songFit.
+  using FitFn = std::function<tpa::FitResult(std::string_view, std::string_view, uint32_t, uint64_t, bool, const tpa::FitContext&)>;
+  void setFitHook(FitFn f) { std::lock_guard<std::mutex> g(life_); fitFn_ = std::move(f); }
   int padTake(int pad, const uint8_t* l, const uint8_t* r, int frames, double rate);
   int padRemove(int pad);
   int padsPublish();
@@ -159,6 +163,7 @@ class LiveHost {
   std::vector<int> lastSlots_;
   std::shared_ptr<std::string> songText_, kitText_;
   std::shared_ptr<thunder::JsonDoc> kitDoc_;
+  FitFn fitFn_;   // guarded by life_
   double bpm_ = 120, lpb_ = 4;
 };
 

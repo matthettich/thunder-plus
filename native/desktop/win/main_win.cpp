@@ -11,6 +11,7 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#include <dbt.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -25,6 +26,7 @@
 #include "app_scheme.h"
 #include "audio_out.h"
 #include "bootstrap_js.h"
+#include "midi_backend.h"
 #include "shell_core.h"
 #include "text_util.h"
 
@@ -85,7 +87,11 @@ class WinPlatform : public tpd::IPlatform {
     return GetOpenFileNameW(&o) ? U(buf.c_str()) : std::string();
   }
   std::string pickSaveFile(const std::string& dir, const std::string& name, const std::string& filterName, const std::string& ext) override {
-    if (g_selftest) return "";
+    if (g_selftest) {   // P1-1: the selftest's render write goes to a real temp file (a name starting "tpd-selftest-"); every other Save dialog answers "cancelled"
+      if (name.compare(0, 13, "tpd-selftest-") != 0) return "";
+      wchar_t tmp[MAX_PATH + 2]; const DWORD n = GetTempPathW(MAX_PATH, tmp);
+      return n && n < MAX_PATH ? U(std::wstring(tmp, n) + W(name)) : std::string();
+    }
     std::wstring buf = W(name); buf.resize(32768, L'\0');
     std::wstring d = W(dir), e = W(ext), filter = W(filterName) + L" (*." + e + L")";
     filter.push_back(L'\0'); filter += L"*." + e; filter.push_back(L'\0'); filter += L"All files"; filter.push_back(L'\0'); filter += L"*.*"; filter.push_back(L'\0');
@@ -236,6 +242,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         ExitProcess(2);
       }
       PostQuitMessage(0); return 0;
+    case WM_DEVICECHANGE: if (w == DBT_DEVNODES_CHANGED) tpd::winMmDeviceChanged(); return TRUE;   // H7: WinMM has no hot-plug notification: a device node came or went, the MIDI manager rescans (a flag only)
     case WM_POWERBROADCAST:   // DEVICE RECOVERY: the computer woke. P2-10: TRUE only for the event handled here; every other power event goes to DefWindowProc
       if (w == PBT_APMRESUMEAUTOMATIC) { if (g_core) g_core->api().push("thunder:power", "\"resume\""); return TRUE; }
       break;
@@ -266,6 +273,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Thunder Plus", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
 
   tpd::ShellCore::Options o; o.nullAudio = g_nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
+  o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };
   o.deliver = [](const std::string& text) { if (g_web) g_web->PostWebMessageAsString(W(text).c_str()); };
   o.selfTest = g_selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest

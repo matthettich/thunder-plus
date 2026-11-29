@@ -11,7 +11,10 @@ class NullOut : public AudioOut {
  public:
   NullOut(double sr, int block) : sr_(sr), block_(block) {}
   ~NullOut() override { close(); }
-  bool open(Callback cb, void* user, double* sampleRate, std::string*) override { cb_ = cb; user_ = user; *sampleRate = sr_; return true; }
+  bool open(Callback cb, void* user, double* sampleRate, std::string* err) override {
+    if (open_) { if (err) *err = "the output is already open (one open per object: close it first)"; return false; }
+    open_ = true; cb_ = cb; user_ = user; *sampleRate = sr_; return true;
+  }
   bool start(std::string*) override {
     if (run_.exchange(true)) return true;
     th_ = std::thread([this] {
@@ -26,11 +29,11 @@ class NullOut : public AudioOut {
     });
     return true;
   }
-  void close() override { run_ = false; if (th_.joinable()) th_.join(); }
+  void close() override { run_ = false; if (th_.joinable()) th_.join(); open_ = false; }
   int state() const override { return run_.load() ? 3 : 0; }
   std::string name() const override { return "null (no device)"; }
  private:
-  double sr_; int block_; Callback cb_ = nullptr; void* user_ = nullptr; std::atomic<bool> run_{false}; std::thread th_;
+  double sr_; int block_; Callback cb_ = nullptr; void* user_ = nullptr; bool open_ = false; std::atomic<bool> run_{false}; std::thread th_;
 };
 }  // namespace
 std::unique_ptr<AudioOut> makeNullAudioOut(double sr, int block) { return std::unique_ptr<AudioOut>(new NullOut(sr, block)); }

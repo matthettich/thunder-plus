@@ -10,6 +10,8 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -28,8 +30,14 @@ constexpr int kChannelCount = 31;
 // R-1: what one file call may carry (decided here, noted in H6-NOTES): a project file read or saved, and a render written (decoded bytes).
 constexpr size_t kMaxProjBytes = (size_t)256 << 20;
 constexpr size_t kMaxOutBytes = (size_t)512 << 20;
+// P1-1: a render crosses the web view in pieces (thunder:out-write with {op:'begin'|'chunk'|'end'|'abort'}), never as one string. Limits (decided here):
+constexpr size_t kOutChunkBytes = (size_t)4 << 20;       // the most one chunk may carry, decoded (the page's shim sends 1 MiB)
+constexpr int kMaxOutTransfers = 2;                       // transfers open at once
+constexpr int64_t kOutIdleMs = 30000;                     // a transfer that hears nothing for this long is dropped (its temp file deleted)
 extern const Channel kExtraChannels[];
 constexpr int kExtraChannelCount = 1;
+
+struct OutFile;   // one half-written render (desktop_api.cpp)
 
 class IPlatform {
  public:
@@ -81,7 +89,8 @@ class DesktopApi {
   static bool isProj(const std::string& p);
   static std::string readProj(const std::string& p);                          // {"path","name","text"} | {"error"}
   static std::string writeProj(const std::string& p, const std::string& text);   // {"ok":true,"path"} | {"error"}; written to p + ".saving" then renamed
-  static std::string writeOut(const std::string& p, const std::string& bytes);   // only .wav .zip .mid
+  static std::string writeOut(const std::string& p, const std::string& bytes);   // only .wav .zip .mid; the one-message form of the chunked writer: temp file beside the target, renamed on success
+  size_t openTransfers() const;                 // render transfers begun and not yet ended / aborted (tests)
 
  private:
   void reply(const std::string& id, const std::string& valueJson);
@@ -89,12 +98,19 @@ class DesktopApi {
   void ioLoop();
   void saveAllowed();
   bool handleImpl(const std::string& json);
+  std::string xferBegin(const std::string& path, uint64_t bytes);
+  std::string xferChunk(int64_t tid, uint64_t off, const std::string& b64);
+  std::string xferEnd(int64_t tid);
+  void xferAbort(int64_t tid);
+  void abortAllXfers();
+  void expireXfers();
   IPlatform* plat_; Emit emit_; Config cfg_;
   bool pageReady_ = false, closeOk_ = false, quitting_ = false;
   int64_t closeDeadline_ = 0;
   std::string pendingPath_, lastOut_;
   std::vector<std::pair<std::string, std::string>> allowed_;   // (normalised key, path as given), oldest first, at most 64
   mutable std::mutex allowM_;
+  mutable std::mutex xferM_; std::map<int64_t, std::shared_ptr<OutFile>> xfers_; int64_t nextTid_ = 1;   // render transfers (P1-1); every access under xferM_
   std::mutex ioM_; std::condition_variable ioCv_, ioIdle_; std::deque<std::function<void()>> ioQ_; bool ioBusy_ = false, ioStop_ = false; std::thread io_;
 };
 
