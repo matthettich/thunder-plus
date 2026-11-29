@@ -59,8 +59,18 @@ const CLICK_JS = FIND_JS + `
   if (md) { const f = tgt.closest('button, a[href], input, select, textarea, [tabindex]'); if (f && f.focus) f.focus(); else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
   P('pointerup', 0); M('mouseup', 0); M('click', 0); return 1;`;
 
+// a mouse click at viewport coordinates, as events made by script (the real NSEvent path is TPD_MOUSE=native)
+const MOUSE_JS = `const Q = __ARG__, tgt = document.elementFromPoint(Q.x, Q.y) || document.body, bm = Q.b === 2 ? 2 : 1;
+  const o = (b, extra) => Object.assign({ bubbles: true, cancelable: true, composed: true, view: window, clientX: Q.x, clientY: Q.y, screenX: Q.x, screenY: Q.y, button: Q.b || 0, buttons: b }, extra);
+  const P = (type, b) => tgt.dispatchEvent(new PointerEvent(type, o(b, { pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1, pressure: b ? 0.5 : 0 }))), M = (type, b, d) => tgt.dispatchEvent(new MouseEvent(type, o(b, { detail: d || 0 })));
+  P('pointerover', 0); M('mouseover', 0); P('pointermove', 0); M('mousemove', 0);
+  if (Q.op === 'click') { P('pointerdown', bm); const md = M('mousedown', bm, 1);
+    if (md && Q.b !== 2) { const f = tgt.closest('button, a[href], input, select, textarea, [tabindex]'); if (f && f.focus) f.focus(); else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+    if (Q.b === 2) M('contextmenu', bm); P('pointerup', 0); M('mouseup', 0, 1); if (Q.b !== 2) M('click', 0, 1); }
+  return 1;`;
+
 export class WkPage {
-  constructor(link) { this.link = link; this.h = {}; this.want = { width: 0, height: 0 }; this.keyboard = { press: s => this._press(s), type: (t, o) => this._type(t, o) }; this.keysNative = process.env.TPD_KEYS === 'native'; this.mouseNative = process.env.TPD_MOUSE === 'native'; }
+  constructor(link) { this.link = link; this.h = {}; this.mouse = { click: (x, y, o) => this._mouseClick(x, y, o), move: (x, y) => this._mouseMove(x, y) }; this.want = { width: 0, height: 0 }; this.keyboard = { press: s => this._press(s), type: (t, o) => this._type(t, o) }; this.keysNative = process.env.TPD_KEYS === 'native'; this.mouseNative = process.env.TPD_MOUSE === 'native'; }
   on(evt, fn) { (this.h[evt] = this.h[evt] || []).push(fn); }
   _log(log) { for (const [type, text] of log || []) { if (type === 'pageerror') for (const f of this.h.pageerror || []) f(new Error(text)); else for (const f of this.h.console || []) f({ type: () => type, text: () => text }); } }
   async _eval(body, timeout) {
@@ -78,7 +88,7 @@ export class WkPage {
     for (;;) { const v = await this.evaluate(fn, arg).catch(() => null); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('waitForFunction timed out'); await sleep(100); }
   }
   async waitForTimeout(ms) { await sleep(ms); await this._eval('return 1;').catch(() => {}); }   // (the answer also carries the page's log)
-  locator(sel, o = {}) { return new WkLocator(this, { sel, ht: o.hasText instanceof RegExp ? { s: o.hasText.source, f: o.hasText.flags } : null, nth: 0 }); }
+  locator(sel, o = {}) { return new WkLocator(this, { sel, ht: o.hasText instanceof RegExp ? { s: o.hasText.source, f: o.hasText.flags } : typeof o.hasText === 'string' ? { s: o.hasText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f: 'i' } : null, nth: 0 }); }   // (a string hasText is a case-insensitive substring, as in Playwright)
   click(sel) { return this.locator(sel).first().click(); }
   async screenshot({ path: file }) { await this.link.call('snapshot', { path: path.resolve(file) }); }
   async goto(url) {
@@ -101,6 +111,12 @@ export class WkPage {
     }
     const k = domKey(code, shift);
     await this._eval(fill(KEY_JS, { mods: [...mods], code, key: k.key, keyCode: k.keyCode }));
+  }
+  async _mouseMove(x, y) { if (this.mouseNative) await this.link.call('mouse', { t: 'move', x, y }); else await this._eval(fill(MOUSE_JS, { x, y, op: 'move' })); }
+  async _mouseClick(x, y, { button = 'left', clickCount = 1 } = {}) {
+    const b = button === 'right' ? 2 : 0;
+    if (this.mouseNative) { await this.link.call('mouse', { t: 'move', x, y }); await this.link.call('mouse', { t: 'down', x, y, button: b, clicks: 1 }); await this.link.call('mouse', { t: 'up', x, y, button: b, clicks: 1 }); await sleep(30); return; }
+    await this._eval(fill(MOUSE_JS, { x, y, op: 'click', b }));
   }
   async _type(text, { delay = 0 } = {}) {
     for (const ch of text) {

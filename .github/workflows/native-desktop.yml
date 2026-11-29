@@ -238,6 +238,13 @@ jobs:
         if: ${{ !cancelled() }}   # every sweep runs even when an earlier one failed
         timeout-minutes: 60
         run: bash native/desktop/tests/sweep/wk/run-one.sh layout tests/sweep/layout.mjs
+      # the same menus sweep the Windows job runs over CDP (every top-bar menu item and right-click menu on every screen, the real mouse), unedited, through the same driver
+      - name: "WKWebView sweep: menus.mjs (every menu and right-click menu on every screen)"
+        id: sweep_menus
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 60
+        run: bash native/desktop/tests/sweep/wk/run-one.sh menus tests/sweep/menus.mjs
       - name: Package (unsigned; right-click Open the first time)
         if: ${{ always() }}
         run: |

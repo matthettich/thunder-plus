@@ -4,5 +4,9 @@ Alt+▼ Inst → Mixer                  # Alt+Down on the Inst screen does not l
 Alt+▲ Inst → Project                # Alt+Up on the Inst screen does not leave it
 Alt+▲ Mixer → back to the middle    # Alt+Up on the Mixer does not leave it
 Mixer hex                           # two hex digits on the Mixer pan column give 112, not 0x40
+# tests/sweep/menus.mjs: the Chrome run also fails these (a toast covers the item: timing)
+File[tracker/song] › Open project…   # covered by DIV.toast (same in Chrome)
+File[synth] › Open project…          # covered by DIV.toast (same in Chrome)
+File[waves] › Open project…          # covered by DIV.toast (same in Chrome)
 # Real NSEvent keys (TPD_KEYS=native) only:
 ? opens Help from …waves            # the …waves frame keeps the key (K9: the check's own note); a synthetic key reaches the page, a real one does not
