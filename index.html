@@ -3854,7 +3854,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=50"></script>
+<script src="waves/waves-worklet.js?v=51"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=2"></script>
@@ -8905,7 +8905,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=50', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=51', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -19169,8 +19169,43 @@ function editorKey(e){
 }
 /* ---------- waves editor: a full-screen frame; the patch is read from and saved into the kit ---------- */
 const usesWaves = v => isWlV(v) || v.layers.some(l => l.on && l.type === 'waves');
-function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} WV.doc = kit.waves || null; try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){ tpLog('waves doc to the audio engine', e); } for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+/* LIVE EDITS (29 Nov; owner: "I can't hear updates when I make them in a waves patch"). The waves screen handed the patch over 1.2 s after the last edit and every live node then RELOADED it
+   (held notes cut, voices reset): nothing was heard as a control moved. Now each edit also comes here at once (thunderWaves.mod: the same messages the editor sends its own engine) and goes
+   straight to the live nodes, which apply it in place. WV.live is the app's copy of what those nodes play: the patch they were last sent, with every edit since applied (WV.liveOf: the WV.doc it was
+   made from). At the hand-off the nodes are reloaded only when the audible part of the patch (wvAudioKey: modules, their values and text, cables, transport, voice) is not what they already play:
+   an edit that was not mirrored (or a node that missed one) still gets the whole patch, as before. */
+function wvAudioKey(d){ if (!d) return 'null';
+  try {
+    const ps = p => { const o = {}; for (const k of Object.keys(p || {}).sort()) o[k] = p[k]; return o; };
+    return JSON.stringify([(d.modules || []).map(m => JSON.stringify([m.id, m.type, ps(m.params), typeof m.text === 'string' ? m.text : null])).sort(),
+      (d.cables || []).map(c => JSON.stringify([c.from, c.to, c.fb === true])).sort(), d.transport || null, d.voice || null]);
+  } catch(e){ return String(Math.random()); } }
+function wvLiveDoc(){ if (!WV.doc) return null; if (!WV.live || WV.liveOf !== WV.doc){ WV.live = JSON.parse(JSON.stringify(WV.doc)); WV.liveOf = WV.doc; } return WV.live; }
+function wvLiveMod(m){
+  const d = wvLiveDoc(); if (!d || !m || typeof m.op !== 'string') return;
+  const mods = d.modules || (d.modules = []), cabs = d.cables || (d.cables = []), find = id => mods.find(x => x.id === id), same = (c, a, b) => c.from[0] === a[0] && c.from[1] === a[1] && c.to[0] === b[0] && c.to[1] === b[1];
+  const setP = (id, name, v) => { const x = find(id); if (x && typeof name === 'string' && typeof v === 'number'){ (x.params || (x.params = {}))[name] = v; } };
+  switch (m.op){
+    case 'param': setP(m.id, m.name, m.value); break;
+    case 'params': if (!Array.isArray(m.list)) return; for (const q of m.list) if (Array.isArray(q)) setP(q[0], q[1], q[2]); break;
+    case 'text': { const x = find(m.id); if (x && typeof m.value === 'string') x.text = m.value; } break;
+    case 'add': { if (typeof m.id !== 'string' || typeof m.type !== 'string') return; const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1);
+      const x = {id:m.id, type:m.type, params:Object.assign({}, m.params || {})}; if (typeof m.text === 'string') x.text = m.text; if (Array.isArray(m.pos)) x.pos = m.pos.slice(0, 2); mods.push(x); } break;
+    case 'remove': { const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1); d.cables = cabs.filter(c => c.from[0] !== m.id && c.to[0] !== m.id); } break;
+    case 'connect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); const c = {from:m.a.slice(0, 2), to:m.b.slice(0, 2)}; if (m.fb === true) c.fb = true; d.cables.push(c); } break;
+    case 'disconnect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); } break;
+    default: return;   // (anything else is not a patch edit: not forwarded)
+  }
+  if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
+}
+function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
+  try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
+  WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
 window.thunderWaves = {
+  // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
+  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } },
+  // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
+  liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
@@ -23746,7 +23781,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     const M = globalThis.__wlMods; if (!wlSent.has(ac) && !(M && M.dsp)) return null;   // the wasm isn't compiled yet
     try {
       const node = new AudioWorkletNode(ac, 'thunder-wlive', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, doc:WV.doc}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});
+        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, doc:(WV.live && WV.liveOf === WV.doc ? WV.live : WV.doc)}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});   // (WV.live: the patch with the edits the waves screen has not handed over yet)
       wlSent.add(ac);
       const g = ac.createGain(), pn = ac.createStereoPanner(), P = k => node.parameters.get(k);
       node.connect(g); g.connect(pn); pn.connect(buses[t].inp);
@@ -23760,6 +23795,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   }
   // the patch changed (the waves screen): every live node plays the new one
   const wlDoc = doc => { for (const b of bassN.values()) if (b.wl) try { b.node.port.postMessage({doc}); } catch(e){} };
+  const wlEd = ed => { for (const b of bassN.values()) if (b.wl) try { b.node.port.postMessage({ed}); } catch(e){} };   // LIVE EDITS: one edit, applied in place (wvLiveMod)
   // A poly track on a live pump engine: its notes take the node's four lanes, a free one first, else the oldest.
   function polyPs(ev){
     const b = bassNode(ev.track, ev.pad); if (!b || !b.lanes) return false;
@@ -24305,7 +24341,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     made = bassN.size - n0; return made; }   // how many were new (they start up on the audio thread over the next moment)
   // PATCH KNOBS: the page keeps knSt for knobs the core took (it skips their events), so …waves nodes made later start right
   const knSet = (t, p, v) => { const K = knSt.get(t) || new Float32Array(9).fill(-1); K[+p.slice(1)] = v; knSt.set(t, K); };
-  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc};
+  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd};
 }
 
 /* ---------- live playback ---------- */
@@ -24995,7 +25031,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=14', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=50', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still

@@ -1877,7 +1877,7 @@ function exprMessage(code, pos){
 function exprShort(t){ const s = exprText({ text:t }).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; }
 function exprSend(m, v){
   if (bridge) bridge.setText(m.id, v);
-  else if (EMBED && TW && TW.mod) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines)
+  hostEd({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines)
 }
 function buildExpr(n){
   const m = n.m, id = 'exerr-' + String(m.id).replace(/[^\w-]/g, '');
@@ -2705,6 +2705,18 @@ const newId = p => (p || 'm') + Date.now().toString(36) + Math.floor(Math.random
    and everything else is saved under its own names so it never mixes with the standalone waves. */
 const TW = (() => { try { return window.parent !== window && window.parent.thunderWaves || null; } catch (e) { return null; } })();
 const EMBED = !!TW, KP = EMBED ? 'thunderplus.waves.' : 'waves.';
+/* LIVE EDITS (29 Nov): inside Thunder Plus every edit of the patch also goes to the app AT ONCE (TW.mod: the message this editor's own engine gets), so the song's live waves pads follow a
+   control as it moves; the whole patch is still handed over 1.2 s after the last edit (store.save), for saving and undo. Values are gathered per frame (a drag sends many), the latest of each wins;
+   anything else goes in order, the waiting values first. hostEd.flush() before a hand-off: the app's copy is then the patch being handed over, and it does not reload its engines. */
+const hostEd = (() => {
+  const P = new Map(); let raf = 0;
+  const send = m => { if (EMBED && TW && TW.mod) try { TW.mod(m); } catch (e) {} };
+  const flush = () => { if (raf){ cancelAnimationFrame(raf); raf = 0; } if (P.size){ const list = Array.from(P.values()); P.clear(); send({ op:'params', list }); } };
+  const f = m => { flush(); send(m); };
+  f.param = (id, name, v) => { if (!EMBED || typeof v !== 'number') return; P.set(id + '\u0000' + name, [id, name, v]); if (!raf) raf = requestAnimationFrame(() => { raf = 0; flush(); }); };
+  f.flush = flush;
+  return f;
+})();
 /* EMBEDDED ENGINE (Thunder Plus, 10 Nov, audio review): inside Thunder Plus this page started its own AudioContext and worklet at load,
    even if nothing was ever played here, and its timers ran on after the screen was left. Embedded, the engine now starts on the first
    note (key, on-screen key, MIDI: engNote), the patch goes to it as it starts (wireBridge), the context is suspended when the host
@@ -2781,7 +2793,7 @@ class PatchStore {
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
-    if (EMBED){ try { TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+    if (EMBED){ try { hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
@@ -2899,7 +2911,7 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=50';
+    const url = opts.url || './waves-worklet.js?v=51';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
@@ -3036,6 +3048,7 @@ function portEl(n, port, kind, dir){
 function setParam(n, key, v, fromUser){
   n.m.params[key] = v;
   if (bridge) bridge.setParam(n.m.id, key, v);
+  hostEd.param(n.m.id, key, v);
   if (key === 'chans' && MIXT.has(n.m.type)){ mixResize(n); return; }
   const c = n.ctl[key]; if (c && !fromUser) c.show();
   if (key === 'lab' && (n.m.type === 'send' || n.m.type === 'recv')){ try { paintSr(); paintXc(); } catch (e) {} }   // SEND / RECEIVE: the chips, the status lines and the cross-chain marks follow the label
@@ -3509,17 +3522,19 @@ function addModule(type, x, y, params){
   if (def.text === true) m.text = EXPR_DEFAULT;   // TEXT: a new Expression says its formula in the patch
   doc.modules.push(m);
   if (bridge) bridge.addModule(m.id, type, { params:m.params, pos:m.pos, text:m.text });
+  hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type, params:m.params, pos:m.pos });
   buildNode(m); store.touch();
   return m;
 }
 function removeModule(id){
   const n = nodes.get(id);
-  for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) if (bridge) bridge.disconnect(c.from, c.to);
+  for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   doc.cables = doc.cables.filter(c => c.from[0] !== id && c.to[0] !== id);
   doc.modules = doc.modules.filter(m => m.id !== id);
   for (const g of doc.groups) g.modules = (g.modules || []).filter(x => x !== id);
   const gBefore = doc.groups.length; doc.groups = doc.groups.filter(g => (g.modules || []).length);   // M6: a group with no modules left goes
   if (bridge) bridge.removeModule(id);
+  hostEd({ op:'remove', id });
   normFeedback();   // FEEDBACK: a loop through this module is gone, so the mark on the cable that closed it goes too
   if (n){ n.el.remove(); const t = n.head && n.head.querySelector('.t'); if (t) titleFit.drop(t); } nodes.delete(id); selected.delete(id);
   if (doc.groups.length !== gBefore) renderGroups(); else groupsFollow();
@@ -3834,6 +3849,7 @@ function reaches(a, b){ return fbReach(doc.cables, a, b); }
 // Tell the engine a cable's mark (connecting a cable again with another mark only changes its mark).
 function fbSend(c){
   if (bridge) bridge.connect(c.from, c.to, c.fb === true);
+  hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to });
 }
 function normFeedback(){ const ch = fbFix(doc.cables); for (const c of ch) fbSend(c); return ch; }
 let fbToldOnce = false;
@@ -3848,13 +3864,14 @@ function connect(from, to, pts, snap){
   const c = { from, to, bend:0 }; if (pts && pts.length) c.pts = pts; if (loop) c.fb = true;
   doc.cables.push(c);
   if (bridge) bridge.connect(from, to, loop);
+  hostEd(loop === true ? { op:'connect', a:from, b:to, fb:true } : { op:'connect', a:from, b:to });
   syncCableEls(); store.touch();
   if (loop) fbToast(); else if (had) toast('Two cables feed this input and add together. Undo removes the new one; drag the old one off to replace it.', 4200);
   return true;
 }
 function disconnect(c, quiet){
   doc.cables = doc.cables.filter(x => x !== c);
-  if (bridge) bridge.disconnect(c.from, c.to);
+  { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   normFeedback();   // FEEDBACK: a loop this cable was part of may be gone: its closing cable loses the mark
   if (!quiet){ syncCableEls(); store.touch(); }
 }
@@ -4310,6 +4327,7 @@ function pasteGraph(graph, pos){
     textFix(m);   // TEXT: the copy keeps the formula (cut to 200; dropped from a module that takes none)
     idmap.set(cm.id, m.id); doc.modules.push(m);
     if (bridge) bridge.addModule(m.id, m.type, { params:m.params, pos:m.pos, text:m.text });
+    hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos });
     buildNode(m); ids.push(m.id);
   }
   const pasted = [];
@@ -4320,7 +4338,7 @@ function pasteGraph(graph, pos){
     doc.cables.push(c); pasted.push(c);
   }
   const fbChg = fbFix(doc.cables);   // FEEDBACK: marks that do not fit the pasted cables (a copy of a loop's other half, an old custom module) are put right before the engine hears them
-  if (bridge) for (const c of pasted) bridge.connect(c.from, c.to, c.fb === true);
+  for (const c of pasted){ if (bridge) bridge.connect(c.from, c.to, c.fb === true); hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to }); }
   for (const c of fbChg) if (!pasted.includes(c)) fbSend(c);
   syncCableEls(); store.touch();
   return ids;
@@ -4664,7 +4682,7 @@ const canRedo = () => sharedUndo() ? !!(TW.canRedo && TW.canRedo()) : !!store.re
 function newPatch(){
   store.snapshot();
   const b = blankDoc(); for (const k of Object.keys(doc)) delete doc[k]; Object.assign(doc, b);
-  clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); store.touch();
+  clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); store.touch(); if (EMBED) flushToHost();   // (a whole new patch: handed over now, the live pads reload it)
   toast('New empty patch · ' + MOD + '+Z brings the old one back');
 }
 const fileLoad = document.getElementById('fileload');
