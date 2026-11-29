@@ -17,6 +17,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import java.util.concurrent.Executors
 
 /**
@@ -66,9 +67,9 @@ object LiveSession {
         art = try { svc.assets.open("icons/plus-icon-512.png").use { BitmapFactory.decodeStream(it) } } catch (e: Exception) { null }   // the app's own icon, from the page's assets
         mediaSession = MediaSession(svc, "ThunderPlus").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { exec.execute { LiveEngine.play(); refresh() } }
-                override fun onPause() { exec.execute { LiveEngine.stop(); refresh() } }   // there is no pause: a song is not resumable from the middle (H1c decision), so Pause is Stop
-                override fun onStop() { exec.execute { LiveEngine.stop(); refresh() } }
+                override fun onPlay() { exec.execute { reportFailure("media Play", LiveEngine.play()); refresh() } }
+                override fun onPause() { exec.execute { reportFailure("media Pause", LiveEngine.stop()); refresh() } }   // there is no pause: a song is not resumable from the middle (H1c decision), so Pause is Stop
+                override fun onStop() { exec.execute { reportFailure("media Stop", LiveEngine.stop()); refresh() } }
             })
             isActive = true
         }
@@ -197,15 +198,27 @@ object LiveSession {
         val playing = s.state == LiveState.PLAYING || s.state == LiveState.HELD
         if (hasFocus && !playing && !armed && LiveEngine.gate !is GateState.Running && now - lastPlayReqMs > 3000) abandonFocus()
         val sig = "${s.state}|${LiveEngine.songTitle}|${LiveEngine.gate::class.simpleName}|$armed"
-        if (sig != lastSig) refresh()
+        if (sig != lastSig) refresh(s)   // P2-9: the status read above, not a second JNI call
     }
 
     // ---- media session + notification --------------------------------------------------------------------------------------------------------------------------------------------
 
-    /** Pushes the song name, the app icon and the transport state to the media session, then re-posts the notification. Any thread. */
-    fun refresh() {
+    /**
+     * P3-4: a Play / Stop from the notification or the media session has no page request to answer, so a failure goes where the focus-refused path already goes (Log + [lastEvent], which the overlay shows),
+     * plus a toast. The page gets no new message (CORE-BRIDGE v1 is frozen). Any thread.
+     */
+    fun reportFailure(what: String, rc: Int) {
+        val text = TransportFailure.describe(what, rc) ?: return
+        lastEvent = text
+        Log.i(TAG, text)
         val svc = service ?: return
-        val s = LiveEngine.status()
+        main.post { try { Toast.makeText(svc.applicationContext, text, Toast.LENGTH_LONG).show() } catch (e: Exception) { Log.i(TAG, "toast: $e") } }
+    }
+
+    /** Pushes the song name, the app icon and the transport state to the media session, then re-posts the notification. Any thread. */
+    fun refresh(known: LiveStatus? = null) {
+        val svc = service ?: return
+        val s = known ?: LiveEngine.status()   // P2-9: tick() hands over the status it just read
         val playing = s.state == LiveState.PLAYING || s.state == LiveState.HELD
         lastSig = "${s.state}|${LiveEngine.songTitle}|${LiveEngine.gate::class.simpleName}|$armed"
         main.post {

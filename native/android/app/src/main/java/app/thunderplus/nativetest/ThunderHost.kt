@@ -85,7 +85,7 @@ object ThunderHost {
             EngineCoordinator.Begin.FAILED -> return 0
             else -> {}
         }
-        try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java)) } catch (e: Exception) { /* engine still runs; the owner is told by the overlay */ }
+        try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.TEST.extra)) } catch (e: Exception) { /* engine still runs; the owner is told by the overlay */ }
         return 1
     }
 

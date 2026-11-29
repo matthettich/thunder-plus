@@ -15,7 +15,8 @@ class ThunderService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (LiveEngine.active) return onLiveCommand(intent?.action)
+        // P3-3: the intent names its mode; without the extra the live engine's state decides, as before
+        if (ServiceMode.resolve(intent?.getStringExtra(ServiceMode.EXTRA), LiveEngine.active) == ServiceMode.LIVE) return onLiveCommand(intent?.action)
         if (intent?.action == ACTION_STOP) {
             ThunderHost.stop(this)
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -24,8 +25,8 @@ class ThunderService : Service() {
         }
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, ThunderService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, RequestCodes.TEST_OPEN, Intent(this, MainActivity::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.TEST.extra), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, RequestCodes.TEST_STOP, modeIntent(ServiceMode.TEST).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("Thunder Plus (native test)")
@@ -45,8 +46,8 @@ class ThunderService : Service() {
         LiveSession.attach(this)   // H1c: audio focus, headphones, device changes, media session, the 500 ms ticker (idempotent)
         LiveSession.refresh()
         when (action) {
-            ACTION_PLAY -> LiveEngine.async { if (LiveButtons.canPlay(LiveEngine.status(), LiveEngine.loaded != null)) LiveEngine.play(); LiveSession.refresh() }
-            ACTION_STOP -> LiveEngine.async { LiveEngine.stop(); LiveSession.refresh() }
+            ACTION_PLAY -> LiveEngine.async { if (LiveButtons.canPlay(LiveEngine.status(), LiveEngine.loaded != null)) LiveSession.reportFailure("notification Play", LiveEngine.play()); LiveSession.refresh() }
+            ACTION_STOP -> LiveEngine.async { LiveSession.reportFailure("notification Stop", LiveEngine.stop()); LiveSession.refresh() }
             else -> {}
         }
         return START_NOT_STICKY
@@ -57,9 +58,9 @@ class ThunderService : Service() {
         val text = LiveButtons.notificationText(LiveEngine.status(), LiveEngine.loaded != null)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val play = PendingIntent.getService(this, 2, Intent(this, ThunderService::class.java).setAction(ACTION_PLAY), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, ThunderService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, RequestCodes.LIVE_OPEN, Intent(this, MainActivity::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.LIVE.extra), PendingIntent.FLAG_IMMUTABLE)
+        val play = PendingIntent.getService(this, RequestCodes.LIVE_PLAY, modeIntent(ServiceMode.LIVE).setAction(ACTION_PLAY), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, RequestCodes.LIVE_STOP, modeIntent(ServiceMode.LIVE).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_thunder)
             .setContentTitle(LiveEngine.songTitle)
@@ -94,6 +95,8 @@ class ThunderService : Service() {
         ThunderHost.shutdown()
         super.onDestroy()
     }
+
+    private fun modeIntent(m: ServiceMode) = Intent(this, ThunderService::class.java).putExtra(ServiceMode.EXTRA, m.extra)
 
     companion object {
         const val CHANNEL = "playback"
