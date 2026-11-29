@@ -122,7 +122,8 @@ class MacPlatform : public tpd::IPlatform {
   _scheme = [[TPDScheme alloc] init]; _scheme.root = N(_webDir);
   [cfg setURLSchemeHandler:_scheme forURLScheme:@"app"];
   cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;   // audio can start without a click first (as the Electron shell's autoplay switch)
-  if (_devtools) [cfg.preferences setValue:@YES forKey:@"developerExtrasEnabled"];   // (L-3) Web Inspector only on request: --devtools
+  // (L-3) Web Inspector only on request: --devtools. P2-11: the long-used (private) KVC key covers macOS < 13.3; guarded so an unknown key can never end the launch
+  if (_devtools) { @try { [cfg.preferences setValue:@YES forKey:@"developerExtrasEnabled"]; } @catch (NSException* e) { NSLog(@"developerExtrasEnabled not settable: %@", e.reason); } }
   const std::string boot = _core->bootstrapScript((const char*)kBootstrapJs, (size_t)kBootstrapJs_len);
   WKUserScript* us = [[WKUserScript alloc] initWithSource:N(boot) injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
   [cfg.userContentController addUserScript:us];
@@ -221,7 +222,10 @@ class MacPlatform : public tpd::IPlatform {
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a { return _core->api().requestClose(true) ? NSTerminateNow : NSTerminateCancel; }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (BOOL)application:(NSApplication*)a openFile:(NSString*)f { if (_core) _core->api().openPath(S(f)); else _pendingOpen = S(f); return YES; }
-- (void)applicationWillTerminate:(NSNotification*)n { if (_core && !_core->shutdown(3000)) _exit(0); }   // L-2: a worker inside a long load is waited for 3 s at most
+- (void)applicationWillTerminate:(NSNotification*)n { if (_core && !_core->shutdown(3000)) {   // P2-10: an abandoned shutdown is not a clean quit: exit 2 (the watchdog's code), reason on stdout under --selftest
+    if (_selftest) { std::printf("SELFTEST FAIL\nshutdown abandoned: the bridge worker was still inside a long load after 3 s\n"); std::fflush(stdout); }
+    _exit(2);
+  } }   // L-2: a worker inside a long load is waited for 3 s at most
 @end
 
 int main(int argc, const char* argv[]) {
