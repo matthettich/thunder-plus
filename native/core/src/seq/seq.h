@@ -92,7 +92,8 @@ const char* seq_ev_name(uint8_t type);      // the JS's `type` string
 enum : uint32_t { SH_CUT = 1u << 0, SH_REL = 1u << 1, SH_SLIDE = 1u << 2, SH_TW = 1u << 3, SH_TWCUT = 1u << 4, SH_TWDEC = 1u << 5, SH_RLO = 1u << 6,
   SH_SLC = 1u << 7, SH_WOB = 1u << 8, SH_ARP = 1u << 9, SH_BEND = 1u << 10, SH_VIB = 1u << 11, SH_COLS = 1u << 12, SH_BAND = 1u << 13,
   SH_GAIN = 1u << 14, SH_PAN = 1u << 15, SH_MUL = 1u << 16, SH_VK = 1u << 17,
-  SH_CHOP = 1u << 18 /* ofsSec, durSec (applyChop) */, SH_ST = 1u << 19 /* stMode, stBpm, stBeats, stGrain: the JS's ev.st (sync 2 / 3) */ };
+  SH_CHOP = 1u << 18 /* ofsSec, durSec (applyChop) */, SH_ST = 1u << 19 /* stMode, stBpm, stBeats, stGrain: the JS's ev.st (sync 2 / 3) */,
+  SH_RVD = 1u << 20 /* rvd: a reversed note's length for a live engine's swell (build 703, PLY) */ };
 
 // One event, flat. Which members mean something depends on `type` (the JS event's keys, in brackets):
 //   beat   t, v [b]                               tempo  t, v [bpm], tks
@@ -109,7 +110,7 @@ struct SeqEvent {
   int32_t track = -1, slot = 0, pi = 0, p = 0, k = 0, tks = 0, col = 0, vkNum = 0, arpOff = 0, arpN = 0;
   double t = 0, v = 0, band = 0, ramp = 0, ii = 0;
   double pad = 0, rate = 0, gain = 0, pan = 0, ofs = 0, cut = 0, rel = 0, slideFrom = 0, slideDur = 0, twCut = 0, twRes = 0, twDec = 0, rlo = 0, slc = 0,
-    fdi = 0, trm = 0, apn = 0, wob = 0, bendMul = 0, bendT1 = 0, vibSpd = 0, vibDep = 0, vibT1 = 0, mn = 0, vel = 0, tick = 0, vc = 0, mul = 0;
+    fdi = 0, trm = 0, apn = 0, wob = 0, bendMul = 0, bendT1 = 0, vibSpd = 0, vibDep = 0, vibT1 = 0, mn = 0, vel = 0, tick = 0, vc = 0, mul = 0, rvd = 0;
   double engC[5] = {0, 0, 0, 0, 0}, engO[7] = {0, 0, 0, 0, 0, 0, 0};
   // applyChop (CHOP-NOTES.md): ofsSec / durSec with SH_CHOP; stBpm / stBeats / stMode / stGrain with SH_ST
   double ofsSec = 0, durSec = 0, stBpm = 0, stBeats = 0;
@@ -123,7 +124,9 @@ struct SeqPos { bool valid = false; int row = 0, cr = 0, step = 0, sect = -1, ph
   bool hasPd = false; double pd = 0; };
 struct SeqStep { double bpm0 = 0; /* the tempo in force when the step STARTED: the bpm_ that timed its rows and the interval to the next step, before the step's own TPO (FU N1) */ double t = 0; int n = 0; int tks = 0; double line = 0; uint32_t dropped = 0; SeqPos pos[kSeqTracks]; };
 
-struct SeqCountChunk { uint32_t nth[kSeqTracks * kSeqChunkSlots]; uint32_t gen[kSeqTracks * kSeqChunkSlots]; uint32_t c1[kSeqTracks * kSeqChunkSlots]; };
+struct SeqCountChunk { uint32_t nth[kSeqTracks * kSeqChunkSlots]; uint32_t gen[kSeqTracks * kSeqChunkSlots]; uint32_t c1[kSeqTracks * kSeqChunkSlots];
+  uint32_t ramp[kSeqTracks * kSeqChunkSlots];   // RUP / RDN plays (build 704): reset with nth (fresh, RST)
+  uint32_t c1gen[kSeqTracks * kSeqChunkSlots]; };   // c1's generation: RST only (fresh keeps c1, as the JS's T.c1)
 
 class Seq {
  public:
@@ -258,7 +261,8 @@ class Seq {
   bool sentHas(int id) const { return id >= 0 && sentHas_[(size_t)id]; }
   void sentSet(int id, double v);
   void sentDel(int id);
-  uint32_t* nthSlot(int t, int pid, int step, bool c1);
+  enum class Cnt { Nth, C1, Ramp };
+  uint32_t* nthSlot(int t, int pid, int step, Cnt k);
 
   const Song& S_;
   const SeqVars& V_;
@@ -296,7 +300,7 @@ class Seq {
   std::vector<PInst> sInsts_;
   // counters
   std::unique_ptr<uint32_t*[]> pages_; size_t pageN_ = 0, rvN_ = 0;   // this Seq's copy of the session's page table (song mode: row * 33 + track; else track)
-  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
+  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks], trC1Gen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
   std::vector<Chase> chase_; std::vector<uint8_t> chaseHasS_; std::vector<uint32_t> chaseS_; std::vector<int16_t> chaseM_;
   std::unique_ptr<double[]> arpPool_; int arpUsed_ = 0;
   uint64_t badSets_ = 0;
