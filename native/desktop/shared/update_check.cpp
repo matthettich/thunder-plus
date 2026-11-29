@@ -41,10 +41,13 @@ bool tagIsVersion(const std::string& t) {
   return true;
 }
 
-ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffix) {
+ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffix, bool* readable) {
   ReleaseInfo best;
+  if (readable) *readable = false;
   thunder::JsonDoc d; if (!d.parse(json)) return best;
   const thunder::Json root = d.root();
+  if (!root.isArr() && !root.isObj()) return best;
+  if (readable) *readable = true;
   auto consider = [&](thunder::Json r) {
     if (!r.isObj() || r.boolean("draft") || r.boolean("prerelease")) return;
     const std::string tag(r.str("tag_name"));
@@ -79,7 +82,7 @@ void UpdateChecker::check(bool byHand, std::function<void(bool)> done) {
   std::shared_ptr<Ctx> c = c_;
   std::thread([c, byHand, done = std::move(done)] {
     std::string body; bool ok = false; ReleaseInfo r;
-    try { ok = c->h.httpGet && c->h.httpGet(kReleasesFeed, &body); if (ok) r = newestRelease(body); } catch (...) { ok = false; }
+    try { ok = c->h.httpGet && c->h.httpGet(kReleasesFeed, &body); if (ok) { bool readable = false; r = newestRelease(body, kNativeAssetSuffix, &readable); ok = readable; } } catch (...) { ok = false; }
     const bool newer = ok && r.found && versionNewer(r.version, c->version);
     std::string push, title, msg;
     { std::lock_guard<std::mutex> g(c->m);

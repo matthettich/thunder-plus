@@ -156,6 +156,7 @@ class MacPlatform : public tpd::IPlatform {
   o.onSelfTest = [me](bool ok, const std::string& rep) { std::printf("SELFTEST %s\n%s", ok ? "PASS" : "FAIL", rep.c_str()); std::fflush(stdout); _exit(ok ? 0 : 1); };   // _exit: the worker and audio threads are not unwound (L-9)
   { NSArray* sup = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES); if (sup.count) o.dataDir = S([sup[0] stringByAppendingPathComponent:@"Thunder Plus Native"]); }   // recovery copy, picked-paths list (its own folder: the Electron app uses "Thunder Plus")
   _core.reset(new tpd::ShellCore(_plat.get(), o));
+  if (!_pendingOpen.empty()) { logOpen(_pendingOpen); _core->api().openPath(_pendingOpen); _pendingOpen.clear(); }   // into DesktopApi's one pending slot now: a newer open request replaces it there (newest wins), a late drain cannot overwrite it
 
   WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
   _scheme = [[TPDScheme alloc] init]; _scheme.root = N(_webDir);
@@ -221,7 +222,6 @@ class MacPlatform : public tpd::IPlatform {
 }
 - (void)webView:(WKWebView*)w didStartProvisionalNavigation:(WKNavigation*)nav { _core->api().onLoadStart(); }
 - (void)webView:(WKWebView*)w didFinishNavigation:(WKNavigation*)nav {
-  if (!_pendingOpen.empty()) { logOpen(_pendingOpen); _core->api().openPath(_pendingOpen); _pendingOpen.clear(); }
   if (_selftest && !_selfTestStarted) {
     _selfTestStarted = true;   // after the page has had a moment to run its own start-up
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self runInPage:tpd::ShellCore::selfTestCall()]; });
@@ -263,7 +263,7 @@ class MacPlatform : public tpd::IPlatform {
 - (void)openOne:(NSString*)path {
   const std::string p = tpd::openablePath(S(path)); if (p.empty()) return;
   if (_core) { logOpen(p); _core->api().openPath(p); }   // openPath holds it until the page is ready
-  else _pendingOpen = p;                                  // before the core exists: given at didFinishNavigation
+  else _pendingOpen = p;                                  // before the core exists: the newest one is given to DesktopApi when the core is made
   [_win deminiaturize:nil]; [NSApp activateIgnoringOtherApps:YES];
 }
 - (BOOL)application:(NSApplication*)a openFile:(NSString*)f { [self openOne:f]; return YES; }
@@ -282,7 +282,10 @@ static bool handedToRunningCopy(int argc, const char* argv[]) {
   const std::string file = tpd::projectFromArgs(args);
   if (!file.empty()) {
     NSTask* t = [[NSTask alloc] init]; t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/open"]; t.arguments = @[ @"-a", other.bundleURL.path, N(file) ];
-    NSError* err = nil; if ([t launchAndReturnError:&err]) [t waitUntilExit];
+    NSError* err = nil;
+    if (![t launchAndReturnError:&err]) { NSLog(@"Thunder Plus: could not hand the file to the running copy: %@", err); return false; }
+    [t waitUntilExit];
+    if (t.terminationStatus != 0) { NSLog(@"Thunder Plus: `open` could not hand the file to the running copy (status %d)", t.terminationStatus); return false; }   // not handed over: this copy opens it itself rather than exiting as if it had
   }
   [other activateWithOptions:NSApplicationActivateIgnoringOtherApps];
   return true;

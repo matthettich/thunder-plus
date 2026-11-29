@@ -34,7 +34,8 @@ constexpr const char* kNativeAssetSuffix = "linux-x64.zip";   // no native Linux
 
 struct ReleaseInfo { bool found = false; std::string version, tag, url; };   // version without the v; url = the release page (https://github.com/matthettich/thunder-plus/...), or kReleasesPage
 // The newest eligible release in the feed's JSON (an array of releases; one release object is accepted too).
-ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffix = kNativeAssetSuffix);
+// `*readable` (optional) is false when the text is not a JSON array / object at all (an unreadable feed is a failed check, not "you have the newest"); true for a readable feed with nothing eligible.
+ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffix = kNativeAssetSuffix, bool* readable = nullptr);
 
 class UpdateChecker {
  public:

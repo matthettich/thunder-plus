@@ -81,6 +81,11 @@ int main() {
     { std::lock_guard<std::mutex> g(p.m); p.ok = false; p.notes.clear(); }
     api.handle("{\"ch\":\"thunder:upd-check\",\"id\":2,\"a\":[]}"); CHECK(waitFor([&] { return has("\"id\":2,\"v\":false"); }), "offline: false");
     CHECK(waitFor([&] { std::lock_guard<std::mutex> g(p.m); return !p.notes.empty(); }) && p.notes[0].find("offline") != std::string::npos, "offline: the message says so");
+    // an unreadable feed (the server answered, the text is not JSON) is a failed check too, not "you have the newest"
+    { std::lock_guard<std::mutex> g(p.m); p.ok = true; p.feed = "not json"; p.notes.clear(); }
+    api.handle("{\"ch\":\"thunder:upd-check\",\"id\":5,\"a\":[]}"); CHECK(waitFor([&] { return has("\"id\":5,\"v\":false"); }), "unreadable feed: false");
+    CHECK(waitFor([&] { std::lock_guard<std::mutex> g(p.m); return !p.notes.empty(); }) && p.notes[0].find("You have the newest") == std::string::npos, "unreadable feed: not 'you have the newest'");
+    { bool rd = true; newestRelease("not json", kNativeAssetSuffix, &rd); CHECK(!rd, "newestRelease reports an unreadable feed"); rd = false; newestRelease("[]", kNativeAssetSuffix, &rd); CHECK(rd, "an empty array is readable"); }
     api.handle("{\"ch\":\"thunder:upd-act\",\"id\":3,\"a\":[]}"); { std::lock_guard<std::mutex> g(p.m); CHECK(p.opened == kReleasesPage, "with nothing known Update opens the releases page"); }
     // a platform with no network answers false at once (headless, selftest)
     Plat q; q.can = false; std::vector<std::string> o2; DesktopApi a2(&q, [&](const std::string& j) { o2.push_back(j); }, c); a2.handle("{\"ch\":\"thunder:upd-check\",\"id\":9,\"a\":[]}");

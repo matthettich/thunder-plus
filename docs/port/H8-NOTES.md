@@ -25,6 +25,17 @@ Branch `n4/h8-files-updater` (PR into `native`). `native/core` and every audio-t
 ## 5. Mac hardened runtime + microphone
 `NSMicrophoneUsageDescription` was added in H7 (`mac/add_mic_key.sh`). H8 adds `mac/Thunder.entitlements` (`com.apple.security.device.audio-input` only; not sandboxed, no JIT in the app process) and `mac/sign.sh <app> [identity]` = `codesign --options runtime --entitlements ...` (identity `-` = ad hoc, what CI does; a Developer ID identity for a release, then notarise). CI checks the entitlement and the `runtime` flag on the signed bundle, then runs the selftest on the hardened build.
 
+## Review (CodeRabbit, 29 Nov 2026; 11 findings, all valid, all fixed)
+- Pending OS-open requests (Mac `_pendingOpen` vs `pendingPath_`; Windows `g_pendingOpen` vs `pendingPath_`): the startup file is now handed to `DesktopApi::openPath` as soon as the core exists (before any page event), and the shell keeps no second slot after that. Policy: newest request wins, in one slot.
+- `--open-log <file> song.thunder` (Mac second launch): `projectFromArgs` skips the value of `--open-log`, `--a5-log`, `--web`, `--report`, `--cdp-port` (test added).
+- Mac second launch: a failed `open -a` (launch error or non-zero status) no longer exits 0; this copy runs on and opens the file itself (as Windows does when no window answers).
+- `sign.sh`: `--timestamp` for a Developer ID identity (notarisation needs it); `--timestamp=none` only for ad hoc.
+- `..` after a symlink: a path containing `..` is canonicalised through the file system (`weakly_canonical`), otherwise only tidied (test added, POSIX).
+- Unreadable feed: `newestRelease(..., bool* readable)`; JSON that does not parse (or is not an array / object) is a failed check (`false`, "Couldn't check"), not "you have the newest" (test added).
+- WinHTTP: a failed `WinHttpQueryDataAvailable` is a failure (body left alone), only `avail == 0` is the end of the body.
+- `--unregister-file-type`: every delete is checked (missing = fine, other errors = exit 1); under `.thunder` only our values are removed (default value if it is ours, our content type, our OpenWithProgids entry) and the key only if it ends up empty, so another app's registrations stay.
+- Windows hand-off: one 6 s deadline for the whole attempt, each `SendMessageTimeoutW` capped by what is left.
+
 ## Needs the owner's hardware or signing
 - Windows: double-click a `.thunder` in Explorer after `--register-file-type`; the first run of `WinHTTP` against the real GitHub feed (CI runs with no network check); real MessageBox look.
 - Mac: Finder double-click / Dock drop of a `.thunder` file (association registration by LaunchServices); the microphone prompt under the hardened runtime with a real input (the 28 inputs); an Apple Developer ID certificate and notarisation (`sign.sh <app> "Developer ID Application: ..."`, `notarytool`); the real update check.

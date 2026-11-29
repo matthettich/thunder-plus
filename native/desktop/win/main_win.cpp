@@ -147,7 +147,9 @@ class WinPlatform : public tpd::IPlatform {
       DWORD code = 0, len = sizeof code;
       if (WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &len, WINHTTP_NO_HEADER_INDEX) && code == 200) {
         std::string out; DWORD avail = 0; ok = true;
-        while (WinHttpQueryDataAvailable(req, &avail) && avail > 0) {
+        for (;;) {
+          if (!WinHttpQueryDataAvailable(req, &avail)) { ok = false; break; }   // a failed query is a failed check, not an empty (successful) body
+          if (avail == 0) break;                                                  // the end of the body
           if (out.size() + avail > ((size_t)4 << 20)) { ok = false; break; }
           std::string chunk(avail, '\0'); DWORD got = 0;
           if (!WinHttpReadData(req, &chunk[0], avail, &got) || got == 0) { ok = false; break; }
@@ -229,7 +231,6 @@ void onControllerReady() {
     return S_OK;
   }).Get(), &tok);
   g_web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
-    if (!g_pendingOpen.empty() && g_core) { const std::string p = g_pendingOpen; g_pendingOpen.clear(); openFromOs(p); }
     if (g_selftest && !g_selfTestStarted) { g_selfTestStarted = true; SetTimer(g_hwnd, TIMER_SELFTEST, 3000, nullptr); }   // after the page has had a moment to run its own start-up
     return S_OK;
   }).Get(), &tok);
@@ -287,13 +288,25 @@ int registerFileType(bool on) {
     if (entries.empty()) return 1;
     for (const auto& v : entries) ok = setReg(v) && ok;
   } else {
-    // our ProgID tree always goes; the extension key only when it still points at us (another app may own .thunder by now)
-    const std::wstring cls = L"Software\\Classes\\", prog = cls + W(tpd::kProgId);
-    RegDeleteTreeW(HKEY_CURRENT_USER, prog.c_str());
+    // our ProgID tree always goes. Under .thunder only OUR values go (the default value when it still points at us, the content type with it, our OpenWithProgids entry); another app's entries there stay,
+    // and the key itself is removed only when nothing is left in it. A key or value that is already missing is fine; any other error (access denied...) is a failure.
+    const std::wstring cls = L"Software\\Classes\\", prog = cls + W(tpd::kProgId), ext = cls + L".thunder", owp = ext + L"\\OpenWithProgids";
+    auto gone = [&](LSTATUS r) { if (r != ERROR_SUCCESS && r != ERROR_FILE_NOT_FOUND && r != ERROR_PATH_NOT_FOUND) ok = false; };
+    auto deleteIfEmpty = [&](const std::wstring& key) {
+      HKEY k = nullptr; if (RegOpenKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return;
+      DWORD subs = 1, vals = 1; const LSTATUS q = RegQueryInfoKeyW(k, nullptr, nullptr, nullptr, &subs, nullptr, nullptr, &vals, nullptr, nullptr, nullptr, nullptr);
+      RegCloseKey(k);
+      if (q == ERROR_SUCCESS && subs == 0 && vals == 0) RegDeleteKeyW(HKEY_CURRENT_USER, key.c_str());   // best effort: it is only tidying
+    };
+    gone(RegDeleteTreeW(HKEY_CURRENT_USER, prog.c_str()));
     wchar_t cur[256] = L""; DWORD len = sizeof cur;
-    const std::wstring ext = cls + L".thunder";
-    if (RegGetValueW(HKEY_CURRENT_USER, ext.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, cur, &len) == ERROR_SUCCESS && W(tpd::kProgId) == cur) RegDeleteTreeW(HKEY_CURRENT_USER, ext.c_str());
-    else RegDeleteKeyValueW(HKEY_CURRENT_USER, (ext + L"\\OpenWithProgids").c_str(), W(tpd::kProgId).c_str());
+    if (RegGetValueW(HKEY_CURRENT_USER, ext.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, cur, &len) == ERROR_SUCCESS && W(tpd::kProgId) == cur) {
+      gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, ext.c_str(), nullptr));
+      wchar_t ct[256] = L""; DWORD cl = sizeof ct;
+      if (RegGetValueW(HKEY_CURRENT_USER, ext.c_str(), L"Content Type", RRF_RT_REG_SZ, nullptr, ct, &cl) == ERROR_SUCCESS && std::wstring(ct) == L"application/x-thunder-plus") gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, ext.c_str(), L"Content Type"));
+    }
+    gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, owp.c_str(), W(tpd::kProgId).c_str()));
+    deleteIfEmpty(owp); deleteIfEmpty(ext);
   }
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
   return ok ? 0 : 1;
@@ -362,15 +375,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     s_mutex = CreateMutexW(nullptr, FALSE, kMutexName);
     if (s_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
       const std::string msg = tpd::handoffEncode(g_pendingOpen);
-      for (int i = 0; i < 60; i++) {   // the first copy may still be opening its window: wait up to 6 s for it
+      const ULONGLONG deadline = GetTickCount64() + 6000;   // ONE deadline for the whole attempt (the first copy may still be opening its window: wait up to 6 s for it, however long each send takes)
+      for (;;) {
+        const ULONGLONG now = GetTickCount64(); if (now >= deadline) break;
         HWND other = FindWindowW(kClassName, nullptr);
         if (other) {
           AllowSetForegroundWindow(ASFW_ANY);
           COPYDATASTRUCT cds{}; cds.dwData = tpd::kHandoffMagic; cds.cbData = (DWORD)msg.size(); cds.lpData = (PVOID)msg.data();
-          DWORD_PTR res = 0;
-          if (SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&cds, SMTO_ABORTIFHUNG, 5000, &res) && res) return 0;
+          DWORD_PTR res = 0; const UINT wait = (UINT)(deadline - now < 5000 ? deadline - now : 5000);   // each send is capped by what is left
+          if (SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&cds, SMTO_ABORTIFHUNG, wait, &res) && res) return 0;
         }
-        Sleep(100);
+        const ULONGLONG left = deadline > GetTickCount64() ? deadline - GetTickCount64() : 0;
+        Sleep((DWORD)(left < 100 ? left : 100));
       }
       // no window answered (the first copy is stuck or closing): carry on as a copy of our own rather than do nothing
     }
@@ -390,6 +406,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   o.autoUpdateCheck = !g_selftest && !g_nullAudio && std::string(THUNDER_APP_VERSION).find('-') == std::string::npos;   // H8: a release build looks for a newer release by itself; dev builds (0.0.0-native.N) and CI runs do not (the Update menu item still works)
   { PWSTR local = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) { o.dataDir = U(std::wstring(local) + L"\\Thunder Plus Native\\data"); CoTaskMemFree(local); } }   // recovery copy, picked-paths list
   g_core.reset(new tpd::ShellCore(&g_plat, o));
+  if (!g_pendingOpen.empty()) { const std::string p = g_pendingOpen; g_pendingOpen.clear(); openFromOs(p); }   // the startup file goes into DesktopApi's one pending slot NOW, so a later hand-off (newer) replaces it there rather than being overwritten by a late drain
 
   ShowWindow(g_hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
   SetTimer(g_hwnd, TIMER_TICK, 100, nullptr);

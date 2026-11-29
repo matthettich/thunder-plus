@@ -20,6 +20,13 @@ int main() {
   CHECK(projectFromArgs({(dir / "dir.thunder").u8string()}).empty(), "a folder named .thunder is not a file");
   CHECK(projectFromArgs({"a b.thunder"}, dir.u8string()) == (dir / "a b.thunder").lexically_normal().u8string(), "a relative path is resolved against the given folder");
   CHECK(projectFromArgs({"-evil.thunder"}).empty(), "an option-looking argument is skipped");
+  { const std::string log = (dir / "log.thunder").u8string(); touch(dir / "log.thunder");
+    CHECK(projectFromArgs({"--open-log", log, ab}) == ab, "the value of --open-log is not a project (it is the log file)");
+    CHECK(projectFromArgs({"--web", (dir / "dir.thunder").u8string(), "--open-log", log}).empty(), "values of options are skipped, no project left"); }
+#ifndef _WIN32
+  { fs::create_directories(dir / "other" / "sub"); touch(dir / "other" / "song.thunder"); touch(dir / "proj" / "song.thunder"); std::error_code ec; fs::create_directory_symlink(dir / "other" / "sub", dir / "proj" / "link", ec);
+    if (!ec) CHECK(projectFromArgs({(dir / "proj" / "link" / ".." / "song.thunder").u8string()}) == fs::weakly_canonical(dir / "other" / "song.thunder").u8string(), "link/../x resolves through the symlink, not lexically"); }
+#endif
   // OS open events
   CHECK(openablePath(ab) == ab && !openablePath((dir / "n.json").u8string()).empty(), ".thunder and .json files open");
   CHECK(openablePath((dir / "x.wav").u8string()).empty() && openablePath("").empty() && openablePath((dir / "nope.thunder").u8string()).empty(), "other types, empty and missing paths do not");

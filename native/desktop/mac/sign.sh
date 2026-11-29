@@ -5,6 +5,8 @@
 set -e
 APP="$1"; ID="${2:--}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-codesign --force --deep --options runtime --timestamp=none --entitlements "$HERE/Thunder.entitlements" --sign "$ID" "$APP"
+# a Developer ID signature needs Apple's secure timestamp (notarisation refuses one without); ad hoc ("-", CI) has none and needs no network
+if [ "$ID" = "-" ]; then TS="--timestamp=none"; else TS="--timestamp"; fi
+codesign --force --deep --options runtime $TS --entitlements "$HERE/Thunder.entitlements" --sign "$ID" "$APP"
 codesign --verify --deep --strict "$APP"
 codesign -dv "$APP" 2>&1 | head -8
