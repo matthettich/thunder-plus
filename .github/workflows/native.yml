@@ -177,7 +177,7 @@ jobs:
   windows-clangcl:
     name: Core (Windows x64, clang-cl, with the effects)
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -212,7 +212,10 @@ jobs:
           grep -h -o "<RuntimeLibrary>[A-Za-z]*</RuntimeLibrary>" -r build/core/dsp --include=*.vcxproj | sort | uniq -c
           grep -h -o "<ExceptionHandling>[A-Za-z]*</ExceptionHandling>" -r build/core/dsp --include=*.vcxproj | sort | uniq -c
       # W-PUMP: pump is built here too (thunder_pump / thunder_pump_synth / thunder_pump_pffft by clang-cl), so live_meters2 runs in the full ctest with all its checks and nothing is excluded.
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: "render_api_oom alone, verbose and with a time limit (W-PUMP diagnosis: it ran for an hour with pump built)"
+        continue-on-error: true
+        run: ctest --test-dir build -C Release -R "^render_api_oom$" -V --timeout 240
+      - run: ctest --test-dir build -C Release --output-on-failure --timeout 900
       - name: The effects must RUN here, not skip (TFX macro, fx / padfx / modfx figures)
         shell: bash
         run: |

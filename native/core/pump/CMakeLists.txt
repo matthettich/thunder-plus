@@ -46,6 +46,11 @@ if(MSVC AND NOT PUMP_CLANGCL)
   return()
 endif()
 
+# W-PUMP: clang-cl's /EHsc includes /EHc, "extern "C" functions do not throw" (clang: -fexternc-nounwind), and every pump_* entry point is extern "C": a std::bad_alloc thrown inside pump_new would leave it
+# with no cleanup of what it had made (host builds compile pump WITH exceptions on purpose: see OPT_CXX below). /EHs is the same model without that assumption (as on Linux and macOS).
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  string(REPLACE "/EHsc" "/EHs" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
 foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)   # same flags in every configuration (build.sh: -O3 -ffast-math ... -DNDEBUG)
   set(CMAKE_CXX_FLAGS_${cfg} "")
   set(CMAKE_C_FLAGS_${cfg} "")
