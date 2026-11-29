@@ -212,7 +212,9 @@ int main() {
   bool playing = false;
   for (int i = 0; i < 400 && !playing; i++) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); playing = E.statusJson().find("\"state\":1") != std::string::npos; }
   CHECK(playing, "the poller never saw PLAYING: %s", E.statusJson().c_str());
-  while (frames.load() < 48000 * 6) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  float stPk = 0;   // F4d: the status JSON's pkL is the OUTPUT peak of the callbacks (it must not need a meters command: the panel read 0.00 over audible sound)
+  while (frames.load() < 48000 * 6) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); const std::string j = E.statusJson(); const size_t k = j.find("\"pkL\":"); if (k != std::string::npos) stPk = std::max(stPk, (float)std::atof(j.c_str() + k + 6)); }
+  CHECK(stPk > 0.02f && stPk <= peak.load() + 1e-3f, "the status peak must follow the output: status %.4f, output %.4f", (double)stPk, (double)peak.load());
   const std::string st = E.statusJson(), ss = E.statsJson();
   std::printf("status %s\nstats  %s\npeak %.3f\n", st.c_str(), ss.c_str(), (double)peak.load());
   CHECK(nonfinite.load() == 0, "non-finite samples: %d", nonfinite.load());
