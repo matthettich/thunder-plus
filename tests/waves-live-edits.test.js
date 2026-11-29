@@ -107,3 +107,13 @@ test('the editor forwards every engine edit to the host, and the page takes them
   const v = src.match(/waves\/waves-worklet\.js\?v=(\d+)/g); assert.ok(v && new Set(v).size === 1, 'one worklet version in the page');
   assert.ok(H.read('sw.js').includes(v[0].replace('waves/', './waves/')) && ed.includes(v[0].replace('waves/', './')), 'the same version in sw.js and the editor');
 });
+
+// 29 Nov (build 706): the names (Notes In, Bus) and the LIVE / RENDERED chip.
+test('Notes In and Bus: the old names are gone from the pages, the chip is wired', () => {
+  const chains = H.read('chains/index.html');
+  for (const [n, s] of [['index.html', src], ['waves', ed], ['chains', chains]]) assert.ok(!/Waves In|Host In/.test(s.replace(/\[581,[^\n]*/, '')) || n === 'index.html' && !/Waves In|Host In/.test(s.split('const CHANGES')[0]), n + ': no Waves In / Host In');
+  assert.ok(/hostIn:\{ label:'Notes In'/.test(ed) && /'Bus ' \+ \(i \+ 1\)/.test(ed) && /o\.textContent = 'Bus ' \+ k/.test(src), 'module label and both selectors');
+  assert.ok(/type:'hostIn'|hostIn/.test(ed) && /Track In/.test(chains) && /Chain Out/.test(chains), 'ids and the chains modules are as before');
+  assert.ok(/EMBED\)\{\s*const chip = document\.getElementById\('lvchip'\)/.test(ed) && /TW\.liveState \? TW\.liveState\(\)/.test(ed) && /setInterval\(tick, 1000\)/.test(ed), 'chip polled once a second, embedded only');
+  assert.ok(/\.bar > \.lvchip\{display:none\}/.test(ed) && /'cpuv', 'lvchip'/.test(ed), 'chip leaves the narrow bar');
+});

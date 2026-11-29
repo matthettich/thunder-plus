@@ -9784,7 +9784,7 @@ const lpSec = (() => { const s = el('div', 'sec'); s.append(el('h3', null, 'Samp
 section('waves', [], s => {
   const br = el('div', 'selrow'); br.append(el('span', null, 'Output'));
   const bs = document.createElement('select'); bs.id = 'wvBus'; bs.setAttribute('aria-label', 'waves output');
-  for (let k = 1; k <= 8; k++){ const o = document.createElement('option'); o.value = k; o.textContent = 'Waves In ' + k; bs.append(o); }
+  for (let k = 1; k <= 8; k++){ const o = document.createElement('option'); o.value = k; o.textContent = 'Bus ' + k; bs.append(o); }
   bs.addEventListener('change', () => { Lc().wBus = +bs.value; changed(); });
   br.append(makePick(bs)); s.append(br);
   const b = el('button', 'wvEdit', 'Edit the waves patch'); b.type = 'button'; b.addEventListener('click', openWaves); s.append(b);
@@ -9795,9 +9795,9 @@ const wvSec = secs.lastChild;
 function wvStatus(){
   const L = Lc(), d = wavesDoc(), outs = d ? d.modules.filter(m => m.type === 'out') : [];
   const on = outs.some(m => (m.params && m.params.slot || 1) === (L.wBus | 0));
-  return !d ? 'No waves patch yet. Press Edit to make one; the layer plays what its Out module sends to this output.'
-    : !on ? 'Nothing in the patch plays on Waves In ' + (L.wBus | 0) + '. Patch an Out module set to it.'
-    : 'Plays the patch’s Waves In ' + (L.wBus | 0) + ' for one note, held for the pad’s Gate. Tune 0 st plays middle C (C4) into Host In.' + (WV.ready ? '' : ' Loading the macro osc and effects…');
+  return !d ? 'No waves patch yet. Press Edit to make one; the layer plays the output its Out module sends to this bus.'
+    : !on ? 'Nothing comes out on Bus ' + (L.wBus | 0) + '. Set an Out module in the waves patch to Bus ' + (L.wBus | 0) + '.'
+    : 'Plays the patch’s Bus ' + (L.wBus | 0) + ' output for one note, held for the pad’s Gate. Tune 0 st plays middle C (C4) into Notes In.' + (WV.ready ? '' : ' Loading the macro osc and effects…');
 }
 let elModelUpd;
 section('Exciter', ['eContour','eStrike','eMallet','eStrikeT','eBow','eBowT','eBlow','eFlow','eBlowT','eStrength']);
@@ -27673,7 +27673,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 704;
+const BUILD = 706;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38207,6 +38207,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [706, '29 Nov', ['\u2026waves: what you change on the waves screen is now heard at once on the song\u2019s live waves instruments (a filter or level turned, a cable added, a module removed). Before, the patch was handed over a second after your last edit and every playing note was cut and restarted, so nothing was heard while you worked. A waves instrument set to Rendered in Settings, Audio, Live engines still updates only when it re-renders. Names: Host In is now Notes In (it is the notes of whichever instrument plays the patch, not tied to an instrument number) and Waves In 1 to 8 is now Bus 1 to 8 (the Out module\u2019s Output; a waves instrument on the Synth page set to Bus N plays it). A small LIVE or RENDERED chip in the waves top bar says which way the song is playing the patch.']],
   [704, '28 Nov', ['Nine new tracker commands, after the OP-Z and OP-XY step components: RUP and RDN (each play of a row\u2019s note climbs or falls, by scale steps on a KEY FOLLOW instrument with a scale, else semitones, then back), MUL (Y even hits across the step, whatever the ticks), SWP (a row\u2019s TVL, TPN and FXV glide to their value), GTO (go on from row XX of the phrase), PUL and HLD (the row plays Y times before the track moves on; HLD lets the note ring), SPK (whether a condition decides the note, the commands or the whole row) and RST (start the pass counters again). Type them in an FX column; the manual and the command list describe each.']],
   [703, '27 Nov', ['PLY on live synths (Bass, Voice, Acid, Machine, pump and …waves engines): a reversed note swells up from silence and stops dead, as a sample played backwards does. It lasts until KIL or OFF on the row, else PLY X1 lasts X lines (PLY 01: 4). Samples and rendered pads still play backwards as before.', 'FOLLOW and Arrange paging: a track that played a stray block and then went quiet no longer freezes the follow on its old row (the cursor on that track, or a stray pattern on a track before the playing ones, stopped Song / Arrange following the playhead).']],
   [702, '27 Nov', ['Arrange and Song: the + to name a section now shows on any row that doesn’t already start one, so you can add as many as you like (inside a section it splits it). The section names follow the rows exactly while you scroll.']],
