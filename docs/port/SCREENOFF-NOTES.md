@@ -121,3 +121,24 @@ Owner test: same song (ELECTRO), same 24 s, COPY RESULTS. Compare load avg / pea
 callbacks (F4c's 16 ms callbacks are one switch away), the hint from step 1 stays, the tuner still grows the buffer
 on xruns (start: 2 bursts / 12 ms). Tune line says "burst callbacks" or "forced 16 ms callbacks".
 Owner test: same as step 1. If it still glitches with the hint on: step 3, a render-ahead thread.
+
+## 29 Nov: F4d step 2 result on the Fold (owner, "it sounded clicky still")
+
+Device: SM-F956U1, Android 17 (API 37), WebView 158. Status copied while **stopped, voices 0, peak 0.00**:
+
+`live 48000 Hz · buffer 1440 fr (30.0 ms; start 768, cap 1536, burst 96) grew 120 · xruns 4794 · load peak 89 % avg 84 % · callback 1536 fr (burst callbacks) · hint on (sessions 1, reports 1812, fails 0) · cpu 1`
+
+Read (Opus triage, not measured further):
+- **The ADPF hint is on and reporting, but the callback is still on core 1 (a small core)** and the load did not drop: step 1 did not fix the per-frame cost.
+- **Load 84 % avg with the transport stopped and no voices.** The engine spends most of each period on work that has nothing to play: the per-block cost is not voices. This points at work done every block whatever the state (FX / …chains / pump processing silence, per-block clears, scans); measure each stage of `thunder_live_process` with the transport stopped first.
+- **"burst callbacks" but `callback 1536 fr` with burst 96:** the callback size is not the burst. It equals the buffer cap and exceeds the 1440-frame buffer, so every callback can underrun. Check what miniaudio's AAudio path asks for when `kForceCallback` is false (framesPerDataCallback / period size), and that the tuner's "two callbacks" rule uses the real callback size, not the burst.
+- The clock tests (N0) were not run on this load and the header says `sr 0`.
+
+Next (top model, real-time code): stage timing of an idle block on the Fold, the callback-size mismatch, then step 3 (render-ahead thread) only if the idle cost can't be removed.
+
+Same load, **playing** (owner, 3 min later): `playing row 54 · voices 12 · peak 0.00 · underruns 23736 · buffer 1440 fr (cap 1536, burst 96) grew 343 · xruns 23795 · load peak 141 % avg 83 % · callback 1536 fr (burst callbacks) · hint on (reports 6122, fails 0) · cpu 6`
+- **Avg load is the same playing (83 %) as stopped (84 %)**: the 12 voices add almost nothing on average. The fixed per-block cost is the problem.
+- **cpu 6 (a big core) this time, load unchanged**: the per-frame cost is NOT only small-core placement. Look at the engine's own per-block work.
+- **`peak 0.00` while playing 12 voices with audible output**: the shell's peak readout isn't fed on this path (or it reads a different bus). Check it with the stage timing.
+- Owner also reports **the header's time-left countdown is not aligned with the song** on this build (details asked: total wrong, drift or jumps). Likely the page's clock vs the native engine's position; check whether the countdown reads the engine's row.
+- **Screen off for a bit** (1 min later): `playing · voices 10 · underruns 48568 (+~25 000 since the screen-on reading) · load peak 180 % avg 84 % · cpu 1`. Avg load is still the same; the peaks get worse with the screen off (back on a small core). Also: `grew` keeps counting (343 → 499) while the buffer stays at 1440 under the 1536 cap, so `aaSetBuf` returns success without growing it: the tuner is stuck below the callback size.
