@@ -10,6 +10,15 @@ export TPD_SWEEP_DIR="$(mktemp -d)" TPD_SWEEP_SHIM=wk SWEEP_LIVE=1
 export TPD_SHELL_PID=$!
 if ! node native/desktop/tests/sweep/wk/ready.mjs; then cat "shell-$NAME.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; fi
 node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
+if ! grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt"; then   # the sweep never reached its summary (a start-up hang of the shell, not a check): once more with a fresh shell, and say so
+  echo "RETRY: $NAME did not finish; starting a fresh shell and running it once more (the first attempt's log is kept above)"
+  kill $TPD_SHELL_PID 2>/dev/null; sleep 2
+  export TPD_SWEEP_DIR="$(mktemp -d)"
+  "$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > "shell-$NAME-2.txt" 2>&1 &
+  export TPD_SHELL_PID=$!
+  node native/desktop/tests/sweep/wk/ready.mjs || { cat "shell-$NAME-2.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; }
+  node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
+fi
 node native/desktop/tests/sweep/wk/gate.mjs "sweep-$NAME-macos.txt" | tee -a "sweep-$NAME-macos.txt"
 CODE=${PIPESTATUS[0]}   # the gate's: the sweep ran to its end and every FAIL is in known-fails.txt
 node native/desktop/tests/sweep/wk/quit.mjs 0

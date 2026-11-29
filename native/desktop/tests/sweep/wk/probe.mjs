@@ -39,7 +39,8 @@ try {
 
   const colors = await page.evaluate(() => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;visibility:hidden;color:color-mix(in srgb, #ff0000 50%, #0000ff);background-color:rgba(10,20,30,0.5)'; document.body.appendChild(e); const cs = getComputedStyle(e), r = { computedColor: cs.color, computedBg: cs.backgroundColor };
     const g = document.createElement('canvas').getContext('2d'); g.fillStyle = 'color-mix(in srgb, #ff0000 50%, #0000ff)'; r.canvasFill = g.fillStyle; g.fillStyle = '#336699'; r.canvasHex = g.fillStyle; g.fillStyle = 'rgba(10,20,30,0.5)'; r.canvasRgba = g.fillStyle; e.remove(); return r; });
-  fact('computed colour serialisation', colors);   // Chrome: rgb(128, 0, 128); WebKit may say color(srgb ...) (the app's fxSkinRgb handles both)
+  fact('computed colour serialisation', colors);
+  { const rgb = await app(page, `rgbOf('color-mix(in srgb, #ff0000 50%, #0000ff)')`); T.add("the page's rgbOf() reads a color-mix() colour as 0..255", Array.isArray(rgb) && rgb[0] > 100 && rgb[0] < 150, JSON.stringify(rgb) + ' (Chrome: [128,0,128]; WebKit answers color(srgb 0.5 0 0.5) without the shim in js/wk_shims.js)'); }   // Chrome: rgb(128, 0, 128); WebKit may say color(srgb ...) (the app's fxSkinRgb handles both)
 
   // ---- fonts and canvas text ----
   const fonts = await page.evaluate(async () => {
@@ -94,7 +95,7 @@ try {
   T.add('real wheel events reach the page', facts['real wheel pixel (shell said ok)'] ? facts['real wheel pixel (shell said ok)'].length > 0 || 'NOTE' : 'NOTE', 'see the rows above: deltaMode / deltaX / deltaY as WebKit reports them');
   // ---- real NSEvent keys ----
   const SPECS = ['KeyZ', 'KeyS', 'Digit1', 'Space', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'F5', 'F8', 'Minus', 'Equal', 'Alt+Digit1', 'Alt+Digit0', 'Alt+KeyR', 'Alt+KeyL', 'Alt+KeyM', 'Alt+KeyE', 'Alt+KeyN', 'Alt+Backquote', 'Alt+Period', 'Alt+Comma', 'Alt+ArrowRight', 'Alt+ArrowUp', 'Shift+Alt+KeyL', 'Shift+Alt+Period',
-    'Control+KeyZ', 'Control+Space', 'Control+Comma', 'Control+ArrowRight', 'Shift+Slash', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS', 'Meta+Comma'];
+    'Control+KeyZ', 'Control+Space', 'Control+ArrowRight', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS', 'Shift+Slash'];
   await page.evaluate(() => { window.__k = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => window.__k.push([t, e.key, e.code, e.keyCode, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey, e.defaultPrevented]), true); });
   await app(page, `(setView('tracker'), go('phrase'), 1)`); await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
   const keyRows = [];

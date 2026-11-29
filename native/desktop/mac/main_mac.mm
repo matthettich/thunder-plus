@@ -17,6 +17,7 @@
 #include "audio_out.h"
 #include "midi_backend.h"
 #include "bootstrap_js.h"
+#include "wk_shims_js.h"
 #include "launch_args.h"
 #include "shell_core.h"
 #include "text_util.h"
@@ -197,6 +198,7 @@ static bool g_sweepWindow = false;
   const std::string boot = _core->bootstrapScript((const char*)kBootstrapJs, (size_t)kBootstrapJs_len);
   WKUserScript* us = [[WKUserScript alloc] initWithSource:N(boot) injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
   [cfg.userContentController addUserScript:us];
+  { WKUserScript* sh = [[WKUserScript alloc] initWithSource:[[NSString alloc] initWithBytes:kWkShimsJs length:kWkShimsJs_len encoding:NSUTF8StringEncoding] injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]; [cfg.userContentController addUserScript:sh]; }   // H9: feature-checked WKWebView shims (js/wk_shims.js)
   [cfg.userContentController addScriptMessageHandler:self name:@"thunder"];
 
   NSRect frame = NSMakeRect(0, 0, 1400, 900);
@@ -406,6 +408,8 @@ static bool g_sweepWindow = false;
     CGEventRef cg = CGEventCreateScrollWheelEvent(NULL, [c[@"line"] boolValue] ? kCGScrollEventUnitLine : kCGScrollEventUnitPixel, 2, (int32_t)[c[@"dy"] intValue], (int32_t)[c[@"dx"] intValue]);
     if (cg) {
       CGEventSetLocation(cg, CGPointMake(scr.x, primaryH - scr.y));
+      CGEventSetIntegerValueField(cg, kCGMouseEventWindowUnderMousePointer, (int64_t)_win.windowNumber);
+      if (![c[@"line"] boolValue]) CGEventSetIntegerValueField(cg, kCGScrollWheelEventIsContinuous, 1);
       NSEvent* ev = [NSEvent eventWithCGEvent:cg]; CFRelease(cg);
       if (ev) { [_win sendEvent:ev]; sent = true; }
     }

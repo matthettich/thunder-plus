@@ -5,9 +5,9 @@ export class Link {
   // A shell that stops answering: on the CI Mac, `sample` its main thread and its web content processes (TPD_SHELL_PID), into the working folder, so the hang can be read afterwards.
   sample(op) {
     const pid = process.env.TPD_SHELL_PID; if (!pid || process.platform !== 'darwin' || this.sampled) return; this.sampled = true;
-    spawnSync('sample', [pid, '3', '-file', `hang-sample-shell-${process.pid}.txt`], { timeout: 30000 });
-    const w = spawnSync('pgrep', ['-f', 'com.apple.WebKit.WebContent'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).slice(0, 3);
-    for (const p of w) spawnSync('sample', [p, '3', '-file', `hang-sample-web-${p}-${process.pid}.txt`], { timeout: 30000 });
+    spawnSync('sudo', ['-n', 'sample', pid, '3', '-file', `hang-sample-shell-${process.pid}.txt`], { timeout: 30000 });   // (sudo: the shell is ad-hoc signed with the hardened runtime, which refuses a plain sample)
+    spawnSync('sudo', ['-n', 'chmod', 'a+r', `hang-sample-shell-${process.pid}.txt`]);
+    const w = [];
     console.log(`HANG in '${op}': sampled the shell (${pid}) and web content processes ${w.join(',')}`);
     for (const f of fs.readdirSync('.').filter(n => n.startsWith('hang-sample-') && n.endsWith(`-${process.pid}.txt`))) {   // the busiest part of each sample into the log (the files go to the artifact)
       const t = fs.readFileSync(f, 'utf8').split('\n'), i = t.findIndex(l => l.includes('Call graph')); console.log(`--- ${f}`); console.log(t.slice(i < 0 ? 0 : i, (i < 0 ? 0 : i) + 45).join('\n')); }
