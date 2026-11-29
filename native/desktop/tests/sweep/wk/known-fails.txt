@@ -8,5 +8,7 @@ Mixer hex                           # two hex digits on the Mixer pan column giv
 File[tracker/song] › Open project…   # covered by DIV.toast (same in Chrome)
 File[synth] › Open project…          # covered by DIV.toast (same in Chrome)
 File[waves] › Open project…          # covered by DIV.toast (same in Chrome)
+Edit[song] › Play the song from the cursor row   # item not found (same in Chrome)
+sweep   # menus.mjs stops at the Audio&MIDI panel: panelCtl is not defined (a sweep bug, same in Chrome)
 # Real NSEvent keys (TPD_KEYS=native) only:
 ? opens Help from …waves            # the …waves frame keeps the key (K9: the check's own note); a synthetic key reaches the page, a real one does not
