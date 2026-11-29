@@ -149,19 +149,25 @@ bool MidiManager::rescan() {
       for (const auto& e : dout.removed) tpa::host().detach(e.token);
       changed = true;
     }
-    for (const auto& e : dout.added) {
+    // OPEN every listed port that has no live attachment / connection: the new ones AND the ones whose open failed on an earlier scan (a DAW held the device, a driver was busy): they are retried on every
+    // scan. A port that opened is never touched again here (its handle stays until the port leaves the list).
+    bool openedOut = false;
+    for (const auto& e : regOut_.entries()) {
+      auto o = outOpen_.find(e.token);
+      if (o != outOpen_.end() && o->second) continue;
       auto io = be_->openOutput(e.key);
-      if (io) { tpa::host().attach(e.token, io, be_->outputStamped()); outOpen_[e.token] = true; }
-      changed = true;
+      if (io) { tpa::host().attach(e.token, io, be_->outputStamped()); outOpen_[e.token] = true; openedOut = true; changed = true; }
     }
-    if (!dout.added.empty() || !dout.changed.empty()) { pushList(); changed = true; }
+    if (!dout.added.empty()) changed = true;
+    if (!dout.added.empty() || openedOut || !dout.changed.empty()) { pushList(); changed = true; }
     for (const auto& e : din.removed) { auto it = in_.find(e.token); if (it != in_.end()) { closing.push_back(it->second); in_.erase(it); } changed = true; }
-    for (const auto& e : din.added) {
-      auto p = std::make_shared<InPort>(); p->e = e; p->ring = std::make_shared<MidiRxRing>(); p->ring->init(1 << 16);
-      if (be_->openInput(e.key, p->ring)) in_[e.token] = p;
-      changed = true;
-    }
     for (const auto& e : din.changed) { auto it = in_.find(e.token); if (it != in_.end()) it->second->e = e; changed = true; }
+    for (const auto& e : regIn_.entries()) {
+      if (in_.count(e.token)) continue;
+      auto p = std::make_shared<InPort>(); p->e = e; p->ring = std::make_shared<MidiRxRing>(); p->ring->init(1 << 16);
+      if (be_->openInput(e.key, p->ring)) { in_[e.token] = p; changed = true; }
+    }
+    if (!din.added.empty()) changed = true;
     { std::lock_guard<std::mutex> rg(rxMu_); rx_.clear(); for (const auto& kv : in_) rx_.push_back(kv.second); }
   }
   for (auto& p : closing) be_->closeInput(p->e.key);   // outside mu_: closeInput may wait for a callback in flight

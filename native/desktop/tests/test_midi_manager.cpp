@@ -28,11 +28,11 @@ struct FakePort : tpa::PortIo {
 };
 struct FakeBackend : MidiBackend {
   std::mutex m; std::vector<MidiPortScan> outs, ins; std::map<int64_t, std::shared_ptr<FakePort>> ports; std::map<int64_t, std::shared_ptr<MidiRxRing>> rings; std::function<void()> onChange;
-  std::vector<std::string> log;
+  std::vector<std::string> log; std::atomic<int> failOut{0}, failIn{0};   // the next N opens fail (a DAW holds the device)
   std::vector<MidiPortScan> listOutputs() override { std::lock_guard<std::mutex> g(m); return outs; }
   std::vector<MidiPortScan> listInputs() override { std::lock_guard<std::mutex> g(m); return ins; }
-  std::shared_ptr<tpa::PortIo> openOutput(int64_t k) override { std::lock_guard<std::mutex> g(m); log.push_back("openOut"); auto p = std::make_shared<FakePort>(); ports[k] = p; return p; }
-  bool openInput(int64_t k, std::shared_ptr<MidiRxRing> r) override { std::lock_guard<std::mutex> g(m); log.push_back("openIn"); rings[k] = r; return true; }
+  std::shared_ptr<tpa::PortIo> openOutput(int64_t k) override { std::lock_guard<std::mutex> g(m); log.push_back("openOut"); if (failOut.load() > 0) { failOut--; return nullptr; } auto p = std::make_shared<FakePort>(); ports[k] = p; return p; }
+  bool openInput(int64_t k, std::shared_ptr<MidiRxRing> r) override { std::lock_guard<std::mutex> g(m); log.push_back("openIn"); if (failIn.load() > 0) { failIn--; return false; } rings[k] = r; return true; }
   void closeInput(int64_t k) override { std::lock_guard<std::mutex> g(m); log.push_back("closeIn"); rings.erase(k); }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(m); onChange = f; }
   std::shared_ptr<FakePort> port(int64_t k) { std::lock_guard<std::mutex> g(m); return ports[k]; }
@@ -126,5 +126,21 @@ int main() {
   // and the engine comes back up with the same manager
   mo = nullptr; CHECK(host.start(true, &err) == 48000 && mm.running(), "a second start: MIDI runs again");
   host.shutdown();
+
+  // a port whose open FAILED is retried on later scans; a port that opened is not reopened
+  { auto b2 = std::make_shared<FakeBackend>();
+    b2->outs = {{31, "Held"}, {32, "Free"}}; b2->ins = {{41, "KeysHeld"}};
+    b2->failOut = 1; b2->failIn = 1;   // the first open fails (Held is first in key order; KeysHeld is the only input)
+    MidiManager m2(b2, [](const std::string&) {});
+    m2.rescan();
+    CHECK(!b2->port(31) && b2->port(32) && !b2->ring(41), "first scan: Held and KeysHeld did not open, Free did");
+    auto count = [&](const char* w) { std::lock_guard<std::mutex> g(b2->m); int n = 0; for (auto& l : b2->log) if (l == w) n++; return n; };
+    CHECK(count("openOut") == 2 && count("openIn") == 1, "each port was tried once (%d, %d)", count("openOut"), count("openIn"));
+    CHECK(m2.rescan(), "the retry reports a change");
+    CHECK(b2->port(31) && b2->ring(41), "a later scan opens the ports that failed");
+    CHECK(count("openOut") == 3 && count("openIn") == 2, "the port that had opened was not reopened (%d, %d)", count("openOut"), count("openIn"));
+    CHECK(!m2.rescan() && count("openOut") == 3 && count("openIn") == 2, "a quiet scan opens nothing");
+    CHECK(m2.portsEvent().find("n:Held") != std::string::npos, "the retried port is listed");
+  }
   DONE("midi_manager");
 }
