@@ -19182,7 +19182,12 @@ function wvAudioKey(d){ if (!d) return 'null';
   } catch(e){ return String(Math.random()); } }
 function wvLiveDoc(){ if (!WV.doc) return null; if (!WV.live || WV.liveOf !== WV.doc){ WV.live = JSON.parse(JSON.stringify(WV.doc)); WV.liveOf = WV.doc; } return WV.live; }
 function wvLiveMod(m){
-  const d = wvLiveDoc(); if (!d || !m || typeof m.op !== 'string') return;
+  if (!WV.doc || !m || typeof m.op !== 'string') return;
+  // (the copy is made afresh: the patch was replaced without a hand-off (another song or kit: setKit), so the nodes that are still there may play the OLD patch: they get the whole new one first,
+  // once, and the edit after it. CodeRabbit on #395: without this the edit went to the old patch and the hand-off, finding the copy equal, never reloaded them)
+  if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect')) return;   // (not a patch edit: nothing is copied or sent)
+  const fresh = !WV.live || WV.liveOf !== WV.doc, d = wvLiveDoc(); if (!d) return;
+  if (fresh){ try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){} }
   const mods = d.modules || (d.modules = []), cabs = d.cables || (d.cables = []), find = id => mods.find(x => x.id === id), same = (c, a, b) => c.from[0] === a[0] && c.from[1] === a[1] && c.to[0] === b[0] && c.to[1] === b[1];
   const setP = (id, name, v) => { const x = find(id); if (x && typeof name === 'string' && typeof v === 'number'){ (x.params || (x.params = {}))[name] = v; } };
   switch (m.op){
@@ -19205,7 +19210,7 @@ window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
   mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
-  liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
+  liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,

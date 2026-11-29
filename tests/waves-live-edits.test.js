@@ -92,6 +92,12 @@ test('wvLiveMod + wavesChanged: mirrored edits go to the nodes at once and the h
   // a new song's patch (WV.doc replaced without a hand-off): the copy is made afresh, a stale one is never trusted
   run('WV.doc = ' + JSON.stringify(knobDoc()) + '; kit.waves = WV.doc'); ctx.wvLiveMod({ op: 'param', id: 'k', name: 'value', value: 1 });
   assert.equal(run('WV.live.modules.find(m => m.id === "k").params.value'), 1); assert.equal(run('WV.liveOf === WV.doc'), true);
+  assert.equal(sent.doc.length, 3, 'the nodes that were still there may play the old patch: they get the new one whole, once, before the edit');
+  ctx.wvLiveMod({ op: 'param', id: 'k', name: 'value', value: .5 }); assert.equal(sent.doc.length, 3, 'and only once');
+  run('WV.doc = ' + JSON.stringify(knobDoc()) + '; kit.waves = WV.doc'); ctx.wvLiveMod({ op: 'noteOn', pitch: 60 }); ctx.wvLiveMod(null);
+  assert.equal(sent.doc.length, 3, 'something that is not a patch edit sends nothing and makes no copy'); assert.equal(run('WV.liveOf === WV.doc'), false);
+  assert.ok(/wlOK\.has\(ctx\)/.test(src.slice(src.indexOf('liveState: '), src.indexOf('liveState: ') + 400)), 'LIVE only when this context has the live worklet');
+  assert.ok(!/chip\.offsetParent/.test(ed), 'the chip, hidden at first, is still asked for');
 });
 
 test('the editor forwards every engine edit to the host, and the page takes them', () => {

@@ -5124,7 +5124,7 @@ selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!
 if (EMBED){
   const chip = document.getElementById('lvchip'); let last = null;
   const tick = () => {
-    if (document.hidden || !chip.offsetParent) return;
+    if (document.hidden) return;   // (not `offsetParent`: the chip starts hidden, and a hidden element has none: it would never be asked for: CodeRabbit on #395)
     let st = 'wait'; try { st = TW.liveState ? TW.liveState() : 'wait'; } catch (e) {}
     if (st === last) return; last = st;
     chip.hidden = st !== 'live' && st !== 'render';
