@@ -3865,7 +3865,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <script src="pump/synth/pump-synth-engine.js?v=10"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
-<script src="pump/pump-meta.js?v=7"></script>
+<script src="pump/pump-meta.js?v=8"></script>
 <script>
 /* ===ENGINE START=== */
 // The platform's own modifier in hints and tips (U15): ⌘ on a Mac / iPad, Ctrl elsewhere. (MACK, further down, is the same test.)
@@ -19096,7 +19096,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=9';
+const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=11';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -20638,18 +20638,18 @@ const PUMP_TYPES = PM ? PM.types.slice() : [];
 const PUMP_KEY = t => 'p' + t;   // the TFX key: peq, pcomp, plimit, pcalm, ptone, pband, pwide, pheat, pmeter
 const PUMP_SHORT = {eq:'pEQ', comp:'pCOMP', limit:'pLIM', calm:'pCALM', tone:'pTONE', band:'pBAND', wide:'pWIDE', heat:'pHEAT', meter:'pMETR',
   tube:'pTUBE', snap:'pSNAP', gate:'pGATE', echo:'pECHO', spring:'pSPRG', verb:'pVERB', grain:'pGRAN', vox:'pVOX', tune:'pTUNE', crush:'pCRSH',
-  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP'};
+  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP', bounce:'pBNCE'};
 /* …PUMP CREATIVE (30 Oct 2026): pump's creative effects, each its own effect beside Thunder's (the old reverbs, delays and
    the rest stay). Same slot format and PumpFX interface as the nine mastering ones; on every track, pads' tracks, buses and
    the master. Their DSP is each plugin's own Plugin<Name>.hpp (pump's wasm/fx and wasm/shim). FX-screen boxes: every
    parameter a preset may set, in the plugin's order (PUMP_BOX below fills them in), plus Thunder's own rows:
    '@nin' NOTES FROM (f.nin: 0 off, 1 + t = track t's notes as MIDI: TUNE, VOX, TWANG, STUTTER, CHOP), '@sck' SC FROM (VOX). */
-const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip']);   // STRIP (2 Nov): pump's channel strip, eight consoles
+const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce']);   // STRIP (2 Nov): pump's channel strip, eight consoles; BOUNCE (29 Nov): the bouncing-ball delay
 const PUMP_WIN = new Set(['gate', 'tune', 'chop']);   // (31 Oct) the creative ones with a pop-up window (MASTER has one too)
-const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop']);
+const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop', 'bounce']);   // BOUNCE: Trigger = MIDI fires a drop on a note-on
 // where each one sits in the effect picker: beside Thunder's own of the same kind
 const PUMP_GROUP = {tube:'Drive and lo-fi', crush:'Drive and lo-fi', snap:'Dynamics and EQ', gate:'Rhythmic', stutter:'Rhythmic', chop:'Rhythmic',
-  echo:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
+  echo:'Delays', bounce:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
   // the mastering ones where you'd look for them (owner, 2 Nov: pCOMP wasn't findable; they were in a group at the very end)
   strip:'Dynamics and EQ', eq:'Dynamics and EQ', comp:'Dynamics and EQ', limit:'Dynamics and EQ', calm:'Dynamics and EQ', tone:'Dynamics and EQ', band:'Dynamics and EQ', master:'Dynamics and EQ',
   heat:'Drive and lo-fi', wide:'Utility', meter:'Utility'};
