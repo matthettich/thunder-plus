@@ -548,6 +548,12 @@ target_link_libraries(test_fxzero PRIVATE thunder_core)
 target_include_directories(test_fxzero PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
 add_test(NAME fxzero COMMAND test_fxzero)
 set_tests_properties(fxzero PROPERTIES SKIP_RETURN_CODE 77)
+# F4d: the Cabinet naps on silence (its limit cycle kept its host awake)
+add_executable(test_fx_cabnap test_fx_cabnap.cpp)
+target_link_libraries(test_fx_cabnap PRIVATE thunder_core)
+target_include_directories(test_fx_cabnap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+add_test(NAME fx_cabnap COMMAND test_fx_cabnap)
+set_tests_properties(fx_cabnap PROPERTIES SKIP_RETURN_CODE 77)
 
 # W-TFX (B2): Beads' 12-bit delay items are 3 bytes on every host build (prepare.sh packs them explicitly; clang-cl's bit-field layout would give 4). Headers come from the prepared upstream tree.
 if(TARGET thunder_dsp_tfx)
