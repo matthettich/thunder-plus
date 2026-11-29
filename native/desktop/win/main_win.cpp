@@ -87,7 +87,11 @@ class WinPlatform : public tpd::IPlatform {
     return GetOpenFileNameW(&o) ? U(buf.c_str()) : std::string();
   }
   std::string pickSaveFile(const std::string& dir, const std::string& name, const std::string& filterName, const std::string& ext) override {
-    if (g_selftest) return "";
+    if (g_selftest) {   // P1-1: the selftest's render write goes to a real temp file (a name starting "tpd-selftest-"); every other Save dialog answers "cancelled"
+      if (name.compare(0, 13, "tpd-selftest-") != 0) return "";
+      wchar_t tmp[MAX_PATH + 2]; const DWORD n = GetTempPathW(MAX_PATH, tmp);
+      return n && n < MAX_PATH ? U(std::wstring(tmp, n) + W(name)) : std::string();
+    }
     std::wstring buf = W(name); buf.resize(32768, L'\0');
     std::wstring d = W(dir), e = W(ext), filter = W(filterName) + L" (*." + e + L")";
     filter.push_back(L'\0'); filter += L"*." + e; filter.push_back(L'\0'); filter += L"All files"; filter.push_back(L'\0'); filter += L"*.*"; filter.push_back(L'\0');
