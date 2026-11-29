@@ -7,8 +7,7 @@ export class Link {
     const pid = process.env.TPD_SHELL_PID; if (!pid || process.platform !== 'darwin' || this.sampled) return; this.sampled = true;
     const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 40000 }); console.log(`$ ${cmd} ${args.join(' ')} -> ${r.status} ${r.error ? r.error.message : ''}\n${String(r.stdout || '').slice(0, 1500)}${String(r.stderr || '').slice(0, 600)}`); };
     run('ps', ['-o', 'pid=,ppid=,stat=,%cpu=,%mem=,etime=,command=', '-p', pid]);
-    run('bash', ['-c', 'for f in shell-*.txt; do echo "--- $f (tail)"; tail -30 "$f"; done; ls -t "$HOME"/Library/Logs/DiagnosticReports 2>/dev/null | head -5']);   // DIAG: what the shell logged
-    run('bash', ['-c', 'ps -ax -o pid,ppid,stat,etime,command | grep -i "thunder\\|WebContent\\|WebKit" | grep -v grep | cut -c1-200']);   // DIAG: who is alive
+    run('bash', ['-c', 'for f in shell-*.txt; do echo "--- $f (tail)"; tail -15 "$f"; done']);   // what the shell itself last said (a shell that was killed from outside says so here)
     run('sudo', ['-n', 'sample', pid, '3', '-file', `hang-sample-shell-${process.pid}.txt`]);   // (sudo: the shell is ad-hoc signed with the hardened runtime, which refuses a plain sample)
     spawnSync('sudo', ['-n', 'chmod', 'a+r', `hang-sample-shell-${process.pid}.txt`]);
     const w = [];
@@ -33,7 +32,7 @@ export class Link {
         if (a.err) throw new Error(`${op}: ${a.err}`);
         return a.r;
       }
-      if (Date.now() - t0 > (this.sampled ? Math.min(timeout, 5000) : timeout)) {   // after a first miss the shell is taken as gone: later commands fail fast (a hung sweep otherwise waits 60 s per check)
+      if (Date.now() - t0 > (this.sampled ? Math.min(timeout, 5000) : timeout)) {   // after a first miss the shell is taken as gone: later commands fail fast (a dead shell otherwise costs 60 s per check)
         this.sample(op); throw new Error(`${op}: the shell did not answer in ${timeout} ms`); }
       await sleep(8);
     }

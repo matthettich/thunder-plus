@@ -193,7 +193,10 @@ jobs:
           "$APP" --selftest --null-audio 2>&1 | tee selftest-macos.txt &
           PID=$!
           ( sleep 150; pkill -f "Thunder Plus.app/Contents/MacOS" ) &
+          WATCHDOG=$!
           wait $PID
+          # H9: the watchdog must end with this step. Left running, it fired 150 s later, in the middle of the WKWebView sweeps, and killed their shell (SIGTERM; the sweep then waited for answers that never came).
+          kill $WATCHDOG 2>/dev/null; pkill -P $WATCHDOG 2>/dev/null
           grep -q "^SELFTEST PASS" selftest-macos.txt
       # H8: single instance. The first copy runs on the null device; a second launch with a file asks it (open -a, LaunchServices) to open that file and leaves. --open-log is the shell's test hook.
       - name: Single instance (second launch hands its file over)

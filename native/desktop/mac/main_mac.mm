@@ -159,7 +159,7 @@ static bool g_sweepWindow = false;
 @implementation TPDApp {
   NSWindow* _win; WKWebView* _web; TPDScheme* _scheme; NSTimer* _timer;
   std::unique_ptr<MacPlatform> _plat; std::unique_ptr<tpd::ShellCore> _core;
-  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::string _sweepDir; NSTimer* _sweepTimer; NSString* _sweepNavId; NSString* _sweepCurCid; bool _sweepBusy; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
+  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::string _sweepDir; NSTimer* _sweepTimer; NSString* _sweepNavId; bool _sweepBusy; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
 }
 - (instancetype)init {
   if ((self = [super init])) {
@@ -221,8 +221,7 @@ static bool g_sweepWindow = false;
   _plat->window = _win; _plat->web = _web;
   [self buildMenu];
   [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:_sweepDir.empty() ? @"app://thunder/index.html" : @"app://thunder/index.html?seqtest=1"]]];   // H9: the sweeps need the page's ?seqtest=1 hook (as the Windows sweep)
-  if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepTimer = [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }];
-    [NSTimer scheduledTimerWithTimeInterval:5.0 repeats:YES block:^(NSTimer*) { std::fprintf(stderr, "SWEEP: heartbeat busy=%d cmd=%s active=%d key=%d loading=%d\n", (int)self->_sweepBusy, self->_sweepCurCid ? [self->_sweepCurCid UTF8String] : "-", (int)NSApp.isActive, (int)self->_win.isKeyWindow, (int)self->_web.isLoading); }]; }   // DIAG (temporary)
+  if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepTimer = [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }]; }
   [_win makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
   // DEVICE RECOVERY (Electron's powerMonitor 'resume'): the computer woke, the page checks its audio output again
@@ -275,13 +274,7 @@ static bool g_sweepWindow = false;
 }
 - (void)webView:(WKWebView*)w didFailNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
 - (void)webView:(WKWebView*)w didFailProvisionalNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
-- (void)webViewWebContentProcessDidTerminate:(WKWebView*)w {
-  if (!_sweepDir.empty()) {   // H9: a sweep command whose page died would never be answered (the reload below drops it): say so, and answer it with an error so the driver does not wait out its timeout
-    std::fprintf(stderr, "SWEEP: the web content process terminated (pending command %s)\n", _sweepCurCid ? [_sweepCurCid UTF8String] : "none");
-    if (_sweepBusy && _sweepCurCid) { NSString* c = _sweepCurCid; [self sweepAnswer:c with:@{ @"err" : @"the web content process terminated" }]; }
-  }
-  _core->api().onLoadStart(); [w reload];
-}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)w { _core->api().onLoadStart(); [w reload]; }
 - (void)webView:(WKWebView*)w decidePolicyForNavigationAction:(WKNavigationAction*)a decisionHandler:(void (^)(WKNavigationActionPolicy))h {
   NSString* s = a.request.URL.scheme;   // S-4: the window only ever shows app://thunder (a data: or blob: page would still get the bridge); https links go to the browser
   if (tpd::isAppOrigin(S(a.request.URL.absoluteString)) || [s isEqualToString:@"about"]) { h(WKNavigationActionPolicyAllow); return; }
@@ -335,7 +328,7 @@ static bool g_sweepWindow = false;
   NSString* fin = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"res-%@.json", cid]];
   [sweepJson(d) writeToFile:tmp atomically:NO encoding:NSUTF8StringEncoding error:nil];
   [[NSFileManager defaultManager] moveItemAtPath:tmp toPath:fin error:nil];
-  _sweepBusy = false; _sweepCurCid = nil;
+  _sweepBusy = false;
 }
 - (void)sweepNavDone:(NSString*)err {
   if (!_sweepNavId) return;
@@ -358,7 +351,6 @@ static bool g_sweepWindow = false;
   [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
   NSString* cid = [NSString stringWithFormat:@"%ld", bestN];
   NSDictionary* c = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  _sweepCurCid = cid;
   if (![c isKindOfClass:[NSDictionary class]]) { _sweepBusy = true; [self sweepAnswer:cid with:@{ @"err" : @"bad command file" }]; return; }
   _sweepBusy = true;
   NSString* op = c[@"op"];
