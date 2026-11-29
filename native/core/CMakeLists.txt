@@ -75,6 +75,12 @@ option(THUNDER_WITH_PUMP "Build the pump effects and synths (thunder_pump, thund
 if(THUNDER_WITH_PUMP)
   add_subdirectory(pump)
 endif()
+# W-PUMP: clang-cl's /EHsc includes /EHc ("extern "C" functions do not throw": clang -fexternc-nounwind). The two files that call pump's extern "C" entry points (pump_new, psyn_new, ...) hold a CtlGate / destructors
+# across those calls, and pump (built with exceptions, see pump/CMakeLists.txt) throws std::bad_alloc out of them when memory runs out: with the assumption the caller's cleanup is skipped, g_ctlMu stays locked and every later
+# create fails ("internal error" in render_api_oom on Windows, round 2). /EHc- turns the assumption off for these two files only (clang-cl; cl.exe is not touched).
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND TARGET thunder_pump)
+  set_source_files_properties(src/fx/fxpump.cpp src/engine/pumpsynth.cpp PROPERTIES COMPILE_OPTIONS "/EHc-")
+endif()
 # U18: the track-effect host calls pump's pump_* entry points directly (fx/fxpump.cpp), no wasm. (MSVC: pump is not built, so a pump slot is left out of the chain.)
 if(TARGET thunder_pump)
   target_link_libraries(thunder_core PUBLIC thunder_pump thunder_pump_synth)   # U33: the synths' psyn_* (engine/pumpsynth.cpp)

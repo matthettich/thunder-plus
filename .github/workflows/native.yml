@@ -215,12 +215,12 @@ jobs:
       - name: "render_api_oom alone, verbose and with a time limit (W-PUMP diagnosis: it ran for an hour with pump built)"
         continue-on-error: true
         run: ctest --test-dir build -C Release -R "^render_api_oom$" -V --timeout 240
-      - if: ${{ false }}   # TEMPORARY (W-PUMP round 2): the full ctest is off so that this run ends in minutes and its logs can be read; restored in the next commit
-        run: ctest --test-dir build -C Release --output-on-failure --timeout 900
+      - run: ctest --test-dir build -C Release --output-on-failure --timeout 900
       - name: The effects must RUN here, not skip (TFX macro, fx / padfx / modfx figures)
         shell: bash
         run: |
-          ctest --test-dir build -C Release -R "^(fx|fxzero|padfx|live_chlvl|live_masterm|live_meters2|fxsong|modfx|dsp_layout|pump|pumpsynth|pumpsynth_fuzz|live_fxvalues|dsp_smoke_pump_all|dsp_smoke_pump_synth)$" --no-tests=error -V > subset.log 2>&1; rc=$?
+          rc=0
+          ctest --test-dir build -C Release -R "^(fx|fxzero|padfx|live_chlvl|live_masterm|live_meters2|fxsong|modfx|dsp_layout|pump|pumpsynth|pumpsynth_fuzz|live_fxvalues|dsp_smoke_pump_all|dsp_smoke_pump_synth)$" --no-tests=error -V > subset.log 2>&1 || rc=$?
           cat subset.log
           [ $rc -eq 0 ] || { echo "subset failed (rc=$rc)"; exit 1; }
           if grep -Eq "\*\*\*Skipped|Not Run" subset.log; then echo "a test of the effects subset skipped"; exit 1; fi
