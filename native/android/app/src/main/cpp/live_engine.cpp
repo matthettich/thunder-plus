@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -100,6 +101,13 @@ void LiveEngine::render(float* out, int frames, int64_t wallNs) {
     }
     duckCur_ = g;
   }
+  // F4d: the panel's peak is what THIS callback sent to the device (after the duck), held with a ~0.3 s fall. It was the meter bank's master peak, which only exists while a meters command
+  // keeps the bank on: a page that never asked for meters (or switched them off) read "peak 0.00" over audible sound. One pass over the block, two relaxed stores; no meter record is needed.
+  float pl = 0.f, pr = 0.f;
+  for (int i = 0; i < frames; i++) { const float a = std::fabs(out[2 * (size_t)i]), b = std::fabs(out[2 * (size_t)i + 1]); if (a > pl) pl = a; if (b > pr) pr = b; }
+  float fall = 1.f - (float)frames / (float)(0.3 * cfg_.sampleRate); if (fall < 0.f) fall = 0.f;
+  const float hl = outPk_[0].load(std::memory_order_relaxed) * fall, hr = outPk_[1].load(std::memory_order_relaxed) * fall;
+  outPk_[0].store(pl > hl ? pl : hl, std::memory_order_relaxed); outPk_[1].store(pr > hr ? pr : hr, std::memory_order_relaxed);
   calls_.fetch_add(1, std::memory_order_release);
 }
 
@@ -198,7 +206,7 @@ std::string LiveEngine::statusJson() {
     "{\"state\":%d,\"row\":%d,\"step\":%d,\"bpm\":%.1f,\"clockF\":%lld,\"voices\":%d,\"under\":%u,\"outLat\":%d,\"songRev\":%lld,\"padsId\":%lld,\"records\":%llu,\"gaps\":%llu,"
     "\"pkL\":%.4f,\"pkR\":%.4f,\"errors\":%d,\"fatal\":%d,\"lastError\":\"%s\",\"notesLate\":%u,\"runnerSkips\":%u}",
     st_.state, st_.row, st_.step, st_.bpm, (long long)st_.clockF, st_.voices, st_.under, st_.outLat, (long long)st_.songRev, (long long)st_.padsId,
-    (unsigned long long)st_.records, (unsigned long long)st_.gaps, (double)st_.masterPk[0], (double)st_.masterPk[1], st_.errors, st_.fatal, st_.lastError.c_str(), st_.notesLate, st_.runnerSkips);
+    (unsigned long long)st_.records, (unsigned long long)st_.gaps, (double)outPk_[0].load(std::memory_order_relaxed), (double)outPk_[1].load(std::memory_order_relaxed), st_.errors, st_.fatal, st_.lastError.c_str(), st_.notesLate, st_.runnerSkips);
   return b;
 }
 
