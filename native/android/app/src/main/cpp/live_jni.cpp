@@ -102,6 +102,8 @@ constexpr int kHintTargetPct = 50;       // F4d: the ADPF target as a share of t
 constexpr ma_uint32 kMinStatFrames = 32;
 constexpr int kTuneRefusals = 3;
 constexpr double kTuneStartS = 0.012;   // the start size, at least 2 bursts (GUESS: 12 ms keeps the latency near what the web path had on screen-on while leaving room for a heavy block)
+constexpr double kTuneStartAheadS = 0.006;   // F4d step 3: the start size with render-ahead (GUESS: the callback is a copy, 2 % of its period on the Fold with 0 xruns at 768 fr; the tuner still grows it on xruns)
+std::atomic<bool> g_aheadRunning{false};     // the running engine renders ahead (set at nativeStart)
 constexpr double kTuneMaxS = 0.080;     // the cap: past ~80 ms a bigger buffer only hides a callback that is too slow (the `load` figure then says so)
 std::atomic<int> g_tuneGen{0};   // bumped by a miniaudio re-route (onDeviceNotification) and by nativeReopenStream: AAudio may hand the new stream the old pointer, so the pointer alone cannot say "new stream"
 struct Tune {
@@ -132,7 +134,7 @@ int tuneLocked(void* stream, int x, int b, int sr) {
     return false;
   };
   // every round, not only the first: the first poll of a stream can come before its first callback, and the floor depends on the callback size seen
-  const int floor = tpa::tuneFloor(burst, cbMax, sr, kTuneStartS, ceil);
+  const int floor = tpa::tuneFloor(burst, cbMax, sr, g_aheadRunning.load(std::memory_order_relaxed) ? kTuneStartAheadS : kTuneStartS, ceil);
   if (b < floor) setTo(floor);
   if (fresh) g_tune.startBuf = b;
   else if (x > g_tune.lastX) { g_tune.lastX = x; if (b < ceil && setTo(tpa::tuneGrow(b, burst, ceil))) g_tune.grows++; }   // +25 % (whole bursts) in a round with new xruns
@@ -226,6 +228,8 @@ inline void hintCallback(int64_t periodNs, int64_t workNs, bool session) {
 // true: the engine renders on its own ordinary thread into a ring and dataCallback only copies. false: the direct path of every build before this one (dataCallback calls the core).
 std::atomic<bool> g_renderAhead{true};
 std::atomic<int> g_aheadQ{4};            // quanta of 128 frames (GUESS: 4 = 10.7 ms of ring; the owner plays pads live, so start small and count the short reads)
+std::atomic<bool> g_background{false};   // the shell: the app is not in front (the activity paused: screen off, another app). The ring then runs at least kBgQuanta deep; back in front, at the user's depth
+constexpr int kBgQuanta = 24;            // 64 ms at 48 kHz (GUESS from the Fold, 29 Nov 12:56: screen off, depth 4: ~3 short reads a second of ~64 frames each, the ring's minimum 320 of 512)
 constexpr int kRendHintPct = 50;         // the renderer's ADPF target as a share of one quantum's length (GUESS, as kHintTargetPct)
 // The renderer thread's own business, done ON that thread through LiveEngine's hooks: its nice value and its ADPF session. It is an ordinary (CFS) thread, so the binder call that makes the session is fine here.
 // The five APerformanceHint calls are g_hint's (resolved under g_dev in nativeStart before the thread exists; never changed afterwards).
@@ -368,6 +372,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     if (rc == 0) g.lastLatNs = v;
     if (rc != THUNDER_LIVE_E_BUSY) { int64_t exp = v; g.pendLatNs.compare_exchange_strong(exp, -1); }
   });
+  g_aheadRunning.store(ec.renderAhead); eng->setAheadFloor(g_background.load() ? kBgQuanta : 0);
   { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
   eng->startThreads();
@@ -885,8 +890,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const size_t m = std::strlen(b);
   if (ah.on) {
     const int rs = g_rh.state.load();
-    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
-                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : "", ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6,
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wake %.1f ms, quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? " BACKGROUND FLOOR" : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6,
                   (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
@@ -906,6 +911,11 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead
   g_aheadQ.store(q);
   auto eng = g.eng.get(); if (eng) eng->setAhead(q);
   return (jint)q;
+}
+// The shell: the app left the front (true) or came back (false). In the background the ring runs at least kBgQuanta deep (nobody plays pads then; the user's depth is kept for the return).
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) {
+  g_background.store(on == JNI_TRUE);
+  auto eng = g.eng.get(); if (eng) eng->setAheadFloor(on == JNI_TRUE ? kBgQuanta : 0);
 }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load()); }
 

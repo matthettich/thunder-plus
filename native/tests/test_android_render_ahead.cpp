@@ -194,6 +194,17 @@ int main() {
     CHECK(waitFor([&] { return A.ringFill() == 256; }, 3000), "depth 2: fill %d", A.ringFill());
     A.setAhead(4);
     CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000), "depth 4 again: fill %d", A.ringFill());
+    // the shell's background floor: deeper while it is set, the user's depth untouched, and the ring drains back by itself when it is lifted
+    A.setAheadFloor(24);
+    CHECK(A.ahead() == 4 && A.aheadTarget() == 24 * 128 && A.aheadStats(false).floor == 24, "floor 24: target %d", A.aheadTarget());
+    CHECK(waitFor([&] { return A.ringFill() == 24 * 128; }, 3000), "the floor is filled: %d", A.ringFill());
+    A.setAheadFloor(0);
+    CHECK(A.aheadTarget() == 512, "floor lifted: target %d", A.aheadTarget());
+    { const int64_t c0 = A.engineCalls(); std::vector<float> o(2 * 128); int reads = 0;
+      while (A.ringFill() > 512 && reads < 100) { A.render(o.data(), 128, 7000000000LL); reads++; }
+      CHECK(reads == 20 && A.engineCalls() == c0, "the ring drained to the depth by reads alone (%d reads, %lld quanta rendered meanwhile)", reads, (long long)(A.engineCalls() - c0));
+      CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000) && A.aheadStats(false).shortReads == A.shortReads(), "and holds there: %d", A.ringFill()); }
+    A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0);
   }
 
   // 5. the wake: a read wakes the renderer (well inside the 20 ms backstop); the two counters

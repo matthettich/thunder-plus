@@ -102,6 +102,10 @@ class MainActivity : Activity() {
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
     override fun onPause() { ui.removeCallbacks(refresh); super.onPause() }
+    // F4d: not visible (screen off, another app over it) = a deeper render-ahead ring, nobody plays pads then; visible again = the owner's depth. onStart / onStop, not onResume / onPause:
+    // in split screen the app is paused but still seen and played.
+    override fun onStart() { super.onStart(); try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { Log.i("ThunderLive", "background flag: n/a ($e)") } }
+    override fun onStop() { try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed

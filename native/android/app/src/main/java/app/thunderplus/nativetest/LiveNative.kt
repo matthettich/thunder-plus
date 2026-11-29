@@ -71,6 +71,8 @@ object LiveNative {
     external fun nativeSetAhead(quanta: Int): Int
     /** F4d: the ring depth in force, in 128-frame quanta. */
     external fun nativeAhead(): Int
+    /** F4d: the app left the front (true: the activity paused, screen off or another app) or came back (false). In the background the render-ahead ring runs deeper; the stored depth is not changed. */
+    external fun nativeSetBackground(on: Boolean)
 
     // ---- H1c ----
     /** Rebuilds the OUTPUT STREAM at the engine's rate and keeps the host (song, pads, rate). Stops the transport first and does not restart it. The rate, or a negative code (the host ended too when -1). */

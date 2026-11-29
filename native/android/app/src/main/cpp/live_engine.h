@@ -49,6 +49,8 @@ struct AheadStats {
   uint64_t shortReads = 0, shortFrames = 0, quanta = 0;          // since create
   double loadPeak = 0, loadAvg = 0;                               // the renderer's time for a quantum over the quantum's length (1 = real time)
   int64_t worstNs = 0;                                            // the slowest quantum since the last read
+  int64_t wakeNs = 0;                                             // the longest time from a callback's wake to the renderer's next quantum since the last read (how long the thread was kept waiting)
+  int floor = 0;                                                  // the shell's floor on the depth, quanta (0: none): setAheadFloor
 };
 
 class LiveEngine {
@@ -93,7 +95,10 @@ class LiveEngine {
   void setRendererHooks(const RendererHooks& h) { hooks_ = h; }   // before startThreads
   int setAhead(int quanta);                                       // ANY thread, while running too: the depth it kept (clamped). The renderer fills up to it / lets the callback drain down to it
   int ahead() const { return depth_.load(std::memory_order_relaxed); }
-  int aheadTarget() const;                                        // frames: max(depth x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
+  // ANY thread. A floor under the depth for as long as the shell says so (0: none; the screen is off / the app is not in front: nobody plays pads, so latency is free and a deep ring
+  // rides out a renderer the system keeps waiting). The user's depth is not touched: floor 0 and the ring drains back to it by itself (the renderer waits while the callback reads).
+  void setAheadFloor(int quanta);
+  int aheadTarget() const;                                        // frames: max(max(depth, floor) x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
   // CONTROL side (one caller at a time: the shell holds g_life). park: returns when the renderer has finished its quantum and waits: no process call runs until unpark. Also returns when the threads are stopped.
   void parkRenderer();
   void unparkRenderer();
@@ -193,7 +198,8 @@ class LiveEngine {
   std::vector<float> ql_, qr_;                // the renderer's quantum (128 each), made at create
   std::thread renderer_;
   std::atomic<int64_t> procCalls_{0};
-  std::atomic<int> depth_{4};
+  std::atomic<int> depth_{4}, floor_{0};
+  std::atomic<int64_t> rWakeNs_{0};
   std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
   std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
   std::atomic<bool> rSleeping_{false};        // the renderer is in (or about to enter) its futex wait

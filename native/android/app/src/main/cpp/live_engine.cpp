@@ -71,7 +71,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
     ql_.assign((size_t)kQ, 0.f); qr_.assign((size_t)kQ, 0.f);
     depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
     cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
-    shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1);
+    shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0);
     rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
     { std::lock_guard<std::mutex> g(pm_); parkWant_.store(false); parked_ = false; parkedPub_.store(false); }
   }
@@ -194,7 +194,13 @@ int LiveEngine::aheadTarget() const {
   if (!ring_.ready()) return 0;
   const int cb = cbMaxSeen_.load(std::memory_order_relaxed);
   const int byCb = (cb + kQ - 1) / kQ * kQ + 2 * kQ;
-  return std::min(std::max(depth_.load(std::memory_order_relaxed) * kQ, byCb), ring_.capacity() - kQ);
+  const int d = std::max(depth_.load(std::memory_order_relaxed), floor_.load(std::memory_order_relaxed));
+  return std::min(std::max(d * kQ, byCb), ring_.capacity() - kQ);
+}
+
+void LiveEngine::setAheadFloor(int quanta) {
+  floor_.store(quanta <= 0 ? 0 : std::min(std::max(quanta, kAheadMin), kAheadMax), std::memory_order_relaxed);
+  if (cfg_.renderAhead && run_.load()) { wakeWord_.fetch_add(1); futexWake(&wakeWord_); }
 }
 
 int LiveEngine::setAhead(int quanta) {
@@ -245,6 +251,8 @@ AheadStats LiveEngine::aheadStats(bool resetWindow) {
   a.shortReads = shortReads_.load(std::memory_order_relaxed); a.shortFrames = shortFrames_.load(std::memory_order_relaxed); a.quanta = rQuanta_.load(std::memory_order_relaxed);
   a.loadPeak = rLoadPeak_.load(std::memory_order_relaxed); a.loadAvg = rLoadAvg_.load(std::memory_order_relaxed);
   a.worstNs = resetWindow ? rWorstNs_.exchange(0, std::memory_order_relaxed) : rWorstNs_.load(std::memory_order_relaxed);
+  a.wakeNs = resetWindow ? rWakeNs_.exchange(0, std::memory_order_relaxed) : rWakeNs_.load(std::memory_order_relaxed);
+  a.floor = floor_.load(std::memory_order_relaxed);
   return a;
 }
 
@@ -255,6 +263,7 @@ void LiveEngine::renderLoop() {
   const int64_t quantumNs = (int64_t)((double)kQ * 1e9 / cfg_.sampleRate);
   if (hooks_.start) hooks_.start(hooks_.user, quantumNs);
   float* const l = ql_.data(); float* const r = qr_.data();
+  bool slept = false;   // the last thing this thread did was sleep: the next quantum's start, less the time of the callback that woke it, is how long the system kept it waiting
   while (run_.load()) {
     if (parkWant_.load()) {
       std::unique_lock<std::mutex> lk(pm_);
@@ -268,6 +277,7 @@ void LiveEngine::renderLoop() {
     const uint32_t seen = wakeWord_.load();   // BEFORE the fill is read: a callback that reads after this changes the word, and the wait below returns at once
     if (ring_.fill() + kQ <= aheadTarget()) {
       const int64_t t0 = monoNs();
+      if (slept) { slept = false; const int64_t w = t0 - cbNs_.load(); if (w > 0 && w < 10000000000LL && w > rWakeNs_.load(std::memory_order_relaxed)) rWakeNs_.store(w, std::memory_order_relaxed); }   // (a figure for the status line; a host with another clock for its callbacks gets nonsense here, nothing depends on it)
       const int64_t f0 = (int64_t)ring_.written();   // the host's frame count IS the frames rendered: always the previous call's end, never a re-anchor
       const int rc = thunder_live_process(L_, l, r, kQ, f0, wallOfFrame(f0));   // the outputs are written even on an error (zeros)
       (void)rc;
@@ -283,7 +293,7 @@ void LiveEngine::renderLoop() {
       continue;
     }
     rSleeping_.store(true);
-    if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) futexWait(&wakeWord_, seen, kRendererNapNs);
+    if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) { futexWait(&wakeWord_, seen, kRendererNapNs); slept = true; }
     rSleeping_.store(false);
   }
   if (hooks_.stop) hooks_.stop(hooks_.user);
