@@ -62,7 +62,10 @@ class MacPlatform : public tpd::IPlatform {
     return [p runModal] == NSModalResponseOK && p.URL ? S(p.URL.path) : std::string();
   }
   std::string pickSaveFile(const std::string& dir, const std::string& name, const std::string&, const std::string& ext) override {
-    if (selftest) return "";
+    if (selftest) {   // P1-1: the selftest's render write goes to a real temp file (a name starting "tpd-selftest-"); every other Save dialog answers "cancelled"
+      if (name.compare(0, 13, "tpd-selftest-") != 0) return "";
+      return S([NSTemporaryDirectory() stringByAppendingPathComponent:N(name)]);
+    }
     NSSavePanel* p = [NSSavePanel savePanel]; p.allowedFileTypes = @[ N(ext) ]; p.nameFieldStringValue = N(name); p.canCreateDirectories = YES;
     if (!dir.empty()) p.directoryURL = [NSURL fileURLWithPath:N(dir)];
     return [p runModal] == NSModalResponseOK && p.URL ? S(p.URL.path) : std::string();

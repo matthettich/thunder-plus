@@ -53,7 +53,7 @@ else()
 endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
-  set(TPD_TESTS app_scheme translator put_store desktop_api live_host session shell_core audio_devices midi_registry input_capture audio_session tfx)
+  set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx)
   if(NOT MSVC)
     list(APPEND TPD_TESTS midi_manager)
   endif()
