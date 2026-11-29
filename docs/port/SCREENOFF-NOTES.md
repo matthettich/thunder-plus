@@ -135,3 +135,9 @@ Read (Opus triage, not measured further):
 - The clock tests (N0) were not run on this load and the header says `sr 0`.
 
 Next (top model, real-time code): stage timing of an idle block on the Fold, the callback-size mismatch, then step 3 (render-ahead thread) only if the idle cost can't be removed.
+
+Same load, **playing** (owner, 3 min later): `playing row 54 · voices 12 · peak 0.00 · underruns 23736 · buffer 1440 fr (cap 1536, burst 96) grew 343 · xruns 23795 · load peak 141 % avg 83 % · callback 1536 fr (burst callbacks) · hint on (reports 6122, fails 0) · cpu 6`
+- **Avg load is the same playing (83 %) as stopped (84 %)**: the 12 voices add almost nothing on average. The fixed per-block cost is the problem.
+- **cpu 6 (a big core) this time, load unchanged**: the per-frame cost is NOT only small-core placement. Look at the engine's own per-block work.
+- **`peak 0.00` while playing 12 voices with audible output**: the shell's peak readout isn't fed on this path (or it reads a different bus). Check it with the stage timing.
+- Owner also reports **the header's time-left countdown is not aligned with the song** on this build (details asked: total wrong, drift or jumps). Likely the page's clock vs the native engine's position; check whether the countdown reads the engine's row.
