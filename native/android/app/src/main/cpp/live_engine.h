@@ -160,6 +160,7 @@ class LiveEngine {
   void renderLoop();                          // the RENDERER thread
   void renderFromRing(float* out, int frames, int64_t wallNs);   // AUDIO, renderAhead
   void applyDuck(float* out, int frames);     // AUDIO
+  void outPeak(const float* out, int frames); // AUDIO
   void wakeRenderer();                        // ANY (the callback: one atomic add, and a futex wake only when the renderer sleeps)
   int64_t wallOfFrame(int64_t f) const;       // RENDERER: when the callback will reach host frame f (0: no callback yet)
   void drainQueue();   // completes every queued task with -1000
@@ -171,6 +172,7 @@ class LiveEngine {
   bool chainsOn_ = false;
   std::vector<float> l_, r_;                  // the audio thread's de-interleave scratch (max_block each), made at create
   int64_t frame0_ = 0;                        // the running host frame: the audio thread's alone
+  std::atomic<float> outPk_[2] = {{0.f}, {0.f}};   // F4d: the output peak of the last callbacks (audio thread writes, statusJson reads)
   std::atomic<int64_t> calls_{0};
   std::atomic<float> duckTarget_{1.f};
   std::atomic<int64_t> cbFrame_{0}, cbNs_{0};
@@ -210,7 +212,7 @@ class LiveEngine {
   struct Status {
     int state = 0; int row = 0, step = 0; double bpm = 0; int64_t clockF = 0; int voices = 0; uint32_t under = 0; int outLat = 0;
     int64_t songRev = -1, padsId = -1; uint32_t lastSeq = 0; uint64_t records = 0, gaps = 0;
-    float masterPk[2] = {0, 0};
+    float masterPk[2] = {0, 0};   // the meter bank's master peak (kept for the tests that read the record; the status JSON's pkL / pkR are outPk_)
     int errors = 0, fatal = 0; std::string lastError;
     uint32_t notesLate = 0, runnerSkips = 0;
   } st_;
