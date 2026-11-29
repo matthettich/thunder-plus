@@ -5,6 +5,8 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <pthread.h>
+#include <sched.h>
+#include <unistd.h>
 #include <time.h>
 
 #include <algorithm>
@@ -106,6 +108,81 @@ int tuneLocked(void* stream, int x, int b, int sr) {
   return b;
 }
 
+// F4d step 1 (28 Nov, docs/port/SCREENOFF-NOTES.md): an ADPF performance hint session on the audio thread. The Fold's per-frame cost on the low-latency path was ~3x the power-saving path's
+// (768 fr callbacks: 70 % of 16 ms = ~14.6 us/frame; 4800 fr: 24 % of 100 ms = ~5 us/frame), the signature of a thread the scheduler keeps on a slow core / low clock because each callback looks
+// small. APerformanceHint (API 33, libandroid; dlsym because minSdk is 29) tells it the deadline (the callback period) and the work each callback actually took, so it can raise the clock.
+// Threads: the CALLBACK publishes its tid and reports every callback (report / updateTarget only: what Oboe's AdpfWrapper does from its callback). The POLLER (nativeStatus, under g_dev) creates
+// the session for that tid (a binder call: never on the audio thread) and publishes it. A re-route runs a new callback thread: the poller makes a new session and RETIRES the old one, which is only
+// closed after the stream is gone (teardown / reopen / failed start: no callback can still hold it).
+struct Hint {
+  bool resolved = false;   // under g_dev
+  void* (*getManager)() = nullptr;
+  void* (*create)(void*, const int32_t*, size_t, int64_t) = nullptr;
+  int (*update)(void*, int64_t) = nullptr;
+  int (*report)(void*, int64_t) = nullptr;
+  void (*close)(void*) = nullptr;
+  std::atomic<void*> sess{nullptr};
+  std::atomic<int32_t> cbTid{0};        // written by the callback
+  std::atomic<int64_t> periodNs{0};     // written by the callback: the deadline the session is created with
+  int32_t sessTid = 0;                  // poller only (under g_dev)
+  std::vector<void*> retired;           // poller only (under g_dev)
+  void* cbSess = nullptr; int64_t cbTarget = 0; uint32_t cbN = 0;   // the callback's own copies
+  std::atomic<int> reports{0}, fails{0}, sessions{0}, cpu{-1};
+  std::atomic<int> state{0};            // 0 not tried, 1 no API on this phone, 2 session up, 3 createSession failed
+};
+Hint g_hint;
+
+// Under g_dev. Resolves the five calls once per process (libandroid stays loaded: the library links it).
+void hintResolveLocked() {
+  if (g_hint.resolved) return;
+  g_hint.resolved = true;
+  void* lib = dlopen("libandroid.so", RTLD_NOW);
+  if (!lib) return;
+  g_hint.getManager = (void* (*)())dlsym(lib, "APerformanceHint_getManager");
+  g_hint.create = (void* (*)(void*, const int32_t*, size_t, int64_t))dlsym(lib, "APerformanceHint_createSession");
+  g_hint.update = (int (*)(void*, int64_t))dlsym(lib, "APerformanceHint_updateTargetWorkDuration");
+  g_hint.report = (int (*)(void*, int64_t))dlsym(lib, "APerformanceHint_reportActualWorkDuration");
+  g_hint.close = (void (*)(void*))dlsym(lib, "APerformanceHint_closeSession");
+}
+
+// Under g_dev, from the poller: a session for the callback thread it has not got one for yet.
+void hintPollLocked() {
+  hintResolveLocked();
+  if (!g_hint.getManager || !g_hint.create || !g_hint.report || !g_hint.close) { g_hint.state = 1; return; }
+  const int32_t tid = g_hint.cbTid.load(std::memory_order_relaxed);
+  const int64_t target = g_hint.periodNs.load(std::memory_order_relaxed);
+  if (tid <= 0 || target <= 0 || tid == g_hint.sessTid) return;
+  void* mgr = g_hint.getManager();
+  void* s = mgr ? g_hint.create(mgr, &tid, 1, target) : nullptr;
+  g_hint.sessTid = tid;   // one try per thread: a failed create is not retried every 500 ms
+  if (!s) { g_hint.state = 3; return; }
+  if (void* old = g_hint.sess.exchange(s, std::memory_order_acq_rel)) g_hint.retired.push_back(old);
+  g_hint.sessions++; g_hint.state = 2;
+}
+
+// Under g_dev, with NO stream running (after ma_device_uninit): closes every session; the next stream's poll makes a new one.
+void hintCloseLocked() {
+  void* s = g_hint.sess.exchange(nullptr, std::memory_order_acq_rel);
+  if (g_hint.close) { if (s) g_hint.close(s); for (void* r : g_hint.retired) g_hint.close(r); }
+  g_hint.retired.clear();
+  g_hint.sessTid = 0; g_hint.cbTid = 0; g_hint.periodNs = 0; g_hint.cbSess = nullptr; g_hint.cbTarget = 0;
+  if (g_hint.state == 2 || g_hint.state == 3) g_hint.state = 0;
+}
+
+// The audio callback's part: no lock, no allocation. tid once per thread, the CPU every 64 callbacks (for the tune line), then the target (only when the period changed) and the report.
+inline void hintCallback(int64_t periodNs, int64_t workNs) {
+  static thread_local int32_t myTid = 0;
+  if (!myTid) myTid = (int32_t)gettid();
+  if (g_hint.cbTid.load(std::memory_order_relaxed) != myTid) g_hint.cbTid.store(myTid, std::memory_order_relaxed);
+  if (g_hint.periodNs.load(std::memory_order_relaxed) != periodNs) g_hint.periodNs.store(periodNs, std::memory_order_relaxed);
+  if ((g_hint.cbN++ & 63) == 0) g_hint.cpu.store(sched_getcpu(), std::memory_order_relaxed);
+  void* s = g_hint.sess.load(std::memory_order_acquire);
+  if (!s) return;
+  if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = periodNs; }   // created with this period by the poller (or close to it)
+  if (periodNs != g_hint.cbTarget && g_hint.update) { g_hint.update(s, periodNs); g_hint.cbTarget = periodNs; }
+  if (g_hint.report(s, workNs > 0 ? workNs : 1) == 0) g_hint.reports.fetch_add(1, std::memory_order_relaxed); else g_hint.fails.fetch_add(1, std::memory_order_relaxed);
+}
+
 std::mutex g_inMu;
 std::shared_ptr<tpa::LiveEngine> g_inEng;   // the engine the MIDI-in sink pushes to (a copy under g_inMu: the reader thread never meets a freed one)
 
@@ -127,6 +204,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   const double now = work / period;
   g_load.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // no allocation, no lock
   g_loadAvg.store(g_loadAvg.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed); g_cbFrames.store((int)frames, std::memory_order_relaxed);
+  hintCallback((int64_t)frames * 1000000000LL / (int64_t)dev->sampleRate, t1 - t0);   // F4d step 1: after the load figures, so its own cost is not in them
 }
 
 // miniaudio's notification callback. It runs on miniaudio's OWN thread (the job thread that re-routed the stream, or the thread that started / stopped it): atomics only, no lock, no JNI, no log.
@@ -197,7 +275,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     g.deviceInit = true; }
   tpa::LiveEngine::Config ec; ec.sampleRate = (double)g.device.sampleRate; ec.maxBlock = 4096; ec.chains = chains == JNI_TRUE;
   std::string err;
-  if (!eng->create(ec, &err)) { LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; } return -2; }
+  if (!eng->create(ec, &err)) { LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked(); } return -2; }
   // H2: the MIDI host on the live handle's thunder_midi (U37-P5-NOTES call order: create, thunder_midiout_create + devices / ports on the control thread, then the audio callback). Before the control
   // thread starts, this thread IS the control thread; afterwards every MIDI control call goes through the control thread's queue (the runner).
   g.midiOn = false;
@@ -239,7 +317,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     tpa::setMidiInSink(nullptr); tpa::midiInStop(); { std::lock_guard<std::mutex> lk(g_inMu); g_inEng.reset(); }
     eng->stopThreads(); if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }
     eng->destroy();
-    { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false;
+    { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked();
       if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; }
     return -3;
   }
@@ -258,7 +336,7 @@ void teardownLocked() {
     const int64_t c0 = eng->audioCalls();
     for (int i = 0; i < 100 && eng->audioCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
-  { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } }   // stops the callback
+  { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } hintCloseLocked(); }   // stops the callback
   g.audioEng.store(nullptr, std::memory_order_release);
   tpa::setMidiInSink(nullptr);
   tpa::midiInStop();   // B3: the reader leaves with the engine (joined, 200 ms bound); the next start restarts it
@@ -293,6 +371,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   std::unique_lock<std::mutex> dl(g_dev);   // status / stream-state readers skip their round while the stream is rebuilt
   ma_device_uninit(&g.device);
   g.deviceInit = false;
+  hintCloseLocked();   // the old stream's callback thread is gone: its session goes with it
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
@@ -437,6 +516,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
         }
         ma_mutex_unlock(&g.device.aaudio.rerouteLock);
       }
+      hintPollLocked();   // F4d step 1: a hint session for the callback thread (g_dev held, the stream up)
     } }
   if (newLatNs >= 0) g.pendLatNs.store(newLatNs);   // B1: posted, not called
   return env->NewStringUTF(eng->statusJson().c_str());
@@ -448,7 +528,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStats
 
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.beginRun(); } }
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtSnapshot(JNIEnv* env, jobject) {
-  char b[400];
+  char b[600];
   rtlog_snapshot sn = rtlog_read(&g_lrt);
   const int sr = g_lrt.sample_rate;
   std::snprintf(b, sizeof b,
@@ -475,7 +555,7 @@ std::shared_ptr<std::vector<uint8_t>> bytesOf(JNIEnv* env, jbyteArray a) {
 long long numOf(std::string_view s, long long def) { if (s.empty()) return def; return std::strtoll(std::string(s).c_str(), nullptr, 10); }
 jstring jstr(JNIEnv* env, const std::string& s) { return env->NewStringUTF(s.c_str()); }
 std::string loadJson(bool ok, int rc, const std::string& err, const char* extra = "") {
-  char b[400]; std::snprintf(b, sizeof b, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\"%s}", ok ? "true" : "false", rc, jsonEscape(err).c_str(), extra); return b;
+  char b[600]; std::snprintf(b, sizeof b, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\"%s}", ok ? "true" : "false", rc, jsonEscape(err).c_str(), extra); return b;
 }
 }  // namespace
 
@@ -707,9 +787,13 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[400];
+  char b[600];
   std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (%u ms callbacks)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
                 g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), (unsigned)kCallbackMs, g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+  static const char* const kHint[] = {"not yet", "no API on this phone", "on", "createSession failed"};
+  const int hs = g_hint.state.load();
+  const size_t n = std::strlen(b);
+  std::snprintf(b + n, sizeof b - n, "  hint %s (sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
   return env->NewStringUTF(b);
 }
 JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }
