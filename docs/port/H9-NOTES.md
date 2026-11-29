@@ -75,7 +75,17 @@ In a sweep run the shell never blocks on a native dialog (Open / Save answer "ca
 ## 5. Results
 
 (CI run of head `f197e64`..`2f70cf2`; the final numbers are in the PR comment.)
-RESULTS_PLACEHOLDER
+Run of head `363a5ed` ("Native desktop", job "Desktop shell (macOS arm64, WKWebView)", macOS 26.7.2, 1024x768 screen): all steps green. Per step (checks, FAIL, of which known = listed in `known-fails.txt`):
+
+| step | checks | FAIL | known |
+|---|---|---|---|
+| probe (features, real NSEvents) | 79 | 0 | 0 |
+| keys.mjs, synthetic key events | 136 | 5 | 5 |
+| keys.mjs, real NSEvent keys | 136 | 6 | 6 |
+| layout.mjs | 378 | 0 | 0 |
+| menus.mjs | 438 | 3 | 3 |
+
+The probe's 10 "real key" reaction checks (Alt+3, Alt+0, F5, F8, Space x2, Alt+R, Alt+L, Ctrl+`,`, Meta+`,`) pass (they had failed with "the shell did not answer in 60000 ms" in the first CI runs of this PR). Cause and fix: see "Unsure" below (section 9, item 1).
 
 ## 6. Follow-ups that need the web app (NOT done; for the lead)
 
@@ -103,4 +113,5 @@ RESULTS_PLACEHOLDER
 
 ## 9. Unsure
 
-UNSURE_PLACEHOLDER
+1. **The probe hang was a CI bug, not the shell (found, 29 Nov).** The "Shell selftest" step started a watchdog `( sleep 150; pkill -f "Thunder Plus.app/Contents/MacOS" ) &` and never ended it. It outlived its step and fired 150 s after that step began, which fell about 90 s into the probe (the first CI run) or about 30 s into the next sweep (later runs), and sent SIGTERM to whatever sweep shell was running. Proof from the logs: the shell's own output (`shell-<name>.txt`) holds `SWEEP: the shell got signal 15` and its 5 s heartbeat lines (a temporary diagnostic, removed again) stop at the moment of the hang; `ps` found no Thunder Plus process; the hang time matched `selftest step start + 150 s` in three runs. Later evals then waited out their 60 s timeouts one by one. The probe's key table up to Meta+S had passed, which is why it looked like a key problem. Fix: the selftest step now keeps the watchdog's pid and kills it after `wait` (`.github/workflows/native-desktop.yml`, selftest step). Driver side: after one missed answer `link.mjs` now fails the following commands after 5 s instead of 60 s, and prints the tail of the shell's own output on a hang. No product code was changed in the end. Nothing is marked "known" for the probe.
+2. Not seen on a runner, still open for the lead: whether Meta+S (Save) in the real shell leaves the page answering for longer than 12 s (a diagnostic run pressed it last and the page answered every 2 s for 12 s; the final run has the original order).
