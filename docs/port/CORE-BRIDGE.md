@@ -219,3 +219,95 @@ Section 7 and 7.1 stay as written. This sub-section is additive only: BRIDGE_V s
 ## 8. H7 additions (desktop audio and MIDI, additive)
 
 `dev.list`, `dev.open`, `rec.arm`, `rec.start`, `rec.stop`, `take` (+ `take.chunk` events), `take.free`, `rt.reset`, `rt.snapshot`, and the `dev`, `rec`, `rec.done`, `midi.ports`, `midi.in` events are real in the desktop shell (they are no longer refused with H7). `hello.caps.midi`, `inputs`, `devices` and `rt` are truthful. Field-level detail: `H7-NOTES.md`.
+
+## 9. The message-support table (review package 11, 28 Nov 2026)
+
+**The rule: a new bridge message is added to both shells, or it is marked here.** `BridgeTranslator.kt` (Android) and `bridge_translator.cpp` (desktop) point to this table in their header comments; an F-review of any change to either translator, to `Bridge.kt` / `LiveBridge.kt` / `Recovery.kt` / `SongFiles.kt` (Android) or to `bridge_session.cpp` / `desktop_api.cpp` / `shell_core.cpp` (desktop) checks that the row for the message is still true.
+
+Built from the code, not from the review, on `origin/native` at `0fc99f8`. Files read: Android `BridgeTranslator.kt`, `Bridge.kt`, `LiveBridge.kt`, `Recovery.kt`, `SongFiles.kt`, `MidiPorts.kt`; desktop `bridge_translator.cpp`, `bridge_session.cpp`, `desktop_api.cpp`, `shell_core.cpp` (plus `bridge_session.h`, `recovery_store.cpp`, `put_store.cpp`, `input_capture.cpp`, `midi_*.cpp` for limits and event names).
+
+Cell words:
+
+- **supported**: the message is acted on.
+- **refused (reply)**: the translator answers with an `err` event `{t:'err', where:<t>, msg, fatal:false}` and, when the message carried an `id`, a `reply {id, err, ok:false, error}` (both shells, same fields). The text in brackets is the `msg`.
+- **not reached**: the message never gets to code that acts on it. Where it falls through the translator's `else` / final branch it is **dropped silently**: no `err`, no `reply`, so an `ask` waits for the page's own timeout (5 s, 30 s for device opens).
+
+In every row, "Android live" means a page that said `hello {live:true}` (`LiveBridge.liveSession`); the N0 test core is covered in its own rows.
+
+### 9.1 Page to shell (`t`)
+
+| `t` | Android | Desktop | Notes (drift) |
+|---|---|---|---|
+| `hello {live:true}` (ask) | supported (`LiveBridge.hello`, core `n2-live`, host `android`) | supported (`BridgeSession::hello`, core `h6-live`, host `desktop`) | **Reply fields differ.** Android `caps`: `files:true`, `recoveryPut:true` always, no `devices`, no `rt`, `inputs:false`; desktop: `files:false`, `recoveryPut` / `inputs` / `midi` truthful, adds `devices:true`, `rt:true`, a top-level `live:true`, and the `audio` / `input` bodies. **Failure reply differs:** Android `{v:1, err, ok:false}`, desktop `{err}` only (no `ok`, no `v`). Both advertise `maxSongBytes` 16 MiB; only desktop enforces it (see `song.load`). |
+| `hello` without `live` (ask) | supported only while no live session: the N0 test core answers (`core:'n0-test'`, `files:true`). After a live session it is routed to `LiveBridge` and answers as a live hello (starts the engine; see 9.4, item 1) | supported: answered `core:'h6-desktop'`, `nativeAudio:false`, `files:false`, nothing started | There is no N0 test core on the desktop. |
+| `song.load` (send, or ask) | supported; ask reply `{ok, pending, rev, reasons, warn}` | supported, same reply | Size: desktop refuses over 16 MiB (`bridge_session.cpp` `post`: err `refused: a song.load over 16 MiB (maxSongBytes)` plus an error reply); Android has no limit. `id` / `rev` are read from the last 200 characters on both (Kotlin `Regex` `[0-9]+` / `-?[0-9]+`; C++ `strtod`, so a decimal or exponent `rev` reads differently). Engine down: both answer `{ok:false, err}`. |
+| `song.patch` | refused (`the live host takes the whole song: send song.load`) | refused (same text) | Same. |
+| `kit.load` | supported; emits `kit` then `fit` | supported; emits `kit` then `fit` | `kit` event body is the core's JSON on Android, a fixed `snprintf` on desktop (same keys). A failed load is an `err` only, no reply, on both. |
+| `kit.patch` | refused (`the live host takes the whole kit: send kit.load`) | refused (same text) | Same. |
+| `put.header` + bytes | supported: header as JSON text, then a binary `ArrayBuffer` message (`LiveBridge.onBytes`) | supported: header as JSON text, then a text message `B:<base64>` | Reply is the `put.done {pid, ok, info}` event on both. Held-bytes cap 256 MiB on both. A `B:` chunk over 24 M characters is refused on desktop only. `info` / error wording differs slightly (Android names the channel: `incomplete (channel 1 has N of M floats)`; desktop `incomplete (a channel has missing floats)`; `pid was started for id X, not Y` vs `another id`). |
+| `buf.use` `kind:'pad'|'var'` | supported | supported | Same rules (`vk` `g|m` plus 1 to 3 digits). |
+| `buf.use` `kind:'sample'|'ir'|'wt'|'sf'` | refused (`buf.use kind 'K' is not an input of the live host`) | refused (same text) | Same; but see 9.4 item 3 for the reply id. |
+| `buf.free` | supported | supported | Android refuses it while the engine is down, desktop applies it (9.4 item 4). |
+| `play`, `stop`, `hold`, `loop`, `bpm`, `lead`, `perf` | supported | supported | `play` with a mode of another JSON type: Android `unknown play mode <value>`, desktop `unknown play mode`. Android's `org.json` coerces numeric strings (`"bpm":"120"` is accepted); desktop requires a JSON number (`bpm without a number`) (9.4 item 5). |
+| `mix.set` | supported for `k` `vol trim pan mute solo out` | same | `k:'send'` refused on both (`mix.set send has no live call (the page folds sends into the song text)`). `tr` accepts 0..32 or `'m'` on both although the refusal text says `0..31 or 'm'`. |
+| `fx.plan`, `fx.commit`, `fx.set` / `fx.param` (12-value vector), `master.config`, `chain.edit`, `pdc.set`, `pads.commit`, `pad.chop`, `engine.reset` | supported | supported | `fx.set` with the old single-parameter form refused on both with the same text. Android's `p` values and `pad.chop` slices coerce numeric strings, desktop's do not. `chain.edit` without the chains host: `rc -9 (not supported by this build)` on both. `engine.reset` failure is signalled differently (9.4 item 2). |
+| `meters.want` (rate only, and the `fx` / `dyn` / `chains` / `master` / `trim` form) | supported | supported | Same rules and refusals. `trim` is read and ignored on both. (The desktop comment at `bridge_translator.cpp:203` says `chains / master / trim are read and ignored, as on Android`; that is stale: `chains` and `master` are acted on, on both.) |
+| `fx.values` (send, or ask) | supported; ask reply `{ok}` / `{ok:false, busy:true, error:'busy'}` / `{ok:false, error:'rc N (...)'}` | supported, same reply bodies | Same. Engine down: both `{ok:false, error:'engine down'}`. |
+| `midi.cfg` | supported (`LiveMidi.apply`) | supported (`MidiManager::applyCfg`); with no MIDI backend an `err` `this shell has no MIDI (hello.caps.midi is false)` | Same translation (`gearDelay` clamped to -50..200 ms, whole ms; `clockIn` read as a boolean or a non-empty string). Android refuses it while the engine is down; desktop does not (9.4 item 4). |
+| `lxp` | supported (changes the SongFit verdict only) | supported | Android refuses it while the engine is down; desktop does not. The Android header comment (`BridgeTranslator.kt:31`) still lists `lxp` and `fx.set` as not on the live host: stale. |
+| `note.on`, `note.off` | refused (`notes from the host are not in the live API (live.h NOT IN THIS API)`) | refused (same text) | Same. |
+| `render.start`, `render.cancel` | refused (`renders do not go through the live host`) | refused (same text) | Same. |
+| `link.set` | refused (`Link is not on the live host`) | refused (same text) | Same. |
+| `dev.list`, `dev.open` (ask) | refused (`audio devices are the shell's own (H1c)`) | supported (`devList`, `devOpen`; `dev.open` ask timeout 30 s on the page side) | Deliberate (H7, section 8): desktop only. |
+| `rec.arm`, `rec.start`, `rec.stop` (ask) | refused (`recording is not on the live host`) | supported; with no input device an error reply `this shell has no audio input (hello.caps.inputs is false)` | Deliberate (H7). |
+| `take`, `take.free` | **not reached** (not in the translator's refusal list: dropped silently) | supported (`takeFetch`: `take.chunk` events then the reply; 64 MiB per call) | Drift: Android refuses `rec.*` with a reply but ignores `take*` without one. Harmless while `caps.inputs` is false. |
+| `rt.reset`, `rt.snapshot` (ask) | **not reached** (dropped silently; no `rt` cap) | supported | Android's logger arrives as the N0 `rtlog` event instead (9.2). |
+| `recovery.put` (send) | supported (`Recovery.handle`, outside the translator, in any mode; over 24 M characters or not a string: ignored) | supported (translator + `RecoveryStore`; the same limit: ignored) | No reply on both. |
+| `recovery.get`, `recovery.drop` (ask) | supported; `get` reply `{ok, title, time, file, source:'put'|'song.load', text}` | supported; `get` reply `{ok, ...}` from `RecoveryStore::getBody`, or `{ok:false, error:'there is no recovery copy'}` | Android also keeps the last `song.load` as a second source (`source:'song.load'`, written on swipe-away); desktop keeps only the page's `put`. |
+| `file.ready`, `file.folders`, `file.pick`, `file.forget`, `file.list`, `file.open`, `file.read`, `file.save`, `file.saveAs` | supported (`SongFiles.kt`, in every mode: live, N0, no engine) | **not reached** (dropped silently). The desktop page uses `D:` envelopes instead (next row); `hello.caps.files` is `false` | Deliberate: different file model (SAF tree vs. native dialogs). |
+| `D:<json>` (`thunder:file-open`, `file-read`, `file-save`, `file-saveas`, `out-pick`, `out-write`, `out-show`, `link-*`, `io-*`, `natural-scroll`, `upd-*`, `page-ready`, `close-ack`, `close-reply`, `playing`, `reload`) | **not reached** (the Android page has no `D:` path) | supported (`DesktopApi::handle`; replies `dreply`, pushes `dpush`); `link-*` answer `false` / `0`, `io-*` answer `ok:false` | Desktop only. |
+| `S:<json>` (selftest verdict) | not reached | supported only under `--selftest`; ignored otherwise | Desktop only. |
+| `open`, `close`, `info`, and the N0 test core's `play` / `stop` / ... without a live session | supported (`ThunderHost.command`, N0 test core) | **not reached** (`Translation::kIgnored`; no N0 test core) | Deliberate. |
+| `dev.fallback` | not reached | supported as an internal message (the hot-plug watcher posts it; a page can too: harmless, it acts only on a device that is really gone) | Desktop only. |
+| a type the shell does not know | not reached: `Ignored`, logged (`Log.i`), no `err`, no reply | not reached: `kIgnored`, no log, no `err`, no reply | CORE-BRIDGE section 2 says "ignored and logged once": Android logs every one, desktop logs none. |
+| not JSON (any known type) | refused (`the message is not JSON`) | refused (same text) | Same. |
+| over the size limit | no limit | refused: `refused: a message over 64 MiB`, `a song.load over 16 MiB (maxSongBytes)`, `a put chunk over 24 M characters`, `the shell's message queue is full` (`err` plus an error reply for an ask); `shell_core.cpp`: `a message over 720 MiB` | Drift: desktop bounds everything, Android bounds only the `PutStore` (256 MiB). |
+
+### 9.2 Shell to page (events and replies)
+
+| `t` | Android | Desktop | Notes (drift) |
+|---|---|---|---|
+| `reply` | supported (`LiveBridge.reply`, `Recovery`, `SongFiles`) | supported (`BridgeSession::reply`) | Both: `{t:'reply', id, ...}`, only when `id >= 0`. |
+| `err` | supported | supported | Same shape. Desktop's engine-restart failure is `fatal:true` (C-2); Android's is `fatal:false` (9.4 item 2). |
+| `engine` `{up, sr}` | supported (`engineReset`; `{up:false}` on a failed stream reopen) | supported (`rebuild`); on failure `{up:false, error}` | Android's failed restart sends no `engine` event with an `error`. |
+| `fit`, `kit`, `clock` (with `load`), and the other events the core drains (`pos`, `song`, `midi.in`, ...) | supported (pump every 20 ms) | supported (pump every 20 ms) | Same; `clock` gets `,"load":x.xxx` added by the shell on both. Desktop sends one batched `emit` per drain, Android one per line. |
+| `put.done` | supported | supported | Same shape. |
+| `device` `{reason, stopped}` | supported: `noisy`, `focus` (`resume`), `stream` (`LiveSession.kt`) | `stream` only (the lost-output fallback) | Audio focus and the noisy broadcast are Android concepts. |
+| `dev` `{kind: lost / changed / reopened, ...}` | not reached | supported (`devEvents`, `devWatch`, `devFallback`) | Desktop only (H7). |
+| `midi.ports` | supported (`MidiPorts.publishPorts`) | supported (`MidiRegistry`) | Same event, built by two implementations (`MidiModel.kt` / `midi_registry.cpp`). |
+| `midi.in` | supported (native `midi_in.cpp`) | supported (`MidiManager` reader thread) | Same. |
+| `rec`, `rec.done`, `take.chunk` | not reached (no input) | supported (`input_capture.cpp`, `closeInputKeepTake`, `takeFetch`) | Desktop only (H7). |
+| `recovery` (after `hello`) | supported with the real `title`, `time`, `file` | supported with `title:''`, `file:null` always (`recovery_store.cpp:60`) | Drift: the desktop page cannot show a title for the recovery copy. |
+| `caps` (at port attach) | supported (`Bridge.doAttach`: `arrayBuffer`, model, webview, `running`) | not reached | Android test-harness event. |
+| `rtlog` | supported (N0 test core only, `ThunderHost.kt:104`) | not reached (`rt.snapshot` and the `--a5-log` file instead) | |
+| `file.opened`, `file.done` | supported (`SongFiles`; `file.done` from the N0 base64 `put` path in `Bridge.kt`) | not reached (`dpush` `thunder:open-path` instead) | |
+| `dreply`, `dpush` | not reached | supported (`DesktopApi`) | Desktop only. |
+
+### 9.3 Where the review's section 7.1 table is wrong
+
+Section 7.1, row 1 says the desktop translator adds `dev.list`, `dev.open`, `rec.*`, `take*`, `rt.reset`, `rt.snapshot` and `recovery.*`, and that Android adds `midi.cfg`, `lxp` and `file.*`. Corrections from the code:
+
+- **`midi.cfg` and `lxp` are in both translators** (`BridgeTranslator.kt:142`, `:170`; `bridge_translator.cpp` `t == "lxp"`, `t == "midi.cfg"`). Only `file.*` is Android-only.
+- **`recovery.*` is on both shells.** Android handles it in `Recovery.kt` (called from `Bridge.kt` before the live check), desktop in its translator; the review notes the first part but lists it as a desktop addition.
+- The Android shell does not just lack `dev.*` and `rec.*`: it **refuses** them with a reply, whereas it silently ignores `take`, `take.free`, `rt.reset` and `rt.snapshot`. "Adds" hides that difference.
+- `desktop_api.cpp` (the `D:` channels) and `thunder:file-*` have no row in 7.1; they are the desktop's counterpart of `file.*`.
+
+### 9.4 Drift that may be a bug (not changed in this package)
+
+1. **Android: `hello` without `live` after a live session starts the live engine.** `Bridge.kt:105` sends every message to `LiveBridge` while `liveSession` is true, so the `"hello"` branch at `Bridge.kt:108` (which calls `endSession()` and answers as the N0 core) can only run when `liveSession` is already false; the `endSession()` there is dead. The page gets a full live reply, `LiveBridge.kt:158` sets `session = false`, and `flag = false` (`:164`) while the pump starts (`:165`). Desktop answers without starting anything (`bridge_session.cpp:228`).
+2. **`engine.reset` that cannot restart:** desktop emits `engine {up:false, error}` and a `fatal:true` err (`bridge_session.cpp:302`); Android emits only `engine {up:false}` first and then a non-fatal err (`LiveBridge.kt:195`, `:200`), so the page has no definite "down for good" signal.
+3. **A refused `buf.use` replies with the buffer id.** `id` is read as the reply id for every message (`BridgeTranslator.kt:124`, `bridge_translator.cpp:103`), but on `buf.use` it is the buffer's id; a refusal (kind `sample` / `ir` / `wt` / `sf`, a missing `pad`, a `var` without `vk`) sends `reply {id:<bufferId>, ok:false}`, which can settle an unrelated pending ask with the same number. Same on both shells.
+4. **Engine-down guard exempts different messages.** Android exempts only `Hello` and `EngineReset` (`LiveBridge.kt:69`), so `buf.free`, `lxp` and `midi.cfg` are refused with the engine-down error. Desktop also exempts `BufFree`, `Lxp`, `MidiCfg`, `Dev*`, `Rec*`, `Take*`, `Rt*` and `Recovery*` (`bridge_session.cpp:121`) and applies them. (Android's `recovery.*` is outside the guard by routing.)
+5. **Numeric strings.** `org.json` coerces `"120"` to a number in `optDouble` / `optInt` (`BridgeTranslator.kt:166`, `:183`, and the `num` helper); the desktop translator requires a JSON number. The same page message can be accepted on Android and refused on desktop.
+6. **`song.load` size:** both shells tell the page `maxSongBytes` 16 MiB; only desktop enforces it (`bridge_session.cpp` `post`).
+7. **Stale header comments:** `BridgeTranslator.kt:31-32` lists `lxp` and `fx.set` as unsupported, `bridge_translator.cpp:203` says `chains / master / trim are read and ignored`. Both are wrong (comment only).
