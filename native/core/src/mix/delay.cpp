@@ -2,17 +2,27 @@
 #include "mix/delay.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 
 namespace thunder {
 
 void DelayRing::init(int capSamples, int maxBlock, int channels) {
-  cap_ = capSamples; R_ = capSamples + maxBlock + 4; n_ = 0; nch_ = channels == 1 ? 1 : 2;
+  cap_ = capSamples; R_ = capSamples + maxBlock + 4; n_ = 0; nch_ = channels == 1 ? 1 : 2; zrun_ = R_;   // (the buffer below is made of zeros)
   b_.reset(new float[(size_t)R_ * (size_t)nch_]()); }
 
+// F4d (idle cost): a block of all-zero BITS into a ring that already holds nothing but zeros changes no sample: only the count moves. 33 tracks' rings (12 MB together) were written every
+// quantum of a stopped or sparse song, most of them zeros over zeros. Bit-exact for every reader: a -0.0f is not a zero here (its bits are not), so it is stored as before.
+static inline bool allZeroBits(const float* p, int N) { uint32_t acc = 0; for (int i = 0; i < N; i++) { uint32_t u; std::memcpy(&u, p + i, sizeof u); acc |= u; } return acc == 0; }
+
 void DelayRing::push(const float* L, const float* R, int N) {
-  float* bl = b_.get(); float* br = bl + R_; int64_t i0 = n_ % R_;
-  if (nch_ == 1) for (int i = 0; i < N; i++) { bl[i0] = L[i]; if (++i0 == R_) i0 = 0; }
-  else for (int i = 0; i < N; i++) { bl[i0] = L[i]; br[i0] = R[i]; if (++i0 == R_) i0 = 0; }
+  const bool z = allZeroBits(L, N) && (nch_ == 1 || allZeroBits(R, N));
+  if (z && zrun_ >= R_) { n_ += N; return; }
+  zrun_ = z ? zrun_ + N : 0;   // (only whole zero blocks count: a block with any other bit starts the count again)
+  float* bl = b_.get(); float* br = bl + R_; const int64_t i0 = n_ % R_;
+  const int first = (int)std::min<int64_t>(N, R_ - i0);   // up to the ring's end, then from its start (N <= maxBlock < R_)
+  std::memcpy(bl + i0, L, sizeof(float) * (size_t)first); if (N > first) std::memcpy(bl, L + first, sizeof(float) * (size_t)(N - first));
+  if (nch_ == 2) { std::memcpy(br + i0, R, sizeof(float) * (size_t)first); if (N > first) std::memcpy(br, R + first, sizeof(float) * (size_t)(N - first)); }
   n_ += N;
 }
 

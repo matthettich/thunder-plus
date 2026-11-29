@@ -326,6 +326,11 @@ if(NOT MSVC)
   target_compile_options(test_pdcmix PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME pdcmix COMMAND test_pdcmix)
+# F4d: DelayRing's zero-over-zero skip against a ring that writes every sample (bit-identical reads)
+add_executable(test_delay_zero test_delay_zero.cpp)
+target_link_libraries(test_delay_zero PRIVATE thunder_core)
+target_include_directories(test_delay_zero PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+add_test(NAME delay_zero COMMAND test_delay_zero)
 
 # U10: the beat clock against the core processor's own clock output (tools/beat-dump.mjs, a Node vm) and the effects nodes' delayed readers.
 add_executable(test_beat test_beat.cpp)
