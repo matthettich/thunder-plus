@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "a5_xrun.h"
+#include "buf_tune.h"
 #include "engine_slot.h"
 #include "live_engine.h"
 #include "midi_in.h"
@@ -73,6 +74,7 @@ std::mutex g_loadM;  // the three loads (project / song / kit) run one at a time
 rtlog g_lrt;         // A5's clock-drift logger on the live callback
 tpa::XrunGate g_xrun;   // the stream's xrun count since the A5 run began: fed to g_lrt by the status poll (verify-n2 F2)
 std::atomic<double> g_loadAvg{0.0}; std::atomic<int> g_cbFrames{0};   // F4b: the AVERAGE load (no peak hold) and the last callback's size, for the tuner line
+std::atomic<int> g_cbMax{0};   // F4d: the largest callback of this stream (the callback raises it, the tuner zeroes it on a new stream): the buffer must hold two of THESE, whatever the burst is
 std::atomic<double> g_load{0.0};   // CORE-BRIDGE 7 G9: the callback's time over its period, peak-held with decay (written by the audio thread, read by Kotlin)
 
 // F4 (docs/port/SCREENOFF-NOTES.md): the output buffer tuner. The low-latency stream opens near its minimum (about 2 bursts) and nothing grew it: the first real native run on the Fold (28 Nov,
@@ -83,41 +85,56 @@ constexpr ma_uint32 kCallbackMs = 16;   // F4c: the forced callback size, used o
 // F4d step 2 (28 Nov): back to AAudio's own burst-sized callbacks on the low-latency profile, with the ADPF hint (step 1) raising the clock and the tuner below still growing the
 // BUFFER on xruns. F4c's forced 16 ms callbacks (true here) stay one switch away: 768 fr still counted 1 980 xruns, so the size alone was not the fix.
 constexpr bool kForceCallback = false;
+// F4d (29 Nov): noFixedSizedCallback. Without it miniaudio puts its own intermediary buffer between AAudio and dataCallback, sized periodSizeInFrames; with no period asked for, the AAudio backend
+// reports period = the stream's whole CAPACITY (getFramesPerDataCallback answers 0), so dataCallback was asked for 1536 frames once every 16 bursts, inside one 2 ms burst callback: 32 ms of
+// audio to render before a 30 ms buffer ran dry. That, not the engine, was the Fold's "callback 1536 fr", the xruns of every run since F4, and a load figure measured against a 32 ms period.
+// With it the callback gets exactly what AAudio asks for (the burst on the low-latency path; any size: LiveEngine::render takes what comes).
 inline void applyCallbackSize(ma_device_config& cfg) {
   cfg.performanceProfile = ma_performance_profile_low_latency;
+  cfg.noFixedSizedCallback = MA_TRUE;
   if (!kForceCallback) return;
   cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
   cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only)
 }
+constexpr int kHintTargetPct = 50;       // F4d: the ADPF target as a share of the callback period (GUESS: half; lower = more clock and more battery)
+constexpr ma_uint32 kMinStatFrames = 32;
+constexpr int kTuneRefusals = 3;
 constexpr double kTuneStartS = 0.012;   // the start size, at least 2 bursts (GUESS: 12 ms keeps the latency near what the web path had on screen-on while leaving room for a heavy block)
 constexpr double kTuneMaxS = 0.080;     // the cap: past ~80 ms a bigger buffer only hides a callback that is too slow (the `load` figure then says so)
 std::atomic<int> g_tuneGen{0};   // bumped by a miniaudio re-route (onDeviceNotification) and by nativeReopenStream: AAudio may hand the new stream the old pointer, so the pointer alone cannot say "new stream"
 struct Tune {
-  void* stream = nullptr; int lastX = 0; int gen = -1;
-  std::atomic<int> buf{0}, cap{0}, burst{0}, grows{0}, startBuf{0}, lastXr{0};
+  void* stream = nullptr; int lastX = 0; int gen = -1; int stuck = 0, refused = 0;   // stuck: the size at which setBufferSizeInFrames stopped growing this stream (0 = not met), after kTuneRefusals refusals in a row
+  std::atomic<int> stuckPub{0};   // (for the line)
+  std::atomic<int> buf{0}, cap{0}, burst{0}, grows{0}, startBuf{0}, lastXr{0}, ceil{0};
 };
 Tune g_tune;
 tpa::OutLatency g_outLat;   // P2-1: the output buffer nativeStatus last read, as ms for nativeRtSnapshot; 0 = not measured / engine off
 
-// Under g_dev + rerouteLock with a live stream. Returns the buffer size after tuning.
+// Under g_dev + rerouteLock with a live stream. Returns the buffer size after tuning. The arithmetic is buf_tune.h (host-tested).
 int tuneLocked(void* stream, int x, int b, int sr) {
   if (!g.aaSetBuf || !g.aaBurst || sr <= 0) return b;
   const int burst = g.aaBurst(stream), cap = g.aaCap ? g.aaCap(stream) : 0;
   if (burst <= 0 || x < 0) return b;   // a negative count is an AAudio error (a disconnected stream), not a new stream
-  const int maxF = std::max(2 * burst, std::min(cap > 0 ? cap : (int)(kTuneMaxS * sr), (int)(kTuneMaxS * sr)));
   const int gen = g_tuneGen.load(std::memory_order_relaxed);
-  if (stream != g_tune.stream || gen != g_tune.gen || x < g_tune.lastX) {   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
-    g_tune.stream = stream; g_tune.gen = gen; g_tune.lastX = x; g_tune.grows = 0;
-    const int cb = kForceCallback ? (int)((int64_t)sr * kCallbackMs / 1000) : burst;   // F4c: the buffer must hold two callbacks, or every callback is an xrun
-    int want = std::max({2 * burst, 2 * cb, ((int)(kTuneStartS * sr) + burst - 1) / burst * burst});
-    want = std::min(want, maxF);
-    if (want > b) { const int r = g.aaSetBuf(stream, want); if (r > 0) b = r; }
-    g_tune.startBuf = b;
-  } else if (x > g_tune.lastX) {
-    g_tune.lastX = x;
-    if (b < maxF) { const int r = g.aaSetBuf(stream, std::min(b + std::max(burst, (b / 4 + burst - 1) / burst * burst), maxF)); if (r > 0) { b = r; g_tune.grows++; } }   // +25 % (whole bursts) a round: 96-fr bursts reach the cap in seconds, not ~17 s
-  }
-  g_tune.buf = b; g_tune.cap = cap; g_tune.burst = burst; g_tune.lastXr = x;
+  const bool fresh = stream != g_tune.stream || gen != g_tune.gen || x < g_tune.lastX;   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
+  if (fresh) { g_tune.stream = stream; g_tune.gen = gen; g_tune.lastX = x; g_tune.grows = 0; g_tune.stuck = 0; g_tune.refused = 0; }   // (g_cbMax is zeroed where a stream is MADE: start, reopen, the re-route notice. Not here: the first poll would throw away the callbacks already seen)
+  int ceil = tpa::tuneCeil(burst, cap, sr, kTuneMaxS);
+  if (g_tune.stuck > 0) ceil = std::min(ceil, g_tune.stuck);   // AAudio refused to go past this size on this stream: stop asking
+  const int cbMax = kForceCallback ? std::max(g_cbMax.load(std::memory_order_relaxed), (int)((int64_t)sr * kCallbackMs / 1000)) : g_cbMax.load(std::memory_order_relaxed);
+  auto setTo = [&](int want) {   // true when the buffer really grew (setBufferSizeInFrames answers the size it kept: > 0 also when it kept the old one)
+    if (want <= b) return false;
+    const int r = g.aaSetBuf(stream, want);
+    if (r > b) { b = r; g_tune.refused = 0; return true; }
+    // a positive answer that is not bigger: AAudio kept the size. That can be a passing state (the stream is starting or being re-routed: audit 29 Nov A2), so only kTuneRefusals in a row end the asking
+    if (r > 0 && ++g_tune.refused >= kTuneRefusals) g_tune.stuck = r;
+    return false;
+  };
+  // every round, not only the first: the first poll of a stream can come before its first callback, and the floor depends on the callback size seen
+  const int floor = tpa::tuneFloor(burst, cbMax, sr, kTuneStartS, ceil);
+  if (b < floor) setTo(floor);
+  if (fresh) g_tune.startBuf = b;
+  else if (x > g_tune.lastX) { g_tune.lastX = x; if (b < ceil && setTo(tpa::tuneGrow(b, burst, ceil))) g_tune.grows++; }   // +25 % (whole bursts) in a round with new xruns
+  g_tune.buf = b; g_tune.cap = cap; g_tune.burst = burst; g_tune.lastXr = x; g_tune.ceil = ceil; g_tune.stuckPub = g_tune.stuck;
   return b;
 }
 
@@ -135,11 +152,12 @@ struct Hint {
   int (*report)(void*, int64_t) = nullptr;
   void (*close)(void*) = nullptr;
   std::atomic<void*> sess{nullptr};
+  std::atomic<int64_t> sessTarget{0};   // the target `sess` was created with: stored BEFORE sess is published, read by the callback when it meets a new sess
   std::atomic<int32_t> cbTid{0};        // written by the callback
   std::atomic<int64_t> periodNs{0};     // written by the callback: the deadline the session is created with
   int32_t sessTid = 0;                  // poller only (under g_dev)
   std::vector<void*> retired;           // poller only (under g_dev)
-  void* cbSess = nullptr; int64_t cbTarget = 0; uint32_t cbN = 0;   // the callback's own copies
+  void* cbSess = nullptr; int64_t cbTarget = 0; uint32_t cbN = 0, cbRetry = 0;   // the callback's own copies
   std::atomic<int> reports{0}, fails{0}, sessions{0}, cpu{-1};
   std::atomic<int> state{0};            // 0 not tried, 1 no API on this phone, 2 session up, 3 createSession failed
 };
@@ -169,6 +187,7 @@ void hintPollLocked() {
   void* s = mgr ? g_hint.create(mgr, &tid, 1, target) : nullptr;
   g_hint.sessTid = tid;   // one try per thread: a failed create is not retried every 500 ms
   if (!s) { g_hint.state = 3; return; }
+  g_hint.sessTarget.store(target, std::memory_order_relaxed);   // before the exchange below publishes the session (release): the callback's acquire load of sess sees it
   if (void* old = g_hint.sess.exchange(s, std::memory_order_acq_rel)) g_hint.retired.push_back(old);
   g_hint.sessions++; g_hint.state = 2;
 }
@@ -178,7 +197,7 @@ void hintCloseLocked() {
   void* s = g_hint.sess.exchange(nullptr, std::memory_order_acq_rel);
   if (g_hint.close) { if (s) g_hint.close(s); for (void* r : g_hint.retired) g_hint.close(r); }
   g_hint.retired.clear();
-  g_hint.sessTid = 0; g_hint.cbTid = 0; g_hint.periodNs = 0; g_hint.cbSess = nullptr; g_hint.cbTarget = 0;
+  g_hint.sessTid = 0; g_hint.cbTid = 0; g_hint.periodNs = 0; g_hint.cbSess = nullptr; g_hint.cbTarget = 0; g_hint.cbRetry = 0; g_hint.sessTarget.store(0, std::memory_order_relaxed);
   if (g_hint.state == 2 || g_hint.state == 3) g_hint.state = 0;
 }
 
@@ -191,8 +210,11 @@ inline void hintCallback(int64_t periodNs, int64_t workNs) {
   if ((g_hint.cbN++ & 63) == 0) g_hint.cpu.store(sched_getcpu(), std::memory_order_relaxed);
   void* s = g_hint.sess.load(std::memory_order_acquire);
   if (!s) return;
-  if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = periodNs; }   // created with this period by the poller (or close to it)
-  if (periodNs != g_hint.cbTarget && g_hint.update) { g_hint.update(s, periodNs); g_hint.cbTarget = periodNs; }
+  if (s != g_hint.cbSess) { g_hint.cbSess = s; g_hint.cbTarget = g_hint.sessTarget.load(std::memory_order_relaxed); }   // the target the poller created it with (the size may have changed since)
+  if ((periodNs > 2 * g_hint.cbTarget || 2 * periodNs < g_hint.cbTarget) && g_hint.update && (g_hint.cbN & 255) >= g_hint.cbRetry) {
+    if (g_hint.update(s, periodNs) == 0) { g_hint.cbTarget = periodNs; g_hint.cbRetry = 0; }
+    else { g_hint.fails.fetch_add(1, std::memory_order_relaxed); g_hint.cbRetry = 255; }   // a failed call is tried again, but once in 256 callbacks, not in every one (audit 29 Nov A4)
+  }   // only a real change of size (2x): AAudio may vary the callback by a few frames, and this is a binder call
   if (g_hint.report(s, workNs > 0 ? workNs : 1) == 0) g_hint.reports.fetch_add(1, std::memory_order_relaxed); else g_hint.fails.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -206,6 +228,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   const int64_t t0 = monoNs();
   Live* lv = static_cast<Live*>(dev->pUserData);
   tpa::LiveEngine* e = lv->audioEng.load(std::memory_order_acquire);
+  if (frames == 0) return;   // (noFixedSizedCallback: the size is the device's; nothing to render, and no period to measure against)
   if (!e) { std::memset(out, 0, sizeof(float) * 2 * (size_t)frames); return; }
   rtlog_begin(&g_lrt, t0);
   const int64_t hostF = e->hostFrameNow();
@@ -213,11 +236,16 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   if (lv->midiOn) tpa::host().audioBlockLive((int)frames, hostF, e->engineOffsetRT(), t0);   // H2: AFTER process, the clock map (engine frame = host frame - offset); the sender thread pumps
   const int64_t t1 = monoNs();
   rtlog_end(&g_lrt, t1, (int)frames);
+  if (frames >= kMinStatFrames) {   // a callback of a few frames is rendered like any other, but its time over its period says nothing (a fixed cost over a tiny period) and would hand the hint a target of microseconds (audit 29 Nov A3)
   const double period = (double)frames / (double)dev->sampleRate, work = (double)(t1 - t0) * 1e-9, prev = g_load.load(std::memory_order_relaxed);
   const double now = work / period;
   g_load.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // no allocation, no lock
   g_loadAvg.store(g_loadAvg.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed); g_cbFrames.store((int)frames, std::memory_order_relaxed);
-  hintCallback((int64_t)frames * 1000000000LL / (int64_t)dev->sampleRate, t1 - t0);   // F4d step 1: after the load figures, so its own cost is not in them
+  if ((int)frames > g_cbMax.load(std::memory_order_relaxed)) g_cbMax.store((int)frames, std::memory_order_relaxed);
+  // F4d step 1: after the load figures, so its own cost is not in them. The TARGET is kHintTargetPct of the callback period, not the whole of it: a session told "the period" is satisfied by work that
+  // just fits (the Fold sat at 84 % of its period stopped or playing, on a small core or a big one: the clock was lowered until the work filled the target), which leaves nothing for a heavy block.
+  hintCallback((int64_t)frames * 1000000000LL / (int64_t)dev->sampleRate * kHintTargetPct / 100, t1 - t0);
+  }
 }
 
 // miniaudio's notification callback. It runs on miniaudio's OWN thread (the job thread that re-routed the stream, or the thread that started / stopped it): atomics only, no lock, no JNI, no log.
@@ -226,6 +254,8 @@ void onDeviceNotification(const ma_device_notification* n) {
   if (n->type == ma_device_notification_type_rerouted) {
     g_xrun.newStream();
     g_tuneGen.fetch_add(1, std::memory_order_relaxed);   // the tuner sets the new stream's start size
+    g_cbMax.store(0, std::memory_order_relaxed);          // the new stream's callbacks are measured afresh. No callback can run at this point (audit 29 Nov A1, checked in miniaudio's
+                                                          // ma_device_reinit__aaudio): the old stream is CLOSED (AAudio joins its callback) and the new one is opened but not started until this returns
     if (g.midiOn.load(std::memory_order_relaxed)) tpa::host().remap();   // a new AAudio stream is a new timestamp pair: MidiHost::remap() is one atomic store (midi_out.h); host() is a function-local static, already built by the engine start
   }
 }
@@ -314,7 +344,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
                    g.aaTs = (int32_t(*)(void*, int32_t, int64_t*, int64_t*))dlsym(g.aaLib, "AAudioStream_getTimestamp"); g.aaWritten = (int64_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesWritten");
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
                    g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
-  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear();
+  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear(); g_cbMax.store(0, std::memory_order_relaxed);
   rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
   g.eng.set(eng);
   g.audioEng.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
@@ -381,6 +411,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   ma_device_uninit(&g.device);
   g.deviceInit = false;
   hintCloseLocked();   // the old stream's callback thread is gone: its session goes with it
+  g_cbMax.store(0, std::memory_order_relaxed);
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
@@ -793,12 +824,14 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
   char b[600];
-  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (%s)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
-                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), kForceCallback ? "forced 16 ms callbacks" : "burst callbacks", g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+  const int cbMax = g_cbMax.load(std::memory_order_relaxed);
+  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, max %d of cap %d, burst %d%s) grew %d  xruns %d  load peak %.0f%% avg %.0f%% of the callback period  callback %d fr, largest %d  (%s)%s%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.ceil.load(), g_tune.cap.load(),
+                g_tune.burst.load(), g_tune.stuckPub.load() > 0 ? ", device refused more" : "", g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), cbMax, kForceCallback ? "forced 16 ms callbacks" : "device callbacks",
+                tpa::tuneHoldsTwo(g_tune.buf.load(), cbMax) ? "" : "  BUFFER UNDER 2 CALLBACKS", g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
   static const char* const kHint[] = {"not yet", "no API on this phone", "on", "createSession failed"};
   const int hs = g_hint.state.load();
   const size_t n = std::strlen(b);
-  std::snprintf(b + n, sizeof b - n, "  hint %s (sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
+  std::snprintf(b + n, sizeof b - n, "  hint %s (target %d%%, sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], kHintTargetPct, g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
   return env->NewStringUTF(b);
 }
 JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }
