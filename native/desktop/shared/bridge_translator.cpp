@@ -1,3 +1,4 @@
+// RULE: a new bridge message is added to both shells (this file and android/.../BridgeTranslator.kt) or marked in the message-support table, docs/port/CORE-BRIDGE.md section 9.
 #include "bridge_translator.h"
 
 #include <cmath>
