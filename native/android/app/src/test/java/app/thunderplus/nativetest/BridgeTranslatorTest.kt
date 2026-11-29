@@ -15,12 +15,6 @@ class BridgeTranslatorTest {
     private fun call(raw: String): LiveCall { val t = BridgeTranslator.translate(raw); assertTrue("not a call: $t", t is Translation.Call); return (t as Translation.Call).call }
     private fun refused(raw: String): Translation.Refused { val t = BridgeTranslator.translate(raw); assertTrue("not refused: $t", t is Translation.Refused); return t as Translation.Refused }
 
-    @Test fun shellMetersNeverOff() {   // F4d
-        assertEquals(10.0, BridgeTranslator.shellMetersHz(0.0), 0.0)
-        assertEquals(10.0, BridgeTranslator.shellMetersHz(-1.0), 0.0)
-        assertEquals(30.0, BridgeTranslator.shellMetersHz(30.0), 0.0)
-    }
-
     @Test fun typeIsReadFromTheFront() {
         assertEquals("play", BridgeTranslator.typeOf("{\"t\":\"play\",\"row\":0}"))
         assertEquals("song.load", BridgeTranslator.typeOf("{ \"t\" : \"song.load\", \"S\": {\"t\":\"x\"}}"))

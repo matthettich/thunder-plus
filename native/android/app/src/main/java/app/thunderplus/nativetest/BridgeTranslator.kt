@@ -31,9 +31,6 @@ import org.json.JSONObject
 //   * not on the live host (live.h NOT IN THIS API / later stages): note.on, note.off, dev.list, dev.open, rec.*, render.*, link.set, lxp, song.patch, kit.patch, fx.set: an err event (`ask`: an error reply).
 object BridgeTranslator {
     const val NOW = -1L
-    /** F4d: the rate the shell keeps the engine's METERS record at (the status line's master peak reads it). The page's own meters.want may ask for less (0 = off) but never switches the shell's record off. */
-    const val SHELL_METERS_HZ = 10.0
-    fun shellMetersHz(pageHz: Double): Double = if (pageHz > 0.0) pageHz else SHELL_METERS_HZ
     const val MK_FXLVL = 1
     const val MK_FXDYN = 2
     const val MK_CHLVL = 4

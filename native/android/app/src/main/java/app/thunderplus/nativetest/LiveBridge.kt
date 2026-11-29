@@ -110,7 +110,7 @@ object LiveBridge {
                 emit("{\"t\":\"kit\"," + r.substring(1))   // {ok, rc, err, pads, skipped, dry, renderMs, empty:[the slots the page must put]}
                 emit(LiveNative.nativeFit(lastRev, fitFlags()))
             }
-            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else { LiveNative.nativeMetersWant(BridgeTranslator.SHELL_METERS_HZ); check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly)) }   // F4d: the page's play never switched the METERS record on (only the shell's own nativePlay did), so the status peak read 0.00
+            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly))
             is BridgeTranslator.LiveCall.Stop -> { check(type, LiveNative.nativeTransportStop(c.at)); LiveSession.afterUserStop() }
             is BridgeTranslator.LiveCall.Hold -> check(type, LiveNative.nativeHold(c.at))
             is BridgeTranslator.LiveCall.Bpm -> check(type, LiveNative.nativeBpm(c.bpm, c.at))
@@ -127,8 +127,8 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.FxParam -> check(type, LiveNative.nativeFxParam(c.track, c.slot, c.p, c.at))
             is BridgeTranslator.LiveCall.MasterConfig -> check(type, LiveNative.nativeMasterConfig(c.mstJson, c.safety))
             is BridgeTranslator.LiveCall.ChainEdit -> check(type, LiveNative.nativeChainEdit(c.opsJson, c.at))
-            is BridgeTranslator.LiveCall.MetersWant -> check(type, LiveNative.nativeMetersWant(BridgeTranslator.shellMetersHz(c.hz)))
-            is BridgeTranslator.LiveCall.MetersSet -> check(type, LiveNative.nativeMetersSet(BridgeTranslator.shellMetersHz(c.hz), c.kinds, c.fxTracks, c.chainsTracks))   // E_ARG: a bad rate / track bit, E_STATE: no meters in this build, E_BUSY: ring full (the page re-sends its whole state on its next change)
+            is BridgeTranslator.LiveCall.MetersWant -> check(type, LiveNative.nativeMetersWant(c.hz))
+            is BridgeTranslator.LiveCall.MetersSet -> check(type, LiveNative.nativeMetersSet(c.hz, c.kinds, c.fxTracks, c.chainsTracks))   // E_ARG: a bad rate / track bit, E_STATE: no meters in this build, E_BUSY: ring full (the page re-sends its whole state on its next change)
             is BridgeTranslator.LiveCall.FxValues -> LiveNative.nativeFxValues(c.track, c.slot, c.kind, c.v, c.at).let { rc ->
                 // the core refuses the EQ's phase / lin_quality and a linear-phase EQ (they ride in the song), a wrong value count, an empty or non-hosted slot; the audio is untouched.
                 // An ask (id) is answered either way; without an id a refusal is an err event.
