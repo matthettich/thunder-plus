@@ -37,6 +37,7 @@ class ShellCore {
     std::shared_ptr<AudioEnumerator> devices;                 // the OS device list (miniaudio)
     AudioInFactory input;                                     // the capture device factory (miniaudio)
     std::function<std::shared_ptr<MidiBackend>()> midi;       // the MIDI backend (CoreMIDI)
+    size_t maxBuffered = (size_t)8 << 20;                     // P2-6: the outbound queue's cap in bytes. Past it events are dropped and ONE err marker (with the count) goes out at the next flush. A line that arrives when the queue is empty is always kept (a whole render's reply can be larger)
     std::string a5LogPath;                                    // --a5-log <file>: the A5 clock-drift logger's snapshot every 10 s, one line each (the 30-minute gate of WORKPLAN H7)
     int devWatchMs = 1000;
     bool autoUpdateCheck = false;                             // H8: look for a newer release 8 s after start and every 4 h (the shell sets it for a release build only: not for --selftest / --null-audio / a dev version)
@@ -56,6 +57,8 @@ class ShellCore {
   static const char* selfTestCall();                          // the script that runs the page's selftest and posts "S:<json>" back through `post`
   // join the threads, stop the engine (idempotent). timeoutMs >= 0: wait at most that long for the bridge worker; false = it is still running (a long load): then NOTHING is destroyed or stopped and the caller must leave the process.
   bool shutdown(int timeoutMs = -1);
+  // ANY thread but the UI thread: wait up to `ms` until the outbound queue is under half its cap (flush() drains it). true: it is (or the core is shutting down); false: the UI thread is not draining.
+  bool waitDrained(int ms);
 
  private:
   void toPage(const std::string& lines);
@@ -68,7 +71,7 @@ class ShellCore {
   RecoveryStore recovery_;
   DesktopApi api_;
   std::unique_ptr<BridgeSession> session_;
-  std::mutex m_; std::string buf_; bool flushPending_ = false;
+  std::mutex m_; std::condition_variable drainCv_; std::string buf_; bool flushPending_ = false; bool stopping_ = false; size_t dropped_ = 0;
 };
 
 // The selftest gate: `ok`, no failures, and every one of the 31 channels (plus core.hello and core.dev.list) answered. false: `report` says what is missing.

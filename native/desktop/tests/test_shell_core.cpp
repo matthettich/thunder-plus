@@ -48,6 +48,19 @@ int main() {
     ShellCore::Options o2 = o; o2.selfTest = true; ShellCore c2(&plat, o2); c2.onPageMessage("S:" + good); CHECK(verdict && verdictOk, "with --selftest an S: message reaches onSelfTest");
     // R-1: a message over the page limit is refused, not queued
     std::string big(ShellCore::kMaxPageMessage + 1, 'x'); core.onPageMessage(big); core.flush(); CHECK(has("refused: a message over"), "a message over the limit is refused"); }
+  // P2-6: the outbound queue is bounded; past the cap events are dropped and ONE marker says how many
+  { ShellCore::Options o3 = o; o3.maxBuffered = 4096; std::mutex m3; std::string got3; int deliveries = 0;
+    o3.deliver = [&](const std::string& t) { std::lock_guard<std::mutex> g(m3); got3 += t; deliveries++; };
+    ShellCore c3(&plat, o3);
+    for (int i = 0; i < 10000; i++) c3.onPageMessage("D:{\"ch\":\"thunder:upd-state\",\"id\":" + std::to_string(i) + ",\"a\":[]}");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));   // the replies are made on the IO worker
+    CHECK(!c3.waitDrained(30), "back-pressure: a full queue that nobody flushes is not drained");
+    std::thread fl([&] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); c3.flush(); });
+    CHECK(c3.waitDrained(2000), "back-pressure: flush() releases the waiter"); fl.join();
+    size_t markers = 0, p = 0; while ((p = got3.find("\"where\":\"shell\"", p)) != std::string::npos) { markers++; p++; }
+    CHECK(markers == 1 && got3.find("events dropped") != std::string::npos, "exactly one drop marker (%zu)", markers);
+    CHECK(got3.size() < 4096 + 256, "the delivered text stays near the cap: %zu bytes", got3.size());
+    CHECK(c3.shutdown(1000), "shutdown"); }
   CHECK(core.shutdown(1000), "shutdown with a timeout returns true when the worker is idle");
   DONE("test_desktop_shell_core");
 }
