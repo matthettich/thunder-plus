@@ -972,6 +972,12 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
    **Noted (owner, 29 Nov): a modulation display for the …chains LFO.** It should show the waveform and where the LFO is on it right now, like the MOD
    window's display, either inside the LFO module itself or as a separate "display" module. Not started, not decided which of the two (a display
    module would also serve other control sources; the existing scope module and the collapsed-module summary are the places to look first).
+   **Wanted (owner, 29 Nov): pump's bouncing ball delay (pump BOUNCE) as a Thunder Plus effect.** Where it is: `matthettich/pump`, branch
+   `feat/bounce` (3 commits of 23 Nov on top of `e43ee10`, the commit Thunder Plus pins: `plugins/bounce/BounceEngine.hpp`, 22 parameters,
+   `tests/test_bounce.cpp`). It is NOT in pump's `main`, so the bundled `pump/pump.wasm` and the native pin do not have it. Steps: (1) the owner
+   merges `feat/bounce` into pump `main` (his repo, his call); (2) re-pin pump on `beta` (wasm, `pump-meta.js`, the effect list, its own effect
+   like the other creative pump effects) and on `native` (the pin and the prepare-pump step: see PR #225 / #353 for how a re-pin goes);
+   (3) tests and a punch-list item. Mostly delegable; the lead reads the re-pin. Not started.
 10. **Put off for now, in one bucket:** sampler key zones, velocity layers and round robin (5 Nov); pump AMP (on hold); porting pump TABLE (skipped).
 
 ### Pump re-pin: waits on pump (18 Nov)
