@@ -99,3 +99,20 @@ on). Measure first: time each stage of `thunder_live_process` for one block on t
 
 Also seen: the shell's status says "no song loaded" when the PAGE loaded the song (the shell's own loader did not): the
 line should say the page's song is playing.
+
+## 28 Nov: F4c results and F4d step 1 (ADPF hint)
+
+F4c on the Fold (#367): 768 fr callbacks, low-latency: **70 % avg, 76 % peak, 1 980 xruns** (buffer 2208 of cap 2304).
+That is ~14.6 µs per frame against the power-saving path's ~5 µs (4800 fr, 24 % of 100 ms): bigger callbacks did NOT
+bring the load down to the ~35 % the "1.9 ms fixed cost" model predicted. The per-frame cost itself is ~3x higher on
+the low-latency thread, which looks like scheduling (small-core placement / a low clock), not engine work.
+
+**F4d step 1 (this PR):** an `APerformanceHint` session on the audio callback thread (API 33+, dlsym from libandroid).
+The callback publishes its tid and reports each callback's work duration (target = the callback period); the poller
+(nativeStatus) creates the session off the audio thread; a re-route's new thread gets a new session, the old one is
+closed only after the stream is gone. The tune line now ends with `hint on (sessions, reports, fails)  cpu N`
+(the core the callback last ran on: on the Fold 6, low numbers are the small cores).
+
+Owner test: same song (ELECTRO), same 24 s, COPY RESULTS. Compare load avg / peak and xruns with the F4c row; note `cpu`.
+- If load drops well under 50 % and xruns go to ~0: step 2 (burst-sized callbacks, tuner kept) next.
+- If `hint` is not "on": the line says why. If load is unchanged: step 2 anyway, then (3) a render-ahead thread.
