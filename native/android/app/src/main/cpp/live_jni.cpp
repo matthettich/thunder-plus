@@ -5,6 +5,8 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <pthread.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <time.h>
 
 #include <algorithm>
@@ -20,6 +22,7 @@
 #include <vector>
 
 #include "a5_xrun.h"
+#include "adpf.h"
 #include "engine_slot.h"
 #include "live_engine.h"
 #include "midi_in.h"
@@ -70,13 +73,15 @@ std::mutex g_loadM;  // the three loads (project / song / kit) run one at a time
 rtlog g_lrt;         // A5's clock-drift logger on the live callback
 tpa::XrunGate g_xrun;   // the stream's xrun count since the A5 run began: fed to g_lrt by the status poll (verify-n2 F2)
 std::atomic<double> g_loadAvg{0.0}; std::atomic<int> g_cbFrames{0};   // F4b: the AVERAGE load (no peak hold) and the last callback's size, for the tuner line
+tpa::Adpf g_adpf;   // F4d: the performance hint session for the callback's thread (adpf.h)
 std::atomic<double> g_load{0.0};   // CORE-BRIDGE 7 G9: the callback's time over its period, peak-held with decay (written by the audio thread, read by Kotlin)
 
 // F4 (docs/port/SCREENOFF-NOTES.md): the output buffer tuner. The low-latency stream opens near its minimum (about 2 bursts) and nothing grew it: the first real native run on the Fold (28 Nov,
 // ELECTRO, 40 pads) counted 12 234 xruns. nativeStatus (the session poller, every 500 ms) sets a safer start size once per stream, then grows it by one burst in each round where AAudio counted new
 // xruns, up to a cap (and the stream's capacity). It never shrinks during a stream. Not the audio thread: AAudioStream_setBufferSizeInFrames is documented as callable while the stream runs.
 // State: only nativeStatus writes `stream` / `lastX` (under g_dev + rerouteLock); the display copies are atomics.
-constexpr ma_uint32 kCallbackMs = 16;   // F4c: see the device config
+constexpr ma_uint32 kCallbackMs = 8;    // F4d (was 16, F4c): see the device config
+constexpr ma_uint32 kPeriods = 4;       // F4d: 4 x 8 ms = 32 ms of capacity for the tuner to grow into (F4c had 3 x 16 ms)
 constexpr double kTuneStartS = 0.012;   // the start size, at least 2 bursts (GUESS: 12 ms keeps the latency near what the web path had on screen-on while leaving room for a heavy block)
 constexpr double kTuneMaxS = 0.080;     // the cap: past ~80 ms a bigger buffer only hides a callback that is too slow (the `load` figure then says so)
 struct Tune {
@@ -123,6 +128,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   if (lv->midiOn) tpa::host().audioBlockLive((int)frames, hostF, e->engineOffsetRT(), t0);   // H2: AFTER process, the clock map (engine frame = host frame - offset); the sender thread pumps
   const int64_t t1 = monoNs();
   rtlog_end(&g_lrt, t1, (int)frames);
+  { static thread_local const int32_t tid = (int32_t)syscall(SYS_gettid); g_adpf.onCallback(tid, t1 - t0); }   // F4d: the work's time to the governor (adpf.h)
   const double period = (double)frames / (double)dev->sampleRate, work = (double)(t1 - t0) * 1e-9, prev = g_load.load(std::memory_order_relaxed);
   const double now = work / period;
   g_load.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // no allocation, no lock
@@ -183,11 +189,11 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   cfg.sampleRate = 0;   // the device's native rate
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  // F4c (28 Nov): fixed-size ~16 ms callbacks on the low-latency path. The Fold measured ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% load, 8 442 xruns in 24 s;
-  // 4800-frame callbacks on the power-saving profile: 24% avg, 0 xruns), so 2 ms callbacks can never keep up. 768 frames at 48 kHz: ~35% load, 3 periods of capacity (~48 ms).
-  // The real fix is removing that per-callback cost (docs/port/SCREENOFF-NOTES.md F4c); then this can come down again.
+  // F4c / F4d (28 Nov): fixed-size callbacks on the low-latency path. The Fold measured what fits ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% peak load, 8 442 xruns in 24 s;
+  // 4800-frame callbacks: 24% avg, 0 xruns). F4d found no such cost in the engine (tests/prof_live_callback on the desktop: 96 frames 17-19%, 4800 frames 18-23%): it is the phone running a short
+  // burst every 2 ms on a slow core / low clock. So: an ADPF hint session (adpf.h) and 8 ms callbacks (384 frames: ~46% even if the 1.9 ms stayed), 4 periods of capacity (32 ms).
   cfg.performanceProfile = ma_performance_profile_low_latency;
-  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
+  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = kPeriods;
   cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only; older phones keep AAudio's own sizes)
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
@@ -226,7 +232,13 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     if (g.aaLib) { g.aaXrun = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getXRunCount"); g.aaBuf = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferSizeInFrames");
                    g.aaTs = (int32_t(*)(void*, int32_t, int64_t*, int64_t*))dlsym(g.aaLib, "AAudioStream_getTimestamp"); g.aaWritten = (int64_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesWritten");
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
-                   g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
+                   g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); }
+    // F4d: APerformanceHint (libandroid, API 33+); absent on older phones: the hint is then off and nothing else changes
+    { tpa::AdpfFns f; void* an = dlopen("libandroid.so", RTLD_NOW);
+      if (an) { f.getManager = (void*(*)())dlsym(an, "APerformanceHint_getManager"); f.create = (void*(*)(void*, const int32_t*, size_t, int64_t))dlsym(an, "APerformanceHint_createSession");
+                f.update = (int(*)(void*, int64_t))dlsym(an, "APerformanceHint_updateTargetWorkDuration"); f.report = (int(*)(void*, int64_t))dlsym(an, "APerformanceHint_reportActualWorkDuration");
+                f.close = (void(*)(void*))dlsym(an, "APerformanceHint_closeSession"); }   // (libandroid stays loaded: the app links it anyway)
+      g_adpf.reset(); g_adpf.init(f); } }
   g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0;
   rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
   g.eng.set(eng);
@@ -258,7 +270,7 @@ void teardownLocked() {
     const int64_t c0 = eng->audioCalls();
     for (int i = 0; i < 100 && eng->audioCalls() < c0 + 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
-  { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } }   // stops the callback
+  { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } g_adpf.reset(); }   // stops the callback (then F4d's sessions close)
   g.audioEng.store(nullptr, std::memory_order_release);
   tpa::setMidiInSink(nullptr);
   tpa::midiInStop();   // B3: the reader leaves with the engine (joined, 200 ms bound); the next start restarts it
@@ -293,17 +305,18 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   std::unique_lock<std::mutex> dl(g_dev);   // status / stream-state readers skip their round while the stream is rebuilt
   ma_device_uninit(&g.device);
   g.deviceInit = false;
+  g_adpf.reset();   // F4d: no callback runs now; the new stream's thread gets a new session from the poller
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
   cfg.sampleRate = (ma_uint32)eng->config().sampleRate;
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
-  // F4c (28 Nov): fixed-size ~16 ms callbacks on the low-latency path. The Fold measured ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% load, 8 442 xruns in 24 s;
-  // 4800-frame callbacks on the power-saving profile: 24% avg, 0 xruns), so 2 ms callbacks can never keep up. 768 frames at 48 kHz: ~35% load, 3 periods of capacity (~48 ms).
-  // The real fix is removing that per-callback cost (docs/port/SCREENOFF-NOTES.md F4c); then this can come down again.
+  // F4c / F4d (28 Nov): fixed-size callbacks on the low-latency path. The Fold measured what fits ~1.9 ms of FIXED cost per callback (96-frame callbacks: 117% peak load, 8 442 xruns in 24 s;
+  // 4800-frame callbacks: 24% avg, 0 xruns). F4d found no such cost in the engine (tests/prof_live_callback on the desktop: 96 frames 17-19%, 4800 frames 18-23%): it is the phone running a short
+  // burst every 2 ms on a slow core / low clock. So: an ADPF hint session (adpf.h) and 8 ms callbacks (384 frames: ~46% even if the 1.9 ms stayed), 4 periods of capacity (32 ms).
   cfg.performanceProfile = ma_performance_profile_low_latency;
-  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
+  cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = kPeriods;
   cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only; older phones keep AAudio's own sizes)
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
@@ -427,7 +440,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
         if (stream) {
           const int x = g.aaXrun ? g.aaXrun(stream) : 0;
           const int b = tuneLocked(stream, x, g.aaBuf ? g.aaBuf(stream) : 0, (int)g.device.sampleRate);   // F4: may grow the buffer first; the stats then report the new size
-          eng->setHostStats(b > 0 ? b : 0, x > 0 ? x : 0);   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
+          eng->setHostStats(b > 0 ? b : 0, x > 0 ? x : 0);
+          { const int cf = g_cbFrames.load(std::memory_order_relaxed); if (cf > 0 && g.device.sampleRate > 0) g_adpf.tick((int64_t)cf * 1000000000LL / (int64_t)g.device.sampleRate); }   // F4d: target = the callback period   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
           // F2: the xruns AAudio counted since the A5 run began reach the gate's logger (N0 does the same in jni.cpp): "0 underruns" is then a measurement
           rtlog_host_underruns(&g_lrt, g_xrun.onStream(x));
           if (g.midiOn && b > 0 && g.device.sampleRate > 0) {   // the clock map's floor: one output buffer (an upper bound, as the host stats use it); only when it changed
@@ -707,9 +721,9 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[400];
-  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (%u ms callbacks)%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
-                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), (unsigned)kCallbackMs, g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+  char b[600];
+  std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, cap %d, burst %d) grew %d  xruns %d  load peak %.0f%% avg %.0f%%  callback %d fr  (%u ms callbacks)%s  %s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.cap.load(),
+                g_tune.burst.load(), g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), (unsigned)kCallbackMs, g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)", g_adpf.line().c_str());
   return env->NewStringUTF(b);
 }
 JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { return (jdouble)g_load.load(std::memory_order_relaxed); }

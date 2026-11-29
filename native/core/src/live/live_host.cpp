@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -818,6 +819,32 @@ bool LiveHost::statsGet(thunder_live_stats* out) const {
 // =========================================================================================================================================================================================================
 // AUDIO: process and the quantum
 // =========================================================================================================================================================================================================
+
+// F4d: THUNDER_LIVE_PROF (a measuring build only: tests/prof_live_callback): the time of each stage of the quantum, summed and the worst quantum's breakdown.
+#ifdef THUNDER_LIVE_PROF
+namespace {
+enum { PS_CMDS, PS_ADOPT, PS_STEP, PS_MIDI, PS_CHB, PS_PLAYERS, PS_MIX, PS_METERS, PS_AFTER, PS_N };
+const char* const kPsName[PS_N] = {"cmds", "adopt+clk+midiBegin", "step", "midiEnd+ended", "chains.begin", "players", "mix(fx,chains,master)", "meters", "afterBlock"};
+double gPsSum[PS_N], gPsMax[PS_N], gWorst[PS_N], gWorstT = 0; int64_t gWorstQ = -1; uint64_t gPsQ = 0;
+double gCur[PS_N];
+inline double psNow() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+}
+extern "C" void thunder_live_prof_reset(void) { for (int i = 0; i < PS_N; i++) gPsSum[i] = gPsMax[i] = gWorst[i] = 0; gWorstT = 0; gWorstQ = -1; gPsQ = 0; }
+extern "C" void thunder_live_prof_dump(void) {
+  if (!gPsQ) return;
+  std::printf("   per quantum (%llu): stage mean / max ms; the worst quantum (engine frame %lld, %.3f ms):\n", (unsigned long long)gPsQ, (long long)gWorstQ, gWorstT);
+  for (int i = 0; i < PS_N; i++) std::printf("     %-24s %.4f / %.3f   worst %.3f\n", kPsName[i], gPsSum[i] / (double)gPsQ, gPsMax[i], gWorst[i]);
+}
+#define PS_T0() double psT = psNow()
+#define PS_AT(k) do { const double n_ = psNow(); gCur[k] = n_ - psT; psT = n_; } while (0)
+#define PS_END(q) do { double tot_ = 0; for (int i_ = 0; i_ < PS_N; i_++) { gPsSum[i_] += gCur[i_]; if (gCur[i_] > gPsMax[i_]) gPsMax[i_] = gCur[i_]; tot_ += gCur[i_]; } gPsQ++; \
+    const bool w_ = tot_ > gWorstT; if (w_) { gWorstT = tot_; gWorstQ = (q); for (int i_ = 0; i_ < PS_N; i_++) gWorst[i_] = gCur[i_]; } } while (0)
+#else
+#define PS_T0() do {} while (0)
+#define PS_AT(k) do {} while (0)
+#define PS_END(q) do {} while (0)
+#endif
+
 int LiveHost::process(float* l, float* r, int frames, int64_t frame0, int64_t wallNs) {
   // validation: the outputs are ALWAYS written (zeros on an error)
   auto zero = [&]() { if (frames > 0 && frames <= maxBlock_) { if (l) std::memset(l, 0, (size_t)frames * sizeof(float)); if (r && r != l) std::memset(r, 0, (size_t)frames * sizeof(float)); } };
@@ -856,6 +883,7 @@ void LiveHost::reanchor(int64_t frame0) {
 void LiveHost::quantum() {
   const int64_t qStart = qFrame_;
   const double t0 = (double)qStart / sr_;
+  PS_T0();
   // 1. APPLY COMMANDS
   const uint32_t nChainParams = chainParams_.avail();   // C2 L1: the snapshot of the edit ring BEFORE the command loop
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values
@@ -868,24 +896,32 @@ void LiveHost::quantum() {
   applyFxValues(qStart, nFxValues);                      // PP
   if (testCmdSeam_) testCmdSeam_(testCmdSeamUser_);   // TEST ONLY (null in a product)
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
+  PS_AT(PS_CMDS);
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
   // 3. CLOCKS
   players_->setTime(t0, qStart); mix_->setTime(t0);
   // 4. MIDI BEGIN: midi_begin(t0 ...), then the Starts and Stops queued by step 1 and the ENDED timer, DIRECTLY on the scheduler (before the step loop: the Start never comes after the first step of the Seq).
   midiBegin(t0, qStart);
+  PS_AT(PS_ADOPT);
   // 5. STEP
   const SeqPump pr = stepLoop(t0, qStart);
+  PS_AT(PS_STEP);
   // 6. MIDI END: book the outbox, the clock, the LFOs. Engine frames only: the shell maps them to its clock with the CLOCK records.
   midiEnd(t0);
   // 7. SONG OVER, and the ENDED timer
   songEnded(t0, qStart, pr);
+  PS_AT(PS_MIDI);
   // 8. SOUND. HOOK POINT for the next units (U37 P3 effects bank, C2 chains host, the master chain): call them from render() right after players_->render and before/around mix_->render, with the ENGINE frame
   //    qStart (time t0 = qStart / sr_), never a host frame: the engine's timeline is gapless (a re-anchor changes off_ only), which is what the chains host and the effects bank rely on.
   render(t0, qStart);
+#ifdef THUNDER_LIVE_PROF
+  psT = psNow();
+#endif
   // 9. AFTER THE BLOCK (the counters first: stats.frames is the frame the NEXT quantum starts at)
   qFrame_ += kLiveQuantum; quanta_++;
   afterBlock(qStart);
+  PS_AT(PS_AFTER); PS_END(qStart);
 }
 
 // Step 1. Pop the ring into the waiting list (ring order); apply, in ring order, what is due in this quantum [qStart, qEnd): `at` < 0, in the past, or inside the quantum. A waiting command waits for the quantum
@@ -1363,12 +1399,19 @@ void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
 
 // Step 8: the voices into the tracks' inputs, then the mixer and the meters (render.cpp:112-117 without the tap and the chains).
 void LiveHost::render(double t0, int64_t qStart) {
+#ifdef THUNDER_LIVE_PROF
+  double psT = psNow();
+#endif
   if (chains_) chains_->beginBlock(qStart);   // C2 R11, FIRST: the ENGINE frame (a multiple of 128: both due rules are exact): the chc / tempo events due at or before this quantum reach the nodes before any node runs
+  PS_AT(PS_CHB);
   players_->render(mix_->inputsL(), mix_->inputsR(), kLiveQuantum, t0, qStart);
+  PS_AT(PS_PLAYERS);
   if (testTap_) testTap_(testTapUser_, *mix_, qStart);   // TEST ONLY (null in a product: one pointer test a quantum)
   float* const qL = q_.get(); float* const qR = q_.get() + kLiveQuantum;
   mix_->render(qL, qR, kLiveQuantum, t0);   // (the track effects, the master effects and the master chain run inside, through the hooks)
+  PS_AT(PS_MIX);
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
+  PS_AT(PS_METERS);
 }
 
 // Step 9: CLOCK (10 a second), POS (30 a second, while playing, when a step was played), LATE (4 a second, when a counter changed), the published numbers, the state.

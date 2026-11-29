@@ -99,3 +99,26 @@ on). Measure first: time each stage of `thunder_live_process` for one block on t
 
 Also seen: the shell's status says "no song loaded" when the PAGE loaded the song (the shell's own loader did not): the
 line should say the page's song is playing.
+
+## 28 Nov: F4d, the per-callback cost (Opus)
+
+**Measured, not on the Fold:** `native/tests/prof_live_callback` (a tool, not a ctest) loads ELECTRO as the shell's `nativeLoadProject` does (38 pads, the song's effects and chains planned by the play) and times `LiveEngine::render` per callback. With `THUNDER_LIVE_PROF` defined in `live_host.cpp` it also times each stage of the quantum (the hooks stay in the file, compiled out).
+
+| callback | back to back | real-time sleeps between calls | + 16 MiB cache eviction between calls |
+|---|---|---|---|
+| 96 fr | 16-19% mean | 19% | 22% |
+| 768 fr | 15-21% | 18% | 18% |
+| 4800 fr | 18-23% | 23% | 20% |
+
+(x86 cloud VM, 2 cores.) **There is no fixed per-callback cost in the engine:** 96-frame callbacks cost what 4800-frame ones do per frame (~3.5 µs/frame here). Per stage, all of it is `mix` (track effects, chains, master): about 0.40 ms of a 0.43 ms quantum; the sequencer, commands, players, meters and afterBlock are under 0.01 ms each. The occasional 2-3 ms quantum was the VM's (it landed at the same WALL moment on unrelated effects, at different song positions run to run), not a song-position spike.
+
+**So the Fold's "1.9 ms fixed" is the phone, not our code.** A burst of 0.4 ms every 2 ms looks idle to the governor: it runs on a little core at a low clock; one 22 ms burst every 100 ms gets the clock raised. Also, the F4 figure compared a PEAK (96 fr) with an AVERAGE (4800 fr): at 96-frame callbacks one call in four carries a whole 128-frame quantum, so the peak is at least 1.33x the mean even on the desktop (peak 119-151% here at a 17% mean).
+
+**Built (F4d PR):**
+- `adpf.h`: an APerformanceHint (ADPF, API 33+) session for the live callback's thread, as Oboe's AdpfWrapper does: the callback reports its work time each call; the poller creates the session (never the audio thread) with target = the callback period and updates it when the size changes; a re-route's new thread gets a new session, the old ones close only after the stream stopped (teardown / reopen); at most 4 a stream. Older phones: off, nothing else changes. Test `android_adpf` (fakes, also run under TSan by hand: clean).
+- `kCallbackMs` 16 → **8** with 4 periods (32 ms of capacity). Even if the 1.9 ms stayed, 384-frame callbacks are about 46% load.
+- The tuner line ends with `adpf on target 8.00 ms reports N fails N` (or `adpf off ...`).
+
+**Owner test (Fold):** ELECTRO with the screen on, then off, 2 minutes each: COPY RESULTS. Pass: `xruns` stops growing after the first seconds, `adpf on`, `load avg` well under 50%. If xruns keep coming with `adpf on`: go back to 16 ms (one constant) and tell the lead the `load avg` figure.
+
+**Not changed, noted:** the shell's status "no song loaded" when the page loaded the song (above) is still open.
