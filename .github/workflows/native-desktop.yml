@@ -139,7 +139,7 @@ jobs:
   macos:
     name: Desktop shell (macOS arm64, WKWebView)
     runs-on: macos-latest
-    timeout-minutes: 90   # the core builds in ~40 minutes on this runner; arm64 only here (one architecture, half the time)
+    timeout-minutes: 150   # the core builds in ~40 minutes cold on this runner (ccache makes a re-run short); arm64 only here (one architecture, half the time); H9: the sweeps add ~40
     steps:
       - uses: actions/checkout@v4
       - run: brew install gnu-sed ccache   # native/core/third_party/prepare.sh needs GNU sed; ccache (H9) so a re-run only recompiles what changed (the core takes ~40 minutes cold)
@@ -215,12 +215,39 @@ jobs:
           kill -0 $FIRST
           grep -q "hand off one.thunder" "$LOG"
           kill $FIRST || true
+      # H9: the WKWebView sweep. WKWebView has no DevTools Protocol, so the shell has a test-only driver: `--sweep-dir <dir> --null-audio` makes it take commands as files in <dir> (native/desktop/mac/main_mac.mm, "SWEEP";
+      # native/desktop/tests/sweep/wk/). The repo's own tests/sweep/layout.mjs and keys.mjs run UNEDITED against the shell's WKWebView (a resolve hook swaps ui-lib.mjs for wk/ui-lib-wk.mjs, as the Windows step does with CDP),
+      # plus wk/probe.mjs (features, and REAL NSEvents: keys incl. Option, mouse, wheel). No playwright is needed: the driver is plain node.
+      - name: "Sweep inside the shell (WKWebView): probe, keys, layout, skins"
+        id: sweep
+        continue-on-error: true
+        timeout-minutes: 75
+        run: |
+          set +e
+          APP="build/desktop/Thunder Plus.app/Contents/MacOS/Thunder Plus"
+          export TPD_SWEEP_DIR="$RUNNER_TEMP/sweepdir"; rm -rf "$TPD_SWEEP_DIR"; mkdir -p "$TPD_SWEEP_DIR"
+          export TPD_SWEEP_SHIM=wk SWEEP_LIVE=1
+          "$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > shell-sweep.txt 2>&1 &
+          SHELLPID=$!
+          node native/desktop/tests/sweep/wk/ready.mjs || { cat shell-sweep.txt; kill $SHELLPID; exit 2; }
+          RUN="node --import ./native/desktop/tests/sweep/register.mjs"
+          CODE=0
+          $RUN native/desktop/tests/sweep/wk/probe.mjs 2>&1 | tee sweep-probe-macos.txt;            [ ${PIPESTATUS[0]} -eq 0 ] || CODE=1
+          $RUN tests/sweep/keys.mjs 2>&1 | tee sweep-keys-macos.txt;                                  [ ${PIPESTATUS[0]} -eq 0 ] || CODE=1
+          TPD_KEYS=native $RUN tests/sweep/keys.mjs 2>&1 | tee sweep-keys-native-macos.txt;           [ ${PIPESTATUS[0]} -eq 0 ] || CODE=1
+          $RUN tests/sweep/layout.mjs 2>&1 | tee sweep-layout-macos.txt;                              [ ${PIPESTATUS[0]} -eq 0 ] || CODE=1
+          node native/desktop/tests/sweep/wk/quit.mjs 0
+          sleep 2; kill $SHELLPID 2>/dev/null
+          cat shell-sweep.txt | tail -30
+          exit $CODE
       - name: Package (unsigned; right-click Open the first time)
         if: ${{ always() }}
         run: |
           mkdir -p out
           if [ -d "build/desktop/Thunder Plus.app" ]; then ditto -c -k --keepParent "build/desktop/Thunder Plus.app" out/thunder-plus-macos-arm64-unsigned.zip; fi
           if [ -f selftest-macos.txt ]; then cp selftest-macos.txt out/; fi
+          cp sweep-*-macos.txt shell-sweep.txt out/ 2>/dev/null || true
+          if [ -d tests/sweep/out ]; then mkdir -p out/sweep-shots && cp tests/sweep/out/*.png tests/sweep/out/*.json out/sweep-shots/ 2>/dev/null || true; fi
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

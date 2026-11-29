@@ -2,7 +2,7 @@
 // shell_core.h (window.thunderCore, window.thunderDesktop), audio through the core's live host and miniaudio (Core Audio). UNSIGNED (the owner has no Apple Developer membership; H8 signs).
 // Options: --selftest (run the page's selftest, print the verdict, exit 0 / 1), --null-audio (no sound device), --web <dir> (a web folder to serve instead of the bundled one), --a5-log <file> (H7: the A5 clock-drift logger, a snapshot every 10 s).
 // H8: one copy at a time (a second launch asks the running copy to open its file through LaunchServices and leaves), .thunder files (application:openURLs: / openFile:, the document type is in Info.plist, mac/Info-extra.plist), the
-// check-only updater (NSURLSession). Signing: mac/sign.sh with mac/Thunder.entitlements (hardened runtime + audio input). NOT HERE: the real Mac menu. A minimal menu (Quit, Edit, Window) is here so the keys work.
+// check-only updater (NSURLSession). H9: --sweep-dir <dir> (with --null-audio; a test-only driver, see the SWEEP block below and docs/port/H9-NOTES.md). Signing: mac/sign.sh with mac/Thunder.entitlements (hardened runtime + audio input). NOT HERE: the real Mac menu. A minimal menu (Quit, Edit, Window) is here so the keys work.
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
@@ -117,13 +117,32 @@ class MacPlatform : public tpd::IPlatform {
   }
 };
 
+// ---- H9: the SWEEP driver (test only: --sweep-dir <dir> together with --null-audio; the default launch path never reaches this code) -------------------------------------------------------
+// WKWebView has no DevTools Protocol, so the repo's own sweeps (tests/sweep/layout.mjs, keys.mjs, run unedited by native/desktop/tests/sweep/wk/) talk to the running shell through a folder:
+// the driver (node) writes `cmd-<n>.json` (atomically: .tmp then rename), the shell does it on the main thread and answers with `res-<n>.json`. One command at a time, in order of n. Ops:
+//   eval {js}                run the function BODY `js` in the page (async allowed; WKWebView callAsyncFunction); the answer is its return value, a string
+//   inject {js}              a WKUserScript for every later load (document start, main frame), and run it now
+//   nav {url} / reload       navigate; answers when the load has finished (or failed)
+//   size {w,h}               set the window's content size; answers the web view's actual size
+//   snapshot {path}          the web view as a PNG file (takeSnapshot)
+//   key {down,kc,mods,chars,charsIm} / mouse {t,x,y,button,clicks,mods} / wheel {x,y,dx,dy,line}   real NSEvents sent through NSApp / the window (not DOM events made by script)
+//   info                     macOS version, screens, window, web view
+//   quit {code}              _exit(code)
+// Commands are files in a folder the caller names: do not use this flag outside a test (it runs any script in the page).
+static NSString* sweepJson(id o) { NSData* d = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil]; return d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}"; }
+static NSEventModifierFlags sweepMods(NSArray* a) {
+  NSEventModifierFlags f = 0;
+  for (NSString* m in a) { if ([m isEqualToString:@"shift"]) f |= NSEventModifierFlagShift; else if ([m isEqualToString:@"ctrl"]) f |= NSEventModifierFlagControl; else if ([m isEqualToString:@"alt"]) f |= NSEventModifierFlagOption; else if ([m isEqualToString:@"meta"]) f |= NSEventModifierFlagCommand; }
+  return f;
+}
+
 // ---- the app --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @interface TPDApp : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @end
 @implementation TPDApp {
   NSWindow* _win; WKWebView* _web; TPDScheme* _scheme; NSTimer* _timer;
   std::unique_ptr<MacPlatform> _plat; std::unique_ptr<tpd::ShellCore> _core;
-  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
+  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::string _sweepDir; NSTimer* _sweepTimer; NSString* _sweepNavId; bool _sweepBusy; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
 }
 - (instancetype)init {
   if ((self = [super init])) {
@@ -136,15 +155,17 @@ class MacPlatform : public tpd::IPlatform {
       else if ([args[i] isEqualToString:@"--web"] && i + 1 < args.count) _webDir = S(args[++i]);
       else if ([args[i] isEqualToString:@"--open-log"] && i + 1 < args.count) g_openLog = S(args[++i]);
       else if ([args[i] isEqualToString:@"--allow-multiple"]) _allowMultiple = true;
+      else if ([args[i] isEqualToString:@"--sweep-dir"] && i + 1 < args.count) _sweepDir = S(args[++i]);   // H9: the test-only sweep driver's command folder
       else if ([args[i] hasSuffix:@".thunder"]) _launchArgs.push_back(S(args[i]));
     }
+    if (!_sweepDir.empty() && !_nullAudio) { std::fprintf(stderr, "--sweep-dir needs --null-audio (it is a test-only driver)\n"); std::exit(2); }
     _pendingOpen = tpd::projectFromArgs(_launchArgs);   // a .thunder file named on the command line (a double-click arrives as openURLs / openFile instead)
     if (_webDir.empty()) _webDir = S([[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"web"]);
   }
   return self;
 }
 - (void)applicationDidFinishLaunching:(NSNotification*)n {
-  _plat.reset(new MacPlatform()); _plat->selftest = _selftest;
+  _plat.reset(new MacPlatform()); _plat->selftest = _selftest || !_sweepDir.empty();   // H9: a sweep run must never block on a native dialog (as --selftest)
   tpd::ShellCore::Options o; o.nullAudio = _nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
   o.devices = tpd::makeMiniaudioEnumerator(); o.input = [] { return tpd::makeMiniaudioIn(); }; o.midi = [] { return tpd::makeCoreMidiBackend(); };   // H7: device list, every input channel, CoreMIDI (the backend is made on the main thread: CoreMIDI delivers hot-plug notifications on its run loop)
   o.a5LogPath = _a5Log;
@@ -161,6 +182,7 @@ class MacPlatform : public tpd::IPlatform {
   WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
   _scheme = [[TPDScheme alloc] init]; _scheme.root = N(_webDir);
   [cfg setURLSchemeHandler:_scheme forURLScheme:@"app"];
+  if (!_sweepDir.empty()) cfg.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];   // H9: a sweep starts from an empty localStorage and leaves nothing behind
   cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;   // audio can start without a click first (as the Electron shell's autoplay switch)
   // (L-3) Web Inspector only on request: --devtools. P2-11: the long-used (private) KVC key covers macOS < 13.3; guarded so an unknown key can never end the launch
   if (_devtools) { @try { [cfg.preferences setValue:@YES forKey:@"developerExtrasEnabled"]; } @catch (NSException* e) { NSLog(@"developerExtrasEnabled not settable: %@", e.reason); } }
@@ -171,14 +193,15 @@ class MacPlatform : public tpd::IPlatform {
 
   NSRect frame = NSMakeRect(0, 0, 1400, 900);
   _win = [[NSWindow alloc] initWithContentRect:frame styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable) backing:NSBackingStoreBuffered defer:NO];
-  _win.title = @"Thunder Plus"; _win.minSize = NSMakeSize(380, 500); _win.delegate = self; _win.releasedWhenClosed = NO; [_win center];
+  _win.title = @"Thunder Plus"; _win.minSize = _sweepDir.empty() ? NSMakeSize(380, 500) : NSMakeSize(100, 100); _win.delegate = self; _win.releasedWhenClosed = NO; [_win center];
   _web = [[WKWebView alloc] initWithFrame:frame configuration:cfg];
   _web.navigationDelegate = self; _web.UIDelegate = self; _web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   if (@available(macOS 13.3, *)) _web.inspectable = _devtools ? YES : NO;
   _win.contentView = _web;
   _plat->window = _win; _plat->web = _web;
   [self buildMenu];
-  [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"app://thunder/index.html"]]];
+  [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:_sweepDir.empty() ? @"app://thunder/index.html" : @"app://thunder/index.html?seqtest=1"]]];   // H9: the sweeps need the page's ?seqtest=1 hook (as the Windows sweep)
+  if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepTimer = [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }]; }
   [_win makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
   // DEVICE RECOVERY (Electron's powerMonitor 'resume'): the computer woke, the page checks its audio output again
@@ -223,11 +246,14 @@ class MacPlatform : public tpd::IPlatform {
 }
 - (void)webView:(WKWebView*)w didStartProvisionalNavigation:(WKNavigation*)nav { _core->api().onLoadStart(); }
 - (void)webView:(WKWebView*)w didFinishNavigation:(WKNavigation*)nav {
+  [self sweepNavDone:nil];
   if (_selftest && !_selfTestStarted) {
     _selfTestStarted = true;   // after the page has had a moment to run its own start-up
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self runInPage:tpd::ShellCore::selfTestCall()]; });
   }
 }
+- (void)webView:(WKWebView*)w didFailNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
+- (void)webView:(WKWebView*)w didFailProvisionalNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView*)w { _core->api().onLoadStart(); [w reload]; }
 - (void)webView:(WKWebView*)w decidePolicyForNavigationAction:(WKNavigationAction*)a decisionHandler:(void (^)(WKNavigationActionPolicy))h {
   NSString* s = a.request.URL.scheme;   // S-4: the window only ever shows app://thunder (a data: or blob: page would still get the bridge); https links go to the browser
@@ -241,18 +267,21 @@ class MacPlatform : public tpd::IPlatform {
 }
 // alert / confirm / prompt and <input type=file>
 - (void)webView:(WKWebView*)w runJavaScriptAlertPanelWithMessage:(NSString*)msg initiatedByFrame:(WKFrameInfo*)f completionHandler:(void (^)(void))done {
+  if (!_sweepDir.empty()) { done(); return; }   // H9: dismissed, as the Chrome sweep's page.on('dialog')
   NSAlert* al = [[NSAlert alloc] init]; al.messageText = msg; [al runModal]; done();
 }
 - (void)webView:(WKWebView*)w runJavaScriptConfirmPanelWithMessage:(NSString*)msg initiatedByFrame:(WKFrameInfo*)f completionHandler:(void (^)(BOOL))done {
+  if (!_sweepDir.empty()) { done(NO); return; }
   NSAlert* al = [[NSAlert alloc] init]; al.messageText = msg; [al addButtonWithTitle:@"OK"]; [al addButtonWithTitle:@"Cancel"]; done([al runModal] == NSAlertFirstButtonReturn);
 }
 - (void)webView:(WKWebView*)w runJavaScriptTextInputPanelWithPrompt:(NSString*)p defaultText:(NSString*)d initiatedByFrame:(WKFrameInfo*)f completionHandler:(void (^)(NSString*))done {
+  if (!_sweepDir.empty()) { done(nil); return; }
   NSAlert* al = [[NSAlert alloc] init]; al.messageText = p; [al addButtonWithTitle:@"OK"]; [al addButtonWithTitle:@"Cancel"];
   NSTextField* t = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 24)]; t.stringValue = d ? d : @""; al.accessoryView = t;
   done([al runModal] == NSAlertFirstButtonReturn ? t.stringValue : nil);
 }
 - (void)webView:(WKWebView*)w runOpenPanelWithParameters:(WKOpenPanelParameters*)p initiatedByFrame:(WKFrameInfo*)f completionHandler:(void (^)(NSArray<NSURL*>*))done {
-  if (_selftest) { done(nil); return; }
+  if (_selftest || !_sweepDir.empty()) { done(nil); return; }
   NSOpenPanel* op = [NSOpenPanel openPanel]; op.allowsMultipleSelection = p.allowsMultipleSelection; op.canChooseDirectories = p.allowsDirectories;
   done([op runModal] == NSModalResponseOK ? op.URLs : nil);
 }
@@ -273,12 +302,124 @@ class MacPlatform : public tpd::IPlatform {
     if (_selftest) { std::printf("SELFTEST FAIL\nshutdown abandoned: the bridge worker was still inside a long load after 3 s\n"); std::fflush(stdout); }
     _exit(2);
   } }   // L-2: a worker inside a long load is waited for 3 s at most
+- (void)sweepAnswer:(NSString*)cid with:(NSDictionary*)d {
+  NSString* dir = N(_sweepDir);
+  NSString* tmp = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"res-%@.tmp", cid]];
+  NSString* fin = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"res-%@.json", cid]];
+  [sweepJson(d) writeToFile:tmp atomically:NO encoding:NSUTF8StringEncoding error:nil];
+  [[NSFileManager defaultManager] moveItemAtPath:tmp toPath:fin error:nil];
+  _sweepBusy = false;
+}
+- (void)sweepNavDone:(NSString*)err {
+  if (!_sweepNavId) return;
+  NSString* cid = _sweepNavId; _sweepNavId = nil;
+  [self sweepAnswer:cid with:err ? @{ @"err" : err } : @{ @"r" : @"ok" }];
+}
+- (void)sweepPoll {
+  if (_sweepBusy || _sweepDir.empty()) return;
+  NSString* dir = N(_sweepDir);
+  NSArray* names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+  NSString* best = nil; long bestN = -1;
+  for (NSString* n in names) {
+    if (![n hasPrefix:@"cmd-"] || ![n hasSuffix:@".json"]) continue;
+    long v = [[[n substringFromIndex:4] stringByDeletingPathExtension] longLongValue];
+    if (!best || v < bestN) { best = n; bestN = v; }
+  }
+  if (!best) return;
+  NSString* path = [dir stringByAppendingPathComponent:best];
+  NSData* data = [NSData dataWithContentsOfFile:path];
+  [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+  NSString* cid = [NSString stringWithFormat:@"%ld", bestN];
+  NSDictionary* c = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  if (![c isKindOfClass:[NSDictionary class]]) { _sweepBusy = true; [self sweepAnswer:cid with:@{ @"err" : @"bad command file" }]; return; }
+  _sweepBusy = true;
+  NSString* op = c[@"op"];
+  TPDApp* me = self;
+  if ([op isEqualToString:@"eval"]) {
+    if (@available(macOS 11.0, *)) {
+    [_web callAsyncJavaScript:c[@"js"] arguments:@{} inFrame:nil inContentWorld:[WKContentWorld pageWorld] completionHandler:^(id r, NSError* e) {
+      if (e) [me sweepAnswer:cid with:@{ @"err" : e.localizedDescription ? e.localizedDescription : @"eval failed" }];
+      else [me sweepAnswer:cid with:@{ @"r" : [r isKindOfClass:[NSString class]] ? r : [NSNull null] }];
+    }];
+    } else [self sweepAnswer:cid with:@{ @"err" : @"needs macOS 11" }];
+  } else if ([op isEqualToString:@"inject"]) {
+    WKUserScript* us = [[WKUserScript alloc] initWithSource:c[@"js"] injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
+    [_web.configuration.userContentController addUserScript:us];
+    [_web evaluateJavaScript:c[@"js"] completionHandler:^(id r, NSError* e) { [me sweepAnswer:cid with:@{ @"r" : @"ok" }]; }];
+  } else if ([op isEqualToString:@"nav"]) {
+    NSURL* u = [NSURL URLWithString:c[@"url"]];
+    if (!u || !tpd::isAppOrigin(S(u.absoluteString))) { [self sweepAnswer:cid with:@{ @"err" : @"only app://thunder URLs" }]; return; }
+    _sweepNavId = cid; [_web loadRequest:[NSURLRequest requestWithURL:u]];
+  } else if ([op isEqualToString:@"reload"]) {
+    _sweepNavId = cid; [_web reload];
+  } else if ([op isEqualToString:@"size"]) {
+    [_win setContentSize:NSMakeSize([c[@"w"] doubleValue], [c[@"h"] doubleValue])];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(350 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+      [me sweepAnswer:cid with:@{ @"r" : sweepJson(@{ @"w" : @(me->_web.bounds.size.width), @"h" : @(me->_web.bounds.size.height) }) }];
+    });
+  } else if ([op isEqualToString:@"snapshot"]) {
+    NSString* out = c[@"path"];
+    [_web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage* img, NSError* e) {
+      NSData* png = nil;
+      if (img) { NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithData:[img TIFFRepresentation]]; png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}]; }
+      if (png && [png writeToFile:out atomically:YES]) [me sweepAnswer:cid with:@{ @"r" : @"ok" }];
+      else [me sweepAnswer:cid with:@{ @"err" : e.localizedDescription ? e.localizedDescription : @"snapshot failed" }];
+    }];
+  } else if ([op isEqualToString:@"key"]) {
+    [_win makeKeyAndOrderFront:nil]; [_win makeFirstResponder:_web];
+    const bool down = [c[@"down"] boolValue];
+    NSEvent* ev = [NSEvent keyEventWithType:down ? NSEventTypeKeyDown : NSEventTypeKeyUp location:NSZeroPoint modifierFlags:sweepMods(c[@"mods"]) timestamp:[NSProcessInfo processInfo].systemUptime
+                               windowNumber:_win.windowNumber context:nil characters:c[@"chars"] ? c[@"chars"] : @"" charactersIgnoringModifiers:c[@"charsIm"] ? c[@"charsIm"] : @"" isARepeat:NO keyCode:(unsigned short)[c[@"kc"] intValue]];
+    [NSApp sendEvent:ev];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [me sweepAnswer:cid with:@{ @"r" : @"ok" }]; });
+  } else if ([op isEqualToString:@"mouse"]) {
+    [_win makeKeyAndOrderFront:nil];
+    NSString* t = c[@"t"]; const int btn = [c[@"button"] intValue];   // 0 left, 2 right
+    NSPoint pt = NSMakePoint([c[@"x"] doubleValue], [c[@"y"] doubleValue]);
+    if (!_web.isFlipped) pt.y = _web.bounds.size.height - pt.y;
+    pt = [_web convertPoint:pt toView:nil];
+    NSEventType type = NSEventTypeMouseMoved;
+    if ([t isEqualToString:@"down"]) type = btn == 2 ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown;
+    else if ([t isEqualToString:@"up"]) type = btn == 2 ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp;
+    else if ([t isEqualToString:@"drag"]) type = btn == 2 ? NSEventTypeRightMouseDragged : NSEventTypeLeftMouseDragged;
+    NSEvent* ev = [NSEvent mouseEventWithType:type location:pt modifierFlags:sweepMods(c[@"mods"]) timestamp:[NSProcessInfo processInfo].systemUptime windowNumber:_win.windowNumber context:nil
+                                  eventNumber:0 clickCount:c[@"clicks"] ? [c[@"clicks"] intValue] : 1 pressure:([t isEqualToString:@"down"] || [t isEqualToString:@"drag"]) ? 1.0 : 0.0];
+    [NSApp sendEvent:ev];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [me sweepAnswer:cid with:@{ @"r" : @"ok" }]; });
+  } else if ([op isEqualToString:@"wheel"]) {
+    // a real scroll-wheel event (CGEvent -> NSEvent), pixels or lines, placed over the point (x, y) of the page; the page's own `wheel` listener then sees what WebKit makes of it
+    [_win makeKeyAndOrderFront:nil];
+    NSPoint pt = NSMakePoint([c[@"x"] doubleValue], [c[@"y"] doubleValue]);
+    if (!_web.isFlipped) pt.y = _web.bounds.size.height - pt.y;
+    NSPoint scr = [_win convertPointToScreen:[_web convertPoint:pt toView:nil]];
+    const CGFloat primaryH = [NSScreen screens].firstObject.frame.size.height;
+    bool sent = false;
+    CGEventRef cg = CGEventCreateScrollWheelEvent(NULL, [c[@"line"] boolValue] ? kCGScrollEventUnitLine : kCGScrollEventUnitPixel, 2, (int32_t)[c[@"dy"] intValue], (int32_t)[c[@"dx"] intValue]);
+    if (cg) {
+      CGEventSetLocation(cg, CGPointMake(scr.x, primaryH - scr.y));
+      NSEvent* ev = [NSEvent eventWithCGEvent:cg]; CFRelease(cg);
+      if (ev) { [_win sendEvent:ev]; sent = true; }
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [me sweepAnswer:cid with:@{ @"r" : sent ? @"ok" : @"no event" }]; });
+  } else if ([op isEqualToString:@"info"]) {
+    NSMutableArray* scr = [NSMutableArray array];
+    for (NSScreen* s in [NSScreen screens]) [scr addObject:@{ @"w" : @(s.frame.size.width), @"h" : @(s.frame.size.height), @"scale" : @(s.backingScaleFactor) }];
+    [self sweepAnswer:cid with:@{ @"r" : sweepJson(@{ @"os" : [NSProcessInfo processInfo].operatingSystemVersionString, @"screens" : scr, @"win" : @{ @"w" : @(_win.frame.size.width), @"h" : @(_win.frame.size.height), @"key" : @(_win.isKeyWindow), @"visible" : @(_win.isVisible) },
+                                                    @"web" : @{ @"w" : @(_web.bounds.size.width), @"h" : @(_web.bounds.size.height) }, @"active" : @(NSApp.isActive) }) }];
+  } else if ([op isEqualToString:@"quit"]) {
+    std::fflush(stdout); [self sweepAnswer:cid with:@{ @"r" : @"bye" }];
+    const int code = [c[@"code"] intValue];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ _exit(code); });   // _exit as the selftest: the worker and audio threads are not unwound (L-9)
+  } else {
+    [self sweepAnswer:cid with:@{ @"err" : [NSString stringWithFormat:@"unknown op %@", op] }];
+  }
+}
 @end
 
 // H8: ONE COPY AT A TIME (Electron: requestSingleInstanceLock). LaunchServices already keeps one copy of an app opened from the Finder; a copy started from a terminal or `open -n` is a second one: it asks the running copy to
 // open its file (`open -a <that app> <file>` reaches it as application:openURLs:) or just brings it forward, and leaves. Not for --selftest / --allow-multiple (CI and dev runs).
 static bool handedToRunningCopy(int argc, const char* argv[]) {
-  std::vector<std::string> args; for (int i = 1; i < argc; i++) { const std::string a = argv[i]; if (a == "--selftest" || a == "--allow-multiple") return false; args.push_back(a); }
+  std::vector<std::string> args; for (int i = 1; i < argc; i++) { const std::string a = argv[i]; if (a == "--selftest" || a == "--allow-multiple" || a == "--sweep-dir") return false; args.push_back(a); }
   NSString* bid = [[NSBundle mainBundle] bundleIdentifier]; if (!bid) return false;
   NSRunningApplication* other = nil;
   for (NSRunningApplication* r in [NSRunningApplication runningApplicationsWithBundleIdentifier:bid]) if (r.processIdentifier != getpid() && !r.terminated) { other = r; break; }

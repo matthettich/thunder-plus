@@ -1,0 +1,26 @@
+// H9: the driver's side of the Mac shell's sweep folder (see the SWEEP block in native/desktop/mac/main_mac.mm). One command file in, one answer file out, strictly in order.
+import fs from 'fs'; import path from 'path';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export class Link {
+  constructor(dir = process.env.TPD_SWEEP_DIR) {
+    if (!dir) throw new Error('TPD_SWEEP_DIR is not set (the folder the shell was started with: --sweep-dir)');
+    this.dir = dir; this.n = 0;
+  }
+  // Send one command and wait for its answer. Throws on an `err` answer, or when the shell does not answer in `timeout` ms.
+  async call(op, args = {}, timeout = 60000) {
+    const id = ++this.n;
+    const tmp = path.join(this.dir, `cmd-${id}.tmp`), fin = path.join(this.dir, `cmd-${id}.json`), res = path.join(this.dir, `res-${id}.json`);
+    fs.writeFileSync(tmp, JSON.stringify({ op, ...args })); fs.renameSync(tmp, fin);
+    const t0 = Date.now();
+    for (;;) {
+      if (fs.existsSync(res)) {
+        let a; try { a = JSON.parse(fs.readFileSync(res, 'utf8')); } catch (e) { await sleep(5); continue; }
+        fs.unlinkSync(res);
+        if (a.err) throw new Error(`${op}: ${a.err}`);
+        return a.r;
+      }
+      if (Date.now() - t0 > timeout) throw new Error(`${op}: the shell did not answer in ${timeout} ms`);
+      await sleep(8);
+    }
+  }
+}
