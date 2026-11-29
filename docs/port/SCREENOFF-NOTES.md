@@ -121,3 +121,17 @@ Owner test: same song (ELECTRO), same 24 s, COPY RESULTS. Compare load avg / pea
 callbacks (F4c's 16 ms callbacks are one switch away), the hint from step 1 stays, the tuner still grows the buffer
 on xruns (start: 2 bursts / 12 ms). Tune line says "burst callbacks" or "forced 16 ms callbacks".
 Owner test: same as step 1. If it still glitches with the hint on: step 3, a render-ahead thread.
+
+## 29 Nov: F4d step 2 result on the Fold (owner, "it sounded clicky still")
+
+Device: SM-F956U1, Android 17 (API 37), WebView 158. Status copied while **stopped, voices 0, peak 0.00**:
+
+`live 48000 Hz · buffer 1440 fr (30.0 ms; start 768, cap 1536, burst 96) grew 120 · xruns 4794 · load peak 89 % avg 84 % · callback 1536 fr (burst callbacks) · hint on (sessions 1, reports 1812, fails 0) · cpu 1`
+
+Read (Opus triage, not measured further):
+- **The ADPF hint is on and reporting, but the callback is still on core 1 (a small core)** and the load did not drop: step 1 did not fix the per-frame cost.
+- **Load 84 % avg with the transport stopped and no voices.** The engine spends most of each period on work that has nothing to play: the per-block cost is not voices. This points at work done every block whatever the state (FX / …chains / pump processing silence, per-block clears, scans); measure each stage of `thunder_live_process` with the transport stopped first.
+- **"burst callbacks" but `callback 1536 fr` with burst 96:** the callback size is not the burst. It equals the buffer cap and exceeds the 1440-frame buffer, so every callback can underrun. Check what miniaudio's AAudio path asks for when `kForceCallback` is false (framesPerDataCallback / period size), and that the tuner's "two callbacks" rule uses the real callback size, not the burst.
+- The clock tests (N0) were not run on this load and the header says `sr 0`.
+
+Next (top model, real-time code): stage timing of an idle block on the Fold, the callback-size mismatch, then step 3 (render-ahead thread) only if the idle cost can't be removed.
