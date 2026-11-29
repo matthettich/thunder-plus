@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,7 +27,7 @@ object LiveBridge {
     private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0)
     /** The fit event again (a condition the verdict depends on changed). */
     fun refit() { if (LiveEngine.active) emit(LiveNative.nativeFit(lastRev, fitFlags())) }
-    private var pump: ScheduledFuture<*>? = null
+    private val pump = PumpScheduler { r -> val f = timers.scheduleWithFixedDelay(r, 20, 20, TimeUnit.MILLISECONDS); { f.cancel(false); Unit } }   // P2-3: owns the future behind its own lock
     @Volatile private var lastRev = 0L
 
     /** True once the page said hello {live:true} and while the live engine runs. */
@@ -177,18 +176,16 @@ object LiveBridge {
         Recovery.announce(ctx)  // H5-1: {t:'recovery', ...} when a swipe-away left an unsaved copy
     }
 
-    private fun startPump() {
-        if (pump != null) return
-        pump = timers.scheduleWithFixedDelay(Runnable {
-            try {
-                if (!LiveEngine.active) { pump?.cancel(false); pump = null; return@Runnable }
-                val ev = LiveNative.nativeDrainEvents()
-                if (ev.isNotEmpty()) {
-                    val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad())
-                    for (line in ev.split('\n')) if (line.isNotEmpty()) emit(if (line.startsWith("{\"t\":\"clock\"")) line.dropLast(1) + ",\"load\":" + load + "}" else line)   // CORE-BRIDGE 7 G9
-                }
-            } catch (e: Exception) { Log.i(TAG, "pump: $e") }
-        }, 20, 20, TimeUnit.MILLISECONDS)
+    private fun startPump() = pump.start {
+        try {
+            if (!LiveEngine.active) return@start false
+            val ev = LiveNative.nativeDrainEvents()
+            if (ev.isNotEmpty()) {
+                val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad())
+                for (line in ev.split('\n')) if (line.isNotEmpty()) emit(if (line.startsWith("{\"t\":\"clock\"")) line.dropLast(1) + ",\"load\":" + load + "}" else line)   // CORE-BRIDGE 7 G9
+            }
+        } catch (e: Exception) { Log.i(TAG, "pump: $e") }
+        true
     }
 
     /** CORE-BRIDGE 7 G13: stop, destroy, create. The page re-sends song, kit and pads when it sees {t:'engine', up:true}. */
@@ -204,5 +201,5 @@ object LiveBridge {
     }
 
     /** Forgets what the page put (the engine was shut down or rebuilt). */
-    fun reset() { flag = false; puts.clear(); pump?.cancel(false); pump = null }
+    fun reset() { flag = false; puts.clear(); pump.stop() }
 }
