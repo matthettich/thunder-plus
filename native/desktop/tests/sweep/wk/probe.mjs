@@ -10,6 +10,9 @@ const B = await boot({ width: 1440, height: 900 }); const { page, errors } = B;
 const facts = {}; const fact = (k, v) => { facts[k] = v; T.add(k, 'INFO', typeof v === 'string' ? v : JSON.stringify(v)); console.log('FACT ' + k + ' ' + (typeof v === 'string' ? v : JSON.stringify(v))); };   // (the table cuts long rows; FACT lines are whole)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const link = page.link;
+// DIAG (temporary, H9 hang hunt): a cheap eval with a short timeout, logged with how long it took and what the page says about focus; on a miss, the shell's own output.
+const ping = async label => { const t = Date.now(); try { const r = await link.call('eval', { js: 'return String(performance.now() | 0) + " focus=" + document.hasFocus() + " vis=" + document.visibilityState + " active=" + (document.activeElement && document.activeElement.tagName)' }, 6000); console.log(`DIAG ping ${label}: ok ${Date.now() - t} ms, ${r}`); return true; }
+  catch (e) { console.log(`DIAG ping ${label}: MISSED (${e.message})`); try { console.log('DIAG shell output tail:\n' + fs.readFileSync(process.env.TPD_SHELL_OUT || 'shell-probe.txt', 'utf8').split('\n').slice(-25).join('\n')); } catch (_) {} return false; } };
 try {
   fact('shell', JSON.parse(await link.call('info')));
 
@@ -95,7 +98,7 @@ try {
   T.add('real wheel events reach the page', facts['real wheel pixel (shell said ok)'] ? facts['real wheel pixel (shell said ok)'].length > 0 || 'NOTE' : 'NOTE', 'see the rows above: deltaMode / deltaX / deltaY as WebKit reports them');
   // ---- real NSEvent keys ----
   const SPECS = ['KeyZ', 'KeyS', 'Digit1', 'Space', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'F5', 'F8', 'Minus', 'Equal', 'Alt+Digit1', 'Alt+Digit0', 'Alt+KeyR', 'Alt+KeyL', 'Alt+KeyM', 'Alt+KeyE', 'Alt+KeyN', 'Alt+Backquote', 'Alt+Period', 'Alt+Comma', 'Alt+ArrowRight', 'Alt+ArrowUp', 'Shift+Alt+KeyL', 'Shift+Alt+Period',
-    'Control+KeyZ', 'Control+Space', 'Control+ArrowRight', 'Meta+KeyA', 'Meta+KeyZ', 'Meta+KeyS'];   // (Shift+Slash, the Help key, is covered by keys.mjs with real keys)
+    'Control+KeyZ', 'Control+Space', 'Control+ArrowRight', 'Meta+KeyA', 'Meta+KeyZ'];   // (Meta+KeyS is pressed after the reaction checks below: DIAG experiment)   // (Shift+Slash, the Help key, is covered by keys.mjs with real keys)
   await page.evaluate(() => { window.__k = []; for (const t of ['keydown', 'keyup']) addEventListener(t, e => window.__k.push([t, e.key, e.code, e.keyCode, e.altKey, e.shiftKey, e.ctrlKey, e.metaKey, e.defaultPrevented]), true); });
   await app(page, `(setView('tracker'), go('phrase'), 1)`); await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
   const keyRows = [];
@@ -106,7 +109,7 @@ try {
     await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m });
     for (let i = 0; i < 12 && !(await page.evaluate(() => window.__k.length)); i++) await sleep(50);
     const got = (await page.evaluate(() => window.__k.slice())).filter(r => r[0] === 'keydown'); await app(page, `(askOpen && askOpen(null), hideHelp(), gsetToggle(false), tStop && tp.on && tStop(true), setView('tracker'), go('phrase'), 1)`).catch(() => {});
-    const g = got[got.length - 1];
+    const g = got[got.length - 1]; await ping('after ' + spec);
     const row = { spec, want: [want.key, code], got: g ? { key: g[1], code: g[2], keyCode: g[3] } : null };
     keyRows.push(row);
     if (!g) T.add(`NSEvent key ${spec}`, mods.has('meta') ? 'NOTE' : false, 'no keydown reached the page' + (mods.has('meta') ? ' (a menu key equivalent may have taken it)' : ''));
@@ -116,7 +119,9 @@ try {
   fact('native key table', keyRows);
 
   // ---- the app reacting to real keys ----
+  let alive = await ping('before the reaction checks');
   const react = async (name, setup, spec, expr, ok) => {
+    if (!alive) { T.add(name, false, 'skipped: the page did not answer a ping'); return; }
     try { await app(page, setup); await page.evaluate(() => { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); });
       const { code, mods } = parse(spec), { nsKey } = await import('./keymap.mjs'), k = nsKey(code, mods), m = [...mods];
       await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await sleep(250);
@@ -133,6 +138,11 @@ try {
   await react('real Ctrl+, opens Settings', `(setView('tracker'), go('phrase'), gsetToggle(false), 1)`, 'Control+Comma', 'gsetOpen()', v => v === true);
   await react('real Meta+, opens Settings (⌘,)', `(gsetToggle(false), 1)`, 'Meta+Comma', 'gsetOpen()', v => v === true);
   await app(page, `(gsetToggle(false), tp.on && tStop(true), setRec(false), 1)`).catch(() => {});
+  // DIAG experiment: Meta+KeyS (the app's Save) last, then pings for 12 s, to see whether the page stops answering after it
+  if (alive) { const { nsKey } = await import('./keymap.mjs'), { code, mods } = parse('Meta+KeyS'), k = nsKey(code, mods), m = [...mods];
+    await link.call('key', { down: true, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m }); await link.call('key', { down: false, kc: k.kc, chars: k.chars, charsIm: k.charsIm, mods: m });
+    let ok = true; for (let i = 0; i < 6 && ok; i++) { await sleep(2000); ok = await ping('Meta+KeyS +' + (i + 1) * 2 + ' s'); }
+    T.add('real Meta+S (Save) leaves the page answering', ok, ok ? 'pings answered for 12 s' : 'the page stopped answering (see DIAG lines)'); }
 
 } catch (e) { console.error(e); T.add('probe', false, 'threw ' + e.message); }
 fs.writeFileSync(path.join(OUT, 'wk-probe.json'), JSON.stringify(facts, null, 1));
