@@ -66,6 +66,8 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
     endif()
     add_test(NAME desktop_${t} COMMAND test_desktop_${t})
   endforeach()
+  # The Windows / macOS CI jobs build their test targets BY NAME (native-desktop.yml): building desktop_api's test also builds the render-write test (P1-1), so ctest finds it there too
+  add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
   endif()
