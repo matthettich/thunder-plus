@@ -156,3 +156,10 @@ Same load, **playing** (owner, 3 min later): `playing row 54 · voices 12 · pea
 - The load figures in the line are now against the real callback period. With 96-frame callbacks and 128-frame quanta three callbacks in four run one quantum and one runs none, so the PEAK reads up to 4/3 of the average by construction; judge by avg and by xruns.
 
 **Owner test (ELECTRO, 24 s playing, then stopped, then screen off 1 min; COPY RESULTS each time).** Expect `callback 96 fr, largest 96 (device callbacks)`, `buffer 576` growing to at most `max 1440`, `hint on (target 50 %...)`. Pass: no clicks, xruns flat after the first seconds. If xruns still climb with avg load under ~50 %: step 3 (render-ahead) is next; if avg load is high: step 2 (idle cost) first.
+
+## 29 Nov: F4d step 2, where the stopped engine's time goes (Fable; measured on a desktop, branch n2/f4d-idle-cost, nothing changed yet)
+
+`prof_live_callback` built with `-DCMAKE_CXX_FLAGS=-DTHUNDER_LIVE_PROF` (stage timers in `LiveHost::quantum`, compiled out otherwise), ELECTRO, 128-frame callbacks:
+- per quantum: stopped 163 us, playing 299 us (x86 VM); **all of it is `Mixer::render`** (commands, steps, players, meter bank, records: under 6 us together).
+- 60 stack samples of the STOPPED engine: master processor ~38 % (Suppressor FFT / analyse 18, MasterEq 4, Limiter 1), track effects that never go to sleep ~35 % (Cabs 8, modfx 7, FxHost 6), `DelayRing::push` in `Mixer::render` 12 %, `Mixer::track` 5 %, meters 3 %.
+- Plan: (1) why Cabs / the modular slots keep their hosts awake on silence (the 1 s sleep rule in `FxHost::process` needs output under 1e-6: a slot with a noise floor or a clocked slot never gets there); (2) a sleep for the master chain after its own tail (the web master runs always, so this is a deliberate native-only saving: it must be inaudible and covered by a test that wakes it mid-song); (3) skip the PDC ring pushes of tracks whose rings hold only zeros.
