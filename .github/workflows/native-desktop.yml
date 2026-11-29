@@ -142,13 +142,30 @@ jobs:
     timeout-minutes: 90   # the core builds in ~40 minutes on this runner; arm64 only here (one architecture, half the time)
     steps:
       - uses: actions/checkout@v4
-      - run: brew install gnu-sed   # native/core/third_party/prepare.sh needs GNU sed
+      - run: brew install gnu-sed ccache   # native/core/third_party/prepare.sh needs GNU sed; ccache (H9) so a re-run only recompiles what changed (the core takes ~40 minutes cold)
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: ccache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-arm64-${{ github.run_id }}
+          restore-keys: ccache-macos-arm64-
       - name: Configure
-        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
+        run: |
+          ccache --max-size=1G; ccache --zero-stats
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
       - name: Build the shell and the library tests
         run: cmake --build build -j3 --target ThunderPlus test_desktop_app_scheme test_desktop_translator test_desktop_put_store test_desktop_desktop_api test_desktop_live_host test_desktop_session test_desktop_shell_core test_desktop_audio_devices test_desktop_midi_registry test_desktop_input_capture test_desktop_audio_session test_desktop_tfx test_desktop_midi_manager test_desktop_midi_slots test_desktop_launch_args test_desktop_update_check
+      - name: ccache (stats, save)
+        if: ${{ always() }}
+        run: ccache --show-stats || true
+      - name: ccache (save)
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-arm64-${{ github.run_id }}
       - name: Library tests
         run: ctest --test-dir build --output-on-failure -R desktop_
       - name: "Sign: hardened runtime + entitlements, ad hoc (no Developer ID yet: mac/sign.sh with an identity does the real one)"
