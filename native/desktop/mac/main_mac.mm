@@ -7,6 +7,8 @@
 #import <WebKit/WebKit.h>
 
 #include <cstdio>
+#include <execinfo.h>
+#include <signal.h>
 #include <cstdlib>
 #include <unistd.h>
 #include <memory>
@@ -130,6 +132,12 @@ class MacPlatform : public tpd::IPlatform {
 //   info                     macOS version, screens, window, web view
 //   quit {code}              _exit(code)
 // Commands are files in a folder the caller names: do not use this flag outside a test (it runs any script in the page).
+// H9: in a sweep run the shell says why it ends: a fatal signal (with a backtrace), an uncaught Objective-C exception, exit(), or a terminate request, on stderr (the CI log prints it). A sweep that loses its shell otherwise leaves no trace.
+static void sweepSignal(int sig) { char m[64]; int n = snprintf(m, sizeof m, "SWEEP: the shell got signal %d\n", sig); if (n > 0) write(2, m, (size_t)n); void* bt[48]; int c = backtrace(bt, 48); backtrace_symbols_fd(bt, c, 2); _exit(128 + sig); }
+static void sweepAtExit() { const char m[] = "SWEEP: exit() called\n"; write(2, m, sizeof m - 1); }
+static void sweepException(NSException* e) { fprintf(stderr, "SWEEP: uncaught exception %s: %s\n%s\n", [[e name] UTF8String], [[e reason] UTF8String], [[[e callStackSymbols] description] UTF8String]); fflush(stderr); }
+static void sweepInstallDiagnostics() { for (int sg : { SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTERM, SIGHUP, SIGPIPE, SIGINT }) signal(sg, sweepSignal); atexit(sweepAtExit); NSSetUncaughtExceptionHandler(&sweepException); }
+
 static NSString* sweepJson(id o) { NSData* d = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil]; return d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}"; }
 static NSEventModifierFlags sweepMods(NSArray* a) {
   NSEventModifierFlags f = 0;
@@ -167,6 +175,7 @@ static bool g_sweepWindow = false;
       else if ([args[i] isEqualToString:@"--sweep-dir"] && i + 1 < args.count) _sweepDir = S(args[++i]);   // H9: the test-only sweep driver's command folder
       else if ([args[i] hasSuffix:@".thunder"]) _launchArgs.push_back(S(args[i]));
     }
+    if (!_sweepDir.empty()) sweepInstallDiagnostics();
     if (!_sweepDir.empty() && !_nullAudio) { std::fprintf(stderr, "--sweep-dir needs --null-audio (it is a test-only driver)\n"); std::exit(2); }
     _pendingOpen = tpd::projectFromArgs(_launchArgs);   // a .thunder file named on the command line (a double-click arrives as openURLs / openFile instead)
     if (_webDir.empty()) _webDir = S([[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"web"]);
@@ -297,8 +306,8 @@ static bool g_sweepWindow = false;
   done([op runModal] == NSModalResponseOK ? op.URLs : nil);
 }
 // ---- window and app lifecycle: the close hand-off (page asked first), open-file
-- (BOOL)windowShouldClose:(NSWindow*)s { return _core->api().requestClose(false) ? YES : NO; }
-- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a { return _core->api().requestClose(true) ? NSTerminateNow : NSTerminateCancel; }
+- (BOOL)windowShouldClose:(NSWindow*)s { if (!_sweepDir.empty()) std::fprintf(stderr, "SWEEP: windowShouldClose\n"); return _core->api().requestClose(false) ? YES : NO; }
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a { if (!_sweepDir.empty()) std::fprintf(stderr, "SWEEP: applicationShouldTerminate\n"); return _core->api().requestClose(true) ? NSTerminateNow : NSTerminateCancel; }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 // H8: a .thunder file double-clicked in the Finder, dropped on the Dock icon, or handed over by a second launch (LaunchServices sends it to THIS copy). Only an existing .thunder / .json file is taken (S-1 then allows exactly that path).
 - (void)openOne:(NSString*)path {

@@ -20,7 +20,7 @@ export const INJECT = `(() => { if (window.__sweepLog) return; const L = window.
 const fill = (tpl, o) => { const j = JSON.stringify(o); return tpl.replace('__ARG__', () => j); };   // (a function replacer: a `$&` inside the JSON is not a pattern)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const wrap = body => `try { const __v = await (async () => { ${body} })(); return JSON.stringify({ ok: true, v: __v === undefined ? null : __v, log: (window.__sweepLog || []).splice(0) }); }
-catch (e) { return JSON.stringify({ ok: false, err: String((e && e.stack) || e).slice(0, 2000), log: (window.__sweepLog || []).splice(0) }); }`;
+catch (e) { return JSON.stringify({ ok: false, err: ((e && e.message) || String(e)) + ' :: ' + String((e && e.stack) || '').split('\\n').slice(0, 3).join(' | '), log: (window.__sweepLog || []).splice(0) }); }`;
 
 // the page-side key dispatcher (a string: it runs in the page). P = { mods: ['ctrl', ...], code, key, keyCode }.
 const KEY_JS = `const P = __ARG__, t0 = document.activeElement || document.body;
@@ -76,7 +76,7 @@ export class WkPage {
   async _eval(body, timeout) {
     const raw = await this.link.call('eval', { js: wrap(body) }, timeout);
     const a = JSON.parse(raw); this._log(a.log);
-    if (!a.ok) throw new Error(a.err.split('\n')[0]);
+    if (!a.ok) throw new Error(a.err.slice(0, 400));
     return a.v;
   }
   async evaluate(fn, arg) {
