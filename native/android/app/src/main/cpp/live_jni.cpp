@@ -81,8 +81,9 @@ std::atomic<double> g_load{0.0};   // CORE-BRIDGE 7 G9: the callback's time over
 constexpr ma_uint32 kCallbackMs = 16;   // F4c: see the device config
 constexpr double kTuneStartS = 0.012;   // the start size, at least 2 bursts (GUESS: 12 ms keeps the latency near what the web path had on screen-on while leaving room for a heavy block)
 constexpr double kTuneMaxS = 0.080;     // the cap: past ~80 ms a bigger buffer only hides a callback that is too slow (the `load` figure then says so)
+std::atomic<int> g_tuneGen{0};   // bumped by a miniaudio re-route (onDeviceNotification) and by nativeReopenStream: AAudio may hand the new stream the old pointer, so the pointer alone cannot say "new stream"
 struct Tune {
-  void* stream = nullptr; int lastX = 0;
+  void* stream = nullptr; int lastX = 0; int gen = -1;
   std::atomic<int> buf{0}, cap{0}, burst{0}, grows{0}, startBuf{0}, lastXr{0};
 };
 Tune g_tune;
@@ -91,10 +92,11 @@ Tune g_tune;
 int tuneLocked(void* stream, int x, int b, int sr) {
   if (!g.aaSetBuf || !g.aaBurst || sr <= 0) return b;
   const int burst = g.aaBurst(stream), cap = g.aaCap ? g.aaCap(stream) : 0;
-  if (burst <= 0) return b;
+  if (burst <= 0 || x < 0) return b;   // a negative count is an AAudio error (a disconnected stream), not a new stream
   const int maxF = std::max(2 * burst, std::min(cap > 0 ? cap : (int)(kTuneMaxS * sr), (int)(kTuneMaxS * sr)));
-  if (stream != g_tune.stream || x < g_tune.lastX) {   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
-    g_tune.stream = stream; g_tune.lastX = x; g_tune.grows = 0;
+  const int gen = g_tuneGen.load(std::memory_order_relaxed);
+  if (stream != g_tune.stream || gen != g_tune.gen || x < g_tune.lastX) {   // a new stream (start, reopen, miniaudio's own re-route; its xrun counter starts at 0 again)
+    g_tune.stream = stream; g_tune.gen = gen; g_tune.lastX = x; g_tune.grows = 0;
     const int cb = (int)((int64_t)sr * kCallbackMs / 1000);   // F4c: the buffer must hold two callbacks, or every callback is an xrun
     int want = std::max({2 * burst, 2 * cb, ((int)(kTuneStartS * sr) + burst - 1) / burst * burst});
     want = std::min(want, maxF);
@@ -102,7 +104,7 @@ int tuneLocked(void* stream, int x, int b, int sr) {
     g_tune.startBuf = b;
   } else if (x > g_tune.lastX) {
     g_tune.lastX = x;
-    if (b < maxF) { const int r = g.aaSetBuf(stream, std::min(b + burst, maxF)); if (r > 0) { b = r; g_tune.grows++; } }
+    if (b < maxF) { const int r = g.aaSetBuf(stream, std::min(b + std::max(burst, (b / 4 + burst - 1) / burst * burst), maxF)); if (r > 0) { b = r; g_tune.grows++; } }   // +25 % (whole bursts) a round: 96-fr bursts reach the cap in seconds, not ~17 s
   }
   g_tune.buf = b; g_tune.cap = cap; g_tune.burst = burst; g_tune.lastXr = x;
   return b;
@@ -212,6 +214,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
 void onDeviceNotification(const ma_device_notification* n) {
   if (n->type == ma_device_notification_type_rerouted) {
     g_xrun.newStream();
+    g_tuneGen.fetch_add(1, std::memory_order_relaxed);   // the tuner sets the new stream's start size
     if (g.midiOn.load(std::memory_order_relaxed)) tpa::host().remap();   // a new AAudio stream is a new timestamp pair: MidiHost::remap() is one atomic store (midi_out.h); host() is a function-local static, already built by the engine start
   }
 }
@@ -390,6 +393,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   g.deviceInit = true;
   if (ma_device_start(&g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_start failed: the host ends"); teardownLocked(); return -1; }
   g_xrun.newStream();   // AAudio counts xruns per stream
+  g_tuneGen.fetch_add(1, std::memory_order_relaxed);
   if (g.midiOn) tpa::host().remap();   // a new stream is a new AAudio timestamp pair: the clock map is published again at the next callback
   LOGI("stream reopened at the engine's %u Hz", g.device.sampleRate);
   return (jint)g.device.sampleRate;
