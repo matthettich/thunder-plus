@@ -3865,7 +3865,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <script src="pump/synth/pump-synth-engine.js?v=10"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
-<script src="pump/pump-meta.js?v=7"></script>
+<script src="pump/pump-meta.js?v=8"></script>
 <script>
 /* ===ENGINE START=== */
 // The platform's own modifier in hints and tips (U15): ⌘ on a Mac / iPad, Ctrl elsewhere. (MACK, further down, is the same test.)
@@ -19096,7 +19096,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=9';
+const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=11';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -19109,7 +19109,7 @@ let plFailed = false;
   // LXR ENGINES: lxr/lxr.wasm, compiled here (and handed to the render Worker) when the engine file loaded
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
-  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=9').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=11').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -20678,18 +20678,18 @@ const PUMP_TYPES = PM ? PM.types.slice() : [];
 const PUMP_KEY = t => 'p' + t;   // the TFX key: peq, pcomp, plimit, pcalm, ptone, pband, pwide, pheat, pmeter
 const PUMP_SHORT = {eq:'pEQ', comp:'pCOMP', limit:'pLIM', calm:'pCALM', tone:'pTONE', band:'pBAND', wide:'pWIDE', heat:'pHEAT', meter:'pMETR',
   tube:'pTUBE', snap:'pSNAP', gate:'pGATE', echo:'pECHO', spring:'pSPRG', verb:'pVERB', grain:'pGRAN', vox:'pVOX', tune:'pTUNE', crush:'pCRSH',
-  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP'};
+  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP', bounce:'pBNCE'};
 /* …PUMP CREATIVE (30 Oct 2026): pump's creative effects, each its own effect beside Thunder's (the old reverbs, delays and
    the rest stay). Same slot format and PumpFX interface as the nine mastering ones; on every track, pads' tracks, buses and
    the master. Their DSP is each plugin's own Plugin<Name>.hpp (pump's wasm/fx and wasm/shim). FX-screen boxes: every
    parameter a preset may set, in the plugin's order (PUMP_BOX below fills them in), plus Thunder's own rows:
    '@nin' NOTES FROM (f.nin: 0 off, 1 + t = track t's notes as MIDI: TUNE, VOX, TWANG, STUTTER, CHOP), '@sck' SC FROM (VOX). */
-const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip']);   // STRIP (2 Nov): pump's channel strip, eight consoles
+const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce']);   // STRIP (2 Nov): pump's channel strip, eight consoles; BOUNCE (29 Nov): the bouncing-ball delay
 const PUMP_WIN = new Set(['gate', 'tune', 'chop']);   // (31 Oct) the creative ones with a pop-up window (MASTER has one too)
-const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop']);
+const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop', 'bounce']);   // BOUNCE: Trigger = MIDI fires a drop on a note-on
 // where each one sits in the effect picker: beside Thunder's own of the same kind
 const PUMP_GROUP = {tube:'Drive and lo-fi', crush:'Drive and lo-fi', snap:'Dynamics and EQ', gate:'Rhythmic', stutter:'Rhythmic', chop:'Rhythmic',
-  echo:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
+  echo:'Delays', bounce:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
   // the mastering ones where you'd look for them (owner, 2 Nov: pCOMP wasn't findable; they were in a group at the very end)
   strip:'Dynamics and EQ', eq:'Dynamics and EQ', comp:'Dynamics and EQ', limit:'Dynamics and EQ', calm:'Dynamics and EQ', tone:'Dynamics and EQ', band:'Dynamics and EQ', master:'Dynamics and EQ',
   heat:'Drive and lo-fi', wide:'Utility', meter:'Utility'};
@@ -25034,7 +25034,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=14', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=16', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -27678,7 +27678,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 706;
+const BUILD = 707;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38212,6 +38212,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [707, '29 Nov', ['pump BOUNCE, a bouncing ball delay, is a new track effect (under Delays); FREEZE no longer stops the audio for a moment when it first plays; pump updated']],
   [706, '29 Nov', ['\u2026waves: what you change on the waves screen is now heard at once on the song\u2019s live waves instruments (a filter or level turned, a cable added, a module removed). Before, the patch was handed over a second after your last edit and every playing note was cut and restarted, so nothing was heard while you worked. A waves instrument set to Rendered in Settings, Audio, Live engines still updates only when it re-renders. Names: Host In is now Notes In (it is the notes of whichever instrument plays the patch, not tied to an instrument number) and Waves In 1 to 8 is now Bus 1 to 8 (the Out module\u2019s Output; a waves instrument on the Synth page set to Bus N plays it). A small LIVE or RENDERED chip in the waves top bar says which way the song is playing the patch.']],
   [704, '28 Nov', ['Nine new tracker commands, after the OP-Z and OP-XY step components: RUP and RDN (each play of a row\u2019s note climbs or falls, by scale steps on a KEY FOLLOW instrument with a scale, else semitones, then back), MUL (Y even hits across the step, whatever the ticks), SWP (a row\u2019s TVL, TPN and FXV glide to their value), GTO (go on from row XX of the phrase), PUL and HLD (the row plays Y times before the track moves on; HLD lets the note ring), SPK (whether a condition decides the note, the commands or the whole row) and RST (start the pass counters again). Type them in an FX column; the manual and the command list describe each.']],
   [703, '27 Nov', ['PLY on live synths (Bass, Voice, Acid, Machine, pump and …waves engines): a reversed note swells up from silence and stops dead, as a sample played backwards does. It lasts until KIL or OFF on the row, else PLY X1 lasts X lines (PLY 01: 4). Samples and rendered pads still play backwards as before.', 'FOLLOW and Arrange paging: a track that played a stray block and then went quiet no longer freezes the follow on its old row (the cursor on that track, or a stray pattern on a track before the playing ones, stopped Song / Arrange following the playhead).']],
