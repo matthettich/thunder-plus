@@ -969,6 +969,9 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
    message or a song table; read only what has played, r ≤ p, as tests/flex.test.js checks), FlexCore regenerated with
    `node tools/make-fx-cores.mjs`. The lead writes the engine family; editor, saving and tests can be delegated. Songs keep their user
    bank (Drive sync carries it). Not started.
+   **Noted (owner, 29 Nov): a modulation display for the …chains LFO.** It should show the waveform and where the LFO is on it right now, like the MOD
+   window's display, either inside the LFO module itself or as a separate "display" module. Not started, not decided which of the two (a display
+   module would also serve other control sources; the existing scope module and the collapsed-module summary are the places to look first).
 10. **Put off for now, in one bucket:** sampler key zones, velocity layers and round robin (5 Nov); pump AMP (on hold); porting pump TABLE (skipped).
 
 ### Pump re-pin: waits on pump (18 Nov)
