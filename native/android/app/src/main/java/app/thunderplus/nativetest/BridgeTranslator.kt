@@ -121,7 +121,8 @@ object BridgeTranslator {
         if (t == "song.load") return Translation.Call(LiveCall.SongLoad(raw.toByteArray(Charsets.UTF_8)))
         if (t == "kit.load") return Translation.Call(LiveCall.KitLoad(raw.toByteArray(Charsets.UTF_8)))
         val j = try { JSONObject(raw) } catch (e: JSONException) { return Translation.Refused(t, "the message is not JSON") }
-        val id = if (j.has("id")) j.optInt("id", -1) else -1
+        // buf.use / buf.free carry the BUFFER's id in `id` and are sends: a refusal is an err event, never a reply (a reply with the buffer id could settle an unrelated ask; CORE-BRIDGE 9.4 item 3)
+        val id = if (t == "buf.use" || t == "buf.free") -1 else if (j.has("id")) j.optInt("id", -1) else -1
         UNSUPPORTED[t]?.let { return Translation.Refused(t, it, id) }
         fun refuse(msg: String) = Translation.Refused(t, msg, id)
         fun call(c: LiveCall) = Translation.Call(c)
