@@ -63,6 +63,16 @@ object LiveNative {
     external fun nativeLoad(): Double
     /** F4: the output buffer tuner's line (buffer, start, cap, burst, grows, xruns, callback load). */
     external fun nativeTune(): String
+    /** F4d: which path the NEXT engine start uses: true = render-ahead thread (default), false = direct render in the audio callback. Does not change a running engine. */
+    external fun nativeSetRenderAhead(on: Boolean)
+    /** F4d: the render-ahead setting for the next start. */
+    external fun nativeRenderAhead(): Boolean
+    /** F4d: the ring depth in 128-frame quanta (2..64); takes effect at once on a running engine and is kept for the next start. Returns the value it kept. */
+    external fun nativeSetAhead(quanta: Int): Int
+    /** F4d: the ring depth in force, in 128-frame quanta. */
+    external fun nativeAhead(): Int
+    /** F4d: the app left the front (true: the activity paused, screen off or another app) or came back (false). In the background the render-ahead ring runs deeper; the stored depth is not changed. */
+    external fun nativeSetBackground(on: Boolean)
 
     // ---- H1c ----
     /** Rebuilds the OUTPUT STREAM at the engine's rate and keeps the host (song, pads, rate). Stops the transport first and does not restart it. The rate, or a negative code (the host ended too when -1). */
