@@ -31,6 +31,29 @@ int main() {
   Rows r5 = t.match({"Pad", "Synth A", "Synth A", "Keys"});
   CHECK(keyOf(r5, "Synth A", 1) != a2 && keyOf(r5, "Synth A", 1) > keys, "a returning port gets a NEW key (its token is not recycled)");
 
+  // duplicates: when the count of a name changes (either way), EVERY key of that name is new, so no dead handle is kept; other names are untouched
+  { MidiSlotTable d;
+    Rows x1 = d.match({"Pad", "Synth A", "Synth A"});
+    const int64_t p0 = keyOf(x1, "Pad"), s0 = keyOf(x1, "Synth A", 0), s1 = keyOf(x1, "Synth A", 1);
+    Rows x2 = d.match({"Pad", "Synth A"});   // the first Synth A unplugged
+    CHECK(keyOf(x2, "Synth A") != s0 && keyOf(x2, "Synth A") != s1, "2 -> 1: the survivor gets a new key (its old handle may be the dead one)");
+    CHECK(keyOf(x2, "Pad") == p0, "Pad is untouched");
+    const int64_t s2 = keyOf(x2, "Synth A");
+    Rows x3 = d.match({"Pad", "Synth A", "Synth A"});   // plugged back
+    CHECK(keyOf(x3, "Synth A", 0) != s2 && keyOf(x3, "Synth A", 1) != s2 && keyOf(x3, "Synth A", 0) != keyOf(x3, "Synth A", 1), "1 -> 2: both get new keys");
+    Rows x4 = d.match({"Pad", "Synth A", "Synth A"});
+    CHECK(keyOf(x4, "Synth A", 0) == keyOf(x3, "Synth A", 0) && keyOf(x4, "Synth A", 1) == keyOf(x3, "Synth A", 1), "an unchanged count keeps the keys");
+    Rows x5 = d.match({"Synth A", "Synth A", "Synth A"});   // a third arrives and Pad leaves
+    CHECK(keyOf(x5, "Synth A", 0) != keyOf(x4, "Synth A", 0) && keyOf(x5, "Synth A", 1) != keyOf(x4, "Synth A", 1), "2 -> 3: all new");
+    MidiSlotTable u; Rows y1 = u.match({"Keys"}), y2 = u.match({"Keys", "Pad"});
+    CHECK(keyOf(y1, "Keys") == keyOf(y2, "Keys"), "a single port of its name keeps its key when another port appears");
+    // through the registry: the whole group goes and comes back (the manager closes and reopens every one)
+    MidiSlotTable t3; MidiRegistry reg3;
+    reg3.update(MidiSlotTable::scan(t3.match({"Synth A", "Synth A"})));
+    MidiDiff dd = reg3.update(MidiSlotTable::scan(t3.match({"Synth A"})));
+    CHECK(dd.removed.size() == 2 && dd.added.size() == 1, "registry: both old ports removed, the survivor added anew (%d removed, %d added)", (int)dd.removed.size(), (int)dd.added.size());
+  }
+
   // through the registry: tokens follow keys, ids carry the " #2"
   MidiSlotTable t2; MidiRegistry reg;
   MidiDiff d1 = reg.update(MidiSlotTable::scan(t2.match({"Synth A", "Pad", "Synth A"})));

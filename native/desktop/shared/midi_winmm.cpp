@@ -57,6 +57,9 @@ inline int shortLen(uint8_t st) {
 
 // ---- output --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+// Messages dropped because the device stayed busy (MIDIERR_NOTREADY) for longer than the retry allows. Counted on the sender thread; read by winMmBusyDrops().
+std::atomic<uint64_t> g_busyDrops{0};
+
 class WinOut : public tpa::PortIo {
  public:
   explicit WinOut(HMIDIOUT h) : h_(h) {}
@@ -68,8 +71,14 @@ class WinOut : public tpa::PortIo {
       if (len > 1) m |= (DWORD)b[1] << 8;
       if (len > 2) m |= (DWORD)b[2] << 16;
       MMRESULT r = midiOutShortMsg(h_, m);
-      for (int i = 0; i < 4 && r == MIDIERR_NOTREADY; i++) { Sleep(0); r = midiOutShortMsg(h_, m); }   // the hardware is busy with other data: a moment, not an error
-      return r == MMSYSERR_NOERROR ? 0 : -1;   // an error: the device is gone
+      // MIDIERR_NOTREADY: the hardware is busy with other data. BUSY, not gone: tpa::MidiHost treats ANY send() < 0 as the device being gone (sendTo -> -1, counted dropped_gone / send_errors), so
+      // a busy port must not return < 0. Retry with Sleep(1) for about 5 ms (the sender thread is not real-time); still busy: drop this one message, return 0 and count it (winMmBusyDrops()).
+      if (r == MIDIERR_NOTREADY) {
+        const int64_t until = hostNowNs() + 5000000LL;
+        while (r == MIDIERR_NOTREADY && hostNowNs() < until) { Sleep(1); r = midiOutShortMsg(h_, m); }
+        if (r == MIDIERR_NOTREADY) { g_busyDrops.fetch_add(1, std::memory_order_relaxed); return 0; }
+      }
+      return r == MMSYSERR_NOERROR ? 0 : -1;   // any other error: the device is gone
     }
     return sendLong(b, len);
   }
@@ -82,7 +91,13 @@ class WinOut : public tpa::PortIo {
     l->hdr.lpData = l->data.data(); l->hdr.dwBufferLength = (DWORD)len; l->hdr.dwBytesRecorded = (DWORD)len;
     if (midiOutPrepareHeader(h_, &l->hdr, sizeof l->hdr) != MMSYSERR_NOERROR) { delete l; return -1; }
     int rc = -1;
-    if (midiOutLongMsg(h_, &l->hdr, sizeof l->hdr) == MMSYSERR_NOERROR) {
+    MMRESULT lr = midiOutLongMsg(h_, &l->hdr, sizeof l->hdr);
+    if (lr == MIDIERR_NOTREADY) {   // busy, not gone (see the short message): retry about 5 ms, then drop this message and count it
+      const int64_t until = hostNowNs() + 5000000LL;
+      while (lr == MIDIERR_NOTREADY && hostNowNs() < until) { Sleep(1); lr = midiOutLongMsg(h_, &l->hdr, sizeof l->hdr); }
+      if (lr == MIDIERR_NOTREADY) { g_busyDrops.fetch_add(1, std::memory_order_relaxed); rc = 0; }
+    }
+    if (lr == MMSYSERR_NOERROR) {
       // synchronous: the driver clears the buffer when the last byte is out (31250 baud is 0.32 ms a byte; the wait allows 1 ms a byte plus half a second)
       const int64_t until = hostNowNs() + 500000000LL + (int64_t)len * 1000000LL;
       while (!(*(volatile DWORD*)&l->hdr.dwFlags & MHDR_DONE) && hostNowNs() < until) Sleep(1);
@@ -195,6 +210,8 @@ class WinMm : public MidiBackend {
 };
 
 }  // namespace
+
+uint64_t winMmBusyDrops() { return g_busyDrops.load(std::memory_order_relaxed); }
 
 void winMmDeviceChanged() {
   std::function<void()> f;

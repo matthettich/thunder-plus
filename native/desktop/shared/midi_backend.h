@@ -43,6 +43,8 @@ std::shared_ptr<MidiBackend> makeCoreMidiBackend();
 std::shared_ptr<MidiBackend> makeWinMmBackend();
 // Windows: the shell's window procedure calls this on WM_DEVICECHANGE / DBT_DEVNODES_CHANGED (WinMM has no hot-plug notification): it only sets the manager's rescan flag. Any thread; a no-op without a backend.
 void winMmDeviceChanged();
+// Windows: messages the WinMM backend dropped because a device stayed busy (MIDIERR_NOTREADY for about 5 ms). The port is NOT reported gone for these (docs/port/WINMM-NOTES.md).
+uint64_t winMmBusyDrops();
 
 }  // namespace tpd
 #endif
