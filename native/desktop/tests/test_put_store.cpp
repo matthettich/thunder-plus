@@ -52,5 +52,21 @@ int main() {
     s.header(hdr(21, 4, 0, 0, 4, true)); s.chunk((const uint8_t*)m.data(), 16);
     float f; std::memcpy(&f, s.take(4)->data[0].data(), 4); CHECK(f == 9 && s.held() == 16, "a new put under the same id replaces the old");
   }
+  { PutStore s;   // P3-8: overlapping, repeated and out-of-order chunks: complete only when every float has arrived
+    auto a = ramp(60, 0), b = ramp(60, 40), c = ramp(30, 0);   // [0,60) [40,100) and a repeat of [0,30)
+    s.header(hdr(30, 6, 0, 0, 100, false)); CHECK(s.chunk((const uint8_t*)a.data(), 240).second == -1, "first range");
+    s.header(hdr(30, 6, 0, 0, 100, false)); CHECK(s.chunk((const uint8_t*)c.data(), 120).first.empty(), "a repeated chunk is fine");
+    s.header(hdr(30, 6, 0, 40, 100, true)); CHECK(s.chunk((const uint8_t*)b.data(), 240).second == 6, "an overlapping last chunk completes it");
+    float f; std::memcpy(&f, s.take(6)->data[0].data() + 99 * 4, 4); CHECK(f == 99 && s.held() == 400, "the data is intact");
+  }
+  { PutStore s;   // a gap stays a gap even when the last chunk overlaps what came before
+    auto a = ramp(30, 0), b = ramp(30, 60);
+    s.header(hdr(31, 7, 0, 0, 100, false)); s.chunk((const uint8_t*)a.data(), 120);
+    s.header(hdr(31, 7, 0, 70, 100, true)); auto x = s.chunk((const uint8_t*)b.data(), 120); CHECK(!x.first.empty() && x.second == -1 && !s.take(7), "[0,30) + [70,100) is incomplete");
+    PutStore s2; auto p = ramp(50, 0), q = ramp(50, 50), r = ramp(10, 45);
+    s2.header(hdr(32, 8, 0, 50, 100, false)); s2.chunk((const uint8_t*)q.data(), 200);
+    s2.header(hdr(32, 8, 0, 45, 100, false)); s2.chunk((const uint8_t*)r.data(), 40);
+    s2.header(hdr(32, 8, 0, 0, 100, true)); CHECK(s2.chunk((const uint8_t*)p.data(), 200).second == 8, "out-of-order ranges that tile [0,100) complete");
+  }
   DONE("test_desktop_put_store");
 }

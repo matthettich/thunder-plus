@@ -35,6 +35,7 @@ struct SessionIo {
   const AudioSettingsStore* settings = nullptr; // the saved choice (audio.json); null: not kept
   InputCapture* input = nullptr;                // the audio input and its takes; null: caps.inputs false, rec.* refused
   MidiControl* midi = nullptr;                  // null: caps.midi false (the host must have been given the same manager with setMidi)
+  std::function<bool(int ms)> waitDrained;      // P2-6: called on the worker between the pieces of a take fetch; waits up to ms for the shell's outbound queue to drain, false: it did not (the page is not listening). Null: no back-pressure
   int devWatchMs = 1000;                        // how often the hot-plug watcher looks (tests make it short; 0: no watcher)
 };
 

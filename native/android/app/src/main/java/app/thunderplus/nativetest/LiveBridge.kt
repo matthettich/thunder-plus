@@ -142,9 +142,11 @@ object LiveBridge {
         }
     }
 
-    private fun idOf(raw: String): Int = Regex("\"id\"\\s*:\\s*([0-9]+)").findAll(raw.takeLast(200)).lastOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: -1
+    private val ID_RE = Regex("\"id\"\\s*:\\s*([0-9]+)")   // P3-1: compiled once
+    private fun idOf(raw: String): Int = ID_RE.findAll(raw.takeLast(200)).lastOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: -1
 
-    private fun revOf(raw: String): Long = Regex("\"rev\"\\s*:\\s*(-?[0-9]+)").findAll(raw.takeLast(200)).lastOrNull()?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+    private val REV_RE = Regex("\"rev\"\\s*:\\s*(-?[0-9]+)")
+    private fun revOf(raw: String): Long = REV_RE.findAll(raw.takeLast(200)).lastOrNull()?.groupValues?.get(1)?.toLongOrNull() ?: 0L
 
 
 

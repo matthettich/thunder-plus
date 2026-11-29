@@ -32,6 +32,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     private var putStartNs = 0L
     private var file: RandomAccessFile? = null
     private var fileStartNs = 0L
+    private var fileId = -1
     private val forward: (String) -> Unit = { s -> sendToPage(s) }
 
     val arrayBufferSupported: Boolean get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
@@ -52,13 +53,14 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
             // Hello fixes (26 Nov): the shim posts 'port' here once at document start: the port goes to the page as early as it can work (callback: main thread)
             WebViewCompat.addWebMessageListener(webView, "thunderPortAsk", rules) { _, _, _, isMainFrame, _ -> if (isMainFrame) attach("ask") }
         }
+        sweepCache()
         ThunderHost.listeners.add(forward)
     }
 
     /** A new page load begins: the next attach counts as the first of this load. */
-    fun pageStarted() { HelloDiag.port.onPageStarted() }
+    fun pageStarted() { dropFile(); HelloDiag.port.onPageStarted() }
 
-    fun close() { ThunderHost.listeners.remove(forward); port?.close(); port = null }
+    fun close() { dropFile(); ThunderHost.listeners.remove(forward); port?.close(); port = null }
 
     /** A fresh channel; port 1 goes to the page. At most once per page load (the shim's ask or onPageFinished, whichever is first): a port the page already uses is never closed and replaced. [via]: "ask" or "pageFinished". Main thread. */
     fun attach(via: String) {
@@ -136,34 +138,61 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         if (parts.size < 6) return
         val pid = parts[0].toInt(); val id = parts[1].toInt(); val off = parts[2].toLong(); val total = parts[3].toLong()
         val last = parts[4] == "1"
-        val data = Base64.decode(parts[5], Base64.DEFAULT)
-        if (off == 0L) {
-            file?.close()
-            fileStartNs = System.nanoTime()
-            file = RandomAccessFile(File(activity.cacheDir, "put-$id.f32"), "rw").also { it.setLength(0) }
+        fun fail(why: String) {   // P2-4: any failure ends the transfer: the handle is closed and the cache file is gone
+            dropFile()
+            reply.postMessage(JSONObject().put("t", "file.done").put("pid", pid).put("ok", false).put("info", why).toString())
         }
-        val f = file ?: return
-        f.seek(off); f.write(data)
-        if (!last) return
-        val writeMs = (System.nanoTime() - fileStartNs) / 1e6
-        f.close(); file = null
-        // the core "reads the file": 1 MB at a time into thunder_put
-        val t1 = System.nanoTime()
-        var ok = true
-        RandomAccessFile(File(activity.cacheDir, "put-$id.f32"), "r").use { r ->
-            val buf = ByteArray(1 shl 20)
-            var pos = 0L
-            while (pos < total && ok) {
-                r.seek(pos)
-                val n = r.read(buf, 0, minOf(buf.size.toLong(), total - pos).toInt())
-                if (n <= 0) { ok = false; break }
-                ok = NativeEngine.nativePutBytes(id, "{\"o\":${pos / 4},\"n\":${total / 4}}", buf, 0, n - (n and 3))
-                pos += n
+        try {
+            val data = Base64.decode(parts[5], Base64.DEFAULT)
+            if ((data.size and 3) != 0) { fail("put chunk is not whole floats"); return }   // a short chunk is refused, never truncated
+            if (off < 0 || (off and 3L) != 0L || (total and 3L) != 0L || off + data.size > total) { fail("put chunk out of range"); return }
+            if (off == 0L) {
+                dropFile()
+                fileStartNs = System.nanoTime()
+                val cache = File(activity.cacheDir, "put-$id.f32")
+                fileId = id
+                file = RandomAccessFile(cache, "rw").also { it.setLength(0) }
             }
+            val f = file
+            if (f == null || fileId != id) { fail("put chunk without its first chunk"); return }
+            f.seek(off); f.write(data)
+            if (!last) return
+            val writeMs = (System.nanoTime() - fileStartNs) / 1e6
+            f.close(); file = null
+            // the core "reads the file": 1 MB at a time into thunder_put
+            val t1 = System.nanoTime()
+            var ok = true
+            RandomAccessFile(File(activity.cacheDir, "put-$id.f32"), "r").use { r ->
+                val buf = ByteArray(1 shl 20)
+                var pos = 0L
+                while (pos < total && ok) {
+                    r.seek(pos)
+                    val n = r.read(buf, 0, minOf(buf.size.toLong(), total - pos).toInt())
+                    if (n <= 0 || (n and 3) != 0) { ok = false; break }
+                    ok = NativeEngine.nativePutBytes(id, "{\"o\":${pos / 4},\"n\":${total / 4}}", buf, 0, n)
+                    pos += n
+                }
+            }
+            val coreMs = (System.nanoTime() - t1) / 1e6
+            val info = NativeEngine.nativePutInfo(id)
+            dropFile()   // the core has read it: the file is not needed any more
+            reply.postMessage(JSONObject().put("t", "file.done").put("pid", pid).put("ok", ok && info != null).put("info", info ?: "")
+                .put("writeMs", writeMs).put("coreMs", coreMs).toString())
+        } catch (e: Exception) {
+            fail("put failed: " + (e.message ?: e.javaClass.simpleName))
         }
-        val coreMs = (System.nanoTime() - t1) / 1e6
-        val info = NativeEngine.nativePutInfo(id)
-        reply.postMessage(JSONObject().put("t", "file.done").put("pid", pid).put("ok", ok && info != null).put("info", info ?: "")
-            .put("writeMs", writeMs).put("coreMs", coreMs).toString())
+    }
+
+    /** P2-4: close the open transfer file (if any) and delete its cache file. Safe to call at any time, any number of times. */
+    private fun dropFile() {
+        val f = file; val id = fileId
+        file = null; fileId = -1
+        try { f?.close() } catch (e: Exception) { /* already closed */ }
+        if (id >= 0) File(activity.cacheDir, "put-$id.f32").delete()
+    }
+
+    /** P2-4: leftovers of an earlier process (killed mid-transfer, or from before the files were deleted). */
+    private fun sweepCache() {
+        activity.cacheDir.listFiles { _, n -> n.startsWith("put-") && n.endsWith(".f32") }?.forEach { it.delete() }
     }
 }
