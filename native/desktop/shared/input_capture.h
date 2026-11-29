@@ -26,6 +26,7 @@ namespace tpd {
 
 struct Take {
   int id = 0; double sr = 0; int channels = 0; int64_t frames = 0; int64_t hostNs0 = 0; int latencyFrames = 0; int64_t gaps = 0; bool full = false;
+  int64_t lost = 0;   // frames that arrived after the take hit the size cap (full) and were not kept; 0 for a take that fit
   std::vector<std::vector<float>> data;   // one vector per recorded channel
 };
 
@@ -47,6 +48,7 @@ class InputCapture {
   AudioInInfo info() const;
   uint64_t dropped() const { return dropped_.load(std::memory_order_relaxed); }   // frames the capture thread had to drop (ring full)
   uint32_t availableFrames() const;      // frames waiting in the ring (tests)
+  void setMaxTakeBytes(int64_t b) { std::lock_guard<std::mutex> g(m_); maxTakeBytes_ = b; }   // tests: the cap without a gigabyte of audio; the default is kMaxTakeBytes
 
   // The channels (0-based) the page records and meters. false: no input open, or a channel number the device does not have.
   bool arm(const std::vector<int>& chans, std::string* err);
@@ -86,6 +88,7 @@ class InputCapture {
   std::map<int, std::shared_ptr<Take>> takes_;
   uint64_t nextFrame_ = 0;                // the device frame the drain expects next (a jump is a gap)
   int64_t lastEmitNs_ = 0;
+  int64_t maxTakeBytes_ = kMaxTakeBytes;   // m_
 };
 
 }  // namespace tpd
