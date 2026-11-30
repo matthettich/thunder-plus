@@ -50,6 +50,12 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
 **The owner asked (22:33) for check-ins at 00:05 and 05:10 (his 5-hour usage windows) and 19:05 on 30 Nov, to keep working on the ports, and was sent: the Android alpha link with install steps, a test checklist, and a prompt for
 an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and that agent find.** The Android alpha = the rolling link once BUILD.txt names `native` at `cfb0487` or later.
 
+**UPDATE 30 Nov, 05:30 (the 05:10 check-in).** **#409 is MERGED (merge commit `9f0164d`): `native` carries web build 709 and the native pump pin `59d7ea5`; all CI green (the first Windows build without the f4 patch step passed).
+Step 3 of the 29 Nov list is DONE.** CodeRabbit's one note there (FIT changes BOUNCE's sound where hits used to overlap) is the intended fix, answered on the PR. **#351 (PC8, now build 710) is merged into `beta` (`852b78e`)**
+after a Sonnet refresh and the lead's read of its code diff (recovery.drop on a clean state, the fx.dyn age constant, master.resetPeak behind a cap no shell sets, Send / Receive `lab` not sent as chain.edit).
+**Open: PR `sync/beta-710-into-native` into `native`** (a plain merge of `beta`, no native code): merge it with a MERGE commit when CI is green; its APK is the next Android build. Still open and untouched: #364 (pad ALT + arrows,
+build 705: needs a new build number, 711). No report from the owner overnight yet: his overnight test of the engine-resume fix (build 590 or later) is the next Android information. Standing: engine ~96 %, Android ~93 %, Mac ~76 %, Windows ~71 %.
+
 **UPDATE 30 Nov, 00:45 (the 00:05 check-in).** The Android rolling link holds **build 590 = `native` at `cfb0487`** (pump a4635be + BOUNCE, the engine-resume fix). **#407 (web build 709) is merged into `beta` (`44da519`).**
 **The 709 sync is PR `sync/beta-709-into-native` into `native`** (beta merged in + the native pin `59d7ea5`; verified locally, numbers unchanged: `REPIN-NATIVE-NOTES.md`, last section): merge it when CI is green; item 2 below is then done.
 **New, not traced:** on build 587 (no engine-resume fix) the owner got the toast "native engine stopped, the old engine plays" on ELECTRO shortly after installing; after that only the old engine played until he closed the app;
