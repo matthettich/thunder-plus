@@ -32,16 +32,3 @@ new="typedef float f4 __attribute__((vector_size(16), aligned(16)));   // Thunde
 if s.count(old)!=1: sys.exit("SpringEngine.hpp patch failed (the f4 typedef is not there exactly once)")
 open(p,'w').write(s.replace(old,new,1))
 PY
-
-# W-PUMP (plugins/spring/SpringEngine.hpp, `typedef float f4 __attribute__((vector_size(16)));`, the four-lane vector of SPRING, COIL and BOING): under the Microsoft ABI (clang-cl) a GNU vector type's 16 bytes are only its NATURAL
-# alignment, and a natural alignment is capped by `#pragma pack`: the MSVC standard library defines its containers inside `#pragma pack(push, 8)`, so std::array<Pad, 8> (BOING's pads; a Pad holds a coil::Voice, which holds f4
-# members) is laid out with alignment 8 and lands at an address that is 8 mod 16, while the Voice's constructor stores with movaps: an access violation in psyn_new(8) on Windows (CI of PR #397, cdb: pump::coil::Voice::Voice
-# from pump::boing::Engine::Engine, rcx = ...c28; rt_core, pumpsynth, pumpsynth_fuzz and dsp_smoke_pump_synth all died there). `aligned(16)` on the typedef makes the alignment REQUIRED (as __declspec(align(16)) does for __m128):
-# pack no longer lowers it and every record that holds an f4 carries it. On Linux, macOS and Android the type already has alignment 16 in every layout, so nothing changes there (same bytes).
-python3 - "$O/plugins/spring/SpringEngine.hpp" <<'PY'
-import sys; p=sys.argv[1]; s=open(p).read()
-old="typedef float f4 __attribute__((vector_size(16)));\n"
-new="typedef float f4 __attribute__((vector_size(16), aligned(16)));   // Thunder (prepare-pump.sh): aligned(16) makes the alignment required under the Microsoft ABI (#pragma pack(8) in the MSVC STL capped it: BOING crashed on Windows)\n"
-if s.count(old)!=1: sys.exit("SpringEngine.hpp patch failed (the f4 typedef is not there exactly once)")
-open(p,'w').write(s.replace(old,new,1))
-PY
