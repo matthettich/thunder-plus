@@ -1,5 +1,5 @@
 // U18: THE PUMP HOSTING REFERENCE (exact, Node only): the real ThunderFx worklet (the TFX_SRC template of index.html, loaded by fx-src.mjs) run in Node with a pump.wasm,
-// on deterministic stereo signals: every one of the 25 pump effects alone at its defaults and with one factory preset, then host behaviour: ON / OFF / switching mid-run (the
+// on deterministic stereo signals: every one of the 26 pump effects alone at its defaults and with one factory preset, then host behaviour: ON / OFF / switching mid-run (the
 // plugin's own bypass), the OFF rest and its wake (by values moving, by FXO, by ON), latency, block sizes 1 / 37 / 128 / 480 / 1024 / mixed, slots in series (with the
 // latency of those before a clocked one), two nodes side by side (one pump.wasm instance for the thread, as the page has), COMP's External sidechain (a send, a track's tap),
 // notes for the creative effects (pmidi), FXV for a pump slot (pset pv), pump_hold, a runaway plugin (the fresh instance), the telemetry the node posts.
@@ -26,9 +26,9 @@ function loadMeta() {
   const c = vm.createContext({}); c.globalThis = c; vm.runInContext(t, c); return c.PUMP_META;
 }
 const M = loadMeta(), TYPES = M.types, pumpBytes = fs.readFileSync(WASM), pumpMod = new WebAssembly.Module(pumpBytes);
-const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip']);   // (index.html: PUMP_CREATIVE)
+const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce']);   // (index.html: PUMP_CREATIVE)
 const PUMP_START = { limit: { oversampling: 0 }, heat: { oversampling: 0 } };   // (index.html: a new slot starts with these)
-const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop']);
+const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop', 'bounce']);   // (index.html: PUMP_NOTES)
 
 // ---- the worklet ------------------------------------------------------------------------------------------------------------------------------
 // Every node of a case shares ONE pump.wasm instance (globalThis.__pumpX), as the nodes of an audio thread do; a case starts a fresh one.

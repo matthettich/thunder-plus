@@ -1,6 +1,6 @@
 # U03: the pump DSP (the owner's own repo matthettich/pump, pinned in third_party/fetch.sh and PINS.md) as static libraries, built from the
 # same sources and the numerics-relevant flags as pump/wasm/build.sh:
-#   thunder_pump        what wasm/pump_wasm.cpp exposes (pump_*: 25 effect types; wasm/fx/<name>.cpp for the 16 creative ones)
+#   thunder_pump        what wasm/pump_wasm.cpp exposes (pump_*: 26 effect types; wasm/fx/<name>.cpp for the 17 creative ones)
 #   thunder_pump_synth  what wasm/pump_synth.cpp exposes (psyn_*: 13 instruments)
 #   thunder_pump_pffft  the vendored pffft both use (BSD-style licence)
 # With the wasi-sdk toolchain (native/tools/build-wasm.sh) each is also linked into pump.wasm / pump-synth.wasm.
@@ -82,8 +82,9 @@ if(EXISTS ${P}/plugins/machine)
   message(FATAL_ERROR "pump checkout contains plugins/machine (GPL-3.0-only): refusing to build; re-run third_party/fetch.sh into a clean folder")
 endif()
 
-# U33: HOST builds compile a patched COPY of the pin (third_party/prepare-pump.sh: reads outside a table found by AddressSanitizer in the synth fuzz; each one is commented there and reported to the owner).
-# The wasm builds use the pin as it is (the shipped pump.wasm / pump-synth.wasm are byte-identical to it). The copy is remade when the script changes.
+# U33: HOST builds compile a COPY of the pin (third_party/prepare-pump.sh). The four patches it used to make (reads outside a table, the allocating stable_sort) are upstream since pump e43ee10 and the script
+# fails if the checkout does not hold them; the one patch it makes now is `aligned(16)` on SPRING's f4 vector type (W-PUMP: BOING crashed on Windows). The wasm builds use the pin as it is (the shipped
+# pump.wasm / pump-synth.wasm are byte-identical to it). The copy is remade when the script changes.
 if(NOT IS_WASM)
   file(SHA256 ${TP}/prepare-pump.sh pump_prep_h)
   set(pump_prep_stamp "")
@@ -118,11 +119,18 @@ endif()
 # movq2dq) and, as compilers do, never runs EMMS, which leaves all eight x87 registers tagged in use. STUTTER's fmod is inlined as x87 fprem under
 # -ffast-math, its fld then overflows the x87 stack and the result is NaN: "STUTTER puts out NaN at its first sample after a SPRING ran in the
 # same process" (found in U03, the cause found 16 Nov with FE_INVALID trapped: gdb shows R0 to R7 tagged Zero at the faulting fld). GCC 15 and
-# clang do not emit it; wasm and ARM have no x87. tests/dsp runs all 25 types in one process to keep it found.
+# clang do not emit it; wasm and ARM have no x87. tests/dsp runs all 26 types in one process to keep it found.
 if(NOT IS_WASM AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i[3-6]86)$")
   list(APPEND OPT -mno-mmx)
 endif()
 set(DEFS PUMP_SYNC_KERNELS=1 PFFFT_STATIC_DEFINE NDEBUG)
+if(NOT IS_WASM)
+  # Re-pin to a4635be (29 Nov): since pump's freeze-warm (PR #8) psyn_new no longer builds FREEZE's seven built-in spectra; the wasm host warms them a slice per callback (psyn_warm) and a note on a source that is
+  # not ready finishes it THERE, in psyn_process (hundreds of ms and allocations: not allowed in the native audio callback or the render-ahead thread). pump's own switch for a native host keeps the earlier behaviour:
+  # with PUMP_FREEZE_EAGER=1 psyn_new builds all seven, so the work stays where PumpSynth::make / builtins() already put it, on the control thread (rt_core's pumpsynth case runs FREEZE under the allocation guard).
+  # Same spectra, so the same samples as the wasm; the wasm build keeps build.sh's flags (no define).
+  list(APPEND DEFS PUMP_FREEZE_EAGER=1)
+endif()
 set(OPT_CXX ${OPT} -fno-exceptions -fno-rtti)
 if(NOT IS_WASM)
   # FX1 (owner: "build with exceptions"): host builds compile pump's C++ WITH exceptions. A std::bad_alloc thrown inside a plugin constructor (pumpfx_new_* -> Engine::Engine / prepare)
@@ -168,7 +176,7 @@ endfunction()
 pump_obj(pump_o_pffft ${P}/common/pump_pffft.c C INCS ${P}/common)
 pump_obj(pump_o_effects ${P}/wasm/pump_wasm.cpp INCS ${P}/common)
 pump_obj(pump_o_synth ${P}/wasm/pump_synth.cpp INCS ${P}/common)
-set(FX_NAMES tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip)   # build.sh's order
+set(FX_NAMES tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip bounce)   # build.sh's order
 set(FX_OBJS)
 foreach(p ${FX_NAMES})   # each plugin's own Plugin<Name>.hpp on the DPF stand-in: wasm/shim before common, the plugin's folder for DistrhoPluginInfo.h
   pump_obj(pump_o_fx_${p} ${P}/wasm/fx/${p}.cpp INCS ${P}/wasm/shim ${P}/plugins/${p} ${P}/common)
@@ -200,7 +208,7 @@ if(IS_WASM)
     pump_tel pump_tel_len pump_rings pump_ring_pos pump_ring_cap pump_ring_read pump_hold pump_midi pump_transport pump_text
     pump_state_get pump_state_set)
   set(PSYN_EXPORTS psyn_types psyn_nparams psyn_stage psyn_new psyn_free psyn_values psyn_commit psyn_midi psyn_out psyn_process
-    psyn_latency psyn_tempo psyn_buf psyn_file)
+    psyn_latency psyn_tempo psyn_buf psyn_file psyn_warm)
   pump_wasm(thunder_wasm_pump pump "${PUMP_EXPORTS}" OBJS $<TARGET_OBJECTS:pump_o_effects> ${FX_OBJS} $<TARGET_OBJECTS:pump_o_pffft>)
   pump_wasm(thunder_wasm_pump_synth pump-synth "${PSYN_EXPORTS}" OBJS $<TARGET_OBJECTS:pump_o_synth> $<TARGET_OBJECTS:pump_o_pffft>)
 endif()

@@ -6,7 +6,7 @@
 //    handle table (`slots`, a std::vector that pump_new grows and pump_free empties), the stage (pump_stage: the values of the next pump_new), pump_io (the four block
 //    buffers pump_process works on: in place, L / R / sidechain L / R), the telemetry and text buffers. None of it is thread-safe and none of it is per host.
 //  - pump_process, pump_values, pump_commit, pump_latency, pump_tel, pump_midi, pump_transport, pump_hold: allocate nothing that matters (the plugin DSPs run on their own
-//    pre-sized state; rt_core runs all 25 types, switched on and off, with parameter changes, under the allocation guard).
+//    pre-sized state; rt_core runs all 26 types, switched on and off, with parameter changes, under the allocation guard).
 //  - pump_new allocates (the plugin, its FFT plans and delay lines: up to several MB) and writes the handle table and the stage; pump_free frees. So they belong to the
 //    control thread; and a control thread's pump_new races with the audio thread's pump_process on the handle table (the vector can be reallocated under it).
 //    The host keeps them apart with a gate (PumpGate below): the control thread, which may wait, takes it for the duration of a pump_new / pump_free; the audio thread
