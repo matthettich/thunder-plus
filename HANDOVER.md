@@ -567,6 +567,9 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 30 Nov: build 713, Android native app: no premature "Saved" toast (branch `fix/android-save-toast`, PR into `beta`)
+- In the Android shell the page's `<a download>` is intercepted (`window.ThunderDl`: `begin`/`chunk`/`abort`) and the shell shows its own toast with the real outcome after the save dialog. The page's own "Saved X to Downloads" (`writeOut`) and "Saved X" (`deliverAI`, non-AI path) came first and claimed a save that had not happened. New helper `shellSaves()` (checked at call time); those two toasts are skipped when it is true. These are the only two `a.download` + `click()` places in `index.html`. Web, desktop and Chrome Android without the shell are unchanged; `setDirty(false)` etc. untouched. Build 713, cache `thunderplus-v713`.
+
 ### 30 Nov: build 711, Synth page pad header tidied (phone; branch `web/gui-topbar-synth-header`, PR into `beta`)
 - Owner: "refine this section of the synth page so it doesn't look chaotic or jumbled". **Layout and CSS only**: no id, handler or keyboard behaviour changed. In the Synth page's pad header (`index.html`, `.band.voice .vbar`): SLOTS moved to the end (with the `#padKey` legend under or beside it), the kind row (`#vKindSeg`) is a new block `.vblk.vkind` after the name row, and one new CSS block "SYNTH PAD HEADER (build 711)" does the rest.
 - **Folded phone (under 600 px):** one column in this order: Pad number + meter; name + Play + Audition; THIS PAD [One-shot | Held]; ENGINE [◀ engine ▶] + description; [◀ Pad presets ▶]; Random | Init | Copy | Paste as four equal buttons; SLOTS + legend. Controls 36 px high, 8 px gaps, labels share one left column. **Unfolded phone (600 px and up, `mqUnfolded`):** the same blocks in two columns on a grid.
@@ -1053,6 +1056,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 713 (Android native app: save toast)**
+- [ ] **Phone (Android native app):** Save (pad WAV, kit zip, render, MIDI, project) so the system save dialog opens. Pass: no "Saved … to Downloads" toast before the dialog; after you pick a place the shell's own toast says "Saved <name>" (or "Not saved" if you cancel). Also check: in the web app in Chrome (not the native app) the "Saved … to Downloads" toast still shows.
 
 **Build 711 (Synth page pad header, phone)**
 - [ ] **Phone folded and unfolded, Synth page:** the pad header reads in order (pad number and meter, name + Play + Audition, One-shot | Held, engine and its line, Pad presets, Random | Init | Copy | Paste, then SLOTS and the legend); nothing wraps or sits alone; every control still works (Play, Audition, One-shot | Held, ◀ ▶ on engine and presets, Random, Init, Copy, Paste, SLOTS − / number / +). Desktop looks as before, minus the "plays its whole sound" line.
