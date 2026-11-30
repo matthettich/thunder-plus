@@ -114,6 +114,14 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
             btn("Check for new build") { checkUpdate(true) },
             btn(if (UpdateCheck.checkOnStart(act)) "Check at start: ON" else "Check at start: off") { v ->
                 val on = !UpdateCheck.checkOnStart(act); UpdateCheck.setCheckOnStart(act, on); (v as Button).text = if (on) "Check at start: ON" else "Check at start: off" })
+        // F4d: the render-ahead depth (takes effect at once) and path (takes effect at the next engine start); both kept in AheadPrefs
+        fun aheadStep(d: Int) { val q = AheadPrefs.clampQuanta(AheadPrefs.quanta(act) + d); AheadPrefs.setQuanta(act, q); try { LiveNative.nativeSetAhead(q) } catch (e: Throwable) { Log.i(TAG, "ahead depth: n/a ($e)") }; render() }
+        fun renderLabel(on: Boolean) = if (on) "Render: ahead" else "Render: direct"   // after a tap: "(next start)", either way: a running engine keeps its path
+        val aheadRow = row(
+            btn("Ahead \u2212") { aheadStep(-1) },
+            btn("Ahead +") { aheadStep(1) },
+            btn(renderLabel(AheadPrefs.renderAhead(act))) { v ->
+                val on = !AheadPrefs.renderAhead(act); AheadPrefs.setRenderAhead(act, on); try { LiveNative.nativeSetRenderAhead(on) } catch (e: Throwable) { Log.i(TAG, "render-ahead setting: n/a ($e)") }; (v as Button).text = renderLabel(on) + " (next start)" })
         liveLine = TextView(act).apply { setTextColor(Color.rgb(255, 200, 120)); typeface = Typeface.MONOSPACE; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); text = "native live engine: off" }
         midiLine = TextView(act).apply { setTextColor(Color.rgb(120, 220, 255)); typeface = Typeface.MONOSPACE; setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f); text = "MIDI out: -" }
         verdict = TextView(act).apply { setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f); typeface = Typeface.DEFAULT_BOLD; text = "ready" }
@@ -121,7 +129,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         runLines = TextView(act).apply { setTextColor(Color.LTGRAY); typeface = Typeface.MONOSPACE; setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f) }
         resultsBox = TextView(act).apply { setTextColor(Color.YELLOW); typeface = Typeface.MONOSPACE; setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f); setTextIsSelectable(true); visibility = View.GONE }
         val results = ScrollView(act).apply { addView(resultsBox); layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (120 * act.resources.displayMetrics.density).toInt()) }
-        panel.addAll(listOf(verdict, readout, runLines, runRow, ctlRow, midiRow, midiLine, liveRow, liveLine, updRow, results))
+        panel.addAll(listOf(verdict, readout, runLines, runRow, ctlRow, midiRow, midiLine, liveRow, liveLine, aheadRow, updRow, results))
         addView(handle); panel.forEach { addView(it) }
         setCollapsed(true)
     }

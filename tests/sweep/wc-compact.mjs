@@ -27,7 +27,7 @@ const SPEC = {
     }),
   },
   waves: {
-    key: 'waves.patch', heavy: 'm5', modded: 'm4', ioId: 'm6', ioSummary: /Waves In 1/, notIoTitle: 'Out',
+    key: 'waves.patch', heavy: 'm5', modded: 'm4', ioId: 'm6', ioSummary: /Bus 1/, notIoTitle: 'Out',
     doc: () => ({
       meta: { name: 'wc test' }, view: { x: 0, y: 0, zoom: 1 }, voice: { maxVoices: 8 },
       modules: [P('m1', 'vco', 24, 40, { wave: 1 }), P('m2', 'vcf', 330, 40), P('m3', 'vca', 660, 40), P('m4', 'delay', 330, 330), P('m5', 'mixer', 660, 330, { chans: 4 }),
