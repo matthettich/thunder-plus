@@ -286,7 +286,7 @@ jobs:
   # (the page for both: https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test)
   # It is ONE rolling pre-release with the fixed tag `desktop-native-test`, updated in place (gh release upload --clobber). The tag is NOT v<digit>: the Electron desktop updater
   # (electron/updater.js, and the shells own update check) only follows tags of the form v<digit>, /releases/latest never returns a pre-release, and the Android app's Check for new build only
-  # matches ^native-android-(stable|beta|test)-<N>$. Never move this tag onto such a form. Same rules as android-beta-test-link in native.yml.
+  # matches ^native-android-(stable|beta|test)-<N>$. Never move this tag onto such a form. Same rules as android-beta-test-link in native-android.yml.
   # Runs for pull requests from THIS repository only (a fork's token cannot write), manual runs, and pushes to native; only after BOTH shells built and passed.
   desktop-test-link:
     name: Rolling desktop test builds

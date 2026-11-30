@@ -9,7 +9,7 @@ import java.net.URL
 /**
  * N2 H4: the in-app "new build" check against GitHub Releases of matthettich/thunder-plus.
  *
- * TAG PATTERN (what CI publishes, .github/workflows/native.yml job `android-release-build`): `native-android-<channel>-<N>`, <channel> one of stable | beta | test, <N> the CI run number, which is
+ * TAG PATTERN (what CI publishes, .github/workflows/native-android.yml job `android-release-build`; N = that workflow's run number + 1000 since 30 Nov): `native-android-<channel>-<N>`, <channel> one of stable | beta | test, <N> the CI run number, which is
  * also the APK's versionCode. Example: `native-android-beta-412`. A release is "newer" when its channel is THIS build's channel and its N is bigger than this build's BuildConfig.BUILD_NUMBER.
  * (The older N0 test releases `native-n0-android-<N>` do not match and are ignored.)
  *
