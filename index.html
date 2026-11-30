@@ -8775,7 +8775,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=9';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=10';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25371,7 +25371,9 @@ const ncSongHost = () => ({
   stopped:() => { try { if (tp.on) tStop(); } catch(e){ tpLog('native STOP', e); } },
   // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
-  pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; }
+  pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
+  // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
+  row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
@@ -27678,7 +27680,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 707;
+const BUILD = 708;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30480,7 +30482,7 @@ $('tLen').addEventListener('click', () => { lenMode ^= 1; tickLen(true); });
 function tickDots(){
   const D = $('tDots'); if (!D) return;
   let k = -1;
-  if (tp.on && ctx && tp.st){ const per = tp.line / Math.max(1, tp.tks), el = ctx.currentTime - tp.st; if (el >= 0) k = Math.min(Math.floor(el / per), D.childElementCount - 1); }
+  if (tp.on && tp.st && (ctx || tp.nc)){ const per = tp.line / Math.max(1, tp.tks), el = (tp.nc ? performance.now() / 1000 : ctx.currentTime) - tp.st; if (el >= 0) k = Math.min(Math.floor(el / per), D.childElementCount - 1); }
   if (D._k === k) return; D._k = k;
   [...D.children].forEach((e, i) => e.classList.toggle('on', i <= k));
 }
@@ -36598,19 +36600,19 @@ function frame(){
   else if (frameIdle()){ raf = -1; rafT = setTimeout(() => { raf = 0; frame(); }, 200); } else raf = requestAnimationFrame(frame);
   let lpSkip = false;   // LOW POWER DISPLAY: this frame only drains the play positions; the drawing waits for the next one due
   if (lpOn && tp.on){ const nw = performance.now(); if (nw < lpNext - 2) lpSkip = true; else lpNext = nw - lpNext > 100 ? nw + LP_MS : lpNext + LP_MS; } else if (lpPend) lpPend = false;
-  if (tp.on && ctx){
+  if (tp.on && (ctx || tp.nc)){   // (PC5: a native run has no AudioContext: its queue is read against the page clock)
     let ch = false;
     // PLAYHEAD ON THE SOUND (owner, 6 Nov, Fold: "the playhead passes the note enough before we hear it that it is noticeable"):
     // a row shows when it reaches the speaker, not when the engine renders it: the output latency (Android's often 50–200 ms,
     // Bluetooth more) is taken off, as the pad blinks and meters already do.
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
-    const hear = ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
+    const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
     while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; ch = true;
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
-        if (mx >= 0){ if ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05)){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
-    if (!tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
+        if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
+    if (!tp.nc && !tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
   } else { plOwed = false; plBase = null; }
   if (lpSkip) return;
   tickDots(); tickLen(); modScTick(); dkModTick();
@@ -38212,6 +38214,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [708, '29 Nov', ['On the native Android engine the view follows the song again: the playhead, follow-scroll and per-track playheads move while it plays.']],
   [707, '29 Nov', ['pump BOUNCE, a bouncing ball delay, is a new track effect (under Delays); FREEZE no longer stops the audio for a moment when it first plays; pump updated']],
   [706, '29 Nov', ['\u2026waves: what you change on the waves screen is now heard at once on the song\u2019s live waves instruments (a filter or level turned, a cable added, a module removed). Before, the patch was handed over a second after your last edit and every playing note was cut and restarted, so nothing was heard while you worked. A waves instrument set to Rendered in Settings, Audio, Live engines still updates only when it re-renders. Names: Host In is now Notes In (it is the notes of whichever instrument plays the patch, not tied to an instrument number) and Waves In 1 to 8 is now Bus 1 to 8 (the Out module\u2019s Output; a waves instrument on the Synth page set to Bus N plays it). A small LIVE or RENDERED chip in the waves top bar says which way the song is playing the patch.']],
   [704, '28 Nov', ['Nine new tracker commands, after the OP-Z and OP-XY step components: RUP and RDN (each play of a row\u2019s note climbs or falls, by scale steps on a KEY FOLLOW instrument with a scale, else semitones, then back), MUL (Y even hits across the step, whatever the ticks), SWP (a row\u2019s TVL, TPN and FXV glide to their value), GTO (go on from row XX of the phrase), PUL and HLD (the row plays Y times before the track moves on; HLD lets the note ring), SPK (whether a condition decides the note, the commands or the whole row) and RST (start the pass counters again). Type them in an FX column; the manual and the command list describe each.']],
