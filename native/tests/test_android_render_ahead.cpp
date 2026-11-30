@@ -204,7 +204,9 @@ int main() {
       while (A.ringFill() > 512 && reads < 100) { A.render(o.data(), 128, 7000000000LL); reads++; }
       CHECK(reads == 20 && A.engineCalls() == c0, "the ring drained to the depth by reads alone (%d reads, %lld quanta rendered meanwhile)", reads, (long long)(A.engineCalls() - c0));
       CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000) && A.aheadStats(false).shortReads == A.shortReads(), "and holds there: %d", A.ringFill()); }
-    A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0);
+    // (parked: a renderer woken by this floor of 64 quanta would render past the depth before it is lifted again, and part 5's first reads would then need no new quantum: "no process call after a read", seen on a CI runner, PR #397)
+    A.parkRenderer(); A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0); A.unparkRenderer();
+    CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000), "the ring is at the depth before the wake test: %d", A.ringFill());
   }
 
   // 5. the wake: a read wakes the renderer (well inside the 20 ms backstop); the two counters
