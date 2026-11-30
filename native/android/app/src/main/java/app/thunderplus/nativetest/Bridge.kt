@@ -58,7 +58,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     }
 
     /** A new page load begins: the next attach counts as the first of this load. */
-    fun pageStarted() { dropFile(); HelloDiag.port.onPageStarted() }
+    fun pageStarted() { dropFile(); HelloDiag.port.onPageStarted(); EngineResume.state.onPageStarted() }
 
     fun close() { dropFile(); ThunderHost.listeners.remove(forward); port?.close(); port = null }
 

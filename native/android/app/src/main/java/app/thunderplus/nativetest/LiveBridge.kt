@@ -155,19 +155,17 @@ object LiveBridge {
 
     private fun hello(ctx: Context, h: BridgeTranslator.LiveCall.Hello) {
         HelloDiag.hello.began(System.currentTimeMillis())
-        try { helloBody(ctx, h); if (HelloDiag.hello.lastResult == "running") HelloDiag.hello.ok() }
+        try { helloBody(ctx, h); if (HelloDiag.hello.lastResult == "running") { HelloDiag.hello.ok(); if (session) EngineResume.state.onHelloOk() } }
         catch (e: Throwable) { Log.i(TAG, "hello: $e"); val why = "live engine did not start: exception: $e"; HelloDiag.hello.failed(why); err("hello", why); reply(h.id, JSONObject().put("t", "reply").put("v", 1).put("err", why).put("ok", false)) }
     }
 
     private fun helloBody(ctx: Context, h: BridgeTranslator.LiveCall.Hello) {
         session = h.live
         Recovery.tracker.onHello()   // a new page session
-        if (!LiveEngine.start(ctx)) {
+        if (!bringUp(ctx, h.live)) {
             val why = "live engine did not start: " + LiveEngine.lastStartError.ifEmpty { "unknown (up but not active)" }
             HelloDiag.hello.failed(why); err("hello", why); reply(h.id, JSONObject().put("v", 1).put("err", why).put("ok", false)); return
         }
-        flag = h.live
-        startPump()
         val caps = LiveNative.nativeCaps()
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
@@ -180,6 +178,31 @@ object LiveBridge {
         reply(h.id, body)
         LiveMidi.publish(ctx)   // H2: the page learns the ports (midi.ports) right after the hello
         Recovery.announce(ctx)  // H5-1: {t:'recovery', ...} when a swipe-away left an unsaved copy
+    }
+
+    /** The start every path shares (hello, engine.reset's restart is the same two steps, the automatic resume): start the engine (and the foreground service), mark the session live, run the event pump. Bridge worker thread only. */
+    private fun bringUp(ctx: Context, live: Boolean): Boolean {
+        if (!LiveEngine.start(ctx)) return false
+        flag = live
+        startPump()
+        return true
+    }
+
+    /**
+     * Engine-resume: the engine went down on its own and the page is still loaded. Called from MainActivity.onStart (a visibility event) and once, 2 s after a failed stream rebuild (LiveSession's main handler).
+     * Returns at once; the attempt runs on the bridge worker, the same ONE thread as hello / engine.reset / every page message, so it can never interleave with them or with itself (a second queued attempt finds the
+     * engine up and does nothing). One call = at most one attempt: the caller decides how often to call. Never on the audio thread; LiveEngine.start waits on its own life worker exactly as hello does.
+     */
+    fun tryResume(ctx: Context, why: String) {
+        exec.execute {
+            try {
+                if (LiveEngine.active || !session || !EngineResume.state.eligible()) return@execute
+                val ok = bringUp(ctx, true)
+                EngineResume.state.onAuto(ok, System.currentTimeMillis())
+                Log.i(TAG, "auto restart ($why): " + (if (ok) "ok" else "failed: " + LiveEngine.lastStartError))   // a failure is in LiveEngine.lastStartError ("last engine start error" in the panel); the page hears nothing
+                if (ok) emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + LiveEngine.sampleRate + "}")
+            } catch (e: Throwable) { Log.i(TAG, "auto restart: $e"); EngineResume.state.onAuto(false, System.currentTimeMillis()) }
+        }
     }
 
     private fun startPump() = pump.start {
@@ -198,11 +221,9 @@ object LiveBridge {
     private fun engineReset(ctx: Context) {
         emit("{\"t\":\"engine\",\"up\":false}")
         val was = flag
-        LiveEngine.shutdown()
+        LiveEngine.shutdown("engine.reset from the page")   // restarts itself below: never an automatic resume
         puts.clear()
-        if (!LiveEngine.start(ctx)) { err("engine.reset", "the live engine did not restart"); return }
-        flag = was
-        startPump()
+        if (!bringUp(ctx, was)) { err("engine.reset", "the live engine did not restart"); return }
         emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + LiveEngine.sampleRate + "}")
     }
 

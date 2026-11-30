@@ -107,7 +107,7 @@ class MainActivity : Activity() {
     // in split screen the app is paused but still seen and played.
     // (29 Nov 17:43, the Fold: "stutter when it turned on": the screen coming on is when the system is busiest, so the deep ring stays for kFrontGraceMs after the app is seen again.)
     private val toFront = Runnable { try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
-    override fun onStart() { super.onStart(); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
+    override fun onStart() { super.onStart(); LiveBridge.tryResume(applicationContext, "app visible"); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
     override fun onStop() { ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()

@@ -187,7 +187,10 @@ object LiveSession {
                 val ok = LiveEngine.reopenStream()
                 lastEvent = if (ok) "output stream rebuilt (stopped)" else "output stream could not be rebuilt: engine down"
                 if (ok) LiveBridge.send("{\"t\":\"device\",\"reason\":\"stream\",\"stopped\":true,\"sr\":" + LiveEngine.sampleRate + "}")
-                else LiveBridge.send("{\"t\":\"engine\",\"up\":false}")   // CORE-BRIDGE 7 G13: the page re-sends everything when the engine comes back up
+                else {
+                    LiveBridge.send("{\"t\":\"engine\",\"up\":false}")   // CORE-BRIDGE 7 G13: the page re-sends everything when the engine comes back up
+                    service?.applicationContext?.let { c -> main.postDelayed({ LiveBridge.tryResume(c, "after a failed stream rebuild") }, 2000) }   // one more try in 2 s (a transient route failure); main handler, the attempt itself runs on the bridge worker
+                }
                 refresh()
             }
         }
