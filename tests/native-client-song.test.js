@@ -309,3 +309,14 @@ test('the page hands the client what it needs: the host object of index.html has
   for (const k of ['padApi', 'songVer', 'vars', 'title', 'lxp', 'pbLog', 'perf', 'blocked', 'prep', 'begin', 'fallback', 'stopped', 'fxSlot', 'chainMods', 'pdc']) assert.match(host, new RegExp('\\b' + k + ':'), k);
   for (const k of ['S', 'songVer', 'aset', 'toast', 'now', 'vars', 'title', 'lxp', 'perf', 'blocked', 'prep', 'begin', 'fallback', 'stopped', 'pbLog', 'fxSlot', 'chainMods', 'pdc']) assert.ok(CLIENT.includes('host.' + k), 'the client reads host.' + k + ' (' + k + ')');
 });
+
+test('kit.load is sent again when a voice definition changes but the slot list does not (stale-kit fix, 30 Nov)', async () => {
+  const r = rig(); let kits = []; let kitObj = { voices: [{ engine: 'pmono' }] };
+  r.host.padApi = () => ({ cache: () => null, nslots: () => 0, kitV: () => [{ choke: 0, syn: false, rel: 0, live: false, lk: null, sf: false }], kitJSON: () => kitObj, insts: () => [], toast: () => {} });
+  r.sb.thunderCore.send = (m) => { r.sent.push(m); r.log.push(m.t); if (m.t === 'kit.load') kits.push(m.kit.voices[0].engine); };
+  await r.NC.attach(r.host); r.beat(); await r.ck.advance(300);
+  assert.deepEqual(kits, ['pmono']);
+  r.NC.kit(r.host.padApi()); assert.deepEqual(kits, ['pmono'], 'nothing changed: not sent again');
+  kitObj = { voices: [{ engine: 'acid' }] }; r.NC.kit(r.host.padApi());
+  assert.deepEqual(kits, ['pmono', 'acid'], 'same slot list, another engine: sent again');
+});
