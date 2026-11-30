@@ -36,3 +36,12 @@ Replaces the stale #225 (deb07d3 -> e43ee10, never merged; its notes are in that
   becomes a `need`).
 - Web: the page's DROP for BOUNCE goes through `pump_commit`, which sends only values that changed between two commits; a press and release inside one commit window would be lost (the worker's reading of
   `wasm/pump_wasm.cpp`, not verified against the page). Check when BOUNCE's page side is next touched.
+
+## 30 Nov: a4635be -> 59d7ea5 (with web build 709, in the sync PR `sync/beta-709-into-native`)
+pump PR #9: BOUNCE engine fixes (a gain per queued drop; Taps jitter scaled to the room left in the line; FIT limited to the interval to the next scheduled hit; the UI feed's store order) and `aligned(16)` on SPRING's `f4`.
+- The page's files and the native pin move in ONE PR, so `native` never holds a page / native pump mismatch.
+- `prepare-pump.sh`: the f4 patch is now a `need` line (upstream). The script patches nothing.
+- The shipped `pump.wasm` (b8c86296...d44e59c0, 1,643,872 B) and `pump-synth.wasm` (unchanged) are byte-identical to `build-wasm.sh` on the pin.
+- **Numbers are the same as at a4635be:** effects 82 cases, 45 exact, 37 within -100 dB, 0 failed, worst -115.7 dB (`v_hot_low`); `p_bounce_def` exact, `p_bounce_alt` -152.7 dB. Synths 533 cases, 378 exact, worst gated -102.09 dB.
+  `--pin --write-gate` and `--write-gate` rewrote both exact lists with no change; `pump-dump --golden`, `pump-table --check`, `fxsong-dump --check`: no diff. Local ctest subset (pump, pumpsynth, rt_core, fxsong, live_fx, smokes): pass.
+- Not run locally: the whole ctest, clang, sanitizers, macOS, Windows (the first Windows build WITHOUT the f4 patch step: watch `Core (Windows x64, clang-cl, with the effects)` and BOING), Android, the wasm job.
