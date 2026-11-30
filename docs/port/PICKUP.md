@@ -44,6 +44,12 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
   (b) VST3 only: a DROP press and release queued in one block is lost (DPF patch 0002 keeps the last frame-zero point); (c) web: `pump_commit` sends only values that changed between commits, so a DROP 1 -> 0 inside one
   commit would be lost too (read, not reproduced).
 
+**UPDATE 23:00 (same session).** **#405 is MERGED (squash `cfb0487`)**: its Kotlin compiled and all three APK jobs passed; CodeRabbit had no comments; never run on a device. Item 1 below is now only the owner's test.
+**Web build 709 is PR #407 into `beta` (`web/pump-59d7ea5`, Sonnet-built, NOT merged):** `pump.wasm` 1,643,872 B, SHA-256 `b8c86296...d44e59c0`; `pump-synth.wasm` and both meta files byte-identical to 707's; `npm test` 2087 pass,
+0 fail. Next for item 2: when #407's CI is green merge it into `beta`, then make `sync/beta-709-into-native` = `beta` merged into `native` + the commit of `n1/repin-pump-59d7ea5`, verify as item 2 says, merge.
+**The owner asked (22:33) for check-ins at 00:05 and 05:10 (his 5-hour usage windows) and 19:05 on 30 Nov, to keep working on the ports, and was sent: the Android alpha link with install steps, a test checklist, and a prompt for
+an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and that agent find.** The Android alpha = the rolling link once BUILD.txt names `native` at `cfb0487` or later.
+
 **OPEN, in order.**
 1. **PR #405 (`n2/engine-resume`, Kotlin only, Sonnet-built; Fable read the diff and found nothing to stop it): the Android engine going OFF and staying off.** The owner's report (21:42): after 106 min in the background PLAY used
    the old engine with no toast; the panel said `native live engine: off`, `last engine start error: none`. Cause by reading the code (not reproduced): every shutdown goes through `LiveEngine.shutdown()` with no reason kept,
