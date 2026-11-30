@@ -6324,6 +6324,12 @@ class WavesLiveProc extends AudioWorkletProcessor {
     this.port.onmessage = ev => { const d = ev.data || {};
       if (d.set){ this.p = d.set; this.e.setOnly(this.busOf()); }
       if (d.doc){ try { this.e.loadPatch(d.doc); for (const l of this.lane) l.row = -1; } catch (_) {} }
+      // LIVE EDITS (29 Nov): one edit from the waves screen, applied IN PLACE as the editor's own engine applies it (no reload: held notes keep sounding, a turned control is heard as it moves).
+      // Only the patch-editing ops; a cable or module change re-reads which modules feed this pad's Bus. The whole patch still arrives as {doc} when the app's copy and this one differ.
+      if (d.ed){ try { const m = d.ed, op = m && m.op;
+        if (op === 'param' || op === 'params' || op === 'text'){ this.e.handleMessage(m); this.quiet = 0; }
+        else if (op === 'add' || op === 'remove' || op === 'connect' || op === 'disconnect'){ this.e.handleMessage(m); this.e.setOnly(this.busOf()); this.quiet = 0; }
+      } catch (_) {} }
       if (d.dispose){ if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); this.dead = true; } };
   }
   busOf(){ return Math.min(BUS_COUNT, Math.max(1, (+this.p.bus | 0) || 1)); }
