@@ -841,7 +841,7 @@ static int run_fxclk() {
 }
 
 
-// U18: the pump effects under the guard. Four hosts carry all 25 pump types (up to 8 slots each) and run: ON / OFF by chain and by FXO lanes, parameter changes of every kind
+// U18: the pump effects under the guard. Four hosts carry all 26 pump types (up to 8 slots each) and run: ON / OFF by chain and by FXO lanes, parameter changes of every kind
 // (a chain with other values: pump_commit; FXV: psetPump), the transport and notes of the creative effects, COMP's sidechain sources, telemetry, odd block sizes, the node's
 // sleep and rest, and a chain swap that retires slots. Everything that makes a pump instance (plan, delete) is outside the guard (the control thread). NOT here, because the JS
 // itself does it and it allocates (pump_free + pump_new in the audio thread): the wake of a slot that rested, and a plugin that put out garbage; audioRemakes() must be 0 for
@@ -859,7 +859,7 @@ static int run_pump() {
 #else
   const int kH = 4; FxHost* H[kH]; FxPlan* swap[kH]; FxEntry e[kH][8]; int n[kH] = {0, 0, 0, 0}; int pts[kH][8];
   for (int h = 0; h < kH; h++) H[h] = new FxHost(48000.0);
-  for (int pt = 0; pt < kPumpTypes; pt++) { const int h = pt % kH; pump_entry(&e[h][n[h]], pt, n[h], true); pts[h][n[h]] = pt; n[h]++; }   // 7, 6, 6, 6 slots
+  for (int pt = 0; pt < kPumpTypes; pt++) { const int h = pt % kH; pump_entry(&e[h][n[h]], pt, n[h], true); pts[h][n[h]] = pt; n[h]++; }   // 7, 7, 6, 6 slots
   for (int h = 0; h < kH; h++) { FxPlan* p = H[h]->plan(e[h], n[h]); H[h]->commit(p); delete p; }
   // the same chains with other values (every parameter at a wild value: pump clamps each to its own range) and the first slot left out, made ahead of time
   static FxEntry w[kH][8]; uint32_t sd = 11; auto rnd = [&]() { sd = sd * 1664525u + 1013904223u; return (float)(sd >> 8) / 16777216.f - 0.5f; };

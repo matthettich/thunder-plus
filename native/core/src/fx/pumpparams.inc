@@ -1090,5 +1090,29 @@ static const PumpParam kPP_strip[] = {
   {"oversampling", 1.0, 1.0, 0.0, 2.0, 2},
   {"bypass", 0.0, 0.0, 0.0, 1.0, 21},
 };
-static const PumpParam* const kPumpParams[] = {kPP_eq, kPP_comp, kPP_limit, kPP_calm, kPP_tone, kPP_band, kPP_wide, kPP_heat, kPP_meter, kPP_tube, kPP_snap, kPP_gate, kPP_echo, kPP_spring, kPP_verb, kPP_grain, kPP_vox, kPP_tune, kPP_crush, kPP_swirl, kPP_stutter, kPP_chop, kPP_twang, kPP_master, kPP_strip};
-static const int kPumpParamN[] = {277, 23, 17, 37, 15, 57, 32, 39, 6, 15, 15, 48, 25, 14, 26, 25, 62, 33, 17, 14, 25, 82, 20, 77, 38};
+static const PumpParam kPP_bounce[] = {
+  {"mode", 0.0, 0.0, 0.0, 1.0, 3},
+  {"time", 200.0, 200.0, 10.0, 4000.0, 1},
+  {"sync", 0.0, 0.0, 0.0, 1.0, 5},
+  {"note", 8.0, 8.0, 0.0, 17.0, 3},
+  {"gravity", 0.800000012, 0.800000012, 0.5, 0.980000019, 1},
+  {"rise", 0.0, 0.0, 0.0, 1.0, 5},
+  {"bounces", 16.0, 16.0, 2.0, 64.0, 3},
+  {"damp", 1.5, 1.5, 0.0, 12.0, 1},
+  {"pitch", 0.0, 0.0, -12.0, 12.0, 1},
+  {"tone", 0.0, 0.0, -100.0, 100.0, 1},
+  {"spread", 40.0, 40.0, 0.0, 100.0, 1},
+  {"jitter", 0.0, 0.0, 0.0, 100.0, 1},
+  {"slice", 200.0, 200.0, 5.0, 500.0, 1},
+  {"fit", 1.0, 1.0, 0.0, 1.0, 5},
+  {"trigger", 0.0, 0.0, 0.0, 3.0, 3},
+  {"threshold", -24.0, -24.0, -60.0, 0.0, 1},
+  {"every", 11.0, 11.0, 0.0, 17.0, 3},
+  {"drop", 0.0, 0.0, 0.0, 1.0, 69},
+  {"feedback", 0.0, 0.0, 0.0, 90.0, 1},
+  {"mix", 50.0, 50.0, 0.0, 100.0, 1},
+  {"out_gain", 0.0, 0.0, -24.0, 24.0, 1},
+  {"bypass", 0.0, 0.0, 0.0, 1.0, 21},
+};
+static const PumpParam* const kPumpParams[] = {kPP_eq, kPP_comp, kPP_limit, kPP_calm, kPP_tone, kPP_band, kPP_wide, kPP_heat, kPP_meter, kPP_tube, kPP_snap, kPP_gate, kPP_echo, kPP_spring, kPP_verb, kPP_grain, kPP_vox, kPP_tune, kPP_crush, kPP_swirl, kPP_stutter, kPP_chop, kPP_twang, kPP_master, kPP_strip, kPP_bounce};
+static const int kPumpParamN[] = {277, 23, 17, 37, 15, 57, 32, 39, 6, 15, 15, 48, 25, 14, 26, 25, 62, 33, 17, 14, 25, 82, 20, 77, 38, 22};
