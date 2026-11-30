@@ -30,7 +30,45 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
   every other upstream; start it when a compiling slot is free); **U36 Link / recording / inputs** (lead reviews); **Stage N2 (the Android shell)** and **N4 (Windows and Mac shells)**.
 - **Fastest route to something the owner can install:** N1 steps 10 and 11, then N2. U31 can run in parallel with a worker.
 
-## START HERE (29 Nov, 19:15): for a new chat. Read this section, then the 18:15 one below it for the background.
+## START HERE (29 Nov, 22:30): for a new chat. Read this section; the 19:15 and 18:15 ones below are background.
+
+**The owner is at 90 % of his usage until Mon 30 Nov, 19:00 Mountain: until then do only what he asks for, cheaply, and keep this file current.**
+
+**Done this session (Fable; Sonnet helpers).**
+- **`native` is GREEN again. #404 merged (squash `225d57e`): the native pump pin is `a4635be`, 26 effect types (BOUNCE).** The committed wasm is byte-identical to the pin's build. Effects 82 cases (45 exact, BOUNCE exact / -152.7 dB),
+  synths 533 cases (378 exact, was 296). Host builds define `PUMP_FREEZE_EAGER=1` (FREEZE's spectra are made in `psyn_new`, never inside a note's audio block). Details: `REPIN-NATIVE-NOTES.md`. #225 closed.
+- **#397 merged (squash `5365f53`): pump builds and runs on Windows (clang-cl), linked into the shell;** `live_meters2` runs whole there. All CI green on a head that held #404's content.
+- **#398 was merged before this session; the owner's screen-on test passed.**
+- **pump #9 merged (pump main = `59d7ea5`):** the three BOUNCE engine fixes (a gain per queued drop; Taps jitter scaled to the room left in the line; FIT limited to the interval to the next scheduled hit), the UI feed order,
+  `aligned(16)` on `f4`, 5 new checks in `tests/test_bounce.cpp` that fail on the old engine. CodeRabbit had nothing. Known and NOT fixed there: (a) GCC prints `-Wignored-attributes` for `std::vector<f4>` (warnings only);
+  (b) VST3 only: a DROP press and release queued in one block is lost (DPF patch 0002 keeps the last frame-zero point); (c) web: `pump_commit` sends only values that changed between commits, so a DROP 1 -> 0 inside one
+  commit would be lost too (read, not reproduced).
+
+**OPEN, in order.**
+1. **PR #405 (`n2/engine-resume`, Kotlin only, Sonnet-built; Fable read the diff and found nothing to stop it): the Android engine going OFF and staying off.** The owner's report (21:42): after 106 min in the background PLAY used
+   the old engine with no toast; the panel said `native live engine: off`, `last engine start error: none`. Cause by reading the code (not reproduced): every shutdown goes through `LiveEngine.shutdown()` with no reason kept,
+   and nothing but a page `hello` / `engine.reset` starts it again. The PR records the reason (`last engine shutdown: ...` and `auto restarts: N` in COPY RESULTS) and restarts the engine at `MainActivity.onStart` and once 2 s after a
+   failed stream rebuild, then sends the page `{t:"engine",up:true}`. **It has never been compiled locally (no Android SDK here): CI is the first compile. `native` was merged into it at 22:20; when its run is green,
+   squash-merge and give the owner the Android link with: leave the app in the background a long time (or overnight), come back, PLAY, COPY RESULTS.** One thing to check when reading CI: `tryResume` starts with `live = true`
+   (hello uses the page's `h.live`).
+2. **Step 3's second half: re-pin web and native to pump `59d7ea5`.** A Sonnet builder was making **web build 709** (branch `web/pump-59d7ea5`, PR into `beta`; exactly as 707 did it; it may not have finished: check the PR list).
+   The native side is the WIP branch **`n1/repin-pump-59d7ea5`** (two files: `fetch.sh`, and `prepare-pump.sh` with the f4 patch turned into a `need` line; NOT built or tested). **Land both in ONE sync PR into `native`**
+   (`sync/beta-709-into-native` = merge of `beta` + that commit), or `native` goes red again on the page / native pump mismatch. Then: `pump-dump.mjs --golden` should give no diff, `test_pump --pin --write-gate` and
+   `test_pumpsynth --write-gate` should leave both exact lists as they are (BOUNCE's two cases must stay exact / about -152 dB), update `PINS.md` (the two SHA-256) and `REPIN-NATIVE-NOTES.md`. Parity is Fable's.
+3. Owner's hardware passes (Mac, Windows), #364, #351: as in the 18:15 list. The Mac WKWebView sweep job failed once on #404 ("the shell did not answer in 60000 ms" in the skins step) and passed on a re-run: a flake to watch.
+
+**Answers given to the owner tonight (so nobody re-investigates).**
+- "Portamento sounds different on native (Machine synth 0A in ELECTRO, the Bass too)": expected. The page's live engines read the pitch lane once per 128-frame quantum; the native shell reads it every control block
+  (16 frames Machine / Vox / Acid, 32 Bass) and places events on the sample (`U26-NOTES.md` lines 88 to 93 measured it as clearly audible). PSL and the glide maths are the same line for line (Sonnet's read: `seq.cpp:951`
+  against `index.html` 23471; `live_pool.cpp:177` against `bassNote`). Not compared: the …pump live synths (the web plays them live; natively they are rendered twins) and …waves live legato.
+- His 21:54 report (0 xruns, renderer 41 to 47 %, 26 short reads with `lowest fill ever 0`, none under the floor): healthy; the short reads are the ring filling at engine start.
+
+**The rolling links.** Android `releases/download/android-beta-test/thunder-plus-beta-test.apk`: at 22:30 it holds whichever of #405's builds ran last (BUILD.txt beside it says which; before that #397's head `8384456`, page build 708,
+pump `a4635be`). Mac `releases/download/desktop-native-test/thunder-plus-native-test-mac-arm64.zip`, Windows `.../thunder-plus-native-test-win-x64.zip` (rebuilt by the pushes to `native`: now with BOUNCE, Windows with pump).
+
+**Rough standing (the lead's estimate, 29 Nov 22:30):** shared engine ~96 %, Android ~92 %, Mac ~76 %, Windows ~70 %, iOS ~25 %.
+
+## START HERE of 29 Nov, 19:15 (now background; its items 1 to 3 are done, item 4 half done)
 
 **What changed since 18:15 (Fable, one session).**
 - **#399 (PC5, build 708) and #401 (the page sync `beta` -> `native`) are merged.** `native` now carries page build 708.
