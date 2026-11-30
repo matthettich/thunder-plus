@@ -45,12 +45,14 @@ same tfx / thunder-dsp / mods hashes from two different checkout paths). `dsp/bu
 ## pump (U03): the owner's own repository
 | Upstream | Commit (full) | Licence | Used for | In `thunder_core`? |
 |---|---|---|---|---|
-| matthettich/pump (public; the owner's code) | `deb07d331b4f6a058abc847106be66bfc498faa3` (main, 14 Nov 2026, 13:48 -0700) | All rights reserved, (c) 2026 wake: the owner's own code, compiled into his own app (pump `LICENSE`). Not an open licence: do not redistribute the sources | `thunder_pump` (pump_wasm.cpp + wasm/fx/*.cpp), `thunder_pump_synth` (pump_synth.cpp), `pump.wasm`, `pump-synth.wasm` | no: separate libraries (`native/core/pump`), linked by the hosting glue (U18, U33) |
+| matthettich/pump (public; the owner's code) | `a4635bee81611832ef1bb99468d1ee71fc0789fd` (main, merge of PR #7 BOUNCE, 29 Nov 2026, 15:57 -0700; re-pinned from `deb07d331b4f` on 29 Nov, docs/port/REPIN-NATIVE-NOTES.md) | All rights reserved, (c) 2026 wake: the owner's own code, compiled into his own app (pump `LICENSE`). Not an open licence: do not redistribute the sources | `thunder_pump` (pump_wasm.cpp + wasm/fx/*.cpp), `thunder_pump_synth` (pump_synth.cpp), `pump.wasm`, `pump-synth.wasm` | no: separate libraries (`native/core/pump`), linked by the hosting glue (U18, U33) |
 
 Fetched by `fetch.sh` (sparse checkout: `common/`, `wasm/`, `plugins/` **without `plugins/machine/`**, the licence files, `tests/data/mix.f32`), the
 same mechanism as every other pin. WORKPLAN section 12's default was a git submodule; the fetch script was used instead so there is one
 mechanism and one place (this file) that lists every pin, and because a sparse fetch can leave the GPL folder out of the checkout. A submodule
 would put all of `plugins/machine/` on disk. No pump source is copied into this repo.
+
+**29 Nov re-pin to a4635be (26 effect types: BOUNCE is type 25, last).** The app's committed files (web build 707) are byte-identical to what `build-wasm.sh` builds from this pin (wasi-sdk 25): `pump/pump.wasm` 1,643,686 B, SHA-256 `cbf319cbc9234ccc5bd1326d78b85e63fe58fbc8813a82b190dbb9007f1a1da0`; `pump/synth/pump-synth.wasm` 928,382 B, `c4766676f556efef97410f372dfcd62644de6adb8c830ebb49ec5190c04a9be7` (the synth wasm now exports `psyn_warm` too). Host builds define `PUMP_FREEZE_EAGER=1` (FREEZE's spectra are made in `psyn_new`, on the control thread, not in the first note's block) and `prepare-pump.sh` makes one patch (`aligned(16)` on SPRING's `f4`, for Windows). The paragraphs below are the history of the deb07d3 pin.
 
 **Which pump commit the app's committed wasm comes from: the pin (since web build 638, 16 Nov; `native` took the files on 17 Nov).** `pump/pump.wasm` (1,601,290 B, SHA-256 `ecbfadc17eb40fc5585e86cd95d33ac2ce977fca36320e077c1fb70cee1830ae`)
 is **byte-identical** to the `pump.wasm` that `native/tools/build-wasm.sh` builds from this pin (wasi-sdk 25), `pump/synth/pump-synth.wasm` is byte-identical to the pin's `pump-synth.wasm`, and `pump/pump-meta.js` carries the

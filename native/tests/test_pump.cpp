@@ -1,5 +1,5 @@
 // U18: the pump effects as slot kinds of the track-effect host (core/src/fx/fxpump.cpp, pumpfx.h) against the real ThunderFx worklet running a pump.wasm in Node
-// (tools/pump-dump.mjs: every one of the 25 effects at its defaults and with a factory preset, ON / OFF / switching, the OFF rest and its three wakes, block sizes 1 to 1024,
+// (tools/pump-dump.mjs: every one of the 26 effects at its defaults and with a factory preset, ON / OFF / switching, the OFF rest and its three wakes, block sizes 1 to 1024,
 // slots in series, two nodes side by side, COMP's External sidechain, notes, FXV, pump_hold, a runaway plugin, telemetry). Per case: the output against the JS sample by sample,
 // gate -80 dB below the reference's peak, the figure printed (exact where it is); the posts the worklet makes ({lvl}, {dyn}, {pump}, {plat}); the case list is committed
 // (golden/pump_cases.inc) and a case whose reference file is missing FAILS. Also: pumpLatencyOf of every type through the plan (the number LATENCY COMP counts), the pump table

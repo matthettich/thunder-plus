@@ -50,6 +50,8 @@ static const char* const kPumpCases[] = {
   "p_master_alt",
   "p_strip_def",
   "p_strip_alt",
+  "p_bounce_def",
+  "p_bounce_alt",
   "h_series3",
   "h_series_clk",
   "h_series_master",
@@ -81,4 +83,4 @@ static const char* const kPumpCases[] = {
   "v_hot_low",
   "v_tel",
 };
-static const int kPumpCaseN = 80;
+static const int kPumpCaseN = 82;
