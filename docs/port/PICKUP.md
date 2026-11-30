@@ -63,6 +63,12 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
   reported, so the first moment of an unfold is not covered; `floor set N times` now counts unfolds too.
 - **COPY RESULTS starts with `app: <versionName> (build N, channel)`.**
 - **Owner's test for its APK:** fresh start, PLAY (clicks?), COPY RESULTS; unfold and fold while playing; pads right after PLAY (do they feel late?).
+- **PR is #412; its APK is rolling build 593** (BUILD.txt names the branch). At 08:55 the Android jobs were green and the core / desktop jobs still running: merge (squash) when all are green.
+- **The owner's 59-minute background test of #405 (08:38, a build before 593): PASSED in effect.** `auto restarts: 1 (last: ok, 39 s ago)`, playing, 0 short reads, 0 xruns, renderer 32 %, `floor set 2 times`.
+  **Not traced: the line has NO `last engine shutdown:` although a restart happened** (`EngineResume.shutdownLine` is "" when `lastShutdown` is null): some path takes the engine down, or finds it down, without recording
+  a reason (the process was the same one: `hellos from the page: 1, last 59 min ago`). Also cosmetic: `live 48000 Hz  no song loaded` while the page's song plays (that label is the shell's bundled-song field only).
+- **GUI (Sonnet worker, PR into `beta`, build 711):** the owner approved the Synth pad header (folded one column, unfolded two columns, the One-shot / Held hint removed, DESKTOP LEFT AS IT WAS). The top bar's left gap
+  is NOT approved yet: a corrected unfolded mockup is owed (patch kept at `/home/claude/mockups/topbar.patch` in the 30 Nov session, or redo: remove `padding-left:0` from `body.mob .top:has(.brand.bhide)` and the 480 px rule).
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
