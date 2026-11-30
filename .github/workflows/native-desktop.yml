@@ -11,6 +11,15 @@ on:
     branches: [native]
     paths: ['native/desktop/**', 'native/CMakeLists.txt', 'native/core/include/**', 'native/core/src/**', 'native/core/third_party/**', 'native/android/app/src/main/cpp/**', '.github/workflows/native-desktop.yml']
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Also create a (pre-)release with the shells own updater asset names (N4; only on the native branch)'
+        type: boolean
+        default: false
+      version:
+        description: 'Version for that release, letters digits dots and dashes only (empty = 0.0.0-native.<run number>)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -210,3 +219,129 @@ jobs:
           name: thunder-plus-desktop-macos-arm64-unsigned
           path: out/
           retention-days: 14
+
+  # DESKTOP-LINK: ONE fixed URL per platform that always serves the newest Mac / Windows test build as a plain .zip (no login, no artifact zip-in-a-zip):
+  #   https://github.com/matthettich/thunder-plus/releases/download/desktop-native-test/thunder-plus-native-test-mac-arm64.zip
+  #   https://github.com/matthettich/thunder-plus/releases/download/desktop-native-test/thunder-plus-native-test-win-x64.zip
+  # (the page for both: https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test)
+  # It is ONE rolling pre-release with the fixed tag `desktop-native-test`, updated in place (gh release upload --clobber). The tag is NOT v<digit>: the Electron desktop updater
+  # (electron/updater.js, and the shells own update check) only follows tags of the form v<digit>, /releases/latest never returns a pre-release, and the Android app's Check for new build only
+  # matches ^native-android-(stable|beta|test)-<N>$. Never move this tag onto such a form. Same rules as android-beta-test-link in native.yml.
+  # Runs for pull requests from THIS repository only (a fork's token cannot write), manual runs, and pushes to native; only after BOTH shells built and passed.
+  desktop-test-link:
+    name: Rolling desktop test builds
+    needs: [windows, macos]
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-native-test-link
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: thunder-plus-desktop-macos-arm64-unsigned
+          path: in-mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: thunder-plus-desktop-windows-x64-unsigned
+          path: in-win
+      - name: Publish the rolling pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TAG=desktop-native-test
+          MAC_ZIP=in-mac/thunder-plus-macos-arm64-unsigned.zip
+          WIN_ZIP=in-win/thunder-plus-windows-x64-unsigned.zip
+          for f in "$MAC_ZIP" "$WIN_ZIP"; do [ -s "$f" ] || { echo "::error::missing $f"; ls -lR in-mac in-win; exit 1; }; done
+          unzip -tq "$MAC_ZIP" && unzip -tq "$WIN_ZIP"
+          mkdir -p pub
+          cp "$MAC_ZIP" pub/thunder-plus-native-test-mac-arm64.zip
+          cp "$WIN_ZIP" pub/thunder-plus-native-test-win-x64.zip
+          {
+            echo "DESKTOP NATIVE TEST BUILDS (rolling): Mac (Apple Silicon) and Windows. NOT the Electron desktop app."
+            echo
+            echo "branch: $BRANCH"
+            echo "pull request: ${PR_NUMBER:-none}"
+            echo "head sha: $HEAD_SHA"
+            echo "run: $RUN_ID $RUN_URL"
+            echo "built (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo "mac zip sha256: $(sha256sum pub/thunder-plus-native-test-mac-arm64.zip | cut -d' ' -f1)"
+            echo "win zip sha256: $(sha256sum pub/thunder-plus-native-test-win-x64.zip | cut -d' ' -f1)"
+            echo
+            echo "These builds are UNSIGNED."
+            echo "Mac: unzip, drag Thunder Plus into Applications, then right-click it and choose Open the first time (or in Terminal: xattr -dr com.apple.quarantine \"/Applications/Thunder Plus.app\"). Apple Silicon Macs only."
+            echo "Windows: unzip the whole folder, run Thunder Plus.exe. If SmartScreen warns, click More info, then Run anyway."
+            echo "Not the Electron desktop app: this is the native port shell. It does not replace or update the Electron app."
+          } > pub/notes.txt
+          cat pub/notes.txt
+          TITLE="DESKTOP NATIVE TEST BUILDS (rolling): Mac and Windows, not the Electron app"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "$TITLE" --notes-file pub/notes.txt
+          else
+            gh release create "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" \
+              --prerelease --latest=false --title "$TITLE" --notes-file pub/notes.txt
+          fi
+          B="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          {
+            echo "### Desktop test builds (unsigned)"
+            echo
+            echo "Mac (Apple Silicon): $B/thunder-plus-native-test-mac-arm64.zip"
+            echo
+            echo "Windows x64: $B/thunder-plus-native-test-win-x64.zip"
+            echo
+            echo '```'
+            cat pub/notes.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # N4 release assets, named the way the shells own update check reads them (native/desktop/shared/update_check.h: Thunder-Plus-native-<version>-<win-x64|mac-arm64>.zip).
+  # ONLY on a push to native whose head commit message contains [release-desktop], or a manual run with the release box ticked; never for a pull request.
+  # NAMES: the Mac build here is arm64 only (owner, 29 Nov: no Intel Mac) and the shells updater reads ...-mac-arm64.zip; it is a PRE-release with tag native-desktop-<version> (not v<digit>).
+  # The shells updater therefore offers none of this yet: it wants a non-pre-release and a v<digit> tag (the asset name now matches). docs/port/DESKTOP-RELEASE-NOTES.md lists what the lead must decide.
+  desktop-release-publish:
+    name: Attach the desktop builds to a pre-release (shell asset names)
+    needs: [windows, macos]
+    if: ${{ github.ref == 'refs/heads/native' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[release-desktop]')) || (github.event_name == 'workflow_dispatch' && inputs.release)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: thunder-plus-desktop-macos-arm64-unsigned
+          path: in-mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: thunder-plus-desktop-windows-x64-unsigned
+          path: in-win
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '' }}
+          RUN_NUMBER: ${{ github.run_number }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          VER="${IN_VERSION:-0.0.0-native.$RUN_NUMBER}"
+          case "$VER" in *[!0-9A-Za-z.-]*|"") echo "::error::bad version text"; exit 1;; esac
+          TAG="native-desktop-$VER"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "$TAG exists already"; exit 0; fi
+          mkdir -p pub
+          unzip -tq in-mac/thunder-plus-macos-arm64-unsigned.zip && unzip -tq in-win/thunder-plus-windows-x64-unsigned.zip
+          cp in-mac/thunder-plus-macos-arm64-unsigned.zip "pub/Thunder-Plus-native-$VER-mac-arm64.zip"
+          cp in-win/thunder-plus-windows-x64-unsigned.zip "pub/Thunder-Plus-native-$VER-win-x64.zip"
+          (cd pub && sha256sum *.zip > SHA256-desktop.txt)
+          gh release create "$TAG" pub/*.zip pub/SHA256-desktop.txt --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" --prerelease --latest=false \
+            --title "Thunder Plus native desktop $VER (unsigned): not the Electron app" \
+            --notes "Native port desktop shells, version $VER, unsigned. Mac is Apple Silicon only (arm64). Mac: right-click Open the first time. Windows: SmartScreen More info, Run anyway. Commit: $HEAD_SHA"

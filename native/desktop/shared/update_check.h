@@ -3,7 +3,7 @@
 // notifyOnly:true, dl:null, file:null}`, the page shows its Update button and toast, and Update (`thunder:upd-act`) opens the release page in the browser (the Mac / portable rule of Electron minus the
 // download: a silent install of an unsigned build is not offered).
 // WHAT IS OFFERED: a release that is not a draft, not a pre-release, whose tag is v<digits>(.<digits>)* (so the rolling `android-beta-test` pre-release, and any other tag, can never be offered), AND that carries a
-// NATIVE desktop asset for this platform, named `Thunder-Plus-native-<version>-<platform>` (<version> = the tag without the v; <platform> = mac-universal.zip / win-x64.zip, kNativeAssetSuffix). Electron releases
+// NATIVE desktop asset for this platform, named `Thunder-Plus-native-<version>-<platform>` (<version> = the tag without the v; <platform> = mac-arm64.zip / win-x64.zip, kNativeAssetSuffix). Electron releases
 // (.dmg / Setup .exe / portable) have no such asset and are ignored until the first native release exists. The highest version among the eligible ones. Pure logic here (tested on Linux); the HTTPS GET, the browser and the message box come from IPlatform.
 #ifndef TPD_UPDATE_CHECK_H
 #define TPD_UPDATE_CHECK_H
@@ -27,7 +27,7 @@ constexpr const char* kNativeAssetPrefix = "Thunder-Plus-native-";   // the ONE 
 #if defined(_WIN32)
 constexpr const char* kNativeAssetSuffix = "win-x64.zip";
 #elif defined(__APPLE__)
-constexpr const char* kNativeAssetSuffix = "mac-universal.zip";
+constexpr const char* kNativeAssetSuffix = "mac-arm64.zip";
 #else
 constexpr const char* kNativeAssetSuffix = "linux-x64.zip";   // no native Linux shell: only the tests use this
 #endif
