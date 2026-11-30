@@ -9,7 +9,7 @@ import java.util.Base64
 
 /** What the system file picker is asked for, from the `accept` of a page's file input. */
 object ChooserRules {
-    /** [type] goes to Intent.setType; [extraTypes] (2 or more specific types) go to EXTRA_MIME_TYPES with type `*` + `/*`. */
+    /** [type] goes to Intent.setType; [extraTypes] (2 or more specific types) go to EXTRA_MIME_TYPES with the any-type wildcard as the type. */
     data class Plan(val type: String, val extraTypes: List<String>, val multiple: Boolean)
 
     private val MIME = Regex("^[a-z0-9][a-z0-9!#\\$&^_.+-]*/(\\*|[a-z0-9][a-z0-9!#\\$&^_.+-]*)\\$")
