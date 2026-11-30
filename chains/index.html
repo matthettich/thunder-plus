@@ -1443,16 +1443,16 @@ const MODULE_USE = {
   scin:'Set Source to the kick’s track, then patch Duck into a VCA’s Control on a pad for a pump, or Envelope into a filter’s Cutoff jack so the filter opens on every kick.',
   scout:'In the drum chain, patch the drums into a Sidechain Out on Send 1. In the pad’s chain, a Sidechain In on Send 1 → the SC of a compressor makes the drums duck the pad.',
   resample:'Put it after a chain you like, set Bars to 2 and Record to Armed while the song plays: the next two bars land in a pad, sliced and ready to chop.',
-  out:'The last module of every patch: patch your VCA (or its effects) into In L and In R. In Thunder, Output picks which Waves In it plays on.',
+  out:'The last module of every patch: patch your VCA (or its effects) into In L and In R. The patch comes out here: a waves instrument (Synth page) set to Bus N plays the Output you pick.',
   hostIn:'Start each voice here: Pitch → an oscillator’s Pitch, Gate → an ADSR’s Gate, and Velocity into a VCA’s Gain jack so harder notes play louder.',
-  seq:'Set eight notes, turn Run on and you hear a bass line without a keyboard (it plays through Host In). Set a step to Rest for space.',
-  string:'Host In Pitch and Gate in, Decay long and Position near the bridge for a twangy pluck; raise Mute for palm-muted chugs.',
-  vco:'Wave saw, Host In Pitch into Pitch, then a VCF and a VCA with an ADSR on its Control: the classic subtractive synth voice.',
+  seq:'Set eight notes, turn Run on and you hear a bass line without a keyboard (it plays through Notes In). Set a step to Rest for space.',
+  string:'Notes In Pitch and Gate in, Decay long and Position near the bridge for a twangy pluck; raise Mute for palm-muted chugs.',
+  vco:'Wave saw, Notes In Pitch into Pitch, then a VCF and a VCA with an ADSR on its Control: the classic subtractive synth voice.',
   fm:'Model 2-operator, Ratio 2, and an envelope into the Index jack: each note starts bright and metallic and mellows, for FM bells and basses.',
-  additive:'Model bell, Host In Pitch and Gate in, into a VCA with a short envelope: struck bell and mallet tones.',
+  additive:'Model bell, Notes In Pitch and Gate in, into a VCA with a short envelope: struck bell and mallet tones.',
   noise:'White noise through a band-pass VCF and a VCA with a short envelope makes hi-hats and snares; pink noise through a slowly swept filter makes wind or surf.',
-  plaits:'Patch Host In Pitch and Gate, pick an Engine, then turn Harmonics, Timbre and Morph: 24 different instruments from one module.',
-  elements:'Patch Host In Pitch and Gate and play: raise Strike for a mallet, Bow for a bowed string or Blow for a breathy pipe.',
+  plaits:'Patch Notes In Pitch and Gate, pick an Engine, then turn Harmonics, Timbre and Morph: 24 different instruments from one module.',
+  elements:'Patch Notes In Pitch and Gate and play: raise Strike for a mallet, Bow for a bowed string or Blow for a breathy pipe.',
   bytebeat:'Pick a formula with Rate at 8 kHz, then turn a, b and c slowly while it plays to find new melodies. A sequencer’s pitch into Pitch plays it in tune.',
   blipdrum:'Patch a Euclidean’s Gate into 1 (a kick) and a Clock into 3 (a hat), then set each voice with Edit and the bars. Life’s outputs 1–8 make a groove that changes by itself.',
   // mix and level
@@ -1550,7 +1550,7 @@ const MODULE_USE = {
   flex:'On a drum loop with the song playing: pick a Pattern (a stutter, a reverse, a tape stop) for a one-bar fill, or patch a sequencer into Pattern to change it every bar.',
   // modulation sources
   lfo:'Sync on, a slow Rate and Shape sine into a filter’s Cutoff jack for a sweep, or a square into a VCA’s Control for a choppy tremolo.',
-  adsr:'Patch a gate (a Clock, a Euclidean or Host In) into Gate and Out into a slider’s jack: on a VCA’s Control it shapes each note’s level, on a filter’s Cutoff each note’s sweep.',
+  adsr:'Patch a gate (a Clock, a Euclidean or Notes In) into Gate and Out into a slider’s jack: on a VCA’s Control it shapes each note’s level, on a filter’s Cutoff each note’s sweep.',
   tides:'Mode AD with a gate into Trig and Out 1 into a VCA or filter for a snappy envelope. Mode Looping is an LFO with four related outputs.',
   random:'A clock into Clock (or set Rate), Smooth off and Out into a filter’s Cutoff jack for random steps; turn Smooth up for a slow, drifting wander.',
   marbles:'Patch t1 and t3 into two drum voices and x1 through a Quantizer into a pitch, for a melody and rhythm that write themselves. Raise Déjà vu to make them repeat.',
@@ -1883,7 +1883,7 @@ function exprMessage(code, pos){
 function exprShort(t){ const s = exprText({ text:t }).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; }
 function exprSend(m, v){
   if (bridge) bridge.setText(m.id, v);
-  else if (EMBED && TW && TW.mod) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines)
+  if (EMBED && TW && TW.mod && (!bridge || LIVE_MIRROR)) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines; LIVE_MIRROR: …waves has its own engine AND the song's live pads to tell)
 }
 function buildExpr(n){
   const m = n.m, id = 'exerr-' + String(m.id).replace(/[^\w-]/g, '');
@@ -2803,6 +2803,7 @@ const newId = p => (p || 'm') + Date.now().toString(36) + Math.floor(Math.random
    and everything else is saved under its own names so it never mixes with the standalone chains. */
 const TW = (() => { try { return window.parent !== window && window.parent.thunderChains || null; } catch (e) { return null; } })();
 const EMBED = !!TW, KP = EMBED ? 'thunderplus.chains.' : 'chains.';
+const LIVE_MIRROR = false;   // (the shared block's exprSend: here the host is told only when this editor runs no engine of its own; true in …waves)
 const napping = () => false;   // (the shared editor's timers ask; only waves, embedded, ever naps them: it has its own engine)
 /* A save or load that fails is reported (console only) instead of vanishing. Inside Thunder Plus it goes to the page's own
    tpLog, so everything is read from one place (window.tpLogs there); on its own it prints here, once per message. */
@@ -2985,7 +2986,7 @@ class ChainsBridge {
   /* The effects code from Thunder (tfx.wasm). A worklet can't fetch, so the page does. */
   static wasm(){
     const get = u => fetch(u).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-    return ChainsBridge._wasm || (ChainsBridge._wasm = Promise.all([get('./dsp/tfx.wasm'), get('../pump/pump.wasm?v=9')]));   // PUMP MODULES: pump's effects
+    return ChainsBridge._wasm || (ChainsBridge._wasm = Promise.all([get('./dsp/tfx.wasm'), get('../pump/pump.wasm?v=12')]));   // PUMP MODULES: pump's effects
   }
   static standalone(opts){
     opts = opts || {};

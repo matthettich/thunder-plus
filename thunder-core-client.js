@@ -1,6 +1,6 @@
 /* thunder-core-client.js: the page's client of window.thunderCore (docs/port/N2-PAGE-CLIENT.md, docs/port/CORE-BRIDGE.md).
    PC1 = the loader's target and the `hello` handshake. PC2 = pads (put / buf.use / buf.free / pads.commit / pad.chop, kit.load, the pad memory budget). PC3 = the song and the transport: publish the whole song (song.load, debounced),
-   PLAY / STOP / HOLD / bpm / loop / perf, can() and the fallback to the old engine, engine down / up, device stopped. PC4 = live edits: while a native PLAY runs, one small message per changed thing (mixer, effects, master, PDC, chains parameter), the whole song still follows. Events for the playhead and meters are PC5. PC7 = the desktop shell's audio devices, the input / takes and MIDI (hello.caps.devices / inputs / midi; docs/plans/PC7-NOTES.md).
+   PLAY / STOP / HOLD / bpm / loop / perf, can() and the fallback to the old engine, engine down / up, device stopped. PC4 = live edits: while a native PLAY runs, one small message per changed thing (mixer, effects, master, PDC, chains parameter), the whole song still follows. PC5 (playhead): the `rows` events become the page's tp.q items, due on the page's clock (host.row). Events for the meters are PC5 too. PC7 = the desktop shell's audio devices, the input / takes and MIDI (hello.caps.devices / inputs / midi; docs/plans/PC7-NOTES.md).
    With `on` false (no shell, switch off) nothing here runs; with `on` true the page reacts only where index.html has an NCON() / tp.nc branch.
    Loaded by index.html's loadClient() only when window.thunderCore exists or Settings > Audio > Sequencer is "Native core (test)".
    A classic script: no import, one global (window.__thunderClient). It reads the page only through the object attach() is given. */
@@ -167,6 +167,38 @@
   // ---- helpers ----------------------------------------------------------------------------------------------------------------------------
   function send(m) { try { tc.send(m); } catch (e) { log('native core client: send ' + (m && m.t) + ' failed', e); } }
   function sendLxp(st) { if (st === lxpSent) return; lxpSent = st; send({ t: 'lxp', st: st }); }
+  // PC5 PLAYHEAD. The engine renders a few ms AHEAD of what is heard: a `rows` event at host frame f is due when f reaches the speaker, so it is not shown at arrival.
+  // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
+  // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + output latency (frames from the clock event).
+  // A pair with wallNs 0 (no audio callback yet) is ignored; rows that arrive before the first good pair wait (at most 64). The item is the page's own tp.q entry {t (s, page clock), pos[33], bpm, tks, line}.
+  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, off: null, offT: 0, bpm: 0, pend: [], seen: [], mode: 'song', sect: -1 };
+  function phReset() { PH.pend.length = 0; PH.seen.length = 0; }
+  function phClock(m) {
+    var w = m ? +m.wallNs : 0, f = m ? +m.f : NaN, sr = m && m.sr > 0 ? +m.sr : NC.sr;
+    if (!(w > 0) || !isFinite(f) || !(sr > 0)) return;
+    var now = nowMs(), cand = now - w / 1e6;
+    if (PH.off == null || cand < PH.off) PH.off = cand; else PH.off = Math.min(cand, PH.off + (now - PH.offT) * 1e-4);
+    PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.have = true;
+    if (PH.pend.length) { var p = PH.pend.splice(0); for (var i = 0; i < p.length; i++) phSend(p[i].f, p[i].it); }
+  }
+  function phSend(f, it) {
+    it.t = (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + PH.lat / PH.sr * 1000) / 1000;
+    try { host.row(it); } catch (e) { /* ignore */ }
+  }
+  function phRows(m) {
+    if (!playSent || !host.row || !m || !m.evs) return;
+    var f = +m.f; if (!isFinite(f) || PH.seen.indexOf(f) >= 0) return;   // a repeat of a step already handed over
+    PH.seen.push(f); if (PH.seen.length > 16) PH.seen.shift();
+    var S = host.S() || {}, pos = new Array(33).fill(null), i, e, bpm = PH.bpm > 0 ? PH.bpm : S.bpm > 0 ? +S.bpm : 120;
+    for (i = 0; i < m.evs.length; i++) {
+      e = m.evs[i]; var tr = e ? e.tr | 0 : -1; if (tr < 0 || tr > 32) continue;
+      var row = e.row | 0, rw = PH.mode === 'song' ? S.song && S.song[row] : null;
+      pos[tr] = { row: row, cr: e.cr | 0, step: e.step | 0, sect: PH.mode === 'song' ? (rw && rw[tr] >= 0 ? rw[tr] : -1) : PH.sect, phrase: e.phrase == null ? -1 : e.phrase | 0 };
+    }
+    var it = { t: 0, pos: pos, bpm: bpm, tks: S.ticks > 0 ? +S.ticks : 6, line: 60 / bpm / (S.lpb > 0 ? +S.lpb : 4) };
+    if (PH.have) return phSend(f, it);
+    PH.pend.push({ f: f, it: it }); if (PH.pend.length > 64) PH.pend.shift();
+  }
   var nowMs = function () { return host && host.now ? host.now() : Date.now(); };
   function schedPublish() {
     clearTimeout(publishT); publishT = setTimeout(function () { publishT = 0; if (stale()) publish(); }, sendCost >= SLOW_SEND_MS ? SLOW_PUBLISH_MS : PUBLISH_MS);
@@ -274,7 +306,9 @@
     if (o.loop && o.loop.y0 != null) m.loop = { y0: o.loop.y0 | 0, y1: (o.loop.y1 != null ? o.loop.y1 : o.loop.y0) | 0 };
     if (o.only && o.only.length != null) m.only = Array.prototype.slice.call(o.only);
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
+    PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
     playSent = true; active = false; send(m); liveSoon(); mtrNote(false);
+    try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
     // the live state the JS core got at PLAY: PERFORM, the look-ahead, the tempo set while waiting
     try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
     if (NC.pendBpm != null) { var b = NC.pendBpm; NC.pendBpm = null; NC.bpm(b); }
@@ -292,7 +326,7 @@
 
   // While a native PLAY runs the engine's `clock` must keep coming; a fatal `err` or a silent engine stops the transport and says so (4.6, U37 D14: stop and tell).
   function watch(on) {
-    clearInterval(watchT); watchT = 0;
+    clearInterval(watchT); watchT = 0; phReset();   // PC5: a stop, fall-back, engine change or new PLAY: rows waiting for the clock and the repeat list go
     lastTick = on ? nowMs() : 0;
     mtrNote(false);   // M5: every stop, fall-back, engine change and PLAY start passes here: the meter wish is looked at again (off when nothing plays natively)
     if (on) watchT = setInterval(function () {
@@ -317,7 +351,8 @@
   function subscribe() {
     if (!tc || typeof tc.on !== 'function') return;
     var on = function (t, fn) { tc.on(t, fn); offs.push(function () { if (typeof tc.off === 'function') tc.off(t, fn); }); };
-    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } });
+    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); });
+    on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
@@ -336,7 +371,7 @@
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset();
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset();
         if (was) { host.stopped(); host.toast('The native engine is restarting: the song stopped.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
@@ -354,6 +389,7 @@
       var was = active || playSent; playTok++; playSent = false; active = false; watch(false);
       if (was){ host.stopped(); var T = { noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'the audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'the audio output changed') + '.', 3000); }
     });
+    on('pos', function (m) { if (playSent && host.pos) { try { host.pos(m); } catch (e) { /* ignore */ } } });   // the engine's playhead {row, step}: the page's header countdown reads it (display only)
     on('state', function (m) { if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
     if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('visibilitychange', onVisible); offs.push(function () { document.removeEventListener('visibilitychange', onVisible); }); }
   }
@@ -659,6 +695,9 @@
   var MUTE_RAMP_S = 0.012;    // the page's mute glide (applyMix: setTargetAtTime 12 ms), as frames for mix.set's ramp
   var MIX_KEYS = ['vol', 'trim', 'pan', 'mute', 'solo'];   // the order of a track's signature row; the shell's MIX_KEYS also has 'out' (the master's); 'send' is refused: it rides in the song text
   var CHAIN_ROUTED = { trackIn: 1, chainOut: 1, scin: 1, scout: 1 };   // chain_edit answers E_ARG for these modules (their params move the bus plan): they go with the song
+  // PC8: a Send / Receive module's `lab` rewrites the graph's cables: the live runner's Params diff drops it (it would recompile on the audio thread; MIRROR-684-NOTES 4), so it is STRUCTURAL: no chain.edit, the song (a swap) carries it.
+  // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveS publishes the song.)
+  function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
   var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend)
   function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; }
@@ -784,7 +823,7 @@
     sentVer = -1; schedPublish();   // the song text must carry it (the shell finds the same value there: harmless); the page's param() does not bump songVer
     id = String(id); name = String(name);
     var ty = L.sent && L.sent.mods ? L.sent.mods[id] : undefined;
-    if (!playSent || !L.sent || ty === undefined || CHAIN_ROUTED[ty] || CHAIN_NAMES[name] || !fin(value) || id.length > 47 || name.length > 31) return;   // chain_edit is all or nothing: nothing it could refuse goes in
+    if (!playSent || !L.sent || ty === undefined || CHAIN_ROUTED[ty] || CHAIN_NAMES[name] || CHAIN_STRUCT(ty, name) || !fin(value) || id.length > 47 || name.length > 31) return;   // chain_edit is all or nothing: nothing it could refuse goes in
     L.ops.set(id + '\u0000' + name, { op: 'param', id: id, name: name, value: value });
     liveSoon();
   };
@@ -894,7 +933,7 @@
   var RCV_MS = 10000;         // the put interval
   var RCV_MAX = 24e6;         // characters: a project with more is not put (a bridge message that size would hold the page); the shell's own song.load copy stays
   var RCV_COST = 40;          // the next put waits at least this many times the last one's cost (a big project is not stringified every 10 s on a slow phone)
-  var RV = { t: 0, last: '', hold: false, asked: false, cost: 0, big: false };
+  var RV = { t: 0, last: '', hold: false, asked: false, cost: 0, big: false, put: false };   // put: a recovery.put of this session may still be on the shell's disk
   function rcvPutOn() { return !!(NC.on && NC.caps && NC.caps.recoveryPut && host && typeof host.projText === 'function' && typeof host.dirty === 'function'); }
   function rcvTick() {
     RV.t = 0; if (!NC.on || !rcvPutOn()) return;
@@ -905,16 +944,24 @@
           var t0 = nowMs(), text = host.projText(); RV.cost = nowMs() - t0;
           if (typeof text === 'string' && text && text !== RV.last) {
             if (text.length > RCV_MAX) { if (!RV.big) { RV.big = true; log('native core client: project too big for recovery.put (' + text.length + ' characters)'); } }
-            else { RV.big = false; RV.last = text; send({ t: 'recovery.put', project: text }); }
+            else { RV.big = false; RV.last = text; RV.put = true; send({ t: 'recovery.put', project: text }); }
           }
-        } else RV.last = '';   // saved: the next unsaved change puts again
+        } else { RV.last = ''; rcvClean(); }   // saved: the next unsaved change puts again (and the shell's copy is dropped, in case the page's dirty flag fell between two looks)
       } catch (e) { log('native core client: recovery.put failed', e); }
       wait = Math.max(RCV_MS, RV.cost * RCV_COST);
     }
     RV.t = setTimeout(rcvTick, wait);
   }
+  /* PC8: the page's unsaved state went false (a save, a new / opened project, undo back to clean): the put this session made is stale, so the shell is told to forget it (`recovery.drop`, both shells: translator `recovery.drop`
+     / Recovery.kt; an ASK that deletes the put and the song.load copy). Only when this session put something and no copy awaits the person's answer (RV.hold: that copy is the one being decided). */
+  function rcvClean() {
+    if (!RV.put || RV.hold || !rcvPutOn() || down()) return;
+    try { if (host.dirty()) return; } catch (e) { return; }
+    RV.put = false; RV.last = '';
+    try { Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
+  }
   function rcvStart() { if (!RV.t && rcvPutOn()) RV.t = setTimeout(rcvTick, RCV_MS); }   // (no timer at all without caps.recoveryPut: nothing to put, and nothing keeps a test process alive)
-  function rcvStop() { clearTimeout(RV.t); RV.t = 0; RV.last = ''; RV.hold = false; RV.asked = false; }
+  function rcvStop() { clearTimeout(RV.t); RV.t = 0; RV.put = false; RV.last = ''; RV.hold = false; RV.asked = false; }
   function ago(ms) { var m = Math.round((Date.now() - ms) / 60000); return !(m >= 0) ? '' : m < 1 ? 'just now' : m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   /** The copy as a project text for the page's loader: the page's own put, or (only the song.load message) the song wrapped as a project, which has no kit. */
   function rcvProject(text) {
@@ -1061,6 +1108,10 @@
     emit7('midi.in', { port: m.port, bytes: m.bytes, ts: ts, f: m.f });
   }
 
+  /** PC8: the page's unsaved state is gone (host.dirty() is false): drop the shell's recovery copy. */
+  NC.dirtyOff = function () { rcvClean(); };
+  /** PC8: the PEAK readout's reset. No shell has a message for it yet (CORE-BRIDGE 7.2 "Known gaps"): sent only when hello says caps.masterResetPeak === true, else nothing. Returns true when sent. */
+  NC.mstResetPeak = function () { if (!capOn('masterResetPeak') || !playSent) return false; send({ t: 'master.resetPeak' }); return true; };
   NC.devOn = function () { return capOn('devices'); };
   NC.inOn = function () { return capOn('devices') && capOn('inputs'); };
   NC.midiOn = function () { return capOn('midi') && capOn('devices'); };   // the Android live shell also says caps.midi (its own MIDI path): the desktop shell is the one that says caps.devices
