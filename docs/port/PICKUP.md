@@ -52,6 +52,36 @@ an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and 
 
 ## START HERE (30 Nov, 08:15): for a new chat. Everything below is background; the 29 Nov 22:30 section has the detail.
 
+**UPDATE 30 Nov, 08:40 (new chat; Fable).** **The two render-ahead fixes are a PR into `native`: branch `n2/play-boost-unfold-floor`** (C++ in `live_jni.cpp` / `live_engine.*`, Kotlin in `MainActivity` / `DebugOverlay`;
+the host test `test_android_render_ahead` passes here, the JNI and Kotlin are compiled by CI only, nothing run on a device).
+- **Start clicks: a PLAY BOOST, not the engine-start reading above.** `lowest fill ever 0` leaves out the first second of audio read, so the ring ran dry AFTER the engine's start: at the start of playback (dear first quanta against
+  a 10.7 ms ring). `nativePlay` / `nativePlayEx` now raise the floor to `kPlayQuanta` = 32 (85 ms) BEFORE the play command, wait up to 150 ms on the caller's thread for the ring to fill (`LiveEngine::aheadFull`), and the poller's tick
+  lifts it 1.5 s later. All three numbers are GUESSES. The page sends no `at` with play (t0 = the next rendered quantum + 0.08 s), so a deep ring cannot put t0 in the past. Cost: PLAY sounds up to 85 ms later and pads are that
+  much later for 1.5 s after a PLAY. The status line gained `plays N (short reads since the last M)` and says `PLAY FLOOR` while it is on: **M after one PLAY is the number to ask the owner for.** If M is still large,
+  the cause is longer than 85 ms (his 12416 short frames = 259 ms in all, over an unknown number of plays): then look at what the first quanta of a play cost (`worst` in the same line), not at a deeper floor.
+- **Unfold: `MainActivity.busyFloor()`** sets the background floor (48 quanta) from `onConfigurationChanged` and `onMultiWindowModeChanged` while the app is shown, lifted 4 s later (the same `toFront`). It is set when the change is
+  reported, so the first moment of an unfold is not covered; `floor set N times` now counts unfolds too.
+- **COPY RESULTS starts with `app: <versionName> (build N, channel)`.**
+- **Owner's test for its APK:** fresh start, PLAY (clicks?), COPY RESULTS; unfold and fold while playing; pads right after PLAY (do they feel late?).
+- **PR is #412; its APK is rolling build 593** (BUILD.txt names the branch). At 08:55 the Android jobs were green and the core / desktop jobs still running: merge (squash) when all are green.
+- **The owner's 59-minute background test of #405 (08:38, a build before 593): PASSED in effect.** `auto restarts: 1 (last: ok, 39 s ago)`, playing, 0 short reads, 0 xruns, renderer 32 %, `floor set 2 times`.
+  **Not traced: the line has NO `last engine shutdown:` although a restart happened** (`EngineResume.shutdownLine` is "" when `lastShutdown` is null): some path takes the engine down, or finds it down, without recording
+  a reason (the process was the same one: `hellos from the page: 1, last 59 min ago`). Also cosmetic: `live 48000 Hz  no song loaded` while the page's song plays (that label is the shell's bundled-song field only).
+- **GUI (Sonnet worker, PR into `beta`, build 711):** the owner approved the Synth pad header (folded one column, unfolded two columns, the One-shot / Held hint removed, DESKTOP LEFT AS IT WAS). The top bar's left gap
+  is NOT approved yet: a corrected unfolded mockup is owed (patch kept at `/home/claude/mockups/topbar.patch` in the 30 Nov session, or redo: remove `padding-left:0` from `body.mob .top:has(.brand.bhide)` and the 480 px rule).
+- **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
+  jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
+
+**THE OWNER'S GATE (30 Nov, 09:09): "It's very important that all versions of Thunder Plus can open the same song files"; once the builds exist, check they all load the same files.** Plan (not started):
+- What is shared: every build reads and writes `.thunder` files with the PAGE's code (JSON: `{"app":"thunder-project","v":1,"build":N,"song":{"app":"thunder-song","v":6,...}}`); the web app, the Electron desktop app and the
+  native shells (Android WebView, Mac WKWebView, Windows WebView2) all embed a page build. So the risks are not two parsers but: (1) PAGE BUILD SKEW between platforms (a file saved by build 711 opened by a shell still
+  carrying 710; today `native` lags `beta` by one build), (2) the native engine's `songfit` refusing something the page accepts (it falls back to the old engine: the song still opens, but the owner should hear about it),
+  (3) each shell's file path (Android SAF, the Mac / Windows open and save dialogs, Drive) changing bytes, encoding, the extension or the name, (4) the `build` stamp: what an older build does with a newer file.
+- The check, once Android, Mac and Windows builds exist: a matrix of the owner's own songs (all use chains) plus ELECTRO and BETA-TESTING-ELECTRO, each saved on one platform and opened on every other
+  (web `main`, web `beta`, Electron, Android, Mac, Windows), checking it opens with nothing lost (a structural JSON diff after a save round trip on each), plays on the native engine (no songfit fallback), and that an
+  older build opening a newer file says so rather than losing data. Automate what CI can (a round-trip test of every shell's file layer over a corpus; songfit over the corpus); the owner does the hand-carried part.
+- Keep `native` at the same page build as `main` before that check (sync `beta` into `native` after every web build).
+
 **State.** `native` is green and carries page build 710 (#410 merged, a plain sync), pump `59d7ea5`, 26 pump types on every platform incl. Windows, and the Android engine-resume fix (#405). Steps 1 to 3 of the 29 Nov list are done.
 Open PRs: only #364 (pad ALT + arrows, build 705; needs a new number, 711). The owner's priority: **a stable Android build, then Mac, then Windows.** His usage is tight until Mon 30 Nov 19:00 Mountain.
 

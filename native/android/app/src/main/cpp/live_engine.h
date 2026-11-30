@@ -101,6 +101,7 @@ class LiveEngine {
   // ANY thread. A floor under the depth for as long as the shell says so (0: none; the screen is off / the app is not in front: nobody plays pads, so latency is free and a deep ring
   // rides out a renderer the system keeps waiting). The user's depth is not touched: floor 0 and the ring drains back to it by itself (the renderer waits while the callback reads).
   void setAheadFloor(int quanta);
+  bool aheadFull() const;                                         // ANY thread: the ring is within a quantum of its target (or there is no ring): what a shell waits for after raising the floor
   int aheadTarget() const;                                        // frames: max(max(depth, floor) x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
   // CONTROL side (one caller at a time: the shell holds g_life). park: returns when the renderer has finished its quantum and waits: no process call runs until unpark. Also returns when the threads are stopped.
   void parkRenderer();

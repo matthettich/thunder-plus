@@ -107,18 +107,30 @@ class MainActivity : Activity() {
     // in split screen the app is paused but still seen and played.
     // (29 Nov 17:43, the Fold: "stutter when it turned on": the screen coming on is when the system is busiest, so the deep ring stays for kFrontGraceMs after the app is seen again.)
     private val toFront = Runnable { try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
-    override fun onStart() { super.onStart(); LiveBridge.tryResume(applicationContext, "app visible"); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
-    override fun onStop() { ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
+    private var shown = false   // between onStart and onStop
+    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
+    override fun onStop() { shown = false; ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
-    /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes, and nothing here touches the engine. */
+    /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         ViewCompat.requestApplyInsets(root)   // new bars / cutout / hinge area: place the content again
         ui.post(refresh)
+        busyFloor()
+    }
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) { super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig); busyFloor() }
+
+    /** 30 Nov, the Fold: "stutter and clicks when it is unfolded while playing". An unfold / rotation / split-screen change has no onStop / onStart, so the deep ring of F4d was never set while the WebView
+     *  lays the whole page out again (the renderer waited up to 13 ms against a 10.7 ms ring). The same floor as the background's, lifted kFrontGraceMs later; only while the app is shown
+     *  (not shown: onStop has set it already and onStart lifts it). It is set when the change is REPORTED, so the very first moment of an unfold is not covered. Not verified on a device. */
+    private fun busyFloor() {
+        if (!shown) return
+        try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }
+        ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs)
     }
 
     /** N2 H5: Back (the gesture, the button, predictive back): the WebView's history first, otherwise the app goes to the background and KEEPS PLAYING; it never finishes the activity (ShellPolicy.back). */

@@ -201,6 +201,8 @@ int LiveEngine::aheadTarget() const {
   return std::min(std::max(d * kQ, byCb), ring_.capacity() - kQ);
 }
 
+bool LiveEngine::aheadFull() const { return !cfg_.renderAhead || !ring_.ready() || ring_.fill() + kQ > aheadTarget(); }
+
 void LiveEngine::setAheadFloor(int quanta) {
   floor_.store(quanta <= 0 ? 0 : std::min(std::max(quanta, kAheadMin), kAheadMax), std::memory_order_relaxed);
   if (cfg_.renderAhead && run_.load()) { wakeWord_.fetch_add(1); futexWake(&wakeWord_); }
