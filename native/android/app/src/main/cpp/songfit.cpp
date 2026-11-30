@@ -87,7 +87,8 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
         if (xeng_voice_from_json(*xv, v, v.arr("fx"))) renders = xeng_render_bound(*xv, o) > 0;
         else if (xv->kind == XKind::None) { *ev = EngVoice(); renders = eng_voice_from_json(*ev, v, v.arr("layers"), v.arr("fx")) && eng_render_bound(*ev, o) > 0; }
         if (!renders) { add(r, "engine", std::string(tag) + " (" + std::string(eng.empty() ? "layers" : eng) + ") is an instrument the new engine cannot render"); continue; }
-        if (eng == "bass" || eng == "vox" || eng == "acid" || eng == "mach") twins++;
+        bool psLive = false; psyn_kind_of_key(eng.data(), eng.size(), &psLive);   // U33: the pump synths' live twins (pmonol ...) play their rendered twin, as bass / vox / acid / mach do (the rendered ones, pmono ..., are the engine itself)
+        if (eng == "bass" || eng == "vox" || eng == "acid" || eng == "mach" || psLive) twins++;
         // a pad effect counts only where the page applies it (engFx: padFxApplies) and only when the core build does not host it (Kind::Other: today every type the library does not have; after the pad-effects unit, #314,
         // its types are Kind::Lib and only a type nobody knows stays Other): the check needs no change when #314 lands.
         const Json fx = padFxApplies(eng) ? v.arr("fx") : Json();

@@ -82,6 +82,17 @@ int psyn_param_index(int type, const char* sym) {
   for (int i = 0, n = psyn_param_count(type); i < n; i++) if (std::strcmp(kPsynParams[kPsynDefs[type].first + i].sym, sym) == 0) return i;
   return -1;
 }
+const PsynKind* psyn_kind_of_key(const char* key, size_t n, bool* live) {
+  if (live) *live = false;
+  char b[32]; if (!key || n == 0 || n >= sizeof b) return nullptr;
+  std::memcpy(b, key, n); b[n] = 0;
+  if (const PsynKind* k = psyn_kind_by_key(b)) return k;
+  if (b[n - 1] != 'l') return nullptr;
+  b[n - 1] = 0;
+  const PsynKind* k = psyn_kind_by_key(b);
+  if (k && live) *live = true;
+  return k;
+}
 const char* psyn_pad_key(const char* sym) {
   if (!std::strcmp(sym, "drive")) return "o_drive";
   if (!std::strcmp(sym, "tune")) return "o_tune";
@@ -156,6 +167,14 @@ Plan planOf(const PsynPad& P, double sr, double hold, double vlen) {
   return q;
 }
 }  // namespace
+
+bool xeng_psyn_accepts(const PsynPad& P, double sr) {
+#if defined(THUNDER_HAVE_PUMP)
+  return planOf(P, sr, 0, 0).ok;
+#else
+  (void)P; (void)sr; return false;
+#endif
+}
 
 int xeng_psyn_latency(int type, double sr) {
   const double r = orv(sr, 48000);

@@ -30,6 +30,8 @@ struct PsynKind {                       // KINDS[key] of pump-synth-engine.js (w
 };
 const PsynKind* psyn_kind(int type);                // nullptr outside 0..kPsynTypes-1
 const PsynKind* psyn_kind_by_key(const char* key);  // "pmono" ...; the live twins ("pmonol") are not here: they render as their twin
+// Any key of the page's XENG that PsynCore.xeng() adds (the 13 rendered ones and their 13 live twins, pump-synth-engine.js LIVE: every twin is its rendered key + "l"): the kind, `*live` set for a twin; nullptr for any other key.
+const PsynKind* psyn_kind_of_key(const char* key, size_t n, bool* live);
 int psyn_param_count(int type);
 const PsynParamInfo* psyn_param(int type, int i);   // nullptr outside the table
 int psyn_param_index(int type, const char* sym);    // the plugin's own symbol ("cutoff"); -1 if there is none
@@ -76,6 +78,9 @@ struct PsynFile { const float* data = nullptr; double len = 0, sr = 0; };   // F
 // of the work area, at least 1). Otherwise the finished sound goes into out and its length is returned; 0 if `cap` is too small, 1 (a zero sample) where the JS returns Float32Array(1): an unknown type, or a
 // rate pump refuses. No allocation except what PumpSynth::make does (control thread, offline).
 size_t xeng_psyn(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap);
+// Whether xeng_psyn would really render `pad` at `sr`: pump is built in AND the instance is not refused (a type outside the table, an effective rate outside 1000..768000 Hz). Where it is false the JS gives Float32Array(1)
+// (a sound of one zero sample): the pad path refuses the voice instead (kEngUnsupported), never plays silence.
+bool xeng_psyn_accepts(const PsynPad& pad, double sr);
 // PsynCore.latency(k, sr): the latency the instrument reports at `sr` (48000 when sr is 0 / NaN), 0 when pump refuses the instance.
 int xeng_psyn_latency(int type, double sr);
 
