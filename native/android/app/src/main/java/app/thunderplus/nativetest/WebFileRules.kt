@@ -152,3 +152,24 @@ object SaveMessages {
         else -> (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName).take(120)
     }
 }
+
+/** Blob URLs the page-side intercept already took (the last [max]): the DownloadListener must not handle the same save again. */
+class TakenUrls(private val max: Int = 20) {
+    private val urls = ArrayDeque<String>()
+    @Synchronized fun take(url: String) { if (!urls.contains(url)) { urls.addLast(url); while (urls.size > max) urls.removeFirst() } }
+    @Synchronized fun wasTaken(url: String): Boolean = urls.contains(url)
+}
+
+/** When a transfer that gets no data is given up (and the owner is told). */
+object SaveWatch {
+    const val FIRST_CHUNK_MS = 5_000L
+    const val STALL_MS = 45_000L
+    const val POLL_MS = 1_000L
+    enum class Verdict { WAIT, NO_FILE, STALLED }
+    /** [ageMs] since the transfer began, [sinceChunkMs] since the last chunk (or since the start). */
+    fun verdict(gotChunk: Boolean, ageMs: Long, sinceChunkMs: Long): Verdict = when {
+        !gotChunk -> if (ageMs >= FIRST_CHUNK_MS) Verdict.NO_FILE else Verdict.WAIT
+        sinceChunkMs >= STALL_MS -> Verdict.STALLED
+        else -> Verdict.WAIT
+    }
+}

@@ -160,4 +160,28 @@ class WebFileRulesTest {
         assertEquals("out of memory", SaveMessages.reason(OutOfMemoryError()))
         assertEquals("IllegalStateException", SaveMessages.reason(IllegalStateException()))
     }
+
+    // ---- the save intercept ----
+    @Test fun aUrlTakenByTheInterceptIsNotSavedAgainByTheListener() {
+        val t = TakenUrls()
+        assertFalse(t.wasTaken("blob:https://x/1"))
+        t.take("blob:https://x/1")
+        assertTrue(t.wasTaken("blob:https://x/1")); assertFalse(t.wasTaken("blob:https://x/2"))
+    }
+    @Test fun takenUrlsAreBounded() {
+        val t = TakenUrls(3)
+        for (i in 1..5) t.take("u$i")
+        assertFalse(t.wasTaken("u1")); assertFalse(t.wasTaken("u2")); assertTrue(t.wasTaken("u3")); assertTrue(t.wasTaken("u5"))
+        t.take("u5"); assertTrue(t.wasTaken("u3"))   // taking one twice does not push another out
+    }
+    @Test fun noChunkWithinFiveSecondsIsTheSilentFailureTheOwnerIsToldAbout() {
+        assertEquals(SaveWatch.Verdict.WAIT, SaveWatch.verdict(false, 4_999, 4_999))
+        assertEquals(SaveWatch.Verdict.NO_FILE, SaveWatch.verdict(false, 5_000, 5_000))
+        assertEquals("Couldn't save a.thunder: the page did not hand over the file", SaveMessages.failed("a.thunder", "the page did not hand over the file"))
+    }
+    @Test fun aTransferThatStartedSendingIsOnlyDroppedWhenItStalls() {
+        assertEquals(SaveWatch.Verdict.WAIT, SaveWatch.verdict(true, 60_000, 1_000))   // a long render being sent is fine
+        assertEquals(SaveWatch.Verdict.WAIT, SaveWatch.verdict(true, 60_000, SaveWatch.STALL_MS - 1))
+        assertEquals(SaveWatch.Verdict.STALLED, SaveWatch.verdict(true, 60_000, SaveWatch.STALL_MS))
+    }
 }
