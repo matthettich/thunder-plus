@@ -145,7 +145,7 @@ if(THUNDER_DESKTOP_SHELL)
     add_custom_command(TARGET ThunderPlus POST_BUILD
       COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/add_mic_key.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>"
       # H8: the .thunder document type + UTI (mac/Info-extra.plist). The hardened-runtime audio-input entitlement (mac/Thunder.entitlements) is applied at signing time by mac/sign.sh.
-      COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/plist_extras.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>" "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info-extra.plist"
+      COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/plist_extras.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>" "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info-extra.plist" "${CMAKE_OSX_DEPLOYMENT_TARGET}"
       COMMENT "Info.plist: NSMicrophoneUsageDescription, .thunder document type" VERBATIM)
   endif()
 endif()

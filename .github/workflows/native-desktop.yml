@@ -185,6 +185,13 @@ jobs:
           codesign -d --entitlements - "$APP" 2>&1 | tee ents.txt
           grep -q "com.apple.security.device.audio-input" ents.txt
           codesign -dv "$APP" 2>&1 | grep -E "flags=.*runtime"
+      - name: Minimum macOS is 13.0 (not the runner's own; 30 Nov, the owner's Mac refused a build that said 26.0)
+        run: |
+          APP="build/desktop/Thunder Plus.app"
+          /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" | tee lsmin.txt
+          grep -qx "13.0" lsmin.txt
+          vtool -show-build "$APP/Contents/MacOS/Thunder Plus" | tee minos.txt
+          grep -E "minos 13\.0($|[^0-9])" minos.txt
       - name: Info.plist (microphone text, .thunder document type and UTI)
         run: |
           P="build/desktop/Thunder Plus.app/Contents/Info.plist"
