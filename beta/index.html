@@ -416,8 +416,6 @@ body:not(.nowv) .wvMobNote{display:none}
 .vrow.vid input{flex:1 1 auto; min-width:0}
 .vrow.vid .play{display:inline-flex; align-items:center; gap:5px; background:var(--ink); color:var(--inv); border-color:var(--ink); font-weight:600; padding-inline:12px}
 .vrow.vid .play .ic{width:12px; height:12px; fill:currentColor}
-.vrow.vact{flex-wrap:wrap}   /* SYNTH UX C: the buttons wrap between themselves; "Pad presets…" stays on one line */
-.vrow.vact .presel{flex:1 1 auto; min-width:0; max-width:none; white-space:nowrap}
 .vrow .grp{display:inline-flex; flex:none} .vrow .grp button{margin:0} .vrow .grp button+button{border-left:0}
 .vrow.vttl{margin-bottom:-2px}
 .vused{margin-left:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0} body.mob .vused{display:none}   /* USED ON (609): desktop only */   /* the pad's number and kind on a line of its own, over the name and the buttons */
@@ -425,7 +423,47 @@ body:not(.nowv) .wvMobNote{display:none}
 .vrow.vkit .vel{color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase}
 .vrow.vkit .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-weight:600}
 .vrow.vkit .lbl{color:var(--muted); font-size:var(--fs-2)}
-@media (min-width:700px){ .vbar{flex-direction:row; flex-wrap:wrap; align-items:center} .vrow.vttl, .vrow.vkit{flex:1 1 100%} .vbar>.vengine{order:1; flex:1 1 100%} .vrow.vid{flex:1 1 0; min-width:260px} .vrow.vact{flex:0 1 auto; justify-content:flex-end} .vrow.vact .presel{flex:0 1 220px} }
+/* SYNTH PAD HEADER (build 711, phone only: body.mob; the desktop layout is as it was, apart from the hint under One-shot | Held, which is gone). One column, one left and one right edge, in the order:
+   this pad (number + meter, name + Play + Audition, One-shot | Held), its engine and description, its presets and the four buttons, then SLOTS and the legend
+   (they are about the whole pad bank). From 600 px (the unfolded phone, mqUnfolded) the same blocks sit in two columns on a grid. Layout only: ids and handlers are as they were. */
+#vKindLbl{display:none}   /* the hint "plays its whole sound" is not shown (owner, 30 Nov); script still writes to it */
+#vKindSeg button{white-space:nowrap}
+body.mob .vbar{gap:8px}
+body.mob .vbar .vel, body.mob .vbar .vengine .vel{flex:none; width:6.5em; color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase; min-width:0}
+body.mob .vbar .vrow, body.mob .vbar .vengine{width:100%; box-sizing:border-box}
+body.mob .vbar :is(button.sm, .seg button, #vName){min-height:36px; box-sizing:border-box}
+body.mob .vblk{display:flex; flex-direction:column; gap:4px; min-width:0}
+body.mob .vkind .vrow > .seg{flex:1 1 0; display:flex; flex-wrap:nowrap} body.mob .vkind .seg button{flex:1 1 0; min-width:0}
+body.mob .vengine .lbl{font-size:var(--fs-3); color:var(--muted); min-height:1.3em; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+body.mob .vbar .vengine{flex-wrap:wrap; gap:4px 8px; align-items:center}
+body.mob .vbar .vengine .enggrp{flex:1 1 0; min-width:0; display:flex}
+body.mob .vbar .vengine .enggrp .engbtn{flex:1 1 0; width:auto; min-width:0}
+body.mob .vbar .vengine .enggrp .engstep{flex:none}
+body.mob .vrow.vact{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+body.mob .vrow.vact .vprestep{grid-column:1 / -1; display:flex; width:100%}
+body.mob .vrow.vact .vprestep .presel{flex:1 1 0; min-width:0; max-width:none; white-space:nowrap}
+body.mob .vrow.vact .grp{display:grid; grid-template-columns:1fr 1fr; width:100%}
+body.mob .vrow.vact .grp button{min-width:0; padding-inline:4px}
+body.mob .vrow.vkit{flex-wrap:wrap; row-gap:4px; align-items:center}
+body.mob .vrow.vkit .padkey{flex:1 1 100%; white-space:normal; overflow:visible}
+body.mob .vrow.vkit .kslotn{min-width:44px}
+@media (min-width:600px){
+  body.mob .vbar{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 22px; align-items:start}
+  body.mob .vbar > .vrow.vttl{grid-column:1; grid-row:1; align-self:center} body.mob .vbar > .vrow.vid{grid-column:1; grid-row:2}
+  body.mob .vbar > .vkind{grid-column:1; grid-row:3}
+  body.mob .vbar > .vengine{grid-column:2; grid-row:1 / span 2; align-self:start} body.mob .vbar > .vrow.vact{grid-column:2; grid-row:3}
+  body.mob .vbar > .vrow.vkit{grid-column:1 / -1; grid-row:4}
+  body.mob .vrow.vkit .padkey{flex:1 1 0; white-space:nowrap; overflow:hidden}
+}
+/* Desktop: the pad header as before (SLOTS, THIS PAD, then the legend on a line of its own). SLOTS and THIS PAD now sit in two blocks, which are dissolved here so their parts flow in the old order. */
+body:not(.mob) #vKit, body:not(.mob) .vkind, body:not(.mob) .vkind > .vrow{display:contents}
+body:not(.mob) #vKit > .vel{order:-5} body:not(.mob) #vKit > .grp{order:-4} body:not(.mob) .vkind .vel{order:-3; color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase}
+body:not(.mob) #vKindSeg{order:-2; flex:none} body:not(.mob) #padKey{order:-1; flex:1 1 auto}
+body:not(.mob) #vKit > .vel{color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase}
+body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-weight:600}
+.vrow.vact{flex-wrap:wrap}   /* SYNTH UX C: the buttons wrap between themselves; "Pad presets…" stays on one line */
+.vrow.vact .presel{flex:1 1 auto; min-width:0; max-width:none; white-space:nowrap}
+@media (min-width:700px){ body:not(.mob) .vbar{flex-direction:row; flex-wrap:wrap; align-items:center} body:not(.mob) .vrow.vttl{flex:1 1 100%} body:not(.mob) .vbar>.vengine{order:1; flex:1 1 100%} body:not(.mob) .vrow.vid{flex:1 1 0; min-width:260px} body:not(.mob) .vrow.vact{flex:0 1 auto; justify-content:flex-end} body:not(.mob) .vrow.vact .presel{flex:0 1 220px} }
 .ttl{font-weight:600; font-size:var(--fs-5); white-space:nowrap}
 .lbl{color:var(--muted)}
 .pbody{display:flex; flex-direction:column; gap:10px; padding-top:8px}
@@ -3342,15 +3380,16 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 
   <section class="band voice">
     <div class="bar vbar">
-      <div class="vrow vkit" id="vKit"><span class="vel">Slots</span><span class="grp" role="group" aria-label="How many slots the kit has"><button type="button" class="sm" id="kSlotDn" aria-label="Fewer slots" title="8 fewer slots (the ones taken away keep their sound: more slots bring it back)">−</button><button type="button" class="sm kslotn" id="kSlotN" title="How many slots (pads) the kit has, 16 to 64. Tap to type a number">16</button><button type="button" class="sm" id="kSlotUp" aria-label="More slots" title="8 more slots">+</button></span><span class="vel">This pad</span><div class="seg" id="vKindSeg" role="group" aria-label="How this pad plays"></div><span class="lbl" id="vKindLbl"></span><span class="padkey" id="padKey" hidden title="A thin line just inside a pad or slot: a note in a phrase on the song plays it. A dotted line: only phrases that are not on the song do. No line: free.">outlined = used in this song · dotted = off the song</span></div>
       <div class="vrow vttl"><span class="ttl" id="vNum">Pad 1</span><span class="lbl vused" id="vUsed" aria-live="off"></span><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div>
       <div class="vrow vid"><input id="vName" type="text" aria-label="Pad name" spellcheck="false"><button class="sm play" id="vPlay" title="Play this pad (Shift+Space)"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg>Play</button><button type="button" class="sm" id="vAud" aria-pressed="true" title="Audition: play this pad after each change you make to it, so you hear the edit. Turn it off to edit in silence.">Audition</button></div>
+      <div class="vblk vkind" id="vKind"><div class="vrow"><span class="vel">This pad</span><div class="seg" id="vKindSeg" role="group" aria-label="How this pad plays"></div></div><span class="lbl" id="vKindLbl"></span></div>
       <div class="vengine" id="vEngine" hidden><span class="vel">Engine</span><div class="seg" id="vEngSeg"></div><span class="lbl" id="vEngLbl"></span></div>   <!-- SYNTH UX A: the engine picker sits right under the name row, above the waveform -->
       <div class="vrow vact">
         <button type="button" id="vPre" class="sm presel" title="Presets: factory sounds and your own, saved in this project.">Pad presets…</button>
         <span class="grp" role="group" aria-label="Make"><button class="sm" id="vRand">Random</button><button class="sm" id="vInit">Init</button></span>
         <span class="grp" role="group" aria-label="Clipboard"><button class="sm" id="vCopy">Copy</button><button class="sm" id="vPaste">Paste</button></span>
       </div>
+      <div class="vrow vkit" id="vKit"><span class="vel">Slots</span><span class="grp" role="group" aria-label="How many slots the kit has"><button type="button" class="sm" id="kSlotDn" aria-label="Fewer slots" title="8 fewer slots (the ones taken away keep their sound: more slots bring it back)">−</button><button type="button" class="sm kslotn" id="kSlotN" title="How many slots (pads) the kit has, 16 to 64. Tap to type a number">16</button><button type="button" class="sm" id="kSlotUp" aria-label="More slots" title="8 more slots">+</button></span><span class="padkey" id="padKey" hidden title="A thin line just inside a pad or slot: a note in a phrase on the song plays it. A dotted line: only phrases that are not on the song do. No line: free.">outlined = used in this song · dotted = off the song</span></div>
     </div>
   </section>
   <div class="screen"><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas></div>
@@ -27680,7 +27719,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 710;
+const BUILD = 711;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38214,6 +38253,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [711, '30 Nov', ['Synth page, phone: the pad header is tidied into one order with one left and right edge: the pad and its level meter, the name with Play and Audition, One-shot | Held, the engine and its description, Pad presets, then Random | Init and Copy | Paste as four equal buttons, and SLOTS with the "outlined / dotted" legend at the end (on the unfolded phone in two columns). The "plays its whole sound" hint under One-shot | Held is gone. The desktop layout is as before.']],
   [710, '30 Nov', ['Behind the scenes (only with the native engine on): the dynamics meters rest when the engine stops reporting, a save clears the app\u2019s recovery copy, and changing a Send or Receive label in \u2026chains swaps the patch instead of a live edit.']],
   [709, '29 Nov', ['pump BOUNCE: several notes at once no longer share one volume (a soft note beside a hard one is quieter), a jittered Taps echo no longer lands late at the very end, and FIT ends a hit before the next one starts']],
   [708, '29 Nov', ['On the native Android engine the view follows the song again: the playhead, follow-scroll and per-track playheads move while it plays.']],
