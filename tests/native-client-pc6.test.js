@@ -202,14 +202,14 @@ test('PC8 item 2: recovery.drop once the page\'s unsaved state clears (NC.dirtyO
   const q = rig(); q.answer = -1; await q.NC.attach(q.host); q.beat(); await q.ck.advance(300); q.emit('recovery', { title: 'x', time: 1, file: null }); await q.ck.advance(2000); await flush();   // a copy awaits (prompt closed without an answer)
   q.dirty = false; q.NC.dirtyOff(); await flush(); assert.equal(q.asked.filter(m => m.t === 'recovery.drop').length, 0, 'the held copy is not dropped');
   const n = rig({ caps: { nativeAudio: true } }); await n.NC.attach(n.host); n.beat(); n.dirty = false; n.NC.dirtyOff(); await flush(); assert.equal(n.asked.filter(m => m.t === 'recovery.drop').length, 0, 'no cap, nothing');
-  assert.ok(/function setDirty\(on\)\{ projDirty = !!on; if \(!projDirty\)\{ smpNew = false; try \{ const c = natC\(\); if \(c && c\.dirtyOff\) c\.dirtyOff\(\); \} catch\(e\)\{\} \}/.test(H.read('index.html')), 'the page calls it from setDirty');
+  assert.ok(/function setDirty\(on\)\{ projDirty = !!on; if \(!projDirty\)\{ smpNew = false; try \{ const c = natC\(\); if \(c && c\.dirtyOff\) c\.dirtyOff\(\); \} catch\(e\)\{ tpLog\('recovery drop', e\); \} \}/.test(H.read('index.html')), 'the page calls it from setDirty');
 });
 test('PC8 item 3: master.resetPeak only with caps.masterResetPeak and a native PLAY; today\'s shells say no such cap, so the PEAK click sends nothing; the page click calls it through natC()', async () => {
   let r = await playing(); assert.equal(r.NC.mstResetPeak(), false); assert.equal(r.msgs('master.resetPeak').length, 0, 'no shell has the message yet (CORE-BRIDGE 7.2 Known gaps)');
   r = rig({ caps: { nativeAudio: true, masterResetPeak: true } }); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300);
   assert.equal(r.NC.mstResetPeak(), false, 'not playing: nothing'); r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); r.clear();
   assert.equal(r.NC.mstResetPeak(), true); assert.deepEqual(r.msgs('master.resetPeak'), [{ t: 'master.resetPeak' }]);
-  assert.ok(/\$\('mwRead'\)\.addEventListener\('click', \(\) => \{ if \(rt && rt\.mst && rt\.mst\.wk\) rt\.mst\.wk\.port\.postMessage\(\{resetPeak:true\}\); try \{ const c = natC\(\); if \(c && c\.mstResetPeak\) c\.mstResetPeak\(\); \} catch\(e\)\{\} \}\);/.test(H.read('index.html')), 'the web engine\'s line is unchanged, the native call follows it');
+  assert.ok(/\$\('mwRead'\)\.addEventListener\('click', \(\) => \{ if \(rt && rt\.mst && rt\.mst\.wk\) rt\.mst\.wk\.port\.postMessage\(\{resetPeak:true\}\); try \{ const c = natC\(\); if \(c && c\.mstResetPeak\) c\.mstResetPeak\(\); \} catch\(e\)\{ tpLog\('master peak reset', e\); \} \}\);/.test(H.read('index.html')), 'the web engine\'s line is unchanged, the native call follows it');
 });
 test('PC8 item 4: a Send / Receive `lab` change is structural on the native path: no chain.edit, the song (a swap) carries it; other params of the same modules and other modules still go as chain.edit', async () => {
   const r = rig(); r.S = Object.assign(mkS(), { chainPatch: { modules: [{ id: 's1', type: 'send', params: { lab: 1, gain: 1 } }, { id: 'r1', type: 'recv', params: { lab: 1 } }, { id: 'm1', type: 'vcf', params: { cut: 0.5, lab: 2 } }] } });
