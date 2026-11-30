@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 30 Nov: build 711, Synth page pad header tidied (phone; branch `web/gui-topbar-synth-header`, PR into `beta`)
+- Owner: "refine this section of the synth page so it doesn't look chaotic or jumbled". **Layout and CSS only**: no id, handler or keyboard behaviour changed. In the Synth page's pad header (`index.html`, `.band.voice .vbar`): SLOTS moved to the end (with the `#padKey` legend under or beside it), the kind row (`#vKindSeg`) is a new block `.vblk.vkind` after the name row, and one new CSS block "SYNTH PAD HEADER (build 711)" does the rest.
+- **Folded phone (under 600 px):** one column in this order: Pad number + meter; name + Play + Audition; THIS PAD [One-shot | Held]; ENGINE [◀ engine ▶] + description; [◀ Pad presets ▶]; Random | Init | Copy | Paste as four equal buttons; SLOTS + legend. Controls 36 px high, 8 px gaps, labels share one left column. **Unfolded phone (600 px and up, `mqUnfolded`):** the same blocks in two columns on a grid.
+- **Removed on the owner's say-so:** the hint "plays its whole sound / sounds until note-off" under One-shot | Held. `#vKindLbl` stays in the page (script still writes it) but is `display:none`.
+- **Desktop (not `body.mob`) keeps its old layout:** SLOTS, THIS PAD and the legend on the first row, then the pad, name row with the preset buttons, engine. The new blocks are dissolved there with `display:contents` and `order`, and the old CSS rules (`@media (min-width:700px)` on `.vbar`) now apply to `body:not(.mob)` only. "One-shot" can no longer wrap (`#vKindSeg button{white-space:nowrap}`).
+- **Not in this build:** the top bar's left gap (owner has not approved it yet). Its CSS is saved as a patch, `topbar.patch` (two rules: `body.mob .top` `padding-left:0` x2 and `padding-inline:0 2px`).
+- Known, as before: a very long pad-preset name is cut off on both sides inside its button (no ellipsis); not changed.
+
 ### 30 Nov: build 710, native page client PC8: four small items (re-made on build 709; branch `pc8/native-small`, PR #351 into `beta`)
 - All behind the native switch (no change without `window.thunderCore` and Sequencer = Native core (test)); one CHANGES line (710). Notes: `docs/plans/PC8-NOTES.md`. Tests: four in `tests/native-client-pc6.test.js`.
 - **fx.dyn age limit:** the page's FX readers already rested at 600 ms (slot-box bar, `dkDynMeters`) and the curve at 300 ms; the two 600s are now one constant `FXD_AGE` and a test runs the real `dkDynMeters` at 599 / 601 ms.
@@ -1045,6 +1053,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 711 (Synth page pad header, phone)**
+- [ ] **Phone folded and unfolded, Synth page:** the pad header reads in order (pad number and meter, name + Play + Audition, One-shot | Held, engine and its line, Pad presets, Random | Init | Copy | Paste, then SLOTS and the legend); nothing wraps or sits alone; every control still works (Play, Audition, One-shot | Held, ◀ ▶ on engine and presets, Random, Init, Copy, Paste, SLOTS − / number / +). Desktop looks as before, minus the "plays its whole sound" line.
 
 **Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))**
 - [ ] **Phone (Fold, Android beta APK) or Mac (desktop shell): native PLAY a song with a compressor in a track's FX bar, then STOP.** Pass: while playing the GR bar moves; within a second of STOP the bar and the IN / OUT bars go to rest (no frozen bar).
