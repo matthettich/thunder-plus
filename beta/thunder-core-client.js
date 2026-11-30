@@ -649,7 +649,10 @@
   NC.kit = function (api) {
     wire(api); if (!NC.on || !P.api) return;
     var kv, kit; try { kv = P.api.kitV(); kit = P.api.kitJSON(); } catch (e) { log('native core client: kit list failed', e); return; }
-    var sig = JSON.stringify(kv); P.kitT = nowMs();
+    // The signature is the slot list AND the voice definitions (30 Nov, the owner: "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid: the slot list alone stayed the same when a pad's
+    // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
+    var sig; try { sig = JSON.stringify(kv) + '|' + JSON.stringify(kit); } catch (e) { sig = String(nowMs()); }   // unserialisable: send it (never keep a stale kit)
+    P.kitT = nowMs();
     // kit.load {kit, rev}: the page's kit (voice definitions, no sample data) is what the shell renders pads from (pad_filler renderPads); it answers `kit {empty:[slots]}`. Sent only when the voice list (kv) changed.
     if (sig !== P.kitSig) {
       P.kitSig = sig; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
