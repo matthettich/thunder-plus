@@ -3854,7 +3854,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=50"></script>
+<script src="waves/waves-worklet.js?v=51"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=2"></script>
@@ -3865,7 +3865,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <script src="pump/synth/pump-synth-engine.js?v=10"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
-<script src="pump/pump-meta.js?v=7"></script>
+<script src="pump/pump-meta.js?v=8"></script>
 <script>
 /* ===ENGINE START=== */
 // The platform's own modifier in hints and tips (U15): ⌘ on a Mac / iPad, Ctrl elsewhere. (MACK, further down, is the same test.)
@@ -8775,7 +8775,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=9';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=10';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -8905,7 +8905,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=50', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=51', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -9784,7 +9784,7 @@ const lpSec = (() => { const s = el('div', 'sec'); s.append(el('h3', null, 'Samp
 section('waves', [], s => {
   const br = el('div', 'selrow'); br.append(el('span', null, 'Output'));
   const bs = document.createElement('select'); bs.id = 'wvBus'; bs.setAttribute('aria-label', 'waves output');
-  for (let k = 1; k <= 8; k++){ const o = document.createElement('option'); o.value = k; o.textContent = 'Waves In ' + k; bs.append(o); }
+  for (let k = 1; k <= 8; k++){ const o = document.createElement('option'); o.value = k; o.textContent = 'Bus ' + k; bs.append(o); }
   bs.addEventListener('change', () => { Lc().wBus = +bs.value; changed(); });
   br.append(makePick(bs)); s.append(br);
   const b = el('button', 'wvEdit', 'Edit the waves patch'); b.type = 'button'; b.addEventListener('click', openWaves); s.append(b);
@@ -9795,9 +9795,9 @@ const wvSec = secs.lastChild;
 function wvStatus(){
   const L = Lc(), d = wavesDoc(), outs = d ? d.modules.filter(m => m.type === 'out') : [];
   const on = outs.some(m => (m.params && m.params.slot || 1) === (L.wBus | 0));
-  return !d ? 'No waves patch yet. Press Edit to make one; the layer plays what its Out module sends to this output.'
-    : !on ? 'Nothing in the patch plays on Waves In ' + (L.wBus | 0) + '. Patch an Out module set to it.'
-    : 'Plays the patch’s Waves In ' + (L.wBus | 0) + ' for one note, held for the pad’s Gate. Tune 0 st plays middle C (C4) into Host In.' + (WV.ready ? '' : ' Loading the macro osc and effects…');
+  return !d ? 'No waves patch yet. Press Edit to make one; the layer plays the output its Out module sends to this bus.'
+    : !on ? 'Nothing comes out on Bus ' + (L.wBus | 0) + '. Set an Out module in the waves patch to Bus ' + (L.wBus | 0) + '.'
+    : 'Plays the patch’s Bus ' + (L.wBus | 0) + ' output for one note, held for the pad’s Gate. Tune 0 st plays middle C (C4) into Notes In.' + (WV.ready ? '' : ' Loading the macro osc and effects…');
 }
 let elModelUpd;
 section('Exciter', ['eContour','eStrike','eMallet','eStrikeT','eBow','eBowT','eBlow','eFlow','eBlowT','eStrength']);
@@ -19096,7 +19096,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=9';
+const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=11';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -19109,7 +19109,7 @@ let plFailed = false;
   // LXR ENGINES: lxr/lxr.wasm, compiled here (and handed to the render Worker) when the engine file loaded
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
-  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=9').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=11').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -19169,8 +19169,48 @@ function editorKey(e){
 }
 /* ---------- waves editor: a full-screen frame; the patch is read from and saved into the kit ---------- */
 const usesWaves = v => isWlV(v) || v.layers.some(l => l.on && l.type === 'waves');
-function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} WV.doc = kit.waves || null; try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){ tpLog('waves doc to the audio engine', e); } for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+/* LIVE EDITS (29 Nov; owner: "I can't hear updates when I make them in a waves patch"). The waves screen handed the patch over 1.2 s after the last edit and every live node then RELOADED it
+   (held notes cut, voices reset): nothing was heard as a control moved. Now each edit also comes here at once (thunderWaves.mod: the same messages the editor sends its own engine) and goes
+   straight to the live nodes, which apply it in place. WV.live is the app's copy of what those nodes play: the patch they were last sent, with every edit since applied (WV.liveOf: the WV.doc it was
+   made from). At the hand-off the nodes are reloaded only when the audible part of the patch (wvAudioKey: modules, their values and text, cables, transport, voice) is not what they already play:
+   an edit that was not mirrored (or a node that missed one) still gets the whole patch, as before. */
+function wvAudioKey(d){ if (!d) return 'null';
+  try {
+    const ps = p => { const o = {}; for (const k of Object.keys(p || {}).sort()) o[k] = p[k]; return o; };
+    return JSON.stringify([(d.modules || []).map(m => JSON.stringify([m.id, m.type, ps(m.params), typeof m.text === 'string' ? m.text : null])).sort(),
+      (d.cables || []).map(c => JSON.stringify([c.from, c.to, c.fb === true])).sort(), d.transport || null, d.voice || null]);
+  } catch(e){ return String(Math.random()); } }
+function wvLiveDoc(){ if (!WV.doc) return null; if (!WV.live || WV.liveOf !== WV.doc){ WV.live = JSON.parse(JSON.stringify(WV.doc)); WV.liveOf = WV.doc; } return WV.live; }
+function wvLiveMod(m){
+  if (!WV.doc || !m || typeof m.op !== 'string') return;
+  // (the copy is made afresh: the patch was replaced without a hand-off (another song or kit: setKit), so the nodes that are still there may play the OLD patch: they get the whole new one first,
+  // once, and the edit after it. CodeRabbit on #395: without this the edit went to the old patch and the hand-off, finding the copy equal, never reloaded them)
+  if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect')) return;   // (not a patch edit: nothing is copied or sent)
+  const fresh = !WV.live || WV.liveOf !== WV.doc, d = wvLiveDoc(); if (!d) return;
+  if (fresh){ try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){} }
+  const mods = d.modules || (d.modules = []), cabs = d.cables || (d.cables = []), find = id => mods.find(x => x.id === id), same = (c, a, b) => c.from[0] === a[0] && c.from[1] === a[1] && c.to[0] === b[0] && c.to[1] === b[1];
+  const setP = (id, name, v) => { const x = find(id); if (x && typeof name === 'string' && typeof v === 'number'){ (x.params || (x.params = {}))[name] = v; } };
+  switch (m.op){
+    case 'param': setP(m.id, m.name, m.value); break;
+    case 'params': if (!Array.isArray(m.list)) return; for (const q of m.list) if (Array.isArray(q)) setP(q[0], q[1], q[2]); break;
+    case 'text': { const x = find(m.id); if (x && typeof m.value === 'string') x.text = m.value; } break;
+    case 'add': { if (typeof m.id !== 'string' || typeof m.type !== 'string') return; const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1);
+      const x = {id:m.id, type:m.type, params:Object.assign({}, m.params || {})}; if (typeof m.text === 'string') x.text = m.text; if (Array.isArray(m.pos)) x.pos = m.pos.slice(0, 2); mods.push(x); } break;
+    case 'remove': { const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1); d.cables = cabs.filter(c => c.from[0] !== m.id && c.to[0] !== m.id); } break;
+    case 'connect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); const c = {from:m.a.slice(0, 2), to:m.b.slice(0, 2)}; if (m.fb === true) c.fb = true; d.cables.push(c); } break;
+    case 'disconnect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); } break;
+    default: return;   // (anything else is not a patch edit: not forwarded)
+  }
+  if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
+}
+function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
+  try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
+  WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
 window.thunderWaves = {
+  // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
+  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } },
+  // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
+  liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
@@ -20638,18 +20678,18 @@ const PUMP_TYPES = PM ? PM.types.slice() : [];
 const PUMP_KEY = t => 'p' + t;   // the TFX key: peq, pcomp, plimit, pcalm, ptone, pband, pwide, pheat, pmeter
 const PUMP_SHORT = {eq:'pEQ', comp:'pCOMP', limit:'pLIM', calm:'pCALM', tone:'pTONE', band:'pBAND', wide:'pWIDE', heat:'pHEAT', meter:'pMETR',
   tube:'pTUBE', snap:'pSNAP', gate:'pGATE', echo:'pECHO', spring:'pSPRG', verb:'pVERB', grain:'pGRAN', vox:'pVOX', tune:'pTUNE', crush:'pCRSH',
-  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP'};
+  swirl:'pSWRL', stutter:'pSTUT', chop:'pCHOP', twang:'pTWNG', master:'pMSTR', strip:'pSTRP', bounce:'pBNCE'};
 /* …PUMP CREATIVE (30 Oct 2026): pump's creative effects, each its own effect beside Thunder's (the old reverbs, delays and
    the rest stay). Same slot format and PumpFX interface as the nine mastering ones; on every track, pads' tracks, buses and
    the master. Their DSP is each plugin's own Plugin<Name>.hpp (pump's wasm/fx and wasm/shim). FX-screen boxes: every
    parameter a preset may set, in the plugin's order (PUMP_BOX below fills them in), plus Thunder's own rows:
    '@nin' NOTES FROM (f.nin: 0 off, 1 + t = track t's notes as MIDI: TUNE, VOX, TWANG, STUTTER, CHOP), '@sck' SC FROM (VOX). */
-const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip']);   // STRIP (2 Nov): pump's channel strip, eight consoles
+const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce']);   // STRIP (2 Nov): pump's channel strip, eight consoles; BOUNCE (29 Nov): the bouncing-ball delay
 const PUMP_WIN = new Set(['gate', 'tune', 'chop']);   // (31 Oct) the creative ones with a pop-up window (MASTER has one too)
-const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop']);
+const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop', 'bounce']);   // BOUNCE: Trigger = MIDI fires a drop on a note-on
 // where each one sits in the effect picker: beside Thunder's own of the same kind
 const PUMP_GROUP = {tube:'Drive and lo-fi', crush:'Drive and lo-fi', snap:'Dynamics and EQ', gate:'Rhythmic', stutter:'Rhythmic', chop:'Rhythmic',
-  echo:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
+  echo:'Delays', bounce:'Delays', spring:'Reverbs', verb:'Reverbs', grain:'Spectral and granular', vox:'Pitch and voice', tune:'Pitch and voice', swirl:'Modulation', twang:'Resonators',
   // the mastering ones where you'd look for them (owner, 2 Nov: pCOMP wasn't findable; they were in a group at the very end)
   strip:'Dynamics and EQ', eq:'Dynamics and EQ', comp:'Dynamics and EQ', limit:'Dynamics and EQ', calm:'Dynamics and EQ', tone:'Dynamics and EQ', band:'Dynamics and EQ', master:'Dynamics and EQ',
   heat:'Drive and lo-fi', wide:'Utility', meter:'Utility'};
@@ -23746,7 +23786,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     const M = globalThis.__wlMods; if (!wlSent.has(ac) && !(M && M.dsp)) return null;   // the wasm isn't compiled yet
     try {
       const node = new AudioWorkletNode(ac, 'thunder-wlive', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, doc:WV.doc}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});
+        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, doc:(WV.live && WV.liveOf === WV.doc ? WV.live : WV.doc)}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});   // (WV.live: the patch with the edits the waves screen has not handed over yet)
       wlSent.add(ac);
       const g = ac.createGain(), pn = ac.createStereoPanner(), P = k => node.parameters.get(k);
       node.connect(g); g.connect(pn); pn.connect(buses[t].inp);
@@ -23760,6 +23800,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   }
   // the patch changed (the waves screen): every live node plays the new one
   const wlDoc = doc => { for (const b of bassN.values()) if (b.wl) try { b.node.port.postMessage({doc}); } catch(e){} };
+  const wlEd = ed => { for (const b of bassN.values()) if (b.wl) try { b.node.port.postMessage({ed}); } catch(e){} };   // LIVE EDITS: one edit, applied in place (wvLiveMod)
   // A poly track on a live pump engine: its notes take the node's four lanes, a free one first, else the oldest.
   function polyPs(ev){
     const b = bassNode(ev.track, ev.pad); if (!b || !b.lanes) return false;
@@ -24305,7 +24346,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     made = bassN.size - n0; return made; }   // how many were new (they start up on the audio thread over the next moment)
   // PATCH KNOBS: the page keeps knSt for knobs the core took (it skips their events), so …waves nodes made later start right
   const knSet = (t, p, v) => { const K = knSt.get(t) || new Float32Array(9).fill(-1); K[+p.slice(1)] = v; knSt.set(t, K); };
-  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc};
+  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd};
 }
 
 /* ---------- live playback ---------- */
@@ -24993,9 +25034,9 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=14', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=16', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=50', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -25298,7 +25339,7 @@ const ncSongHost = () => ({
     const pz = tp.paused; tp.paused = null;
     if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
-    Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0});
+    Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
     songBtn(); draw(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);   // (no bgPlay: the shell holds the media session and the process)
     return o;
@@ -25327,7 +25368,12 @@ const ncSongHost = () => ({
   // The shell's engine cannot play this PLAY: the old engine does, from the top of tStart (o._nf keeps the native engine from being asked again)
   fallback:(mode, o) => { try { tStop(true); } catch(e){} tStart(mode, Object.assign({}, o, {_nf:true})); },
   // The shell stopped (a song's end, a fatal error, headphones pulled): the transport shows stopped
-  stopped:() => { try { if (tp.on) tStop(); } catch(e){ tpLog('native STOP', e); } }
+  stopped:() => { try { if (tp.on) tStop(); } catch(e){ tpLog('native STOP', e); } },
+  // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
+  played:() => { if (tp.nc) tp.ncP = performance.now(); },
+  pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
+  // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
+  row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
@@ -27634,7 +27680,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 704;
+const BUILD = 708;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30390,10 +30436,31 @@ function lenSoon(){
 }
 function mmss(s){ const m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ':' + String(r).padStart(2, '0'); }
 const tot_ok = t => t.lenTot > 0.05 && isFinite(t.lenTot);
+// NATIVE (display only): seconds from the top of the block to the song's place on a native run, from the engine's last `pos` row (A: {row, at}, anchored at its arrival) plus the page clock since;
+// without any `pos`, from where PLAY started (P: performance.now() when PLAY went to the shell, row0). T is songLenTab's table; null when the table cannot tell.
+function ncLenEl(T, row0, A, P, now){
+  if (!T || !T.at || !(T.end > 0)) return null;
+  let base, since;
+  if (A && T.at.has(A.row)){ base = T.at.get(A.row); since = (now - A.at) / 1000; }
+  else if (P && T.at.has(row0)){ base = T.at.get(row0); since = (now - P) / 1000; }
+  else return T.at.has(row0) ? T.at.get(row0) : null;
+  let el = base + Math.max(0, since);
+  if (A){ let lim = T.end; for (const v of T.at.values()) if (v > base && v < lim) lim = v; el = Math.min(el, lim); }   // the next `pos` moves it on
+  else if (el > T.end) el = (el - T.end) % T.end;   // no `pos`: the song went round again
+  return Math.min(el, T.end);
+}
+function ncLenTxt(){
+  const row = tp.ncA ? tp.ncA.row : tp.row0, top = songBlockTop(row);
+  if (!tp.ncT || tp.ncT.top !== top) tp.ncT = songLenTab(top);   // once per block, as the old path works the total out once at PLAY
+  const el = ncLenEl(tp.ncT, tp.row0, tp.ncA, tp.ncP, performance.now()); if (el == null) return null;
+  return lenMode ? 'TO ' + mmss(el) : 'LEFT ' + mmss(Math.max(0, tp.ncT.end - el));
+}
 function tickLen(now){
   const b = $('tLen'); if (!b) return;
   let txt;
-  if (tp.on){
+  if (tp.on && tp.nc){   // NATIVE (tp.nc is set only by ncSongHost.begin, cleared by tStop): the engine in the shell plays; tp.t0 / ctx.currentTime mean nothing then
+    if (tp.mode !== 'song') txt = '—'; else { txt = ncLenTxt(); if (txt == null) return; }
+  } else if (tp.on){
     if (tp.mode !== 'song') txt = '—';
     else {
       if (tp.lenTot == null){ const top = songBlockTop(tp.row0), T = songLenTab(top), a = T.at.get(tp.row0); if (a != null){ tp.lenPre = a; tp.lenTot = Math.max(0, T.end - a); } else { tp.lenTot = songRemain(tp.row0); tp.lenPre = Math.max(0, songRemain(top) - tp.lenTot); } }
@@ -30415,7 +30482,7 @@ $('tLen').addEventListener('click', () => { lenMode ^= 1; tickLen(true); });
 function tickDots(){
   const D = $('tDots'); if (!D) return;
   let k = -1;
-  if (tp.on && ctx && tp.st){ const per = tp.line / Math.max(1, tp.tks), el = ctx.currentTime - tp.st; if (el >= 0) k = Math.min(Math.floor(el / per), D.childElementCount - 1); }
+  if (tp.on && tp.st && (ctx || tp.nc)){ const per = tp.line / Math.max(1, tp.tks), el = (tp.nc ? performance.now() / 1000 : ctx.currentTime) - tp.st; if (el >= 0) k = Math.min(Math.floor(el / per), D.childElementCount - 1); }
   if (D._k === k) return; D._k = k;
   [...D.children].forEach((e, i) => e.classList.toggle('on', i <= k));
 }
@@ -36533,19 +36600,19 @@ function frame(){
   else if (frameIdle()){ raf = -1; rafT = setTimeout(() => { raf = 0; frame(); }, 200); } else raf = requestAnimationFrame(frame);
   let lpSkip = false;   // LOW POWER DISPLAY: this frame only drains the play positions; the drawing waits for the next one due
   if (lpOn && tp.on){ const nw = performance.now(); if (nw < lpNext - 2) lpSkip = true; else lpNext = nw - lpNext > 100 ? nw + LP_MS : lpNext + LP_MS; } else if (lpPend) lpPend = false;
-  if (tp.on && ctx){
+  if (tp.on && (ctx || tp.nc)){   // (PC5: a native run has no AudioContext: its queue is read against the page clock)
     let ch = false;
     // PLAYHEAD ON THE SOUND (owner, 6 Nov, Fold: "the playhead passes the note enough before we hear it that it is noticeable"):
     // a row shows when it reaches the speaker, not when the engine renders it: the output latency (Android's often 50–200 ms,
     // Bluetooth more) is taken off, as the pad blinks and meters already do.
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
-    const hear = ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
+    const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
     while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; ch = true;
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
-        if (mx >= 0){ if ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05)){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
-    if (!tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
+        if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
+    if (!tp.nc && !tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
   } else { plOwed = false; plBase = null; }
   if (lpSkip) return;
   tickDots(); tickLen(); modScTick(); dkModTick();
@@ -38147,6 +38214,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [708, '29 Nov', ['On the native Android engine the view follows the song again: the playhead, follow-scroll and per-track playheads move while it plays.']],
+  [707, '29 Nov', ['pump BOUNCE, a bouncing ball delay, is a new track effect (under Delays); FREEZE no longer stops the audio for a moment when it first plays; pump updated']],
+  [706, '29 Nov', ['\u2026waves: what you change on the waves screen is now heard at once on the song\u2019s live waves instruments (a filter or level turned, a cable added, a module removed). Before, the patch was handed over a second after your last edit and every playing note was cut and restarted, so nothing was heard while you worked. A waves instrument set to Rendered in Settings, Audio, Live engines still updates only when it re-renders. Names: Host In is now Notes In (it is the notes of whichever instrument plays the patch, not tied to an instrument number) and Waves In 1 to 8 is now Bus 1 to 8 (the Out module\u2019s Output; a waves instrument on the Synth page set to Bus N plays it). A small LIVE or RENDERED chip in the waves top bar says which way the song is playing the patch.']],
   [704, '28 Nov', ['Nine new tracker commands, after the OP-Z and OP-XY step components: RUP and RDN (each play of a row\u2019s note climbs or falls, by scale steps on a KEY FOLLOW instrument with a scale, else semitones, then back), MUL (Y even hits across the step, whatever the ticks), SWP (a row\u2019s TVL, TPN and FXV glide to their value), GTO (go on from row XX of the phrase), PUL and HLD (the row plays Y times before the track moves on; HLD lets the note ring), SPK (whether a condition decides the note, the commands or the whole row) and RST (start the pass counters again). Type them in an FX column; the manual and the command list describe each.']],
   [703, '27 Nov', ['PLY on live synths (Bass, Voice, Acid, Machine, pump and …waves engines): a reversed note swells up from silence and stops dead, as a sample played backwards does. It lasts until KIL or OFF on the row, else PLY X1 lasts X lines (PLY 01: 4). Samples and rendered pads still play backwards as before.', 'FOLLOW and Arrange paging: a track that played a stray block and then went quiet no longer freezes the follow on its old row (the cursor on that track, or a stray pattern on a track before the playing ones, stopped Song / Arrange following the playhead).']],
   [702, '27 Nov', ['Arrange and Song: the + to name a section now shows on any row that doesn’t already start one, so you can add as many as you like (inside a section it splits it). The section names follow the rows exactly while you scroll.']],
