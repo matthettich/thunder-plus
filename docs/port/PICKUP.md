@@ -926,7 +926,7 @@ replace within the budget, four test gaps, `set_pad` drops a pad's variations, h
 - U26 live shell: its latency goes into the PDC plan; a NoteOff must never be dropped when the 256-event queue overflows.
 - U30: the Expression module must be compiled at patch preparation, not on the audio thread; Marbles' re-make at arm must not allocate there.
 - U25: a thread that renders Plaits / Elements must call `pe_prepare()` off the audio thread first (see "Conditions before this is wired" in U25-NOTES.md).
-- U33: pump synths are not yet wired into `xeng_render_voice`; LXR host glue and live lanes are not wired.
+- U33: the rendered pump synths are wired into `xeng_render_voice` (`XKind::Psyn`, 30 Nov: n3/psyn-pads; the live lanes `PumpSynth` are not); LXR host glue and live lanes are not wired.
 - Each unit's `Uxx-NOTES.md` has a "Choices for the lead" or "Conditions" section: read them before wiring that unit.
 
 ## Waiting on the owner

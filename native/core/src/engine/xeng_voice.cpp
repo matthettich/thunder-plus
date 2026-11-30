@@ -123,7 +123,7 @@ const KindName kNames[] = {{"tone", XKind::Tone}, {"modal", XKind::Modal}, {"swa
   {"table", XKind::Table}, {"vector", XKind::Vector}, {"scanned", XKind::Scanned}, {"resynth", XKind::Resynth}, {"bytebeat", XKind::Bytebeat},
   // the other entries of XENG (and the wasm-backed ones): not this unit's
   {"acid", XKind::Acid}, {"mach", XKind::Mach}, {"blip", XKind::Blip}, {"bass", XKind::Bass}, {"vox", XKind::Vox}, {"sf", XKind::Other}, {"wavesl", XKind::Other},
-  {"lxdrum", XKind::Lxr}, {"lxsnare", XKind::Lxr}, {"lxcym", XKind::Lxr}, {"lxhat", XKind::Lxr}, {"pmono", XKind::Other}, {"ppoly", XKind::Other}, {"pcoil", XKind::Other}, {"porbit", XKind::Other}};
+  {"lxdrum", XKind::Lxr}, {"lxsnare", XKind::Lxr}, {"lxcym", XKind::Lxr}, {"lxhat", XKind::Lxr}};   // (the …pump synths, pmono ... and their live twins, are XKind::Psyn: xeng_kind below asks pumpsynth's table)
 
 inline double holdOf(double hold, double len, double k, double m) { return orv(hold, mn(orv(len, k), m)); }   // hold || Math.min(V.len || k, m)
 
@@ -163,6 +163,13 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
       size_t n = 0; const int st = api->render_voice(&R, out, cap, &n);
       return st == THUNDER_LXR_OK ? n : st == THUNDER_LXR_TOO_SMALL ? 0 : kRefuse;
     }   // renderVox(V, sr): no hold
+    case XKind::Psyn: {   // U33: PsynCore.render(twin, P, sr, hold, V, songBpm()) through xeng_psyn; a refused instance (pump not built, a rate pump refuses) is refused here, not a zero sample
+      PsynPad P = V.psyn; P.tune = tu; P.drive = dr; P.level = lv;
+      if (!xeng_psyn_accepts(P, sr)) return kRefuse;
+      PsynFile F; const PsynFile* fp = nullptr;
+      if (P.type == 11 && !V.psynFile.empty()) { F.data = V.psynFile.data(); F.len = (double)V.psynFile.size(); F.sr = V.psynFileSr; fp = &F; }
+      return xeng_psyn(P, sr, hold, V.len, bpm, fp, out, cap);   // `hold || V.len || K.len` is inside
+    }
     default: return 0;
   }
 #undef XP_VOICE
@@ -172,7 +179,8 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
 inline bool fxReady(const EngFx& f, const EngRenderOpts& o) { return f.kind == EngFx::Kind::Lib ? (o.libFx && f.lib >= 0) : f.kind != EngFx::Kind::Other; }
 // engFx: pad effects run on Blip and on every engine that is not live; Acid and Machine play live in the song, so they stay dry (their voice's fx are not applied)
 bool anyFxOn(const XengVoice& V, const EngRenderOpts& o) {
-  if (V.kind == XKind::Acid || V.kind == XKind::Mach || V.kind == XKind::Bass || V.kind == XKind::Vox) return false;   // (renderVoice returns the bass and voice renders before padFx)
+  if (V.kind == XKind::Acid || V.kind == XKind::Mach || V.kind == XKind::Bass || V.kind == XKind::Vox) return false;
+  if (V.kind == XKind::Psyn && V.psynLive) return false;   // engFx: a live engine (the pump synths' live twins) gets no pad effects   // (renderVoice returns the bass and voice renders before padFx)
   for (int i = 0; i < V.nFx; i++) { if (V.fx[i].on && fxReady(V.fx[i], o)) return true; }
   return false;
 }
@@ -181,6 +189,7 @@ double pitchTail(const EngFx& f, double sr) { const bool rv = f.kind == EngFx::K
 
 XKind xeng_kind(const char* name, size_t n) {
   for (const KindName& k : kNames) if (std::strlen(k.name) == n && std::memcmp(k.name, name, n) == 0) return k.k;
+  if (psyn_kind_of_key(name, n, nullptr)) return XKind::Psyn;
   return XKind::None;
 }
 
@@ -199,6 +208,22 @@ bool xeng_voice_from_json(XengVoice& V, Json v, Json fx) {
     for (int n = 0; n < THUNDER_LXR_MAX_PARAMS; n++) if (D.present[n]) { std::snprintf(key, sizeof key, "p%d", n); Json x = o.get(key); if (x.isNum() && std::isfinite(x.asNum())) V.lxr.p[n] = x.asNum(); }
     auto nx = [&](const char* kk, double& d) { Json x = o.get(kk); if (x.isNum() && std::isfinite(x.asNum())) d = x.asNum(); };
     nx("vdst", V.lxr.vdst); nx("ldst", V.lxr.ldst); nx("vel", V.lxr.vel); if (D.hasOpen) nx("open", V.lxr.open);
+  }
+  if (V.kind == XKind::Psyn) {   // U33: PsynCore.render's P (xParams(V)): normX of the pad's values under the engine's own key, then the voice's tune / drive / level (set at render)
+    const PsynKind* K = psyn_kind_of_key(en.data(), en.size(), &V.psynLive); if (!K) return false;
+    V.len = 0;   // a voice without `len` plays the instrument's own (`hold || V.len || K.len`)
+    V.psyn = PsynPad(); V.psyn.type = K->type;
+    const Json o = v.get(en);   // normX: a number that is finite replaces the default; every other value is the plugin's default (NaN)
+    auto fin = [&](const char* k, double& d) { const Json x = o.get(k); if (x.isNum() && std::isfinite(x.asNum())) d = x.asNum(); };
+    for (int i = 0, n = psyn_param_count(K->type); i < n; i++) fin(psyn_pad_key(psyn_param(K->type, i)->sym), V.psyn.v[i]);
+    fin("vel", V.psyn.vel); fin("kd", V.psyn.kd);   // defs.vel = 100, defs.kd = 0 (kits only, but the page keeps both in every pump pad)
+    if (K->type == 11) {   // FREEZE's File: frzSample(V) = V.layers[V.frzL].sample when it has .data (index.html:14215; PsynCore.render: `sm.data.length`, sm.sr)
+      const Json fl = v.get("frzL"), L = v.arr("layers");
+      if (fl.isNum() && fl.asNum() >= 0 && fl.asNum() == std::floor(fl.asNum()) && fl.asNum() < (double)L.size()) {
+        const Json sm = L.at((size_t)fl.asNum()).get("sample"), d = sm.arr("data");
+        if (sm.isObj() && d.size() > 0) { V.psynFile.resize(d.size()); for (size_t i = 0; i < d.size(); i++) V.psynFile[i] = (float)d.at(i).asNum(); V.psynFileSr = sm.num("sr", 0); }
+      }
+    }
   }
   auto num = [&](const char* k, double& d) { Json x = v.get(k); if (x.isNum()) d = x.asNum(); };
   num("level", V.level); num("tune", V.tune); num("drive", V.drive); num("len", V.len); num("tail", V.tail); num("gate", V.gate);

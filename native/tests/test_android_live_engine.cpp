@@ -127,6 +127,20 @@ int main() {
     CHECK(codes.find("stretch") != std::string::npos && codes.find("sidechain") != std::string::npos && codes.find("font") != std::string::npos && codes.find("no-lxr") != std::string::npos && codes.find("no-chains") == std::string::npos, "synthetic fit codes: %s", codes.c_str());
     const std::string emptyKit = R"({"voices":[]})";
     CHECK(songFit(R"({"insts":[],"chainOn":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "an empty song fits");
+#ifdef THUNDER_HAVE_PUMP
+    {   // U33: a pump synth pad (owner's report, build 600: "pad 8 (pmono) is an instrument the new engine cannot render") fits; its live twin fits with the twins warning
+      const std::string song0 = R"({"insts":[],"chainOn":[]})";
+      auto kitOf = [](const char* eng, int n) { std::string k = "{\"voices\":["; for (int i = 0; i < n; i++) k += std::string(i ? "," : "") + "{\"engine\":\"" + eng + "\",\"name\":\"p\",\"len\":0.3,\"fx\":[],\"layers\":[],\"" + eng + "\":{}}"; return k + "]}"; };
+      for (const char* e : {"pmono", "ppoly", "pcoil", "porbit", "pfold", "pgloss", "ptract", "pstrike", "pboing", "px0x", "plife", "pfreeze", "pwob"}) {
+        FitResult p = songFit(song0, kitOf(e, 1), THUNDER_LIVE_CAP_EFFECTS, 0, true);
+        CHECK(p.ok && p.reasons.empty() && p.warns.empty(), "a %s pad fits with no reason and no warning: ok %d, %zu reasons, %zu warns", e, (int)p.ok, p.reasons.size(), p.warns.size());
+        std::string lv = std::string(e) + "l"; FitResult q = songFit(song0, kitOf(lv.c_str(), 2), THUNDER_LIVE_CAP_EFFECTS, 0, true);
+        CHECK(q.ok && q.reasons.empty() && q.warns.size() == 1 && q.warns[0].find("2 pads play its rendered twin") != std::string::npos, "two %s pads fit with the twins warning: ok %d, %zu reasons, warn '%s'", lv.c_str(), (int)q.ok, q.reasons.size(), q.warns.empty() ? "" : q.warns[0].c_str());
+      }
+      FitResult m = songFit(song0, R"({"voices":[{"engine":"pmono","len":0.3,"pmono":{}},{"engine":"bass","bass":{}},{"engine":"pmonol","pmonol":{}}]})", THUNDER_LIVE_CAP_EFFECTS, 0, true);
+      CHECK(m.ok && m.warns.size() == 1 && m.warns[0].find("2 pads play its rendered twin") != std::string::npos, "pmono + bass + pmonol: the twins warning counts bass and pmonol, not pmono: '%s'", m.warns.empty() ? "" : m.warns[0].c_str());
+    }
+#endif
     CHECK(!songFit("not json", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "garbage does not fit");
     CHECK(!songFit(R"({"insts":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 10, true).ok, "too big");
     // verify-n2 F6: NO kit, NO verdict (pending, never ok); an unreadable kit is a reason

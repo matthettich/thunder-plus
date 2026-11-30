@@ -150,7 +150,7 @@ So "wiring" means three things:
 | U25 Plaits/Elements | `pe_prepare()`, `pe_thread_ready()` (engine/layer_pe.h:20-21) | call `pe_prepare()` off-thread on every rendering thread; assert `pe_thread_ready()` | none | else ~1.8 MB allocation on the first render (layer_pe.h:6-7) |
 | U26 live shell | `LiveShell` (engine/live_shell.h:78-124) | feed events with `at < n` per call; chunk of 128 (`kMaxBlock`) | 31 samples (bass), 15 (vox/acid/mach) (`latency()` = kBlk-1, :83) into the PDC plan | NoteOff never dropped (**not met**, see R11) |
 | U30 ...waves | `waves/live.cpp` | Expression compiled at preparation | 127 samples | Marbles re-make at arm must not allocate (**not met**, see R4) |
-| U33 pump synths | `xeng_render_voice` (engine/xeng.h:139, xeng_voice.cpp:238) | pump synths are not wired into it | n/a | unwired |
+| U33 pump synths | `xeng_render_voice` (engine/xeng.h, xeng_voice.cpp: `XKind::Psyn`, `runEngine`) | WIRED (30 Nov, branch n3/psyn-pads): all 13 rendered keys (pmono ... pwob) and their 13 live twins (pmonol ...) are voices; a pad renders through `xeng_psyn` (FREEZE's File from `V.layers[V.frzL].sample`); live twins render as their twin and take no pad effects (engFx); songfit counts the twins in its warning. Test: `test_pumpsynth_pads`. The live lanes (`PumpSynth` in the host) are still unwired | n/a | wired (rendered path) |
 | U04 LXR | `lxr_seam.h` | host glue and live lanes | n/a | not wired; `live_open/process` provisional |
 | Marbles / Tides | not located in this pass | | | not determined |
 | U31 ...chains (`n3/u31`) | `ChainsLive`, `ChainsNode` | chunks of 128 | 127 samples | WIP branch, not merged |
