@@ -51,6 +51,8 @@ struct AheadStats {
   int64_t worstNs = 0;                                            // the slowest quantum since the last read
   int64_t wakeNs = 0;                                             // the longest time from a callback's wake to the renderer's next quantum since the last read (how long the thread was kept waiting)
   int floor = 0;                                                  // the shell's floor on the depth, quanta (0: none): setAheadFloor
+  int64_t wakeMaxNs = 0;                                          // the longest such wait since create (never reset: the status line is not read while the screen is off)
+  int fillMinEver = -1;                                           // the lowest fill a callback met since create (after the first second's start-up)
 };
 
 class LiveEngine {
@@ -199,7 +201,8 @@ class LiveEngine {
   std::thread renderer_;
   std::atomic<int64_t> procCalls_{0};
   std::atomic<int> depth_{4}, floor_{0};
-  std::atomic<int64_t> rWakeNs_{0};
+  std::atomic<int64_t> rWakeNs_{0}, rWakeMaxNs_{0};
+  std::atomic<int> fillMinEver_{-1};
   std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
   std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
   std::atomic<bool> rSleeping_{false};        // the renderer is in (or about to enter) its futex wait

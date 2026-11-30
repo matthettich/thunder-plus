@@ -232,7 +232,10 @@ inline void hintCallback(int64_t periodNs, int64_t workNs, bool session) {
 std::atomic<bool> g_renderAhead{true};
 std::atomic<int> g_aheadQ{4};            // quanta of 128 frames (GUESS: 4 = 10.7 ms of ring; the owner plays pads live, so start small and count the short reads)
 std::atomic<bool> g_background{false};   // the shell: the app is not in front (the activity paused: screen off, another app). The ring then runs at least kBgQuanta deep; back in front, at the user's depth
-constexpr int kBgQuanta = 24;            // 64 ms at 48 kHz (GUESS from the Fold, 29 Nov 12:56: screen off, depth 4: ~3 short reads a second of ~64 frames each, the ring's minimum 320 of 512)
+constexpr int kBgQuanta = 48;            // 128 ms at 48 kHz (GUESS. 24 was the first try: the Fold, 29 Nov 17:43, "screen off for a bit, stutter when it turned on": 218 short reads, 16160 frames)
+// What the floor did, for the status line (the line is not refreshed while the screen is off, so these are totals): how often it was set, and the short reads that happened UNDER it.
+std::atomic<int> g_bgCount{0};
+std::atomic<uint64_t> g_bgShortAt{0}, g_bgShorts{0};
 constexpr int kRendHintPct = 50;         // the renderer's ADPF target as a share of one quantum's length (GUESS, as kHintTargetPct)
 // The renderer thread's own business, done ON that thread through LiveEngine's hooks: its nice value and its ADPF session. It is an ordinary (CFS) thread, so the binder call that makes the session is fine here.
 // The five APerformanceHint calls are g_hint's (resolved under g_dev in nativeStart before the thread exists; never changed afterwards).
@@ -893,8 +896,9 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const size_t m = std::strlen(b);
   if (ah.on) {
     const int rs = g_rh.state.load();
-    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wake %.1f ms, quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
-                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? " BACKGROUND FLOOR" : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6,
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wake %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? " BACKGROUND FLOOR" : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6, (double)ah.wakeMaxNs * 1e-6, ah.fillMinEver, g_bgCount.load(),
+                  (unsigned long long)(g_bgShorts.load() + (g_background.load() && ah.shortReads > g_bgShortAt.load() ? ah.shortReads - g_bgShortAt.load() : 0)),
                   (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
@@ -917,8 +921,10 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead
 }
 // The shell: the app left the front (true) or came back (false). In the background the ring runs at least kBgQuanta deep (nobody plays pads then; the user's depth is kept for the return).
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) {
-  g_background.store(on == JNI_TRUE);
+  const bool was = g_background.exchange(on == JNI_TRUE);
   auto eng = g.eng.get(); if (eng) eng->setAheadFloor(on == JNI_TRUE ? kBgQuanta : 0);
+  if (eng && on == JNI_TRUE && !was) { g_bgCount.fetch_add(1); g_bgShortAt.store(eng->shortReads()); }
+  if (eng && on != JNI_TRUE && was) { const uint64_t s = eng->shortReads(), a = g_bgShortAt.load(); if (s > a) g_bgShorts.fetch_add(s - a); }
 }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load()); }
 
