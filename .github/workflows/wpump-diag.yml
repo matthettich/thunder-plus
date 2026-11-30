@@ -1,0 +1,32 @@
+# TEMPORARY (W-PUMP diagnosis, branch n4/w-pump-diag only; never merged): the pump synths crash under clang-cl. Builds only the synth smoke test with debug info and runs it under cdb for a stack.
+name: W-PUMP diag
+on:
+  push:
+    branches: [n4/w-pump-diag]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          cmake -S native -B build -A x64 -T ClangCL "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /Z7" "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS /Z7" "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG /machine:x64"
+          cmake --build build --config Release -j 4 --target dsp_smoke_pump_synth
+      - name: Run plain
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = (Get-ChildItem build -Recurse -Filter dsp_smoke_pump_synth.exe | Select-Object -First 1).FullName
+          & $exe
+          "exit code: $LASTEXITCODE"
+      - name: Run under cdb
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = (Get-ChildItem build -Recurse -Filter dsp_smoke_pump_synth.exe | Select-Object -First 1).FullName
+          $cdb = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue).FullName
+          "cdb: $cdb"
+          if ($cdb) { & $cdb -lines -c "sxe av; sxe sov; g; .echo ==== CRASH; r; .lines -e; kP 40; u @rip-20 L14; .exr -1; q" $exe }

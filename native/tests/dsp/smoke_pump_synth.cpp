@@ -18,11 +18,11 @@ float* psyn_buf(int n);
 void psyn_file(int h, int n, double sr);
 }
 int main() {
-  int bad = 0;
+  int bad = 0; std::setvbuf(stdout, nullptr, _IONBF, 0);
   const int nt = psyn_types();
   if (nt != 13) { std::printf("psyn_types() = %d, expected 13\n", nt); ++bad; }
   for (int type = 0; type < nt; ++type) {
-    int h = psyn_new(type, 48000.0);
+    std::printf("type %d: new\n", type); int h = psyn_new(type, 48000.0); std::printf("type %d: made %d\n", type, h);
     if (h < 0) { std::printf("psyn type %d: not created\n", type); ++bad; continue; }
     if (psyn_nparams(type) <= 0 || !psyn_values(h)) { std::printf("psyn type %d: no parameters\n", type); ++bad; }
     psyn_tempo(h, 120.0);
@@ -36,6 +36,7 @@ int main() {
     double energy = 0; bool finite = true;
     for (int blk = 0; blk < 24; ++blk) {
       if (blk == 16) psyn_midi(h, 0, 0x80, 60, 0);
+      if (blk < 2) std::printf("  process %d\n", blk);
       psyn_process(h, 256);
       for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < 256; ++i) {
         float v = psyn_out(ch)[i];
