@@ -83,7 +83,7 @@ class ThunderService : Service() {
         val ctx = applicationContext
         Thread({
             Recovery.saveForTaskRemoved(ctx)   // BEFORE the engine goes: nothing here depends on it
-            try { if (LiveEngine.active) { LiveEngine.stop(); LiveEngine.shutdown() } else ThunderHost.stop(ctx) } catch (t: Throwable) { android.util.Log.i("ThunderService", "task removed: $t") }
+            try { if (LiveEngine.active) { LiveEngine.stop(); LiveEngine.shutdown("app removed from recents") } else ThunderHost.stop(ctx) } catch (t: Throwable) { android.util.Log.i("ThunderService", "task removed: $t") }
             android.os.Handler(android.os.Looper.getMainLooper()).post { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         }, "thunder-task-removed").start()
         super.onTaskRemoved(rootIntent)
@@ -91,7 +91,7 @@ class ThunderService : Service() {
 
     override fun onDestroy() {
         LiveSession.detach()
-        LiveEngine.shutdown()
+        LiveEngine.shutdown("service destroyed", own = true)   // only counts when the engine was still running: after Quit / task removal / N0 it is already down
         ThunderHost.shutdown()
         super.onDestroy()
     }

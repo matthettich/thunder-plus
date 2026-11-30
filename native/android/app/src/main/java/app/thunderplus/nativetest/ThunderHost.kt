@@ -75,7 +75,7 @@ object ThunderHost {
     /** 1: running; 0: the core did not start; -1: the live engine is (being) started again, or an abandoned poller has not stopped its core yet: the caller waits OUTSIDE this lock and retries. */
     @Synchronized private fun startLocked(ctx: Context): Int {
         if (running) return 1
-        if (LiveEngine.isUpOrStarting()) { LiveEngine.shutdown(); return -1 }
+        if (LiveEngine.isUpOrStarting()) { LiveEngine.shutdown("N0 test core took over"); return -1 }
         val r = engine.begin("thunder-poller", {
             val sr = NativeEngine.nativeStart()
             if (sr <= 0) false else { sampleRate = sr; appCtx = ctx.applicationContext; clock.reset(); true }

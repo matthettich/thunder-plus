@@ -80,6 +80,7 @@ object LiveEngine {
                 lastStartError = "a shutdown came first"
                 return false
             }
+            EngineResume.state.onStarted()
             LiveMidi.engineUp()
             try { ctx.startForegroundService(Intent(ctx, ThunderService::class.java).putExtra(ServiceMode.EXTRA, ServiceMode.LIVE.extra)) } catch (e: Exception) { Log.i(TAG, "service did not start: $e") }
             lastStartError = ""
@@ -141,7 +142,7 @@ object LiveEngine {
         if (!active) return false
         gateAbort("the output stream was rebuilt")
         val r = LiveNative.nativeReopenStream()
-        if (r < 0) { shutdown(); return false }
+        if (r < 0) { shutdown("stream rebuild failed (no stream could be opened)", own = true); return false }
         return true
     }
     fun status(): LiveStatus = if (active) LiveStatus.parse(LiveNative.nativeStatus()) else LiveStatus.EMPTY
@@ -149,9 +150,12 @@ object LiveEngine {
     /** One line for the overlay. */
     fun statusText(): String {
         val diag = HelloDiag.text(System.currentTimeMillis(), lastStartError)
-        if (!active) return "native live engine: off" + (if (up) " (native side up but not active)" else "") + "\n" + diag
+        val now = System.currentTimeMillis()
+        if (!active) return "native live engine: off" + (if (up) " (native side up but not active)" else "") + "\n" + diag +
+            (EngineResume.state.shutdownLine(now).let { if (it.isEmpty()) "" else "\n$it" }) + "\n" + EngineResume.state.autoLine(now) +
+            (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent)
         val l = loaded
-        return diag + "\nlive $sampleRate Hz  " + (if (l == null) "no song loaded" else "$projectName: ${l.summary()}") + "\n" + status().line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent)
+        return diag + "\nlive $sampleRate Hz  " + (if (l == null) "no song loaded" else "$projectName: ${l.summary()}") + "\n" + status().line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent) + (if (EngineResume.state.autoCount == 0) "" else "\n" + EngineResume.state.autoLine(now))
     }
 
     /** Runs [work] on a worker thread unless one is already running (the buttons and the notification can not queue two loads). */
@@ -162,8 +166,9 @@ object LiveEngine {
     }
 
     /** Ends the engine. Returns AT ONCE (safe on the main thread): `active` is false before it returns, so every new call is refused; nativeShutdown runs on the worker, behind anything queued before it. */
-    fun shutdown() {
-        synchronized(lifeLock) { shutdowns++; active = false }
+    fun shutdown(reason: String, own: Boolean = false) {
+        // recorded only when this call really ends a running engine: a second call (the service's onDestroy after "Quit native") keeps the first reason
+        synchronized(lifeLock) { shutdowns++; if (active) EngineResume.state.onShutdown(reason, System.currentTimeMillis(), own); active = false }
         LiveBridge.reset()
         loaded = null; projectName = ""; projectFile = null; songTitle = "Thunder Plus"
         gateAbort("the engine ended")
@@ -175,8 +180,8 @@ object LiveEngine {
     }
 
     /** [shutdown], then waits until nativeShutdown has finished (the N0 test core is about to open the output). NOT on the main thread, and not while holding a lock the worker needs (ThunderHost's). */
-    fun shutdownAndWait() { shutdown(); worker.drain() }
+    fun shutdownAndWait() { shutdown("N0 test core took over"); worker.drain() }
 
     /** Stops the service (whose onDestroy ends the engine). */
-    fun quit(ctx: Context) { ctx.stopService(Intent(ctx, ThunderService::class.java)); shutdown() }
+    fun quit(ctx: Context) { shutdown("Quit native (button)"); ctx.stopService(Intent(ctx, ThunderService::class.java)) }
 }
