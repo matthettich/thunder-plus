@@ -72,6 +72,15 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
+**UPDATE 30 Nov, 16:15 (Opus).** Merged into `native` this afternoon: #418 (pump synths, all 13 + live twins, wired into pad renders; bit-exact against `xeng_psyn`), #419 (beta build 712:
+the kit is re-sent when a voice changes, #417: the cause of "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid), #416 + #420 (WebView Open via `onShowFileChooser`; Save / exports via a capture-phase
+click intercept on `a[download]` blob links, chunks over `ThunderDl`, ACTION_CREATE_DOCUMENT; the DownloadListener alone never fired on the Fold), #421 (**the Android jobs are now `native-android.yml`, their own
+queue; APK build number = that workflow's run + 1000**; only owner-signed builds of `native` replace the rolling link, a PR's debug-key APK does not). **Rolling link = signed beta 1002** (`d4d3de8`, page 712).
+Owner results today (build 600 / 606): native held for 59 min in the background (auto restart ok); Open works; Save did nothing before #420 (file untouched); he had to uninstall once (probably a debug-key PR APK on the
+rolling link; fixed by #421). **Not done:** a small click switching apps (600: 9 short reads after one PLAY, 6 under the background floor, renderer avg 53 %): raise the background floor at `onPause` so the ring is
+already deep when the system is busiest (Fable-level audio item); the page's "Saved … to Downloads" toast on Android comes before the real result (a page change, for later); `test_pump`'s gate flaked once under
+sanitizers (made 59 < 60; passed on re-run: scale it for sanitizer builds); the last-shutdown reason missing after an auto restart (59-min test); the panel's "no song loaded" label.
+
 **UPDATE 30 Nov, 12:20 (Opus).** **#412 (play boost, unfold floor, version in COPY RESULTS) and #415 (Mac native minimum macOS 13.3) are MERGED into `native` (`73494b9`).** The Mac native zip's
 binary says `minos 13.3` and Info.plist `LSMinimumSystemVersion 13.3` (13.3, not 13.0: `jsmath.cpp` uses `std::to_chars` for doubles); the owner had been refused by a build that said 26.0.
 **The owner's Android signing secrets are SET (four: `ANDROID_KEYSTORE_B64`, `_PASS`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`; the HANDOVER note lists only three: fix it on `beta`).** First signed builds:
