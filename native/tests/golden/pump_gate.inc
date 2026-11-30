@@ -4,6 +4,7 @@ static const char* const kPumpGateExact[] = {
   "b_blk1",
   "p_band_alt",
   "p_band_def",
+  "p_bounce_def",
   "p_chop_alt",
   "p_chop_def",
   "p_comp_alt",
@@ -29,6 +30,8 @@ static const char* const kPumpGateExact[] = {
   "p_stutter_def",
   "p_swirl_alt",
   "p_swirl_def",
+  "p_tube_alt",
+  "p_tube_def",
   "p_twang_alt",
   "p_twang_def",
   "p_wide_alt",
@@ -41,5 +44,7 @@ static const char* const kPumpGateExact[] = {
   "s_send2_missing",
   "s_tap",
   "s_tap_chunked",
+  "v_hot",
+  "x_two_hosts_same",
 };
-static const int kPumpGateExactN = 40;
+static const int kPumpGateExactN = 45;

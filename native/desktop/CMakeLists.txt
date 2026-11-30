@@ -54,7 +54,7 @@ elseif(MSVC)
 endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
-  set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx launch_args update_check)
+  set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check)
   list(APPEND TPD_TESTS midi_manager midi_slots)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
@@ -69,6 +69,9 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
+  endif()
+  if(THUNDER_PUMP_PREBUILT_DIR)   # W-PUMP: the same for pump (a cl.exe shell with no pump library must not pass quietly)
+    set_tests_properties(desktop_pump PROPERTIES ENVIRONMENT THUNDER_EXPECT_PUMP=1)
   endif()
 endif()
 
