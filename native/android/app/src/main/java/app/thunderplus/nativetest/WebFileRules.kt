@@ -12,7 +12,7 @@ object ChooserRules {
     /** [type] goes to Intent.setType; [extraTypes] (2 or more specific types) go to EXTRA_MIME_TYPES with type `*` + `/*`. */
     data class Plan(val type: String, val extraTypes: List<String>, val multiple: Boolean)
 
-    private val MIME = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/(\\*|[a-z0-9][a-z0-9!#$&^_.+-]*)$")
+    private val MIME = Regex("^[a-z0-9][a-z0-9!#\\$&^_.+-]*/(\\*|[a-z0-9][a-z0-9!#\\$&^_.+-]*)\\$")
 
     /**
      * [accept]: FileChooserParams.acceptTypes (each entry may itself be a comma list; null / empty / blank = no filter). Only a list of real MIME types narrows the picker; as soon as one entry is an
