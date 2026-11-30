@@ -19096,7 +19096,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=11';
+const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=12';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -27680,7 +27680,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 708;
+const BUILD = 709;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38214,6 +38214,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [709, '29 Nov', ['pump BOUNCE: several notes at once no longer share one volume (a soft note beside a hard one is quieter), a jittered Taps echo no longer lands late at the very end, and FIT ends a hit before the next one starts']],
   [708, '29 Nov', ['On the native Android engine the view follows the song again: the playhead, follow-scroll and per-track playheads move while it plays.']],
   [707, '29 Nov', ['pump BOUNCE, a bouncing ball delay, is a new track effect (under Delays); FREEZE no longer stops the audio for a moment when it first plays; pump updated']],
   [706, '29 Nov', ['\u2026waves: what you change on the waves screen is now heard at once on the song\u2019s live waves instruments (a filter or level turned, a cable added, a module removed). Before, the patch was handed over a second after your last edit and every playing note was cut and restarted, so nothing was heard while you worked. A waves instrument set to Rendered in Settings, Audio, Live engines still updates only when it re-renders. Names: Host In is now Notes In (it is the notes of whichever instrument plays the patch, not tied to an instrument number) and Waves In 1 to 8 is now Bus 1 to 8 (the Out module\u2019s Output; a waves instrument on the Synth page set to Bus N plays it). A small LIVE or RENDERED chip in the waves top bar says which way the song is playing the patch.']],
