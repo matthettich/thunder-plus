@@ -251,7 +251,7 @@ object WebFiles {
                 a.startActivityForResult(i, REQ_SAVE)
                 Stats.pickers++; Stats.last = "save dialog for $name"
                 return
-            } catch (e: Throwable) { Log.i(TAG, "save picker: $e"); saving = null; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), "no save dialog on this device")) }
+            } catch (e: Throwable) { Log.i(TAG, "save picker: $e"); Stats.failed++; Stats.last = "no save dialog: ${SaveMessages.reason(e)}"; saving = null; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), "no save dialog on this device")) }
         }
     }
 
@@ -271,7 +271,7 @@ object WebFiles {
                         drop(t.id)
                         main.post { toast(app, msg) }
                     }
-                } catch (e: Throwable) { drop(t.id); toast(a, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
+                } catch (e: Throwable) { Stats.failed++; Stats.last = "failed: ${SaveMessages.reason(e)}"; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
             }
         }
         showNext()
