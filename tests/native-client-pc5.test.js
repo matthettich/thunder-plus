@@ -127,5 +127,5 @@ test('a page run is untouched: without a native engine the client registers noth
 });
 test('keeping the old countdown handler and the build bookkeeping', () => {
   assert.match(CLIENT, /on\('pos', function \(m\) \{ if \(playSent && host\.pos\)/);
-  assert.match(src, /const BUILD = 708;/); assert.ok(H.read('sw.js').includes("thunderplus-v708"));
+  assert.match(src, /const BUILD = \d+;/); assert.match(H.read('sw.js'), /thunderplus-v\d+/);   // (a pin on one number went stale with every build)
 });

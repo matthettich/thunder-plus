@@ -50,6 +50,12 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
 **The owner asked (22:33) for check-ins at 00:05 and 05:10 (his 5-hour usage windows) and 19:05 on 30 Nov, to keep working on the ports, and was sent: the Android alpha link with install steps, a test checklist, and a prompt for
 an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and that agent find.** The Android alpha = the rolling link once BUILD.txt names `native` at `cfb0487` or later.
 
+**UPDATE 30 Nov, 00:45 (the 00:05 check-in).** The Android rolling link holds **build 590 = `native` at `cfb0487`** (pump a4635be + BOUNCE, the engine-resume fix). **#407 (web build 709) is merged into `beta` (`44da519`).**
+**The 709 sync is PR `sync/beta-709-into-native` into `native`** (beta merged in + the native pin `59d7ea5`; verified locally, numbers unchanged: `REPIN-NATIVE-NOTES.md`, last section): merge it when CI is green; item 2 below is then done.
+**New, not traced:** on build 587 (no engine-resume fix) the owner got the toast "native engine stopped, the old engine plays" on ELECTRO shortly after installing; after that only the old engine played until he closed the app;
+he could not reproduce it. ELECTRO has no FREEZE, so the eager FREEZE build is not it. On 590 or later COPY RESULTS will name the shutdown reason: ask for it if it happens again. **The owner's next test is the overnight one**
+(song loaded, app in the background with the screen off for hours, then PLAY, COPY RESULTS) on build 590 or later. **His order of priority (22:38): a stable Android build, then Mac, then Windows.**
+
 **OPEN, in order.**
 1. **PR #405 (`n2/engine-resume`, Kotlin only, Sonnet-built; Fable read the diff and found nothing to stop it): the Android engine going OFF and staying off.** The owner's report (21:42): after 106 min in the background PLAY used
    the old engine with no toast; the panel said `native live engine: off`, `last engine start error: none`. Cause by reading the code (not reproduced): every shutdown goes through `LiveEngine.shutdown()` with no reason kept,
