@@ -17,6 +17,8 @@ set(TPD_GEN "${CMAKE_CURRENT_BINARY_DIR}/gen")
 file(MAKE_DIRECTORY "${TPD_GEN}")
 tpd_embed("${CMAKE_CURRENT_SOURCE_DIR}/js/desktop_bridge.js" "${TPD_GEN}/bootstrap_js.h" kBootstrapJs)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/js/desktop_bridge.js")
+tpd_embed("${CMAKE_CURRENT_SOURCE_DIR}/js/wk_shims.js" "${TPD_GEN}/wk_shims_js.h" kWkShimsJs)   # H9: the Mac shell's feature-checked WKWebView shims (docs/port/H9-NOTES.md)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/js/wk_shims.js")
 
 find_package(Threads REQUIRED)
 add_library(thunder_desktop_shared STATIC

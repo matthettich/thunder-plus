@@ -148,16 +148,33 @@ jobs:
   macos:
     name: Desktop shell (macOS arm64, WKWebView)
     runs-on: macos-latest
-    timeout-minutes: 90   # the core builds in ~40 minutes on this runner; arm64 only here (one architecture, half the time)
+    timeout-minutes: 150   # the core builds in ~40 minutes cold on this runner (ccache makes a re-run short); arm64 only here (one architecture, half the time); H9: the sweeps add ~40
     steps:
       - uses: actions/checkout@v4
-      - run: brew install gnu-sed   # native/core/third_party/prepare.sh needs GNU sed
+      - run: brew install gnu-sed ccache   # native/core/third_party/prepare.sh needs GNU sed; ccache (H9) so a re-run only recompiles what changed (the core takes ~40 minutes cold)
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: ccache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-arm64-${{ github.run_id }}
+          restore-keys: ccache-macos-arm64-
       - name: Configure
-        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
+        run: |
+          ccache --max-size=1G; ccache --zero-stats
+          cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
       - name: Build the shell and the library tests
         run: cmake --build build -j3 --target ThunderPlus test_desktop_app_scheme test_desktop_translator test_desktop_put_store test_desktop_desktop_api test_desktop_live_host test_desktop_session test_desktop_shell_core test_desktop_audio_devices test_desktop_midi_registry test_desktop_input_capture test_desktop_audio_session test_desktop_tfx test_desktop_midi_manager test_desktop_midi_slots test_desktop_launch_args test_desktop_update_check
+      - name: ccache (stats, save)
+        if: ${{ always() }}
+        run: ccache --show-stats || true
+      - name: ccache (save)
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-arm64-${{ github.run_id }}
       - name: Library tests
         run: ctest --test-dir build --output-on-failure -R desktop_
       - name: "Sign: hardened runtime + entitlements, ad hoc (no Developer ID yet: mac/sign.sh with an identity does the real one)"
@@ -185,7 +202,10 @@ jobs:
           "$APP" --selftest --null-audio 2>&1 | tee selftest-macos.txt &
           PID=$!
           ( sleep 150; pkill -f "Thunder Plus.app/Contents/MacOS" ) &
+          WATCHDOG=$!
           wait $PID
+          # H9: the watchdog must end with this step. Left running, it fired 150 s later, in the middle of the WKWebView sweeps, and killed their shell (SIGTERM; the sweep then waited for answers that never came).
+          kill $WATCHDOG 2>/dev/null; pkill -P $WATCHDOG 2>/dev/null
           grep -q "^SELFTEST PASS" selftest-macos.txt
       # H8: single instance. The first copy runs on the null device; a second launch with a file asks it (open -a, LaunchServices) to open that file and leaves. --open-log is the shell's test hook.
       - name: Single instance (second launch hands its file over)
@@ -207,12 +227,44 @@ jobs:
           kill -0 $FIRST
           grep -q "hand off one.thunder" "$LOG"
           kill $FIRST || true
+      # H9: the WKWebView sweep. WKWebView has no DevTools Protocol, so the shell has a test-only driver: `--sweep-dir <dir> --null-audio` makes it take commands as files in <dir> (native/desktop/mac/main_mac.mm, "SWEEP";
+      # native/desktop/tests/sweep/wk/). The repo's own tests/sweep/layout.mjs and keys.mjs run UNEDITED against the shell's WKWebView (a resolve hook swaps ui-lib.mjs for wk/ui-lib-wk.mjs, as the Windows step does with CDP),
+      # plus wk/probe.mjs (features, and REAL NSEvents: keys incl. Option, mouse, wheel). No playwright is needed: the driver is plain node.
+      - name: "WKWebView sweep: probe (features, real NSEvents)"
+        id: sweep_probe
+        timeout-minutes: 15
+        run: bash native/desktop/tests/sweep/wk/run-one.sh probe native/desktop/tests/sweep/wk/probe.mjs
+      - name: "WKWebView sweep: keys.mjs (synthetic key events)"
+        id: sweep_keys
+        if: ${{ !cancelled() }}   # every sweep runs even when an earlier one failed
+        timeout-minutes: 20
+        run: bash native/desktop/tests/sweep/wk/run-one.sh keys tests/sweep/keys.mjs
+      - name: "WKWebView sweep: keys.mjs (real NSEvent keys)"
+        id: sweep_keys_native
+        if: ${{ !cancelled() }}   # every sweep runs even when an earlier one failed
+        timeout-minutes: 25
+        env: { TPD_KEYS: native }
+        run: bash native/desktop/tests/sweep/wk/run-one.sh keys-native tests/sweep/keys.mjs
+      - name: "WKWebView sweep: layout.mjs (sizes, menus, skins)"
+        id: sweep_layout
+        if: ${{ !cancelled() }}   # every sweep runs even when an earlier one failed
+        timeout-minutes: 60
+        run: bash native/desktop/tests/sweep/wk/run-one.sh layout tests/sweep/layout.mjs
+      # the same menus sweep the Windows job runs over CDP (every top-bar menu item and right-click menu on every screen, the real mouse), unedited, through the same driver
+      - name: "WKWebView sweep: menus.mjs (every menu and right-click menu on every screen)"
+        id: sweep_menus
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 60
+        run: bash native/desktop/tests/sweep/wk/run-one.sh menus tests/sweep/menus.mjs
       - name: Package (unsigned; right-click Open the first time)
         if: ${{ always() }}
         run: |
           mkdir -p out
           if [ -d "build/desktop/Thunder Plus.app" ]; then ditto -c -k --keepParent "build/desktop/Thunder Plus.app" out/thunder-plus-macos-arm64-unsigned.zip; fi
           if [ -f selftest-macos.txt ]; then cp selftest-macos.txt out/; fi
+          cp sweep-*-macos.txt shell-*.txt hang-*.txt out/ 2>/dev/null || true
+          if [ -d tests/sweep/out ]; then mkdir -p out/sweep-shots && cp tests/sweep/out/*.png tests/sweep/out/*.json out/sweep-shots/ 2>/dev/null || true; fi
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
