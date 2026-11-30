@@ -30,7 +30,24 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
   every other upstream; start it when a compiling slot is free); **U36 Link / recording / inputs** (lead reviews); **Stage N2 (the Android shell)** and **N4 (Windows and Mac shells)**.
 - **Fastest route to something the owner can install:** N1 steps 10 and 11, then N2. U31 can run in parallel with a worker.
 
-## START HERE (29 Nov, 18:15): for a new chat. Read this section; the ones below are history.
+## START HERE (29 Nov, 19:15): for a new chat. Read this section, then the 18:15 one below it for the background.
+
+**What changed since 18:15 (Fable, one session).**
+- **#399 (PC5, build 708) and #401 (the page sync `beta` -> `native`) are merged.** `native` now carries page build 708.
+- **Side effect, the top item now: `native` is RED on the pump tests.** The page ships pump `a4635be` (BOUNCE, type 25) and `native/` still pins `deb07d3`: `pump` fails on every platform ("table: type 25 is (null) ... bounce / 21 in the reference's meta", 4 latency pairs) and the wasm job fails `pump-bounce`, `pump-meta-wasm`, `pump-wob-extreme` and parity u03. Every PR into `native` shows these until **the native pump re-pin to `a4635be` with the 26th type** lands (replaces the stale #225; its notes are a template). **Keep the new `f4 aligned(16)` patch in `prepare-pump.sh`** (see W-PUMP below) unless pump has it by then. Parity is Fable's.
+- **#398 (`n2/f4d-screen-floor`), head `6e363e2`: CI running.** `native` was merged in and a test race fixed in it: part 4's `setAheadFloor(1000)` woke the renderer, which overfilled the ring; the wait test then read "0.0 ms" (its CI) and part 5 saw "no process call after a read" (#397's CI). The renderer is now parked for that check (15 of 15 local runs). **#402 held the same fix and was closed (folded in here).** When its run ends: the pump-pin failures above are expected; if they are the only red jobs, squash-merge (the owner was told this is the plan and may object). Then the owner's test: play, screen off 30 s, on, wait 5 s, COPY RESULTS; and "the page follows the song" (build 708).
+- **The owner reported stutter at 19:07 with `ahead OFF (direct render)` in the report** (3852 xruns): the phone's debug switch was on direct. Told: set "Render: ahead", restart the app, send a new report. A stutter WITH ahead on would be new information.
+- **W-PUMP, #397 (`n4/w-pump`), head `3a2879f` (native merged in):** the exception flags work (`render_api_oom` passes on clang-cl). The four crashes (`rt_core`, `pumpsynth`, `pumpsynth_fuzz`, `dsp_smoke_pump_synth`, present since round 1) were BOING: `typedef float f4 __attribute__((vector_size(16)))` has only a natural alignment under the Microsoft ABI and the MSVC STL's `#pragma pack(8)` caps it inside `std::array<Pad, 8>`: `movaps` on an address 8 mod 16. Fixed in `prepare-pump.sh` (`aligned(16)`); all 13 synths then run on Windows: 533 cases, 281 bit-exact, 213 within -100 dB, 39 left out by name, 1 failed. The one: `hi_porbit` (chaos) holds 3.22 dB low with the UCRT's libm. **Branch `n4/w-pump-next` = `n4/w-pump` + one commit (`772814a`: that case's level check is 4 dB on Windows only). It is NOT in the PR yet: fast-forward `n4/w-pump` to it** (it was held back so its APK build would not overwrite the owner's rolling link). #397 then needs the re-pin to be green. Details: `W-PUMP-NOTES.md` on that branch, "Round 3's result and round 4". The same one-word `aligned(16)` change belongs in the pump repo.
+- **Blocked on the lead's side this session:** posting "@coderabbitai review" comments, and deleting the throwaway branch `n4/w-pump-diag` (still on the remote, harmless: the owner can delete it).
+
+**Next, in order.**
+1. #398: merge as above; the owner's Android test, with the three rolling links (say which build the Android one holds).
+2. The native pump re-pin to `a4635be`, 26 types (new PR; close #225). This turns `native` green again.
+3. #397: fast-forward to `n4/w-pump-next`, merge `native` in after the re-pin, green, merge.
+4. The three BOUNCE engine fixes in pump (CodeRabbit on pump #7) plus `aligned(16)` on `f4`; re-pin web and native.
+5. Owner's hardware passes (Mac, Windows), then #364 and #351, as in the 18:15 list.
+
+## START HERE of 29 Nov, 18:15 (now background for the section above)
 
 **What happened on 29 Nov (one long session, Fable leading, Sonnet helpers).**
 - **Android real time is solved in principle: F4d step 3, the render-ahead thread (#391, merged).** The engine renders on its own ordinary thread (nice -19, its own ADPF session) into a lock-free ring; the AAudio callback only copies. On the Fold: 0 xruns, 0 short reads with the screen on at a 6 ms device buffer (was ~190 xruns a second), renderer ~48 % of real time, owner: "Pads feel good". Design, as-built and every reading: `SCREENOFF-NOTES.md`, the three "F4d step 3" sections. The direct path is one switch away (debug panel, "Render: ahead / direct", next engine start).
