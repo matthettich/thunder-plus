@@ -190,6 +190,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         sb.append("app: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER}, ${BuildConfig.CHANNEL})\n")
         sb.append("device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), WebView ${wv?.versionName}\n")
         sb.append("audio: sr ${ThunderHost.sampleRate}  ${NativeEngine.nativeInfo()}\n")
+        sb.append(WebFiles.Stats.line()).append('\n')
         sb.append("PASS = ratio within +-1000 ppm (1.0000 +- 0.001 s per second), 0 underruns, 0 late callbacks; the first second of each run is left out.\n")
         for (l in ThunderHost.RUN_LABELS) {
             val r = ThunderHost.results[l]

@@ -28,12 +28,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *    `ThunderDl.chunk` / `ThunderDl.abort`). The chunks are appended to a file in the cache directory, never held in memory ([ChunkAssembler]: order, size limits). When the last one is in, the system "save as" picker
  *    (ACTION_CREATE_DOCUMENT) opens with the file's name; the temp file is copied to the chosen place on a background thread and deleted. The owner gets a Toast with the real outcome: "Saved <name>",
  *    "Couldn't save <name>: <reason>" or "Not saved". (The page's own toast "Saved ... to Downloads" comes first and says more than is true yet: the page is not changed by the shell.)
+ * Since 1003: the File System Access pickers are hidden from the page at document start ([HIDE_FSA]), so the page never takes its `showSaveFilePicker` path here.
  * Safety, as SongFiles: every request catches Throwable (OutOfMemoryError too); nothing here runs on an audio thread; the main thread only starts pickers and shows toasts, all disk work is on the chunk caller's thread
  * (a WebView binder thread, not main) or the writer thread. UNVERIFIED on a device: CI compiles it.
  */
 object WebFiles {
     private const val TAG = "ThunderWebFiles"
     const val REQ_SAVE = 7312
+    private const val MODE_SAVE = 3                     // WebChromeClient.FileChooserParams.MODE_SAVE (File System Access save); never answered with an open picker
     private const val PREFIX = "webdl-"
     private const val MAX_OPEN = 3                      // transfers in flight (receiving or waiting for the save picker)
     private val main = Handler(Looper.getMainLooper())
@@ -51,6 +53,7 @@ object WebFiles {
     /** WebChromeClient.onShowFileChooser (main thread). Always returns true: the callback is answered here, once, whatever happens. */
     fun chooseFiles(a: Activity, cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
         chooser?.let { chooser = null; answer(it.cb, null) }   // a second chooser: the first one is cancelled
+        if (params.mode == MODE_SAVE) { Log.i(TAG, "a File System Access save picker reached the shell (hidden at document start?): refused, the page falls back to a download"); answer(cb, null); return true }
         try {
             val plan = ChooserRules.plan(params.acceptTypes, params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE)
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(plan.type)
@@ -109,6 +112,7 @@ object WebFiles {
         if (url == null || !url.startsWith("blob:")) return
         if (taken.wasTaken(url)) { Log.i(TAG, "download listener: $url was taken by the page intercept, ignored"); return }
         taken.take(url)
+        Stats.listener++
         Log.i(TAG, "download listener fallback took a blob download")
         var id: String? = null
         try {
@@ -138,7 +142,22 @@ object WebFiles {
      * asks the shell for a transfer (`ThunderDl.begin(name, mime, url)`), cancels the click (preventDefault + stopImmediatePropagation: the WebView does nothing else with it) and at once (the page revokes the URL after 5 s)
      * fetches the blob and sends it in 768 KiB chunks. No `ThunderDl` (or no `begin`): the click is left alone. Every `a[download]` click is remembered by name (fallback names for the listener path).
      */
-    private const val TRACKER = "(function(){if(window.__tpDlTrack)return;window.__tpDlTrack=1;var m=window.__tpDlNames={},k=[];" +
+    /**
+     * The File System Access pickers are hidden from the page (1002 on the Fold: Save did nothing). The page prefers `showSaveFilePicker` when it exists (it never checks for Android there), but this app targets
+     * SDK 35, where the WebView keeps File System Access OFF (`ENABLE_FILE_SYSTEM_ACCESS` is enabled only after VANILLA_ICE_CREAM): the method can exist and reject at once, often as an AbortError, which the page reads as
+     * "the user cancelled" and silently stops. With the methods gone, `canFS` is false and every save takes the `<a download>` path the intercept below handles. Runs before the page's own scripts (document start).
+     */
+    private const val HIDE_FSA = "['showSaveFilePicker','showOpenFilePicker','showDirectoryPicker'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:true,configurable:true});}catch(x){try{window[n]=undefined;}catch(y){}}});"
+
+    /** Save counters for COPY RESULTS (the owner's only window into a save that "did nothing"). */
+    object Stats {
+        @Volatile var pings = 0; @Volatile var intercepted = 0; @Volatile var listener = 0; @Volatile var pickers = 0; @Volatile var saved = 0; @Volatile var cancelled = 0; @Volatile var failed = 0
+        @Volatile var last = "none"
+        fun line(): String = "saves: page intercept installed ${pings}x, saves started $intercepted (+$listener by the download listener), save dialogs $pickers, saved $saved, not saved $cancelled, failed $failed; last: $last"
+    }
+
+    private const val TRACKER = "(function(){" +
+        HIDE_FSA + "if(window.__tpDlTrack)return;window.__tpDlTrack=1;var m=window.__tpDlNames={},k=[];" +
         "function ping(){try{if(!window.__tpPing&&window.ThunderDl&&ThunderDl.ping){window.__tpPing=1;ThunderDl.ping();}}catch(x){}}ping();document.addEventListener('DOMContentLoaded',ping);" +
         "document.addEventListener('click',function(e){var a=null;try{a=e.target&&e.target.closest&&e.target.closest('a[download]');}catch(x){}" +
         "if(!a||!a.href||a.href.indexOf('blob:')!==0)return;var u=a.href,n=a.getAttribute('download')||'';" +
@@ -163,12 +182,13 @@ object WebFiles {
     /** The only object the page can call (addJavascriptInterface "ThunderDl"): it accepts chunks and an abort, nothing else. Called on a WebView binder thread. */
     class Receiver(private val ctx: Context) {
         /** The tracker says once per page load that it is installed (for logcat). */
-        @JavascriptInterface fun ping() { Log.i(TAG, "save intercept installed in the page") }
+        @JavascriptInterface fun ping() { Stats.pings++; Log.i(TAG, "save intercept installed in the page") }
 
         /** The page's click on a blob download link: a transfer id to send chunks to, or "" when refused (the owner has been told). [url] is remembered so the DownloadListener never saves it again. */
         @JavascriptInterface fun begin(name: String?, mime: String?, url: String?): String {
             return try {
                 if (url != null && url.startsWith("blob:")) taken.take(url)
+                Stats.intercepted++; Stats.last = "started ${(name ?: "").take(60)}"
                 Log.i(TAG, "save intercepted: ${(name ?: "").take(60)}")
                 newTransfer(ctx, null, name?.take(300), mime?.take(100))?.id ?: ""
             } catch (e: Throwable) { Log.i(TAG, "begin: $e"); main.post { toast(ctx, SaveMessages.failed(SaveNames.choose(null, name, mime), SaveMessages.reason(e))) }; "" }
@@ -195,7 +215,7 @@ object WebFiles {
     private fun nameOf(t: Transfer): String = SaveNames.choose(t.disposition, t.name, t.mime)
 
     private fun fail(t: Transfer, why: String) {
-        Log.i(TAG, "transfer ${t.id}: $why")
+        Log.i(TAG, "transfer ${t.id}: $why"); Stats.failed++; Stats.last = "failed: ${why.take(80)}"
         val a = act?.get()
         if (transfers.remove(t.id) != null) { try { t.file.delete() } catch (e: Throwable) { }; main.post { if (a != null) toast(a, SaveMessages.failed(nameOf(t), why)) } }
     }
@@ -229,6 +249,7 @@ object WebFiles {
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(SaveNames.mimeFor(t.mime, name)).putExtra(Intent.EXTRA_TITLE, name)
                 saving = t
                 a.startActivityForResult(i, REQ_SAVE)
+                Stats.pickers++; Stats.last = "save dialog for $name"
                 return
             } catch (e: Throwable) { Log.i(TAG, "save picker: $e"); saving = null; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), "no save dialog on this device")) }
         }
@@ -238,14 +259,15 @@ object WebFiles {
         val t = saving; saving = null
         val a = act?.get()
         if (t != null) {
-            if (uri == null) { drop(t.id); if (a != null) toast(a, SaveMessages.notSaved()) }
+            if (uri == null) { Stats.cancelled++; Stats.last = "not saved (dialog cancelled)"; drop(t.id); if (a != null) toast(a, SaveMessages.notSaved()) }
             else if (a == null) drop(t.id)
             else {
                 val app = a.applicationContext
                 try {
                     writer.execute {
                         val name = nameOf(t)
-                        val msg = try { copyOut(app, t.file, uri); SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); SaveMessages.failed(name, SaveMessages.reason(e)) }
+                        val msg = try { copyOut(app, t.file, uri); Stats.saved++; SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; SaveMessages.failed(name, SaveMessages.reason(e)) }
+                        Stats.last = msg.take(100)
                         drop(t.id)
                         main.post { toast(app, msg) }
                     }
