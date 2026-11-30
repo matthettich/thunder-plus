@@ -204,7 +204,17 @@ int main() {
       while (A.ringFill() > 512 && reads < 100) { A.render(o.data(), 128, 7000000000LL); reads++; }
       CHECK(reads == 20 && A.engineCalls() == c0, "the ring drained to the depth by reads alone (%d reads, %lld quanta rendered meanwhile)", reads, (long long)(A.engineCalls() - c0));
       CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000) && A.aheadStats(false).shortReads == A.shortReads(), "and holds there: %d", A.ringFill()); }
-    A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0);
+    // (parked: a renderer woken by this floor of 64 quanta renders past the depth before the floor is lifted again. The wait test below then stamped its SECOND read (+50 ms), not the first: "0.0 ms", CI of PR #398;
+    //  and part 5's first reads needed no new quantum: "no process call after a read", CI of PR #397)
+    A.parkRenderer(); A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0); A.unparkRenderer();
+    // the wait figure: callbacks keep coming while the renderer is held (parked here), and the wait is counted from the FIRST one that left the ring short, not from the last
+    { CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000), "full before the wait test"); (void)A.aheadStats(true);
+      A.parkRenderer(); std::vector<float> o(2 * 128); const int64_t base = nowNs();
+      for (int k = 0; k < 4; k++) A.render(o.data(), 128, base + (int64_t)k * 50000000LL);   // reads at +0, +50, +100, +150 ms on the engine's own clock (steady_clock is CLOCK_MONOTONIC here)
+      std::this_thread::sleep_for(std::chrono::milliseconds(30));
+      A.unparkRenderer(); CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000), "refilled");
+      const AheadStats w = A.aheadStats(true);
+      CHECK(w.wakeNs >= 25000000LL && w.wakeMaxNs >= w.wakeNs, "the wait is counted from the first short callback: %.1f ms (at least the 30 ms the renderer was held)", (double)w.wakeNs * 1e-6); }
   }
 
   // 5. the wake: a read wakes the renderer (well inside the 20 ms backstop); the two counters

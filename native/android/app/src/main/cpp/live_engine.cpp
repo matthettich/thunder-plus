@@ -70,8 +70,8 @@ bool LiveEngine::create(const Config& c, std::string* err) {
     ring_.init(c.ringFrames);
     ql_.assign((size_t)kQ, 0.f); qr_.assign((size_t)kQ, 0.f);
     depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
-    cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
-    shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0);
+    askNs_.store(0); cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
+    shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0); rWakeMaxNs_.store(0); fillMinEver_.store(-1);
     rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
     { std::lock_guard<std::mutex> g(pm_); parkWant_.store(false); parked_ = false; parkedPub_.store(false); }
   }
@@ -173,6 +173,7 @@ void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
   const int have = ring_.avail();
   fillLast_.store(have, std::memory_order_relaxed);
   { const int m = fillMin_.load(std::memory_order_relaxed); if (m < 0 || have < m) fillMin_.store(have, std::memory_order_relaxed); }
+  if ((double)ring_.readPos() > cfg_.sampleRate) { const int m = fillMinEver_.load(std::memory_order_relaxed); if (m < 0 || have < m) fillMinEver_.store(have, std::memory_order_relaxed); }   // (the first second of audio read, the start, is left out: by frames, whatever the callback size)
   const int n = ring_.pop(out, frames);
   if (n < frames) {
     std::memset(out + 2 * (size_t)n, 0, sizeof(float) * 2 * (size_t)(frames - n));
@@ -181,6 +182,8 @@ void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
   applyDuck(out, frames);
   outPeak(out, frames);
   calls_.fetch_add(1, std::memory_order_release);
+  // the FIRST callback that leaves the ring a quantum short stamps the time; later ones do not move it (a renderer held up for 200 ms is then seen as 200 ms, not as the last callback's half millisecond)
+  if (wallNs > 0 && askNs_.load(std::memory_order_relaxed) == 0 && ring_.avail() + kQ <= aheadTarget()) askNs_.store(wallNs, std::memory_order_relaxed);
   wakeRenderer();
 }
 
@@ -253,6 +256,7 @@ AheadStats LiveEngine::aheadStats(bool resetWindow) {
   a.worstNs = resetWindow ? rWorstNs_.exchange(0, std::memory_order_relaxed) : rWorstNs_.load(std::memory_order_relaxed);
   a.wakeNs = resetWindow ? rWakeNs_.exchange(0, std::memory_order_relaxed) : rWakeNs_.load(std::memory_order_relaxed);
   a.floor = floor_.load(std::memory_order_relaxed);
+  a.wakeMaxNs = rWakeMaxNs_.load(std::memory_order_relaxed); a.fillMinEver = fillMinEver_.load(std::memory_order_relaxed);
   return a;
 }
 
@@ -263,7 +267,6 @@ void LiveEngine::renderLoop() {
   const int64_t quantumNs = (int64_t)((double)kQ * 1e9 / cfg_.sampleRate);
   if (hooks_.start) hooks_.start(hooks_.user, quantumNs);
   float* const l = ql_.data(); float* const r = qr_.data();
-  bool slept = false;   // the last thing this thread did was sleep: the next quantum's start, less the time of the callback that woke it, is how long the system kept it waiting
   while (run_.load()) {
     if (parkWant_.load()) {
       std::unique_lock<std::mutex> lk(pm_);
@@ -277,7 +280,7 @@ void LiveEngine::renderLoop() {
     const uint32_t seen = wakeWord_.load();   // BEFORE the fill is read: a callback that reads after this changes the word, and the wait below returns at once
     if (ring_.fill() + kQ <= aheadTarget()) {
       const int64_t t0 = monoNs();
-      if (slept) { slept = false; const int64_t w = t0 - cbNs_.load(); if (w > 0 && w < 10000000000LL && w > rWakeNs_.load(std::memory_order_relaxed)) rWakeNs_.store(w, std::memory_order_relaxed); }   // (a figure for the status line; a host with another clock for its callbacks gets nonsense here, nothing depends on it)
+      { const int64_t ask = askNs_.exchange(0, std::memory_order_relaxed); const int64_t w = ask > 0 ? t0 - ask : 0; if (w > 0 && w < 10000000000LL) { if (w > rWakeNs_.load(std::memory_order_relaxed)) rWakeNs_.store(w, std::memory_order_relaxed); if (w > rWakeMaxNs_.load(std::memory_order_relaxed)) rWakeMaxNs_.store(w, std::memory_order_relaxed); } }   // (a figure for the status line; a host with another clock for its callbacks gets nonsense here, nothing depends on it)
       const int64_t f0 = (int64_t)ring_.written();   // the host's frame count IS the frames rendered: always the previous call's end, never a re-anchor
       const int rc = thunder_live_process(L_, l, r, kQ, f0, wallOfFrame(f0));   // the outputs are written even on an error (zeros)
       (void)rc;
@@ -293,7 +296,7 @@ void LiveEngine::renderLoop() {
       continue;
     }
     rSleeping_.store(true);
-    if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) { futexWait(&wakeWord_, seen, kRendererNapNs); slept = true; }
+    if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) { askNs_.store(0, std::memory_order_relaxed); futexWait(&wakeWord_, seen, kRendererNapNs); }   // (the ring is at its target: nothing is outstanding. A callback that reads now stamps afresh, and has changed the wake word: the wait returns at once)
     rSleeping_.store(false);
   }
   if (hooks_.stop) hooks_.stop(hooks_.user);
