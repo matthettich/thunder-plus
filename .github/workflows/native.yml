@@ -172,12 +172,12 @@ jobs:
           path: build/core/Release/thunder_core.lib
           retention-days: 7
 
-  # W-TFX: the same core built by clang-cl (the VS "ClangCL" toolset), which also builds the upstream DSP (tfx / pe / mods; the sources need clang or gcc, so the cl.exe job above skips them).
+  # W-TFX: the same core built by clang-cl (the VS "ClangCL" toolset), which also builds the upstream DSP (tfx / pe / mods) and pump (the sources need clang or gcc, so the cl.exe job above skips them).
   # The cl.exe job stays as the portability check of the core. Docs: docs/port/W-TFX-PLAN.md, docs/port/W-TFX-NOTES.md.
   windows-clangcl:
     name: Core (Windows x64, clang-cl, with the effects)
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -211,27 +211,23 @@ jobs:
           grep -rl "thunder_dsp" build --include=*.vcxproj | head -3
           grep -h -o "<RuntimeLibrary>[A-Za-z]*</RuntimeLibrary>" -r build/core/dsp --include=*.vcxproj | sort | uniq -c
           grep -h -o "<ExceptionHandling>[A-Za-z]*</ExceptionHandling>" -r build/core/dsp --include=*.vcxproj | sort | uniq -c
-      # live_meters2 parts (3) to (7) expect the pump COMP slot (type 201) in the chain: there is no pump on Windows until W-PUMP, so it fails here for that reason only (see the separate step below, kept visible).
-      - run: ctest --test-dir build -C Release --output-on-failure -E "^live_meters2$"
-      - name: "live_meters2: gate on everything except the three known pump-only checks (until W-PUMP)"
-        shell: bash
-        run: |
-          ctest --test-dir build -C Release -R "^live_meters2$" -V > lm2.log 2>&1 || true
-          grep -E "TFX:|FAIL|checks" lm2.log | cut -c1-300
-          [ "$(grep -c 'TFX: yes' lm2.log)" -eq 1 ] || { echo "TFX: yes missing"; exit 1; }
-          [ "$(grep -c 'FAIL .*test_live_meters2.cpp' lm2.log)" -eq 3 ] || { echo "expected exactly 3 FAIL lines"; exit 1; }
-          grep -q 'FAIL .*badSlots == 0: slots mask is 0b111 for a chain of 3' lm2.log || { echo "pump check 1 (slots mask) not among the failures"; exit 1; }
-          grep -q 'FAIL .*ntype == 2 \* dy.size(): both dynamics slots carry their core type id' lm2.log || { echo "pump check 2 (type ids) not among the failures"; exit 1; }
-          grep -q 'FAIL .*nred > 0 && minRed < -3: the pump COMP slot' lm2.log || { echo "pump check 3 (COMP reduction) not among the failures"; exit 1; }
-          grep -q 'live_meters2: [0-9]* checks, 3 failed' lm2.log || { echo "summary is not '3 failed'"; exit 1; }
+      # W-PUMP: pump is built here too (thunder_pump / thunder_pump_synth / thunder_pump_pffft by clang-cl), so live_meters2 runs in the full ctest with all its checks and nothing is excluded.
+      - name: "render_api_oom alone, verbose and with a time limit (W-PUMP diagnosis: it ran for an hour with pump built)"
+        continue-on-error: true
+        run: ctest --test-dir build -C Release -R "^render_api_oom$" -V --timeout 240
+      - run: ctest --test-dir build -C Release --output-on-failure --timeout 900
       - name: The effects must RUN here, not skip (TFX macro, fx / padfx / modfx figures)
         shell: bash
         run: |
-          ctest --test-dir build -C Release -R "^(fx|fxzero|padfx|live_chlvl|live_masterm|fxsong|modfx|dsp_layout)$" --no-tests=error -V > subset.log 2>&1; rc=$?
+          rc=0
+          ctest --test-dir build -C Release -R "^(fx|fxzero|padfx|live_chlvl|live_masterm|live_meters2|fxsong|modfx|dsp_layout|pump|pumpsynth|pumpsynth_fuzz|live_fxvalues|dsp_smoke_pump_all|dsp_smoke_pump_synth)$" --no-tests=error -V > subset.log 2>&1 || rc=$?
           cat subset.log
           [ $rc -eq 0 ] || { echo "subset failed (rc=$rc)"; exit 1; }
           if grep -Eq "\*\*\*Skipped|Not Run" subset.log; then echo "a test of the effects subset skipped"; exit 1; fi
-          [ "$(grep -c 'TFX: yes' subset.log)" -eq 2 ] || { echo "TFX: yes expected 2 times"; exit 1; }
+          [ "$(grep -c 'TFX: yes' subset.log)" -eq 3 ] || { echo "TFX: yes expected 3 times"; exit 1; }
+          # W-PUMP: the pump must be hosted, not left out of the chain
+          if grep -Eq "pump through the host: not run|not run on this platform" subset.log; then echo "a pump test did not run (no pump library)"; exit 1; fi
+          grep -q "live_meters2: [0-9]* checks, 0 failed" subset.log || { echo "live_meters2 must pass every check (it ran the pump COMP slot)"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: thunder_core-windows-clangcl-x64
