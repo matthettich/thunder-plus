@@ -236,6 +236,17 @@ constexpr int kBgQuanta = 48;            // 128 ms at 48 kHz (GUESS. 24 was the 
 // What the floor did, for the status line (the line is not refreshed while the screen is off, so these are totals): how often it was set, and the short reads that happened UNDER it.
 std::atomic<int> g_bgCount{0};
 std::atomic<uint64_t> g_bgShortAt{0}, g_bgShorts{0};
+// PLAY boost (30 Nov, the Fold: "clicks when playback starts"; a fresh start read `short reads 174 (12416 fr)`, `lowest fill ever 0` with the floor never set: the ring ran dry AFTER the first second, which is
+// the start of playback, not the engine's start). The first quanta of a play are the dearest (effects commit and wake, voices start, the CPU comes up from idle) and a 10.7 ms ring has no room for them.
+// So a play raises the floor to kPlayQuanta BEFORE the command is posted, waits (at most kPlayFillWaitMs, on the caller's bridge / notification thread, never the audio or the main one) until the renderer has
+// filled it with the cheap quanta of a stopped transport, and the poller's tick lifts it kPlayBoostNs later; the ring then drains back to the user's depth by itself. The cost: PLAY sounds up to
+// kPlayQuanta later, and pads are that much later for the boost's length. Not confirmed on the device: the status line counts the short reads since the last PLAY.
+constexpr int kPlayQuanta = 32;                       // 85 ms at 48 kHz (GUESS)
+constexpr int64_t kPlayBoostNs = 1500000000LL;        // GUESS
+constexpr int kPlayFillWaitMs = 150;
+std::atomic<int64_t> g_boostUntilNs{0};               // 0: no boost
+std::atomic<int> g_playCount{0};
+std::atomic<uint64_t> g_playShortAt{0};
 constexpr int kRendHintPct = 50;         // the renderer's ADPF target as a share of one quantum's length (GUESS, as kHintTargetPct)
 // The renderer thread's own business, done ON that thread through LiveEngine's hooks: its nice value and its ADPF session. It is an ordinary (CFS) thread, so the binder call that makes the session is fine here.
 // The five APerformanceHint calls are g_hint's (resolved under g_dev in nativeStart before the thread exists; never changed afterwards).
@@ -371,13 +382,16 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   g.midiOn = false;
   if (thunder_midi* cm = thunder_live_midi(eng->handle())) g.midiOn = tpa::host().engineStartExternal(cm, (double)g.device.sampleRate, &liveTsRead, nullptr);
   if (!g.midiOn) LOGI("MIDI host did not start (MIDI out and in are off)");
-  eng->setTickHook([] {   // the poller thread: the clock map's latency floor (nativeStatus only posts it); a BUSY answer keeps it pending, so it is tried again at the next tick (B5)
+  eng->setTickHook([er = eng.get()] {   // (er: the hook runs on the engine's own poller thread, which the engine joins before it dies; a shared copy here could end the engine ON that thread)
+    // the poller thread: the clock map's latency floor (nativeStatus only posts it); a BUSY answer keeps it pending, so it is tried again at the next tick (B5)
+    { int64_t u = g_boostUntilNs.load(); if (u != 0 && monoNs() > u && g_boostUntilNs.compare_exchange_strong(u, 0)) er->setAheadFloor(g_background.load() ? kBgQuanta : 0); }   // the play boost ends here (about every 100 ms: exactness does not matter)
     const int64_t v = g.pendLatNs.load();
     if (v < 0 || !g.midiOn) return;
     const int rc = tpa::host().setOutLatencyNs(v);
     if (rc == 0) g.lastLatNs = v;
     if (rc != THUNDER_LIVE_E_BUSY) { int64_t exp = v; g.pendLatNs.compare_exchange_strong(exp, -1); }
   });
+  g_boostUntilNs.store(0); g_playShortAt.store(0);
   g_aheadRunning.store(ec.renderAhead); eng->setAheadFloor(g_background.load() ? kBgQuanta : 0);
   g_bgShortAt.store(0);   // a new engine counts its short reads from 0: the floor's own count starts there too
   { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
@@ -557,8 +571,19 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   return env->NewStringUTF((std::string(head) + notes + "]}").c_str());
 }
 
+// The floor the shell wants now: the background's, a play boost's, or none.
+static int floorWanted() { const int bg = g_background.load() ? kBgQuanta : 0; const int pb = g_boostUntilNs.load() != 0 ? kPlayQuanta : 0; return bg > pb ? bg : pb; }
+// Before a play command is posted (see kPlayQuanta). The caller's thread sleeps here, at most kPlayFillWaitMs.
+static void playBoost(tpa::LiveEngine* eng) {
+  if (!eng->renderAhead()) return;
+  g_boostUntilNs.store(monoNs() + kPlayBoostNs); eng->setAheadFloor(floorWanted());
+  for (int i = 0; i < kPlayFillWaitMs / 2 && !eng->aheadFull(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  g_playCount.fetch_add(1); g_playShortAt.store(eng->shortReads());
+}
+
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlay(JNIEnv*, jobject, jint row) {
   auto eng = g.eng.get(); if (!eng) return -2;
+  playBoost(eng.get());
   const uint32_t seed = (uint32_t)(monoNs() & 0x7fffffff) | 1u;
   return eng->call([=](thunder_live* L) {
     thunder_live_play_opts po; std::memset(&po, 0, sizeof po);
@@ -790,6 +815,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeVarSet(J
 // play {mode,row,at?,...}: every field of thunder_live_play_opts the page can send. t0 < 0: the next quantum + 0.08 s.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(JNIEnv*, jobject, jint mode, jint row, jint track, jint sect, jint phrase, jint hasLoop, jint y0, jint y1, jlong t0, jint hasSeed, jint seed, jint pdc, jlong onlyBits, jint hasOnly) {
   auto eng = g.eng.get(); if (!eng) return -2;
+  playBoost(eng.get());
   const uint32_t rs = (uint32_t)(monoNs() & 0x7fffffff) | 1u;
   return eng->call([=](thunder_live* L) {
     thunder_live_play_opts po; std::memset(&po, 0, sizeof po);
@@ -881,7 +907,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[1200];
+  char b[1500];
   const int cbMax = g_cbMax.load(std::memory_order_relaxed);
   auto eng = g.eng.get();
   tpa::AheadStats ah; if (eng) ah = eng->aheadStats(true);   // (the reader of the line resets the two windows: lowest fill, slowest quantum)
@@ -897,9 +923,10 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const size_t m = std::strlen(b);
   if (ah.on) {
     const int rs = g_rh.state.load();
-    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wait %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
-                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? " BACKGROUND FLOOR" : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6, (double)ah.wakeMaxNs * 1e-6, ah.fillMinEver, g_bgCount.load(),
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wait %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), plays %d (short reads since the last %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+                  ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? (g_background.load() ? " BACKGROUND FLOOR" : " PLAY FLOOR") : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6, (double)ah.wakeMaxNs * 1e-6, ah.fillMinEver, g_bgCount.load(),
                   (unsigned long long)(g_bgShorts.load() + (g_background.load() && ah.shortReads > g_bgShortAt.load() ? ah.shortReads - g_bgShortAt.load() : 0)),
+                  g_playCount.load(), (unsigned long long)(ah.shortReads > g_playShortAt.load() ? ah.shortReads - g_playShortAt.load() : 0),
                   (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
@@ -923,7 +950,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead
 // The shell: the app left the front (true) or came back (false). In the background the ring runs at least kBgQuanta deep (nobody plays pads then; the user's depth is kept for the return).
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) {
   const bool was = g_background.exchange(on == JNI_TRUE);
-  auto eng = g.eng.get(); if (eng) eng->setAheadFloor(on == JNI_TRUE ? kBgQuanta : 0);
+  auto eng = g.eng.get(); if (eng) eng->setAheadFloor(on == JNI_TRUE ? kBgQuanta : (g_boostUntilNs.load() != 0 ? kPlayQuanta : 0));
   if (eng && on == JNI_TRUE && !was) { g_bgCount.fetch_add(1); g_bgShortAt.store(eng->shortReads()); }
   if (eng && on != JNI_TRUE && was) { const uint64_t s = eng->shortReads(), a = g_bgShortAt.load(); if (s > a) g_bgShorts.fetch_add(s - a); }
 }

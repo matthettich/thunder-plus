@@ -197,7 +197,9 @@ int main() {
     // the shell's background floor: deeper while it is set, the user's depth untouched, and the ring drains back by itself when it is lifted
     A.setAheadFloor(24);
     CHECK(A.ahead() == 4 && A.aheadTarget() == 24 * 128 && A.aheadStats(false).floor == 24, "floor 24: target %d", A.aheadTarget());
+    CHECK(waitFor([&] { return A.aheadFull(); }, 3000), "aheadFull after the floor was raised (what a play boost waits for): fill %d", A.ringFill());
     CHECK(waitFor([&] { return A.ringFill() == 24 * 128; }, 3000), "the floor is filled: %d", A.ringFill());
+    CHECK(A.aheadFull(), "full at the floor");
     A.setAheadFloor(0);
     CHECK(A.aheadTarget() == 512, "floor lifted: target %d", A.aheadTarget());
     { const int64_t c0 = A.engineCalls(); std::vector<float> o(2 * 128); int reads = 0;

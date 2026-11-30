@@ -52,6 +52,20 @@ an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and 
 
 ## START HERE (30 Nov, 08:15): for a new chat. Everything below is background; the 29 Nov 22:30 section has the detail.
 
+**UPDATE 30 Nov, 08:40 (new chat; Fable).** **The two render-ahead fixes are a PR into `native`: branch `n2/play-boost-unfold-floor`** (C++ in `live_jni.cpp` / `live_engine.*`, Kotlin in `MainActivity` / `DebugOverlay`;
+the host test `test_android_render_ahead` passes here, the JNI and Kotlin are compiled by CI only, nothing run on a device).
+- **Start clicks: a PLAY BOOST, not the engine-start reading above.** `lowest fill ever 0` leaves out the first second of audio read, so the ring ran dry AFTER the engine's start: at the start of playback (dear first quanta against
+  a 10.7 ms ring). `nativePlay` / `nativePlayEx` now raise the floor to `kPlayQuanta` = 32 (85 ms) BEFORE the play command, wait up to 150 ms on the caller's thread for the ring to fill (`LiveEngine::aheadFull`), and the poller's tick
+  lifts it 1.5 s later. All three numbers are GUESSES. The page sends no `at` with play (t0 = the next rendered quantum + 0.08 s), so a deep ring cannot put t0 in the past. Cost: PLAY sounds up to 85 ms later and pads are that
+  much later for 1.5 s after a PLAY. The status line gained `plays N (short reads since the last M)` and says `PLAY FLOOR` while it is on: **M after one PLAY is the number to ask the owner for.** If M is still large,
+  the cause is longer than 85 ms (his 12416 short frames = 259 ms in all, over an unknown number of plays): then look at what the first quanta of a play cost (`worst` in the same line), not at a deeper floor.
+- **Unfold: `MainActivity.busyFloor()`** sets the background floor (48 quanta) from `onConfigurationChanged` and `onMultiWindowModeChanged` while the app is shown, lifted 4 s later (the same `toFront`). It is set when the change is
+  reported, so the first moment of an unfold is not covered; `floor set N times` now counts unfolds too.
+- **COPY RESULTS starts with `app: <versionName> (build N, channel)`.**
+- **Owner's test for its APK:** fresh start, PLAY (clicks?), COPY RESULTS; unfold and fold while playing; pads right after PLAY (do they feel late?).
+- **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
+  jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
+
 **State.** `native` is green and carries page build 710 (#410 merged, a plain sync), pump `59d7ea5`, 26 pump types on every platform incl. Windows, and the Android engine-resume fix (#405). Steps 1 to 3 of the 29 Nov list are done.
 Open PRs: only #364 (pad ALT + arrows, build 705; needs a new number, 711). The owner's priority: **a stable Android build, then Mac, then Windows.** His usage is tight until Mon 30 Nov 19:00 Mountain.
 
