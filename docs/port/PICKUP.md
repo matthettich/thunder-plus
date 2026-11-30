@@ -50,6 +50,25 @@ plan; sections 1 to 4 and 9), `HANDOVER.md` on `beta` (the web app, the owner's 
 **The owner asked (22:33) for check-ins at 00:05 and 05:10 (his 5-hour usage windows) and 19:05 on 30 Nov, to keep working on the ports, and was sent: the Android alpha link with install steps, a test checklist, and a prompt for
 an outside agent (Freebuff) to hunt bugs; he will send a summary of what he and that agent find.** The Android alpha = the rolling link once BUILD.txt names `native` at `cfb0487` or later.
 
+## START HERE (30 Nov, 08:15): for a new chat. Everything below is background; the 29 Nov 22:30 section has the detail.
+
+**State.** `native` is green and carries page build 710 (#410 merged, a plain sync), pump `59d7ea5`, 26 pump types on every platform incl. Windows, and the Android engine-resume fix (#405). Steps 1 to 3 of the 29 Nov list are done.
+Open PRs: only #364 (pad ALT + arrows, build 705; needs a new number, 711). The owner's priority: **a stable Android build, then Mac, then Windows.** His usage is tight until Mon 30 Nov 19:00 Mountain.
+
+**NEXT, the lead's (audio path; Fable): two Android render-ahead fixes from the owner's 07:40 report** (fresh start, build 590 or later: `short reads 174 (12416 fr)`, `lowest fill ever 0`, `floor set 0 times`, `worst wait 0.6 ms (ever 13.1)`,
+renderer 29 %, 0 xruns):
+1. **Clicks when playback starts.** Reading (not confirmed in code): the callback starts reading before the ring has reached its target, so the first reads are short. Fix to look at: fill the ring to the target before the first
+   non-silent quantum is due (or hold the transport start until it is), and do not count / sound short reads while the engine is still starting.
+2. **Stutter and clicks when the Fold is UNFOLDED while playing** (the owner: an edge case, wanted if easy). The #398 screen floor (48 quanta kept 4 s after the activity is visible again) is set from the activity's
+   visibility hooks; an unfold is a configuration change / resize with no stop / start, so the floor is never set while the WebView relays out the whole page and the renderer waits up to 13 ms against a 10.7 ms ring. Fix to look at:
+   set the same floor from `onConfigurationChanged` / the window-size callback (and on multi-window changes), 4 s as now.
+   Also: **print the app's version (versionName / the CI build number) in COPY RESULTS**; the owner cannot find it.
+   Then a test APK with: PLAY from a fresh start (clicks?), unfold while playing, COPY RESULTS.
+**Waiting on the owner:** the long-background test of #405 (he started one at 07:44 for 30 to 60 min; the original failure came after 106 min, so a longer one is still wanted); a first run of the Mac and Windows rolling builds
+(nobody has opened either on real hardware; `DESKTOP-RELEASE-NOTES.md` has the install steps and the Windows punch list, the Mac PC7 punch list is in HANDOVER on `beta`).
+**Not traced:** the one-off "native engine stopped" toast on build 587 with ELECTRO (see the 00:45 update).
+**A check-in is scheduled in the old chat for 19:05 on 30 Nov; if the owner has moved to a new chat, that chat does this list and the old check-in should only confirm nothing is left behind.**
+
 **UPDATE 30 Nov, 05:30 (the 05:10 check-in).** **#409 is MERGED (merge commit `9f0164d`): `native` carries web build 709 and the native pump pin `59d7ea5`; all CI green (the first Windows build without the f4 patch step passed).
 Step 3 of the 29 Nov list is DONE.** CodeRabbit's one note there (FIT changes BOUNCE's sound where hits used to overlap) is the intended fix, answered on the PR. **#351 (PC8, now build 710) is merged into `beta` (`852b78e`)**
 after a Sonnet refresh and the lead's read of its code diff (recovery.drop on a clean state, the fx.dyn age constant, master.resetPeak behind a cap no shell sets, Send / Receive `lab` not sent as chain.edit).
