@@ -379,6 +379,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     if (rc != THUNDER_LIVE_E_BUSY) { int64_t exp = v; g.pendLatNs.compare_exchange_strong(exp, -1); }
   });
   g_aheadRunning.store(ec.renderAhead); eng->setAheadFloor(g_background.load() ? kBgQuanta : 0);
+  g_bgShortAt.store(0);   // a new engine counts its short reads from 0: the floor's own count starts there too
   { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
   eng->startThreads();
@@ -896,7 +897,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const size_t m = std::strlen(b);
   if (ah.on) {
     const int rs = g_rh.state.load();
-    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wake %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wait %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
                   ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? " BACKGROUND FLOOR" : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6, (double)ah.wakeMaxNs * 1e-6, ah.fillMinEver, g_bgCount.load(),
                   (unsigned long long)(g_bgShorts.load() + (g_background.load() && ah.shortReads > g_bgShortAt.load() ? ah.shortReads - g_bgShortAt.load() : 0)),
                   (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());

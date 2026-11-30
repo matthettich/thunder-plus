@@ -216,7 +216,8 @@ Same load, **playing** (owner, 3 min later): `playing row 54 · voices 12 · pea
 ### Step 3c (29 Nov, branch n2/f4d-screen-floor): the return to the front
 - The deep ring is kept for `kFrontGraceMs` = 4 s after `onStart` (MainActivity posts the lift; `onStop` cancels it). GUESS.
 - `kBgQuanta` 24 -> 48 (128 ms): room for a longer wait at the switch.
-- The line gains totals that are never reset: `worst wake (ever N)`, `lowest fill ever`, `floor set N times (short reads under it M)`. M > 0 with a floor of 128 ms means the thread was kept waiting longer than that, and "ever" says how long.
+- The line gains totals that are never reset: `worst wait (ever N)`, `lowest fill ever`, `floor set N times (short reads under it M)`.
+- **`worst wake` measured the wrong thing** (CodeRabbit on #398): it took the time since the LAST callback, and callbacks keep coming while the renderer is held up, so a 200 ms hold read as 0.4 ms (the 17:43 reading's figure says nothing). It is now `worst wait`: from the FIRST callback that left the ring a quantum short of its target to the start of the renderer's next quantum. That covers both causes of a short read, the thread kept waiting and a slow quantum (`worst` still shows the quantum alone).
 - NOT the render-ahead change (checked in the code, Sonnet's read): the page does not follow the song on the native engine because nothing on the page consumes the engine's `rows` / `pos` events for the playhead yet (PC5 in N2-PAGE-CLIENT.md is still "next"); tracker effect commands are in the song data and rendered by the core, no timed page commands are involved.
 - **Owner test:** play, screen off 30 s, screen on, wait 5 s, COPY RESULTS. Pass: no stutter at the switch; `short reads under it 0`. If it stutters, the two "ever" figures say whether a deeper ring can help.
 
