@@ -43,6 +43,23 @@ object WebFiles {
     private val ids = AtomicInteger(1)
     private val chooserSeq = AtomicInteger(0)
     private var act: WeakReference<Activity>? = null
+    private var webRef: WeakReference<WebView>? = null
+
+    /** The WebView the outcome of every save is reported to (see [postResult]); MainActivity calls it next to [attach]. */
+    fun attachWeb(web: WebView) { webRef = WeakReference(web) }
+
+    /**
+     * Tells the page how a save ended: `window.__tpSaveDone(name, outcome, reason)` (outcome "saved", "cancelled" or "failed"). Always posted to the main thread (the WebView is never touched off it); an old page
+     * without the hook is unharmed (the script guards it). Called only through a transfer's [SaveReporter], so one transfer reports once.
+     */
+    private fun postResult(name: String, outcome: SaveOutcome, reason: String) {
+        main.post {
+            try {
+                val w = webRef?.get() ?: return@post
+                w.evaluateJavascript("try{window.__tpSaveDone&&window.__tpSaveDone(${JSONObject.quote(name)},${JSONObject.quote(outcome.wire)},${JSONObject.quote(reason)})}catch(e){}", null)
+            } catch (t: Throwable) { Log.i(TAG, "report: $t") }
+        }
+    }
 
     // ---- open: <input type=file> --------------------------------------------------------------------------------------------------------------------------------------------------
     private class Chooser(val code: Int, val cb: ValueCallback<Array<Uri>>, val params: WebChromeClient.FileChooserParams)
@@ -89,6 +106,8 @@ object WebFiles {
         @Volatile var done = false
         @Volatile var gotChunk = false
         val startedAt = System.currentTimeMillis()
+        /** The one report of how this transfer ended (saved / cancelled / failed) to the page. */
+        val reporter = SaveReporter { o, r -> postResult(SaveNames.choose(disposition, name, mime), o, r) }
     }
     private val transfers = java.util.concurrent.ConcurrentHashMap<String, Transfer>()
     private val ready = ArrayDeque<Transfer>()          // main thread only: received, waiting for the save picker
@@ -97,7 +116,7 @@ object WebFiles {
     private val taken = TakenUrls()                 // blob URLs the page-side intercept already took: the DownloadListener must not save them a second time
 
     private fun newTransfer(ctx: Context, disposition: String?, name: String?, mime: String?): Transfer? {
-        if (transfers.size >= MAX_OPEN) { toast(ctx, SaveMessages.failed(SaveNames.choose(disposition, name, mime), "too many saves at once")); return null }
+        if (transfers.size >= MAX_OPEN) { val nm = SaveNames.choose(disposition, name, mime); toast(ctx, SaveMessages.failed(nm, "too many saves at once")); postResult(nm, SaveOutcome.FAILED, "too many saves at once"); return null }
         val id = "d" + ids.getAndIncrement()
         val f = File(ctx.cacheDir, "$PREFIX$id.part")
         val t = Transfer(id, f, ChunkAssembler(FileSink(f)), disposition)
@@ -119,7 +138,7 @@ object WebFiles {
             val t = newTransfer(a, contentDisposition, null, mimeType) ?: return
             id = t.id
             web.evaluateJavascript(script(url, t.id, SaveNames.fromDisposition(contentDisposition)), null)   // fetches the blob NOW (the page revokes it after 5 s); the answer is the chunks
-        } catch (t: Throwable) { Log.i(TAG, "download: $t"); id?.let { drop(it) }; toast(a, SaveMessages.failed("the file", SaveMessages.reason(t))) }
+        } catch (t: Throwable) { Log.i(TAG, "download: $t"); id?.let { i -> transfers[i]?.reporter?.report(SaveOutcome.FAILED, SaveMessages.reason(t)); drop(i) }; toast(a, SaveMessages.failed("the file", SaveMessages.reason(t))) }
     }
 
     /** Before the first page load: the tracker runs at document start in every load of the app's page (when the WebView supports it). */
@@ -181,6 +200,9 @@ object WebFiles {
 
     /** The only object the page can call (addJavascriptInterface "ThunderDl"): it accepts chunks and an abort, nothing else. Called on a WebView binder thread. */
     class Receiver(private val ctx: Context) {
+        /** True: this shell tells the page how every intercepted save ended (`window.__tpSaveDone`), so the page may wait for it before it calls the song saved. Older shells have no such method. */
+        @JavascriptInterface fun reportsResult(): Boolean = true
+
         /** The tracker says once per page load that it is installed (for logcat). */
         @JavascriptInterface fun ping() { Stats.pings++; Log.i(TAG, "save intercept installed in the page") }
 
@@ -191,7 +213,7 @@ object WebFiles {
                 Stats.intercepted++; Stats.last = "started ${(name ?: "").take(60)}"
                 Log.i(TAG, "save intercepted: ${(name ?: "").take(60)}")
                 newTransfer(ctx, null, name?.take(300), mime?.take(100))?.id ?: ""
-            } catch (e: Throwable) { Log.i(TAG, "begin: $e"); main.post { toast(ctx, SaveMessages.failed(SaveNames.choose(null, name, mime), SaveMessages.reason(e))) }; "" }
+            } catch (e: Throwable) { Log.i(TAG, "begin: $e"); postResult(SaveNames.choose(null, name, mime), SaveOutcome.FAILED, SaveMessages.reason(e)); main.post { toast(ctx, SaveMessages.failed(SaveNames.choose(null, name, mime), SaveMessages.reason(e))) }; "" }
         }
 
         @JavascriptInterface fun chunk(id: String?, seq: Int, last: Boolean, name: String?, mime: String?, b64: String?): String {
@@ -217,6 +239,7 @@ object WebFiles {
     private fun fail(t: Transfer, why: String) {
         Log.i(TAG, "transfer ${t.id}: $why"); Stats.failed++; Stats.last = "failed: ${why.take(80)}"
         val a = act?.get()
+        t.reporter.report(SaveOutcome.FAILED, why.take(120))
         if (transfers.remove(t.id) != null) { try { t.file.delete() } catch (e: Throwable) { }; main.post { if (a != null) toast(a, SaveMessages.failed(nameOf(t), why)) } }
     }
 
@@ -228,8 +251,8 @@ object WebFiles {
             if (t.done || !transfers.containsKey(t.id)) return@postDelayed
             val v = SaveWatch.verdict(t.gotChunk, System.currentTimeMillis() - t.startedAt, System.currentTimeMillis() - t.lastChunkAt)
             when (v) {
-                SaveWatch.Verdict.NO_FILE -> { val why = "the page did not hand over the file"; if (t.asm.abort(why)) fail(t, why) else drop(t.id) }
-                SaveWatch.Verdict.STALLED -> { val why = "no data from the page"; if (t.asm.abort(why)) fail(t, why) else drop(t.id) }
+                SaveWatch.Verdict.NO_FILE -> { val why = "the page did not hand over the file"; if (t.asm.abort(why)) fail(t, why) else { t.reporter.report(SaveOutcome.FAILED, why); drop(t.id) } }
+                SaveWatch.Verdict.STALLED -> { val why = "no data from the page"; if (t.asm.abort(why)) fail(t, why) else { t.reporter.report(SaveOutcome.FAILED, why); drop(t.id) } }
                 SaveWatch.Verdict.WAIT -> watch(t)
             }
         }, SaveWatch.POLL_MS)
@@ -243,7 +266,7 @@ object WebFiles {
         val a = act?.get()
         while (true) {
             val t = ready.removeFirstOrNull() ?: return
-            if (a == null || a.isFinishing || a.isDestroyed) { drop(t.id); continue }
+            if (a == null || a.isFinishing || a.isDestroyed) { t.reporter.report(SaveOutcome.FAILED, "the app was closed"); drop(t.id); continue }
             try {
                 val name = nameOf(t)
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(SaveNames.mimeFor(t.mime, name)).putExtra(Intent.EXTRA_TITLE, name)
@@ -251,7 +274,7 @@ object WebFiles {
                 a.startActivityForResult(i, REQ_SAVE)
                 Stats.pickers++; Stats.last = "save dialog for $name"
                 return
-            } catch (e: Throwable) { Log.i(TAG, "save picker: $e"); Stats.failed++; Stats.last = "no save dialog: ${SaveMessages.reason(e)}"; saving = null; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), "no save dialog on this device")) }
+            } catch (e: Throwable) { Log.i(TAG, "save picker: $e"); Stats.failed++; Stats.last = "no save dialog: ${SaveMessages.reason(e)}"; saving = null; t.reporter.report(SaveOutcome.FAILED, "no save dialog on this device"); drop(t.id); toast(a, SaveMessages.failed(nameOf(t), "no save dialog on this device")) }
         }
     }
 
@@ -259,19 +282,19 @@ object WebFiles {
         val t = saving; saving = null
         val a = act?.get()
         if (t != null) {
-            if (uri == null) { Stats.cancelled++; Stats.last = "not saved (dialog cancelled)"; drop(t.id); if (a != null) toast(a, SaveMessages.notSaved()) }
-            else if (a == null) drop(t.id)
+            if (uri == null) { Stats.cancelled++; Stats.last = "not saved (dialog cancelled)"; t.reporter.report(SaveOutcome.CANCELLED, "dialog cancelled"); drop(t.id); if (a != null) toast(a, SaveMessages.notSaved()) }
+            else if (a == null) { t.reporter.report(SaveOutcome.FAILED, "the app was closed"); drop(t.id) }
             else {
                 val app = a.applicationContext
                 try {
                     writer.execute {
                         val name = nameOf(t)
-                        val msg = try { copyOut(app, t.file, uri); Stats.saved++; SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; SaveMessages.failed(name, SaveMessages.reason(e)) }
+                        val msg = try { copyOut(app, t.file, uri); Stats.saved++; t.reporter.report(SaveOutcome.SAVED, ""); SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); SaveMessages.failed(name, SaveMessages.reason(e)) }
                         Stats.last = msg.take(100)
                         drop(t.id)
                         main.post { toast(app, msg) }
                     }
-                } catch (e: Throwable) { Stats.failed++; Stats.last = "failed: ${SaveMessages.reason(e)}"; drop(t.id); toast(a, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
+                } catch (e: Throwable) { Stats.failed++; Stats.last = "failed: ${SaveMessages.reason(e)}"; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); drop(t.id); toast(a, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
             }
         }
         showNext()
