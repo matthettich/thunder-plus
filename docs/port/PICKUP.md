@@ -72,6 +72,14 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
+**UPDATE 30 Nov, 12:20 (Opus).** **#412 (play boost, unfold floor, version in COPY RESULTS) and #415 (Mac native minimum macOS 13.3) are MERGED into `native` (`73494b9`).** The Mac native zip's
+binary says `minos 13.3` and Info.plist `LSMinimumSystemVersion 13.3` (13.3, not 13.0: `jsmath.cpp` uses `std::to_chars` for doubles); the owner had been refused by a build that said 26.0.
+**The owner's Android signing secrets are SET (four: `ANDROID_KEYSTORE_B64`, `_PASS`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`; the HANDOVER note lists only three: fix it on `beta`).** First signed builds:
+run 46485438717 (dispatch, release=true): pre-releases `native-android-beta-600` / `native-android-stable-600`, `-signed.apk`; the rolling `android-beta-test` link now serves the signed beta 600 too.
+The owner must uninstall the debug-key beta once (same app id `app.thunderplus.android.beta`, a different key). Also on `beta` / `main` today: build 711 (Synth pad header on the phone, #413), `main` = `beta` (#414), desktop v1.3.23.
+Waiting on the owner: the 593+ tests (start clicks, unfold, pads after PLAY: `plays N (short reads since the last M)`), the signed APK install, a first run of the Mac native zip; the top-bar left gap (patch kept from the GUI worker:
+remove `padding-left:0` from `body.mob .top:has(.brand.bhide)` and the 480 px rule) awaits his yes. `native` still carries page build 710: sync `beta` (711) into `native` next.
+
 **THE OWNER'S GATE (30 Nov, 09:09): "It's very important that all versions of Thunder Plus can open the same song files"; once the builds exist, check they all load the same files.** Plan (not started):
 - What is shared: every build reads and writes `.thunder` files with the PAGE's code (JSON: `{"app":"thunder-project","v":1,"build":N,"song":{"app":"thunder-song","v":6,...}}`); the web app, the Electron desktop app and the
   native shells (Android WebView, Mac WKWebView, Windows WebView2) all embed a page build. So the risks are not two parsers but: (1) PAGE BUILD SKEW between platforms (a file saved by build 711 opened by a shell still
