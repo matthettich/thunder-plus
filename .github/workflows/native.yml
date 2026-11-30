@@ -466,7 +466,9 @@ jobs:
   android-beta-test-link:
     name: Rolling beta test APK link
     needs: android-release-build
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # 30 Nov: only the owner-signed builds of `native` (push / manual run) replace the rolling link. A pull request's APK is signed with the public debug key, and once the owner runs
+    # signed builds a debug-key APK will not install over them (he had to uninstall, losing the app's songs). A PR's APK is still in that run's artifacts.
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
