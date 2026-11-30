@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
+import android.net.Uri
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -69,9 +72,16 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted() }
-            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished") }
+            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished"); WebFiles.injectNameTracker(view) }
         }
+        // Open / Save in the page (WebFiles.kt): the page's <input type=file> and its blob: downloads need the app to implement them
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean = WebFiles.chooseFiles(this@MainActivity, cb, params)
+        }
+        webView.setDownloadListener { url, _, contentDisposition, mimeType, _ -> WebFiles.onDownload(this, webView, url, contentDisposition, mimeType) }
+        webView.addJavascriptInterface(WebFiles.Receiver(applicationContext), "ThunderDl")
         bridge.install()
+        WebFiles.attach(this)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
         SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND)
         if (Build.VERSION.SDK_INT >= 33) registerBack()
@@ -98,6 +108,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (WebFiles.onResult(requestCode, resultCode, data)) return
         SongFiles.onResult(applicationContext, requestCode, resultCode, data)
     }
 
