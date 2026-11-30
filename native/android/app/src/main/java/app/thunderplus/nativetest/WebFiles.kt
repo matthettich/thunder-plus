@@ -36,7 +36,6 @@ object WebFiles {
     const val REQ_SAVE = 7312
     private const val PREFIX = "webdl-"
     private const val MAX_OPEN = 3                      // transfers in flight (receiving or waiting for the save picker)
-    private const val STALL_MS = 45_000L                // no chunk for this long while receiving: the transfer is dropped and the owner told
     private val main = Handler(Looper.getMainLooper())
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "thunder-webfiles-write").also { t -> t.isDaemon = true } }
     private val ids = AtomicInteger(1)
@@ -85,35 +84,72 @@ object WebFiles {
         @Volatile var mime: String = ""
         @Volatile var lastChunkAt = System.currentTimeMillis()
         @Volatile var done = false
+        @Volatile var gotChunk = false
+        val startedAt = System.currentTimeMillis()
     }
     private val transfers = java.util.concurrent.ConcurrentHashMap<String, Transfer>()
     private val ready = ArrayDeque<Transfer>()          // main thread only: received, waiting for the save picker
     private var saving: Transfer? = null                // main thread only: its save picker is open
 
-    /** DownloadListener.onDownloadStart (main thread). Only `blob:` URLs are taken; anything else is none of the shell's business (as before). */
+    private val taken = TakenUrls()                 // blob URLs the page-side intercept already took: the DownloadListener must not save them a second time
+
+    private fun newTransfer(ctx: Context, disposition: String?, name: String?, mime: String?): Transfer? {
+        if (transfers.size >= MAX_OPEN) { toast(ctx, SaveMessages.failed(SaveNames.choose(disposition, name, mime), "too many saves at once")); return null }
+        val id = "d" + ids.getAndIncrement()
+        val f = File(ctx.cacheDir, "$PREFIX$id.part")
+        val t = Transfer(id, f, ChunkAssembler(FileSink(f)), disposition)
+        t.mime = mime ?: ""; if (!name.isNullOrBlank()) t.name = name
+        transfers[id] = t
+        watch(t)
+        return t
+    }
+
+    /** DownloadListener.onDownloadStart (main thread): the FALLBACK for a blob download that does reach the listener (the page-side intercept below normally takes the click first). Only `blob:` URLs; one save is never handled twice. */
     fun onDownload(a: Activity, web: WebView, url: String?, contentDisposition: String?, mimeType: String?) {
         if (url == null || !url.startsWith("blob:")) return
-        val id = "d" + ids.getAndIncrement()
+        if (taken.wasTaken(url)) { Log.i(TAG, "download listener: $url was taken by the page intercept, ignored"); return }
+        taken.take(url)
+        Log.i(TAG, "download listener fallback took a blob download")
+        var id: String? = null
         try {
-            if (transfers.size >= MAX_OPEN) { toast(a, SaveMessages.failed(SaveNames.choose(contentDisposition, null, mimeType), "too many saves at once")); return }
-            val f = File(a.cacheDir, "$PREFIX$id.part")
-            val t = Transfer(id, f, ChunkAssembler(FileSink(f)), contentDisposition)
-            t.mime = mimeType ?: ""
-            transfers[id] = t
-            val cdName = SaveNames.fromDisposition(contentDisposition)
-            web.evaluateJavascript(script(url, id, cdName), null)   // fetches the blob NOW (the page revokes it after 5 s); the answer is the chunks
-            watch(a, t)
-        } catch (t: Throwable) { Log.i(TAG, "download: $t"); drop(id); toast(a, SaveMessages.failed("the file", SaveMessages.reason(t))) }
+            val t = newTransfer(a, contentDisposition, null, mimeType) ?: return
+            id = t.id
+            web.evaluateJavascript(script(url, t.id, SaveNames.fromDisposition(contentDisposition)), null)   // fetches the blob NOW (the page revokes it after 5 s); the answer is the chunks
+        } catch (t: Throwable) { Log.i(TAG, "download: $t"); id?.let { drop(it) }; toast(a, SaveMessages.failed("the file", SaveMessages.reason(t))) }
     }
 
-    /** Installs the `<a download>` name tracker in the page (the page removes the link at once after the click, so the name is gone when the download starts). Call from onPageFinished. */
-    fun injectNameTracker(web: WebView) {
-        try { web.evaluateJavascript(NAME_TRACKER, null) } catch (t: Throwable) { Log.i(TAG, "tracker: $t") }
+    /** Before the first page load: the tracker runs at document start in every load of the app's page (when the WebView supports it). */
+    fun installDocumentStart(web: WebView) {
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, TRACKER, setOf("https://appassets.androidplatform.net"))
+                Log.i(TAG, "save intercept: document-start script added")
+            } else Log.i(TAG, "save intercept: no document-start scripts on this WebView (page callbacks only)")
+        } catch (t: Throwable) { Log.i(TAG, "save intercept doc-start: $t") }
     }
 
-    private const val NAME_TRACKER = "(function(){if(window.__tpDlNames)return;var m=window.__tpDlNames={},k=[];" +
-        "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest&&e.target.closest('a[download]');" +
-        "if(a&&a.href&&a.href.indexOf('blob:')===0){var n=a.getAttribute('download');if(!(a.href in m))k.push(a.href);m[a.href]=n;while(k.length>20)delete m[k.shift()];}}catch(x){}},true);})();"
+    /** Installs the save intercept in the page again (idempotent in the page: a flag). Called from onPageStarted / onPageFinished / onPageCommitVisible, besides the document-start script. */
+    fun injectTracker(web: WebView, why: String) {
+        try { web.evaluateJavascript(TRACKER, null); Log.i(TAG, "save intercept injected ($why)") } catch (t: Throwable) { Log.i(TAG, "tracker: $t") }
+    }
+
+    /**
+     * The page's save path (WebView 158 on the Fold: the DownloadListener does NOT fire for the page's programmatic `a.click()` on a blob link). A capture-phase click listener: on an `a[download]` with a `blob:` href it
+     * asks the shell for a transfer (`ThunderDl.begin(name, mime, url)`), cancels the click (preventDefault + stopImmediatePropagation: the WebView does nothing else with it) and at once (the page revokes the URL after 5 s)
+     * fetches the blob and sends it in 768 KiB chunks. No `ThunderDl` (or no `begin`): the click is left alone. Every `a[download]` click is remembered by name (fallback names for the listener path).
+     */
+    private const val TRACKER = "(function(){if(window.__tpDlTrack)return;window.__tpDlTrack=1;var m=window.__tpDlNames={},k=[];" +
+        "function ping(){try{if(!window.__tpPing&&window.ThunderDl&&ThunderDl.ping){window.__tpPing=1;ThunderDl.ping();}}catch(x){}}ping();document.addEventListener('DOMContentLoaded',ping);" +
+        "document.addEventListener('click',function(e){var a=null;try{a=e.target&&e.target.closest&&e.target.closest('a[download]');}catch(x){}" +
+        "if(!a||!a.href||a.href.indexOf('blob:')!==0)return;var u=a.href,n=a.getAttribute('download')||'';" +
+        "if(!(u in m))k.push(u);m[u]=n;while(k.length>20)delete m[k.shift()];" +
+        "var T=window.ThunderDl;if(!T||!T.begin)return;var id='';try{id=T.begin(n,'',u);}catch(x){id='';}" +
+        "e.preventDefault();e.stopImmediatePropagation();if(!id)return;" +
+        "(async function(){try{var b=await (await fetch(u)).blob();var CH=786432,c=Math.max(1,Math.ceil(b.size/CH));" +
+        "for(var i=0;i<c;i++){var u8=new Uint8Array(await b.slice(i*CH,Math.min(b.size,(i+1)*CH)).arrayBuffer()),s='';" +
+        "for(var q=0;q<u8.length;q+=8192)s+=String.fromCharCode.apply(null,u8.subarray(q,q+8192));" +
+        "if(T.chunk(id,i,i===c-1,n,b.type||'',btoa(s))!=='ok')return;}}" +
+        "catch(err){try{T.abort(id,String((err&&err.message)||err));}catch(x){}}})();},true);})();"
 
     /** The script run in the page. [url] and the names are JSON strings (valid JavaScript literals). A refused chunk (the reply is not "ok") ends it: the shell has already failed the transfer. */
     private fun script(url: String, id: String, cdName: String?): String =
@@ -126,11 +162,23 @@ object WebFiles {
 
     /** The only object the page can call (addJavascriptInterface "ThunderDl"): it accepts chunks and an abort, nothing else. Called on a WebView binder thread. */
     class Receiver(private val ctx: Context) {
+        /** The tracker says once per page load that it is installed (for logcat). */
+        @JavascriptInterface fun ping() { Log.i(TAG, "save intercept installed in the page") }
+
+        /** The page's click on a blob download link: a transfer id to send chunks to, or "" when refused (the owner has been told). [url] is remembered so the DownloadListener never saves it again. */
+        @JavascriptInterface fun begin(name: String?, mime: String?, url: String?): String {
+            return try {
+                if (url != null && url.startsWith("blob:")) taken.take(url)
+                Log.i(TAG, "save intercepted: ${(name ?: "").take(60)}")
+                newTransfer(ctx, null, name?.take(300), mime?.take(100))?.id ?: ""
+            } catch (e: Throwable) { Log.i(TAG, "begin: $e"); main.post { toast(ctx, SaveMessages.failed(SaveNames.choose(null, name, mime), SaveMessages.reason(e))) }; "" }
+        }
+
         @JavascriptInterface fun chunk(id: String?, seq: Int, last: Boolean, name: String?, mime: String?, b64: String?): String {
             return try {
                 val t = transfers[id ?: ""] ?: return "unknown transfer"
                 if (t.done) return "transfer finished"
-                t.lastChunkAt = System.currentTimeMillis()
+                t.lastChunkAt = System.currentTimeMillis(); t.gotChunk = true
                 if (seq == 0) { if (!name.isNullOrBlank()) t.name = name; if (!mime.isNullOrBlank()) t.mime = mime }
                 when (val r = t.asm.accept(seq, last, b64)) {
                     is ChunkAssembler.Result.More -> "ok"
@@ -154,12 +202,17 @@ object WebFiles {
 
     private fun drop(id: String) { transfers.remove(id)?.let { t -> try { t.asm.abort("dropped") } catch (e: Throwable) { }; try { t.file.delete() } catch (e: Throwable) { } } }
 
-    /** A transfer that stops sending (the page closed, the script failed to start) is dropped with a message instead of waiting for ever. */
-    private fun watch(a: Activity, t: Transfer) {
+    /** A transfer that sends nothing for [SaveWatch.FIRST_CHUNK_MS] (the page did not hand over the file), or stops sending later (the page closed), is dropped with a message instead of waiting for ever. */
+    private fun watch(t: Transfer) {
         main.postDelayed({
             if (t.done || !transfers.containsKey(t.id)) return@postDelayed
-            if (System.currentTimeMillis() - t.lastChunkAt >= STALL_MS) { if (t.asm.abort("no data from the page")) fail(t, "no data from the page") else drop(t.id) } else watch(a, t)
-        }, STALL_MS / 3)
+            val v = SaveWatch.verdict(t.gotChunk, System.currentTimeMillis() - t.startedAt, System.currentTimeMillis() - t.lastChunkAt)
+            when (v) {
+                SaveWatch.Verdict.NO_FILE -> { val why = "the page did not hand over the file"; if (t.asm.abort(why)) fail(t, why) else drop(t.id) }
+                SaveWatch.Verdict.STALLED -> { val why = "no data from the page"; if (t.asm.abort(why)) fail(t, why) else drop(t.id) }
+                SaveWatch.Verdict.WAIT -> watch(t)
+            }
+        }, SaveWatch.POLL_MS)
     }
 
     // main thread from here

@@ -71,8 +71,9 @@ class MainActivity : Activity() {
         bridge = Bridge(this, webView)
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
-            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted() }
-            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished"); WebFiles.injectNameTracker(view) }
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted(); WebFiles.injectTracker(view, "pageStarted") }
+            override fun onPageCommitVisible(view: WebView, url: String) { WebFiles.injectTracker(view, "commitVisible") }
+            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished"); WebFiles.injectTracker(view, "pageFinished") }
         }
         // Open / Save in the page (WebFiles.kt): the page's <input type=file> and its blob: downloads need the app to implement them
         webView.webChromeClient = object : WebChromeClient() {
@@ -81,6 +82,7 @@ class MainActivity : Activity() {
         webView.setDownloadListener { url, _, contentDisposition, mimeType, _ -> WebFiles.onDownload(this, webView, url, contentDisposition, mimeType) }
         webView.addJavascriptInterface(WebFiles.Receiver(applicationContext), "ThunderDl")
         bridge.install()
+        WebFiles.installDocumentStart(webView)
         WebFiles.attach(this)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
         SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND)
