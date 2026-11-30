@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 # The oldest macOS the Mac builds run on (must be set before project()). Without it the binary's minimum is the CI runner's own SDK (macOS 26 on macos-latest, 30 Nov):
-# the owner's Mac refused the test build ("You can't use this version of the application ... with this version of macOS"). 13.0: the shell guards its newer calls with @available
-# (11.0, 13.3). Ignored on other platforms. A -D on the command line still wins.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
+# the owner's Mac refused the test build ("You can't use this version of the application ... with this version of macOS"). 13.3: the shell guards its newer calls with @available
+# (11.0, 13.3); 13.3 because the core's jsmath.cpp uses std::to_chars for doubles (introduced in macOS 13.3). Ignored on other platforms. A -D on the command line still wins.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Minimum macOS version")
 project(thunder_native LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
