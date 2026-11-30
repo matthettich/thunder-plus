@@ -72,6 +72,16 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
+**THE OWNER'S GATE (30 Nov, 09:09): "It's very important that all versions of Thunder Plus can open the same song files"; once the builds exist, check they all load the same files.** Plan (not started):
+- What is shared: every build reads and writes `.thunder` files with the PAGE's code (JSON: `{"app":"thunder-project","v":1,"build":N,"song":{"app":"thunder-song","v":6,...}}`); the web app, the Electron desktop app and the
+  native shells (Android WebView, Mac WKWebView, Windows WebView2) all embed a page build. So the risks are not two parsers but: (1) PAGE BUILD SKEW between platforms (a file saved by build 711 opened by a shell still
+  carrying 710; today `native` lags `beta` by one build), (2) the native engine's `songfit` refusing something the page accepts (it falls back to the old engine: the song still opens, but the owner should hear about it),
+  (3) each shell's file path (Android SAF, the Mac / Windows open and save dialogs, Drive) changing bytes, encoding, the extension or the name, (4) the `build` stamp: what an older build does with a newer file.
+- The check, once Android, Mac and Windows builds exist: a matrix of the owner's own songs (all use chains) plus ELECTRO and BETA-TESTING-ELECTRO, each saved on one platform and opened on every other
+  (web `main`, web `beta`, Electron, Android, Mac, Windows), checking it opens with nothing lost (a structural JSON diff after a save round trip on each), plays on the native engine (no songfit fallback), and that an
+  older build opening a newer file says so rather than losing data. Automate what CI can (a round-trip test of every shell's file layer over a corpus; songfit over the corpus); the owner does the hand-carried part.
+- Keep `native` at the same page build as `main` before that check (sync `beta` into `native` after every web build).
+
 **State.** `native` is green and carries page build 710 (#410 merged, a plain sync), pump `59d7ea5`, 26 pump types on every platform incl. Windows, and the Android engine-resume fix (#405). Steps 1 to 3 of the 29 Nov list are done.
 Open PRs: only #364 (pad ALT + arrows, build 705; needs a new number, 711). The owner's priority: **a stable Android build, then Mac, then Windows.** His usage is tight until Mon 30 Nov 19:00 Mountain.
 
