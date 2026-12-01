@@ -62,6 +62,7 @@ class MainActivity : Activity() {
             // the keyboard too (N2 H5): with it open the page's window shrinks above it instead of being covered; a fold / unfold changes the bars and the cutout the same way
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
+            overlay.topInset = b.top   // the collapsed Debug handle lives inside the status bar strip
             WindowInsetsCompat.CONSUMED
         }
 

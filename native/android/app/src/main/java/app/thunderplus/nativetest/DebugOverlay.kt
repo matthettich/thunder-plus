@@ -76,11 +76,28 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         collapsed = c
         for (v in panel) v.visibility = if (c) View.GONE else View.VISIBLE
         setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "Debug panel" else "Hide panel"
-        // Collapsed: only the small handle, top edge centred under the status bar (covers no page control); open: the full-width panel from the top.
+        applyPlacement()
+    }
+
+    /** The status bar's height in px (MainActivity's insets listener sets it; the root view pads the page by it). */
+    var topInset = 0
+        set(v) { field = v; applyPlacement() }
+
+    /**
+     * Collapsed: only the small handle, centred, drawn INSIDE the status bar strip (a negative top margin cancels the root's status-bar padding and the handle is no taller than the strip), so it covers no page control
+     * (the top bar's tabs fill the first row on the folded phone). With no status bar (inset 0) it sits at the top edge. Open: the full-width panel below the status bar; Hide / the handle closes it.
+     */
+    private fun applyPlacement() {
+        val c = collapsed; val strip = topInset > 0
         (layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.width = if (c) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
             lp.gravity = if (c) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP
+            lp.topMargin = if (c && strip) -topInset else 0
             layoutParams = lp
+        }
+        (handle.layoutParams as? LayoutParams)?.let { hp ->
+            hp.height = if (c && strip) minOf(topInset, (22 * act.resources.displayMetrics.density).toInt()) else ViewGroup.LayoutParams.WRAP_CONTENT
+            handle.layoutParams = hp
         }
     }
 
