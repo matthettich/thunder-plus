@@ -14999,8 +14999,8 @@ function sndSpecPaint(){
     g.fillStyle = C.ink; g.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), 4 * dpr, y - 2 * dpr); g.globalAlpha = 1;
   }
   // where each sounding note is in the render: a line with the screen colour either side, so it shows on any part
-  if (sndPH.length && ctx){
-    const t = ctx.currentTime - heardLat() - moFxLat();   /* (LATENCY COMP: the sound is T later too) */
+  if (sndPH.length && (ctx || tp.nc)){
+    const t = heardNow();   /* (LATENCY COMP: the sound is T later too; native: the heard clock) */
     for (const p of sndPH){
       if (t < p.t0 || p.c !== c) continue;
       const pos = p.from + (t - p.t0) * p.rate * (p.to < p.from ? -1 : 1), x = pos / (c.data.length / c.sr) * W;
@@ -15044,9 +15044,9 @@ function sndSoon(){ if (!sndQ) sndQ = requestAnimationFrame(() => { sndQ = 0; if
 function sndWake(){ if (!sndRaf && sndOn()) sndRaf = requestAnimationFrame(sndFrame); }
 function sndFrame(){
   sndRaf = 0; if (!sndOn() || document.hidden) return; if (!sndCol) sndColours(); if (meterBlank('snd', () => sndScopePaint(false))) return; /* METERS: OFF: empty once, then parked (mtrWake at STOP) */ if (lpHold(sndFrame.t || 0)){ sndRaf = requestAnimationFrame(sndFrame); return; } sndFrame.t = performance.now();   // BATTERY: parked while hidden (sndWake on return)
-  const t = ctx ? ctx.currentTime - heardLat() - moFxLat() : 0;
+  const t = heardNow();
   for (let i = sndPH.length - 1; i >= 0; i--) if (t > sndPH[i].end) sndPH.splice(i, 1);
-  const live = !!ctx && (tp.on || performance.now() - audioWake < 1500 || sndPH.length > 0);
+  const live = (!!ctx || tp.nc) && (tp.on || performance.now() - audioWake < 1500 || sndPH.length > 0);
   sndSpecPaint(); sndScopePaint(live);
   if (live) sndRaf = requestAnimationFrame(sndFrame);
 }
@@ -25429,6 +25429,9 @@ const ncSongHost = () => ({
   // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
   pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
+  // N3 (pad flashes): a note of the engine's `notes` record as the page's own note event (t on performance.now(), heard); the client asks for the records only while this screen shows pads or the INST LIST
+  notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
+  note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
@@ -25807,11 +25810,14 @@ function pumpRun(){
   if (document.hidden && !s.alive() && ctx.currentTime > s.time + 0.3) tStop(true);   // the song ended while hidden (frame() isn't running to see it)
 }
 // With the synth open, light each pad as the tracker plays it (in time with the sound).
+// NATIVE (N3): a note's t from the engine is the moment it is heard on performance.now() seconds (the output latency is in it); PLAYHEAD OFFSET moves it as it moves the playhead. Else the page's audio clock.
+const blinkMs = e => Math.max(0, (tp.nc ? e.t + phOff / 1000 - performance.now() / 1000 : e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000);
+const heardNow = () => tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx ? ctx.currentTime - heardLat() - moFxLat() : 0;
 function padBlink(e){
   if (view === 'tracker'){ if (inlOn && e.ii != null) inlBlink(e); return; }   // INST LIST: the instrument flashes (3 Nov)
   if (!padEls[e.pad]) return;
   if (sndOn()){ let au = true; try { au = audible(e.track); } catch(err){} if (au) sndHit(e.pad, e.t, e.rate, false, e); sndWake(); }   // the sound view's line, and its scope
-  const ms = Math.max(0, (e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000);
+  const ms = blinkMs(e);
   setTimeout(() => { if (tp.on && view !== 'tracker' && audible(e.track)) flash(e.pad); }, ms);
 }
 /* ===== THUNDER CORE, LIVE (plan phase 2b; Settings → Audio → Sequencer: Audio thread β) =====
@@ -27737,7 +27743,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 716;
+const BUILD = 718;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -28256,7 +28262,7 @@ function instList(){
 }
 // The INST LIST's instrument lights as its note sounds (at the note's time, through the output latency), as the Synth page's pads do.
 function inlBlink(e){
-  const ms = Math.max(0, (e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000), ii = e.ii;
+  const ms = blinkMs(e), ii = e.ii;
   setTimeout(() => { if (!tp.on || view !== 'tracker') return; let au = true; try { au = audible(e.track); } catch(err){} if (!au) return;
     for (const id of ['tInlSide', 'tInlPad']){ const b = $(id).querySelector(`[data-i="${ii}"]`); if (!b || b.hidden) continue; b.classList.add('hit'); clearTimeout(b._hit); b._hit = setTimeout(() => b.classList.remove('hit'), 110); } }, ms);
 }
@@ -38273,6 +38279,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [718, '1 Dec', ['Native app (Mac, Android): the pads on the Synth screen (and the INST LIST in the tracker, and the scope) light as each note sounds while the new engine plays. PLAYHEAD OFFSET moves them with the playhead.']],
   [716, '1 Dec', ['Native app (Mac, Android): the dancing dogs on the DANCE stage hop to the beat while the new engine plays (they stayed still before). The log no longer prints "undefined" after a message that has no error.']],
   [715, '30 Nov', ['Phone: with Chains hidden, Tracker and Synth now have their own full-width row of tabs, like the three-tab layout; the folder, settings, play and CPU buttons and BPM / LPB / ROWS / LEFT sit on the row below.']],
   [714, '30 Nov', ['Android native app: "Save first" before New project or Open now waits for the save dialog. If you cancel it (or the save fails) the song is kept and still marked unsaved.']],

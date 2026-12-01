@@ -171,8 +171,8 @@
   // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
   // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + output latency (frames from the clock event).
   // A pair with wallNs 0 (no audio callback yet) is ignored; rows that arrive before the first good pair wait (at most 64). The item is the page's own tp.q entry {t (s, page clock), pos[33], bpm, tks, line}.
-  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, off: null, offT: 0, bpm: 0, pend: [], seen: [], mode: 'song', sect: -1 };
-  function phReset() { PH.pend.length = 0; PH.seen.length = 0; }
+  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
+  function phReset() { PH.pend.length = 0; PH.npend.length = 0; PH.seen.length = 0; }
   function phClock(m) {
     var w = m ? +m.wallNs : 0, f = m ? +m.f : NaN, sr = m && m.sr > 0 ? +m.sr : NC.sr;
     if (!(w > 0) || !isFinite(f) || !(sr > 0)) return;
@@ -180,9 +180,12 @@
     if (PH.off == null || cand < PH.off) PH.off = cand; else PH.off = Math.min(cand, PH.off + (now - PH.offT) * 1e-4);
     PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.have = true;
     if (PH.pend.length) { var p = PH.pend.splice(0); for (var i = 0; i < p.length; i++) phSend(p[i].f, p[i].it); }
+    if (PH.npend.length) { var q = PH.npend.splice(0); for (var j = 0; j < q.length; j++) phNoteSend(q[j]); }   // N3: notes that came before the first good pair
   }
+  // The heard moment of host frame f in seconds on the page's clock (performance.now()): the rows' map, and the pad flashes' (N3).
+  function hostT(f) { return (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + PH.lat / PH.sr * 1000) / 1000; }
   function phSend(f, it) {
-    it.t = (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + PH.lat / PH.sr * 1000) / 1000;
+    it.t = hostT(f);
     try { host.row(it); } catch (e) { /* ignore */ }
   }
   function phRows(m) {
@@ -198,6 +201,28 @@
     var it = { t: 0, pos: pos, bpm: bpm, tks: S.ticks > 0 ? +S.ticks : 6, line: 60 / bpm / (S.lpb > 0 ? +S.lpb : 4) };
     if (PH.have) return phSend(f, it);
     PH.pend.push({ f: f, it: it }); if (PH.pend.length > 64) PH.pend.shift();
+  }
+  /* N3 (PADFLASH-DESIGN 3.3): the `notes` records (hello.caps.notes; asked for with meters.want {notes:true} while a native PLAY runs and the page shows pads or the INST LIST). Each entry is one note of a step:
+     its frame (m.f + df) goes to the page's clock with the SAME map as the rows (hostT), then host.note(e) with e as the page's own note event {track, pad, ii, rate, ofs / ofsSec / durSec, rev, midi, t}. A note already more than
+     30 ms past is dropped (as the page's core-row loop does). Waits for the first good clock pair like the rows (at most 64 records). A shell without caps.notes is never asked and nothing is listened to. */
+  function notesCap() { return !!(NC.on && NC.caps && NC.caps.notes === true); }
+  function notesWish() { try { return !!(host && typeof host.note === 'function' && (typeof host.notesWant !== 'function' || host.notesWant())); } catch (e) { return false; } }
+  function phNotes(m) {
+    if (!playSent || !host || typeof host.note !== 'function' || !m || !m.ev || typeof m.ev.length !== 'number') return;
+    var f = +m.f; if (!isFinite(f)) return;
+    if (PH.have) return phNoteSend({ f: f, ev: m.ev });
+    PH.npend.push({ f: f, ev: m.ev }); if (PH.npend.length > 64) PH.npend.shift();
+  }
+  function phNoteSend(r) {
+    var now = nowMs() / 1000;
+    for (var i = 0; i < r.ev.length && i < 12; i++) {
+      var n = r.ev[i]; if (!n) continue;
+      var df = +n.df; if (!isFinite(df)) df = 0;
+      var t = hostT(r.f + df); if (!isFinite(t) || t < now - 0.03) continue;
+      var fl = n.fl | 0, chop = (fl & 16) !== 0, e = { type: 'note', track: n.tr | 0, pad: n.pad == null ? -1 : n.pad | 0, ii: n.ii >= 0 ? n.ii | 0 : null, t: t, rate: +n.rate > 0 ? +n.rate : 1, rev: (fl & 1) !== 0, poly: (fl & 2) !== 0, acc: (fl & 4) !== 0, midi: (fl & 8) !== 0, vel: n.v | 0 };
+      if (chop) { e.ofsSec = +n.ofs || 0; e.durSec = +n.dur || 0; } else e.ofs = +n.ofs || 0;
+      try { host.note(e); } catch (x) { /* ignore */ }
+    }
   }
   var nowMs = function () { return host && host.now ? host.now() : Date.now(); };
   function schedPublish() {
@@ -352,6 +377,7 @@
     if (!tc || typeof tc.on !== 'function') return;
     var on = function (t, fn) { tc.on(t, fn); offs.push(function () { if (typeof tc.off === 'function') tc.off(t, fn); }); };
     on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); });
+    if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
@@ -838,11 +864,14 @@
   var METER_RATE = 10;        // the 70-float METERS rate the shell asked for at hello (live_jni); not changed by this unit
   var MTR = { wanted: { rate: METER_RATE, fx: [], dyn: [] }, views: {}, t: 0, sig: null, sent: null, force: false };
   function meters2() { return !!(NC.on && NC.caps && NC.caps.meters2); }
+  function mtrAny() { return meters2() || notesCap(); }   // N3: meters.want also carries notes:true (only with caps.notes)
   function mtrHold() { try { return !!(host && host.meterHold && host.meterHold()); } catch (e) { return false; } }
   /** What goes out now: the wish, or everything off (METERS OFF while playing, nothing playing natively). */
   function mtrState() {
     var w = MTR.wanted, on = meters2() && playSent && !mtrHold();
-    return { t: 'meters.want', rate: w.rate, fx: on ? w.fx.slice() : [], dyn: on ? w.dyn.slice() : [], chains: on ? chainsWish() : [], master: on && mstWish() };
+    var m = { t: 'meters.want', rate: w.rate, fx: on ? w.fx.slice() : [], dyn: on ? w.dyn.slice() : [], chains: on ? chainsWish() : [], master: on && mstWish() };
+    if (notesCap()) m.notes = playSent && notesWish();   // N3: a shell without caps.notes never gets the key (whole state: false switches the records off)
+    return m;
   }
   /* M5 (second half): the tracks whose …chains in / out level the page shows right now (host.chWant(): the chains screen open and visible), as the shell's `chains:[tracks]` (0..31, each once, ascending); none otherwise. The page is asked at each look (100 ms timer and the 500 ms tick). */
   function chainsWish() {
@@ -852,21 +881,21 @@
   }
   /* M5 (master meters): true while the page shows the master panel (host.mstWant()); a missing hook or a throw means no. Only while a native PLAY runs and METERS is on, as the rest of the state. */
   function mstWish() { try { return !!(host && typeof host.mstWant === 'function' && host.mstWant()); } catch (e) { return false; } }
-  function mtrSig(m) { return m.rate + '|' + m.fx.join() + '|' + m.dyn.join() + '|c' + m.chains.join() + '|' + (m.master ? 1 : 0); }
+  function mtrSig(m) { return m.rate + '|' + m.fx.join() + '|' + m.dyn.join() + '|c' + m.chains.join() + '|' + (m.master ? 1 : 0) + (m.notes ? '|n' : ''); }
   /** Something may have changed: when the state that would go out differs from the last one scheduled, (re)start the 100 ms timer. */
   function mtrNote(force) {
-    if (!meters2() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
+    if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
     if (force) MTR.force = true;
     MTR.sig = sg; clearTimeout(MTR.t); MTR.t = setTimeout(mtrFlush, METER_MS);
   }
   function mtrFlush() {
-    MTR.t = 0; if (!meters2() || !tc || down()) return;
+    MTR.t = 0; if (!mtrAny() || !tc || down()) return;
     var m = mtrState(), sg = mtrSig(m); MTR.sig = sg;
     var frc = MTR.force; MTR.force = false;
     if (MTR.sent === sg) return;   // the core already has exactly this (a change that went back within the 100 ms)
-    if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
+    if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
   function mtrReset() { clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
