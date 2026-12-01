@@ -46,8 +46,8 @@ class ThunderService : Service() {
         LiveSession.attach(this)   // H1c: audio focus, headphones, device changes, media session, the 500 ms ticker (idempotent)
         LiveSession.refresh()
         when (action) {
-            ACTION_PLAY -> LiveEngine.async { if (LiveButtons.canPlay(LiveEngine.status(), LiveEngine.loaded != null)) LiveSession.reportFailure("notification Play", LiveEngine.play()); LiveSession.refresh() }
-            ACTION_STOP -> LiveEngine.async { LiveSession.reportFailure("notification Stop", LiveEngine.stop()); LiveSession.refresh() }
+            ACTION_PLAY -> LiveEngine.async { if (LiveButtons.canPlay(LiveEngine.status(), LiveEngine.loaded != null)) LiveSession.externalPlay("notification Play") else LiveSession.refresh() }
+            ACTION_STOP -> LiveEngine.async { LiveSession.externalStop("notification Stop") }
             else -> {}
         }
         return START_NOT_STICKY

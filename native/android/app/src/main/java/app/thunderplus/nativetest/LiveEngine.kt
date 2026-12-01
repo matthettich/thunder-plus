@@ -107,7 +107,12 @@ object LiveEngine {
     }
 
     /** Play from the first row. Asks for the audio focus first (H1c): -3 when another app holds it (a call). */
-    fun play(): Int { if (!active || loaded == null) return -2; if (!LiveSession.beforePlay()) return -3; return LiveNative.nativePlay(0) }
+    fun play(): Int {
+        if (!active || loaded == null) return -2
+        if (!LiveSession.beforePlay()) return -3
+        try { val st = status().state; if (st == LiveState.PLAYING || st == LiveState.HELD) LiveNative.nativeTransportStop(-1L) } catch (e: Throwable) { }   // 1 Dec: a Play over a sounding run would layer (live.h does not cut a dropped Seq's voices)
+        return LiveNative.nativePlay(0)
+    }
     /** The USER's stop (button, notification, media session): ends a remembered resume, gives the focus up, cancels the A5 gate. */
     fun stop(): Int { if (!active) return -2; val rc = LiveNative.nativeTransportStop(-1L); LiveSession.afterUserStop(); return rc }
 
@@ -170,14 +175,18 @@ object LiveEngine {
 
     /** Ends the engine. Returns AT ONCE (safe on the main thread): `active` is false before it returns, so every new call is refused; nativeShutdown runs on the worker, behind anything queued before it. */
     fun shutdown(reason: String, own: Boolean = false) {
+        var ownEnd = false
         // recorded only when this call really ends a running engine: a second call (the service's onDestroy after "Quit native") keeps the first reason
         synchronized(lifeLock) {
             shutdowns++
+            ownEnd = active && own
             if (active) EngineResume.state.onShutdown(reason, System.currentTimeMillis(), own)
             else if (up) EngineResume.state.noteFoundDown("$reason (native side up but not active)", System.currentTimeMillis())   // never leave a down engine without a reason
             active = false
         }
+        val wasActive = ownEnd
         LiveBridge.reset()
+        if (wasActive) LiveBridge.send("{\"t\":\"engine\",\"up\":false}")   // the engine went down on its own under a loaded page: the page shows its transport stopped (before it kept showing PLAYING)
         loaded = null; projectName = ""; projectFile = null; songTitle = "Thunder Plus"
         gateAbort("the engine ended")
         worker.post {

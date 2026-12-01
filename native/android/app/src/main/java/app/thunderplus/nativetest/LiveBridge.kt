@@ -172,6 +172,8 @@ object LiveBridge {
             val why = "live engine did not start: " + LiveEngine.lastStartError.ifEmpty { "unknown (up but not active)" }
             HelloDiag.hello.failed(why); err("hello", why); reply(h.id, JSONObject().put("v", 1).put("err", why).put("ok", false)); return
         }
+        // 1 Dec: a NEW page knows nothing of a run the engine still plays (the screen was closed and opened again while a song played): its PLAY would layer over it. The run ends and a remembered resume is dropped.
+        LiveSession.disarm(); stopIfSounding()
         val caps = LiveNative.nativeCaps()
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
