@@ -32,7 +32,7 @@
   function down() { return !engineUp || lost; }
   var playTok = 0, playSent = false, active = false;  // playTok: a new PLAY or a STOP cancels the one still waiting for its verdict; active: a native PLAY is waiting or playing
   var failed = null;         // {ref}: the engine died while playing this song; the next PLAY of it uses the old engine (until the engine is rebuilt)
-  var toasted = null, warned = null, resumeNote = false, errN = 0;   // once per song (the S object): the fallback message, the fit warnings
+  var toasted = null, warned = null, resumeNote = false, errN = 0, lastRun = null;   // lastRun: what the last PLAY sent (mode, loop, only): the shell can play again by itself only a plain song run (the `device` event `resumed`)   // once per song (the S object): the fallback message, the fit warnings
 
   // DIAG-1: what the playback report's `native:` line and Settings > Audio > Sequencer say (page start = host.now() 0)
   var D = { attachAt: -1, helloAt: -1, replyAt: -1, bridgeAt: -1, tries: 0, asking: false, retryT: 0, lastPlay: '', lastRefusal: '' };
@@ -109,6 +109,7 @@
       var o0 = o;
       o = host.begin(mode, o, standIn());   // (it stops the run before, which cancels its token: ours is taken after)
       var tok = ++playTok; playSent = false; active = true; NC.pendBpm = null;
+      NC.hush();   // live.h drops a running Seq WITHOUT cutting its voices: whatever the shell may still be playing (a run the page was told had stopped) ends before this PLAY, even when playSent is false
       if (!resumeNote && o && o._resumed) { resumeNote = true; host.toast('Resume plays from the start of the row on the native engine.', 3000); }
       watch(true);
       var tasks = [];
@@ -132,6 +133,28 @@
     stop: function () {
       playTok++; var was = playSent; playSent = false; active = false; watch(false); clearTimeout(leadT); leadT = 0;
       if (was && tc) send({ t: 'stop' });
+    },
+    /** Stops whatever the native engine may be playing, whether or not this page thinks it plays (a shell that resumed by itself after a focus loss): connected and the engine up only. tStart calls it before the page's own engine starts. */
+    hush: function () { if (tc && NC.on && engineUp && !lost) send({ t: 'stop' }); },
+    /** The shell resumed a run by itself after a transient focus loss (`device` {resumed, row}): the page takes it over as if PLAY had been pressed at that row, without sending `play`. Not possible (another song, a loop, a page state that must not play): `stop`, so the sound and the buttons agree. */
+    adopt: function (m) {
+      var r = lastRun, row = m && m.row != null ? m.row | 0 : -1;
+      // the shell plays a plain song run from the row. After a focus loss the run it resumes was the page's last one: a loop / section / phrase / pad subset is not what it plays, so no. A Play from the notification (reason media) is a new plain run
+      var ok = !!(tc && NC.on && engineUp && !lost && !playSent && !active && (!r || m.reason === 'media' || (r.mode === 'song' && !r.loop && !r.only)) && row >= 0 && verdict && verdict.ok && host.begin);
+      if (ok) { try { var S0 = host.S && host.S(), rw = S0 && S0.song && S0.song[row]; ok = !!(rw && rw.some(function (v) { return v >= 0; })) && !(host.playing && host.playing()) && !(host.blocked && host.blocked()); } catch (e) { ok = false; } }   // an empty row, a page already playing, or a state that must not play (a pattern take, Link, MIDI clock follow): no
+      if (ok) {
+        try { host.begin('song', { row: row, _adopt: true }, standIn()); }
+        catch (e) { log('native core client: adopt failed', e); ok = false; }
+      }
+      if (!ok) { if (tc && NC.on) send({ t: 'stop' }); return false; }
+      playTok++; playSent = true; active = false; NC.pendBpm = null; lastRun = { mode: 'song', loop: false, only: false };
+      PH.mode = 'song'; PH.sect = -1; lastClock = nowMs();
+      watch(true); mtrNote(false);
+      try { if (host.played) host.played(); } catch (e) { /* ignore */ }
+      try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
+      lead(true);
+      try { host.toast('The audio is back: playing from row ' + row + '.', 2500); } catch (e) { /* ignore */ }
+      return true;
     },
     /** EXACT STOP at the next pattern edge (the page's HOLD). */
     hold: function () { if (playSent) send({ t: 'hold' }); },
@@ -331,6 +354,7 @@
     if (o.loop && o.loop.y0 != null) m.loop = { y0: o.loop.y0 | 0, y1: (o.loop.y1 != null ? o.loop.y1 : o.loop.y0) | 0 };
     if (o.only && o.only.length != null) m.only = Array.prototype.slice.call(o.only);
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
+    lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
     playSent = true; active = false; send(m); liveSoon(); mtrNote(false);
     try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
@@ -376,7 +400,7 @@
   function subscribe() {
     if (!tc || typeof tc.on !== 'function') return;
     var on = function (t, fn) { tc.on(t, fn); offs.push(function () { if (typeof tc.off === 'function') tc.off(t, fn); }); };
-    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); });
+    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
@@ -401,6 +425,8 @@
         if (was) { host.stopped(); host.toast('The native engine is restarting: the song stopped.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
+        var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
+        lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
@@ -410,10 +436,11 @@
       }
     });
     on('device', function (m) {   // headphones pulled, audio focus lost, the output rebuilt: the shell has stopped; the page shows its transport stopped
+      if (m && m.resumed && !m.stopped) { NC.adopt(m); return; }   // the shell played the run again by itself (a transient focus loss ended)
       if (!m || !m.stopped) return;
       if (m.sr && m.sr > 0 && m.sr !== NC.sr){ NC.sr = m.sr; try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
       var was = active || playSent; playTok++; playSent = false; active = false; watch(false);
-      if (was){ host.stopped(); var T = { noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'the audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'the audio output changed') + '.', 3000); }
+      if (was){ host.stopped(); var T = { media: 'Stop was pressed on the notification', noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'the audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'the audio output changed') + '.', 3000); }
     });
     on('pos', function (m) { if (playSent && host.pos) { try { host.pos(m); } catch (e) { /* ignore */ } } });   // the engine's playhead {row, step}: the page's header countdown reads it (display only)
     on('state', function (m) { if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
@@ -702,7 +729,7 @@
   };
   // setSong: a new song. Variations and chop data belonged to the old one: every pad is sent again (a pad that is gone is removed).
   NC.newSong = function (api) {
-    wire(api); liveReset(); if (!NC.on) return;
+    wire(api); liveReset(); lastRun = null; if (!NC.on) return;
     var had = Array.from(P.sent.keys()); padReset(true);
     if (P.api && P.api.cache) for (var k = 0; k < had.length; k++) { var c = P.api.cache(had[k]); if (!c || !c.data) P.q.push({ k: 'rm', pad: had[k], raw: true, gen: P.gen }); }
     NC.padsAll(P.api); pump();

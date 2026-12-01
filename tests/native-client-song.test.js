@@ -43,6 +43,7 @@ function rig({ hostName = 'android', core = 'core', verdictFor = null, noReply =
     prerender: () => { state.prerender++; }, build: () => 678, vars: () => ({ vtrk: 1 }), title: () => 'Night drive', lxp: () => lxp, perf: () => null, blocked: () => blocked,
     prep: () => { state.prep++; log.push('prep'); },
     begin: (mode, o, seq) => { if (tp.nc) NC.stop(); tp.on = true; tp.nc = true; tp.seq = seq; seq._bpm = 120; state.begun.push([mode, o]); return o || {}; },
+    playing: () => tp.on,
     fallback: (mode, o) => { if (tp.nc) { tp.nc = false; NC.stop(); } tp.on = false; state.fallbacks.push([mode, o]); },
     stopped: () => { state.stopped++; if (tp.on) { tp.on = false; if (tp.nc) { tp.nc = false; NC.stop(); } } },
   };
@@ -108,15 +109,15 @@ test('PLAY section and phrase modes carry sect / phrase / track; a song starts a
 });
 test('STOP: sends stop once, only when play went out; a STOP before the verdict cancels the PLAY', async () => {
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5); r.NC.stop(); r.NC.stop();
-  assert.equal(r.msgs('stop').length, 1);
+  assert.equal(r.msgs('stop').length, 2, 'the stop before play (the shell may still sound) and the STOP');
   r.bump(); r.releases.length = 0; r.sb.thunderCore.ask; // a held verdict next
   const r2 = rig({ verdictFor: (m, n) => (n > 1 ? { __hold: true, reply: { ok: true, rev: 2, reasons: [], warn: [] } } : { ok: true, reasons: [], warn: [] }) });
   await r2.NC.attach(r2.host); r2.beat(); await r2.ck.advance(300); r2.bump(); r2.NC.start('song', { row: 0 }); await r2.ck.advance(20); r2.NC.stop(); r2.releases[0](); await r2.ck.advance(20);
-  assert.equal(r2.msgs('play').length, 0, 'cancelled'); assert.equal(r2.msgs('stop').length, 0, 'nothing was playing');
+  assert.equal(r2.msgs('play').length, 0, 'cancelled'); assert.equal(r2.msgs('stop').length, 1, 'only the stop before play: nothing was playing');
 });
 test('PLAY again while playing: the run before is stopped by the page (begin) and the new one is not cancelled by it', async () => {
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5); r.NC.start('song', { row: 4 }); await r.ck.advance(5);
-  assert.deepEqual(r.msgs('play').map(m => m.row), [0, 4]); assert.equal(r.msgs('stop').length, 1);
+  assert.deepEqual(r.msgs('play').map(m => m.row), [0, 4]); assert.equal(r.msgs('stop').length, 3, 'a stop before each play, and the one begin() sends for the run before');
 });
 test('hold, bpm, loop, perf: the corePost ops of the JS core become bridge messages, only while a native PLAY runs; a tempo set while waiting is sent after play', async () => {
   const r = await up(); r.NC.legacy({ op: 'bpm', v: 140 }); assert.equal(r.msgs('bpm').length, 0, 'not playing: nothing');
@@ -209,7 +210,7 @@ test('a fatal err during play stops the transport, says so, and the next PLAY of
   r.emit('err', { where: 'REANCHOR', msg: 'x', fatal: false }); assert.equal(r.state.stopped, 0); assert.ok(r.pb.some(x => /REANCHOR/.test(x)));
   r.emit('err', { where: 'FATAL', msg: 'dead', fatal: true }); await r.ck.advance(5);
   assert.equal(r.state.stopped, 1); assert.equal(r.tp.on, false); assert.match(r.toasts.pop(), /^The native engine stopped: FATAL\. Press PLAY/);
-  assert.equal(r.msgs('stop').length, 1, 'best effort: one stop, in case the engine was only late');
+  assert.equal(r.msgs('stop').length, 2, 'the stop before play, and best effort: one stop, in case the engine was only late');
   r.emit('engine', { up: true, sr: 48000 }); await r.ck.advance(300);
   assert.equal(r.NC.can('song', {}), true, 'a rebuilt engine is tried again');
   r.emit('err', { where: 'x', fatal: true }); r.NC.start('song', {}); r.NC.stop(); r.emit('engine', { up: true }); // (a fatal err with nothing playing marks the engine down, not the song)
@@ -238,9 +239,40 @@ test('device stopped (headphones, focus, stream): the transport shows stopped, o
   for (const [reason, re] of [['noisy', /headphones/], ['focus', /another app/], ['stream', /output changed/]]) {
     const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
     r.emit('device', { reason, stopped: true }); await r.ck.advance(5);
-    assert.equal(r.state.stopped, 1); assert.match(r.toasts.pop(), re); assert.equal(r.msgs('stop').length, 0); assert.equal(r.tp.on, false);
+    assert.equal(r.state.stopped, 1); assert.match(r.toasts.pop(), re); assert.equal(r.msgs('stop').length, 1, 'only the one before play: none sent back'); assert.equal(r.tp.on, false);
   }
   const q = await up(); q.emit('device', { reason: 'focus', stopped: true }); assert.equal(q.state.stopped, 0, 'nothing playing: nothing to show');
+});
+test('a shell that resumed by itself (device resumed, row): the page adopts the run, no play sent; what it cannot adopt is stopped', async () => {
+  const r = await up(); r.S = { name: 'Night', song: [[-1, -1], [1, 0]] };
+  r.NC.start('song', { row: 1 }); await r.ck.advance(5); assert.equal(r.msgs('play').length, 1);
+  r.emit('device', { reason: 'focus', stopped: true, resume: true }); await r.ck.advance(5);
+  assert.equal(r.state.stopped, 1); assert.equal(r.tp.on, false); assert.equal(r.NC.state().playing, false);
+  const stops = r.msgs('stop').length, begun = r.state.begun.length;
+  r.emit('device', { reason: 'focus', stopped: false, resumed: true, mode: 'song', row: 1 }); await r.ck.advance(5);
+  assert.equal(r.tp.on, true, 'the page shows PLAYING'); assert.equal(r.tp.nc, true); assert.equal(r.NC.state().playing, true, 'playSent: rows / clock events drive the playhead');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.state.begun[begun])), ['song', { row: 1, _adopt: true }]); assert.equal(r.msgs('play').length, 1, 'no second play'); assert.equal(r.msgs('stop').length, stops, 'no stop either');
+  r.NC.stop(); assert.equal(r.msgs('stop').length, stops + 1, 'a STOP now reaches the shell');
+});
+test('device resumed that the page cannot adopt (empty row, a loop run, a blocked page, engine rebuilt, page already playing) sends stop', async () => {
+  const mk = async (run, setup) => { const r = await up(); r.S = { name: 'Night', song: [[-1, -1], [1, 0]] }; r.NC.start('song', run); await r.ck.advance(5); r.emit('device', { reason: 'focus', stopped: true, resume: true }); await r.ck.advance(5); if (setup) setup(r); return r; };
+  let r = await mk({ row: 1 }); r.emit('device', { reason: 'media', stopped: false, resumed: true, row: 0 }); assert.equal(r.msgs('stop').length, 2, 'row 0 is empty'); assert.equal(r.tp.on, false);
+  r = await mk({ row: 1, loop: { y0: 1, y1: 1 } }); r.emit('device', { reason: 'focus', stopped: false, resumed: true, row: 1 }); assert.equal(r.msgs('stop').length, 2, 'the shell plays a plain song, not the loop'); assert.equal(r.tp.on, false);
+  r = await mk({ row: 1 }, q => { q.blocked = 'Ableton Link needs the old engine'; }); r.emit('device', { reason: 'focus', stopped: false, resumed: true, row: 1 }); assert.equal(r.msgs('stop').length, 2); assert.equal(r.tp.on, false);
+  r = await mk({ row: 1 }, q => { q.emit('engine', { up: true }); }); r.emit('device', { reason: 'focus', stopped: false, resumed: true, row: 1 }); assert.equal(r.msgs('stop').length, 2, 'no verdict after a rebuild');
+  r = await mk({ row: 1 }, q => { q.tp.on = true; q.tp.nc = false; q.host.playing = () => true; }); r.emit('device', { reason: 'focus', stopped: false, resumed: true, row: 1 }); assert.equal(r.msgs('stop').length, 2, 'the page plays on its own engine');
+});
+test('PLAY sends stop first even when the page thinks nothing plays (the shell may still sound); hush() stops only when connected with the engine up', async () => {
+  const r = await up(); r.S = { name: 'Night', song: [[1]] };
+  r.NC.start('song', { row: 0 }); const i = r.log.indexOf('stop'), j = r.log.indexOf('play'); await r.ck.advance(5);
+  assert.ok(i >= 0 && r.log.indexOf('stop') < r.log.indexOf('play'), 'stop before play, playSent was false'); void j;
+  const n = r.msgs('stop').length; r.NC.hush(); assert.equal(r.msgs('stop').length, n + 1);
+  const off = rig(); off.NC.hush(); assert.equal(off.msgs('stop').length, 0, 'not attached: nothing');
+  const d = await up(); d.emit('engine', { up: false }); d.NC.hush(); assert.equal(d.msgs('stop').length, 0, 'engine down: nothing');
+});
+test('engine up while the page shows PLAYING (the engine went down without the page seeing it): the transport shows stopped', async () => {
+  const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
+  r.emit('engine', { up: true, sr: 48000 }); await r.ck.advance(5); assert.equal(r.state.stopped, 1); assert.equal(r.tp.on, false);
 });
 test('the song running out (state stopped, arg 1) ends the transport; a stop we asked for (arg 0) does not', async () => {
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
@@ -272,7 +304,7 @@ test('F1: a watchdog tick that comes more than 1500 ms late skips its round; the
 });
 test('F1: died() sends stop when a play had been sent; a watchdog loss is cleared by the next clock, the failed song stays failed', async () => {
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5); assert.equal(r.msgs('play').length, 1);
-  await r.ck.advance(3200); assert.equal(r.state.stopped, 1); assert.equal(r.msgs('stop').length, 1, 'stop to an engine that may only have been late');
+  await r.ck.advance(3200); assert.equal(r.state.stopped, 1); assert.equal(r.msgs('stop').length, 2, 'the stop before play, and one to an engine that may only have been late');
   assert.equal(r.NC.can('song', {}), false, 'lost: the old engine');
   r.beat(); r.S = { name: 'Other', song: [] }; r.bump(); assert.equal(r.NC.can('song', {}), true, 'a clock after the loss: the engine is alive after all, for another song');
 });
