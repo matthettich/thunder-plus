@@ -398,11 +398,11 @@ int main() {
   }
   // 8. the adaptive depth (1 Dec): learned from short reads on screen, capped, forgotten slowly; never learned from a parked renderer, a filling ring, a larger callback or under the shell's floor
   {
-    struct Stall { std::atomic<bool> on{false}; } stl;
+    struct Stall { std::atomic<bool> on{false}, blocked{false}; } stl;
     LiveEngine E; LiveEngine::Config ce; ce.sampleRate = 48000; ce.renderAhead = true; ce.aheadQuanta = 4; ce.adaptive = true; ce.adaptCapQuanta = 16; ce.adaptHoldSec = 0.5; ce.adaptDecaySec = 0.1;
     CHECK(E.create(ce, &err), "create: %s", err.c_str());
     RendererHooks h; h.user = &stl;
-    h.work = [](void* u, int64_t, int64_t) { auto* s = (Stall*)u; while (s->on.load()) std::this_thread::sleep_for(std::chrono::microseconds(200)); };   // a renderer the system keeps waiting: it stops AFTER a quantum, between quanta
+    h.work = [](void* u, int64_t, int64_t) { auto* s = (Stall*)u; while (s->on.load()) { s->blocked = true; std::this_thread::sleep_for(std::chrono::microseconds(200)); } s->blocked = false; };   // a renderer the system keeps waiting: it stops AFTER a quantum, between quanta
     E.setRendererHooks(h);
     E.startThreads();
     std::vector<float> o(2 * 1024);
@@ -411,10 +411,11 @@ int main() {
     auto starve = [&](int shorts) {
       CHECK(full(), "full before a starve: fill %d target %d", E.ringFill(), E.aheadTarget());
       CHECK(waitFor([&] { return E.aheadStats(false).adaptArmed; }, 3000), "armed on the full ring");   // (the renderer's next look after the last quantum)
-      const uint64_t s0 = E.shortReads(); const int64_t c0 = E.engineCalls();
+      const uint64_t s0 = E.shortReads();
       stl.on = true;
       E.render(o.data(), 128, nowNs());
-      CHECK(waitFor([&] { return E.engineCalls() > c0; }, 3000), "the held renderer made its one quantum");
+      // held for sure: `blocked` is only set by a hook that READ on == true, and it stays there until on is false (whether it was woken by this read and made one more quantum, or was already on its way into the hook)
+      CHECK(waitFor([&] { return stl.blocked.load(); }, 5000), "the renderer is held between quanta");
       const int n = E.ringFill() / 128;
       for (int k = 0; k < n + shorts; k++) E.render(o.data(), 128, nowNs());
       CHECK(E.shortReads() - s0 == (uint64_t)shorts, "%d short reads made: %llu", shorts, (unsigned long long)(E.shortReads() - s0));
@@ -461,7 +462,7 @@ int main() {
     // decay: 0.5 s of rendered audio without a short read, then a quantum every 0.1 s, down to the user's depth (then 0)
     starve(2);
     CHECK(waitFor([&] { return E.adaptive() == 8; }, 3000), "learned again: %d", E.adaptive());
-    auto readFrames = [&](int64_t frames) { for (int64_t f = 0; f < frames; f += 128) { waitFor([&] { return E.ringFill() >= 128; }, 3000); E.render(o.data(), 128, nowNs()); } };
+    auto readFrames = [&](int64_t frames) { for (int64_t f = 0; f < frames; f += 128) { if (!waitFor([&] { return E.ringFill() >= 128; }, 10000)) { CHECK(false, "the renderer stalled"); return; } E.render(o.data(), 128, nowNs()); } };
     { const uint64_t s0 = E.shortReads();
       readFrames(12000); CHECK(E.adaptive() == 8, "held for the first quarter second: %d", E.adaptive());
       int last = 8, steps = 0; bool mono = true; int64_t read = 0;
@@ -472,11 +473,16 @@ int main() {
       CHECK(full() && E.aheadTarget() == 896, "back at the callback's own target: %d", E.aheadTarget()); }
     // a short read after a step down: learned again, and held twice as long (1 s)
     starve(2);
-    CHECK(waitFor([&] { return E.adaptive() == 8; }, 3000), "learned a third time: %d", E.adaptive());
-    readFrames(36000); CHECK(E.adaptive() == 8, "the hold doubled: still 8 after 0.75 s: %d", E.adaptive());
-    readFrames(24000); CHECK(E.adaptive() < 8, "and steps down after it: %d", E.adaptive());
+    CHECK(waitFor([&] { return E.adaptive() == 5; }, 3000), "back to the depth before the last step down (5), not a full step past it: %d", E.adaptive());
+    readFrames(36000); CHECK(E.adaptive() == 5, "the hold doubled: still 5 after 0.75 s: %d", E.adaptive());
+    readFrames(24000); CHECK(E.adaptive() == 0, "and steps down after it: %d", E.adaptive());
+    // a lowered cap pulls a learned depth down with it
+    E.setAdaptive(false); CHECK(waitFor([&] { const AheadStats s = E.aheadStats(false); return !s.adaptOn && !s.adaptArmed && s.adapt == 0; }, 3000), "off (and the renderer has seen it: not armed)"); E.setAdaptive(true, 16);
+    starve(2); CHECK(waitFor([&] { return E.adaptive() == 8; }, 3000), "a fresh start learns a full step: %d", E.adaptive());
+    E.setAdaptive(true, 6); CHECK(waitFor([&] { return E.adaptive() == 6; }, 3000), "the cap lowered to 6: %d", E.adaptive());
+    E.setAdaptive(true, 16);
     // the user's depth passes it
-    starve(2); CHECK(waitFor([&] { return E.adaptive() >= 8; }, 3000), "learned: %d", E.adaptive());
+    starve(2); CHECK(waitFor([&] { return E.adaptive() >= 10; }, 3000), "learned: %d", E.adaptive());
     E.setAhead(20); CHECK(waitFor([&] { return E.adaptive() == 0; }, 3000) && E.aheadTarget() == 20 * 128, "a deeper user depth takes over: adapt %d target %d", E.adaptive(), E.aheadTarget());
     E.stopThreads(); E.destroy();
     // off by default: the same starve teaches nothing

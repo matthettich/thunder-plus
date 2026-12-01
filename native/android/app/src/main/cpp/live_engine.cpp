@@ -73,7 +73,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
     depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
     askNs_.store(0); cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
     adaptOn_.store(c.adaptive); adArmedPub_.store(false); adaptCap_.store(std::min(std::max(c.adaptCapQuanta, kAdaptStep), kAheadMax)); adapt_.store(0); adaptGrows_.store(0); adaptPeak_.store(0);
-    adArmed_ = false; adDecayed_ = false; adSeenShort_ = 0; adSeenFrames_ = 0; adSeenCb_ = 0; adNextDecayAt_ = 0; adHoldFrames_ = (uint64_t)(std::max(c.adaptHoldSec, 0.0) * c.sampleRate);
+    adArmed_ = false; adDecayed_ = false; adSeenShort_ = 0; adSeenFrames_ = 0; adSeenCb_ = 0; adLastGood_ = 0; adNextDecayAt_ = 0; adHoldFrames_ = (uint64_t)(std::max(c.adaptHoldSec, 0.0) * c.sampleRate);
     catching_ = false; catchT0_ = 0; catchups_.store(0); catchMaxNs_.store(0); catchLastNs_.store(0); catchingPub_.store(false);
     shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0); rWakeMaxNs_.store(0); fillMinEver_.store(-1);
     rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
@@ -181,7 +181,7 @@ void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
   const int n = ring_.pop(out, frames);
   if (n < frames) {
     std::memset(out + 2 * (size_t)n, 0, sizeof(float) * 2 * (size_t)(frames - n));
-    shortReads_.fetch_add(1, std::memory_order_relaxed); shortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed);
+    shortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed); shortReads_.fetch_add(1, std::memory_order_release);   // (the count LAST and released: a reader that sees it (acquire) also sees the frames and this callback's size above: adaptTick)
   }
   fade_.apply(out, frames, n);   // conceal the cut (fade out before the zeros, back in after them); a full read with nothing to fade is not touched
   applyDuck(out, frames);
@@ -218,7 +218,8 @@ void LiveEngine::setAdaptive(bool on, int capQuanta) {
 void LiveEngine::adaptTick(int fill, int target) {
   struct Pub { LiveEngine* e; ~Pub() { if (e->adArmedPub_.load(std::memory_order_relaxed) != e->adArmed_) e->adArmedPub_.store(e->adArmed_, std::memory_order_relaxed); } } pub{this};   // (the status line's and the tests' view of `armed`)
   if (!adaptOn_.load(std::memory_order_relaxed)) { if (adapt_.load(std::memory_order_relaxed) != 0) adapt_.store(0, std::memory_order_relaxed); adArmed_ = false; adDecayed_ = false; return; }
-  const uint64_t sr = shortReads_.load(std::memory_order_relaxed), sf = shortFrames_.load(std::memory_order_relaxed), w = ring_.written();
+  const uint64_t sr = shortReads_.load(std::memory_order_acquire);   // FIRST, acquire: the callback's frames and size stored before its count are then seen too
+  const uint64_t sf = shortFrames_.load(std::memory_order_relaxed), w = ring_.written();
   { const int cb = cbMaxSeen_.load(std::memory_order_relaxed); if (cb != adSeenCb_) { adSeenCb_ = cb; adArmed_ = false; } }   // a larger callback than ever (or a new stream's first): the target has just moved with it
   if (!adArmed_) {   // the ring is filling (a start, after a park / a stream rebuild): what the callback misses now is not a late renderer
     adSeenShort_ = sr; adSeenFrames_ = sf;
@@ -234,7 +235,8 @@ void LiveEngine::adaptTick(int fill, int target) {
     const int cap = std::max(adaptCap_.load(std::memory_order_relaxed), depth);
     if (own >= cap) return;
     const int need = (int)std::min<uint64_t>((lost + (uint64_t)kQ - 1) / (uint64_t)kQ, (uint64_t)kAheadMax) + 2;
-    const int nv = std::min(own + std::max(kAdaptStep, need), cap);
+    // after a step down: back to the depth that was enough before it, not past it (unless more than a step's worth was missing); otherwise a step, or what was missing + 2
+    const int nv = std::min(adDecayed_ ? std::max(std::max(adLastGood_, own + 1), need > kAdaptStep ? own + need : 0) : own + std::max(kAdaptStep, need), cap);
     if (adDecayed_) {   // it had stepped down and that was too far: hold twice as long before the next step down
       adDecayed_ = false;
       const uint64_t mx = (uint64_t)(kAdaptHoldMaxSec * cfg_.sampleRate);
@@ -248,9 +250,10 @@ void LiveEngine::adaptTick(int fill, int target) {
   }
   if (ad == 0) return;
   if (ad <= depth) { adapt_.store(0, std::memory_order_relaxed); return; }   // the user's own depth is at least as deep now
+  { const int cap = adaptCap_.load(std::memory_order_relaxed); if (ad > cap) { adapt_.store(cap <= depth ? 0 : cap, std::memory_order_relaxed); return; } }   // (the cap was lowered: setAdaptive)
   if (w >= adNextDecayAt_) {
     adapt_.store(ad - 1 <= depth ? 0 : ad - 1, std::memory_order_relaxed);   // one quantum: the callback drains the ring down to it by itself
-    adDecayed_ = true;
+    adDecayed_ = true; adLastGood_ = ad;
     adNextDecayAt_ = w + (uint64_t)(std::max(cfg_.adaptDecaySec, 0.0) * cfg_.sampleRate);
   }
 }

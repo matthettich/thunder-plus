@@ -83,7 +83,8 @@ class LiveEngine {
     // 1 Dec (the Fold, ELECTRO on the phone's speaker: 79 short reads mid-song at depth 4, renderer avg 64 % / peak 88 %): the ADAPTIVE depth. false (the default: every host test
     // written before it): the ring is as deep as the user's depth and the shell's floor say. true: the renderer also LEARNS a depth of its own from the short reads (see adaptTick in
     // live_engine.cpp): up by kAdaptStep quanta (or by what the read was short of, plus two) per short read, never over adaptCapQuanta (the cost is pad latency: 128 frames a quantum);
-    // back down one quantum at a time after adaptHoldSec of rendered audio without a short read, then one more every adaptDecaySec; a short read after a step down doubles the hold
+    // back down one quantum at a time after adaptHoldSec of rendered audio without a short read, then one more every adaptDecaySec; a short read after a step down goes back to the
+    // depth before that step (not past it) and doubles the hold
     // (to kAdaptHoldMaxSec at most), so a song that needs the depth keeps it. Never learned from: short reads while the renderer is parked or the ring has not yet been full since
     // (a start, a stream rebuild), a read by a callback LARGER than any before it (the target follows the callback's size: that read was short of frames nobody had asked for),
     // and short reads while the shell's floor is what sets the target (the background, a PLAY boost, a Bluetooth hold: deeper than the cap already).
@@ -244,7 +245,7 @@ class LiveEngine {
   std::atomic<bool> adaptOn_{false}, adArmedPub_{false};
   std::atomic<int> adapt_{0}, adaptCap_{16}, adaptGrows_{0}, adaptPeak_{0};
   bool adArmed_ = false, adDecayed_ = false;  // armed: the ring has been full since create / the last park (short reads before that are the ring filling, not a late renderer)
-  uint64_t adSeenShort_ = 0, adSeenFrames_ = 0, adNextDecayAt_ = 0, adHoldFrames_ = 0; int adSeenCb_ = 0;   // (frames RENDERED: ring_.written())
+  uint64_t adSeenShort_ = 0, adSeenFrames_ = 0, adNextDecayAt_ = 0, adHoldFrames_ = 0; int adSeenCb_ = 0, adLastGood_ = 0;   // lastGood: the depth before the last step down (what a short read after it goes back to)   // (frames RENDERED: ring_.written())
   std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
   std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
   std::atomic<bool> rSleeping_{false};        // the renderer is in (or about to enter) its futex wait
