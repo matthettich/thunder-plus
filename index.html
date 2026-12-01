@@ -8823,7 +8823,7 @@ try {
   if (aset.rate) srGuess = aset.rate;
   else if (!(window.thunderCore || aset.core === 'native')){ const AC = window.AudioContext || window.webkitAudioContext, c = new AC({latencyHint:latOf()}); srGuess = c.sampleRate || 48000; if (c.close) c.close().catch(() => {}); }
 } catch(e){}
-const cpu = {cap:null, t:0, probe:null, on:false};
+const cpu = {cap:null, t:0, probe:null, on:false, nat:null};   // nat: the native engine's load (ncCpu)
 /* CPU probe (18 Oct). Chrome (desktop and the Fold) doesn't offer renderCapacity, so the meter only timed the app's own
    worklets (effects, chains, live voices): a song of pads and rendered synths read 0%. A tiny AudioWorklet node, run
    every 128-frame quantum like everything else, notes the wall time of each call. The audio thread renders a burst of
@@ -25430,6 +25430,7 @@ const ncSongHost = () => ({
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
   pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
+  cpuIn:l => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (l - p.v) * 0.3 : l, t:now}; },   // NATIVE CPU (build 717): the clock event's load; eased (0.3) so the header does not jump
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
@@ -27737,7 +27738,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 716;
+const BUILD = 717;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36407,6 +36408,8 @@ let raf = 0, mScanT = 0, audioWake = 0, mDirty = false, mPaintT = 0;
 const mbuf = new Float32Array(512), mbuf2 = new Float32Array(1024);
 // CPU meter: the browser's own audio load where it reports one (Chrome's renderCapacity), otherwise
 // the time the track effects take, which is most of what the tracker adds.
+/* NATIVE CPU (build 717): while the native engine plays, the page's own worklets do almost nothing, so the meter shows the engine's own load (the bridge's clock event, 1 = all of real time). null otherwise: the web path is unchanged. */
+function ncCpu(){ return tp.on && tp.nc && cpu.nat && performance.now() - cpu.nat.t < 1500 ? cpu.nat.v : null; }
 function fxLoads(){
   const L = []; if (!rt) return L;
   rt.pl.buses.forEach((b, t) => { if (t < NT && b.fx) L.push([d2(t + 1), b.fx.load || 0]); });
@@ -36418,6 +36421,7 @@ function fxLoads(){
   return L;
 }
 function globalCpuValue(){
+  const nv = ncCpu(); if (nv != null) return nv;
   if (!ctx) return null;
   const cap = cpu.cap && performance.now() - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && performance.now() - cpu.probe.t < 1500 ? cpu.probe : null;
   return cap ? cap.avg : pr ? pr.load : fxLoads().reduce((a, x) => a + x[1], 0);
@@ -36467,11 +36471,12 @@ function cpuMeter(){
   const now = performance.now(); if (now - cpu.t < 500) return; cpu.t = now;
   const b = $('tCpu'); if (!b) return;
   const fx = fxLoads().reduce((a, x) => a + x[1], 0), cap = cpu.cap && now - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && now - cpu.probe.t < 1500 ? cpu.probe : null;
-  const v = !ctx ? null : bgSus && ctx.state !== 'running' ? 0 : cap ? cap.avg : pr ? pr.load : fx;   // (asleep: idle, not the last reading)
+  const nv = ncCpu();
+  const v = nv != null ? nv : !ctx ? null : bgSus && ctx.state !== 'running' ? 0 : cap ? cap.avg : pr ? pr.load : fx;   // (asleep: idle, not the last reading)
   const txt = v == null ? '0%' : Math.round(v * 100) + '%', wid = v == null ? '0' : Math.min(100, v * 100).toFixed(0) + '%';
   const drop = now - glitch.t < 3000;   // a dropout in the last 3 s turns the meter red
-  const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (cap && cap.under > 0) || drop);
-  const ttl = (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
+  const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (nv == null && ((cap && cap.under > 0) || drop)));   // (native: the browser's own dropout counters say nothing about the native engine)
+  const ttl = nv != null ? 'The native engine’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
     + (glitch.n ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
   // BATTERY: touch the DOM only when something shown changed (a rewrite every 500 ms kept the page restyling while idle)
   const key = txt + '|' + wid + '|' + warn + '|' + hot + '|' + ttl; if (b._cpuKey === key) return; b._cpuKey = key;
@@ -36541,9 +36546,9 @@ idleTick(() => {
 function cpuRank(m){
   const pct = v => v < 0.005 ? '<1%' : Math.round(v * 100) + '%', parts = (m.parts || []).filter(x => x.v >= 0.005).map(x => ({name:x.name, v:x.v, part:true}));
   const sum = parts.reduce((a, x) => a + x.v, 0), total = typeof m.total === 'number' ? m.total : null, list = parts.slice();
-  if (total != null && total - sum >= 0.02) list.push({name:'Everything else in the audio engine (drums, synth voices, mixing)', v:total - sum, part:false});
+  if (total != null && (total - sum >= 0.02 || m.native)) list.push({name:m.native ? 'The native engine, everything in it (drums, synths, effects, mixing)' : 'Everything else in the audio engine (drums, synth voices, mixing)', v:total - sum, part:false});
   list.sort((a, b) => b.v - a.v); const top = list.slice(0, 5).map(x => ({name:x.name, share:pct(x.v), v:x.v, part:x.part}));
-  const head = total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
+  const head = m.native ? 'Native engine: ' + pct(total) + ' of real time. This is the engine’s whole cost; there is no per-effect breakdown yet.' : total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
   const d = m.drops | 0, l = m.late | 0, st = m.stalls | 0, s = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   let keep;
   if (total != null && total > 1) keep = 'Not keeping up: the audio engine is over 100%.';
@@ -36578,6 +36583,8 @@ function cpuFxTop(A, sl, nameOf){
   return r.length ? ': ' + r.map(([k, v]) => nameOf(A[k].type) + (A[k].on === false ? ' (off)' : '') + ' ' + Math.round(v * 100) + '%').join(', ') : '';
 }
 function cpuMeasured(){
+  const nv = ncCpu();
+  if (nv != null) return {total:nv, peak:null, parts:[], native:true, drops:0, late:0, worstLate:0, stalls:0, playing:true, engine:true, latency:latOf(), lowPower:!!lpOn, screen:scrRead('draw'), seqPage:null};   // (the page's own drops / late notes are about its worklets, not the native engine)
   const now = performance.now(), cap = cpu.cap && now - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && now - cpu.probe.t < 1500 ? cpu.probe : null;
   const tn = t => { const nm = S.mix && S.mix[t] && S.mix[t].nm; return 'Track ' + d2(t + 1) + (nm ? ' ' + nm : ''); }, parts = [];
   if (rt){ rt.pl.buses.forEach((b, t) => { if (t >= NT) return; if (b.fx && b.fx.load) parts.push({name:'Effects · ' + tn(t) + cpuFxTop(S.tfx[t], b.fx.sl, fxNameOf), v:b.fx.load}); if (b.chn && b.chn.load) parts.push({name:'Chains · ' + tn(t), v:b.chn.load}); });
@@ -38273,6 +38280,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [717, '1 Dec', ['Native app (Mac, Android): the CPU meter in the header now shows the native engine\u2019s own load while a song plays (it showed the idle browser audio instead). Tapping it says this is the engine\u2019s whole cost; the per-effect list is not available there yet.']],
   [716, '1 Dec', ['Native app (Mac, Android): the dancing dogs on the DANCE stage hop to the beat while the new engine plays (they stayed still before). The log no longer prints "undefined" after a message that has no error.']],
   [715, '30 Nov', ['Phone: with Chains hidden, Tracker and Synth now have their own full-width row of tabs, like the three-tab layout; the folder, settings, play and CPU buttons and BPM / LPB / ROWS / LEFT sit on the row below.']],
   [714, '30 Nov', ['Android native app: "Save first" before New project or Open now waits for the save dialog. If you cancel it (or the save fails) the song is kept and still marked unsaved.']],
