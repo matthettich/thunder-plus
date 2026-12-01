@@ -57,9 +57,13 @@ int main() {
     const bool lxrGapOk = noLxr > 0 && other == 0 && k.skipped == noLxr;
     if (lxrGapOk) std::printf("KNOWN GAP %s: this build has no LXR drum module, so the whole song falls back to the page engine (%d pads use the module: %s)\n", name.c_str(), noLxr, reasons.c_str());
 #endif
-    CHECK(k.ok && k.pads > 0 && (k.skipped == 0 || lxrGapOk), "%s: kit.load rc %d, %d pads rendered, %d skipped", name.c_str(), k.rc, k.pads, k.skipped);
+    // A library-test build with no effects library (the Core (Windows x64, MSVC) job: cl.exe builds neither the effects nor pump; the shipped Windows shell links the clang-cl ones) cannot play these songs
+    // natively by design: the fit gate is for builds that have the effects (every shell, the Linux / Mac core jobs). Such a build still loads and plays the corpus.
+    const bool libOnly = (host.liveCaps() & THUNDER_LIVE_CAP_EFFECTS) == 0;
+    if (libOnly) std::printf("NOT GATED %s: this build has no effects library (a library-test build, not a shell): reasons %s\n", name.c_str(), reasons.c_str());
+    CHECK(k.ok && k.pads > 0 && (k.skipped == 0 || lxrGapOk || libOnly), "%s: kit.load rc %d, %d pads rendered, %d skipped", name.c_str(), k.rc, k.pads, k.skipped);
     const bool ok = got && !fr.pending && (fr.ok && fr.reasons.empty());
-    CHECK(ok || (got && !fr.pending && lxrGapOk), "%s: songFit says the native engine plays it (no fallback): ok %d, pending %d, reasons: %s", name.c_str(), (int)fr.ok, (int)fr.pending, reasons.empty() ? "none" : reasons.c_str());
+    CHECK(ok || libOnly || (got && !fr.pending && lxrGapOk), "%s: songFit says the native engine plays it (no fallback): ok %d, pending %d, reasons: %s", name.c_str(), (int)fr.ok, (int)fr.pending, reasons.empty() ? "none" : reasons.c_str());
     fits += ok;
     double peak = 0; bool finite = true;
     if (r.ok && k.ok && host.play(0, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 1, 0, 0) == 0) {
@@ -71,7 +75,7 @@ int main() {
       host.call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); });
     } else CHECK(false, "%s: play", name.c_str());
     CHECK(finite && peak > 0.001, "%s: 4 s of audio, finite and not silent (peak %.4f)", name.c_str(), peak);
-    std::printf("corpus %-32s %8zu bytes  fit %s  pads %d  peak %.3f%s%s\n", name.c_str(), file.size(), ok ? "ok  " : lxrGapOk ? "GAP " : "FAIL", k.pads, peak, warns.empty() ? "" : "  warn: ", warns.c_str());
+    std::printf("corpus %-32s %8zu bytes  fit %s  pads %d  peak %.3f%s%s\n", name.c_str(), file.size(), ok ? "ok  " : libOnly ? "n/a " : lxrGapOk ? "GAP " : "FAIL", k.pads, peak, warns.empty() ? "" : "  warn: ", warns.c_str());
     host.shutdown();
   }
   std::printf("song corpus: %d of %d songs play on the native engine with no fallback\n", fits, n);
