@@ -64,7 +64,7 @@ struct AheadStats {
   int64_t catchupMaxNs = 0, catchupLastNs = 0;                    // the longest catch-up since create, and the last one (from the raise to the ring at the floor)
   bool catching = false;                                          // catching up now
   // 1 Dec: the ADAPTIVE depth (LiveEngine::Config::adaptive). adapt: quanta the engine itself holds the ring at after short reads (0: nothing learned, the user's depth rules).
-  bool adaptOn = false, adaptArmed = false; int adapt = 0, adaptCap = 0, adaptGrows = 0, adaptPeak = 0;   // grows: how often it was raised since create; peak: the highest it has been; armed: it is watching the short reads (the ring has been full since the start / the last park / the last larger callback)
+  bool adaptOn = false, adaptArmed = false, adaptEpisode = false; int adapt = 0, adaptCap = 0, adaptGrows = 0, adaptPeak = 0;   // grows: how often it was raised since create; peak: the highest it has been; armed: it is watching the short reads (the ring has been full since the start / the last park / the last larger callback's look); episode: a shortfall was learned from and the ring has not refilled to the target yet (more short reads of the same one only deepen it, see Config::adaptive)
 };
 
 class LiveEngine {
@@ -88,6 +88,11 @@ class LiveEngine {
     // (to kAdaptHoldMaxSec at most), so a song that needs the depth keeps it. Never learned from: short reads while the renderer is parked or the ring has not yet been full since
     // (a start, a stream rebuild), a read by a callback LARGER than any before it (the target follows the callback's size: that read was short of frames nobody had asked for),
     // and short reads while the shell's floor is what sets the target (the background, a PLAY boost, a Bluetooth hold: deeper than the cap already).
+    // One shortfall is ONE growth (3 Dec review): the short reads from the first one until the ring is back at its target are an episode; the step is worked out from the whole deficit of the
+    // episode (as if it had been seen in one look), and the episode ends at the first look that sees no new short read and the ring refilled. The look that sees a LARGER callback than before
+    // only disarms (it arms again at a later look, counting from there). What was learned, the doubled hold and the step-down memory are forgotten by discardRing and by an off -> on toggle
+    // (setAdaptive): both only raise a flag that the renderer consumes at its next look. A short read at the learned depth restarts the hold on purpose (it was needed there), so a song that
+    // keeps coming up short keeps its depth; the cost is bounded by the cap.
     bool adaptive = false;
     int adaptCapQuanta = 16;                  // GUESS: 42.7 ms at 48 kHz (the owner's hand setting that stopped the clicks was 8)
     double adaptHoldSec = 30, adaptDecaySec = 10;   // GUESSES (seconds of RENDERED audio, so a test can run them fast)
@@ -203,7 +208,8 @@ class LiveEngine {
   int64_t wallOfFrame(int64_t f) const;       // RENDERER: when the callback will reach host frame f (0: no callback yet)
   int targetOf(int depthOrFloor) const;       // ANY: aheadTarget() for a given max(depth, floor)
   void pace(int fill, int target, int64_t quantumNs);   // RENDERER: the catch-up edges (RendererHooks::pace)
-  void adaptTick(int fill, int target);       // RENDERER, between quanta: the adaptive depth (a few relaxed loads when nothing happened)
+  void adaptResetLearned();                   // RENDERER (adaptTick): forget the learned depth, the doubled hold and the step-down memory
+  void adaptTick();                           // RENDERER, between quanta: the adaptive depth (a few relaxed loads when nothing happened; it reads the fill and the target itself, at its own look)
   void drainQueue();   // completes every queued task with -1000
   static int64_t monoNs();
 
@@ -242,9 +248,11 @@ class LiveEngine {
   bool catching_ = false; int64_t catchT0_ = 0;   // the renderer's alone
   std::atomic<int> catchups_{0}; std::atomic<int64_t> catchMaxNs_{0}, catchLastNs_{0}; std::atomic<bool> catchingPub_{false};
   // 1 Dec: the adaptive depth. adapt_ is read by anyone (the target); everything named ad* is the renderer's alone.
-  std::atomic<bool> adaptOn_{false}, adArmedPub_{false};
+  std::atomic<bool> adaptOn_{false}, adArmedPub_{false}, adEpisodePub_{false}, adReset_{false};   // adReset_: set by discardRing / setAdaptive(off -> on) from any thread, consumed by the renderer's next look (the ad* fields are its alone)
   std::atomic<int> adapt_{0}, adaptCap_{16}, adaptGrows_{0}, adaptPeak_{0};
-  bool adArmed_ = false, adDecayed_ = false;  // armed: the ring has been full since create / the last park (short reads before that are the ring filling, not a late renderer)
+  bool adArmed_ = false, adDecayed_ = false, adEpisode_ = false, adEpGrew_ = false, adEpDecayed_ = false;   // episode: see Config::adaptive (base: the depth at its start; lost: frames short since; decayed: it began after a step down)
+  uint64_t adEpLost_ = 0; int adEpBase_ = 0;
+   // armed: the ring has been full since create / the last park (short reads before that are the ring filling, not a late renderer)
   uint64_t adSeenShort_ = 0, adSeenFrames_ = 0, adNextDecayAt_ = 0, adHoldFrames_ = 0; int adSeenCb_ = 0, adLastGood_ = 0;   // lastGood: the depth before the last step down (what a short read after it goes back to)   // (frames RENDERED: ring_.written())
   std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
   std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
