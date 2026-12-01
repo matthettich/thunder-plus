@@ -83,6 +83,10 @@ class DesktopApi {
   void tick();                                  // the shell calls it every ~100 ms: the 3 s close timer
   void onLoadStart();                           // the page is (re)loading: it is not ready, a pending close answer is void
   void openPath(const std::string& path);       // a .thunder file opened from the desktop / a second launch: held until the page is ready
+  // A project file dropped on the window (overnight 1 Dec): the OS gives the shell its path (Mac: the drag's file URLs; Windows: the page hands the dropped File back with postMessageWithAdditionalObjects).
+  // Each path that is an existing .thunder / .json (tpd::openablePath) is allowed (S-1: the person chose it by dropping it) and sent to the page as the push `thunder:dropped` ["<path>", ...], where
+  // thunderDesktop.files.pathOf(file) finds it by name, so Save writes back to the dropped file as it does in the Electron app. Returns how many were sent.
+  int droppedPaths(const std::vector<std::string>& paths);
   void push(const char* channel, const std::string& valueJson);
   bool pageReady() const { return pageReady_; }
   // S-1: file-read / file-save / out-write touch only a path the person picked in a dialog (file-open, file-saveas, out-pick), a path handed over by openPath, a path kept from an earlier run, or a file in allowDirs.

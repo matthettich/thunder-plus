@@ -98,6 +98,7 @@ void ShellCore::onPageMessage(const std::string& m) {
   try {
     if (m.size() > kMaxPageMessage) { toPage("{\"t\":\"err\",\"where\":\"message\",\"msg\":\"refused: a message over 720 MiB\",\"fatal\":false}"); return; }
     if (m.size() >= 2 && m[0] == 'D' && m[1] == ':') { api_.handle(m.substr(2)); return; }
+    if (m.size() >= 2 && m[0] == 'F' && m[1] == ':') return;   // "F:drop" (Windows: dropped files handed back with their File objects) is read by the platform shell, never the core
     if (m.size() >= 2 && m[0] == 'S' && m[1] == ':') {   // S-3: the selftest verdict only counts under --selftest; in a normal run a page cannot end the process with it
       if (!opt_.selfTest) return;
       std::string rep; const bool ok = judgeSelfTest(m.substr(2), &rep); if (opt_.onSelfTest) opt_.onSelfTest(ok, rep); return;

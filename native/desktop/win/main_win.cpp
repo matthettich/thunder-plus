@@ -221,6 +221,22 @@ void onResourceRequested(ICoreWebView2WebResourceRequestedEventArgs* args) {
   if (g_env && SUCCEEDED(g_env->CreateWebResourceResponse(stream.Get(), r.status, ok ? L"OK" : L"Not Found", headers.c_str(), &resp))) args->put_Response(resp.Get());
 }
 
+// DROPPED PROJECT FILES (overnight 1 Dec): the page's drop handler cannot see a File's path, so desktop_bridge.js posts each dropped .thunder / .json File back with postMessageWithAdditionalObjects; WebView2
+// gives the host its path (ICoreWebView2File), and DesktopApi::droppedPaths sends the openable ones to the page (thunderDesktop.files.pathOf), so Save writes back to the dropped file.
+void droppedFiles(ICoreWebView2WebMessageReceivedEventArgs* a) {
+  if (!g_core) return;
+  ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> a2; if (FAILED(a->QueryInterface(IID_PPV_ARGS(&a2))) || !a2) return;
+  ComPtr<ICoreWebView2ObjectCollectionView> objs; if (FAILED(a2->get_AdditionalObjects(&objs)) || !objs) return;
+  UINT32 n = 0; objs->get_Count(&n);
+  std::vector<std::string> paths;
+  for (UINT32 i = 0; i < n && i < 64; i++) {
+    ComPtr<IUnknown> o; if (FAILED(objs->GetValueAtIndex(i, &o)) || !o) continue;
+    ComPtr<ICoreWebView2File> f; if (FAILED(o.As(&f)) || !f) continue;
+    LPWSTR p = nullptr; if (SUCCEEDED(f->get_Path(&p)) && p) { paths.push_back(U(p)); CoTaskMemFree(p); }
+  }
+  if (!paths.empty()) g_core->api().droppedPaths(paths);
+}
+
 void onControllerReady() {
   g_ctrl->get_CoreWebView2(&g_web);
   ComPtr<ICoreWebView2Settings> st; g_web->get_Settings(&st);
@@ -234,7 +250,11 @@ void onControllerReady() {
     if (!tpd::isAppOrigin(from)) return S_OK;
     try {
       LPWSTR s = nullptr;
-      if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) { const std::string m = U(s); CoTaskMemFree(s); if (g_core) g_core->onPageMessage(m); }
+      if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) {
+        const std::string m = U(s); CoTaskMemFree(s);
+        if (m == "F:drop") { droppedFiles(a); return S_OK; }   // overnight 1 Dec: dropped project files handed back with their File objects (desktop_bridge.js)
+        if (g_core) g_core->onPageMessage(m);
+      }
     } catch (...) {}   // R-2: nothing escapes into WebView2
     return S_OK;
   }).Get(), &tok);

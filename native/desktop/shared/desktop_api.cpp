@@ -9,6 +9,7 @@
 #include <system_error>
 
 #include "rt/json.h"
+#include "launch_args.h"
 #include "text_util.h"
 
 namespace fs = std::filesystem;
@@ -237,6 +238,19 @@ void DesktopApi::abortAllXfers() { std::lock_guard<std::mutex> g(xferM_); xfers_
 void DesktopApi::expireXfers() {
   const int64_t now = cfg_.nowMs(); std::lock_guard<std::mutex> g(xferM_);
   for (auto it = xfers_.begin(); it != xfers_.end();) { if (now - it->second->lastMs >= kOutIdleMs) it = xfers_.erase(it); else ++it; }
+}
+
+int DesktopApi::droppedPaths(const std::vector<std::string>& paths) {
+  std::string arr; int n = 0;
+  for (const auto& p : paths) {
+    if (n >= 64) break;
+    const std::string ok = openablePath(p);
+    if (ok.empty()) continue;
+    allowPath(ok);
+    arr += (n ? "," : "") + jsonQuote(ok); n++;
+  }
+  if (n) push("thunder:dropped", "[" + arr + "]");
+  return n;
 }
 
 void DesktopApi::reply(const std::string& id, const std::string& v) { if (id.empty()) return; emit_("{\"t\":\"dreply\",\"id\":" + id + ",\"v\":" + v + "}"); }
