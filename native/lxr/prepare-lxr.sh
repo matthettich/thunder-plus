@@ -7,7 +7,7 @@ L=$1; O=$2
 [ -n "$L" ] && [ -n "$O" ] || { echo "usage: prepare-lxr.sh LXR_DIR OUT" >&2; exit 2; }
 rm -rf "$O"; mkdir -p "$O"
 cp -r "$L/src/firmware/Core" "$O/Core"; cp -r "$L/src/stub" "$O/stub"; cp "$L/src/lxr_wasm.c" "$O/lxr_wasm.c"
-python3 - "$O" <<'PY'
+"${PYTHON3:-python3}" - "$O" <<'PY'
 import sys, os
 O = sys.argv[1]
 def patch(rel, pairs):
