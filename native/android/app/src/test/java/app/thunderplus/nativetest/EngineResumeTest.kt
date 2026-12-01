@@ -37,4 +37,24 @@ class EngineResumeTest {
         assertEquals("auto restarts: 2 (last: ok, 1 min ago)".replace("1 min", "30 s"), r.autoLine(32000))
         assertEquals("", r.shutdownLine(0))
     }
+    @Test fun foundDownWithNoReasonIsRecorded() {
+        val r = EngineResume()
+        assertEquals("", r.shutdownLine(0))
+        r.noteFoundDown("found stopped at resume (no reason recorded)", 1000)
+        assertEquals("last engine shutdown: found stopped at resume (no reason recorded), 30 s ago", r.shutdownLine(31000))
+        assertFalse(r.eligible())   // the resume wish is untouched
+    }
+    @Test fun foundDownKeepsARealReason() {
+        val r = EngineResume()
+        r.onShutdown("stream rebuild failed", 1000, own = true)
+        r.noteFoundDown("found stopped at resume (no reason recorded)", 5000)
+        assertEquals("stream rebuild failed", r.lastShutdown?.reason)
+        assertEquals(1000L, r.lastShutdown?.atMs)
+    }
+    @Test fun autoRestartAfterAReasonShowsBothLines() {
+        val r = EngineResume(); r.onHelloOk()
+        r.onShutdown("service destroyed", 0, own = true); r.onStarted(); r.onAuto(true, 2000)
+        assertEquals("last engine shutdown: service destroyed, 30 s ago", r.shutdownLine(30000))
+        assertEquals("auto restarts: 1 (last: ok, 28 s ago)", r.autoLine(30000))
+    }
 }

@@ -61,6 +61,7 @@ object LiveEngine {
             // Hello fixes (26 Nov): up but not active is stale (a racing shutdown, a stream that never finished starting): it would return false for ever. End the native side and start again in this call.
             Log.i(TAG, "stale engine (up, not active): shutting it down to start again")
             up = false
+            EngineResume.state.noteFoundDown("stale engine (up, not active) ended to start again", System.currentTimeMillis())
             try { LiveNative.nativeShutdown() } catch (e: Throwable) { Log.i(TAG, "stale shutdown: $e") }
         }
         if (synchronized(lifeLock) { shutdowns != gen }) { lastStartError = "a shutdown came first"; return false }   // a shutdown() came after this start was asked: nothing to open
@@ -155,7 +156,9 @@ object LiveEngine {
             (EngineResume.state.shutdownLine(now).let { if (it.isEmpty()) "" else "\n$it" }) + "\n" + EngineResume.state.autoLine(now) +
             (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent)
         val l = loaded
-        return diag + "\nlive $sampleRate Hz  " + (if (l == null) "no song loaded" else "$projectName: ${l.summary()}") + "\n" + status().line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent) + (if (EngineResume.state.autoCount == 0) "" else "\n" + EngineResume.state.autoLine(now))
+        val st = status()
+        val song = PanelText.liveSong(l?.summary(), projectName, songTitle, st.state == LiveState.PLAYING || st.state == LiveState.HELD, st.voices)
+        return diag + "\nlive $sampleRate Hz  " + song + "\n" + st.line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent) + (if (EngineResume.state.autoCount == 0) "" else (EngineResume.state.shutdownLine(now).let { if (it.isEmpty()) "" else "\n$it" }) + "\n" + EngineResume.state.autoLine(now))
     }
 
     /** Runs [work] on a worker thread unless one is already running (the buttons and the notification can not queue two loads). */
@@ -168,7 +171,12 @@ object LiveEngine {
     /** Ends the engine. Returns AT ONCE (safe on the main thread): `active` is false before it returns, so every new call is refused; nativeShutdown runs on the worker, behind anything queued before it. */
     fun shutdown(reason: String, own: Boolean = false) {
         // recorded only when this call really ends a running engine: a second call (the service's onDestroy after "Quit native") keeps the first reason
-        synchronized(lifeLock) { shutdowns++; if (active) EngineResume.state.onShutdown(reason, System.currentTimeMillis(), own); active = false }
+        synchronized(lifeLock) {
+            shutdowns++
+            if (active) EngineResume.state.onShutdown(reason, System.currentTimeMillis(), own)
+            else if (up) EngineResume.state.noteFoundDown("$reason (native side up but not active)", System.currentTimeMillis())   // never leave a down engine without a reason
+            active = false
+        }
         LiveBridge.reset()
         loaded = null; projectName = ""; projectFile = null; songTitle = "Thunder Plus"
         gateAbort("the engine ended")
