@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         webView = WebView(this)
         root.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay = DebugOverlay(this, { page -> webView.loadUrl(base + page) }, { verbose -> runUpdateCheck(verbose) })
-        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))   // DebugOverlay switches width / gravity itself when opened
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)   // the insets above place the content (already so on Android 15)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

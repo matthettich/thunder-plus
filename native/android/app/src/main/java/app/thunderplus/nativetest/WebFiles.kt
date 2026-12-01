@@ -168,6 +168,12 @@ object WebFiles {
      */
     private const val HIDE_FSA = "['showSaveFilePicker','showOpenFilePicker','showDirectoryPicker'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:true,configurable:true});}catch(x){try{window[n]=undefined;}catch(y){}}});"
 
+    /**
+     * "Show chains on Mobile" is ON by default in this app (the page's own default is off, and this origin has its own localStorage). The page reads `thunderplus-mobile-chains-v1` ('1' on, '0' off) when it loads:
+     * seeded to '1' only while unset (null), so a user who turned it off ('0') stays off. Runs at document start, before the page's scripts; wrapped in try/catch (storage can throw).
+     */
+    private const val SEED_CHAINS = "try{if(window.localStorage.getItem('thunderplus-mobile-chains-v1')===null)window.localStorage.setItem('thunderplus-mobile-chains-v1','1');}catch(x){}"
+
     /** Save counters for COPY RESULTS (the owner's only window into a save that "did nothing"). */
     object Stats {
         @Volatile var pings = 0; @Volatile var intercepted = 0; @Volatile var listener = 0; @Volatile var pickers = 0; @Volatile var saved = 0; @Volatile var cancelled = 0; @Volatile var failed = 0
@@ -176,7 +182,7 @@ object WebFiles {
     }
 
     private const val TRACKER = "(function(){" +
-        HIDE_FSA + "if(window.__tpDlTrack)return;window.__tpDlTrack=1;var m=window.__tpDlNames={},k=[];" +
+        HIDE_FSA + SEED_CHAINS + "if(window.__tpDlTrack)return;window.__tpDlTrack=1;var m=window.__tpDlNames={},k=[];" +
         "function ping(){try{if(!window.__tpPing&&window.ThunderDl&&ThunderDl.ping){window.__tpPing=1;ThunderDl.ping();}}catch(x){}}ping();document.addEventListener('DOMContentLoaded',ping);" +
         "document.addEventListener('click',function(e){var a=null;try{a=e.target&&e.target.closest&&e.target.closest('a[download]');}catch(x){}" +
         "if(!a||!a.href||a.href.indexOf('blob:')!==0)return;var u=a.href,n=a.getAttribute('download')||'';" +

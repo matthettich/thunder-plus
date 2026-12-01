@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -75,6 +76,12 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         collapsed = c
         for (v in panel) v.visibility = if (c) View.GONE else View.VISIBLE
         setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "Debug panel" else "Hide panel"
+        // Collapsed: only the small handle, top edge centred under the status bar (covers no page control); open: the full-width panel from the top.
+        (layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.width = if (c) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = if (c) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP
+            layoutParams = lp
+        }
     }
 
     private fun row(vararg v: View) = LinearLayout(act).apply { orientation = HORIZONTAL; v.forEach { addView(it) } }
@@ -82,8 +89,8 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
     init {
         orientation = VERTICAL; setBackgroundColor(Color.argb(235, 0, 0, 0)); setPadding(8, 4, 8, 4)
         // SCREENOFF-NOTES 3: the dark debug panel (its big "ready" line, the buttons) sat over the bottom of the page and over the keyboard's field. It now starts COLLAPSED to one small handle; the handle opens it, Hide closes it.
-        handle = Button(act).apply { text = "Debug panel"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(12, 0, 12, 0); minHeight = 0; minimumHeight = 0; alpha = 0.55f
-            layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END } }
+        handle = Button(act).apply { text = "Debug panel"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(12, 0, 12, 0); minHeight = 0; minimumHeight = 0; alpha = 0.35f
+            layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL } }
         handle.setOnClickListener { setCollapsed(!collapsed) }
         val runRow = row(*ThunderHost.RUN_LABELS.map { l ->
             btn("$l 5 min") { off("$l run", { ThunderHost.startRun(act, l) }) { ok -> if (!ok) Toast.makeText(act, "Audio did not start", Toast.LENGTH_LONG).show() } }
