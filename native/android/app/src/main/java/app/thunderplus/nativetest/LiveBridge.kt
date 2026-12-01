@@ -36,6 +36,12 @@ object LiveBridge {
 
     /** Events and replies go to every listener (ThunderHost.listeners: the bridge's forward). */
     private fun emit(json: String) { for (l in ThunderHost.listeners) l(json) }
+    /** 1 Dec (double play): a Play that arrives while the engine still plays (the shell resumed itself after a transient focus loss and the page, told "stopped", pressed PLAY; or a page that thought the engine lost) must not
+     *  layer: live.h says a running Seq is dropped but its voices are NOT cut, "the page stops first". Stop the old run, then play. Not verified on a device. */
+    private fun stopIfSounding() {
+        try { val st = LiveEngine.status().state; if (st == LiveState.PLAYING || st == LiveState.HELD) LiveNative.nativeTransportStop(-1L) } catch (e: Throwable) { }
+    }
+
     /** H1c: the shell's own events (device change, focus) to the page. */
     fun send(json: String) = emit(json)
     private fun err(where: String, msg: String) = emit(JSONObject().put("t", "err").put("where", where).put("msg", msg).put("fatal", false).toString())
@@ -110,7 +116,7 @@ object LiveBridge {
                 emit("{\"t\":\"kit\"," + r.substring(1))   // {ok, rc, err, pads, skipped, dry, renderMs, empty:[the slots the page must put]}
                 emit(LiveNative.nativeFit(lastRev, fitFlags()))
             }
-            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly))
+            is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else { stopIfSounding(); check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly)) }
             is BridgeTranslator.LiveCall.Stop -> { check(type, LiveNative.nativeTransportStop(c.at)); LiveSession.afterUserStop() }
             is BridgeTranslator.LiveCall.Hold -> check(type, LiveNative.nativeHold(c.at))
             is BridgeTranslator.LiveCall.Bpm -> check(type, LiveNative.nativeBpm(c.bpm, c.at))
