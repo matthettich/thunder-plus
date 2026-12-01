@@ -72,6 +72,18 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
+**UPDATE 30 Nov, night (Opus). START HERE.** Owner tested signed beta **1010** (page 714): **Save works** (2 saves, 2 dialogs, 2 saved); light song: 0 short reads after switching apps. **ELECTRO over Bluetooth: still a small click switching apps**:
+renderer avg 70 % / peak 86 % of real time, 5 short reads (3 under the background floor): at that load, raising the floor at onPause cannot fill the ring before the system gets busy.
+- **#429** (fade on a short read: 2.5 ms fade out / hold-and-ramp tail / fade in; full reads bit-identical; tested): reviewed by the lead, merge when green.
+- **#430** test_pump gate 20 under sanitizers (60 otherwise); **#431** last-shutdown reason shown after an auto restart (+ recorded on found-down paths); **#432** panel labels (`song from the page`, live sample rate). #431 / #432 both edit `LiveEngine.statusText()`: the second needs a trivial rebase.
+- **#433 `perf/android-electro-headroom`: FOR FABLE REVIEW BEFORE MERGE (owner's decision: Opus built it, Fable reviews and fixes).** Contents: `RendererHooks::pace(on)` catch-up signal with hysteresis when a raised floor is far above the fill;
+  the renderer's performance-hint target 50 % → 15 % during a catch-up (`live_jni.cpp`); floor also raised on window focus loss and `onUserLeaveHint` (focus-only losses lift it 1 s after focus returns); COPY RESULTS `catch-ups N (longest, last)`;
+  Suppressor FFT ~17–19 % cheaper, bit-exact (shared `master.cpp`: output hash `e28a8d04b6f12017` unchanged); new `native/tests/bench_live_song.cpp` (ELECTRO benchmark; Cloud Seed 15.7 %, Plate 12.9 %, Suppressor 9.8 %+, PitchFx 7.1 %).
+  **Review points:** the 15 % hint target and the 1 s focus grace are guesses; focus-loss floor adds 128 ms pad latency under dialogs / the shade; status buffer 1500 → 2048; Kotlin / JNI only CI-compiled.
+  **Known, not fixed (top-model item):** a single 2.5–4.8 ms host quantum (~10 ms on the phone?) ~14.3 s into ELECTRO: a resting pump verb slot wakes and `PumpSlot::renew` calls `pump_new` (allocation + memsets) on the renderer thread (mirrors the web); fix = instances pre-made on the control thread.
+  Owner's test for a signed build with #433: ELECTRO, switch apps and back several times, COPY RESULTS: no click, `short reads under it 0`, `catch-ups` longest well under 300 ms; pads still immediate on screen.
+- **Then:** a signed `native-android.yml` dispatch (release=true) after #429–#432 (and #433 once reviewed); send the rolling link. Item 5 (song-file compatibility check) still open. Owner still owes: New → Save first → cancel, a pump-synth-pad song and ELECTRO on native, the Mac zip, the top-bar left gap.
+
 **UPDATE 30 Nov, evening (Opus).** **Owner: Save on 1002 did nothing (no dialog).** Cause (from code): `saveProj` uses `showSaveFilePicker` whenever it exists (only Open checks `!isAndroid`); WebView 158 has it, but
 File System Access in WebView is only enabled for targetSdk > 35 (we target 35), so it rejects (as an AbortError = "cancelled") and the #420 intercept never sees a click.
 - **#422** (into `native`): the document-start script hides `showSaveFilePicker` / `showOpenFilePicker` / `showDirectoryPicker`, so every save takes the `<a download>` path; a MODE_SAVE chooser is refused; COPY RESULTS gains a
