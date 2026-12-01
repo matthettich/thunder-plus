@@ -84,6 +84,7 @@ class MainActivity : Activity() {
         bridge.install()
         WebFiles.installDocumentStart(webView)
         WebFiles.attach(this)
+        WebFiles.attachWeb(webView)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
         SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND)
         if (Build.VERSION.SDK_INT >= 33) registerBack()

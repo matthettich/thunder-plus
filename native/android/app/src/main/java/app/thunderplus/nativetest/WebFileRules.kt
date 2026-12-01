@@ -173,3 +173,16 @@ object SaveWatch {
         else -> Verdict.WAIT
     }
 }
+
+/** How a save ended, as the page hears it (`window.__tpSaveDone(name, wire, reason)`). */
+enum class SaveOutcome(val wire: String) { SAVED("saved"), CANCELLED("cancelled"), FAILED("failed") }
+
+/** Delivers one transfer's outcome once: the first [report] calls [sink], every later one is ignored (returns false). Thread-safe. */
+class SaveReporter(private val sink: (SaveOutcome, String) -> Unit) {
+    private val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun report(outcome: SaveOutcome, reason: String): Boolean {
+        if (!fired.compareAndSet(false, true)) return false
+        try { sink(outcome, reason) } catch (e: Throwable) { }
+        return true
+    }
+}

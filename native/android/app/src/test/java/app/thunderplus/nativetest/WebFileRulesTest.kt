@@ -184,4 +184,22 @@ class WebFileRulesTest {
         assertEquals(SaveWatch.Verdict.WAIT, SaveWatch.verdict(true, 60_000, SaveWatch.STALL_MS - 1))
         assertEquals(SaveWatch.Verdict.STALLED, SaveWatch.verdict(true, 60_000, SaveWatch.STALL_MS))
     }
+
+    // ---- the outcome report ----
+    @Test fun aReporterFiresOnlyOnce() {
+        val got = mutableListOf<Pair<SaveOutcome, String>>()
+        val r = SaveReporter { o, why -> got.add(o to why) }
+        assertTrue(r.report(SaveOutcome.CANCELLED, "dialog cancelled"))
+        assertFalse(r.report(SaveOutcome.FAILED, "late"))
+        assertFalse(r.report(SaveOutcome.SAVED, ""))
+        assertEquals(listOf(SaveOutcome.CANCELLED to "dialog cancelled"), got)
+    }
+    @Test fun aThrowingSinkDoesNotEscapeAndStillCountsAsReported() {
+        val r = SaveReporter { _, _ -> throw IllegalStateException("x") }
+        assertTrue(r.report(SaveOutcome.FAILED, "a"))
+        assertFalse(r.report(SaveOutcome.FAILED, "b"))
+    }
+    @Test fun theWordsThePageHears() {
+        assertEquals(listOf("saved", "cancelled", "failed"), SaveOutcome.values().map { it.wire })
+    }
 }
