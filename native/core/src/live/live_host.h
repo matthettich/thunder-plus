@@ -268,6 +268,7 @@ class LiveHost {
   void dispatch(const SeqEvent& e, const Seq& seq, const Song& song);   // SongRenderer::dispatch (render.cpp:28) without the effects bank
   SeqPump stepLoop(double t0, int64_t qStart);       // step 5: runner_.pump(t0, lead_, evs_, kRenderEvents, step_, onStep); onStep: dump copy, ROWS bookkeeping, then dispatch() each event
   void notePos(const SeqStep& st);                   // a played step: the ROWS record and the POS bookkeeping
+  void notesPost(const SeqEvent* evs, int k, const SeqStep& st, const Song& song);   // N1, only when notesOn_: the step's notes as up to 3 NOTES records (stack buffer, post())
   void heldRecord(double heldT, int64_t qStart);     // EXACT STOP: the HELD record
   void dumpCopy(const SeqEvent* evs, int k, const SeqStep& st, const Seq& sq, int64_t qStart);   // F_DUMP_STEPS
   void songEnded(double t0, int64_t qStart, const SeqPump& pr);   // step 7: Players::songOver once, STATE ENDED, the 0.3 s timer -> IDLE, STOPPED arg 1
@@ -406,6 +407,7 @@ class LiveHost {
   std::unique_ptr<MasterChain> mchain_;              // F_MASTER (chain.h)
   std::unique_ptr<MeterBank> meterBank_;             // F_METERS (meter.h)
   bool metersOn_ = false;                            // AUDIO: thunder_live_meters_want switched the bank on (it is fed and advanced only then)
+  /* N1 */ bool notesOn_ = false; uint32_t notesDropped_ = 0;   // AUDIO: the NOTES kind is on (MetersSet); notes not reported since it went on (cumulative; carried in each NOTES record). Plain members: the audio thread only
   /* M2 */ bool mstWatch_ = false;                                // AUDIO: the MASTERM kind is on (MasterProcessor::setMeters(true) on the mastering processor); popped in step 9
   /* M3 */ uint32_t chWatch_ = 0; double chHz_ = 16; int64_t nextChAt_ = 0;   // AUDIO: tracks whose chains peaks are tapped (ChainsHost::setPeakWatch) and posted in step 9 at chHz_ (paced in whole quanta); nextChAt_ = the engine frame the next post is due at
   /* M1 */ uint64_t fxLvlWatch_ = 0, fxDynWatch_ = 0;           // AUDIO: bit t (32 = master) set by the last MetersSet: the hosts that have setLevels / setTelemetry on and are popped in step 9

@@ -247,7 +247,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + "}";
   body += "," + audioBody();

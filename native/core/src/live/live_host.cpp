@@ -729,7 +729,7 @@ int LiveHost::meters(double rateHz) {
 /* M1 */ int LiveHost::metersSet(const thunder_live_meters_spec& sp) {   // CONTROL
   if (!(flags_ & THUNDER_LIVE_F_METERS) || !meterBank_) return THUNDER_LIVE_E_STATE;
   if (sp.chains_tracks >> 32) return THUNDER_LIVE_E_ARG;   // M3: bit t 0..31
-  const uint32_t known = THUNDER_LIVE_MK_FXLVL | THUNDER_LIVE_MK_FXDYN | THUNDER_LIVE_MK_CHLVL | THUNDER_LIVE_MK_MASTERM;
+  const uint32_t known = THUNDER_LIVE_MK_FXLVL | THUNDER_LIVE_MK_FXDYN | THUNDER_LIVE_MK_CHLVL | THUNDER_LIVE_MK_MASTERM | THUNDER_LIVE_MK_NOTES;
   if ((sp.kinds & ~known) != 0 || (sp.fx_tracks >> (THUNDER_LIVE_MASTER + 1)) != 0) return THUNDER_LIVE_E_ARG;
   if (!finite(sp.rate_hz) || sp.rate_hz < 0 || sp.rate_hz > 30 || !finite(sp.chains_hz) || sp.chains_hz < 0 || sp.chains_hz > 30) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::MetersSet; c.x = sp.rate_hz; c.y = (sp.chains_hz > 0 && sp.chains_hz < 1) ? 1.0 : sp.chains_hz /* lead's read: never a rate so small that sr / hz overflows llround on the audio thread */; c.i0 = (int32_t)sp.kinds; c.i64a = (int64_t)sp.fx_tracks; c.i1 = (int32_t)(uint32_t)sp.chains_tracks;
@@ -1135,6 +1135,7 @@ void LiveHost::postMeters() {
 void LiveHost::applyMetersSet(const LiveCmd& c) {
   if (meterBank_) { if (c.x > 0) { meterBank_->setRate(c.x); metersOn_ = true; } else metersOn_ = false; }
   const uint32_t kinds = (uint32_t)c.i0; const uint64_t tr = (uint64_t)c.i64a;
+  { const bool wn = (kinds & THUNDER_LIVE_MK_NOTES) != 0; if (wn && !notesOn_) notesDropped_ = 0; notesOn_ = wn; }   // N1: on an EDGE the counter restarts (an identical re-send changes nothing)
   const uint64_t wl = fxBank_ && (kinds & THUNDER_LIVE_MK_FXLVL) ? tr : 0, wd = fxBank_ && (kinds & THUNDER_LIVE_MK_FXDYN) ? tr : 0;
   if (fxBank_) {
     for (int t = 0; t <= kSongNT; t++) {
@@ -1277,6 +1278,7 @@ SeqPump LiveHost::stepLoop(double t0, int64_t qStart) {
     steps_++;
     if (dumpEvs_) dumpCopy(evs, k, st, *sq, qStart);
     notePos(st);
+    if (notesOn_) notesPost(evs, k, st, song);   // N1: ROWS, then NOTES, then the step's events
     if (midiOk_) midi_sched(midi_).onStep(evs, k, st, *sq, t0);   // the WHOLE step first, then its events are dispatched (render.cpp quantum(): the order midi_drive.h pins)
     for (int i = 0; i < k; i++) { dispatch(evs[i], *sq, song); players_->samplePeak(); }
   });
@@ -1307,6 +1309,45 @@ void LiveHost::notePos(const SeqStep& st) {
   rows->h.type = THUNDER_LIVE_EV_ROWS; rows->h.f = toFrame(st.t, sr_);
   post(rows, (int)(sizeof(thunder_live_ev_rows) + 8 * (size_t)n));
   posDirty_ = true; posRow_ = row; posStep_ = sp; posCr_ = cr; posF_ = rows->h.f;
+}
+
+// N1 (PADFLASH-DESIGN 2.1): AUDIO. The step's SEV_NOTE events (track >= 0) as NOTES records, in event order, 12 entries a record, at most 3 records; the rest is counted in notesDropped_. A stack buffer, post(), nothing else:
+// no allocation, no lock, no log, nothing read from the Players. A record the full ring refused (post counts evtDropped_) counts its notes as dropped, too.
+void LiveHost::notesPost(const SeqEvent* evs, int k, const SeqStep& st, const Song& song) {
+  alignas(8) uint8_t buf[sizeof(thunder_live_ev_notes) + sizeof(thunder_live_notent) * THUNDER_LIVE_NOTES_MAX];
+  thunder_live_ev_notes* rec = reinterpret_cast<thunder_live_ev_notes*>(buf);
+  const int64_t sf = toFrame(st.t, sr_);
+  auto fin = [](double x) { return std::isfinite(x) ? (float)x : 0.f; };
+  int n = 0, recs = 0;
+  auto flush = [&]() {
+    if (n == 0) return;
+    rec->h.type = THUNDER_LIVE_EV_NOTES; rec->h.f = sf; rec->n = (uint16_t)n; rec->rsv = 0; rec->dropped = notesDropped_;
+    const uint32_t d0 = evtDropped_;
+    post(rec, (int)(sizeof(thunder_live_ev_notes) + sizeof(thunder_live_notent) * (size_t)n));
+    if (evtDropped_ != d0) notesDropped_ += (uint32_t)n;   // the ring refused the record: the next one's `dropped` says so
+    n = 0; recs++;
+  };
+  for (int i = 0; i < k; i++) {
+    const SeqEvent& e = evs[i];
+    if (e.type != SEV_NOTE || e.track < 0) continue;
+    if (n == THUNDER_LIVE_NOTES_MAX) flush();
+    if (recs == THUNDER_LIVE_NOTES_RECS) { notesDropped_++; continue; }
+    thunder_live_notent* en = reinterpret_cast<thunder_live_notent*>(buf + sizeof(thunder_live_ev_notes)) + n;
+    const int ii = (e.ii == e.ii && e.ii >= 0 && e.ii < kNI && e.ii == (double)(int)e.ii) ? (int)e.ii : -1;
+    const bool chop = (e.has & SH_CHOP) != 0 && std::isfinite(e.ofsSec) && std::isfinite(e.durSec);   // voice.cpp's own test
+    const double g = e.gain * 255.0;
+    en->df = (int32_t)std::max<int64_t>(INT32_MIN, std::min<int64_t>(INT32_MAX, toFrame(e.t, sr_) - sf));
+    en->track = (int16_t)e.track;
+    en->pad = (e.pad == e.pad && e.pad >= -1 && e.pad < 32767 && e.pad == (double)(int)e.pad) ? (int16_t)(int)e.pad : (int16_t)-1;
+    en->ii = (int16_t)ii;
+    en->flags = (uint8_t)((e.rev ? THUNDER_LIVE_NF_REV : 0) | (e.poly ? THUNDER_LIVE_NF_POLY : 0) | (e.acc ? THUNDER_LIVE_NF_ACC : 0) | (ii >= 0 && song.insts[ii].mo == 1 ? THUNDER_LIVE_NF_MIDI : 0) | (chop ? THUNDER_LIVE_NF_CHOP : 0));
+    en->vel = (uint8_t)(g == g ? (g < 0 ? 0 : g > 255 ? 255 : (int)g) : 0);
+    en->rate = fin(e.rate);
+    en->ofs = chop ? fin(e.ofsSec) : fin(e.ofs);
+    en->dur = chop ? fin(e.durSec) : 0.f;
+    n++;
+  }
+  flush();
 }
 
 void LiveHost::heldRecord(double heldT, int64_t) {

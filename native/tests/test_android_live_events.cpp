@@ -78,6 +78,22 @@ int main() {
     v.n = 8; for (int i = 0; i < 8; i++) { v.ent[i].slot = (int16_t)i; v.ent[i].type = 201; v.ent[i].red_db = -99.999f; v.ent[i].in_db = -179.999f; v.ent[i].out_db = -179.999f; }
     CHECK(eventToJson((const unsigned char*)&v, sizeof v, &o) && o.size() > 300 && o.back() == '}' && o.find("[7,\"pcomp\"") != std::string::npos, "8 entries: %zu bytes", o.size());
   }
+  {   // N1: NOTES -> {t:"notes", f, n, dropped, ev:[{df, tr, pad, ii, fl, v, rate, ofs, dur}]} (PADFLASH-DESIGN 3.1)
+    unsigned char buf[sizeof(thunder_live_ev_notes) + 12 * sizeof(thunder_live_notent)]; std::memset(buf, 0, sizeof buf);
+    thunder_live_ev_notes* w = reinterpret_cast<thunder_live_ev_notes*>(buf); thunder_live_notent* e = reinterpret_cast<thunder_live_notent*>(buf + sizeof *w);
+    w->h.type = THUNDER_LIVE_EV_NOTES; w->h.seq = 5; w->h.f = 96000; w->n = 2; w->dropped = 7; w->h.bytes = (uint16_t)(sizeof *w + 2 * sizeof *e);
+    e[0].df = -12; e[0].track = 3; e[0].pad = 9; e[0].ii = 4; e[0].flags = THUNDER_LIVE_NF_ACC | THUNDER_LIVE_NF_POLY; e[0].vel = 200; e[0].rate = 1.5f; e[0].ofs = 128.f; e[0].dur = 0.f;
+    e[1].df = 0; e[1].track = 31; e[1].pad = -1; e[1].ii = -1; e[1].flags = THUNDER_LIVE_NF_CHOP | THUNDER_LIVE_NF_REV | THUNDER_LIVE_NF_MIDI; e[1].vel = 255; e[1].rate = NAN; e[1].ofs = 0.25f; e[1].dur = INFINITY;
+    const int n2 = (int)w->h.bytes;
+    CHECK(eventToJson(buf, n2, &o), "notes decodes");
+    CHECK(o == "{\"t\":\"notes\",\"f\":96000,\"n\":2,\"dropped\":7,\"ev\":[{\"df\":-12,\"tr\":3,\"pad\":9,\"ii\":4,\"fl\":6,\"v\":200,\"rate\":1.5,\"ofs\":128,\"dur\":0},"
+               "{\"df\":0,\"tr\":31,\"pad\":-1,\"ii\":-1,\"fl\":25,\"v\":255,\"rate\":0,\"ofs\":0.25,\"dur\":0}]}", "notes json: %s", o.c_str());
+    CHECK(o.find('\n') == std::string::npos && !eventIsCritical(THUNDER_LIVE_EV_NOTES), "one line, not critical");
+    CHECK(!eventToJson(buf, n2 - 8, &o), "a record that holds fewer entries than n says is refused");
+    w->n = 0; w->h.bytes = sizeof *w; CHECK(eventToJson(buf, (int)sizeof *w, &o) && o.find("\"ev\":[]}") != std::string::npos, "an empty list is valid JSON: %s", o.c_str());
+    w->n = 60000; w->h.bytes = (uint16_t)sizeof buf; CHECK(eventToJson(buf, (int)sizeof buf, &o) && o.find("\"n\":12,") != std::string::npos, "n is clamped to 12: %s", o.substr(0, 60).c_str());
+    CHECK(!eventToJson(buf, 10, &o), "a short header is refused");
+  }
   std::printf(g_fail ? "FAILED: %d\n" : "ok\n", g_fail);
   return g_fail ? 1 : 0;
 }

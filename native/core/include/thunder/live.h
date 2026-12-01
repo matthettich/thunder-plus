@@ -482,6 +482,7 @@ int thunder_live_fx_param(thunder_live* L, int track, int slot, const double* p1
 #define THUNDER_LIVE_FXVALUES_RING 16
 #define THUNDER_LIVE_FXV_PUMP 1
 #define THUNDER_LIVE_FXV_MOD 2
+#define THUNDER_LIVE_CAP_NOTES 0x1000u    /* N1, bit 12: THUNDER_LIVE_MK_NOTES and the NOTES record exist (set in every build; needs F_METERS to be used) */
 #define THUNDER_LIVE_CAP_FXVALUES 0x800u   /* bit 11 (bit 10 is M1's THUNDER_LIVE_CAP_METERS2): thunder_live_fx_values exists. Set in every build; without the pump library / with no effects it answers E_STATE / E_ARG as above */
 int thunder_live_fx_values(thunder_live* L, int track, int slot, int kind, const double* v, int n, int64_t at);
 
@@ -705,6 +706,43 @@ typedef struct thunder_live_ev_masterm {  /* 248 bytes */
   float sup[48];                          /* suppressor reduction per band, dB */
 } thunder_live_ev_masterm;
 
+/* N1 NOTES (PADFLASH-DESIGN 2): the notes a sequencer step dispatched, for the page's pad flashes. Type 15, on the big ring, 24 + 24 * n bytes, n <= THUNDER_LIVE_NOTES_MAX (12): 312 bytes at most, within EV_MAX.
+   Only with F_METERS and thunder_live_meters_set with THUNDER_LIVE_MK_NOTES (the page's `notes:true`); nothing is posted, and the audio thread pays one branch per step, without it. One record (or up to 3, when a step has
+   more than 12 notes: 36 at most) per step that dispatched at least one note, posted right AFTER that step's ROWS record and BEFORE the step's events are dispatched (so the order the reader sees is ROWS, NOTES). h.f is
+   the step's frame (the same f as its ROWS record, a HOST frame like every record's); each entry's `df` is the note's own frame minus h.f (the note's SeqEvent::t, which HUMAN TIME can put a little before the step: negative).
+   Which notes: every SEV_NOTE with track >= 0 that the step dispatched, whatever the player does with it afterwards: SoundFont and live-engine pads, a note the Players drop as late, and the notes of a MIDI-only
+   instrument (flags bit 3: nothing sounds in the core, the page flashes them anyway). A note of a virtual track has pad = NPAD + track (no pad element on the page: no flash). `dropped` counts notes NOT reported since the
+   subscription went on (cumulative, wraps at 2^32): the 37th and later notes of a step, and every note of a record the full ring refused; a reader sees a gap by the change of `dropped` in the next record.
+   ofs / dur, pinned from Players::note / VoicePool::start (voice.cpp: `off = chopOfs ? ... : clamp(ofs, 0, 255) / 256 * dur`): with flags bit 4 (CHOP: the note carries SH_CHOP, the instrument is sliced or synced) ofs is
+   the start offset in SECONDS into the pad's sample (SeqEvent::ofsSec, in the unreversed direction: a reversed note, flags bit 0, plays from the far end of that slice) and dur the slice's length in SECONDS (SeqEvent::durSec);
+   without bit 4 ofs is the raw STA value 0 .. 255 (the start is ofs / 256 of the pad's length) and dur is 0. A value that is not finite is sent as 0. vel = SeqEvent::gain x 255, clamped; rate = SeqEvent::rate. */
+#define THUNDER_LIVE_EV_NOTES 15
+#define THUNDER_LIVE_NOTES_MAX 12               /* entries per record: 24 + 12 * 24 = 312 <= THUNDER_LIVE_EV_MAX */
+#define THUNDER_LIVE_NOTES_RECS 3               /* records per step: at most 36 notes a step are reported, the rest counted in `dropped` */
+#define THUNDER_LIVE_NF_REV 1u                  /* flags: the note plays reversed */
+#define THUNDER_LIVE_NF_POLY 2u                 /* polyphonic (SeqEvent::poly) */
+#define THUNDER_LIVE_NF_ACC 4u                  /* the accent (SeqEvent::acc) */
+#define THUNDER_LIVE_NF_MIDI 8u                 /* the instrument is MIDI-only (nothing sounds in the core) */
+#define THUNDER_LIVE_NF_CHOP 16u                /* ofs / dur are seconds (SH_CHOP), else ofs is the raw 0 .. 255 and dur 0 */
+typedef struct thunder_live_notent {            /* 24 bytes, one note */
+  int32_t df;                                   /* the note's frame minus the record's h.f */
+  int16_t track;                                /* 0 .. 31 */
+  int16_t pad;                                  /* SeqEvent::pad, -1: none (not a whole number in range) */
+  int16_t ii;                                   /* the instrument, -1: none */
+  uint8_t flags;                                /* THUNDER_LIVE_NF_* */
+  uint8_t vel;                                  /* gain x 255, clamped to 0 .. 255 */
+  float rate;                                   /* playback rate (0 when not finite) */
+  float ofs;                                    /* see above */
+  float dur;                                    /* see above */
+} thunder_live_notent;
+typedef struct thunder_live_ev_notes {          /* 24 + 24 * n bytes */
+  thunder_live_ev_head h;
+  uint16_t n;                                   /* entries that follow, 1 .. 12 */
+  uint16_t rsv;
+  uint32_t dropped;                             /* cumulative notes not reported */
+  /* thunder_live_notent ent[n] follows */
+} thunder_live_ev_notes;
+
 /* ANY thread, once before audio: the host's output latency in frames and its underrun count; the next CLOCK records carry them (core.h thunder_host_stats). */
 void thunder_live_host_stats(thunder_live* L, int out_latency_frames, int underruns);
 
@@ -726,6 +764,7 @@ int thunder_live_meters_want(thunder_live* L, double rate_hz);
 #define THUNDER_LIVE_MK_FXDYN 2u
 #define THUNDER_LIVE_MK_CHLVL 4u      /* M3: the chains in / out peaks of the tracks in chains_tracks */
 #define THUNDER_LIVE_MK_MASTERM 8u    /* M2: the mastering processor's meters (needs F_MASTER; no track mask: the master is one) */
+#define THUNDER_LIVE_MK_NOTES 16u     /* N1: the NOTES records (THUNDER_LIVE_EV_NOTES; no mask: the page filters by track). Like the other kinds, a REPLACEMENT state: a re-send without it switches the records off */
 typedef struct thunder_live_meters_spec {
   uint32_t size;
   uint32_t kinds;               /* THUNDER_LIVE_MK_* */

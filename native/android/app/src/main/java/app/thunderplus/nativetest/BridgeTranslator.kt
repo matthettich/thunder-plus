@@ -20,8 +20,9 @@ import org.json.JSONObject
 //     song.load may be an ask: reply {ok, rev, reasons, warn} from SongFit (G14).
 //   * chain.edit {ops: [..], at?} -> thunder_live_chain_edit (needs the chains host).
 //   * meters.want {rate} -> thunder_live_meters_want (rate 0: off; > 30 is clamped to 30).
-//   * M4: meters.want {rate, fx:[tracks], dyn:[tracks], chains?, master?, trim?} (any of fx / dyn / chains / master / trim present) -> thunder_live_meters_set, a REPLACEMENT state: rate_hz as above, ONE fx_tracks mask (the union of the
+//   * M4: meters.want {rate, fx:[tracks], dyn:[tracks], chains?, master?, trim?} (any of fx / dyn / chains / master / trim / notes present) -> thunder_live_meters_set, a REPLACEMENT state: rate_hz as above, ONE fx_tracks mask (the union of the
 //     fx and dyn lists: tracks 0..31, 32 or "m" = the master's effects), kinds FXLVL (1) if `fx` is non-empty, FXDYN (2) if `dyn` is non-empty. The page sends one track per list. A track outside 0..32 refuses the message.
+//     N1: `notes:true` -> kind NOTES (16: the NOTES records for the page's pad flashes; no mask; false / null: off; any other type refuses the message).
 //     M3: `chains:[tracks]` (0..31; 32 / "m" refuse the message) -> kind CHLVL (4) if non-empty and its OWN mask (chains_tracks: the chains screen's track need not be the FX bar's); a bare `chains:true` / `false` (the page's
 //     M5 first half sends a boolean) names no track: ignored. M2: `master:true` -> kind MASTERM (8) (the mastering processor's meters; no mask: the master is one; `false` / null: off; any other type refuses the message). trim is read and ignored until M7. The core has no cap on watched tracks (METERS-DESIGN 5a ruling 3), so the shell adds none.
 //   * M4 (PP): fx.values {tr, slot, kind:'pump'|'mod', v:[numbers], at?} -> thunder_live_fx_values (the whole value list of a pump or a modular slot, instant). With an id (an ask, PC6) the reply is {ok:true} / {ok:false, busy:true} / {ok:false, error}; without one a refusal is an err event.
@@ -35,6 +36,7 @@ object BridgeTranslator {
     const val MK_FXDYN = 2
     const val MK_CHLVL = 4
     const val MK_MASTERM = 8
+    const val MK_NOTES = 16
     const val FXV_PUMP = 1
     const val FXV_MOD = 2
     /** The most values one fx.values may carry (a pump plugin's parameter list or a module's controls: far below this; the core checks the exact count). */
@@ -58,7 +60,7 @@ object BridgeTranslator {
         class MasterConfig(val mstJson: ByteArray, val safety: Int) : LiveCall()
         class ChainEdit(val opsJson: ByteArray, val at: Long) : LiveCall()
         data class MetersWant(val hz: Double) : LiveCall()
-        /** M4: meters.want with effect lists. [kinds]: THUNDER_LIVE_MK_* bits ([MK_FXLVL], [MK_FXDYN], M3 [MK_CHLVL], M2 [MK_MASTERM]); [fxTracks]: bit t (0..31), bit 32 the master's. M3: [chainsTracks]: bit t (0..31) a track's chains in / out peaks (used with [MK_CHLVL]). */
+        /** M4: meters.want with effect lists. [kinds]: THUNDER_LIVE_MK_* bits ([MK_FXLVL], [MK_FXDYN], M3 [MK_CHLVL], M2 [MK_MASTERM], N1 [MK_NOTES]); [fxTracks]: bit t (0..31), bit 32 the master's. M3: [chainsTracks]: bit t (0..31) a track's chains in / out peaks (used with [MK_CHLVL]). */
         data class MetersSet(val hz: Double, val kinds: Int, val fxTracks: Long, val chainsTracks: Long = 0L) : LiveCall()
         /** M4 (PP): [kind] 1 = pump, 2 = mod (THUNDER_LIVE_FXV_*). */
         class FxValues(val track: Int, val slot: Int, val kind: Int, val v: DoubleArray, val at: Long, val id: Int = -1) : LiveCall() {
@@ -200,7 +202,7 @@ object BridgeTranslator {
             "meters.want" -> {
                 val r = num(j, "rate") ?: return refuse("meters.want without rate")
                 val hz = if (r < 0) 0.0 else if (r > 30) 30.0 else r
-                if (!(j.has("fx") || j.has("dyn") || j.has("chains") || j.has("master") || j.has("trim"))) return call(LiveCall.MetersWant(hz))   // the rate-only form (the shell's own, and the old page's)
+                if (!(j.has("fx") || j.has("dyn") || j.has("chains") || j.has("master") || j.has("trim") || j.has("notes"))) return call(LiveCall.MetersWant(hz))   // the rate-only form (the shell's own, and the old page's)
                 var mask = 0L; var kinds = 0
                 for ((key, kind) in listOf("fx" to MK_FXLVL, "dyn" to MK_FXDYN)) {
                     if (!j.has(key) || j.isNull(key)) continue
@@ -220,6 +222,11 @@ object BridgeTranslator {
                     val mv = j.opt("master")
                     if (mv !is Boolean) return refuse("meters.want: master must be a boolean")
                     if (mv) kinds = kinds or MK_MASTERM
+                }
+                if (j.has("notes") && !j.isNull("notes")) {   // N1: notes:true -> kind NOTES (the NOTES records of the pad flashes; no mask: the page filters); false: off
+                    val nv = j.opt("notes")
+                    if (nv !is Boolean) return refuse("meters.want: notes must be a boolean")
+                    if (nv) kinds = kinds or MK_NOTES
                 }
                 call(LiveCall.MetersSet(hz, kinds, mask, chMask))
             }
