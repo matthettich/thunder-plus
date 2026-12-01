@@ -87,6 +87,7 @@ object LiveSession {
             override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) { onDevices("removed", removed) }
         }
         a.registerAudioDeviceCallback(devCb, main)
+        main.post { evalRoute() }
         lastSig = ""
         watch.reset()
         main.postDelayed(ticker, 500)
@@ -161,11 +162,34 @@ object LiveSession {
 
     // ---- output devices ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    private fun onDevices(what: String, devs: Array<out AudioDeviceInfo>?) {
-        val outs = devs?.filter { it.isSink } ?: return
-        if (outs.isEmpty() || !LiveEngine.active) return
-        lastEvent = "output $what: " + outs.joinToString { (it.productName?.toString() ?: "?") + "/" + it.type }
+    /**
+     * Main thread. The CURRENT media route: API 33+ asks for the route of USAGE_MEDIA / CONTENT_TYPE_MUSIC; older versions look at every connected output. When Bluetooth turns on or off, [OutputRoute] is
+     * updated, the change goes to [lastEvent] and the floor is applied by the one place that decides (MainActivity.applyFloor through OutputRoute.floorListener; without an activity the app is not shown and
+     * the floor is on already, Bluetooth only needs the explicit set).
+     */
+    private fun evalRoute() {
+        val a = am ?: return
+        val outs: List<AudioDeviceInfo> = try {
+            if (android.os.Build.VERSION.SDK_INT >= 33)
+                a.getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            else a.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        } catch (e: Exception) { Log.i(TAG, "route: $e"); return }
+        val bt = outs.any { OutputRoute.isBluetoothType(it.type) }
+        val label = if (bt) "Bluetooth" else outs.firstOrNull()?.let { OutputRoute.typeName(it.type) } ?: "none"
+        if (!OutputRoute.update(bt, label)) return
+        lastEvent = if (bt) "output: Bluetooth, deep ring held" else "output: not Bluetooth"
         Log.i(TAG, lastEvent)
+        val l = OutputRoute.floorListener
+        if (l != null) l() else if (bt) { try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { Log.i(TAG, "background flag: n/a ($e)") } }
+    }
+
+    private fun onDevices(what: String, devs: Array<out AudioDeviceInfo>?) {
+        val outs = devs?.filter { it.isSink }
+        if (outs != null && outs.isNotEmpty() && LiveEngine.active) {
+            lastEvent = "output $what: " + outs.joinToString { (it.productName?.toString() ?: "?") + "/" + it.type }
+            Log.i(TAG, lastEvent)
+        }
+        evalRoute()   // after the note above: a route change then replaces it with its own
         // nothing else here: the ticker sees a stream that stopped calling back; a stream Android re-routed keeps calling back and is left alone
     }
 
@@ -176,7 +200,9 @@ object LiveSession {
         }
     }
 
+    private var routeN = 0
     private fun tick() {
+        if (++routeN % 2 == 0) evalRoute()   // every second, in case a callback was missed
         if (!LiveEngine.active) { watch.reset(); return }
         val now = System.currentTimeMillis()
         val calls = FlatJson.num(LiveNative.nativeStreamState(), "calls")?.toLong() ?: -1L
