@@ -15408,6 +15408,27 @@ async function pickOut(filename){
   }
   return {dl:true};
 }
+// The Android shell (WebView) intercepts <a download> and shows its own toast with the real outcome after the save dialog, so the page must not claim a save first. Checked at call time.
+const shellSaves = () => !!(window.ThunderDl && typeof window.ThunderDl.begin === 'function');
+// A newer Android shell also tells the page how a save really ended (window.__tpSaveDone(name, 'saved' | 'cancelled' | 'failed', reason)); older shells have no reportsResult and keep the old behaviour.
+const shellReports = () => shellSaves() && typeof window.ThunderDl.reportsResult === 'function' && (()=>{try{return window.ThunderDl.reportsResult()===true}catch(e){return false}})();
+// One-shot wait for the shell's report. Call BEFORE deliver (the report can come at once); await the result after. No timeout: the user may sit in the save dialog. A second wait resolves the first as 'failed'.
+let saveWaitEnd = null;
+function saveReportWait(){
+  if (saveWaitEnd) saveWaitEnd('failed');
+  return new Promise(res => {
+    const end = o => { if (saveWaitEnd === end) saveWaitEnd = null; if (window.__tpSaveDone === hook) window.__tpSaveDone = null; res(o === 'saved' || o === 'cancelled' ? o : 'failed'); };
+    const hook = (name, outcome, reason) => end(outcome);
+    saveWaitEnd = end; window.__tpSaveDone = hook;
+  });
+}
+// deliver() for a project save: true when it is saved (without a reporting shell: as soon as the download was handed over, as before).
+async function deliverSaved(name, blob){
+  if (!shellReports()){ await deliver(name, blob); return true; }
+  const p = saveReportWait();
+  try { await deliver(name, blob); } catch(e){ if (saveWaitEnd) saveWaitEnd('failed'); await p; throw e; }
+  return (await p) === 'saved';
+}
 async function writeOut(to, filename, blob){
   if (!to) return;
   if (to.ai) return deliverAI(filename, blob);
@@ -15417,7 +15438,7 @@ async function writeOut(to, filename, blob){
   if (to.h){ try { const w = await to.h.createWritable(); await w.write(blob); await w.close(); toast('Saved ' + (to.h.name || filename)); } catch(e){ toastErr('Couldn’t save: ' + ((e && e.message) || e)); } return; }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000); toast('Saved ' + filename + ' to Downloads', 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 5000); if (!shellSaves()) toast('Saved ' + filename + ' to Downloads', 4000);
 }
 // A toast with one button (Show in folder).
 function toastAct(msg, label, fn){
@@ -15459,7 +15480,7 @@ async function deliverAI(filename, blob){
   }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000); toast('Saved ' + filename);
+  setTimeout(() => URL.revokeObjectURL(url), 5000); if (!shellSaves()) toast('Saved ' + filename);
 }
 const kitBase = () => safe(kit.name || 'Thunder kit');
 $('bExPad').addEventListener('click', () => {
@@ -27063,10 +27084,10 @@ async function saveProj(as){
       try { const h = await window.showSaveFilePicker(Object.assign({suggestedName:projName()}, isAndroid ? {} : {types:PJT})); adoptFileName(h.name); await writeTo(h); setDirty(false); projSet(null, h); toast('Saved ' + h.name); return true; }
       // FIX (sweep, 4 Nov): when the picker itself fails (not Cancel), the song still gets saved, as a download
       catch(e){ if (e && e.name === 'AbortError') return false; toastErr('Couldn’t save there (' + ((e && e.message) || e) + '). Saved to Downloads instead.', 6000);
-        await deliver(projName(), projBlob()); setDirty(false); return true; }
+        if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true; }
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); }
-    await deliver(projName(), projBlob()); setDirty(false); return true;
+    if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true;
   } finally { saving = false; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
@@ -27719,7 +27740,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 712;
+const BUILD = 714;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38253,6 +38274,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [714, '30 Nov', ['Android native app: "Save first" before New project or Open now waits for the save dialog. If you cancel it (or the save fails) the song is kept and still marked unsaved.']],
+  [713, '30 Nov', ['Android native app: Save no longer says "Saved … to Downloads" before the save dialog; the app\'s own message after the dialog tells you whether it was saved.']],
   [712, '30 Nov', ['Android native app: the native engine is told about every change to the kit (a pad\'s engine or values, or another song with the same pad layout). It could keep judging an old kit and say a pad was an instrument it cannot play.']],
   [711, '30 Nov', ['Synth page, phone: the pad header is tidied into one order with one left and right edge: the pad and its level meter, the name with Play and Audition, One-shot | Held, the engine and its description, Pad presets, then Random | Init and Copy | Paste as four equal buttons, and SLOTS with the "outlined / dotted" legend at the end (on the unfolded phone in two columns). The "plays its whole sound" hint under One-shot | Held is gone. The desktop layout is as before.']],
   [710, '30 Nov', ['Behind the scenes (only with the native engine on): the dynamics meters rest when the engine stops reporting, a save clears the app\u2019s recovery copy, and changing a Send or Receive label in \u2026chains swaps the patch instead of a live edit.']],
