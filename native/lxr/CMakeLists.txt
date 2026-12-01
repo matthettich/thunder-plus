@@ -46,6 +46,7 @@ target_compile_features(thunder_lxr PUBLIC cxx_std_17)
 # The firmware as the web build compiles it (lxr/build.sh: -O3 -ffast-math -funsigned-char -std=gnu11), STRICT here: no fast-math, no fused multiply-add (the core's rule), the
 # unsigned char of the ARM it was written for, no strict-aliasing assumptions (it reads parameters through casts). Its warnings are the firmware's own: not ours to fix.
 if(MSVC)   # W-LXR: clang-cl (the only MSVC-style compiler that reaches this line): the same strict flags through /clang:
+  target_compile_definitions(thunder_lxr PRIVATE $<$<COMPILE_LANGUAGE:C>:_USE_MATH_DEFINES>)   # M_PI (the firmware is POSIX-flavoured; UCRT math.h hides it otherwise)
   target_compile_options(thunder_lxr PRIVATE $<$<COMPILE_LANGUAGE:C>:/clang:-std=gnu11 /clang:-funsigned-char /clang:-fno-strict-aliasing /clang:-ffp-contract=off /w>
                                              $<$<COMPILE_LANGUAGE:CXX>:/GR- /clang:-ffp-contract=off>)
 else()
