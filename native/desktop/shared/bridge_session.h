@@ -37,6 +37,7 @@ struct SessionIo {
   MidiControl* midi = nullptr;                  // null: caps.midi false (the host must have been given the same manager with setMidi)
   std::function<bool(int ms)> waitDrained;      // P2-6: called on the worker between the pieces of a take fetch; waits up to ms for the shell's outbound queue to drain, false: it did not (the page is not listening). Null: no back-pressure
   int devWatchMs = 1000;                        // how often the hot-plug watcher looks (tests make it short; 0: no watcher)
+  int stallMs = 1000;                           // an open output whose callback has not run for this long is rebuilt (the watcher looks; 0: never)
 };
 
 class BridgeSession {
@@ -101,6 +102,8 @@ class BridgeSession {
   AudioInConfig inCfg_;
   std::string lastDevList_;
   std::atomic<int64_t> wakeSecondNs_{0};         // steady ns at which the second wake rebuild is due (0: none)
+  std::atomic<uint32_t> lifeGen_{0};             // bumped around every open / rebuild of the output (the watcher's stall rule skips a round that saw one)
+  std::atomic<uint64_t> stallCb_{0}; std::atomic<uint32_t> stallGen_{0};   // what the watcher saw when it asked for a stall rebuild
   std::thread watch_; std::mutex wm_; std::condition_variable wcv_; bool watchStop_ = false;
 };
 

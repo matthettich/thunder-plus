@@ -125,6 +125,8 @@ class LiveHost {
 
   std::string drainEvents();
   double load() const { return load_.load(std::memory_order_relaxed); }
+  // ANY thread: how many times the output has called the audio callback since this host was made (never reset: the hot-plug watcher compares two readings to see a stream that is open but no longer runs)
+  uint64_t callbacks() const { return cbCount_.load(std::memory_order_relaxed); }
   bool chainsOn() const;
   static bool hasLxr();
   uint32_t liveCaps() const;
@@ -157,6 +159,7 @@ class LiveHost {
   std::atomic<int> lastReroutes_{0};
   std::atomic<double> sr_{0};
   std::atomic<double> load_{0};
+  std::atomic<uint64_t> cbCount_{0};
   mutable std::mutex life_;
   std::mutex loadM_;
   int64_t rev_ = 0;

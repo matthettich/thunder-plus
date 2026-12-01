@@ -29,6 +29,7 @@ LoadResult fail(int rc, const std::string& err) { LoadResult r; r.ok = false; r.
 // dataCallback order: AFTER process), and the load figure. No allocation, no lock, no system call beyond the clock read, no log.
 void LiveHost::audioCb(void* user, float* out, int frames, int64_t wallNs) {
   LiveHost* h = static_cast<LiveHost*>(user);
+  h->cbCount_.fetch_add(1, std::memory_order_relaxed);
   tpa::LiveEngine* e = h->audioEng_.load(std::memory_order_acquire);
   if (!e) { std::memset(out, 0, sizeof(float) * 2 * (size_t)frames); return; }
   const int64_t t0 = steadyNs();
