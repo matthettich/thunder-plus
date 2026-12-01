@@ -7,7 +7,7 @@ L=$1; O=$2
 [ -n "$L" ] && [ -n "$O" ] || { echo "usage: prepare-lxr.sh LXR_DIR OUT" >&2; exit 2; }
 rm -rf "$O"; mkdir -p "$O"
 cp -r "$L/src/firmware/Core" "$O/Core"; cp -r "$L/src/stub" "$O/stub"; cp "$L/src/lxr_wasm.c" "$O/lxr_wasm.c"
-python3 - "$O" <<'PY'
+"${PYTHON3:-python3}" - "$O" <<'PY'
 import sys, os
 O = sys.argv[1]
 def patch(rel, pairs):
@@ -24,7 +24,8 @@ def patch(rel, pairs):
 patch('Core/Inc/Soundengine/config.h', [
   ('#define INDTCM __attribute__ ((section(".dtcm")))', '#define INDTCM'),
   ('#define INDTCMZ __attribute__ ((section(".dtcmz")))', '#define INDTCMZ'),
-  ('#define IN_ITCM_RAM __attribute__((section(".itcm_text")))', '#define IN_ITCM_RAM')])
+  ('#define IN_ITCM_RAM __attribute__((section(".itcm_text")))',
+   '#if defined(_MSC_VER) && defined(__clang__)\n#define IN_ITCM_RAM __attribute__((used))   /* clang-cl: MS inline semantics emit an unused `__inline` definition nowhere (setDistortionShape) */\n#else\n#define IN_ITCM_RAM\n#endif')])
 patch('Core/Inc/main.h', [
   ('#define INDTCM __attribute__ ((section(".dtcm")))', '#define INDTCM'),
   ('#define INDTCMZ __attribute__ ((section(".dtcmz")))', '#define INDTCMZ')])

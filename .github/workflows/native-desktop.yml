@@ -54,17 +54,21 @@ jobs:
       - name: Effects and pump libraries with clang-cl (tfx, pe, mods, pump)
         shell: pwsh
         run: |
-          cmake -S native -B build-clang -A x64 -T ClangCL -DTHUNDER_BUILD_TESTS=OFF
-          cmake --build build-clang --config Release -j 4 --target thunder_dsp_tfx thunder_dsp_pe thunder_dsp_mods thunder_pump thunder_pump_synth thunder_pump_pffft
+          cmake -S native -B build-clang -A x64 -T ClangCL -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_LXR_CLANGCL=ON
+          cmake --build build-clang --config Release -j 4 --target thunder_dsp_tfx thunder_dsp_pe thunder_dsp_mods thunder_pump thunder_pump_synth thunder_pump_pffft thunder_lxr
           Get-ChildItem build-clang\core\dsp\Release\*.lib | Format-Table Name, Length
           Get-ChildItem build-clang\core\pump\Release\*.lib | Format-Table Name, Length
+          Get-ChildItem build-clang\lxr\Release\*.lib | Format-Table Name, Length
       - name: Configure
         shell: pwsh
-        run: cmake -S native -B build -A x64 -DCMAKE_CONFIGURATION_TYPES=Release -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_DSP_PREBUILT_DIR=$PWD\build-clang\core\dsp\Release" "-DTHUNDER_PUMP_PREBUILT_DIR=$PWD\build-clang\core\pump\Release" "-DTHUNDER_WEBVIEW2_DIR=$env:WEBVIEW2_DIR" "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
+        run: cmake -S native -B build -A x64 -DCMAKE_CONFIGURATION_TYPES=Release -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=ON "-DTHUNDER_DSP_PREBUILT_DIR=$PWD\build-clang\core\dsp\Release" "-DTHUNDER_PUMP_PREBUILT_DIR=$PWD\build-clang\core\pump\Release" "-DTHUNDER_LXR_PREBUILT_DIR=$PWD\build-clang\lxr\Release" "-DTHUNDER_WEBVIEW2_DIR=$env:WEBVIEW2_DIR" "-DTHUNDER_APP_VERSION=0.0.0-native.${{ github.run_number }}"
       - name: Build the shell and the library tests
         run: cmake --build build --config Release -j 3 --target thunder_desktop_win test_desktop_tfx test_desktop_pump test_desktop_app_scheme test_desktop_translator test_desktop_put_store test_desktop_desktop_api test_desktop_live_host test_desktop_session test_desktop_shell_core test_desktop_audio_devices test_desktop_midi_registry test_desktop_input_capture test_desktop_audio_session test_desktop_midi_manager test_desktop_midi_slots test_desktop_midi_winmm test_desktop_launch_args test_desktop_update_check
       - name: Library tests
         run: ctest --test-dir build -C Release --output-on-failure -R desktop_
+      - name: Song corpus lines (which bundled songs fit the native engine; W-LXR turns ELECTRO to fit ok)
+        shell: pwsh
+        run: ctest --test-dir build -C Release -R desktop_song_corpus -V | Select-String "corpus|GAP|NOT GATED"
       - name: Shell selftest (every channel answers; null audio device)
         shell: pwsh
         timeout-minutes: 5
