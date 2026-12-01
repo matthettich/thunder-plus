@@ -47,6 +47,8 @@ class BridgeSession {
   ~BridgeSession();
   // A page message. Returns at once; the work runs on the worker in order. false: refused (over its limit, or the queue is full): the page has been told.
   bool post(const std::string& msg);
+  // ANY thread: the computer woke from sleep. The output is rebuilt on the current device (now, and once more ~3 s later, when the interface has come back).
+  void noteWake();
   // Waits until every message posted so far has been handled (tests, the shell's selftest).
   void drain();
   // joins the threads; the host is NOT shut down (the shell owns it). timeoutMs >= 0: wait at most that long for the worker (it may be inside a long song load); false then, and the worker is still running: the caller must
@@ -70,6 +72,7 @@ class BridgeSession {
   void devWatch();
   void devEvents(bool initial);
   void devFallback();
+  void devRebuild(const std::string& why);
   std::string audioBody();
   void closeInputKeepTake(const char* why);
   void emit(const std::string& json) { emit_(json); }
@@ -97,6 +100,7 @@ class BridgeSession {
   std::string wantedOut_, wantedIn_;            // what the page chose (kept when a device is gone and the default plays: it is reported, not forgotten)
   AudioInConfig inCfg_;
   std::string lastDevList_;
+  std::atomic<int64_t> wakeSecondNs_{0};         // steady ns at which the second wake rebuild is due (0: none)
   std::thread watch_; std::mutex wm_; std::condition_variable wcv_; bool watchStop_ = false;
 };
 

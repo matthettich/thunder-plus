@@ -52,6 +52,7 @@ class ShellCore {
   void flush();                                               // UI thread
   void tick() { api_.tick(); }                                // UI thread, ~100 ms
   DesktopApi& api() { return api_; }
+  void onSystemWake() { api_.push("thunder:power", "\"resume\""); if (session_) session_->noteWake(); }   // the computer woke: the page checks its own context; the live output is rebuilt
   // The injected script: the embedded bootstrap with the constants of DesktopApi::initJson() in place of __TPD_INIT__.
   std::string bootstrapScript(const char* js, size_t len) const;
   static const char* selfTestCall();                          // the script that runs the page's selftest and posts "S:<json>" back through `post`

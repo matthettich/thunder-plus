@@ -130,6 +130,16 @@ int main() {
     const size_t m4 = sink.size(); ctl.lost = true;
     for (int i = 0; i < 150 && sink.find({"\"kind\":\"reopened\""}, m4).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     CHECK(!sink.find({"\"kind\":\"reopened\""}, m4).empty() && !ctl.lost.load(), "a stream that stopped by itself is reopened");
+    // the system default output changes while the app follows it: the output is rebuilt on the new one; and a wake rebuilds too
+    { const size_t m5 = sink.size();
+      { std::lock_guard<std::mutex> g(en->m); for (auto& d : en->devs) d.isDefaultOut = (d.outId == "out:hp"); }
+      for (int i = 0; i < 150 && sink.find({"\"why\":\"default\""}, m5).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      s.drain();
+      CHECK(!sink.find({"\"kind\":\"reopened\"", "\"why\":\"default\""}, m5).empty() && host.active(), "the default output changed: the output was rebuilt (engine down, up, reopened)");
+      const size_t m6 = sink.size(); s.noteWake();
+      for (int i = 0; i < 150 && sink.find({"\"why\":\"wake\""}, m6).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      s.drain();
+      CHECK(!sink.find({"\"kind\":\"reopened\"", "\"why\":\"wake\""}, m6).empty() && host.active(), "a wake from sleep rebuilds the output"); }
     s.shutdown();
   }
   // a new run: the saved choice is the first output; a device that is gone falls back at hello and the page is told
