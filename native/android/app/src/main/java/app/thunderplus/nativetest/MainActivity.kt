@@ -125,7 +125,19 @@ class MainActivity : Activity() {
     private val toFront = Runnable { try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
     private var shown = false   // between onStart and onStop
     override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
-    override fun onStop() { shown = false; ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
+    // 30 Nov (build 1010, ELECTRO: a click switching apps even with the floor raised at onPause: at 70 % renderer load the ring could not reach the floor before the busiest moment). Raise it EARLIER:
+    // the window loses focus as soon as the recents / app-switch gesture or the shade takes over, and onUserLeaveHint comes just before onPause when the user leaves on purpose; both usually come
+    // before onPause (not measured on the Fold). A focus loss that is not a switch (a dialog, the shade, the other app of a split screen) keeps the floor only until kFocusGraceMs after the focus is
+    // back (not the full kFrontGraceMs), so pads are not left late for long; onStop in between hands it to the background floor as before.
+    private val kFocusGraceMs = 1000L   // GUESS
+    private var focusFloor = false      // the floor was raised by a focus loss while shown, and no onStop has come since
+    override fun onUserLeaveHint() { busyFloor(); super.onUserLeaveHint() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) { if (shown) { focusFloor = true; busyFloor() } }
+        else if (focusFloor && shown) { focusFloor = false; ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFocusGraceMs) }
+    }
+    override fun onStop() { shown = false; focusFloor = false; ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed

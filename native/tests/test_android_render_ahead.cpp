@@ -6,6 +6,8 @@
 //   4. The depth while running (setAhead), the target's floor from the callback size, discardRing.
 //   5. The wake: a callback's read wakes the renderer through the futex (not the 20 ms backstop); engineCalls counts process calls, audioCalls device callbacks.
 //   6. Stop and destroy with the renderer parked; a parked engine after stopThreads; silence after destroy.
+//   7. (30 Nov) CATCH-UP: raising the floor calls RendererHooks::pace(on) once, reaching it pace(off) once (on the renderer thread); ordinary reads, a steady background ring drained by
+//      callbacks and refilled, and a lifted floor never start one; the counts and times in AheadStats.
 //   0. (30 Nov, build 1010's click switching apps) ShortReadFade alone, against a sine: full reads bit-identical, and no sample-to-sample step above the signal's own plus a fade
 //      step across forced short reads of every shape (a gap inside a callback, a gap at a callback's start, a gap inside the fade in, one-frame callbacks). Section 3 checks it in the engine.
 #include <algorithm>
@@ -344,6 +346,46 @@ int main() {
     for (int k = 0; k < 20; k++) { B.parkRenderer(); B.unparkRenderer(); }
     stop = true; cbk.join();
     B.stopThreads(); B.destroy();
+  }
+  // 7. catch-up edges
+  {
+    struct PaceLog { std::atomic<int> on{0}, off{0}, bad{0}; std::atomic<bool> state{false}; std::thread::id rid; std::atomic<bool> haveRid{false}; } pl;
+    LiveEngine C; LiveEngine::Config cc; cc.sampleRate = 48000; cc.renderAhead = true; cc.aheadQuanta = 4;
+    CHECK(C.create(cc, &err), "create: %s", err.c_str());
+    RendererHooks h; h.user = &pl;
+    h.start = [](void* u, int64_t) { auto* p = (PaceLog*)u; p->rid = std::this_thread::get_id(); p->haveRid = true; };
+    h.pace = [](void* u, bool on, int64_t q) { auto* p = (PaceLog*)u; if (!p->haveRid.load() || std::this_thread::get_id() != p->rid || q <= 0 || on == p->state.load()) p->bad++; p->state = on; (on ? p->on : p->off)++; };
+    C.setRendererHooks(h);
+    C.startThreads();
+    CHECK(waitFor([&] { return C.ringFill() == 512; }, 3000), "catch-up engine filled: %d", C.ringFill());
+    // ordinary reads at the user's depth (callbacks of 480: the target follows them) never start a catch-up
+    std::vector<float> o(2 * 480);
+    for (int k = 0; k < 40; k++) { waitFor([&] { return C.ringFill() >= 480; }, 3000); C.render(o.data(), 480, nowNs()); }
+    CHECK(waitFor([&] { return C.aheadFull(); }, 3000), "full at depth");
+    CHECK(pl.on == 0 && pl.off == 0 && C.aheadStats(false).catchups == 0, "no catch-up without a floor: on %d off %d", pl.on.load(), pl.off.load());
+    // the floor raised (the app leaving the screen): one catch-up, ended when the ring reached the floor
+    C.setAheadFloor(48);
+    CHECK(waitFor([&] { return pl.off.load() == 1; }, 3000), "the catch-up ends at the floor: on %d off %d", pl.on.load(), pl.off.load());
+    CHECK(pl.on == 1 && C.ringFill() + 128 > C.aheadTarget() && C.aheadTarget() == 48 * 128, "one catch-up to the floor: fill %d target %d", C.ringFill(), C.aheadTarget());
+    { const AheadStats st = C.aheadStats(false); CHECK(st.catchups == 1 && !st.catching && st.catchupMaxNs > 0 && st.catchupLastNs == st.catchupMaxNs, "stats: %d catch-ups, longest %.2f ms", st.catchups, (double)st.catchupMaxNs * 1e-6); }
+    // a steady background ring: callbacks drain a callback's worth, the renderer refills; no new catch-up
+    for (int k = 0; k < 60; k++) { waitFor([&] { return C.aheadFull(); }, 3000); C.render(o.data(), 480, nowNs()); }   // (refilled before each read: a slow sanitizer build must not turn this into a real catch-up)
+    CHECK(waitFor([&] { return C.aheadFull(); }, 3000), "full at the floor again");
+    CHECK(pl.on == 1 && pl.off == 1, "a floor drained by callbacks does not flap: on %d off %d", pl.on.load(), pl.off.load());
+    // lifted: no catch-up; raised again while parked, then lifted before the renderer catches up: on, then off by the lift
+    C.setAheadFloor(0);
+    { std::vector<float> d(2 * 128); int reads = 0; while (C.ringFill() > 600 && reads < 100) { C.render(d.data(), 128, nowNs()); reads++; } }
+    CHECK(pl.on == 1, "lifting the floor starts nothing");
+    C.parkRenderer(); C.setAheadFloor(48); C.unparkRenderer();
+    CHECK(waitFor([&] { return pl.off.load() == 2; }, 3000) && pl.on == 2, "a second raise: a second catch-up (on %d off %d)", pl.on.load(), pl.off.load());
+    CHECK(pl.bad == 0, "pace: on the renderer thread, edges only, with the quantum's length (%d bad calls)", pl.bad.load());
+    // stopping while catching up puts it back (pace(off) from the renderer before it leaves)
+    C.setAheadFloor(0); { std::vector<float> d(2 * 128); int reads = 0; while (C.ringFill() > 600 && reads < 100) { C.render(d.data(), 128, nowNs()); reads++; } }
+    C.parkRenderer(); C.setAheadFloor(64); C.unparkRenderer();
+    waitFor([&] { return pl.on.load() == 3; }, 3000);
+    C.stopThreads();
+    CHECK(pl.on == pl.off && !pl.state.load(), "after stop no catch-up is left on (on %d off %d)", pl.on.load(), pl.off.load());
+    C.destroy();
   }
   std::printf(g_fail ? "test_android_render_ahead: %d FAILED\n" : "test_android_render_ahead: all passed\n", g_fail);
   return g_fail ? 1 : 0;

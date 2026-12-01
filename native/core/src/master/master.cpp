@@ -31,25 +31,37 @@ inline bool dead4(const Biq& h) { return std::fabs(h.x1) < 1e-20 && std::fabs(h.
 // ---- FFT (radix-2, in place, complex), N fixed at 2048 -----------------------------------------------------------------------------
 struct FFTN {
   int n; std::vector<uint32_t> rev; std::vector<double> cs, sn;
+  std::vector<double> twr, twi;   // 30 Nov (perf): cs / sn again, stage by stage and contiguous (stage `size` at [size/2 - 1, size - 1)): the inner loop reads them in order and vectorizes
   explicit FFTN(int n_) : n(n_), rev((size_t)n_), cs((size_t)n_ / 2), sn((size_t)n_ / 2) {
     int bits = 0; while ((1 << bits) < n) bits++;   // Math.log2(n) | 0 for a power of two
     for (int i = 0; i < n; i++) { uint32_t r = 0; for (int b = 0; b < bits; b++) r = (r << 1) | (uint32_t)((i >> b) & 1); rev[(size_t)i] = r; }
     for (int i = 0; i < n / 2; i++) { cs[(size_t)i] = std::cos(TAU * i / n); sn[(size_t)i] = -std::sin(TAU * i / n); }
+    twr.assign((size_t)(n > 1 ? n - 1 : 1), 0.0); twi.assign(twr.size(), 0.0);
+    for (int size = 2; size <= n; size <<= 1) { const int half = size >> 1, step = n / size; for (int j = 0; j < half; j++) { twr[(size_t)(half - 1 + j)] = cs[(size_t)(j * step)]; twi[(size_t)(half - 1 + j)] = sn[(size_t)(j * step)]; } }
   }
-  void run(double* re, double* im, bool inverse) const {
+  // 30 Nov (perf, bit for bit): the same butterflies with the same operands in the same expression. Each butterfly reads and writes only its own two points, so the order in which a
+  // stage visits them changes nothing; the twiddles are the same doubles from a contiguous table, so the j loop vectorizes (lanes do the scalar arithmetic: no fused multiply-add, the
+  // core is built with -ffp-contract=off); the direction is a template (no branch inside); the inverse's /n is * (1/n) when n is a power of two (exact: the same correctly rounded
+  // x * 2^-k either way).
+  void run(double* re, double* im, bool inverse) const { if (inverse) runT<true>(re, im); else runT<false>(re, im); }
+  template <bool kInv> void runT(double* __restrict re, double* __restrict im) const {
     for (int i = 0; i < n; i++) { const int j = (int)rev[(size_t)i]; if (j > i) { double t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
     for (int size = 2; size <= n; size <<= 1) {
-      const int half = size >> 1, step = n / size;
+      const int half = size >> 1;
+      const double* __restrict TR = twr.data() + (half - 1); const double* __restrict TI = twi.data() + (half - 1);
       for (int i = 0; i < n; i += size) {
-        for (int j = 0, k = 0; j < half; j++, k += step) {
-          const double wr = cs[(size_t)k], wi = inverse ? -sn[(size_t)k] : sn[(size_t)k];
-          const int a = i + j, b = a + half;
-          const double tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
-          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        double* __restrict ra = re + i; double* __restrict ia = im + i; double* __restrict rb = re + i + half; double* __restrict ib = im + i + half;
+        for (int j = 0; j < half; j++) {
+          const double wr = TR[j], wi = kInv ? -TI[j] : TI[j];
+          const double tr = rb[j] * wr - ib[j] * wi, ti = rb[j] * wi + ib[j] * wr;
+          rb[j] = ra[j] - tr; ib[j] = ia[j] - ti; ra[j] += tr; ia[j] += ti;
         }
       }
     }
-    if (inverse) { for (int i = 0; i < n; i++) { re[i] /= n; im[i] /= n; } }
+    if (kInv) {
+      if ((n & (n - 1)) == 0) { const double r = 1.0 / n; for (int i = 0; i < n; i++) { re[i] *= r; im[i] *= r; } }
+      else { for (int i = 0; i < n; i++) { re[i] /= n; im[i] /= n; } }
+    }
   }
 };
 
@@ -77,9 +89,9 @@ class Suppressor {
     if (stage_) step();
     for (int i = 0; i < n; i++) {
       inL_[(size_t)w_] = L[i]; inR_[(size_t)w_] = R[i];
-      const double dl = dryL_[(size_t)dw_], dr = dryR_[(size_t)dw_]; dryL_[(size_t)dw_] = L[i]; dryR_[(size_t)dw_] = R[i]; dw_ = (dw_ + 1) % M;
-      w_ = (w_ + 1) % N;
-      const double wl = olaL_[(size_t)rd_], wr = olaR_[(size_t)rd_]; olaL_[(size_t)rd_] = 0; olaR_[(size_t)rd_] = 0; rd_ = (rd_ + 1) % M;
+      const double dl = dryL_[(size_t)dw_], dr = dryR_[(size_t)dw_]; dryL_[(size_t)dw_] = L[i]; dryR_[(size_t)dw_] = R[i]; if (++dw_ == M) dw_ = 0;   // (x + 1) % M, without the division
+      if (++w_ == N) w_ = 0;
+      const double wl = olaL_[(size_t)rd_], wr = olaR_[(size_t)rd_]; olaL_[(size_t)rd_] = 0; olaR_[(size_t)rd_] = 0; if (++rd_ == M) rd_ = 0;
       if (p.delta) { L[i] = f32(dl - wl); R[i] = f32(dr - wr); }
       else { L[i] = f32(dl + (wl - dl) * p.mix); R[i] = f32(dr + (wr - dr) * p.mix); }
       if (++cnt_ >= H) { cnt_ = 0; if (stage_) finish(); stage_ = 1; rdSnap_ = rd_; step(); }
@@ -88,7 +100,7 @@ class Suppressor {
   void finish() { while (stage_) step(); }
   void step() {
     const int st = stage_; double *reL = reL_.data(), *imL = imL_.data(), *reR = reR_.data(), *imR = imR_.data();
-    if (st == 1) { for (int i = 0; i < N; i++) { const int j = (w_ + i) % N; reL[i] = inL_[(size_t)j] * (double)win_[(size_t)i]; imL[i] = 0; reR[i] = inR_[(size_t)j] * (double)win_[(size_t)i]; imR[i] = 0; } fft_.run(reL, imL, false); }
+    if (st == 1) { for (int i = 0; i < N; i++) { const int j = (w_ + i) & (N - 1); reL[i] = inL_[(size_t)j] * (double)win_[(size_t)i]; imL[i] = 0; reR[i] = inR_[(size_t)j] * (double)win_[(size_t)i]; imR[i] = 0; } fft_.run(reL, imL, false); }
     else if (st == 2) { fft_.run(reR, imR, false); analyse(); }
     else if (st == 3) { gain(); fft_.run(reL, imL, true); }
     else { fft_.run(reR, imR, true); overlap(); stage_ = 0; return; }
@@ -112,9 +124,14 @@ class Suppressor {
     const double maxCut = 18 * p.depth + 2, sc = 0.35 + 1.15 * p.depth;
     for (int k = 0; k < K; k++) { const double ex = (double)db[k] - (double)env_[(size_t)k] - p.sel; tmp_[(size_t)k] = ex > 0 ? f32(std::min(maxCut, ex * sc) * (double)fw_[(size_t)k]) : 0.0f; }
     const double radd = js_round(1 + (1 - p.sharp) * 5); const int rad = (int)radd;
+    // the weight of a neighbour d bins away, (1 - d / (radd + 1)), the same expression once per d instead of once per pair (perf, bit for bit). rad is 1..6 for sharp in 0..1;
+    // the table holds 16: a sharpness outside 0..1 that makes rad larger falls back to the expression itself
+    double wt[16]; const bool tab = rad >= 0 && rad < 16;
+    if (tab) for (int d = 0; d <= rad; d++) wt[d] = 1 - (double)d / (radd + 1);
     for (int k = 0; k < K; k++) {
       double m = 0; const int a = std::max(0, k - rad), b = std::min(K - 1, k + rad);
-      for (int j = a; j <= b; j++) { const double v = (double)tmp_[(size_t)j] * (1 - (double)std::abs(j - k) / (radd + 1)); if (v > m) m = v; }
+      if (tab) { for (int j = a; j <= b; j++) { const double v = (double)tmp_[(size_t)j] * wt[std::abs(j - k)]; if (v > m) m = v; } }
+      else { for (int j = a; j <= b; j++) { const double v = (double)tmp_[(size_t)j] * (1 - (double)std::abs(j - k) / (radd + 1)); if (v > m) m = v; } }
       red_[(size_t)k] = f32(m);
     }
     const double fr = (double)H / sr_, ca = js_exp(-fr / std::max(0.001, p.atk / 1000)), cr = js_exp(-fr / std::max(0.005, p.rel / 1000));
@@ -123,14 +140,15 @@ class Suppressor {
   void gain() {
     double *reL = reL_.data(), *imL = imL_.data(), *reR = reR_.data(), *imR = imR_.data();
     for (int k = 0; k < K; k++) {
+      if (redS_[(size_t)k] == 0.0f) continue;   // (perf, bit for bit) no reduction: js_pow(10, -0 / 20) is exactly 1 and x * 1 is x (half the bins: above `hi` the focus weight is 0)
       const double g = js_pow(10, -(double)redS_[(size_t)k] / 20);
       reL[k] *= g; imL[k] *= g; reR[k] *= g; imR[k] *= g;
       if (k > 0 && k < N / 2) { const int m = N - k; reL[m] *= g; imL[m] *= g; reR[m] *= g; imR[m] *= g; }
     }
   }
   void overlap() {
-    for (int i = 0; i < N; i++) {
-      const int j = (rdSnap_ + D + i) % M;
+    int j = (rdSnap_ + D) % M;   // then + 1 a step with the wrap (was (rdSnap_ + D + i) % M per sample)
+    for (int i = 0; i < N; i++, j = j + 1 == M ? 0 : j + 1) {
       olaL_[(size_t)j] = f32((double)olaL_[(size_t)j] + reL_[(size_t)i] * (double)win_[(size_t)i] * 0.5);
       olaR_[(size_t)j] = f32((double)olaR_[(size_t)j] + reR_[(size_t)i] * (double)win_[(size_t)i] * 0.5);
     }
@@ -145,6 +163,7 @@ class Suppressor {
     }
   }
   static constexpr int N = 2048, H = 512, K = N / 2 + 1, D = H, M = N + D;
+  static_assert((N & (N - 1)) == 0, "step() wraps the input ring with & (N - 1)");
  private:
   double sr_; FFTN fft_;
   std::vector<float> win_, inL_, inR_, olaL_, olaR_;

@@ -41,6 +41,11 @@ struct RendererHooks {
   void (*start)(void* user, int64_t quantumNs) = nullptr;
   void (*work)(void* user, int64_t workNs, int64_t quantumNs) = nullptr;
   void (*stop)(void* user) = nullptr;
+  // 30 Nov (build 1010: a click switching apps at 70 % renderer load): CATCH-UP. Called (on the renderer thread, between quanta) when the renderer starts catching up to a raised
+  // floor (on = true: the shell's floor put the target more than one ordinary target above the ring's fill: the app is leaving the screen, a PLAY, an unfold) and when it has
+  // (on = false: the ring is within a quantum of the target again, or the floor was lifted). Only on those edges, never per quantum: a shell may make a binder call here (the
+  // renderer's ADPF target is tightened while it catches up, so the governor gives it the clock to fill the ring before the busiest moment). Optional.
+  void (*pace)(void* user, bool on, int64_t quantumNs) = nullptr;
 };
 
 // F4d step 3: the ring and the renderer as a status line needs them (LiveEngine::aheadStats). Any thread.
@@ -55,6 +60,9 @@ struct AheadStats {
   int floor = 0;                                                  // the shell's floor on the depth, quanta (0: none): setAheadFloor
   int64_t wakeMaxNs = 0;                                          // the longest such wait since create (never reset: the status line is not read while the screen is off)
   int fillMinEver = -1;                                           // the lowest fill a callback met since create (after the first second's start-up)
+  int catchups = 0;                                               // 30 Nov: how often the renderer caught up to a raised floor (RendererHooks::pace), since create
+  int64_t catchupMaxNs = 0, catchupLastNs = 0;                    // the longest catch-up since create, and the last one (from the raise to the ring at the floor)
+  bool catching = false;                                          // catching up now
 };
 
 class LiveEngine {
@@ -105,6 +113,7 @@ class LiveEngine {
   void setAheadFloor(int quanta);
   bool aheadFull() const;                                         // ANY thread: the ring is within a quantum of its target (or there is no ring): what a shell waits for after raising the floor
   int aheadTarget() const;                                        // frames: max(max(depth, floor) x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
+  int aheadTargetNoFloor() const;                                 // frames: the same without the shell's floor (what the ring holds on screen)
   // CONTROL side (one caller at a time: the shell holds g_life). park: returns when the renderer has finished its quantum and waits: no process call runs until unpark. Also returns when the threads are stopped.
   void parkRenderer();
   void unparkRenderer();
@@ -174,6 +183,8 @@ class LiveEngine {
   void outPeak(const float* out, int frames); // AUDIO
   void wakeRenderer();                        // ANY (the callback: one atomic add, and a futex wake only when the renderer sleeps)
   int64_t wallOfFrame(int64_t f) const;       // RENDERER: when the callback will reach host frame f (0: no callback yet)
+  int targetOf(int depthOrFloor) const;       // ANY: aheadTarget() for a given max(depth, floor)
+  void pace(int fill, int target, int64_t quantumNs);   // RENDERER: the catch-up edges (RendererHooks::pace)
   void drainQueue();   // completes every queued task with -1000
   static int64_t monoNs();
 
@@ -209,6 +220,8 @@ class LiveEngine {
   std::atomic<int64_t> rWakeNs_{0}, rWakeMaxNs_{0};
   std::atomic<int64_t> askNs_{0};             // the callback: when it FIRST found the ring a quantum short (0: nothing outstanding). The renderer takes it at the start of its next quantum
   std::atomic<int> fillMinEver_{-1};
+  bool catching_ = false; int64_t catchT0_ = 0;   // the renderer's alone
+  std::atomic<int> catchups_{0}; std::atomic<int64_t> catchMaxNs_{0}, catchLastNs_{0}; std::atomic<bool> catchingPub_{false};
   std::atomic<int> cbMaxSeen_{0};             // callback writes (frames), the renderer's target reads
   std::atomic<uint32_t> wakeWord_{0};         // the futex word: bumped by every callback (and by park / stop / setAhead)
   std::atomic<bool> rSleeping_{false};        // the renderer is in (or about to enter) its futex wait
