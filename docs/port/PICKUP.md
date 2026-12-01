@@ -93,6 +93,19 @@ Windows), #453 (NOTES record for pad flashes, P1 + P2 of `docs/port/PADFLASH-DES
 - **#462** (above, Fable). Docs: this PR (folds in #449: close #449), #451 (pad-flash design).
 **Then:** signed `native-android.yml` dispatch (release=true) and the rolling link to the owner with: Debug tab left edge; dogs; pad flashes; CPU meter; leave app / notification / switch to Claude and back (playhead follows, PLAY never
 layers); Electro131 tracks 10/11 from row 0. Mac rolling zip for the wake fix.
+**OWNER'S REQUEST (1 Dec 13:21): pull the latest pump into Thunder Plus.** pump `main` head **`c034b67`** has three merged changes:
+1. **pump BOUNCE click fix (pump PR #10)**, engine only (`plugins/bounce/BounceEngine.hpp`): Taps mode crossfades on big jumps in Time / Note / Gravity / Jitter; taps fade in and out and the feedback crossfades to the new last tap;
+   tap times glide through two smoothers in series; stolen drops fade over 10 ms. No parameter changes.
+2. **pump VERB: three new modes appended as 12 Aura, 13 Infinite, 14 Fifths (pump PR #12).** No new parameters; existing modes and presets unchanged; six new presets; after a mode change or a big Size jump the
+   input fades back in with the reverb.
+3. **New plugin pump WARBLE, tape warble (pump PR #11):** wasm effect type **26** (the last in the list, so 27 types; native has 26 today: 0..25), 22 parameters listed in pump's `tests/data/param_ids.txt`
+   (including **Bloom**, a momentary trigger edge-counted like BOUNCE's Drop, and **Stop**); reports **21.5 ms latency** (PDC).
+**Do it on a branch with a PR into `beta`:** rebuild `pump.wasm` from pump main the way the repo normally does (the existing pipeline: web build 709 / PR #407 did it for `59d7ea5`; see `REPIN-NATIVE-NOTES.md`),
+and update every generated or hand-kept list (pump-meta, param lists, the effect picker, presets, PDC / latency tables, the momentary-trigger edge counting as for BOUNCE's Drop). **The owner's message was cut off here
+("...update any generated or hand-kept lists, so"): ask him for the rest before finishing.** Then the native side in ONE sync PR into `native` (beta merged in + the native re-pin of pump to `c034b67`: fetch.sh /
+prepare-pump.sh, `PINS.md` SHA-256s, `test_pump --pin --write-gate` / `test_pumpsynth`, 27 types incl. WARBLE on every platform incl. Windows clang-cl), or `native` goes red on the page / native pump mismatch.
+Parity (BOUNCE, VERB's new modes, WARBLE) is Fable's.
+
 **Fable's queue after #462:** `pump_prepare` (reverb-wake spike, heavy start; plan in the #433 review), the native metronome click (core-rendered: PADFLASH-DESIGN section 4), Windows LXR voice parity vs Linux / Mac (UCRT libm),
 the PLAY button's ~200 ms main-thread block on Android (playback report: `long frame 250 ms ... BUTTON#kPlay.onpointerdown 244`), service worker registration error in the native app (skip SW in shells).
 **Owner notes today:** Mac native first run fine; Pattern view playhead with FOLLOW off shows only where the displayed phrase plays (same rule as web by code; he thought web differs: unconfirmed); he wants to be told when to
