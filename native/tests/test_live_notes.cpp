@@ -97,6 +97,7 @@ static void onRun() {
   std::printf("(2) %d NOTES records, %d steps with notes, %d entries, at most %d in one step, %zu steps\n", nrec, stepsWithNotes, entries, maxPer, r.steps.size());
   // entry content: a few known rows (the first with notes), vel / rate sane, flags only the defined bits
   bool sane = true; for (auto& kv : got) for (auto& e : kv.second) { if (e.flags & ~31u) sane = false; if (!(e.rate >= 0) || !std::isfinite(e.ofs) || !std::isfinite(e.dur) || e.track < 0 || e.track > 31) sane = false; if (!(e.flags & THUNDER_LIVE_NF_CHOP) && e.dur != 0) sane = false; }
+  { int nz = 0, ch = 0, mi = 0; for (auto& kv : got) for (auto& e : kv.second) { nz += e.df != 0; ch += (e.flags & THUNDER_LIVE_NF_CHOP) != 0; mi += (e.flags & THUNDER_LIVE_NF_MIDI) != 0; } std::printf("    entries with df != 0: %d, chop: %d, midi-only: %d\n", nz, ch, mi); }
   CHECK(sane, "entries sane (flags, rate, ofs, dur, track)");
   // the frames: ROWS' f is the step's f; the first step's absolute frame is the host's (play at frame 0 here)
   CHECK(off == 0, "frame offset 0 for a host that plays from frame 0 (%lld)", (long long)off);
