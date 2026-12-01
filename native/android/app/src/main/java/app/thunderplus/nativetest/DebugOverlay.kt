@@ -75,30 +75,31 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
     private fun setCollapsed(c: Boolean) {
         collapsed = c
         for (v in panel) v.visibility = if (c) View.GONE else View.VISIBLE
-        setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "Debug panel" else "Hide panel"
+        setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "≡" else "Hide panel"
         applyPlacement()
     }
 
-    /** The status bar's height in px (MainActivity's insets listener sets it; the root view pads the page by it). */
-    var topInset = 0
-        set(v) { field = v; applyPlacement() }
-
     /**
-     * Collapsed: only the small handle, centred, drawn INSIDE the status bar strip (a negative top margin cancels the root's status-bar padding and the handle is no taller than the strip), so it covers no page control
-     * (the top bar's tabs fill the first row on the folded phone). With no status bar (inset 0) it sits at the top edge. Open: the full-width panel below the status bar; Hide / the handle closes it.
+     * Collapsed: only a small vertical tab (about 14dp x 56dp, a "≡" glyph) on the LEFT edge, vertically centred, inside the content area (no negative margins, so nothing clips it), clear of the top tab row and of the pad EDIT button (bottom right).
+     * Open: the full-width panel from the top, as before; Hide / the tab closes it.
      */
     private fun applyPlacement() {
-        val c = collapsed; val strip = topInset > 0
+        val c = collapsed; val d = act.resources.displayMetrics.density
+        setPadding(if (c) 0 else 8, if (c) 0 else 4, if (c) 0 else 8, if (c) 0 else 4)
         (layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.width = if (c) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
-            lp.gravity = if (c) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP
-            lp.topMargin = if (c && strip) -topInset else 0
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            lp.gravity = if (c) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.TOP
+            lp.topMargin = 0
             layoutParams = lp
         }
         (handle.layoutParams as? LayoutParams)?.let { hp ->
-            hp.height = if (c && strip) minOf(topInset, (22 * act.resources.displayMetrics.density).toInt()) else ViewGroup.LayoutParams.WRAP_CONTENT
+            hp.width = if (c) (14 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+            hp.height = if (c) (56 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
             handle.layoutParams = hp
         }
+        handle.alpha = if (c) 0.6f else 0.55f
+        handle.setPadding(if (c) 0 else 12, 0, if (c) 0 else 12, 0)
     }
 
     private fun row(vararg v: View) = LinearLayout(act).apply { orientation = HORIZONTAL; v.forEach { addView(it) } }
@@ -106,7 +107,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
     init {
         orientation = VERTICAL; setBackgroundColor(Color.argb(235, 0, 0, 0)); setPadding(8, 4, 8, 4)
         // SCREENOFF-NOTES 3: the dark debug panel (its big "ready" line, the buttons) sat over the bottom of the page and over the keyboard's field. It now starts COLLAPSED to one small handle; the handle opens it, Hide closes it.
-        handle = Button(act).apply { text = "Debug panel"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(12, 0, 12, 0); minHeight = 0; minimumHeight = 0; alpha = 0.35f
+        handle = Button(act).apply { text = "≡"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(0, 0, 0, 0); minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; alpha = 0.6f
             layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL } }
         handle.setOnClickListener { setCollapsed(!collapsed) }
         val runRow = row(*ThunderHost.RUN_LABELS.map { l ->
