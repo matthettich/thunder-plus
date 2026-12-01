@@ -36475,7 +36475,7 @@ function cpuMeter(){
   const v = nv != null ? nv : !ctx ? null : bgSus && ctx.state !== 'running' ? 0 : cap ? cap.avg : pr ? pr.load : fx;   // (asleep: idle, not the last reading)
   const txt = v == null ? '0%' : Math.round(v * 100) + '%', wid = v == null ? '0' : Math.min(100, v * 100).toFixed(0) + '%';
   const drop = now - glitch.t < 3000;   // a dropout in the last 3 s turns the meter red
-  const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (cap && cap.under > 0) || drop);
+  const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (nv == null && ((cap && cap.under > 0) || drop)));   // (native: the browser's own dropout counters say nothing about the native engine)
   const ttl = nv != null ? 'The native engine’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
     + (glitch.n ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
   // BATTERY: touch the DOM only when something shown changed (a rewrite every 500 ms kept the page restyling while idle)
