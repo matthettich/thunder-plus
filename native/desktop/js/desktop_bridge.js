@@ -133,7 +133,13 @@
   function pathOf(f) {
     if (!f || !f.name) return '';
     var now = Date.now();
-    for (var i = dropped.length - 1; i >= 0; i--) { var d = dropped[i]; if (d.name === f.name && now - d.t < 120000) return d.path; }
+    for (var i = dropped.length - 1; i >= 0; i--) {
+      var d = dropped[i];
+      if (d.name !== f.name || now - d.t >= 120000) continue;
+      /* two files of the same name in ONE drop (/A/song.thunder and /B/song.thunder): the name cannot say which one the page opened, so no path: Save asks where rather than write over the wrong file */
+      for (var j = 0; j < dropped.length; j++) if (j !== i && dropped[j].t === d.t && dropped[j].name === d.name && dropped[j].path !== d.path) return '';
+      return d.path;
+    }
     return '';
   }
   if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessageWithAdditionalObjects === 'function') {
