@@ -23,6 +23,7 @@
 #include "launch_args.h"
 #include "shell_core.h"
 #include "text_util.h"
+#include "window_state.h"
 
 #ifndef THUNDER_APP_VERSION
 #define THUNDER_APP_VERSION "0.0.0"
@@ -219,6 +220,10 @@ static bool g_sweepWindow = false;
   if (@available(macOS 13.3, *)) _web.inspectable = _devtools ? YES : NO;
   _win.contentView = _web;
   _plat->window = _win; _plat->web = _web;
+  // Window basics (overnight 1 Dec): the title follows the page's document.title (its "• " unsaved mark becomes the dot in the close button), and the window opens where it was left (NSWindow frame autosave; not in
+  // CI runs, which need a known size). Electron's BrowserWindow did both by itself.
+  [_web addObserver:self forKeyPath:@"title" options:NSKeyValueObservingOptionNew context:nil];
+  if (!_selftest && _sweepDir.empty()) [_win setFrameAutosaveName:@"ThunderPlusMainWindow"];
   [self buildMenu];
   [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:_sweepDir.empty() ? @"app://thunder/index.html" : @"app://thunder/index.html?seqtest=1"]]];   // H9: the sweeps need the page's ?seqtest=1 hook (as the Windows sweep)
   if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepTimer = [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }]; }
@@ -254,6 +259,15 @@ static bool g_sweepWindow = false;
   [win addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
   winItem.submenu = win; [NSApp setWindowsMenu:win];
   [NSApp setMainMenu:bar];
+}
+- (void)observeValueForKeyPath:(NSString*)path ofObject:(id)obj change:(NSDictionary*)change context:(void*)ctx {
+  if (obj == _web && [path isEqualToString:@"title"]) {
+    const tpd::WindowTitle wt = tpd::windowTitleFromPage(S(_web.title), false);
+    NSString* nt = N(wt.text); if (nt && ![_win.title isEqualToString:nt]) _win.title = nt;
+    if (_win.documentEdited != (BOOL)wt.edited) _win.documentEdited = wt.edited;
+    return;
+  }
+  [super observeValueForKeyPath:path ofObject:obj change:change context:ctx];
 }
 - (void)flushToPage { if (_core) _core->flush(); }
 - (void)runInPage:(const std::string&)js { if (_web) [_web evaluateJavaScript:N(js) completionHandler:nil]; }
