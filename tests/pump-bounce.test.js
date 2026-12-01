@@ -21,8 +21,8 @@ function run(x, over, seconds, impulse){
   }
   x.pump_free(h); return out;
 }
-test('pump BOUNCE: type 25 in the wasm, its meta sits last', () => {
-  const x = pump(); assert.equal(T, 25); assert.equal(x.pump_types(), 26); assert.equal(x.pump_nparams(T), fx.params.length);
+test('pump BOUNCE: type 25 in the wasm, its meta sits second to last (WARBLE follows)', () => {
+  const x = pump(); assert.equal(T, 25); assert.equal(x.pump_types(), 27); assert.equal(x.pump_nparams(T), fx.params.length);
   assert.equal(fx.name, 'BOUNCE'); assert.ok(fx.about.length > 20 && fx.presets.length > 5);
 });
 test('pump BOUNCE: TAPS mode makes several repeats of an impulse, the gaps shrinking', () => {
