@@ -349,12 +349,12 @@ int main() {
   }
   // 7. catch-up edges
   {
-    struct PaceLog { std::atomic<int> on{0}, off{0}, bad{0}; std::atomic<bool> state{false}; std::thread::id rid; std::atomic<bool> haveRid{false}; } pl;
+    struct PaceLog { std::atomic<int> on{0}, off{0}, bad{0}; std::atomic<bool> state{false}; std::thread::id rid; std::atomic<bool> haveRid{false}; LiveEngine* eng = nullptr; std::atomic<bool> lift{false}; } pl;
     LiveEngine C; LiveEngine::Config cc; cc.sampleRate = 48000; cc.renderAhead = true; cc.aheadQuanta = 4;
     CHECK(C.create(cc, &err), "create: %s", err.c_str());
     RendererHooks h; h.user = &pl;
     h.start = [](void* u, int64_t) { auto* p = (PaceLog*)u; p->rid = std::this_thread::get_id(); p->haveRid = true; };
-    h.pace = [](void* u, bool on, int64_t q) { auto* p = (PaceLog*)u; if (!p->haveRid.load() || std::this_thread::get_id() != p->rid || q <= 0 || on == p->state.load()) p->bad++; p->state = on; (on ? p->on : p->off)++; };
+    h.pace = [](void* u, bool on, int64_t q) { auto* p = (PaceLog*)u; if (!p->haveRid.load() || std::this_thread::get_id() != p->rid || q <= 0 || on == p->state.load()) p->bad++; p->state = on; (on ? p->on : p->off)++; if (on && p->lift.load()) p->eng->setAheadFloor(0); };
     C.setRendererHooks(h);
     C.startThreads();
     CHECK(waitFor([&] { return C.ringFill() == 512; }, 3000), "catch-up engine filled: %d", C.ringFill());
@@ -372,17 +372,26 @@ int main() {
     for (int k = 0; k < 60; k++) { waitFor([&] { return C.aheadFull(); }, 3000); C.render(o.data(), 480, nowNs()); }   // (refilled before each read: a slow sanitizer build must not turn this into a real catch-up)
     CHECK(waitFor([&] { return C.aheadFull(); }, 3000), "full at the floor again");
     CHECK(pl.on == 1 && pl.off == 1, "a floor drained by callbacks does not flap: on %d off %d", pl.on.load(), pl.off.load());
-    // lifted: no catch-up; raised again while parked, then lifted before the renderer catches up: on, then off by the lift
+    // lifted: no catch-up; raised again while parked: a second catch-up
     C.setAheadFloor(0);
     { std::vector<float> d(2 * 128); int reads = 0; while (C.ringFill() > 600 && reads < 100) { C.render(d.data(), 128, nowNs()); reads++; } }
     CHECK(pl.on == 1, "lifting the floor starts nothing");
     C.parkRenderer(); C.setAheadFloor(48); C.unparkRenderer();
     CHECK(waitFor([&] { return pl.off.load() == 2; }, 3000) && pl.on == 2, "a second raise: a second catch-up (on %d off %d)", pl.on.load(), pl.off.load());
     CHECK(pl.bad == 0, "pace: on the renderer thread, edges only, with the quantum's length (%d bad calls)", pl.bad.load());
+    // (review) lifted WHILE catching up: the hook itself lifts the floor at the start of the catch-up (on the renderer thread, between quanta), so the ring cannot have reached it:
+    // the catch-up ends by the lift, far below the floor
+    C.setAheadFloor(0); { std::vector<float> d(2 * 128); int reads = 0; while (C.ringFill() > 600 && reads < 100) { C.render(d.data(), 128, nowNs()); reads++; } }
+    pl.eng = &C; pl.lift = true;
+    C.parkRenderer(); C.setAheadFloor(64); C.unparkRenderer();
+    CHECK(waitFor([&] { return pl.off.load() == 3; }, 3000) && pl.on == 3, "a floor lifted during the catch-up ends it (on %d off %d)", pl.on.load(), pl.off.load());
+    CHECK(C.ringFill() < 32 * 128 && C.aheadStats(false).floor == 0 && !C.aheadStats(false).catching, "ended by the lift, not by reaching the floor: fill %d", C.ringFill());
+    pl.lift = false;
+    CHECK(pl.bad == 0, "pace edges stay in order across a lift (%d bad calls)", pl.bad.load());
     // stopping while catching up puts it back (pace(off) from the renderer before it leaves)
     C.setAheadFloor(0); { std::vector<float> d(2 * 128); int reads = 0; while (C.ringFill() > 600 && reads < 100) { C.render(d.data(), 128, nowNs()); reads++; } }
     C.parkRenderer(); C.setAheadFloor(64); C.unparkRenderer();
-    waitFor([&] { return pl.on.load() == 3; }, 3000);
+    waitFor([&] { return pl.on.load() == 4; }, 3000);
     C.stopThreads();
     CHECK(pl.on == pl.off && !pl.state.load(), "after stop no catch-up is left on (on %d off %d)", pl.on.load(), pl.off.load());
     C.destroy();

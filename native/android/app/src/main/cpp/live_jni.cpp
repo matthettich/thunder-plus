@@ -276,6 +276,9 @@ void rendWork(void*, int64_t workNs, int64_t) {
 // 30 Nov (build 1010, ELECTRO at 70 % renderer load: a click switching apps). While the renderer CATCHES UP to a raised floor (LiveEngine's pace hook: the app leaving the screen, a PLAY, an unfold), its ADPF target
 // is kRendCatchupPct of a quantum instead of kRendHintPct: the same work reported against a tighter deadline is the session's "I need more clock" (and a big core), at the moment the floor is raised, which is the
 // moment the system is busiest. Back to kRendHintPct when the ring has reached the floor. One binder call at each edge, on the renderer thread (an ordinary thread), never per quantum.
+// (Review, 30 Nov.) What this can and cannot do: the hint only says "over target" louder. A song whose quanta already cost more than kRendHintPct (ELECTRO: avg 70 %) is over target ALL the time, so for it the
+// catch-up changes the size of the miss, not its sign; the songs it really changes are the ones under 50 %. It cannot shorten a catch-up below (frames missing) / (1 / load - 1): at 70 % load the 4864 frames to
+// the background floor take at least ~240 ms, at 86 % ~620 ms. Harmless either way (one oneway binder call an edge; session made, updated, reported and closed on this one thread). 15 % kept.
 constexpr int kRendCatchupPct = 15;      // GUESS (the reports stay the real work: ~70 % of a quantum on ELECTRO against 15 % = the strongest ask the session can make without lying about the work)
 std::atomic<int> g_rhPaceFails{0};
 void rendPace(void*, bool on, int64_t quantumNs) {
