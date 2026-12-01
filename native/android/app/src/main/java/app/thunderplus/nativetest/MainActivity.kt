@@ -55,14 +55,13 @@ class MainActivity : Activity() {
         webView = WebView(this)
         root.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay = DebugOverlay(this, { page -> webView.loadUrl(base + page) }, { verbose -> runUpdateCheck(verbose) })
-        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))   // DebugOverlay switches width / gravity itself when opened
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))   // DebugOverlay switches width / gravity itself when opened
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)   // the insets above place the content (already so on Android 15)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             // the keyboard too (N2 H5): with it open the page's window shrinks above it instead of being covered; a fold / unfold changes the bars and the cutout the same way
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
-            overlay.topInset = b.top   // the collapsed Debug handle lives inside the status bar strip
             WindowInsetsCompat.CONSUMED
         }
 
