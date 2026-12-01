@@ -68,6 +68,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {
     ring_.init(c.ringFrames);
+    fade_.init(c.sampleRate);
     ql_.assign((size_t)kQ, 0.f); qr_.assign((size_t)kQ, 0.f);
     depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
     askNs_.store(0); cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
@@ -165,7 +166,7 @@ void LiveEngine::outPeak(const float* out, int frames) {
 
 // ---------------------------------------------------------------- F4d step 3: render-ahead ----------------------------------------------------------------
 
-// THE AUDIO CALLBACK BODY with renderAhead: publish where the callback is, copy, zero what is missing and count it, the duck ramp, wake the renderer. No core call, no lock, never waits.
+// THE AUDIO CALLBACK BODY with renderAhead: publish where the callback is, copy, zero what is missing and count it, conceal the cut, the duck ramp, wake the renderer. No core call, no lock, never waits.
 void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
   // (frame, time) of this callback, as a pair the renderer can read whole: seq odd while it is written
   cbSeq_.fetch_add(1); cbFrame_.store((int64_t)ring_.readPos()); cbNs_.store(wallNs); cbSeq_.fetch_add(1);
@@ -179,6 +180,7 @@ void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
     std::memset(out + 2 * (size_t)n, 0, sizeof(float) * 2 * (size_t)(frames - n));
     shortReads_.fetch_add(1, std::memory_order_relaxed); shortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed);
   }
+  fade_.apply(out, frames, n);   // conceal the cut (fade out before the zeros, back in after them); a full read with nothing to fade is not touched
   applyDuck(out, frames);
   outPeak(out, frames);
   calls_.fetch_add(1, std::memory_order_release);
