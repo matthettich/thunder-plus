@@ -72,6 +72,19 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
+**UPDATE 30 Nov, evening (Opus).** **Owner: Save on 1002 did nothing (no dialog).** Cause (from code): `saveProj` uses `showSaveFilePicker` whenever it exists (only Open checks `!isAndroid`); WebView 158 has it, but
+File System Access in WebView is only enabled for targetSdk > 35 (we target 35), so it rejects (as an AbortError = "cancelled") and the #420 intercept never sees a click.
+- **#422** (into `native`): the document-start script hides `showSaveFilePicker` / `showOpenFilePicker` / `showDirectoryPicker`, so every save takes the `<a download>` path; a MODE_SAVE chooser is refused; COPY RESULTS gains a
+  `saves:` line (intercept installed, started, dialogs, saved / not saved / failed, last). If targetSdk ever goes to 36, revisit (File System Access would then route MODE_SAVE to `onShowFileChooser`).
+- **#423** (into `native`): `onPause` calls `busyFloor()` (the click switching apps; onPause comes a few hundred ms before onStop). Not a top-model item.
+- **#425** (into `native`, after #422) + **#426** (page, `beta` build 714, MERGED): CodeRabbit on #422 noted that "Save first" before New / Open cleared the dirty flag as soon as the download link was clicked. The shell now
+  reports each save's outcome (`ThunderDl.reportsResult()`, `window.__tpSaveDone(name, saved|cancelled|failed, reason)`, one per transfer); the page waits for it only when the shell reports, so old shells behave as before.
+  Known: any other shell report arriving while a project save waits would resolve it; a reporting shell whose intercept somehow never fires would leave `saving` stuck (not seen; the tracker is injected on every page event).
+- **#424** (page, `beta` build 713, MERGED): no premature "Saved … to Downloads" toast when the shell handles saves.
+- **NEXT:** merge #422, #423, #425 when green; sync `beta` (714) into `native` so the APK carries page 714; signed `native-android.yml` dispatch (release=true) → new rolling beta (build = run + 1000); send the owner the link and:
+  Save (dialog appears with the song's name → saved toast → reopen it), New project → Save first → cancel (song kept), switching apps while playing (click?), COPY RESULTS `saves:` line. `main` still = 712 (owner's call).
+  Then item 4 (test_pump gate under sanitizers; last-shutdown reason after an auto restart; "no song loaded" label) and item 5 (song-file compatibility check).
+
 **UPDATE 30 Nov, 16:15 (Opus).** Merged into `native` this afternoon: #418 (pump synths, all 13 + live twins, wired into pad renders; bit-exact against `xeng_psyn`), #419 (beta build 712:
 the kit is re-sent when a voice changes, #417: the cause of "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid), #416 + #420 (WebView Open via `onShowFileChooser`; Save / exports via a capture-phase
 click intercept on `a[download]` blob links, chunks over `ThunderDl`, ACTION_CREATE_DOCUMENT; the DownloadListener alone never fired on the Fold), #421 (**the Android jobs are now `native-android.yml`, their own
