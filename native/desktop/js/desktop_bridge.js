@@ -121,6 +121,36 @@
       return next();
     }).then(function (r) { tid = null; return r; }, function (e) { abort(); throw e; });
   }
+  /* DROPPED PROJECT FILES (overnight 1 Dec): the page's drop handler asks pathOf(file) so that Save writes back to the dropped .thunder (the Electron app gave File.path). The web views give the page no path, so
+     the shell sends the paths it knows (`thunder:dropped`): the Mac shell reads them from the drag itself; on Windows this script hands each dropped project File back to the shell with WebView2's
+     postMessageWithAdditionalObjects, and the shell reads its path. The page reads pathOf after `await f.text()` and the save-changes question, by which time the answer has come. */
+  var dropped = [];
+  onPush('thunder:dropped')(function (ps) {
+    var now = Date.now();
+    for (var i = 0; ps && i < ps.length; i++) { var p = String(ps[i]); dropped.push({ name: p.split(/[\\/]/).pop(), path: p, t: now }); }
+    if (dropped.length > 32) dropped = dropped.slice(dropped.length - 32);
+  });
+  function pathOf(f) {
+    if (!f || !f.name) return '';
+    var now = Date.now();
+    for (var i = dropped.length - 1; i >= 0; i--) {
+      var d = dropped[i];
+      if (d.name !== f.name || now - d.t >= 120000) continue;
+      /* two files of the same name in ONE drop (/A/song.thunder and /B/song.thunder): the name cannot say which one the page opened, so no path: Save asks where rather than write over the wrong file */
+      for (var j = 0; j < dropped.length; j++) if (j !== i && dropped[j].t === d.t && dropped[j].name === d.name && dropped[j].path !== d.path) return '';
+      return d.path;
+    }
+    return '';
+  }
+  if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessageWithAdditionalObjects === 'function') {
+    window.addEventListener('drop', function (e) {
+      try {
+        var fs = e.dataTransfer && e.dataTransfer.files, list = [];
+        for (var i = 0; fs && i < fs.length; i++) if (/\.(thunder|json)$/i.test(fs[i].name)) list.push(fs[i]);
+        if (list.length) window.chrome.webview.postMessageWithAdditionalObjects('F:drop', list);
+      } catch (err) {}
+    }, true);
+  }
   window.thunderDesktop = {
     files: {
       open: function () { return dinvoke('thunder:file-open'); },
@@ -130,7 +160,7 @@
       outPick: function (name, near) { return dinvoke('thunder:out-pick', [name, near]); },
       outWrite: outWrite,
       outShow: function (p) { return dinvoke('thunder:out-show', [p]); },
-      pathOf: function () { return ''; }   /* NOT YET: a dropped File's path (WebView2 / WKWebView do not give it to the page); Save then asks where, as the website does */
+      pathOf: pathOf   /* a dropped project's path (the shell's `thunder:dropped` push, matched by file name, newest first, for 2 minutes); '' when unknown: Save then asks where, as the website does */
     },
     app: {
       ready: function () { dsend('thunder:page-ready'); },

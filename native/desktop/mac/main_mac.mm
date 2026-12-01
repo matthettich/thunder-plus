@@ -154,6 +154,24 @@ static bool g_sweepWindow = false;
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen { return g_sweepWindow ? frameRect : [super constrainFrameRect:frameRect toScreen:screen]; }
 @end
 
+// DROPPED PROJECT FILES (overnight 1 Dec): the web view gives the page a dropped File with no path, so the shell reads the paths from the drag itself before the web view takes it, and DesktopApi::droppedPaths
+// hands the .thunder / .json ones to the page (thunderDesktop.files.pathOf), so Save writes back to the dropped file. Nothing else about the drop changes: the page still gets it as before.
+static tpd::ShellCore* g_dropCore = nullptr;
+@interface TPDWebView : WKWebView
+@end
+@implementation TPDWebView
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
+  @try {
+    if (g_dropCore) {
+      NSArray* urls = [[info draggingPasteboard] readObjectsForClasses:@[ [NSURL class] ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }];
+      std::vector<std::string> paths; for (NSURL* u in urls) if (u.isFileURL && u.path) paths.push_back(S(u.path));
+      if (!paths.empty()) g_dropCore->api().droppedPaths(paths);
+    }
+  } @catch (NSException* e) {}
+  return [super performDragOperation:info];
+}
+@end
+
 // ---- the app --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 @interface TPDApp : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @end
@@ -215,7 +233,8 @@ static bool g_sweepWindow = false;
   g_sweepWindow = !_sweepDir.empty();
   _win = [[TPDWindow alloc] initWithContentRect:frame styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable) backing:NSBackingStoreBuffered defer:NO];
   _win.title = @"Thunder Plus"; _win.minSize = _sweepDir.empty() ? NSMakeSize(380, 500) : NSMakeSize(100, 100); _win.delegate = self; _win.releasedWhenClosed = NO; [_win center];
-  _web = [[WKWebView alloc] initWithFrame:frame configuration:cfg];
+  _web = [[TPDWebView alloc] initWithFrame:frame configuration:cfg];
+  g_dropCore = _core.get();
   _web.navigationDelegate = self; _web.UIDelegate = self; _web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   if (@available(macOS 13.3, *)) _web.inspectable = _devtools ? YES : NO;
   _win.contentView = _web;

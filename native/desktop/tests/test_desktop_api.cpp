@@ -192,6 +192,16 @@ int main() {
     }
     CHECK(songs >= 2, "the corpus holds ELECTRO and BETA-TESTING-ELECTRO (%d songs found in sounds/)", songs);
     std::printf("song-file round trip: %d of %zu files byte-identical\n", n, corpus.size()); }
+
+  // overnight 1 Dec: dropped project files. Only existing .thunder / .json paths are allowed and pushed (thunder:dropped), so pathOf in the page can make Save write back to them
+  { const fs::path dp = dir / "dropped song.thunder"; { std::ofstream f(dp, std::ios::binary); f << "{}"; } const fs::path wav = dir / "x.wav"; { std::ofstream f(wav, std::ios::binary); f << "RIFF"; }
+    CHECK(!api.pathAllowed(dp.u8string()), "a dropped file is not allowed before the drop");
+    out.clear(); const int n = api.droppedPaths({dp.u8string(), wav.u8string(), (dir / "gone.thunder").u8string(), ""});
+    CHECK(n == 1 && out.size() == 1 && out[0].find("\"ch\":\"thunder:dropped\"") != std::string::npos && out[0].find("dropped song.thunder") != std::string::npos && out[0].find("x.wav") == std::string::npos,
+          "droppedPaths: only the existing project file is sent (%d, %s)", n, out.empty() ? "" : out[0].c_str());
+    CHECK(api.pathAllowed(dp.u8string()) && !api.pathAllowed(wav.u8string()), "the dropped project may now be saved; the wav may not");
+    out.clear(); api.handle("{\"ch\":\"thunder:file-save\",\"id\":60,\"a\":[" + jsonQuote(dp.u8string()) + ",\"{\\\"saved\\\":1}\"]}"); thunder::JsonDoc d; CHECK(lastReply(d).get("v").boolean("ok") && slurp(dp) == "{\"saved\":1}", "Save writes back to the dropped file");
+    out.clear(); CHECK(api.droppedPaths({wav.u8string()}) == 0 && out.empty(), "nothing openable: no push"); }
   fs::remove_all(dir);
   DONE("test_desktop_api");
 }
