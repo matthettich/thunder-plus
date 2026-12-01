@@ -154,7 +154,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         }
         val shown = done?.numbers ?: if (!rt.pending && rt.frames > 0) rt.numbers() else "-"
         readout.text = shown + "\ncross-check (core clock events): " + (done?.crossCheck ?: ThunderHost.clock.lastLine()) +
-            (if (running) "\n" + PanelText.audio(ThunderHost.sampleRate, LiveEngine.sampleRate, LiveEngine.active, NativeEngine.nativeInfo()) else "")
+            (if (running) "\n" + PanelText.audio(ThunderHost.sampleRate, LiveEngine.sampleRate, LiveEngine.active, NativeEngine.nativeInfo()) + "  " + OutputRoute.line() else "")
         runLines.text = ThunderHost.RUN_LABELS.joinToString("\n") { l ->
             val r = ThunderHost.results[l]
             "$l: " + (if (r == null) (if (l == active) "running" else "not run yet") else (if (r.pass) "PASS" else "FAIL"))
@@ -189,7 +189,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         val sb = StringBuilder("Thunder Plus native N0: clock test results\n")
         sb.append("app: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.BUILD_NUMBER}, ${BuildConfig.CHANNEL})\n")
         sb.append("device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), WebView ${wv?.versionName}\n")
-        sb.append(PanelText.audio(ThunderHost.sampleRate, LiveEngine.sampleRate, LiveEngine.active, NativeEngine.nativeInfo())).append('\n')
+        sb.append(PanelText.audio(ThunderHost.sampleRate, LiveEngine.sampleRate, LiveEngine.active, NativeEngine.nativeInfo())).append("  ").append(OutputRoute.line()).append('\n')
         sb.append(WebFiles.Stats.line()).append('\n')
         sb.append("PASS = ratio within +-1000 ppm (1.0000 +- 0.001 s per second), 0 underruns, 0 late callbacks; the first second of each run is left out.\n")
         for (l in ThunderHost.RUN_LABELS) {

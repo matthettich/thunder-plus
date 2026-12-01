@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
 
+        OutputRoute.floorListener = routeListener
         MidiPorts.get(this).start()   // U36 T9: hot-plug callback + first scan
         root = FrameLayout(this)
         webView = WebView(this)
@@ -123,9 +124,17 @@ class MainActivity : Activity() {
     // F4d: not visible (screen off, another app over it) = a deeper render-ahead ring, nobody plays pads then; visible again = the owner's depth. onStart / onStop, not onResume / onPause:
     // in split screen the app is paused but still seen and played.
     // (29 Nov 17:43, the Fold: "stutter when it turned on": the screen coming on is when the system is busiest, so the deep ring stays for kFrontGraceMs after the app is seen again.)
-    private val toFront = Runnable { try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
+    // 30 Nov: while the output is Bluetooth ([OutputRoute.bluetooth]) the lift never happens: Bluetooth already adds 150+ ms and the heavy ELECTRO song cannot refill the ring fast enough when the owner switches apps.
+    // [applyFloor] is the ONE place that decides (OutputRoute.floorOn); LiveSession calls it through OutputRoute.floorListener when the route changes.
+    private var liftPending = false     // a toFront is scheduled
+    private val toFront = Runnable { liftPending = false; applyFloor() }
+    private fun scheduleLift(delayMs: Long) { ui.removeCallbacks(toFront); liftPending = true; ui.postDelayed(toFront, delayMs) }
+    private fun cancelLift() { ui.removeCallbacks(toFront); liftPending = false }
+    private fun setFloor(on: Boolean) { try { LiveNative.nativeSetBackground(on) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
+    private fun applyFloor() { setFloor(OutputRoute.floorOn(shown, liftPending, OutputRoute.bluetooth)) }
+    private val routeListener: () -> Unit = { applyFloor() }
     private var shown = false   // between onStart and onStop
-    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
+    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; scheduleLift(kFrontGraceMs); if (OutputRoute.bluetooth) applyFloor() }
     // 30 Nov (build 1010, ELECTRO: a click switching apps even with the floor raised at onPause: at 70 % renderer load the ring could not reach the floor before the busiest moment). Raise it EARLIER:
     // the window loses focus as soon as the recents / app-switch gesture or the shade takes over, and onUserLeaveHint comes just before onPause when the user leaves on purpose; both usually come
     // before onPause (not measured on the Fold). A focus loss that is not a switch (a dialog, the shade, the other app of a split screen) keeps the floor only until kFocusGraceMs after the focus is
@@ -141,11 +150,12 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) { if (shown) { focusFloor = true; busyFloor(hold = false) } }
-        else if (focusFloor && shown) { focusFloor = false; ui.removeCallbacks(toFront); ui.postDelayed(toFront, maxOf(kFocusGraceMs, holdUntil - SystemClock.uptimeMillis())) }
+        else if (focusFloor && shown) { focusFloor = false; scheduleLift(maxOf(kFocusGraceMs, holdUntil - SystemClock.uptimeMillis())) }
     }
-    override fun onStop() { shown = false; focusFloor = false; ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
+    override fun onStop() { shown = false; focusFloor = false; cancelLift(); setFloor(true); super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
+        if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
         bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
@@ -164,8 +174,8 @@ class MainActivity : Activity() {
     private fun busyFloor(hold: Boolean = true) {
         if (!shown) return
         if (hold) holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs
-        try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }
-        ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs)
+        setFloor(true)
+        scheduleLift(kFrontGraceMs)
     }
 
     /** N2 H5: Back (the gesture, the button, predictive back): the WebView's history first, otherwise the app goes to the background and KEEPS PLAYING; it never finishes the activity (ShellPolicy.back). */

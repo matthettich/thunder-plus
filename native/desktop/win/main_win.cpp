@@ -34,6 +34,7 @@
 #include "midi_backend.h"
 #include "shell_core.h"
 #include "text_util.h"
+#include "window_state.h"
 
 #ifndef THUNDER_APP_VERSION
 #define THUNDER_APP_VERSION "0.0.0"
@@ -72,6 +73,7 @@ std::unique_ptr<tpd::ShellCore> g_core;
 std::string g_webDir, g_report;
 int g_cdpPort = 0;   // --cdp-port N: the DevTools Protocol on 127.0.0.1:N, for the UI sweeps (tests/sweep/ui-lib-shell.mjs)
 bool g_selftest = false, g_nullAudio = false, g_selfTestStarted = false, g_devtools = false;
+std::string g_boundsFile;   // window.txt in the data folder: where the window was (overnight 1 Dec); "" in CI runs
 std::string g_pendingOpen, g_openLog;   // g_openLog (--open-log <file>, a test hook): every path handed to the page is appended to this file
 constexpr wchar_t kClassName[] = L"ThunderPlusNative";
 constexpr wchar_t kMutexName[] = L"Local\\ThunderPlusNative.SingleInstance";
@@ -173,6 +175,35 @@ bool isHttp(const std::wstring& u) { return u.rfind(L"http://", 0) == 0 || u.rfi
 
 void resizeWeb() { if (g_ctrl) { RECT r; GetClientRect(g_hwnd, &r); g_ctrl->put_Bounds(r); } }
 
+// Window basics (overnight 1 Dec; Electron's BrowserWindow did these): the title follows the page's document.title (with its "• " unsaved mark), and the window opens where it was closed.
+void titleFromPage() {
+  if (!g_web || !g_hwnd) return;
+  LPWSTR t = nullptr; if (FAILED(g_web->get_DocumentTitle(&t))) return;
+  const std::string pt = t ? U(t) : std::string(); CoTaskMemFree(t);
+  SetWindowTextW(g_hwnd, W(tpd::windowTitleFromPage(pt, true).text).c_str());
+}
+void boundsSave() {
+  if (g_boundsFile.empty() || !g_hwnd) return;
+  WINDOWPLACEMENT wp{}; wp.length = sizeof wp; if (!GetWindowPlacement(g_hwnd, &wp)) return;
+  tpd::WindowBounds b; b.x = wp.rcNormalPosition.left; b.y = wp.rcNormalPosition.top; b.w = wp.rcNormalPosition.right - wp.rcNormalPosition.left; b.h = wp.rcNormalPosition.bottom - wp.rcNormalPosition.top;
+  b.maximized = wp.showCmd == SW_SHOWMAXIMIZED || IsZoomed(g_hwnd);
+  const std::string line = tpd::boundsEncode(b);
+  CreateDirectoryW(W(g_boundsFile.substr(0, g_boundsFile.find_last_of('\\'))).c_str(), nullptr);
+  FILE* f = _wfopen(W(g_boundsFile).c_str(), L"wb"); if (f) { fwrite(line.data(), 1, line.size(), f); fclose(f); }
+}
+// true: the window was placed from the file (and *maximized says how to show it). A rectangle on no screen (a monitor unplugged since) is ignored.
+bool boundsRestore(bool* maximized) {
+  if (g_boundsFile.empty() || !g_hwnd) return false;
+  std::string text; FILE* f = _wfopen(W(g_boundsFile).c_str(), L"rb"); if (!f) return false;
+  char buf[128]; const size_t n = fread(buf, 1, sizeof buf - 1, f); fclose(f); text.assign(buf, n);
+  tpd::WindowBounds b; if (!tpd::boundsDecode(text, &b)) return false;
+  RECT r{b.x, b.y, b.x + b.w, b.y + b.h};
+  if (!MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) return false;
+  WINDOWPLACEMENT wp{}; wp.length = sizeof wp; wp.showCmd = SW_HIDE; wp.rcNormalPosition = r;
+  if (!SetWindowPlacement(g_hwnd, &wp)) return false;
+  *maximized = b.maximized; return true;
+}
+
 void navigate() { if (g_web) g_web->Navigate(L"app://thunder/index.html"); }
 
 // app://thunder/* from the bundle: the whole file in a memory stream, with the headers app_scheme.h gives
@@ -207,6 +238,7 @@ void onControllerReady() {
     } catch (...) {}   // R-2: nothing escapes into WebView2
     return S_OK;
   }).Get(), &tok);
+  g_web->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>([](ICoreWebView2*, IUnknown*) -> HRESULT { try { titleFromPage(); } catch (...) {} return S_OK; }).Get(), &tok);
   g_web->AddWebResourceRequestedFilter(L"app://thunder/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
   g_web->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>([](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* a) -> HRESULT { try { onResourceRequested(a); } catch (...) {} return S_OK; }).Get(), &tok);
   // the window only ever shows the app: https links go to the browser, anything else is refused
@@ -332,6 +364,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       if (g_core && !g_core->api().requestClose(false)) return 0;   // the page was asked (close-ask); it answers, or 3 s pass
       DestroyWindow(h); return 0;
     case WM_DESTROY:
+      boundsSave();
       KillTimer(h, TIMER_TICK);
       // L-2: the window is gone first; the worker may be inside a long song load: wait for it at most 3 s, then leave the process (the objects it uses are never destroyed under it)
       if (g_core && !g_core->shutdown(3000)) {
@@ -411,10 +444,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   o.onSelfTest = [](bool ok, const std::string& rep) { finishSelfTest(ok, rep); };
   o.autoUpdateCheck = !g_selftest && !g_nullAudio && std::string(THUNDER_APP_VERSION).find('-') == std::string::npos;   // H8: a release build looks for a newer release by itself; dev builds (0.0.0-native.N) and CI runs do not (the Update menu item still works)
   { PWSTR local = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) { o.dataDir = U(std::wstring(local) + L"\\Thunder Plus Native\\data"); CoTaskMemFree(local); } }   // recovery copy, picked-paths list
+  if (!g_selftest && g_cdpPort == 0 && !o.dataDir.empty()) g_boundsFile = o.dataDir + "\\window.txt";   // CI runs keep the known 1400 x 900
   g_core.reset(new tpd::ShellCore(&g_plat, o));
   if (!g_pendingOpen.empty()) { const std::string p = g_pendingOpen; g_pendingOpen.clear(); openFromOs(p); }   // the startup file goes into DesktopApi's one pending slot NOW, so a later hand-off (newer) replaces it there rather than being overwritten by a late drain
 
-  ShowWindow(g_hwnd, show == SW_HIDE ? SW_SHOWNORMAL : show);
+  { bool maxed = false; const bool placed = boundsRestore(&maxed);
+    ShowWindow(g_hwnd, placed && maxed ? SW_SHOWMAXIMIZED : show == SW_HIDE ? SW_SHOWNORMAL : show); }
   SetTimer(g_hwnd, TIMER_TICK, 100, nullptr);
   if (g_selftest) SetTimer(g_hwnd, TIMER_WATCHDOG, 120000, nullptr);
   createWebView();
