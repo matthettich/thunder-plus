@@ -23,7 +23,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 find_package(Threads REQUIRED)
 add_library(thunder_desktop_shared STATIC
   shared/app_scheme.cpp shared/put_store.cpp shared/bridge_translator.cpp shared/live_host.cpp shared/bridge_session.cpp shared/desktop_api.cpp shared/text_util.cpp shared/audio_null.cpp shared/shell_core.cpp shared/recovery_store.cpp
-  shared/audio_devices.cpp shared/input_capture.cpp shared/midi_registry.cpp shared/launch_args.cpp shared/file_assoc.cpp shared/update_check.cpp
+  shared/audio_devices.cpp shared/input_capture.cpp shared/midi_registry.cpp shared/launch_args.cpp shared/file_assoc.cpp shared/update_check.cpp shared/window_state.cpp
   ${TPA_CPP}/live_engine.cpp ${TPA_CPP}/live_events.cpp ${TPA_CPP}/songfit.cpp ${TPA_CPP}/pad_filler.cpp)
 # UBSan's vptr check cannot work across the -fno-rtti core: the shared_ptr control blocks the core makes (Song, SeqSession) are released in code built WITH rtti (this library, its tests), and the check calls them
 # "not a _Sp_counted_base" (a false positive: the Core (Linux, sanitizers) job, desktop_live_host and desktop_session). Off for this library and its tests, as for test_seq_takeover and the other tests that hold a Seq.
@@ -55,7 +55,7 @@ endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
   set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check)
-  list(APPEND TPD_TESTS midi_manager midi_slots)
+  list(APPEND TPD_TESTS midi_manager midi_slots window_state)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
     target_link_libraries(test_desktop_${t} PRIVATE thunder_desktop_shared)
@@ -67,6 +67,7 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   endforeach()
   # The Windows / macOS CI jobs build their test targets BY NAME (native-desktop.yml): building desktop_api's test also builds the render-write test (P1-1), so ctest finds it there too
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
+  add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
   endif()
