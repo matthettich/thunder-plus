@@ -200,7 +200,7 @@ Translation translate(const std::string& raw) {
   if (t == "meters.want") {
     double r; if (!numOf(j, &r, "rate")) return refuse("meters.want without rate");
     const double hz = r < 0 ? 0.0 : r > 30 ? 30.0 : r;
-    if (!(has(j, "fx") || has(j, "dyn") || has(j, "chains") || has(j, "master") || has(j, "trim"))) { c.op = Op::MetersWant; c.hz = hz; return callOf(std::move(c)); }   // the rate-only form
+    if (!(has(j, "fx") || has(j, "dyn") || has(j, "chains") || has(j, "master") || has(j, "trim") || has(j, "notes"))) { c.op = Op::MetersWant; c.hz = hz; return callOf(std::move(c)); }   // the rate-only form
     uint64_t mask = 0; int kinds = 0;   // M4: the effect lists (a REPLACEMENT state); chains / master / trim are read and ignored, as on Android
     for (const char* key : {"fx", "dyn"}) {
       if (!has(j, key)) continue;
@@ -221,6 +221,11 @@ Translation translate(const std::string& raw) {
       Json mv = j.get("master");
       if (!mv.isBool()) return refuse("meters.want: master must be a boolean");
       if (mv.asBool()) kinds |= 8;
+    }
+    if (has(j, "notes")) {   // N1: notes:true -> kind NOTES (16: the NOTES records of the pad flashes; no mask: the page filters); false: off
+      Json nv = j.get("notes");
+      if (!nv.isBool()) return refuse("meters.want: notes must be a boolean");
+      if (nv.asBool()) kinds |= 16;
     }
     c.op = Op::MetersSet; c.hz = hz; c.kinds = kinds; c.fxTracks = mask; c.chainsTracks = chMask; return callOf(std::move(c));
   }

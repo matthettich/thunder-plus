@@ -68,6 +68,17 @@ bool eventToJson(const unsigned char* r, int bytes, std::string* out) {
       ap(out, "\"inLu\":%.3f,\"outLu\":%.3f,\"comp\":%.3f,\"compIn\":%.3f,\"lim\":%.3f,\"load\":%.4g,\"sup\":", db(v.in_lu, -180.0), db(v.out_lu, -180.0), db(v.comp, 0.0), db(v.comp_in, -200.0), db(v.lim, 0.0), lin(v.load));
       if (v.flags & 1u) { out->push_back('['); for (int b = 0; b < 48; b++) ap(out, "%s%.3f", b ? "," : "", db(v.sup[b], 0.0)); out->push_back(']'); } else out->append("null");
       out->push_back('}'); return true; }
+    case THUNDER_LIVE_EV_NOTES: { thunder_live_ev_notes w; if (!take(r, bytes, &w)) return false;   // N1: {t:"notes", f, n, dropped, ev:[{df, tr, pad, ii, fl, v, rate, ofs, dur}]} (PADFLASH-DESIGN 3.1): one step's notes; df = the note's frame minus f; fl = THUNDER_LIVE_NF_* bits
+      const int cnt = w.n > THUNDER_LIVE_NOTES_MAX ? THUNDER_LIVE_NOTES_MAX : w.n;
+      auto fl = [](float x) { return std::isfinite(x) ? (double)x : 0.0; };
+      ap(out, "{\"t\":\"notes\",\"f\":%lld,\"n\":%d,\"dropped\":%u,\"ev\":[", (long long)w.h.f, cnt, w.dropped);
+      int off = (int)sizeof w;
+      for (int i = 0; i < cnt; i++) {
+        thunder_live_notent e; if (off + (int)sizeof e > bytes) return false;
+        std::memcpy(&e, r + off, sizeof e); off += (int)sizeof e;
+        ap(out, "%s{\"df\":%d,\"tr\":%d,\"pad\":%d,\"ii\":%d,\"fl\":%u,\"v\":%u,\"rate\":%.5g,\"ofs\":%.5g,\"dur\":%.5g}", i ? "," : "", e.df, e.track, e.pad, e.ii, (unsigned)e.flags, (unsigned)e.vel, fl(e.rate), fl(e.ofs), fl(e.dur));
+      }
+      out->append("]}"); return true; }
     case THUNDER_LIVE_EV_FXDYN: { thunder_live_ev_fxdyn v; if (!take(r, bytes, &v)) return false;   // M4: {t:"fx.dyn", seq, f, tr, d:[[slot, "type", red, in, out], ...]}: dB as the core gives them (-180 = silence); the type is the page's string
       if (v.track < 0 || v.track > 32) return false;
       ap(out, "{\"t\":\"fx.dyn\",\"seq\":%u,\"f\":%lld,\"tr\":%d,\"d\":[", v.h.seq, (long long)v.h.f, v.track);

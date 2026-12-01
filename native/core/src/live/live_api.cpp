@@ -76,6 +76,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_EFFECTS;
 #endif
   c |= THUNDER_LIVE_CAP_METERS2;   /* M1 */
+  c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
   return c;
 }
 
