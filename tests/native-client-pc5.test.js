@@ -129,3 +129,22 @@ test('keeping the old countdown handler and the build bookkeeping', () => {
   assert.match(CLIENT, /on\('pos', function \(m\) \{ if \(playSent && host\.pos\)/);
   assert.match(src, /const BUILD = \d+;/); assert.match(H.read('sw.js'), /thunderplus-v\d+/);   // (a pin on one number went stale with every build)
 });
+test('CPU meter (build 717): every clock event with a numeric load reaches host.cpuIn; a host without the hook, a throwing hook and a missing load are all harmless', async () => {
+  const r = await up(); const got = []; r.host.cpuIn = l => got.push(l);
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480, load: 0.25 }); r.emit('clock', { f: 96000, wallNs: 101e9, sr: 48000, outLat: 480 });
+  assert.deepEqual(got, [0.25], 'only the event that carries a number');
+  r.host.cpuIn = () => { throw new Error('x'); }; r.emit('clock', { f: 144000, wallNs: 102e9, sr: 48000, outLat: 480, load: 0.5 });
+  delete r.host.cpuIn; r.emit('clock', { f: 192000, wallNs: 103e9, sr: 48000, outLat: 480, load: 0.5 });
+});
+test('CPU meter (build 717): the page hook eases the load, and ncCpu() answers only for a playing native run', () => {
+  const HK = (src.match(/\n  cpuIn:l => \{[^\n]*\n/) || [])[0], FN = (src.match(/\nfunction ncCpu\(\)\{[^\n]*\n/) || [])[0]; assert.ok(HK && FN);
+  let t = 0; const sb = { performance: { now: () => t }, isFinite, tp: { on: true, nc: true }, cpu: { nat: null } }; vm.createContext(sb);
+  vm.runInContext('const host = {' + HK.replace(/,\s*$/, '') + '};' + FN, sb);
+  assert.equal(vm.runInContext('ncCpu()', sb), null, 'nothing yet');
+  vm.runInContext('host.cpuIn(0.5)', sb); assert.equal(vm.runInContext('ncCpu()', sb), 0.5, 'the first reading is taken as is');
+  t = 500; vm.runInContext('host.cpuIn(1.0)', sb); assert.ok(Math.abs(vm.runInContext('ncCpu()', sb) - 0.65) < 1e-9, 'then eased 0.3 of the way');
+  vm.runInContext('host.cpuIn(NaN); host.cpuIn(-1); host.cpuIn("x")', sb); assert.ok(Math.abs(vm.runInContext('ncCpu()', sb) - 0.65) < 1e-9, 'junk is ignored');
+  t = 2100; assert.equal(vm.runInContext('ncCpu()', sb), null, 'stale after 1.5 s');
+  t = 2200; vm.runInContext('host.cpuIn(0.2)', sb); sb.tp.nc = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'not a native run: the web meter');
+  sb.tp.nc = true; sb.tp.on = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'stopped');
+});
