@@ -8810,7 +8810,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=12';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=13';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25390,11 +25390,11 @@ const ncSongHost = () => ({
   // The page's own PLAY work for a native run: the run before ends, RESUME restarts the row (owner, 25 Nov), tp says playing with the stand-in sequencer; returns the options to play.
   begin:(mode, o, seq) => {
     const wasOn = tp.on; o = o || {};
-    if (mode === 'song' && loopPat && !o.loop){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
+    if (mode === 'song' && loopPat && !o.loop && !o._adopt){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
     try { tStop(true); } catch(e){ tpLog('native PLAY: stop', e); }
     stageStart(0); stgNatPend = true;   // the dogs' beat is anchored on the first heard row (tp.nst)
     const pz = tp.paused; tp.paused = null;
-    if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});
+    if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && !o._adopt && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});   // (_adopt: the shell resumed by itself at this row: the page follows it, whatever RESUME says)
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
     Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
@@ -25425,6 +25425,7 @@ const ncSongHost = () => ({
   // The shell's engine cannot play this PLAY: the old engine does, from the top of tStart (o._nf keeps the native engine from being asked again)
   fallback:(mode, o) => { try { tStop(true); } catch(e){} tStart(mode, Object.assign({}, o, {_nf:true})); },
   // The shell stopped (a song's end, a fatal error, headphones pulled): the transport shows stopped
+  playing:() => !!tp.on,   // (the client's adopt: a page already playing, on either engine, is not taken over)
   stopped:() => { try { if (tp.on) tStop(); } catch(e){ tpLog('native STOP', e); } },
   // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
@@ -25442,6 +25443,7 @@ function tStart(mode, o){
      leaves a note silent while its pad renders). Only with the render Worker up: without it prerender would render on this thread. */
   if (!tp.on && !(o && o._warm) && PW.ready) try { prerender(); } catch(e){ tpLog('prerender on play', e); }
   if (NCON() && NC().can(mode, o)){ NC().start(mode, o); return; }   // NATIVE CORE (PC3): the engine in the shell plays the song; false: the code below, as without it
+  if (NCON()) try { NC().hush(); } catch(e){ tpLog('native hush', e); }   // the page's own engine never starts while the native one may still sound (the shell resumed by itself and the page was not told)
   if (!NCON() && !(o && (o._warm || o._nf)) && (window.thunderCore || aset.core === 'native')) try { pbLog('native: PLAY ' + mode + ' on the page engine: ' + (NC() ? NC().why() : 'the native client file is not loaded')); } catch(e){}   // DIAG-1: never silent
   // LIVE WARM-UP: the first PLAY of a session starts the audio engine; with live engine pads in the kit it waits (once, at
   // most 600 ms) for their worklets, so their nodes can be made before the first notes instead of on them
@@ -27738,7 +27740,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 717;
+const BUILD = 718;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38280,6 +38282,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [718, '1 Dec', ['Native app (Android): when the music stops because another app briefly takes the sound, and comes back by itself, the PLAY button and the playhead come back with it (the page used to show STOPPED while it played, and PLAY then played the song twice over). PLAY and the old engine now always stop the native engine first, so two copies never layer.']],
   [717, '1 Dec', ['Native app (Mac, Android): the CPU meter in the header now shows the native engine\u2019s own load while a song plays (it showed the idle browser audio instead). Tapping it says this is the engine\u2019s whole cost; the per-effect list is not available there yet.']],
   [716, '1 Dec', ['Native app (Mac, Android): the dancing dogs on the DANCE stage hop to the beat while the new engine plays (they stayed still before). The log no longer prints "undefined" after a message that has no error.']],
   [715, '30 Nov', ['Phone: with Chains hidden, Tracker and Synth now have their own full-width row of tabs, like the three-tab layout; the folder, settings, play and CPU buttons and BPM / LPB / ROWS / LEFT sit on the row below.']],
