@@ -3165,11 +3165,11 @@ body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
   const seen = new Set(), logs = []; let n = 0;
   function tpLog(where, err){
     try {
-      const msg = String(err && err.message || err), key = where + '|' + msg;
+      const msg = err === undefined ? '' : String(err && err.message || err), key = where + '|' + msg;
       if (seen.has(key) || n >= 200) return; seen.add(key); n++;
       logs.push({t: Date.now(), where, msg, stack: err && err.stack ? String(err.stack).split('\n').slice(0, 4).join('\n') : ''});
       if (logs.length > 200) logs.shift();
-      console.warn('[thunder] ' + where + ': ' + msg);
+      console.warn('[thunder] ' + where + (msg ? ': ' + msg : ''));
     } catch (_) { /* the logger must never throw */ }
   }
   window.tpLog = tpLog; window.tpLogs = logs;
@@ -25392,10 +25392,11 @@ const ncSongHost = () => ({
     const wasOn = tp.on; o = o || {};
     if (mode === 'song' && loopPat && !o.loop){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
     try { tStop(true); } catch(e){ tpLog('native PLAY: stop', e); }
+    stageStart(0); stgNatPend = true;   // the dogs' beat is anchored on the first heard row (tp.nst)
     const pz = tp.paused; tp.paused = null;
     if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
-    Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
+    Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
     songBtn(); draw(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);   // (no bgPlay: the shell holds the media session and the process)
     return o;
@@ -27736,7 +27737,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 715;
+const BUILD = 716;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32683,8 +32684,8 @@ function dogsFollow(){
 }
 // Beat clock: counted from the moment the song starts, at its tempo (re-anchored when TPO changes it),
 // against the output's latency so a hop lands with the sound.
-let stgT0 = 0, stgBeat = -1, stgBpm = 120, stgSide = 1, stgOn = false, stgFrameT = 0;
-function stageStart(t0){ stgT0 = t0; stgBeat = -1; stgBpm = S.bpm; dogMove = 0; dogPh = null; dogN = 0; }
+let stgT0 = 0, stgBeat = -1, stgBpm = 120, stgSide = 1, stgOn = false, stgFrameT = 0, stgNatPend = false;   // stgNatPend: a native run waits for its first heard row (tp.nst, set by draw()'s dequeue) to anchor the beat
+function stageStart(t0){ stgNatPend = false; stgT0 = t0; stgBeat = -1; stgBpm = S.bpm; dogMove = 0; dogPh = null; dogN = 0; }
 function stageTick(now){
   // FX DYNAMICS: the shown track's effects report their levels while the stage shows its chain; ~30 frames a second then
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= NT ? -1 : Math.min(cFxT, ntr() - 1);
@@ -32693,8 +32694,10 @@ function stageTick(now){
   if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
   if (!stgKindNow || $('tStage').hidden) return;
   if (stgKindNow === 'piano' || stgKindNow === 'spec'){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || !ctx || !animOn) return;
-  const lat = heardLat() + moFxLat(), t = ctx.currentTime - lat, bpm = tp.bpm || S.bpm;
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
+  const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
+  if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
   if (bpm !== stgBpm){ const b = (t - stgT0) * stgBpm / 60; stgBpm = bpm; stgT0 = t - b * 60 / bpm; }
   const per = 60 / bpm, b = Math.floor((t - stgT0) / per);
   if (b < 0 || b === stgBeat) return; stgBeat = b;
@@ -36664,7 +36667,7 @@ function frame(){
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
     const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
-    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; ch = true;
+    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
@@ -38270,6 +38273,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [716, '1 Dec', ['Native app (Mac, Android): the dancing dogs on the DANCE stage hop to the beat while the new engine plays (they stayed still before). The log no longer prints "undefined" after a message that has no error.']],
   [715, '30 Nov', ['Phone: with Chains hidden, Tracker and Synth now have their own full-width row of tabs, like the three-tab layout; the folder, settings, play and CPU buttons and BPM / LPB / ROWS / LEFT sit on the row below.']],
   [714, '30 Nov', ['Android native app: "Save first" before New project or Open now waits for the save dialog. If you cancel it (or the save fails) the song is kept and still marked unsaved.']],
   [713, '30 Nov', ['Android native app: Save no longer says "Saved … to Downloads" before the save dialog; the app\'s own message after the dialog tells you whether it was saved.']],

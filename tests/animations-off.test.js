@@ -7,7 +7,7 @@ test('source: one saved flag, a Settings row with an info line, and the gates on
   assert.match(src, /var animOn = \(\(\) => \{ try \{ return localStorage\.getItem\('thunderplus-anim-v1'\) !== '0'; \}/, 'default ON, saved in localStorage');
   assert.match(src, /\{l:'ANIMATIONS', ck:[^\n]*set:v => setAnim\(!!v\)[^\n]*\n\s*info:\(\) => /);
   assert.match(src, /const stageKind = \(\) => \{ const k = stageKind0\(\); return animOn \|\|/, 'no dogs when off');
-  assert.match(src, /\|\| !tp\.on \|\| !ctx \|\| !animOn\) return;/, 'the dogs\' beat work does not run');
+  assert.match(src, /\|\| !tp\.on \|\| \(!ctx && !tp\.nc\) \|\| !animOn\) return;/, 'the dogs\' beat work does not run');
   assert.match(src, /function dkOk\(\)\{ return animOn && /, 'the drum hits neither');
   assert.match(src, /if \(!animOn\)\{\}[^\n]*\n\s*else if \(isSpringFx\(f\)\)/, 'no effect pictures on the FX bar');
   assert.match(src, /const sig = \(animOn \? 'a' : 'n'\) \+ t/, 'the bar rebuilds when it flips');
