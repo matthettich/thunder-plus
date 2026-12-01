@@ -650,7 +650,7 @@ static const PumpParam kPP_spring[] = {
   {"bypass", 0.0, 0.0, 0.0, 1.0, 21},
 };
 static const PumpParam kPP_verb[] = {
-  {"mode", 0.0, 0.0, 0.0, 11.0, 3},
+  {"mode", 0.0, 0.0, 0.0, 14.0, 3},
   {"predelay", 20.0, 20.0, 0.0, 500.0, 1},
   {"predelay_sync", 0.0, 0.0, 0.0, 1.0, 5},
   {"predelay_note", 2.0, 2.0, 0.0, 12.0, 3},
@@ -1114,5 +1114,29 @@ static const PumpParam kPP_bounce[] = {
   {"out_gain", 0.0, 0.0, -24.0, 24.0, 1},
   {"bypass", 0.0, 0.0, 0.0, 1.0, 21},
 };
-static const PumpParam* const kPumpParams[] = {kPP_eq, kPP_comp, kPP_limit, kPP_calm, kPP_tone, kPP_band, kPP_wide, kPP_heat, kPP_meter, kPP_tube, kPP_snap, kPP_gate, kPP_echo, kPP_spring, kPP_verb, kPP_grain, kPP_vox, kPP_tune, kPP_crush, kPP_swirl, kPP_stutter, kPP_chop, kPP_twang, kPP_master, kPP_strip, kPP_bounce};
-static const int kPumpParamN[] = {277, 23, 17, 37, 15, 57, 32, 39, 6, 15, 15, 48, 25, 14, 26, 25, 62, 33, 17, 14, 25, 82, 20, 77, 38, 22};
+static const PumpParam kPP_warble[] = {
+  {"wow", 25.0, 25.0, 0.0, 100.0, 1},
+  {"wow_rate", 0.600000024, 0.600000024, 0.100000001, 4.0, 1},
+  {"sync", 0.0, 0.0, 0.0, 1.0, 5},
+  {"wow_note", 14.0, 14.0, 0.0, 17.0, 3},
+  {"flutter", 20.0, 20.0, 0.0, 100.0, 1},
+  {"flutter_rate", 9.0, 9.0, 4.0, 20.0, 1},
+  {"drift", 30.0, 30.0, 0.0, 100.0, 1},
+  {"drift_speed", 0.400000006, 0.400000006, 0.0500000007, 2.0, 1},
+  {"stereo", 40.0, 40.0, 0.0, 100.0, 1},
+  {"saturation", 25.0, 25.0, 0.0, 100.0, 1},
+  {"tone", 20.0, 20.0, 0.0, 100.0, 1},
+  {"hiss", 0.0, 0.0, 0.0, 100.0, 1},
+  {"dropouts", 0.0, 0.0, 0.0, 100.0, 1},
+  {"age", 0.0, 0.0, 0.0, 100.0, 1},
+  {"bloom_on", 0.0, 0.0, 0.0, 1.0, 5},
+  {"bloom", 0.0, 0.0, 0.0, 1.0, 69},
+  {"bloom_time", 8.0, 8.0, 1.0, 64.0, 1},
+  {"stop", 0.0, 0.0, 0.0, 1.0, 69},
+  {"stop_time", 1.5, 1.5, 0.100000001, 8.0, 1},
+  {"mix", 100.0, 100.0, 0.0, 100.0, 1},
+  {"out_gain", 0.0, 0.0, -24.0, 24.0, 1},
+  {"bypass", 0.0, 0.0, 0.0, 1.0, 21},
+};
+static const PumpParam* const kPumpParams[] = {kPP_eq, kPP_comp, kPP_limit, kPP_calm, kPP_tone, kPP_band, kPP_wide, kPP_heat, kPP_meter, kPP_tube, kPP_snap, kPP_gate, kPP_echo, kPP_spring, kPP_verb, kPP_grain, kPP_vox, kPP_tune, kPP_crush, kPP_swirl, kPP_stutter, kPP_chop, kPP_twang, kPP_master, kPP_strip, kPP_bounce, kPP_warble};
+static const int kPumpParamN[] = {277, 23, 17, 37, 15, 57, 32, 39, 6, 15, 15, 48, 25, 14, 26, 25, 62, 33, 17, 14, 25, 82, 20, 77, 38, 22, 22};

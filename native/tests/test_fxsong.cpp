@@ -71,7 +71,7 @@ int main() {
     nPumpOk++;
   }
   std::printf("reader: %d MODFX entries equal the page's (%d sidechain ones refused), %d pump entries\n", nModOk, nModRefused, nPumpOk);
-  check(nModOk > 100 && nPumpOk == kPumpTypes * 4, "all cases read");   // four value sets per pump type (104 with BOUNCE, the 26th)
+  check(nModOk > 100 && nPumpOk == kPumpTypes * 4, "all cases read");   // four value sets per pump type (108 with WARBLE, the 27th)
 
   // ---- 2. a MODFX slot through the host, against the module driven directly
   int nHostMod = 0; const int NB = 80;

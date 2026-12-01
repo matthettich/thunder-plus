@@ -1073,16 +1073,11 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
-### Owner's to-do: what only Matt can do (keep it current; newest state 25 Nov)
+### Owner's to-do: what only Matt can do (keep it current; newest state 1 Dec)
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
-1. **Android signing secrets (blocks only the installable release APK).** On a computer:
-   - Make a keystore once and keep the file and password safe (losing it means a later build cannot install over an earlier one):
-     `keytool -genkeypair -v -storetype PKCS12 -keystore thunderplus.p12 -alias thunderplus -keyalg RSA -keysize 4096 -validity 10000` (it asks for a password and a name).
-   - Base64 it: Mac `base64 -i thunderplus.p12 | pbcopy`; Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("thunderplus.p12")) | Set-Clipboard`.
-   - GitHub, repo `matthettich/thunder-plus` → Settings → Secrets and variables → Actions → New repository secret, four times: `ANDROID_KEYSTORE_B64` (the pasted base64), `ANDROID_KEYSTORE_PASS` (the password), `ANDROID_KEY_ALIAS` (`thunderplus`), `ANDROID_KEY_PASS` (the same password: a PKCS12 keystore has one).
-   - Then tell Claude "the secrets are set": it runs the Native workflow with `release` ticked and checks the APK name ends `-signed.apk`.
+1. **Android signing secrets: DONE (owner set the four ANDROID_* secrets, Nov).**
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
 3. **Test APK for the Fold is ready (25 Nov, debug key).** On a computer signed in to GitHub: https://github.com/matthettich/thunder-plus/actions/runs/45720173488 → Artifacts → `thunder-plus-android-beta-apk` (a zip with the .apk). Copy the .apk to the phone, open it, allow "install unknown apps" for the app you opened it with. It installs as "Thunder Plus beta" beside the web app (its own songs). Then run `native/tests/ANDROID-CHECKLIST.md` (on `native`) and tell Claude what you find. NOTE: it is signed with the public debug key, so a later build signed with YOUR key will not install over it (uninstall first; songs saved inside it go with it: save them to the songs folder first).
 4. **Open, no hurry:** an Apple Developer membership (only if a signed Mac / iOS build is wanted); whether the page client's fallback message, the 2.5 s "engine stopped" wait and "a refused edit keeps playing" are as wanted once he has used the Android beta.

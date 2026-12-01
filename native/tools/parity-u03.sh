@@ -64,7 +64,7 @@ mkdir -p "$OUT/cmp/build"
 # compare.cpp's own header comment omits the creative effects' units (wasm/fx/*.cpp): link them as wasm/build.sh does (shim before common)
 cmpok=1; FXO=""
 ${CC:-cc} -O2 -w -DPFFFT_STATIC_DEFINE -c "$P/common/pump_pffft.c" -I"$P/common" -o "$OUT/cmp/pffft.o" 2>"$OUT/cmp/build.log" || cmpok=0
-for p in tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip bounce; do
+for p in tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip bounce warble; do
   [ $cmpok = 1 ] && { ${CXX:-c++} -O2 -w -std=c++17 -DPUMP_SYNC_KERNELS=1 -I"$P/wasm/shim" -I"$P/plugins/$p" -I"$P/common" -c "$P/wasm/fx/$p.cpp" -o "$OUT/cmp/fx_$p.o" 2>>"$OUT/cmp/build.log" || cmpok=0; }
   FXO="$FXO $OUT/cmp/fx_$p.o"
 done
