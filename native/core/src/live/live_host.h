@@ -180,7 +180,7 @@ class LiveHost {
   // ======================================================================================================================================================================================================
   // CONTROL: transport
   // ======================================================================================================================================================================================================
-  // play(): needs songCur_ (else E_STATE) and no uncommitted staged fx plan. collect(). sess_ = SeqSession::create(mode, SeqOpts{row, loop, once = false, live = false, sim = false, only, track, sect, phrase, seed,
+  // play(): needs songCur_ (else E_STATE) and no uncommitted staged fx plan. collect(). sess_ = SeqSession::create(mode, SeqOpts{row, loop, once = false, live = false, wake = true, sim = false, only, track, sect, phrase, seed,
   // randomSeed, chop = nullptr (beginQuantum sets it each quantum)}) (session.h:37); sess_->publish(songSlot_, songCur_, varsCur_) (session.h:51; the first snapshot of a session is the starting Seq); spp = o.spp >= 0 ? o.spp :
   // midi_spp_for(*song, vars, row) (midi_spp.h:11: STEPS A SEQ, allocates); PlayPlan: master_chain_from_song(song.mst, song.limiter) (chain.h:36); per track FxHost::planFromSong(song.tfx[t] / song.mfx, bpm, 0) (fxhost.h:130, with
   // F_EFFECTS); pdc_plan(bus_plan(...), PdcSlot[] built from the FxPlan entries (FxPlan::entry(i): lat, bi >= 0, on; NOT FxBank::pdcSlots, which reads the audio thread's chain_), sr, mode) (pdc.h:39). Queues LiveCmd::Play.

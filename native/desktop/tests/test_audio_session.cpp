@@ -46,9 +46,9 @@ int main() {
   InputCapture input([&] { auto p = std::unique_ptr<FakeIn>(new FakeIn()); fin = p.get(); return std::unique_ptr<AudioIn>(std::move(p)); });
   AudioSettingsStore store(dir);
   Sink sink;
-  SessionIo io; io.devices = en; io.settings = &store; io.input = &input; io.devWatchMs = 40;
-  std::atomic<bool> run{true};
-  std::thread dev([&] { while (run) { { std::lock_guard<std::mutex> g(om); if (out && host.active()) out->tick(256); } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
+  SessionIo io; io.devices = en; io.settings = &store; io.input = &input; io.devWatchMs = 40; io.stallMs = 600;
+  std::atomic<bool> run{true}, stalled{false};   // stalled: the device stops calling back without saying so (a MacBook's lid closed on power)
+  std::thread dev([&] { while (run) { { std::lock_guard<std::mutex> g(om); if (out && host.active() && !stalled) out->tick(256); } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
   {
     BridgeSession s(host, [&](const std::string& l) { sink.add(l); }, nullptr, io);
     s.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"app\":\"x\",\"id\":1}"); s.drain();
@@ -140,6 +140,20 @@ int main() {
       for (int i = 0; i < 150 && sink.find({"\"why\":\"wake\""}, m6).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
       s.drain();
       CHECK(!sink.find({"\"kind\":\"reopened\"", "\"why\":\"wake\""}, m6).empty() && host.active(), "a wake from sleep rebuilds the output"); }
+    // the stream stops calling back with no `stopped` notification (lid closed on power): the watcher rebuilds it once, tells the page the song stopped, and does not rebuild again at once while it stays silent
+    { CHECK(sink.find({"\"why\":\"stall\""}).empty(), "no stall rebuild while the callbacks ran");
+      const size_t m7 = sink.size(); const uint64_t c0 = host.callbacks(); CHECK(c0 > 0, "the callback counter counts");
+      stalled = true;
+      for (int i = 0; i < 200 && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      s.drain();
+      const size_t st = sink.index({"\"t\":\"device\"", "\"reason\":\"stall\"", "\"stopped\":true"}, m7), up = sink.index({"\"t\":\"engine\"", "\"up\":true"}, m7), ro = sink.index({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7);
+      CHECK(st != (size_t)-1 && up != (size_t)-1 && ro != (size_t)-1 && st < up && up < ro && host.active(), "a stalled output is rebuilt: device stopped, engine up (the page forgets its failed mark), reopened");
+      std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+      int n = 0; { auto v = sink.all(); for (size_t i = m7; i < v.size(); i++) if (v[i].find("\"kind\":\"reopened\"") != std::string::npos && v[i].find("\"why\":\"stall\"") != std::string::npos) n++; }
+      CHECK(n == 1, "still silent 1.2 s later: one stall rebuild, not a loop (%d)", n);
+      stalled = false; const uint64_t c1 = host.callbacks();
+      for (int i = 0; i < 100 && host.callbacks() == c1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      CHECK(host.callbacks() > c1, "the callbacks run again on the rebuilt output"); }
     s.shutdown();
   }
   // a new run: the saved choice is the first output; a device that is gone falls back at hello and the page is told

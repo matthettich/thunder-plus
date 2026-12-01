@@ -105,7 +105,7 @@ void BridgeSession::run(const std::string& raw) {
       return;
     }
     const std::string type = typeOf(raw);
-    if (type == "dev.rebuild") { devRebuild(raw.find("\"wake") != std::string::npos ? "wake" : "default"); return; }   // internal (wake / the default output changed): a page can only cause a rebuild, which engine.reset does anyway
+    if (type == "dev.rebuild") { devRebuild(raw.find("\"wake") != std::string::npos ? "wake" : raw.find("\"stall") != std::string::npos ? "stall" : "default"); return; }   // internal (wake / the default output changed): a page can only cause a rebuild, which engine.reset does anyway
     if (type == "dev.fallback") { devFallback(); return; }   // the hot-plug watcher's request (internal; harmless from a page: it acts only on a device that is really gone)
     if (type == "put.header") { const std::string e = puts_.header(raw); if (!e.empty()) err("put", e); return; }
     Translation tr = translate(raw);
@@ -236,8 +236,9 @@ void BridgeSession::hello(const Call& h) {
     if (io_.settings) { const AudioSettings sv = io_.settings->load(); AudioConfig c; c.outId = sv.out; c.sampleRate = sv.sr; c.bufferFrames = sv.buf; host_.setAudioConfig(c); wantedOut_ = sv.out; wantedIn_ = sv.in; }
     else wantedOut_ = host_.audioConfig().outId;
   }
+  lifeGen_.fetch_add(1);
   if (host_.start(true, &e) < 0) { err("hello", "the live engine did not start: " + e); reply(h.id, "\"err\":" + jsonQuote("live engine did not start: " + e)); return; }
-  flag_ = true;
+  flag_ = true; lifeGen_.fetch_add(1);
   startPump();
   if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) inCfg_ = ic; }
   const uint32_t caps = host_.liveCaps();
@@ -296,6 +297,7 @@ void BridgeSession::engineReset() { std::string e; rebuild(host_.audioConfig(), 
 bool BridgeSession::rebuild(const AudioConfig& cfg, std::string* errOut) {
   emit("{\"t\":\"engine\",\"up\":false}");
   const bool was = flag_.load();
+  lifeGen_.fetch_add(1);   // the watcher's stall rule: the callbacks stop here on purpose
   host_.shutdown();
   puts_.clear();
   host_.setAudioConfig(cfg);
@@ -307,7 +309,7 @@ bool BridgeSession::rebuild(const AudioConfig& cfg, std::string* errOut) {
     if (errOut) *errOut = m;
     return false;
   }
-  flag_ = was;
+  flag_ = was; lifeGen_.fetch_add(1);
   emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + std::to_string((long long)host_.sampleRate()) + "}");
   return true;
 }
@@ -445,8 +447,13 @@ void BridgeSession::devEvents(bool initial) {
 // Hot-plug, the page's way of life: the watcher (its own thread) lists the devices, tells the page when the list changed and asks the worker (a `dev.fallback` message) to act when the open output or input is gone.
 void BridgeSession::devWatch() {
   bool first = true; bool wantedBackSent = false; std::string lastDefOut;
+  // STALL (owner, 1 Dec, MacBook: closing the lid on power stops the stream, no `stopped` notification, the Mac stays awake, so neither the lost-device rule nor the wake rebuild acts):
+  // an output that is open and not lost, has run since the watcher began, and whose callback count has not moved for stallMs is rebuilt, as Reset audio engine does. A rebuild that does not
+  // bring the callbacks back is tried again after 5, 10, 15 s... (at most 6 times; a callback seen resets it).
+  uint64_t cbLast = host_.callbacks(); bool cbSeen = false; int64_t cbAtNs = hostNowNs(), tickAtNs = cbAtNs, stallNextNs = 0; int stallTries = 0; uint32_t genLast = lifeGen_.load();
   for (;;) {
     { std::unique_lock<std::mutex> lk(wm_); if (wcv_.wait_for(lk, std::chrono::milliseconds(io_.devWatchMs), [&] { return watchStop_; })) return; }
+    const int64_t wokeNs = hostNowNs();
     if (!io_.devices) continue;
     const auto devs = io_.devices->list();
     const std::string js = audioDevicesJson(devs);
@@ -460,6 +467,18 @@ void BridgeSession::devWatch() {
       const int64_t due = wakeSecondNs_.load();
       if (due && hostNowNs() >= due) { wakeSecondNs_.store(0); if (host_.active() && flag_.load()) post("{\"t\":\"dev.rebuild\",\"why\":\"wake\"}"); } }
     const LiveHost::AudioInfo a = host_.audioInfo();
+    if (io_.stallMs > 0) {
+      const int64_t now = hostNowNs(); const uint64_t cb = host_.callbacks(); const uint32_t gen = lifeGen_.load();
+      // not a stall: the watcher itself did not run (the computer slept: the wake rebuild acts), this round waited on a lock (a rebuild holds the host), or the output was opened or rebuilt since the last look
+      const bool skip = now - tickAtNs > ((int64_t)io_.devWatchMs + 2000) * 1000000LL || now - wokeNs > 100000000LL || gen != genLast; tickAtNs = now; genLast = gen;
+      const bool on = flag_.load() && host_.active() && a.open && !a.lost;
+      if (cb != cbLast) { cbLast = cb; cbAtNs = now; if (on) { cbSeen = true; stallTries = 0; stallNextNs = 0; } }
+      else if (!on || skip) cbAtNs = now;
+      else if (cbSeen && stallTries < 6 && now >= stallNextNs && now - cbAtNs >= (int64_t)io_.stallMs * 1000000LL) {
+        stallTries++; stallNextNs = now + (int64_t)stallTries * 5000000000LL; cbAtNs = now;
+        post("{\"t\":\"dev.rebuild\",\"why\":\"stall\"}");
+      }
+    }
     bool gone = false;
     auto hasOut = [&](const std::string& id) { for (const auto& d : devs) if (d.outId == id && d.outputs > 0) return true; return false; };
     auto hasIn = [&](const std::string& id) { for (const auto& d : devs) if (d.inId == id && d.inputs > 0) return true; return false; };
