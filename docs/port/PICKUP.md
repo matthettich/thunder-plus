@@ -72,7 +72,33 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
-**UPDATE 1 Dec, 10:35 (Opus). START HERE.** **Merged into `native`: #445 (chains on by default in the Android shell; Debug handle moved into the status-bar strip, top centre), #446 (Suppressor sharp clamp),
+## START HERE (1 Dec, 13:30, Opus → a NEW FABLE CHAT). The 10:35 and earlier 1 Dec updates below are background.
+
+**FIRST, Fable: review PR #462 (`n1/late-track-start`, native sequencer: tracks that start later in the song).** The owner's song (Electro131, tracks 10/11 empty until song row 40) was silent on those
+tracks on Android native. Cause: `live_host.cpp:397` plays with `live=false, once=false`, and `seq.cpp:415` `wakeOk_ = Song && (once_ || o_.live)`, so `wake()` never runs live; `settle()` (seq.cpp ~494-500)
+turns a track empty at row 0 off with `wr=1` and nothing wakes it. The page's own sequencer wakes them in live play (core/seq-core.js:394). Fix: `SeqOpts::wake` set by the live host (not `live=true`, which
+would switch on live perf / transpose / chop). New `test_live_late_track` (live == offline render bit for bit; late track at frame 192000 = row 2). Bit-identity: ELECTRO identical; BETA-TESTING-ELECTRO and Electro131
+change ON PURPOSE (late tracks now play). Not explained: why a reload made the owner's tracks play once. Merge after the review; then a signed Android build.
+
+**Merged today (1 Dec):** native #443 (desktop dropped-file path), #445 (chains default on), #446 (Suppressor clamp), #447 + #450 (adaptive render-ahead depth + Freebuff's review fixes), #442 (W-LXR: ELECTRO fits natively on
+Windows), #453 (NOTES record for pad flashes, P1 + P2 of `docs/port/PADFLASH-DESIGN.md` (PR #451, docs, unmerged)), #454 / #458 (beta 716 / 717 into native). Beta: 716 (dogs dance on native, tpLog "undefined"),
+717 (CPU meter shows the native engine's `clock.load`), 718 (auto-resume shown on the page + PLAY stops first + `NC.hush` before the page engine).
+
+**Open PRs (merge per the owner's rules: all non-macOS jobs green; macOS-cancelled is OK only for PRs that do not touch Mac code):**
+- **#457** Android: Debug handle on the left edge (the #445 status-bar placement was INVISIBLE on the Fold). Android-only.
+- **#455** Android shell, double playback: PLAY stops a sounding run first; every shell-initiated stop / resume now tells the page (`device {reason, stopped|resumed, mode, row}`, `engine up:false` on a self-shutdown,
+  hello stops a stray run). Owner's choice: **"Resume and show it"** after a transient focus loss. Page half = beta 718 (merged). The owner hit it switching to the Claude app (transient audio focus).
+- **#460** beta: pads flash on native (page client for NOTES), being renumbered to **719** after 718; then sync beta (718 + 719) into native with a merge commit.
+- **#461** desktop (Mac + Windows): rebuild the output on system wake and on a default-output change (owner: MacBook Neo built-in speakers went silent after sleep; callbacks ran all 3.8 h; Reset audio engine fixed it). Touches Mac code: needs macOS jobs.
+- **#462** (above, Fable). Docs: this PR (folds in #449: close #449), #451 (pad-flash design).
+**Then:** signed `native-android.yml` dispatch (release=true) and the rolling link to the owner with: Debug tab left edge; dogs; pad flashes; CPU meter; leave app / notification / switch to Claude and back (playhead follows, PLAY never
+layers); Electro131 tracks 10/11 from row 0. Mac rolling zip for the wake fix.
+**Fable's queue after #462:** `pump_prepare` (reverb-wake spike, heavy start; plan in the #433 review), the native metronome click (core-rendered: PADFLASH-DESIGN section 4), Windows LXR voice parity vs Linux / Mac (UCRT libm),
+the PLAY button's ~200 ms main-thread block on Android (playback report: `long frame 250 ms ... BUTTON#kPlay.onpointerdown 244`), service worker registration error in the native app (skip SW in shells).
+**Owner notes today:** Mac native first run fine; Pattern view playhead with FOLLOW off shows only where the displayed phrase plays (same rule as web by code; he thought web differs: unconfirmed); he wants to be told when to
+switch models; "merge PRs into native when green and reviewed" and "merge build PRs into beta" are both granted. Self-merging docs-only PICKUP PRs has been refused by the session's safety check twice today: leave those to the owner or merge with a code PR.
+
+**UPDATE 1 Dec, 10:35 (Opus).** **Merged into `native`: #445 (chains on by default in the Android shell; Debug handle moved into the status-bar strip, top centre), #446 (Suppressor sharp clamp),
 #447 (adaptive render-ahead depth, with the verifier's fixes).** Signed Android dispatch: run 46703833158 (native-android.yml #55) on `619c628`; send the owner the rolling link when it lands, with: depth back at 4,
 ELECTRO on the speaker (clicks stop after the first one or two?), COPY RESULTS `adaptive depth` line, pads still immediate, the Chains tab shows, Debug handle easy to tap.
 **OWNER'S RULE (1 Dec 10:29): GitHub's macOS runners are starved. Merge when every Linux / Windows / Android / core job is green and the only non-green jobs are macOS ones (cancelled for no runner, or still waiting),
