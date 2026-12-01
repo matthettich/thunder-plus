@@ -209,6 +209,44 @@
         });
       }, function (e) { res.ok = false; res.failed.push('thunder:out-write threw: ' + e); });
     });
+    /* THE SONG-FILE ROUND TRIP (overnight 1 Dec; the owner's gate: every build opens the same song files). Each bundled song, the page's own Save text (projText(), when the page has it) and a hard text go
+       Save as -> Open -> Save -> Open through the real web view and the shell's file layer, and must come back as the same string (res.roundTrip lists each). The selftest's Save dialog gives a temp file. */
+    chain = chain.then(function () {
+      res.roundTrip = [];
+      var hard = '{"app":"thunder-project","v":1,"song":{"name":"\u00dcber \u6771\u4eac \ud83e\udd41 \\\\ \\" \u2028\u2029","notes":"a\\r\\nb"}}\r\n';
+      var items = [['sounds/ELECTRO.thunder', null, true], ['sounds/BETA-TESTING-ELECTRO.thunder', null, true], ['hard-text', hard, false]];
+      try { if (typeof projText === 'function') items.push(['page projText()', String(projText()), true]); } catch (e) { res.roundTrip.push({ name: 'page projText()', ok: false, why: 'projText threw: ' + e }); res.ok = false; res.failed.push('round trip: projText threw'); }
+      var c2 = Promise.resolve();
+      items.forEach(function (it, idx) {
+        c2 = c2.then(function () {
+          var name = it[0], rec = { name: name, ok: false };
+          res.roundTrip.push(rec);
+          var get = it[1] != null ? Promise.resolve(it[1]) : fetch(name).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+          var text = null, path = null;
+          var fail = function (why) { rec.why = String(why); res.ok = false; res.failed.push('round trip of ' + name + ': ' + rec.why); };
+          return within(get, 15000).then(function (t) {
+            if (t === '__timeout__') throw new Error('fetch timed out');
+            text = t; rec.chars = t.length;
+            return within(td.files.saveAs('tpd-selftest-rt-' + idx + '.thunder', text, ''), 20000);
+          }).then(function (r) {
+            if (r === '__timeout__' || !r || !r.ok || !r.path) throw new Error('save as: ' + JSON.stringify(r));
+            path = r.path; return within(td.files.read(path), 20000);
+          }).then(function (r) {
+            if (r === '__timeout__' || !r || r.text == null) throw new Error('open: ' + (r === '__timeout__' ? 'timed out' : JSON.stringify(r && r.error)));
+            if (r.text !== text) throw new Error('open gave a different text (' + r.text.length + ' chars, not ' + text.length + ')');
+            if (it[2]) { var j = JSON.parse(r.text); if (!j || (!j.song && j.app !== 'thunder-song')) throw new Error('not a project after the round trip'); }
+            return within(td.files.save(path, r.text), 20000);
+          }).then(function (r) {
+            if (r === '__timeout__' || !r || !r.ok) throw new Error('save: ' + JSON.stringify(r));
+            return within(td.files.read(path), 20000);
+          }).then(function (r) {
+            if (r === '__timeout__' || !r || r.text !== text) throw new Error('second open gave a different text');
+            rec.ok = true;
+          }).then(null, fail);
+        });
+      });
+      return c2;
+    });
     jobs.forEach(function (j) { chain = chain.then(function () { return within(j[1](), 5000).then(function (v) { chk(j[0], v); }, function () { chk(j[0], null); }); }); });
     return chain.then(function () {
       /* the five send channels have no reply: they must not throw */

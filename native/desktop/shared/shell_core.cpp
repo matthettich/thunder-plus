@@ -137,6 +137,14 @@ bool judgeSelfTest(const std::string& json, std::string* report) {
   for (size_t i = 0; i < r.arr("pageErrors").size(); i++) rep += "  page error: " + std::string(r.arr("pageErrors").at(i).asStr()) + "\n";
   const thunder::Json h = r.obj("hello");
   if (!h.missing()) rep += "hello: v " + std::to_string((int)h.num("v")) + ", sr " + std::to_string((int)h.num("sr")) + ", host " + std::string(h.str("host")) + ", nativeAudio " + (h.boolean("nativeAudio") ? "yes" : "no") + (h.str("err").empty() ? "" : ", err " + std::string(h.str("err"))) + "\n";
+  // the song-file round trip (overnight 1 Dec): each file's line; a selftest page that ran none fails (the gate must not pass silently when the page side is missing)
+  const thunder::Json rt = r.arr("roundTrip");
+  if (rt.size() == 0) { rep += "ROUND TRIP: none run\n"; ok = false; }
+  for (size_t i = 0; i < rt.size(); i++) {
+    const thunder::Json e = rt.at(i);
+    rep += std::string("round trip ") + (e.boolean("ok") ? "ok  " : "FAIL") + ": " + std::string(e.str("name")) + " (" + std::to_string((long long)e.num("chars")) + " chars)" + (e.str("why").empty() ? "" : ": " + std::string(e.str("why"))) + "\n";
+    if (!e.boolean("ok")) ok = false;
+  }
   const thunder::Json pg = r.obj("page");
   if (!pg.missing()) rep += "page: readyState " + std::string(pg.str("state")) + ", title '" + std::string(pg.str("title")) + "', body children " + std::to_string((int)pg.num("bodyChildren")) + "\n";
   if (report) *report = rep;

@@ -97,7 +97,7 @@ class DesktopApi {
   static bool isProj(const std::string& p);
   static std::string readProj(const std::string& p);                          // {"path","name","text"} | {"error"}
   static std::string writeProj(const std::string& p, const std::string& text);   // {"ok":true,"path"} | {"error"}; written to p + ".saving" then renamed
-  static std::string writeOut(const std::string& p, const std::string& bytes);   // only .wav .zip .mid; the one-message form of the chunked writer: temp file beside the target, renamed on success
+  static std::string writeOut(const std::string& p, const std::string& bytes);   // only .wav .zip .mid .json .txt .thunder (outFilter in desktop_api.cpp); the one-message form of the chunked writer: temp file beside the target, renamed on success
   size_t openTransfers() const;                 // render transfers begun and not yet ended / aborted (tests)
 
  private:

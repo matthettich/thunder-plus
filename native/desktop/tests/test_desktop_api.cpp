@@ -76,7 +76,7 @@ int main() {
     plat.saveAnswer = ""; out.clear(); api.handle("{\"ch\":\"thunder:file-saveas\",\"id\":13,\"a\":[\"\",\"{}\",\"\"]}"); thunder::JsonDoc d2; CHECK(lastReply(d2).get("v").isNull() && plat.lastDir == "/home/documents" && plat.lastName == "Song.thunder", "file-saveas cancelled: null; default folder Documents"); }
   { plat.saveAnswer = (dir / "r").u8string(); out.clear(); api.handle("{\"ch\":\"thunder:out-pick\",\"id\":14,\"a\":[\"Mix.wav\",\"\"]}"); thunder::JsonDoc d; CHECK(lastReply(d).get("v").asStr() == (dir / "r.wav").u8string() && plat.lastDir == "/home/music", "out-pick adds the extension; starts in Music");
     out.clear(); api.handle("{\"ch\":\"thunder:out-pick\",\"id\":15,\"a\":[\"Mix2.wav\",\"\"]}"); CHECK(plat.lastDir == dir.u8string(), "out-pick remembers the last folder");
-    out.clear(); api.handle("{\"ch\":\"thunder:out-pick\",\"id\":16,\"a\":[\"x.exe\",\"\"]}"); thunder::JsonDoc d2; CHECK(lastReply(d2).get("v").isNull(), "out-pick only for wav, zip, mid"); }
+    out.clear(); api.handle("{\"ch\":\"thunder:out-pick\",\"id\":16,\"a\":[\"x.exe\",\"\"]}"); thunder::JsonDoc d2; CHECK(lastReply(d2).get("v").isNull(), "out-pick refuses an .exe"); }
   { const std::string p = (dir / "r.wav").u8string(); const std::string b = base64Encode((const uint8_t*)"RIFFxxxx", 8);
     out.clear(); api.handle("{\"ch\":\"thunder:out-write\",\"id\":17,\"a\":[" + jsonQuote(p) + ",{\"b64\":\"" + b + "\"}]}"); thunder::JsonDoc d; CHECK(lastReply(d).get("v").boolean("ok") && slurp(dir / "r.wav") == "RIFFxxxx", "out-write writes the bytes");
     out.clear(); api.handle("{\"ch\":\"thunder:out-write\",\"id\":18,\"a\":[" + jsonQuote((dir / "r.exe").u8string()) + ",{\"b64\":\"" + b + "\"}]}"); thunder::JsonDoc d2; CHECK(!lastReply(d2).get("v").str("error").empty() && !fs::exists(dir / "r.exe"), "out-write refuses other extensions");
@@ -133,6 +133,65 @@ int main() {
     std::lock_guard<std::mutex> g(m); CHECK(o5.size() == 2 && o5[0].find("\"id\":1") != std::string::npos && o5[1].find("\"id\":2") != std::string::npos && o5[1].find("\"text\":\"{}\"") != std::string::npos && saves == 1, "async: saved then read, in order, replies from the worker, onSaved called"); }
   CHECK(DesktopApi::writeProj((dir / "big.thunder").u8string(), std::string(kMaxProjBytes + 1, 'x')).find("too large") != std::string::npos && !fs::exists(dir / "big.thunder"), "R-1: a project over the cap is refused");
   CHECK(DesktopApi::readProj((dir / "no\xff.thunder").u8string()).find("error") != std::string::npos, "R-2: a path that is not UTF-8 is an error reply, not an exception");
+
+  // overnight 1 Dec: the page's JSON / text exports (kit, presets, chains, the playback report, a Share that falls back to a save) go through out-pick / out-write too; they used to answer "cancelled" with no dialog
+  { const char* names[] = {"Kit.json", "Song presets.json", "thunder-playback-report.txt", "Song.thunder"};
+    for (const char* nm : names) {
+      const std::string ext = std::string(nm).substr(std::string(nm).find_last_of('.') + 1);
+      plat.saveAnswer = (dir / ("exp-" + ext)).u8string(); out.clear();
+      api.handle(std::string("{\"ch\":\"thunder:out-pick\",\"id\":40,\"a\":[") + jsonQuote(nm) + ",\"\"]}"); thunder::JsonDoc d; thunder::Json v = lastReply(d).get("v");
+      const std::string want = (dir / ("exp-" + ext + "." + ext)).u8string();
+      CHECK(v.isStr() && std::string(v.asStr()) == want && plat.lastName == nm, "out-pick %s: the Save dialog opens and its path comes back (%s)", nm, out.empty() ? "" : out.back().c_str());
+      out.clear(); api.handle("{\"ch\":\"thunder:out-write\",\"id\":41,\"a\":[" + jsonQuote(want) + ",{\"b64\":\"" + base64Encode((const uint8_t*)"{\"a\":1}", 7) + "\"}]}"); thunder::JsonDoc d2;
+      CHECK(lastReply(d2).get("v").boolean("ok") && slurp(want) == "{\"a\":1}", "out-write %s writes the file", nm);
+    }
+    plat.saveAnswer = (dir / "x").u8string(); out.clear(); api.handle("{\"ch\":\"thunder:out-pick\",\"id\":42,\"a\":[\"x.html\",\"\"]}"); thunder::JsonDoc d3; CHECK(lastReply(d3).get("v").isNull(), "out-pick still refuses other extensions (.html)"); }
+
+  // SAME FILES ON EVERY BUILD: the text the page gets is what the web app's File.text() gives (WHATWG UTF-8 decode)
+  { const std::string R = "\xEF\xBF\xBD";
+    struct Case { std::string in, want; const char* what; };
+    const Case cs[] = {
+      {"{\"a\":1}", "{\"a\":1}", "plain ASCII unchanged"},
+      {"\xEF\xBB\xBF{\"a\":1}", "{\"a\":1}", "a leading BOM is dropped"},
+      {"{\"n\":\"caf\xC3\xA9 \xF0\x9F\xA5\x81 \xE2\x80\xA8\"}", "{\"n\":\"caf\xC3\xA9 \xF0\x9F\xA5\x81 \xE2\x80\xA8\"}", "valid UTF-8 (2, 3, 4 bytes, U+2028) unchanged"},
+      {"a\x80" "b", "a" + R + "b", "a lone continuation byte"},
+      {"a\xC3", "a" + R, "a sequence cut by the end"},
+      {"\xE0\x80" "x", R + R + "x", "an overlong E0 80 (two errors)"},
+      {"\xED\xA0\x80", R + R + R, "an encoded surrogate (three errors)"},
+      {"\xF0\x9F\x98" "x", R + "x", "a 4-byte sequence missing its last byte (one error)"},
+      {"\xFF\xFE", R + R, "FF FE"},
+      {"\xEF\xBB\xBF\xEF\xBB\xBF", "\xEF\xBB\xBF", "only the first BOM is dropped"}};
+    for (auto& c : cs) CHECK(textAsWebReads(c.in) == c.want, "textAsWebReads: %s", c.what);
+    CHECK(utf8AsWebWrites("x\xED\xA0\x80y\xED\xBF\xBF") == "x" + R + "y" + R && utf8AsWebWrites("\xED\x9F\xBF") == "\xED\x9F\xBF", "utf8AsWebWrites: lone surrogates become U+FFFD, U+D7FF stays");
+    // through the channels: a BOM file opens as the page would read it; a lone surrogate from the page is saved as U+FFFD
+    const std::string bom = (dir / "bom.thunder").u8string(); { std::ofstream f(fs::u8path(bom), std::ios::binary); f << "\xEF\xBB\xBF{\"song\":{}}"; } api.allowPath(bom);
+    out.clear(); api.handle("{\"ch\":\"thunder:file-read\",\"id\":43,\"a\":[" + jsonQuote(bom) + "]}"); thunder::JsonDoc d; CHECK(lastReply(d).get("v").str("text") == "{\"song\":{}}", "file-read of a file with a BOM: the page gets the JSON without it");
+    out.clear(); api.handle("{\"ch\":\"thunder:file-save\",\"id\":44,\"a\":[" + jsonQuote(bom) + ",\"{\\\"n\\\":\\\"a\\ud800b\\ud83e\\udd41\\\"}\"]}"); thunder::JsonDoc d2;
+    CHECK(lastReply(d2).get("v").boolean("ok") && slurp(fs::u8path(bom)) == "{\"n\":\"a" + R + "b\xF0\x9F\xA5\x81\"}", "file-save: a lone \\ud800 is written as U+FFFD, a surrogate pair as its 4-byte character (got %s)", slurp(fs::u8path(bom)).c_str()); }
+
+  // THE SONG-FILE ROUND TRIP over the corpus (the owner's gate, PICKUP 30 Nov): every bundled song in sounds/ (ELECTRO, BETA-TESTING-ELECTRO, any added later) and a few hard texts go page -> Save as -> disk -> Open -> page
+  // through the channels exactly as the page sends them (the text as a JSON string) and must come back byte for byte; then a plain Save over the same file, and again.
+  { std::vector<std::pair<std::string, std::string>> corpus;   // (name, text)
+    for (auto& e : fs::directory_iterator(fs::u8path(std::string(TPD_REPO) + "/sounds"))) if (e.path().extension() == ".thunder") corpus.push_back({e.path().filename().u8string(), slurp(e.path())});
+    std::string ctl; for (int c = 1; c < 0x20; c++) ctl += (char)c;
+    corpus.push_back({"hard-text.thunder", "{\"app\":\"thunder-project\",\"v\":1,\"build\":714,\"song\":{\"app\":\"thunder-song\",\"v\":6,\"name\":\"\xC3\x9C" "ber \xE6\x9D\xB1\xE4\xBA\xAC \xF0\x9F\xA5\x81 \\\\ \\\" \\u0000 \\ud83e\\udd41\",\"notes\":\"line1\\r\\nline2\\ttab \xE2\x80\xA8 \xE2\x80\xA9\",\"x\":[1e-7,-0,123456789012345680000]}}\r\n"});
+    corpus.push_back({"control-bytes.thunder", "{\"raw\":\"" + ctl + "\"}"});
+    int n = 0, songs = 0;
+    for (auto& c : corpus) {
+      if (c.first.find("ELECTRO") != std::string::npos) songs++;
+      const std::string p = (dir / ("rt-" + c.first)).u8string();
+      plat.saveAnswer = p; out.clear();
+      api.handle("{\"ch\":\"thunder:file-saveas\",\"id\":50,\"a\":[" + jsonQuote(c.first) + "," + jsonQuote(c.second) + ",\"\"]}");
+      thunder::JsonDoc d; bool ok = lastReply(d).get("v").boolean("ok") && slurp(fs::u8path(p)) == c.second;
+      out.clear(); api.handle("{\"ch\":\"thunder:file-read\",\"id\":51,\"a\":[" + jsonQuote(p) + "]}"); thunder::JsonDoc d2; thunder::Json v2 = lastReply(d2).get("v");
+      ok = ok && v2.str("text") == c.second && v2.str("name") == "rt-" + c.first;
+      out.clear(); api.handle("{\"ch\":\"thunder:file-save\",\"id\":52,\"a\":[" + jsonQuote(p) + "," + jsonQuote(std::string(v2.str("text"))) + "]}"); thunder::JsonDoc d3;
+      ok = ok && lastReply(d3).get("v").boolean("ok") && slurp(fs::u8path(p)) == c.second;
+      CHECK(ok, "round trip of %s (%zu bytes): Save as, Open, Save gave the same bytes", c.first.c_str(), c.second.size());
+      n += ok;
+    }
+    CHECK(songs >= 2, "the corpus holds ELECTRO and BETA-TESTING-ELECTRO (%d songs found in sounds/)", songs);
+    std::printf("song-file round trip: %d of %zu files byte-identical\n", n, corpus.size()); }
   fs::remove_all(dir);
   DONE("test_desktop_api");
 }

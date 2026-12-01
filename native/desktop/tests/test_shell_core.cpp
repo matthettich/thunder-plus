@@ -40,8 +40,10 @@ int main() {
   for (int i = 0; i < 100 && !has("\"t\":\"clock\""); i++) { std::this_thread::sleep_for(std::chrono::milliseconds(30)); core.flush(); }
   CHECK(has("\"t\":\"clock\""), "clock events flow through the pump");
   // the selftest verdict
-  { std::string good = "{\"ok\":true,\"answered\":["; for (int i = 0; i < kChannelCount; i++) good += std::string(i ? "," : "") + "\"" + kChannels[i].name + "\""; good += ",\"core.hello\",\"core.dev.list\"],\"failed\":[],\"pageErrors\":[]}";
-    std::string rep; CHECK(judgeSelfTest(good, &rep), "a complete answer list passes: %s", rep.c_str());
+  { std::string good = "{\"ok\":true,\"answered\":["; for (int i = 0; i < kChannelCount; i++) good += std::string(i ? "," : "") + "\"" + kChannels[i].name + "\""; good += ",\"core.hello\",\"core.dev.list\"],\"failed\":[],\"pageErrors\":[],\"roundTrip\":[{\"name\":\"sounds/ELECTRO.thunder\",\"ok\":true,\"chars\":856625}]}";
+    std::string rep; CHECK(judgeSelfTest(good, &rep) && rep.find("round trip ok  : sounds/ELECTRO.thunder (856625 chars)") != std::string::npos, "a complete answer list passes: %s", rep.c_str());
+    { std::string noRt = good; noRt.erase(noRt.find(",\"roundTrip\""), std::string::npos); noRt += "}"; CHECK(!judgeSelfTest(noRt, &rep) && rep.find("ROUND TRIP: none run") != std::string::npos, "no song-file round trip: fails (%s)", rep.c_str());
+      std::string rtBad = good; rtBad.replace(rtBad.find("\"ok\":true,\"chars\""), 9, "\"ok\":false,\"why\":\"open gave a different text\""); CHECK(!judgeSelfTest(rtBad, &rep) && rep.find("round trip FAIL: sounds/ELECTRO.thunder") != std::string::npos, "a failed round trip fails and says why: %s", rep.c_str()); }
     std::string bad = good; const size_t p = bad.find("\"thunder:io-mic\","); bad.erase(p, 17); CHECK(!judgeSelfTest(bad, &rep) && rep.find("thunder:io-mic") != std::string::npos, "a missing channel fails and is named: %s", rep.c_str());
     CHECK(!judgeSelfTest("{\"ok\":false,\"answered\":[],\"failed\":[\"x\"]}", &rep) && !judgeSelfTest("junk", &rep), "failures and junk fail");
     core.onPageMessage("S:" + good); CHECK(!verdict, "S-3: in a normal run an S: message from the page does nothing (it cannot end the app)");
