@@ -67,9 +67,9 @@ object LiveSession {
         art = try { svc.assets.open("icons/plus-icon-512.png").use { BitmapFactory.decodeStream(it) } } catch (e: Exception) { null }   // the app's own icon, from the page's assets
         mediaSession = MediaSession(svc, "ThunderPlus").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { exec.execute { reportFailure("media Play", LiveEngine.play()); refresh() } }
-                override fun onPause() { exec.execute { reportFailure("media Pause", LiveEngine.stop()); refresh() } }   // there is no pause: a song is not resumable from the middle (H1c decision), so Pause is Stop
-                override fun onStop() { exec.execute { reportFailure("media Stop", LiveEngine.stop()); refresh() } }
+                override fun onPlay() { exec.execute { externalPlay("media Play") } }
+                override fun onPause() { exec.execute { externalStop("media Pause") } }   // there is no pause: a song is not resumable from the middle (H1c decision), so Pause is Stop
+                override fun onStop() { exec.execute { externalStop("media Stop") } }
             })
             isActive = true
         }
@@ -130,6 +130,28 @@ object LiveSession {
         if (ducked) { ducked = false; LiveNative.nativeSetDuck(1f) }
     }
 
+    /** The page event for a run the shell started by itself (focus came back, the notification's or the media session's Play): the page shows PLAYING from [row] and sends no `play`. Song mode, no loop (what nativePlay plays). */
+    fun resumedJson(reason: String, row: Int): String = "{\"t\":\"device\",\"reason\":\"" + reason + "\",\"stopped\":false,\"resumed\":true,\"mode\":\"song\",\"row\":" + row + "}"
+
+    /** A Play from the notification or the media session (no page request): the engine plays from row 0, and the page is told so it shows it (before: it kept showing STOPPED while the audio played, and its PLAY layered). Any thread but the main one. */
+    fun externalPlay(what: String) {
+        val rc = LiveEngine.play()
+        reportFailure(what, rc)
+        if (rc == 0) LiveBridge.send(resumedJson("media", 0))
+        refresh()
+    }
+
+    /** A Stop / Pause from the notification or the media session: the page is told it stopped (before: it kept showing PLAYING over silence). rc -2: the engine was off, nothing changed, nothing to tell. */
+    fun externalStop(what: String) {
+        val rc = LiveEngine.stop()
+        reportFailure(what, rc)
+        if (rc != -2) LiveBridge.send("{\"t\":\"device\",\"reason\":\"media\",\"stopped\":true,\"resume\":false}")
+        refresh()
+    }
+
+    /** A new page session (hello) knows nothing of a wish to resume: the transient-loss memory is dropped. */
+    fun disarm() { synchronized(focusLock) { armed = false } }
+
     /** The user pressed Stop (anywhere) or a song ended for good: no remembered resume, focus given up, the A5 gate cancelled. */
     fun afterUserStop() { armed = false; LiveEngine.gateAbort("stopped"); abandonFocus(); refresh() }
 
@@ -153,7 +175,11 @@ object LiveSession {
                 FocusPolicy.Act.STOP_AND_REMEMBER -> { LiveNative.nativeTransportStop(-1L); LiveEngine.gateAbort("audio focus lost (transient)") }
                 FocusPolicy.Act.DUCK -> LiveNative.nativeSetDuck(FocusPolicy.DUCK_GAIN)
                 FocusPolicy.Act.UNDUCK -> LiveNative.nativeSetDuck(1f)
-                FocusPolicy.Act.RESUME -> { LiveNative.nativeSetDuck(1f); if (LiveEngine.active) LiveNative.nativePlay(rememberedRow) }
+                FocusPolicy.Act.RESUME -> {
+                    LiveNative.nativeSetDuck(1f)
+                    // 1 Dec (owner: resume and show it): the shell plays again by itself, so the page is told, with the row, and adopts the run (no second `play`)
+                    if (LiveEngine.active && LiveNative.nativePlay(rememberedRow) == 0) LiveBridge.send(resumedJson("focus", rememberedRow))
+                }
             }
             if (act == FocusPolicy.Act.STOP_FOR_GOOD || act == FocusPolicy.Act.STOP_AND_REMEMBER) LiveBridge.send("{\"t\":\"device\",\"reason\":\"focus\",\"stopped\":true,\"resume\":" + (act == FocusPolicy.Act.STOP_AND_REMEMBER) + "}")
             refresh()
