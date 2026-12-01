@@ -197,6 +197,7 @@ object LiveBridge {
         exec.execute {
             try {
                 if (LiveEngine.active || !session || !EngineResume.state.eligible()) return@execute
+                EngineResume.state.noteFoundDown("found stopped at resume (no reason recorded)", System.currentTimeMillis())   // a no-op when a real reason was recorded
                 val ok = bringUp(ctx, true)
                 EngineResume.state.onAuto(ok, System.currentTimeMillis())
                 Log.i(TAG, "auto restart ($why): " + (if (ok) "ok" else "failed: " + LiveEngine.lastStartError))   // a failure is in LiveEngine.lastStartError ("last engine start error" in the panel); the page hears nothing

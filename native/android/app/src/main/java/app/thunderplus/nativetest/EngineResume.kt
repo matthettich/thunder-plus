@@ -24,6 +24,8 @@ class EngineResume {
 
     /** The engine went down. [own]: on its own (see above); false clears any earlier wish (a later deliberate shutdown wins). */
     @Synchronized fun onShutdown(reason: String, nowMs: Long, own: Boolean) { lastShutdown = Shutdown(reason, nowMs); want = own }
+    /** The engine was FOUND down (or ended in a way [onShutdown] did not see) and nothing recorded why: keeps an earlier real reason, else records [reason]; never changes the resume wish. */
+    @Synchronized fun noteFoundDown(reason: String, nowMs: Long) { if (lastShutdown == null) lastShutdown = Shutdown(reason, nowMs) }
     /** The engine is up (any start): nothing left to resume. */
     @Synchronized fun onStarted() { want = false }
     @Synchronized fun onHelloOk() { hello = true }
