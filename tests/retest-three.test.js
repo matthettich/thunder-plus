@@ -12,6 +12,7 @@ test('a pad key click that follows its own pointerdown never fires again', () =>
   assert.doesNotMatch(src, /if \(pd && b === 'save'\) return;/);
   assert.match(src, /k\.addEventListener\('pointercancel', e => \{ k\._pd = false; up\(e\); \}\)/);
 });
-test('the two-button view switch does not shrink on a phone', () => {
-  assert.match(src, /@media \(max-width:520px\)\{ body\.mob \.top #segView:not\(:has\(button:nth-child\(3\)\)\)\{flex:none; overflow:visible\} \}/);
+test('the two-button view switch does not shrink on a phone (build 715: it has its own full row, each tab half)', () => {
+  assert.match(src, /@media \(max-width:599px\)\{ body\.mob \.top #segView:has\(button:first-child\)\{flex:1 1 100%; min-width:0; overflow:visible\}/);
+  assert.match(src, /@media \(max-width:599px\)\{ body\.mob \.top #segView:not\(:has\(button:nth-child\(3\)\)\) button\{flex:1 1 0\} \}/);
 });
