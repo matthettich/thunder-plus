@@ -395,7 +395,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       PostQuitMessage(0); return 0;
     case WM_DEVICECHANGE: if (w == DBT_DEVNODES_CHANGED) tpd::winMmDeviceChanged(); return TRUE;   // H7: WinMM has no hot-plug notification: a device node came or went, the MIDI manager rescans (a flag only)
     case WM_POWERBROADCAST:   // DEVICE RECOVERY: the computer woke. P2-10: TRUE only for the event handled here; every other power event goes to DefWindowProc
-      if (w == PBT_APMRESUMEAUTOMATIC) { if (g_core) g_core->api().push("thunder:power", "\"resume\""); return TRUE; }
+      if (w == PBT_APMRESUMEAUTOMATIC) { if (g_core) g_core->onSystemWake(); return TRUE; }
       break;
   }
   return DefWindowProcW(h, m, w, l);

@@ -105,6 +105,7 @@ void BridgeSession::run(const std::string& raw) {
       return;
     }
     const std::string type = typeOf(raw);
+    if (type == "dev.rebuild") { devRebuild(raw.find("\"wake") != std::string::npos ? "wake" : "default"); return; }   // internal (wake / the default output changed): a page can only cause a rebuild, which engine.reset does anyway
     if (type == "dev.fallback") { devFallback(); return; }   // the hot-plug watcher's request (internal; harmless from a page: it acts only on a device that is really gone)
     if (type == "put.header") { const std::string e = puts_.header(raw); if (!e.empty()) err("put", e); return; }
     Translation tr = translate(raw);
@@ -311,6 +312,21 @@ bool BridgeSession::rebuild(const AudioConfig& cfg, std::string* errOut) {
   return true;
 }
 
+// The computer woke: CoreAudio can leave a running stream bound to a route that no longer reaches what is heard (callbacks keep running, the clock advances, nothing is audible: owner, 1 Dec).
+// Rebuild the output on the current device, as Settings > Reset audio engine does. Once more after 3 s (the watcher), for an interface that comes back late.
+void BridgeSession::noteWake() {
+  wakeSecondNs_.store(hostNowNs() + 3000000000LL);
+  post("{\"t\":\"dev.rebuild\",\"why\":\"wake\"}");
+}
+
+// On the worker: rebuild the output with the configured device (a saved id that is not there falls back to the default inside start()). The page gets the engine events and re-sends song, kit and pads.
+void BridgeSession::devRebuild(const std::string& why) {
+  if (!session_.load() || !flag_.load()) return;   // no live page yet: hello opens the output
+  emit("{\"t\":\"device\",\"reason\":" + jsonQuote(why) + ",\"stopped\":true}");
+  std::string e;
+  if (rebuild(host_.audioConfig(), &e)) { const LiveHost::AudioInfo b = host_.audioInfo(); emit("{\"t\":\"dev\",\"kind\":\"reopened\",\"which\":\"out\",\"why\":" + jsonQuote(why) + ",\"name\":" + jsonQuote(b.name) + ",\"sr\":" + std::to_string((long long)b.sampleRate) + ",\"buf\":" + std::to_string(b.periodFrames) + "}"); }
+}
+
 // ---- H7: audio devices, the input, takes ------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 // The fields every dev reply carries: what is open now.
@@ -428,7 +444,7 @@ void BridgeSession::devEvents(bool initial) {
 
 // Hot-plug, the page's way of life: the watcher (its own thread) lists the devices, tells the page when the list changed and asks the worker (a `dev.fallback` message) to act when the open output or input is gone.
 void BridgeSession::devWatch() {
-  bool first = true; bool wantedBackSent = false;
+  bool first = true; bool wantedBackSent = false; std::string lastDefOut;
   for (;;) {
     { std::unique_lock<std::mutex> lk(wm_); if (wcv_.wait_for(lk, std::chrono::milliseconds(io_.devWatchMs), [&] { return watchStop_; })) return; }
     if (!io_.devices) continue;
@@ -436,6 +452,13 @@ void BridgeSession::devWatch() {
     const std::string js = audioDevicesJson(devs);
     if (js != lastDevList_) { if (!first) emit("{\"t\":\"dev\",\"kind\":\"changed\",\"devices\":" + js + "}"); lastDevList_ = js; }
     first = false;
+    // the system default output changed while the app follows it: the stream is rebuilt on the new one (miniaudio's own re-route has not been enough: owner, 1 Dec). Also the wake's second pass.
+    { std::string defOut; for (const auto& d : devs) if (d.isDefaultOut && !d.outId.empty()) { defOut = d.outId; break; }
+      const bool follows = host_.audioConfig().outId.empty() && host_.active() && flag_.load();
+      if (follows && !lastDefOut.empty() && !defOut.empty() && defOut != lastDefOut) post("{\"t\":\"dev.rebuild\",\"why\":\"default\"}");
+      if (!defOut.empty()) lastDefOut = defOut;
+      const int64_t due = wakeSecondNs_.load();
+      if (due && hostNowNs() >= due) { wakeSecondNs_.store(0); if (host_.active() && flag_.load()) post("{\"t\":\"dev.rebuild\",\"why\":\"wake\"}"); } }
     const LiveHost::AudioInfo a = host_.audioInfo();
     bool gone = false;
     auto hasOut = [&](const std::string& id) { for (const auto& d : devs) if (d.outId == id && d.outputs > 0) return true; return false; };
