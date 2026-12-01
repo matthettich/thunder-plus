@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "ahead_ring.h"
+#include "short_read_fade.h"
 #include "live_events.h"
 #include "thunder/live.h"
 
@@ -90,7 +91,8 @@ class LiveEngine {
   int64_t engineOffset();                       // ANY thread: host frame - engine frame, 0 when destroyed (guarded against destroy(), verify-n2 F10)
 
   // AUDIO. `out` is interleaved stereo, `frames` frames. Never allocates, never blocks. Silence when the engine is not created or the handle is dead.
-  // With renderAhead it copies from the ring: what is missing is zeros, counted (shortReads / shortFrames); the host frame does not move over zeros.
+  // With renderAhead it copies from the ring: what is missing is zeros, counted (shortReads / shortFrames); the host frame does not move over zeros. The cut is concealed
+  // (short_read_fade.h: a 2.5 ms fade out before the gap, a hold-and-ramp tail where the ring left no room, a 2.5 ms fade in after it); full reads are untouched.
   void render(float* out, int frames, int64_t wallNs);
 
   // F4d step 3 (all no-ops / zeros without renderAhead).
@@ -199,6 +201,7 @@ class LiveEngine {
   // F4d step 3
   RendererHooks hooks_;
   AheadRing ring_;
+  ShortReadFade fade_;                        // the audio thread's alone (made at create)
   std::vector<float> ql_, qr_;                // the renderer's quantum (128 each), made at create
   std::thread renderer_;
   std::atomic<int64_t> procCalls_{0};
