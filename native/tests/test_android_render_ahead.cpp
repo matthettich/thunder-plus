@@ -6,6 +6,8 @@
 //   4. The depth while running (setAhead), the target's floor from the callback size, discardRing.
 //   5. The wake: a callback's read wakes the renderer through the futex (not the 20 ms backstop); engineCalls counts process calls, audioCalls device callbacks.
 //   6. Stop and destroy with the renderer parked; a parked engine after stopThreads; silence after destroy.
+//   0. (30 Nov, build 1010's click switching apps) ShortReadFade alone, against a sine: full reads bit-identical, and no sample-to-sample step above the signal's own plus a fade
+//      step across forced short reads of every shape (a gap inside a callback, a gap at a callback's start, a gap inside the fade in, one-frame callbacks). Section 3 checks it in the engine.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -19,6 +21,7 @@
 #include <vector>
 
 #include "ahead_ring.h"
+#include "short_read_fade.h"
 #include "live_engine.h"
 #include "pad_filler.h"
 #include "rt/json.h"
@@ -54,6 +57,50 @@ static int loadAndPlay(LiveEngine& E, std::string_view songT, PadSet& ps) {
 }
 
 int main() {
+  // 0. the short-read concealment alone: a 200 Hz sine at 0.9 (its own largest step 0.0236) read through a fake ring that delivers `n` of each callback's frames
+  {
+    const double kSr = 48000; const float amp = 0.9f;
+    auto sig = [&](uint64_t k) { return amp * (float)std::sin(2.0 * M_PI * 200.0 * (double)k / kSr); };
+    ShortReadFade F; F.init(kSr);
+    CHECK(F.length() == 120 && F.idle(), "2.5 ms at 48 kHz = 120 frames: %d", F.length());
+    const float natural = (float)(amp * 2.0 * M_PI * 200.0 / kSr), limit = natural + amp / (float)F.length() + 1e-5f;
+    // (callback size, frames the ring has) in order; the read position moves only by what was delivered, as the host frame does
+    const int plan[][2] = {{96, 96}, {96, 96}, {96, 96}, {96, 50}, {96, 0}, {96, 0}, {96, 96}, {96, 96}, {96, 96},   // a gap inside a callback, then two empty ones
+                           {96, 96}, {96, 0}, {96, 96}, {96, 96}, {96, 96},                                         // a gap at a callback's start (the previous one was full)
+                           {96, 0}, {96, 30}, {96, 10}, {96, 96}, {96, 96}, {96, 96},                               // a short read inside the fade in
+                           {16, 0}, {96, 96}, {96, 96},                                                             // a gap shorter than the fade
+                           {1, 1}, {1, 0}, {1, 0}, {1, 1}, {1, 1}, {1, 0}, {1, 1}, {96, 96}, {96, 96}, {96, 96},   // one-frame callbacks
+                           {480, 400}, {480, 480}, {480, 480}};                                                     // a large callback, a long fade room
+    uint64_t pos = 0; float prevL = 0.f, prevR = 0.f, worst = 0.f, hardCut = 0.f; bool exactBefore = true, exactAfter = true, zerosAfterTail = true; int sinceShort = 1 << 20, gapRun = 0;
+    std::vector<float> o(2 * 480);
+    for (auto& pl : plan) {
+      const int fr = pl[0], n = pl[1];
+      for (int i = 0; i < n; i++) { o[2 * i] = sig(pos + i); o[2 * i + 1] = -0.5f * sig(pos + i); }
+      std::fill(o.begin() + 2 * n, o.begin() + 2 * fr, 0.f);
+      if (n < fr && n > 0) hardCut = std::max(hardCut, std::fabs(sig(pos + n - 1)));
+      const bool before = F.idle() && n == fr && sinceShort > (1 << 19);
+      F.apply(o.data(), fr, n);
+      for (int i = 0; i < fr; i++) {
+        worst = std::max(worst, std::max(std::fabs(o[2 * i] - prevL), std::fabs(o[2 * i + 1] - prevR)));
+        prevL = o[2 * i]; prevR = o[2 * i + 1];
+        if (i < n) {
+          if (gapRun > 0) { gapRun = 0; sinceShort = 1; } else sinceShort++;
+          const bool exact = o[2 * i] == sig(pos + i) && o[2 * i + 1] == -0.5f * sig(pos + i);
+          if (before && !exact) exactBefore = false;
+          if (sinceShort > F.length() + 2 && n == fr && !exact) exactAfter = false;
+        } else {
+          gapRun++; if (gapRun > F.length() + 1 && (o[2 * i] != 0.f || o[2 * i + 1] != 0.f)) zerosAfterTail = false;
+        }
+      }
+      pos += (uint64_t)n;
+    }
+    CHECK(exactBefore, "full reads before any short read are bit-identical");
+    CHECK(exactAfter, "full reads once the fade in has finished are bit-identical");
+    CHECK(zerosAfterTail, "after the tail a long gap is silence");
+    CHECK(worst <= limit, "largest step across the short reads %.4f, allowed %.4f (the sine's own %.4f; a hard cut here was up to %.3f)", worst, limit, natural, hardCut);
+    std::printf("fade: largest step %.4f across forced short reads (sine's own %.4f, a hard cut %.3f)\n", worst, natural, hardCut);
+  }
+
   // 1. the ring alone
   {
     AheadRing R; R.init(1000);
@@ -145,22 +192,35 @@ int main() {
     std::printf("ahead: %zu frames bit-identical to the direct path; renderer load avg %.0f %% peak %.0f %% of real time (this machine), fill min %d\n", n / 2, 100 * st.loadAvg, 100 * st.loadPeak, st.fillMin);
   }
 
-  // 3. parked: what is left, then zeros and counts; the host frame stands still; after unpark the exact next sample
+  // 3. parked: what is left, then silence and counts; the host frame stands still; after unpark the next sample. 30 Nov: the cut is concealed (short_read_fade.h): the real frames of
+  //    the callback that runs dry fade out, a short tail holds the last sample down to zero, the audio after the gap fades in over the fade's length, then is exact again. No step
+  //    from one output sample to the next is larger than the song's own largest step here plus the fade's (peak / fade length): the hard cut it replaces is printed.
   {
     size_t done = gotA.size() / 2;   // frames of the song read so far (after the K silent quanta)
+    const size_t done0 = done;
+    const int fadeLen = 120;         // 2.5 ms at 48 kHz (ShortReadFade's default)
     A.parkRenderer();
     const int left = A.ringFill();
     const int64_t h0 = A.hostFrameNow();
     CHECK(h0 == (int64_t)done + K * 128, "the host frame is the ring's read position: %lld, read %zu + %lld", (long long)h0, done, (long long)K * 128);
     std::vector<float> o(2 * 96);
-    int real = 0, zeroCalls = 0; const uint64_t s0 = A.shortReads();
+    float prevL = gotA[gotA.size() - 2], prevR = gotA[gotA.size() - 1], worst = 0.f;
+    auto steps = [&](const float* b, int n) { for (int i = 0; i < n; i++) { worst = std::max(worst, std::max(std::fabs(b[2 * i] - prevL), std::fabs(b[2 * i + 1] - prevR))); prevL = b[2 * i]; prevR = b[2 * i + 1]; } };
+    auto within = [](float got, float ref) { return std::fabs(got) <= std::fabs(ref) + 1e-7f && (got == 0.f || ref == 0.f || (got > 0.f) == (ref > 0.f)); };
+    int real = 0, zeroCalls = 0, gapFrames = 0; const uint64_t s0 = A.shortReads(); float hardCut = 0.f;
     for (int k = 0; k < 40; k++) {
       const int64_t before = A.hostFrameNow();
       std::fill(o.begin(), o.end(), 9.f);
       A.render(o.data(), 96, 5000000000LL + k);
       const int n = (int)(A.hostFrameNow() - before);
-      for (int i = 0; i < 2 * n; i++) if (std::memcmp(&o[i], &refD[2 * done + i], sizeof(float)) != 0) { CHECK(false, "parked: frame %zu differs", done + i / 2); break; }
-      for (int i = 2 * n; i < 2 * 96; i++) if (o[i] != 0.f) { CHECK(false, "parked: the missing frames are not zeros"); break; }
+      if (n == 96) { if (std::memcmp(o.data(), &refD[2 * done], sizeof(float) * 2 * 96) != 0) CHECK(false, "parked: a full read differs (frame %zu)", done); }
+      else {
+        if (n > 0) hardCut = std::max(hardCut, std::max(std::fabs(refD[2 * (done + n) - 2]), std::fabs(refD[2 * (done + n) - 1])));
+        else if (gapFrames == 0) hardCut = std::max(hardCut, std::max(std::fabs(prevL), std::fabs(prevR)));
+        for (int i = 0; i < 2 * n; i++) if (!within(o[i], refD[2 * done + i])) { CHECK(false, "parked: the fade out is not the song at a gain <= 1 (frame %zu: %g vs %g)", done + i / 2, (double)o[i], (double)refD[2 * done + i]); break; }
+        for (int i = n; i < 96; i++, gapFrames++) if (gapFrames > fadeLen && (o[2 * i] != 0.f || o[2 * i + 1] != 0.f)) { CHECK(false, "parked: after the fade's tail the missing frames are not zeros"); break; }
+      }
+      steps(o.data(), 96);
       done += n; real += n; if (n == 0) zeroCalls++;
     }
     const AheadStats st = A.aheadStats(false);
@@ -170,13 +230,24 @@ int main() {
     CHECK(A.hostFrameAt(5000000000LL + 39 + 10000000LL) == A.hostFrameNow() + 480, "hostFrameAt: the last callback's frame plus the time since: %lld", (long long)A.hostFrameAt(5000000000LL + 39 + 10000000LL));
     A.unparkRenderer();
     CHECK(waitFor([&] { return A.ringFill() == 768; }, 3000), "refilled to the target after unpark: %d", A.ringFill());
+    int since = 0;
     for (int k = 0; k < 20; k++) {
       waitFor([&] { return A.ringFill() >= 96; }, 3000);
       A.render(o.data(), 96, 6000000000LL);
-      CHECK(std::memcmp(o.data(), &refD[2 * done], sizeof(float) * 2 * 96) == 0, "after the gap the audio continues at the exact sample (frame %zu)", done);
+      for (int i = 0; i < 96; i++, since++) {
+        const float* g = &o[2 * i]; const float* w = &refD[2 * (done + i)];
+        if (since <= fadeLen + 1) { if (!within(g[0], w[0]) || !within(g[1], w[1])) { CHECK(false, "after the gap: the fade in is not the song at a gain <= 1 (frame %zu)", done + i); break; } }
+        else if (std::memcmp(g, w, sizeof(float) * 2) != 0) { CHECK(false, "after the gap and its fade in the audio continues at the exact sample (frame %zu)", done + i); break; }
+      }
+      steps(o.data(), 96);
       done += 96;
     }
     CHECK(A.aheadStats(false).shortFrames == st.shortFrames, "no short read after the refill");
+    float natural = 0.f, peak = 0.f;   // the song's own, over the frames around the gap
+    for (size_t f = done0 - 256; f < done; f++) { for (int c = 0; c < 2; c++) { natural = std::max(natural, std::fabs(refD[2 * f + 2 + c] - refD[2 * f + c])); peak = std::max(peak, std::fabs(refD[2 * f + c])); } }
+    const float limit = natural + peak / (float)fadeLen + 1e-5f;
+    CHECK(worst <= limit, "largest output step across the short reads %.4f, allowed %.4f (the song's own %.4f, peak %.3f)", worst, limit, natural, peak);
+    std::printf("short read in the engine: largest step %.4f (song's own %.4f here; the hard cut at the gap would have been %.4f)\n", worst, natural, hardCut);
   }
 
   // 4. the depth while running, the floor, discard
