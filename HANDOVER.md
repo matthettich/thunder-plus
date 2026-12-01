@@ -567,6 +567,9 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 30 Nov: build 715, phone: Tracker / Synth keep their own full-width tab row when Chains is hidden (branch `fix/mobile-two-tab-row`, PR into `beta`)
+- Owner: with "Show chains on Mobile" off (and Waves hidden) the two tabs were squeezed into the header row beside folder / settings / play / CPU at different sizes. Cause (CSS only, folded phone under 600 px): rules keyed on `:not(:has(#segView button:nth-child(3)))` (nowrap, smaller tabs / File / Settings / Play / CPU) plus the two-tab `flex:none` rule at 520 px. Removed those; the full-row rule is now `#segView:has(button:first-child)`, so 2, 3 and 4 tabs all get a full-width row (tabs share it equally) and the buttons and BPM / LPB / ROWS / LEFT wrap onto the row below. Desktop and unfolded (600 px and up) untouched (all rules are inside `max-width:599px` / `body.mob`). No JS change. Build 715, cache `thunderplus-v715`.
+
 ### 30 Nov: build 714, Android native app: "Save first" waits for the real save result (branch `fix/android-save-await`, PR into `beta`; needs the shell from the `native` PR #425)
 - CodeRabbit on #422: `saveProj` called the song saved (`setDirty(false); return true`) as soon as the `<a download>` click happened, so New project / Open → "Save first" could replace the song after the owner cancelled the save dialog. The shell (#425) now reports every intercepted save once: `window.__tpSaveDone(name, 'saved'|'cancelled'|'failed', reason)`, and `ThunderDl.reportsResult()` says it does. New in `index.html`: `shellReports()` (next to `shellSaves`), `saveReportWait()` (one-shot promise, no timeout; a newer wait resolves the older as 'failed') and `deliverSaved()`; `saveProj`'s two download paths (the `canFS` catch fallback and the final one) only `setDirty(false)` and return true on 'saved', else return false (the shell already toasted). Older shells without `reportsResult`, the web, Electron and Chrome Android behave exactly as before. A pad/kit export's report that arrives while a project save is waiting would resolve it (rare, both go through the same shell save dialog queue).
 
@@ -1059,6 +1062,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 715 (phone: two-tab row)**
+- [ ] **Phone folded, Settings → Show chains on Mobile OFF (Waves off too):** Tracker and Synth are a full-width row of two equal tabs, same height and styling as the three-tab row; folder / settings / play / CPU and BPM / LPB / ROWS / LEFT sit on the row below. Check both Tracker and Synth pages, and Waves on / Chains off. Unfolded phone and desktop look as before.
 
 **Build 714 (Android native app: save result; needs the shell from PR #425)**
 - [ ] **Phone (Android native app):** New project → Save first → cancel the save dialog → the song is NOT replaced (and still shows as unsaved). Save → save it → the song shows as saved. Same for Open → Save first.
