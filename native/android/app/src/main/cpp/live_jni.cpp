@@ -241,6 +241,11 @@ std::atomic<uint64_t> g_bgShortAt{0}, g_bgShorts{0};
 // So a play raises the floor to kPlayQuanta BEFORE the command is posted, waits (at most kPlayFillWaitMs, on the caller's bridge / notification thread, never the audio or the main one) until the renderer has
 // filled it with the cheap quanta of a stopped transport, and the poller's tick lifts it kPlayBoostNs later; the ring then drains back to the user's depth by itself. The cost: PLAY sounds up to
 // kPlayQuanta later, and pads are that much later for the boost's length. Not confirmed on the device: the status line counts the short reads since the last PLAY.
+// ADAPTIVE DEPTH (1 Dec, the Fold on its own speaker: ELECTRO clicked mid-song at depth 4 with the renderer at avg 64 % / peak 88 % of real time: 79 short reads; the owner's hand setting of 8 stopped it).
+// The engine learns a depth from its short reads on screen (LiveEngine::Config::adaptive): +4 quanta a short read up to kAdaptCapQuanta, back down a quantum at a time after 30 s without one.
+// The user's depth (the panel's + / -) stays the least it will be; the floors above (background, PLAY, Bluetooth) are deeper than the cap and are not learned from.
+std::atomic<bool> g_adaptive{true};
+constexpr int kAdaptCapQuanta = 16;                   // 42.7 ms at 48 kHz (GUESS: the most pad latency the engine may add by itself)
 constexpr int kPlayQuanta = 32;                       // 85 ms at 48 kHz (GUESS)
 constexpr int64_t kPlayBoostNs = 1500000000LL;        // GUESS
 constexpr int kPlayFillWaitMs = 150;
@@ -386,7 +391,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     g.deviceInit = true;
     hintResolveLocked(); }   // (F4d step 3) before the renderer thread exists: it makes its own session with these calls
   tpa::LiveEngine::Config ec; ec.sampleRate = (double)g.device.sampleRate; ec.maxBlock = 4096; ec.chains = chains == JNI_TRUE;
-  ec.renderAhead = g_renderAhead.load(); ec.aheadQuanta = g_aheadQ.load();   // F4d step 3: the mode is fixed for this engine's life; the depth can still be changed (nativeSetAhead)
+  ec.renderAhead = g_renderAhead.load(); ec.aheadQuanta = g_aheadQ.load(); ec.adaptive = g_adaptive.load(); ec.adaptCapQuanta = kAdaptCapQuanta;   // F4d step 3: the mode is fixed for this engine's life; the depth can still be changed (nativeSetAhead)
   std::string err;
   if (!eng->create(ec, &err)) { LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked(); } return -2; }
   // H2: the MIDI host on the live handle's thunder_midi (U37-P5-NOTES call order: create, thunder_midiout_create + devices / ports on the control thread, then the audio callback). Before the control
@@ -941,6 +946,9 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
                   g_playCount.load(), (unsigned long long)(ah.shortReads > g_playShortAt.load() ? ah.shortReads - g_playShortAt.load() : 0),
                   ah.catchups, ah.catching ? " NOW" : "", (double)ah.catchupMaxNs * 1e-6, (double)ah.catchupLastNs * 1e-6,
                   (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, kRendCatchupPct, g_rh.reports.load(), g_rh.fails.load() + g_rhPaceFails.load());
+    const size_t k = std::strlen(b);
+    if (ah.adaptOn) std::snprintf(b + k, sizeof b - k, "\nadaptive depth %d q%s (cap %d, raised %d times, highest %d)", ah.adapt > ah.depth ? ah.adapt : ah.depth, ah.adapt > ah.depth ? " LEARNED" : " (the set depth)", ah.adaptCap, ah.adaptGrows, ah.adaptPeak);
+    else std::snprintf(b + k, sizeof b - k, "\nadaptive depth off");
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
 }

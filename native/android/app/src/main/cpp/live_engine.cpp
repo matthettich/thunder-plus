@@ -72,6 +72,8 @@ bool LiveEngine::create(const Config& c, std::string* err) {
     ql_.assign((size_t)kQ, 0.f); qr_.assign((size_t)kQ, 0.f);
     depth_.store(std::min(std::max(c.aheadQuanta, kAheadMin), kAheadMax));
     askNs_.store(0); cbMaxSeen_.store(0); wakeWord_.store(0); rSleeping_.store(false); cbSeq_.store(0); cbFrame_.store(0); cbNs_.store(0);
+    adaptOn_.store(c.adaptive); adArmedPub_.store(false); adaptCap_.store(std::min(std::max(c.adaptCapQuanta, kAdaptStep), kAheadMax)); adapt_.store(0); adaptGrows_.store(0); adaptPeak_.store(0);
+    adArmed_ = false; adDecayed_ = false; adSeenShort_ = 0; adSeenFrames_ = 0; adSeenCb_ = 0; adNextDecayAt_ = 0; adHoldFrames_ = (uint64_t)(std::max(c.adaptHoldSec, 0.0) * c.sampleRate);
     catching_ = false; catchT0_ = 0; catchups_.store(0); catchMaxNs_.store(0); catchLastNs_.store(0); catchingPub_.store(false);
     shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0); rWakeMaxNs_.store(0); fillMinEver_.store(-1);
     rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
@@ -202,8 +204,56 @@ int LiveEngine::targetOf(int d) const {
   const int byCb = (cb + kQ - 1) / kQ * kQ + 2 * kQ;
   return std::min(std::max(d * kQ, byCb), ring_.capacity() - kQ);
 }
-int LiveEngine::aheadTarget() const { return targetOf(std::max(depth_.load(std::memory_order_relaxed), floor_.load(std::memory_order_relaxed))); }
-int LiveEngine::aheadTargetNoFloor() const { return targetOf(depth_.load(std::memory_order_relaxed)); }
+int LiveEngine::aheadTarget() const { return targetOf(std::max(std::max(depth_.load(std::memory_order_relaxed), adapt_.load(std::memory_order_relaxed)), floor_.load(std::memory_order_relaxed))); }
+int LiveEngine::aheadTargetNoFloor() const { return targetOf(std::max(depth_.load(std::memory_order_relaxed), adapt_.load(std::memory_order_relaxed))); }
+
+void LiveEngine::setAdaptive(bool on, int capQuanta) {
+  if (capQuanta > 0) adaptCap_.store(std::min(std::max(capQuanta, kAdaptStep), kAheadMax), std::memory_order_relaxed);
+  adaptOn_.store(on, std::memory_order_relaxed);
+  if (cfg_.renderAhead && run_.load()) { wakeWord_.fetch_add(1); futexWake(&wakeWord_); }
+}
+
+// 1 Dec: THE ADAPTIVE DEPTH (Config::adaptive has the rules and the reasons). The renderer's own, between quanta: the callback only counts its short reads, as before.
+// Time is frames RENDERED (the ring's write position): the renderer renders what the callback reads, so that is the stream's clock, and a test can run it faster than a wall clock.
+void LiveEngine::adaptTick(int fill, int target) {
+  struct Pub { LiveEngine* e; ~Pub() { if (e->adArmedPub_.load(std::memory_order_relaxed) != e->adArmed_) e->adArmedPub_.store(e->adArmed_, std::memory_order_relaxed); } } pub{this};   // (the status line's and the tests' view of `armed`)
+  if (!adaptOn_.load(std::memory_order_relaxed)) { if (adapt_.load(std::memory_order_relaxed) != 0) adapt_.store(0, std::memory_order_relaxed); adArmed_ = false; adDecayed_ = false; return; }
+  const uint64_t sr = shortReads_.load(std::memory_order_relaxed), sf = shortFrames_.load(std::memory_order_relaxed), w = ring_.written();
+  { const int cb = cbMaxSeen_.load(std::memory_order_relaxed); if (cb != adSeenCb_) { adSeenCb_ = cb; adArmed_ = false; } }   // a larger callback than ever (or a new stream's first): the target has just moved with it
+  if (!adArmed_) {   // the ring is filling (a start, after a park / a stream rebuild): what the callback misses now is not a late renderer
+    adSeenShort_ = sr; adSeenFrames_ = sf;
+    if (fill + kQ > target) { adArmed_ = true; adNextDecayAt_ = w + adHoldFrames_; }
+    return;
+  }
+  const int depth = depth_.load(std::memory_order_relaxed), ad = adapt_.load(std::memory_order_relaxed), own = std::max(depth, ad);
+  if (sr != adSeenShort_) {
+    const uint64_t lost = sf - adSeenFrames_;
+    adSeenShort_ = sr; adSeenFrames_ = sf;
+    if (floor_.load(std::memory_order_relaxed) > own) return;   // the shell's floor set the target (deeper than this may go): nothing to learn about the on-screen depth
+    adNextDecayAt_ = w + adHoldFrames_;                           // a short read at this depth: it is needed, the quiet time starts again
+    const int cap = std::max(adaptCap_.load(std::memory_order_relaxed), depth);
+    if (own >= cap) return;
+    const int need = (int)std::min<uint64_t>((lost + (uint64_t)kQ - 1) / (uint64_t)kQ, (uint64_t)kAheadMax) + 2;
+    const int nv = std::min(own + std::max(kAdaptStep, need), cap);
+    if (adDecayed_) {   // it had stepped down and that was too far: hold twice as long before the next step down
+      adDecayed_ = false;
+      const uint64_t mx = (uint64_t)(kAdaptHoldMaxSec * cfg_.sampleRate);
+      adHoldFrames_ = adHoldFrames_ * 2 > mx ? std::max(mx, adHoldFrames_) : adHoldFrames_ * 2;
+      adNextDecayAt_ = w + adHoldFrames_;
+    }
+    adapt_.store(nv, std::memory_order_relaxed);
+    adaptGrows_.fetch_add(1, std::memory_order_relaxed);
+    if (nv > adaptPeak_.load(std::memory_order_relaxed)) adaptPeak_.store(nv, std::memory_order_relaxed);
+    return;
+  }
+  if (ad == 0) return;
+  if (ad <= depth) { adapt_.store(0, std::memory_order_relaxed); return; }   // the user's own depth is at least as deep now
+  if (w >= adNextDecayAt_) {
+    adapt_.store(ad - 1 <= depth ? 0 : ad - 1, std::memory_order_relaxed);   // one quantum: the callback drains the ring down to it by itself
+    adDecayed_ = true;
+    adNextDecayAt_ = w + (uint64_t)(std::max(cfg_.adaptDecaySec, 0.0) * cfg_.sampleRate);
+  }
+}
 
 // 30 Nov: the catch-up edges. ON when the target is more than one ordinary (floorless) target above the fill: only a raised floor does that, never the callback's own reads
 // (one read takes at most the largest callback, and the ordinary target is that plus two quanta), so a steady background ring that the callback drains by a callback and
@@ -279,6 +329,8 @@ AheadStats LiveEngine::aheadStats(bool resetWindow) {
   a.wakeNs = resetWindow ? rWakeNs_.exchange(0, std::memory_order_relaxed) : rWakeNs_.load(std::memory_order_relaxed);
   a.floor = floor_.load(std::memory_order_relaxed);
   a.wakeMaxNs = rWakeMaxNs_.load(std::memory_order_relaxed); a.fillMinEver = fillMinEver_.load(std::memory_order_relaxed);
+  a.adaptOn = adaptOn_.load(std::memory_order_relaxed); a.adaptArmed = adArmedPub_.load(std::memory_order_relaxed); a.adapt = adapt_.load(std::memory_order_relaxed); a.adaptCap = adaptCap_.load(std::memory_order_relaxed);
+  a.adaptGrows = adaptGrows_.load(std::memory_order_relaxed); a.adaptPeak = adaptPeak_.load(std::memory_order_relaxed);
   a.catchups = catchups_.load(std::memory_order_relaxed); a.catchupMaxNs = catchMaxNs_.load(std::memory_order_relaxed); a.catchupLastNs = catchLastNs_.load(std::memory_order_relaxed); a.catching = catchingPub_.load(std::memory_order_relaxed);
   return a;
 }
@@ -294,6 +346,7 @@ void LiveEngine::renderLoop() {
     if (parkWant_.load()) {
       std::unique_lock<std::mutex> lk(pm_);
       if (parkWant_.load() && run_.load()) {
+        adArmed_ = false; adArmedPub_.store(false, std::memory_order_relaxed);   // (the adaptive depth: reads that come up short while it is parked, and until the ring is full again, are not a late renderer)
         parked_ = true; parkedPub_.store(true); pcv_.notify_all();
         pcv_.wait(lk, [&] { return !parkWant_.load() || !run_.load(); });
         parked_ = false; parkedPub_.store(false);
@@ -301,6 +354,7 @@ void LiveEngine::renderLoop() {
       continue;
     }
     const uint32_t seen = wakeWord_.load();   // BEFORE the fill is read: a callback that reads after this changes the word, and the wait below returns at once
+    adaptTick(ring_.fill(), aheadTarget());   // (may move the target: read it after)
     const int fillNow = ring_.fill(), tgtNow = aheadTarget();
     pace(fillNow, tgtNow, quantumNs);   // (an edge only: a flag test otherwise)
     if (fillNow + kQ <= tgtNow) {
