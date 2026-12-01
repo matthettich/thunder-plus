@@ -583,7 +583,7 @@ if(TARGET thunder_dsp_tfx)
   add_test(NAME dsp_layout COMMAND test_dsp_layout)
 endif()
 
-# U18: the pump effects as slot kinds of the track-effect host against the worklet itself (tools/pump-dump.mjs: 84 cases + pumpLatencyOf of every type; needs Node and acorn, and the
+# U18: the pump effects as slot kinds of the track-effect host against the worklet itself (tools/pump-dump.mjs: 90 cases + pumpLatencyOf of every type; needs Node and acorn, and the
 # repo's shipped pump/pump.wasm). No SKIP_RETURN_CODE for a missing reference: a fixture that cannot run FAILS. Only where pump itself is not built (MSVC: pump's wasm build needs clang
 # or gcc) the test says "not run" (exit 77), as test_fx does where there is no DSP library. parity-u18.sh also runs it against a pump.wasm built from the pin.
 add_executable(test_pump test_pump.cpp)
