@@ -115,7 +115,9 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
-    override fun onPause() { ui.removeCallbacks(refresh); super.onPause() }
+    // 30 Nov (build 600, the Fold): a small click switching apps (9 short reads after one PLAY, 6 under the background floor). onPause comes a few hundred ms before onStop, while the switch animation and the
+    // other app's start keep the system busiest, so the deep ring is set here already ([busyFloor]); onStop keeps it, and a pause with no stop (the shade, a dialog, split screen) lifts it kFrontGraceMs later.
+    override fun onPause() { ui.removeCallbacks(refresh); busyFloor(); super.onPause() }
     // F4d: not visible (screen off, another app over it) = a deeper render-ahead ring, nobody plays pads then; visible again = the owner's depth. onStart / onStop, not onResume / onPause:
     // in split screen the app is paused but still seen and played.
     // (29 Nov 17:43, the Fold: "stutter when it turned on": the screen coming on is when the system is busiest, so the deep ring stays for kFrontGraceMs after the app is seen again.)
