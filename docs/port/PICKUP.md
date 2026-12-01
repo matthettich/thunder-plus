@@ -72,7 +72,18 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
-**UPDATE 1 Dec, 09:00 (Fable, new chat). START HERE.** Five PRs into `native` are in CI (no more until some merge: the owner's limit is about 3):
+**UPDATE 1 Dec, 10:35 (Opus). START HERE.** **Merged into `native`: #445 (chains on by default in the Android shell; Debug handle moved into the status-bar strip, top centre), #446 (Suppressor sharp clamp),
+#447 (adaptive render-ahead depth, with the verifier's fixes).** Signed Android dispatch: run 46703833158 (native-android.yml #55) on `619c628`; send the owner the rolling link when it lands, with: depth back at 4,
+ELECTRO on the speaker (clicks stop after the first one or two?), COPY RESULTS `adaptive depth` line, pads still immediate, the Chains tab shows, Debug handle easy to tap.
+**OWNER'S RULE (1 Dec 10:29): GitHub's macOS runners are starved. Merge when every Linux / Windows / Android / core job is green and the only non-green jobs are macOS ones (cancelled for no runner, or still waiting),
+PROVIDED the PR does not touch Mac code; a PR that touches Mac code (e.g. #443, `main_mac.mm`) waits for its macOS pass or the owner's hand test.** (His MacBook Neo was tried: the Claude app's shell there is a Linux VM,
+so it cannot build or test the Mac app; a self-hosted runner was not set up: the repo is public.)
+Still open: **#443** (waits for its macOS shell job), **#442** W-LXR (builder still on it; read the diff before merge).
+**Owner's Mac native test (09:12): played natively, fine.** (1) Pattern view playhead with FOLLOW off shows only where the displayed phrase is the playing one (`pvPlayMark`, index.html ~39294; same rule on web and native
+by code; he believes the web app differs and is checking). (2) **No pad flashes on native: the known gap (pad flashes / dogs / click). NEXT BUILD ITEM:** a per-row "notes that fired" record from the core (ROWS has
+positions only; N2-PAGE-CLIENT.md 2.5), the page flashes from it; bundle the page's `tpLog` "undefined" fix (index.html ~3168) into its `beta` PR.
+
+**UPDATE 1 Dec, 09:00 (Fable, new chat).** Five PRs into `native` are in CI (no more until some merge: the owner's limit is about 3):
 - **#447 `n2/adaptive-ahead` (Fable): the adaptive render-ahead depth** for ELECTRO's mid-song clicks on the phone speaker. `LiveEngine::Config::adaptive` (off by default; the shell turns it on, cap 16 q): a short read on screen
   raises the renderer's own depth (+4 q, or what was missing + 2), a quantum back down after 30 s of audio without one, then every 10 s; the hold doubles when a step down was too far. Not learned from: a parked renderer,
   a filling ring, a first larger callback, short reads under the shell's floor. COPY RESULTS gains `adaptive depth N q ...`. Host test section 8 passes; nothing run on a device; no Kotlin (no panel switch yet: `setAdaptive` exists).
