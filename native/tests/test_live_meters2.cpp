@@ -107,7 +107,7 @@ int main() {
     CHECK(N->metersSet(s) == THUNDER_LIVE_E_STATE, "without F_METERS: E_STATE");
     Host H(opts(FXALL, 4096));
     CHECK(H->metersSet(s) == 0, "a good spec");
-    s = spec(0x10u, T0); CHECK(H->metersSet(s) == THUNDER_LIVE_E_ARG, "an unknown kinds bit");
+    s = spec(0x20u, T0); CHECK(H->metersSet(s) == THUNDER_LIVE_E_ARG, "an unknown kinds bit");
     s = spec(THUNDER_LIVE_MK_FXLVL, 1ull << 33); CHECK(H->metersSet(s) == THUNDER_LIVE_E_ARG, "a track bit above the master's");
     s = spec(THUNDER_LIVE_MK_FXLVL, ~0ull); CHECK(H->metersSet(s) == THUNDER_LIVE_E_ARG, "all 64 track bits");
     s = spec(THUNDER_LIVE_MK_FXLVL, T0 | TM); CHECK(H->metersSet(s) == 0, "tracks and the master");
