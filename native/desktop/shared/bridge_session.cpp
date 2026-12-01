@@ -324,6 +324,7 @@ void BridgeSession::noteWake() {
 // On the worker: rebuild the output with the configured device (a saved id that is not there falls back to the default inside start()). The page gets the engine events and re-sends song, kit and pads.
 void BridgeSession::devRebuild(const std::string& why) {
   if (!session_.load() || !flag_.load()) return;   // no live page yet: hello opens the output
+  if (why == "stall" && (host_.callbacks() != stallCb_.load() || lifeGen_.load() != stallGen_.load())) return;   // the callbacks came back, or the output was rebuilt, while this waited: nothing to do
   emit("{\"t\":\"device\",\"reason\":" + jsonQuote(why) + ",\"stopped\":true}");
   std::string e;
   if (rebuild(host_.audioConfig(), &e)) { const LiveHost::AudioInfo b = host_.audioInfo(); emit("{\"t\":\"dev\",\"kind\":\"reopened\",\"which\":\"out\",\"why\":" + jsonQuote(why) + ",\"name\":" + jsonQuote(b.name) + ",\"sr\":" + std::to_string((long long)b.sampleRate) + ",\"buf\":" + std::to_string(b.periodFrames) + "}"); }
@@ -453,12 +454,12 @@ void BridgeSession::devWatch() {
   uint64_t cbLast = host_.callbacks(); bool cbSeen = false; int64_t cbAtNs = hostNowNs(), tickAtNs = cbAtNs, stallNextNs = 0; int stallTries = 0; uint32_t genLast = lifeGen_.load();
   for (;;) {
     { std::unique_lock<std::mutex> lk(wm_); if (wcv_.wait_for(lk, std::chrono::milliseconds(io_.devWatchMs), [&] { return watchStop_; })) return; }
-    const int64_t wokeNs = hostNowNs();
     if (!io_.devices) continue;
     const auto devs = io_.devices->list();
     const std::string js = audioDevicesJson(devs);
     if (js != lastDevList_) { if (!first) emit("{\"t\":\"dev\",\"kind\":\"changed\",\"devices\":" + js + "}"); lastDevList_ = js; }
     first = false;
+    const int64_t wokeNs = hostNowNs();   // from here on only the host's lock can make this round wait (the device list above may be slow by itself: that is not a reason to skip the stall rule)
     // the system default output changed while the app follows it: the stream is rebuilt on the new one (miniaudio's own re-route has not been enough: owner, 1 Dec). Also the wake's second pass.
     { std::string defOut; for (const auto& d : devs) if (d.isDefaultOut && !d.outId.empty()) { defOut = d.outId; break; }
       const bool follows = host_.audioConfig().outId.empty() && host_.active() && flag_.load();
@@ -476,6 +477,7 @@ void BridgeSession::devWatch() {
       else if (!on || skip) cbAtNs = now;
       else if (cbSeen && stallTries < 6 && now >= stallNextNs && now - cbAtNs >= (int64_t)io_.stallMs * 1000000LL) {
         stallTries++; stallNextNs = now + (int64_t)stallTries * 5000000000LL; cbAtNs = now;
+        stallCb_.store(cb); stallGen_.store(gen);   // the worker rebuilds only if nothing moved while the request waited in its queue
         post("{\"t\":\"dev.rebuild\",\"why\":\"stall\"}");
       }
     }

@@ -103,6 +103,7 @@ class BridgeSession {
   std::string lastDevList_;
   std::atomic<int64_t> wakeSecondNs_{0};         // steady ns at which the second wake rebuild is due (0: none)
   std::atomic<uint32_t> lifeGen_{0};             // bumped around every open / rebuild of the output (the watcher's stall rule skips a round that saw one)
+  std::atomic<uint64_t> stallCb_{0}; std::atomic<uint32_t> stallGen_{0};   // what the watcher saw when it asked for a stall rebuild
   std::thread watch_; std::mutex wm_; std::condition_variable wcv_; bool watchStop_ = false;
 };
 
