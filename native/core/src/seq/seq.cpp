@@ -412,7 +412,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   bpm_ = S_.bpm; tks_ = ci(S_.ticks ? S_.ticks : TICKS, 1, 32);
   PL_ = o_.live && !o_.sim;
   Tr* tr = tr_.get();
-  wakeOk_ = mode_ == SeqMode::Song && (once_ || o_.live);
+  wakeOk_ = mode_ == SeqMode::Song && (once_ || o_.live || o_.wake);   // o_.wake: the native live host's PLAY (it keeps live false): seq-core.js:394 wakes in the page's live play
   if (successor_) return;   // a successor's run state comes from takeOver()
   if (mode_ == SeqMode::Song) {
     for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.row = hasLoop_ ? ci(o_.row, loopY0_, loopY1_) : o_.row;

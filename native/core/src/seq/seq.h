@@ -61,6 +61,7 @@ struct SeqOpts {
   bool hasLoop = false; int loopY0 = 0, loopY1 = 0;   // loop {y0, y1}: song rows, chain rows (sect) or steps (phrase)
   bool once = false;                         // a render: stops at the end instead of wrapping
   bool live = false, sim = false;            // live play (wake, live transpose); sim: no audio (the golden runs)
+  bool wake = false;                         // the native live host's PLAY: wake() as the page's live play does (late-starting tracks), without the rest of `live` (perf state, live transpose, chop)
   bool hasOnly = false; uint64_t only = 0;   // BUS PLAY: bit t = track t plays
   int track = 0, sect = -1, phrase = -1;     // sect / phrase mode
   bool hasSeed = false; uint32_t seed = 0;   // o.seed: this PLAY's chance seed (else drawn from the random stream)
