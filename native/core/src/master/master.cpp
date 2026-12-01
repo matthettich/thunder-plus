@@ -114,7 +114,8 @@ class Suppressor {
       const double m = (reL[k] * reL[k] + imL[k] * imL[k] + reR[k] * reR[k] + imR[k] * imR[k]) * 0.5;
       pw_[(size_t)k] += (m - pw_[(size_t)k]) * av; db[k] = f32(10 * std::log10(pw_[(size_t)k] + 1e-20));
     }
-    const double oct = 0.25 + (1 - p.sharp) * 1.25, half = js_pow(2, oct / 2); double* pre = pre_.data();
+    const double sharp = clampd(p.sharp, 0, 1);   // safe on its own: sharp > 1 would index pre[] past K (chain.cpp clamps too); in 0..1 this is the identity
+    const double oct = 0.25 + (1 - sharp) * 1.25, half = js_pow(2, oct / 2); double* pre = pre_.data();
     pre[0] = 0; for (int k = 0; k < K; k++) pre[k + 1] = pre[k] + (double)db[k];
     for (int k = 1; k < K; k++) {
       const double a = std::max(1.0, std::floor(k / half)), b = std::min((double)(K - 1), std::ceil(k * half));
@@ -123,7 +124,7 @@ class Suppressor {
     env_[0] = env_[1];
     const double maxCut = 18 * p.depth + 2, sc = 0.35 + 1.15 * p.depth;
     for (int k = 0; k < K; k++) { const double ex = (double)db[k] - (double)env_[(size_t)k] - p.sel; tmp_[(size_t)k] = ex > 0 ? f32(std::min(maxCut, ex * sc) * (double)fw_[(size_t)k]) : 0.0f; }
-    const double radd = js_round(1 + (1 - p.sharp) * 5); const int rad = (int)radd;
+    const double radd = js_round(1 + (1 - sharp) * 5); const int rad = (int)radd;
     // the weight of a neighbour d bins away, (1 - d / (radd + 1)), the same expression once per d instead of once per pair (perf, bit for bit). rad is 1..6 for sharp in 0..1;
     // the table holds 16: a sharpness outside 0..1 that makes rad larger falls back to the expression itself
     double wt[16]; const bool tab = rad >= 0 && rad < 16;

@@ -75,7 +75,19 @@ static Res runCase(const std::string& dir, const MasterGolden& G) {
   return R;
 }
 
+// The suppressor on its own with a sharpness outside 0..1 (the chain clamps; the class must not rely on it): under the sanitizers an out-of-range read of pre_ fails the run.
+static void sharpRangeCase() {
+  for (const double sh : {1.5, 5.0, 1e6, -3.0}) {
+    MasterProcessor P(48000, false); MasterSet s; s.hasSup = true; s.sup.on = true; s.sup.sharp = sh; s.sup.depth = 0.8; P.set(s);
+    std::vector<float> L(8192), R(8192); for (size_t i = 0; i < L.size(); i++) { L[i] = (float)std::sin(0.05 * (double)i) * 0.5f; R[i] = L[i]; }
+    for (size_t o = 0; o + 128 <= L.size(); o += 128) P.process(L.data() + o, R.data() + o, 128);
+    bool fin = true; for (size_t i = 0; i < L.size(); i++) if (!std::isfinite(L[i]) || !std::isfinite(R[i])) fin = false;
+    std::printf("suppressor sharp %g: %s\n", sh, fin ? "ok" : "NOT FINITE  FAIL"); if (!fin) fails++;
+  }
+}
+
 int main(int argc, char** argv) {
+  sharpRangeCase();
   if (argc < 2) { std::printf("master: no reference directory (Node not found): %d cases not run\n", kMasterGoldenN); return 0; }
   int exact = 0, goldRun = 0, goldExact = 0; double worst = -INFINITY;
   for (int i = 0; i < kMasterGoldenN; i++) {
