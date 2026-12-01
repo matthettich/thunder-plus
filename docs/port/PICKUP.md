@@ -72,7 +72,18 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
-**UPDATE 1 Dec, 06:05 (Opus). START HERE.** Overnight desktop agent (Opus) merged into `native`: **#436** (desktop shells: JSON / text exports open a dialog; files decoded as the web does (BOM, bad bytes); Save as → Open → Save → Open round-trip selftest on Mac and Windows),
+**UPDATE 1 Dec, 09:00 (Fable, new chat). START HERE.** Five PRs into `native` are in CI (no more until some merge: the owner's limit is about 3):
+- **#447 `n2/adaptive-ahead` (Fable): the adaptive render-ahead depth** for ELECTRO's mid-song clicks on the phone speaker. `LiveEngine::Config::adaptive` (off by default; the shell turns it on, cap 16 q): a short read on screen
+  raises the renderer's own depth (+4 q, or what was missing + 2), a quantum back down after 30 s of audio without one, then every 10 s; the hold doubles when a step down was too far. Not learned from: a parked renderer,
+  a filling ring, a first larger callback, short reads under the shell's floor. COPY RESULTS gains `adaptive depth N q ...`. Host test section 8 passes; nothing run on a device; no Kotlin (no panel switch yet: `setAdaptive` exists).
+  An independent Sonnet verifier is on it (report to `review/verify-447` if it writes a test). **Merge when green and the verifier agrees; then a signed `native-android.yml` dispatch (release=true) and the link to the owner**
+  with: depth back at 4, ELECTRO on the speaker: clicks stop after the first one or two? the adaptive line; pads still immediate?
+- **#443** (dropped .thunder path): was all green; CodeRabbit's major (two files of one name in one drop could give Save the wrong path) fixed by the lead in `5d8a8fa` (`pathOf` gives '' then); merge when green again.
+- **#442** W-LXR: a Sonnet builder is adding the workflow edit from the PR body and getting Windows green (`desktop_song_corpus` ELECTRO must read `fit ok`). Lead reviews; Windows LXR voice parity is Fable's.
+- **#445** (Sonnet): "Show chains on Mobile" on by default in the Android shell (seeded only when unset) + the Debug panel button moved off the pad's EDIT. **#446** (Sonnet): the Suppressor `sharp` clamp. Lead reads both diffs before merge.
+**Next after those:** Fable's `pump_prepare` plan (entry below, 00:00 update); queue item (c) settings export / import in the native app (Sonnet); then the song-file matrix with the owner.
+
+**UPDATE 1 Dec, 06:05 (Opus).** Overnight desktop agent (Opus) merged into `native`: **#436** (desktop shells: JSON / text exports open a dialog; files decoded as the web does (BOM, bad bytes); Save as → Open → Save → Open round-trip selftest on Mac and Windows),
 **#437** (song-file gate, native half: `test_desktop_song_corpus` loads every `sounds/*.thunder` + `native/tests/corpus/*.thunder` (folder for the owner's own songs, not created yet), songFit with no fallback, 4 s of audio), **#438** (window title follows the song with the unsaved dot; window reopens where it was).
 **Open, top model:** **#442** W-LXR (LXR drum module built with clang-cl for the Windows shell; touches `native/CMakeLists.txt` + `native/lxr/`; needs a workflow edit the agent could not make (in the PR body); one CI job cancelled). The agent was stopped by a server restart ~02:15 Mountain with no report; resume from its open PR and this list.
 Android: signed **1033** on the rolling link (page 715, #435 Bluetooth hold, the tab row). Still first for Fable: adaptive render-ahead depth + pump_prepare (entry below). The four owner GUI items: (d) done as #439; (a)–(c) queued below.
