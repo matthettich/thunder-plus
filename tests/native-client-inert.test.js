@@ -76,9 +76,9 @@ test('(b) branch count: PC1 + PC3 own rows 1, 2, 3, 4, 5, 6, 15, 16, 17 and 18 o
   const at = re => (src.split('\n').map((l, i) => re.test(l) ? i + 1 : 0).filter(Boolean));
   assert.equal((src.match(/\bNCON\(\)/g) || []).length, 23, 'NCON() occurrences: the hush in tStart (the page engine never starts over a native run the page lost track of); DIAG-1 nativeWhyShow and the tStart report line (both only read, both inside the `thunderCore || native` guard); PC7 natC() (the one gate of Settings > Audio, the recorder and MIDI on the desktop shell); padSR (PC1), tStart (4), saveS (6), resetAudio (17); coreBuf, coreKit, coreKitCheck, coreVar, setSong, setKit (PC2); mfSet, the OUT bar drag, pdcSet, thunderChains.param (PC4); fxDynNodeOf (M5)');
   assert.equal((src.match(/\bNC\(\)/g) || []).length, 23, 'NC() occurrences: DIAG-1 nativeDiag (2) and the tStart report line (why); PC7 natC(); padSR, tStart x3 (can, start, hush), tStop (5), saveS, resetAudio, corePost (16); coreBuf, coreKit, coreKitCheck, setSong, setKit, newKit (PC2); mfSet, the OUT bar drag, pdcSet, param (PC4)');
-  assert.equal((src.match(/\btp\.nc\b/g) || []).length, 28, 'tp.nc: PC5 (the playhead: host.row, frame()\'s drain / hear / song-wrap guard / alive() guard, tickDots: 7 more), the header countdown (played, pos, tickLen with its comment), perfPush, perfFill (15), corePost (16), tStop x2 (5), msMeta x2 (code and comment) and bgPlay (the one media session), the ncSongHost comment, ncCpu (build 717: the CPU meter reads the engine\'s load only while a native run plays)');
+  assert.equal((src.match(/\btp\.nc\b/g) || []).length, 34, 'tp.nc: N3 (pad flashes: blinkMs, heardNow, the scope line and sndFrame\'s live test, notesWant, note: 6 more), PC5 (the playhead: host.row, frame()\'s drain / hear / song-wrap guard / alive() guard, tickDots: 7 more), the header countdown (played, pos, tickLen with its comment), perfPush, perfFill (15), corePost (16), tStop x2 (5), msMeta x2 (code and comment) and bgPlay (the one media session), the ncSongHost comment, ncCpu (build 717: the CPU meter reads the engine\'s load only while a native run plays)');
   for (const [re, fn] of [[/^function perfPush\(\)/, 'perfPush'], [/^function perfFill\(/, 'perfFill'], [/^const corePost = /, 'corePost'], [/^\s*if \(tp\.nc\)\{ tp\.nc = false;/, 'tStop'], [/const ms = navigator\.mediaSession; if \(!ms \|\| !bgOn/, 'msMeta'], [/^\s*if \(on && tp\.nc\) return;/, 'bgPlay']]) assert.equal(at(re).length, 1, fn);
-  assert.equal(at(/\btp\.nc\b/).length, 24, 'tp.nc on 24 lines (ncCpu; PC5: row, the frame() drain, hear, the song-wrap guard, the alive() guard, tickDots; the header countdown: played, pos, tickLen; M5: fxDynNodeOf, chains and master meters) (the tp literal and begin() say nc: without the tp. prefix)');
+  assert.equal(at(/\btp\.nc\b/).length, 30, 'tp.nc on 30 lines (N3: blinkMs, heardNow, the scope line, sndFrame\'s live test, notesWant, note; ncCpu; PC5: row, the frame() drain, hear, the song-wrap guard, the alive() guard, tickDots; the header countdown: played, pos, tickLen; M5: fxDynNodeOf, chains and master meters) (the tp literal and begin() say nc: without the tp. prefix)');
   for (const fn of ['coreBuf', 'coreKit', 'coreKitCheck', 'coreVar']) assert.ok(new RegExp('NCON\\(\\)[^\\n]*', 'm').test(cut(new RegExp('function ' + fn + '\\([^\\n]*(\\n[^\\n]*)?', 'm'), fn)), fn + ' has its branch');
   assert.equal((src.match(/\bncPadApi\b/g) || []).length, 8, 'ncPadApi: its definition, the five PC2 calls (coreVar does not need it), and PC3\'s padApi line (typeof test and call)');
   assert.equal((src.match(/\bloadClient\b/g) || []).length, 2, 'loadClient: its declaration and its one call site');
@@ -103,7 +103,7 @@ test('(b) __thunderClient appears only inside the loader block; thunder-core-cli
   assert.ok(start > 0 && endIdx > start);
   lines.forEach((l, i) => {
     if (l.includes('__thunderClient')) assert.ok(i >= start && i <= endIdx, 'line ' + (i + 1) + ' mentions __thunderClient outside the loader: ' + l.slice(0, 80));
-    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=13';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
+    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=14';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
   });
   assert.equal(lines.filter(l => /^\s*s\.src = /.test(l) && l.includes('thunder-core-client.js')).length, 1);
 });
@@ -128,7 +128,7 @@ test('(c) switch off, no thunderCore: the call site does not call loadClient; no
 test('(c) with the shell or the native pick the loader makes one script for the client file, and not a second time', () => {
   for (const o of [{ thunderCore: {} }, { core: 'native' }]) {
     const sb = rig(o); run(sb, LOADER + CALL + ';'); assert.equal(sb.__log.creates.join(), 'script');
-    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=13'); assert.equal(sb.__log.appended.length, 1);
+    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=14'); assert.equal(sb.__log.appended.length, 1);
     sb.__thunderClient = {}; run(sb, 'loadClient()'); assert.equal(sb.__log.creates.length, 1, 'already loaded: nothing more');
   }
 });
@@ -163,8 +163,8 @@ test('client: defines only window.__thunderClient, and loading it twice keeps th
 test('sw.js: the client is an OPTIONAL entry (a missing file cannot fail the install), the file exists, and BUILD matches the cache', () => {
   const fs = require('fs'), path = require('path');
   const opt = (sw.match(/const OPTIONAL = \[([^\]]*)\]/) || [])[1] || '', files = (sw.match(/const FILES = \[[\s\S]*?\];/) || [])[0] || '';
-  assert.ok(opt.includes("'./thunder-core-client.js?v=13'")); assert.ok(!files.includes('thunder-core-client.js'));
+  assert.ok(opt.includes("'./thunder-core-client.js?v=14'")); assert.ok(!files.includes('thunder-core-client.js'));
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'thunder-core-client.js')));
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=13'"), 'the page and the service worker name the same URL');
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=14'"), 'the page and the service worker name the same URL');
   const b = src.match(/const BUILD = (\d+);/)[1]; assert.ok(sw.includes("'thunderplus-v" + b + "'"));
 });

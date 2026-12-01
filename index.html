@@ -8810,7 +8810,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=13';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=14';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -14999,8 +14999,8 @@ function sndSpecPaint(){
     g.fillStyle = C.ink; g.fillText(f >= 1000 ? f / 1000 + 'k' : String(f), 4 * dpr, y - 2 * dpr); g.globalAlpha = 1;
   }
   // where each sounding note is in the render: a line with the screen colour either side, so it shows on any part
-  if (sndPH.length && ctx){
-    const t = ctx.currentTime - heardLat() - moFxLat();   /* (LATENCY COMP: the sound is T later too) */
+  if (sndPH.length && (ctx || tp.nc)){
+    const t = heardNow();   /* (LATENCY COMP: the sound is T later too; native: the heard clock) */
     for (const p of sndPH){
       if (t < p.t0 || p.c !== c) continue;
       const pos = p.from + (t - p.t0) * p.rate * (p.to < p.from ? -1 : 1), x = pos / (c.data.length / c.sr) * W;
@@ -15044,9 +15044,9 @@ function sndSoon(){ if (!sndQ) sndQ = requestAnimationFrame(() => { sndQ = 0; if
 function sndWake(){ if (!sndRaf && sndOn()) sndRaf = requestAnimationFrame(sndFrame); }
 function sndFrame(){
   sndRaf = 0; if (!sndOn() || document.hidden) return; if (!sndCol) sndColours(); if (meterBlank('snd', () => sndScopePaint(false))) return; /* METERS: OFF: empty once, then parked (mtrWake at STOP) */ if (lpHold(sndFrame.t || 0)){ sndRaf = requestAnimationFrame(sndFrame); return; } sndFrame.t = performance.now();   // BATTERY: parked while hidden (sndWake on return)
-  const t = ctx ? ctx.currentTime - heardLat() - moFxLat() : 0;
+  const t = heardNow();
   for (let i = sndPH.length - 1; i >= 0; i--) if (t > sndPH[i].end) sndPH.splice(i, 1);
-  const live = !!ctx && (tp.on || performance.now() - audioWake < 1500 || sndPH.length > 0);
+  const live = (!!ctx || tp.nc) && (tp.on || performance.now() - audioWake < 1500 || sndPH.length > 0);
   sndSpecPaint(); sndScopePaint(live);
   if (live) sndRaf = requestAnimationFrame(sndFrame);
 }
@@ -25430,6 +25430,9 @@ const ncSongHost = () => ({
   // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
   pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
+  // N3 (pad flashes): a note of the engine's `notes` record as the page's own note event (t on performance.now(), heard); the client asks for the records only while this screen shows pads or the INST LIST
+  notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
+  note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   cpuIn:l => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (l - p.v) * 0.3 : l, t:now}; },   // NATIVE CPU (build 717): the clock event's load; eased (0.3) so the header does not jump
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
@@ -25810,11 +25813,14 @@ function pumpRun(){
   if (document.hidden && !s.alive() && ctx.currentTime > s.time + 0.3) tStop(true);   // the song ended while hidden (frame() isn't running to see it)
 }
 // With the synth open, light each pad as the tracker plays it (in time with the sound).
+// NATIVE (N3): a note's t from the engine is the moment it is heard on performance.now() seconds (the output latency is in it); PLAYHEAD OFFSET moves it as it moves the playhead. Else the page's audio clock.
+const blinkMs = e => Math.max(0, (tp.nc ? e.t + phOff / 1000 - performance.now() / 1000 : e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000);
+const heardNow = () => tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx ? ctx.currentTime - heardLat() - moFxLat() : 0;
 function padBlink(e){
   if (view === 'tracker'){ if (inlOn && e.ii != null) inlBlink(e); return; }   // INST LIST: the instrument flashes (3 Nov)
   if (!padEls[e.pad]) return;
   if (sndOn()){ let au = true; try { au = audible(e.track); } catch(err){} if (au) sndHit(e.pad, e.t, e.rate, false, e); sndWake(); }   // the sound view's line, and its scope
-  const ms = Math.max(0, (e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000);
+  const ms = blinkMs(e);
   setTimeout(() => { if (tp.on && view !== 'tracker' && audible(e.track)) flash(e.pad); }, ms);
 }
 /* ===== THUNDER CORE, LIVE (plan phase 2b; Settings → Audio → Sequencer: Audio thread β) =====
@@ -28259,7 +28265,7 @@ function instList(){
 }
 // The INST LIST's instrument lights as its note sounds (at the note's time, through the output latency), as the Synth page's pads do.
 function inlBlink(e){
-  const ms = Math.max(0, (e.t - ctx.currentTime + heardLat() + moFxLat()) * 1000), ii = e.ii;
+  const ms = blinkMs(e), ii = e.ii;
   setTimeout(() => { if (!tp.on || view !== 'tracker') return; let au = true; try { au = audible(e.track); } catch(err){} if (!au) return;
     for (const id of ['tInlSide', 'tInlPad']){ const b = $(id).querySelector(`[data-i="${ii}"]`); if (!b || b.hidden) continue; b.classList.add('hit'); clearTimeout(b._hit); b._hit = setTimeout(() => b.classList.remove('hit'), 110); } }, ms);
 }
@@ -38283,6 +38289,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [720, '1 Dec', ['pump updated: the new effect pump WARBLE (tape warble: wow, flutter, drift, saturation, hiss, dropouts, a Bloom button and a tape Stop) is under Modulation; pump VERB has three new pitched modes, Aura, Infinite and Fifths, and six new presets; pump BOUNCE no longer clicks']],
+  [719, '1 Dec', ['Native app (Mac, Android): the pads on the Synth screen (and the INST LIST in the tracker, and the scope) light as each note sounds while the new engine plays. PLAYHEAD OFFSET moves them with the playhead.']],
   [718, '1 Dec', ['Native app (Android): when the music stops because another app briefly takes the sound, and comes back by itself, the PLAY button and the playhead come back with it (the page used to show STOPPED while it played, and PLAY then played the song twice over). PLAY and the old engine now always stop the native engine first, so two copies never layer.']],
   [717, '1 Dec', ['Native app (Mac, Android): the CPU meter in the header now shows the native engine\u2019s own load while a song plays (it showed the idle browser audio instead). Tapping it says this is the engine\u2019s whole cost; the per-effect list is not available there yet.']],
   [716, '1 Dec', ['Native app (Mac, Android): the dancing dogs on the DANCE stage hop to the beat while the new engine plays (they stayed still before). The log no longer prints "undefined" after a message that has no error.']],
