@@ -155,7 +155,9 @@ object LiveEngine {
             (EngineResume.state.shutdownLine(now).let { if (it.isEmpty()) "" else "\n$it" }) + "\n" + EngineResume.state.autoLine(now) +
             (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent)
         val l = loaded
-        return diag + "\nlive $sampleRate Hz  " + (if (l == null) "no song loaded" else "$projectName: ${l.summary()}") + "\n" + status().line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent) + (if (EngineResume.state.autoCount == 0) "" else "\n" + EngineResume.state.autoLine(now))
+        val st = status()
+        val song = PanelText.liveSong(l?.summary(), projectName, songTitle, st.state == LiveState.PLAYING || st.state == LiveState.HELD, st.voices)
+        return diag + "\nlive $sampleRate Hz  " + song + "\n" + st.line() + "\n" + (try { LiveNative.nativeTune() } catch (e: Throwable) { "tuner: n/a" }) + "\n" + gate.line() + (if (LiveSession.lastEvent.isEmpty()) "" else "\nlast device / focus event: " + LiveSession.lastEvent) + (if (EngineResume.state.autoCount == 0) "" else "\n" + EngineResume.state.autoLine(now))
     }
 
     /** Runs [work] on a worker thread unless one is already running (the buttons and the notification can not queue two loads). */
