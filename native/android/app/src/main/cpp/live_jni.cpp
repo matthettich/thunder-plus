@@ -273,6 +273,18 @@ void rendWork(void*, int64_t workNs, int64_t) {
   if (!g_rh.sess) return;
   if (g_hint.report(g_rh.sess, workNs > 0 ? workNs : 1) == 0) g_rh.reports.fetch_add(1, std::memory_order_relaxed); else g_rh.fails.fetch_add(1, std::memory_order_relaxed);
 }
+// 30 Nov (build 1010, ELECTRO at 70 % renderer load: a click switching apps). While the renderer CATCHES UP to a raised floor (LiveEngine's pace hook: the app leaving the screen, a PLAY, an unfold), its ADPF target
+// is kRendCatchupPct of a quantum instead of kRendHintPct: the same work reported against a tighter deadline is the session's "I need more clock" (and a big core), at the moment the floor is raised, which is the
+// moment the system is busiest. Back to kRendHintPct when the ring has reached the floor. One binder call at each edge, on the renderer thread (an ordinary thread), never per quantum.
+// (Review, 30 Nov.) What this can and cannot do: the hint only says "over target" louder. A song whose quanta already cost more than kRendHintPct (ELECTRO: avg 70 %) is over target ALL the time, so for it the
+// catch-up changes the size of the miss, not its sign; the songs it really changes are the ones under 50 %. It cannot shorten a catch-up below (frames missing) / (1 / load - 1): at 70 % load the 4864 frames to
+// the background floor take at least ~240 ms, at 86 % ~620 ms. Harmless either way (one oneway binder call an edge; session made, updated, reported and closed on this one thread). 15 % kept.
+constexpr int kRendCatchupPct = 15;      // GUESS (the reports stay the real work: ~70 % of a quantum on ELECTRO against 15 % = the strongest ask the session can make without lying about the work)
+std::atomic<int> g_rhPaceFails{0};
+void rendPace(void*, bool on, int64_t quantumNs) {
+  if (!g_rh.sess || !g_hint.update) return;
+  if (g_hint.update(g_rh.sess, quantumNs * (on ? kRendCatchupPct : kRendHintPct) / 100) != 0) g_rhPaceFails.fetch_add(1, std::memory_order_relaxed);
+}
 void rendStop(void*) {
   if (g_rh.sess && g_hint.close) g_hint.close(g_rh.sess);
   g_rh.sess = nullptr; g_rh.state = 0; g_rh.tid = 0;
@@ -394,7 +406,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   g_boostUntilNs.store(0); g_playShortAt.store(0);
   g_aheadRunning.store(ec.renderAhead); eng->setAheadFloor(g_background.load() ? kBgQuanta : 0);
   g_bgShortAt.store(0);   // a new engine counts its short reads from 0: the floor's own count starts there too
-  { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
+  { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; rh.pace = &rendPace; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
   eng->startThreads();
   if (g.midiOn) {
@@ -907,7 +919,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[1500];
+  char b[2048];   // (30 Nov: the catch-up figures made the ahead line longer)
   const int cbMax = g_cbMax.load(std::memory_order_relaxed);
   auto eng = g.eng.get();
   tpa::AheadStats ah; if (eng) ah = eng->aheadStats(true);   // (the reader of the line resets the two windows: lowest fill, slowest quantum)
@@ -923,11 +935,12 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   const size_t m = std::strlen(b);
   if (ah.on) {
     const int rs = g_rh.state.load();
-    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wait %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), plays %d (short reads since the last %llu), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, reports %d, fails %d)",
+    std::snprintf(b + m, sizeof b - m, "\nahead depth %d q (target %d fr, %.1f ms)%s  ring fill %d (min %d)  short reads %llu (%llu fr)  renderer load peak %.0f%% avg %.0f%% of real time, worst %.1f ms, worst wait %.1f ms (ever %.1f), lowest fill ever %d, floor set %d times (short reads under it %llu), plays %d (short reads since the last %llu), catch-ups %d%s (longest %.0f ms, last %.0f ms), quanta %llu  cpu %d, nice %d, hint %s (target %d%%, catch-up %d%%, reports %d, fails %d)",
                   ah.depth, ah.target, ms(ah.target), ah.parked ? " PARKED" : (ah.floor > ah.depth ? (g_background.load() ? " BACKGROUND FLOOR" : " PLAY FLOOR") : ""), ah.fill, ah.fillMin, (unsigned long long)ah.shortReads, (unsigned long long)ah.shortFrames, 100.0 * ah.loadPeak, 100.0 * ah.loadAvg, (double)ah.worstNs * 1e-6, (double)ah.wakeNs * 1e-6, (double)ah.wakeMaxNs * 1e-6, ah.fillMinEver, g_bgCount.load(),
                   (unsigned long long)(g_bgShorts.load() + (g_background.load() && ah.shortReads > g_bgShortAt.load() ? ah.shortReads - g_bgShortAt.load() : 0)),
                   g_playCount.load(), (unsigned long long)(ah.shortReads > g_playShortAt.load() ? ah.shortReads - g_playShortAt.load() : 0),
-                  (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, g_rh.reports.load(), g_rh.fails.load());
+                  ah.catchups, ah.catching ? " NOW" : "", (double)ah.catchupMaxNs * 1e-6, (double)ah.catchupLastNs * 1e-6,
+                  (unsigned long long)ah.quanta, g_rh.cpu.load(), g_rh.nice.load(), kHint[rs >= 0 && rs < 4 ? rs : 0], kRendHintPct, kRendCatchupPct, g_rh.reports.load(), g_rh.fails.load() + g_rhPaceFails.load());
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
 }
