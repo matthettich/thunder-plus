@@ -50,6 +50,18 @@ std::string pathKey(const std::string& p) {
   } catch (...) { return p; }
 }
 const size_t kAllowMax = 64;
+// What the page's deliver() writes through out-pick / out-write: renders (.wav), kits of pad renders (.zip), MIDI (.mid), and the page's JSON / text exports (kit .json, presets .json, chains .json,
+// "project (before Thunder import).json", thunder-unreadable-song.json, thunder-playback-report.txt, and a .thunder when Share falls back to a save). The Electron app took only wav / zip / mid, so every JSON or
+// text export there and in the first native shells answered "cancelled" without a dialog (overnight 1 Dec). The S-1 rule is unchanged: only a path the person picked in this Save dialog is written.
+const char* outFilter(const std::string& ext) {
+  if (ext == "wav") return "WAV audio";
+  if (ext == "zip") return "Zip archive";
+  if (ext == "mid") return "MIDI file";
+  if (ext == "json") return "JSON file";
+  if (ext == "txt") return "Text file";
+  if (ext == "thunder") return "Thunder Plus project";
+  return nullptr;
+}
 std::string argStr(thunder::Json a, size_t i) { thunder::Json v = a.at(i); return v.isStr() ? std::string(v.asStr()) : std::string(); }
 }  // namespace
 
@@ -65,6 +77,7 @@ std::string DesktopApi::readProj(const std::string& p) {
     std::ifstream in(u8(p), std::ios::binary);
     if (!in) return err("could not read it");
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    text = textAsWebReads(text);   // the text the web app's File.text() gives for the same file (BOM dropped, bad bytes U+FFFD): every build opens the same files
     return "{\"path\":" + jsonQuote(p) + ",\"name\":" + jsonQuote(u8(p).filename().u8string()) + ",\"text\":" + jsonQuote(text) + "}";
   } catch (const std::exception& e) { return err(std::string("could not read it: ") + e.what()); } catch (...) { return err("could not read it"); }
 }
@@ -74,8 +87,9 @@ static std::string writeProjImpl_(const std::string& p, const std::string& text)
   if (!DesktopApi::isProj(p)) return err("not a project file");
   if (text.size() > kMaxProjBytes) return err("that project is too large to save (over 256 MiB)");
   const std::string tmp = p + ".saving";
+  const std::string bytes = utf8AsWebWrites(text);   // a lone surrogate from the page's JSON is written as U+FFFD, as a browser writes it
   std::error_code ec;
-  { std::ofstream o(u8(tmp), std::ios::binary | std::ios::trunc); if (!o) return err("could not write next to the file"); o.write(text.data(), (std::streamsize)text.size()); o.flush(); if (!o) { o.close(); fs::remove(u8(tmp), ec); return err("write failed"); } }
+  { std::ofstream o(u8(tmp), std::ios::binary | std::ios::trunc); if (!o) return err("could not write next to the file"); o.write(bytes.data(), (std::streamsize)bytes.size()); o.flush(); if (!o) { o.close(); fs::remove(u8(tmp), ec); return err("write failed"); } }
   fs::rename(u8(tmp), u8(p), ec);
   if (ec) { std::error_code e2; fs::remove(u8(tmp), e2); return err(ec.message()); }
   return "{\"ok\":true,\"path\":" + jsonQuote(p) + "}";
@@ -88,7 +102,7 @@ struct OutFile {
   std::string begin(const std::string& p, uint64_t bytes, int64_t tid) {   // "" or an error reply
     if (bytes > kMaxOutBytes) return err("that file is too large (over 512 MiB)");
     const std::string e = lowerExt(p);
-    if (e != "wav" && e != "zip" && e != "mid") return err("not a render file");
+    if (!outFilter(e)) return err("not a render or export file");
     path = p; total = bytes; tmp = p + ".tpd-" + std::to_string(tid) + ".part";
     f.open(u8(tmp), std::ios::binary | std::ios::trunc);
     if (!f) return err("could not write the file");
@@ -293,10 +307,10 @@ bool DesktopApi::handleImpl(const std::string& json) {
   if (ch == "thunder:out-pick") {
     const std::string base = sanitizeName(a.at(0).isStr() && !a.at(0).asStr().empty() ? std::string(a.at(0).asStr()) : "Render.wav");
     std::string ext = lowerExt(base); if (ext.empty()) ext = "wav";
-    if (ext != "wav" && ext != "zip" && ext != "mid") return done("null");
+    if (!outFilter(ext)) return done("null");
     std::error_code ec; std::string dir;
     if (!lastOut_.empty() && fs::exists(u8(lastOut_), ec)) dir = lastOut_; else { dir = parentDirIfProj(argStr(a, 1)); if (dir.empty()) dir = plat_->knownDir("music"); }
-    std::string p = plat_->pickSaveFile(dir, base, ext == "wav" ? "WAV audio" : ext == "zip" ? "Zip archive" : "MIDI file", ext);
+    std::string p = plat_->pickSaveFile(dir, base, outFilter(ext), ext);
     if (p.empty()) return done("null");
     if (lowerExt(p) != ext) p += "." + ext;
     lastOut_ = u8(p).parent_path().u8string();

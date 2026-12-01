@@ -127,7 +127,7 @@ int main() {
     const int64_t a = begin(p, 8), b = begin(p, 8); CHECK(a > 0 && b > 0, "two transfers at once");
     CHECK(beginErr(p, 8).find("too many") != std::string::npos, "a third is refused"); api.onLoadStart();
     CHECK(beginErr(p, kMaxOutBytes + 1).find("too large") != std::string::npos && api.openTransfers() == 0, "a transfer over 512 MiB is refused up front");
-    CHECK(beginErr((dir / "x.exe").u8string(), 8) != "" && filesIn(dir) == 0, "only .wav .zip .mid");
+    CHECK(beginErr((dir / "x.exe").u8string(), 8) != "" && filesIn(dir) == 0, "only .wav .zip .mid .json .txt .thunder");
     CHECK(beginErr((dir / "never-picked.wav").u8string(), 8).find("not allowed") != std::string::npos && filesIn(dir) == 0, "a path out-pick never returned is refused");
     { const std::string q = (dir / "nodir" / "x.wav").u8string(); api.allowPath(q); CHECK(!beginErr(q, 8).empty() && api.openTransfers() == 0, "a folder that is not there: refused"); }
     // end replaces an existing file only when the whole render arrived
