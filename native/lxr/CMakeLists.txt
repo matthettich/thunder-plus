@@ -47,8 +47,10 @@ target_compile_features(thunder_lxr PUBLIC cxx_std_17)
 # unsigned char of the ARM it was written for, no strict-aliasing assumptions (it reads parameters through casts). Its warnings are the firmware's own: not ours to fix.
 if(MSVC)   # W-LXR: clang-cl (the only MSVC-style compiler that reaches this line): the same strict flags through /clang:
   target_compile_definitions(thunder_lxr PRIVATE _USE_MATH_DEFINES)   # M_PI (the firmware is POSIX-flavoured; UCRT math.h hides it otherwise)
-  target_compile_options(thunder_lxr PRIVATE $<$<COMPILE_LANGUAGE:C>:/clang:-std=gnu11 /clang:-funsigned-char /clang:-fno-strict-aliasing /clang:-ffp-contract=off /w>
-                                             $<$<COMPILE_LANGUAGE:CXX>:/GR- /clang:-ffp-contract=off>)
+  # Per-source, not $<COMPILE_LANGUAGE:...>: the Visual Studio generator evaluates a target-wide language expression with the target's one language (CXX here), which would drop the C options.
+  set(LXR_C_SOURCES ${LXR_FW_SOURCES} src/lxr_host_stubs.c)
+  set_source_files_properties(${LXR_C_SOURCES} PROPERTIES COMPILE_OPTIONS "/clang:-std=gnu11;/clang:-funsigned-char;/clang:-fno-strict-aliasing;/clang:-ffp-contract=off;/w")
+  set_source_files_properties(src/lxr_module.cpp PROPERTIES COMPILE_OPTIONS "/GR-;/clang:-ffp-contract=off")
 else()
 target_compile_options(thunder_lxr PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu11 -funsigned-char -fno-strict-aliasing -ffp-contract=off -w>
                                            $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -fno-exceptions -fno-rtti -ffp-contract=off>)
