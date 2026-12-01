@@ -24,7 +24,8 @@ def patch(rel, pairs):
 patch('Core/Inc/Soundengine/config.h', [
   ('#define INDTCM __attribute__ ((section(".dtcm")))', '#define INDTCM'),
   ('#define INDTCMZ __attribute__ ((section(".dtcmz")))', '#define INDTCMZ'),
-  ('#define IN_ITCM_RAM __attribute__((section(".itcm_text")))', '#define IN_ITCM_RAM')])
+  ('#define IN_ITCM_RAM __attribute__((section(".itcm_text")))',
+   '#if defined(_MSC_VER) && defined(__clang__)\n#define IN_ITCM_RAM __attribute__((used))   /* clang-cl: MS inline semantics emit an unused `__inline` definition nowhere (setDistortionShape) */\n#else\n#define IN_ITCM_RAM\n#endif')])
 patch('Core/Inc/main.h', [
   ('#define INDTCM __attribute__ ((section(".dtcm")))', '#define INDTCM'),
   ('#define INDTCMZ __attribute__ ((section(".dtcmz")))', '#define INDTCMZ')])
