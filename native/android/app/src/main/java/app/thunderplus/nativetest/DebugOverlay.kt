@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -75,6 +76,29 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         collapsed = c
         for (v in panel) v.visibility = if (c) View.GONE else View.VISIBLE
         setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "Debug panel" else "Hide panel"
+        applyPlacement()
+    }
+
+    /** The status bar's height in px (MainActivity's insets listener sets it; the root view pads the page by it). */
+    var topInset = 0
+        set(v) { field = v; applyPlacement() }
+
+    /**
+     * Collapsed: only the small handle, centred, drawn INSIDE the status bar strip (a negative top margin cancels the root's status-bar padding and the handle is no taller than the strip), so it covers no page control
+     * (the top bar's tabs fill the first row on the folded phone). With no status bar (inset 0) it sits at the top edge. Open: the full-width panel below the status bar; Hide / the handle closes it.
+     */
+    private fun applyPlacement() {
+        val c = collapsed; val strip = topInset > 0
+        (layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.width = if (c) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = if (c) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP
+            lp.topMargin = if (c && strip) -topInset else 0
+            layoutParams = lp
+        }
+        (handle.layoutParams as? LayoutParams)?.let { hp ->
+            hp.height = if (c && strip) minOf(topInset, (22 * act.resources.displayMetrics.density).toInt()) else ViewGroup.LayoutParams.WRAP_CONTENT
+            handle.layoutParams = hp
+        }
     }
 
     private fun row(vararg v: View) = LinearLayout(act).apply { orientation = HORIZONTAL; v.forEach { addView(it) } }
@@ -82,8 +106,8 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
     init {
         orientation = VERTICAL; setBackgroundColor(Color.argb(235, 0, 0, 0)); setPadding(8, 4, 8, 4)
         // SCREENOFF-NOTES 3: the dark debug panel (its big "ready" line, the buttons) sat over the bottom of the page and over the keyboard's field. It now starts COLLAPSED to one small handle; the handle opens it, Hide closes it.
-        handle = Button(act).apply { text = "Debug panel"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(12, 0, 12, 0); minHeight = 0; minimumHeight = 0; alpha = 0.55f
-            layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END } }
+        handle = Button(act).apply { text = "Debug panel"; isAllCaps = false; setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f); setPadding(12, 0, 12, 0); minHeight = 0; minimumHeight = 0; alpha = 0.35f
+            layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL } }
         handle.setOnClickListener { setCollapsed(!collapsed) }
         val runRow = row(*ThunderHost.RUN_LABELS.map { l ->
             btn("$l 5 min") { off("$l run", { ThunderHost.startRun(act, l) }) { ok -> if (!ok) Toast.makeText(act, "Audio did not start", Toast.LENGTH_LONG).show() } }
