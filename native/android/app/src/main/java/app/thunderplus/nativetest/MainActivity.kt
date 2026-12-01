@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.ViewGroup
 import android.net.Uri
@@ -124,18 +125,23 @@ class MainActivity : Activity() {
     // (29 Nov 17:43, the Fold: "stutter when it turned on": the screen coming on is when the system is busiest, so the deep ring stays for kFrontGraceMs after the app is seen again.)
     private val toFront = Runnable { try { LiveNative.nativeSetBackground(false) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
     private var shown = false   // between onStart and onStop
-    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
+    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs) }
     // 30 Nov (build 1010, ELECTRO: a click switching apps even with the floor raised at onPause: at 70 % renderer load the ring could not reach the floor before the busiest moment). Raise it EARLIER:
     // the window loses focus as soon as the recents / app-switch gesture or the shade takes over, and onUserLeaveHint comes just before onPause when the user leaves on purpose; both usually come
     // before onPause (not measured on the Fold). A focus loss that is not a switch (a dialog, the shade, the other app of a split screen) keeps the floor only until kFocusGraceMs after the focus is
     // back (not the full kFrontGraceMs), so pads are not left late for long; onStop in between hands it to the background floor as before.
-    private val kFocusGraceMs = 1000L   // GUESS
+    // (Review, 30 Nov.) The page's own dropdowns (a WebView shows a <select> as a dialog), its alerts and the "New build" dialog take the focus too, and the owner plays pads right after closing one:
+    // 300 ms, not 1 s. Lifting the floor costs nothing if the app leaves after all (the ring keeps what it holds and only drains at playing speed, and onPause holds the floor by itself); every ms of
+    // grace is 128 ms of pad lateness for a player who stayed. And the focus coming back never SHORTENS a floor that something else asked for (an unfold or a rotation reported while the focus was
+    // away, onPause, onStart: holdUntil), so those keep their full kFrontGraceMs as before this change.
+    private val kFocusGraceMs = 300L    // GUESS
     private var focusFloor = false      // the floor was raised by a focus loss while shown, and no onStop has come since
+    private var holdUntil = 0L          // uptimeMillis: the floor is wanted at least until then by something other than a focus loss (busyFloor(hold = true), onStart)
     override fun onUserLeaveHint() { busyFloor(); super.onUserLeaveHint() }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) { if (shown) { focusFloor = true; busyFloor() } }
-        else if (focusFloor && shown) { focusFloor = false; ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFocusGraceMs) }
+        if (!hasFocus) { if (shown) { focusFloor = true; busyFloor(hold = false) } }
+        else if (focusFloor && shown) { focusFloor = false; ui.removeCallbacks(toFront); ui.postDelayed(toFront, maxOf(kFocusGraceMs, holdUntil - SystemClock.uptimeMillis())) }
     }
     override fun onStop() { shown = false; focusFloor = false; ui.removeCallbacks(toFront); try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }; super.onStop() }
     override fun onDestroy() {
@@ -155,8 +161,9 @@ class MainActivity : Activity() {
     /** 30 Nov, the Fold: "stutter and clicks when it is unfolded while playing". An unfold / rotation / split-screen change has no onStop / onStart, so the deep ring of F4d was never set while the WebView
      *  lays the whole page out again (the renderer waited up to 13 ms against a 10.7 ms ring). The same floor as the background's, lifted kFrontGraceMs later; only while the app is shown
      *  (not shown: onStop has set it already and onStart lifts it). It is set when the change is REPORTED, so the very first moment of an unfold is not covered. Not verified on a device. */
-    private fun busyFloor() {
+    private fun busyFloor(hold: Boolean = true) {
         if (!shown) return
+        if (hold) holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs
         try { LiveNative.nativeSetBackground(true) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") }
         ui.removeCallbacks(toFront); ui.postDelayed(toFront, kFrontGraceMs)
     }
