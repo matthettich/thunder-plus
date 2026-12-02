@@ -29,6 +29,7 @@
 #include "a5_xrun.h"
 #include "buf_tune.h"
 #include "engine_slot.h"
+#include "core_mask.h"
 #include "floor_policy.h"
 #include "live_engine.h"
 #include "midi_in.h"
@@ -284,32 +285,107 @@ constexpr int64_t kAffDelayNs = 1000000000LL;   // GUESS: 1 s after the change
 std::atomic<int64_t> g_affAtNs{0};              // 0: no read pending
 std::atomic<uint64_t> g_affShown{0}, g_affHid{0};
 std::atomic<bool> g_affShownSet{false}, g_affHidSet{false};
+// 2 Dec: the renderer keeps off the slowest cores (core_mask.h). Capacities are read once at rendStart (cpu_capacity, else cpuinfo_max_freq for ALL cpus; any unreadable = no change), the mask is applied ON the renderer
+// thread at its start, about kAffDelayNs after each hidden / shown change (with the diagnostic read), and again whenever a check (every kAffCheckNs) finds the thread's mask is no longer the one asked for.
+// ALWAYS, shown too (the lead's preference: on screen the adaptive depth already had to learn 6 q; no reason found against). The audio CALLBACK thread is not touched.
+constexpr int kMaxCpus = 64;
+int64_t g_cap[kMaxCpus]; int g_nCpu = 0;                  // the renderer's alone (written at rendStart, read by the status text after: a status figure)
+std::atomic<uint64_t> g_lowMask{0}, g_affAsked{0}, g_affNow{0};   // the lowest class's CPUs; the mask last asked for (0: nothing asked); the thread's mask at the last look
+std::atomic<int> g_affApplied{0}, g_affFails{0}, g_capKind{0};     // sched_setaffinity calls made / refused; 1 cpu_capacity, 2 cpuinfo_max_freq, 0 none readable
+constexpr int64_t kAffCheckNs = 2000000000LL;                      // GUESS: look at the mask every 2 s
+std::atomic<int64_t> g_affCheckAt{0};
+bool readLong(const char* path, int64_t* v) { FILE* f = std::fopen(path, "r"); if (!f) return false; long long x = -1; const int r = std::fscanf(f, "%lld", &x); std::fclose(f); if (r != 1 || x < 0) return false; *v = x; return true; }
+void readCapacities() {
+  long n = sysconf(_SC_NPROCESSORS_CONF); g_nCpu = n < 1 ? 0 : (n > kMaxCpus ? kMaxCpus : (int)n); g_capKind = 0; g_lowMask = 0;
+  for (int kind = 1; kind <= 2 && g_capKind.load() == 0; kind++) {
+    bool ok = g_nCpu > 0;
+    for (int i = 0; i < g_nCpu && ok; i++) { char p[96]; std::snprintf(p, sizeof p, kind == 1 ? "/sys/devices/system/cpu/cpu%d/cpu_capacity" : "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i); ok = readLong(p, &g_cap[i]); }
+    if (ok) g_capKind = kind;
+  }
+  if (g_capKind.load() == 0) { for (int i = 0; i < g_nCpu; i++) g_cap[i] = -1; return; }
+  int64_t lo = g_cap[0]; for (int i = 1; i < g_nCpu; i++) if (g_cap[i] < lo) lo = g_cap[i];
+  uint64_t m = 0; for (int i = 0; i < g_nCpu; i++) if (g_cap[i] == lo) m |= 1ull << i;
+  g_lowMask = m;
+}
+// The thread's mask now (0 when the call fails); on the renderer thread. Applies core_mask.h's answer when it differs and remembers what was asked.
+uint64_t affinityNow(pid_t tid) { cpu_set_t set; CPU_ZERO(&set); uint64_t m = 0; if (sched_getaffinity(tid, sizeof set, &set) == 0) { for (int i = 0; i < 64; i++) if (CPU_ISSET(i, &set)) m |= 1ull << i; } return m; }
+void applyCores(pid_t tid) {
+  uint64_t cur = affinityNow(tid);
+  if (cur == 0) return;
+  const uint64_t want = tpa::coresToUse(g_cap, g_nCpu, cur);
+  if (want != cur) {
+    cpu_set_t set; CPU_ZERO(&set); for (int i = 0; i < 64; i++) if (want >> i & 1) CPU_SET(i, &set);
+    g_affApplied.fetch_add(1, std::memory_order_relaxed);
+    if (sched_setaffinity(tid, sizeof set, &set) != 0) { if (g_affFails.fetch_add(1, std::memory_order_relaxed) == 0) LOGI("renderer cores: sched_setaffinity(0x%llx) failed: errno %d", (unsigned long long)want, errno); }
+    else cur = affinityNow(tid) ? affinityNow(tid) : want;
+  }
+  g_affAsked.store(want, std::memory_order_relaxed); g_affNow.store(cur, std::memory_order_relaxed);
+}
+// Hidden-only load figures (2 Dec; the lifetime ones above mix shown and hidden): per quantum while hidden, by the renderer alone (relaxed stores).
+std::atomic<uint64_t> g_hidQ{0}, g_hidWorkNs{0}, g_hidOver{0}, g_hidQNs{0};   // quanta, their work, those over a quantum of real time, the quantum's length
+std::atomic<double> g_hidPeak{0.0};
+std::atomic<uint64_t> g_shQ{0}, g_shWorkNs{0}, g_shOver{0}, g_shQNs{0};   // the same three figures for the quanta rendered while SHOWN (the lead's ask 2 Dec: the 20 short reads on screen)
+std::atomic<double> g_shPeak{0.0};
+std::atomic<uint64_t> g_clsLowN{0}, g_clsLowNs{0}, g_clsOtherN{0}, g_clsOtherNs{0};   // sampled quanta (every 16th while hidden) by the class of the cpu they ran on: work ns
 void rendStart(void*, int64_t quantumNs) {
   pthread_setname_np(pthread_self(), "ThunderRender");
   const int tid = (int)gettid();
   g_affAtNs.store(monoNs() + kAffDelayNs, std::memory_order_relaxed);   // 1 Dec: the mask of this thread, read about a second after it started (shown or hidden, whichever holds then)
+  readCapacities(); g_affAsked.store(0); g_affCheckAt.store(monoNs() + kAffCheckNs, std::memory_order_relaxed);
   g_rh.tid = tid; g_rh.n = 0; g_rh.reports = 0; g_rh.fails = 0; g_rh.cpu = -1; g_rh.sess = nullptr;
   // nice -19 (Android's THREAD_PRIORITY_URGENT_AUDIO), -16 (AUDIO) if that is refused; the scheduling class stays the ordinary one (the point of this thread: the low-latency callback thread is the one the Fold runs slowly)
   if (setpriority(PRIO_PROCESS, (id_t)tid, -19) != 0) setpriority(PRIO_PROCESS, (id_t)tid, -16);
   errno = 0; g_rh.nice = getpriority(PRIO_PROCESS, (id_t)tid);
+  applyCores((pid_t)tid);   // 2 Dec: before the first quantum
   if (!g_hint.getManager || !g_hint.create || !g_hint.report || !g_hint.close) { g_rh.state = 1; return; }
   void* mgr = g_hint.getManager();
   const int32_t t = (int32_t)tid;
   g_rh.sess = mgr ? g_hint.create(mgr, &t, 1, quantumNs * kRendHintPct / 100) : nullptr;
   g_rh.state = g_rh.sess ? 2 : 3;
 }
-void rendWork(void*, int64_t workNs, int64_t) {
+void rendWork(void*, int64_t workNs, int64_t quantumNs) {
   const bool hid = g_hidden.load(std::memory_order_relaxed);
+  if (hid) {   // 2 Dec: the hidden-only load (single writer: this thread)
+    g_hidQ.store(g_hidQ.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    g_hidWorkNs.store(g_hidWorkNs.load(std::memory_order_relaxed) + (uint64_t)(workNs > 0 ? workNs : 0), std::memory_order_relaxed);
+    g_hidQNs.store((uint64_t)quantumNs, std::memory_order_relaxed);
+    if (quantumNs > 0) {
+      const double now = (double)workNs / (double)quantumNs, prev = g_hidPeak.load(std::memory_order_relaxed);
+      g_hidPeak.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // the same peak-hold as the lifetime one
+      if (workNs > quantumNs) g_hidOver.store(g_hidOver.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
+  }
+  else {
+    g_shQ.store(g_shQ.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    g_shWorkNs.store(g_shWorkNs.load(std::memory_order_relaxed) + (uint64_t)(workNs > 0 ? workNs : 0), std::memory_order_relaxed);
+    g_shQNs.store((uint64_t)quantumNs, std::memory_order_relaxed);
+    if (quantumNs > 0) {
+      const double now = (double)workNs / (double)quantumNs, prev = g_shPeak.load(std::memory_order_relaxed);
+      g_shPeak.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);
+      if (workNs > quantumNs) g_shOver.store(g_shOver.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
+  }
   if ((g_rh.n++ & (hid ? 15u : 63u)) == 0) {
     const int c = sched_getcpu();
     g_rh.cpu.store(c, std::memory_order_relaxed);
-    if (hid) g_cpuHid[c < 0 ? 0 : (c >= kCpuBins ? kCpuBins - 1 : c)].fetch_add(1, std::memory_order_relaxed);
-    const int64_t at = g_affAtNs.load(std::memory_order_relaxed);
-    if (at != 0 && monoNs() >= at) {   // (a vDSO clock read; the one affinity syscall of this episode: it neither allocates nor blocks)
-      cpu_set_t set; CPU_ZERO(&set); uint64_t m = 0;
-      if (sched_getaffinity((pid_t)g_rh.tid.load(), sizeof set, &set) == 0) { for (int i = 0; i < 64; i++) if (CPU_ISSET(i, &set)) m |= 1ull << i; }
-      if (hid) { g_affHid.store(m, std::memory_order_relaxed); g_affHidSet.store(true, std::memory_order_relaxed); } else { g_affShown.store(m, std::memory_order_relaxed); g_affShownSet.store(true, std::memory_order_relaxed); }
-      g_affAtNs.store(0, std::memory_order_relaxed);
+    if (hid) {
+      g_cpuHid[c < 0 ? 0 : (c >= kCpuBins ? kCpuBins - 1 : c)].fetch_add(1, std::memory_order_relaxed);
+      const bool low = c >= 0 && c < 64 && (g_lowMask.load(std::memory_order_relaxed) >> c & 1);   // the lowest capacity class (none known: every sample counts as "other")
+      std::atomic<uint64_t>& cn = low ? g_clsLowN : g_clsOtherN; std::atomic<uint64_t>& cw = low ? g_clsLowNs : g_clsOtherNs;
+      cn.store(cn.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); cw.store(cw.load(std::memory_order_relaxed) + (uint64_t)(workNs > 0 ? workNs : 0), std::memory_order_relaxed);
+    }
+    const int64_t nowNs = monoNs(), at = g_affAtNs.load(std::memory_order_relaxed);
+    const bool diag = at != 0 && nowNs >= at, check = nowNs >= g_affCheckAt.load(std::memory_order_relaxed);
+    if (diag || check) {   // (a vDSO clock read; a syscall or two about every 2 s: neither allocates nor blocks)
+      g_affCheckAt.store(nowNs + kAffCheckNs, std::memory_order_relaxed);
+      const pid_t tid = (pid_t)g_rh.tid.load();
+      const uint64_t seen = affinityNow(tid), asked = g_affAsked.load(std::memory_order_relaxed);
+      if (diag || (seen != 0 && seen != asked)) applyCores(tid);   // the system reset it, or a hidden / shown change: apply again (a no-op when the mask is already right)
+      const uint64_t m = g_affNow.load(std::memory_order_relaxed);
+      if (diag) {
+        if (hid) { g_affHid.store(m, std::memory_order_relaxed); g_affHidSet.store(true, std::memory_order_relaxed); } else { g_affShown.store(m, std::memory_order_relaxed); g_affShownSet.store(true, std::memory_order_relaxed); }
+        g_affAtNs.store(0, std::memory_order_relaxed);
+      }
     }
   }
   if (!g_rh.sess) return;
@@ -996,7 +1072,24 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
       char sm[24] = "not read yet", hm[24] = "not read yet";
       if (g_affShownSet.load()) std::snprintf(sm, sizeof sm, "0x%llx", (unsigned long long)g_affShown.load());
       if (g_affHidSet.load()) std::snprintf(hm, sizeof hm, "0x%llx", (unsigned long long)g_affHid.load());
-      std::snprintf(b + at, sizeof b - at, "  renderer allowed-cpu mask: shown %s, hidden %s", sm, hm);
+      at += (size_t)std::snprintf(b + at, sizeof b - at, "  renderer allowed-cpu mask: shown %s, hidden %s", sm, hm);
+    }
+    // 2 Dec: the renderer's load WHILE HIDDEN (not mixed into the lifetime figures above) and the cores it keeps off. Settles "slower than real time on the little cores" next time.
+    if (at + 400 < sizeof b) {
+      const uint64_t hq = g_hidQ.load(), ln = g_clsLowN.load(), on = g_clsOtherN.load(); const double qn = (double)g_hidQNs.load();
+      auto pct = [qn](uint64_t ns, uint64_t n) { return n && qn > 0 ? 100.0 * ((double)ns / (double)n) / qn : 0.0; };
+      at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer while hidden: %llu quanta, load avg %.0f%% peak %.0f%% of real time, %llu quanta over real time (%.1f%%)  sampled work on the lowest core class %.0f%% (%llu samples, cpus 0x%llx), on the others %.0f%% (%llu samples)",
+        (unsigned long long)hq, pct(g_hidWorkNs.load(), hq), 100.0 * g_hidPeak.load(), (unsigned long long)g_hidOver.load(), hq ? 100.0 * (double)g_hidOver.load() / (double)hq : 0.0,
+        pct(g_clsLowNs.load(), ln), (unsigned long long)ln, (unsigned long long)g_lowMask.load(), pct(g_clsOtherNs.load(), on), (unsigned long long)on);
+    }
+    if (at + 200 < sizeof b) {
+      const uint64_t sq = g_shQ.load(); const double sn = (double)g_shQNs.load();
+      at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer while shown: %llu quanta, load avg %.0f%% peak %.0f%% of real time, %llu quanta over real time (%.1f%%)", (unsigned long long)sq, sq && sn > 0 ? 100.0 * ((double)g_shWorkNs.load() / (double)sq) / sn : 0.0, 100.0 * g_shPeak.load(), (unsigned long long)g_shOver.load(), sq ? 100.0 * (double)g_shOver.load() / (double)sq : 0.0);
+    }
+    if (at + 300 < sizeof b) {
+      at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer cores: asked 0x%llx, has 0x%llx (set %d times, refused %d), capacities (%s)", (unsigned long long)g_affAsked.load(), (unsigned long long)g_affNow.load(), g_affApplied.load(), g_affFails.load(),
+        g_capKind.load() == 1 ? "cpu_capacity" : g_capKind.load() == 2 ? "cpuinfo_max_freq" : "unreadable: no change");
+      for (int i = 0; i < g_nCpu && g_capKind.load() != 0 && at + 20 < sizeof b; i++) at += (size_t)std::snprintf(b + at, sizeof b - at, " %d:%lld", i, (long long)g_cap[i]);
     }
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);

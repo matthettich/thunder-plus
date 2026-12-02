@@ -10,6 +10,7 @@
 //      callbacks and refilled, and a lifted floor never start one; the counts and times in AheadStats.
 //   9. (1 Dec) the HIDDEN floor of 144 quanta (384 ms): floorOf, the ring holds it, one catch-up to reach it, no flapping while callbacks drain and the renderer refills, a stall of 300 ms is one catch-up, the ring
 //      shrinks by reads alone when the app comes back (144 -> 48 -> 0) with no quantum rendered, the hidden short-read counts and the renderer's longest gap under target while hidden.
+//  10. (2 Dec) coresToUse: which CPUs the renderer may use (uniform / unreadable / single class = no change; 2 little + 5 mid + 1 prime = the six; an already restricted mask; never empty).
 //   0. (30 Nov, build 1010's click switching apps) ShortReadFade alone, against a sine: full reads bit-identical, and no sample-to-sample step above the signal's own plus a fade
 //      step across forced short reads of every shape (a gap inside a callback, a gap at a callback's start, a gap inside the fade in, one-frame callbacks). Section 3 checks it in the engine.
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include <vector>
 
 #include "ahead_ring.h"
+#include "core_mask.h"
 #include "floor_policy.h"
 #include "short_read_fade.h"
 #include "live_engine.h"
@@ -585,6 +587,26 @@ int main() {
     { const int64_t g0 = G.aheadStats(false).hidGapMaxNs; std::this_thread::sleep_for(std::chrono::milliseconds(60)); G.render(d128.data(), 128, nowNs());   // a renderer ASLEEP on a full ring (60 ms) is not a stall
       waitFor([&] { return G.aheadFull(); }, 3000); CHECK(G.aheadStats(false).hidGapMaxNs == g0, "sleeping on a full ring is not counted"); }
     G.stopThreads(); G.destroy();
+  }
+  // 10. (2 Dec) the renderer's cores
+  {
+    const int64_t fold[8] = {307, 307, 1024, 1024, 1024, 1024, 1024, 1024};   // (shape only) 2 little + 6 others
+    const int64_t three[8] = {250, 250, 700, 700, 700, 700, 700, 1024};        // 2 little + 5 mid + 1 prime
+    const int64_t flat[8] = {512, 512, 512, 512, 512, 512, 512, 512};
+    const int64_t bad[8] = {250, 250, 700, -1, 700, 700, 700, 1024};
+    CHECK(coresToUse(three, 8, 0xff) == 0xfc, "2 little + 5 mid + 1 prime: the six: 0x%llx", (unsigned long long)coresToUse(three, 8, 0xff));
+    CHECK(coresToUse(fold, 8, 0xff) == 0xfc, "two classes: the lower one is dropped");
+    CHECK(coresToUse(flat, 8, 0xff) == 0xff, "uniform capacities: no change");
+    CHECK(coresToUse(bad, 8, 0xff) == 0xff, "one unreadable capacity: no change");
+    CHECK(coresToUse(nullptr, 8, 0xff) == 0xff && coresToUse(three, 0, 0xff) == 0xff && coresToUse(three, 65, 0xff) == 0xff, "no data / bad size: no change");
+    CHECK(coresToUse(three, 8, 0xfc) == 0xfc, "already restricted to the six: unchanged (the middle class is NOT the lowest of the phone)");
+    CHECK(coresToUse(three, 8, 0xf0) == 0xf0, "restricted to mid and prime: unchanged");
+    CHECK(coresToUse(three, 8, 0x0f) == 0x0c, "restricted to cpu0-3: the little ones go");
+    CHECK(coresToUse(three, 8, 0x03) == 0x03, "restricted to the little ones only: never an empty set");
+    CHECK(coresToUse(three, 8, 0x07) == 0x04, "allowed little + one mid: the mid one");
+    CHECK(coresToUse(three, 8, 0x1ff) == 0x1fc, "a bit outside the n CPUs read is left as it was");
+    const int64_t one[1] = {512}; CHECK(coresToUse(one, 1, 1) == 1, "a single-class single core phone: no change");
+    const int64_t two[2] = {100, 200}; CHECK(coresToUse(two, 2, 3) == 2 && coresToUse(two, 2, 1) == 1, "two cores: the faster one; only the slow one allowed: unchanged");
   }
   std::printf(g_fail ? "test_android_render_ahead: %d FAILED\n" : "test_android_render_ahead: all passed\n", g_fail);
   return g_fail ? 1 : 0;
