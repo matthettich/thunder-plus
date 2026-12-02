@@ -1097,11 +1097,14 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - Then tell Claude "the secrets are set": it runs the Native workflow with `release` ticked and checks the APK name ends `-signed.apk`.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
 3. **Test APK for the Fold is ready (25 Nov, debug key).** On a computer signed in to GitHub: https://github.com/matthettich/thunder-plus/actions/runs/45720173488 → Artifacts → `thunder-plus-android-beta-apk` (a zip with the .apk). Copy the .apk to the phone, open it, allow "install unknown apps" for the app you opened it with. It installs as "Thunder Plus beta" beside the web app (its own songs). Then run `native/tests/ANDROID-CHECKLIST.md` (on `native`) and tell Claude what you find. NOTE: it is signed with the public debug key, so a later build signed with YOUR key will not install over it (uninstall first; songs saved inside it go with it: save them to the songs folder first).
-4. **Open, no hurry:** an Apple Developer membership (only if a signed Mac / iOS build is wanted); whether the page client's fallback message, the 2.5 s "engine stopped" wait and "a refused edit keeps playing" are as wanted once he has used the Android beta.
+4. **Decided 1 Dec (owner): no signed Mac build** (no Apple Developer membership) unless he ever sells the app; then everything that cannot be sold (e.g. the GPL LXR code) comes out. Unsigned Mac app: right-click → Open on first launch. **Open, no hurry:** whether the page client's fallback message, the 2.5 s "engine stopped" wait and "a refused edit keeps playing" are as wanted once he has used the Android beta.
 
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Android beta 1089 (screen-off: deep ring + wake lock; bigger ≡)**
+- [x] **Fold, ELECTRO, screen off 30 s:** owner 1 Dec 22:07-22:11: folded steady 0 hidden short reads, unfolded steady 3, UNFOLDED WHILE OFF 249 (renderer on the little cores; follow-up PR #475 waits for Fable). Owner: a small stutter on fold / unfold is acceptable if it cannot be solved.
 
 **Build 723 (native app: no service worker; PLAY's redraw)**
 - [ ] **Fold (native app):** open the app, play a song, copy the log. Pass: no line `service worker (offline use and updates) did not register`; after PLAY the playback report's `long frame` line is shorter than the 170 to 270 ms before (the `BUTTON#kPlay.onpointerdown` part about 10 ms), or gone. The first PLAY after the app starts may still be slow.
