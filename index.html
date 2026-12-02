@@ -25217,6 +25217,12 @@ const MST_SILENT = {inPk:0, outPk:0, tp:0, inLu:-180, outLu:-180, comp:0, compIn
 function mstNativeWant(){
   return NCON() && tp.nc && mwOpenNow && !document.hidden;
 }
+/* NATIVE CORE (build 722, track + master meters): while the shell's engine plays, the page's own graph is silent, so draw() takes each track's peak (slots 0..31) and the master L / R peaks (slots 33 / 34) from the engine's
+   `meters` record (70 floats, 30 a second; the client calls metersIn) instead of the analysers. The record is used once, when it arrives (that is the 'p' the analyser's read gives); the page's decay, hold and floors then run as ever.
+   A record older than 600 ms counts as silence. Not reported by the engine (so empty here): the TRIM light, the Deck strip, the header meter, the spectrum / scope. */
+let nmA = null, nmT = 0, nmN = 0, nmU = 0;
+function metersNativeIn(a){ if (a && a.length >= 70){ nmA = a; nmT = performance.now(); nmN++; } }
+function ncMeters(){ return NCON() && tp.nc; }
 function mstNativeIn(o){ if (o && typeof o === 'object'){ mstMeter = o; mstMeterT = performance.now(); } }
 function mstM(){
   if (!(NCON() && tp.nc)) return mstMeter;
@@ -25400,7 +25406,9 @@ const ncSongHost = () => ({
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
     Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
-    songBtn(); draw(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);   // (no bgPlay: the shell holds the media session and the process)
+    songBtn(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);
+    // build 723: draw() is a whole-screen redraw that reads layout (arrRows -> getBoundingClientRect) right after songBtn() changed a class on <html>: it forced a full style + layout inside the pointerdown (about 40 of the 50 ms on a desktop, 170-270 ms on the Fold). It runs in the next task, so the PLAY message (sent from a promise after this handler) goes first.
+    setTimeout(() => { try { draw(); } catch(e){ tpLog('native PLAY: draw', e); } }, 0);   // (no bgPlay: the shell holds the media session and the process)
     return o;
   },
   // PC4 (live edits): what the client needs to tell what changed. fxSlot: the page's own mapping of one effect slot (tfxChain's, without pumpSync's side effect); chainMods: id -> type of the chains patch's modules; pdc: the latency mode as the core's number.
@@ -25424,6 +25432,8 @@ const ncSongHost = () => ({
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
   mstWant:() => mstNativeWant(), mstIn:o => mstNativeIn(o),
+  // build 722 (track + master meters): the shell's 70-float meters record
+  metersIn:a => metersNativeIn(a),
   // The shell's engine cannot play this PLAY: the old engine does, from the top of tStart (o._nf keeps the native engine from being asked again)
   fallback:(mode, o) => { try { tStop(true); } catch(e){} tStart(mode, Object.assign({}, o, {_nf:true})); },
   // The shell stopped (a song's end, a fatal error, headphones pulled): the transport shows stopped
@@ -27748,7 +27758,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 721;
+const BUILD = 723;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36701,8 +36711,10 @@ function frame(){
     const dk = Math.pow(0.86, Math.max(0.5, mt - mScanT) * 0.12);   // 0.86 per 8.3ms frame, in real time
     mScanT = mt;
     const hold = meterHold();   // METERS: OFF while playing: the track meters and the TRIM light are only painted, so they are not read; the master is (its peak and CLIP)
-    if (!hold) for (let t = 0; t < ntr(); t++){ const b = rt.pl.buses[t]; b.an.getFloatTimeDomainData(mbuf);
-      let p = 0; for (let i = 0; i < mbuf.length; i++){ const a = mbuf[i] < 0 ? -mbuf[i] : mbuf[i]; if (a > p) p = a; }
+    const nat = ncMeters(), nfr = nat && nmA && nmN !== nmU && mt - nmT <= 600; if (nat) nmU = nmN;   // build 722: a native run: the engine's record (once, when it arrives) in place of the analysers
+    if (!hold) for (let t = 0; t < ntr(); t++){ const b = rt.pl.buses[t]; let p = 0;
+      if (nat){ if (nfr && t < 32) p = nmA[2 * t]; } else { b.an.getFloatTimeDomainData(mbuf);
+        for (let i = 0; i < mbuf.length; i++){ const a = mbuf[i] < 0 ? -mbuf[i] : mbuf[i]; if (a > p) p = a; } }
       const nl = Math.max(p, b.lv * dk), v = nl < 0.002 ? 0 : nl; if (v !== b.lv){ mDirty = true; b.lv = v; } if (!(b.lvA >= v)) b.lvA = v; }   // lvA: the highest since the last paint (METERS: LIGHT paints it, not the latest)
     // GAIN STAGING: the Mixer's TRIM light, from what the shown tracks send in (after TRIM): the peak held 0.6 s, then falling
     if (!hold && tv === 'mixer' && trimEls.length) for (let i = 0; i < mixN; i++){ const b = rt.pl.buses[mixL + i]; if (!b || !b.ai) continue; b.ai.getFloatTimeDomainData(mbuf);
@@ -36711,8 +36723,9 @@ function frame(){
       if (p >= b.ipk){ b.ipk = p; b.ipt = mt; } else if (mt - b.ipt > 600){ b.ipk = Math.max(p, b.ipk * dk); if (b.ipk < 0.0005) b.ipk = 0; }
       b.iseen = mt; if (b.ipk !== was) mDirty = true; }
     if (rt.man){ const now = mt;
-      rt.man.forEach((a, s) => { a.getFloatTimeDomainData(mbuf2);
-        let p = 0; for (let i = 0; i < mbuf2.length; i++){ const v = mbuf2[i] < 0 ? -mbuf2[i] : mbuf2[i]; if (v > p) p = v; }
+      rt.man.forEach((a, s) => { let p = 0;
+        if (nat){ if (nfr) p = nmA[66 + 2 * s]; } else { a.getFloatTimeDomainData(mbuf2);
+          for (let i = 0; i < mbuf2.length; i++){ const v = mbuf2[i] < 0 ? -mbuf2[i] : mbuf2[i]; if (v > p) p = v; } }
         const nl = Math.max(p, rt.mlv[s] * dk), v = nl < 0.0002 ? 0 : nl; if (v !== rt.mlv[s]){ mDirty = true; rt.mlv[s] = v; } if (!(rt.mlA[s] >= v)) rt.mlA[s] = v;
         if (p >= rt.mpk[s] || now - rt.mpt[s] > 1500){ if (p !== rt.mpk[s]) mDirty = true; rt.mpk[s] = p; rt.mpt[s] = now; } }); }
     if (hold){ if (!mtrBlank){ mtrBlank = true; paintMeters(); deckMetersPaint(); } }   // empty once, then nothing is written until STOP
@@ -38290,6 +38303,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [723, '1 Dec', ['Android app: PLAY no longer freezes the page for a fifth of a second (the whole-screen redraw now runs just after the sound is started, not before it)', 'The native apps no longer try to register the offline service worker (the Android log showed an error on every start); the website is unchanged']],
   [721, '1 Dec', ['Android app: Settings → Sequencer now says Native core when the native engine is the one playing (it said Page (old), which it was not)', 'Pattern view: with FOLLOW off, the bright playhead now means the song row you are looking at is playing. A track that plays the same phrase on another song row shows a faint playhead instead (before, only those tracks kept a bright playhead once the song moved on, which looked random)']],
   [720, '1 Dec', ['pump updated: the new effect pump WARBLE (tape warble: wow, flutter, drift, saturation, hiss, dropouts, a Bloom button and a tape Stop) is under Modulation; pump VERB has three new pitched modes, Aura, Infinite and Fifths, and six new presets; pump BOUNCE no longer clicks']],
   [719, '1 Dec', ['Native app (Mac, Android): the pads on the Synth screen (and the INST LIST in the tracker, and the scope) light as each note sounds while the new engine plays. PLAYHEAD OFFSET moves them with the playhead.']],
@@ -39555,7 +39569,9 @@ applyPlatform();
 /* ---------- updates ---------- */
 // The installed app has no pull-to-refresh, so it checks for a new version when it opens and whenever it comes
 // back to the front, and shows a button when one is ready. Project → UPDATE APP reloads on demand.
-const hadSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+// Build 723: the native shells serve the page from the app itself (Android https://appassets.androidplatform.net, Mac / Windows app://thunder); they update by installing a new app, and Android's registration always failed. Same test as the register line at the end of the page.
+const NATIVE_SHELL = !!(window.thunderCore || window.thunderDesktop || location.protocol === 'app:' || location.hostname === 'appassets.androidplatform.net');
+const hadSW = !NATIVE_SHELL && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
 // Samples, SoundFonts and the song live in this origin's storage; ask the browser to keep it when the device runs low
 // on space (Chrome grants this silently to an installed app) instead of evicting it like a visited site's cache.
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
@@ -39581,11 +39597,11 @@ const DESKTOP_APP = location.protocol === 'app:';
 { const u = document.getElementById('updBtn'); if (u){ if (DESKTOP_APP){ u.hidden = true; const n = el('span', 'lbl', 'Automatically checks for updates on launch'); u.after(n); } else u.addEventListener('click', () => checkUpdate(true)); } }
 async function checkUpdate(manual){
   if (DESKTOP_APP) return;
-  const sw = navigator.serviceWorker && location.protocol === 'https:';
+  const sw = !NATIVE_SHELL && navigator.serviceWorker && location.protocol === 'https:';
   if (sw){ try { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch(e){} }
   if (manual){ toast('Updating…'); setTimeout(applyUpdate, 500); }
 }
-if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) updBanner(); });
+if (!NATIVE_SHELL && navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) updBanner(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
 // BATTERY (8 Nov): the screen coming back restarts every loop that parks while the app is hidden (the tracker frame loop, the header
 // meter, the bass picture, the sound editor's scope, the master window); each re-checks its own conditions.
@@ -39832,7 +39848,7 @@ if (new URLSearchParams(location.search).has('seqtest')) window.__seqTest = {
 <script src="pump/ui/chop.js?v=1"></script>
 <script>
 try { if (window.__ncBoot) window.__ncBoot(); } catch(e){ try { tpLog('native core client: boot failed', e); } catch(_){} }   // build 687: the client loader and the audio settings live inside the main script's own scope, so this script cannot name them (it threw a ReferenceError on every load from build 677 to 686, which also skipped the service worker lines below)
-if ('serviceWorker' in navigator && location.protocol === 'https:'){
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window.thunderCore || window.thunderDesktop || location.hostname === 'appassets.androidplatform.net')){   // build 723: not inside the native shells (same test as NATIVE_SHELL above; the script scope differs)
   try { if (window.self === window.top) navigator.serviceWorker.register('sw.js').catch(e => tpLog('service worker (offline use and updates) did not register', e)); } catch(e){ tpLog('service worker (offline use and updates) did not register', e); }
 }
 </script>
