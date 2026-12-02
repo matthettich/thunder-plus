@@ -1021,6 +1021,7 @@ if(TARGET thunder_lxr)
   add_executable(test_lxr test_lxr.cpp)
   target_link_libraries(test_lxr PRIVATE thunder_lxr thunder_core)
   target_include_directories(test_lxr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_definitions(test_lxr PRIVATE LXR_XPLAT_F32="${CMAKE_CURRENT_SOURCE_DIR}/golden/lxr_xplat.f32")   # W-LXR parity: the Linux / GCC render the other platforms are compared with
   if(NOT MSVC)
     target_compile_options(test_lxr PRIVATE -Wall -Wextra)
   endif()

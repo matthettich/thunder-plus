@@ -41,7 +41,13 @@ add_subdirectory(core)
 # W-LXR (overnight 1 Dec): the Windows desktop shell is built with cl.exe, which cannot compile the GNU C firmware, so ELECTRO's drum pads (lxsnare) made the whole song fall back to the page's engine there
 # (test_desktop_song_corpus showed it). As for the effects (W-TFX) and pump (W-PUMP): a clang-cl configure builds the module when asked (THUNDER_LXR_CLANGCL=ON; off by default, so the Core clang-cl job is
 # unchanged), and the cl.exe shell links that library (THUNDER_LXR_PREBUILT_DIR=<clang-cl build>\lxr\Release).
-option(THUNDER_LXR_CLANGCL "W-LXR: build the LXR module with clang-cl (-T ClangCL) for the Windows desktop shell" OFF)
+# W-LXR parity (2 Dec): ON by default in a clang-cl configure (the Core clang-cl job builds the module and runs test_lxr, its cross-platform check against the Linux render, on Windows); OFF in a cl.exe configure.
+if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+  set(_LXR_CLANGCL_DEFAULT ON)
+else()
+  set(_LXR_CLANGCL_DEFAULT OFF)
+endif()
+option(THUNDER_LXR_CLANGCL "W-LXR: build the LXR module with clang-cl (-T ClangCL) for the Windows desktop shell" ${_LXR_CLANGCL_DEFAULT})
 set(THUNDER_LXR_PREBUILT_DIR "" CACHE PATH "W-LXR: a clang-cl build's lxr\\Release folder holding thunder_lxr.lib (the cl.exe desktop shell links it)")
 if(THUNDER_WITH_LXR AND (NOT MSVC OR (THUNDER_LXR_CLANGCL AND CMAKE_C_COMPILER_ID STREQUAL "Clang") OR THUNDER_LXR_PREBUILT_DIR))
   add_subdirectory(lxr)
