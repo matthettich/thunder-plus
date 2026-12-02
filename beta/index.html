@@ -27761,7 +27761,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 725;
+const BUILD = 726;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -28904,8 +28904,8 @@ function projRows(){
       info:() => 'FX: the bottom panel shows the track’s eight effects side by side with all their values (drag one up or down, the wheel once the mouse rests on it, double-click to type a value, Alt-click or right-click to reset), …CHAINS and VOL / PAN; INST steps aside. CLASSIC: the panel as it was (SCOPE, INST, …CHAINS, one effect at a time, TRACK)'},
     {l:'PERFORM PART', ck:'Show PERFORM in the bottom panel', get:() => deck.perfOn ? 1 : 0, set:v => setDeck('perfOn', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'A part in the bottom panel for playing live: FILL, a reload point, parts, the crossfader between two scenes, eight macros, and the editors for scenes, macros and each track’s locks and LFO (CND, XFD, MAC, PRT and LK1–LK4 drive them from the song)'},
-    {l:'BOTTOM PANEL', ck:'Show the bottom panel', get:() => deck.on ? 1 : 0, set:v => setDeck('on', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'KEYS mode with the keypad off: a panel at the bottom with a spectrum of the master, quick controls for the current instrument, its chains and the current track’s effects, and a channel strip for the current track. Click INST, …CHAINS or FX to fold that part to a narrow strip; click the strip to open it again'},
+    {l:'BOTTOM PANEL', ck:'Show the bottom panel (KEYS mode, keypad off)', get:() => deck.on ? 1 : 0, set:v => setDeck('on', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'Only in KEYS mode (INPUT) with the on-screen keypad off; in PAD mode the pad takes its place. A panel at the bottom with a spectrum of the master, quick controls for the current instrument, its chains and the current track’s effects, and a channel strip for the current track. Click INST, …CHAINS or FX to fold that part to a narrow strip; click the strip to open it again'},
     {l:'STAGE', opts:true, get:() => STG.indexOf(stage), set:v => setStage(STG[v]), min:0, max:STG.length - 1, d:smallScr() ? 2 : 0, fmt:v => STG_NAMES[v],
       info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum; FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
     {l:'ANIMATIONS', ck:'Show animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
@@ -38310,6 +38310,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [726, '2 Dec', ['Settings: BOTTOM PANEL now says it shows only in KEYS mode with the keypad off (in PAD mode the pad takes its place)']],
   [725, '2 Dec', ['Native app (Mac, Android): the master meter in the top bar, and the level meter in the bottom FX bar, move again while the new engine plays (they only showed on the web engine)']],
   [724, '2 Dec', ['Native app (Mac, Android): the metronome click is back while the new engine plays. The engine makes it, so it sits on the beat; METRONOME and CLICK LEVEL work as before (a count-in is not there yet)']],
   [723, '1 Dec', ['Android app: PLAY no longer freezes the page for a fifth of a second (the whole-screen redraw now runs just after the sound is started, not before it)', 'The native apps no longer try to register the offline service worker (the Android log showed an error on every start); the website is unchanged']],
