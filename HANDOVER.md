@@ -567,6 +567,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 1 Dec: build 721, Pattern view: a dim "ghost" playhead for a phrase playing on another song row (branch `web/pv-ghost-playhead`, PR into `beta`)
+- Owner (1 Dec, Mac native and web, bETA tESTING eLECTRO, FOLLOW off): "it starts fine and then drops to displaying the scrolling on empty tracks... it just skips some?" Cause: `pvPlayMark` lit a column whenever the track played the phrase that column shows, on ANY song row. Once the song left the shown row, only tracks that use the same phrase on the next rows (07 / 08: PH 015, an FLX pattern on every row) kept a bright mark. Owner chose: bright = the shown song row is playing; the same phrase on another row = a dim mark.
+- `pvPlayMark`: with the song playing (`pvLay.song` and `tp.on`), a track whose position row differs from `pvLay.y` (the shown song row) gets class `pvgh` (a 22% wash of the skin's ink via `color-mix`) instead of `pvpl`. Phrase / sect playback and a stopped song keep the bright mark. `pvLay` carries `y` and `song`. Test: `tests/pv-track-playhead.test.js` (GHOST case).
+
 ### 1 Dec: build 720, pump re-pinned to c034b67: WARBLE (new effect), VERB's three pitched modes, BOUNCE click fix (branch `web/pump-c034b67`, PR into `beta`; web only, `native/` untouched)
 
 Re-pin from pump `59d7ea5` to pump `main` **c034b67** (pump PRs #10, #11, #12). Build number 719 is taken by PR #460, so this is 720.
@@ -1085,6 +1089,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 721 (Pattern view ghost playhead)**
+- [ ] **Computer (web or native), Pattern view, FOLLOW off, bETA tESTING eLECTRO:** PLAY from the shown song row. Pass: every playing track has the bright playhead on that row; when the song moves to the next row, the bright marks go and tracks 07 / 08 (the same FLX phrase on every row) show a faint playhead; when the song comes back to the shown row, bright again. With FOLLOW on nothing changes.
 
 **Build 720 (pump re-pinned to c034b67: WARBLE, VERB modes, BOUNCE clicks; web only)**
 - [ ] **Computer and phone: FX picker → Modulation → pWARB (pump WARBLE) on a track; play a sustained note or loop.** Pass: it lists with its 22 controls; WOW, FLUTTER and DRIFT bend the pitch like tape; AGE moves several at once; STOP slows the tape to a halt and releases back with no click.
