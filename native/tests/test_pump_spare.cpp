@@ -20,6 +20,7 @@
 
 #include "fx/fxhost.h"
 #include "fx/pumpfx.h"
+#include "rt/ftz.h"
 #include "rt/json.h"
 
 static int g_checks = 0, g_fail = 0;
@@ -60,7 +61,8 @@ Run run(int pt, Mode m, bool spares) {
   Sig g; float L[kBlk], Rr[kBlk]; int64_t n0 = 0;
   auto blk = [&](int count, bool service) {
     for (int b = 0; b < count; b++) {
-      if (spares && service && b % 8 == 0) h.serviceSpares();   // the live host's collect(): the control side between blocks
+      if (spares && service && b % 8 == 0) { std::thread([&] { h.serviceSpares(); }).join(); }   // the live host's collect(): a DIFFERENT thread from the renderer, with the thread's own floating-point mode (serviceSpares sets FTZ itself)
+      ScopedFtz ftz;   // the live renderer's mode (LiveEngine::render): the old path's fresh instance is made under it
       feed(g, L, Rr, kBlk); h.process(L, Rr, kBlk, (double)n0 / 48000.0); R.o.insert(R.o.end(), L, L + kBlk); R.o.insert(R.o.end(), Rr, Rr + kBlk); n0 += kBlk;
     }
   };

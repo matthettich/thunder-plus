@@ -37,6 +37,7 @@
 #include <thread>
 
 #include "fx/fxhost.h"
+#include "rt/ftz.h"
 #include "rt/jsmath.h"
 
 namespace thunder {
@@ -411,10 +412,14 @@ int FxHost::serviceSpares() {
       const uint64_t hash = spare_hash(r.pt, r.sr, r.npv, r.pv, r.bi, true, b.stHash);   // the wake stages the bypass ON
       const SpareRec* cur = b.spare.load(std::memory_order_acquire);   // (records are freed only here and by the box's last holder, and this request holds the box)
       if (!(cur && cur->hash == hash)) {
+        ScopedFtz ftz;   // the audio thread makes its fresh instance with flush-to-zero / denormals-are-zero set (rt/ftz.h): the spare is made in the same floating-point mode, and the control thread's own mode is restored on every exit
         float vals[512]; for (float& v : vals) v = std::nanf("");   // unwritten = the parameter's default (pump_new: NaN in the stage)
         for (int j = 0; j < r.npv && j < 512; j++) vals[j] = r.pv[j];
         if (r.bi >= 0 && r.bi < 512) vals[r.bi] = 1.f;
         void* inst = pump::prepare(r.pt, r.sr, vals, 512);
+        // (the prepare took milliseconds: the slot may have woken, been destroyed or asked again meanwhile; then this instance is not wanted. What is left is a wake between this check and the exchange below: harmless, the spare then
+        // sits in a running slot until the next rest replaces it, and it is hash-gated at any wake)
+        if (inst && (b.dead.load() || r.gen != b.gen.load() || !b.resting.load())) { pump::discard(inst); inst = nullptr; }
         if (inst) {
           for (int i = 0; i < b.nSt; i++) if (!b.stVal[i].empty()) pump::prepare_state(inst, b.stKey[i], b.stVal[i]);
           SpareRec* nr = new (std::nothrow) SpareRec{inst, hash};
