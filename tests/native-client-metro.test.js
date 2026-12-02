@@ -50,9 +50,9 @@ test('a shell without caps.metro is never sent metro', async () => {
   const r = await playing({ caps: {} }); r.setMetro({ on: true, lvl: 0.6 }); r.NC.metroSync(); r.fire();
   assert.equal(metros(r).length, 0);
 });
-test('the page: host.metro is the page\'s own wish, the build and the cache are 724', () => {
+test('the page: host.metro is the page\'s own wish, the build and the cache are 724 or later', () => {
   const src = H.read('index.html');
   assert.match(src, /metro:\(\) => \(\{on:metOn\(\), lvl:clamp\(recS\.lvl, 0, 100\) \/ 100\}\)/);
-  assert.match(src, /const BUILD = 724;/); assert.match(H.read('sw.js'), /thunderplus-v724/);
+  assert.ok(+(src.match(/const BUILD = (\d+);/) || [])[1] >= 724, 'build 724 or later'); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 724, 'cache 724 or later');
   assert.match(src, /function setMet\(v\)\{[^\n]*metSync\(\);/); assert.match(src, /recS\.lvl = v; recSave\(\); metSync\(\);/);
 });

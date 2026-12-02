@@ -567,6 +567,9 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 2 Dec: build 725, the top bar's master meter (and the FX bar strip) on the native engine (branch `beta-top-meter`)
+- Owner, 2 Dec 09:37, Android beta 1110: Mixer meters move (pass, #483), but the master meter in the top bar did not. Cause: `hmDraw` (the top bar's `#hMeter`) and `deckStripMeter` (the bottom FX bar's level strip) read only the page's own analysers, which are silent on a native run. Fix: on a native run (`ncMeters()`) both read the engine's 70-float `meters` record once per record (age limit 600 ms, as the Mixer): master L / R = floats 66 and 68 (slots 33, 34); the strip with a focus track uses the track's mono peak `a[2t]` for both bars (the record has no per-track L / R: METERS-DESIGN 7). Off the native engine nothing changed. Tests: the build pins are now ">= 724"; `ncMeters()` count 2 → 4; a new pin for the two reads. Nothing in `native/` changes (the page reaches the apps with the next beta → native sync).
+
 ### 2 Dec: build 724, the metronome click on the native engine (page half; branch `beta-native-click`, PR into `beta`; engine half on `native`: branch `n1/native-click`, notes `docs/port/CLICK-NOTES.md`)
 - Owner's known gap: no click while the native engine plays (the page's click is WebAudio and a native run has no AudioContext). The engine now renders it on its own beat clock (PADFLASH-DESIGN 4). The page sends ONE `metro {on, lvl, every}` message (`thunder-core-client.js` `metNote`: the whole state, at once, only when it changed; before `play`; after an engine rebuild; `NC.metroSync()` from METRONOME / CLICK LEVEL / REC). `on` is the page's `metOn()`, `lvl` is CLICK LEVEL / 100. Only a shell that says `hello.caps.metro` is sent it; an older shell stays silent as before.
 - Not built: the COUNT-IN bars on a native run (still falls back / silent). Tests: `tests/native-client-metro.test.js`; build, cache and `?v=15` pins.
@@ -1106,6 +1109,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 725 (native app: top bar master meter; needs the next native build carrying page 725)**
+- [ ] **Fold and Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed.
 
 **Build 724 (native app: metronome click; needs the matching `native` build of the app)**
 - [ ] **Fold and Mac native app:** Settings > METRONOME: ALWAYS, CLICK LEVEL 60%, PLAY a song. Pass: a click on every beat, higher and brighter on every 4th beat (counted from PLAY), landing on the kick (not before or after); CLICK LEVEL changes how loud it is (0% silent); OFF stops it within a beat; STOP stops it at once. METRONOME: REC clicks only with REC on. A count-in is not there yet. In a browser nothing changed.
