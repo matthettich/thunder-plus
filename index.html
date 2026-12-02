@@ -25217,6 +25217,12 @@ const MST_SILENT = {inPk:0, outPk:0, tp:0, inLu:-180, outLu:-180, comp:0, compIn
 function mstNativeWant(){
   return NCON() && tp.nc && mwOpenNow && !document.hidden;
 }
+/* NATIVE CORE (build 722, track + master meters): while the shell's engine plays, the page's own graph is silent, so draw() takes each track's peak (slots 0..31) and the master L / R peaks (slots 33 / 34) from the engine's
+   `meters` record (70 floats, 30 a second; the client calls metersIn) instead of the analysers. The record is used once, when it arrives (that is the 'p' the analyser's read gives); the page's decay, hold and floors then run as ever.
+   A record older than 600 ms counts as silence. Not reported by the engine (so empty here): the TRIM light, the Deck strip, the header meter, the spectrum / scope. */
+let nmA = null, nmT = 0, nmN = 0, nmU = 0;
+function metersNativeIn(a){ if (a && a.length >= 70){ nmA = a; nmT = performance.now(); nmN++; } }
+function ncMeters(){ return NCON() && tp.nc; }
 function mstNativeIn(o){ if (o && typeof o === 'object'){ mstMeter = o; mstMeterT = performance.now(); } }
 function mstM(){
   if (!(NCON() && tp.nc)) return mstMeter;
@@ -25424,6 +25430,8 @@ const ncSongHost = () => ({
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
   mstWant:() => mstNativeWant(), mstIn:o => mstNativeIn(o),
+  // build 722 (track + master meters): the shell's 70-float meters record
+  metersIn:a => metersNativeIn(a),
   // The shell's engine cannot play this PLAY: the old engine does, from the top of tStart (o._nf keeps the native engine from being asked again)
   fallback:(mode, o) => { try { tStop(true); } catch(e){} tStart(mode, Object.assign({}, o, {_nf:true})); },
   // The shell stopped (a song's end, a fatal error, headphones pulled): the transport shows stopped
@@ -27748,7 +27756,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 721;
+const BUILD = 722;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36701,8 +36709,10 @@ function frame(){
     const dk = Math.pow(0.86, Math.max(0.5, mt - mScanT) * 0.12);   // 0.86 per 8.3ms frame, in real time
     mScanT = mt;
     const hold = meterHold();   // METERS: OFF while playing: the track meters and the TRIM light are only painted, so they are not read; the master is (its peak and CLIP)
-    if (!hold) for (let t = 0; t < ntr(); t++){ const b = rt.pl.buses[t]; b.an.getFloatTimeDomainData(mbuf);
-      let p = 0; for (let i = 0; i < mbuf.length; i++){ const a = mbuf[i] < 0 ? -mbuf[i] : mbuf[i]; if (a > p) p = a; }
+    const nat = ncMeters(), nfr = nat && nmA && nmN !== nmU && mt - nmT <= 600; if (nat) nmU = nmN;   // build 722: a native run: the engine's record (once, when it arrives) in place of the analysers
+    if (!hold) for (let t = 0; t < ntr(); t++){ const b = rt.pl.buses[t]; let p = 0;
+      if (nat){ if (nfr && t < 32) p = nmA[2 * t]; } else { b.an.getFloatTimeDomainData(mbuf);
+        for (let i = 0; i < mbuf.length; i++){ const a = mbuf[i] < 0 ? -mbuf[i] : mbuf[i]; if (a > p) p = a; } }
       const nl = Math.max(p, b.lv * dk), v = nl < 0.002 ? 0 : nl; if (v !== b.lv){ mDirty = true; b.lv = v; } if (!(b.lvA >= v)) b.lvA = v; }   // lvA: the highest since the last paint (METERS: LIGHT paints it, not the latest)
     // GAIN STAGING: the Mixer's TRIM light, from what the shown tracks send in (after TRIM): the peak held 0.6 s, then falling
     if (!hold && tv === 'mixer' && trimEls.length) for (let i = 0; i < mixN; i++){ const b = rt.pl.buses[mixL + i]; if (!b || !b.ai) continue; b.ai.getFloatTimeDomainData(mbuf);
@@ -36711,8 +36721,9 @@ function frame(){
       if (p >= b.ipk){ b.ipk = p; b.ipt = mt; } else if (mt - b.ipt > 600){ b.ipk = Math.max(p, b.ipk * dk); if (b.ipk < 0.0005) b.ipk = 0; }
       b.iseen = mt; if (b.ipk !== was) mDirty = true; }
     if (rt.man){ const now = mt;
-      rt.man.forEach((a, s) => { a.getFloatTimeDomainData(mbuf2);
-        let p = 0; for (let i = 0; i < mbuf2.length; i++){ const v = mbuf2[i] < 0 ? -mbuf2[i] : mbuf2[i]; if (v > p) p = v; }
+      rt.man.forEach((a, s) => { let p = 0;
+        if (nat){ if (nfr) p = nmA[66 + 2 * s]; } else { a.getFloatTimeDomainData(mbuf2);
+          for (let i = 0; i < mbuf2.length; i++){ const v = mbuf2[i] < 0 ? -mbuf2[i] : mbuf2[i]; if (v > p) p = v; } }
         const nl = Math.max(p, rt.mlv[s] * dk), v = nl < 0.0002 ? 0 : nl; if (v !== rt.mlv[s]){ mDirty = true; rt.mlv[s] = v; } if (!(rt.mlA[s] >= v)) rt.mlA[s] = v;
         if (p >= rt.mpk[s] || now - rt.mpt[s] > 1500){ if (p !== rt.mpk[s]) mDirty = true; rt.mpk[s] = p; rt.mpt[s] = now; } }); }
     if (hold){ if (!mtrBlank){ mtrBlank = true; paintMeters(); deckMetersPaint(); } }   // empty once, then nothing is written until STOP
