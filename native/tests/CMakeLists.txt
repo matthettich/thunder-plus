@@ -1021,6 +1021,7 @@ if(TARGET thunder_lxr)
   add_executable(test_lxr test_lxr.cpp)
   target_link_libraries(test_lxr PRIVATE thunder_lxr thunder_core)
   target_include_directories(test_lxr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_definitions(test_lxr PRIVATE LXR_XPLAT_F32="${CMAKE_CURRENT_SOURCE_DIR}/golden/lxr_xplat.f32")   # W-LXR parity: the Linux / GCC render the other platforms are compared with
   if(NOT MSVC)
     target_compile_options(test_lxr PRIVATE -Wall -Wextra)
   endif()
@@ -1029,8 +1030,10 @@ if(TARGET thunder_lxr)
     set_tests_properties(lxr_ref PROPERTIES FIXTURES_SETUP lxr_ref)
     add_test(NAME lxr COMMAND test_lxr ${CMAKE_CURRENT_BINARY_DIR}/lxr-ref)
     set_tests_properties(lxr PROPERTIES FIXTURES_REQUIRED lxr_ref)
+    if(NOT WIN32)   # byte-for-byte checks of committed files: a Windows checkout may convert line ends (they failed there on 2 Dec); they are made and checked on Linux
     add_test(NAME lxr_tables_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/lxr-gen-tables.mjs --check)
     add_test(NAME lxr_cases_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/lxr-dump.mjs --check)
+    endif()
   else()
     add_test(NAME lxr COMMAND test_lxr)   # no directory: prints FAIL and exits 1
   endif()

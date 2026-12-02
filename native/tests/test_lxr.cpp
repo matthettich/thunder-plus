@@ -29,6 +29,7 @@
 #include "golden/lxr_cases.inc"
 #include "golden/lxr_gate.inc"
 #include "golden/lxr_leftout.inc"
+#include "golden/lxr_xplat.inc"   // W-LXR parity: this repository's own render of every case on Linux / GCC (hash, length, distance from the wasm) and the first samples of some (golden/lxr_xplat.f32)
 
 extern "C" int lxr_host_par(int which);
 using namespace thunder;
@@ -147,10 +148,54 @@ static void liveTest(const std::string& dir) {
   std::printf("live: chunking, trigger quantisation, repeatability, voice separation and refusals  %s\n", bad ? "FAIL" : "ok");
 }
 
+// ---- W-LXR parity: the same render on another platform against the Linux / GCC render committed in golden/lxr_xplat.* (hash of every case; first samples of some) -------------------------------------
+struct XSamp { int idx; long off, cnt; };
+static const size_t kXplatKeep = 12288;
+static std::vector<float> gXRef;                       // golden/lxr_xplat.f32 (empty: not found)
+struct XKind { int n = 0, same = 0, sampled = 0; double worstPk = -INFINITY, worstDelta = -INFINITY; std::string worstPkName, worstDeltaName; };
+static int gXPrinted = 0; static XKind gXK[4]; static int gXN = 0, gXSame = 0;
+static std::map<int, std::pair<long, long>> gXSamp;    // case index -> (offset, count)
+static int kindOf(const char* nm) { return std::strstr(nm, "lxdrum") ? 0 : std::strstr(nm, "lxsnare") ? 1 : std::strstr(nm, "lxcym") ? 2 : 3; }
+static void xplatLoad() {
+  std::string b; if (!readFile(LXR_XPLAT_F32, &b) || b.size() % 4) { std::printf("xplat: %s not readable (the cross-platform check is off)\n", LXR_XPLAT_F32); return; }
+  gXRef.resize(b.size() / 4); std::memcpy(gXRef.data(), b.data(), b.size()); for (int i = 0; i < kLxrXplatSampN; i++) gXSamp[kLxrXplatSamp[i].idx] = {kLxrXplatSamp[i].off, kLxrXplatSamp[i].cnt};
+}
+static void xplatCase(int ci, const char* nm, const std::vector<float>& got, double finDb, bool writing, std::vector<XSamp>* xs, std::vector<float>* xbin, std::map<std::string, int>* keptBy) {
+  if (writing) {
+    std::string pre(nm, std::strcspn(nm, "_")); const char kd = (char)('0' + kindOf(nm)); const std::string key = pre + kd;
+    const bool whole = pre == "pre" || pre == "kit" || pre == "song" || pre == "lo" || pre == "mid" || pre == "hi" || pre == "max"; const bool few = (pre == "tune" || pre == "vdst" || pre == "k127" || pre == "k0") && (*keptBy)[key]++ < 2;
+    if (whole || few) { const size_t m = got.size() < kXplatKeep ? got.size() : kXplatKeep; xs->push_back({ci, (long)xbin->size(), (long)m}); xbin->insert(xbin->end(), got.begin(), got.begin() + (long)m); }
+    return;
+  }
+  if (gXRef.empty()) return;
+  XKind& K = gXK[kindOf(nm)]; const LxrXplatRow& L = kLxrXplat[ci]; K.n++; gXN++;
+  const bool same = fnv(got.data(), got.size()) == L.hash && (long)got.size() == L.n; if (same) { K.same++; gXSame++; }
+  const double lin = L.db <= -998.0 ? -INFINITY : L.db; const double delta = (finDb == -INFINITY) ? -INFINITY : (lin == -INFINITY ? finDb : finDb - lin);   // how much further from the wasm than Linux is (dB, loose)
+  if (!same && finDb > -INFINITY && finDb - (lin == -INFINITY ? -200 : lin) > K.worstDelta) { K.worstDelta = finDb - (lin == -INFINITY ? -200 : lin); K.worstDeltaName = nm; }
+  (void)delta;
+  auto it = gXSamp.find(ci);
+  if (it != gXSamp.end()) {
+    const long off = it->second.first, cnt = it->second.second; K.sampled++; double pk = 0, err = 0; const long m = cnt < (long)got.size() ? cnt : (long)got.size();
+    for (long i = 0; i < cnt; i++) pk = std::fmax(pk, std::fabs((double)gXRef[(size_t)(off + i)]));
+    for (long i = 0; i < m; i++) { const double d = std::fabs((double)got[(size_t)i] - (double)gXRef[(size_t)(off + i)]); if (!(d <= err)) err = d; }
+    const double db = err == 0 ? -INFINITY : (pk > 0 ? 20 * std::log10(err / pk) : INFINITY);
+    if (!same && (db > K.worstPk || K.worstPkName.empty())) { if (db > K.worstPk) { K.worstPk = db; K.worstPkName = nm; } }
+    if (!same && (gXPrinted++ < 60 || std::getenv("LXR_XPLAT_VERBOSE"))) std::printf("  xplat %-34s hash differs from Linux; first %ld samples: max|d|/peak %.1f dB; vs wasm %.1f dB (Linux %.1f)\n", nm, m, db, finDb, L.db);
+  } else if (!same && (gXPrinted++ < 60 || std::getenv("LXR_XPLAT_VERBOSE"))) std::printf("  xplat %-34s hash differs from Linux; vs wasm %.1f dB (Linux %.1f)\n", nm, finDb, L.db);
+}
+template <class F> static void xplatReport(size_t, F) {
+  if (gXRef.empty()) return;
+  static const char* kn[4] = {"lxdrum", "lxsnare", "lxcym", "lxhat"};
+  if (gXSame != gXN) { fails++; std::printf("xplat: %d cases differ from the Linux / GCC render  FAIL (a platform's LXR render changed; if on purpose, make golden/lxr_xplat.* again on Linux x86-64 GCC with --write-xplat; docs/port/W-LXR-PARITY-NOTES.md)\n", gXN - gXSame); }
+  std::printf("xplat: this platform's render against the Linux / GCC render (committed): %d of %d cases have the same bits\n", gXSame, gXN);
+  for (int k = 0; k < 4; k++) { const XKind& K = gXK[k];
+    std::printf("xplat   %-8s %3d cases, %3d same bits, %3d different; first-samples max|diff|/peak over %d sampled: worst %.1f dB (%s); distance from wasm minus Linux's, worst %+.1f dB (%s)\n", kn[k], K.n, K.same, K.n - K.same, K.sampled, K.worstPk, K.worstPkName.c_str(), K.worstDelta, K.worstDeltaName.c_str()); }
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) { std::printf("lxr: no reference directory (Node not found): %d cases FAIL\n", kLxrCaseN); return 1; }
-  const std::string dir = argv[1]; const char* writeGate = nullptr; const char* writeLeft = nullptr; const char* sub = nullptr;
-  for (int i = 2; i < argc; i++) { if (!std::strcmp(argv[i], "--write-gate") && i + 1 < argc) writeGate = argv[++i]; else if (!std::strcmp(argv[i], "--write-leftout") && i + 1 < argc) writeLeft = argv[++i]; else sub = argv[i]; }
+  const std::string dir = argv[1]; const char* writeGate = nullptr; const char* writeLeft = nullptr; const char* writeX = nullptr; const char* sub = nullptr;
+  for (int i = 2; i < argc; i++) { if (!std::strcmp(argv[i], "--write-gate") && i + 1 < argc) writeGate = argv[++i]; else if (!std::strcmp(argv[i], "--write-leftout") && i + 1 < argc) writeLeft = argv[++i]; else if (!std::strcmp(argv[i], "--write-xplat") && i + 1 < argc) writeX = argv[++i]; else sub = argv[i]; }
   const bool all = !sub, enforceExact = kExactHoldsHere;
   std::string js; if (!readFile(dir + "/cases.json", &js)) { std::printf("lxr: cases.json missing in %s  FAIL\n", dir.c_str()); return 1; }
   JsonDoc doc; if (!doc.parse(js)) { std::printf("lxr: cases.json unreadable  FAIL\n"); return 1; } Json root = doc.root();
@@ -167,9 +212,12 @@ int main(int argc, char** argv) {
   int nRun = 0, nExact = 0, nWithin = 0, nLeft = 0, nOut = 0, nKit = 0; double worst = -INFINITY, worstRaw = -INFINITY; std::string worstName, worstRawName;
   struct LeftRow { std::string nm; double fin, raw, rms, len; }; std::vector<LeftRow> left;
   std::vector<std::string> exactNow; std::vector<uint64_t> firstHash(kLxrCaseN, 0);
+  struct XRow { uint64_t hash; long n; double db; bool ran; }; std::vector<XRow> xr(kLxrCaseN, XRow{0, 0, 0, false});
+  std::vector<XSamp> xs; std::vector<float> xbin; std::map<std::string, int> keptBy; gXRef.clear(); if (all && !writeX) xplatLoad();
   for (int ci = 0; ci < kLxrCaseN; ci++) {
     const char* nm = kLxrCases[ci]; if (sub && !std::strstr(nm, sub)) continue;
-    Run R = runCase(dir, nm); nRun++;
+    std::vector<float> got; Run R = runCase(dir, nm, &got); nRun++;
+    if (R.ran) { xr[ci] = {R.hash, (long)got.size(), R.fin.db, true}; xplatCase(ci, nm, got, R.fin.db, writeX != nullptr, &xs, &xbin, &keptBy); }
     if (!R.ran) { fails++; nOut++; std::printf("%-34s %s  FAIL\n", nm, R.why.c_str()); continue; }
     firstHash[ci] = R.hash; if (R.kitOk) nKit++; else fails++;
     const bool exactBoth = R.fin.exact && R.raw.exact;
@@ -204,6 +252,15 @@ int main(int argc, char** argv) {
               nRun, nExact, nWithin, kGateDb, nLeft, nOut, nKit, worst, worstName.c_str(), worstRaw, worstRawName.c_str());
   if (nNon) std::printf("distribution of the %d non-exact cases: raw int16 stage within 1 / 2 / 4 / 8 steps on every sample: %d / %d / %d / %d; finished sound, max|diff| / peak: below -90 dB %d, -90..-80 %d, -80..-70 %d, -70..-60 %d, above -60 %d\n"
                         "class rule (every sample within %.0f dB of the reference's peak, RMS within %.1f dB, same length): %d pass, worst %.1f dB (%s); %d outside it, named in lxr_leftout.inc\n", nNon, dS[0], dS[1], dS[2], dS[3], dB[0], dB[1], dB[2], dB[3], dB[4], kClassDb, kClassRmsDb, nClass, worstClass, worstClassName.c_str(), nLeft);
+  if (all && !writeX) xplatReport(0, 0);
+  if (writeX) {   // writeX = the stem: STEM.inc (the table) and STEM.f32 (the samples); make them on Linux x86-64 GCC and commit both (docs/port/W-LXR-PARITY-NOTES.md)
+    FILE* f = std::fopen((std::string(writeX) + ".inc").c_str(), "w"); FILE* g = std::fopen((std::string(writeX) + ".f32").c_str(), "wb"); if (!f || !g) { std::printf("cannot write %s\n", writeX); return 1; }
+    std::fprintf(f, "// W-LXR parity: this repository's own LXR render of every case on x86-64 Linux with GCC (the reference of the cross-platform check in test_lxr): the FNV-1a hash of the finished sound, its length, the distance\n// from the web app's wasm render (dB below that render's peak; -999 = bit-exact) and, for some cases, where the first samples are in lxr_xplat.f32. Written by `test_lxr <ref dir> --write-xplat STEM`; never hand-edited.\n");
+    std::fprintf(f, "struct LxrXplatRow { unsigned long long hash; long n; double db; };\nstatic const LxrXplatRow kLxrXplat[] = {\n");
+    for (int i = 0; i < kLxrCaseN; i++) std::fprintf(f, "  {0x%016llxull, %ld, %.2f},\n", (unsigned long long)xr[(size_t)i].hash, xr[(size_t)i].n, std::isfinite(xr[(size_t)i].db) ? xr[(size_t)i].db : -999.0);
+    std::fprintf(f, "};\nstruct LxrXplatSamp { int idx; long off, cnt; };\nstatic const LxrXplatSamp kLxrXplatSamp[] = {\n"); for (auto& x : xs) std::fprintf(f, "  {%d, %ld, %ld},\n", x.idx, x.off, x.cnt);
+    std::fprintf(f, "};\nstatic const int kLxrXplatN = %d, kLxrXplatSampN = %d;\n", kLxrCaseN, (int)xs.size()); std::fclose(f); std::fwrite(xbin.data(), 4, xbin.size(), g); std::fclose(g); std::printf("wrote %s.inc / .f32 (%zu cases with samples, %zu floats)\n", writeX, xs.size(), xbin.size());
+  }
   if (writeGate) {
     FILE* f = std::fopen(writeGate, "w"); if (!f) { std::printf("cannot write %s\n", writeGate); return 1; }
     std::fprintf(f, "// The cases whose finished render is bit-identical to the reference's wasm on x86-64 Linux with GCC: they must stay so (enforced on that platform). Written by\n// `test_lxr <ref dir> --write-gate FILE`; never hand-edited.\nstatic const char* const kLxrGateExact[] = {\n");
