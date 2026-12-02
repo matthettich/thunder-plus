@@ -25406,7 +25406,9 @@ const ncSongHost = () => ({
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
     Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
-    songBtn(); draw(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);   // (no bgPlay: the shell holds the media session and the process)
+    songBtn(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);
+    // build 723: draw() is a whole-screen redraw that reads layout (arrRows -> getBoundingClientRect) right after songBtn() changed a class on <html>: it forced a full style + layout inside the pointerdown (about 40 of the 50 ms on a desktop, 170-270 ms on the Fold). It runs in the next task, so the PLAY message (sent from a promise after this handler) goes first.
+    setTimeout(() => { try { draw(); } catch(e){ tpLog('native PLAY: draw', e); } }, 0);   // (no bgPlay: the shell holds the media session and the process)
     return o;
   },
   // PC4 (live edits): what the client needs to tell what changed. fxSlot: the page's own mapping of one effect slot (tfxChain's, without pumpSync's side effect); chainMods: id -> type of the chains patch's modules; pdc: the latency mode as the core's number.
@@ -27756,7 +27758,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 722;
+const BUILD = 723;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38301,6 +38303,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [723, '1 Dec', ['Android app: PLAY no longer freezes the page for a fifth of a second (the whole-screen redraw now runs just after the sound is started, not before it)', 'The native apps no longer try to register the offline service worker (the Android log showed an error on every start); the website is unchanged']],
   [721, '1 Dec', ['Android app: Settings → Sequencer now says Native core when the native engine is the one playing (it said Page (old), which it was not)', 'Pattern view: with FOLLOW off, the bright playhead now means the song row you are looking at is playing. A track that plays the same phrase on another song row shows a faint playhead instead (before, only those tracks kept a bright playhead once the song moved on, which looked random)']],
   [720, '1 Dec', ['pump updated: the new effect pump WARBLE (tape warble: wow, flutter, drift, saturation, hiss, dropouts, a Bloom button and a tape Stop) is under Modulation; pump VERB has three new pitched modes, Aura, Infinite and Fifths, and six new presets; pump BOUNCE no longer clicks']],
   [719, '1 Dec', ['Native app (Mac, Android): the pads on the Synth screen (and the INST LIST in the tracker, and the scope) light as each note sounds while the new engine plays. PLAYHEAD OFFSET moves them with the playhead.']],
@@ -39566,7 +39569,9 @@ applyPlatform();
 /* ---------- updates ---------- */
 // The installed app has no pull-to-refresh, so it checks for a new version when it opens and whenever it comes
 // back to the front, and shows a button when one is ready. Project → UPDATE APP reloads on demand.
-const hadSW = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+// Build 723: the native shells serve the page from the app itself (Android https://appassets.androidplatform.net, Mac / Windows app://thunder); they update by installing a new app, and Android's registration always failed. Same test as the register line at the end of the page.
+const NATIVE_SHELL = !!(window.thunderCore || window.thunderDesktop || location.protocol === 'app:' || location.hostname === 'appassets.androidplatform.net');
+const hadSW = !NATIVE_SHELL && !!(navigator.serviceWorker && navigator.serviceWorker.controller);
 // Samples, SoundFonts and the song live in this origin's storage; ask the browser to keep it when the device runs low
 // on space (Chrome grants this silently to an installed app) instead of evicting it like a visited site's cache.
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
@@ -39592,11 +39597,11 @@ const DESKTOP_APP = location.protocol === 'app:';
 { const u = document.getElementById('updBtn'); if (u){ if (DESKTOP_APP){ u.hidden = true; const n = el('span', 'lbl', 'Automatically checks for updates on launch'); u.after(n); } else u.addEventListener('click', () => checkUpdate(true)); } }
 async function checkUpdate(manual){
   if (DESKTOP_APP) return;
-  const sw = navigator.serviceWorker && location.protocol === 'https:';
+  const sw = !NATIVE_SHELL && navigator.serviceWorker && location.protocol === 'https:';
   if (sw){ try { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch(e){} }
   if (manual){ toast('Updating…'); setTimeout(applyUpdate, 500); }
 }
-if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) updBanner(); });
+if (!NATIVE_SHELL && navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) updBanner(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
 // BATTERY (8 Nov): the screen coming back restarts every loop that parks while the app is hidden (the tracker frame loop, the header
 // meter, the bass picture, the sound editor's scope, the master window); each re-checks its own conditions.
@@ -39843,7 +39848,7 @@ if (new URLSearchParams(location.search).has('seqtest')) window.__seqTest = {
 <script src="pump/ui/chop.js?v=1"></script>
 <script>
 try { if (window.__ncBoot) window.__ncBoot(); } catch(e){ try { tpLog('native core client: boot failed', e); } catch(_){} }   // build 687: the client loader and the audio settings live inside the main script's own scope, so this script cannot name them (it threw a ReferenceError on every load from build 677 to 686, which also skipped the service worker lines below)
-if ('serviceWorker' in navigator && location.protocol === 'https:'){
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window.thunderCore || window.thunderDesktop || location.hostname === 'appassets.androidplatform.net')){   // build 723: not inside the native shells (same test as NATIVE_SHELL above; the script scope differs)
   try { if (window.self === window.top) navigator.serviceWorker.register('sw.js').catch(e => tpLog('service worker (offline use and updates) did not register', e)); } catch(e){ tpLog('service worker (offline use and updates) did not register', e); }
 }
 </script>
