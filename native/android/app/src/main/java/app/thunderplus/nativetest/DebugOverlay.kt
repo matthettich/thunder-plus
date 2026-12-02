@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -76,11 +77,13 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         collapsed = c
         for (v in panel) v.visibility = if (c) View.GONE else View.VISIBLE
         setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "≡" else "Hide panel"
+        handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (c) 18f else 10f)   // 1 Dec: the collapsed glyph was 10 sp on a 14 dp strip
         applyPlacement()
     }
 
     /**
-     * Collapsed: only a small vertical tab (about 14dp x 56dp, a "≡" glyph) on the LEFT edge, vertically centred, inside the content area (no negative margins, so nothing clips it), clear of the top tab row and of the pad EDIT button (bottom right).
+     * Collapsed: only a small tab (48dp x 48dp since 1 Dec, was 14dp x 56dp: the owner could not hit it on the Fold; 48 dp is the Material minimum for a touch target; a "≡" glyph, 18 sp, was 10 sp) on the LEFT edge, vertically centred, inside the content area (no negative margins, so nothing clips it), clear of the top tab row and of the pad EDIT button (bottom right).
+     * It covers 34 dp more of the page's left edge than before and no more height (56 -> 48). The strip is also excluded from the system's BACK gesture (onLayout below): a 14 dp tab sat wholly inside the gesture zone at the screen edge.
      * Open: the full-width panel from the top, as before; Hide / the tab closes it.
      */
     private fun applyPlacement() {
@@ -94,12 +97,18 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
             layoutParams = lp
         }
         (handle.layoutParams as? LayoutParams)?.let { hp ->
-            hp.width = if (c) (14 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
-            hp.height = if (c) (56 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+            hp.width = if (c) (48 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+            hp.height = if (c) (48 * d).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
             handle.layoutParams = hp
         }
         handle.alpha = if (c) 0.6f else 0.55f
         handle.setPadding(if (c) 0 else 12, 0, if (c) 0 else 12, 0)
+    }
+
+    /** 1 Dec: while collapsed, the tab's whole rectangle is kept out of the system's back gesture (API 29+, the app's minSdk; the system allows at most 200 dp of height per edge: this is 48). Set in onLayout, as the platform documents. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        systemGestureExclusionRects = if (collapsed) listOf(Rect(0, 0, r - l, b - t)) else emptyList()
     }
 
     private fun row(vararg v: View) = LinearLayout(act).apply { orientation = HORIZONTAL; v.forEach { addView(it) } }

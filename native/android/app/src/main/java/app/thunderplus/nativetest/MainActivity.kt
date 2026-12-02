@@ -131,10 +131,12 @@ class MainActivity : Activity() {
     private fun scheduleLift(delayMs: Long) { ui.removeCallbacks(toFront); liftPending = true; ui.postDelayed(toFront, delayMs) }
     private fun cancelLift() { ui.removeCallbacks(toFront); liftPending = false }
     private fun setFloor(on: Boolean) { try { LiveNative.nativeSetBackground(on) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
+    /** 1 Dec: onStop / onStart only (the REAL background): a ring floor of 384 ms there (LiveNative.nativeSetHidden); the busy / focus / Bluetooth floors stay at 128 ms. */
+    private fun setHidden(on: Boolean) { try { LiveNative.nativeSetHidden(on) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "hidden flag: n/a ($e)") } }
     private fun applyFloor() { setFloor(OutputRoute.floorOn(shown, liftPending, OutputRoute.bluetooth)) }
     private val routeListener: () -> Unit = { applyFloor() }
     private var shown = false   // between onStart and onStop
-    override fun onStart() { super.onStart(); shown = true; LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; scheduleLift(kFrontGraceMs); if (OutputRoute.bluetooth) applyFloor() }
+    override fun onStart() { super.onStart(); shown = true; setHidden(false); LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; scheduleLift(kFrontGraceMs); if (OutputRoute.bluetooth) applyFloor() }
     // 30 Nov (build 1010, ELECTRO: a click switching apps even with the floor raised at onPause: at 70 % renderer load the ring could not reach the floor before the busiest moment). Raise it EARLIER:
     // the window loses focus as soon as the recents / app-switch gesture or the shade takes over, and onUserLeaveHint comes just before onPause when the user leaves on purpose; both usually come
     // before onPause (not measured on the Fold). A focus loss that is not a switch (a dialog, the shade, the other app of a split screen) keeps the floor only until kFocusGraceMs after the focus is
@@ -152,7 +154,7 @@ class MainActivity : Activity() {
         if (!hasFocus) { if (shown) { focusFloor = true; busyFloor(hold = false) } }
         else if (focusFloor && shown) { focusFloor = false; scheduleLift(maxOf(kFocusGraceMs, holdUntil - SystemClock.uptimeMillis())) }
     }
-    override fun onStop() { shown = false; focusFloor = false; cancelLift(); setFloor(true); super.onStop() }
+    override fun onStop() { shown = false; focusFloor = false; cancelLift(); setHidden(true); setFloor(true); super.onStop() }
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null

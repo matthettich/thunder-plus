@@ -8,6 +8,8 @@
 //   6. Stop and destroy with the renderer parked; a parked engine after stopThreads; silence after destroy.
 //   7. (30 Nov) CATCH-UP: raising the floor calls RendererHooks::pace(on) once, reaching it pace(off) once (on the renderer thread); ordinary reads, a steady background ring drained by
 //      callbacks and refilled, and a lifted floor never start one; the counts and times in AheadStats.
+//   9. (1 Dec) the HIDDEN floor of 144 quanta (384 ms): floorOf, the ring holds it, one catch-up to reach it, no flapping while callbacks drain and the renderer refills, a stall of 300 ms is one catch-up, the ring
+//      shrinks by reads alone when the app comes back (144 -> 48 -> 0) with no quantum rendered, the hidden short-read counts and the renderer's longest gap under target while hidden.
 //   0. (30 Nov, build 1010's click switching apps) ShortReadFade alone, against a sine: full reads bit-identical, and no sample-to-sample step above the signal's own plus a fade
 //      step across forced short reads of every shape (a gap inside a callback, a gap at a callback's start, a gap inside the fade in, one-frame callbacks). Section 3 checks it in the engine.
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include <vector>
 
 #include "ahead_ring.h"
+#include "floor_policy.h"
 #include "short_read_fade.h"
 #include "live_engine.h"
 #include "pad_filler.h"
@@ -281,7 +284,7 @@ int main() {
       CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000) && A.aheadStats(false).shortReads == A.shortReads(), "and holds there: %d", A.ringFill()); }
     // (parked: a renderer woken by this floor of 64 quanta renders past the depth before the floor is lifted again. The wait test below then stamped its SECOND read (+50 ms), not the first: "0.0 ms", CI of PR #398;
     //  and part 5's first reads needed no new quantum: "no process call after a read", CI of PR #397)
-    A.parkRenderer(); A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == 64, "the floor is clamped"); A.setAheadFloor(0); A.unparkRenderer();
+    A.parkRenderer(); A.setAheadFloor(1000); CHECK(A.aheadStats(false).floor == LiveEngine::kFloorMax && LiveEngine::kFloorMax == 192, "the floor is clamped to kFloorMax (1 Dec: was kAheadMax = 64), not to the user's depth range"); A.setAheadFloor(0); A.unparkRenderer();
     // the wait figure: callbacks keep coming while the renderer is held (parked here), and the wait is counted from the FIRST one that left the ring short, not from the last
     { CHECK(waitFor([&] { return A.ringFill() == 512; }, 3000), "full before the wait test"); (void)A.aheadStats(true);
       A.parkRenderer(); std::vector<float> o(2 * 128); const int64_t base = nowNs();
@@ -508,6 +511,80 @@ int main() {
       N.parkRenderer(); for (int k = 0; k < 6; k++) N.render(o.data(), 128, nowNs()); N.unparkRenderer();
       CHECK(waitFor([&] { return N.ringFill() == 512; }, 3000) && N.adaptive() == 0 && !N.aheadStats(false).adaptOn && N.aheadTarget() == 512, "adaptive is off unless asked for");
       N.stopThreads(); N.destroy(); }
+  }
+  // 9. (1 Dec) the hidden floor: 144 quanta = 384 ms, on a ring of 32768 frames
+  {
+    CHECK(floorOf(true, true, true) == 144 && floorOf(true, false, false) == 144 && floorOf(false, true, true) == 48 && floorOf(false, true, false) == 48 && floorOf(false, false, true) == 32 && floorOf(false, false, false) == 0,
+          "floorOf: hidden 144 wins over everything; then the on-screen 48; the play boost 32; none 0");
+    CHECK(kHiddenQuanta == 144 && kHiddenQuanta <= LiveEngine::kFloorMax && (kHiddenQuanta + 1) * 128 <= LiveEngine::Config().ringFrames, "the hidden floor fits the default ring with a quantum to spare");
+    struct Edges { std::atomic<int> on{0}, off{0}; } ed;
+    LiveEngine D; LiveEngine::Config cd; cd.sampleRate = 48000; cd.renderAhead = true; cd.aheadQuanta = 4;
+    CHECK(D.create(cd, &err), "create: %s", err.c_str());
+    RendererHooks h; h.user = &ed;
+    h.pace = [](void* u, bool on, int64_t) { auto* e = (Edges*)u; (on ? e->on : e->off)++; };
+    D.setRendererHooks(h);
+    D.startThreads();
+    CHECK(waitFor([&] { return D.ringFill() == 512; }, 3000), "filled at the user's depth: %d", D.ringFill());
+    std::vector<float> o(2 * 480), d128(2 * 128);
+    for (int k = 0; k < 20; k++) { waitFor([&] { return D.ringFill() >= 480; }, 3000); D.render(o.data(), 480, nowNs()); }   // callbacks of 480: the ordinary target follows them (768)
+    CHECK(waitFor([&] { return D.aheadFull(); }, 3000), "full at depth");
+    const int normal = D.aheadTargetNoFloor();
+    // the app is really hidden: the floor
+    D.setHidden(true); D.setAheadFloor(kHiddenQuanta);
+    CHECK(D.aheadTarget() == 144 * 128 && D.aheadStats(false).floor == 144 && D.aheadStats(false).hidden, "target %d (ordinary %d)", D.aheadTarget(), normal);
+    CHECK(waitFor([&] { return D.ringFill() == 144 * 128; }, 5000) && D.aheadFull(), "the deep ring is filled: %d", D.ringFill());
+    CHECK(waitFor([&] { return ed.off.load() == 1; }, 3000) && ed.on == 1, "one catch-up to reach it (on %d off %d)", ed.on.load(), ed.off.load());
+    // pace at 144 over an ordinary ~6: callbacks drain 480 frames and the renderer refills, a hundred times: no flapping, no short read
+    { const uint64_t s0 = D.shortReads();
+      for (int k = 0; k < 100; k++) { waitFor([&] { return D.aheadFull(); }, 3000); D.render(o.data(), 480, nowNs()); }
+      CHECK(waitFor([&] { return D.aheadFull(); }, 3000) && ed.on == 1 && ed.off == 1 && D.shortReads() == s0, "the steady deep ring does not flap (on %d off %d, %llu short reads)", ed.on.load(), ed.off.load(), (unsigned long long)(D.shortReads() - s0)); }
+    // a stall: the renderer is kept off the CPU for 300 ms (12800 frames of callbacks): one catch-up, ended at the floor, and no short read (the ring is deep enough: that is the point)
+    { const uint64_t s0 = D.shortReads();
+      D.parkRenderer(); for (int k = 0; k < 112; k++) D.render(d128.data(), 128, nowNs()); D.unparkRenderer();   // 112 x 128 frames = 299 ms
+      CHECK(waitFor([&] { return ed.off.load() == 2; }, 5000) && ed.on == 2, "a 300 ms stall is ONE catch-up (on %d off %d)", ed.on.load(), ed.off.load());
+      CHECK(waitFor([&] { return D.aheadFull(); }, 3000) && D.ringFill() + 128 > D.aheadTarget() && D.shortReads() == s0, "refilled to the floor with no short read: fill %d", D.ringFill()); }
+    // hidden short reads are counted apart: drain the ring dry while parked
+    { D.parkRenderer(); int reads = 0; while (D.ringFill() > 0 && reads++ < 1000) D.render(d128.data(), 128, nowNs());
+      const AheadStats a0 = D.aheadStats(false);
+      D.render(d128.data(), 128, nowNs());
+      const AheadStats a1 = D.aheadStats(false);
+      CHECK(a1.shortReads == a0.shortReads + 1 && a1.hidShortReads == a0.hidShortReads + 1 && a1.hidShortFrames == a0.hidShortFrames + 128, "a short read while hidden is a hidden one (%llu / %llu)", (unsigned long long)a1.hidShortReads, (unsigned long long)a1.shortReads);
+      D.setHidden(false);
+      D.render(d128.data(), 128, nowNs());
+      const AheadStats a2 = D.aheadStats(false);
+      CHECK(a2.shortReads == a1.shortReads + 1 && a2.hidShortReads == a1.hidShortReads && !a2.hidden, "and one while shown is not");
+      D.setHidden(true); D.unparkRenderer();
+      CHECK(waitFor([&] { return D.aheadFull(); }, 5000), "refilled after the dry spell"); }
+    // the app comes back (onStart): the floor falls to the on-screen 48, the ring shrinks by READS ALONE (no quantum rendered, nothing discarded), then to the user's depth
+    D.setHidden(false); D.setAheadFloor(floorOf(false, true, false));
+    CHECK(D.aheadTarget() == 48 * 128, "target after the return: %d", D.aheadTarget());
+    { const int64_t c0 = D.engineCalls(); int reads = 0;
+      while (D.ringFill() > 48 * 128 && reads < 300) { D.render(d128.data(), 128, nowNs()); reads++; }
+      CHECK(reads == (144 - 48) && D.engineCalls() == c0, "144 -> 48 q by reads alone: %d reads of 128 frames (= %.0f ms of playing), %lld quanta rendered meanwhile", reads, reads * 128 / 48.0, (long long)(D.engineCalls() - c0)); }
+    CHECK(waitFor([&] { return D.ringFill() == 48 * 128; }, 3000), "and it holds at 48 q: %d", D.ringFill());
+    D.setAheadFloor(floorOf(false, false, false));
+    { const int64_t c0 = D.engineCalls(); int reads = 0; const int tgt = D.aheadTarget();
+      while (D.ringFill() > tgt && reads < 300) { D.render(d128.data(), 128, nowNs()); reads++; }
+      CHECK(reads == (48 * 128 - tgt) / 128 && D.engineCalls() == c0, "48 q -> the user's depth (%d frames) by reads alone: %d reads", tgt, reads); }
+    CHECK(waitFor([&] { return D.ringFill() == D.aheadTarget(); }, 3000) && waitFor([&] { return ed.on.load() == ed.off.load(); }, 3000), "back at the ordinary target %d, no catch-up left on", D.aheadTarget());
+    D.stopThreads(); D.destroy();
+    // the renderer's longest gap under target, counted only while hidden
+    struct Stall { std::atomic<bool> once{false}; std::atomic<int> n{0}; } stl;
+    LiveEngine G; LiveEngine::Config cg; cg.sampleRate = 48000; cg.renderAhead = true; cg.aheadQuanta = 4;
+    CHECK(G.create(cg, &err), "create: %s", err.c_str());
+    RendererHooks hg; hg.user = &stl;
+    hg.work = [](void* u, int64_t, int64_t) { auto* s = (Stall*)u; if (s->once.exchange(false)) { s->n++; std::this_thread::sleep_for(std::chrono::milliseconds(40)); } };   // the system holds the renderer off for 40 ms after a quantum
+    G.setRendererHooks(hg);
+    G.startThreads();
+    G.setAheadFloor(24); CHECK(waitFor([&] { return G.ringFill() == 24 * 128; }, 3000), "filled to 24 q: %d", G.ringFill());
+    auto stallOnce = [&] { const int n0 = stl.n; stl.once = true; for (int k = 0; k < 10; k++) G.render(d128.data(), 128, nowNs()); waitFor([&] { return stl.n.load() > n0; }, 3000); CHECK(waitFor([&] { return G.aheadFull(); }, 3000), "refilled"); };
+    stallOnce();   // shown
+    CHECK(G.aheadStats(false).hidGapMaxNs == 0, "a gap while shown is not counted: %.1f ms", (double)G.aheadStats(false).hidGapMaxNs * 1e-6);
+    G.setHidden(true); stallOnce();
+    { const int64_t g = G.aheadStats(false).hidGapMaxNs; CHECK(g >= 30000000LL && g < 2000000000LL, "a 40 ms hold while hidden shows as the longest gap: %.1f ms", (double)g * 1e-6); }
+    { const int64_t g0 = G.aheadStats(false).hidGapMaxNs; std::this_thread::sleep_for(std::chrono::milliseconds(60)); G.render(d128.data(), 128, nowNs());   // a renderer ASLEEP on a full ring (60 ms) is not a stall
+      waitFor([&] { return G.aheadFull(); }, 3000); CHECK(G.aheadStats(false).hidGapMaxNs == g0, "sleeping on a full ring is not counted"); }
+    G.stopThreads(); G.destroy();
   }
   std::printf(g_fail ? "test_android_render_ahead: %d FAILED\n" : "test_android_render_ahead: all passed\n", g_fail);
   return g_fail ? 1 : 0;

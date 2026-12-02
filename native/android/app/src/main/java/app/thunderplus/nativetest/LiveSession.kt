@@ -16,6 +16,8 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import java.util.concurrent.Executors
@@ -96,6 +98,7 @@ object LiveSession {
 
     fun detach() {
         main.removeCallbacks(ticker)
+        releaseWake()   // 1 Dec: the service is ending (onDestroy): never a lock left behind
         val svc = service ?: return
         service = null
         try { devCb?.let { am?.unregisterAudioDeviceCallback(it) } } catch (e: Exception) { }
@@ -104,6 +107,42 @@ object LiveSession {
         try { mediaSession?.isActive = false; mediaSession?.release() } catch (e: Exception) { }
         mediaSession = null; devCb = null; noisy = null; am = null; armed = false; ducked = false
     }
+
+    // ---- the wake lock (1 Dec) ------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wakeSinceMs = 0L
+    @Volatile var wakeHeld = false
+        private set
+
+    /**
+     * 1 Dec: a PARTIAL_WAKE_LOCK "ThunderPlus:play" while a song plays (WakePolicy decides; GUESS that it helps the renderer thread keep the CPU with the screen off: see WakePolicy). Any thread. Every acquire carries
+     * WakePolicy.TIMEOUT_MS and is repeated by the ticker while the song plays, so a lock nobody releases ends by itself. Not reference counted: one acquire, one release. A refused lock (no permission) is logged and the song plays on.
+     */
+    @Synchronized fun updateWake(playing: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        val act = WakePolicy.decide(playing, LiveEngine.active, wakeHeld, wakeSinceMs, now)
+        when (act) {
+            WakePolicy.Act.ACQUIRE, WakePolicy.Act.REARM -> {
+                val svc = service ?: return   // no service = no ticker to re-arm it: no lock
+                try {
+                    val w = wakeLock ?: (svc.getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WakePolicy.TAG).also { it.setReferenceCounted(false); wakeLock = it }
+                    w.acquire(WakePolicy.TIMEOUT_MS)
+                    wakeSinceMs = now
+                    if (!wakeHeld) { wakeHeld = true; pushWake() }
+                } catch (e: Exception) { Log.i(TAG, "wake lock: $e") }
+            }
+            WakePolicy.Act.RELEASE -> releaseWake()
+            WakePolicy.Act.NONE -> {}
+        }
+    }
+
+    /** Lets go of the lock (a Stop, the engine ending, the service's detach). Any thread; harmless when nothing is held. */
+    @Synchronized fun releaseWake() {
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (e: Exception) { Log.i(TAG, "wake release: $e") }
+        if (wakeHeld) { wakeHeld = false; pushWake() }
+    }
+    private fun pushWake() { try { LiveNative.nativeSetWakeLock(wakeHeld) } catch (e: Throwable) { Log.i(TAG, "wake flag: n/a ($e)") } }
 
     // ---- audio focus ----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -251,6 +290,7 @@ object LiveSession {
         // focus is given up when the song is not playing and nothing is waiting to resume (3 s of grace after a Play request: the poller needs a moment to see PLAYING)
         val s = LiveEngine.status()
         val playing = s.state == LiveState.PLAYING || s.state == LiveState.HELD
+        updateWake(playing)   // 1 Dec: the wake lock follows the transport (taken within a tick of a Play, re-armed while it plays, released on a Stop / song end / engine stop)
         if (hasFocus && !playing && !armed && LiveEngine.gate !is GateState.Running && now - lastPlayReqMs > 3000) abandonFocus()
         val sig = "${s.state}|${LiveEngine.songTitle}|${LiveEngine.gate::class.simpleName}|$armed"
         if (sig != lastSig) refresh(s)   // P2-9: the status read above, not a second JNI call
@@ -275,6 +315,7 @@ object LiveSession {
         val svc = service ?: return
         val s = known ?: LiveEngine.status()   // P2-9: tick() hands over the status it just read
         val playing = s.state == LiveState.PLAYING || s.state == LiveState.HELD
+        updateWake(playing)   // 1 Dec: also right after a Play / Stop (this is called by both), not only at the next tick
         lastSig = "${s.state}|${LiveEngine.songTitle}|${LiveEngine.gate::class.simpleName}|$armed"
         main.post {
             val ms = mediaSession ?: return@post

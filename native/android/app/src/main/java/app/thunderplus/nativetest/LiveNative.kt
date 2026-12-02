@@ -73,6 +73,10 @@ object LiveNative {
     external fun nativeAhead(): Int
     /** F4d: the app left the front (true: the activity paused, screen off or another app) or came back (false). In the background the render-ahead ring runs deeper; the stored depth is not changed. */
     external fun nativeSetBackground(on: Boolean)
+    /** 1 Dec: the app is REALLY hidden (MainActivity.onStop: true) or seen again (onStart: false). While hidden the ring's floor is 144 quanta (384 ms), deeper than the on-screen floors; also starts the hidden diagnostics of the status line. */
+    external fun nativeSetHidden(on: Boolean)
+    /** 1 Dec: the partial wake lock is held (true) or not (false): for the screen-off line of the status text only. */
+    external fun nativeSetWakeLock(held: Boolean)
 
     // ---- H1c ----
     /** Rebuilds the OUTPUT STREAM at the engine's rate and keeps the host (song, pads, rate). Stops the transport first and does not restart it. The rate, or a negative code (the host ended too when -1). */
