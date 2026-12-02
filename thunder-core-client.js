@@ -356,7 +356,7 @@
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
     lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
-    playSent = true; active = false; send(m); liveSoon(); mtrNote(false);
+    metNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
     try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
     // the live state the JS core got at PLAY: PERFORM, the look-ahead, the tempo set while waiting
     try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
@@ -430,7 +430,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
         publish();
@@ -911,7 +911,22 @@
   function mstWish() { try { return !!(host && typeof host.mstWant === 'function' && host.mstWant()); } catch (e) { return false; } }
   function mtrSig(m) { return m.rate + '|' + m.fx.join() + '|' + m.dyn.join() + '|c' + m.chains.join() + '|' + (m.master ? 1 : 0) + (m.notes ? '|n' : ''); }
   /** Something may have changed: when the state that would go out differs from the last one scheduled, (re)start the 100 ms timer. */
+  /* NC (PADFLASH-DESIGN 4, docs/port/CLICK-NOTES.md): the metronome click is rendered by the engine (hello.caps.metro). The page's wish is host.metro() = {on: metOn(), lvl: CLICK LEVEL / 100}; ONE `metro` message, the whole state, goes at once
+     (a setting does not change often) when it differs from the last one sent: before `play` (so the first beat is not missed), when METRONOME / CLICK LEVEL / REC change (host.metro is asked at every watch tick and by NC.metroSync()), and again after the engine is rebuilt.
+     A shell without caps.metro is never sent it (the click stays silent on a native run, as before); the page's own WebAudio click never runs on a native run (no AudioContext). */
+  var MET = { sent: null };
+  function metroCap() { return !!(NC.on && NC.caps && NC.caps.metro === true); }
+  function metNote(force) {
+    if (!metroCap() || !tc || down()) return;
+    var w; try { w = host && typeof host.metro === 'function' ? host.metro() : null; } catch (e) { w = null; }
+    if (!w) return;
+    var lvl = +w.lvl; if (!isFinite(lvl)) return; lvl = Math.max(0, Math.min(1, lvl));
+    var sg = (w.on ? 1 : 0) + '|' + lvl; if (!force && MET.sent === sg) return;
+    if (MET.sent === null && !w.on && !force) { MET.sent = sg; return; }   // never asked and not wanted: the core's own default (off) stands
+    MET.sent = sg; send({ t: 'metro', on: !!w.on, lvl: lvl, every: 4 });
+  }
   function mtrNote(force) {
+    metNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -926,7 +941,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { MET.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -949,6 +964,8 @@
   };
   /** Anything that changes whether a PLAY runs, the engine, or the page's hold: the state is looked at again. */
   NC.metersSync = function (force) { mtrNote(!!force); };
+  /** NC: METRONOME / CLICK LEVEL / REC changed: the click's setting is looked at again (sent at once when it differs). */
+  NC.metroSync = function () { metNote(false); };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
     var v = MTR.views[m.tr | 0]; if (!v) return;
