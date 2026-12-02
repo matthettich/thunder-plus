@@ -15,6 +15,7 @@
 using namespace lt;
 
 namespace {
+constexpr double kPi = 3.14159265358979323846;
 constexpr uint32_t FL = THUNDER_LIVE_F_DUMP_STEPS;
 thunder_live_opts mkOpts() { thunder_live_opts o = opts(FL, 4096); o.dump_steps = 4096; return o; }
 thunder_live_metro_spec ms(uint32_t mode, float lvl, uint32_t every = 4) { thunder_live_metro_spec s; std::memset(&s, 0, sizeof s); s.size = sizeof s; s.mode = mode; s.level = lvl; s.accent_every = every; return s; }
@@ -53,8 +54,8 @@ double refClick(int64_t k, double level, bool accent) {
   const double hz = accent ? 1568 : 1046, lv = level * (accent ? 0.55 : 0.35), t = (double)k / SR;
   if (k < 0 || t >= 0.06) return 0;
   const double g = t < 0.002 ? lv * t / 0.002 : lv * std::pow(1e-4 / lv, (t - 0.002) / 0.058);
-  double s = 0; for (int m = 1; m * hz < SR / 2; m += 2) s += ((m / 2) % 2 ? -1.0 : 1.0) * std::sin(2 * M_PI * hz * m * t) / ((double)m * m);
-  return g * s * 8 / (M_PI * M_PI);
+  double s = 0; for (int m = 1; m * hz < SR / 2; m += 2) s += ((m / 2) % 2 ? -1.0 : 1.0) * std::sin(2 * kPi * hz * m * t) / ((double)m * m);
+  return g * s * 8 / (kPi * kPi);
 }
 struct Click { int64_t start; };   // first non-zero sample of the difference, minus one = the beat frame
 std::vector<Click> clicks(const std::vector<float>& on, const std::vector<float>& off) {
