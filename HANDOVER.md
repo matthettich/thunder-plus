@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 1 Dec: build 723, no service worker in the native shells; PLAY's redraw no longer blocks the pointerdown on native (branch `beta-shell-sw-play`, PR into `beta`)
+- Every Android log had a service-worker registration error (`appassets.androidplatform.net`); the page now skips register, the update check and the banner in a native shell (`NATIVE_SHELL`: `thunderCore` / `thunderDesktop` / `app:` / that host name). The website is unchanged.
+- Owner's reports: `long frame 174 ms ... BUTTON#kPlay.onpointerdown 168` (build 721). Measured in headless Chrome with a stub core: `host.begin`'s `draw()` read layout right after `songBtn()` changed `<html>`'s class (forced style + layout, about 40 of 50 ms on a desktop). `draw()` now runs in the next task, so `play` goes out first. The song is not re-serialised at PLAY (already sent ahead, `verdictNow`). Breakdown and what is unverified: `docs/port/SW-PLAY-NOTES.md`.
+- Tests: `tests/native-shell-sw-play.test.js`, the build-723 test and the thunderCore count in `native-client-inert.test.js`.
+
+### 1 Dec: build 722, track and master meters on the native engine (branch `beta-native-track-meters`, PR into `beta`; shell half on `native`: desktop PLAY switches METERS on)
+- Owner (Fold, signed beta 1082, build 721): "I don't see movement on any meters." The page's track meters (`b.lv`: tracker `#tMeters`, Mixer / Strip / Song) and the master pair + peak hold + CLIP (`rt.mlv`, `rt.mpk`) were read from Web Audio analysers, silent on a native run, and `thunder-core-client.js` had no handler for the engine's `meters` event (`{t:"meters", seq, at, a:[70]}`: slots 0..31 tracks, 33 / 34 master L / R, peak at 2s, RMS at 2s+1). Now the client passes it to `host.metersIn`; `draw()` takes the peaks from it while `ncMeters()` (`NCON() && tp.nc`), once per record, with the page's decay / hold / floors, silent after 600 ms; METERS OFF and the web are unchanged. Facts, file:line and the meters that stay empty: `docs/port/TRACK-METERS-NOTES.md`. Tests `tests/native-client-track-meters.test.js`.
+
 ### 1 Dec: build 721, Pattern view: a dim "ghost" playhead for a phrase playing on another song row (branch `web/pv-ghost-playhead`, PR into `beta`)
 - Owner (1 Dec, Mac native and web, bETA tESTING eLECTRO, FOLLOW off): "it starts fine and then drops to displaying the scrolling on empty tracks... it just skips some?" Cause: `pvPlayMark` lit a column whenever the track played the phrase that column shows, on ANY song row. Once the song left the shown row, only tracks that use the same phrase on the next rows (07 / 08: PH 015, an FLX pattern on every row) kept a bright mark. Owner chose: bright = the shown song row is playing; the same phrase on another row = a dim mark.
 - `pvPlayMark`: with the song playing (`pvLay.song` and `tp.on`), a track whose position row differs from `pvLay.y` (the shown song row) gets class `pvgh` (a 22% wash of the skin's ink via `color-mix`) instead of `pvpl`. Phrase / sect playback and a stopped song keep the bright mark. `pvLay` carries `y` and `song`. Test: `tests/pv-track-playhead.test.js` (GHOST case).
@@ -1089,6 +1097,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 723 (native app: no service worker; PLAY's redraw)**
+- [ ] **Fold (native app):** open the app, play a song, copy the log. Pass: no line `service worker (offline use and updates) did not register`; after PLAY the playback report's `long frame` line is shorter than the 170 to 270 ms before (the `BUTTON#kPlay.onpointerdown` part about 10 ms), or gone. The first PLAY after the app starts may still be slow.
+- [ ] **Computer or phone, website (not the app):** open it, reload once, go offline: it still opens (the service worker installs), and an update still shows "New version ready".
+
+**Build 722 (native app: track and master meters)**
+- [ ] **Fold and Mac native app (native engine):** PLAY a song: the tracker's track meters (the strip beside the grid), the Mixer / Song track meters and the master pair (peak, hold, CLIP) move with the sound. They fall smoothly and read empty a moment after STOP. Settings > METERS OFF: they stay empty while playing. In a browser nothing changed. Known empty on the native engine (not in this build): the Mixer TRIM light, the Deck strip, the header meter, the spectrum / scope, drum-kit meters. (Mac needs the matching native-branch build: the desktop shell now switches the meters record on at PLAY.)
 
 **Build 721 (Pattern view ghost playhead)**
 - [ ] **Computer (web or native), Pattern view, FOLLOW off, bETA tESTING eLECTRO:** PLAY from the shown song row. Pass: every playing track has the bright playhead on that row; when the song moves to the next row, the bright marks go and tracks 07 / 08 (the same FLX phrase on every row) show a faint playhead; when the song comes back to the shown row, bright again. With FOLLOW on nothing changes.

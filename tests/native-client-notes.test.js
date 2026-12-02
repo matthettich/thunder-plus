@@ -59,7 +59,7 @@ test('no notes events are handed over when nothing plays natively', async () => 
 test('meters.want carries notes:true while a native PLAY runs and the page wants them; notes:false when it stops wanting or at STOP; no other key changes', async () => {
   const r = await playing({ caps: { notes: true, meters2: true } });
   r.fire(); const w = wants(r); assert.ok(w.length >= 1, 'a meters.want went out'); const last = w[w.length - 1];
-  assert.equal(last.notes, true); assert.deepEqual(last.fx, []); assert.equal(last.rate, 10);
+  assert.equal(last.notes, true); assert.deepEqual(last.fx, []); assert.equal(last.rate, 30);
   r.setWant(false); r.NC.metersSync(); r.fire(); assert.equal(wants(r).pop().notes, false, 'the screen shows nothing: off');
   r.setWant(true); r.NC.metersSync(); r.fire(); assert.equal(wants(r).pop().notes, true);
   r.NC.stop(); await flush(); r.fire(); assert.equal(wants(r).pop().notes, false, 'STOP switches it off');
