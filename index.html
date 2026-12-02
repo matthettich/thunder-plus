@@ -25218,7 +25218,7 @@ function mstNativeWant(){
   return NCON() && tp.nc && mwOpenNow && !document.hidden;
 }
 /* NATIVE CORE (build 722, track + master meters): while the shell's engine plays, the page's own graph is silent, so draw() takes each track's peak (slots 0..31) and the master L / R peaks (slots 33 / 34) from the engine's
-   `meters` record (70 floats, 10 a second; the client calls metersIn) instead of the analysers. The record is used once, when it arrives (that is the 'p' the analyser's read gives); the page's decay, hold and floors then run as ever.
+   `meters` record (70 floats, 30 a second; the client calls metersIn) instead of the analysers. The record is used once, when it arrives (that is the 'p' the analyser's read gives); the page's decay, hold and floors then run as ever.
    A record older than 600 ms counts as silence. Not reported by the engine (so empty here): the TRIM light, the Deck strip, the header meter, the spectrum / scope. */
 let nmA = null, nmT = 0, nmN = 0, nmU = 0;
 function metersNativeIn(a){ if (a && a.length >= 70){ nmA = a; nmT = performance.now(); nmN++; } }

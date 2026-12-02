@@ -403,7 +403,7 @@
     on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
-    on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 10 Hz at each PLAY); not behind caps.meters2
+    on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
@@ -889,7 +889,7 @@
      The page's FX bar / FX screen ask through a node-like view per track (fxNode): its port takes the page's own {lvl:bool} / {tel:bool} messages, so the page's one-node-at-a-time code is unchanged.
      `wanted` is the page's wish; what goes out is the wish only while a native PLAY runs and the page's meterHold() is false (else everything off). ONE meters.want, whole state, 100 ms after the last change. ---- */
   var METER_MS = 100;         // METERS-DESIGN 4.5: meters.want goes 100 ms after the last change
-  var METER_RATE = 10;        // the 70-float METERS rate the shell asked for at hello (live_jni); not changed by this unit
+  var METER_RATE = 30;        // the 70-float METERS rate (Hz; the core maximum), as the shells ask at each PLAY (live_jni.cpp, desktop LiveHost::play); every meters.want {rate} re-states it (Android LiveBridge.kt MetersWant -> thunder_live_meters_want, MetersSet -> spec.rate_hz; desktop bridge_session.cpp:192-196), so a panel never drops it back
   var MTR = { wanted: { rate: METER_RATE, fx: [], dyn: [] }, views: {}, t: 0, sig: null, sent: null, force: false };
   function meters2() { return !!(NC.on && NC.caps && NC.caps.meters2); }
   function mtrAny() { return meters2() || notesCap(); }   // N3: meters.want also carries notes:true (only with caps.notes)

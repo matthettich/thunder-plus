@@ -84,5 +84,6 @@ test('page: pins (one hook, one gate, the client handler, the build)', () => {
   assert.equal((src.match(/\bncMeters\(\)/g) || []).length, 2, 'ncMeters: its definition and the draw() block');
   assert.equal((src.match(/\bmetersNativeIn\b/g) || []).length, 2, 'metersNativeIn: its definition and the host hook');
   assert.match(CLIENT, /on\('meters', onMeters\);/);
+  assert.match(CLIENT, /var METER_RATE = 30;/, '30 Hz: every meters.want re-states it');
   assert.match(src, /const BUILD = 722;/); assert.match(H.read('sw.js'), /thunderplus-v722/);
 });
