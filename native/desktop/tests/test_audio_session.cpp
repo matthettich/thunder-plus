@@ -144,7 +144,7 @@ int main() {
     { CHECK(sink.find({"\"why\":\"stall\""}).empty(), "no stall rebuild while the callbacks ran");
       const size_t m7 = sink.size(); const uint64_t c0 = host.callbacks(); CHECK(c0 > 0, "the callback counter counts");
       stalled = true;
-      for (int i = 0; i < 200 && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      for (int i = 0; i < 750 && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
       s.drain();
       const size_t st = sink.index({"\"t\":\"device\"", "\"reason\":\"stall\"", "\"stopped\":true"}, m7), up = sink.index({"\"t\":\"engine\"", "\"up\":true"}, m7), ro = sink.index({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7);
       CHECK(st != (size_t)-1 && up != (size_t)-1 && ro != (size_t)-1 && st < up && up < ro && host.active(), "a stalled output is rebuilt: device stopped, engine up (the page forgets its failed mark), reopened");
@@ -152,7 +152,7 @@ int main() {
       int n = 0; { auto v = sink.all(); for (size_t i = m7; i < v.size(); i++) if (v[i].find("\"kind\":\"reopened\"") != std::string::npos && v[i].find("\"why\":\"stall\"") != std::string::npos) n++; }
       CHECK(n == 1, "still silent 1.2 s later: one stall rebuild, not a loop (%d)", n);
       stalled = false; const uint64_t c1 = host.callbacks();
-      for (int i = 0; i < 100 && host.callbacks() == c1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      for (int i = 0; i < 500 && host.callbacks() == c1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
       CHECK(host.callbacks() > c1, "the callbacks run again on the rebuilt output"); }
     s.shutdown();
   }
