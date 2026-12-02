@@ -949,6 +949,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(J
     po.size = (uint32_t)sizeof po; po.t0 = t0 < 0 ? THUNDER_LIVE_NOW : t0; po.mode = mode; po.row = row; po.track = track; po.sect = sect; po.phrase = phrase;
     po.has_loop = hasLoop; po.loop_y0 = y0; po.loop_y1 = y1; po.has_seed = hasSeed; po.seed = (uint32_t)seed; po.random_seed = rs; po.spp = -1; po.pdc_mode = pdc;
     po.only = (uint64_t)onlyBits; po.has_only = hasOnly;
+    (void)thunder_live_meters_want(L, 30.0);   // 2 Dec (owner, beta 1099: no meters): the page's PLAY comes HERE, and only nativePlay (the shell's own test PLAY) asked for the 70-float `meters` record, so the Mixer's track / master meters (build 722) had no record unless a meters.want happened to be in force. As nativePlay and the desktop LiveHost::play: 30 a second at every PLAY
     if (g.midiOn) tpa::host().setPlayingDirect(true);
     return thunder_live_play(L, &po);
   });
