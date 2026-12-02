@@ -82,7 +82,7 @@ test('(b) branch count: PC1 + PC3 own rows 1, 2, 3, 4, 5, 6, 15, 16, 17 and 18 o
   for (const fn of ['coreBuf', 'coreKit', 'coreKitCheck', 'coreVar']) assert.ok(new RegExp('NCON\\(\\)[^\\n]*', 'm').test(cut(new RegExp('function ' + fn + '\\([^\\n]*(\\n[^\\n]*)?', 'm'), fn)), fn + ' has its branch');
   assert.equal((src.match(/\bncPadApi\b/g) || []).length, 8, 'ncPadApi: its definition, the five PC2 calls (coreVar does not need it), and PC3\'s padApi line (typeof test and call)');
   assert.equal((src.match(/\bloadClient\b/g) || []).length, 2, 'loadClient: its declaration and its one call site');
-  assert.equal((src.match(/window\.thunderCore/g) || []).length, 11, 'window.thunderCore: DIAG-1 nativeDiag (3) and the tStart report line; window.thunderCore: PC7 IOAPI (the Electron helper path is for Electron only: the desktop shell has thunderDesktop.io too); the loader comment, srGuess, updCore (options, get, comment), the call site');
+  assert.equal((src.match(/window\.thunderCore/g) || []).length, 13, 'window.thunderCore: build 723 NATIVE_SHELL and the service worker register guard (no service worker in the shells); DIAG-1 nativeDiag (3) and the tStart report line; window.thunderCore: PC7 IOAPI (the Electron helper path is for Electron only: the desktop shell has thunderDesktop.io too); the loader comment, srGuess, updCore (options, get, comment), the call site');
   assert.equal((src.match(/aset\.core === 'native'/g) || []).length, 6, "aset.core === 'native': DIAG-1 nativeDiag, nativeWhyShow, the tStart report line; srGuess, updCore's getter, the call site");
   assert.ok(/else if \(!\(window\.thunderCore \|\| aset\.core === 'native'\)\)\{ const AC = /.test(SRGUESS), 'branch 2');
   // the PC3 branches say what they are: tStart's is the first thing after the render prep and before the first PLAY's audio warm-up (rtInit)
@@ -167,4 +167,9 @@ test('sw.js: the client is an OPTIONAL entry (a missing file cannot fail the ins
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'thunder-core-client.js')));
   assert.ok(src.includes("s.src = 'thunder-core-client.js?v=14'"), 'the page and the service worker name the same URL');
   const b = src.match(/const BUILD = (\d+);/)[1]; assert.ok(sw.includes("'thunderplus-v" + b + "'"));
+});
+test('build 723: the web path still reaches the native begin() only through NCON() && can(); the service worker lines are guarded by the shell test', () => {
+  assert.ok(src.includes("if (NCON() && NC().can(mode, o)){ NC().start(mode, o); return; }"), 'tStart: the native branch is the first thing after prerender');
+  assert.equal((src.match(/host\.begin|begin:\(mode, o, seq\)/g) || []).length, 1, 'one begin(), the native host\'s');
+  assert.ok(/navigator\.serviceWorker\.register\('sw\.js'\)/.test(src) && src.includes("location.protocol === 'https:' && !(window.thunderCore || window.thunderDesktop || location.hostname === 'appassets.androidplatform.net')"));
 });
