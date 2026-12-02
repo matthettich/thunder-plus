@@ -27761,7 +27761,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 724;
+const BUILD = 725;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33739,8 +33739,10 @@ function deckStripMeter(now){
   const dk = Math.pow(0.86, Math.max(0.5, dt) * 0.12), quiet = !(tp.on || now - audioWake < 1500), hold = meterHold();
   if (hold){ if (!dkSt.held){ dkSt.held = true; dkSt.lv[0] = dkSt.lv[1] = 0; dkSt.pa = [0, 0]; for (const b of bars){ b.style.setProperty('--lv', '0%'); b.classList.remove('clip'); b._lv = '0%'; b._cl = false; } } return; }   // METERS: OFF while playing: empty, not read
   dkSt.held = false; if (!dkSt.pa) dkSt.pa = [0, 0];
+  const nat = ncMeters(), nfr = nat && nmA && nmN !== dkSt.nU && now - nmT <= 600; if (nfr) dkSt.nU = nmN;   // build 725: a native run: the engine's record (master L / R, or the track's mono peak for both bars), once per record
   dkSt.a.forEach((x, i) => { let p = 0;
-    if (!quiet){ x.getFloatTimeDomainData(dkStBuf); for (let k = 0; k < dkStBuf.length; k++){ const v = dkStBuf[k] < 0 ? -dkStBuf[k] : dkStBuf[k]; if (v > p) p = v; } }
+    if (nat){ if (nfr) p = +nmA[t === 'm' ? 66 + 2 * i : (t < 32 ? 2 * t : -1)] || 0; }
+    else if (!quiet){ x.getFloatTimeDomainData(dkStBuf); for (let k = 0; k < dkStBuf.length; k++){ const v = dkStBuf[k] < 0 ? -dkStBuf[k] : dkStBuf[k]; if (v > p) p = v; } }
     const nl = Math.max(p, dkSt.lv[i] * dk); dkSt.lv[i] = nl < 0.0005 ? 0 : nl; if (dkSt.lv[i] > dkSt.pa[i]) dkSt.pa[i] = dkSt.lv[i]; });   // pa: the highest since the last paint
   if (!meterDue(now, dkStP, 0)) return; dkStP = now;
   dkSt.a.forEach((x, i) => { const wv = (lvl(dkSt.pa[i]) * 100).toFixed(1) + '%', cl = dkSt.pa[i] >= 0.999; dkSt.pa[i] = dkSt.lv[i];   // (a changed value only)
@@ -33790,8 +33792,10 @@ function hmDraw(now){
   const c = $('hMeter'); if (document.hidden || now - HM.t < (lpOn && tp.on ? LP_GATE : 32)) return;
   const dt = HM.t ? Math.min(0.2, (now - HM.t) / 1000) : 0.03; HM.t = now;
   const live = hmAttach(), dk = Math.pow(10, -20 * dt / 20);   // falls 20 dB a second
+  // build 725 (owner, 2 Dec: the top bar's master meter stayed still on the native app): a native run reads the engine's meters record (master L / R = floats 66 and 68), once per record, in place of the page's analysers (silent then)
+  const nat = ncMeters(), nfr = nat && nmA && nmN !== HM.nU && now - nmT <= 600; if (nfr) HM.nU = nmN;
   for (let s = 0; s < 2; s++){
-    let p = 0; if (live){ HM.an[s].getFloatTimeDomainData(HM.buf); for (let i = 0; i < HM.buf.length; i++){ const v = HM.buf[i] < 0 ? -HM.buf[i] : HM.buf[i]; if (v > p) p = v; } }
+    let p = 0; if (nat){ if (nfr) p = +nmA[66 + 2 * s] || 0; } else if (live){ HM.an[s].getFloatTimeDomainData(HM.buf); for (let i = 0; i < HM.buf.length; i++){ const v = HM.buf[i] < 0 ? -HM.buf[i] : HM.buf[i]; if (v > p) p = v; } }
     HM.lv[s] = Math.max(p, HM.lv[s] * dk); if (HM.lv[s] > HM.la[s]) HM.la[s] = HM.lv[s];
     if (p >= HM.pk[s]){ HM.pk[s] = p; HM.pt[s] = now; } else if (now - HM.pt[s] > 1000) HM.pk[s] = Math.max(p, HM.pk[s] * dk);   // held a second, then falls
     if (p >= 0.999) HM.clip = true;
@@ -38306,6 +38310,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [725, '2 Dec', ['Native app (Mac, Android): the master meter in the top bar, and the level meter in the bottom FX bar, move again while the new engine plays (they only showed on the web engine)']],
   [724, '2 Dec', ['Native app (Mac, Android): the metronome click is back while the new engine plays. The engine makes it, so it sits on the beat; METRONOME and CLICK LEVEL work as before (a count-in is not there yet)']],
   [723, '1 Dec', ['Android app: PLAY no longer freezes the page for a fifth of a second (the whole-screen redraw now runs just after the sound is started, not before it)', 'The native apps no longer try to register the offline service worker (the Android log showed an error on every start); the website is unchanged']],
   [721, '1 Dec', ['Android app: Settings → Sequencer now says Native core when the native engine is the one playing (it said Page (old), which it was not)', 'Pattern view: with FOLLOW off, the bright playhead now means the song row you are looking at is playing. A track that plays the same phrase on another song row shows a faint playhead instead (before, only those tracks kept a bright playhead once the song moved on, which looked random)']],
