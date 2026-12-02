@@ -51,7 +51,7 @@ Every pump type (25) and every modular effect (29): a running slot, then for eac
 (PP-NOTES.md already existed for the pump knobs; this section is the pump-spare builder's notes, as the brief asked for this file.)
 
 ## Status (kept current; newest first)
-- 1 Dec 21:00: built and tested locally (see Test results). Draft PR open. TSan run: see below. Waiting on CI.
+- 1 Dec 21:00: built and tested locally (see Test results). Draft PR #472 open. TSan clean. Waiting on CI.
 - 1 Dec 19:55: worktree made, files read, third_party fetched, globals audit.
 
 ## The design as built
@@ -84,6 +84,8 @@ Data symbols of the pump library (host build, `nm -C core/pump/libthunder_pump.a
 - Not covered: a plugin whose constructor reads wall-clock or the FPU mode (none found by grep; FTZ/DAZ guess above).
 
 ## Test results (local, GCC 13, Release, Linux x86-64; 2 cores)
-- `pump_spare` (new, `tests/test_pump_spare.cpp`): 27 types x 6 scenarios (plain, fxo, values-changed-while-resting + refreshed spare, stale, stale-by-plan, no-service) each rendered with the spare path and with it off: 1126 checks, 0 failed, outputs bit-identical in all 162 pairs. METER (no bypass) never rests: no wake in either run. All 26 other types adopt in plain / fxo / values and fall back in stale / stalePlan / noService. Threads case: audio thread cycling 8 slots through rest/wake, a control thread servicing in a tight loop and making other pump slots, host destroyed with work in flight: finite output, some adoptions (only a handful per run: CtlGate blocks from the control thread's own plugin making pass the sound, so slots rest less often than in the single-thread test; GUESS that is the whole reason).
+- `pump_spare` (new, `tests/test_pump_spare.cpp`): 27 types x 6 scenarios (plain, fxo, values-changed-while-resting + refreshed spare, stale, stale-by-plan, no-service) each rendered with the spare path and with it off: 1126 checks, 0 failed, outputs bit-identical in all 162 pairs. METER (no bypass) never rests: no wake in either run. All 26 other types adopt in plain / fxo / values and fall back in stale / stalePlan / noService. Threads case: audio thread cycling 8 light slots through rest and plan-switched wake, a control thread servicing in a tight loop and making other pump slots (CtlGate) now and then, host destroyed with work in flight: finite output, 19 adoptions + 5 fallbacks in the TSan run.
 - `rt_core` (rt_harness): new block in `run_pump`: for each of the 26 types with a bypass, plain and FXO: the wake under `rt_guard` (aborts on any allocation) with a ready spare: 52 of 52 adopted, 0 audio-thread remakes.
-- Full ctest, TSan and CI: see the PR / the lines added below.
+- Full ctest (`ctest -j2`, Release GCC 13, whole `native` build, after my last C++ change except the test file's thread-case edit): 292 tests, 100% passed (0 failed; pumpsynth_refused skipped as designed). I did NOT run the clang or ASan/UBSan passes locally (CI does).
+- ThreadSanitizer (`-fsanitize=thread`, RelWithDebInfo, thunder_core + `test_pump_spare` only, not the whole suite): 0 warnings, `pump_spare` 1126 checks passed. The repo has no TSan CMake switch; flags passed by hand. Not run under TSan: the live host tests (collect() -> serviceSpares is covered by logic, not by a TSan run of live_*).
+- Not verified: Android / Windows / macOS builds (clang-cl thread_local, bionic); the device. `statsJson` edit compiled only by the host test build of live_engine (test_android_live_engine passes).

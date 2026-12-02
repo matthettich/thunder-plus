@@ -116,7 +116,7 @@ void scenarios() {
 
 // the audio thread cycles eight slots through rest and wake (an FXO lane up and down), a control thread services the spares in a tight loop and makes / frees other pump slots; then the host is destroyed with work in flight
 void threads() {
-  const int types[8] = {0, 9, 12, 14, 17, 19, 23, 4};
+  const int types[8] = {1, 4, 5, 6, 10, 11, 2, 7};   // light ones: the run must also finish under ThreadSanitizer
   std::atomic<bool> stop{false}; std::atomic<int> svc{0};
   long allocBad = 0;
   {
@@ -130,12 +130,12 @@ void threads() {
       while (!stop.load()) {
         h.serviceSpares(); svc++;
         const auto now = std::chrono::steady_clock::now();
-        if (now - lastOther > std::chrono::milliseconds(400)) { lastOther = now; ++k; FxHost other(48000.0); FxEntry x; FxSlotText tx; if (entryFor(1 + k % 20, true, &x, &tx)) { FxPlan* q = other.plan(&x, 1); delete q; } }   // (a CtlGate: the audio thread passes the sound of its pump slots for that long)
+        if (now - lastOther > std::chrono::milliseconds(1500)) { lastOther = now; ++k; FxHost other(48000.0); FxEntry x; FxSlotText tx; if (entryFor(k % 2 ? 1 : 6, true, &x, &tx)) { FxPlan* q = other.plan(&x, 1); delete q; } }   // (a CtlGate: the audio thread passes the sound of its pump slots for that long)
         std::this_thread::yield();
       }
     });
     Sig g; float L[kBlk], Rr[kBlk]; int64_t n0 = 0; double t0 = 0; bool bad = false;
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(90);
     int cyc = 0;
     while (std::chrono::steady_clock::now() < until) {
       for (int b = 0; b < 450; b++) {   // 1.2 s of audio: all slots rest after a quarter second...
@@ -143,10 +143,10 @@ void threads() {
         for (int i = 0; i < kBlk; i++) if (!(std::fabs(L[i]) < 64) || !(std::fabs(Rr[i]) < 64)) bad = true;
         if (b % 20 == 0) std::this_thread::yield();
       }
-      for (int s = 0; s < n; s++) h.lane(s, 1, t0);   // ...then an FXO lane switches them all on (a wake each) ...
+      { FxEntry on[8]; for (int i = 0; i < n; i++) { on[i] = e[i]; on[i].on = true; } FxPlan* q = h.plan(on, n); h.commit(q); delete q; }   // ...then a plan switches them all on (a wake each) ... (an FXO lane would keep a slot from ever resting again)
       for (int b = 0; b < 60; b++) { feed(g, L, Rr, kBlk); h.process(L, Rr, kBlk, t0); t0 += kBlk / 48000.0; }
-      for (int s = 0; s < n; s++) h.lane(s, 0, t0);   // ...and off again (they rest again, and ask again)
-      if (++cyc >= 6) break;
+      { FxPlan* q = h.plan(e, n); h.commit(q); delete q; }   // ...and off again (they rest again, and ask again)
+      if (++cyc >= 3 && h.spareAdopts() >= 12) break;   // (until a dozen wakes adopted, at most 90 s)
     }
     stop = true; ctl.join();
     CHECK(!bad, "the output stayed finite and bounded across %d rest / wake cycles", cyc);
