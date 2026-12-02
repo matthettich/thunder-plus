@@ -567,6 +567,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 2 Dec: build 724, the metronome click on the native engine (page half; branch `beta-native-click`, PR into `beta`; engine half on `native`: branch `n1/native-click`, notes `docs/port/CLICK-NOTES.md`)
+- Owner's known gap: no click while the native engine plays (the page's click is WebAudio and a native run has no AudioContext). The engine now renders it on its own beat clock (PADFLASH-DESIGN 4). The page sends ONE `metro {on, lvl, every}` message (`thunder-core-client.js` `metNote`: the whole state, at once, only when it changed; before `play`; after an engine rebuild; `NC.metroSync()` from METRONOME / CLICK LEVEL / REC). `on` is the page's `metOn()`, `lvl` is CLICK LEVEL / 100. Only a shell that says `hello.caps.metro` is sent it; an older shell stays silent as before.
+- Not built: the COUNT-IN bars on a native run (still falls back / silent). Tests: `tests/native-client-metro.test.js`; build, cache and `?v=15` pins.
+
 ### 1 Dec: build 723, no service worker in the native shells; PLAY's redraw no longer blocks the pointerdown on native (branch `beta-shell-sw-play`, PR into `beta`)
 - Every Android log had a service-worker registration error (`appassets.androidplatform.net`); the page now skips register, the update check and the banner in a native shell (`NATIVE_SHELL`: `thunderCore` / `thunderDesktop` / `app:` / that host name). The website is unchanged.
 - Owner's reports: `long frame 174 ms ... BUTTON#kPlay.onpointerdown 168` (build 721). Measured in headless Chrome with a stub core: `host.begin`'s `draw()` read layout right after `songBtn()` changed `<html>`'s class (forced style + layout, about 40 of 50 ms on a desktop). `draw()` now runs in the next task, so `play` goes out first. The song is not re-serialised at PLAY (already sent ahead, `verdictNow`). Breakdown and what is unverified: `docs/port/SW-PLAY-NOTES.md`.
@@ -1102,6 +1106,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 724 (native app: metronome click; needs the matching `native` build of the app)**
+- [ ] **Fold and Mac native app:** Settings > METRONOME: ALWAYS, CLICK LEVEL 60%, PLAY a song. Pass: a click on every beat, higher and brighter on every 4th beat (counted from PLAY), landing on the kick (not before or after); CLICK LEVEL changes how loud it is (0% silent); OFF stops it within a beat; STOP stops it at once. METRONOME: REC clicks only with REC on. A count-in is not there yet. In a browser nothing changed.
 
 **Build 723 (native app: no service worker; PLAY's redraw)**
 - [ ] **Fold (native app):** open the app, play a song, copy the log. Pass: no line `service worker (offline use and updates) did not register`; after PLAY the playback report's `long frame` line is shorter than the 170 to 270 ms before (the `BUTTON#kPlay.onpointerdown` part about 10 ms), or gone. The first PLAY after the app starts may still be slow.
