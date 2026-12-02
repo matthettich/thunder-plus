@@ -43,3 +43,22 @@ Not done: the Android JNI / wasm bindings for the new call (the shells add it as
 Every pump type (25) and every modular effect (29): a running slot, then for each value index the list with that value at its min, max and default (pump: the table's; modular: lo / hi of a mapped control, bmin / bmax of a choice, and the planned value), 3 blocks each, then back to the planned list. malloc / calloc / realloc / free / posix_memalign / aligned_alloc / memalign / operator new are counted around `FxHost::process` only (the sends go through `psetPumpRt` / `psetModRt`). Result: 24 pump types and all 29 modular effects: 0 allocator calls and no remake / dead slot for any value. **Pump EQ allocates** (pump_commit builds the linear-phase engine), so:
 - **Rides in the song (E_ARG from `fxValues`, one table: `fx_pump_live_fixed` / `fx_pump_live_locked` in fxsong.cpp):** EQ `phase` and `lin_quality` may not change from the planned value (changing `phase` to 1 allocated 143 calls); and an EQ PLANNED in linear phase (`phase` != 0, any lin_quality 0..3) takes no live values at all (measured: nearly every change allocates, 80 to 316 calls). A list that repeats the planned `phase` / `lin_quality` is fine on a minimum-phase EQ. Tested: `live_fxvalues` (refusals), `live_fxvalues_alloc` (the locked variants are skipped and checked to be locked).
 - Limits of the sweep: one index changed at a time from the planned list, three values each (not every combination, not every value in between); 3 blocks after each change; slot ON and running (a resting slot is covered by `psetPumpRt`'s store-only rule).
+
+---
+
+# PS: pump spare (branch `n1/pump-spare`, 1 Dec): a resting slot wakes without allocating on the audio thread
+
+(PP-NOTES.md already existed for the pump knobs; this section is the pump-spare builder's notes, as the brief asked for this file.)
+
+## Status (kept current; newest first)
+- 1 Dec 19:55: worktree made, files read, third_party fetched. Thread-safety audit of `pump_new`'s path started (see "Globals checked"). Nothing built yet.
+
+## Globals checked for `pump_prepare` (from `nm` over libthunder_pump.a at the pin c034b67, plus reading the sources)
+Data symbols of the pump library (host build, `nm -C core/pump/libthunder_pump.a`, symbol types b B d D u V):
+- `pumpwasm::slots` (handle table), `pumpwasm::stage`, `pumpwasm::io`, `pumpwasm::tel`, `pumpwasm::ringBuf`, `pumpwasm::text`: shared mutable. `pump_prepare` touches NONE of them (no stage, no table; `make()` itself reads none). `pump_prepare_state` takes key and value as arguments, not through `text`.
+- `pumpshim_<name>::shimRate()::r` (18 creative effects, one `static double` per plugin shim, written by `RunnerOf::RunnerOf(sr)` in wasm/fx/Runner.hpp, read by `Plugin::Plugin()` in wasm/shim/DistrhoPlugin.hpp): SHARED MUTABLE, written by every constructor. A control thread's `pump_prepare` would race with an audio-thread `pump_new` (the fallback path / hotBad renew). FIX (host copy only): `static thread_local`. Both write and read are in the one constructor call on one thread.
+- `pump::crush::dacErrors()::{e, init}`: a hand-rolled lazy init (a `static bool`, not a magic static): NOT thread-safe. Read at run time (CRUSH's DAC model), so the audio thread may be the first caller while a control thread is too. FIX (host copy only): initialised at program start by a static initialiser appended to wasm/fx/crush.cpp (same values, same Rng seed), before any thread exists.
+- Guarded function-local statics (`params()`, `presets()`, `edgeTable()`, `brickwallProto()`, `norms()`): C++11 magic statics, thread safe; const after first init. A type's first instance is always made by `PumpSlot::make` (control thread) before a spare of that type can exist.
+- No `rand`/`srand`/`time`/`random_device` in any compiled DSP (`fx::Rng` instances are seeded by constants); no `thread_local` in the DSP; no worker threads are started with `PUMP_SYNC_KERNELS=1` (host builds define it).
+- pffft: no static data (`nm` shows none); `posix_memalign`/`free` only.
+- Floating-point environment (FTZ/DAZ): a control thread has the default MXCSR, the audio thread may have FTZ set (rt/ftz.h). GUESS: a constructor does not produce denormals that matter; the bit-identity test runs both paths on the same thread, so it cannot show this. Not verified.
