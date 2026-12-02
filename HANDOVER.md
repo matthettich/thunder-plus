@@ -1110,8 +1110,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**Build 726 (Settings wording)**
+- [ ] **Phone or computer:** ⚙ Settings, Screen. Pass: the BOTTOM PANEL line reads "Show the bottom panel (KEYS mode, keypad off)". Owner, 2 Dec: there are too many settings for the same thing (INPUT, KEYS KEYPAD, BOTTOM PANEL, BOTTOM BAR, COMMAND BAR all decide what sits at the bottom). **Possible future work, not decided:** merge them into one "Bottom of the screen" choice (PAD / KEYPAD / PANEL / NOTHING) plus the panel's FX / CLASSIC style.
+
 **Build 725 (native app: top bar master meter; needs the next native build carrying page 725)**
-- [ ] **Fold and Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed.
+- [x] **Fold, 1113 (owner, 2 Dec):** top bar meter and Mixer meters move. Mac still to check; bottom FX bar level strip to check (KEYS mode).
+- [ ] **Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed.
 
 **Build 724 (native app: metronome click; needs the matching `native` build of the app)**
 - [ ] **Fold and Mac native app:** Settings > METRONOME: ALWAYS, CLICK LEVEL 60%, PLAY a song. Pass: a click on every beat, higher and brighter on every 4th beat (counted from PLAY), landing on the kick (not before or after); CLICK LEVEL changes how loud it is (0% silent); OFF stops it within a beat; STOP stops it at once. METRONOME: REC clicks only with REC on. A count-in is not there yet. In a browser nothing changed.
