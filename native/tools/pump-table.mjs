@@ -1,4 +1,4 @@
-// U18: the pump effect table of the track-effect host: type name, parameter count, the bypass parameter's index, and the entry's `cr` / `clk` flags, for the 26 pump types.
+// U18: the pump effect table of the track-effect host: type name, parameter count, the bypass parameter's index, and the entry's `cr` / `clk` flags, for the 27 pump types.
 //   node native/tools/pump-table.mjs --write    writes native/core/src/fx/pumptable.inc (committed)
 //   node native/tools/pump-table.mjs --check    exits 1 when the committed table differs from the pinned pump's parameter tables or from tfxChain's pump branch in index.html now
 //   node native/tools/pump-table.mjs --meta OUT writes the pinned pump's meta (types, parameters, factory presets) as JSON to OUT (what pump-dump.mjs reads)

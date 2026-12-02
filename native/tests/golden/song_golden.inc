@@ -34,7 +34,7 @@ static const int kSong_pads[64] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 static const int kSongRoundTripN = 13;
 static const struct { const char* file; unsigned long long len, hash; } kSongRoundTrip[] = {
   {"sounds/ELECTRO.thunder", 856625ull, 0xb2d1568ccbbc0321ull},
-  {"tests/golden/chains-modules.json", 13084ull, 0x7810826938bf457aull},
+  {"tests/golden/chains-modules.json", 13084ull, 0x836a0cf31b4181c8ull},
   {"tests/golden/chains-processor.json", 37ull, 0xee120d595cb98566ull},
   {"tests/golden/chains-thunder-node.json", 37ull, 0x04f48a32e80bfe27ull},
   {"tests/golden/engines.json", 516385ull, 0x0e60d84730c8d9d4ull},

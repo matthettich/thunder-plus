@@ -1,6 +1,6 @@
 # U03: the pump DSP (the owner's own repo matthettich/pump, pinned in third_party/fetch.sh and PINS.md) as static libraries, built from the
 # same sources and the numerics-relevant flags as pump/wasm/build.sh:
-#   thunder_pump        what wasm/pump_wasm.cpp exposes (pump_*: 26 effect types; wasm/fx/<name>.cpp for the 17 creative ones)
+#   thunder_pump        what wasm/pump_wasm.cpp exposes (pump_*: 27 effect types; wasm/fx/<name>.cpp for the 18 creative ones)
 #   thunder_pump_synth  what wasm/pump_synth.cpp exposes (psyn_*: 13 instruments)
 #   thunder_pump_pffft  the vendored pffft both use (BSD-style licence)
 # With the wasi-sdk toolchain (native/tools/build-wasm.sh) each is also linked into pump.wasm / pump-synth.wasm.
@@ -119,7 +119,7 @@ endif()
 # movq2dq) and, as compilers do, never runs EMMS, which leaves all eight x87 registers tagged in use. STUTTER's fmod is inlined as x87 fprem under
 # -ffast-math, its fld then overflows the x87 stack and the result is NaN: "STUTTER puts out NaN at its first sample after a SPRING ran in the
 # same process" (found in U03, the cause found 16 Nov with FE_INVALID trapped: gdb shows R0 to R7 tagged Zero at the faulting fld). GCC 15 and
-# clang do not emit it; wasm and ARM have no x87. tests/dsp runs all 26 types in one process to keep it found.
+# clang do not emit it; wasm and ARM have no x87. tests/dsp runs all 27 types in one process to keep it found.
 if(NOT IS_WASM AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i[3-6]86)$")
   list(APPEND OPT -mno-mmx)
 endif()
@@ -176,7 +176,7 @@ endfunction()
 pump_obj(pump_o_pffft ${P}/common/pump_pffft.c C INCS ${P}/common)
 pump_obj(pump_o_effects ${P}/wasm/pump_wasm.cpp INCS ${P}/common)
 pump_obj(pump_o_synth ${P}/wasm/pump_synth.cpp INCS ${P}/common)
-set(FX_NAMES tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip bounce)   # build.sh's order
+set(FX_NAMES tube snap gate echo spring verb grain vox tune crush swirl stutter chop twang master strip bounce warble)   # build.sh's order
 set(FX_OBJS)
 foreach(p ${FX_NAMES})   # each plugin's own Plugin<Name>.hpp on the DPF stand-in: wasm/shim before common, the plugin's folder for DistrhoPluginInfo.h
   pump_obj(pump_o_fx_${p} ${P}/wasm/fx/${p}.cpp INCS ${P}/wasm/shim ${P}/plugins/${p} ${P}/common)

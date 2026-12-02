@@ -45,12 +45,14 @@ same tfx / thunder-dsp / mods hashes from two different checkout paths). `dsp/bu
 ## pump (U03): the owner's own repository
 | Upstream | Commit (full) | Licence | Used for | In `thunder_core`? |
 |---|---|---|---|---|
-| matthettich/pump (public; the owner's code) | `59d7ea5fb2429f0a924e1165c0f17a9a86c38869` (main, squash of PR #9: BOUNCE engine fixes + f4 aligned(16), 29 Nov 2026; re-pinned from `a4635bee8161` on 30 Nov with web build 709, docs/port/REPIN-NATIVE-NOTES.md) | All rights reserved, (c) 2026 wake: the owner's own code, compiled into his own app (pump `LICENSE`). Not an open licence: do not redistribute the sources | `thunder_pump` (pump_wasm.cpp + wasm/fx/*.cpp), `thunder_pump_synth` (pump_synth.cpp), `pump.wasm`, `pump-synth.wasm` | no: separate libraries (`native/core/pump`), linked by the hosting glue (U18, U33) |
+| matthettich/pump (public; the owner's code) | `c034b670d5732b02c9e5f3dd5fb5b10dda8e6fad` (main: BOUNCE click fix #10, VERB modes 12-14 #12, WARBLE #11; re-pinned from `59d7ea5fb242` on 1 Dec with web build 720, docs/port/REPIN-NATIVE-NOTES.md) | All rights reserved, (c) 2026 wake: the owner's own code, compiled into his own app (pump `LICENSE`). Not an open licence: do not redistribute the sources | `thunder_pump` (pump_wasm.cpp + wasm/fx/*.cpp), `thunder_pump_synth` (pump_synth.cpp), `pump.wasm`, `pump-synth.wasm` | no: separate libraries (`native/core/pump`), linked by the hosting glue (U18, U33) |
 
 Fetched by `fetch.sh` (sparse checkout: `common/`, `wasm/`, `plugins/` **without `plugins/machine/`**, the licence files, `tests/data/mix.f32`), the
 same mechanism as every other pin. WORKPLAN section 12's default was a git submodule; the fetch script was used instead so there is one
 mechanism and one place (this file) that lists every pin, and because a sparse fetch can leave the GPL folder out of the checkout. A submodule
 would put all of `plugins/machine/` on disk. No pump source is copied into this repo.
+
+**1 Dec re-pin to c034b67 (web build 720; 27 effect types: WARBLE is type 26, last).** `pump/pump.wasm` 1,704,773 B, SHA-256 `1cee0246317c26ea9520420608a92847d6d348b8ab23a8ebc0a0a347966141bf`, and `pump/synth/pump-synth.wasm` unchanged (928,382 B, `c4766676...4a9be7`); both byte-identical to `build-wasm.sh` on the pin (checked 1 Dec: same SHA-256s). `prepare-pump.sh` still makes no patch (its five `need` checks hold at c034b67). `wasm/build.sh` / CMake build `wasm/fx/warble.cpp` too (`FX_NAMES` in `core/pump/CMakeLists.txt`, the list in `parity-u03.sh`).
 
 **30 Nov re-pin to 59d7ea5 (web build 709).** `pump/pump.wasm` 1,643,872 B, SHA-256 `b8c86296b3ebeeb5efff4d17e0762f7095950abe4bbdc07e4318ea84d44e59c0`; `pump/synth/pump-synth.wasm` unchanged (928,382 B, `c4766676...4a9be7`); both byte-identical to `build-wasm.sh` on the pin. `prepare-pump.sh` makes NO patch now (f4 `aligned(16)` is upstream; all five are checked). The a4635be paragraph below still describes everything else.
 

@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
   int bad = 0;
   const int nt = pump_types();
   const int only = argc > 1 ? std::atoi(argv[1]) : -1;
-  if (nt != 26) { std::printf("pump_types() = %d, expected 26\n", nt); ++bad; }
+  if (nt != 27) { std::printf("pump_types() = %d, expected 27\n", nt); ++bad; }
   for (int type = 0; type < nt; ++type) {
     if (only >= 0 && type != only) continue;
     for (int sc = 0; sc < 2; ++sc) {

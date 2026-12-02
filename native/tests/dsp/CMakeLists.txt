@@ -17,10 +17,10 @@ endif()
 if(TARGET thunder_pump)
   add_executable(dsp_smoke_pump smoke_pump.cpp)
   target_link_libraries(dsp_smoke_pump PRIVATE thunder_pump)
-  # One process per effect type (a failure names its type), and all 26 in one process: STUTTER (20) put out NaN at its first sample after a
+  # One process per effect type (a failure names its type), and all 27 in one process: STUTTER (20) put out NaN at its first sample after a
   # SPRING (13) instance had run, because GCC 13 left the x87 registers tagged in use (MMX without EMMS; core/pump/CMakeLists.txt: -mno-mmx).
   add_test(NAME dsp_smoke_pump_all COMMAND dsp_smoke_pump)
-  foreach(t RANGE 0 25)
+  foreach(t RANGE 0 26)
     add_test(NAME dsp_smoke_pump_${t} COMMAND dsp_smoke_pump ${t})
   endforeach()
   add_executable(dsp_smoke_pump_synth smoke_pump_synth.cpp)

@@ -1,4 +1,4 @@
-// W-PUMP: the shell's library, as built here, hosts pump: THUNDER_HAVE_PUMP is set, all 26 effect types can be made and all 13 synths answer, and the 26 effects run as slots of the core's host
+// W-PUMP: the shell's library, as built here, hosts pump: THUNDER_HAVE_PUMP is set, all 27 effect types can be made and all 13 synths answer, and the 27 effects run as slots of the core's host
 // (finite output) through the pump libraries the build linked. THUNDER_EXPECT_PUMP=1 (set by CMake when the pump libraries are prebuilt clang-cl ones, i.e. the Windows shell) turns "PUMP: no" into a failure.
 #include <cmath>
 #include <cstdio>

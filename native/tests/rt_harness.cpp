@@ -841,7 +841,7 @@ static int run_fxclk() {
 }
 
 
-// U18: the pump effects under the guard. Four hosts carry all 26 pump types (up to 8 slots each) and run: ON / OFF by chain and by FXO lanes, parameter changes of every kind
+// U18: the pump effects under the guard. Four hosts carry all 27 pump types (up to 8 slots each) and run: ON / OFF by chain and by FXO lanes, parameter changes of every kind
 // (a chain with other values: pump_commit; FXV: psetPump), the transport and notes of the creative effects, COMP's sidechain sources, telemetry, odd block sizes, the node's
 // sleep and rest, and a chain swap that retires slots. Everything that makes a pump instance (plan, delete) is outside the guard (the control thread). NOT here, because the JS
 // itself does it and it allocates (pump_free + pump_new in the audio thread): the wake of a slot that rested, and a plugin that put out garbage; audioRemakes() must be 0 for

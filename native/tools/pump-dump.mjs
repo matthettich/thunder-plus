@@ -1,5 +1,5 @@
 // U18: THE PUMP HOSTING REFERENCE (exact, Node only): the real ThunderFx worklet (the TFX_SRC template of index.html, loaded by fx-src.mjs) run in Node with a pump.wasm,
-// on deterministic stereo signals: every one of the 26 pump effects alone at its defaults and with one factory preset, then host behaviour: ON / OFF / switching mid-run (the
+// on deterministic stereo signals: every one of the 27 pump effects alone at its defaults and with one factory preset, then host behaviour: ON / OFF / switching mid-run (the
 // plugin's own bypass), the OFF rest and its wake (by values moving, by FXO, by ON), latency, block sizes 1 / 37 / 128 / 480 / 1024 / mixed, slots in series (with the
 // latency of those before a clocked one), two nodes side by side (one pump.wasm instance for the thread, as the page has), COMP's External sidechain (a send, a track's tap),
 // notes for the creative effects (pmidi), FXV for a pump slot (pset pv), pump_hold, a runaway plugin (the fresh instance), the telemetry the node posts.
@@ -26,7 +26,7 @@ function loadMeta() {
   const c = vm.createContext({}); c.globalThis = c; vm.runInContext(t, c); return c.PUMP_META;
 }
 const M = loadMeta(), TYPES = M.types, pumpBytes = fs.readFileSync(WASM), pumpMod = new WebAssembly.Module(pumpBytes);
-const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce']);   // (index.html: PUMP_CREATIVE)
+const PUMP_CREATIVE = new Set(['tube', 'snap', 'gate', 'echo', 'spring', 'verb', 'grain', 'vox', 'tune', 'crush', 'swirl', 'stutter', 'chop', 'twang', 'strip', 'bounce', 'warble']);   // (index.html: PUMP_CREATIVE)
 const PUMP_START = { limit: { oversampling: 0 }, heat: { oversampling: 0 } };   // (index.html: a new slot starts with these)
 const PUMP_NOTES = new Set(['vox', 'tune', 'twang', 'stutter', 'chop', 'bounce']);   // (index.html: PUMP_NOTES)
 
@@ -81,6 +81,15 @@ for (const type of TYPES) {
     ...(PUMP_NOTES.has(type) ? { msgs: [{ b: 0, msg: { pmidi: [[0, 0.02, 0x90, 60, 100], [0, 0.11, 0x80, 60, 0], [0, 0.25, 0x90, 64, 90], [0, 0.26, 0x90, 67, 80], [0, 0.5, 0x80, 64, 0], [0, 0.7, 0x80, 67, 0]] } }] } : {}) });
 }
 const S = (type, o) => pumpEntry(type, o);
+// PUMP c034b67 (1 Dec): what the per-type pair does not reach. VERB's pitched modes 12 Aura / 13 Infinite / 14 Fifths; WARBLE with tempo sync, Bloom fired twice (a rising edge each) and the tape Stop pressed and
+// released; BOUNCE in both modes with big jumps in Time / Gravity / Jitter mid-run (the click fix's crossfades and glides) and a Drop edge.
+for (const m of [12, 13, 14]) CASES.push({ name: `c_verb_m${m}`, sig: 'mix', frames: NF, chain: chainOf(S('verb', { set: { mode: m } })) });
+{ const w = v => chainOf(S('warble', { set: { sync: 1, bloom_on: 1, bloom_time: 0.5, stop_time: 0.3, dropouts: 40, hiss: 20, ...v } }));
+  CASES.push({ name: 'c_warble_edges', sig: 'mix', frames: 98304, bp: 'play', chain: w({}), msgs: [{ b: 40, msg: w({ bloom: 1 }) }, { b: 60, msg: w({ bloom: 0 }) }, { b: 200, msg: w({ bloom: 1 }) }, { b: 201, msg: w({ bloom: 0 }) },
+    { b: 380, msg: w({ stop: 1 }) }, { b: 560, msg: w({ stop: 0 }) }] });
+  for (const m of [0, 1]) { const bn = v => chainOf(S('bounce', { set: { mode: m, feedback: 40, ...v } }));
+    CASES.push({ name: `c_bounce_jumps${m}`, sig: 'mix', frames: 98304, bp: 'play', chain: bn({}), msgs: [{ b: 90, msg: bn({ time: 1200 }) }, { b: 180, msg: bn({ time: 60, gravity: 0.55 }) }, { b: 270, msg: bn({ time: 60, gravity: 0.97, jitter: 100 }) },
+      { b: 360, msg: bn({ time: 700, sync: 1, note: 3 }) }, { b: 450, msg: bn({ time: 700, drop: 1 }) }, { b: 470, msg: bn({ time: 700, drop: 0 }) }, { b: 600, msg: bn({ time: 300, bounces: 64 }) }] }); } }
 // slots in series; a clocked effect after a look-ahead one (the transport is earlier by the latency before it: build 616); the five mastering effects of a master chain
 CASES.push({ name: 'h_series3', sig: 'mix', frames: NF, chain: chainOf(S('eq', { slot: 0, preset: 1 }), S('comp', { slot: 1, preset: 1 }), S('limit', { slot: 2, preset: 1 })) });
 CASES.push({ name: 'h_series_clk', sig: 'mix', frames: NF, bp: 'play', chain: chainOf(S('calm', { slot: 0, preset: 1 }), S('gate', { slot: 1, preset: 1 }), S('tube', { slot: 2 })) });

@@ -72,7 +72,17 @@ the host test `test_android_render_ahead` passes here, the JNI and Kotlin are co
 - **The old chat's 19:05 check-in was cancelled by the owner; this chat has one at 19:05 instead.** The owner also sent two GUI items for `beta` (the top bar's left gap on the phone; the Synth page's pad header block looking
   jumbled): a Sonnet worker has them, PR into `beta`, build 711 (so #364 needs 712).
 
-## START HERE (1 Dec, 13:30, Opus → a NEW FABLE CHAT). The 10:35 and earlier 1 Dec updates below are background.
+## START HERE (1 Dec, 15:10, Fable). Everything below this section is background.
+
+**Merged today (1 Dec):** #462 (late tracks start in live PLAY, Fable-reviewed), #461 (wake / default-output rebuild), #455, #457, beta 719 (#460) and beta 720 (#465, pump `c034b67`). A **signed Android beta 1073** went to the owner (run 46749759186).
+**This PR = the 720 sync + the native pump re-pin** (`n1/pump-c034b67-sync`): beta (web build 720) merged into native with a merge commit, and `native/` pinned to pump `c034b670d5732b02c9e5f3dd5fb5b10dda8e6fad` (27 types, WARBLE = type 26 last; VERB modes 0..14). Numbers and every file touched: `docs/port/REPIN-NATIVE-NOTES.md`, "1 Dec: c034b67".
+
+**OPEN BUG (owner, Mac native, 14:53): closing the lid on power stops native audio.** The page's `died()` (`thunder-core-client.js`, `BEAT_LOST_MS`) marks the song `failed`, and PLAY then goes to the old engine until a restart. Fable is fixing it: a stall watchdog in the shell, and the page clears `failed` when the engine is back.
+**#461 behaviour to know:** a default-output change now STOPS the song (the owner was told). Follow-up, only if he wants it: resume from the row.
+
+**Remaining Fable queue (unchanged):** pump parity for BOUNCE / VERB's new modes / WARBLE after this PR (the page-vs-native cases cover each type at its defaults and one preset only: VERB modes 12-14 and WARBLE's Bloom / Stop edges have no case yet), `pump_prepare`, the metronome click, Windows LXR parity, the ~200 ms PLAY block on Android, skip the service worker in the shells. Nit: the comment at `live_host.h:183` lacks `wake`.
+
+## START HERE (1 Dec, 13:30, Opus → a NEW FABLE CHAT) (now background). The 10:35 and earlier 1 Dec updates below are background.
 
 **FIRST, Fable: review PR #462 (`n1/late-track-start`, native sequencer: tracks that start later in the song).** The owner's song (Electro131, tracks 10/11 empty until song row 40) was silent on those
 tracks on Android native. Cause: `live_host.cpp:397` plays with `live=false, once=false`, and `seq.cpp:415` `wakeOk_ = Song && (once_ || o_.live)`, so `wake()` never runs live; `settle()` (seq.cpp ~494-500)
