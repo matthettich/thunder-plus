@@ -324,6 +324,8 @@ void applyCores(pid_t tid) {
 // Hidden-only load figures (2 Dec; the lifetime ones above mix shown and hidden): per quantum while hidden, by the renderer alone (relaxed stores).
 std::atomic<uint64_t> g_hidQ{0}, g_hidWorkNs{0}, g_hidOver{0}, g_hidQNs{0};   // quanta, their work, those over a quantum of real time, the quantum's length
 std::atomic<double> g_hidPeak{0.0};
+std::atomic<uint64_t> g_shQ{0}, g_shWorkNs{0}, g_shOver{0}, g_shQNs{0};   // the same three figures for the quanta rendered while SHOWN (the lead's ask 2 Dec: the 20 short reads on screen)
+std::atomic<double> g_shPeak{0.0};
 std::atomic<uint64_t> g_clsLowN{0}, g_clsLowNs{0}, g_clsOtherN{0}, g_clsOtherNs{0};   // sampled quanta (every 16th while hidden) by the class of the cpu they ran on: work ns
 void rendStart(void*, int64_t quantumNs) {
   pthread_setname_np(pthread_self(), "ThunderRender");
@@ -351,6 +353,16 @@ void rendWork(void*, int64_t workNs, int64_t quantumNs) {
       const double now = (double)workNs / (double)quantumNs, prev = g_hidPeak.load(std::memory_order_relaxed);
       g_hidPeak.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // the same peak-hold as the lifetime one
       if (workNs > quantumNs) g_hidOver.store(g_hidOver.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
+  }
+  else {
+    g_shQ.store(g_shQ.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    g_shWorkNs.store(g_shWorkNs.load(std::memory_order_relaxed) + (uint64_t)(workNs > 0 ? workNs : 0), std::memory_order_relaxed);
+    g_shQNs.store((uint64_t)quantumNs, std::memory_order_relaxed);
+    if (quantumNs > 0) {
+      const double now = (double)workNs / (double)quantumNs, prev = g_shPeak.load(std::memory_order_relaxed);
+      g_shPeak.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);
+      if (workNs > quantumNs) g_shOver.store(g_shOver.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
     }
   }
   if ((g_rh.n++ & (hid ? 15u : 63u)) == 0) {
@@ -1069,6 +1081,10 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
       at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer while hidden: %llu quanta, load avg %.0f%% peak %.0f%% of real time, %llu quanta over real time (%.1f%%)  sampled work on the lowest core class %.0f%% (%llu samples, cpus 0x%llx), on the others %.0f%% (%llu samples)",
         (unsigned long long)hq, pct(g_hidWorkNs.load(), hq), 100.0 * g_hidPeak.load(), (unsigned long long)g_hidOver.load(), hq ? 100.0 * (double)g_hidOver.load() / (double)hq : 0.0,
         pct(g_clsLowNs.load(), ln), (unsigned long long)ln, (unsigned long long)g_lowMask.load(), pct(g_clsOtherNs.load(), on), (unsigned long long)on);
+    }
+    if (at + 200 < sizeof b) {
+      const uint64_t sq = g_shQ.load(); const double sn = (double)g_shQNs.load();
+      at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer while shown: %llu quanta, load avg %.0f%% peak %.0f%% of real time, %llu quanta over real time (%.1f%%)", (unsigned long long)sq, sq && sn > 0 ? 100.0 * ((double)g_shWorkNs.load() / (double)sq) / sn : 0.0, 100.0 * g_shPeak.load(), (unsigned long long)g_shOver.load(), sq ? 100.0 * (double)g_shOver.load() / (double)sq : 0.0);
     }
     if (at + 300 < sizeof b) {
       at += (size_t)std::snprintf(b + at, sizeof b - at, "\nrenderer cores: asked 0x%llx, has 0x%llx (set %d times, refused %d), capacities (%s)", (unsigned long long)g_affAsked.load(), (unsigned long long)g_affNow.load(), g_affApplied.load(), g_affFails.load(),
