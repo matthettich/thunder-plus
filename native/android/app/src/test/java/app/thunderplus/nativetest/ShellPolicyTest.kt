@@ -35,6 +35,8 @@ class ShellPolicyTest {
     @Test fun theServiceStaysAMediaPlaybackForegroundService() {
         val svc = manifest.substringAfter("<service").substringBefore("/>")
         assertTrue(svc.contains("foregroundServiceType=\"mediaPlayback\""))
-        assertFalse("no WAKE_LOCK permission (WORKPLAN A3: a mediaPlayback foreground service needs none)", Regex("uses-permission[^>]*WAKE_LOCK").containsMatchIn(manifest))
+        // 1 Dec: WORKPLAN A3 ("a mediaPlayback foreground service needs no WAKE_LOCK") is reversed on purpose: the render-ahead thread may (WakePolicy.kt, the Fold's screen-off short reads). ONE permission, and the comment says why.
+        assertTrue("the partial wake lock's permission (1 Dec)", Regex("uses-permission[^>]*WAKE_LOCK").containsMatchIn(manifest))
+        assertTrue("the manifest says why and when", manifest.contains("ThunderPlus:play") && manifest.contains("1 Dec"))
     }
 }
