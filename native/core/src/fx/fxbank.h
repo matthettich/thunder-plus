@@ -43,7 +43,14 @@ class FxBank {
   uint32_t fxvRefused() const { return fxvRefused_; }
   // PS (1 Dec, the pump spare: fxpump.cpp): the live host switches the spares on for its hosts and services them from its control side (collect()); an offline render never does
   void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSpares(on); }
-  int serviceSpares() { int n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->serviceSpares(); return n; }
+  // PS (2 Dec, the lead's review): AT MOST ONE instance per call over all hosts (a prepare is milliseconds and megabytes; a song stopping rests every pump slot at once, and the burst of prepares used to run inside one collect(), so a control
+  // task that arrived meanwhile waited for all of them). Every host is still called (budget 1, then 0 once an instance is made) so their hand-backs are freed. The scan starts at a rotating host (spareFrom_: control thread only), advanced
+  // one per call, so host 0 cannot starve host 32. Returns the number made (0 or 1); the rest is served by the following collect() calls.
+  int serviceSpares() {
+    int n = 0, prep = 0; const int nh = kSongNT + 1;
+    for (int i = 0; i < nh; i++) { int pr = 0; n += h_[(spareFrom_ + i) % nh]->serviceSpares(prep >= 1 ? 0 : 1, &pr); prep += pr; }   // (the budget counts prepares run, not only instances kept)
+    spareFrom_ = (spareFrom_ + 1) % nh; return n;
+  }
   uint32_t spareAdopts() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareAdopts(); return n; }
   uint32_t spareDropped() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareDropped(); return n; }
   uint32_t modRemakes() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->modRemakes(); return n; }
@@ -52,6 +59,7 @@ class FxBank {
   int pending() const { return nPend_; }
 
  private:
+  int spareFrom_ = 0;   // PS (2 Dec): the host the next serviceSpares() scan starts at (control thread only)
   struct Pend { int track, p; double v, t; };
   struct Ov { double v[kModMaxParams]; unsigned mask; };
   void flush(int track, double now);

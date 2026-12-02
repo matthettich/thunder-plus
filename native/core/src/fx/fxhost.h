@@ -177,9 +177,11 @@ class FxHost {
   void setLevels(bool on) { lvl_ = on; lvlN_ = 0; std::memset(lvlP_, 0, sizeof lvlP_); }   // {lvl}
   void setTelemetry(bool on) { tel_ = on; }     // {tel}
   // PS (control thread): setSpares(true) once, before the host runs (the live host does; an offline render never does: its wakes make the instance as before). serviceSpares(): ONE control thread at a time (a second call returns 0 at once);
-  // makes what the slots asked for (pump_prepare, milliseconds and megabytes) and discards what came back. Returns the number of instances made. The live host calls it from collect().
+  // makes what the slots asked for (pump_prepare, milliseconds and megabytes) and discards what came back. Returns the number of instances made. The live host calls it from collect() (through FxBank).
+  // PS (2 Dec): `maxMake` caps the instances made by ONE call (default: no limit, as the tests call it). Hand-backs are always freed in full; a request that would need a prepare beyond the cap stays queued (not consumed), requests that
+  // need none (dead, old gen, woken, same hash already there) are consumed and do not count; maxMake 0 prepares nothing.
   void setSpares(bool on);
-  int serviceSpares();
+  int serviceSpares(int maxMake = 0x7fffffff, int* prepared = nullptr);   // `prepared` (optional): the prepares run, which can exceed the return value by an instance dropped at once (the slot woke meanwhile)
   void kill();                                  // the `null` message: dead, the objects are retired by the next commit (or the destructor)
   // ---- pump effects (U18; audio thread, between blocks) ----
   void psetPump(double at, int slot, const float* pv, int n);   // FXV for a pump slot, the core's `{pset:{slot, pv}}` at a time (the slot's whole value list)

@@ -396,10 +396,13 @@ bool FxHost::spareAdopt(PumpSlot& u) {
 void FxHost::setSpares(bool on) { if (on && !sp_ && pump::available()) sp_.reset(new SpareCtl); }
 // CONTROL: hand-backs first (instances to free), then the requests, oldest first. A request is skipped when its slot is gone, a newer request for the slot is queued behind it, the slot has woken, or the box already holds a spare for the very
 // same hash. pump_prepare allocates and may take milliseconds: no gate is held (the audio thread keeps running every pump slot), see "Globals checked" in docs/port/PP-NOTES.md.
-int FxHost::serviceSpares() {
+// PS (2 Dec, the lead's review): at most `maxMake` instances per call (FxBank passes 1 over ALL its hosts: one prepare per collect(), so a queued control task waits for at most one). The hand-back loop always runs in full (frees only). The request loop
+// stops BEFORE consuming a request once the prepares run in this call reach `maxMake` (`*prepared`, if given, gets that count; it also counts an instance thrown away because the slot woke meanwhile): that request stays in the ring (rt not advanced) for the next call. A request skipped without a prepare (dead / old gen / not resting / same hash already there) is consumed and does not count,
+// so with maxMake == 0 the leading skippable requests are still consumed but nothing is prepared. Default INT_MAX: no limit (the direct callers in the tests).
+int FxHost::serviceSpares(int maxMake, int* prepared) {
   SpareCtl* c = sp_.get(); if (!c) return 0;
   std::unique_lock<std::mutex> lk(c->mu, std::try_to_lock); if (!lk.owns_lock()) return 0;
-  int made = 0;
+  int made = 0, prep = 0;   // (prep: prepares run, also the ones thrown away at once because the slot woke meanwhile: the budget counts these)
   for (;;) {
     const uint32_t t = c->bt.load(std::memory_order_relaxed); if (t == c->bh.load(std::memory_order_acquire)) break;
     SpareBack b = c->back[t & (SpareCtl::kBack - 1)]; c->bt.store(t + 1, std::memory_order_release);
@@ -412,11 +415,12 @@ int FxHost::serviceSpares() {
       const uint64_t hash = spare_hash(r.pt, r.sr, r.npv, r.pv, r.bi, true, b.stHash);   // the wake stages the bypass ON
       const SpareRec* cur = b.spare.load(std::memory_order_acquire);   // (records are freed only here and by the box's last holder, and this request holds the box)
       if (!(cur && cur->hash == hash)) {
+        if (prep >= maxMake) break;   // PS (2 Dec): the budget is spent: this request WAITS in the ring (not consumed); the next call makes it
         ScopedFtz ftz;   // the audio thread makes its fresh instance with flush-to-zero / denormals-are-zero set (rt/ftz.h): the spare is made in the same floating-point mode, and the control thread's own mode is restored on every exit
         float vals[512]; for (float& v : vals) v = std::nanf("");   // unwritten = the parameter's default (pump_new: NaN in the stage)
         for (int j = 0; j < r.npv && j < 512; j++) vals[j] = r.pv[j];
         if (r.bi >= 0 && r.bi < 512) vals[r.bi] = 1.f;
-        void* inst = pump::prepare(r.pt, r.sr, vals, 512);
+        void* inst = pump::prepare(r.pt, r.sr, vals, 512); prep++;
         // (the prepare took milliseconds: the slot may have woken, been destroyed or asked again meanwhile; then this instance is not wanted. What is left is a wake between this check and the exchange below: harmless, the spare then
         // sits in a running slot until the next rest replaces it, and it is hash-gated at any wake)
         if (inst && (b.dead.load() || r.gen != b.gen.load() || !b.resting.load())) { pump::discard(inst); inst = nullptr; }
@@ -430,6 +434,7 @@ int FxHost::serviceSpares() {
     }
     r.box.reset(); c->rt.store(t + 1, std::memory_order_release);
   }
+  if (prepared) *prepared = prep;
   return made;
 }
 

@@ -51,8 +51,41 @@ Every pump type (25) and every modular effect (29): a running slot, then for eac
 (PP-NOTES.md already existed for the pump knobs; this section is the pump-spare builder's notes, as the brief asked for this file.)
 
 ## Status (kept current; newest first)
+- 2 Dec (the lead's review of #472): ONE prepare per collect(). `FxHost::serviceSpares(int maxMake = no limit, int* prepared = nullptr)`: the hand-back loop always runs in full, the request loop stops BEFORE consuming a request once the prepares of the call reach `maxMake` (the request stays in the ring); requests that need no prepare (dead, old gen, woken, same hash) are still consumed and do not count. `FxBank::serviceSpares()` makes at most ONE instance per call over all 33 hosts (budget 1, then 0, still calling every host so the hand-backs are freed) and starts its scan at a rotating host (`spareFrom_`, control thread only) so host 0 cannot starve host 32. Why: `collect()` ran every queued prepare in one call (a stopping song rests every pump slot at the same moment, so dozens back to back) and a control task (PLAY, a pad, a knob) that arrived meanwhile waited for all of them; now it waits for at most one. Cost: a slot that rests needs N collect() calls (N = resting slots) until its spare is ready; a wake before that falls back to the old path (bit-identical, one audio-thread remake). New in `pump_spare`: the budget cases (FxHost maxMake 1 / 0 and FxBank), every scenario at 44100 Hz as well as 48000, and the timing table below.
+- 2 Dec, measured: wall time of ONE `pump::prepare` (what serviceSpares makes: default values, FTZ on) + `pump::discard`, per type, 48000 Hz, median and max of 5 (first run of each is the cold one), Release, GCC 13, 2 cores, Linux x86-64; printed by `pump_spare`, not asserted. Sum of the 27 medians 13.9 ms; the worst single max 3.2 ms (CHOP). A caveat: these are prepares of default values; what a prepare does lazily on the first process() is not in the number. Table below ("Prepare + discard time per type").
 - 1 Dec 21:00: built and tested locally (see Test results). Draft PR #472 open. TSan clean. Waiting on CI.
 - 1 Dec 19:55: worktree made, files read, third_party fetched, globals audit.
+
+### Prepare + discard time per type (2 Dec; `pump_spare`, 48000 Hz, median and max of 5, ms)
+| type | key | median ms | max ms |
+|---|---|---|---|
+| 0 | eq | 0.454 | 1.055 |
+| 1 | comp | 0.066 | 0.106 |
+| 2 | limit | 0.098 | 0.263 |
+| 3 | calm | 0.452 | 0.554 |
+| 4 | tone | 0.546 | 0.566 |
+| 5 | band | 0.841 | 0.906 |
+| 6 | wide | 1.237 | 1.339 |
+| 7 | heat | 0.946 | 1.211 |
+| 8 | meter | 0.035 | 0.045 |
+| 9 | tube | 0.062 | 0.082 |
+| 10 | snap | 0.007 | 0.013 |
+| 11 | gate | 0.003 | 0.007 |
+| 12 | echo | 0.687 | 1.368 |
+| 13 | spring | 0.099 | 0.137 |
+| 14 | verb | 0.596 | 0.737 |
+| 15 | grain | 1.186 | 1.646 |
+| 16 | vox | 0.198 | 0.294 |
+| 17 | tune | 0.055 | 0.106 |
+| 18 | crush | 0.064 | 0.082 |
+| 19 | swirl | 0.050 | 0.072 |
+| 20 | stutter | 0.437 | 0.495 |
+| 21 | chop | 1.834 | 3.185 |
+| 22 | twang | 0.785 | 1.085 |
+| 23 | master | 1.383 | 1.404 |
+| 24 | strip | 0.153 | 0.173 |
+| 25 | bounce | 0.944 | 1.008 |
+| 26 | warble | 0.721 | 0.842 |
 
 ## The design as built
 **Library (host builds only, `third_party/prepare-pump.sh`, the PS block at its end).** The host copy of the pin gets: `pump_prepare(type, sr, values, n)` (pump_new's body, values handed in, NaN = default, no stage, no handle table; try/catch returns nullptr), `pump_prepare_state(inst, key, value)` (setState with the texts as arguments; `pump_text` untouched), `pump_adopt(h, inst)` (`HandleTable::swapAt`: unique_ptr release/reset, allocation-free), `pump_discard(inst)`. Two thread-safety changes: `shimRate()` thread_local, and `dacErrors()` built by a static initialiser appended to wasm/fx/crush.cpp. Every edit is checked by the script's `need` (exactly once or it fails). The pin (c034b67) and the committed pump.wasm are untouched; wasm builds (`IS_WASM` in core/pump/CMakeLists.txt) use the checkout as it is, never the prepared copy, so pump.wasm stays byte-identical. I could not build the wasm here (no wasi-sdk); the CI `wasm` job's `Parity u03` / `build-wasm.sh` check is the proof. GUESS: nothing in the wasm path reads the copy.
@@ -88,6 +121,7 @@ Data symbols of the pump library (host build, `nm -C core/pump/libthunder_pump.a
 ## Test results (local, GCC 13, Release, Linux x86-64; 2 cores)
 - `pump_spare` (new, `tests/test_pump_spare.cpp`): 27 types x 6 scenarios (plain, fxo, values-changed-while-resting + refreshed spare, stale, stale-by-plan, no-service) each rendered with the spare path and with it off: 1126 checks, 0 failed, outputs bit-identical in all 162 pairs. METER (no bypass) never rests: no wake in either run. All 26 other types adopt in plain / fxo / values and fall back in stale / stalePlan / noService. Threads case: audio thread cycling 8 light slots through rest and plan-switched wake, a control thread servicing in a tight loop and making other pump slots (CtlGate) now and then, host destroyed with work in flight: finite output, 19 adoptions + 5 fallbacks in the TSan run.
 - `rt_core` (rt_harness): new block in `run_pump`: for each of the 26 types with a bypass, plain and FXO: the wake under `rt_guard` (aborts on any allocation) with a ready spare: 52 of 52 adopted, 0 audio-thread remakes.
+- 2 Dec (one prepare per collect): `pump_spare` 2260 checks, 0 failed (27 types x 6 scenarios at 48000 and at 44100 Hz, the budget cases, the timing table); `ctest -R 'pump|rt_core|live_|fx' -j2`: 113 tests, 112 passed, 0 failed, 1 skipped (pumpsynth_refused, as designed). No live test needed a change (none of them depended on all spares being ready after one collect()). Not rerun: the whole-suite ctest, TSan, clang, ASan/UBSan.
 - Full ctest (`ctest -j2`, Release GCC 13, whole `native` build, after my last C++ change except the test file's thread-case edit): 292 tests, 100% passed (0 failed; pumpsynth_refused skipped as designed). I did NOT run the clang or ASan/UBSan passes locally (CI does).
 - ThreadSanitizer (`-fsanitize=thread`, RelWithDebInfo, thunder_core + `test_pump_spare` only, not the whole suite): 0 warnings, `pump_spare` 1126 checks passed. The repo has no TSan CMake switch; flags passed by hand. Not run under TSan: the live host tests (collect() -> serviceSpares is covered by logic, not by a TSan run of live_*).
 - Not verified: Android / Windows / macOS builds (clang-cl thread_local, bionic); the device. `statsJson` edit compiled only by the host test build of live_engine (test_android_live_engine passes).
