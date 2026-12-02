@@ -287,6 +287,7 @@ int LiveHost::play(int mode, int row, int track, int sect, int phrase, int hasLo
     po.size = (uint32_t)sizeof po; po.t0 = t0 < 0 ? THUNDER_LIVE_NOW : t0; po.mode = mode; po.row = row; po.track = track; po.sect = sect; po.phrase = phrase;
     po.has_loop = hasLoop; po.loop_y0 = y0; po.loop_y1 = y1; po.has_seed = hasSeed; po.seed = (uint32_t)seed; po.random_seed = rs; po.spp = -1; po.pdc_mode = pdc;
     po.only = onlyBits; po.has_only = hasOnly;
+    (void)thunder_live_meters_want(L, 30.0);   // the 70-float track / master `meters` record at 30 a second (the core maximum; a 512-sample window read 10 times a second pulsed and missed drum hits) for the page's meters (as the Android shell does at each PLAY, live_jni.cpp); off until asked, so without this a desktop run had no track / master meters unless the page happened to ask for something else
     if (midiOn_ && midi_) midi_->transport(true);   // before play: a port set after play() is in force for its Start (live.h), the transport flag first
     return thunder_live_play(L, &po);
   });

@@ -43,6 +43,7 @@ int main() {
   CHECK(finite && peak > 0.001, "audio is finite and not silent (peak %.4f)", peak);
   CHECK(events.find("\"t\":\"clock\"") != std::string::npos, "the event list has clock events");
   CHECK(events.find("\"t\":\"state\"") != std::string::npos || events.find("\"t\":\"pos\"") != std::string::npos, "the event list has state / pos events");
+  CHECK(events.find("\"t\":\"meters\",") != std::string::npos, "a PLAY switches the 70-float meters record on (the page's track / master meters): no page call needed");
   CHECK(host.load() >= 0, "load figure");
   CHECK(host.call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }) == 0, "stop");
   for (int i = 0; i < 4; i++) mo->tick(480);
