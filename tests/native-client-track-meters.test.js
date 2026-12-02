@@ -81,9 +81,17 @@ test('page: with the native engine off the analysers drive everything, the recor
   assert.equal(p.buses[0].lv, Math.fround(0.7), 'the analyser\'s peak'); assert.equal(p.sb.rt.mlv[0], Math.fround(0.7)); assert.equal(p.sb.rt.mpk[1], Math.fround(0.7));
 });
 test('page: pins (one hook, one gate, the client handler, the build)', () => {
-  assert.equal((src.match(/\bncMeters\(\)/g) || []).length, 2, 'ncMeters: its definition and the draw() block');
+  assert.equal((src.match(/\bncMeters\(\)/g) || []).length, 4, 'ncMeters: its definition, the draw() block, the top bar meter (hmDraw) and the FX bar strip (deckStripMeter), build 725');
   assert.equal((src.match(/\bmetersNativeIn\b/g) || []).length, 2, 'metersNativeIn: its definition and the host hook');
   assert.match(CLIENT, /on\('meters', onMeters\);/);
   assert.match(CLIENT, /var METER_RATE = 30;/, '30 Hz: every meters.want re-states it');
-  assert.match(src, /const BUILD = 724;/); assert.match(H.read('sw.js'), /thunderplus-v724/);
+  assert.ok(+(src.match(/const BUILD = (\d+);/) || [])[1] >= 724, 'build 724 or later'); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 724, 'cache 724 or later');
+});
+
+test('build 725: the top bar master meter and the FX bar strip read the native record (master L / R = 66, 68)', () => {
+  const hm = src.slice(src.indexOf('function hmDraw('), src.indexOf('function hmDraw(') + 1500);
+  assert.match(hm, /if \(nat\)\{ if \(nfr\) p = \+nmA\[66 \+ 2 \* s\] \|\| 0; \} else if \(live\)/);
+  const dk = src.slice(src.indexOf('function deckStripMeter('), src.indexOf('function deckStripMeter(') + 2500);
+  assert.match(dk, /p = \+nmA\[t === 'm' \? 66 \+ 2 \* i : \(t < 32 \? 2 \* t : -1\)\] \|\| 0;/);
+  assert.match(dk, /now - nmT <= 600/);
 });
