@@ -70,6 +70,8 @@ object BridgeTranslator {
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
+        /** NC: the core-rendered metronome click. [on] 0 / 1, [level] 0..1 (the page's CLICK LEVEL / 100), [every] the accent period in beats (0: none). */
+        data class Metro(val on: Int, val level: Double, val every: Int) : LiveCall()
         object EngineReset : LiveCall()
         data class BufUse(val id: Int, val pad: Int, val layer: Int, val kind: String, val ii: Int, val vk: Int, val num: Int, val frames: Int = -1) : LiveCall()
         data class BufFree(val id: Int) : LiveCall()
@@ -191,6 +193,11 @@ object BridgeTranslator {
                 call(LiveCall.PadChop(j.optInt("pad"), num(j, "loopSecs") ?: 0.0, n, pts))
             }
             "pdc.set" -> { val m = j.optInt("mode", -1); if (m !in 0..2) return refuse("pdc.set mode must be 0, 1 or 2"); call(LiveCall.PdcSet(m)) }
+            "metro" -> {   // NC: {on: bool|0|1, lvl: 0..1, every?: 4}
+                val lv = j.optDouble("lvl", Double.NaN); if (lv.isNaN()) return refuse("metro without lvl")
+                val onV = j.opt("on"); val on = if (onV is Boolean) onV else (j.optInt("on", 0) != 0)
+                call(LiveCall.Metro(if (on) 1 else 0, lv.coerceIn(0.0, 1.0), j.optInt("every", 4).coerceIn(0, 64)))
+            }
             "engine.reset" -> call(LiveCall.EngineReset)
             "fx.commit" -> call(LiveCall.FxCommit(track(j.opt("tr")) ?: return refuse("fx.commit: bad tr"), at(j)))
             "master.config" -> {

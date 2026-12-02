@@ -1016,6 +1016,11 @@ JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineO
 
 
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000); }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) {   // NC
+  auto eng = g.eng.get(); if (!eng) return -2;
+  thunder_live_metro_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.mode = (uint32_t)on; sp.level = level; sp.accent_every = (uint32_t)every;
+  return eng->call([=](thunder_live* L) { return thunder_live_metro(L, &sp); }, 10000);
+}
 // pad.chop {pad, loopSecs, slices}: the chop data of a pad (live.h pad_chop / pad_hits). `pts` are SECONDS (render.h CHOP DATA); the page sends frames, the shell divides by the engine's rate.
 // loopSecs <= 0 removes the loop; nSlices < 2 or an empty `pts` removes the hits.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(JNIEnv* env, jobject, jint pad, jdouble loopSecs, jint nSlices, jdoubleArray pts) {

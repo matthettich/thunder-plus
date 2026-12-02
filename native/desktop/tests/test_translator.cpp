@@ -34,6 +34,8 @@ int main() {
   { auto t = T("{\"t\":\"pad.chop\",\"pad\":3,\"loopSecs\":2.5,\"slices\":[0,100,200,300]}"); CHECK(isCall(t, Op::PadChop) && t.call.pad == 3 && t.call.n == 4 && t.call.pts.size() == 4 && t.call.loopSecs == 2.5, "pad.chop"); }
   CHECK(refusedWith(T("{\"t\":\"pad.chop\",\"pad\":3,\"slices\":[0,-1]}"), "slice point") && refusedWith(T("{\"t\":\"pad.chop\",\"slices\":[]}"), "needs pad"), "pad.chop refusals");
   CHECK(T("{\"t\":\"pdc.set\",\"mode\":2}").call.mode == 2 && refusedWith(T("{\"t\":\"pdc.set\",\"mode\":5}"), "mode"), "pdc.set");
+  { auto a = T("{\"t\":\"metro\",\"on\":true,\"lvl\":0.6}"), b = T("{\"t\":\"metro\",\"on\":0,\"lvl\":3,\"every\":9}"), c = T("{\"t\":\"metro\",\"on\":1,\"lvl\":-1,\"every\":0}");
+    CHECK(isCall(a, Op::Metro) && a.call.mode == 1 && a.call.v == 0.6 && a.call.index == 4 && isCall(b, Op::Metro) && b.call.mode == 0 && b.call.v == 1 && b.call.index == 9 && c.call.mode == 1 && c.call.v == 0 && c.call.index == 0 && refusedWith(T("{\"t\":\"metro\",\"on\":true}"), "lvl"), "metro"); }
   CHECK(isCall(T("{\"t\":\"engine.reset\"}"), Op::EngineReset) && isCall(T("{\"t\":\"pads.commit\",\"n\":3}"), Op::PadsCommit) && isCall(T("{\"t\":\"lxp\",\"st\":2}"), Op::Lxp) && T("{\"t\":\"lxp\",\"st\":2}").call.st == 2, "small commands");
   { auto t = T("{\"t\":\"buf.use\",\"id\":3,\"pad\":9,\"layer\":1,\"kind\":\"var\",\"ii\":4,\"vk\":\"m12\"}"); CHECK(isCall(t, Op::BufUse) && t.call.kind == "var" && t.call.vk == 'm' && t.call.vkNum == 12 && t.call.ii == 4 && t.call.frames == -1, "buf.use var"); }
   { auto t = T("{\"t\":\"buf.use\",\"id\":-1,\"pad\":9,\"layer\":0,\"kind\":\"pad\",\"frames\":0}"); CHECK(isCall(t, Op::BufUse) && t.call.frames == 0 && t.call.kind == "pad", "buf.use pad removal"); }
