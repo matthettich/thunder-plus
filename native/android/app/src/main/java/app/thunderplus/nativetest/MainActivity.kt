@@ -165,7 +165,9 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         ViewCompat.requestApplyInsets(root)   // new bars / cutout / hinge area: place the content again
-        ui.post(refresh)
+        // 2 Dec: the 500 ms panel refresh is a self-posting chain that onPause removes and onResume starts. This post started it AGAIN (one more chain per fold / unfold) while the app was hidden: the owner's
+        // 249-short-read run unfolded the phone with the screen off, and a hidden app then kept rendering the whole status text (a JNI status read, the tuner string, a TextView set) twice a second per chain. Only when shown, and never two chains.
+        if (shown) { ui.removeCallbacks(refresh); ui.post(refresh) }
         busyFloor()
     }
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) { super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig); busyFloor() }

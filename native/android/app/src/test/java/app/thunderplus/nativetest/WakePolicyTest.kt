@@ -64,6 +64,11 @@ class WakePolicyTest {
         assertTrue("the engine's shutdown releases it", src("java/app/thunderplus/nativetest/LiveEngine.kt").contains("LiveSession.releaseWake()"))
     }
 
+    @Test fun aConfigChangeWhileHiddenStartsNoRefreshLoop() {
+        val a = src("java/app/thunderplus/nativetest/MainActivity.kt")
+        assertTrue(Regex("override fun onConfigurationChanged[\\s\\S]{0,700}if \\(shown\\) \\{ ui\\.removeCallbacks\\(refresh\\); ui\\.post\\(refresh\\) \\}").containsMatchIn(a))
+    }
+
     @Test fun theActivityTellsTheEngineWhenItIsReallyHidden() {
         val a = src("java/app/thunderplus/nativetest/MainActivity.kt")
         assertTrue(Regex("override fun onStop\\(\\)[^\\n]*setHidden\\(true\\)").containsMatchIn(a))
