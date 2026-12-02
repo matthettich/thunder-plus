@@ -895,6 +895,24 @@ static int run_pump() {
     for (int b = 400; b < 410; b++) { for (int i = 0; i < 128; i++) a[(size_t)i] = c[(size_t)i] = rn() * 0.3f; W->process(a.data(), c.data(), 128, b * 128 / 48000.0, bp.data(), 128); }
     const unsigned wk = W->audioRemakes(); delete W;
     if (!wk) { std::printf("rt_pump note: no wake remake seen for an OFF slot switched on (the rest did not start in this run)\n"); } else std::printf("rt_pump: a rested slot switched on made %u instance(s) in the audio thread (as the JS does; not under the guard)\n", wk); }
+  // PS (1 Dec, the pump spare): the same wake WITH a spare made on the control side: the wake, plain and FXO, runs under the guard and allocates nothing (an allocation aborts)
+  { int adopted = 0, tried = 0;
+    for (int pt = 0; pt < kPumpTypes; pt++) { if (fx_pump_bypass(pt) < 0) continue;
+      for (int fxo = 0; fxo < 2; fxo++) {
+        FxHost* W = new FxHost(48000.0); W->setSpares(true); FxEntry we[1]; pump_entry(&we[0], pt, 0, false); FxPlan* p = W->plan(we, 1); W->commit(p); delete p;
+        std::vector<float> a(128), c(128); int b = 0;
+        for (; b < 420; b++) { for (int i = 0; i < 128; i++) a[(size_t)i] = c[(size_t)i] = rn() * 0.3f; if (b % 8 == 0) W->serviceSpares(); W->process(a.data(), c.data(), 128, b * 128 / 48000.0, bp.data(), 128); }
+        W->serviceSpares();
+        FxPlan* q = nullptr; if (!fxo) { we[0].on = true; q = W->plan(we, 1); } else W->lane(0, 1, b * 128 / 48000.0);   // (the plan is made on the control thread, outside the guard)
+        { rt_guard g;
+          if (q) W->commit(q);
+          for (int k = 0; k < 10; k++, b++) { for (int i = 0; i < 128; i++) a[(size_t)i] = c[(size_t)i] = rn() * 0.3f; W->process(a.data(), c.data(), 128, b * 128 / 48000.0, bp.data(), 128); } }
+        delete q; tried++;
+        if (W->spareAdopts() == 1 && W->audioRemakes() == 0) adopted++;
+        else if (W->audioRemakes() == 0 && W->spareAdopts() == 0) { std::printf("rt_pump spare FAIL: type %d (fxo %d) never woke\n", pt, fxo); delete W; return 1; }
+        else { std::printf("rt_pump spare FAIL: type %d (fxo %d): adoptions %u remakes %u\n", pt, fxo, W->spareAdopts(), W->audioRemakes()); delete W; return 1; }
+        delete W; } }
+    std::printf("rt_pump spare ok: %d of %d wakes (every type with a bypass, plain and FXO) adopted a spare under the allocation guard: zero allocations, zero audio-thread remakes\n", adopted, tried); }
   uint32_t remakes = 0, gated = 0; for (int h = 0; h < kH; h++) { remakes += H[h]->audioRemakes(); gated += H[h]->pumpGated(); }
   for (int h = 0; h < kH; h++) { delete swap[h]; delete shrink[h]; delete H[h]; }
   if (remakes || gated) { std::printf("rt_pump FAIL: %u audio-thread instance remakes, %u gated blocks in a run that should have none\n", remakes, gated); return 1; }

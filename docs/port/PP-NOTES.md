@@ -51,7 +51,23 @@ Every pump type (25) and every modular effect (29): a running slot, then for eac
 (PP-NOTES.md already existed for the pump knobs; this section is the pump-spare builder's notes, as the brief asked for this file.)
 
 ## Status (kept current; newest first)
-- 1 Dec 19:55: worktree made, files read, third_party fetched. Thread-safety audit of `pump_new`'s path started (see "Globals checked"). Nothing built yet.
+- 1 Dec 21:00: built and tested locally (see Test results). Draft PR open. TSan run: see below. Waiting on CI.
+- 1 Dec 19:55: worktree made, files read, third_party fetched, globals audit.
+
+## The design as built
+**Library (host builds only, `third_party/prepare-pump.sh`, the PS block at its end).** The host copy of the pin gets: `pump_prepare(type, sr, values, n)` (pump_new's body, values handed in, NaN = default, no stage, no handle table; try/catch returns nullptr), `pump_prepare_state(inst, key, value)` (setState with the texts as arguments; `pump_text` untouched), `pump_adopt(h, inst)` (`HandleTable::swapAt`: unique_ptr release/reset, allocation-free), `pump_discard(inst)`. Two thread-safety changes: `shimRate()` thread_local, and `dacErrors()` built by a static initialiser appended to wasm/fx/crush.cpp. Every edit is checked by the script's `need` (exactly once or it fails). The pin (c034b67) and the committed pump.wasm are untouched; wasm builds (`IS_WASM` in core/pump/CMakeLists.txt) use the checkout as it is, never the prepared copy, so pump.wasm stays byte-identical. I could not build the wasm here (no wasi-sdk); the CI `wasm` job's `Parity u03` / `build-wasm.sh` check is the proof. GUESS: nothing in the wasm path reads the copy.
+
+**Host (`fxpump.cpp`, `pumpfx.h`, `fxhost.h/.cpp`).**
+- `PumpSlot::box` (`SpareBox`, shared_ptr): `spare` (atomic `SpareRec{inst, hash}*`), `gen`, `resting`, `dead`, and the state texts + their hash (copied at make(); never written again).
+- Per FxHost (`SpareCtl`, made by `setSpares(true)`, null otherwise = offline = old path): request ring (8 x ~1.2 KB: shared_ptr<box>, gen, type, sr, npv, bi, a copy of pv) and hand-back ring (64 x {instance to pump_discard, record to delete}), both SPSC audio -> control. Fixed size, no allocation, no lock on the audio side (a shared_ptr copy is an atomic increment; the consumer resets the slot's pointer before freeing the place, so the audio thread never drops a reference).
+- Ask: rest begins (rs becomes 1), and the `u.rs == 1` store-only line of `applyPumpRt`. Ring full: `spareDue` makes the slot ask again at its next resting block (a bad-luck wake meanwhile just takes the old path); `spareDropped()` counts refusals.
+- Deviation from the brief, deliberate: the request does NOT copy the state keys/values (each can be 64 KB: a copy would allocate on the audio thread). They never change after `make()` and live in the box, which the control side reads; the audio side compares a hash of them (`stHash`). Everything the audio thread writes IS copied.
+- Service (`FxHost::serviceSpares`, control, one at a time via try_lock): frees hand-backs, then for each request (skipped if the slot is dead, a newer request for the slot is queued (gen), the slot has woken (`resting`), or the box already holds a spare with the same hash) fills a 512-float stage copy exactly as `stagedNew` does (pv, bypass = 1), `pump::prepare`, state, publishes `{inst, hash}` by atomic exchange; a replaced spare is discarded there. No CtlGate: audio keeps running.
+- Wake (`pumpRest`, after `u.byp = true`): `spareAdopt`: needs room in the hand-back ring (else nothing is touched and the old path runs); takes the spare by exchange; if its hash equals `stageHash(sr_, byp)` of the slot NOW, `pump_adopt`, the old instance goes back; else the refused spare goes back and the old path runs. Counters: `remakes_`/`audioRemakes()` only real audio-thread pump_new; new `spareAdopts()`, `spareDropped()`.
+- hotBad renew unchanged (no standing spare).
+- Slot destroyed: `~PumpSlot` sets `dead`; queued requests hold the box so they never see a freed slot; the last holder (control side) discards the spare (`~SpareBox`). `~FxHost` drains both rings.
+- Live host: `FxBank::setSpares(true)` at creation (F_EFFECTS), `LiveHost::collect()` calls `FxBank::serviceSpares()` (the shells already call thunder_live_collect from their poller). Stats: `thunder_live_stats` gained `fx_spare_adopts`, `fx_spare_dropped` (appended; size 320 -> 328; the two size asserts in test_live_h*.c(pp) changed); Android `statsJson` prints `fxRemakes`, `fxAdopts`, `fxSpareDropped`. I did NOT change the 40-byte LATE record (fixed layout).
+- Cost: a RESTING slot holds two instances (the live one and the spare); a running slot holds one (a spare made after it woke is not published; one that races in is replaced at the next rest). A knob dragged on a resting slot makes the control side prepare once per request it has time for (stale ones are skipped).
 
 ## Globals checked for `pump_prepare` (from `nm` over libthunder_pump.a at the pin c034b67, plus reading the sources)
 Data symbols of the pump library (host build, `nm -C core/pump/libthunder_pump.a`, symbol types b B d D u V):
@@ -62,3 +78,12 @@ Data symbols of the pump library (host build, `nm -C core/pump/libthunder_pump.a
 - No `rand`/`srand`/`time`/`random_device` in any compiled DSP (`fx::Rng` instances are seeded by constants); no `thread_local` in the DSP; no worker threads are started with `PUMP_SYNC_KERNELS=1` (host builds define it).
 - pffft: no static data (`nm` shows none); `posix_memalign`/`free` only.
 - Floating-point environment (FTZ/DAZ): a control thread has the default MXCSR, the audio thread may have FTZ set (rt/ftz.h). GUESS: a constructor does not produce denormals that matter; the bit-identity test runs both paths on the same thread, so it cannot show this. Not verified.
+
+## Results of the audit that changed code
+- `shimRate()` and `dacErrors()` as above. Everything else in `nm` is const or a magic static.
+- Not covered: a plugin whose constructor reads wall-clock or the FPU mode (none found by grep; FTZ/DAZ guess above).
+
+## Test results (local, GCC 13, Release, Linux x86-64; 2 cores)
+- `pump_spare` (new, `tests/test_pump_spare.cpp`): 27 types x 6 scenarios (plain, fxo, values-changed-while-resting + refreshed spare, stale, stale-by-plan, no-service) each rendered with the spare path and with it off: 1126 checks, 0 failed, outputs bit-identical in all 162 pairs. METER (no bypass) never rests: no wake in either run. All 26 other types adopt in plain / fxo / values and fall back in stale / stalePlan / noService. Threads case: audio thread cycling 8 slots through rest/wake, a control thread servicing in a tight loop and making other pump slots, host destroyed with work in flight: finite output, some adoptions (only a handful per run: CtlGate blocks from the control thread's own plugin making pass the sound, so slots rest less often than in the single-thread test; GUESS that is the whole reason).
+- `rt_core` (rt_harness): new block in `run_pump`: for each of the 26 types with a bypass, plain and FXO: the wake under `rt_guard` (aborts on any allocation) with a ready spare: 52 of 52 adopted, 0 audio-thread remakes.
+- Full ctest, TSan and CI: see the PR / the lines added below.

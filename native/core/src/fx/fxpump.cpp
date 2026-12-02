@@ -20,6 +20,10 @@
 //    pump_free + pump_new in the audio thread: an allocation, a lock inside malloc, possibly milliseconds. They are kept as the JS has them (the output depends on the
 //    fresh state, so there is no way to skip them and stay equal), they happen inside the gate, and audioRemakes() counts them. An allocation-free version needs a spare
 //    instance per slot made on the control thread with the slot's values at that time (the spare's values would have to follow every change). DECIDED (the lead, 16 Nov): the JS behaviour is accepted for now; spare instances are deferred to the real-time unit (U31).
+//    PS (1 Dec) DONE for the LIVE host: a resting slot asks the control side for a SPARE (FxHost::spareAsk: a copy of what renew would stage, a request ring), serviceSpares() (called from LiveHost::collect()) makes it with pump_prepare
+//    (no gate: it touches neither the stage nor the handle table), and the wake ADOPTS it (spareAdopt: pump_adopt swaps the instance into the slot's handle, the old one goes back through a hand-back ring) when the hash of what is
+//    staged now equals the spare's: no pump_new, no pump_free, no allocation. A missing, stale or unservable spare (and every offline render: setSpares is never called) takes the path described above, bit for bit the same output.
+//    The runaway-output renew (hotBad) is unchanged. Details and the thread-safety audit: docs/port/PP-NOTES.md, "PS".
 //  - The rest delay lines are made with the slot (the JS makes them when a rest begins): 2 x 8320 floats per slot with a bypass.
 #include "fx/pumpfx.h"
 
