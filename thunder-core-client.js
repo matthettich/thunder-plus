@@ -403,6 +403,7 @@
     on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
+    on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 10 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
@@ -959,6 +960,13 @@
     if (!meters2() || !playSent || !m || !(m.tr >= 0 && m.tr <= 31) || m.tr !== Math.floor(m.tr)) return;
     var pk = function (a) { if (!a || typeof a.length !== 'number') return 0; var x = Math.max(+a[0] || 0, +a[1] || 0); return isFinite(x) && x > 0 ? x : 0; };
     if (typeof host.chLvlIn === 'function') try { host.chLvlIn(m.tr, pk(m['in']), pk(m.out)); } catch (e) { log('native core client: chLvlIn failed', e); }
+  }
+  /* meters {seq, at, a:[70]} (live.h THUNDER_LIVE_EV_METERS): a[2s] peak, a[2s + 1] rms of slot s; slots 0..31 the tracks, 32 the preview bus, 33 master L, 34 master R (linear, mono downmix of a track as the page's analysers read it).
+     Fed to the page through host.metersIn(Array(70)) (every number checked: a bad one is 0); the page stamps the time and keeps its own 600 ms age limit and its decay / hold. Only while a native PLAY runs. */
+  function onMeters(m) {
+    if (!playSent || !m || !m.a || typeof m.a.length !== 'number' || m.a.length < 70 || !host || typeof host.metersIn !== 'function') return;
+    var a = new Array(70); for (var i = 0; i < 70; i++) { var x = +m.a[i]; a[i] = isFinite(x) && x > 0 ? x : 0; }
+    try { host.metersIn(a); } catch (e) { log('native core client: metersIn failed', e); }
   }
   /* master.lvl {inPk, outPk, tp (linear), inLu, outLu (LUFS, -180 = silence), comp, compIn (dB, -200 = compressor off), lim, load, sup: [48 dB]|null}: the field names of the master worklet's e.data.meter. Fed to the page through host.mstIn(obj), the page stamps the time
      and keeps its own 600 ms age limit. Only with meters2 and while a native PLAY runs. Every number is checked: a bad one becomes the silent value (0; loudness -180; compIn -200), a bad sup becomes null (what the page shows with the suppressor off). */
