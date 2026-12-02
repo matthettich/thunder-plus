@@ -8812,7 +8812,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=14';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=15';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25443,6 +25443,8 @@ const ncSongHost = () => ({
   played:() => { if (tp.nc) tp.ncP = performance.now(); },
   pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
   // N3 (pad flashes): a note of the engine's `notes` record as the page's own note event (t on performance.now(), heard); the client asks for the records only while this screen shows pads or the INST LIST
+  // NC (build 724): the metronome click is rendered by the engine on a native run; its setting as the page has it (the client sends it when it changes, and before PLAY)
+  metro:() => ({on:metOn(), lvl:clamp(recS.lvl, 0, 100) / 100}),
   notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
@@ -26322,11 +26324,12 @@ function recSay(m){ const now = performance.now(); if (now - rec.said < 3000) re
 function setRec(on){
   rec.on = !!on; rec.chord = null;
   if (!rec.on) recEndTake();
-  recBtn();
+  recBtn(); metSync();
   toast(!rec.on ? 'REC off' : tp.on ? 'REC: notes go into the track under the cursor as it plays.'
     : 'REC: a note or chord on the MIDI keyboard goes at the cursor. PLAY records as it plays' + (recS.cnt ? ` (after a ${recS.cnt}-bar count-in).` : '.'), 4000);
 }
-function setMet(v){ recS.met = clamp(v | 0, 0, 2); recSave(); recBtn(); toast('Metronome ' + ['off', 'on while recording', 'on'][recS.met]); }
+const metSync = () => { try { if (NCON() && NC().metroSync) NC().metroSync(); } catch(e){ tpLog('native click setting', e); } };   // build 724: the engine's click setting (native run)
+function setMet(v){ recS.met = clamp(v | 0, 0, 2); recSave(); recBtn(); metSync(); toast('Metronome ' + ['off', 'on while recording', 'on'][recS.met]); }
 $('tRec').addEventListener('click', () => setRec(!rec.on));
 $('tMet').addEventListener('click', () => setMet((recS.met + 1) % 3));
 // A take ends (STOP, REC off): everything it wrote becomes one undo step.
@@ -27758,7 +27761,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 723;
+const BUILD = 724;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -28910,7 +28913,7 @@ function projRows(){
     // REC, METRONOME AND COUNT-IN (kept on this device, like the rows above)
     {l:'METRONOME', sec:'Record & play', gap:true, opts:true, get:() => recS.met, set:v => setMet(v), min:0, max:2, d:1, fmt:v => ['OFF', 'WHILE RECORDING', 'ALWAYS'][v],
       info:() => 'A click on every beat, higher on the first of the bar (CLICK on the top strip, Alt+M). WHILE RECORDING: only with REC on'},
-    {l:'CLICK LEVEL', get:() => recS.lvl, set:v => { recS.lvl = v; recSave(); }, min:0, max:100, step:5, big:10, d:60, fmt:v => v + '%', info:() => 'How loud the metronome is. It goes straight to the output, never into renders'},
+    {l:'CLICK LEVEL', get:() => recS.lvl, set:v => { recS.lvl = v; recSave(); metSync(); }, min:0, max:100, step:5, big:10, d:60, fmt:v => v + '%', info:() => 'How loud the metronome is. It goes straight to the output, never into renders'},
     {l:'COUNT-IN', opts:true, get:() => recS.cnt, set:v => { recS.cnt = v; recSave(); }, min:0, max:2, d:1, fmt:v => ['OFF', '1 BAR', '2 BARS'][v],
       info:() => 'With REC on, PLAY clicks this many bars before the song starts, so you can come in on the first beat'},
     {l:'LIVE TRANSPOSE', opts:true, get:() => lxp.mode, set:v => setLxp(v), min:0, max:2, d:0, fmt:v => LX_NAMES[v],
@@ -38303,6 +38306,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [724, '2 Dec', ['Native app (Mac, Android): the metronome click is back while the new engine plays. The engine makes it, so it sits on the beat; METRONOME and CLICK LEVEL work as before (a count-in is not there yet)']],
   [723, '1 Dec', ['Android app: PLAY no longer freezes the page for a fifth of a second (the whole-screen redraw now runs just after the sound is started, not before it)', 'The native apps no longer try to register the offline service worker (the Android log showed an error on every start); the website is unchanged']],
   [721, '1 Dec', ['Android app: Settings → Sequencer now says Native core when the native engine is the one playing (it said Page (old), which it was not)', 'Pattern view: with FOLLOW off, the bright playhead now means the song row you are looking at is playing. A track that plays the same phrase on another song row shows a faint playhead instead (before, only those tracks kept a bright playhead once the song moved on, which looked random)']],
   [720, '1 Dec', ['pump updated: the new effect pump WARBLE (tape warble: wow, flutter, drift, saturation, hiss, dropouts, a Bloom button and a tape Stop) is under Modulation; pump VERB has three new pitched modes, Aura, Infinite and Fifths, and six new presets; pump BOUNCE no longer clicks']],
