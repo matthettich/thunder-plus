@@ -153,7 +153,7 @@ struct XSamp { int idx; long off, cnt; };
 static const size_t kXplatKeep = 12288;
 static std::vector<float> gXRef;                       // golden/lxr_xplat.f32 (empty: not found)
 struct XKind { int n = 0, same = 0, sampled = 0; double worstPk = -INFINITY, worstDelta = -INFINITY; std::string worstPkName, worstDeltaName; };
-static XKind gXK[4]; static int gXN = 0, gXSame = 0;
+static int gXPrinted = 0; static XKind gXK[4]; static int gXN = 0, gXSame = 0;
 static std::map<int, std::pair<long, long>> gXSamp;    // case index -> (offset, count)
 static int kindOf(const char* nm) { return std::strstr(nm, "lxdrum") ? 0 : std::strstr(nm, "lxsnare") ? 1 : std::strstr(nm, "lxcym") ? 2 : 3; }
 static void xplatLoad() {
@@ -180,12 +180,13 @@ static void xplatCase(int ci, const char* nm, const std::vector<float>& got, dou
     for (long i = 0; i < m; i++) { const double d = std::fabs((double)got[(size_t)i] - (double)gXRef[(size_t)(off + i)]); if (!(d <= err)) err = d; }
     const double db = err == 0 ? -INFINITY : (pk > 0 ? 20 * std::log10(err / pk) : INFINITY);
     if (!same && (db > K.worstPk || K.worstPkName.empty())) { if (db > K.worstPk) { K.worstPk = db; K.worstPkName = nm; } }
-    if (!same && std::getenv("LXR_XPLAT_VERBOSE")) std::printf("  xplat %-34s hash differs from Linux; first %ld samples: max|d|/peak %.1f dB; vs wasm %.1f dB (Linux %.1f)\n", nm, m, db, finDb, L.db);
-  } else if (!same && std::getenv("LXR_XPLAT_VERBOSE")) std::printf("  xplat %-34s hash differs from Linux; vs wasm %.1f dB (Linux %.1f)\n", nm, finDb, L.db);
+    if (!same && (gXPrinted++ < 60 || std::getenv("LXR_XPLAT_VERBOSE"))) std::printf("  xplat %-34s hash differs from Linux; first %ld samples: max|d|/peak %.1f dB; vs wasm %.1f dB (Linux %.1f)\n", nm, m, db, finDb, L.db);
+  } else if (!same && (gXPrinted++ < 60 || std::getenv("LXR_XPLAT_VERBOSE"))) std::printf("  xplat %-34s hash differs from Linux; vs wasm %.1f dB (Linux %.1f)\n", nm, finDb, L.db);
 }
 template <class F> static void xplatReport(size_t, F) {
   if (gXRef.empty()) return;
   static const char* kn[4] = {"lxdrum", "lxsnare", "lxcym", "lxhat"};
+  if (gXSame != gXN) { fails++; std::printf("xplat: %d cases differ from the Linux / GCC render  FAIL (diagnostic stage: the figures follow)\n", gXN - gXSame); }
   std::printf("xplat: this platform's render against the Linux / GCC render (committed): %d of %d cases have the same bits\n", gXSame, gXN);
   for (int k = 0; k < 4; k++) { const XKind& K = gXK[k];
     std::printf("xplat   %-8s %3d cases, %3d same bits, %3d different; first-samples max|diff|/peak over %d sampled: worst %.1f dB (%s); distance from wasm minus Linux's, worst %+.1f dB (%s)\n", kn[k], K.n, K.same, K.n - K.same, K.sampled, K.worstPk, K.worstPkName.c_str(), K.worstDelta, K.worstDeltaName.c_str()); }
