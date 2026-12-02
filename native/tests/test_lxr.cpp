@@ -186,7 +186,7 @@ static void xplatCase(int ci, const char* nm, const std::vector<float>& got, dou
 template <class F> static void xplatReport(size_t, F) {
   if (gXRef.empty()) return;
   static const char* kn[4] = {"lxdrum", "lxsnare", "lxcym", "lxhat"};
-  if (gXSame != gXN) { fails++; std::printf("xplat: %d cases differ from the Linux / GCC render  FAIL (diagnostic stage: the figures follow)\n", gXN - gXSame); }
+  if (gXSame != gXN) { fails++; std::printf("xplat: %d cases differ from the Linux / GCC render  FAIL (a platform's LXR render changed; if on purpose, make golden/lxr_xplat.* again on Linux x86-64 GCC with --write-xplat; docs/port/W-LXR-PARITY-NOTES.md)\n", gXN - gXSame); }
   std::printf("xplat: this platform's render against the Linux / GCC render (committed): %d of %d cases have the same bits\n", gXSame, gXN);
   for (int k = 0; k < 4; k++) { const XKind& K = gXK[k];
     std::printf("xplat   %-8s %3d cases, %3d same bits, %3d different; first-samples max|diff|/peak over %d sampled: worst %.1f dB (%s); distance from wasm minus Linux's, worst %+.1f dB (%s)\n", kn[k], K.n, K.same, K.n - K.same, K.sampled, K.worstPk, K.worstPkName.c_str(), K.worstDelta, K.worstDeltaName.c_str()); }

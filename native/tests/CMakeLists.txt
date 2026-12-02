@@ -1030,9 +1030,6 @@ if(TARGET thunder_lxr)
     set_tests_properties(lxr_ref PROPERTIES FIXTURES_SETUP lxr_ref)
     add_test(NAME lxr COMMAND test_lxr ${CMAKE_CURRENT_BINARY_DIR}/lxr-ref)
     set_tests_properties(lxr PROPERTIES FIXTURES_REQUIRED lxr_ref)
-    if(WIN32)
-      set_tests_properties(lxr PROPERTIES FAIL_REGULAR_EXPRESSION "xplat: ")   # W-LXR parity DIAGNOSTIC (temporary): on Windows every "xplat:" line fails the test, so that ctest prints its output
-    endif()
     if(NOT WIN32)   # byte-for-byte checks of committed files: a Windows checkout may convert line ends (they failed there on 2 Dec); they are made and checked on Linux
     add_test(NAME lxr_tables_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/lxr-gen-tables.mjs --check)
     add_test(NAME lxr_cases_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/lxr-dump.mjs --check)
