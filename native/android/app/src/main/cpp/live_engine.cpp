@@ -75,6 +75,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
     adaptOn_.store(c.adaptive); adArmedPub_.store(false); adEpisodePub_.store(false); adReset_.store(false); adaptCap_.store(std::min(std::max(c.adaptCapQuanta, kAdaptStep), kAheadMax)); adapt_.store(0); adaptGrows_.store(0); adaptPeak_.store(0);
     adArmed_ = false; adDecayed_ = false; adEpisode_ = false; adSeenShort_ = 0; adSeenFrames_ = 0; adSeenCb_ = 0; adLastGood_ = 0; adNextDecayAt_ = 0; adHoldFrames_ = (uint64_t)(std::max(c.adaptHoldSec, 0.0) * c.sampleRate);
     catching_ = false; catchT0_ = 0; catchups_.store(0); catchMaxNs_.store(0); catchLastNs_.store(0); catchingPub_.store(false);
+    hidShortReads_.store(0); hidShortFrames_.store(0); hidGapMaxNs_.store(0);
     shortReads_.store(0); shortFrames_.store(0); rQuanta_.store(0); fillLast_.store(0); fillMin_.store(-1); rWakeNs_.store(0); rWakeMaxNs_.store(0); fillMinEver_.store(-1);
     rLoadPeak_.store(0.0); rLoadAvg_.store(0.0); rWorstNs_.store(0);
     { std::lock_guard<std::mutex> g(pm_); parkWant_.store(false); parked_ = false; parkedPub_.store(false); }
@@ -181,6 +182,7 @@ void LiveEngine::renderFromRing(float* out, int frames, int64_t wallNs) {
   const int n = ring_.pop(out, frames);
   if (n < frames) {
     std::memset(out + 2 * (size_t)n, 0, sizeof(float) * 2 * (size_t)(frames - n));
+    if (hidden_.load(std::memory_order_relaxed)) { hidShortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed); hidShortReads_.fetch_add(1, std::memory_order_relaxed); }   // 1 Dec: the same read, counted again as a hidden one (two relaxed adds)
     shortFrames_.fetch_add((uint64_t)(frames - n), std::memory_order_relaxed); shortReads_.fetch_add(1, std::memory_order_release);   // (the count LAST and released: a reader that sees it (acquire) also sees the frames and this callback's size above: adaptTick)
   }
   fade_.apply(out, frames, n);   // conceal the cut (fade out before the zeros, back in after them); a full read with nothing to fade is not touched
@@ -299,7 +301,7 @@ void LiveEngine::pace(int fill, int target, int64_t quantumNs) {
 bool LiveEngine::aheadFull() const { return !cfg_.renderAhead || !ring_.ready() || ring_.fill() + kQ > aheadTarget(); }
 
 void LiveEngine::setAheadFloor(int quanta) {
-  floor_.store(quanta <= 0 ? 0 : std::min(std::max(quanta, kAheadMin), kAheadMax), std::memory_order_relaxed);
+  floor_.store(quanta <= 0 ? 0 : std::min(std::max(quanta, kAheadMin), kFloorMax), std::memory_order_relaxed);
   if (cfg_.renderAhead && run_.load()) { wakeWord_.fetch_add(1); futexWake(&wakeWord_); }
 }
 
@@ -357,6 +359,7 @@ AheadStats LiveEngine::aheadStats(bool resetWindow) {
   a.wakeMaxNs = rWakeMaxNs_.load(std::memory_order_relaxed); a.fillMinEver = fillMinEver_.load(std::memory_order_relaxed);
   a.adaptOn = adaptOn_.load(std::memory_order_relaxed); a.adaptArmed = adArmedPub_.load(std::memory_order_relaxed); a.adaptEpisode = adEpisodePub_.load(std::memory_order_relaxed); a.adapt = adapt_.load(std::memory_order_relaxed); a.adaptCap = adaptCap_.load(std::memory_order_relaxed);
   a.adaptGrows = adaptGrows_.load(std::memory_order_relaxed); a.adaptPeak = adaptPeak_.load(std::memory_order_relaxed);
+  a.hidden = hidden_.load(std::memory_order_relaxed); a.hidShortReads = hidShortReads_.load(std::memory_order_relaxed); a.hidShortFrames = hidShortFrames_.load(std::memory_order_relaxed); a.hidGapMaxNs = hidGapMaxNs_.load(std::memory_order_relaxed);
   a.catchups = catchups_.load(std::memory_order_relaxed); a.catchupMaxNs = catchMaxNs_.load(std::memory_order_relaxed); a.catchupLastNs = catchLastNs_.load(std::memory_order_relaxed); a.catching = catchingPub_.load(std::memory_order_relaxed);
   return a;
 }
@@ -368,8 +371,10 @@ void LiveEngine::renderLoop() {
   const int64_t quantumNs = (int64_t)((double)kQ * 1e9 / cfg_.sampleRate);
   if (hooks_.start) hooks_.start(hooks_.user, quantumNs);
   float* const l = ql_.data(); float* const r = qr_.data();
+  int64_t prevStartNs = 0; bool prevUnder = false;   // 1 Dec (the renderer's alone): when the last quantum began, and whether the ring was STILL under its target when it ended (then the next one is due at once: a long gap before it is the system's)
   while (run_.load()) {
     if (parkWant_.load()) {
+      prevUnder = false;
       std::unique_lock<std::mutex> lk(pm_);
       if (parkWant_.load() && run_.load()) {
         adArmed_ = false; adEpisode_ = false; adArmedPub_.store(false, std::memory_order_relaxed); adEpisodePub_.store(false, std::memory_order_relaxed);   // (the adaptive depth: reads that come up short while it is parked, and until the ring is full again, are not a late renderer)
@@ -385,6 +390,8 @@ void LiveEngine::renderLoop() {
     pace(fillNow, tgtNow, quantumNs);   // (an edge only: a flag test otherwise)
     if (fillNow + kQ <= tgtNow) {
       const int64_t t0 = monoNs();
+      if (prevUnder && hidden_.load(std::memory_order_relaxed) && t0 - prevStartNs > hidGapMaxNs_.load(std::memory_order_relaxed)) hidGapMaxNs_.store(t0 - prevStartNs, std::memory_order_relaxed);   // 1 Dec: a gap between two back-to-back quanta (nothing allocated: two relaxed loads)
+      prevStartNs = t0;
       { const int64_t ask = askNs_.exchange(0, std::memory_order_relaxed); const int64_t w = ask > 0 ? t0 - ask : 0; if (w > 0 && w < 10000000000LL) { if (w > rWakeNs_.load(std::memory_order_relaxed)) rWakeNs_.store(w, std::memory_order_relaxed); if (w > rWakeMaxNs_.load(std::memory_order_relaxed)) rWakeMaxNs_.store(w, std::memory_order_relaxed); } }   // (a figure for the status line; a host with another clock for its callbacks gets nonsense here, nothing depends on it)
       const int64_t f0 = (int64_t)ring_.written();   // the host's frame count IS the frames rendered: always the previous call's end, never a re-anchor
       const int rc = thunder_live_process(L_, l, r, kQ, f0, wallOfFrame(f0));   // the outputs are written even on an error (zeros)
@@ -397,9 +404,11 @@ void LiveEngine::renderLoop() {
       rLoadAvg_.store(rLoadAvg_.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed);
       if (work > rWorstNs_.load(std::memory_order_relaxed)) rWorstNs_.store(work, std::memory_order_relaxed);
       rQuanta_.fetch_add(1, std::memory_order_relaxed);
+      prevUnder = ring_.fill() + kQ <= aheadTarget();
       if (hooks_.work) hooks_.work(hooks_.user, work, quantumNs);
       continue;
     }
+    prevUnder = false;   // asleep on a full ring is not a stall
     rSleeping_.store(true);
     if (ring_.fill() + kQ > aheadTarget() && !parkWant_.load() && run_.load()) { askNs_.store(0, std::memory_order_relaxed); futexWait(&wakeWord_, seen, kRendererNapNs); }   // (the ring is at its target: nothing is outstanding. A callback that reads now stamps afresh, and has changed the wake word: the wait returns at once)
     rSleeping_.store(false);

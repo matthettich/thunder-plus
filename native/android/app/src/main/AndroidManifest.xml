@@ -7,7 +7,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- No WAKE_LOCK: audio from a foreground service of type mediaPlayback does not need it (WORKPLAN A3). The page is served from the APK.
+    <!-- WAKE_LOCK (1 Dec; deliberately absent before, WORKPLAN A3: "audio from a foreground service of type mediaPlayback does not need it". The audio does not; the render-ahead thread may): ONE partial wake lock,
+         "ThunderPlus:play", held only while a song plays and always with a timeout (LiveSession.updateWake, WakePolicy.kt). Reason: the Fold with the screen off ran its ring dry 48 times with the service alone, and the lock asks
+         the system to keep the CPU up for the renderer thread. GUESS that it helps (not measured: the owner's next COPY RESULTS settles it). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The page is served from the APK.
          INTERNET (N2 H4): used by ONE thing, the "Check for new build" menu button (UpdateCheck.kt: a single GET of the public GitHub releases list, only when the owner presses it or has switched "Check at start" on; default off). -->
     <uses-permission android:name="android.permission.INTERNET" />
 

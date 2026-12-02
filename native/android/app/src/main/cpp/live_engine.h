@@ -63,13 +63,20 @@ struct AheadStats {
   int catchups = 0;                                               // 30 Nov: how often the renderer caught up to a raised floor (RendererHooks::pace), since create
   int64_t catchupMaxNs = 0, catchupLastNs = 0;                    // the longest catch-up since create, and the last one (from the raise to the ring at the floor)
   bool catching = false;                                          // catching up now
+  // 1 Dec: the screen-off diagnostics (LiveEngine::setHidden: the shell says the app is really hidden, onStop). Counted since create; never reset by a read.
+  bool hidden = false;
+  uint64_t hidShortReads = 0, hidShortFrames = 0;                 // short reads (and the frames they lacked) that happened while hidden; shown = shortReads - hidShortReads
+  int64_t hidGapMaxNs = 0;                                        // the longest time between the STARTS of two renderer quanta while hidden, where the ring was still under its target after the first (so the renderer should have gone straight on): how long the system kept it off the CPU (includes the quantum's own work)
   // 1 Dec: the ADAPTIVE depth (LiveEngine::Config::adaptive). adapt: quanta the engine itself holds the ring at after short reads (0: nothing learned, the user's depth rules).
   bool adaptOn = false, adaptArmed = false, adaptEpisode = false; int adapt = 0, adaptCap = 0, adaptGrows = 0, adaptPeak = 0;   // grows: how often it was raised since create; peak: the highest it has been; armed: it is watching the short reads (the ring has been full since the start / the last park / the last larger callback's look); episode: a shortfall was learned from and the ring has not refilled to the target yet (more short reads of the same one only deepen it, see Config::adaptive)
 };
 
 class LiveEngine {
  public:
-  static constexpr int kAheadMin = 2, kAheadMax = 64;   // quanta
+  static constexpr int kAheadMin = 2, kAheadMax = 64;   // quanta: the USER's depth and the learned (adaptive) one
+  // 1 Dec: the shell's FLOOR may be deeper than the user's depth ever is: the real background (onStop) holds the ring at kHiddenQuanta (live_jni.cpp, 144 q = 384 ms at 48 kHz) so a renderer the system keeps
+  // off the CPU for up to that long (the Fold, screen off, no wake lock: 48 short reads under a 128 ms floor) still has audio to hand over. 192 q = 512 ms (GUESS: headroom over 144; the ring below holds it).
+  static constexpr int kFloorMax = 192;
   struct Config {
     double sampleRate = 48000;
     int maxBlock = 4096;                      // the most frames one render() piece passes to the core (render() splits a larger callback)
@@ -79,7 +86,7 @@ class LiveEngine {
     // F4d step 3. false (the default: every host test of the direct path): render() calls the core itself, as before. true: the renderer thread does, render() copies.
     bool renderAhead = false;
     int aheadQuanta = 4;                      // the ring depth the renderer keeps, in quanta (kAheadMin .. kAheadMax); setAhead changes it while running
-    int ringFrames = 16384;                   // the ring's size (a power of two; the target never passes it less one quantum)
+    int ringFrames = 32768;                   // the ring's size (a power of two; the target never passes it less one quantum). 1 Dec: 32768 (was 16384) so the hidden floor of 144 q = 18432 frames fits (256 KiB of floats, was 128 KiB)
     // 1 Dec (the Fold, ELECTRO on the phone's speaker: 79 short reads mid-song at depth 4, renderer avg 64 % / peak 88 %): the ADAPTIVE depth. false (the default: every host test
     // written before it): the ring is as deep as the user's depth and the shell's floor say. true: the renderer also LEARNS a depth of its own from the short reads (see adaptTick in
     // live_engine.cpp): up by kAdaptStep quanta (or by what the read was short of, plus two) per short read, never over adaptCapQuanta (the cost is pad latency: 128 frames a quantum);
@@ -130,7 +137,9 @@ class LiveEngine {
   int ahead() const { return depth_.load(std::memory_order_relaxed); }
   // ANY thread. A floor under the depth for as long as the shell says so (0: none; the screen is off / the app is not in front: nobody plays pads, so latency is free and a deep ring
   // rides out a renderer the system keeps waiting). The user's depth is not touched: floor 0 and the ring drains back to it by itself (the renderer waits while the callback reads).
-  void setAheadFloor(int quanta);
+  void setAheadFloor(int quanta);                                 // clamped to kAheadMin .. kFloorMax
+  // ANY thread. The shell says the app is REALLY hidden (onStop; not the short busy / focus floors): only the diagnostics change (hidden short reads, the renderer's longest gap), nothing else.
+  void setHidden(bool on) { hidden_.store(on, std::memory_order_relaxed); }
   bool aheadFull() const;                                         // ANY thread: the ring is within a quantum of its target (or there is no ring): what a shell waits for after raising the floor
   int aheadTarget() const;                                        // frames: max(max(depth, floor) x 128, the largest callback seen rounded up to quanta + 2 quanta), at most the ring less one quantum
   int aheadTargetNoFloor() const;                                 // frames: the same without the shell's floor (what the ring holds on screen: the user's depth or the adaptive one, whichever is deeper)
@@ -242,6 +251,9 @@ class LiveEngine {
   std::thread renderer_;
   std::atomic<int64_t> procCalls_{0};
   std::atomic<int> depth_{4}, floor_{0};
+  std::atomic<bool> hidden_{false};           // 1 Dec: see setHidden
+  std::atomic<uint64_t> hidShortReads_{0}, hidShortFrames_{0};
+  std::atomic<int64_t> hidGapMaxNs_{0};
   std::atomic<int64_t> rWakeNs_{0}, rWakeMaxNs_{0};
   std::atomic<int64_t> askNs_{0};             // the callback: when it FIRST found the ring a quantum short (0: nothing outstanding). The renderer takes it at the start of its next quantum
   std::atomic<int> fillMinEver_{-1};

@@ -1,6 +1,9 @@
 // N2 H1a: the Android glue of the LIVE host: miniaudio (AAudio) opens the output and calls tpa::LiveEngine::render; JNI entry points for Kotlin's LiveNative (LiveNative.kt).
 // Beside the N0 glue (jni.cpp, its own device and its own thunder_core): the two are never started together (Kotlin stops the one before starting the other). Everything with a decision in it
 // is in live_engine.cpp / pad_filler.cpp, which a Linux test runs; this file is the part only a phone can run (UNVERIFIED on a device: CI compiles it).
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE   // 1 Dec: cpu_set_t / CPU_ISSET for sched_getaffinity (the screen-off diagnostics)
+#endif
 #include <android/log.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -26,6 +29,7 @@
 #include "a5_xrun.h"
 #include "buf_tune.h"
 #include "engine_slot.h"
+#include "floor_policy.h"
 #include "live_engine.h"
 #include "midi_in.h"
 #include "midi_out.h"
@@ -232,7 +236,15 @@ inline void hintCallback(int64_t periodNs, int64_t workNs, bool session) {
 std::atomic<bool> g_renderAhead{true};
 std::atomic<int> g_aheadQ{4};            // quanta of 128 frames (GUESS: 4 = 10.7 ms of ring; the owner plays pads live, so start small and count the short reads)
 std::atomic<bool> g_background{false};   // the shell: the app is not in front (the activity paused: screen off, another app). The ring then runs at least kBgQuanta deep; back in front, at the user's depth
-constexpr int kBgQuanta = 48;            // 128 ms at 48 kHz (GUESS. 24 was the first try: the Fold, 29 Nov 17:43, "screen off for a bit, stutter when it turned on": 218 short reads, 16160 frames)
+using tpa::kBgQuanta;                    // 48 q = 128 ms at 48 kHz (GUESS. 24 was the first try: the Fold, 29 Nov 17:43, "screen off for a bit, stutter when it turned on": 218 short reads, 16160 frames). floor_policy.h has the numbers
+// 1 Dec (the Fold, SM-F956U1, Android 17, ELECTRO on the speaker, one PLAY, ~30 s screen off: ALL 48 short reads were under the 48-quanta floor while hidden, the ring ran dry at least once, 22 catch-ups): while the app
+// is REALLY hidden (MainActivity.onStop: not the short busy / focus floors, not a PLAY boost) the floor is kHiddenQuanta. Nobody plays pads with the app hidden, so the latency is free; a renderer the system keeps off the CPU for
+// up to that long no longer starves the callback. Costs: the ring holds up to 384 ms (ring memory 256 KiB, LiveEngine::Config::ringFrames), and a Stop / Play from the notification is heard up to that much later (see
+// docs/port/SCREENOFF-NOTES.md "1 Dec: deep ring while hidden"). On screen the floors stay kBgQuanta; the ring drains to them by reads alone when the app comes back.
+std::atomic<bool> g_hidden{false};
+std::atomic<bool> g_wakeHeld{false};      // the shell's partial wake lock (status line only)
+std::atomic<int> g_wakeAcquires{0};
+using tpa::kHiddenQuanta;                // 144 q = 384 ms at 48 kHz (GUESS: about 3x the 128 ms that ran dry; no measurement of how long the system holds the renderer off)
 // What the floor did, for the status line (the line is not refreshed while the screen is off, so these are totals): how often it was set, and the short reads that happened UNDER it.
 std::atomic<int> g_bgCount{0};
 std::atomic<uint64_t> g_bgShortAt{0}, g_bgShorts{0};
@@ -246,10 +258,12 @@ std::atomic<uint64_t> g_bgShortAt{0}, g_bgShorts{0};
 // The user's depth (the panel's + / -) stays the least it will be; the floors above (background, PLAY, Bluetooth) are deeper than the cap and are not learned from.
 std::atomic<bool> g_adaptive{true};
 constexpr int kAdaptCapQuanta = 16;                   // 42.7 ms at 48 kHz (GUESS: the most pad latency the engine may add by itself)
-constexpr int kPlayQuanta = 32;                       // 85 ms at 48 kHz (GUESS)
+using tpa::kPlayQuanta;                               // 32 q = 85 ms at 48 kHz (GUESS)
 constexpr int64_t kPlayBoostNs = 1500000000LL;        // GUESS
 constexpr int kPlayFillWaitMs = 150;
 std::atomic<int64_t> g_boostUntilNs{0};               // 0: no boost
+// The floor the shell wants now: hidden (the deepest), else the background's (busy / focus / Bluetooth / the grace after the app is seen again) or a play boost's, else none.
+inline int floorWanted() { return tpa::floorOf(g_hidden.load(std::memory_order_relaxed), g_background.load(), g_boostUntilNs.load() != 0); }
 std::atomic<int> g_playCount{0};
 std::atomic<uint64_t> g_playShortAt{0};
 constexpr int kRendHintPct = 50;         // the renderer's ADPF target as a share of one quantum's length (GUESS, as kHintTargetPct)
@@ -260,9 +274,20 @@ struct RendHint {
   std::atomic<int> state{0}, reports{0}, fails{0}, cpu{-1}, nice{0}, tid{0};   // state as g_hint.state
 };
 RendHint g_rh;
+// 1 Dec: SCREEN-OFF DIAGNOSTICS (so the next COPY RESULTS settles why the renderer is held off). Relaxed atomics only, nothing allocated on the renderer thread.
+//   g_cpuHid: how many samples of sched_getcpu() the renderer took while hidden, per CPU number (16+ in the last bin). Sampled every 16 quanta while hidden (every 64 shown, as before).
+//   g_aff*: the renderer thread's allowed-CPU mask (sched_getaffinity, CPUs 0..63 as bits), read ONCE about kAffDelayNs after each change of hidden / shown (the system may move a background process to little cores or a cpuset only after a moment).
+inline int64_t monoNs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec; }
+constexpr int kCpuBins = 16;
+std::atomic<uint32_t> g_cpuHid[kCpuBins];
+constexpr int64_t kAffDelayNs = 1000000000LL;   // GUESS: 1 s after the change
+std::atomic<int64_t> g_affAtNs{0};              // 0: no read pending
+std::atomic<uint64_t> g_affShown{0}, g_affHid{0};
+std::atomic<bool> g_affShownSet{false}, g_affHidSet{false};
 void rendStart(void*, int64_t quantumNs) {
   pthread_setname_np(pthread_self(), "ThunderRender");
   const int tid = (int)gettid();
+  g_affAtNs.store(monoNs() + kAffDelayNs, std::memory_order_relaxed);   // 1 Dec: the mask of this thread, read about a second after it started (shown or hidden, whichever holds then)
   g_rh.tid = tid; g_rh.n = 0; g_rh.reports = 0; g_rh.fails = 0; g_rh.cpu = -1; g_rh.sess = nullptr;
   // nice -19 (Android's THREAD_PRIORITY_URGENT_AUDIO), -16 (AUDIO) if that is refused; the scheduling class stays the ordinary one (the point of this thread: the low-latency callback thread is the one the Fold runs slowly)
   if (setpriority(PRIO_PROCESS, (id_t)tid, -19) != 0) setpriority(PRIO_PROCESS, (id_t)tid, -16);
@@ -274,7 +299,19 @@ void rendStart(void*, int64_t quantumNs) {
   g_rh.state = g_rh.sess ? 2 : 3;
 }
 void rendWork(void*, int64_t workNs, int64_t) {
-  if ((g_rh.n++ & 63) == 0) g_rh.cpu.store(sched_getcpu(), std::memory_order_relaxed);
+  const bool hid = g_hidden.load(std::memory_order_relaxed);
+  if ((g_rh.n++ & (hid ? 15u : 63u)) == 0) {
+    const int c = sched_getcpu();
+    g_rh.cpu.store(c, std::memory_order_relaxed);
+    if (hid) g_cpuHid[c < 0 ? 0 : (c >= kCpuBins ? kCpuBins - 1 : c)].fetch_add(1, std::memory_order_relaxed);
+    const int64_t at = g_affAtNs.load(std::memory_order_relaxed);
+    if (at != 0 && monoNs() >= at) {   // (a vDSO clock read; the one affinity syscall of this episode: it neither allocates nor blocks)
+      cpu_set_t set; CPU_ZERO(&set); uint64_t m = 0;
+      if (sched_getaffinity((pid_t)g_rh.tid.load(), sizeof set, &set) == 0) { for (int i = 0; i < 64; i++) if (CPU_ISSET(i, &set)) m |= 1ull << i; }
+      if (hid) { g_affHid.store(m, std::memory_order_relaxed); g_affHidSet.store(true, std::memory_order_relaxed); } else { g_affShown.store(m, std::memory_order_relaxed); g_affShownSet.store(true, std::memory_order_relaxed); }
+      g_affAtNs.store(0, std::memory_order_relaxed);
+    }
+  }
   if (!g_rh.sess) return;
   if (g_hint.report(g_rh.sess, workNs > 0 ? workNs : 1) == 0) g_rh.reports.fetch_add(1, std::memory_order_relaxed); else g_rh.fails.fetch_add(1, std::memory_order_relaxed);
 }
@@ -298,7 +335,6 @@ void rendStop(void*) {
 std::mutex g_inMu;
 std::shared_ptr<tpa::LiveEngine> g_inEng;   // the engine the MIDI-in sink pushes to (a copy under g_inMu: the reader thread never meets a freed one)
 
-inline int64_t monoNs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec; }
 
 // THE AUDIO CALLBACK: the logger, then LiveEngine::render (direct: flush-to-zero, thunder_live_process, interleave; render-ahead: a copy out of the ring, zeros and a count when it is short). No allocation, no lock, no JNI, no log.
 void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
@@ -401,7 +437,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   if (!g.midiOn) LOGI("MIDI host did not start (MIDI out and in are off)");
   eng->setTickHook([er = eng.get()] {   // (er: the hook runs on the engine's own poller thread, which the engine joins before it dies; a shared copy here could end the engine ON that thread)
     // the poller thread: the clock map's latency floor (nativeStatus only posts it); a BUSY answer keeps it pending, so it is tried again at the next tick (B5)
-    { int64_t u = g_boostUntilNs.load(); if (u != 0 && monoNs() > u && g_boostUntilNs.compare_exchange_strong(u, 0)) er->setAheadFloor(g_background.load() ? kBgQuanta : 0); }   // the play boost ends here (about every 100 ms: exactness does not matter)
+    { int64_t u = g_boostUntilNs.load(); if (u != 0 && monoNs() > u && g_boostUntilNs.compare_exchange_strong(u, 0)) er->setAheadFloor(floorWanted()); }   // the play boost ends here (about every 100 ms: exactness does not matter)
     const int64_t v = g.pendLatNs.load();
     if (v < 0 || !g.midiOn) return;
     const int rc = tpa::host().setOutLatencyNs(v);
@@ -409,7 +445,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     if (rc != THUNDER_LIVE_E_BUSY) { int64_t exp = v; g.pendLatNs.compare_exchange_strong(exp, -1); }
   });
   g_boostUntilNs.store(0); g_playShortAt.store(0);
-  g_aheadRunning.store(ec.renderAhead); eng->setAheadFloor(g_background.load() ? kBgQuanta : 0);
+  g_aheadRunning.store(ec.renderAhead); eng->setHidden(g_hidden.load()); eng->setAheadFloor(floorWanted());
   g_bgShortAt.store(0);   // a new engine counts its short reads from 0: the floor's own count starts there too
   { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; rh.pace = &rendPace; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
@@ -588,8 +624,6 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   return env->NewStringUTF((std::string(head) + notes + "]}").c_str());
 }
 
-// The floor the shell wants now: the background's, a play boost's, or none.
-static int floorWanted() { const int bg = g_background.load() ? kBgQuanta : 0; const int pb = g_boostUntilNs.load() != 0 ? kPlayQuanta : 0; return bg > pb ? bg : pb; }
 // Before a play command is posted (see kPlayQuanta). The caller's thread sleeps here, at most kPlayFillWaitMs.
 static void playBoost(tpa::LiveEngine* eng) {
   if (!eng->renderAhead()) return;
@@ -924,7 +958,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
   const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
-  char b[2048];   // (30 Nov: the catch-up figures made the ahead line longer)
+  char b[3072];   // (30 Nov: the catch-up figures made the ahead line longer; 1 Dec: the screen-off line)
   const int cbMax = g_cbMax.load(std::memory_order_relaxed);
   auto eng = g.eng.get();
   tpa::AheadStats ah; if (eng) ah = eng->aheadStats(true);   // (the reader of the line resets the two windows: lowest fill, slowest quantum)
@@ -949,6 +983,21 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
     const size_t k = std::strlen(b);
     if (ah.adaptOn) std::snprintf(b + k, sizeof b - k, "\nadaptive depth %d q%s (cap %d, raised %d times, highest %d)", ah.adapt > ah.depth ? ah.adapt : ah.depth, ah.adapt > ah.depth ? " LEARNED" : " (the set depth)", ah.adaptCap, ah.adaptGrows, ah.adaptPeak);
     else std::snprintf(b + k, sizeof b - k, "\nadaptive depth off");
+    // 1 Dec: the screen-off line (docs/port/SCREENOFF-NOTES.md "1 Dec"). A pass for the deep ring + wake lock: short reads while hidden 0.
+    const size_t h = std::strlen(b);
+    int w = std::snprintf(b + h, sizeof b - h, "\nscreen-off: %s, hidden floor %d q (%.0f ms), wake lock %s (taken %d times)  short reads hidden %llu (%llu fr), shown %llu  longest renderer gap under target while hidden %.1f ms  renderer cpus while hidden (samples per cpu)",
+                          ah.hidden ? "HIDDEN now" : "shown now", kHiddenQuanta, ms(kHiddenQuanta * 128), g_wakeHeld.load() ? "HELD" : "not held", g_wakeAcquires.load(), (unsigned long long)ah.hidShortReads, (unsigned long long)ah.hidShortFrames,
+                          (unsigned long long)(ah.shortReads > ah.hidShortReads ? ah.shortReads - ah.hidShortReads : 0), (double)ah.hidGapMaxNs * 1e-6);
+    size_t at = h + (w > 0 ? (size_t)w : 0);
+    bool any = false;
+    for (int i = 0; i < kCpuBins && at + 24 < sizeof b; i++) { const uint32_t n = g_cpuHid[i].load(std::memory_order_relaxed); if (!n) continue; any = true; at += (size_t)std::snprintf(b + at, sizeof b - at, " cpu%d%s:%u", i, i == kCpuBins - 1 ? "+" : "", n); }
+    if (!any && at + 8 < sizeof b) at += (size_t)std::snprintf(b + at, sizeof b - at, " none yet");
+    if (at + 120 < sizeof b) {
+      char sm[24] = "not read yet", hm[24] = "not read yet";
+      if (g_affShownSet.load()) std::snprintf(sm, sizeof sm, "0x%llx", (unsigned long long)g_affShown.load());
+      if (g_affHidSet.load()) std::snprintf(hm, sizeof hm, "0x%llx", (unsigned long long)g_affHid.load());
+      std::snprintf(b + at, sizeof b - at, "  renderer allowed-cpu mask: shown %s, hidden %s", sm, hm);
+    }
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
 }
@@ -971,9 +1020,21 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead
 // The shell: the app left the front (true) or came back (false). In the background the ring runs at least kBgQuanta deep (nobody plays pads then; the user's depth is kept for the return).
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) {
   const bool was = g_background.exchange(on == JNI_TRUE);
-  auto eng = g.eng.get(); if (eng) eng->setAheadFloor(on == JNI_TRUE ? kBgQuanta : (g_boostUntilNs.load() != 0 ? kPlayQuanta : 0));
+  auto eng = g.eng.get(); if (eng) eng->setAheadFloor(floorWanted());   // (hidden stays deeper: floorWanted)
   if (eng && on == JNI_TRUE && !was) { g_bgCount.fetch_add(1); g_bgShortAt.store(eng->shortReads()); }
   if (eng && on != JNI_TRUE && was) { const uint64_t s = eng->shortReads(), a = g_bgShortAt.load(); if (s > a) g_bgShorts.fetch_add(s - a); }
+}
+// 1 Dec: the app is REALLY hidden (MainActivity.onStop: true) or shown again (onStart: false). The floor becomes kHiddenQuanta while hidden (floorWanted); on return it falls to what the on-screen floors say (the
+// grace's kBgQuanta, set by nativeSetBackground) and the ring drains to it by reads alone. Also starts the hidden diagnostics (the CPU histogram, the affinity read about a second later).
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetHidden(JNIEnv*, jobject, jboolean on) {
+  const bool was = g_hidden.exchange(on == JNI_TRUE);
+  if (was != (on == JNI_TRUE)) g_affAtNs.store(monoNs() + kAffDelayNs, std::memory_order_relaxed);
+  auto eng = g.eng.get(); if (eng) { eng->setHidden(on == JNI_TRUE); eng->setAheadFloor(floorWanted()); }
+}
+// 1 Dec: the shell holds (true) or has released (false) its partial wake lock while a song plays (LiveSession.updateWake); only for the status line.
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetWakeLock(JNIEnv*, jobject, jboolean held) {
+  const bool was = g_wakeHeld.exchange(held == JNI_TRUE);
+  if (held == JNI_TRUE && !was) g_wakeAcquires.fetch_add(1, std::memory_order_relaxed);
 }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load()); }
 

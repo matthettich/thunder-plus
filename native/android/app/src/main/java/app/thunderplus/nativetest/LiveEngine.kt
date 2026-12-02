@@ -189,6 +189,7 @@ object LiveEngine {
         if (wasActive) LiveBridge.send("{\"t\":\"engine\",\"up\":false}")   // the engine went down on its own under a loaded page: the page shows its transport stopped (before it kept showing PLAYING)
         loaded = null; projectName = ""; projectFile = null; songTitle = "Thunder Plus"
         gateAbort("the engine ended")
+        LiveSession.releaseWake()   // 1 Dec: an engine that is down plays nothing: the wake lock goes with it (the ticker would see it within 500 ms)
         worker.post {
             if (!up) return@post
             up = false
