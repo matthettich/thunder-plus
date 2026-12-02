@@ -187,6 +187,12 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "pdc.set") { c.op = Op::PdcSet; const int m = ival(j, "mode", -1); if (m < 0 || m > 2) return refuse("pdc.set mode must be 0, 1 or 2"); c.mode = m; return callOf(std::move(c)); }
+  if (t == "metro") {   // NC: the core-rendered click. {on: bool|0|1, lvl: 0..1 (the page's CLICK LEVEL / 100), every?: accent period in beats, default 4}
+    c.op = Op::Metro; double lv = 0;
+    if (!numOf(j, &lv, "lvl") || !(lv == lv)) return refuse("metro without lvl");
+    c.mode = (j.boolean("on", false) || ival(j, "on", 0) != 0) ? 1 : 0; c.v = lv < 0 ? 0 : lv > 1 ? 1 : lv; c.index = std::max(0, std::min(64, ival(j, "every", 4)));
+    return callOf(std::move(c));
+  }
   if (t == "engine.reset") { c.op = Op::EngineReset; return callOf(std::move(c)); }
   if (t == "fx.commit") { c.op = Op::FxCommit; if (!trackOf(j.get("tr"), &c.track)) return refuse("fx.commit: bad tr"); c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "master.config") {

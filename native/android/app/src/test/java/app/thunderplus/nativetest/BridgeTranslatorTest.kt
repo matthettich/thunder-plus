@@ -87,6 +87,10 @@ class BridgeTranslatorTest {
         assertEquals(0, none.slices.size); assertEquals(2, none.nSlices)
         assertTrue(refused("{\"t\":\"pad.chop\",\"pad\":4,\"slices\":[-1]}").msg.contains("slice"))
         assertEquals(LiveCall.PdcSet(2), call("{\"t\":\"pdc.set\",\"mode\":2}"))
+        assertEquals(LiveCall.Metro(1, 0.6, 4), call("{\"t\":\"metro\",\"on\":true,\"lvl\":0.6}"))
+        assertEquals(LiveCall.Metro(0, 1.0, 9), call("{\"t\":\"metro\",\"on\":0,\"lvl\":3,\"every\":9}"))
+        assertEquals(LiveCall.Metro(1, 0.0, 0), call("{\"t\":\"metro\",\"on\":1,\"lvl\":-1,\"every\":0}"))
+        assertTrue(refused("{\"t\":\"metro\",\"on\":true}").msg.contains("lvl"))
         assertTrue(refused("{\"t\":\"pdc.set\",\"mode\":3}").msg.contains("pdc"))
         assertTrue(call("{\"t\":\"engine.reset\"}") === LiveCall.EngineReset)
     }

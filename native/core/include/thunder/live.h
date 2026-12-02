@@ -775,6 +775,21 @@ typedef struct thunder_live_meters_spec {
 } thunder_live_meters_spec;
 int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec);
 
+/* NC: CONTROL. THE METRONOME CLICK, rendered by the core (THUNDER_LIVE_CAP_METRO; PADFLASH-DESIGN 4). A REPLACEMENT state like meters_set: the page sends it when METRONOME / CLICK LEVEL change and at PLAY, and may re-send it at any time.
+   `size` first (the ABI rule). mode: 0 off, 1 on (the page's metOn(): METRONOME ALWAYS, or ON WHILE RECORDING with REC on, is decided by the page). level: 0 .. 1 (the page's CLICK LEVEL / 100; the click's peak is level x 0.55 on the
+   accent, x 0.35 on the other beats). accent_every: the accent period in beats counted from PLAY (the page: 4; 0 = no accent). The click is a triangle (1568 Hz accent, 1046 Hz otherwise; 2 ms attack, exponential decay to -80 dB at 60 ms,
+   the same on both channels) that starts at the sample of its beat (frame = llround(t * sr) of the Seq's beat) and is ADDED to the output after the master chain and the safety limiter (never compressed, never delayed by the PDC, never
+   in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is NOT
+   built. Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
+#define THUNDER_LIVE_CAP_METRO 0x2000u    /* bit 13: thunder_live_metro exists (set in every build) */
+typedef struct thunder_live_metro_spec {
+  uint32_t size;
+  uint32_t mode;                /* 0 off, 1 on */
+  float level;                  /* 0 .. 1 */
+  uint32_t accent_every;        /* beats; 0: no accent */
+} thunder_live_metro_spec;
+int thunder_live_metro(thunder_live* L, const thunder_live_metro_spec* spec);
+
 /* M1: ANY (no handle). The page's type string of a core effect type id (FxEntry::t, thunder_live_ev_fxdyn_ent::type): "comp", "reverb", "flex", a pump effect as the page writes it ("p" + its name: "pcomp"), a MODFX
    effect by its key. NULL for an id the core has no name for. The pointer is to a static string (valid for the life of the process; the first call may build the pump names: do not call it on the audio thread). */
 const char* thunder_fx_type_name(int type_id);

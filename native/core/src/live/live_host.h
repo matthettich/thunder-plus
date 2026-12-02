@@ -27,6 +27,7 @@
 #include "mix/pdc.h"
 #include "render/pads_snap.h"   // PR #276 (n1/u37-p1-pads): PadsHost, PadsSnap, PadBuf, PadVarIn
 #include "render/players.h"
+#include "live/metro_click.h"
 #include "rt/json.h"
 #include "rt/snap.h"
 #include "rt/spsc.h"
@@ -55,6 +56,7 @@ enum class LiveCmdType : uint8_t {
   FxCommit,     // i0 = track; p = FxPlan* (ownership to the audio side; the plan comes back through fxBack_ after the commit)
   Meters,       // x = rate Hz (0: off)
   /* M1 */ MetersSet,    // x = METERS rate Hz (0: off), y = chains_hz (0: 16), i1 = chains_tracks (M3, bit t 0..31), i0 = kinds (THUNDER_LIVE_MK_*), i64a = fx_tracks (bit t, 32 = master): the whole metering subscription, a replacement state
+  /* NC */ Metro,        // i0 = mode (0 off, 1 on), x = level 0..1, i1 = accent_every: the click setting, a replacement state
   ChainsCommit, // p = ChainsPlan* (ownership goes to the audio side; the plan comes back through chBack_ after the commit); at = NOW always: it never waits in pend_
 };
 struct LiveCmd {
@@ -238,6 +240,7 @@ class LiveHost {
   int midiLead(double seconds);                      // thunder_midi_set_lead (0.005 .. 1.2: the cap went from 0.5 s to 1.2 s in P4, ruling D6); E_STATE without F_MIDI, E_ARG out of range, E_BUSY when the midi command ring is full
   int64_t midiDrain(thunder_midi_msg* out, int64_t cap);   // thunder_live_midi_drain: thunder_midi_drain (CONSUMER, one thread); E_STATE without F_MIDI
   int meters(double rateHz);                         // LiveCmd::Meters: MeterBank::setRate (meter.h:44)
+  /* NC */ int metro(const thunder_live_metro_spec& sp);   // LiveCmd::Metro (CONTROL): validates (E_ARG), queues; applied at the top of the next quantum
   /* M1 */ int metersSet(const thunder_live_meters_spec& sp);   // LiveCmd::MetersSet (CONTROL): validates (E_STATE without F_METERS, E_ARG), queues; applied at the top of the next quantum
   void hostStats(int outLatencyFrames, int underruns) { outLat_.store(outLatencyFrames, std::memory_order_relaxed); under_.store(underruns, std::memory_order_relaxed); }   // ANY thread
   int poll(void* buf, int cap);                      // CONSUMER: pops evRing_ and copies whole records
@@ -407,6 +410,7 @@ class LiveHost {
   std::unique_ptr<MasterChain> mchain_;              // F_MASTER (chain.h)
   std::unique_ptr<MeterBank> meterBank_;             // F_METERS (meter.h)
   bool metersOn_ = false;                            // AUDIO: thunder_live_meters_want switched the bank on (it is fed and advanced only then)
+  /* NC */ MetroClick click_;                           // AUDIO: the metronome click (live/metro_click.h): beat count, pending clicks, 2 voices; plain members, the audio thread only
   /* N1 */ bool notesOn_ = false; uint32_t notesDropped_ = 0;   // AUDIO: the NOTES kind is on (MetersSet); notes not reported since it went on (cumulative; carried in each NOTES record). Plain members: the audio thread only
   /* M2 */ bool mstWatch_ = false;                                // AUDIO: the MASTERM kind is on (MasterProcessor::setMeters(true) on the mastering processor); popped in step 9
   /* M3 */ uint32_t chWatch_ = 0; double chHz_ = 16; int64_t nextChAt_ = 0;   // AUDIO: tracks whose chains peaks are tapped (ChainsHost::setPeakWatch) and posted in step 9 at chHz_ (paced in whole quanta); nextChAt_ = the engine frame the next post is due at

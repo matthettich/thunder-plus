@@ -77,6 +77,7 @@ uint32_t thunder_live_caps(void) {
 #endif
   c |= THUNDER_LIVE_CAP_METERS2;   /* M1 */
   c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
+  c |= THUNDER_LIVE_CAP_METRO;     /* NC */
   return c;
 }
 
@@ -235,6 +236,13 @@ int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&
   thunder_live_meters_spec sp;
   if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
   return ctl(L, [&](LiveHost& h) { return h.metersSet(sp); });
+}
+/* NC */ int thunder_live_metro(thunder_live* L, const thunder_live_metro_spec* spec) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  if (!spec) return THUNDER_LIVE_E_ARG;
+  thunder_live_metro_spec sp;
+  if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
+  return ctl(L, [&](LiveHost& h) { return h.metro(sp); });
 }
 /* M1: the page's type string of a core effect type id: the table the plan reader uses, reversed (fx_key_of for the wasm / JS-core effects, "p" + the pump name, the MODFX key). */
 const char* thunder_fx_type_name(int type_id) {

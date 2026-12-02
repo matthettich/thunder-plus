@@ -96,6 +96,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->setMasterHook(); }   // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
+    h->click_.setRate(sr);   // NC
     h->evs_.reset(new (std::nothrow) SeqEvent[kRenderEvents]);
     h->step_.reset(new (std::nothrow) SeqStep());
     h->q_.reset(new (std::nothrow) float[(size_t)kLiveQuantum * 2]());
@@ -726,6 +727,11 @@ int LiveHost::meters(double rateHz) {
   if (!finite(rateHz) || rateHz < 0 || rateHz > 30) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::Meters; c.x = rateHz; return push(c);   // applied at the top of the next quantum
 }
+/* NC */ int LiveHost::metro(const thunder_live_metro_spec& sp) {   // CONTROL
+  if (sp.mode > 1 || !finite(sp.level) || sp.level < 0.f || sp.level > 1.f || sp.accent_every > 64) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::Metro; c.i0 = (int32_t)sp.mode; c.x = (double)sp.level; c.i1 = (int32_t)sp.accent_every;
+  return push(c);   // applied at the top of the next quantum; a full ring is E_BUSY and nothing changed
+}
 /* M1 */ int LiveHost::metersSet(const thunder_live_meters_spec& sp) {   // CONTROL
   if (!(flags_ & THUNDER_LIVE_F_METERS) || !meterBank_) return THUNDER_LIVE_E_STATE;
   if (sp.chains_tracks >> 32) return THUNDER_LIVE_E_ARG;   // M3: bit t 0..31
@@ -967,7 +973,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Stop: {
       if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a play that never started is cancelled too
       const int prev = stateA_;
-      dropSeq();
+      dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
       players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at);
       if (chains_) chains_->stop();                                            // the page's tStop: chainsTempo with playing false; the events waiting for their quantum go
       midiOp(false, 0);                                                        // the MIDI stop, from every state (from IDLE it is repeated, harmless): done right after midi_begin of this quantum
@@ -1002,6 +1008,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (meterBank_) { if (c.x > 0) { meterBank_->setRate(c.x); metersOn_ = true; } else metersOn_ = false; }
       break;
     case LiveCmdType::MetersSet: applyMetersSet(c); break;   // M1
+    case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
   }
 }
 
@@ -1018,7 +1025,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   const SongSnap* sn = songSlot_.get();
   if (!sn || sn->sess.get() != p->sess) return false;   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
-  runner_.start(sn->seq.get());
+  runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
   const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
   runner_.seq()->setTime(t0);
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
@@ -1280,12 +1287,12 @@ SeqPump LiveHost::stepLoop(double t0, int64_t qStart) {
     notePos(st);
     if (notesOn_) notesPost(evs, k, st, song);   // N1: ROWS, then NOTES, then the step's events
     if (midiOk_) midi_sched(midi_).onStep(evs, k, st, *sq, t0);   // the WHOLE step first, then its events are dispatched (render.cpp quantum(): the order midi_drive.h pins)
-    for (int i = 0; i < k; i++) { dispatch(evs[i], *sq, song); players_->samplePeak(); }
+    for (int i = 0; i < k; i++) { if (evs[i].type == SEV_BEAT) click_.beat(evs[i].t, evs[i].v, qStart); dispatch(evs[i], *sq, song); players_->samplePeak(); }   // NC: the click sees the beat grid first
   });
   midiSeqT_ = sq->time(); midiBpm_ = sq->bpm();   // midi_end's figures (step 6); kept for the quanta in which the runner has no Seq (HELD, IDLE)
   if (r.held) {   // EXACT STOP: the runner dropped the Seq at a pattern edge
     seqDropBase_ += sq->dropped();
-    stateA_ = THUNDER_LIVE_STATE_HELD;
+    stateA_ = THUNDER_LIVE_STATE_HELD; click_.cutFrom(toFrame(r.heldT, sr_));   // NC: no click after the edge
     heldRecord(r.heldT, qStart);
   }
   return r;
@@ -1443,6 +1450,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   PF_LAP(PF_MIX);
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
+  if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
 }
 
 // Step 9: CLOCK (10 a second), POS (30 a second, while playing, when a step was played), LATE (4 a second, when a counter changed), the published numbers, the state.

@@ -16,7 +16,7 @@ constexpr size_t kRecoveryMaxChars = 24000000;   // the page's RCV_MAX
 constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: absent or null `at`
 
 enum class Op {
-  SongLoad, KitLoad, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, EngineReset,
+  SongLoad, KitLoad, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, Metro, EngineReset,
   BufUse, BufFree, Hello, MidiCfg, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop,
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot   // H7
 };
