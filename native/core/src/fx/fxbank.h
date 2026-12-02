@@ -41,6 +41,11 @@ class FxBank {
   // FX1: slots of the song left out of a host, by reason (FxRefusal), over all hosts; FXV events for a pump slot (not played yet) and for slots that are not there
   uint32_t refused(int why) const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->refused(why); return n; }
   uint32_t fxvRefused() const { return fxvRefused_; }
+  // PS (1 Dec, the pump spare: fxpump.cpp): the live host switches the spares on for its hosts and services them from its control side (collect()); an offline render never does
+  void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSpares(on); }
+  int serviceSpares() { int n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->serviceSpares(); return n; }
+  uint32_t spareAdopts() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareAdopts(); return n; }
+  uint32_t spareDropped() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareDropped(); return n; }
   uint32_t modRemakes() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->modRemakes(); return n; }
   uint32_t modDead() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->modDead(); return n; }
   uint32_t pendDropped() const { return pendDropped_; }

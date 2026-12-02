@@ -611,6 +611,18 @@ else()
   add_test(NAME pump COMMAND test_pump)   # no directory: prints FAIL and exits 1
 endif()
 
+# PS (1 Dec): the pump spare: every pump type rests and wakes with and without the spare path, bit-identical; stale / missing spares fall back; threads (the TSan target).
+add_executable(test_pump_spare test_pump_spare.cpp)
+target_link_libraries(test_pump_spare PRIVATE thunder_core)
+target_include_directories(test_pump_spare PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_pump_spare PRIVATE -Wall -Wextra)
+  find_package(Threads REQUIRED)
+  target_link_libraries(test_pump_spare PRIVATE Threads::Threads)
+endif()
+add_test(NAME pump_spare COMMAND test_pump_spare)
+set_tests_properties(pump_spare PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1500)
+
 # U33: the …pump synths hosted natively (core/src/engine/pumpsynth.cpp) against the web's own render path (tools/psyn-dump.mjs: PsynCore.render + the shipped pump/synth/pump-synth.wasm in Node, samples; the cases of psyn-dump.mjs).
 # Gate: -100 dB per case, the exact list kept exact (Linux x86-64), named left-out cases with a structural check; psyn_fuzz: combined-fields fuzz (under ASan + UBSan with THUNDER_SANITIZE).
 add_executable(test_pumpsynth test_pumpsynth.cpp)
