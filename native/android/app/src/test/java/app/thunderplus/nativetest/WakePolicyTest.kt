@@ -64,6 +64,11 @@ class WakePolicyTest {
         assertTrue("the engine's shutdown releases it", src("java/app/thunderplus/nativetest/LiveEngine.kt").contains("LiveSession.releaseWake()"))
     }
 
+    @Test fun thePagesPlayAsksForTheMetersRecord() {   // 2 Dec (owner, beta 1099: no meters): both PLAY entries ask the core for the 70-float record
+        val c = src("cpp/live_jni.cpp")
+        assertTrue(Regex("LiveNative_nativePlayEx\\([\\s\\S]{0,1600}thunder_live_meters_want\\(L, 30\\.0\\)[\\s\\S]{0,700}thunder_live_play\\(L, &po\\)").containsMatchIn(c))
+    }
+
     @Test fun aConfigChangeWhileHiddenStartsNoRefreshLoop() {
         val a = src("java/app/thunderplus/nativetest/MainActivity.kt")
         assertTrue(Regex("override fun onConfigurationChanged[\\s\\S]{0,700}if \\(shown\\) \\{ ui\\.removeCallbacks\\(refresh\\); ui\\.post\\(refresh\\) \\}").containsMatchIn(a))
