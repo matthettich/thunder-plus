@@ -470,8 +470,8 @@ void BridgeSession::devWatch() {
     const LiveHost::AudioInfo a = host_.audioInfo();
     if (io_.stallMs > 0) {
       const int64_t now = hostNowNs(); const uint64_t cb = host_.callbacks(); const uint32_t gen = lifeGen_.load();
-      // not a stall: the watcher itself did not run (the computer slept: the wake rebuild acts), this round waited on a lock (a rebuild holds the host), or the output was opened or rebuilt since the last look
-      const bool skip = now - tickAtNs > ((int64_t)io_.devWatchMs + 2000) * 1000000LL || now - wokeNs > 100000000LL || gen != genLast; tickAtNs = now; genLast = gen;
+      // not a stall: the watcher itself did not run (the computer slept: the wake rebuild acts), this round waited on a lock for over 0.5 s (a rebuild holds the host), or the output was opened or rebuilt since the last look
+      const bool skip = now - tickAtNs > ((int64_t)io_.devWatchMs + 2000) * 1000000LL || now - wokeNs > 500000000LL || gen != genLast; tickAtNs = now; genLast = gen;
       const bool on = flag_.load() && host_.active() && a.open && !a.lost;
       if (cb != cbLast) { cbLast = cb; cbAtNs = now; if (on) { cbSeen = true; stallTries = 0; stallNextNs = 0; } }
       else if (!on || skip) cbAtNs = now;
