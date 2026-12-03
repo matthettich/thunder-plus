@@ -83,6 +83,24 @@ class SaveSafetyTest {
         assertEquals("C", String(u.text)); assertEquals("Song 2", u.title); assertEquals("content://x/1", u.file)
     }
 
+    @Test fun cleanDropFromThePageMovesTheBaselineAndKeepsTheFile() {   // a project save through the download intercept never reaches file.save: the page's recovery.drop {clean} stands in
+        val t = RecoveryTracker()
+        t.onHello(); t.onSongLoad(b("A"), "x"); t.onOpened("content://x/9"); t.onSongLoad(b("F"), "x"); t.onSongLoad(b("G"), "x")
+        assertEquals("G", String(t.unsaved()!!.text))
+        t.onSaved(null)
+        assertNull(t.unsaved()); assertEquals("content://x/9", t.info().second)
+        t.onSongLoad(b("H"), "x"); assertEquals("H", String(t.unsaved()!!.text))   // a later edit is unsaved again
+    }
+
+    @Test fun cleanDropKeepsTheSongCurrentWhenItArrived() {   // CodeRabbit on #490: an edit that lands between the drop's arrival and its handling stays unsaved
+        val t = RecoveryTracker()
+        t.onHello(); t.onSongLoad(b("A"), "x"); t.onSongLoad(b("S"), "x")
+        val at = t.lastNow()            // the drop arrives: S is what was saved
+        t.onSongLoad(b("E"), "x")       // a newer edit reaches the tracker first
+        t.savedAs(at)                   // the drop is handled later
+        assertEquals("E", String(t.unsaved()!!.text))
+    }
+
     @Test fun openedFileIsCleanAndKeepsItsName() {
         val t = RecoveryTracker()
         t.onHello(); t.onSongLoad(b("A"), "x"); t.onSongLoad(b("B"), "x")
