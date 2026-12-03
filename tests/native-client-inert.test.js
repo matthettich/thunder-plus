@@ -62,7 +62,7 @@ test('(a) the Settings value "Native (beta)" (was "Native core (test)") is liste
   const seg = cut(/const updCore = makeSeg\([^\n]*\n[^\n]*\n[^\n]*\n/, 'updCore');
   assert.match(seg, /\[\['core', 'Tight timing'\], \['page', 'Classic'\]\]\.concat\(window\.thunderCore \? \[\['native', 'Native \(beta\)'\]\] : \[\]\)/);
   assert.match(seg, /\(\) => window\.thunderCore && \(aset\.core === 'native' \|\| \(aset\.core !== 'page' && NC\(\) && NC\(\)\.hostName === 'android'\)\) \? 'native' : coreWanted\(\) \? 'core' : 'page'/);   // (1 Dec) Android plays native by default (wanted()): the row says so
-  assert.match(seg, /'Sequencer: page, from the next PLAY\.', 2500\)/);
+  assert.match(seg, /'Engine: Classic, from the next PLAY\.', 2500\)/);
   assert.match(src, /const d = \{sink:'', lat:'interactive', rate:0, vol:90, psLive:'auto', pdc:false, core:'core',/, 'aset.core defaults to core');
   // run the segment's option list in a sandbox
   const opts = (thunderCore) => { const sb = rig({ thunderCore }); let got; sb.makeSeg = (h, o) => { got = o.map(x => x[0]); return () => {}; }; sb.$ = () => ({}); sb.coreWanted = () => true; sb.coreLoad = () => {}; sb.toast = () => {}; sb.asetSave = () => {};
