@@ -59,3 +59,7 @@ test('a row in no sheet stays in its menu (menuLoose) and the menu names find ro
   assert.match(src, /function menuLoose\(kind\)/); assert.match(src, /if \(\(MENU_HOME\[g\] \|\| 'song'\) === kind\) out\.push\(r\)/);
   assert.match(src, /tsetLabel\(r\.l\) \+ ' ' \+ tsetLabel0\(r\.l\)/);
 });
+test('BOTTOM (Bottom of the screen) replaces INPUT, KEYS KEYPAD and BOTTOM PANEL in the menus; the PROJECT screen keeps all four rows', () => {
+  for (const k of ['INPUT', 'KEYS KEYPAD', 'BOTTOM PANEL']) { assert.ok(rows.includes(k), k + ' stays a projRows row'); assert.ok(T.MENU_SKIP.includes(k), k + ' is not drawn in the menus'); assert.ok(!sheetKeys.includes(k)); }
+  assert.ok(sheetKeys.includes('BOTTOM') && rows.includes('BOTTOM'));
+});
