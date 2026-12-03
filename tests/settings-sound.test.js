@@ -39,7 +39,7 @@ test('renamed labels', () => {
   for (const l of ['Level', 'Latency comp', 'Sequencer', 'Live engines', 'Worklets']) assert.ok(!sound.includes('<span>' + l + '</span>'), l + ' is gone');
   assert.match(src, /makeSeg\(\$\('segPdc'\), \[\['auto', 'Auto'\], \['on', 'On'\], \['off', 'Off'\]\]/);
   assert.match(src, /makeSeg\(\$\('segPsLive'\), \[\['auto', 'Live'\], \['render', 'Prerendered'\]\]/);
-  assert.match(src, /\[\['core', 'Recommended'\], \['page', 'Classic'\]\]/);
+  assert.match(src, /\[\['core', 'Tight timing'\], \['page', 'Classic'\]\]/);
 });
 test('stored values did not change', () => {
   assert.match(src, /psLive:'auto', pdc:false, core:'core',/);

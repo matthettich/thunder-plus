@@ -60,7 +60,7 @@ test('(a) while on, padSR() is the engine rate with no AudioContext made', () =>
 });
 test('(a) the Settings value "Native (beta)" (was "Native core (test)") is listed only where window.thunderCore exists; the saved default and the old setter text are unchanged', () => {
   const seg = cut(/const updCore = makeSeg\([^\n]*\n[^\n]*\n[^\n]*\n/, 'updCore');
-  assert.match(seg, /\[\['core', 'Recommended'\], \['page', 'Classic'\]\]\.concat\(window\.thunderCore \? \[\['native', 'Native \(beta\)'\]\] : \[\]\)/);
+  assert.match(seg, /\[\['core', 'Tight timing'\], \['page', 'Classic'\]\]\.concat\(window\.thunderCore \? \[\['native', 'Native \(beta\)'\]\] : \[\]\)/);
   assert.match(seg, /\(\) => window\.thunderCore && \(aset\.core === 'native' \|\| \(aset\.core !== 'page' && NC\(\) && NC\(\)\.hostName === 'android'\)\) \? 'native' : coreWanted\(\) \? 'core' : 'page'/);   // (1 Dec) Android plays native by default (wanted()): the row says so
   assert.match(seg, /'Sequencer: page, from the next PLAY\.', 2500\)/);
   assert.match(src, /const d = \{sink:'', lat:'interactive', rate:0, vol:90, psLive:'auto', pdc:false, core:'core',/, 'aset.core defaults to core');
