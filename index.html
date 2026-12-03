@@ -28938,7 +28938,7 @@ function projRows(){
     {l:'SONG MOUSE', get ck(){ return touchUi() ? 'Song: drag to select, move, copy (mouse and pen)' : 'Song: drag to select, move, copy; right-click menu'; }, get:() => SX.mouse ? 1 : 0, set:v => sxSet('mouse', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => touchUi() ? 'With a mouse or pen on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it. A finger taps and holds as usual. Off: clicks only, as before' : 'With a mouse on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it, right-click for a menu (copy, paste, clone, mute, loop, open, name a section, clear). Off: clicks only, as before'},
     {l:'SECTIONS', ck:'Show section names', get:() => SX.secs ? 1 : 0, set:v => sxSet('secs', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen. Off hides the lane; the names stay in the song'},
+      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen and SECT set to SHOWN (with SECT hidden there is no lane). Off hides the lane; the names stay in the song'},
     {l:'SECTIONS BESIDE PHRASE', ck:'Show SECT in Arrange', get:() => SX.side ? 1 : 0, set:v => sxSet('side', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'With SECTIONS on: the SECT lane also shows in Arrange beside the phrase (it takes a little of Arrange’s width), so section names are there while you edit. Off: only on the Song screen'},
     {l:'ROW COLOR IN PATTERN', get ck(){ return touchUi() ? 'Allow press and hold to color song row' : 'Allow right-click to color song row'; }, get:() => SX.pvcol ? 1 : 0, set:v => sxSet('pvcol', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
@@ -36285,7 +36285,9 @@ async function sxSecEdit(y){
 }
 function sxSecRemove(y){ S.secs = (S.secs || []).filter(q => q.y !== y); saveS(); draw(); toast('Section removed'); }
 let sxLane = null, sxLaneKey = '';
-const sxLaneOn = () => SX.secs && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
+// (owner, 2 Dec, Fold beta 1113: "SECT is showing on the phone although it is turned off") the lane is the SECT page's companion: with Settings → SECT on HIDDEN
+// (the default) there is no lane either, so nothing called SECT shows; SECTIONS (the lane's own switch) still has to be on too.
+const sxLaneOn = () => SX.secs && sectsOn && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
 // SECTIONS LANE WIDTH: run by drawArr before it measures anything, so the columns and the boxes are laid out once at the
 // right width. The lane is as wide as its longest name needs (the label's width while there are none).
 let sxWKey = '', sxMeas = null;
