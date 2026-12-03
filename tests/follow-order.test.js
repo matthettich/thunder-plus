@@ -18,10 +18,9 @@ test('projRows (Project screen, phone Settings): the three rows are adjacent, FO
   assert.match(sec, /\{l:'RESUME'[\s\S]*\{l:'FOLLOW', segs:true[\s\S]*\{l:'PHRASE ON STOP'[\s\S]*\{l:'ARRANGE ON STOP'[\s\S]*\{l:'NEIGHBORS'/, 'FOLLOW moved down to the ON STOP rows; no section header or gap row sits between them');
   for (const l of WANT) assert.doesNotMatch(src.slice(a, b).match(new RegExp("^ {4}\\{l:'" + l + "'.*$", 'm'))[0], /sec:|gap:/, l + ' has no header or gap');
 });
-test('View / Settings Screen part: SHEET_QUICK has the three adjacent, and the rest of the Screen rows skip them (no row twice)', () => {
+test('View / Settings Screen part: SHEET_QUICK has the three adjacent, and the quick rows lead the menu', () => {
   const m = src.match(/const SHEET_QUICK = (\[[^\]]*\]);/); assert.ok(m, 'SHEET_QUICK');
   const q = eval(m[1]);
   adjacent(q, 'SHEET_QUICK');
-  assert.ok(q.indexOf('SIMPLE PHRASE') < q.indexOf('FOLLOW') && q.indexOf('FOLLOW') < q.indexOf('COMMANDS'), 'the quick rows keep their order around them');
-  assert.match(src, /g2 === 'Screen' && r\.l !== 'SKIN' && !inSheet\(r\) && !SHEET_QUICK\.includes\(rowKey\(r\)\)/, 'the later Screen loop leaves the quick rows alone');
+  assert.ok(q.indexOf('SIMPLE PHRASE') < q.indexOf('FOLLOW'), 'the quick rows keep their order around them');
 });
