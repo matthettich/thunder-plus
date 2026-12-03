@@ -65,3 +65,9 @@ test('wiring: box in the header, cleared on open, never focused, Escape clears f
   assert.match(src, /e\.key === 'Escape' && e\.target === \$\('gsetQ'\) && \$\('gsetQ'\)\.value\)\{ e\.preventDefault\(\); gsClear\(\); return; \}/);
   assert.match(src, /Nothing matches “/);
 });
+test('names first: help text is searched only when no row name matches', () => {
+  const r = [{l:'LPB', sec:'Song', info:'lines per beat'}, {l:'TEXT SIZE', sec:'Screen', info:'more lines on screen'}];
+  assert.deepEqual(A(G.gsRows(r, 'lines').flatMap(([, rs]) => rs.map(x => x.l))), ['LPB']);
+  assert.deepEqual(A(G.gsRows(r, 'on screen').flatMap(([, rs]) => rs.map(x => x.l))), ['TEXT SIZE']);
+  assert.deepEqual(A(G.gsHands([{text:'Sample rate', title:'x'}, {text:'Volume', title:'sample level'}], 'sample').map(i => i.text)), ['Sample rate']);
+});

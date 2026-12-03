@@ -39163,12 +39163,15 @@ function menuLoose(kind){
    A row matches by the menu's name, the tracker's name, its tick text and its help line (the same as the sheets' search box).
    gsRows: every projRows row that is drawn in a menu, grouped by where it lives ("Screen › Panels"), in menu order.
    gsHands: the hand-written rows (Sound, MIDI, App) found by their label text and tooltip. */
-const gsHit = (r, f) => (tsetLabel(r.l) + ' ' + tsetLabel0(r.l) + ' ' + (r.ck || '') + ' ' + tsetInfo(r)).toLowerCase().includes(f);
+// A row's names (the menu's, the tracker's, its checkbox text) and, with deep, its help text too. The menu search looks at names first and
+// only falls back to help text when no name matches (lead, 3 Dec: "lines" found Text size and Delay compensation through their help).
+const gsHit = (r, f, deep = true) => (tsetLabel(r.l) + ' ' + tsetLabel0(r.l) + ' ' + (r.ck || '') + (deep ? ' ' + tsetInfo(r) : '')).toLowerCase().includes(f);
 function gsRows(rows, f){
+  const nameHit = rows.some(r => { const k = rowKey(r); return !MENU_SKIP.includes(k) && gsHit(r, f, false); });
   const by = new Map(); let g = '';
   for (const r of rows){
     if (r.sec) g = r.sec;
-    const k = rowKey(r); if (MENU_SKIP.includes(k) || !gsHit(r, f)) continue;
+    const k = rowKey(r); if (MENU_SKIP.includes(k) || !gsHit(r, f, !nameHit)) continue;
     const kind = sheetOwner(k); let name;
     if (kind) name = SHEETS[kind].title + ' › ' + SHEETS[kind].groups.find(([, ks]) => Array.isArray(ks) && ks.includes(k))[0];
     else if (MENU_APP.includes(k)) name = 'App › Battery';
@@ -39179,7 +39182,7 @@ function gsRows(rows, f){
   const order = Object.values(SHEETS).flatMap(K => K.groups.map(([gn]) => K.title + ' › ' + gn));
   return [...by].sort((a, b) => { const x = order.indexOf(a[0]), y = order.indexOf(b[0]); return (x < 0 ? 1e3 : x) - (y < 0 ? 1e3 : y); });
 }
-const gsHands = (items, f) => items.filter(i => (i.text + ' ' + (i.title || '')).toLowerCase().includes(f));
+const gsHands = (items, f) => { const byText = items.filter(i => i.text.toLowerCase().includes(f)); return byText.length ? byText : items.filter(i => (i.text + ' ' + (i.title || '')).toLowerCase().includes(f)); };   // (names first, as gsRows)
 /*GS-END*/
 // A menu's parts: its loose rows with the button for its sheet, or (SET_SHEETS off) every group written out.
 function menuParts(kind, R){
