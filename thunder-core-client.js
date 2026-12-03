@@ -110,7 +110,7 @@
       o = host.begin(mode, o, standIn());   // (it stops the run before, which cancels its token: ours is taken after)
       var tok = ++playTok; playSent = false; active = true; NC.pendBpm = null;
       NC.hush();   // live.h drops a running Seq WITHOUT cutting its voices: whatever the shell may still be playing (a run the page was told had stopped) ends before this PLAY, even when playSent is false
-      if (!resumeNote && o && o._resumed) { resumeNote = true; host.toast('Resume plays from the start of the row on the native engine.', 3000); }
+      if (!resumeNote && o && o._resumed) { resumeNote = true; host.toast('Resume restarts the current row.', 3000); }
       watch(true);
       var tasks = [];
       // PC2's pad side (when it is there): every pad and the kit go first, the chop data after an instrument edit, then PLAY waits (at most 1.5 s) for the pads to be audible
@@ -277,16 +277,26 @@
   var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet' };
   function reasonText(v) { var r = v && v.reasons && v.reasons[0]; return r ? (TEXT[r] || String(r)) : 'the native engine cannot play this song'; }
 
+  // The reason as the toasts word it (B2 #12-#17): the playback report keeps the technical text above.
+  function userWhy(w) {
+    w = String(w);
+    var M = { 'the native engine is not running': 'it isn’t running', 'the native engine stopped on this song earlier': 'it stopped on this song earlier',
+      'the native engine did not answer': 'it didn’t respond', 'the kit has not reached the native engine yet': 'the kit is still loading',
+      'the native engine cannot play this song': 'it can’t play this song', 'the native engine did not start': 'it didn’t start',
+      'the native engine restarted': 'it restarted', 'the engine stopped answering': 'it stopped responding' };
+    return M[w] || w.replace(/ needs the old engine$/, ' needs Classic or Tight timing');
+  }
+
   // The message, once per song (the S object: a new song is a new object), always in the playback report.
   function fallbackNote(why) {
     try { if (host.pbLog) host.pbLog('native engine: old engine plays this song: ' + why); } catch (e) { /* ignore */ }
     var ref = host.S(); if (toasted === ref) return; toasted = ref;
-    host.toast('Playing with the old engine: ' + why, 4000);
+    host.toast('Not using Native (beta) for this song: ' + userWhy(why) + '.', 4000);
   }
   function warnNote(w) {
     try { if (host.pbLog) host.pbLog('native engine: ' + w.join(' · ')); } catch (e) { /* ignore */ }
     var ref = host.S(); if (warned === ref) return; warned = ref;
-    host.toast('Native engine: ' + w.join('; '), 4000);
+    host.toast('Heads up: ' + w.join('; ') + '.', 4000);
   }
 
   // A verdict that is not ok: the old engine plays this PLAY. The page's own code runs from the top of tStart (host.fallback stops the stand-in first).
@@ -342,7 +352,7 @@
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
-    if (!ok && playSent && v === verdict) { try { host.toast('Native engine: ' + reasonText(v) + '. The song keeps playing as it was before this edit.', 4000); } catch (e) { /* ignore */ } }
+    if (!ok && playSent && v === verdict) { try { host.toast('That change can’t play live: ' + userWhy(reasonText(v)) + '. The song keeps playing as before.', 4000); } catch (e) { /* ignore */ } }
     return v;
   }
 
@@ -393,7 +403,7 @@
     if (was) failed = { ref: host.S() };
     playTok++; playSent = false; active = false; watch(false); clearTimeout(leadT); leadT = 0;
     if (sent && tc) send({ t: 'stop' });   // best effort: the engine may only have been late
-    if (was) { host.stopped(); host.toast('The native engine stopped: ' + why + '. Press PLAY: the old engine plays this song.', 5000); }
+    if (was) { host.stopped(); host.toast('Audio engine stopped (' + userWhy(why) + '). Press PLAY to continue.', 5000); }
   }
 
   // ---- events from the shell ----------------------------------------------------------------------------------------------------------
@@ -423,7 +433,7 @@
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
         var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset();
-        if (was) { host.stopped(); host.toast('The native engine is restarting: the song stopped.', 3000); }
+        if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
@@ -441,7 +451,7 @@
       if (!m || !m.stopped) return;
       if (m.sr && m.sr > 0 && m.sr !== NC.sr){ NC.sr = m.sr; try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
       var was = active || playSent; playTok++; playSent = false; active = false; watch(false);
-      if (was){ host.stopped(); var T = { media: 'Stop was pressed on the notification', noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'the audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'the audio output changed') + '.', 3000); }
+      if (was){ host.stopped(); var T = { media: 'Stop was pressed on the notification', noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'audio output changed') + '.', 3000); }
     });
     on('pos', function (m) { if (playSent && host.pos) { try { host.pos(m); } catch (e) { /* ignore */ } } });   // the engine's playhead {row, step}: the page's header countdown reads it (display only)
     on('state', function (m) { if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
@@ -529,7 +539,7 @@
   function problem(why, pad) {
     if (!NC.padProblem) NC.padProblem = why + (pad != null ? ' (pad ' + pad + ')' : '');
     log('native core client: pads: ' + NC.padProblem);
-    toastOnce('Pads are too big for the native engine: playing with the old engine');
+    toastOnce('Some pads are too big for Native (beta). Not using it for this song.');
   }
   function listen(t, fn) {
     if (!tc || typeof tc.on !== 'function') return;
