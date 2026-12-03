@@ -159,7 +159,7 @@ test('index.html: the Electron helper path is not taken on the desktop shell (IO
 test('index.html: Settings > Audio offers only the device\'s own rates (naRate is built from devRates and nothing else) and the old Rate row is hidden on the shell', () => {
   assert.ok(/fill\(\$\('naRate'\), \[\[0, 'Device'\]\]\.concat\(rates\.map\(r => \[r, naFmt\(r, 'Hz'\)\]\)\)/.test(src), 'naRate = Device + rates');
   assert.ok(/const rates = C\.devRates\(\$\('naOut'\)\.value\)/.test(src));
-  assert.ok(/for \(const el of \[\$\('audOutRow'\), \$\('segLat'\)\.parentElement, \$\('segARate'\)\.parentElement\]\) if \(el\) el\.hidden = !!C;/.test(src), 'the web context\'s Output / Latency / Rate rows (44.1 k / 48 k) are hidden');
+  assert.ok(/const web = !C, ids = \[\['audWebOut', web\], \['naOut', !web\], \['segARate', web\], \['naRate', !web\], \['segLat', web\], \['naBuf', !web\]/.test(src), 'the web context\'s Output / Audio buffer / Sample rate controls (44.1 k / 48 k) are hidden and the native ones shown in the same rows');
   assert.equal((src.match(/natSr/g) || []).length >= 3, true);
   assert.ok(!/naRate[^\n]*(44100|48000|96000)/.test(src), 'no rate number is written next to naRate');
 });
