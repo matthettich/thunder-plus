@@ -567,6 +567,18 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 3 Dec: build 728, search in the Settings menu (PR #500)
+- A "Search settings…" box beside Done in `#gsetHead` (phone menu and all three desktop menus; the header now shows on desktop too). Typing swaps the menu body for results: every projRows row not in MENU_SKIP drawn by `tsetRow`, grouped "Sheet › group"; the hand-written Sound / MIDI / App rows as result lines that jump to the row (open the menu holding it, open `#audAdv` if closed, scroll, flash `.gshit` 1.5 s). Matching is `gsHit` / `gsRows` / `gsHands` (the sheets use `gsHit` too): names first, help text only when no name matches (lead's change). Never autofocused; cleared on open; Escape clears, then closes. Not searchable: the Skin button and the song IR panel (not projRows rows).
+- Next in the clean-up: the messages pass (audit Part B), when the owner wants it.
+
+### 3 Dec: build 727, Settings clean-up (PRs #496 Sound + MIDI, #497 Song / Editing / Screen / App, #498 Bottom of the screen)
+- Owner OK'd (3 Dec 08:2x) the audit's 6-group tree and renames as proposed, keeping his own 2 Dec wording (METER ANIMATION QUALITY with HIGH / LOW / OFF, "Show Arrange left of phrase", SONG PEEK's line), and the bottom-of-screen merge now.
+- **Menus:** phone menu = Quick (Text size, Simple phrase, Follow, Phrase / Arrange on stop), Sound, MIDI, (Patch on Waves / Chains), Song, Editing, Screen, App. Desktop: View = Quick (Text size, Simple phrase) + Screen; Audio & MIDI = Sound + MIDI; Settings = Quick (Follow, after-stop rows) + Patch + Song + Editing + App. Sheets are now `song`, `edit`, `screen` (the `input` / `seq` sheets are gone). All the lists live in the literal-only `SETTINGS TREE` block by `const SHEETS` (SHEETS, SHEET_QUICK, MENU_SKIP, MENU_LOOSE, MENU_APP, MENU_HOME, MENU_NAMES, MENU_VALUES); tests/settings-tree.test.js checks every projRows row is placed once.
+- **Names are menu-only** (MENU_NAMES / MENU_VALUES through `tsetLabel` / `tsetVal`): the tracker's PROJECT screen keeps its CAPS labels. Sheet search finds old and new names. Some `ck` texts in projRows changed (they show only in menus). Engine values are Tight timing / Classic / Native (beta) (lead changed the audit's "Recommended": wrong on phones, where Classic is the default). PATTERN NAV says Alt / Option.
+- **Sound:** Output (one row; native desktop's device chooser in it), Volume, Format (one Sample rate, one Audio buffer: web or native control, whichever applies), Timing (Delay compensation Auto / On / Off), Advanced `<details id="audAdv">` (Engine, Pump and waves Live / Prerendered, Effects processing (test), Fix fast audio clock (test), Apply (reload) which opens Advanced by itself when needed, Copy audio stats), Fix problems. MIDI: Keyboard in, Outputs A–D (Gear delay → Output delay), Sync. Stored keys and ids unchanged.
+- **Bottom of the screen** (projRows `BOTTOM`, `bottomGet` / `bottomSet`): Pad / Keypad / Panel / Nothing over inMode, kpOn and deck.on (stores nothing itself; pad wins, then keypad, then panel). INPUT, KEYS KEYPAD and BOTTOM PANEL are no longer drawn in the menus (MENU_SKIP), still on the PROJECT screen, which also gets BOTTOM. "Bottom panel style" (was BOTTOM BAR) always shown. Keypad stays a choice on desktop (the mouse can tap it).
+- **Not done yet (next):** a search box on the main menu; then the messages pass (audit Part B: toasts still say "Sequencer: audio thread", "Latency comp ON", "Settings › Audio" etc.; several tests pin those strings). Old punch-list entries still use the old names (Settings › Audio = Sound, Latency comp = Delay compensation, Sequencer = Sound → Advanced → Engine, Gear delay = Output delay).
+
 ### 2 Dec: build 725, the top bar's master meter (and the FX bar strip) on the native engine (branch `beta-top-meter`)
 - Owner, 2 Dec 09:37, Android beta 1110: Mixer meters move (pass, #483), but the master meter in the top bar did not. Cause: `hmDraw` (the top bar's `#hMeter`) and `deckStripMeter` (the bottom FX bar's level strip) read only the page's own analysers, which are silent on a native run. Fix: on a native run (`ncMeters()`) both read the engine's 70-float `meters` record once per record (age limit 600 ms, as the Mixer): master L / R = floats 66 and 68 (slots 33, 34); the strip with a focus track uses the track's mono peak `a[2t]` for both bars (the record has no per-track L / R: METERS-DESIGN 7). Off the native engine nothing changed. Tests: the build pins are now ">= 724"; `ncMeters()` count 2 → 4; a new pin for the two reads. Nothing in `native/` changes (the page reaches the apps with the next beta → native sync).
 
@@ -1094,6 +1106,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 1 Dec)
 
+**Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu. Still to come, when Matt wants it: clearer messages (audit Part B).
+
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
 1. **Android signing secrets: DONE (owner set the four ANDROID_* secrets, Nov).**
@@ -1117,8 +1131,23 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **PR #494 (native core: MODFX dynamics meters; next signed beta after the merge)**
 - [ ] **Fold and Mac native app:** bETA tESTING eLECTRO, a track with CMPR (Compressor classic) shown in the bottom FX bar, PLAY. Pass: IN, GR and OUT move with the music; STOP: they fall to rest. Same with Bus comp, Glue, Noise gate and Limiter if handy. In a browser nothing changed.
 
+**Build 728 (Settings search)**
+- [ ] **Phone and computer:** ⚙ Settings (and View, Audio & MIDI on a computer), tap the search box beside Done, type "lines". Pass: Lines per beat shows under Song; clear the box and the normal menu is back. Type "sample": tap Sound › Format: Sample rate and the menu jumps to that row and flashes it. Escape (computer) clears the box first, then closes. The phone keyboard does not pop up until you tap the box.
+
+**Build 727 (Settings clean-up)**
+- [ ] **Phone:** ⚙ Settings. Pass: Quick rows on top, then Sound, MIDI, Song, Editing, Screen, App; nothing appears twice (Keep screen awake only under App); every sheet button (Song, Editing, Screen settings) opens and its search finds a row by old or new name (try "LPB" and "lines").
+- [ ] **Computer:** View shows Text size, Simple phrase and Screen; Audio & MIDI shows Sound and MIDI; Settings shows Follow / after-stop rows, Song, Editing, App. Pass: the same rows as on the phone, none lost.
+- [ ] **Phone and computer:** Sound shows ONE Output, ONE Sample rate and ONE Audio buffer row (on the Mac desktop app they are the app's own device controls); Advanced is closed and holds Engine (Tight timing / Classic / Native), Pump and waves, the two test switches. Changing Sample rate shows Apply (reload) and opens Advanced. Long labels wrap, none run under their buttons.
+- [ ] **Phone and computer:** Screen → Sect screen ticked shows the Sect page, unticked hides it; Section names and Section names in Arrange switch only the name lanes.
+- [ ] **Phone (folded and unfolded) and computer:** Screen → Bottom of the screen: Pad shows the pad; Keypad the KEYS keypad; Panel the bottom panel (Bottom panel style Effects / Classic changes it); Nothing leaves the bottom empty. Switching input with the old shortcuts still works and the setting shows it next time Settings opens. The panel's ✕ toast now points at this setting.
+- [ ] **Any:** your songs' settings look as before after the update (nothing reset).
+
+**Build 726 (Settings wording)**
+- [ ] **Phone or computer:** ⚙ Settings, Screen. Pass: the BOTTOM PANEL line reads "Show the bottom panel (KEYS mode, keypad off)". Owner, 2 Dec: there are too many settings for the same thing (INPUT, KEYS KEYPAD, BOTTOM PANEL, BOTTOM BAR, COMMAND BAR all decide what sits at the bottom). **Possible future work, not decided:** merge them into one "Bottom of the screen" choice (PAD / KEYPAD / PANEL / NOTHING) plus the panel's FX / CLASSIC style.
+
 **Build 725 (native app: top bar master meter; needs the next native build carrying page 725)**
-- [ ] **Fold and Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed. **Owner, 2 Dec (Mac desktop shell page 725; Fold signed beta 1113):** Mac PASS ("Mac meters seem to be working"); Fold not reported for the top bar.
+- [x] **Fold, 1113 (owner, 2 Dec):** top bar meter and Mixer meters move. Mac still to check; bottom FX bar level strip to check (KEYS mode).
+- [ ] **Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed.
 
 **Build 724 (native app: metronome click; needs the matching `native` build of the app)**
 - [x] **Fold and Mac native app:** Settings > METRONOME: ALWAYS, CLICK LEVEL 60%, PLAY a song. Pass: a click on every beat, higher and brighter on every 4th beat (counted from PLAY), landing on the kick (not before or after); CLICK LEVEL changes how loud it is (0% silent); OFF stops it within a beat; STOP stops it at once. METRONOME: REC clicks only with REC on. A count-in is not there yet. In a browser nothing changed. **Owner, 2 Dec (Mac desktop shell page 725; Fold signed beta 1113):** Fold 1113: "metronome is still before the song" on bETA tESTING eLECTRO. Expected on 1113: the fix is PR #487 (merged 2 Dec, merge cd2fc5b), first in signed build 1117. Retest there, click against a kick. **Owner, 2 Dec 20:23 (Fold beta 1121): metronome works (PASS).**
