@@ -496,6 +496,7 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 /* SETTINGS CLEAN-UP 2 (3 Dec): one Output, one Sample rate and one Audio buffer row; the web control or the desktop app's (naOut / naRate / naBuf) shows, whichever applies */
 #audWebOut{display:contents} #audWebOut[hidden]{display:none} #pAudio :is(#naOut,#naRate,#naBuf,#segLat,#segARate)[hidden]{display:none}
 #pAudio .segrow>select{flex:1 1 150px; min-width:0; max-width:280px}
+#pAudio :is(.segrow,.audrow)>span:first-child{white-space:normal; line-height:1.15}   /* (CodeRabbit #496: Delay compensation, Effects processing (test), Fix fast audio clock (test) wrap instead of running under their controls) */
 #audAdv{margin:6px 0 2px} #audAdv>summary{cursor:pointer; color:var(--muted); font-size:var(--fs-3); min-height:32px; display:flex; align-items:center; list-style-position:inside}
 #pAudio .btnrow:has(#audReset) > .lbl{display:none}
 #pAudio :is(#audReset, #audReport, #audDefaults){min-height:30px; padding:0 10px; font-size:var(--fs-3)}   /* (MENU PASS 2: the same size as Test sound) */
