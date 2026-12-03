@@ -1107,11 +1107,14 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Bugs from the owner's 2 Dec test round (Fold, signed beta 1113, page 725, bETA tESTING eLECTRO; not looked into yet, no code read):**
 - **Pad flashes:** Synth screen, native PLAY: no pads flash at first; after putting the app in the background and back they flash. (Mac: fine.)
-- **Compressor IN / OUT / GR in the phone's FX bar show nothing** during native PLAY (Mac: GR active and at rest quickly after STOP).
-- **"Restore unsaved changes?" prompt** after change, wait 15 s, Save, swipe away, reopen (Mac: no prompt).
+- **Compressor IN / OUT / GR in the phone's FX bar show nothing** during native PLAY (Mac: GR active and at rest quickly after STOP). **Cause found 2 Dec 21:00, fix PR #494:** not Android-specific. FxHost's telemetry posted dyn only for pump slots and tfx types 7 / 26 / 28; the MODFX port never ported `show()`, so `compressor` (CMPR), `buscomp`, `glue`, `ngate`, `limiter` never posted FXDYN on any native build (the Mac GR seen was probably a pump COMP / LIMIT: recheck with CMPR). #494 ports the five `show()`s line for line (side accumulation only, goldens unchanged) and adds test `fxdyn_modfx`.
+- **"Restore unsaved changes?" prompt** after change, wait 15 s, Save, swipe away, reopen (Mac: no prompt). **Owner 2 Dec 21:23 (new beta with #490): PASS** (one prompt on the first open, a copy left by the older build; then change, Save, close: no prompt).
 - **SECT is showing on the phone although it is turned off.**
 - Clock report from that session (for reference): sr 48000, buffer 288 fr, ahead depth 4 q, underruns 0, xruns 0, renderer load avg 14% shown / 30% hidden, catch-ups 17 (longest 125 ms).
 
+
+**PR #494 (native core: MODFX dynamics meters; next signed beta after the merge)**
+- [ ] **Fold and Mac native app:** bETA tESTING eLECTRO, a track with CMPR (Compressor classic) shown in the bottom FX bar, PLAY. Pass: IN, GR and OUT move with the music; STOP: they fall to rest. Same with Bus comp, Glue, Noise gate and Limiter if handy. In a browser nothing changed.
 
 **Build 725 (native app: top bar master meter; needs the next native build carrying page 725)**
 - [ ] **Fold and Mac native app:** PLAY a song. Pass: the master meter in the top bar moves with the music (as the Mixer's master does), and the level strip in the bottom FX bar moves for the master and for a track. In a browser nothing changed. **Owner, 2 Dec (Mac desktop shell page 725; Fold signed beta 1113):** Mac PASS ("Mac meters seem to be working"); Fold not reported for the top bar.
