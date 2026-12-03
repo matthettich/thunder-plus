@@ -567,6 +567,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 3 Dec: build 728, search in the Settings menu (PR #500)
+- A "Search settings…" box beside Done in `#gsetHead` (phone menu and all three desktop menus; the header now shows on desktop too). Typing swaps the menu body for results: every projRows row not in MENU_SKIP drawn by `tsetRow`, grouped "Sheet › group"; the hand-written Sound / MIDI / App rows as result lines that jump to the row (open the menu holding it, open `#audAdv` if closed, scroll, flash `.gshit` 1.5 s). Matching is `gsHit` / `gsRows` / `gsHands` (the sheets use `gsHit` too): names first, help text only when no name matches (lead's change). Never autofocused; cleared on open; Escape clears, then closes. Not searchable: the Skin button and the song IR panel (not projRows rows).
+- Next in the clean-up: the messages pass (audit Part B), when the owner wants it.
+
 ### 3 Dec: build 727, Settings clean-up (PRs #496 Sound + MIDI, #497 Song / Editing / Screen / App, #498 Bottom of the screen)
 - Owner OK'd (3 Dec 08:2x) the audit's 6-group tree and renames as proposed, keeping his own 2 Dec wording (METER ANIMATION QUALITY with HIGH / LOW / OFF, "Show Arrange left of phrase", SONG PEEK's line), and the bottom-of-screen merge now.
 - **Menus:** phone menu = Quick (Text size, Simple phrase, Follow, Phrase / Arrange on stop), Sound, MIDI, (Patch on Waves / Chains), Song, Editing, Screen, App. Desktop: View = Quick (Text size, Simple phrase) + Screen; Audio & MIDI = Sound + MIDI; Settings = Quick (Follow, after-stop rows) + Patch + Song + Editing + App. Sheets are now `song`, `edit`, `screen` (the `input` / `seq` sheets are gone). All the lists live in the literal-only `SETTINGS TREE` block by `const SHEETS` (SHEETS, SHEET_QUICK, MENU_SKIP, MENU_LOOSE, MENU_APP, MENU_HOME, MENU_NAMES, MENU_VALUES); tests/settings-tree.test.js checks every projRows row is placed once.
@@ -1102,7 +1106,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 25 Nov)
 
-**Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Still to come, no action needed: a search box in the main menu, then clearer messages (audit Part B).
+**Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu. Still to come, when Matt wants it: clearer messages (audit Part B).
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
@@ -1119,6 +1123,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Build 728 (Settings search)**
+- [ ] **Phone and computer:** ⚙ Settings (and View, Audio & MIDI on a computer), tap the search box beside Done, type "lines". Pass: Lines per beat shows under Song; clear the box and the normal menu is back. Type "sample": tap Sound › Format: Sample rate and the menu jumps to that row and flashes it. Escape (computer) clears the box first, then closes. The phone keyboard does not pop up until you tap the box.
 
 **Build 727 (Settings clean-up)**
 - [ ] **Phone:** ⚙ Settings. Pass: Quick rows on top, then Sound, MIDI, Song, Editing, Screen, App; nothing appears twice (Keep screen awake only under App); every sheet button (Song, Editing, Screen settings) opens and its search finds a row by old or new name (try "LPB" and "lines").
