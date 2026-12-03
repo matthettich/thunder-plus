@@ -27772,7 +27772,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 726;
+const BUILD = 727;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38335,6 +38335,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [727, '3 Dec', ['Settings tidied: Sound, MIDI, Song, Editing, Screen and App, the same on phone and desktop (desktop keeps View, Audio & MIDI and Settings). Clearer names, one Output and one Sample rate, test switches under Sound → Advanced', 'Settings → Screen → Bottom of the screen: one choice (Pad, Keypad, Panel or Nothing) instead of INPUT, KEYS KEYPAD and BOTTOM PANEL', 'Sect screen, Section names and Section names in Arrange are now three clearly different settings']],
   [726, '2 Dec', ['Settings: BOTTOM PANEL now says it shows only in KEYS mode with the keypad off (in PAD mode the pad takes its place)']],
   [725, '2 Dec', ['Native app (Mac, Android): the master meter in the top bar, and the level meter in the bottom FX bar, move again while the new engine plays (they only showed on the web engine)']],
   [724, '2 Dec', ['Native app (Mac, Android): the metronome click is back while the new engine plays. The engine makes it, so it sits on the beat; METRONOME and CLICK LEVEL work as before (a count-in is not there yet)']],
