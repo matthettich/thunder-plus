@@ -92,6 +92,15 @@ class SaveSafetyTest {
         t.onSongLoad(b("H"), "x"); assertEquals("H", String(t.unsaved()!!.text))   // a later edit is unsaved again
     }
 
+    @Test fun cleanDropKeepsTheSongCurrentWhenItArrived() {   // CodeRabbit on #490: an edit that lands between the drop's arrival and its handling stays unsaved
+        val t = RecoveryTracker()
+        t.onHello(); t.onSongLoad(b("A"), "x"); t.onSongLoad(b("S"), "x")
+        val at = t.lastNow()            // the drop arrives: S is what was saved
+        t.onSongLoad(b("E"), "x")       // a newer edit reaches the tracker first
+        t.savedAs(at)                   // the drop is handled later
+        assertEquals("E", String(t.unsaved()!!.text))
+    }
+
     @Test fun openedFileIsCleanAndKeepsItsName() {
         val t = RecoveryTracker()
         t.onHello(); t.onSongLoad(b("A"), "x"); t.onSongLoad(b("B"), "x")
