@@ -539,7 +539,7 @@
   function problem(why, pad) {
     if (!NC.padProblem) NC.padProblem = why + (pad != null ? ' (pad ' + pad + ')' : '');
     log('native core client: pads: ' + NC.padProblem);
-    toastOnce('Some pads are too big for Native (beta). Not using it for this song.');
+    toastOnce('This song’s pads need more memory than Native (beta) has. Not using it for this song.');
   }
   function listen(t, fn) {
     if (!tc || typeof tc.on !== 'function') return;
