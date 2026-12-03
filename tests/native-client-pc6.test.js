@@ -195,7 +195,7 @@ test('PC8 item 2: recovery.drop once the page\'s unsaved state clears (NC.dirtyO
   r.dirty = false; r.NC.dirtyOff(); await flush(); assert.equal(r.asked.filter(m => m.t === 'recovery.drop').length, 0, 'nothing was put: nothing to drop');
   r.dirty = true; await r.ck.advance(10100); assert.equal(r.msgs('recovery.put').length, 1);
   r.NC.dirtyOff(); await flush(); assert.equal(r.asked.filter(m => m.t === 'recovery.drop').length, 0, 'still dirty: no drop');
-  r.dirty = false; r.NC.dirtyOff(); await flush(); assert.deepEqual(r.asked.filter(m => m.t === 'recovery.drop'), [{ t: 'recovery.drop' }], 'saved: one drop, the shell\'s ask');
+  r.dirty = false; r.NC.dirtyOff(); await flush(); assert.deepEqual(r.asked.filter(m => m.t === 'recovery.drop'), [{ t: 'recovery.drop', clean: true }], 'saved: one drop, the shell\'s ask; clean: true tells the Android shell its baseline is now the last song');
   r.NC.dirtyOff(); await r.ck.advance(30000); await flush(); assert.equal(r.asked.filter(m => m.t === 'recovery.drop').length, 1, 'once per clear');
   r.dirty = true; r.textN = 5; await r.ck.advance(10100); assert.equal(r.msgs('recovery.put').length, 2, 'a later unsaved change puts again'); r.dirty = false; await r.ck.advance(10100); await flush();
   assert.equal(r.asked.filter(m => m.t === 'recovery.drop').length, 2, 'the 10 s look catches a clear the page did not announce');

@@ -153,7 +153,11 @@ object Recovery {
                 var r = JSONObject().put("t", "reply").put("id", id)
                 when (j.optString("t")) {
                     "recovery.get" -> r = s.getReply(id)
-                    "recovery.drop" -> { dedupe.reset(); s.drop(); r.put("ok", true) }
+                    "recovery.drop" -> {
+                        dedupe.reset(); s.drop(); r.put("ok", true)
+                        // `clean`: the page's unsaved state went false (a save, undo to clean). Project saves on Android go through the download intercept (WebFiles), not file.save, so the tracker never saw them: without this, a swipe-away rewrote a song.load copy (stale baseline) and the next start asked "Restore unsaved changes?".
+                        if (j.optBoolean("clean", false)) tracker.onSaved(null)
+                    }
                     "recovery.put" -> { put(s, j); return@execute }   // no reply
                     else -> return@execute
                 }
