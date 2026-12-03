@@ -1094,6 +1094,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 25 Nov)
 
+**Settings clean-up: owner said GO (3 Dec 07:55).** The audit is `docs/SETTINGS-AUDIT.md` (3 Dec, code-read only, so check the grouping on a device). It has an inventory of about 100 rows, the duplicates (three Rate, three Output, SECT / SECTIONS / SECTIONS BESIDE PHRASE, Keep screen on twice), a proposed 6-group tree (Sound, MIDI, Song, Editing, Screen, App), about 45 renames, a 9-rule message style guide and 77 ranked message rewrites (native-engine wording all in `thunder-core-client.js`). Work on `beta`: settings structure and labels first, messages after (the owner may redo wording once things are stable). Show the owner the proposed tree and rename list before applying; then one PR per group, with punch-list tests (phone and desktop).
+
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
 1. **Android signing secrets (blocks only the installable release APK).** On a computer:
