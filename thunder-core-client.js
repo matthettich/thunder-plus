@@ -1051,7 +1051,7 @@
     if (!RV.put || RV.hold || !rcvPutOn() || down()) return;
     try { if (host.dirty()) return; } catch (e) { return; }
     RV.put = false; RV.last = '';
-    try { Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
+    try { Promise.resolve(tc.ask({ t: 'recovery.drop', clean: true }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
   }
   function rcvStart() { if (!RV.t && rcvPutOn()) RV.t = setTimeout(rcvTick, RCV_MS); }   // (no timer at all without caps.recoveryPut: nothing to put, and nothing keeps a test process alive)
   function rcvStop() { clearTimeout(RV.t); RV.t = 0; RV.put = false; RV.last = ''; RV.hold = false; RV.asked = false; }

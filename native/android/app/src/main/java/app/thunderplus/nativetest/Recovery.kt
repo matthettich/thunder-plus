@@ -28,6 +28,10 @@ class RecoveryTracker {
     @Synchronized fun onOpened(file: String?) { this.file = file; expectBaseline = true }
     /** `file.save` / `file.saveAs` succeeded: what the page last sent is saved. */
     @Synchronized fun onSaved(file: String?) { if (file != null) this.file = file; baseline = last; expectBaseline = false }
+    /** What the page last sent, read NOW (a clean drop captures it as it arrives, before a later song.load can replace it). */
+    @Synchronized fun lastNow(): ByteArray? = last
+    /** The page said the song it last sent is saved (a clean recovery.drop): [saved] is what was current when that drop arrived. */
+    @Synchronized fun savedAs(saved: ByteArray?) { baseline = saved; expectBaseline = false }
 
     /** The title and file the page last had (for a put's sidecar). */
     @Synchronized fun info(): Pair<String, String?> = Pair(title, file)
@@ -146,6 +150,9 @@ object Recovery {
 
     /** `recovery.get {id}` -> `{t:'reply', id, ok, title, time, file, source:'put'|'song.load', text}`; `recovery.drop {id}` -> `{t:'reply', id, ok}`. */
     fun handle(ctx: Context, raw: String) {
+        // A clean drop's baseline is captured HERE, as it arrives (CodeRabbit on #490): read later on `io`, a newer song.load could become the "saved" song. Only a short message is looked at (a big recovery.put is never scanned here).
+        val cleanSeen = raw.length < 512 && raw.contains("\"recovery.drop\"") && raw.contains("\"clean\":true")
+        val cleanAt: ByteArray? = if (cleanSeen) tracker.lastNow() else null
         io.execute {
             try {
                 val j = JSONObject(raw); val id = j.optInt("id", -1)
@@ -153,7 +160,11 @@ object Recovery {
                 var r = JSONObject().put("t", "reply").put("id", id)
                 when (j.optString("t")) {
                     "recovery.get" -> r = s.getReply(id)
-                    "recovery.drop" -> { dedupe.reset(); s.drop(); r.put("ok", true) }
+                    "recovery.drop" -> {
+                        dedupe.reset(); s.drop(); r.put("ok", true)
+                        // `clean`: the page's unsaved state went false (a save, undo to clean). Project saves on Android go through the download intercept (WebFiles), not file.save, so the tracker never saw them: without this, a swipe-away rewrote a song.load copy (stale baseline) and the next start asked "Restore unsaved changes?".
+                        if (cleanSeen && j.optBoolean("clean", false)) tracker.savedAs(cleanAt)
+                    }
                     "recovery.put" -> { put(s, j); return@execute }   // no reply
                     else -> return@execute
                 }
