@@ -1,5 +1,5 @@
 // U21: the basic studio effects of chains-worklet.js (the "Basic studio effects (Oct 2026)" block, lines 5148 to 5476): Simple delay, Filter, Low and high cut, Classic compressor, Bus comp,
-// Glue comp, Noise gate, Auto-pan and Pump (the tempo-locked ducker; not the pump plugin suite). Line for line from the JS. show() (the meters) is not ported.
+// Glue comp, Noise gate, Auto-pan and Pump (the tempo-locked ducker; not the pump plugin suite). Line for line from the JS. show() (the dynamics meters: compressor, buscomp, glue, ngate) is ported (N1).
 #include <vector>
 
 #include "modfx/bfutil.h"
@@ -145,20 +145,22 @@ class ClassicComp : public Module {
     const bool scP = io.linked[2]; const float* K = !scP && p[6] > 0 ? keyOf(c, p[6]) : nullptr;
     const In SL = K ? In{K} : L, SR = K ? In{K} : R, SC = inp(io, 2);
     const double thr = p[0], sl = 1 - 1 / jmax(1, p[1]), kn = jmax(0, p[4]), mk = p[5], ka = bfK(p[2], sr), kr = bfK(p[3], sr), mx = clamp(p[7], 0, 1);
-    double g = g_;
+    double g = g_, most = 0, dd = dd_, op = op_;
     for (int i = 0; i < B; i++) {
       double xl = L[i], xr = R[i]; if (!(xl > -8 && xl < 8)) xl = 0; if (!(xr > -8 && xr < 8)) xr = 0;
       double det; if (scP) det = std::fabs(SC[i]); else { const double a = std::fabs(SL[i]), b = std::fabs(SR[i]); det = a > b ? a : b; }
-      const double xdB = det > 1e-6 ? 8.685889638 * js_log(det) : -120, over = xdB - thr;
+      const double xdB = det > 1e-6 ? 8.685889638 * js_log(det) : -120, over = xdB - thr; if (xdB > dd) dd = xdB;
       const double t = gainRed(over, sl, kn);
       g += (t - g) * (t > g ? ka : kr);
+      if (g > most) most = g;
       const double gain = js_exp((mk - g) * .1151292546);
-      oL[i] = xl + (fxGuard(xl * gain) - xl) * mx; oR[i] = xr + (fxGuard(xr * gain) - xr) * mx;
+      oL[i] = xl + (fxGuard(xl * gain) - xl) * mx; oR[i] = xr + (fxGuard(xr * gain) - xr) * mx; const double ao = (double)oL[i] < 0 ? -(double)oL[i] : (double)oL[i], bo = (double)oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (ao > op) op = ao; if (bo > op) op = bo;
     }
-    g_ = g > 1e-6 && g < 200 ? g : 0;
+    g_ = g > 1e-6 && g < 200 ? g : 0; gr_ = jmax(gr_, most); dd_ = dd; op_ = op < 8 ? op : 8;
   }
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)(-gr_); out[1] = (float)dd_; out[2] = (float)linDb(op_); gr_ = 0; dd_ = -120; op_ = 0; return 3; }
  private:
-  double g_ = 0;
+  double g_ = 0, gr_ = 0, dd_ = -120, op_ = 0;
 };
 
 // ---- Bus comp and Glue comp ----------------------------------------------------------------------------------------------------------
@@ -191,23 +193,25 @@ class BusComp : public Module {
     const double hg = st_.hg, K = kSqrt2d;
     const double thr = p[0], sl = 1 - 1 / tget(kBcRatio, js_round(p[1]), 3), kn = 2, mk = p[4], mx = clamp(p[7], 0, 1);
     const double ka = bfK(tget(kBcAtt, js_round(p[2]), 6), sr), rel = tget(kBcRel, js_round(p[3]), 5);
-    double g = g_, kr = bcRel(st_, g, sr, rel);
+    double g = g_, most = 0, kr = bcRel(st_, g, sr, rel), dd = dd_, op = op_;
     for (int i = 0; i < B; i++) {
       double xl = L[i], xr = R[i]; if (!(xl > -8 && xl < 8)) xl = 0; if (!(xr > -8 && xr < 8)) xr = 0;
       double a, b;
       if (scP) { a = SC[i]; if (hg != 0) a = bcHp(st_.zl, a, hg, K); a = std::fabs(a); b = 0; }
       else { a = SL[i]; b = SR[i]; if (hg != 0) { a = bcHp(st_.zl, a, hg, K); b = bcHp(st_.zr, b, hg, K); } a = std::fabs(a); b = std::fabs(b); }
-      const double det = a > b ? a : b, xdB = det > 1e-6 ? 8.685889638 * js_log(det) : -120, over = xdB - thr;
+      const double det = a > b ? a : b, xdB = det > 1e-6 ? 8.685889638 * js_log(det) : -120, over = xdB - thr; if (xdB > dd) dd = xdB;
       const double t = over <= -kn / 2 ? 0 : over < kn / 2 ? sl * (over + kn / 2) * (over + kn / 2) / (2 * kn) : sl * over;
       if ((i & 31) == 0) kr = bcRel(st_, g, sr, rel);
       g += (t - g) * (t > g ? ka : kr);
+      if (g > most) most = g;
       const double gain = js_exp((mk - g) * .1151292546);
-      oL[i] = xl + (fxGuard(xl * gain) - xl) * mx; oR[i] = xr + (fxGuard(xr * gain) - xr) * mx;
+      oL[i] = xl + (fxGuard(xl * gain) - xl) * mx; oR[i] = xr + (fxGuard(xr * gain) - xr) * mx; const double ao = (double)oL[i] < 0 ? -(double)oL[i] : (double)oL[i], bo = (double)oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (ao > op) op = ao; if (bo > op) op = bo;
     }
-    g_ = g > 1e-6 && g < 200 ? g : 0; bcTidy(st_);
+    g_ = g > 1e-6 && g < 200 ? g : 0; bcTidy(st_); gr_ = jmax(gr_, most); dd_ = dd; op_ = op < 8 ? op : 8;
   }
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)(-gr_); out[1] = (float)dd_; out[2] = (float)linDb(op_); gr_ = 0; dd_ = -120; op_ = 0; return 3; }
  private:
-  BcState st_; double g_ = 0;
+  BcState st_; double g_ = 0, gr_ = 0, dd_ = -120, op_ = 0;
 };
 
 const ParamDef kGlP[] = {{"thresh", -15, -40, 0, .1}, {"ratio", 2, 1, 10, .1}, {"attack", .01, .0001, .03, .0001}, {"release", .3, .05, 1.5, .01}, {"auto", 1, 0, 1, 1}, {"knee", 8, 0, 18, .1}, {"range", 20, 1, 40, .5},
@@ -223,26 +227,28 @@ class GlueComp : public Module {
     const double hg = st_.hg, K = kSqrt2d;
     const double thr = p[0], sl = 1 - 1 / jmax(1, p[1]), kn = jmax(0, p[5]), rg = jmax(.5, p[6]), mk = p[7], mx = clamp(p[11], 0, 1); const bool clip = p[8] >= .5;
     const double ka = bfK(p[2], sr), rel = p[4] >= .5 ? -1 : p[3], km = bfK(.006, sr);
-    double g = g_, ms = ms_, kr = bcRel(st_, g, sr, rel);
+    double g = g_, ms = ms_, most = 0, kr = bcRel(st_, g, sr, rel), dd = dd_, op = op_;
     for (int i = 0; i < B; i++) {
       double xl = L[i], xr = R[i]; if (!(xl > -8 && xl < 8)) xl = 0; if (!(xr > -8 && xr < 8)) xr = 0;
       double a, b;
       if (scP) { a = SC[i]; if (hg != 0) a = bcHp(st_.zl, a, hg, K); b = a; }
       else { a = SL[i]; b = SR[i]; if (hg != 0) { a = bcHp(st_.zl, a, hg, K); b = bcHp(st_.zr, b, hg, K); } }
       const double sq = a * a > b * b ? a * a : b * b; ms += (sq - ms) * km;
-      const double xdB = ms > 1e-12 ? 4.342944819 * js_log(ms * 2) : -120, over = xdB - thr;
+      const double xdB = ms > 1e-12 ? 4.342944819 * js_log(ms * 2) : -120, over = xdB - thr; if (xdB > dd) dd = xdB;
       double t = over <= -kn / 2 ? 0 : kn > 0 && over < kn / 2 ? sl * (over + kn / 2) * (over + kn / 2) / (2 * kn) : sl * over;
       if (t > rg) t = rg;
       if ((i & 31) == 0) kr = bcRel(st_, g, sr, rel);
       g += (t - g) * (t > g ? ka : kr);
+      if (g > most) most = g;
       const double gain = js_exp((mk - g) * .1151292546);
       double yl = xl * gain, yr = xr * gain; if (clip) { yl = soft(yl); yr = soft(yr); }
-      oL[i] = xl + (fxGuard(yl) - xl) * mx; oR[i] = xr + (fxGuard(yr) - xr) * mx;
+      oL[i] = xl + (fxGuard(yl) - xl) * mx; oR[i] = xr + (fxGuard(yr) - xr) * mx; const double ao = (double)oL[i] < 0 ? -(double)oL[i] : (double)oL[i], bo = (double)oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (ao > op) op = ao; if (bo > op) op = bo;
     }
-    g_ = g > 1e-6 && g < 200 ? g : 0; ms_ = fxClean(ms); bcTidy(st_);
+    g_ = g > 1e-6 && g < 200 ? g : 0; ms_ = fxClean(ms); bcTidy(st_); gr_ = jmax(gr_, most); dd_ = dd; op_ = op < 8 ? op : 8;
   }
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)(-gr_); out[1] = (float)dd_; out[2] = (float)linDb(op_); gr_ = 0; dd_ = -120; op_ = 0; return 3; }
  private:
-  BcState st_; double g_ = 0, ms_ = 0;
+  BcState st_; double g_ = 0, ms_ = 0, gr_ = 0, dd_ = -120, op_ = 0;
 };
 
 // ---- Noise gate ----------------------------------------------------------------------------------------------------------------------
@@ -256,19 +262,21 @@ class NoiseGate : public Module {
     const In SL = K ? In{K} : L, SR = K ? In{K} : R, SC = inp(io, 2);
     const double on = js_pow(10, p[0] / 20), off = on * .6, floor = p[1] >= 89.5 ? 0 : js_pow(10, -p[1] / 20);
     const double ka = bfK(p[2], sr), kr = bfK(p[4], sr), ke = bfK(.005, sr), hn = js_round(p[3] * sr);
-    double e = e_, hold = hold_, g = g_; bool open = open_;
+    double e = e_, hold = hold_, g = g_, gm = gm_, ep = ep_, op = op_; bool open = open_;
     for (int i = 0; i < B; i++) {
       double xl = L[i], xr = R[i]; if (!(xl > -8 && xl < 8)) xl = 0; if (!(xr > -8 && xr < 8)) xr = 0;
       double a; if (scP) a = std::fabs(SC[i]); else { const double x = std::fabs(SL[i]), y = std::fabs(SR[i]); a = x > y ? x : y; }
       e = a > e ? a : e + (a - e) * ke;
+      if (e > ep) ep = e;
       if (e > on) { open = true; hold = hn; } else if (open && e < off) { if (hold > 0) hold--; else open = false; }
       const double t = open ? 1 : floor; g += (t - g) * (t > g ? ka : kr);
-      oL[i] = xl * g; oR[i] = xr * g;
+      oL[i] = xl * g; oR[i] = xr * g; if (g < gm) gm = g; const double ao = (double)oL[i] < 0 ? -(double)oL[i] : (double)oL[i], bo = (double)oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (ao > op) op = ao; if (bo > op) op = bo;
     }
-    e_ = fxClean(e); open_ = open; hold_ = hold; g_ = g > 1e-7 ? g : 0;
+    e_ = fxClean(e); open_ = open; hold_ = hold; g_ = g > 1e-7 ? g : 0; gm_ = gm; ep_ = ep < 8 ? ep : 8; op_ = op < 8 ? op : 8;
   }
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)jmax(-120, linDb(gm_)); out[1] = (float)linDb(ep_); out[2] = (float)linDb(op_); gm_ = 1; ep_ = 0; op_ = 0; return 3; }
  private:
-  double e_ = 0, hold_ = 0, g_ = 0; bool open_ = false;
+  double e_ = 0, hold_ = 0, g_ = 0, gm_ = 1, ep_ = 0, op_ = 0; bool open_ = false;
 };
 
 // ---- Auto-pan ------------------------------------------------------------------------------------------------------------------------

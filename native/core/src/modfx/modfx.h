@@ -92,6 +92,9 @@ class Module {
   virtual void service() {}
   // U31: called with prepare(), for a module that takes typed text (Expression): the text (UTF-16 units, len < 0: none set) it compiles NOW, so the audio thread never compiles it at its first block.
   virtual void prepareText(const uint16_t* /*text*/, int /*len*/) {}
+  // N1: the JS def.show(st) for the dynamics modules (compressor, buscomp, glue, ngate, limiter): writes [reduction dB, level in dB, peak out dB] to out (room for max values), resets the
+  // accumulators as the JS does, and returns how many it wrote (0: the module has no show). Audio-thread safe: no allocation, no locks; the accumulators are read-only side state of process().
+  virtual int show(float* /*out*/, int /*max*/) { return 0; }
  protected:
   virtual void process(const IO& io, const Ctx& c) = 0;
  private:

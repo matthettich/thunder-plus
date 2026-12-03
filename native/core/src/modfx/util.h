@@ -57,6 +57,8 @@ class Rng {
 
 // dbLin = d => Math.pow(10, d / 20)
 inline double dbLin(double d) { return js_pow(10, d / 20); }
+// linDb = v => v > 1e-9 ? 20 * Math.log10(v) : -180   (N1: the show() meters)
+inline double linDb(double v) { return v > 1e-9 ? 20 * std::log10(v) : -180; }
 
 // REVERB MIX: rvMix(m, o) -> [dry, wet]
 inline void rvMix(double m, double* o) { const double a = (m < 0 ? 0 : m > 1 ? 1 : m) * kPi / 2, s = js_sin(a); o[0] = js_cos(a); o[1] = s * s; }

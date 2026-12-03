@@ -423,6 +423,9 @@ bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn
   if (tel_ && ++telN_ >= 12) { telN_ = 0; int no = 0;
     for (int si = 0; si < nSlots_; si++) { Slot& s = slots_[si];
       if (s.pu) { pumpTelSlot(s, &no); continue; }   // PUMP: the dynamics display (COMP, LIMIT, BAND), METER / LIMIT loudness
+      if (fx_is_mod(s.t) && s.fx) {   // N1: the MODFX dynamics (compressor, buscomp, glue, ngate, limiter): the module's show() = [reduction, level in, peak out] dB
+        float v[4]; if (no < kFxSlots && fx_mod_show(s.fx, v, 4) >= 3) { FxDyn& d = dynOut_[no++]; d.slot = s.slot; copyKey(d.key, s.key); d.v[0] = v[0]; d.v[1] = v[1]; d.v[2] = v[2]; }
+        continue; }
       if (s.t == 7 || s.t == 26 || s.t == 28) {
         FxDyn& d = dynOut_[no++]; d.slot = s.slot; copyKey(d.key, s.key); const double a = (double)s.lip, b = (double)s.lop;
         d.v[0] = 0; d.v[1] = (float)(a > 1e-9 ? 20 * std::log10(a) : -180); d.v[2] = (float)(b > 1e-9 ? 20 * std::log10(b) : -180); s.lip = 0; s.lop = 0; } }
