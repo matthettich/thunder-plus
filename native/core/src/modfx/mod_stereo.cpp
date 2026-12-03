@@ -1,5 +1,5 @@
 // MODFX modules, stereo and modulation effects and dynamics (chains-worklet.js 933 to 1141): Meta-modulator, Phaser, Stereo width, Ping-pong delay, Meter, Limiter, Utility, Ring mod.
-// Ensemble (1348) too. Each process() keeps the JS's statements and arithmetic order; `show()` (the editor's meters: Meter, Limiter) does not touch the audio and is not ported.
+// Ensemble (1348) too. Each process() keeps the JS's statements and arithmetic order; `show()` of the Limiter is ported (N1); Meter's is not.
 #include "modfx/mods.h"
 #include "modfx/util.h"
 
@@ -135,11 +135,11 @@ class Limiter : public Module {
     [[maybe_unused]] const In L0 = inp(io, 0);
     const In L = inp(io, 0), R = inR(io, 0, 1); const Out oL = outp(io, 0), oR = outp(io, 1); const int n = n_;
     const double gin = dbLin(io.p[0]), ceil_ = dbLin(io.p[1]), kr = 1 - js_exp(-1 / (c.sr * io.p[2])), ka = 1 - js_exp(-5.0 / n);
-    double env = env_, peak = peak_; int w = w_, pi = pi_;
+    double env = env_, peak = peak_, am = 0, gr = gr_, op = op_; int w = w_, pi = pi_;
     for (int i = 0; i < c.block; i++) {
       const double yl0 = bl_[w], yr0 = br_[w];
       const double l = L[i] * gin, r = R[i] * gin, a = jmax(l < 0 ? -l : l, r < 0 ? -r : r);
-      bl_[w] = (float)l; br_[w] = (float)r; pk_[w] = (float)a;
+      bl_[w] = (float)l; br_[w] = (float)r; pk_[w] = (float)a; if (a > am) am = a;
       if (a >= peak) { peak = a; pi = w; } else if (pi == w) { peak = 0; for (int j = 0; j < n; j++) if (pk_[j] > peak) { peak = pk_[j]; pi = j; } }
       w = w + 1 == n ? 0 : w + 1;
       const double target = peak > ceil_ ? ceil_ / peak : 1;
@@ -147,12 +147,15 @@ class Limiter : public Module {
       double yl = yl0 * env, yr = yr0 * env;
       if (yl > ceil_) yl = ceil_; else if (yl < -ceil_) yl = -ceil_;
       if (yr > ceil_) yr = ceil_; else if (yr < -ceil_) yr = -ceil_;
-      oL[i] = (float)yl; oR[i] = (float)yr;
+      oL[i] = (float)yl; oR[i] = (float)yr; if (env < gr) gr = env;
+      { const double ao = yl < 0 ? -yl : yl, bo = yr < 0 ? -yr : yr; if (ao > op) op = ao; if (bo > op) op = bo; }
     }
-    env_ = env; w_ = w; peak_ = peak; pi_ = pi;
+    env_ = env; w_ = w; peak_ = peak; pi_ = pi; gr_ = gr; op_ = op;
+    { const double ai = am / gin; if (ai > ai_ && ai < 8) ai_ = ai; }   // the level coming in, before Input
   }
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)linDb(gr_); out[1] = (float)linDb(ai_); out[2] = (float)linDb(op_); gr_ = 1; ai_ = 0; op_ = 0; return 3; }
  private:
-  int n_; F32 bl_, br_, pk_; int w_ = 0, pi_ = 0; double peak_ = 0, env_ = 1;
+  int n_; F32 bl_, br_, pk_; int w_ = 0, pi_ = 0; double peak_ = 0, env_ = 1, gr_ = 1, ai_ = 0, op_ = 0;
 };
 
 // ---- Utility -------------------------------------------------------------------------------------------------------------------------

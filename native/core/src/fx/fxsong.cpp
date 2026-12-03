@@ -149,6 +149,7 @@ Fx* fx_make_mod(const FxEntry& e, double sr, modfx::Seeds& seeds) {
   m->sr = (float)sr;
   return m.release();
 }
+int fx_mod_show(Fx* f, float* out, int max) { ModFx* m = static_cast<ModFx*>(f); return m && !m->dead && m->mod ? m->mod->show(out, max) : 0; }
 void fx_mod_set(Fx* f, const FxEntry& e) {   // `s.io.p[k] = typeof v === 'number' && v === v ? v : s.def.params[k][0]`
   ModFx* m = static_cast<ModFx*>(f);
   for (int j = 0; j < m->np; j++) { const int i = m->src[j]; const double v = i >= 0 && i < e.nmp ? e.mp[i] : std::nan(""); m->p[j] = v == v ? v : m->pdef[j]; }

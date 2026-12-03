@@ -14,6 +14,7 @@ bool fx_entry_mod(Json o, int slot, int id, double bpm, FxEntry* out, int* why);
 
 // The Fx object of a MODFX slot (made on the control thread, with the module and its spare; deleted there). seeds: the shared counter.
 Fx* fx_make_mod(const FxEntry& e, double sr, modfx::Seeds& seeds);
+int fx_mod_show(Fx* f, float* out, int max);   // N1: the module's show() (the JS def.show(st)): [reduction dB, level dB, peak out dB]; 0 = none
 void fx_mod_set(Fx* f, const FxEntry& e);   // the slot's module values (the worklet's `s.io.p[k] = ...`)
 
 }  // namespace thunder
