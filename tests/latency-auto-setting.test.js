@@ -58,10 +58,10 @@ test('help texts say what each value does', () => {
 
 test('FX screen: pumpLatTxt by mode; the master sentence stays', () => {
   for (const m of ['auto', 'on']){
-    const c = page({aset:{pdcMode:m}}); assert.equal(c.pumpLatTxt(3, 0), 'latency 43 ms: the other tracks wait for it (LATENCY COMP)'.replace('43', '43'));
+    const c = page({aset:{pdcMode:m}}); assert.equal(c.pumpLatTxt(3, 0), 'latency 43 ms: the other tracks wait for it (Delay compensation)'.replace('43', '43'));
   }
   const o = page({aset:{pdcMode:'off'}}).pumpLatTxt(3, 0);
-  assert.match(o, /plays that much late against the other tracks \(not compensated\)/); assert.match(o, /Audio & MIDI › LATENCY COMP lines it up/);
+  assert.match(o, /plays that much late against the other tracks \(not compensated\)/); assert.match(o, /Settings → Sound → Delay compensation lines it up/);
   assert.equal(page().pumpLatTxt(32, 0), 'latency 43 ms (the whole mix moves; nothing to line up)');
   assert.equal(page({lat:0}).pumpLatTxt(3, 0), 'no latency');
 });
@@ -71,7 +71,7 @@ test('bus note comes from the effect\'s real latency (TUNE counts, no latency sa
   const a = page({aset:{pdcMode:'auto'}, lats}), on = page({aset:{pdcMode:'on'}, lats}), off = page({aset:{pdcMode:'off'}, lats});
   assert.match(a.pumpBusNote('ptune', {type:'ptune'}), /looks 18 ms ahead: the other tracks will wait 18 ms while the song plays/);
   assert.match(on.pumpBusNote('pcalm', {type:'pcalm'}), /the other tracks will wait 43 ms$/);
-  assert.match(off.pumpBusNote('ptune', {type:'ptune'}), /plays late against the other tracks.*LATENCY COMP lines it up/);
+  assert.match(off.pumpBusNote('ptune', {type:'ptune'}), /plays late against the other tracks.*Delay compensation lines it up/);
   assert.equal(a.pumpBusNote('peq', {type:'peq'}), '');
 });
 
@@ -82,7 +82,7 @@ test('one-time notice: once, only when AUTO delays something, never in a render,
   c = page({T:0.046, tfx, lats, rendering:true}); c.pdcNotice(); assert.equal(c.toasts.length, 0, 'render: nothing'); assert.equal(Object.keys(c.store).length, 0);
   for (const m of ['on', 'off']){ c = page({T:0.046, tfx, lats, aset:{pdcMode:m}}); c.pdcNotice(); assert.equal(c.toasts.length, 0, m); }
   c = page({T:0.046, tfx, lats}); c.pdcNotice(); c.pdcNotice(); c.pdcSet('auto'); c.pdcNotice();
-  const n = c.toasts.filter(t => /look/.test(t) && /LATENCY COMP turns this off/.test(t)); assert.equal(n.length, 1, 'exactly one notice');
+  const n = c.toasts.filter(t => /look/.test(t) && /Delay compensation turns this off/.test(t)); assert.equal(n.length, 1, 'exactly one notice');
   assert.match(n[0], /^CALM on track 12 looks 46 ms ahead, so other tracks wait 46 ms to stay in time\./);
   c = page({T:0.046, tfx:[], lats}); c.pdcNotice(); assert.match(c.toasts[0], /^An effect with look-ahead makes other tracks wait 46 ms to stay in time\./);
   // a device that already saw it
