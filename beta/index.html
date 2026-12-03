@@ -123,9 +123,18 @@ body.mob .deskmenu{display:none}
 @supports (height: 1dvh){ .gset{max-height:calc(100dvh - 80px)} }
 .gsetbody{padding:0}
 /* DONE (owner, 10 Nov): a Close in the Settings sheet that stays in view while it scrolls. Touch / Mobile setup only: a desktop dropdown is left as it was. */
-.gsethead{display:none}
-body.mob .gsethead{display:flex; justify-content:flex-end; position:sticky; top:-4px; z-index:3; margin:-4px -4px 0; padding:4px; background:var(--panel); border-bottom:1px solid var(--line)}
-@media (pointer:coarse){ .gsethead{display:flex; justify-content:flex-end; position:sticky; top:-4px; z-index:3; margin:-4px -4px 0; padding:4px; background:var(--panel); border-bottom:1px solid var(--line)} }
+.gsethead{display:flex; align-items:center; gap:6px; position:sticky; top:-6px; z-index:3; margin:-6px -6px 0; padding:4px 6px; background:var(--panel); border-bottom:1px solid var(--line)}
+body.mob .gsethead{top:-4px; margin:-4px -4px 0; padding:4px}
+@media (pointer:coarse){ .gsethead{top:-4px; margin:-4px -4px 0; padding:4px} }
+/* SETTINGS SEARCH (3 Dec, owner; docs/SETTINGS-AUDIT.md A4): the box in the menu's header; while it holds text the results replace the menu body. */
+.gsethead input{flex:1 1 auto; min-width:0; min-height:40px; box-sizing:border-box; font:inherit}
+.gset.gsq .gsetbody > :not(#gsetRes){display:none!important}
+.gsres{padding:2px 8px 10px; display:grid; gap:0}
+.gsres h3{margin:12px 0 4px}
+.gsres .pempty{padding:18px 6px; color:var(--muted)}
+.gsres .gsline{display:block; width:100%; text-align:left; margin:2px 0; padding:8px 10px; min-height:40px; white-space:normal}
+@keyframes gsflash{0%,60%{background:var(--ink); color:var(--panel)} 100%{background:transparent}}
+.gshit{animation:gsflash 1.5s ease-out}
 .gsethead button{min-height:40px; min-width:72px; font-weight:600}
 .gset .gsec{padding:8px 8px 10px; display:grid; gap:8px}
 .gset .gsec + .gsec{border-top:1px solid var(--line)}
@@ -3238,8 +3247,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="phlbody" id="phlBody"></div>
   </div>
   <div class="setmenu gset" id="gset" hidden role="dialog" aria-label="Settings">
-    <div class="gsethead" id="gsetHead"><button type="button" id="gsetDone" aria-label="Close Settings">Done</button></div>
-    <div class="gsetbody" id="gsetBody"><div class="gsec" id="gsecQuick" hidden></div><div class="gsec" id="gsecSong" hidden></div><div class="gsec" id="gsecEdit" hidden></div><div class="gsec" id="gsecScreen" hidden></div><div class="gsec" id="gsecPatch" hidden></div></div>
+    <div class="gsethead" id="gsetHead"><input type="search" id="gsetQ" placeholder="Search settings…" aria-label="Search settings" spellcheck="false" autocomplete="off"><button type="button" id="gsetDone" aria-label="Close Settings">Done</button></div>
+    <div class="gsetbody" id="gsetBody"><div class="gsres" id="gsetRes" hidden></div><div class="gsec" id="gsecQuick" hidden></div><div class="gsec" id="gsecSong" hidden></div><div class="gsec" id="gsecEdit" hidden></div><div class="gsec" id="gsecScreen" hidden></div><div class="gsec" id="gsecPatch" hidden></div></div>
   </div>
   </div>
   <button type="button" class="tsong" id="tLoopTop" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)" hidden>Loop</button>
@@ -15547,6 +15556,7 @@ function showGset(){
   buildProj(); buildScreen();
   if (on.has('gsecPatch')) buildPatch();
   audRefresh(); storeInfo();
+  if ($('gsetQ').value.trim()) gsRender();   // a search is showing: keep its results in step (a screen change redraws the menu)
 }
 // Settings → App: what this app keeps in the browser, so a full store or a lost sample has a visible cause.
 async function storeInfo(){
@@ -15609,6 +15619,7 @@ function gsetToggle(open = !gsetOpen(), mode, btn){
   if (open && !$('gedit').hidden) geditToggle(false);
   if (open){ gsetMode = isMobile() ? 'all' : mode || (gsetOpen() ? gsetMode : 'set'); gsetBtn = btn || (gsetMode === 'view' ? $('bView') : gsetMode === 'aud' ? $('bAud') : $('bSet')); }
   const b = gsetBtn || $('bSet');
+  if (open) gsClear();   // the search starts empty each time the menu opens
   $('gset').hidden = !open;
   for (const x of [$('bSet'), $('bView'), $('bAud')]){ const on = open && x === b; x.classList.toggle('on', on); x.setAttribute('aria-expanded', String(on)); }
   if (open){ if ($('gset').parentElement !== b.parentElement) b.parentElement.append($('gset'));   // drop down under the button pressed
@@ -15624,6 +15635,54 @@ for (const [id] of GLOBAL_SECS){ const s = $(id); if (s){ s.hidden = true; s.cla
 for (const id of INNER_SECS){ const s = $(id); if (s) $('gsetBody').append(s); }   // parked here; buildProj / buildScreen place them
 $('bSet').addEventListener('click', () => gsetPress('set', $('bSet')));
 $('gsetDone').addEventListener('click', () => gsetToggle(false));   // same as tapping the gear again
+/* SETTINGS SEARCH (3 Dec, owner): the box in the menu's header. Text in it swaps the menu body for the results (every drawn row from
+   every sheet, and a line for each hand-written Sound / MIDI / App row that, tapped, opens the menu holding it and flashes the row);
+   empty, the menu is as it was. Nothing runs while the box is empty. Not focused on opening (no keyboard pop-up on a phone). */
+const GS_HAND = [['pAudio', 'Sound', 'aud'], ['pMidi', 'MIDI', 'aud'], ['pApp', 'App', 'set']];
+function gsHandItems(){
+  const out = [];
+  for (const [id, name, mode] of GS_HAND){
+    const sec = $(id); if (!sec) continue; const body = sec.querySelector('.pbody') || sec;
+    for (const e of sec.querySelectorAll('.audrow, .segrow, .btnrow, label.cb')){
+      if (e.classList.contains('btnrow') && e.querySelector('label.cb')) continue;   // the tick inside it is the row
+      let hid = false; for (let n = e; n && n !== sec; n = n.parentElement) if (n.hidden){ hid = true; break; }
+      if (hid) continue;
+      let text = '';
+      if (e.matches('.audrow, .segrow')){ const sp = e.querySelector(':scope > span'); text = sp ? sp.textContent : e.textContent; }
+      else if (e.matches('label.cb')) text = e.textContent;
+      else text = [...e.children].map(c => c.textContent.trim()).filter(Boolean).join(' · ');
+      text = text.replace(/\s+/g, ' ').trim().slice(0, 70); if (!text) continue;
+      let top = e; while (top.parentElement && top.parentElement !== body) top = top.parentElement;
+      const det = e.closest('details'); let head = '';
+      if (det && sec.contains(det)){ const sm = det.querySelector(':scope > summary'); head = sm ? sm.textContent.trim() : ''; top = det; }
+      if (!head){ for (let n = top.previousElementSibling; n; n = n.previousElementSibling) if (n.tagName === 'H3'){ head = n.textContent.trim(); break; } }
+      const title = e.title || (e.querySelector('[title]') || {}).title || '';
+      out.push({el:e, text, title, path:name + (head ? ' › ' + head : '') + ': ' + text, mode});
+    }
+  }
+  return out;
+}
+function gsGo(it){
+  gsClear();
+  gsetToggle(true, it.mode, it.mode === 'aud' && !isMobile() ? $('bAud') : $('bSet'));   // on a computer: the menu that holds it (on a phone there is one menu)
+  const e = it.el; for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  try { e.scrollIntoView({block:'center'}); } catch(_){}
+  e.classList.remove('gshit'); void e.offsetWidth; e.classList.add('gshit'); setTimeout(() => e.classList.remove('gshit'), 1500);
+}
+function gsRender(){
+  const q = $('gsetQ'), res = $('gsetRes'), f = q.value.trim().toLowerCase();
+  $('gset').classList.toggle('gsq', !!f); res.hidden = !f;
+  if (!f){ res.replaceChildren(); return; }
+  const out = []; let n = 0;
+  for (const [name, rows] of gsRows(projRows(), f)){ const g = el('div', 'tsec'); g.append(el('h3', null, name)); for (const r of rows) g.append(tsetRow(r)); out.push(g); n += rows.length; }
+  const hands = gsHands(gsHandItems(), f);
+  if (hands.length){ const g = el('div', 'tsec'); g.append(el('h3', null, 'Sound, MIDI and App'));
+    for (const it of hands){ const b = el('button', 'gsline', it.path); b.type = 'button'; b.title = it.title; b.addEventListener('click', () => gsGo(it)); g.append(b); } out.push(g); n += hands.length; }
+  if (!n) out.push(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.'));
+  res.replaceChildren(...out); $('gset').scrollTop = 0;
+}
+function gsClear(){ const q = $('gsetQ'); if (q.value) q.value = ''; gsRender(); }
+$('gsetQ').addEventListener('input', gsRender);
 $('bView').addEventListener('click', () => gsetPress('view', $('bView')));
 $('bAud').addEventListener('click', () => gsetPress('aud', $('bAud')));
 /* ===== BAR DRAG (19 Nov, build 649; owner: "make sliders like the swing slider controllable by clicking on the slider and dragging") =====
@@ -38943,7 +39002,7 @@ function setSheet(kind){
     const keep = list.scrollTop; list.replaceChildren(); const R = rowsByKey(), f = q.value.trim().toLowerCase();
     if (f){ let n = 0;
       for (const [gn, keys] of K.groups){ if (!Array.isArray(keys)) continue;
-        const hits = keys.map(k => R.get(k)).filter(r => r && (tsetLabel(r.l) + ' ' + tsetLabel0(r.l) + ' ' + (r.ck || '') + ' ' + tsetInfo(r)).toLowerCase().includes(f));   // (the menu name and the tracker's name both find a row)
+        const hits = keys.map(k => R.get(k)).filter(r => r && gsHit(r, f));   // (the menu name and the tracker's name both find a row)
         if (!hits.length) continue; const g = el('div', 'ssg'); g.append(el('h3', null, gn)); for (const r of hits) g.append(tsetRow(r)); list.append(g); n += hits.length; }
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.'));
       return; }
@@ -39100,6 +39159,32 @@ function menuLoose(kind){
   }
   return out;
 }
+/*GS-BEGIN*/
+/* SETTINGS SEARCH (3 Dec, owner; docs/SETTINGS-AUDIT.md A4), the pure parts (tests/settings-search.test.js cuts this block out and runs it).
+   A row matches by the menu's name, the tracker's name, its tick text and its help line (the same as the sheets' search box).
+   gsRows: every projRows row that is drawn in a menu, grouped by where it lives ("Screen › Panels"), in menu order.
+   gsHands: the hand-written rows (Sound, MIDI, App) found by their label text and tooltip. */
+// A row's names (the menu's, the tracker's, its checkbox text) and, with deep, its help text too. The menu search looks at names first and
+// only falls back to help text when no name matches (lead, 3 Dec: "lines" found Text size and Delay compensation through their help).
+const gsHit = (r, f, deep = true) => (tsetLabel(r.l) + ' ' + tsetLabel0(r.l) + ' ' + (r.ck || '') + (deep ? ' ' + tsetInfo(r) : '')).toLowerCase().includes(f);
+function gsRows(rows, f){
+  const nameHit = rows.some(r => { const k = rowKey(r); return !MENU_SKIP.includes(k) && gsHit(r, f, false); });
+  const by = new Map(); let g = '';
+  for (const r of rows){
+    if (r.sec) g = r.sec;
+    const k = rowKey(r); if (MENU_SKIP.includes(k) || !gsHit(r, f, !nameHit)) continue;
+    const kind = sheetOwner(k); let name;
+    if (kind) name = SHEETS[kind].title + ' › ' + SHEETS[kind].groups.find(([, ks]) => Array.isArray(ks) && ks.includes(k))[0];
+    else if (MENU_APP.includes(k)) name = 'App › Battery';
+    else if (g === 'App' || g === 'Project file') continue;
+    else name = SHEETS[MENU_HOME[g] || 'song'].title + ' › ' + g;
+    if (!by.has(name)) by.set(name, []); by.get(name).push(r);
+  }
+  const order = Object.values(SHEETS).flatMap(K => K.groups.map(([gn]) => K.title + ' › ' + gn));
+  return [...by].sort((a, b) => { const x = order.indexOf(a[0]), y = order.indexOf(b[0]); return (x < 0 ? 1e3 : x) - (y < 0 ? 1e3 : y); });
+}
+const gsHands = (items, f) => { const byText = items.filter(i => i.text.toLowerCase().includes(f)); return byText.length ? byText : items.filter(i => (i.text + ' ' + (i.title || '')).toLowerCase().includes(f)); };   // (names first, as gsRows)
+/*GS-END*/
 // A menu's parts: its loose rows with the button for its sheet, or (SET_SHEETS off) every group written out.
 function menuParts(kind, R){
   const loose = menuLoose(kind), parts = [];
@@ -39191,6 +39276,7 @@ addEventListener('keydown', e => {
   if (!$('gedit').hidden && e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); geditToggle(false); return; }
   if (!gsetOpen() || helpOpen()) return;
   e.stopImmediatePropagation();
+  if (e.key === 'Escape' && e.target === $('gsetQ') && $('gsetQ').value){ e.preventDefault(); gsClear(); return; }   // SETTINGS SEARCH: Escape clears the box first, then closes the menu
   if (e.key === 'Escape' || (e.code === 'Comma' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !typing(e))){ e.preventDefault(); gsetToggle(false); }   // (Ctrl/⌘+, closes it too)
 }, true);
 
