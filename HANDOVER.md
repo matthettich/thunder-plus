@@ -567,6 +567,12 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 3 Dec: build 729, Settings messages pass (audit Part B; PR #503)
+- About 75 user-visible strings (toasts, tooltips, row info, CPU panel labels, Help, `thunder-core-client.js` toasts) now use build 727's names and paths: Settings → Sound, Sound → Advanced → Engine (Tight timing / Classic / Native (beta)), Audio buffer, Delay compensation, Pump and waves Live / Prerendered, Effects processing, Output delay, Bottom of the screen, Phone layout, Play in background. The PR body has the full before → after table.
+- **Native client toasts** take their reason from `userWhy()` (toasts only): "Not using Native (beta) for this song: <reason>.", "Audio engine stopped (<reason>). Press PLAY to continue.", "That change can’t play live: …". Lead (CodeRabbit): the pad-memory toast says the song's pads together need more memory than Native has; Help's Settings overview names the real groups.
+- **Left as they were, on purpose:** the playback report and audio stats lines (`pbLog`, `tpLog`, the technical reason strings: tests and past reports rely on them), CHANGES history, the PROJECT screen's CAPS rows, the owner's own wording (METER ANIMATION QUALITY, "Show Arrange left of phrase", SONG PEEK). Audit B2 items about things other than renamed settings are NOT done: save / unsaved dialogs (#4–#11), "Couldn't read that file" family (#51–#53), sect / phrase edit toasts (#40–#70), the reload dialog (#30). Possible later pass, owner has not asked.
+- The Settings clean-up (audit Part A and the settings part of B) is complete with this build.
+
 ### 3 Dec: build 728, search in the Settings menu (PR #500)
 - A "Search settings…" box beside Done in `#gsetHead` (phone menu and all three desktop menus; the header now shows on desktop too). Typing swaps the menu body for results: every projRows row not in MENU_SKIP drawn by `tsetRow`, grouped "Sheet › group"; the hand-written Sound / MIDI / App rows as result lines that jump to the row (open the menu holding it, open `#audAdv` if closed, scroll, flash `.gshit` 1.5 s). Matching is `gsHit` / `gsRows` / `gsHands` (the sheets use `gsHit` too): names first, help text only when no name matches (lead's change). Never autofocused; cleared on open; Escape clears, then closes. Not searchable: the Skin button and the song IR panel (not projRows rows).
 - Next in the clean-up: the messages pass (audit Part B), when the owner wants it.
@@ -1106,7 +1112,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 1 Dec)
 
-**Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu. Still to come, when Matt wants it: clearer messages (audit Part B).
+**Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
@@ -1130,6 +1136,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **PR #494 (native core: MODFX dynamics meters; next signed beta after the merge)**
 - [ ] **Fold and Mac native app:** bETA tESTING eLECTRO, a track with CMPR (Compressor classic) shown in the bottom FX bar, PLAY. Pass: IN, GR and OUT move with the music; STOP: they fall to rest. Same with Bus comp, Glue, Noise gate and Limiter if handy. In a browser nothing changed.
+
+**Build 729 (messages use the new Settings names)**
+- [ ] **Phone or computer:** Settings → Sound → Advanced, change Engine. Pass: the message says "Engine: Classic, from the next PLAY." (or Tight timing / Native (beta)). Change Delay compensation: the message starts "Delay compensation …". Hide the bottom panel with its ✕: the message points at Settings → Screen → Bottom of the screen.
+- [ ] **Fold, native app (next signed beta carrying page 729):** if a song can't use the native engine, the message reads "Not using Native (beta) for this song: …" with a plain reason. Nothing to force; just note it if a message there reads oddly.
 
 **Build 728 (Settings search)**
 - [ ] **Phone and computer:** ⚙ Settings (and View, Audio & MIDI on a computer), tap the search box beside Done, type "lines". Pass: Lines per beat shows under Song; clear the box and the normal menu is back. Type "sample": tap Sound › Format: Sample rate and the menu jumps to that row and flashes it. Escape (computer) clears the box first, then closes. The phone keyboard does not pop up until you tap the box.

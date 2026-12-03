@@ -100,7 +100,7 @@ test('budget: over 90 % of maxPadBytes no new pad is sent, one toast, padProblem
   r.render(0, 100, 1); r.render(1, 100, 1); r.render(2, 100, 1); r.render(3, 10, 1);
   r.NC.pad(0, r.api); r.NC.pad(1, r.api); r.NC.pad(2, r.api); r.NC.pad(3, r.api); await wait(80);
   const puts = r.log.filter(l => l[0] === 'put'); assert.equal(puts.length, 2, 'pad 2 (400 bytes more) would pass 900: refused; pad 3 is not sent after a refusal');
-  assert.equal(r.NC.padProblem, 'pad memory (pad 2)'); assert.deepEqual(r.toasts, ['Pads are too big for the native engine: playing with the old engine']);
+  assert.equal(r.NC.padProblem, 'pad memory (pad 2)'); assert.deepEqual(r.toasts, ['This song’s pads need more memory than Native (beta) has. Not using it for this song.']);
   r.render(1, 10, 2); r.NC.pad(1, r.api); await wait(30); assert.equal(r.toasts.length, 1, 'one toast only'); assert.equal(r.log.filter(l => l[0] === 'put').length, 2, 'nothing more goes once over');
   assert.ok(r.NC.padStats().bytes <= 900);
 });

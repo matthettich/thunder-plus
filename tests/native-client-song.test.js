@@ -142,7 +142,7 @@ test('the first PERFORM state goes with PLAY', async () => {
 test('a verdict that is not ok: the old engine plays, nothing is sent to play, one message for the first PLAY of the song only', async () => {
   const r = await up({ verdictFor: () => ({ ok: false, reasons: ['3 pads use stretch'], warn: [] }) });
   assert.equal(r.NC.can('song', { row: 0 }), false, 'the verdict from the first publish is already in: decided before anything starts');
-  assert.deepEqual(r.toasts, ['Playing with the old engine: 3 pads use stretch']);
+  assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: 3 pads use stretch.']);
   assert.equal(r.NC.can('song', { row: 0 }), false); assert.equal(r.toasts.length, 1, 'the second PLAY of the same song: no second message');
   assert.equal(r.pb.filter(x => /old engine plays/.test(x)).length, 2, 'the playback report keeps every one');
   assert.equal(r.msgs('play').length, 0);
@@ -154,20 +154,20 @@ test('an unknown verdict (edited since the last answer): PLAY asks, and a not-ok
   await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.bump();
   const o = { row: 2 }; assert.equal(r.NC.can('song', o), true); r.NC.start('song', o); await r.ck.advance(5);
   assert.equal(r.msgs('play').length, 0); assert.equal(r.state.fallbacks.length, 1); assert.equal(r.state.fallbacks[0][0], 'song'); assert.equal(r.state.fallbacks[0][1], o);
-  assert.deepEqual(r.toasts, ['Playing with the old engine: resample']); assert.equal(r.tp.on, false);
+  assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: resample.']); assert.equal(r.tp.on, false);
 });
 test('no verdict within 5 s is NOT ok (reason no-verdict): the old engine plays, never the new one (CORE-BRIDGE 7 G14, the lead\'s ruling of 25 Nov)', async () => {
   const r = rig({ noReply: true }); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300);
   r.NC.can('song', { row: 0 }); r.NC.start('song', { row: 0 }); await run(r, 4000); assert.equal(r.msgs('play').length, 0, 'still waiting at 4 s');
   await run(r, 2500);
   assert.equal(r.msgs('play').length, 0); assert.equal(r.state.fallbacks.length, 1);
-  assert.deepEqual(r.toasts, ['Playing with the old engine: the native engine did not answer']);
+  assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: it didn’t respond.']);
   const st = r.NC.state().verdict; assert.equal(JSON.stringify(st.reasons), '["no-verdict"]'); assert.equal(st.ok, false);
   // the bridge's own timeout rejecting the ask is the same thing
   const q = rig({ verdictFor: () => new Error('ask timeout') }); await q.NC.attach(q.host); q.beat(); await q.ck.advance(300);
   // a no-verdict is not "current": can() does not refuse on it, start() asks again, and that answer (none again) hands the PLAY back
   assert.equal(q.NC.can('song', { row: 0 }), true); q.NC.start('song', { row: 0 }); await q.ck.advance(50); assert.equal(q.songLoads().length, 2, 'asked again at PLAY');
-  assert.equal(q.state.fallbacks.length, 1); assert.match(q.toasts[0], /did not answer/);
+  assert.equal(q.state.fallbacks.length, 1); assert.match(q.toasts[0], /didn’t respond/);
 });
 test('pending (no kit yet): not a verdict; the shell\'s fit event after kit.load decides', async () => {
   let n = 0; const r = rig({ verdictFor: () => (++n === 1 ? { ok: false, pending: true, reasons: ['no-kit'], warn: [] } : { ok: true, reasons: [], warn: [] }) });
@@ -175,7 +175,7 @@ test('pending (no kit yet): not a verdict; the shell\'s fit event after kit.load
   assert.equal(r.NC.can('song', { row: 0 }), true, 'pending is not a refusal'); assert.equal(r.NC.state().verdict.pending, true);
   r.NC.start('song', { row: 0 }); await r.ck.advance(100); assert.equal(r.msgs('play').length, 0, 'waits for the fit event');
   r.emit('fit', { rev: 1, ok: true, reasons: [], reasonTexts: [], warn: ['2 pads without their pad effects'] }); await r.ck.advance(5);
-  assert.equal(r.msgs('play').length, 1); assert.deepEqual(r.toasts, ['Native engine: 2 pads without their pad effects'], 'warnings are said once');
+  assert.equal(r.msgs('play').length, 1); assert.deepEqual(r.toasts, ['Heads up: 2 pads without their pad effects.'], 'warnings are said once');
   // a fit event for another song revision is not ours
   const r2 = rig({ verdictFor: () => ({ ok: false, pending: true, reasons: ['no-kit'], warn: [] }) }); await r2.NC.attach(r2.host); r2.beat(); await r2.ck.advance(300);
   r2.NC.start('song', { row: 0 }); await r2.ck.advance(100); r2.emit('fit', { rev: 99, ok: true }); await r2.ck.advance(5); assert.equal(r2.msgs('play').length, 0);
@@ -183,7 +183,7 @@ test('pending (no kit yet): not a verdict; the shell\'s fit event after kit.load
 });
 test('a fit event changes the verdict (kit.load, lxp): a song that fitted may stop fitting', async () => {
   const r = await up(); r.emit('fit', { rev: 1, ok: false, reasons: [{ code: 'lxp' }], reasonTexts: ['live transpose (LXP)'], warn: [] });
-  assert.equal(r.NC.can('song', { row: 0 }), false); assert.deepEqual(r.toasts, ['Playing with the old engine: live transpose (LXP)']);
+  assert.equal(r.NC.can('song', { row: 0 }), false); assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: live transpose (LXP).']);
 });
 test('can(): the page asked for its own engine (page, hand-over, the fallback itself), Settings on Page (old), a host that is not Android without the pick: false and no message', async () => {
   const r = await up();
@@ -193,14 +193,14 @@ test('can(): the page asked for its own engine (page, hand-over, the fallback it
   const w = await up({ hostName: 'web' }); assert.equal(w.NC.can('song', {}), false, 'the web copy only on the owner\'s pick'); w.host.aset.core = 'native'; assert.equal(w.NC.can('song', {}), true);
 });
 test('can(): what only the page knows (recording take, count-in, Link, MIDI clock follow) sends the PLAY to the old engine with its reason', async () => {
-  const r = await up(); r.blocked = 'Ableton Link needs the old engine'; assert.equal(r.NC.can('song', {}), false); assert.deepEqual(r.toasts, ['Playing with the old engine: Ableton Link needs the old engine']);
+  const r = await up(); r.blocked = 'Ableton Link needs the old engine'; assert.equal(r.NC.can('song', {}), false); assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: Ableton Link needs Classic or Tight timing.']);
   r.blocked = ''; assert.equal(r.NC.can('song', {}), true);
 });
 test('can(): a pad problem from the pad side (memory limit) is a fallback reason', async () => {
-  const r = await up(); r.NC.padProblem = 'pad memory is full (pad 3)'; assert.equal(r.NC.can('song', {}), false); assert.deepEqual(r.toasts, ['Playing with the old engine: pad memory is full (pad 3)']);
+  const r = await up(); r.NC.padProblem = 'pad memory is full (pad 3)'; assert.equal(r.NC.can('song', {}), false); assert.deepEqual(r.toasts, ['Not using Native (beta) for this song: pad memory is full (pad 3).']);
 });
 test('can(): no heartbeat (a clock event within 2 s) means the engine is not running', async () => {
-  const r = await up(); await r.ck.advance(2500); assert.equal(r.NC.can('song', {}), false); assert.match(r.toasts[0], /not running/);
+  const r = await up(); await r.ck.advance(2500); assert.equal(r.NC.can('song', {}), false); assert.match(r.toasts[0], /isn’t running/);
   const n = rig(); await n.NC.attach(n.host); assert.equal(n.NC.can('song', {}), false, 'no clock yet');
 });
 
@@ -209,7 +209,7 @@ test('a fatal err during play stops the transport, says so, and the next PLAY of
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
   r.emit('err', { where: 'REANCHOR', msg: 'x', fatal: false }); assert.equal(r.state.stopped, 0); assert.ok(r.pb.some(x => /REANCHOR/.test(x)));
   r.emit('err', { where: 'FATAL', msg: 'dead', fatal: true }); await r.ck.advance(5);
-  assert.equal(r.state.stopped, 1); assert.equal(r.tp.on, false); assert.match(r.toasts.pop(), /^The native engine stopped: FATAL\. Press PLAY/);
+  assert.equal(r.state.stopped, 1); assert.equal(r.tp.on, false); assert.match(r.toasts.pop(), /^Audio engine stopped \(FATAL\)\. Press PLAY to continue/);
   assert.equal(r.msgs('stop').length, 2, 'the stop before play, and best effort: one stop, in case the engine was only late');
   r.emit('engine', { up: true, sr: 48000 }); await r.ck.advance(300);
   assert.equal(r.NC.can('song', {}), true, 'a rebuilt engine is tried again');
@@ -283,7 +283,7 @@ test('the song running out (state stopped, arg 1) ends the transport; a stop we 
 test('a silent engine while playing (no clock for 2.5 s) stops the transport and tells', async () => {
   const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
   for (let i = 0; i < 4; i++) { r.beat(); await r.ck.advance(500); } assert.equal(r.state.stopped, 0, 'the heartbeat keeps it alive');
-  await r.ck.advance(3200); assert.equal(r.state.stopped, 1); assert.match(r.toasts.pop(), /stopped answering/);
+  await r.ck.advance(3200); assert.equal(r.state.stopped, 1); assert.match(r.toasts.pop(), /stopped responding/);
 });
 test('live transpose (lxp) goes to the shell before the song, and a change after the last publish makes the song stale', async () => {
   const r = await up(); r.lxp = 5; r.NC.can('song', {}); r.NC.start('song', { row: 0 }); await r.ck.advance(5);
