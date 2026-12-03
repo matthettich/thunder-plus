@@ -1281,18 +1281,19 @@ SeqPump LiveHost::stepLoop(double t0, int64_t qStart) {
   Seq* sq = runner_.seq();
   if (!sq) return SeqPump();
   const Song& song = *songSlot_.get()->song;
+  const double clickLat = (double)std::max<int64_t>(0, latencyFrames()) / sr_;   // NC (CLICK-NOTES 2): the click is heard with the song, i.e. after the master chain / PDC / master pump latency
   SeqPump r = runner_.pump(t0, lead_, evs_.get(), kRenderEvents, step_.get(), [&](const SeqEvent* evs, int k, const SeqStep& st) {
     steps_++;
     if (dumpEvs_) dumpCopy(evs, k, st, *sq, qStart);
     notePos(st);
     if (notesOn_) notesPost(evs, k, st, song);   // N1: ROWS, then NOTES, then the step's events
     if (midiOk_) midi_sched(midi_).onStep(evs, k, st, *sq, t0);   // the WHOLE step first, then its events are dispatched (render.cpp quantum(): the order midi_drive.h pins)
-    for (int i = 0; i < k; i++) { if (evs[i].type == SEV_BEAT) click_.beat(evs[i].t, evs[i].v, qStart); dispatch(evs[i], *sq, song); players_->samplePeak(); }   // NC: the click sees the beat grid first
+    for (int i = 0; i < k; i++) { if (evs[i].type == SEV_BEAT) click_.beat(evs[i].t + clickLat, evs[i].v, qStart); dispatch(evs[i], *sq, song); players_->samplePeak(); }   // NC: the click sees the beat grid first
   });
   midiSeqT_ = sq->time(); midiBpm_ = sq->bpm();   // midi_end's figures (step 6); kept for the quanta in which the runner has no Seq (HELD, IDLE)
   if (r.held) {   // EXACT STOP: the runner dropped the Seq at a pattern edge
     seqDropBase_ += sq->dropped();
-    stateA_ = THUNDER_LIVE_STATE_HELD; click_.cutFrom(toFrame(r.heldT, sr_));   // NC: no click after the edge
+    stateA_ = THUNDER_LIVE_STATE_HELD; click_.cutFrom(toFrame(r.heldT + clickLat, sr_));   // NC: no click after the edge
     heldRecord(r.heldT, qStart);
   }
   return r;
