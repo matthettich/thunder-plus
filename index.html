@@ -73,7 +73,7 @@ body{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
 .setmenu[hidden]{display:none}
 /* MENU HELP off: explanations hidden (tooltips instead) */
 body:not(.menuhelp) .gset .tsr .tsi{display:none}
-body:not(.menuhelp) #gsecProj > p.note{display:none}
+body:not(.menuhelp) #gsecSong > p.note{display:none}
 body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .pbody > p.note{display:none}
 body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .bar{cursor:help}
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
@@ -3234,7 +3234,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
   </div>
   <div class="setmenu gset" id="gset" hidden role="dialog" aria-label="Settings">
     <div class="gsethead" id="gsetHead"><button type="button" id="gsetDone" aria-label="Close Settings">Done</button></div>
-    <div class="gsetbody" id="gsetBody"><div class="gsec" id="gsecProj" hidden></div><div class="gsec" id="gsecScreen" hidden></div><div class="gsec" id="gsecPatch" hidden></div></div>
+    <div class="gsetbody" id="gsetBody"><div class="gsec" id="gsecQuick" hidden></div><div class="gsec" id="gsecSong" hidden></div><div class="gsec" id="gsecEdit" hidden></div><div class="gsec" id="gsecScreen" hidden></div><div class="gsec" id="gsecPatch" hidden></div></div>
   </div>
   </div>
   <button type="button" class="tsong" id="tLoopTop" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)" hidden>Loop</button>
@@ -3257,10 +3257,12 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="bar"><span class="ttl">App</span></div>
     <div class="pbody">
       <h3>Layout</h3>
-      <div class="btnrow"><label class="cb" title="On Mobile, the waves and chains editors are hidden and the tracker uses PAD input. Tick Show chains or Show waves to keep one. Kits and songs still play with their layers and effects, so files sound the same. Turn this off to edit those patches on Desktop (Thunder Plus). Saved for this browser."><input type="checkbox" id="ckMobile">Mobile (Thunder)</label></div>
-      <div class="btnrow" id="mobEdRow"><label class="cb" title="Shows the chains editor on Mobile (a big screen like the unfolded Fold has room for it). Off: the song's chains effects still play."><input type="checkbox" id="ckMobCh">Show chains on Mobile</label><label class="cb" title="Shows the waves editor on Mobile. Off: the kit's waves layers still play."><input type="checkbox" id="ckMobWv">Show waves on Mobile</label></div>
+      <div class="btnrow"><label class="cb" title="On Mobile, the waves and chains editors are hidden and the tracker uses PAD input. Tick Show chains or Show waves to keep one. Kits and songs still play with their layers and effects, so files sound the same. Turn this off to edit those patches on Desktop (Thunder Plus). Saved for this browser."><input type="checkbox" id="ckMobile">Phone layout</label></div>
+      <div class="btnrow" id="mobEdRow"><label class="cb" title="Shows the chains editor on Mobile (a big screen like the unfolded Fold has room for it). Off: the song's chains effects still play."><input type="checkbox" id="ckMobCh">Show chains editor on phone</label><label class="cb" title="Shows the waves editor on Mobile. Off: the kit's waves layers still play."><input type="checkbox" id="ckMobWv">Show waves editor on phone</label></div>
       <h3>Playing</h3>
-      <div class="btnrow"><label class="cb" title="While the song plays, the screen doesn't time out by itself (the power button still turns it off). Also on the tracker's PROJECT screen."><input type="checkbox" id="ckWake">Keep screen on while playing</label><label class="cb" title="While the song plays, Android shows a playback notification so the song keeps going when you switch apps. OFF: with the screen off playback breaks up and the volume keys move the ringer. Also on the tracker's PROJECT screen."><input type="checkbox" id="ckBgPlay">Background play</label></div>
+      <div class="btnrow"><label class="cb" title="While the song plays, the screen doesn't time out by itself (the power button still turns it off). Also on the tracker's PROJECT screen."><input type="checkbox" id="ckWake">Keep screen awake while playing</label><label class="cb" title="While the song plays, Android shows a playback notification so the song keeps going when you switch apps. OFF: with the screen off playback breaks up and the volume keys move the ringer. Also on the tracker's PROJECT screen."><input type="checkbox" id="ckBgPlay">Play in background</label></div>
+      <h3>Battery</h3>
+      <div id="appBatt"></div>
       <h3>Updates &amp; help</h3>
       <div class="btnrow"><button type="button" id="updBtn">Check for update</button><button type="button" id="helpBtn2">Help &amp; keys</button><span class="lbl setbuildL" id="appBuild"></span></div>
       <div class="btnrow"><span class="lbl" id="appOpened"></span></div>
@@ -3814,7 +3816,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <h3>How a song fits together</h3>
 <p><b>Song</b> (256 rows × 8–32 tracks of sect numbers, 16 to start) → <b>Sect</b> (up to 16 phrases, each with a transpose) → <b>Phrase</b> (up to 32 rows of note, volume, instrument and three effects) → <b>Inst</b> (which pad a note plays, with transpose, volume, pan, reverse and start). <b>Mixer</b>, <b>FX</b> and <b>Project</b> sit around them.</p>
 <p><b>Starting a new project resets the pattern numbering to 00.</b> Project → › NEW PROJECT (EDIT×2) or › LOAD DEMO begins with its first block at 00; the numbers never carry over from the previous project.</p>
-<p><b>Sects are hidden by default</b> (⚙ Settings → Hide sect page, or Project → SECT): EDIT×2 on an empty song cell makes a block that already holds a phrase, SHIFT+▶ opens that phrase, and EDIT×2 on a filled block makes a unique copy. Set SECT to SHOWN for the sect screen; nothing is lost either way.</p>
+<p><b>Sects are hidden by default</b> (⚙ Settings → Screen → Sect screen, or Project → SECT): EDIT×2 on an empty song cell makes a block that already holds a phrase, SHIFT+▶ opens that phrase, and EDIT×2 on a filled block makes a unique copy. Set SECT to SHOWN for the sect screen; nothing is lost either way.</p>
 <p><b>PLAY in Song</b> starts from the block under the cursor, or from the top when the cell under the cursor is empty.</p>
 <p><b>The Song screen is Arrange.</b> Every song row is a row of blocks, one column per track, with the amber MST column at the right. Everything the Song screen does works the same: the keys, the pad and command buttons, typing hex, EDIT×2, selecting, copy and paste. On the other screens Arrange moves to its place at the right when there is room (wide screens). To go back to the text grid, tick <b>Settings → Show classic Song screen</b>.</p>
 <p><b>Arrange</b> (wide screens): the overview at the right shows the whole song, lined up with the Song screen (scroll either one and the other follows). <b>A tap on a block goes to it</b> (a second tap opens its phrase). <b>Holding a block (touch or pen) mutes or unmutes just that one</b>; with a mouse, Alt-click or middle-click it — the phrase stays in place, silent, so you can drop parts in and out while arranging. Tap a row number to play from there; in KEYS mode M mutes the block under the Song cursor. Whole tracks are muted in the Mixer, never here, so a slip can’t silence a track.</p>
@@ -9825,7 +9827,7 @@ section('waves', [], s => {
   bs.addEventListener('change', () => { Lc().wBus = +bs.value; changed(); });
   br.append(makePick(bs)); s.append(br);
   const b = el('button', 'wvEdit', 'Edit the waves patch'); b.type = 'button'; b.addEventListener('click', openWaves); s.append(b);
-  s.append(el('p', 'note wvMobNote', 'Plays the kit’s waves patch. To change the patch, tick Settings → App → Show waves on Mobile.'));
+  s.append(el('p', 'note wvMobNote', 'Plays the kit’s waves patch. To change the patch, tick Settings → App → Show waves editor on phone.'));
   const st = el('div', 'readout'); st.id = 'wvStat'; st.style.paddingLeft = '0'; s.append(st);
 });
 const wvSec = secs.lastChild;
@@ -15519,21 +15521,23 @@ const gsetOpen = () => !$('gset').hidden;
 // On Desktop the one long menu is three: View (Screen and skin), Audio & MIDI, and Settings (the patch, Project, Kit,
 // App). On Mobile, or with gsetMode 'all', it is the one menu under the gear, as before.
 let gsetMode = 'all', gsetBtn = null;
-const gsetSecs = () => gsetMode === 'view' ? [['gsecScreen', 'Screen']]
-  : gsetMode === 'aud' ? [GLOBAL_SECS[0], ['pMidi', 'MIDI']]
-  : [
-  ...(gsetMode === 'set' ? [] : [GLOBAL_SECS[0]]),
-  ...((view === 'waves' || view === 'chains') ? [['gsecPatch', 'Patch']] : []),
-  ['gsecProj', 'Project'], ...(gsetMode === 'set' ? [] : [['gsecScreen', 'Screen']]),
-  ...GLOBAL_SECS.slice(1).filter(([id]) => gsetMode !== 'set' || (id !== 'pMidi' && id !== 'pKit'))   // ⚙ on a computer (menu audit, 2 Nov): Kit lives in File ▸ Kit
-];
+// MENU TREE (3 Dec, owner): Sound, MIDI, then Song, Editing, Screen, App (Patch, on Waves / Chains, sits before Song). The
+// "Quick" rows (SHEET_QUICK) lead the menu; on a computer View shows the Screen ones, Settings the Editing ones.
+const GSET_ALL = ['gsecQuick', 'gsecSong', 'gsecEdit', 'gsecScreen', 'gsecPatch', ...GLOBAL_SECS.map(([x]) => x)];
+const gsetSecs = () => {
+  const patch = (view === 'waves' || view === 'chains') ? [['gsecPatch', 'Patch']] : [];
+  return gsetMode === 'view' ? [['gsecQuick', 'Quick'], ['gsecScreen', 'Screen']]
+    : gsetMode === 'aud' ? [GLOBAL_SECS[0], ['pMidi', 'MIDI']]
+    : gsetMode === 'set' ? [['gsecQuick', 'Quick'], ...patch, ['gsecSong', 'Song'], ['gsecEdit', 'Editing'], ['pApp', 'App']]   // (Kit lives in File ▸ Kit, menu audit 2 Nov)
+    : [['gsecQuick', 'Quick'], GLOBAL_SECS[0], ['pMidi', 'MIDI'], ...patch, ['gsecSong', 'Song'], ['gsecEdit', 'Editing'], ['gsecScreen', 'Screen'], ['pApp', 'App']];
+};
 // Every section is shown at once, one under the other with a rule between, as in Seeds' Settings menu.
 function showGset(){
   const secs = gsetSecs(), on = new Set(secs.map(([id]) => id));
-  for (const id of ['gsecProj', 'gsecScreen', 'gsecPatch', ...GLOBAL_SECS.map(([x]) => x)]){ const b = $(id); if (b) b.hidden = !on.has(id); }
-  // Keep them in order: Audio, Patch, Project, Screen, MIDI, Kit, App.
+  for (const id of GSET_ALL){ const b = $(id); if (b) b.hidden = !on.has(id); }
+  // Keep them in order (see gsetSecs).
   for (const [id] of secs){ const b = $(id); if (b) $('gsetBody').append(b); }
-  for (const id of ['gsecProj', 'gsecScreen', 'gsecPatch', ...GLOBAL_SECS.map(([x]) => x)]){ const b = $(id); if (b && b.hidden) $('gsetBody').append(b); }
+  for (const id of GSET_ALL){ const b = $(id); if (b && b.hidden) $('gsetBody').append(b); }
   buildProj(); buildScreen();
   if (on.has('gsecPatch')) buildPatch();
   audRefresh(); storeInfo();
@@ -28892,7 +28896,7 @@ function projRows(){
       info:() => 'The buttons for the two-key commands (change value, clear, select, copy, cut, paste, clone, previous / next, play). THIN: one line above the bottom panel (KEYS mode). BIG: the COMMANDS buttons'},
     {l:'STICKY KEYS', get:() => latchOn ? 1 : 0, set:v => setLatch(!!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Tap SHIFT or ALT on its own and it stays lit for the next button, so no command needs two fingers. Tap it again to cancel'},
     {l:'EDIT STEP', get:() => kStep, set:v => kStep = v, min:0, max:16, big:4, fmt:v => v + (v === 1 ? ' row' : ' rows'), info:() => 'How far the cursor moves after you type a note or value or delete a row (the edit step). Keyboard: { and }'},
-    {l:'PATTERN NAV', ck:'Option + arrows move around the Song grid', get:() => patNavOn ? 1 : 0, set:v => setPatNav(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+    {l:'PATTERN NAV', ck:'Alt+arrows jump blocks on the Song grid', get:() => patNavOn ? 1 : 0, set:v => setPatNav(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'Pads: hold ALT and press an arrow to jump to the nearest block that way on the Song grid (▲▼ up and down the track, ◀▶ along the row). Works on the Song screen, in Arrange and in the phrase editor (which opens that block’s phrase). OFF: phrase ▲▼ jumps 16 patterns, Song ◀▶ moves one block, ▲▼ moves 16 rows. KEYS mode is not affected.'},
     {l:'SCALE MODE', ck:'Notes land on the song’s scale', get:() => scaleMode ? 1 : 0, set:v => setScaleMode(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'With a song SCALE set (Song settings → Key), the notes you type and play from the computer keyboard go to the nearest note of the scale, in the tracker and on the Synth page. Notes already in phrases don’t change'},
@@ -28922,11 +28926,11 @@ function projRows(){
       info:() => recS.q ? 'STEP: a recorded note goes on the nearest step' : 'TICKS: a recorded note goes on the step it was played in, with a DEL for how late it was (in ticks), so the feel is kept'},
     {l:'REC VELOCITY', ck:'Record velocity into the volume column', get:() => recS.vel ? 1 : 0, set:v => { recS.vel = v ? 1 : 0; recSave(); }, min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'How hard a MIDI key was played goes into the volume column (it is also the velocity a MIDI instrument sends). Off leaves the volume column empty'},
-    {l:'REC NOTE OFFS', ck:'Record note-offs for synths and MIDI', get:() => recS.offs ? 1 : 0, set:v => { recS.offs = v ? 1 : 0; recSave(); }, min:0, max:1, tog:true, d:1, fmt:onOff,
+    {l:'REC NOTE OFFS', ck:'Record note releases for synths and MIDI', get:() => recS.offs ? 1 : 0, set:v => { recS.offs = v ? 1 : 0; recSave(); }, min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'While recording as it plays, letting a key go writes OFF on the step you let go on, so held notes keep their length. Only for MIDI instruments and synth slots: a drum pad rings out'},
     {l:'SCREEN', sec:'Screen', gap:true, opts:true, get:() => SCREENS.findIndex(x => x[0] === tScreen), set:v => setScreen(SCREENS[v][0]), min:0, max:SCREENS.length - 1, fmt:v => SCREENS[v][1], info:() => 'Color of the screen: BY SCREEN gives Song, Sect, Phrase and the rest their own pastel (the same as their tabs), or pick one pastel, or black'},
     {l:'SKIN', opts:true, get:() => SKINS.findIndex(k => k.id === skin), set:v => applySkin(SKINS[v].id), min:0, max:SKINS.length - 1, fmt:v => SKINS[v].name.toUpperCase(), info:() => 'The look of the whole app: the Seeds skins'},
-    {l:'SECT', ck:'Hide sect page', inv:true, get:() => sectsOn ? 1 : 0, set:v => setSects(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
+    {l:'SECT', ck:'Show Sect screen', get:() => sectsOn ? 1 : 0, set:v => setSects(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'HIDDEN: the song opens straight into phrases, like patterns (each new song block gets its own sect with one phrase). SHOWN brings back the sect screen. Nothing is deleted either way'},
     {l:'ARRANGE', opts:true, get:() => arrMode, set:v => setArr(v), tap:() => setArr((arrMode + 1) % 3), min:0, max:2, d:1, fmt:v => ['OFF', 'AUTO', 'ON'][v],
       info:() => `Song overview beside the other screens (ARRANGE SIDE: left or right). AUTO shows it on wide screens (600 × 500 and up), ON at any size. This screen: ${innerWidth} × ${innerHeight}` + (arrMode === 1 && !arrEl.offsetWidth && !asongOn() ? ' (too small for AUTO)' : '') + (songGrid ? '' : '. The Song screen is Arrange whatever this says')},
@@ -28939,11 +28943,11 @@ function projRows(){
       info:() => touchUi() ? 'With a mouse or pen on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it. A finger taps and holds as usual. Off: clicks only, as before' : 'With a mouse on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it, right-click for a menu (copy, paste, clone, mute, loop, open, name a section, clear). Off: clicks only, as before'},
     {l:'SECTIONS', ck:'Show section names', get:() => SX.secs ? 1 : 0, set:v => sxSet('secs', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen. Off hides the lane; the names stay in the song'},
-    {l:'SECTIONS BESIDE PHRASE', ck:'Show SECT in Arrange', get:() => SX.side ? 1 : 0, set:v => sxSet('side', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
+    {l:'SECTIONS BESIDE PHRASE', ck:'Show section names in Arrange', get:() => SX.side ? 1 : 0, set:v => sxSet('side', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'With SECTIONS on: the SECT lane also shows in Arrange beside the phrase (it takes a little of Arrange’s width), so section names are there while you edit. Off: only on the Song screen'},
-    {l:'ROW COLOR IN PATTERN', get ck(){ return touchUi() ? 'Allow press and hold to color song row' : 'Allow right-click to color song row'; }, get:() => SX.pvcol ? 1 : 0, set:v => sxSet('pvcol', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+    {l:'ROW COLOR IN PATTERN', get ck(){ return touchUi() ? 'Press and hold to color song row' : 'Right-click to color song row'; }, get:() => SX.pvcol ? 1 : 0, set:v => sxSet('pvcol', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => touchUi() ? 'In Pattern view, press and hold a row number (or SONG ROW in its bar) to color this pattern’s song row; SONG ROW then shows in that color. Off: the usual menu opens instead' : 'In Pattern view, right-click a row number (or SONG ROW in its bar) to color this pattern’s song row, the same as right-clicking the row number in Arrange; SONG ROW then shows in that color. Off: the right-click menu as usual'},
-    {l:'UNIQUE PER TRACK', ck:'Create unique pattern numbers on new tracks', get:() => SX.uniq ? 1 : 0, set:v => sxSet('uniq', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+    {l:'UNIQUE PER TRACK', ck:'Copy blocks per track (each track gets its own phrase numbers)', get:() => SX.uniq ? 1 : 0, set:v => sxSet('uniq', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'ON: a block pasted, cloned, dragged or typed onto a track when another track already uses it gets its own copy (new phrase numbers), so editing one never changes the other; the same block down its own track still repeats. OFF: tracks can share blocks, as before. The master column always keeps its own'},
     {l:'LOOP DRAG', ck:'Song: drag the row numbers to loop', get:() => SX.loop ? 1 : 0, set:v => sxSet('loop', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'Drag down the Song screen’s row numbers to loop those rows (PLAY on this screen loops them; LOOP SEL turns it off). A tap still plays from that row'},
@@ -28954,19 +28958,19 @@ function projRows(){
     // ARRANGE PAGING: its two settings (see the ARRANGE PAGING block)
     {l:'ARRANGE FOCUS', ck:'Page into Arrange from Phrase', get:() => apOn ? 1 : 0, set:v => setApOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',
       info:() => 'On Phrase with Arrange beside it: tap or click Arrange (or SHIFT+◀) and the keys, pad and command row work on the song there, as on the Song screen, while the phrase follows the block under the song cursor (PIN keeps it). Tap the phrase (or SHIFT+▶) to edit it again. OFF: a tap on a block opens its phrase, as before'},
-    {l:'SONG STRIP', ck:'Song strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
+    {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Folded phones, where Arrange doesn’t fit beside the phrase: the song row being edited, plus the rows above and below, over the phrase. Tap it and the arrows move through the song with the phrase following. Tap the phrase to edit it again.'},
     {l:'INST LIST', ck:'Show instrument list', get:() => inlOn ? 1 : 0, set:v => setInl(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Every instrument and the pad it plays (long names are cut short). In the side panel; without it, in PAD mode between the arrows and the buttons when there is room. Tap one to open it on INST'},
-    {l:'PATTERN VIEW', ck:'Pattern view on the Phrase screen', get:() => pvOn ? 1 : 0, set:v => setPv(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',   // PATTERN VIEW
+    {l:'PATTERN VIEW', ck:'Show Pattern view on the Phrase screen', get:() => pvOn ? 1 : 0, set:v => setPv(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',   // PATTERN VIEW
       info:() => 'ON: the Phrase screen gets PHRASE | PATTERN buttons (the choice stays until you switch). PATTERN shows every track’s phrase for one song row side by side, and the open track is edited in place. Wide screens only (computer, or Fold when unfolded). OFF: no PHRASE | PATTERN buttons.'},
-    {l:'POP-UP MESSAGES', ck:'Show pop-up messages', get:() => toastsOn ? 1 : 0, set:v => setToastsOn(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+    {l:'POP-UP MESSAGES', ck:'Show messages', get:() => toastsOn ? 1 : 0, set:v => setToastsOn(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'ON: the small messages that say what just happened. OFF: they stay hidden, except the ones that report a failure or work that may be lost (couldn’t save, storage full, audio or MIDI trouble)'},
     {l:'BIGGER CELLS ON TOUCH', ck:'Bigger Arrange cells on a touch screen', get:() => bigCellsOn ? 1 : 0, set:v => setBigCells(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'Arrange and Song cells at least 28×24 px on a touch screen (the grid then scrolls sideways; the Mixer has MIXER SIZE in View). Does nothing with a mouse on a computer, nor on the classic text Song screen'},
     {l:'KEY HINTS', ck:'Show key hints under the screens', get:() => keyHints ? 1 : 0, set:v => setKeyHints(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'ON: the line of keys under each screen and the tips under Arrange. OFF: more room for the phrase and the arrangement; the line describing the command or value under the cursor stays'},
-    {l:'MENU HELP', ck:'Show explanations in menus', get:() => menuHelpOn() ? 1 : 0, set:v => setMenuHelp(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
+    {l:'MENU HELP', ck:'Show help under settings', get:() => menuHelpOn() ? 1 : 0, set:v => setMenuHelp(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'ON: the explanation under each menu and settings row. OFF: only the names; hover a row for its explanation'},
     {l:'SIMPLE PHRASE', ck:'Show simple phrase screen', get:() => spOn ? 1 : 0, set:v => setSp(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,   // SIMPLE PHRASE
       info:() => 'ON: the Phrase screen on its own, as big as it fits, for easier reading: no Arrange beside it, no song strip over it, no piano down the side, no PATTERN view. TEXT SIZE still makes it bigger or smaller. Other screens are unchanged. OFF: the Phrase screen as before'},
@@ -28982,7 +28986,7 @@ function projRows(){
       info:() => 'Size of the Mixer only, separate from TEXT SIZE: 100 % fills the screen, which is already larger than the 80 % Desktop text size gave it. Above that it takes whatever room is left, never past the screen (all its rows stay visible); bigger shows fewer tracks at once, and the window follows the cursor (TRK nn–nn of 32 ◀▶)'},
     {l:'PLAYHEAD OFFSET', get:() => phOff, set:v => setPhOff(v), min:-100, max:300, step:5, big:25, d:0, fmt:v => v ? sgn(v) + ' ms' : '0 ms',
       info:() => 'Moves the playhead to match what you hear, on this device: + later (Bluetooth headphones, a slow screen), − earlier. The app already allows for the output latency it is told about'},
-    {l:'LOW POWER DISPLAY', ck:'Enable low power mode', get:() => lpOn ? 1 : 0, set:v => setLowPower(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,   // LOW POWER DISPLAY
+    {l:'LOW POWER DISPLAY', ck:'Battery saver display', get:() => lpOn ? 1 : 0, set:v => setLowPower(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,   // LOW POWER DISPLAY
       info:() => 'ON: while a song plays, the screen redraws about 24 times a second instead of at the screen’s full rate. It also switches to the Low power (black) skin, and back when turned off. The audio engine also sleeps after 30 s of silence and wakes on the next note, which can start a moment late. That saves battery; the picture is a little less smooth, and the sound is unchanged. OFF (the default): as before. This device only'},
     {l:'METER ANIMATION QUALITY', segs:true, get:() => MTR_MODES.indexOf(mtrMode), set:v => setMeters(MTR_MODES[v]), min:0, max:2, d:0, fmt:v => ['HIGH', 'LOW', 'OFF'][v] || 'HIGH',   // METERS (M.RATE)
       info:() => 'How often the level meters and the other moving marks are drawn while a song plays: the Mixer, the top bar’s meters, the FX bar, the master window, the spectrum. HIGH (the default): every frame. LOW: about 10 times a second, less drawing and less battery; a short peak still shows. OFF: the meters stay empty while a song plays and come back when it stops; the sound, the peak and CLIP checks and the playback report are unchanged. Separate from LOW POWER DISPLAY (with both on, the slower one wins). This device only'},
@@ -28998,7 +29002,7 @@ function projRows(){
       info:() => 'Where the edit cursor goes when you stop the song while editing a phrase (and on the other screens). STAYS: it stays where you were editing. PLAYHEAD: it jumps to where the song stopped (the song row, your track’s phrase and step), ready to edit there. ARRANGE ON STOP is the same for Arrange. STOP twice still goes to the top; Alt+G puts the cursor on the playhead at any time'},
     {l:'ARRANGE ON STOP', segs:true, get:() => stopArrOn ? 1 : 0, set:v => setStopArr(!!v), min:0, max:1, d:1, fmt:v => v ? 'PLAYHEAD' : 'STAYS',
       info:() => 'The same for Arrange (the Song screen, or Arrange holding the keys beside the phrase): where its cursor goes when you stop the song. STAYS: where you left it. PLAYHEAD: the song row where the song stopped, on your track. Alt+G puts the cursor on the playhead at any time'},
-    {l:'NEIGHBORS', ck:'View neighboring phrases', get:() => nbOn ? 1 : 0, set:v => setNb(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
+    {l:'NEIGHBORS', ck:'Show neighbor tracks', get:() => nbOn ? 1 : 0, set:v => setNb(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'In Phrase, a faint copy of the notes the tracks either side play at the same song row: the track to the left in violet before the notes, the track to the right in mustard after them. A poly track shows its whole chord: all four notes when there is room (unfolded, desktop), otherwise one letter per voice (capital = natural, small = sharp, so CEGa is C E G A#; · is an empty voice, × a note off). Only to look at; they can’t be edited'},
     {l:'NAME', sec:'Song', gap:true, show:() => S.name, tap:async () => { const n = await askText({title:'Rename the song'}, S.name, 40, 'Rename'); if (n != null){ S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); } }, info:() => 'EDIT renames the song'},
     {l:'MONO TRACKS', late:true, get:() => polyFrom(), set:v => tracksRowSet(v, ntr() - polyFrom()), min:tracksLimits('mono').lo, max:tracksLimits('mono').hi, big:4, d:8, fmt:v => v + ' mono',
@@ -38817,31 +38821,69 @@ addEventListener('keydown', e => {
    tsetRow(), so each one works exactly as it did in the menu. A row not listed in SHEETS stays in its menu, so a new
    setting is never lost. To put everything back in the menus: set SET_SHEETS = false. */
 const SET_SHEETS = true;
+/* SETTINGS TREE (3 Dec, owner; docs/SETTINGS-AUDIT.md A4): the menus are Song, Editing, Screen and App (Sound and MIDI are
+   the Audio and MIDI sections). SHEETS lists the rows of each of the first three; the key of a group's row is its projRows
+   label (rowKey). 'irs' is the song's impulse responses, 'skin' the Skin button. COMMANDS is gone: it is part of COMMAND BAR.
+   Only literals here: tests/settings-tree.test.js cuts this block out of the page and runs it. */
 const SHEETS = {
-  screen:{title:'Screen', about:'Layout and panels, the Phrase and Song screens, text size and colour', groups:[
-    ['Text & colour', ['TEXT SIZE', 'MIXER SIZE', 'STEP NUMBERS', 'SCREEN']],
-    ['Layout & panels', ['ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'SECT', 'KEYS KEYPAD', 'COMMAND BAR', 'BOTTOM PANEL', 'BOTTOM BAR', 'PERFORM PART', 'STAGE']],
-    ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET']],
-    ['Song screen', ['CLASSIC SONG', 'SECTIONS', 'SONG PEEK']]]},
-  // MENUS (1 Nov, audit #4): how keys and the mouse behave is Input's (FOLLOW, TAB, SONG MOUSE and LOOP DRAG were under
-  // Screen), and RESUME is playback (it was left over in the View menu)
-  input:{title:'Input', about:'PAD or KEYS, notes as you type, edit step, sticky keys, the command row, follow, the mouse', groups:[
-    ['Playing', ['INPUT', 'PLAY NOTE ON ENTRY', 'SCALE MODE']],
-    ['Editing', ['EDIT STEP', 'STICKY KEYS', 'COMMANDS', 'PATTERN NAV', 'FOLLOW', 'TAB']],
-    ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
-  seq:{title:'Record & play', about:'Playback, recording from a MIDI keyboard, the metronome and count-in, live transpose', groups:[
-    ['Playback', ['RESUME']],
-    ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS']],
-    ['Metronome', ['METRONOME', 'CLICK LEVEL', 'COUNT-IN']],
-    ['Live transpose', ['LIVE TRANSPOSE']]]},
   song:{title:'Song', about:'Name, mono and poly tracks, tempo, swing, ticks, the scale, pattern length and the song’s impulse responses', groups:[
     ['Song', ['NAME', 'MONO TRACKS', 'POLY TRACKS', 'TEMPO', 'LPB']],
     ['Groove', ['SWING', 'SWING NOTE', 'TICKS']],
     ['Key', ['SCALE', 'SCALE ROOT']],
     ['Patterns', ['PATTERN LEN', '› ALL PHRASES TO']],
     ['Impulse responses', 'irs']]},
+  edit:{title:'Editing', about:'How keys, taps and the mouse behave, following the playhead, recording and the metronome', groups:[
+    ['Input', ['INPUT', 'PLAY NOTE ON ENTRY', 'SCALE MODE', 'EDIT STEP', 'STICKY KEYS', 'TAB', 'PATTERN NAV', 'UNIQUE PER TRACK']],
+    ['Following', ['FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'RESUME']],
+    ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
+    ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
+  screen:{title:'Screen', about:'Size, panels, the Song and Phrase screens, look and hints', groups:[
+    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH']],
+    ['Panels', ['ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'KEYS KEYPAD', 'BOTTOM PANEL', 'BOTTOM BAR', 'PERFORM PART', 'COMMAND BAR']],
+    ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
+    ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
+    ['Look', ['skin', 'SCREEN', 'STEP NUMBERS', 'ANIMATIONS']],
+    ['Hints', ['KEY HINTS', 'MENU HELP', 'POP-UP MESSAGES']]]},
 };
-const SHEET_QUICK = ['TEXT SIZE', 'MIXER SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'COMMANDS', 'COMMAND BAR'];   // (19 Nov, owner: FOLLOW sits directly above PHRASE ON STOP and ARRANGE ON STOP)   // kept in the menus' Screen part too
+// The top of the menu (on a computer: View has the first two, Settings the other three).
+const SHEET_QUICK = ['TEXT SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP'];   // (19 Nov, owner: FOLLOW sits directly above PHRASE ON STOP and ARRANGE ON STOP)
+const QUICK_VIEW = ['TEXT SIZE', 'SIMPLE PHRASE'];
+// Rows that are never drawn in the menus: the File menu's commands, the App rows (KEEP SCREEN ON, BACKGROUND PLAY and the update
+// button have their own copy under App, once), the Skin button (the Screen menu's own), and the Mixer's master level and fader.
+const MENU_SKIP = ['› SAVE', '› SAVE AS', '› LOAD PROJECT', '› EXPORT CHAINS', '› IMPORT CHAINS', '› SHARE PROJECT', '› NEW PROJECT', '› LOAD DEMO', '› LOAD ELECTRO', '› RENDER SONG', '› RENDER STEMS', '› SHARE LAST RENDER', '› EXPORT MIDI FILE', '› IMPORT MIDI FILE',
+  '› UPDATE APP', 'KEEP SCREEN ON', 'BACKGROUND PLAY', 'SKIN', 'MASTER', 'MASTER OUT'];
+// Rows that sit in no sheet on purpose: Song's Render & export and Mastering parts, and what an old song needs.
+const MENU_LOOSE = ['RENDER FROM', 'RATE', 'BITS', 'NORMALIZE', 'LIMITER', 'FLX 11–FF'];
+// Rows drawn in Settings → App → Battery.
+const MENU_APP = ['LOW POWER DISPLAY', 'METER ANIMATION QUALITY'];
+// Which menu a leftover row (in no sheet) belongs to, by its projRows section.
+const MENU_HOME = {'Input': 'edit', 'Record & play': 'edit', 'Screen': 'screen', 'Song': 'song', 'Render & export': 'song', 'Mastering': 'song'};
+// MENU NAMES (3 Dec, A5 of the settings audit): the menus' own names for rows; the tracker's PROJECT screen keeps the short
+// CAPS labels. Key: the projRows label (a trailing number is dropped, `{n}` in the name is that number). Kept as they were, by the
+// owner (2 Dec): METER ANIMATION QUALITY and its HIGH / LOW / OFF, "Show Arrange left of phrase", SONG PEEK's checkbox.
+const MENU_NAMES = {
+  'SECT':'Sect screen', 'SECTIONS':'Section names', 'SECTIONS BESIDE PHRASE':'Section names in Arrange',
+  'COMMAND BAR':'Command buttons', 'STAGE':'Side picture', 'FOLLOW':'Follow playhead',
+  'PHRASE ON STOP':'After stop, cursor', 'ARRANGE ON STOP':'After stop, Arrange cursor',
+  'REC TIMING':'Recorded notes', 'REC NOTE OFFS':'Record note releases', 'TAB':'Tab key moves',
+  'PATTERN NAV':'Alt+arrows jump blocks', 'UNIQUE PER TRACK':'Copy blocks per track',
+  'SONG STRIP':'Song row strip (phone)', 'NEIGHBORS':'Show neighbor tracks', 'ARRANGE FOCUS':'Page into Arrange',
+  'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
+  'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
+  'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings',
+  'SCREEN':'Screen colour',
+};
+// Menu-only value text (key: projRows label, then the value as the tracker shows it).
+const MENU_VALUES = {
+  'BOTTOM BAR':{'FX':'Effects', 'CLASSIC':'Classic'},
+  'COMMAND BAR':{'OFF':'Off', 'THIN':'One line', 'BIG':'Big'},
+  'STAGE':{'BY SCREEN':'Auto', 'DOGS':'Dogs', 'OFF':'Off'},
+  'PHRASE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
+  'ARRANGE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
+  'FOLLOW':{'OFF':'Off', 'PATTERN':'Pages', 'ON':'Full'},
+  'REC TIMING':{'STEP':'Snap to step', 'TICKS':'Keep feel'},
+  'TAB':{'TRACKS':'Tracks', 'COLUMNS':'Columns'},
+};
 const rowKey = r => r.l.replace(/\s+\d+$/, '');                    // '› ALL PHRASES TO 16' → '› ALL PHRASES TO'
 const sheetKeys = new Set(Object.values(SHEETS).flatMap(K => K.groups.flatMap(([, ks]) => Array.isArray(ks) ? ks : [])));
 const inSheet = r => SET_SHEETS && sheetKeys.has(rowKey(r));
@@ -38873,18 +38915,18 @@ function setSheet(kind){
   const K = SHEETS[kind]; if (!K) return;
   const sh = sheetShell('ssh', K.title, K.title + ' settings', 'Search ' + K.title.toLowerCase() + ' settings…'), {list, q, early} = sh;
   if (sheetGrp[kind] == null) sheetGrp[kind] = 0;
-  const body = (keys, R) => { const g = el('div', 'ssg'); if (keys === 'irs') irsUI(g); else for (const k of keys){ const r = R.get(k); if (r) g.append(tsetRow(r)); } return g; };
+  const body = (keys, R) => { const g = el('div', 'ssg'); if (keys === 'irs') irsUI(g); else for (const k of keys){ if (k === 'skin'){ g.append(sheetBtn('skin')); continue; } const r = R.get(k); if (r) g.append(tsetRow(r)); } return g; };
   const render = () => {
     const keep = list.scrollTop; list.replaceChildren(); const R = rowsByKey(), f = q.value.trim().toLowerCase();
     if (f){ let n = 0;
       for (const [gn, keys] of K.groups){ if (!Array.isArray(keys)) continue;
-        const hits = keys.map(k => R.get(k)).filter(r => r && (tsetLabel(r.l) + ' ' + (r.ck || '') + ' ' + tsetInfo(r)).toLowerCase().includes(f));
+        const hits = keys.map(k => R.get(k)).filter(r => r && (tsetLabel(r.l) + ' ' + tsetLabel0(r.l) + ' ' + (r.ck || '') + ' ' + tsetInfo(r)).toLowerCase().includes(f));   // (the menu name and the tracker's name both find a row)
         if (!hits.length) continue; const g = el('div', 'ssg'); g.append(el('h3', null, gn)); for (const r of hits) g.append(tsetRow(r)); list.append(g); n += hits.length; }
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.'));
       return; }
     K.groups.forEach(([gn, keys], gi) => {
       const open = gi === sheetGrp[kind], c = el('button', 'pcat' + (open ? ' open' : '')); c.type = 'button';
-      c.append(document.createTextNode(gn), el('small', null, Array.isArray(keys) ? String(keys.filter(k => R.has(k)).length) : 'IR 1–4'));
+      c.append(document.createTextNode(gn), el('small', null, Array.isArray(keys) ? String(keys.filter(k => R.has(k) || k === 'skin').length) : 'IR 1–4'));
       c.setAttribute('aria-expanded', String(open));
       c.addEventListener('click', () => { if (early()) return; sheetGrp[kind] = open ? -1 : gi; render(); const o = list.querySelector('.pcat.open'); if (o) o.scrollIntoView({block:'nearest'}); });
       list.append(c); if (open) list.append(body(keys, R));
@@ -38946,8 +38988,11 @@ function sheetBtn(kind){
   b.append(el('span', null, skinRow ? 'Skin' : K.title + ' settings'), el('span', 'sbv', skinRow && cur ? cur.name : ''));   // MENU PASS 2: a link row (› on the right), the skin's name as its value
   row.append(b, el('div', 'tsi', skinRow ? (cur ? cur.name : '') + ' · ' + SKINS.length + ' skins to pick from' : K.about)); return row;
 }
-const tsetLabel = l => { const t = l.replace(/^›\s*/, '').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1))
+const tsetLabel0 = l => { const t = l.replace(/^›\s*/, '').toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1))
   .replace(/\b(flx|fx|fxo|midi|lpb|bpm|ir|irs|cpu|wav|lfo|eq)\b/gi, m => m.toUpperCase()).replace(/\b([0-9a-f]{2})[-–]([0-9a-f]{2})\b/gi, (m, a, b) => (a + '–' + b).toUpperCase()); };   // MENU PASS 2
+// The menus' name for a row (MENU_NAMES), else the tracker's label in Sentence case.
+const tsetLabel = l => { const n = l.match(/\s(\d+)$/), k = l.replace(/\s+\d+$/, ''), m = MENU_NAMES[l] || MENU_NAMES[k]; return m ? m.replace('{n}', n ? n[1] : '') : tsetLabel0(l); };
+const tsetVal = (r, v) => { const m = MENU_VALUES[rowKey(r)], t = r.fmt ? r.fmt(v) : String(v); return m && m[t] != null ? m[t] : t; };   // a value as the menus word it
 const tsetInfo = r => { try { return typeof r.info === 'function' ? r.info(r.get ? r.get() : 0) : (r.info || ''); } catch(e){ return ''; } };
 function tsetSet(r, v){ r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); saveS(); draw(); }
 function tsetRow(r){
@@ -38976,21 +39021,21 @@ function tsetRow(r){
   }
   const c = el('div', 'tsc');
   if (r.segs){ // a few named choices side by side (FOLLOW: OFF / PATTERN / ON)
-    const sg = el('div', 'seg'), L = []; for (let v = r.min; v <= r.max; v++) L.push([v, r.fmt(v)]);
+    const sg = el('div', 'seg'), L = []; for (let v = r.min; v <= r.max; v++) L.push([v, tsetVal(r, v)]);
     makeSeg(sg, L, () => r.get(), v => { tsetSet(r, v); refresh(); });
     c.append(sg); row.append(lab(), c, inf); return row;
   }
   if (r.tog){ // two named choices: PAD / KEYS, 44.1K / 48K…
-    const sg = el('div', 'seg'); makeSeg(sg, [[0, r.fmt(0)], [1, r.fmt(1)]], () => r.get() ? 1 : 0, v => { tsetSet(r, v); refresh(); });
+    const sg = el('div', 'seg'); makeSeg(sg, [[0, tsetVal(r, 0)], [1, tsetVal(r, 1)]], () => r.get() ? 1 : 0, v => { tsetSet(r, v); refresh(); });
     c.append(sg); row.append(lab(), c, inf); return row;
   }
   if (r.opts){
     const sel = el('select'); sel.setAttribute('aria-label', tsetLabel(r.l));
-    for (let v = r.min; v <= r.max; v++) sel.append(new Option(r.fmt(v), String(v)));
+    for (let v = r.min; v <= r.max; v++) sel.append(new Option(tsetVal(r, v), String(v)));
     sel.value = String(r.get()); sel.addEventListener('change', () => { tsetSet(r, +sel.value); refresh(); });
     c.append(sel); row.append(lab(), c, inf); return row;
   }
-  const st = r.step || 1, show = v => r.fmt ? r.fmt(v) : r.min < 0 ? sgn(v) : String(v);
+  const st = r.step || 1, show = v => r.fmt ? tsetVal(r, v) : r.min < 0 ? sgn(v) : String(v);
   const out = el('output', null, show(r.get())), rg = el('input');
   rg.type = 'range'; rg.min = r.min; rg.max = r.max; rg.step = st; rg.value = r.get(); rg.setAttribute('aria-label', tsetLabel(r.l));
   // FIX (sweep, 4 Nov): − / + grey out at the ends of the range, so a click that can't change anything shows it can't
@@ -39016,61 +39061,64 @@ function buildProjKeep(){
   const q = k => [...document.querySelectorAll('[data-fk]')].find(x => x.dataset.fk === k && !x.disabled), n = q(fk) || q(fk.split('|')[0] + '|range');
   if (n) try { n.focus({preventScroll:true}); } catch(e){}
 }
-// The Project tab of the settings menu: the same rows as the Project screen (projRows).
+// The Project tab of the settings menu is now the Song and Editing menus (and the Quick rows at the top).
+/* THE SONG, EDITING, SCREEN AND APP MENUS (3 Dec, owner: settings tree, docs/SETTINGS-AUDIT.md A4). All built from projRows(), the same
+   rows as the tracker's PROJECT screen, so each works as before; only where they are shown and what they are called (MENU_NAMES) changed.
+   A menu has its loose rows (a row no sheet lists stays here, so a new setting is never lost) and a button for its sheet. */
+const menuSec = t => { const x = el('section', 'tsec'); if (t) x.append(el('h3', null, t)); return x; };
+const sheetOwner = k => Object.keys(SHEETS).find(n => SHEETS[n].groups.some(([, ks]) => Array.isArray(ks) && ks.includes(k)));
+// The rows of one menu that no sheet lists (FLX 11–FF in an old song, anything new), in projRows order.
+function menuLoose(kind){
+  const out = []; let g = '';
+  for (const r of projRows()){
+    if (r.sec) g = r.sec; const k = rowKey(r);
+    if (MENU_SKIP.includes(k) || MENU_APP.includes(k) || g === 'Render & export' || g === 'Mastering' || g === 'App' || g === 'Project file' || sheetOwner(k)) continue;
+    if ((MENU_HOME[g] || 'song') === kind) out.push(r);
+  }
+  return out;
+}
+// A menu's parts: its loose rows with the button for its sheet, or (SET_SHEETS off) every group written out.
+function menuParts(kind, R){
+  const loose = menuLoose(kind), parts = [];
+  if (SET_SHEETS){ const x = menuSec(); for (const r of loose) x.append(tsetRow(r)); x.append(sheetBtn(kind)); return [x]; }
+  if (loose.length){ const x = menuSec(); for (const r of loose) x.append(tsetRow(r)); parts.push(x); }
+  for (const [gn, keys] of SHEETS[kind].groups){ const x = menuSec(gn);
+    if (keys === 'irs') irsUI(x); else for (const k of keys){ const r = R.get(k); if (r) x.append(tsetRow(r)); }
+    if (x.childElementCount > 1) parts.push(x); }
+  return parts;
+}
+// Song (with Render & export and Mastering), Editing, the Quick rows at the top, and the Battery rows in App.
 function buildProj(){
   if (sheetRefresh) sheetRefresh();   // SETTINGS SHEETS: an open sheet shows the change too (song IRs)
-  const list = $('gsecProj'); if (!list) return;
+  const song = $('gsecSong'), edit = $('gsecEdit'), quick = $('gsecQuick'); if (!song || !edit || !quick) return;
   const body = $('gset'), keep = body.scrollTop; for (const id of INNER_SECS){ const x = $(id); if (x) $('gsetBody').append(x); }
-  list.innerHTML = ''; list.append(el('div', 'sethead', 'Project'));
-  const trk = view === 'tracker';
-  const inFile = new Set(['› SAVE', '› SAVE AS', '› LOAD PROJECT', '› EXPORT CHAINS', '› IMPORT CHAINS', '› SHARE PROJECT', '› NEW PROJECT', '› LOAD DEMO', '› LOAD ELECTRO', '› RENDER SONG', '› RENDER STEMS', '› SHARE LAST RENDER', '› EXPORT MIDI FILE', '› IMPORT MIDI FILE']);
-  list.append(el('p', 'note', 'Saving, opening, rendering and exporting are in the File menu.'));
-  // The song, how you play, then rendering & export and mastering. (Screen has its own section; UPDATE APP is under App.)
-  const groups = new Map(); let g = 'Tracker';
-  if (trk) for (const r of projRows()){ if (r.sec) g = r.sec; if (inFile.has(r.l) || g === 'App' || g === 'Screen' || inSheet(r) /* SETTINGS SHEETS */ || (gsetMode !== 'all' && PANEL_ROWS.has(r.l))) continue; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
-  if (!groups.has('Render & export')) groups.set('Render & export', []);
-  if (!groups.has('Mastering')) groups.set('Mastering', []);
-  const order = ['Song', 'Input', 'Render & export', 'Mastering'];
-  if (SET_SHEETS && trk){ const sec = el('section', 'tsec'); sec.append(el('h3', null, 'Song & input'));   // SETTINGS SHEETS
-    for (const n of ['Song', 'Input']) for (const r of groups.get(n) || []) sec.append(tsetRow(r));   // (MENU PASS 2: the rows no sheet has, e.g. FLX 11-FF, here: they had a "Song" heading of their own)
-    sec.append(sheetBtn('song'), sheetBtn('input'), sheetBtn('seq')); list.append(sec); groups.delete('Song'); groups.delete('Input'); }
-  for (const name of [...order.filter(n => groups.has(n)), ...[...groups.keys()].filter(n => !order.includes(n))]){
-    if (SET_SHEETS && !groups.get(name).length && name !== 'Render & export' && name !== 'Mastering') continue;
-    const sec = el('section', 'tsec'); sec.append(el('h3', null, name)); list.append(sec);
-    for (const r of groups.get(name)) if (!(name === 'Mastering' && (r.l === 'MASTER' || r.l === 'MASTER OUT'))) sec.append(tsetRow(r));   // (menu audit, 2 Nov: MASTER and OUT are the Mixer's)
-    // Export's pad settings join Render (its rate, bits and level are the same ones the tracker rows set), and the
-    // mastering window's button joins Mastering.
-    if (name === 'Render & export'){ const x = $('pExport'); if (x){ x.hidden = false; sec.append(x);
-      for (const id of ['segRate', 'segBits', 'segNorm']){ const r = $(id) && $(id).closest('.segrow'); if (r) r.hidden = trk; } } }
-    if (name === 'Mastering'){ const x = $('pMaster'); if (x){ x.hidden = false; sec.append(x); } }
-    if (name === 'Song' && !SET_SHEETS) irsUI(sec);   // (with the sheets, the IRs are in Song settings…)
-  }
+  const trk = view === 'tracker', R = rowsByKey();
+  const qk = gsetMode === 'view' ? QUICK_VIEW : gsetMode === 'set' ? SHEET_QUICK.filter(k => !QUICK_VIEW.includes(k)) : gsetMode === 'aud' ? [] : SHEET_QUICK;
+  const qs = menuSec(); for (const k of qk){ const r = R.get(k); if (r) qs.append(tsetRow(r)); }
+  quick.replaceChildren(el('div', 'sethead', 'Quick'), qs);
+  const bt = $('appBatt'); if (bt) bt.replaceChildren(...MENU_APP.map(k => R.get(k)).filter(Boolean).map(tsetRow));
+  // Song
+  song.replaceChildren(el('div', 'sethead', 'Song'), el('p', 'note', 'Saving, opening, rendering and exporting are in the File menu.'));
+  if (trk) song.append(...menuParts('song', R));
+  const secOf = name => { const x = menuSec(name), rows = []; let g = ''; for (const r of projRows()){ if (r.sec) g = r.sec; if (g === name && trk && !MENU_SKIP.includes(rowKey(r))) rows.push(r); } for (const r of rows) x.append(tsetRow(r)); return x; };
+  const rx = secOf('Render & export'); song.append(rx);
+  // Export's pad settings join Render (its rate, bits and level are the same ones the tracker rows set), and the
+  // mastering window's button joins Mastering.
+  { const x = $('pExport'); if (x){ x.hidden = false; rx.append(x); for (const id of ['segRate', 'segBits', 'segNorm']){ const r = $(id) && $(id).closest('.segrow'); if (r) r.hidden = trk; } } }
+  const mx = secOf('Mastering'); song.append(mx);   // (menu audit, 2 Nov: MASTER and OUT are the Mixer's)
+  { const x = $('pMaster'); if (x){ x.hidden = false; mx.append(x); } }
+  // Editing: only where there is a tracker to edit
+  if (trk) edit.replaceChildren(el('div', 'sethead', 'Editing'), ...menuParts('edit', R)); else { edit.replaceChildren(); edit.hidden = true; }
   body.scrollTop = keep;
 }
-// On Desktop the panel switches (keypad, bottom panel, stage) are under View with the rest of the screen; on Mobile
-// they stay in Project → Input.
-const PANEL_ROWS = new Set(['KEYS KEYPAD', 'BOTTOM PANEL', 'BOTTOM BAR', 'PERFORM PART', 'STAGE']);
-// Screen: the tracker's screen and arrange settings, then the skin.
+// Screen: the loose rows, then the Screen and Skin buttons.
 function buildScreen(){
   const list = $('gsecScreen'); if (!list) return;
   const sk = $('pSkin'); if (sk) $('gsetBody').append(sk);
-  if (SET_SHEETS){   // SETTINGS SHEETS: the quick rows, any row no sheet lists, then the Screen and Skin buttons
-    // MENU PASS 2 (owner, 2 Nov): every group has a heading: Size, Display, then the links to the full sheets
-    const R = rowsByKey(), sec = t => { const x = el('section', 'tsec'); x.append(el('h3', null, t)); return x; };
-    const sz = sec('Size'), ds = sec('Display'), more = sec('More');
-    for (const k of SHEET_QUICK){ const r = R.get(k); if (r) (k === 'TEXT SIZE' || k === 'MIXER SIZE' ? sz : ds).append(tsetRow(r)); }
-    let g2 = ''; for (const r of projRows()){ if (r.sec) g2 = r.sec; if (g2 === 'Screen' && r.l !== 'SKIN' && !inSheet(r) && !SHEET_QUICK.includes(rowKey(r))) ds.append(tsetRow(r)); }
-    more.append(sheetBtn('screen'), sheetBtn('skin'));
-    list.replaceChildren(el('div', 'sethead', 'Screen'), ...[sz, ds].filter(x => x.childElementCount > 1), more); if (sk) sk.hidden = true; return;
-  }
-  list.innerHTML = ''; list.append(el('div', 'sethead', 'Screen'));
-  let g = '', sec = el('section', 'tsec');
-  for (const r of projRows()){ if (r.sec) g = r.sec; if (g !== 'Screen' || r.l === 'SKIN') continue; sec.append(tsetRow(r)); }
-  if (sec.childNodes.length) list.append(sec);
-  if (gsetMode !== 'all'){ const pn = el('section', 'tsec'); pn.append(el('h3', null, 'Panels'));
-    for (const r of projRows()) if (PANEL_ROWS.has(r.l)) pn.append(tsetRow(r));
-    if (pn.childNodes.length > 1) list.append(pn); }
-  if (sk){ const s2 = el('section', 'tsec'); s2.append(el('h3', null, 'Skin')); sk.hidden = false; s2.append(sk); list.append(s2); }
+  const parts = menuParts('screen', rowsByKey());
+  if (SET_SHEETS){ parts[0].append(sheetBtn('skin')); list.replaceChildren(el('div', 'sethead', 'Screen'), ...parts); if (sk) sk.hidden = true; return; }
+  list.replaceChildren(el('div', 'sethead', 'Screen'), ...parts);
+  if (sk){ const s2 = menuSec('Skin'); sk.hidden = false; s2.append(sk); list.append(s2); }
 }
 // The Patch tab of the settings menu: the Waves/Chains patch's own settings (quality, tempo, MIDI, backups).
 function fmtBak(t){ const d = new Date(t); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
