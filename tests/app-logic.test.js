@@ -196,7 +196,7 @@ test('lazy worklets: the saved Sequencer default is not a pick on a phone (aset.
   assert.match(src, /aset\.core = v; aset\.corePick = true; asetSave\(\);/, 'the Settings handler marks the pick (as aset.latPick does)');
   assert.equal((src.match(/aset\.core === 'core'/g) || []).length, 1, 'only coreWanted reads the raw setting: every loader asks it');
   assert.match(src, /if \(coreWanted\(\) && core\.ready && !core\.bad && !\(o && o\.page\)\) coreStart\(/);
-  assert.match(src, /plays on the Page unless you pick Audio thread here/, 'the Sequencer row says so');
+  assert.match(src, /plays Classic unless you pick Tight timing here/, 'the Sequencer row says so');
   const c = sandbox({ aset: { core: 'core' }, wkLazy: () => true });
   vm.runInContext(cut('index.html', /function coreWanted\(\)\{[^\n]*\n/, 'coreWanted') + '\nthis.coreWanted = coreWanted;', c);
   assert.equal(c.coreWanted(), false, 'phone, saved default: Page');
