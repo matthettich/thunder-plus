@@ -28908,7 +28908,7 @@ function projRows(){
     {l:'› LOAD DEMO', dbl:true, act:guardLeave('loading the demo project', () => { setSong(demoSong(), 'Loaded the starter beat.'); setDirty(false); }), info:() => 'Replaces the project with the starter beat. Tap EDIT twice'},
     {l:'› LOAD ELECTRO', dbl:true, act:guardLeave('loading ELECTRO', loadElectro), info:() => 'Opens the ELECTRO demo project (song and kit). Tap EDIT twice'},
     {l:'INPUT', sec:'Input', gap:true, get:() => inMode === 'keys' ? 1 : 0, set:v => setInput(v ? 'keys' : 'pad'), min:0, max:1, tog:true, d:0, fmt:v => v ? 'KEYS' : 'PAD', info:() => 'PAD: on-screen d-pad and four keys; the keyboard still types notes and hex (Z = ALT, X = EDIT, Alt+arrows page). KEYS: type notes and hex, with an on-screen keypad on touch screens'},
-    {l:'BOTTOM', segs:true, get:bottomGet, set:bottomSet, min:0, max:3, d:isMobile() ? 1 : 2, fmt:v => ['PAD', 'KEYPAD', 'PANEL', 'NONE'][v] || 'PAD',
+    {l:'BOTTOM', segs:true, get:bottomGet, set:bottomSet, min:0, max:3, d:isMobile() ? 0 : 2, fmt:v => ['PAD', 'KEYPAD', 'PANEL', 'NONE'][v] || 'PAD',
       info:() => 'What sits at the bottom of the screen. PAD: the on-screen d-pad and four keys. KEYPAD: the keys-mode keypad for tapping in notes. PANEL: the bottom panel (spectrum, quick controls, chains and effects). NONE: nothing, more room for the grid. In the last three the computer keyboard still types notes and hex. Shortcuts that change these still work; this shows the result'},
     // COMMAND BAR (menu audit, 2 Nov): one choice instead of two checkboxes. OFF · THIN (one line above the bottom panel,
     // KEYS mode; PAD mode shows none) · BIG (the COMMANDS buttons)
