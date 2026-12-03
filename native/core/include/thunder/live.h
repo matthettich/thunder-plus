@@ -257,6 +257,10 @@ typedef struct thunder_live_stats {
   uint32_t chains_over_budget;  /* of those, refused for the memory budget */
   uint32_t chains_busy;         /* plan calls answered E_BUSY because a plan was still in flight */
   uint32_t chains_params_stale; /* parameter records the audio side DROPPED because a whole-patch plan (a swap) was committed after they were pushed: the swap carries every value of the song (C2 V3a) */
+  /* APPENDED by PS (1 Dec, the pump spare; the size rule; F_EFFECTS): the audio side's, published once a quantum. A resting pump slot wakes by adopting an instance the control side made while it rested (thunder_live_collect makes them),
+     so the wake allocates nothing in the audio thread; fx_remakes counts only the instances still made in the audio thread (a wake with no matching spare, a plugin that went bad). */
+  uint32_t fx_spare_adopts;     /* wakes that took a spare instance (no allocation in the audio thread) */
+  uint32_t fx_spare_dropped;    /* spare requests the ring had no room for (the slot asks again at its next block) */
 } thunder_live_stats;
 int thunder_live_stats_get(const thunder_live* L, thunder_live_stats* out);
 

@@ -176,6 +176,12 @@ class FxHost {
   void setRest(bool on, double now);            // {rest}: from now + 0.1 s the node hears silence
   void setLevels(bool on) { lvl_ = on; lvlN_ = 0; std::memset(lvlP_, 0, sizeof lvlP_); }   // {lvl}
   void setTelemetry(bool on) { tel_ = on; }     // {tel}
+  // PS (control thread): setSpares(true) once, before the host runs (the live host does; an offline render never does: its wakes make the instance as before). serviceSpares(): ONE control thread at a time (a second call returns 0 at once);
+  // makes what the slots asked for (pump_prepare, milliseconds and megabytes) and discards what came back. Returns the number of instances made. The live host calls it from collect() (through FxBank).
+  // PS (2 Dec): `maxMake` caps the instances made by ONE call (default: no limit, as the tests call it). Hand-backs are always freed in full; a request that would need a prepare beyond the cap stays queued (not consumed), requests that
+  // need none (dead, old gen, woken, same hash already there) are consumed and do not count; maxMake 0 prepares nothing.
+  void setSpares(bool on);
+  int serviceSpares(int maxMake = 0x7fffffff, int* prepared = nullptr);   // `prepared` (optional): the prepares run, which can exceed the return value by an instance dropped at once (the slot woke meanwhile)
   void kill();                                  // the `null` message: dead, the objects are retired by the next commit (or the destructor)
   // ---- pump effects (U18; audio thread, between blocks) ----
   void psetPump(double at, int slot, const float* pv, int n);   // FXV for a pump slot, the core's `{pset:{slot, pv}}` at a time (the slot's whole value list)
@@ -202,6 +208,10 @@ class FxHost {
   int popDyn(FxDyn* out, int max);              // the {dyn} post: entries (0 when none was posted since)
   int popPumpTel(PumpTelOut* out, int max);     // the {pump} post (METER, LIMIT: the loudness readouts), 0 when none was posted since
   int popLatencies(PumpLat* out, int max);      // the {plat} post (the pump slots' latencies, when they changed; every half second at most): count, 0 when none
+  // PS (1 Dec, the pump spare; fxpump.cpp): a pump slot that rests asks the control side for a ready instance and wakes by ADOPTING it (no pump_new, no pump_free, no allocation in the audio thread) when it holds exactly what the
+  // wake would have made; otherwise the wake is as before. audioRemakes() counts only the instances really made in the audio thread; spareAdopts() the wakes that took a spare.
+  uint32_t spareAdopts() const { return adopts_; }
+  uint32_t spareDropped() const { return spareDropped_; }   // requests the ring had no room for (asked again at the next block)
   uint32_t audioRemakes() const { return remakes_; }   // fresh plugin instances made in the audio thread (rest wake, runaway output): the one allocation of pump's slots
   uint32_t pumpGated() const { return gated_; }        // blocks in which the pump slots were left alone because the control thread was making an instance
   uint32_t failedBlock() const { return failedBlock_; }
@@ -294,6 +304,10 @@ class FxHost {
   PumpLat latLast_[kFxSlots]; int nLatLast_ = -1; bool latReady_ = false;   // this.platS (the last list posted), the {plat} post
   PumpTelOut ptelOut_[kFxSlots], ptelTmp_[kFxSlots]; int nPtelOut_ = 0, nPtelTmp_ = 0;
   uint32_t remakes_ = 0, gated_ = 0;
+  struct SpareCtl; std::unique_ptr<SpareCtl> sp_;   // PS: null = spares off (offline); set by setSpares before the audio thread runs
+  uint32_t adopts_ = 0, spareDropped_ = 0;
+  bool spareAsk(PumpSlot& u);                     // audio, in the gate: post a request for a spare with u's values (false: no room; u.spareDue says it is owed)
+  bool spareAdopt(PumpSlot& u);                   // audio, in the gate, at a wake: take the spare if it matches and swap it in (false: nothing changed but a refused spare, handed back)
   // ---- FX1 ----
   double bpm_ = 120; int startN_ = 0;            // this.bpm (a MODFX entry's `bpm`: the tempo when the clock is stopped), the transport's startN
   uint32_t refused_[kRefN] = {0}, modRemakes_ = 0, modDead_ = 0;

@@ -20,6 +20,10 @@
 //    pump_free + pump_new in the audio thread: an allocation, a lock inside malloc, possibly milliseconds. They are kept as the JS has them (the output depends on the
 //    fresh state, so there is no way to skip them and stay equal), they happen inside the gate, and audioRemakes() counts them. An allocation-free version needs a spare
 //    instance per slot made on the control thread with the slot's values at that time (the spare's values would have to follow every change). DECIDED (the lead, 16 Nov): the JS behaviour is accepted for now; spare instances are deferred to the real-time unit (U31).
+//    PS (1 Dec) DONE for the LIVE host: a resting slot asks the control side for a SPARE (FxHost::spareAsk: a copy of what renew would stage, a request ring), serviceSpares() (called from LiveHost::collect()) makes it with pump_prepare
+//    (no gate: it touches neither the stage nor the handle table), and the wake ADOPTS it (spareAdopt: pump_adopt swaps the instance into the slot's handle, the old one goes back through a hand-back ring) when the hash of what is
+//    staged now equals the spare's: no pump_new, no pump_free, no allocation. A missing, stale or unservable spare (and every offline render: setSpares is never called) takes the path described above, bit for bit the same output.
+//    The runaway-output renew (hotBad) is unchanged. Details and the thread-safety audit: docs/port/PP-NOTES.md, "PS".
 //  - The rest delay lines are made with the slot (the JS makes them when a rest begins): 2 x 8320 floats per slot with a bypass.
 #include "fx/pumpfx.h"
 
@@ -29,9 +33,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <new>
 #include <thread>
 
 #include "fx/fxhost.h"
+#include "rt/ftz.h"
 #include "rt/jsmath.h"
 
 namespace thunder {
@@ -51,6 +57,7 @@ void pump_process(int h, int n, int sc); int pump_latency(int h); float* pump_te
 void pump_midi(int h, int frame, int status, int d1, int d2); void pump_transport(int h, double bpm, double ppq, int playing);
 void pump_hold(int h, int kind, float a, float b, float c, float d);
 char* pump_text(); void pump_state_set(int h);
+void* pump_prepare(int type, double sr, const float* values, int n); void pump_prepare_state(void* inst, const char* key, const char* value); void* pump_adopt(int h, void* inst); void pump_discard(void* inst);
 }
 namespace pump {
 bool available() { return true; }
@@ -80,6 +87,15 @@ void state_set(int h, const std::string& k, const std::string& v) {
   for (size_t i = 0; i < v.size(); i++) b[k.size() + 1 + i] = (char)((unsigned char)v[i] & 127);
   b[k.size() + 1 + v.size()] = 0; pump_state_set(h);
 }
+// PS: the instance-in-advance API (see prepare-pump.sh; every call is documented there). prepare_state keeps state_set's limits and its plain-ASCII rule, with the texts as arguments (pump_text is not touched).
+void* prepare(int type, double sr, const float* values, int n) { return pump_prepare(type, sr, values, n); }
+void prepare_state(void* inst, const std::string& k, const std::string& v) {
+  if (!inst || k.size() + v.size() + 2 > 65536) return;
+  std::string val(v.size(), '\0'); for (size_t i = 0; i < v.size(); i++) val[i] = (char)((unsigned char)v[i] & 127);
+  pump_prepare_state(inst, k.c_str(), val.c_str());
+}
+void* adopt(int h, void* inst) { return pump_adopt(h, inst); }
+void discard(void* inst) { if (inst) pump_discard(inst); }
 }
 #else   // no pump library (MSVC, THUNDER_WITH_PUMP=OFF): no instance can be made, so a pump slot is left out of the chain and the sound passes (the worklet before pump.wasm arrives)
 extern "C" volatile int thunder_pump_create_depth = 0;   // (see above; no plugin here, always 0)
@@ -100,6 +116,10 @@ void commit(int) {}
 float* io(int) { static float b[4096]; return b; }
 void process(int, int, int) {}
 void state_set(int, const std::string&, const std::string&) {}
+void* prepare(int, double, const float*, int) { return nullptr; }
+void prepare_state(void*, const std::string&, const std::string&) {}
+void* adopt(int, void* inst) { return inst; }
+void discard(void*) {}
 }
 #endif
 
@@ -124,6 +144,17 @@ PumpGate::PumpGate(bool use) : ok(true), used(false) {
 PumpGate::~PumpGate() { if (used) g_audio.fetch_sub(1); }
 
 // ---- PumpSlot ----------------------------------------------------------------------------------------------------------------------------------
+// PS: FNV-1a (64 bit) over bytes: the identity of what a wake would stage. Not a security hash: the spare is adopted only if the hash the audio thread computes from the slot NOW equals the one the control thread made the spare for.
+static uint64_t fnvBytes(uint64_t h, const void* p, size_t n) { const unsigned char* b = static_cast<const unsigned char*>(p); for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 1099511628211ull; } return h; }
+uint64_t spare_hash(int pt, double sr, int npv, const float* pv, int bi, bool byp, uint64_t stHash) {
+  uint64_t h = 1469598103934665603ull;
+  h = fnvBytes(h, &pt, sizeof pt); h = fnvBytes(h, &sr, sizeof sr); h = fnvBytes(h, &npv, sizeof npv);
+  if (npv > 0) h = fnvBytes(h, pv, sizeof(float) * (size_t)npv);   // the bits of every value (stagedNew copies floats)
+  h = fnvBytes(h, &bi, sizeof bi); const unsigned char bp = byp ? 1 : 0; if (bi >= 0) h = fnvBytes(h, &bp, 1);   // the bypass parameter is staged only when the slot has one
+  return fnvBytes(h, &stHash, sizeof stHash);
+}
+uint64_t PumpSlot::stageHash(double sr, bool b) const { return spare_hash(pt, sr, npv, pv, bi, b, box ? box->stHash : 0); }
+SpareBox::~SpareBox() { if (SpareRec* r = spare.exchange(nullptr)) { pump::discard(r->inst); delete r; } }
 static int stagedNew(int pt, const float* pv, int npv, int bi, bool byp, bool withBypass, double sr) {
   float* st = pump::stage();
   for (int j = 0; j < npv && j < 512; j++) st[j] = pv[j];   // pumpNew: the values, as float32
@@ -140,6 +171,12 @@ PumpSlot* PumpSlot::make(const FxEntry& e, double sr) {
   std::memcpy(u->pv, e.pv, sizeof(float) * (size_t)u->npv);
   if (u->bi >= 0) { u->rbl = new float[kPumpRestMax + 128](); u->rbr = new float[kPumpRestMax + 128](); }
   if (e.pst) for (int i = 0; i < e.pst->n && i < 2; i++) { u->stKey[i] = e.pst->key[i]; u->stVal[i] = e.pst->val[i]; u->nSt = i + 1; }   // FX1: pumpNew's `pst` (MASTER's analysis, TUNE's notes), kept for a fresh instance
+  { // PS: the spare's box, with the state texts (immutable from here on: the control side reads them to make a spare, the audio side only their hash)
+    u->box.reset(new SpareBox); SpareBox& b = *u->box; b.nSt = u->nSt;
+    uint64_t hh = 1469598103934665603ull;
+    for (int i = 0; i < u->nSt; i++) { b.stKey[i] = u->stKey[i]; b.stVal[i] = u->stVal[i]; hh = fnvBytes(hh, b.stKey[i].data(), b.stKey[i].size()); hh = fnvBytes(hh, "\0", 1); hh = fnvBytes(hh, b.stVal[i].data(), b.stVal[i].size()); hh = fnvBytes(hh, "\0", 1); }
+    b.stHash = fnvBytes(hh, &b.nSt, sizeof b.nSt);
+  }
   { CtlGate g; u->h = stagedNew(pt, u->pv, u->npv, u->bi, u->byp, true, sr); if (u->h >= 0) u->giveState(); }
   if (u->h < 0) return nullptr;
   return up.release();
@@ -160,6 +197,7 @@ int pump_make_staged(int pt, const float* pv, int npv, double sr) {
 }
 void pump_free_ctl(int h) { if (h >= 0) { CtlGate g; pump::destroy(h); } }
 PumpSlot::~PumpSlot() {
+  if (box) box->dead.store(true);   // PS: queued requests for this slot are skipped; the box discards its spare when the last holder lets go (control side)
   if (h >= 0) { CtlGate g; pump::destroy(h); }
   delete[] rbl; delete[] rbr;
 }
@@ -205,7 +243,7 @@ void FxHost::applyPumpRt(int slot, const float* pv, int n) {
     if (n > kPumpMaxParams) n = kPumpMaxParams;
     chain_[i].npv = n; std::memcpy(chain_[i].pv, pv, sizeof(float) * (size_t)n);
     PumpSlot& u = *slots_[i].pu;
-    if (u.rs == 1) { u.npv = n; std::memcpy(u.pv, pv, sizeof(float) * (size_t)n); return; }   // resting: store only (see above)
+    if (u.rs == 1) { u.npv = n; std::memcpy(u.pv, pv, sizeof(float) * (size_t)n); spareAsk(u); return; }   // resting: store only (see above); PS: and ask for a spare made with the new values
     applyEntry(slots_[i], chain_[i]); pumpUp(); idle_ = 0; return;
   }
 }
@@ -303,12 +341,15 @@ bool FxHost::pumpRest(Slot& s, int n, bool tg, bool pqOn) {
     for (int k = 0; k < n; k++) { const double a = rL_[k], b = rR_[k], d = (double)L[k] - a, e = (double)R[k] - b; if (d > 1e-6 || d < -1e-6 || e > 1e-6 || e < -1e-6) { same = false; break; } const double x = a < 0 ? -a : a, y = b < 0 ? -b : b; if (x > pk) pk = x; if (y > pk) pk = y; }
     if (!same) { u.rok = 0; u.rsig = 0; return true; }
     u.rok += n; if (pk > 1e-4) u.rsig += n;
-    if (u.rok >= sr_ / 4 && (u.pd || u.rsig >= 2048)) { u.pd = true; u.rs = 1; }   // after a quarter second of the same output (with sound in it, the first time) the slot rests
+    if (u.rok >= sr_ / 4 && (u.pd || u.rsig >= 2048)) { u.pd = true; u.rs = 1; if (u.box) u.box->resting.store(true, std::memory_order_relaxed); u.spareDue = true; spareAsk(u); }   // after a quarter second of the same output (with sound in it, the first time) the slot rests; PS: and asks for a spare
     return true;
   }
+  if (u.rs == 1 && u.spareDue) spareAsk(u);   // PS: a request the ring had no room for is owed
   if (u.rs == 1 && (!can || u.pch)) {   // wake: a fresh plugin, bypassed, to hear the sound before it takes over
-    u.pch = false; u.byp = true;
-    remakes_++; if (!u.renew(sr_)) { u.rs = 0; return false; }
+    u.pch = false; u.byp = true; if (u.box) u.box->resting.store(false, std::memory_order_relaxed); u.spareDue = false;
+    // PS (1 Dec): the fresh plugin is the spare the control side made while the slot rested, when it was made for exactly what is staged now: no pump_new, no pump_free, no allocation. Otherwise (none yet, a stale one, the hand-back ring full) as before.
+    if (spareAdopt(u)) adopts_++;
+    else { remakes_++; if (!u.renew(sr_)) { u.rs = 0; return false; } }
     if (u.fxo && tg) {
       // (build 609) An FXO command switched it on: its switches are on the beat, so it cannot wait for the warm-up. The new plugin hears what the delay line holds (the last
       // "latency" samples, oldest first) at once, in this block, and then runs this block switched on: the timing is as if it had never rested. One dearer block, once.
@@ -328,6 +369,73 @@ bool FxHost::pumpRest(Slot& s, int n, bool tg, bool pqOn) {
   if (u.rs == 2) { pumpRun(s, n); if ((u.wm -= n) <= 0) { u.rs = 0; u.rok = 0; u.rsig = 0; s.zq = 0; s.zz = false; } }
   std::memcpy(L, rL_, sizeof(float) * (size_t)n); std::memcpy(R, rR_, sizeof(float) * (size_t)n);
   return true;
+}
+
+// ---- PS: the pump spare, the two sides ------------------------------------------------------------------------------------------------------------------------
+// AUDIO (inside the gate; no allocation, no lock): post a request carrying a COPY of what a wake would stage. The slot's state texts are not copied (they can be 64 KB and never change: they are in the box).
+bool FxHost::spareAsk(PumpSlot& u) {
+  SpareCtl* c = sp_.get(); if (!c || !u.box || u.h < 0) { u.spareDue = false; return false; }
+  const uint32_t h = c->rh.load(std::memory_order_relaxed);
+  if (h - c->rt.load(std::memory_order_acquire) >= SpareCtl::kReq) { spareDropped_++; u.spareDue = true; return false; }   // no room: the old path runs if the wake comes first; else asked again at the next block
+  SpareReq& r = c->req[h & (SpareCtl::kReq - 1)];   // (its box is null: the consumer resets it before it frees the place, so this assignment never drops a reference)
+  r.box = u.box; r.gen = u.box->gen.fetch_add(1, std::memory_order_relaxed) + 1; r.pt = u.pt; r.sr = sr_; r.npv = u.npv; r.bi = u.bi;
+  std::memcpy(r.pv, u.pv, sizeof(float) * (size_t)u.npv);
+  c->rh.store(h + 1, std::memory_order_release); u.spareDue = false; return true;
+}
+// AUDIO, at a wake, in the gate: the spare that matches is swapped in; the instance it replaces (or a spare that does not match) goes back to the control side in ONE hand-back entry. No room in the hand-back ring: nothing is touched.
+bool FxHost::spareAdopt(PumpSlot& u) {
+  SpareCtl* c = sp_.get(); if (!c || !u.box || u.h < 0) return false;
+  const uint32_t bh = c->bh.load(std::memory_order_relaxed);
+  if (bh - c->bt.load(std::memory_order_acquire) >= SpareCtl::kBack) return false;
+  SpareRec* rec = u.box->spare.exchange(nullptr, std::memory_order_acq_rel); if (!rec) return false;
+  void* give = rec->inst; bool ok = false;
+  if (rec->hash == u.stageHash(sr_, u.byp)) { void* old = pump::adopt(u.h, rec->inst); if (old != rec->inst) { give = old; ok = true; u.dirty = false; } }   // (a stale handle gives the spare itself back: not adopted)
+  c->back[bh & (SpareCtl::kBack - 1)] = SpareBack{give, rec}; c->bh.store(bh + 1, std::memory_order_release);
+  return ok;
+}
+void FxHost::setSpares(bool on) { if (on && !sp_ && pump::available()) sp_.reset(new SpareCtl); }
+// CONTROL: hand-backs first (instances to free), then the requests, oldest first. A request is skipped when its slot is gone, a newer request for the slot is queued behind it, the slot has woken, or the box already holds a spare for the very
+// same hash. pump_prepare allocates and may take milliseconds: no gate is held (the audio thread keeps running every pump slot), see "Globals checked" in docs/port/PP-NOTES.md.
+// PS (2 Dec, the lead's review): at most `maxMake` instances per call (FxBank passes 1 over ALL its hosts: one prepare per collect(), so a queued control task waits for at most one). The hand-back loop always runs in full (frees only). The request loop
+// stops BEFORE consuming a request once the prepares run in this call reach `maxMake` (`*prepared`, if given, gets that count; it also counts an instance thrown away because the slot woke meanwhile): that request stays in the ring (rt not advanced) for the next call. A request skipped without a prepare (dead / old gen / not resting / same hash already there) is consumed and does not count,
+// so with maxMake == 0 the leading skippable requests are still consumed but nothing is prepared. Default INT_MAX: no limit (the direct callers in the tests).
+int FxHost::serviceSpares(int maxMake, int* prepared) {
+  SpareCtl* c = sp_.get(); if (!c) return 0;
+  std::unique_lock<std::mutex> lk(c->mu, std::try_to_lock); if (!lk.owns_lock()) return 0;
+  int made = 0, prep = 0;   // (prep: prepares run, also the ones thrown away at once because the slot woke meanwhile: the budget counts these)
+  for (;;) {
+    const uint32_t t = c->bt.load(std::memory_order_relaxed); if (t == c->bh.load(std::memory_order_acquire)) break;
+    SpareBack b = c->back[t & (SpareCtl::kBack - 1)]; c->bt.store(t + 1, std::memory_order_release);
+    pump::discard(b.inst); delete b.rec;
+  }
+  for (;;) {
+    const uint32_t t = c->rt.load(std::memory_order_relaxed); if (t == c->rh.load(std::memory_order_acquire)) break;
+    SpareReq& r = c->req[t & (SpareCtl::kReq - 1)]; SpareBox& b = *r.box;
+    if (!b.dead.load() && r.gen == b.gen.load() && b.resting.load()) {
+      const uint64_t hash = spare_hash(r.pt, r.sr, r.npv, r.pv, r.bi, true, b.stHash);   // the wake stages the bypass ON
+      const SpareRec* cur = b.spare.load(std::memory_order_acquire);   // (records are freed only here and by the box's last holder, and this request holds the box)
+      if (!(cur && cur->hash == hash)) {
+        if (prep >= maxMake) break;   // PS (2 Dec): the budget is spent: this request WAITS in the ring (not consumed); the next call makes it
+        ScopedFtz ftz;   // the audio thread makes its fresh instance with flush-to-zero / denormals-are-zero set (rt/ftz.h): the spare is made in the same floating-point mode, and the control thread's own mode is restored on every exit
+        float vals[512]; for (float& v : vals) v = std::nanf("");   // unwritten = the parameter's default (pump_new: NaN in the stage)
+        for (int j = 0; j < r.npv && j < 512; j++) vals[j] = r.pv[j];
+        if (r.bi >= 0 && r.bi < 512) vals[r.bi] = 1.f;
+        void* inst = pump::prepare(r.pt, r.sr, vals, 512); prep++;
+        // (the prepare took milliseconds: the slot may have woken, been destroyed or asked again meanwhile; then this instance is not wanted. What is left is a wake between this check and the exchange below: harmless, the spare then
+        // sits in a running slot until the next rest replaces it, and it is hash-gated at any wake)
+        if (inst && (b.dead.load() || r.gen != b.gen.load() || !b.resting.load())) { pump::discard(inst); inst = nullptr; }
+        if (inst) {
+          for (int i = 0; i < b.nSt; i++) if (!b.stVal[i].empty()) pump::prepare_state(inst, b.stKey[i], b.stVal[i]);
+          SpareRec* nr = new (std::nothrow) SpareRec{inst, hash};
+          if (!nr) pump::discard(inst);
+          else { made++; if (SpareRec* old = b.spare.exchange(nr, std::memory_order_acq_rel)) { pump::discard(old->inst); delete old; } }
+        }
+      }
+    }
+    r.box.reset(); c->rt.store(t + 1, std::memory_order_release);
+  }
+  if (prepared) *prepared = prep;
+  return made;
 }
 
 // One pump slot's part of the {tel} post (every 12th block): the dynamics display for COMP, LIMIT and BAND, and the snapshot post for METER and LIMIT.

@@ -137,6 +137,11 @@ FxHost::FxHost(double sr) : sr_(sr), node_(sr) {
 FxHost::~FxHost() {
   for (int i = 0; i < nSlots_; i++) delete slots_[i].fx;
   for (int i = 0; i < nDead_; i++) delete dead_[i];
+  if (sp_) {   // PS: what the rings still hold (hand-backs: instances to free; requests: the references they keep on boxes)
+    SpareCtl& c = *sp_;
+    for (uint32_t t = c.bt.load(); t != c.bh.load(); t++) { SpareBack& b = c.back[t & (SpareCtl::kBack - 1)]; pump::discard(b.inst); delete b.rec; }
+    for (uint32_t t = c.rt.load(); t != c.rh.load(); t++) c.req[t & (SpareCtl::kReq - 1)].box.reset();
+  }
   for (int i = 0; i < 11; i++) delete lanes_[i];
 }
 uint32_t FxHost::laneDropped() const { uint32_t n = 0; for (int i = 0; i < 11; i++) n += lanes_[i]->dropped; return n; }
