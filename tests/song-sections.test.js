@@ -20,3 +20,8 @@ test('the lane redraws on every scroll step of the grid, not only on a new top r
   assert.match(src, /arrGrid\.addEventListener\('scroll', \(\) => \{ if \(!raf\) raf = requestAnimationFrame\(\(\) => \{ raf = 0; if \(sxLane && !sxLane\.hidden\) sxLaneDraw\(\);/);
   assert.match(line('const gy0 = g.top - a.top'), /arrRowTop\(y\) - st/, 'a row\'s place includes the grid\'s scroll position');
 });
+
+test('the SECT lane follows Settings → SECT: hidden page, no lane (owner, 2 Dec: SECT showed on the phone while turned off)', () => {
+  const l = line('const sxLaneOn = () =>');
+  assert.match(l, /SX\.secs && sectsOn && /);
+});
