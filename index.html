@@ -29100,7 +29100,7 @@ function projRows(){
     {l:'RESUME', ck:'Playback resumes from pause', get:() => resumeOn ? 1 : 0, set:v => setResume(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'ON: after you stop the song, PLAY carries on from where it stopped (the playhead stays there to show it), unless you have moved the cursor since. OFF: PLAY starts from the cursor, as before. Either way the stopped spot stays lit'},
     {l:'FOLLOW', segs:true, get:() => followMode, set:v => setFollow(v), min:0, max:2, d:0, fmt:v => ['OFF', 'PATTERN', 'ON'][v] || 'OFF',
-      info:() => 'While the song plays. ON: Song and Phrase scroll with the playhead, and Phrase (and Sect) switch to what the cursor’s track is playing. PATTERN: Phrase (and Sect) switch to what the cursor’s track is playing and Arrange turns its pages with the song, but the phrase’s rows stay where you put them. OFF: the screen stays where you put it, except that Arrange still turns its pages when the playhead runs off it. While you work in Arrange it waits until you’ve left it alone for a minute. The cursor stays on its row in every mode, so you can edit while it plays'},
+      info:() => 'While the song plays. FULL: Song and Phrase scroll with the playhead, and Phrase (and Sect) switch to what the cursor’s track is playing. PHRASES: Phrase (and Sect) switch to what the cursor’s track is playing and Arrange turns its pages with the song, but the phrase’s rows stay where you put them. OFF: the screen stays where you put it, except that Arrange still turns its pages when the playhead runs off it. While you work in Arrange it waits until you’ve left it alone for a minute. The cursor stays on its row in every mode, so you can edit while it plays'},
     {l:'PHRASE ON STOP', segs:true, get:() => stopCurOn ? 1 : 0, set:v => setStopCur(!!v), min:0, max:1, d:1, fmt:v => v ? 'PLAYHEAD' : 'STAYS',   // CLEARER (owner, 3 Nov: "what is this supposed to communicate?"): was STOP CURSOR, STAYS / THERE
       info:() => 'Where the edit cursor goes when you stop the song while editing a phrase (and on the other screens). STAYS: it stays where you were editing. PLAYHEAD: it jumps to where the song stopped (the song row, your track’s phrase and step), ready to edit there. ARRANGE ON STOP is the same for Arrange. STOP twice still goes to the top; Alt+G puts the cursor on the playhead at any time'},
     {l:'ARRANGE ON STOP', segs:true, get:() => stopArrOn ? 1 : 0, set:v => setStopArr(!!v), min:0, max:1, d:1, fmt:v => v ? 'PLAYHEAD' : 'STAYS',
@@ -38420,6 +38420,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [731, '3 Dec', ['Native (beta): the playhead and the pad flashes now land with the sound: the page adds the engine’s own delay (master chain, delay compensation) to the output latency, and its clock offset no longer comes out early by the render-ahead depth']],
+  [730, '3 Dec', ['Settings → FOLLOW: the middle choice is now called Phrases (was Pages)']],
   [729, '3 Dec', ['Messages, tips and Help use the new Settings names and say where to go (Settings → Sound → Advanced → Engine, Delay compensation, Bottom of the screen…)', 'Native (beta) messages are plainer: why it isn’t used for a song, and what to do when it stops']],
   [728, '3 Dec', ['Settings has a search box beside Done: type part of a setting’s name to see it wherever it lives, and tap a Sound, MIDI or App result to jump to it']],
   [727, '3 Dec', ['Settings tidied: Sound, MIDI, Song, Editing, Screen and App, the same on phone and desktop (desktop keeps View, Audio & MIDI and Settings). Clearer names, one Output and one Sample rate, test switches under Sound → Advanced', 'Settings → Screen → Bottom of the screen: one choice (Pad, Keypad, Panel or Nothing) instead of INPUT, KEYS KEYPAD and BOTTOM PANEL', 'Sect screen, Section names and Section names in Arrange are now three clearly different settings']],
@@ -38990,7 +38991,7 @@ const MENU_VALUES = {
   'STAGE':{'BY SCREEN':'Auto', 'DOGS':'Dogs', 'OFF':'Off'},
   'PHRASE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
   'ARRANGE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
-  'FOLLOW':{'OFF':'Off', 'PATTERN':'Pages', 'ON':'Full'},
+  'FOLLOW':{'OFF':'Off', 'PATTERN':'Phrases', 'ON':'Full'},   // (build 730, owner 3 Dec: "Pages" reads as "Phrases")
   'REC TIMING':{'STEP':'Snap to step', 'TICKS':'Keep feel'},
   'TAB':{'TRACKS':'Tracks', 'COLUMNS':'Columns'},
 };

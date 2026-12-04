@@ -425,7 +425,7 @@ clock mapping at that latency (7 Nov (16)). Re-check MIDI timing with Measure…
 - **v1.2.98** (7 Nov 2026; owner: "push it to main, build a desktop app"; Run workflow through the API with version 1.2.98,
   from `main` after PR #13 at build 476, run 42414595840): builds 468–476 on top of v1.2.97 (core watchdog, Pattern view arrows,
   Arrange new patterns, Chords on poly, playhead latency, EDIT pick-up / drop, PAD navigation, hold before drag, ?pbshow,
-  no whole-sample work on the audio thread). Pump effect port: owner said hold off.
+  no whole-sample work on the audio thread). (The 7 Nov "hold off" on the pump effect port was lifted by the owner on 3 Dec.)
 - **v1.2.97** (7 Nov 2026; owner: "once this is done, merge to main and make a new desktop build"; from `main` at build 467,
   run 42396748681): the recorder-cut fixes from CodeRabbit (PR #9, merged) on top of v1.2.96. From now on: beta → main by PR
   so CodeRabbit reviews it.
@@ -572,6 +572,13 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - Page: `thunder-core-client.js` (?v=16) stores `fxLat` (the core's `latency_frames`: master chain look-ahead + PDC, 0 from an older shell) from the `clock` event; `hostT(f)` = wall + offset + (outLat + fxLat) / sr for rows AND note flashes. It also takes the clock offset from the event's new `nowNs` (the shell's clock at the event) when present: Android's `wallNs` is the time the frame will be READ from the render-ahead ring, so (arrival - wallNs) landed early by the ring depth. Older shells: unchanged. Tests: `tests/native-client-pc5.test.js`.
 - Shell (native PR): `clock` gains `fxLat` and `nowNs`; Android outLat now comes from `AAudioStream_getTimestamp` (+ frames written; smoothed, floor = buffer size) instead of the buffer size. The ~250 ms is the speaker path's HAL/DAC delay that the buffer size never included; not verified on a device.
 - Owner's test: punch list "Playhead lands with the sound".
+### 3 Dec, late: owner's results, build 730, PRs tidied
+- Owner passed all three 3 Dec night fixes on the Fold (Mac passed at 22:07; Mac native playhead in sync). New bug on the Fold: the playhead is ahead of the sound (punch list, top; cause traced, fix planned).
+- Build 730 (branch `beta-follow-phrases`): FOLLOW's middle choice displays "Phrases" (was "Pages"; internal value still PATTERN), info line names FULL / PHRASES / OFF.
+- Owner asked about ALT + arrows in Arrange jumping back to the playhead with FOLLOW = Pages: by design (12 Nov `navT` hold) Arrange pages back after FOLLOW_HOLD (4 s) when FOLLOW is on, a minute when OFF. Owner to say whether ALT moves should hold longer.
+- PRs: #506 and #514 (test how-to + Owner's to-do refresh) merged; #451, #11, #7 closed at the owner's request; #364 (build 705) kept open, conflicts with beta.
+- **Queued (owner, 3 Dec 22:17: "Queue the additional pump work"), after the Fold playhead fix:** re-pin native's pump to c034b67 (the web's pin since build 720): WARBLE (type 26, 27 types, 22 parameters, 1032-sample latency at 48 kHz for PDC), VERB's three pitched modes, the BOUNCE click fix, the BLOOM edge (host writes 1 then 0); see the build 720 / 707 entries and PR #225. The old "hold off" note is lifted.
+- In progress: `n1/native-chase-fx` (native PLAY from a middle row chases effect commands), delegated.
 
 ### 3 Dec, night: the four fixes are merged (supersedes the evening pick-up below)
 - Merged: #508 (beta, Mixer meters fall after a native STOP), #507 (beta, Send / Receive in the bus plan, port-aware, hash covers type / lab / text / ports), #510 (native, the same in mix.cpp `sr_edges`; `native/tools/mix-dump.mjs` regex updated), #509 (native, `LiveHost::resetFxLanes` at Stop and play start), sync #512 (beta → native). **Signed Android beta 1134** (native 6775694) is out: https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134. Mac / Windows rolling build dispatched from 6775694 (release `desktop-native-test`).
@@ -1138,7 +1145,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
-0. **Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes** (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+0. ~~Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes~~ **Fold (3 Dec 21:51) and Mac (22:07): all pass. New bug on the Fold: playhead ahead of the sound, in the punch list.** Was: (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
 3. **Debug-key test APK (25 Nov): OBSOLETE (check).** Replaced by the signed betas. Only if that old APK is still on the Fold: uninstall it before installing a signed beta, and save songs to the songs folder first.
@@ -1169,9 +1177,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 
 **3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)**
-- [ ] **Mac or Fold native app, Mixer:** PLAY, then STOP. Pass: the track bars and the master L / R bars fall to empty within about a second.
-- [ ] **Mac or Fold native app:** the snare with an FLX late in the song: let the FLX play, STOP, go to the top, PLAY. Pass: no FLX until the song reaches it again.
-- [ ] **Any (browser or native), …chains:** Stereo mixer → Send (label or custom text) … Receive (same) → Chain Out 8. Pass: the tracks into the mixer show BS and are heard through track 8. And Track In 1 → Send A, Receive A → mixer → Chain Out 8: track 1 shows BS (not MS) and is heard.
+- [x] **Mac or Fold native app, Mixer:** PLAY, then STOP. Pass: the track bars and the master L / R bars fall to empty within about a second. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass.**
+- [x] **Mac or Fold native app:** the snare with an FLX late in the song: let the FLX play, STOP, go to the top, PLAY. Pass: no FLX until the song reaches it again. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass ("Flx is cleared after stop").**
+- [x] **Any (browser or native), …chains:** Stereo mixer → Send (label or custom text) … Receive (same) → Chain Out 8. Pass: the tracks into the mixer show BS and are heard through track 8. And Track In 1 → Send A, Receive A → mixer → Chain Out 8: track 1 shows BS (not MS) and is heard. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass ("Send to receive feeds a bus. Not clicks when send and receive names are changed.").**
+- [ ] **NEW BUG (owner, 3 Dec 21:51, Fold, Android beta 1134, native engine): the playhead runs ahead of the sound** ("The gui/playhead and the sound are out of alignment. I think the playhead happens before the sound"). Read-only trace (3 Dec): on a native run the page delays the playhead by the shell's outLat only; (1) the core's master-chain + PDC delay (`latency_frames`, live.h:223) never reaches the page (the browser path adds `moFxLat()`); (2) on Android `outLat` is the AAudio buffer size (live_jni.cpp:754), missing the HAL/DAC latency (the browser path corrects with getOutputTimestamp). Owner, 3 Dec 21:59: "Playback seems to be about four lines off" (four lines is far more than the traced latencies, roughly 0.5 s at 120 BPM / 4 LPB: ask for tempo, LPB, Bluetooth or wired, and what is on the master). Fix planned: send `fxLat` in the `clock` event, AAudio timestamp for `outLat`, page `hostT` adds both.
+
+**Build 730 (FOLLOW's middle choice reads "Phrases")**
+- [ ] **Phone or computer:** Settings, FOLLOW. Pass: the three choices read Off / Phrases / Full (was Pages); the info line names them FULL / PHRASES / OFF; your saved choice is unchanged.
 
 **Build 729 (messages use the new Settings names)**
 - [ ] **Phone or computer:** Settings → Sound → Advanced, change Engine. Pass: the message says "Engine: Classic, from the next PLAY." (or Tight timing / Native (beta)). Change Delay compensation: the message starts "Delay compensation …". Hide the bottom panel with its ✕: the message points at Settings → Screen → Bottom of the screen.
