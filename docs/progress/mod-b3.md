@@ -5,4 +5,4 @@
 - [x] build 743, sw.js, changelog, precache check green
 - [x] tests/mod-b3.test.js (12 unit + 2 browser opt-in); mod-scope.test.js cut updated
 - [x] HANDOVER entry + punch list
-- [ ] full npm test, lint, PR, @coderabbitai review
+- [x] lint, PR #553, @coderabbitai review asked; full npm test re-run after the last small edits
