@@ -394,6 +394,8 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     if (v < 0) return THUNDER_LIVE_E_MEMORY;
     spp = v;
   }
+  std::vector<SeqEvent> chase;   // CHASE (the page's chaseFx): the commands of the rows above a middle start row of a song play, found by a silent run, control side, before anything is made; their time is set at the play
+  if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
   SeqOpts so;
   so.row = o.row; so.hasLoop = o.has_loop != 0; so.loopY0 = o.loop_y0; so.loopY1 = o.loop_y1;
   so.once = o.test_once != 0; so.live = false; so.wake = true; so.sim = o.test_sim != 0;   // live.h: the page's play loops the song (test_once / test_sim: TEST ONLY, the goldens' options)
@@ -411,7 +413,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     if (!plan || !bm) { sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
     bm->plan = bus_plan(songCur_->chainPatch, songCur_->chainOn);
   } catch (...) { if (sess) sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
-  plan->song = songCur_; plan->t0 = o.t0; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
+  plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
   if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
   plan->cfgOrd = ++cfgOrd_;
@@ -1037,7 +1039,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
   commitChains(p->chains);                                                 // R7: the play's chains plan (null: none needed), BEFORE mix_->load (load's audible mask reads the plan)
   mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_);
-  resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row does not chase the effect commands above it yet (the page's chaseFx does): see docs/port/PICKUP.md
+  resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row chases the commands above it (the page's chaseFx): bookChase, right after commitPlayFx.
   players_->live().tempo((double)qStart / sr_, runner_.seq()->bpm());   // the tempo consumers are seeded: SEV_TEMPO is emitted only on a change (seq.cpp:995)
   if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, p->song->ticks ? p->song->ticks : 6);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
   const bool fromIdle = stateA_ == THUNDER_LIVE_STATE_IDLE;
@@ -1047,6 +1049,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   postState(qStart, THUNDER_LIVE_ST_PLAYING, 0);
   // P3: the song's effects, the master chain and the PDC plan (SongRenderer's setEffects / setMasterChain / setPlan, in the order a render calls them). The tempo the effects were mapped for is the song's (FxBank::load(S, S.bpm)).
   if (fxBank_) { fxBank_->setBpm(p->song->bpm); commitWaitingFx(qStart); commitPlayFx(p, qStart); }   // a waiting FxCommit was planned before the play's own plans: it goes first
+  bookChase(p, *sn);   // CHASE: after the plans are in (an FXC with no node yet waits for the track's commit), before the runner's first step
   if (mchain_ && p->hasMaster && p->cfgOrd >= masterOrd_) { mchain_->configure(p->master); masterOrd_ = p->cfgOrd; }
   if ((flags_ & THUNDER_LIVE_F_EFFECTS) && p->cfgOrd >= pdcOrd_) { pdcCur_ = p->pdc; pdcMode_ = p->pdcMode; pdcHave_ = true; pdcOrd_ = p->cfgOrd; applyPdc(qStart, !fromIdle); }   // from IDLE the delays are set AT ONCE as a render sets them (nothing of this play sounds yet: the first note is >= 80 ms away); over a running song they glide 10 ms
   // R1 (verify-283): the published state is stored BEFORE the play goes back. The control side decides "playing" from `playOut_ > 0 || state_ == PLAYING`, and a collect() that pops this plan lowers playOut_ at once:
@@ -1074,6 +1077,15 @@ void LiveHost::commitFxLive(int track, FxPlan* pl, int64_t qStart) {
 void LiveHost::commitPlayFx(PlayPlan* p, int64_t qStart) {
   if (p->fx[kSongNT]) commitFxLive(kSongNT, p->fx[kSongNT], qStart);   // the master first, then the tracks 0..31 (FxBank::load)
   for (int t = 0; t < kSongNT; t++) if (p->fx[t]) commitFxLive(t, p->fx[t], qStart);
+}
+// CHASE (index.html chaseFx: `for (const e of chaseEvs(row, at)) rt.pl.play(e)`). AUDIO THREAD. The commands were found on the control side (PlayPlan::chase, immutable here); each is dispatched as the Seq's own event would be, at the play's first step
+// time (the page's seq.time), after resetFxLanes and the plans' commit, so the lanes of a middle start hold what the rows above left. No allocation, no lock: a loop over a vector that is only read.
+void LiveHost::bookChase(const PlayPlan* p, const SongSnap& sn) {
+  Seq* sq = runner_.seq();
+  if (p->chase.empty() || !sq) return;
+  const double t = sq->time();
+  SeqEvent e;   // (one copy on the stack: 456 B)
+  for (size_t i = 0; i < p->chase.size(); i++) { e = p->chase[i]; e.t = t; dispatch(e, *sq, *sn.song); }
 }
 void LiveHost::dropPlay(PlayPlan* p, int64_t qStart) { commitWaitingFx(qStart); commitPlayFx(p, qStart); commitChains(p->chains); giveBack(p); }   // C2 R7: every plan handed to the audio side is committed (the control side's chainsSong_ is what the audio side ends with)
 // Commits, in list order, the FxCommits that wait in pend_ (all tracks, or only `track`) and returns their plans through fxBack_. COMMITTED IN PLANNING ORDER: FxHost::plan (control) reuses the objects of the previous plan of the track,

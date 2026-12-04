@@ -94,6 +94,7 @@ struct PlayPlan {
   bool hasMaster = false;
   ChainsPlan* chains = nullptr; ChainsHost* chainsHost = nullptr;   // C2: the play's chains plan (null: none needed), committed at the play (audio) or at its drop, returned with the PlayPlan; ~PlayPlan settles and deletes it (control; chainsHost outlives every plan)
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
+  std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
   uint64_t cfgOrd = 0;                               // P3: the control side's ordinal of this play's master / PDC configuration; a pdc_set / master_config published later has a higher one and wins (one counter, `cfgOrd_`)
   const SeqSession* sess = nullptr;                  // P2: identity of the PLAY's session: applyPlay starts the runner only on a snapshot of THIS session (an adopt stalled by a full return ring leaves the old Seq current)
@@ -288,6 +289,7 @@ class LiveHost {
   // ---- P3: effects, master chain, PDC, meters (audio) ----
   void commitFxLive(int track, FxPlan* pl, int64_t qStart);   // FxBank::commitLive + the master hook rule; the plan stays with its owner (PlayPlan / the FxCommit command, which returns it)
   void commitPlayFx(PlayPlan* p, int64_t qStart);             // every plan of a play, master first then the tracks (the order FxBank::load commits in); null entries are left alone
+  void bookChase(const PlayPlan* p, const SongSnap& sn);       // CHASE: the commands above a middle start row, dispatched at the play (audio thread; PlayPlan::chase is read only)
   void commitWaitingFx(int64_t qStart, int track = -1);       // the FxCommits waiting in pend_ (all tracks or one) are committed in list order and returned; marked done (p = nullptr), not removed
   void dropPlay(PlayPlan* p, int64_t qStart);                 // a play that never started: its plans are committed anyway (the control side planned them against each other: FxHost::plan's rule), then it goes back
   void setMasterHook();                                       // Mixer::setMasterFx: the hook is on while the master chain exists or the master effects host has slots (SongRenderer::setEffects / setMasterChain)

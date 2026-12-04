@@ -31,6 +31,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <tuple>
 
 #include "rt/jsmath.h"
 #include "rt/dbl.h"
@@ -1052,6 +1053,30 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   if (c.n > maxEvs_) maxEvs_ = c.n;
   if (out) { out->bpm0 = bpm0; out->t = t0; out->n = c.n; out->tks = tks_; out->line = 60 / bpm_ / (S_.lpb ? S_.lpb : 4); out->dropped = c.dropped; }
   return c.n;
+}
+
+
+void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out) {
+  out.clear();
+  if (row <= 0) return;
+  SeqOpts o; o.row = 0; o.once = true; o.sim = true;
+  Seq pre(song, vars, SeqMode::Song, o);
+  if (!pre.alive()) return;
+  std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
+  std::vector<SeqEvent> last; std::map<std::tuple<int, int, int>, size_t> at_;   // (type, track, p) -> index in `last`: Map.set keeps the key's first place and takes the newest value
+  for (int guard = 0; pre.alive() && guard < 20000; guard++) {
+    const int k = pre.step(evs.data(), (int)evs.size(), st.get());
+    int mn = -1; bool any = false;
+    for (int t = 0; t < kSeqTracks; t++) if (st->pos[t].valid && st->pos[t].row >= 0) { mn = any ? std::min(mn, st->pos[t].row) : st->pos[t].row; any = true; }
+    if (any && mn >= row) break;
+    for (int i = 0; i < k; i++) { const SeqEvent& e = evs[(size_t)i];
+      if (e.type != SEV_FXC && e.type != SEV_CHC && e.type != SEV_MVOL && e.type != SEV_TVL && e.type != SEV_TPN && e.type != SEV_ENG) continue;
+      const auto key = std::make_tuple((int)e.type, e.type == SEV_MVOL ? -1 : e.track, e.type == SEV_FXC || e.type == SEV_CHC ? e.p : 0);
+      const auto f = at_.find(key);
+      if (f == at_.end()) { at_[key] = last.size(); last.push_back(e); } else last[f->second] = e; }
+  }
+  for (SeqEvent& e : last) e.t = at;   // (the page: Object.assign({}, e, {t: at}); nothing else of the event changes)
+  out = std::move(last);
 }
 
 }  // namespace thunder
