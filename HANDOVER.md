@@ -590,6 +590,11 @@ Still the same: ‹ PREV / NEXT › (`optDir` without `grid`), `[` `]`, all KEYS
 
 **To revert:** delete that one `optDir` line and the pad is as before on every screen. For tidiness: drop `!patNavOn &&` from the `HINT_OLD` line (and set `HINT.song / songP` back to "ALT+arrows next block", `songHintOld` to match), put the Mixer FX info line back to "ALT+▲▶ … ALT+▼◀", delete `padArrStep` and its test, add a changelog line, restore the README PAD bullet. Or `git revert` the 732 commit (touches nothing else).
 
+### 3 Dec, night: build 731, native playhead lands with the sound (branch `beta-native-playhead-lat`; engine half on `native`: `n1/native-playhead-lat`)
+- Owner 3 Dec 22:03: Mac native in sync; Fold speaker (no Bluetooth) 120 BPM / LPB 8, nothing on master, the playhead is ~4 lines (~250 ms) early. Earlier trace: the page delayed the playhead by the shell's outLat only; the browser engine adds `heardLat() + moFxLat()`.
+- Page: `thunder-core-client.js` (?v=16) stores `fxLat` (the core's `latency_frames`: master chain look-ahead + PDC, 0 from an older shell) from the `clock` event; `hostT(f)` = wall + offset + (outLat + fxLat) / sr for rows AND note flashes. It also takes the clock offset from the event's new `nowNs` (the shell's clock at the event) when present: Android's `wallNs` is the time the frame will be READ from the render-ahead ring, so (arrival - wallNs) landed early by the ring depth. Older shells: unchanged. Tests: `tests/native-client-pc5.test.js`.
+- Shell (native PR): `clock` gains `fxLat` and `nowNs`; Android outLat now comes from `AAudioStream_getTimestamp` (+ frames written; smoothed, floor = buffer size) instead of the buffer size. The ~250 ms is the speaker path's HAL/DAC delay that the buffer size never included; not verified on a device.
+- Owner's test: punch list "Playhead lands with the sound".
 ### 3 Dec, late: owner's results, build 730, PRs tidied
 - Owner passed all three 3 Dec night fixes on the Fold (Mac passed at 22:07; Mac native playhead in sync). New bug on the Fold: the playhead is ahead of the sound (punch list, top; cause traced, fix planned).
 - Build 730 (branch `beta-follow-phrases`): FOLLOW's middle choice displays "Phrases" (was "Pages"; internal value still PATTERN), info line names FULL / PHRASES / OFF.
@@ -1180,6 +1185,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 - [ ] Fold, PAD mode: INST: ALT+▲▼ to a block of another instrument shows that instrument. Sect: ALT onto a block shows its sect. ‹ PREV / NEXT › still step instruments / tracks / sects.
 - [ ] Computer in KEYS mode: Option + arrows exactly as before on every screen (⌥▲▼ on Mixer / FX / MOD / INST still step blocks).
 - [ ] PATTERN NAV off (Settings): the pad's ALT keys and hints are the old ones.
+- [ ] **Playhead lands with the sound (3 Dec, build 731 + the native shell from `n1/native-playhead-lat`).** Fold (native Android app, phone speaker, then Bluetooth) and Mac native app: a song with a suppressor or pump on the master, then one with nothing on the master, 120 BPM / LPB 8, PLAY. Pass: the playhead lands with the sound on both (no 4-line lead on the Fold speaker); the Mac stays in sync. Report the offset in lines if it is still off.
 
 #### How to run the open tests (added 3 Dec; the items below say which device and what a pass looks like)
 
