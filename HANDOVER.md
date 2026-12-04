@@ -567,6 +567,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 3 Dec, night: the four fixes are merged (supersedes the evening pick-up below)
+- Merged: #508 (beta, Mixer meters fall after a native STOP), #507 (beta, Send / Receive in the bus plan, port-aware, hash covers type / lab / text / ports), #510 (native, the same in mix.cpp `sr_edges`; `native/tools/mix-dump.mjs` regex updated), #509 (native, `LiveHost::resetFxLanes` at Stop and play start), sync #512 (beta → native). **Signed Android beta 1134** (native 6775694) is out: https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134. Mac / Windows rolling build dispatched from 6775694 (release `desktop-native-test`).
+- Still open: a native PLAY from a middle row does not chase effect commands above it (the page's `chaseFx` does). `android_render_ahead` failed 1 of 3 local reruns (40 ms hold timing check): watch it.
+
 ### 3 Dec, evening: PICK UP HERE (owner moved to a new chat at 18:10)
 Four fix PRs are open from the owner's 3 Dec Mac test. None merged yet. The owner said: keep moving, merge when checks pass, send percentage updates, say when to switch model (Opus is fine for all of this; nothing left needs Fable).
 1. **#507 (beta) Send / Receive in the bus plan.** A Send → Receive pair was ignored by busPlan (and chainOutTargetsOf, chainInSourcesOf, busOwnCheck, chainMods, chainReach), so a bus fed through a pair got no feeds and a Track In into a Send showed MS. `srEdges(mods, cables)` adds the pair edges, port-aware like srResolve (Receive Out ← Send In; Out R ← In R, else In), and busPlan's hash includes send / recv type, lab, text and cable ports (CodeRabbit's two findings, fixed in be1863c / 82eacee). `core/seq-core.js` regenerated; fixture `tests/fixtures/bus-into-bus-native.json` regenerated (20 cases). Full `npm test` passed before the last test-only fix; CI to confirm.
@@ -1141,6 +1145,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)**
+- [ ] **Mac or Fold native app, Mixer:** PLAY, then STOP. Pass: the track bars and the master L / R bars fall to empty within about a second.
+- [ ] **Mac or Fold native app:** the snare with an FLX late in the song: let the FLX play, STOP, go to the top, PLAY. Pass: no FLX until the song reaches it again.
+- [ ] **Any (browser or native), …chains:** Stereo mixer → Send (label or custom text) … Receive (same) → Chain Out 8. Pass: the tracks into the mixer show BS and are heard through track 8. And Track In 1 → Send A, Receive A → mixer → Chain Out 8: track 1 shows BS (not MS) and is heard.
 
 **Build 729 (messages use the new Settings names)**
 - [ ] **Phone or computer:** Settings → Sound → Advanced, change Engine. Pass: the message says "Engine: Classic, from the next PLAY." (or Tight timing / Native (beta)). Change Delay compensation: the message starts "Delay compensation …". Hide the bottom panel with its ✕: the message points at Settings → Screen → Bottom of the screen.
