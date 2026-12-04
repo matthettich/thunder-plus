@@ -409,6 +409,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   { const Json M = S_.S.get("smuteM"); hasSmuteM_ = M.isArr(); smuteM_.assign(kSongRows, 0); if (hasSmuteM_) for (size_t i = 0; i < M.size(); i++) { const Json v = M.at(i); if (v.isNum()) { const double y = v.asNum(); if (y >= 0 && y < kSongRows && y == std::floor(y)) smuteM_[(size_t)y] = 1; } } }
   for (int t = 0; t < kSeqTracks; t++) for (int k = 0; k < FXSLOTS; k++) { const Json A = t >= MT ? S_.mfx : S_.tfx.at((size_t)t), f = A.at((size_t)k); const std::string_view ty = truthy(f) ? f.get("type").asStr() : std::string_view();
     need_[t][k] = ty == "flex" ? 1 : ty == "sgate" ? 2 : ty == "retrig" ? 3 : 0; }
+  fb0_ = o_.freeBt > 0 && std::isfinite(o_.freeBt) ? o_.freeBt : 0;
   tr_.reset(new Tr[kSeqTracks]); lfS_.reset(new LfSt[(size_t)kSeqTracks * kLfN]);
   buildCounters();
   for (int t = 0; t < kSeqTracks; t++) fresh(tr_[t]);
@@ -441,6 +442,7 @@ Seq::~Seq() = default;
 bool Seq::takeOver(const Seq& old) {
   if (&old == this || old.sess_ != sess_ || old.ids_.size() > ids_.size()) return false;
   for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[t];
+  fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
   time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
@@ -716,7 +718,7 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
       const TgtId& g = ids_[(size_t)L.id]; const bool fl = g.kind == K_CUT || g.kind == K_RES || g.kind == K_DEC || g.kind == K_TCH; const int n = fl ? 1 : ne;
       const double cv = sentHas(L.id) ? sentVal_[(size_t)L.id] : g.own;
       const auto sw = [&](double tt, double v) { for (int j = i; j < n0; j++) { const Lfo& M = La[(size_t)j]; if (!M.present || M.id != L.id) continue;
-          v += lfoVal(M, *lfSt(t, j), bt_ + (tt - t0) * bpm_ / 60, lpbL); } return v; };   // MOD build 2: the trigger / depth state and the MODE, TRIG and PHASE live in lfoVal
+          const double bb = bt_ + (tt - t0) * bpm_ / 60; v += lfoVal(M, *lfSt(t, j), bb, lpbL, fb0_ + bb); } return v; };   // MOD build 2: the trigger / depth state and the MODE, TRIG and PHASE live in lfoVal
       if (!(g.kind == K_ENV || g.kind == K_ATK || g.kind == K_SUS || g.kind == K_REL)) for (int k = 0; k < n; k++) { const double tt = t0 + dur * k / n; tgtEvs(c, L.id, false, cd(js_round(sw(tt, cv)), 0, 255), tt); }
       const int ek = engIdx(g.kind);
       if (ek >= 0 && g.t < NT) { const int u = (int)g.t; if (!epSeen[u]) { epSeen[u] = true; epOrd[epN++] = u; } epHas[u] |= 1u << ek; for (int k = 0; k < ne; k++) epPts[u][ek][k] = sw(t0 + dur * k / ne, 0); } } }
@@ -725,12 +727,12 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
 }
 
 // ---- MOD build 2: MODE / TRIG / PHASE and the LFO commands (index.html lfoVal, lfoFold, lfoPut, lfNote, lfCmd: read those first; the same arithmetic in the same order) ----
-double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const {
+double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL, double f) const {   // f: the FREE clock in beats (index.html lfoVal: fb0 + b)
   bool hasTb = st.hasTb, hasDp = st.hasDp; double tb = st.tb, dp = st.dp;
   for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) { hasDp = true; dp = e.v; } else if (!hasTb || e.b > tb) { hasTb = true; tb = e.b; } }   // (a later-applied but older trigger never replaces a newer one)
   const double bpc = lfoBpc(M, lpbL);
   double x;
-  if ((M.tm == 1 || M.tm == 2) && (M.md || !M.ph)) { if (!hasTb) x = 0; else { double d0 = b - tb; if (d0 < 0) d0 = 0; x = d0 / bpc; } } else x = b / bpc;
+  if ((M.tm == 1 || M.tm == 2) && (M.md || !M.ph)) { if (!hasTb) x = 0; else { double d0 = b - tb; if (d0 < 0) d0 = 0; x = d0 / bpc; } } else x = (M.ph && !M.md ? f : b) / bpc;
   const double d = hasDp ? dp : M.dp;
   if (M.md) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
   const double cyc = std::floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
