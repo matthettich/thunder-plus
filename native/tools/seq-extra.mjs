@@ -64,6 +64,16 @@ function perform(j) {
   fxp['32:0'] = { type: 'retrig', mode: 1, div: 3, decay: 99, mix: 128 }; fxp['3:0'] = { type: 'not-this' }; fxp['40:1'] = { type: 'flex', pat: 2 };
   S.parts = [{ insts, mix: S.mix.map((m, t) => [(m.vol + 31 * t) % 256, (m.pan + 17 * t) % 256]), fx: fxp }, null, { insts: insts.slice(0, 4), mix: [[10, 20], [null, ''], ['77', 300]], fx: {} }];
 }
+// Build 734 (MOD build 1): eight LFOs on a track, RATE SYNC | LINES (rm 1 + ln). Values are what the page's normSong keeps (integers, ln 1-256), since the
+// page's makeSeq reads them as they are while native clamps / rounds them like normSong. Eight on track 0 (two share a target), more on 1 and the master.
+function lfo8(j, lpb) {
+  const S = j.song; S.lpb = lpb; perform(j); const P = S.perf;
+  P.lfo = {
+    0: [{ id: 'vol:0', sh: 0, rt: 3, dp: 80 }, { id: 'pan:0', sh: 1, rt: 4, dp: 120, rm: 1, ln: 16 }, { id: 'vol:0', sh: 2, rt: 5, dp: 60, rm: 1, ln: 3 }, { id: 'cut:0', sh: 4, rt: 2, dp: 100, rm: 1, ln: 8 },
+      { id: 'res:0', sh: 5, rt: 1, dp: 255, rm: 1, ln: 256 }, { id: 'pan:0', sh: 0, rt: 6, dp: 90, rm: 1, ln: 1 }, { id: 'dec:0', sh: 3, rt: 7, dp: 140 }, { id: 'env:0', sh: 1, rt: 3, dp: 100, rm: 1, ln: 24, }],
+    1: [{ id: 'pan:1', sh: 3, rt: 5, dp: 200, rm: 1, ln: 12 }, { id: 'fx:1:2:0', sh: 4, rt: 1, dp: 60 }, { id: 'pan:1', sh: 0, rt: 0, dp: 30, ln: 5 }],
+    32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, rm: 1, ln: 32 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120 }] };
+}
 function instruments(j) {
   const S = j.song; S.insts.forEach((I, i) => { if (i % 3 === 0) I.kf = 1; if (i % 4 === 1) I.hut = 5 + i % 40; if (i % 5 === 2) I.huv = 10 + (i * 7) % 80; if (i % 6 === 3) I.tsp = (i % 7) - 3; });
   S.scale = 5; S.sroot = 3; S.tune = [0, -12.5, 7, 0, 33, -50, 0, 4.25, 0, 0, 18, -3];
@@ -94,6 +104,11 @@ const CASES = [
       const at = new Array(33).fill(null); at[0] = q(0, 4, 5); at[1] = q(1, 4, 9); at[2] = q(2, 5, 3); at[4] = q(4, 3, 30); at[8] = q(8, 6, 0); at[6] = { row: 300, cr: 0, phrase: 1, step: 0 }; at[32] = q(32, 5, 2); return { row: 4, once: false, at, atRef: 0 }; }, max: 900 }),
   mk('x-only', j => { perform(j); }, { opt: { only: [0, 2, 4, 8], once: false }, max: 1500 }),
   mk('x-loop', j => { sprinkle(j, 19, ALL, 0.4); }, { opt: { loop: { y0: 2, y1: 11 } }, max: 1500 }),
+  // build 734: these two read their JS from native/tests/web-ref-lfo (the page's core with lfoBpc), not from the older beta pin; see that folder's README
+  mk('x-lfo8-lpb4', j => { lfo8(j, 4); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfo8-lpb8', j => { lfo8(j, 8); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfo8-lpbcmd', j => { lfo8(j, 8); sprinkle(j, 31, ['LPB', 'TPO'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
+  mk('x-lfo8-live', j => { lfo8(j, 4); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
@@ -108,7 +123,8 @@ for (const C of CASES) {
   const songFile = path.join(out, C.id + '.thunder'); fs.writeFileSync(songFile, JSON.stringify(j));
   const cf = path.join(out, C.id + '.case.json');
   fs.writeFileSync(cf, JSON.stringify({ id: C.id, full: true, file: songFile, mode: C.mode || 'song', opt: C.opt || {}, max: C.max || 0, vars: { vtrk: false, NSLOT: 16, TFX: tfxOf(j), ...(C.vars || {}) } }));
-  const js = execFileSync(process.execPath, [path.join(here, 'seq-dump.mjs'), '--case', cf, out], { encoding: 'utf8' }).trim();
+  const env = C.ref === 'lfo' ? { ...process.env, THUNDER_WEB_REF: path.resolve(here, '../tests/web-ref-lfo') } : process.env;
+  const js = execFileSync(process.execPath, [path.join(here, 'seq-dump.mjs'), '--case', cf, out], { encoding: 'utf8', env }).trim();
   if (!exe) { console.log(js); continue; }
   const r = spawnSync(exe, ['--case', cf, out], { encoding: 'utf8' });
   if (r.status !== 0) { bad++; console.log('FAIL ' + C.id + '\n  JS: ' + js + '\n' + (r.stdout || '').slice(0, 6000) + (r.stderr || '').slice(0, 2000)); }

@@ -284,7 +284,9 @@ void Seq::buildPerf() {   // perfOf(S): S.perf, or freshPerf() (no scenes' value
       const Json l = lk.get(key); if (truthy(l)) for (size_t n = 0; n < 4; n++) { const Json id = l.isArr() ? l.at(n) : Json(); if (truthy(id)) lk_[t][n] = intern(id); }
       const Json La = lfo.get(key); if (La.isArr()) { lfoIsArr_[t] = true;
         for (size_t i = 0; i < La.size(); i++) { const Json L = La.at(i); Lfo x; x.present = truthy(L); x.id = x.present ? intern(L.get("id")) : -1; x.ok = x.id >= 0 && ids_[(size_t)x.id].ok;
-          x.sh = L.get("sh").isNum() ? L.get("sh").asNum() : kNaN; x.rt = L.get("rt").isNum() ? L.get("rt").asNum() : kNaN; x.dp = jnum(L.get("dp")); lfo_[t].push_back(x); } } }
+          x.sh = L.get("sh").isNum() ? L.get("sh").asNum() : kNaN; x.rt = L.get("rt").isNum() ? L.get("rt").asNum() : kNaN; x.dp = jnum(L.get("dp"));
+          { const Json rm = L.get("rm"), ln = L.get("ln"); x.rm = rm.isNum() && rm.asNum() == 1; x.ln = nullish(ln) ? kNaN : cd(jint(ln, 16), 1, 256); }   // index.html normSong: rm 1 = LINES; ln clamp(int(ln, 16), 1, 256)
+          lfo_[t].push_back(x); } } }
   } else { for (int i = 0; i < PERF_MACROS; i++) { Macro M; M.v = 0; M.hasV = true; macros_.push_back(std::move(M)); } }
   pfXf_ = xf; pfMac_.assign(std::max<size_t>((size_t)PERF_MACROS, macros_.size()), 0); pfMacSet_.assign(pfMac_.size(), 0);
   for (int k = 0; k < 7; k++) for (int u = 0; u < NT; u++) { char key[16]; std::snprintf(key, sizeof key, "%s:%d", KIND_NAME[ENGK[k]], u); canon_[k][u] = -1; for (size_t i = 0; i < ids_.size(); i++) if (ids_[i].s == key) canon_[k][u] = (int)i; }
@@ -701,6 +703,7 @@ void Seq::engEmit(Ctx& c, int u, double t0, double dur, int ne, const double (*p
 }
 // lfoEvs(t, t0, dur): the TRACK LFOs of track t over [t0, t0 + dur), and the `eng` events of the tracks they (or the row) touch
 void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
+  const double lpbL = plpbOf(-1);   // api.lpb || S.lpb || 4: LINES rates follow the LPB command and the song's LPB (index.html lfoBpc)
   const int ne = std::min(4, tks_);   // lfoPts(false): LFO_PTS_LIVE = LFO_PTS_RENDER_FX = LFO_PTS_RENDER_PARAM = 4
   int epOrd[NT]; int epN = 0; bool epSeen[NT]; unsigned epHas[NT]; double epPts[NT][7][4];
   for (int u = 0; u < NT; u++) { epSeen[u] = false; epHas[u] = 0; }
@@ -710,7 +713,7 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
       const TgtId& g = ids_[(size_t)L.id]; const bool fl = g.kind == K_CUT || g.kind == K_RES || g.kind == K_DEC || g.kind == K_TCH; const int n = fl ? 1 : ne;
       const double cv = sentHas(L.id) ? sentVal_[(size_t)L.id] : g.own;
       const auto sw = [&](double tt, double v) { for (int j = i; j < n0; j++) { const Lfo& M = La[(size_t)j]; if (!M.present || M.id != L.id) continue;
-          const double rate = M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES[(int)M.rt] : 1, bt = (bt_ + (tt - t0) * bpm_ / 60) / rate, cyc = std::floor(bt); v += lfoAt(M.sh, bt - cyc, cyc) * M.dp / 2; } return v; };
+          const double rate = M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES[(int)M.rt] : 1, bt = (bt_ + (tt - t0) * bpm_ / 60) / rate, cyc = std::floor(bt); v += lfoAt(M.sh, bt - cyc, cyc) * M.dp / 2; } return v; };
       if (!(g.kind == K_ENV || g.kind == K_ATK || g.kind == K_SUS || g.kind == K_REL)) for (int k = 0; k < n; k++) { const double tt = t0 + dur * k / n; tgtEvs(c, L.id, false, cd(js_round(sw(tt, cv)), 0, 255), tt); }
       const int ek = engIdx(g.kind);
       if (ek >= 0 && g.t < NT) { const int u = (int)g.t; if (!epSeen[u]) { epSeen[u] = true; epOrd[epN++] = u; } epHas[u] |= 1u << ek; for (int k = 0; k < ne; k++) epPts[u][ek][k] = sw(t0 + dur * k / ne, 0); } } }

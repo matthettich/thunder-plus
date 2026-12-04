@@ -205,7 +205,7 @@ class Seq {
   struct SceneEnt { int id; bool inA, inB; double a, b; };
   struct MacTg { int id; double lo, hi; };
   struct Macro { double v; bool hasV; std::vector<MacTg> tg; };
-  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; };
+  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; bool rm; double ln; };   // rm: RATE = LINES (a cycle every ln lines, following the LPB); ln NaN when missing (16 where read). 8 LFOs a track: no cap here (build 734)
   struct PEv { uint8_t type; int track, slot, pi; double v; };
   struct PInst { bool present = false; double pad = 0, tsp = 0, vol = 0, pan = 0, ofs = 0; int hut = 0, huv = 0; bool kf = false, rev = false;
     int slc = 0; bool smode = false, sync = false; int sy = 0, grain = 1; double beats = 4;   // applyChop: I.slc|0, I.smode, I.sync (truthy) and I.sync|0, I.grain, I.beats || 4
