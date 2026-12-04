@@ -16,6 +16,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash   # `bash -e -o pipefail`: `npm test | tee` fails when a test fails (audit C-1)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
