@@ -25,11 +25,15 @@ const { page, errors } = B;
 let chooser = 0, download = 0;
 page.on('filechooser', async fc => { chooser++; try { await fc.setFiles(path.join(ROOT, 'sounds/ELECTRO.thunder')); } catch (e) {} });
 page.on('download', d => { download++; d.cancel().catch(() => {}); });
-await page.evaluate(() => {
-  window.__picks = 0;
+// Page-side helpers. A reload or navigation (the Mac shell's WebView reloads on some Settings changes, e.g. Engine / Apply) drops
+// everything set with page.evaluate, so prep() is idempotent and is called again before the panel sweeps use panelCtl.
+const prep = () => page.evaluate(() => {
+  if (!window.__picks) window.__picks = 0;
   const no = async () => { window.__picks++; const e = new Error('cancelled'); e.name = 'AbortError'; throw e; };
   window.showSaveFilePicker = no; window.showOpenFilePicker = no;
+  window.panelCtl = () => [...document.querySelectorAll('#gset button, #gset input[type=checkbox], #gset select')].filter(e => e.getClientRects().length);
 });
+await prep();
 
 const loadElectro = async () => { await page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), ELECTRO); await page.waitForTimeout(500); await app(page, 'setDirty(false), 1'); };
 await loadElectro();
@@ -131,15 +135,14 @@ async function sweepMenu(label, btnSel, hostSel, opts = {}) {
 
 
 // The open ⚙ / View / Audio & MIDI panel's controls, in order (the same list sweepPanel counts), and where to click one.
-await page.evaluate(() => { window.panelCtl = () => [...document.querySelectorAll('#gset button, #gset input[type=checkbox], #gset select')].filter(e => e.getClientRects().length); });
-const panelHit = i => page.evaluate(i => { const e = panelCtl()[i]; if (!e) return null; e.scrollIntoView({ block: 'nearest' });
+const panelHit = async i => { await prep(); return page.evaluate(i => { const e = panelCtl()[i]; if (!e) return null; e.scrollIntoView({ block: 'nearest' });
   const t = e.type === 'checkbox' && e.closest('label') ? e.closest('label') : e, r = t.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 12), y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
-  return { x, y, n: e.options ? e.options.length : 0, hit: h === t || t.contains(h) || e === h || (h && h.closest && h.closest('label') === e.closest('label')), on: h ? h.tagName + '.' + h.className : 'none' }; }, i);
+  return { x, y, n: e.options ? e.options.length : 0, hit: h === t || t.contains(h) || e === h || (h && h.closest && h.closest('label') === e.closest('label')), on: h ? h.tagName + '.' + h.className : 'none' }; }, i); };
 
 // The ⚙ / View / Audio & MIDI dropdowns are panels of controls (buttons, switches, sliders), not item lists: click each
 // button and toggle each checkbox (then put it back), and check something changed.
 async function sweepPanel(label, btnSel) {
-  await closeAll();
+  await prep(); await closeAll();
   await page.click(btnSel); await page.waitForTimeout(300);
   const ctl = await page.evaluate(() => panelCtl()
     .map((e, i) => ({ i, tag: e.tagName, type: e.type, id: e.id, t: (e.textContent || e.getAttribute('aria-label') || (e.closest('label') || {}).textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50) })));
@@ -150,13 +153,13 @@ async function sweepPanel(label, btnSel) {
     const why = skipWhy(c.t) || (/audReset|bMidiOn|bLearn|bUnlearn|updBtn/.test(c.id) ? 'hardware / network' : '');
     if (why) { T.add(name, 'SKIP', why); continue; }
     await closeAll(); takeErrors(errors);
-    await page.click(btnSel); await page.waitForTimeout(200);
+    await prep(); await page.click(btnSel); await page.waitForTimeout(200);
     const a = await snap();
     const ls0 = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => !/song|dirty|resume|undo|backup/.test(k)).map(([k, v]) => k + v.length + v.slice(0, 40))));
     const r = await panelHit(c.i);
     try {
       if (!r) throw new Error('control not found');
-      if (c.tag === 'SELECT') { if (r.n < 2) { T.add(name, 'NOTE', 'only one option'); continue; } await page.evaluate(i => { const s = panelCtl()[i]; s.value = s.options[s.selectedIndex === 1 ? 0 : 1].value; s.dispatchEvent(new Event('change', { bubbles: true })); }, c.i); }
+      if (c.tag === 'SELECT') { if (r.n < 2) { T.add(name, 'NOTE', 'only one option'); continue; } await prep(); await page.evaluate(i => { const s = panelCtl()[i]; s.value = s.options[s.selectedIndex === 1 ? 0 : 1].value; s.dispatchEvent(new Event('change', { bubbles: true })); }, c.i); }
       else { if (!r.hit) throw new Error('covered by ' + r.on); await page.mouse.click(r.x, r.y); }
     } catch (e) { T.add(name, false, 'click failed: ' + e.message.split('\n')[0]); continue; }
     await page.waitForTimeout(450);
@@ -186,7 +189,8 @@ try {
   if (want('tabs')) {
     for (const v of ['Synth', 'Waves', 'Chains', 'Tracker']) {
       await page.locator('#segView button', { hasText: v }).click(); await page.waitForTimeout(900);
-      const now = await app(page, 'view'); T.add(`top tab ${v}`, now === v.toLowerCase() && !takeErrors(errors).length, 'view=' + now);
+      let now = await app(page, 'view');
+      for (let k = 0; k < 20 && now !== v.toLowerCase(); k++) { await page.waitForTimeout(250); now = await app(page, 'view'); }   // a slow shell (Mac WebView) switches late T.add(`top tab ${v}`, now === v.toLowerCase() && !takeErrors(errors).length, 'view=' + now);
     }
     for (const s of SCREENS) {
       await page.locator('.ttabs button', { hasText: new RegExp('^' + s.toUpperCase() + '$') }).first().click(); await page.waitForTimeout(400);
@@ -253,9 +257,14 @@ try {
     await ctxSweep('Project row', () => go('tracker', 'project'), () => rect('#tGrid [data-y="1"]'));
     await ctxSweep('Bottom deck VOL fader', () => go('tracker', 'song'), () => rect('#stVol'));
     await ctxSweep('Synth pad', () => go('synth'), () => rect('#pads .pad[data-pad="1"]'));
-    await ctxSweep('Synth layer strip', () => go('synth'), () => rect('#strip .lcell'));
+    // The layer strip is only shown for a pad whose engine is Layers (an engine pad hides it): pick the first such pad.
+    const layerPad = async () => { await go('synth'); for (let i = 0; i < 16; i++) { if (await rect('#strip .lcell')) return; const p = await rect(`#pads .pad[data-pad="${i}"]`); if (p) { await page.mouse.click(p.x, p.y); await page.waitForTimeout(250); } } };
+    await ctxSweep('Synth layer strip', layerPad, () => rect('#strip .lcell'));
     await ctxSweep('Synth slider (Level)', () => go('synth'), () => rect('#vRows input[type=range]'));
-    await ctxSweep('Side panel (map)', () => go('tracker', 'song'), () => rect('#tMap [data-v="mixer"]'));
+    // The screen buttons in the side panel are hidden by design on a mouse desktop (>= 1100px: the tabs above repeat them; below
+    // that, with Arrange beside, the whole side panel goes), so force them visible with a style, to test their right-click menu.
+    await ctxSweep('Side panel (map)', async () => { await go('tracker', 'song'); await page.evaluate(() => { if (!document.getElementById('sweepMap')) { const st = document.createElement('style'); st.id = 'sweepMap'; st.textContent = 'body .tside, body .tside .tmap{display:grid !important}'; document.head.append(st); } }); await page.waitForTimeout(300); }, () => rect('#tMap [data-v="mixer"]'));
+    await page.evaluate(() => { const st = document.getElementById('sweepMap'); if (st) st.remove(); });
     await ctxSweep('Meter strip', () => go('tracker', 'phrase'), () => rect('#tMeters .mtr'));
     await ctxSweep('FX bar value', async () => { await go('tracker', 'phrase'); await app(page, `(window.__seqTest.fxSet(0, 'comp'), cTrack = 0, draw(), 1)`); await page.waitForTimeout(400); }, () => rect('#dkFxBar .dkfc .fr span'));
   }
