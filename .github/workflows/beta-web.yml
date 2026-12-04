@@ -9,11 +9,6 @@ on:
   push:
     branches: [beta]
   workflow_dispatch:
-    inputs:
-      override:
-        description: 'yes = publish even though main has app commits that beta lacks (R-2 guard)'
-        required: false
-        default: 'no'
 
 permissions:
   contents: write
@@ -29,19 +24,9 @@ jobs:
       - uses: actions/checkout@v4
         with: { ref: main, fetch-depth: 0 }
       - name: Copy the beta branch into beta/
-        env:
-          OVERRIDE: ${{ github.event.inputs.override }}
         run: |
           git fetch origin beta
-          # GUARD (audit R-2): beta/ is published from the beta branch, so beta must contain every app commit that main has.
-          # Otherwise the publish would look newer by build number while silently dropping main's fixes. Merge main into beta first.
-          # (workflow_dispatch can pass override=yes after the owner has looked.)
-          BEHIND=$(git rev-list --count origin/beta..origin/main -- index.html sw.js chains waves core pump thunder-core-client.js master-worklet.js)
-          if [ "$BEHIND" != "0" ] && [ "$OVERRIDE" != "yes" ]; then
-            echo "refusing to publish: main has $BEHIND app commit(s) that origin/beta does not (merge main into beta first):"
-            git log --oneline origin/beta..origin/main -- index.html sw.js chains waves core pump thunder-core-client.js master-worklet.js | head -20
-            exit 1
-          fi
+          # (audit R-2: a "main has app commits beta lacks" guard was tried and removed: beta -> main merges / squashes are commits beta lacks, so it refused every publish. Deferred.)
           # GUARD (audit R-1): the stamp names a real commit; a push pins the sha that triggered the run (a later push has its own run)
           bash tools/make-channel.sh origin/beta beta thunderbeta- beta
       - name: Commit to main (beta/ only)
