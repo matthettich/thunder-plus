@@ -590,6 +590,27 @@ Still the same: ‹ PREV / NEXT › (`optDir` without `grid`), `[` `]`, all KEYS
 
 **To revert:** delete that one `optDir` line and the pad is as before on every screen. For tidiness: drop `!patNavOn &&` from the `HINT_OLD` line (and set `HINT.song / songP` back to "ALT+arrows next block", `songHintOld` to match), put the Mixer FX info line back to "ALT+▲▶ … ALT+▼◀", delete `padArrStep` and its test, add a changelog line, restore the README PAD bullet. Or `git revert` the 732 commit (touches nothing else).
 
+### 4 Dec, morning: PLAN, MOD drawn LFOs, modes, triggers, 8 LFOs (owner's decisions; not started)
+The owner wants this built (he will start it from another chat). It mostly replaces automation lanes: "The only thing that we miss that I'd like is different curves, but with 4 mods, that seems ok". Automation lanes are off the list unless he asks again.
+
+**Decisions (owner, 4 Dec 08:17–08:22)**
+- **8 LFOs per track** (was 4). On the page this is one constant (`PLFO_MAX = 4`, index.html ~22534). The MOD screen layout needs 8 rows plus scopes on the folded Fold. Native reads the song's arrays; check for a fixed cap in seq.h `Lfo` / song.cpp. Old songs load unchanged.
+- **RATE: SYNC | LINES switch.** LINES = one cycle (or the one-shot's length) every N lines, following LPB.
+- **MODE per LFO: Loop | One-shot.** A one-shot **holds its last value** at the end.
+- **TRIGGER per LFO: None | Note | Command.** None means locked to the song as now (MOD's phase comes from song position). Note means **notes on the LFO's own track only**, with a setting **EVERY note | when FINISHED** (owner: build it as a setting if not hard, else start with EVERY and add FINISHED later). Command means a tracker command restarts it. The owner chose these three; "block start" was dropped (a command on row 0 does it).
+- **PHASE: SYNC | FREE (per LFO).** SYNC starts at the beginning of the wave (a zero crossing for the stock waves) on PLAY or on its trigger. FREE runs free, ignoring song position. The owner asked for "a sync and free command"; build it as a per-LFO setting, and maybe a command too (ask).
+- **Smoothing:** a setting for drawn or stepped shapes if easy. Otherwise shapes play smooth (no clicks).
+- **Tracker commands (owner liked all three):** restart LFO n; pick shape n for LFO n (different curves in different places without copying phrases); set LFO n depth (00–FF; maybe glide like other commands). Names and columns: follow the FX command conventions and the help sheet.
+- **Drawn shapes live in a song library** (owner's choice). A shape list (add, name, duplicate, delete); an LFO's SHAPE picks a stock wave or a library shape. Handle an LFO whose shape is deleted (falls back to Sine and says so). The editor on MOD: draw 16–64 steps by touch drag on the Fold and with keys on the computer (EDIT + arrows); stepped or smooth.
+
+**Build order (lead's estimate, about 4 builds)**
+1. 8 LFOs + RATE SYNC | LINES.
+2. MODE, TRIGGER (Note with EVERY | FINISHED, Command), PHASE SYNC | FREE, the restart and depth commands.
+3. Shape library + drawing editor + smoothing.
+4. Pick-shape command, polish, help sheet.
+
+Each build changes both engines: the page's `lfoAt` / `modMix` (index.html ~23105, ~29166) and the native seq / MOD path (native/core/src/seq). Keep them identical, with a parity test. Saved-song format: version-tolerant (old songs load; new fields default to today's behaviour). Punch-list items for each build: Fold + Mac.
+
 ### 4 Dec, overnight: PICK UP HERE (merged; Android beta 1139 out)
 - Merged into `native`: #521 (clock event carries `fxLat` + `nowNs`; Android outLat from the AAudio timestamp), #517 (native PLAY from a middle row chases the effect commands above it; `seq_chase_fx`, `LiveHost::bookChase`, ctest `live_chase_fx`). Into `beta`: #519 (build 731, page half of the playhead fix), #520 (build 732, pad ALT + arrows, re-made from #364; #364 closed), #522 (Windows weekend checklist). Sync #523 (beta 730–732 → native).
 - Both native PRs' only CI failures were the known macOS runner flakes (`desktop_audio_session`, `desktop_midi_manager`); Linux GCC first died mid-build ("Terminated") and passed on re-run. Merged #521 then #517 without a combined CI run (clean textual merge in live_host.cpp); combined check DONE: native dispatch 47291083408 passed clang, sanitizers, MSVC, clang-cl, wasm; Mac only the `desktop_audio_session` flake; GCC kept dying mid-link ("Terminated") because `native.yml` built with a bare `-j` (OOM): #525 caps it at `-j "$(nproc)"` and its GCC run on the combined tree passed. `native-desktop.yml` passed (Mac + Windows zips refreshed).
