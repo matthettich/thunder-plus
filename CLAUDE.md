@@ -16,6 +16,7 @@
 - **The owner's running test list is "Owner's punch list" in `HANDOVER.md`.** Every build adds its tests there as tickable items
   (which device, what a pass looks like); an item leaves only when the owner reports a result (then it is ticked or becomes a bug
   entry). "Give me my test checklist" means: read that section and make a Claude Doc grouped by phone, computer and hardware.
+- **Prompts and plans for another session** (overnight runs, pick-up prompts, delegated work): state the permissions it has, in words: merge PRs when checks pass (and the review rules in HANDOVER), push, create branches, open PRs, dispatch workflows and other git / GitHub actions. Sessions in auto mode block a merge they weren't told they may do, so say it in the prompt (owner, 4 Dec).
 - Day-to-day work goes on the `beta` branch; `main` only by merging `beta` when the owner asks. Keep `HANDOVER.md` up to
   date at the end of a session.
 - `FlexCore`, `StepGateCore`, `RetrigCore`, `clkSpb` in `chains/` and `waves/` worklets are generated from `index.html`: after changing one, run `node tools/make-fx-cores.mjs` (as `node tools/make-core.mjs` for `makeSeq`).
