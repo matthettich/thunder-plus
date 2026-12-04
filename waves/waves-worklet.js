@@ -5789,16 +5789,17 @@ withLevels(Comp);   // METERING: Pressure shows its levels in and out
    period long, losing a little each pass (Decay) and its top end faster (the damping filter, also Bright). The delay
    is shortened by the filter's own delay so it stays in tune. A new pluck adds to a string that's still ringing.
    Self-contained: one copy in the pads' engine (the "Pluck string" layer) and one in …waves (the String module). */
+const KS_EX = new Float32Array(4096), KS_SRC = new Float32Array(4096);   // = KSString.N: one pluck's excitation and its pre-notch copy
 class KSString {
   constructor(sr){ this.sr = sr; this.N = 4096; this.b = new Float32Array(this.N); this.w = 0; this.lp = 0; this.dc = 0; this.dx = 0; this.on = false; }
   // rnd: a function returning 0…1 (the caller's seeded random, so renders repeat exactly)
   pluck(P, bright, pos, amp, rnd){
     P = Math.max(2, Math.min(this.N - 4, P));
-    const n = Math.ceil(P) + 2, k = 0.04 + 0.96 * bright * bright, ex = new Float32Array(n); let lp = 0, pk = 1e-9;
+    const n = Math.ceil(P) + 2, k = 0.04 + 0.96 * bright * bright, ex = KS_EX; let lp = 0, pk = 1e-9;   // KS_EX/KS_SRC: scratch made once (no allocation per pluck on the audio thread)
     for (let i = 0; i < n; i++){ lp += (rnd() * 2 - 1 - lp) * k; ex[i] = lp; }
     // the pick position: less a copy delayed by pos × period, which notches the harmonics a pluck there wouldn't excite
     const d = Math.max(1, Math.round(pos * P));
-    if (pos > 0.01){ const src = ex.slice(), L = Math.max(2, Math.round(P)); for (let i = 0; i < n; i++) ex[i] = src[i] - src[((i - d) % L + L) % L]; }   // round the period, as the string is
+    if (pos > 0.01){ const src = KS_SRC; src.set(ex.subarray(0, n)); const L = Math.max(2, Math.round(P)); for (let i = 0; i < n; i++) ex[i] = src[i] - src[((i - d) % L + L) % L]; }   // round the period, as the string is
     let m = 0; for (let i = 0; i < n; i++) m += ex[i]; m /= n;
     for (let i = 0; i < n; i++){ ex[i] -= m; pk = Math.max(pk, Math.abs(ex[i])); }
     const g = amp / pk, B = this.b, N = this.N;
@@ -6277,6 +6278,7 @@ class WavesProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < L.length; i++){ L[i] += e.busesL[o + i]; if (R !== L) R[i] += e.busesR[o + i]; }
     }
     for (let i = 0; i < L.length; i++){ L[i] = soft(L[i]); if (R !== L) R[i] = soft(R[i]); }
+    for (let i = 0, n = L.length; i < n; i++){ const a = L[i], b = R[i]; if (a - a !== 0) L[i] = 0; if (b - b !== 0) R[i] = 0; }   // a non-finite sample never reaches the output
     if (e.telemetryOn && (++this._blocks % 12) === 0) this.port.postMessage({ target:TARGET, op:OP.meter, value:e.telemetry() });
     else if (!e.telemetryOn) this._blocks++;
     return true;
@@ -6375,7 +6377,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     let pk = 0;
     for (let i = 0; i < n; i++){
       let a = e.busesL[off + i] * g, b = e.busesR[off + i] * g; if (dr){ a = Math.tanh(a * dr) * dn; b = Math.tanh(b * dr) * dn; }
-      a = soft(a); b = soft(b); L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; }
+      a = soft(a); b = soft(b); if (a - a !== 0) a = 0; if (b - b !== 0) b = 0; L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; }
     this.quiet = held || pk > 2e-5 ? 0 : this.quiet + n;
     this.ms += Date.now() - t0; this.fr += n;
     if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, outs[0]);
