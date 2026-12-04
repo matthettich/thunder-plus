@@ -100,7 +100,7 @@ int main() {
       const double mean = (noteAt.back() - noteAt.front()) / (double)(noteAt.size() - 1), tol = 20.0 + jit;
       std::printf("note spacing (ms): min %.2f max %.2f mean %.2f (a beat at 120 bpm = 500; mean tolerance +-%.1f)\n", mn, mx, mean, tol);
       CHECK(std::fabs(mean - 500.0) < tol, "notes arrive a beat apart on average (mean %.2f ms, tolerance %.1f)", mean, tol);
-      CHECK(mn > 150 && mx < 900 + 4 * jit, "no note lost, doubled or a beat late (min %.2f max %.2f ms)", mn, mx); } }
+      CHECK(mn > 150 && mx < std::min(980.0, 900 + 4 * jit), "no note lost, doubled or a beat late (min %.2f max %.2f ms)", mn, mx); } }
   { std::vector<double> spacing; int64_t prev = 0; for (auto& g : got) if (!g.b.empty() && g.b[0] == 0xF8) { if (prev) spacing.push_back((double)(g.sentNs - prev) / 1e6); prev = g.sentNs; }
     if (spacing.size() > 10) { double mean = 0; for (double x : spacing) mean += x; mean /= spacing.size(); double sd = 0; for (double x : spacing) sd += (x - mean) * (x - mean); sd = std::sqrt(sd / spacing.size()); std::printf("clock tick spacing: mean %.3f ms (20.833 expected) sd %.3f ms\n", mean, sd); CHECK(std::fabs(mean - 20.833) < 2.0, "the clock runs at 24 ppqn at 120 bpm"); } }
   { thunder::JsonDoc d; d.parse(mm.portsEvent()); CHECK(d.root().arr("ports").size() == 4 && d.root().arr("ports").at(0).num("state") == 1 && d.root().arr("ports").at(0).str("name") == "Synth A" && d.root().arr("ports").at(0).num("clock") == 1, "letter A is Synth A, ok, clock on"); }
