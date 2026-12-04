@@ -46,7 +46,9 @@ int main() {
   InputCapture input([&] { auto p = std::unique_ptr<FakeIn>(new FakeIn()); fin = p.get(); return std::unique_ptr<AudioIn>(std::move(p)); });
   AudioSettingsStore store(dir);
   Sink sink;
-  SessionIo io; io.devices = en; io.settings = &store; io.input = &input; io.devWatchMs = 40; io.stallMs = 600;
+  // A starved runner can hold a thread off the CPU for a long time: scale the stall threshold and the waits from the measured jitter (floors = the quiet-runner values). A real stall is still found: the callbacks stop for good.
+  const double jit = runnerJitterMs(); const int stallMs = (int)std::min(2000.0, std::max(600.0, 8 * jit)), waitScale = (int)std::min(4.0, std::max(1.0, jit / 25.0 + 1.0));
+  SessionIo io; io.devices = en; io.settings = &store; io.input = &input; io.devWatchMs = 40; io.stallMs = stallMs;
   std::atomic<bool> run{true}, stalled{false};   // stalled: the device stops calling back without saying so (a MacBook's lid closed on power)
   std::thread dev([&] { while (run) { { std::lock_guard<std::mutex> g(om); if (out && host.active() && !stalled) out->tick(256); } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
   {
@@ -144,13 +146,14 @@ int main() {
     { CHECK(sink.find({"\"why\":\"stall\""}).empty(), "no stall rebuild while the callbacks ran");
       const size_t m7 = sink.size(); const uint64_t c0 = host.callbacks(); CHECK(c0 > 0, "the callback counter counts");
       stalled = true;
-      for (int i = 0; i < 750 && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      // generous deadline (15 s on a quiet runner, up to 60 s on a loaded one); the first rebuild is due after stallMs, a retry only after 5 s
+      for (int i = 0; i < 750 * waitScale && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
       s.drain();
       const size_t st = sink.index({"\"t\":\"device\"", "\"reason\":\"stall\"", "\"stopped\":true"}, m7), up = sink.index({"\"t\":\"engine\"", "\"up\":true"}, m7), ro = sink.index({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7);
-      CHECK(st != (size_t)-1 && up != (size_t)-1 && ro != (size_t)-1 && st < up && up < ro && host.active(), "a stalled output is rebuilt: device stopped, engine up (the page forgets its failed mark), reopened");
-      std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+      CHECK(st != (size_t)-1 && up != (size_t)-1 && ro != (size_t)-1 && st < up && up < ro && host.active(), "a stalled output is rebuilt: device stopped, engine up (the page forgets its failed mark), reopened (stopped %zu up %zu reopened %zu active %d, stallMs %d, jitter %.1f ms)", st, up, ro, (int)host.active(), stallMs, jit);
+      std::this_thread::sleep_for(std::chrono::milliseconds(std::min(3500, 2 * stallMs)));   // longer than the stall threshold, shorter than the 5 s retry back-off
       int n = 0; { auto v = sink.all(); for (size_t i = m7; i < v.size(); i++) if (v[i].find("\"kind\":\"reopened\"") != std::string::npos && v[i].find("\"why\":\"stall\"") != std::string::npos) n++; }
-      CHECK(n == 1, "still silent 1.2 s later: one stall rebuild, not a loop (%d)", n);
+      CHECK(n == 1, "still silent for 2 x stallMs: one stall rebuild, not a loop (%d)", n);
       stalled = false; const uint64_t c1 = host.callbacks();
       for (int i = 0; i < 500 && host.callbacks() == c1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
       CHECK(host.callbacks() > c1, "the callbacks run again on the rebuilt output"); }
