@@ -6,7 +6,7 @@ const src = H.read('index.html');
 function cut(re, what){ const m = src.match(re); assert.ok(m, `index.html: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 
 function ctx(){
-  const blk = cut(/function chainMods\(t\)\{[\s\S]*?\n(?=\/\/ The editor's value formats)/, 'chainMods, chainReach and chainFeed');
+  const blk = cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut(/function chainMods\(t\)\{[\s\S]*?\n(?=\/\/ The editor's value formats)/, 'chainMods, chainReach and chainFeed');
   const c = vm.createContext({ Math, Set, Map, Array, Number, NT: 12,
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)), int: (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d });
   vm.runInContext(blk, c); return c;
