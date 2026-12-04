@@ -44,7 +44,7 @@ jobs:
       - if: ${{ matrix.pass == 'gcc' }}
         run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release
       - if: ${{ matrix.pass == 'gcc' }}
-        run: cmake --build build -j
+        run: cmake --build build -j "$(nproc)"   # 4 Dec: a bare -j ran every link at once and the GCC runner killed the build mid-link ("Terminated") on 3 of 4 runs
       - name: Toolchain
         run: c++ --version | head -1; clang++ --version | head -1; ldd --version | head -1; node --version
       - if: ${{ matrix.pass == 'gcc' }}
@@ -64,7 +64,7 @@ jobs:
         if: ${{ matrix.pass == 'clang' }}
         run: |
           CXX=clang++ CC=clang cmake -S native -B build-clang -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-clang -j
+          cmake --build build-clang -j "$(nproc)"
           ctest --test-dir build-clang --output-on-failure
       # N1 review fixes: the same tests again under AddressSanitizer + UBSan (undefined behaviour is fatal), in a second build directory.
       - name: Sanitizers (ASan + UBSan)
