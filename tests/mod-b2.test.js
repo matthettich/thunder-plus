@@ -142,7 +142,7 @@ test('TRIG Note under HUMAN TIME: the trigger is the note\'s own (shifted) time'
   const S = mkSong(rows, { 0: [L({ tm: 1, rt: 5 })] }, 1); S.insts = [{ hut: 50 }];
   const evs = play(S, {}, 16), nt = evs.find(e => e.type === 'note');
   assert.ok(nt && Math.abs(nt.t - 0.25) > 1e-6 && Math.abs(nt.t - 0.25) <= 0.05 + 1e-9, 'the note moved: ' + (nt && nt.t));
-  evs.filter(e => e.type === 'tpn' && e.track === 0 && e.t < 1.5).forEach(e => assert.equal(e.v, e.t < nt.t - 1e-9 ? saw(0, 100) : saw((e.t - nt.t) * 2 / 4, 100), 't=' + e.t));
+  evs.filter(e => e.type === 'tpn' && e.track === 0 && e.t < 1.5).forEach(e => { const want = e.t < nt.t - 1e-9 ? saw(0, 100) : saw((e.t - nt.t) * 2 / 4, 100); assert.ok(Math.abs(e.v - want) <= 1, 't=' + e.t + ': ' + e.v + ' vs ' + want); });   // ±1: the random HUMAN TIME offset can land a value on a rounding edge
 });
 
 test('PHASE FREE (build 736): a FREE loop runs on o.freeBt + beats since PLAY and continues across PLAYs; SYNC restarts; renders (no freeBt) are 0', () => {

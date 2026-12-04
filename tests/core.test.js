@@ -6,8 +6,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const ROOT = path.join(__dirname, '..');
-const haveAcorn = [process.env.ACORN, '/opt/npm-tools/node_modules', path.join(ROOT, 'node_modules'), '/usr/lib/node_modules', '/usr/local/lib/node_modules'].some(d => d && fs.existsSync(path.join(d, 'acorn')));
-test('core/seq-core.js is up to date with index.html', { skip: !haveAcorn && 'acorn not installed' }, () => {
+test('core/seq-core.js is up to date with index.html', () => {   // audit H-3: no skip; without acorn the generator exits non-zero and this fails (run `npm install`)
   execFileSync(process.execPath, [path.join(ROOT, 'tools/make-core.mjs'), '--check'], { stdio: 'pipe' });
 });
 test('core/seq-core.js registers the thunder-core processor', () => {
