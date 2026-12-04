@@ -567,6 +567,12 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 3 Dec, night: build 731, native playhead lands with the sound (branch `beta-native-playhead-lat`; engine half on `native`: `n1/native-playhead-lat`)
+- Owner 3 Dec 22:03: Mac native in sync; Fold speaker (no Bluetooth) 120 BPM / LPB 8, nothing on master, the playhead is ~4 lines (~250 ms) early. Earlier trace: the page delayed the playhead by the shell's outLat only; the browser engine adds `heardLat() + moFxLat()`.
+- Page: `thunder-core-client.js` (?v=16) stores `fxLat` (the core's `latency_frames`: master chain look-ahead + PDC, 0 from an older shell) from the `clock` event; `hostT(f)` = wall + offset + (outLat + fxLat) / sr for rows AND note flashes. It also takes the clock offset from the event's new `nowNs` (the shell's clock at the event) when present: Android's `wallNs` is the time the frame will be READ from the render-ahead ring, so (arrival - wallNs) landed early by the ring depth. Older shells: unchanged. Tests: `tests/native-client-pc5.test.js`.
+- Shell (native PR): `clock` gains `fxLat` and `nowNs`; Android outLat now comes from `AAudioStream_getTimestamp` (+ frames written; smoothed, floor = buffer size) instead of the buffer size. The ~250 ms is the speaker path's HAL/DAC delay that the buffer size never included; not verified on a device.
+- Owner's test: punch list "Playhead lands with the sound".
+
 ### 3 Dec, night: the four fixes are merged (supersedes the evening pick-up below)
 - Merged: #508 (beta, Mixer meters fall after a native STOP), #507 (beta, Send / Receive in the bus plan, port-aware, hash covers type / lab / text / ports), #510 (native, the same in mix.cpp `sr_edges`; `native/tools/mix-dump.mjs` regex updated), #509 (native, `LiveHost::resetFxLanes` at Stop and play start), sync #512 (beta → native). **Signed Android beta 1134** (native 6775694) is out: https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134. Mac / Windows rolling build dispatched from 6775694 (release `desktop-native-test`).
 - Still open: a native PLAY from a middle row does not chase effect commands above it (the page's `chaseFx` does). `android_render_ahead` failed 1 of 3 local reruns (40 ms hold timing check): watch it.
@@ -1141,6 +1147,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- [ ] **Playhead lands with the sound (3 Dec, build 731 + the native shell from `n1/native-playhead-lat`).** Fold (native Android app, phone speaker, then Bluetooth) and Mac native app: a song with a suppressor or pump on the master, then one with nothing on the master, 120 BPM / LPB 8, PLAY. Pass: the playhead lands with the sound on both (no 4-line lead on the Fold speaker); the Mac stays in sync. Report the offset in lines if it is still off.
 
 #### How to run the open tests (added 3 Dec; the items below say which device and what a pass looks like)
 

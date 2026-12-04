@@ -56,6 +56,22 @@ test('a rows event becomes a tp.q item {t, pos[], bpm, tks, line}: t = wall(f) +
   assert.equal(it.pos[32].phrase, -1); assert.equal(it.pos[32].sect, -1, 'master column: its grid cell is empty');
   assert.deepEqual(r.pg.tp.q.map(x => x.t), [it.t], 'the page queue holds it');
 });
+test('t = wall + offset + (outLat + fxLat) / sr: the core\'s own delay (master chain + PDC) moves rows and note flashes together; an older shell without fxLat is unchanged', async () => {
+  const r = await playing();
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480, fxLat: 2400 });   // 50 ms of master look-ahead
+  r.emit('rows', ev(52800, [E(0, 0, 4)]));
+  assert.ok(Math.abs(r.rows[0].t - (5000 + 100 + 10 + 50) / 1000) < 1e-9, 'due ' + r.rows[0].t);
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480 });   // no fxLat: 0
+  r.emit('rows', ev(57600, [E(0, 0, 8)]));
+  assert.ok(Math.abs(r.rows[1].t - (5000 + 200 + 10) / 1000) < 1e-9, 'due ' + r.rows[1].t);
+});
+test('nowNs (the shell clock at the event) sets the offset when present: a wallNs ahead of now by the ring depth does not make the rows early', async () => {
+  const r = await playing();   // first pairs: wallNs 100e9 at page time 5000
+  r.setNow(5100); r.emit('clock', { f: 60000, wallNs: 100.3e9, sr: 48000, outLat: 480, nowNs: 100.1e9 });   // wallNs is 200 ms ahead of the shell's now
+  // offset from nowNs: 5100 - 100100 = -95000 (same as before); from wallNs it would be -95200 and every row 200 ms early
+  r.emit('rows', ev(60000, [E(0, 0, 0)]));
+  assert.ok(Math.abs(r.rows[0].t - (100300 - 95000 + 10) / 1000) < 1e-9, 'due ' + r.rows[0].t);
+});
 test('the offset is a lower envelope: a late clock event does not move it, a quicker one does', async () => {
   const r = await playing();
   r.setNow(6600); r.emit('clock', { f: 96000, wallNs: 101e9, sr: 48000, outLat: 480 });   // this one arrived 600 ms later than the first pair's spacing says: the offset stays (it lets up 0.16 ms in 1.6 s)
