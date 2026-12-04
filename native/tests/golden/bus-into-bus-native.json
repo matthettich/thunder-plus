@@ -6393,6 +6393,2251 @@
   }
  },
  {
+  "id": "pair letter A",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "4": [
+     0,
+     1
+    ]
+   },
+   "pure": 3,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 16,
+   "audible": 65535,
+   "labels": [
+    "BS",
+    "BS",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair text, spaces / case / U+2217",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "  A ∗ K2 "
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "a ∗ k2"
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "4": [
+     0,
+     1
+    ]
+   },
+   "pure": 3,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 16,
+   "audible": 65535,
+   "labels": [
+    "BS",
+    "BS",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair mismatched letters",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 2
+      }
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {},
+   "pure": 0,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 16,
+   "audible": 65535,
+   "labels": [
+    "MS",
+    "MS",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair empty text",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": ""
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "  "
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {},
+   "pure": 0,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 16,
+   "audible": 65535,
+   "labels": [
+    "MS",
+    "MS",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair letter wins over text",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      },
+      "text": "x"
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      },
+      "text": "y"
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "4": [
+     0,
+     1
+    ]
+   },
+   "pure": 3,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    16,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 16,
+   "audible": 65535,
+   "labels": [
+    "BS",
+    "BS",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair, one Send two Receives",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "r1",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "r2",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "o5",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 5
+      }
+     },
+     {
+      "id": "o6",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 6
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r1",
+       "out"
+      ],
+      "to": [
+       "o5",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r2",
+       "out"
+      ],
+      "to": [
+       "o6",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    false,
+    false,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    48,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "4": [
+     0
+    ],
+    "5": [
+     0
+    ]
+   },
+   "pure": 1,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    48,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 48,
+   "audible": 65535,
+   "labels": [
+    "BS",
+    "--",
+    "--",
+    "--",
+    "ON",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair closes a loop",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "sa",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "x"
+     },
+     {
+      "id": "ra",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "x"
+     },
+     {
+      "id": "sb",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "y"
+     },
+     {
+      "id": "rb",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 0
+      },
+      "text": "y"
+     },
+     {
+      "id": "o1",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "o2",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "sa",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "ra",
+       "out"
+      ],
+      "to": [
+       "o2",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "sb",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rb",
+       "out"
+      ],
+      "to": [
+       "o1",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "1": [
+     0
+    ]
+   },
+   "pure": 1,
+   "pre": 0,
+   "loop": true,
+   "loopEdges": [
+    [
+     1,
+     0
+    ]
+   ],
+   "srcAll": [
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 3,
+   "audible": 65535,
+   "labels": [
+    "ON",
+    "LP",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
+  "id": "pair upstream of a mixer (owner 17:37)",
+  "S": {
+   "chainPatch": {
+    "format": "chains.patch",
+    "modules": [
+     {
+      "id": "t1",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "t2",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 2
+      }
+     },
+     {
+      "id": "t3",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 3
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      },
+      "text": "a ∗ k1"
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "scope": "mono",
+      "params": {
+       "lab": 1
+      },
+      "text": "a ∗ k1"
+     },
+     {
+      "id": "mx",
+      "type": "smixer",
+      "scope": "mono",
+      "params": {}
+     },
+     {
+      "id": "o8",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 8
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "t1",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "mx",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t2",
+       "out"
+      ],
+      "to": [
+       "mx",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "t3",
+       "out"
+      ],
+      "to": [
+       "mx",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "mx",
+       "out"
+      ],
+      "to": [
+       "o8",
+       "in"
+      ]
+     }
+    ]
+   },
+   "chainOn": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "mix": [
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    },
+    {
+     "mute": false,
+     "solo": false
+    }
+   ]
+  },
+  "want": {
+   "feeds": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "targets": [
+    128,
+    128,
+    128,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "lists": {
+    "7": [
+     0,
+     1,
+     2
+    ]
+   },
+   "pure": 7,
+   "pre": 0,
+   "loop": false,
+   "loopEdges": [],
+   "srcAll": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "busAll": [
+    128,
+    128,
+    128,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "chainsFeed": 128,
+   "audible": 65535,
+   "labels": [
+    "BS",
+    "BS",
+    "BS",
+    "--",
+    "--",
+    "--",
+    "--",
+    "ON",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--",
+    "--"
+   ]
+  }
+ },
+ {
   "id": "send 4, 5 -> 6 (own outs)",
   "S": {
    "chainPatch": {

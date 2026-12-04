@@ -21,6 +21,14 @@ add('owner solo 01 + 10', owner(), { solo: [1, 10] }); add('owner mute 08', owne
 add('owner solo 14 mute 03', owner(), { solo: [14], mute: [3] }); add('owner solo 14 + mute 14', owner(), { solo: [14], mute: [14] });
 add('owner, CHN off on 08', owner(), { on: [...SRC, 14] }); add('owner, CHN off on 14', owner(), { on: [...SRC, 8] }); add('owner, notes on 14 too', owner(), { notes: [...SRC, 14] });
 add('chain 1-2-3-4', chain4(), { notes: [1] }); add('chain solo 04', chain4(), { solo: [4] }); add('chain solo 02', chain4(), { solo: [2] }); add('chain solo 01', chain4(), { solo: [1] });
+// Send / Receive pairs count as cables (3 Dec): srEdges in index.html; native bus_plan's sr_edges has the same key rule
+const SD = (id, lab, text) => ({ id, type: 'send', scope: 'mono', params: { lab }, text }), RV = (id, lab, text) => ({ id, type: 'recv', scope: 'mono', params: { lab }, text });
+const pairOf = (sd, rv, extra = []) => ({ mods: [T('t1', 'trackIn', 1), T('t2', 'trackIn', 2), sd, rv, T('o5', 'chainOut', 5), ...extra], cables: [Cb('t1', sd.id), Cb('t2', sd.id), Cb(rv.id, 'o5')], on: [1, 2, 5] });
+add('pair letter A', pairOf(SD('s', 1), RV('r', 1))); add('pair text, spaces / case / U+2217', pairOf(SD('s', 0, '  A \u2217 K2 '), RV('r', 0, 'a \u2217 k2')));
+add('pair mismatched letters', pairOf(SD('s', 1), RV('r', 2))); add('pair empty text', pairOf(SD('s', 0, ''), RV('r', 0, '  '))); add('pair letter wins over text', pairOf(SD('s', 1, 'x'), RV('r', 1, 'y')));
+add('pair, one Send two Receives', { mods: [T('t1', 'trackIn', 1), SD('s', 1), RV('r1', 1), RV('r2', 1), T('o5', 'chainOut', 5), T('o6', 'chainOut', 6)], cables: [Cb('t1', 's'), Cb('r1', 'o5'), Cb('r2', 'o6')], on: [1, 5, 6] });
+add('pair closes a loop', { mods: [T('t1', 'trackIn', 1), T('t2', 'trackIn', 2), SD('sa', 0, 'x'), RV('ra', 0, 'x'), SD('sb', 0, 'y'), RV('rb', 0, 'y'), T('o1', 'chainOut', 1), T('o2', 'chainOut', 2)], cables: [Cb('t1', 'sa'), Cb('ra', 'o2'), Cb('t2', 'sb'), Cb('rb', 'o1')], on: [1, 2] });
+add('pair upstream of a mixer (owner 17:37)', { mods: [T('t1', 'trackIn', 1), T('t2', 'trackIn', 2), T('t3', 'trackIn', 3), SD('s', 1, 'a \u2217 k1'), RV('r', 1, 'a \u2217 k1'), T('mx', 'smixer'), T('o8', 'chainOut', 8)], cables: [Cb('t1', 's'), Cb('r', 'mx'), Cb('t2', 'mx'), Cb('t3', 'mx'), Cb('mx', 'o8')], on: [1, 2, 3, 8] });
 add('send 4, 5 -> 6 (own outs)', send(), { notes: [4, 5] }); add('loop 08 <-> 14', loop2(false)); add('loop 08 <-> 14, modules reversed', loop2(true));
 const BASE = () => cut(/function srEdges\(mods\)\{[\s\S]*?\n\}\n/) + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
 export function build(){
