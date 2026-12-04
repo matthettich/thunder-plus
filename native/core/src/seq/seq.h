@@ -209,7 +209,7 @@ class Seq {
   struct SceneEnt { int id; bool inA, inB; double a, b; };
   struct MacTg { int id; double lo, hi; };
   struct Macro { double v; bool hasV; std::vector<MacTg> tg; };
-  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; bool rm; double ln; bool md = false; int tm = 0; bool tf = false, ph = false; };   // md one-shot, tm 1 Note / 2 Command, tf Note only when FINISHED, ph FREE (MOD build 2: index.html lfoVal)   // rm: RATE = LINES (a cycle every ln lines, following the LPB); ln NaN when missing (16 where read). 8 LFOs a track: no cap here (build 734)
+  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; bool rm; double ln; bool md = false; int tm = 0; bool tf = false, ph = false; bool hasLs = false; double ls = 0; int lsIdx = -1; };   // md one-shot, tm 1 Note / 2 Command, tf Note only when FINISHED, ph FREE (MOD build 2: index.html lfoVal)   // hasLs / ls: the drawn shape's id the LFO names (index.html normPerf: a whole number >= 0, else none); lsIdx: its index in lfShapes_ (-1: no shape with that id = Sine), resolved once in buildPerf (MOD build 3)   // rm: RATE = LINES (a cycle every ln lines, following the LPB); ln NaN when missing (16 where read). 8 LFOs a track: no cap here (build 734)
   struct PEv { uint8_t type; int track, slot, pi; double v; };
   struct PInst { bool present = false; double pad = 0, tsp = 0, vol = 0, pan = 0, ofs = 0; int hut = 0, huv = 0; bool kf = false, rev = false;
     int slc = 0; bool smode = false, sync = false; int sy = 0, grain = 1; double beats = 4;   // applyChop: I.slc|0, I.smode, I.sync (truthy) and I.sync|0, I.grain, I.beats || 4
@@ -268,6 +268,12 @@ class Seq {
   static constexpr int kLfN = 16;
   LfSt* lfSt(int t, int i) { return i >= 0 && i < kLfN ? &lfS_[(size_t)t * kLfN + (size_t)i] : &lfDummy_; }
   double lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL, double f) const;
+  // MOD build 3: the song's drawn LFO shapes (index.html normLfs / lfShape). Fixed storage filled in buildPerf (control thread) from S_.lfs; the audio thread only reads it.
+  // An LFO's `ls` is resolved to an index into it when the Seq is built; a song edit builds a new Seq (takeOver copies the run state, not these).
+  static constexpr int kLfsMax = 64, kLfsSt = 64;
+  struct LfShapes { int n = 0; double id[kLfsMax]; uint8_t sp[kLfsMax]; int len[kLfsMax]; uint8_t st[kLfsMax * kLfsSt]; };
+  LfShapes lfShapes_;
+  void buildLfs();
   void lfoFold(LfSt& st, double b);
   void lfoPut(LfSt& st, double b, int k, double v);
   static double lfoBpc(const Lfo& M, double lpbL) { return M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES_[(int)M.rt] : 1; }

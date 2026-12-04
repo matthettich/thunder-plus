@@ -89,6 +89,22 @@ function lfoB2(j, lpb, seed, dens = 0.5, pool = ['RLF', ...LDN]) {
     32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, md: 1 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120, tm: 2 }] };
   if (pool) sprinkle(j, seed, pool, dens);
 }
+// Build 743 (MOD build 3): drawn shapes. S.lfs = the song's shape library (what normLfs keeps: ids unique, 16..64 values 0..255, sp 1 stepped), `ls` on an LFO names one (sh stays: ignored while the shape
+// exists; an ls naming no shape plays Sine). Lengths 16 / 37 / 64, smooth and stepped, loop and one-shot (md 1, holds the last point), a missing shape, junk entries in lfs that both sides skip.
+function lfoB3(j, lpb, seed, junk = false) {
+  const S = j.song, R = rng(seed + 1000); S.lpb = lpb; perform(j);
+  const draw = (n, f) => Array.from({ length: n }, (_, i) => Math.max(0, Math.min(255, Math.round(f(i, n)))));
+  S.lfs = [{ id: 0, n: 'Wob', st: draw(16, (i, n) => 127.5 + 127.5 * Math.sin(i / n * 7)) }, { id: 3, n: 'Steps', st: draw(37, () => R() * 255), sp: 1 }, { id: 5, n: 'Long', st: draw(64, () => R() * 255) },
+    { id: 9, n: 'Edge', st: [0, 255, 0, 255, 128, 128, 255, 0, 17, 200, 3, 250, 0, 0, 255, 255] }, { id: 12, n: 'Ramp', st: draw(48, (i, n) => i * 255 / (n - 1)), sp: 1 }];
+  if (junk) S.lfs.splice(1, 0, null, 7, { id: 'x', st: [1, 2] }, { id: -1, st: [3] }, { id: 21 }, { id: 3, n: 'Dup', st: draw(16, () => 0) });   // normLfs drops these; lfShape skips them
+  S.perf.lfo = {
+    0: [{ id: 'vol:0', sh: 0, rt: 3, dp: 80, ls: 0 }, { id: 'pan:0', sh: 2, rt: 4, dp: 120, ls: 3 }, { id: 'pan:0', sh: 1, rt: 2, dp: 90, ls: 5, rm: 1, ln: 8 }, { id: 'cut:0', sh: 4, rt: 2, dp: 100, ls: 99 },
+      { id: 'res:0', sh: 5, rt: 1, dp: 255, ls: 9, md: 1 }, { id: 'dec:0', sh: 3, rt: 7, dp: 140, ls: 12, md: 1, tm: 1 }, { id: 'env:0', sh: 2, rt: 3, dp: 100, ls: 3, md: 1 }, { id: 'vol:0', sh: 3, rt: 5, dp: 60, ls: 5, tm: 1, tf: 1 }],
+    1: [{ id: 'pan:1', sh: 3, rt: 5, dp: 200, ls: 12, tm: 2 }, { id: 'fx:1:2:0', sh: 4, rt: 1, dp: 60, ls: 0, md: 1 }, { id: 'pan:1', sh: 0, rt: 0, dp: 30, ls: 3, ph: 1 }],
+    2: [{ id: 'tch:2', sh: 2, rt: 3, dp: 180, ls: 5, tm: 1, md: 1 }, { id: 'pan:2', sh: 1, rt: 4, dp: 100, ls: 1, rm: 1, ln: 12 }, { id: 'vol:2', sh: 2, rt: 4, dp: 90 }],
+    12: [{ id: 'vol:12', sh: 1, rt: 4, dp: 100, ls: 9 }, { id: 'cut:12', sh: 0, rt: 3, dp: 90, ls: 0, md: 1 }],
+    32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, ls: 12 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120, ls: 5, tm: 2 }] };
+}
 function instruments(j) {
   const S = j.song; S.insts.forEach((I, i) => { if (i % 3 === 0) I.kf = 1; if (i % 4 === 1) I.hut = 5 + i % 40; if (i % 5 === 2) I.huv = 10 + (i * 7) % 80; if (i % 6 === 3) I.tsp = (i % 7) - 3; });
   S.scale = 5; S.sroot = 3; S.tune = [0, -12.5, 7, 0, 33, -50, 0, 4.25, 0, 0, 18, -3];
@@ -137,6 +153,13 @@ const CASES = [
   mk('x-lfob2-free-mid', j => { lfoB2(j, 8, 52); }, { ref: 'lfo', opt: { freeBt: 123.0625, row: 14 }, max: 1500 }),
   mk('x-lfob2-free-live', j => { lfoB2(j, 4, 53, 0.7); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
+  // build 743 (MOD build 3): drawn shapes (S.lfs, `ls` on an LFO); the page's core with lfoDraw / lfShape (native/tests/web-ref-lfo)
+  mk('x-lfob3-lpb4', j => { lfoB3(j, 4, 61); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-lpb8', j => { lfoB3(j, 8, 62); sprinkle(j, 63, ['RLF', ...LDN], 0.6); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-junk', j => { lfoB3(j, 4, 64, true); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-mid', j => { lfoB3(j, 4, 65); sprinkle(j, 66, ['RLF', ...LDN], 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob3-hut', j => { instruments(j); lfoB3(j, 4, 67); sprinkle(j, 68, ['NUD', 'DEL', 'GRV', 'RLF'], 0.6); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-free-live', j => { lfoB3(j, 4, 69); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),

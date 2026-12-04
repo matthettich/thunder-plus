@@ -83,7 +83,7 @@ struct Song {
   bool instMissing[kNI] = {false};   // pageS only: insts[i] is not an object (an edit made it; the page's S has all 64): the sequencer plays instrument 0 (makeSeq: S.insts[ii] || S.insts[0])
 
   // handles into the doc (Missing when the song has none); parsed by the units that use them
-  Json tfx, mfx, chainPatch, mst, perf, parts, presets, irs;
+  Json tfx, mfx, chainPatch, mst, perf, parts, presets, irs, lfs;   // lfs: the drawn LFO shapes (MOD build 3; read by the sequencer's buildLfs)
 
   // Parses text (a file or a message). false: *err says where and why; nothing was built.
   // pageS: the text is the page's own S as it stands after an edit (the 'song' / 'patch' ops of a running sequencer), not a file or a first load. normSong's

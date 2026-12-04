@@ -243,7 +243,7 @@ bool Song::load(const char* text, size_t len, JsonError* err, bool pageS) {
   }
   scale = cInt(S.get("scale"), 0, 0, kScales - 1); sroot = cInt(S.get("sroot"), 0, 0, 11);
 
-  tfx = S.get("tfx"); mfx = S.get("mfx"); mst = S.get("mst"); perf = S.get("perf"); parts = S.get("parts"); presets = S.get("presets"); irs = S.get("irs");
+  tfx = S.get("tfx"); mfx = S.get("mfx"); mst = S.get("mst"); perf = S.get("perf"); parts = S.get("parts"); lfs = S.get("lfs"); presets = S.get("presets"); irs = S.get("irs");
   { const Json cp = S.get("chainPatch"); chainPatch = Json();
     if (cp.isObj()) { const std::string_view f = cp.str("format"); if (f == "chains.patch" || f == "waves.patch") chainPatch = cp; } }
   return true;
