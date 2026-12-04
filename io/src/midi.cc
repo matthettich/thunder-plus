@@ -107,10 +107,10 @@ std::atomic<uint64_t> g_late{0};       // messages sent more than 2 ms after the
 
 void Priority() {
 #if defined(__APPLE__)
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+  pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);   // (I-1: below the audio capture thread's class)
 #elif defined(_WIN32)
   timeBeginPeriod(1);
-  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);   // (I-1: not TIME_CRITICAL, which outranks the WASAPI capture thread)
 #endif
 }
 
