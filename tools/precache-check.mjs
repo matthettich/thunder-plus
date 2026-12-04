@@ -29,8 +29,9 @@ for (const page of ['index.html', 'chains/index.html', 'waves/index.html']){
 // pattern above cannot see it. Check the URL the page builds against sw.js (review R-4).
 {
   const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const build = (idx.match(/const BUILD = (\d+);/) || [])[1], rev = (idx.match(/const CORE_REV = '([^']+)';/) || [])[1];
-  if (build && rev){
+  const build = (idx.match(/const BUILD = (\d+);/) || [])[1], rev = (idx.match(/const CORE_REV = (['"`])([^'"`]+)\1;/) || [])[2];
+  if (!build || !rev) problems.push('could not read BUILD / CORE_REV from index.html: update this check (review R-4)');
+  else {
     const p = 'core/seq-core.js', want = build + '-' + rev;
     if (!fs.existsSync(path.join(ROOT, p))) problems.push('index.html loads ' + p + ', which does not exist');
     else if (!cached.has(p)) problems.push('index.html loads ' + p + '?v=' + want + ', which sw.js does not precache');
