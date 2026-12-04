@@ -17,6 +17,18 @@ test('precache check: a wrong ?v= in sw.js fails it', () => {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test('precache check: the audio-thread core (built as BUILD + CORE_REV) is precached at that URL (review R-4)', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-'));
+  try {
+    for (const n of fs.readdirSync(H.ROOT)) if (n !== 'sw.js' && n !== '.git') fs.symlinkSync(path.join(H.ROOT, n), path.join(tmp, n));
+    const sw = fs.readFileSync(path.join(H.ROOT, 'sw.js'), 'utf8'), m = sw.match(/'\.\/core\/seq-core\.js\?v=([^']+)'/); assert.ok(m, 'sw.js precaches core/seq-core.js');
+    fs.writeFileSync(path.join(tmp, 'sw.js'), sw.replace(m[0], "'./core/seq-core.js?v=0-old'"));
+    const r = run(tmp); assert.equal(r.status, 1); assert.match(r.stderr, /core\/seq-core\.js\?v=\d+-\w+, but sw\.js precaches/);
+    fs.writeFileSync(path.join(tmp, 'sw.js'), sw.replace(m[0], ''));
+    const r2 = run(tmp); assert.equal(r2.status, 1); assert.match(r2.stderr, /core\/seq-core\.js\?v=\d+-\w+, which sw\.js does not precache/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('service worker: one file that 404s still lets the new worker install, with that file taken from the old cache', async () => {
   const src = fs.readFileSync(path.join(H.ROOT, 'sw.js'), 'utf8'), L = {}, stores = new Map(), key = r => typeof r === 'string' ? r : r.url;
   const mkCache = () => { const m = new Map(); return { m, add: async r => { const u = key(r); if (/master-worklet/.test(u)) throw new TypeError('404'); m.set(u, 'net:' + u); }, put: async (r, v) => { m.set(key(r), v); } }; };

@@ -263,7 +263,7 @@ Worker built from the page's own `===ENGINE START===` ... `===ENGINE END===` tex
 `electron/preload.js` exposes `window.thunderDesktop` with `contextBridge.exposeInMainWorld` (contextIsolation true, sandbox true; `backgroundThrottling:false`). The website has no `thunderDesktop`;
 the page detects the shell by `window.thunderDesktop` (e.g. `DESK`, `DESK_APP`, `LINKAPI`, `IOAPI`, `deskUpdApi`; `seqHandHere()` returns false when `thunderDesktop.app` exists).
 App content is served by `protocol.handle('app', ...)` from `app://thunder/` (standard, secure, fetch, CORS, stream), with a **report-only** CSP on HTML.
-Permissions allowed (`ALLOW`): `midi`, `midiSysex`, `fileSystem`, `clipboard-sanitized-write`, `clipboard-read`, `speaker-selection`, and `media` for audio only (never camera).
+Permissions allowed (`ALLOW`): `midi`, `midiSysex`, `fileSystem`, `clipboard-sanitized-write`, `speaker-selection` (`clipboard-read` dropped 4 Dec, audit S-3), and `media` for audio only (never camera).
 Command-line switches: `autoplay-policy=no-user-gesture-required`, `disable-renderer-backgrounding`, `disable-background-timer-throttling`, `disable-backgrounding-occluded-windows`.
 
 ### 4.1 Files and dialogs (`thunderDesktop.files`)

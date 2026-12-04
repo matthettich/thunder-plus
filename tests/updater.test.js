@@ -31,5 +31,11 @@ test('updater: a tampered or corrupt download is NEVER opened, is deleted, and t
   assert.equal(e.opened.length, 0, 'not opened'); assert.deepEqual(e.files, [], 'the file and its .part are deleted'); assert.ok(e.boxes.some(b => /Couldn/.test(b.message || '')), 'the user is told it failed');
 });
 test('updater: the digest compares case-insensitively', async () => { assert.equal((await run('sha256:' + goodSha.toUpperCase(), payload)).opened.length, 1); });
-test('updater: an older release with no digest still downloads and opens (unchanged behaviour)', async () => { assert.equal((await run(undefined, payload)).opened.length, 1); });
-test('updater: a malformed or non-sha256 digest is ignored, neither trusted nor a crash', async () => { assert.equal((await run('md5:abc', crypto.randomBytes(300000))).opened.length, 1); });
+test('updater: a release with NO digest fails closed (audit S-5): never opened, file deleted, the user is told', async () => {
+  const e = await run(undefined, payload);
+  assert.equal(e.opened.length, 0, 'not opened'); assert.deepEqual(e.files, [], 'deleted');
+  assert.ok(e.boxes.some(b => /not opened/.test(b.message || '') && /no checksum/i.test(b.detail || '')), 'the user is told why');
+});
+test('updater: a malformed or non-sha256 digest counts as no digest: never opened, not a crash', async () => {
+  const e = await run('md5:abc', payload); assert.equal(e.opened.length, 0); assert.deepEqual(e.files, []);
+});

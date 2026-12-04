@@ -153,8 +153,8 @@ class Suppressor {
     for (let i = 0; i < N; i++){ const j = (this.rdSnap + this.D + i) % M; this.olaL[j] += reL[i] * w[i] * 0.5; this.olaR[j] += reR[i] * w[i] * 0.5; }
   }
   // the reduction now, in dB, as `bands` log-spaced bands from 20 Hz to 20 kHz (for the display)
-  bands(n){
-    const out = new Float32Array(n), binHz = this.sr / this.N;
+  bands(n, into){
+    const out = into || new Float32Array(n), binHz = this.sr / this.N;
     for (let b = 0; b < n; b++){
       const f0 = 20 * Math.pow(1000, b / n), f1 = 20 * Math.pow(1000, (b + 1) / n);
       const k0 = Math.max(1, Math.floor(f0 / binHz)), k1 = Math.min(this.K - 1, Math.max(k0, Math.ceil(f1 / binHz)));
@@ -305,6 +305,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     this.on = {sup:false, comp:false, lim:false}; this.meters = o.meters !== false;
     this.L = new Float32Array(128); this.R = new Float32Array(128);
     this.inPk = 0; this.outPk = 0; this.tpMax = 0; this.compGr = 0; this.n = 0; this.zr = 0; this.sk = 0;
+    this.mtBands = new Float32Array(48);   // the suppressor display's band array, made once
     if (o.set) this.apply(o.set);
     this.port.onmessage = e => { const d = e.data || {}; if (d.set) this.apply(d.set); if (d.resetPeak) this.tpMax = 0; if (d.dispose) this.dead = true; };
   }
@@ -354,7 +355,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       if ((this.n += n / 128) >= Math.round(sampleRate / 128 / 20)){
         this.n = 0;
         this.port.postMessage({meter:{inPk:this.inPk, outPk:this.outPk, tp:this.tpMax, inLu:this.inLu.shortTerm(), outLu:this.outLu.shortTerm(),
-          load:this.load || 0, comp:this.compGr, compIn:this.on.comp ? this.comp.detMax : -200, lim:this.on.lim ? linToDb(this.lim.grMin) : 0, sup:this.on.sup ? this.sup.bands(48) : null}});
+          load:this.load || 0, comp:this.compGr, compIn:this.on.comp ? this.comp.detMax : -200, lim:this.on.lim ? linToDb(this.lim.grMin) : 0, sup:this.on.sup ? this.sup.bands(48, this.mtBands) : null}});   // (bands fills one kept array; postMessage copies it. The small message object stays fresh: reusing it would also change what a recorder holding the message sees)
         this.inPk = 0; this.outPk = 0; this.compGr = 0; this.lim.grMin = 1; this.comp.detMax = -200;
       }
     }
