@@ -27,7 +27,7 @@
 
 namespace thunder {
 
-static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 48 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8
+static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 56 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8
               && sizeof(thunder_live_ev_state) == 24 && sizeof(thunder_live_ev_song) == 24 && sizeof(thunder_live_ev_pads) == 24 && sizeof(thunder_live_ev_error) == 32 && sizeof(thunder_live_ev_late) == 40
               && sizeof(thunder_live_ev_meters) == 304, "the record layouts of live.h (the same on wasm32 and 64-bit)");
 /* M3 */ static_assert(sizeof(thunder_live_ev_chlvl) == 40 && sizeof(thunder_live_ev_chlvl) % 8 == 0, "the M3 record layout of live.h");
@@ -1467,6 +1467,7 @@ void LiveHost::afterBlock(int64_t qStart) {
     thunder_live_ev_clock e; std::memset(&e, 0, sizeof e);
     e.h.type = THUNDER_LIVE_EV_CLOCK; e.h.f = qStart; e.wall_ns = wallNs_; e.sr = (int32_t)std::lround(sr_);
     e.out_lat = outLat_.load(std::memory_order_relaxed); e.under = (uint32_t)under_.load(std::memory_order_relaxed); e.evt_dropped = evtDropped_; e.late_cmds = cmdLate_; e.voices = players_->voices();
+    { const int64_t lf = latencyFrames(); e.fx_lat = (int32_t)(lf < 0 ? 0 : lf > 0x7fffffff ? 0x7fffffff : lf); }   // the same figure stats.latency_frames publishes (P_LATENCY), read here on the audio thread: no lock, no allocation
     post(&e, sizeof e); nextClockAt_ = qStart + (int64_t)std::llround(sr_ / 10);
   }
   if (posDirty_ && stateA_ == THUNDER_LIVE_STATE_PLAYING && qStart >= nextPosAt_) {

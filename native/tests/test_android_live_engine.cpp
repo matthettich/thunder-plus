@@ -245,6 +245,8 @@ int main() {
   CHECK(st.find("\"fatal\":0") != std::string::npos, "a fatal error record");
   { const std::string ev = E.drainEvents(); std::printf("events: %zu bytes, dropped %zu\n", ev.size(), E.eventsDropped());
     for (const char* t : {"clock", "pos", "meters", "state", "song"}) CHECK(ev.find(std::string("\"t\":\"") + t + "\"") != std::string::npos, "no %s event in the drained queue", t);
+    { const size_t c = ev.find("\"t\":\"clock\""); const size_t e = c == std::string::npos ? c : ev.find('\n', c); const std::string line = c == std::string::npos ? "" : ev.substr(c, e == std::string::npos ? std::string::npos : e - c);
+      CHECK(line.find("\"fxLat\":") != std::string::npos && line.find("\"nowNs\":") != std::string::npos && line.back() == '}', "the clock event carries fxLat and nowNs: %s", line.c_str()); }
     CHECK(ev.size() > 2 && ev[0] == '{' && ev.back() == '}' && ev.find("}\n{") != std::string::npos, "events are JSON objects, one per line"); }
   { // H1c: the shell's ducking gain (audio focus): energy over two seconds at unity, then at 0.25 (after its 150 ms ramp), then back
     auto window = [&] { const double a = sq.load(); const int64_t f0 = frames.load(); while (frames.load() < f0 + 96000) std::this_thread::sleep_for(std::chrono::milliseconds(20)); return std::sqrt((sq.load() - a) / (double)(frames.load() - f0)); };

@@ -1,5 +1,5 @@
 // N2 H1b: the live host's event records (live.h section 8) as the bridge's JSON events (CORE-BRIDGE section 4), and a bounded queue the shell drains. No Android header.
-//   CLOCK  -> {t:"clock", f, wallNs, sr, outLat, under, voices, dropped}      (CORE-BRIDGE 4: clock {f, wallNs, sr, outLat, under})
+//   CLOCK  -> {t:"clock", f, wallNs, sr, outLat, under, voices, dropped, fxLat}  (fxLat: frames, the core's latency_frames; CORE-BRIDGE 4: clock {f, wallNs, sr, outLat, under})
 //   POS    -> {t:"pos", f, row, step, cr, bpm}                                 (CORE-BRIDGE 4: pos {f, row, pat, step}: the record has no `pat`; `cr` is the chain row, bpm the sequencer's)
 //   ROWS / HELD -> {t:"rows"|"held", f, evs:[{tr,row,cr,step,phrase}]}         (rows {f, evs}; held is an ADDITION: the exact-stop report)
 //   METERS -> {t:"meters", seq, at, a:[70 floats]}                              (CORE-BRIDGE 6.8, as fixed by U13)

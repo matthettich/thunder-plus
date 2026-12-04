@@ -27,6 +27,14 @@ int main() {
     v.track = 1; CHECK(!eventToJson((const unsigned char*)&v, sizeof v - 8, &o), "a short record is refused");
     CHECK(!eventIsCritical(THUNDER_LIVE_EV_FXLVL) && !eventIsCritical(THUNDER_LIVE_EV_FXDYN), "meters may be dropped first");
   }
+  {   // 3 Dec: CLOCK -> {t:"clock", ..., fxLat}: the core's latency_frames, so the page delays its playhead by the sound's real delay
+    thunder_live_ev_clock v; std::memset(&v, 0, sizeof v);
+    v.h.type = THUNDER_LIVE_EV_CLOCK; v.h.bytes = sizeof v; v.h.seq = 5; v.h.f = 4800; v.wall_ns = 123456789; v.sr = 48000; v.out_lat = 768; v.under = 2; v.voices = 3; v.evt_dropped = 1; v.fx_lat = 2112;
+    CHECK(eventToJson((const unsigned char*)&v, sizeof v, &o), "clock decodes");
+    CHECK(o == "{\"t\":\"clock\",\"f\":4800,\"wallNs\":123456789,\"sr\":48000,\"outLat\":768,\"under\":2,\"voices\":3,\"dropped\":1,\"fxLat\":2112}", "clock json: %s", o.c_str());
+    v.fx_lat = 0; CHECK(eventToJson((const unsigned char*)&v, sizeof v, &o) && o.find("\"fxLat\":0}") != std::string::npos, "no master latency: fxLat 0: %s", o.c_str());
+    CHECK(!eventToJson((const unsigned char*)&v, sizeof v - 8, &o), "a record from the 48-byte layout is refused (short)");
+  }
   {   // M3: CHLVL -> {t:"ch.lvl", seq, f, tr, in:[l,r], out:[l,r]}: linear peaks, non-finite and negative are 0, a track above 31 is not forwarded
     thunder_live_ev_chlvl v; std::memset(&v, 0, sizeof v);
     v.h.type = THUNDER_LIVE_EV_CHLVL; v.h.bytes = sizeof v; v.h.seq = 21; v.h.f = 96000; v.track = 5; v.in[0] = 0.8f; v.in[1] = 0.3f; v.out[0] = 0.4f; v.out[1] = 0.15f;

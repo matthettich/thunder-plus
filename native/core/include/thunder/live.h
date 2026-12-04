@@ -585,7 +585,7 @@ typedef struct thunder_live_ev_head {     /* 16 bytes */
   int64_t f;
 } thunder_live_ev_head;
 
-typedef struct thunder_live_ev_clock {    /* 48 bytes. f = the first frame of the quantum that posted it: the page's (frame, time) pair; with wall_ns, the shell's (frame, host clock) pair */
+typedef struct thunder_live_ev_clock {    /* 56 bytes (48 before 3 Dec 2026: fx_lat + pad added at the end; a reader that copies `bytes` of an old record sees fx_lat 0). f = the first frame of the quantum that posted it: the page's (frame, time) pair; with wall_ns, the shell's (frame, host clock) pair */
   thunder_live_ev_head h;
   int64_t wall_ns;                        /* the wall_ns of the process call that rendered this quantum (0: unknown) */
   int32_t sr;
@@ -594,6 +594,8 @@ typedef struct thunder_live_ev_clock {    /* 48 bytes. f = the first frame of th
   uint32_t evt_dropped;                   /* stats.evt_dropped */
   uint32_t late_cmds;                     /* stats.cmd_late */
   int32_t voices;
+  int32_t fx_lat;                         /* frames: stats.latency_frames at the time (the master chain's look-ahead + the PDC delay): the sound is this much later than the song's frame; the page adds it to the output latency */
+  int32_t pad_;
 } thunder_live_ev_clock;
 
 typedef struct thunder_live_ev_pos {      /* 32 bytes. f = the frame the step sounds at. row, step: the highest of the valid tracks (what SeqRunner::pump computes: song row and step), cr: that track's chain row */

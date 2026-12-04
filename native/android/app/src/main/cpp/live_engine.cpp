@@ -478,7 +478,11 @@ void LiveEngine::pollLoop() {
         if (st_.lastSeq && h.seq != st_.lastSeq + 1) st_.gaps++;
         st_.lastSeq = h.seq;
         const unsigned char* p = buf + off;
-        { std::string js; if (eventToJson(p, h.bytes, &js)) events_.push(std::move(js), eventIsCritical(h.type)); }
+        { std::string js; if (eventToJson(p, h.bytes, &js)) {
+          // 3 Dec: a clock record also says the shell's own clock NOW (CLOCK_MONOTONIC ns). Its wall_ns is when the frame will be READ from the render-ahead ring (ahead of now by the ring's depth), so a page that
+          // derives its clock offset as (arrival - wallNs) lands that much early; (arrival - nowNs) only ever adds the delivery delay, which its lower envelope removes.
+          if (h.type == THUNDER_LIVE_EV_CLOCK && !js.empty() && js.back() == '}') { js.pop_back(); js += ",\"nowNs\":" + std::to_string((long long)monoNs()) + "}"; }
+          events_.push(std::move(js), eventIsCritical(h.type)); } }
         switch (h.type) {
           case THUNDER_LIVE_EV_CLOCK: { thunder_live_ev_clock c; if (h.bytes < sizeof c) break; std::memcpy(&c, p, sizeof c); st_.clockF = c.h.f; st_.voices = c.voices; st_.under = c.under; st_.outLat = c.out_lat; break; }
           case THUNDER_LIVE_EV_POS: { thunder_live_ev_pos q; if (h.bytes < sizeof q) break; std::memcpy(&q, p, sizeof q); st_.row = q.row; st_.step = q.step; st_.bpm = q.bpm10 / 10.0; break; }

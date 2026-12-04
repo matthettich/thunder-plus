@@ -7,7 +7,7 @@
 using namespace lt;
 constexpr int Q = THUNDER_LIVE_QUANTUM;
 
-static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 48 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8, "layout");
+static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 56 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8, "layout");
 static_assert(sizeof(thunder_live_ev_state) == 24 && sizeof(thunder_live_ev_song) == 24 && sizeof(thunder_live_ev_pads) == 24 && sizeof(thunder_live_ev_error) == 32 && sizeof(thunder_live_ev_late) == 40, "layout");
 
 static bool critical(int t) { return t == THUNDER_LIVE_EV_STATE || t == THUNDER_LIVE_EV_HELD || t == THUNDER_LIVE_EV_SONG || t == THUNDER_LIVE_EV_PADS || t == THUNDER_LIVE_EV_ERROR; }
@@ -21,7 +21,7 @@ static void layoutsAndSeq() {
     thunder_live_ev_head h; std::memcpy(&h, r.data(), sizeof h); if (h.type >= 16) { sizesOk = false; continue; } n[h.type]++;
     if (h.bytes != r.size() || (h.bytes & 7)) alignOk = false;
     switch (h.type) {
-      case THUNDER_LIVE_EV_CLOCK: sizesOk &= h.bytes == 48; { const auto c = evAs<thunder_live_ev_clock>(r); sizesOk &= c.sr == 48000 && c.voices >= 0; if (clockF >= 0 && h.f - clockF < 4000) clockF128 = false; clockF = h.f; clockF128 &= (h.f % Q) == 0; } break;
+      case THUNDER_LIVE_EV_CLOCK: sizesOk &= h.bytes == 56; { const auto c = evAs<thunder_live_ev_clock>(r); sizesOk &= c.sr == 48000 && c.voices >= 0; if (clockF >= 0 && h.f - clockF < 4000) clockF128 = false; clockF = h.f; clockF128 &= (h.f % Q) == 0; } break;
       case THUNDER_LIVE_EV_POS: sizesOk &= h.bytes == 32; break;
       case THUNDER_LIVE_EV_ROWS: { const auto rw = evAs<thunder_live_ev_rows>(r); int k = 0; for (int t = 0; t < 33; t++) k += (int)((rw.valid >> t) & 1); sizesOk &= h.bytes == 24 + 8 * k && k > 0; for (int t = 33; t < 64; t++) sizesOk &= ((rw.valid >> t) & 1) == 0; } break;
       case THUNDER_LIVE_EV_STATE: case THUNDER_LIVE_EV_SONG: case THUNDER_LIVE_EV_PADS: sizesOk &= h.bytes == 24; break;

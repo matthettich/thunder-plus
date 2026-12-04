@@ -23,7 +23,7 @@ LIVE_SA(stats_size, sizeof(thunder_live_stats) == 328);
 LIVE_SA(stats_frames_at8, offsetof(thunder_live_stats, frames) == 8);
 LIVE_SA(ev_head_size, sizeof(thunder_live_ev_head) == 16);
 LIVE_SA(ev_head_f_at8, offsetof(thunder_live_ev_head, f) == 8);
-LIVE_SA(ev_clock_size, sizeof(thunder_live_ev_clock) == 48);
+LIVE_SA(ev_clock_size, sizeof(thunder_live_ev_clock) == 56);
 LIVE_SA(ev_pos_size, sizeof(thunder_live_ev_pos) == 32);
 LIVE_SA(ev_rowent_size, sizeof(thunder_live_ev_rowent) == 8);
 LIVE_SA(ev_rows_size, sizeof(thunder_live_ev_rows) == 24);
