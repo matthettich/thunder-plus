@@ -94,6 +94,7 @@ static void optsFromJson(Json o, SeqOpts& q) {
   if (o.get("track").isNum()) q.track = (int)o.get("track").asNum();
   if (o.get("sect").isNum()) q.sect = (int)o.get("sect").asNum();
   if (o.get("phrase").isNum()) q.phrase = (int)o.get("phrase").asNum();
+  if (o.get("freeBt").isNum()) q.freeBt = o.get("freeBt").asNum();
   if (o.get("seed").isNum()) { q.hasSeed = true; q.seed = js_to_uint32(o.get("seed").asNum()); }
   const Json at = o.arr("at"); if (!at.missing()) { q.hasAt = true; q.atRef = (int)o.num("atRef"); for (size_t i = 0; i < at.size() && i < (size_t)kSeqTracks; i++) { const Json a = at.at(i); if (!a.isObj()) continue;
       q.at[i].valid = true; q.at[i].row = (int)a.num("row"); q.at[i].cr = (int)a.num("cr", -1); q.at[i].phrase = (int)a.num("phrase", -1); q.at[i].step = (int)a.num("step"); } }

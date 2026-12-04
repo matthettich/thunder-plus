@@ -960,6 +960,12 @@ void LiveHost::applyCommands(int64_t qStart, int64_t qEnd) {
   if (ackPend_) { ackPend_ = false; postSong(ackPendRev_, qStart); ackValid_ = true; ackRev_ = ackPendRev_; }
 }
 
+// MOD PHASE FREE: the free clock at engine time `at` is the running Seq's base + the beat it has reached (bt at its last step, plus the time since it, at the tempo); never less than its base. (index.html tStop: tp.fb0 + the heard beat.)
+void LiveHost::accrueFree(double at) {
+  const Seq* s = runner_.seq(); if (!s || !s->hasBtT()) return;
+  double b = s->bt() + (at - s->btT()) * s->bpm() / 60; if (!(b >= 0)) b = 0;
+  const double f = s->freeBt0() + b; if (std::isfinite(f) && f > freeBt_) freeBt_ = f;
+}
 void LiveHost::dropSeq() {
   if (runner_.seq()) seqDropBase_ += runner_.seq()->dropped();
   runner_.stop();
@@ -977,6 +983,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Stop: {
       if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a play that never started is cancelled too
       const int prev = stateA_;
+      if (prev == THUNDER_LIVE_STATE_PLAYING) accrueFree(at);   // (an ENDED song was counted at its end)
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
       players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at);
       resetFxLanes(at);                                                        // the page's resetSeq (index.html: "only STOP puts the switches back"): FLX / FLY / FLZ, GAT, RTG and the FXO switches go back to each slot's own setting (owner, 3 Dec: a late FLX survived Stop and applied from the top of the next play)
@@ -1029,13 +1036,15 @@ void LiveHost::retryStalledPlay(int64_t qStart) { if (stalledPlay_ && tryStartPl
 
 bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   const uint64_t oldDropped = runner_.seq() ? runner_.seq()->dropped() : 0;   // read BEFORE the adopt rebinds the runner (F11)
+  const bool freeWas = runner_.seq() && stateA_ != THUNDER_LIVE_STATE_IDLE; const double freeAt = (double)qStart / sr_;
+  const double freeOld = freeBt_; if (freeWas) accrueFree(freeAt);   // PLAY on PLAY: the run before ends here (undone below if the adopt is held back)
   if (seq_adopt(songSlot_, runner_)) noteSongAdopted(qStart);
   const SongSnap* sn = songSlot_.get();
-  if (!sn || sn->sess.get() != p->sess) return false;   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
+  if (!sn || sn->sess.get() != p->sess) { freeBt_ = freeOld; return false; }   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
   const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
-  runner_.seq()->setTime(t0);
+  runner_.seq()->setTime(t0); runner_.seq()->setFreeBt(freeBt_);   // MOD PHASE FREE: this play's Seq carries on from the free clock
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
   commitChains(p->chains);                                                 // R7: the play's chains plan (null: none needed), BEFORE mix_->load (load's audible mask reads the plan)
   mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_);
@@ -1442,7 +1451,7 @@ void LiveHost::midiEnd(double t0) {
 void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
   if (pr.ended && !songOverDone_ && runner_.seq()) {
     songOverDone_ = true;
-    const double endT = runner_.seq()->time();
+    const double endT = runner_.seq()->time(); accrueFree(endT);   // MOD PHASE FREE: the song's end counts
     players_->songOver(endT);                      // C4: live voices still held let go at the song's end
     stateA_ = THUNDER_LIVE_STATE_ENDED; endStopAt_ = std::max(t0, endT) + kEndStopSec;   // from the SONG's end (engine time), not from the quantum that found it
     thunder_live_ev_state e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_STATE; e.h.f = toFrame(endT, sr_); e.state = THUNDER_LIVE_ST_ENDED; e.arg = 0;
