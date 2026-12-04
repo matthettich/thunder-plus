@@ -50,8 +50,8 @@ constexpr int NT = kSongNT, MT = kSeqMT, NI = kNI, ROOT = 48, NOTE_OFF = 200, TI
 enum Fxc { ARP = 0, ARC, CHA, DEL, GRV, GGR, HOP, INS, KIL, OFF, NTH, RET, REP, RND, RNL, PSL, PBN, PVB, SED, TPO, TSP, VOL, PIT, FIN, PLY, STA, PAN, TIC, WOB, FXO, FLX, GAT, RTG,
   CCA, CCB, CCC, CCD, PGM, BYP, CSL, DIR, MUT, GEN, PRB, FXS, FXV, SCA, SCG, CUT, RES, DEC, FDI, TRM, APN, TVL, TPN, STP, LPB, PDL, ONE, MPB, MAT, CND, NUD, RTV, SLC, XFD, MAC,
   LK1, LK2, LK3, LK4, PRT, END, JMP, FLY, ATK, REL, TCH, SKP, CHD, KN1, KN2, KN3, KN4, KN5, KN6, KN7, KN8, FLZ,
-  RST, RUP, RDN, MUL, SWP, GTO, SPK, PUL, HLD, FXC_N };   // KN1-KN8 (patch knobs, build 663), FLZ (build 672) and the step components (build 704) are at the end, as in index.html
-static_assert(FXC_N == kFxcCount, "FXC has 99 commands");
+  RST, RUP, RDN, MUL, SWP, GTO, SPK, PUL, HLD, RLF, LD1, LD2, LD3, LD4, LD5, LD6, LD7, LD8, FXC_N };   // KN1-KN8 (patch knobs, build 663), FLZ (build 672) and the step components (build 704) are at the end, as in index.html
+static_assert(FXC_N == kFxcCount, "FXC has 108 commands");
 
 inline bool isSigned(int c) { return c == PBN || c == TSP || c == PIT || c == FIN || c == NUD || c == RTV; }
 inline int rstep(int c) {   // RSTEP[c] || 17
@@ -286,6 +286,7 @@ void Seq::buildPerf() {   // perfOf(S): S.perf, or freshPerf() (no scenes' value
         for (size_t i = 0; i < La.size(); i++) { const Json L = La.at(i); Lfo x; x.present = truthy(L); x.id = x.present ? intern(L.get("id")) : -1; x.ok = x.id >= 0 && ids_[(size_t)x.id].ok;
           x.sh = L.get("sh").isNum() ? L.get("sh").asNum() : kNaN; x.rt = L.get("rt").isNum() ? L.get("rt").asNum() : kNaN; x.dp = jnum(L.get("dp"));
           { const Json rm = L.get("rm"), ln = L.get("ln"); x.rm = rm.isNum() && rm.asNum() == 1; x.ln = nullish(ln) ? kNaN : cd(jint(ln, 16), 1, 256); }   // index.html normSong: rm 1 = LINES; ln clamp(int(ln, 16), 1, 256)
+          { const Json md = L.get("md"), tm = L.get("tm"), tf = L.get("tf"), ph = L.get("ph"); x.md = md.isNum() && md.asNum() == 1; x.tm = tm.isNum() && (tm.asNum() == 1 || tm.asNum() == 2) ? (int)tm.asNum() : 0; x.tf = tf.isNum() && tf.asNum() == 1; x.ph = ph.isNum() && ph.asNum() == 1; }   // index.html normSong (MOD build 2)
           lfo_[t].push_back(x); } } }
   } else { for (int i = 0; i < PERF_MACROS; i++) { Macro M; M.v = 0; M.hasV = true; macros_.push_back(std::move(M)); } }
   pfXf_ = xf; pfMac_.assign(std::max<size_t>((size_t)PERF_MACROS, macros_.size()), 0); pfMacSet_.assign(pfMac_.size(), 0);
@@ -408,7 +409,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   { const Json M = S_.S.get("smuteM"); hasSmuteM_ = M.isArr(); smuteM_.assign(kSongRows, 0); if (hasSmuteM_) for (size_t i = 0; i < M.size(); i++) { const Json v = M.at(i); if (v.isNum()) { const double y = v.asNum(); if (y >= 0 && y < kSongRows && y == std::floor(y)) smuteM_[(size_t)y] = 1; } } }
   for (int t = 0; t < kSeqTracks; t++) for (int k = 0; k < FXSLOTS; k++) { const Json A = t >= MT ? S_.mfx : S_.tfx.at((size_t)t), f = A.at((size_t)k); const std::string_view ty = truthy(f) ? f.get("type").asStr() : std::string_view();
     need_[t][k] = ty == "flex" ? 1 : ty == "sgate" ? 2 : ty == "retrig" ? 3 : 0; }
-  tr_.reset(new Tr[kSeqTracks]);
+  tr_.reset(new Tr[kSeqTracks]); lfS_.reset(new LfSt[(size_t)kSeqTracks * kLfN]);
   buildCounters();
   for (int t = 0; t < kSeqTracks; t++) fresh(tr_[t]);
   buildBus(); buildPerf(); buildParts(); buildChase();
@@ -440,6 +441,7 @@ Seq::~Seq() = default;
 bool Seq::takeOver(const Seq& old) {
   if (&old == this || old.sess_ != sess_ || old.ids_.size() > ids_.size()) return false;
   for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[t];
+  for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
   time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
   mrand_ = old.mrand_; seeded_ = old.seeded_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
@@ -708,17 +710,54 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
   int epOrd[NT]; int epN = 0; bool epSeen[NT]; unsigned epHas[NT]; double epPts[NT][7][4];
   for (int u = 0; u < NT; u++) { epSeen[u] = false; epHas[u] = 0; }
   if (lfoIsArr_[t]) { const std::vector<Lfo>& La = lfo_[t]; const int n0 = (int)La.size();
+    for (int i = 0; i < n0; i++) if (La[(size_t)i].present) lfoFold(*lfSt(t, i), bt_);   // the triggers and depths due by this step count from it on (index.html lfoEvs)
     for (int i = 0; i < n0; i++) { const Lfo& L = La[(size_t)i]; if (!L.present || !L.ok) continue;
       bool dup = false; for (int j = 0; j < i; j++) if (La[(size_t)j].present && La[(size_t)j].id == L.id) { dup = true; break; } if (dup) continue;
       const TgtId& g = ids_[(size_t)L.id]; const bool fl = g.kind == K_CUT || g.kind == K_RES || g.kind == K_DEC || g.kind == K_TCH; const int n = fl ? 1 : ne;
       const double cv = sentHas(L.id) ? sentVal_[(size_t)L.id] : g.own;
       const auto sw = [&](double tt, double v) { for (int j = i; j < n0; j++) { const Lfo& M = La[(size_t)j]; if (!M.present || M.id != L.id) continue;
-          const double rate = M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES[(int)M.rt] : 1, bt = (bt_ + (tt - t0) * bpm_ / 60) / rate, cyc = std::floor(bt); v += lfoAt(M.sh, bt - cyc, cyc) * M.dp / 2; } return v; };
+          v += lfoVal(M, *lfSt(t, j), bt_ + (tt - t0) * bpm_ / 60, lpbL); } return v; };   // MOD build 2: the trigger / depth state and the MODE, TRIG and PHASE live in lfoVal
       if (!(g.kind == K_ENV || g.kind == K_ATK || g.kind == K_SUS || g.kind == K_REL)) for (int k = 0; k < n; k++) { const double tt = t0 + dur * k / n; tgtEvs(c, L.id, false, cd(js_round(sw(tt, cv)), 0, 255), tt); }
       const int ek = engIdx(g.kind);
       if (ek >= 0 && g.t < NT) { const int u = (int)g.t; if (!epSeen[u]) { epSeen[u] = true; epOrd[epN++] = u; } epHas[u] |= 1u << ek; for (int k = 0; k < ne; k++) epPts[u][ek][k] = sw(t0 + dur * k / ne, 0); } } }
   bool own = false; if (t < NT && !epSeen[t]) { epSeen[t] = true; epOrd[epN++] = t; own = true; }
   for (int i = 0; i < epN; i++) { const int u = epOrd[i]; if (own && u == t) engEmit(c, u, t0, dur, ne, nullptr, 0); else engEmit(c, u, t0, dur, ne, epPts[u], epHas[u]); }
+}
+
+// ---- MOD build 2: MODE / TRIG / PHASE and the LFO commands (index.html lfoVal, lfoFold, lfoPut, lfNote, lfCmd: read those first; the same arithmetic in the same order) ----
+double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const {
+  bool hasTb = st.hasTb, hasDp = st.hasDp; double tb = st.tb, dp = st.dp;
+  for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) { hasDp = true; dp = e.v; } else { hasTb = true; tb = e.b; } }
+  const double bpc = lfoBpc(M, lpbL);
+  double x;
+  if ((M.tm == 1 || M.tm == 2) && (M.md || !M.ph)) { if (!hasTb) x = 0; else { double d0 = b - tb; if (d0 < 0) d0 = 0; x = d0 / bpc; } } else x = b / bpc;
+  const double d = hasDp ? dp : M.dp;
+  if (M.md) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
+  const double cyc = std::floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
+}
+void Seq::lfoFold(LfSt& st, double b) {
+  int n = 0; while (n < st.qn && st.q[n].b <= b + 1e-9) { const LfEv& e = st.q[n]; if (e.k) { st.hasDp = true; st.dp = e.v; } else { st.hasTb = true; st.tb = e.b; } n++; }
+  if (n) { for (int i = n; i < st.qn; i++) st.q[i - n] = st.q[i]; st.qn -= n; }
+}
+void Seq::lfoPut(LfSt& st, double b, int k, double v) {
+  if (&st == &lfDummy_) return;
+  if (st.qn == 12) { const LfEv& e = st.q[0]; if (e.k) { st.hasDp = true; st.dp = e.v; } else { st.hasTb = true; st.tb = e.b; } for (int i = 1; i < 12; i++) st.q[i - 1] = st.q[i]; st.qn--; }   // full: the oldest is applied now (the page's list is unbounded; 12 are never reached by a row)
+  int i = st.qn; while (i > 0 && st.q[i - 1].b > b) i--;
+  for (int j = st.qn; j > i; j--) st.q[j] = st.q[j - 1];
+  st.q[i].b = b; st.q[i].k = k; st.q[i].v = v; st.qn++;
+}
+void Seq::lfNote(int t, double at, double t0, double lpbL) {
+  if (!lfoIsArr_[t]) return; const std::vector<Lfo>& La = lfo_[t]; const double b = bt_ + (at - t0) * bpm_ / 60;
+  for (int i = 0; i < (int)La.size(); i++) { const Lfo& M = La[(size_t)i]; if (!M.present || M.tm != 1) continue; LfSt& st = *lfSt(t, i);
+    if (M.tf) { bool hasTb = st.hasTb; double tb = st.tb; for (int k = 0; k < st.qn; k++) { const LfEv& e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k) { hasTb = true; tb = e.b; } }
+      if (hasTb && (b - tb) / lfoBpc(M, lpbL) < 1 - 1e-9) continue; }   // FINISHED: not before its run is over
+    lfoPut(st, b, 0, 0); }
+}
+void Seq::lfCmd(int t, const Fx& fx, double at, double t0) {
+  if (!lfoIsArr_[t]) return; const std::vector<Lfo>& La = lfo_[t]; const double b = bt_ + (at - t0) * bpm_ / 60;
+  for (int i = 0; i < (int)La.size(); i++) { const Lfo& M = La[(size_t)i]; if (!M.present) continue; LfSt& st = *lfSt(t, i);
+    if (fx.H(RLF) && M.tm == 2 && (fx[RLF] == 0 || fx[RLF] == i + 1)) lfoPut(st, b, 0, 0);
+    if (i < 8 && fx.H(LD1 + i)) lfoPut(st, b, 1, fx[LD1 + i]); }
 }
 
 // ---- the clock's setters (SEQ-LIVE-DESIGN A1) ---------------------------------------------------------------------------------
@@ -893,6 +932,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       // GTO XX (build 704, the OP jump): after this row the track goes on from row XX of the same phrase; the pass still lasts the phrase's length
       if (fx.H(GTO) && cOn) gto = std::min(fx[GTO], PROWS - 1);
       if (cOn) fxEvs(c, t, fx, at, line);
+      if (cOn && !muted && (fx.H(RLF) || fx.H(LD1) || fx.H(LD2) || fx.H(LD3) || fx.H(LD4) || fx.H(LD5) || fx.H(LD6) || fx.H(LD7) || fx.H(LD8))) lfCmd(t, fx, at, t0);   // MOD build 2
       if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; }
       // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes
       if (cOn && t < MT) {
@@ -916,6 +956,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(ONE) && nn > 1) { const int k = (int)std::floor(rnd() * nn); notes[0] = notes[k]; ncol[0] = ncol[k]; nn = 1; }   // ONE: one note of the chord
       if (nn && play && T.hasLk) for (int n = 0; n < 4; n++) { const int id = T.lk[n]; if (id < 0 || fx.H(LK1 + n)) continue; T.lk[n] = -1; tgtEvs(c, id, !sentHas(id), sentHas(id) ? sentVal_[(size_t)id] : 0, at); }   // a lock lasts until the next note without it
       if (nn && play) {
+        if (!muted && t < MT) lfNote(t, at, t0, plpbOf(-1));   // MOD build 2: TRIG Note
         const int ii = fx.H(INS) ? ci(fx[INS], 0, NIs_ - 1) : r[IC] >= 0 ? std::min((int)r[IC], NI - 1) : T.inst; T.inst = ii;
         const PInst& I = instOf(ii);
         // PERFORM: the pad filter from a scene, macro, lock or LFO (pno) when no CUT / RES / DEC of the track's own is on
