@@ -144,3 +144,21 @@ test('TRIG Note under HUMAN TIME: the trigger is the note\'s own (shifted) time'
   assert.ok(nt && Math.abs(nt.t - 0.25) > 1e-6 && Math.abs(nt.t - 0.25) <= 0.05 + 1e-9, 'the note moved: ' + (nt && nt.t));
   evs.filter(e => e.type === 'tpn' && e.track === 0 && e.t < 1.5).forEach(e => assert.equal(e.v, e.t < nt.t - 1e-9 ? saw(0, 100) : saw((e.t - nt.t) * 2 / 4, 100), 't=' + e.t));
 });
+
+test('PHASE FREE (build 736): a FREE loop runs on o.freeBt + beats since PLAY and continues across PLAYs; SYNC restarts; renders (no freeBt) are 0', () => {
+  const free = L({ ph: 1 }), sync = L(), A = n => pan(mkSong(NOTES, { 0: [n] }), {}, 16), B = (n, fb) => pan(mkSong(NOTES, { 0: [n] }), { freeBt: fb }, 16);
+  assert.deepEqual(B(free, 0), A(free), 'freeBt 0 = no freeBt'); assert.deepEqual(A(free), A(sync), 'with no freeBt FREE = SYNC (renders)');
+  const fb = 1.5, f2 = B(free, fb), s2 = B(sync, fb);   // PLAY, STOP after 1.5 beats, PLAY again: the clock hands 1.5 on
+  f2.forEach(e => { const x = e.t * 2 + fb; assert.equal(e.v, saw(x - Math.floor(x), 100), 'FREE continues at 1.5 beats: t=' + e.t); });
+  assert.deepEqual(s2, A(sync), 'SYNC restarts at PLAY whatever freeBt');
+  assert.deepEqual(B(L({ ph: 1, md: 1 }), fb), A(L({ ph: 1, md: 1 })), 'a FREE one-shot is started by PLAY, not by the free clock');
+  assert.deepEqual(B(L({ ph: 1, tm: 1 }), fb), f2, 'a FREE loop ignores its trigger, still');
+  assert.deepEqual(B(free, NaN), A(free)); assert.deepEqual(B(free, -3), A(free), 'junk freeBt is 0');
+});
+
+test('FREE clock plumbing: the page hands freeBt to both sequencers, the core corrects it after a RESUME replay and reports it, STOP and a new song keep / reset it', () => {
+  const html = H.read('index.html'), cp = H.read('core/core-processor.js');
+  assert.match(html, /makeSeq\(S, mode, Object\.assign\(\{\}, o, \{live:true, freeBt\}\)\)/); assert.match(html, /if \(freeBt > 0\) oo\.freeBt = freeBt/);
+  assert.match(html, /freeBt = Math\.max\(freeBt, \(tp\.fb0 \|\| 0\) \+ b\)/); assert.match(html, /tp\.paused = null; freeBt = 0;/);
+  assert.match(cp, /seq\.fb0 -= seq\.bt/); assert.match(cp, /fb0:seq\.fb0/);
+});

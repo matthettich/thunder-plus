@@ -23122,12 +23122,12 @@ function lfoBpc(L, lpb){ return L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) / 
    - None + SYNC (today): phase = b / beats a cycle, one clock for every untriggered LFO.
    - GATED (TRIG Note or Command, and not a FREE loop): phase = (b - the last trigger) / beats a cycle; before the first trigger since PLAY it is held at the start of its wave.
      A trigger is a note played on the LFO's own track (muted blocks and skipped notes do not count; with FINISHED only once the run is over: a one-shot at its end, a loop after a cycle), or an RLF command for TRIG Command.
-   - FREE loop: runs on b, the triggers do nothing. (A one-shot has no free running: it is started by PLAY, or by its trigger.)
+   - FREE loop (build 736): runs on the FREE clock f = o.freeBt + b (renders: o.freeBt is 0, so f = b), the triggers do nothing. The page keeps freeBt across PLAYs: it advances only while the song plays, STOP keeps it, the next PLAY continues, a new song resets it. (Before 736 a FREE loop ran on b.) (A one-shot has no free running: it is started by PLAY, or by its trigger.)
    - One-shot: the phase stops at the end of the wave and holds lfoAt(sh, 1) (Random: its first value).
    st = {tb: last trigger beat | null, dp: depth from an LDn command | null, q: pending [{b, k:0 trigger | 1 depth, v}] sorted by b}: what is due by beat b counts. */
-function lfoVal(M, st, b, lpb){
+function lfoVal(M, st, b, lpb, f){   // f: the FREE clock in beats (live: the beats played over every PLAY since the song was opened; renders and scopes: none, = b)
   let tb = st.tb, dp = st.dp; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) dp = e.v; else if (tb == null || e.b > tb) tb = e.b; }   // (a later-applied but older trigger never replaces a newer one)
-  const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : b / bpc, d = dp == null ? M.dp : dp;
+  const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : (M.ph === 1 && M.md !== 1 && f != null ? f : b) / bpc, d = dp == null ? M.dp : dp;
   if (M.md === 1) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
   const cyc = Math.floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
 }
@@ -23162,7 +23162,7 @@ function makeSeq(S, mode, o){
   const fresh = () => ({on:false, empty:false, row:0, cr:0, step:0, inst:0, rate:1, tsp:0, next:-1, last:null, rnl:{}, rnlNote:0, nth:new Map(), arc:{mode:0, spd:1},
     rel:0, g:0, grv:null, dir:0, ramp:new Map(), ph:null, phv:0, phh:false, xs:0, gj:0, tvlv:null, tpnv:null, fxvv:new Map(), pp:1, cnt:0, r0:0, wr:0, tch:null, skp:0, chd:0, seed:null, vn:-1});   // tch / skp / chd / seed: TCH, SKP, CHD and the track's SED; vn: see roll   // dir/pp/cnt: DIR's play direction, ping-pong heading, steps played this pass; r0: when it entered its song row
   for (let t = 0; t <= MT; t++) tr.push(fresh());
-  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null};
+  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null, fb0:(o && o.freeBt > 0 && isFinite(o.freeBt)) ? +o.freeBt : 0};   // fb0: the FREE clock's beats at bt 0 (PLAY's persistent clock; 0 for every render)
   const lfS = new Map(), lfSt = (t, i) => { const k = t * 64 + i; let s = lfS.get(k); if (!s) lfS.set(k, s = {tb:null, dp:null, q:[]}); return s; };   // MOD build 2: each LFO's trigger / depth state (see lfoVal)
   api.rebus = () => { busT.clear(); for (let t = 0; t < NT; t++) if (isBusT(t)) busT.add(t); };   // BUS EDITS WHILE PLAYING (20 Nov): the notes of a track that became a bus (or stopped being one) follow the plan from the next row; called when the plan changes
   // PERFORM: live play shares the panel's state (perfLive: a crossfader move is heard at once, and XFD / MAC move the panel);
@@ -23442,7 +23442,7 @@ function makeSeq(S, mode, o){
         let dup = false; for (let j = 0; j < i; j++) if (La[j] && La[j].id === L.id){ dup = true; break; } if (dup) continue;
         const g = tgtParse(L.id), fl = g.k === 'cut' || g.k === 'res' || g.k === 'dec' || g.k === 'tch', n = fl ? 1 : lfoPts(g.k === 'fx');
         const c = PF.sent.has(L.id) ? PF.sent.get(L.id) : tgtOwn(L.id, S);
-        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4); } return v; };
+        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4, api.fb0 + bb); } return v; };
         if (!(g.k === 'env' || g.k === 'atk' || g.k === 'sus' || g.k === 'rel')) for (let k = 0; k < n; k++){ const tt = t0 + dur * k / n;
           evs.push(...tgtEvs(L.id, clamp(Math.round(sw(tt, c)), 0, 255), tt, PF.pno)); }
         if (ENGK.includes(g.k) && g.t < NT){ let E = EP.get(g.t); if (!E) EP.set(g.t, E = {}); E[g.k] = []; for (let k = 0; k < ne; k++) E[g.k].push(sw(t0 + dur * k / ne)); } }
@@ -25504,6 +25504,8 @@ function chainsTempo(){
   for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send(m);
 }
 function mixChanged(){ if (rt) rt.pl.applyMix(); saveS(); try { clearTimeout(mixChanged.T); mixChanged.T = setTimeout(() => pbTracks('after a mix change'), 1000); } catch(e){} }
+/* FREE CLOCK (build 736): the beats a FREE LFO runs on, kept across PLAYs outside makeSeq. It advances only while the song plays: tStop adds the beats played (tp.fb0 + the heard beat), the next PLAY hands it to its sequencer (o.freeBt: page and audio thread), a new song resets it. Renders never pass it (0). */
+let freeBt = 0;
 const tp = {on:false, mode:'', seq:null, timer:0, q:[], pos:null, bpm:120, tks:TICKS, line:0.125, st:0, nc:false};   // nc: the engine in the shell has the song (NATIVE CORE, PC3)
 // Trance gates on track FX restart their pattern with the song: tStart bumps this and resends the effect
 // lists; the gate waits the 80 ms the sequencer starts ahead by, so step 1 lands on the first row.
@@ -25607,7 +25609,7 @@ function tStart(mode, o){
   const resume = mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && (rzH || (resumeOn && !wasOn && !(o && o.loop) && pz.key === curKey()));
   if (resume) o = Object.assign({}, o, {row:pz.row, at:pz.pos || null, atRef:pz.ref});   // (12 Nov) at: each track where it was (makeSeq)
   const r = rtInit(); if (wkLazy()) for (let t = 0; t <= NT; t++) wkFxAsk(t);   // phones: the effects a pattern command may use (a command typed since the last touch)
-  const seq = makeSeq(S, mode, Object.assign({}, o, {live:true}));   // live: chops never render on this thread (ensurePlay)
+  const seq = makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt}));   // live: chops never render on this thread (ensurePlay). freeBt: the FREE LFOs' persistent clock (build 736)
   if (!seq.alive()){ toast(mode === 'song' ? `Row ${rS(o.row, 3)} is empty. Put a sect on it, or move to a row that has some.` : 'Nothing to play here yet.'); draw(); return; }
   // Up to date, or the last render while the Worker finishes. A pad with no render at all (PLAY pressed straight
   // after opening or loading a kit) goes to the Worker and is silent until its render lands: rendering the eight
@@ -25636,12 +25638,12 @@ function tStart(mode, o){
     while (seq.alive() && g++ < 512 && (g === 1 || o.rzT + (rsFirst.t - f0) < t0start - 1e-4)){ for (const e of rsFirst.evs) if (CHASE_T.has(e.type)) rsFx.set(e.type + ':' + e.track + ':' + (e.p || ''), e); rsFirst = seq.step(); }
     rsDup = g === 0;   // (the core booked the song's last step: nothing after it, so the page doesn't play that step again)
     t0start = o.rzT + (rsFirst.t - f0); }
-  if (rsFirst){ const d = t0start - rsFirst.t; seq.base += d; seq.time += d; if (seq.btT != null) seq.btT += d; }
+  if (rsFirst){ const d = t0start - rsFirst.t; seq.base += d; seq.time += d; if (seq.btT != null) seq.btT += d; seq.fb0 -= seq.bt; }   // (the replay ran seq.bt beats before the step it stops on: the FREE clock counts from there. That step itself was worked out first, with the clock uncorrected: its FREE LFO points are off for that one step)
   else seq.time = t0start;
   stageStart(t0start);
   met.next = 0; rec.hist = []; if (ci) countIn(t0start - ci, recS.cnt, seq.bpm);
   if ([...S.tfx, S.mfx].some(A => (A || []).some(f => f && f.on && f.type === 'tgate'))){ fxRestartN++; rtAllFx(); }
-  Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq.bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:t0start, lenTot:null, lenPre:0, hiRow:null});
+  tp.fb0 = seq.fb0; Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq.bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:t0start, lenTot:null, lenPre:0, hiRow:null});
   try { if (rt && rt.pl) rt.pl.pdcSync(true); moFxAt = -1e9; } catch(e){}   // LATENCY COMP AUTO: the delays come in with PLAY (before its first note sounds)
   try { pdcNotice(); } catch(e){}
   if (rsFirst){   // RESUME: the effect commands passed on the way, then the step it stopped on, now
@@ -25980,7 +25982,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1foltv2';
+const CORE_REV = 'rwir2p';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -26095,7 +26097,7 @@ document.addEventListener('visibilitychange', coreLead);
 // After an edit: the song again (in place, so the running sequencer reads it), at most every 40 ms
 function coreSong(){ if (!tp.core || !core.mir || core.sT) return;   // only while the core plays (BATTERY): PLAY syncs the rest
   core.sT = setTimeout(() => { core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); }, 100); }
-const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect']) if (o && o[k] != null) oo[k] = o[k]; return oo; };
+const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
 /* RESUME_PREP: a RESUME's replay up to the step the song stopped on was run in the core's PLAY message (the audio thread, up
    to 4096 steps in one go). The core is told first, before this page's own replay, and runs its copy a millisecond a block
    meanwhile (core-processor.js RESUME_SPREAD); PLAY then finds it done, or finishes it as before. false: as before. */
@@ -26306,7 +26308,7 @@ function coreMsg(d){
     if (!tp.on && PB.stopT && now - PB.stopT > 1500 && PB.strayN >= 3){ /* (still sending, batch after batch: not one late batch) */ pbLog('the audio-thread sequencer didn’t stop: dropped it, a fresh one loads'); try { coreDrop(); } catch(e){} setTimeout(() => { try { if (!tp.on && coreWanted()) coreLoad(); } catch(e){} }, 300); return; } }
   if (d.op === 'ready'){ core.v = d.v; if (d.v !== CORE_WANT){ core.ready = false; toast('Tight timing is out of date. Reload the app to use it; Classic plays until then.', 5000); } return; }
   if (d.op === 'error'){ tpLog('core: ' + d.where, new Error(d.message)); return; }
-  if (d.op === 'started'){ pbLog(`core PLAY: reached the audio thread ${Math.round(-d.late * 1000)} ms before its start, took ${d.ms} ms`); return; }
+  if (d.op === 'started'){ if (typeof d.fb0 === 'number' && tp.core) tp.fb0 = d.fb0; pbLog(`core PLAY: reached the audio thread ${Math.round(-d.late * 1000)} ms before its start, took ${d.ms} ms`); return; }
   // WATCHDOG (the core's own, phones): it let go of the song by itself; an older PLAY's (after a STOP or a hand-over) is only logged
   if (d.op === 'self'){ pbLog(`the audio-thread sequencer stopped itself (${d.why}) · gen ${d.gen}, now ${core.gen} · ` + pbState());
     if (tp.on && tp.core && d.gen === core.gen) coreFail(d); return; }
@@ -26378,6 +26380,7 @@ function tStop(quiet){
   // RECORD INTO A PAD: a pattern take ends where the song stops. Only a song that was playing: FIX (6 Nov) the first PLAY of
   // a session with live pads starts a moment later (LIVE WARM-UP), and its tStop(true) dropped the take Record had armed.
   if (RCD.sync && !RCD.starting && tp.on) G('record', rcdSongStopped);
+  if (tp.on && tp.seq) G('free clock', () => { const B = fxcTL.beats; let b = handing && B.length ? B[B.length - 1][1] : fxcBeat(ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); if (b == null || !(b >= 0)) b = 0; freeBt = Math.max(freeBt, (tp.fb0 || 0) + b); });   // (a native run books no beat events: nothing added)   // FREE CLOCK: the beats played (a hand-over: the beats booked, where the page's sequencer carries on)
   if (tp.on){ PB.stopT = performance.now(); PB.strayN = 0; if (!quiet) G('stop report', pbAfterStop); }   // (every stop, quiet ones too: the deaf-core check counts from the latest)
   if (tp.on && lk && !lk.restart) G('Link', lkStopped);   // ABLETON LINK: start / stop sync
   if (tp.timer) G('pump timer', () => tp.timer.stop());
@@ -27834,7 +27837,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -27892,7 +27895,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 735;
+const BUILD = 736;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38538,6 +38541,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [736, '4 Dec', ['MOD: PHASE FR (FREE) is now really free. A FREE looping LFO runs on a beat clock that STOP does not reset: it only moves while the song plays, and the next PLAY carries on from where it was (a new song starts it at 0). SY and LFOs with no trigger still start at PLAY, as before; renders and exports start the FREE clock at 0, so they repeat.']],
   [735, '4 Dec', ['MOD: each LFO has a MODE (LP loop, 1X one-shot: one run, then it holds its last value), a TRIG (-- none, NT every note on the track, NF a note only when the LFO has finished, CM the new RLF command) and a PHASE (SY starts at its wave start on PLAY or its trigger, FR runs free). Two new commands: RLF n restarts LFO n (00 every one) of the track, LD1\u2013LD8 set an LFO\u2019s depth from that row on. Old songs sound the same.']],
   [734, '4 Dec', ['MOD: eight LFOs on a track (was four). RATE can now be LINES: a cycle every N lines (1–256, shown as 16 ln), so it follows the song\u2019s LPB. EDIT on RATE switches SYNC and LINES; right-click RATE for Reset, Type and the switch. Old songs load and sound the same.']],
   [733, '4 Dec', ['Right-click menus: opening a group (Generators, Tools) no longer pushes the end of the menu off the bottom of the window; the menu moves up to fit.']],
