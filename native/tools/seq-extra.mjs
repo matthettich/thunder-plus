@@ -15,8 +15,10 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(here, '../..');
 const out = path.resolve(process.argv[2] || '/tmp/seq-extra'), exe = process.argv[3], onlyId = process.argv[4] || null;
 fs.mkdirSync(out, { recursive: true });
-const FXC = ['ARP','ARC','CHA','DEL','GRV','GGR','HOP','INS','KIL','OFF','NTH','RET','REP','RND','RNL','PSL','PBN','PVB','SED','TPO','TSP','VOL','PIT','FIN','PLY','STA','PAN','TIC','WOB','FXO','FLX','GAT','RTG',
+const FXC0 = ['ARP','ARC','CHA','DEL','GRV','GGR','HOP','INS','KIL','OFF','NTH','RET','REP','RND','RNL','PSL','PBN','PVB','SED','TPO','TSP','VOL','PIT','FIN','PLY','STA','PAN','TIC','WOB','FXO','FLX','GAT','RTG',
   'CCA','CCB','CCC','CCD','PGM','BYP','CSL','DIR','MUT','GEN','PRB','FXS','FXV','SCA','SCG','CUT','RES','DEC','FDI','TRM','APN','TVL','TPN','STP','LPB','PDL','ONE','MPB','MAT','CND','NUD','RTV','SLC','XFD','MAC','LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD','KN1','KN2','KN3','KN4','KN5','KN6','KN7','KN8','FLZ'];
+// MOD build 2 (4 Dec): RLF and LD1-LD8 (after the step components, which this list never had). The older cases draw their commands from FXC0 only, so the older beta pin in tests/web-ref (which does not know the new ones) still agrees.
+const LDN = Array.from({ length: 8 }, (_, i) => 'LD' + (i + 1)), FXC = [...FXC0, 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', ...LDN];
 const rng = seed => () => { let x = seed += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; };
 const base = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'));
 
@@ -24,13 +26,13 @@ const base = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.th
 function sprinkle(j, seed, pool, dens = 0.6) {
   const R = rng(seed), val = c => { const r = Math.floor(R() * 256);
     return c === 'TPO' ? 100 + r % 80 : c === 'TIC' ? r % 13 : c === 'LPB' ? r % 9 : c === 'PDL' ? r % 3 : c === 'HOP' ? r % 32 : c === 'DIR' ? r % 5 : c === 'PRT' ? r % 4 : c === 'INS' ? r % 70
-      : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'TCH' || c === 'CHA' || c === 'PRB' ? [0, 64, 128, 200, 255][r % 5] : c === 'SED' ? r % 6 : c === 'SKP' || c === 'CHD' ? r % 2 : c === 'JMP' ? r % 12 : r; };
+      : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'TCH' || c === 'CHA' || c === 'PRB' ? [0, 64, 128, 200, 255][r % 5] : c === 'SED' ? r % 6 : c === 'SKP' || c === 'CHD' ? r % 2 : c === 'JMP' ? r % 12 : c === 'RLF' ? r % 10 : r; };
   let n = 0;
   j.song.phrases.forEach(ph => { if (!Array.isArray(ph)) return; ph.forEach(r => { if (!Array.isArray(r)) return;
     for (const k of [8, 10]) { if (r[k] >= 0 || R() > (r[0] >= 0 ? dens : dens / 6)) continue; const c = pool[Math.floor(R() * pool.length)]; r[k] = FXC.indexOf(c); r[k + 1] = val(c); n++; } }); });
   return n;
 }
-const ALL = FXC.filter(c => c !== 'END' && c !== 'JMP');
+const ALL = FXC0.filter(c => c !== 'END' && c !== 'JMP');
 const STEER = ['TPO', 'TIC', 'LPB', 'PDL', 'HOP', 'DIR', 'GRV', 'GGR'];
 const NOTEY = ALL.filter(c => !STEER.includes(c));
 
@@ -74,6 +76,19 @@ function lfo8(j, lpb) {
     1: [{ id: 'pan:1', sh: 3, rt: 5, dp: 200, rm: 1, ln: 12 }, { id: 'fx:1:2:0', sh: 4, rt: 1, dp: 60 }, { id: 'pan:1', sh: 0, rt: 0, dp: 30, ln: 5 }],
     32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, rm: 1, ln: 32 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120 }] };
 }
+// Build 735 (MOD build 2): MODE (md 1 one-shot), TRIG (tm 1 Note, tf 1 only when FINISHED, tm 2 Command), PHASE (ph 1 FREE) on eight LFOs of track 0, more elsewhere,
+// the notes of ELECTRO's own phrases as the Note trigger, and RLF / LD1-LD8 sprinkled into the free command columns.
+function lfoB2(j, lpb, seed, dens = 0.5, pool = ['RLF', ...LDN]) {
+  const S = j.song; S.lpb = lpb; perform(j);
+  S.perf.lfo = {
+    0: [{ id: 'vol:0', sh: 0, rt: 3, dp: 80, md: 1 }, { id: 'pan:0', sh: 2, rt: 4, dp: 120, tm: 1 }, { id: 'pan:0', sh: 1, rt: 2, dp: 90, tm: 1, tf: 1, rm: 1, ln: 8 }, { id: 'cut:0', sh: 4, rt: 2, dp: 100, tm: 2 },
+      { id: 'res:0', sh: 5, rt: 1, dp: 255, md: 1, tm: 1 }, { id: 'dec:0', sh: 3, rt: 7, dp: 140, tm: 1, ph: 1 }, { id: 'env:0', sh: 2, rt: 3, dp: 100, md: 1, tm: 2, ph: 1 }, { id: 'vol:0', sh: 0, rt: 5, dp: 60, tm: 1, tf: 1, md: 1 }],
+    1: [{ id: 'pan:1', sh: 3, rt: 5, dp: 200, tm: 2 }, { id: 'fx:1:2:0', sh: 4, rt: 1, dp: 60, md: 1 }, { id: 'pan:1', sh: 0, rt: 0, dp: 30, ph: 1 }],
+    2: [{ id: 'tch:2', sh: 2, rt: 3, dp: 180, tm: 1, md: 1 }, { id: 'pan:2', sh: 1, rt: 4, dp: 100, tm: 2, rm: 1, ln: 12 }],
+    12: [{ id: 'vol:12', sh: 1, rt: 4, dp: 100, tm: 1 }, { id: 'cut:12', sh: 0, rt: 3, dp: 90, tm: 2, md: 1 }],
+    32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, md: 1 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120, tm: 2 }] };
+  if (pool) sprinkle(j, seed, pool, dens);
+}
 function instruments(j) {
   const S = j.song; S.insts.forEach((I, i) => { if (i % 3 === 0) I.kf = 1; if (i % 4 === 1) I.hut = 5 + i % 40; if (i % 5 === 2) I.huv = 10 + (i * 7) % 80; if (i % 6 === 3) I.tsp = (i % 7) - 3; });
   S.scale = 5; S.sroot = 3; S.tune = [0, -12.5, 7, 0, 33, -50, 0, 4.25, 0, 0, 18, -3];
@@ -109,6 +124,15 @@ const CASES = [
   mk('x-lfo8-lpb8', j => { lfo8(j, 8); }, { ref: 'lfo', max: 1500 }),
   mk('x-lfo8-lpbcmd', j => { lfo8(j, 8); sprinkle(j, 31, ['LPB', 'TPO'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
   mk('x-lfo8-live', j => { lfo8(j, 4); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
+  // build 735 (MOD build 2): the page's core with lfoVal / lfNote / lfCmd (native/tests/web-ref-lfo)
+  mk('x-lfob2-lpb4', j => { lfoB2(j, 4, 41); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob2-lpb8', j => { lfoB2(j, 8, 42, 0.8); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob2-notes', j => { lfoB2(j, 4, 0, 0, null); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob2-mid', j => { lfoB2(j, 4, 43); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob2-lpbcmd', j => { lfoB2(j, 8, 44); sprinkle(j, 45, ['LPB', 'TPO', 'PDL'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
+  mk('x-lfob2-hut', j => { instruments(j); lfoB2(j, 4, 47, 0.3); sprinkle(j, 48, ['NUD', 'DEL', 'GRV', 'GGR', 'RET'], 0.7); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob2-hut-live', j => { instruments(j); lfoB2(j, 8, 49, 0.3); sprinkle(j, 50, ['NUD', 'DEL', 'GRV'], 0.8); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2000 }),
+  mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),

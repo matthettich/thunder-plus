@@ -18,6 +18,7 @@
 // SeqOpts::randomSeed seeds a Mulberry32 that stands for Math.random (the golden tool's coreSeeded uses 0x2545F491).
 #ifndef THUNDER_SEQ_SEQ_H
 #define THUNDER_SEQ_SEQ_H
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -205,7 +206,7 @@ class Seq {
   struct SceneEnt { int id; bool inA, inB; double a, b; };
   struct MacTg { int id; double lo, hi; };
   struct Macro { double v; bool hasV; std::vector<MacTg> tg; };
-  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; bool rm; double ln; };   // rm: RATE = LINES (a cycle every ln lines, following the LPB); ln NaN when missing (16 where read). 8 LFOs a track: no cap here (build 734)
+  struct Lfo { bool present; int id; bool ok; double sh, rt, dp; bool rm; double ln; bool md = false; int tm = 0; bool tf = false, ph = false; };   // md one-shot, tm 1 Note / 2 Command, tf Note only when FINISHED, ph FREE (MOD build 2: index.html lfoVal)   // rm: RATE = LINES (a cycle every ln lines, following the LPB); ln NaN when missing (16 where read). 8 LFOs a track: no cap here (build 734)
   struct PEv { uint8_t type; int track, slot, pi; double v; };
   struct PInst { bool present = false; double pad = 0, tsp = 0, vol = 0, pan = 0, ofs = 0; int hut = 0, huv = 0; bool kf = false, rev = false;
     int slc = 0; bool smode = false, sync = false; int sy = 0, grain = 1; double beats = 4;   // applyChop: I.slc|0, I.smode, I.sync (truthy) and I.sync|0, I.grain, I.beats || 4
@@ -258,6 +259,18 @@ class Seq {
   void slotWake(Ctx& c, int t, int need, bool on, double sw, double at2);
   void engEmit(Ctx& c, int u, double t0, double dur, int ne, const double (*pts)[4], unsigned ptsHas);
   void lfoEvs(Ctx& c, int t, double t0, double dur);
+  // MOD build 2: each LFO's trigger / depth state (index.html lfoVal). Fixed storage, sized at construction: kLfN LFOs a track (the page keeps 8), kLfQ pending events each (the oldest is applied when full).
+  struct LfEv { double b; int k; double v; };
+  struct LfSt { bool hasTb = false, hasDp = false; double tb = 0, dp = 0; int qn = 0; LfEv q[12]; };
+  static constexpr int kLfN = 16;
+  LfSt* lfSt(int t, int i) { return i >= 0 && i < kLfN ? &lfS_[(size_t)t * kLfN + (size_t)i] : &lfDummy_; }
+  double lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const;
+  void lfoFold(LfSt& st, double b);
+  void lfoPut(LfSt& st, double b, int k, double v);
+  static double lfoBpc(const Lfo& M, double lpbL) { return M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES_[(int)M.rt] : 1; }
+  static constexpr double PLFO_RATES_[9] = {1.0 / 8, 1.0 / 4, 1.0 / 2, 1, 2, 4, 8, 16, 32};
+  void lfNote(int t, double at, double t0, double lpbL);
+  void lfCmd(int t, const Fx& fx, double at, double t0);
   const PInst& instOf(int ii) const;
   bool sentHas(int id) const { return id >= 0 && sentHas_[(size_t)id]; }
   void sentSet(int id, double v);
@@ -293,6 +306,7 @@ class Seq {
   std::vector<Macro> macros_;
   int lk_[kSeqTracks][4];
   std::vector<Lfo> lfo_[kSeqTracks]; bool lfoIsArr_[kSeqTracks];
+  std::unique_ptr<LfSt[]> lfS_; LfSt lfDummy_;
   int canon_[7][kSongNT];
   double pfXf_ = 0; std::vector<double> pfMac_; std::vector<uint8_t> pfMacSet_; bool pfFill_ = false; int pfPart_ = -1; bool perfFirst_ = true;
   bool pnoHas_[kSeqTracks][4]; double pno_[kSeqTracks][4];
