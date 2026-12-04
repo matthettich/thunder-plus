@@ -194,7 +194,7 @@ test('the Expression field in a real page: errors with their position, applies, 
       const url = base + '/' + ed + '/index.html'; await page.goto(url);
       await page.evaluate(([k, sk, d]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(d)); localStorage.setItem(sk, JSON.stringify({ tips: false })); }, [S.key, S.sk, doc]);
       await page.goto(url); await page.waitForSelector('.node[data-id="x"] textarea.extext', { timeout: 20000 });
-      if (ed === 'waves') { await page.mouse.click(700, 760); await page.keyboard.press('z'); await page.waitForTimeout(300); }   // (…waves' engine runs the module only while a voice does)
+      if (ed === 'waves') { await page.mouse.click(700, 760); await page.keyboard.down('z'); await page.waitForTimeout(300); }   // (…waves' engine runs the module only while a voice does: the note is HELD until the error checks are done, so a slow runner cannot let it end first; a pressed-and-released note was the likely CI flake, 4 Dec)
       // (the error comes back from the audio engine, which can be slow to start on a loaded runner: the waits below are conditions with a 60 s ceiling, not fixed sleeps; CI flake 4 Dec, a 20 s wait timed out)
       const ta = page.locator('.node[data-id="x"] textarea.extext'), err = page.locator('.node[data-id="x"] .exerr');
       const saved = () => page.evaluate(([k]) => { const d = JSON.parse(localStorage.getItem(k)); return d.modules.filter(m => m.type === 'expr').map(m => m.text); }, [S.key]);
@@ -206,11 +206,12 @@ test('the Expression field in a real page: errors with their position, applies, 
       assert.equal(await page.locator('.node[data-id="x"]').count(), 1, ed + ': the module is still there');
       // `sin(` → the error shows with its position
       await page.keyboard.press('Control+a'); await page.keyboard.type('sin('); await page.keyboard.press('Enter');
-      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && !e.hidden && /At character 5: a value is expected here\./.test(e.textContent); }, null, { timeout: 60000 });
+      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && !e.hidden && /At character 5: a value is expected here\./.test(e.textContent); }, null, { timeout: 60000 }).catch(e => { throw new Error(ed + ': the sin( error never showed: ' + e.message); });
       assert.equal(await ta.getAttribute('aria-invalid'), 'true'); assert.deepEqual(await saved().then(a => a.length), 1);
       // `a * 0.5` → no error; the error line goes
       await ta.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('a * 0.5'); await page.keyboard.press('Enter');
       await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && e.hidden; }, null, { timeout: 60000 }); await page.waitForTimeout(900);
+      if (ed === 'waves') await page.keyboard.up('z');
       assert.equal(await err.isHidden(), true, ed + ': still no error'); assert.equal(await ta.getAttribute('aria-invalid'), 'false');
       // Escape puts back the last applied text
       await ta.click(); await page.keyboard.type(' + junk'); await page.keyboard.press('Escape'); assert.equal(await ta.inputValue(), 'a * 0.5');
