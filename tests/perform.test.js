@@ -58,6 +58,15 @@ test('perform: eight LFOs a track, RATE SYNC | LINES (build 734): fields, valida
   assert.equal(c.lfoBpc({ rm: 1, ln: 16 }, 4), 4); assert.equal(c.lfoBpc({ rm: 1, ln: 16 }, 8), 2, 'LINES: twice the lines a beat, half the beats');
   assert.equal(c.lfoBpc({ rm: 1 }, 4), 4, 'no ln: 16'); assert.equal(c.lfoBpc({ rm: 1, ln: 3 }, 0), 0.75, 'no LPB: 4');
 });
+test('perform: MOD build 2 fields md / tm / tf / ph are validated and an old LFO gains none', () => {
+  const c = perfCtx(), P = c.S.perf;
+  P.lfo[0] = [{ id: 'pan:1', sh: 0, rt: 3, dp: 100, md: 1, tm: 2, tf: 1, ph: 1 }, { id: 'pan:1', md: 0, tm: 3, tf: 2, ph: 'x' }, { id: 'pan:1', tm: 1 }, { id: 'pan:1', sh: 1, rt: 3, dp: 9 }];
+  const L = JSON.parse(JSON.stringify(c.normPerf(JSON.parse(JSON.stringify(P))))).lfo[0];
+  assert.deepEqual([L[0].md, L[0].tm, L[0].tf, L[0].ph], [1, 2, 1, 1]);
+  assert.deepEqual([L[1].md, L[1].tm, L[1].tf, L[1].ph], [undefined, undefined, undefined, undefined], 'anything else is the default: loop, no trigger, SYNC');
+  assert.deepEqual([L[2].tm, L[2].tf], [1, undefined]);
+  assert.deepEqual(L[3], { id: 'pan:1', sh: 1, rt: 3, dp: 9 }, 'an old LFO gains no fields');
+});
 test('perform: the crossfader morphs A to B (from the song’s own where a scene lacks a target) and macros win', () => {
   const c = perfCtx(), P = c.S.perf;
   P.xa = 0; P.xb = 1; P.sc[0].v = { 'vol:0': 0 }; P.sc[1].v = { 'vol:0': 200, 'pan:1': 0 };
@@ -137,7 +146,7 @@ test('perform: the sequencer (index.html and the audio-thread core) plays every 
   for (const f of ['index.html', 'core/seq-core.js']){
     const t = H.read(f), i = t.indexOf('const La = PFS.lfo[t]'); assert.ok(i > 0, f + ': iterates the LFO array');
     const blk = t.slice(i, i + 1500);
-    assert.match(blk, /Array\.isArray\(La\)/); assert.match(blk, /j < La\.length/, f + ': sums every LFO on a target'); assert.match(blk, /v \+= lfoAt\(M\.sh/, f + ': adds, not overwrites');
+    assert.match(blk, /Array\.isArray\(La\)/); assert.match(blk, /j < La\.length/, f + ': sums every LFO on a target'); assert.match(blk, /v \+= lfoVal\(M, /, f + ': adds, not overwrites');
     assert.doesNotMatch(t, /PFS\.lfo\[t\];\s*if \(L && /, f + ': no single-object reader left');
   }
 });
