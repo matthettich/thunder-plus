@@ -16111,11 +16111,11 @@ function natAudSync(){
   const st = C.devState(), devs = st.devices || [];
   const fill = (sel, opts, v) => { if (!sel) return; if (document.activeElement === sel && sel.options.length === opts.length) return;   // (an open list is not rebuilt under the hand)
     sel.innerHTML = ''; for (const [val, txt] of opts) sel.append(new Option(txt, val)); sel.value = opts.some(o => String(o[0]) === String(v)) ? String(v) : String(opts[0][0]); };
-  const outs = devs.filter(d => d.outId && d.outputs > 0), ins = devs.filter(d => d.inId && d.inputs > 0);
-  const oOpts = [['', 'System default']].concat(outs.map(d => [d.outId, d.name + ' (' + d.outputs + ' out)']));
+  const outs = devs.filter(devHasOut), ins = devs.filter(devHasIn);
+  const oOpts = [['', 'System default']].concat(outs.map(d => [d.outId, d.name + ' (' + (d.outputsUnknown ? 'output count unknown' : d.outputs + ' out') + ')']));
   if (st.wantOut && !outs.some(d => d.outId === st.wantOut)) oOpts.push([st.wantOut, 'Saved device (not connected)']);
   fill($('naOut'), oOpts, st.wantOut);
-  const iOpts = [['', 'None']].concat(ins.map(d => [d.inId, d.name + ' (' + d.inputs + ' in)']));
+  const iOpts = [['', 'None']].concat(ins.map(d => [d.inId, d.name + ' (' + devInLbl(d) + ')']));
   if (st.wantIn && !ins.some(d => d.inId === st.wantIn)) iOpts.push([st.wantIn, 'Saved device (not connected)']);
   fill($('naIn'), iOpts, st.wantIn);
   const rates = C.devRates($('naOut').value), want = +aset.natSr || 0;
@@ -17438,8 +17438,8 @@ async function rcdPanel(pad, opts){
   // With the native engine it lists the helper's devices (value = the helper's input id, kept as rcdSet.ioDev)
   const inSel = el('select'); fillIn = async () => { const tok = ++fillTok; nat = false; let L = null;
     if (natIn() && !E){   // PC7: the desktop shell's own devices (same fields as the helper's: inId, name, inputs)
-      natDevs = (natIn().devState().devices || []).filter(d => d.inId && d.inputs > 0);
-      if (natDevs.length){ inSel.textContent = ''; natDevs.forEach(d => inSel.append(new Option(`${d.name} (native, ${d.inputs} input${d.inputs === 1 ? '' : 's'})`, d.inId)));
+      natDevs = (natIn().devState().devices || []).filter(devHasIn);
+      if (natDevs.length){ inSel.textContent = ''; natDevs.forEach(d => inSel.append(new Option(`${d.name} (native, ${d.inputsUnknown ? 'input count unknown' : d.inputs + ' input' + (d.inputs === 1 ? '' : 's')})`, d.inId)));
         const pick = natInDev(); inSel.value = pick ? pick.inId : natDevs[0].inId; nat = true; RCD.note = ''; fillCh(); if (RCD.ui && RCD.ui.rec) rcdUi();
         if (!RCD.on && !RCD.sync && RCD.ui) rcdOpen().then(() => { if (RCD.ui && RCD.ui.rec) rcdUi(); });   // (meters at once, as the helper's)
         return; }
@@ -17447,11 +17447,11 @@ async function rcdPanel(pad, opts){
     } else if (IOAPI && !E && aset.inEngine !== 'browser'){
       if (await iohReady()){
         if (tok !== fillTok) return;
-        natDevs = IOH.devices.filter(d => d.inId && d.inputs > 0);
+        natDevs = IOH.devices.filter(devHasIn);
         if (natDevs.length){
           let lab = ''; try { L = await rcdInputs(); const b = L.find(x => x.deviceId === rcdSet.input); lab = (b && b.label) || ''; } catch(e){}
           if (tok !== fillTok) return;
-          inSel.textContent = ''; natDevs.forEach(d => inSel.append(new Option(`${d.name} (native, ${d.inputs} input${d.inputs === 1 ? '' : 's'})`, d.inId)));
+          inSel.textContent = ''; natDevs.forEach(d => inSel.append(new Option(`${d.name} (native, ${d.inputsUnknown ? 'input count unknown' : d.inputs + ' input' + (d.inputs === 1 ? '' : 's')})`, d.inId)));
           const pick = iohInDev(lab); inSel.value = pick ? pick.inId : natDevs[0].inId;
           nat = true; RCD.note = ''; fillCh(); if (RCD.ui && RCD.ui.rec) rcdUi();
           // METERS AT ONCE (owner, 7 Nov: "the meters do not work until you press record"): the native input opens with the window
@@ -17471,6 +17471,8 @@ async function rcdPanel(pad, opts){
   let chKey = '';
   // (the native input: the device's own channel count, from the helper's list before it opens, RCD.nch after)
   fillCh = () => { const nd = nat && !RCD.stream ? (RCD.io ? RCD.nch : (natDevs.find(d => d.inId === inSel.value) || {}).inputs) : 0;
+    const unk = nat && !RCD.stream && !RCD.io && !!(natDevs.find(d => d.inId === inSel.value) || {}).inputsUnknown;   // I-2: count not readable until the input opens: say so, offer no guessed pair
+    if (unk){ chKey = 'unk'; chSel.textContent = ''; chSel.append(new Option('Input count unknown until opened', '')); chSel.disabled = true; chSel.title = 'The desktop app could not read this device’s channel count; the real count shows once the input opens.'; return; }
     const n = nd || (RCD.stream || RCD.io ? RCD.nch || 2 : ((rcdSet.nchs || {})[rcdSet.input || ''] || 2)), nn = !!nd, O = rcdInOpts(n, nn);
     if (chKey !== n + '/' + nn){ chKey = n + '/' + nn; chSel.textContent = ''; O.forEach(([v, t]) => chSel.append(new Option(t, v))); }   // (rcdUi calls it often: an open list isn't rebuilt)
     chSel.value = rcdPick(n)[0] + rcdPick(n)[1]; chSel.disabled = O.length < 2 || !!(RCD.on || RCD.sync);
@@ -19045,8 +19047,12 @@ async function iohReady(){
 }
 // Which of the helper's devices to open: the one picked in Record a sample (ioDev), else the one whose name the browser's
 // pick starts with (500R8 (323a:0010) → 500R8), else the default input, else the one with the most inputs.
+// I-2: the helper reports inputs 0 + inputsUnknown:true when it cannot read a device's channel count (never a guessed 2).
+// Such a device is still listed, labelled "input count unknown", and its real count shows once it is open (RCD.nch).
+const devHasIn = d => !!(d && d.inId && (d.inputs > 0 || d.inputsUnknown)), devHasOut = d => !!(d && d.outId && (d.outputs > 0 || d.outputsUnknown));
+const devInLbl = d => d.inputsUnknown ? 'input count unknown' : d.inputs + ' in';
 function iohInDev(lab){
-  const D = IOH.devices.filter(d => d.inId && d.inputs > 0); if (!D.length) return null;
+  const D = IOH.devices.filter(devHasIn); if (!D.length) return null;
   const byId = rcdSet.ioDev && D.find(d => d.inId === rcdSet.ioDev); if (byId) return byId;
   const byName = lab && D.find(d => lab.startsWith(d.name)); if (byName) return byName;
   return D.find(d => d.isDefaultIn) || D.reduce((a, b) => (b.inputs > a.inputs ? b : a));
@@ -19099,7 +19105,7 @@ async function rcdOpenIo(rec, mon){
    with the fields the recorder reads (dev, opened, D, node.port for the pick), RCD.node a stand-in for the recorder worklet ('go' / 'stop'). Meters come from the shell's `rec` events (peaks of the armed channels).
    FREE takes only: no song position comes with a native PLAY yet (PC5), so PATTERN mode records like FREE. The take's rate is the engine's (RCD.natSr). No monitor (the shell has no input monitor). */
 function natInDev(){
-  const C = natIn(); if (!C) return null; const st = C.devState(), D = (st.devices || []).filter(d => d.inId && d.inputs > 0); if (!D.length) return null;
+  const C = natIn(); if (!C) return null; const st = C.devState(), D = (st.devices || []).filter(devHasIn); if (!D.length) return null;
   return D.find(d => rcdSet.ioDev && d.inId === rcdSet.ioDev) || D.find(d => d.inId === st.wantIn) || D.find(d => d.isDefaultIn) || D.reduce((a, b) => (b.inputs > a.inputs ? b : a));
 }
 function natArm(nat, pick){   // the picked pair (or channel) is what is armed: its peaks are the meters, its frames the take
@@ -27897,7 +27903,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 737;
+const BUILD = 738;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33666,7 +33672,7 @@ function mwLoop(){
     if (!live || !stageOn(k) || k === 'eq'){ gr.textContent = ''; return; }
     const v = k === 'comp' ? m.comp : k === 'lim' ? m.lim : (m.sup ? -Math.max(...m.sup) : 0); gr.textContent = v < -0.05 ? v.toFixed(1) : '0.0'; });
   const lu = v => Number.isFinite(v) && v > -70 ? v.toFixed(1) : '—';
-  $('mwRead').innerHTML = `<span>IN <b>${live ? lu(m.inLu) : '—'}</b> LUFS</span><span>OUT <b>${live ? lu(m.outLu) : '—'}</b> LUFS</span><span>PEAK <b>${m && m.tp > 0 ? (20 * Math.log10(m.tp)).toFixed(1) : '—'}</b> dB</span>`;
+  $('mwRead').innerHTML = `<span>IN <b>${live ? lu(m.inLu) : '—'}</b> LUFS</span><span>OUT <b>${live ? lu(m.outLu) : '—'}</b> LUFS</span><span>SAMPLE PEAK <b>${m && m.tp > 0 ? (20 * Math.log10(m.tp)).toFixed(1) : '—'}</b> dBFS</span>`;   // W-10: master-worklet's tp is a sample peak (not intersample), so it says so
   if (m && S.mst.on){ mwLimHist[mwLimI] = live ? m.lim : 0; mwLimI = (mwLimI + 1) % mwLimHist.length; }
   if (mwSel === 'eq') mwEqDraw(); else if (mwSel === 'sup') mwSupDraw(); else if (mwSel === 'comp') mwCompDraw(); else mwLimDraw();
 }
@@ -38543,6 +38549,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [738, '4 Dec', ['Honest numbers: if the desktop audio helper cannot read an interface\'s input count, the input list says "input count unknown" instead of offering 2 inputs as if that were real (the real count shows once the input opens). The mastering window\'s level readout is now labelled SAMPLE PEAK in dBFS, which is what it measures.']],
   [737, '4 Dec', ['Desktop app: closing the window while a song plays now lets the Mac sleep again, a window that is stuck can always be closed (close it a second time), and Cmd-Q with a stuck window quits. Error log: it keeps the newest 200 messages instead of going silent after 200. The public /stable/ page no longer overwrites your song (it saves to its own copy).']],
   [736, '4 Dec', ['MOD: PHASE FR (FREE) is now really free. A FREE looping LFO runs on a beat clock that STOP does not reset: it only moves while the song plays, and the next PLAY carries on from where it was (a new song starts it at 0). SY and LFOs with no trigger still start at PLAY, as before; renders and exports start the FREE clock at 0, so they repeat.']],
   [735, '4 Dec', ['MOD: each LFO has a MODE (LP loop, 1X one-shot: one run, then it holds its last value), a TRIG (-- none, NT every note on the track, NF a note only when the LFO has finished, CM the new RLF command) and a PHASE (SY starts at its wave start on PLAY or its trigger, FR runs free). Two new commands: RLF n restarts LFO n (00 every one) of the track, LD1\u2013LD8 set an LFO\u2019s depth from that row on. Old songs sound the same.']],
