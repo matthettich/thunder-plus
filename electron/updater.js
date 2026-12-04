@@ -86,8 +86,10 @@ function setupUpdates({ name, page, repo }){
       if (werr) throw werr;
       if (total && got < total) throw new Error('cut short');
       // The file must be the one GitHub lists. A mismatch is a corrupt or swapped download: it is deleted and never opened.
-      // (No digest on the release = an older release: carry on as before.)
-      if (a.sha256 && hash.digest('hex') !== a.sha256) throw new Error('checksum mismatch');
+      // FAIL CLOSED (audit S-5, 4 Dec): a release with no digest from GitHub can't be checked, so the file is deleted and never opened
+      // (this build is unsigned, the checksum is the only check there is). The person is told, and the download page has the file.
+      if (!a.sha256){ const ne = new Error('no checksum'); ne.noDigest = true; throw ne; }
+      if (hash.digest('hex') !== a.sha256) throw new Error('checksum mismatch');
       try { fs.rmSync(file, { force: true }); } catch (e) {}
       fs.renameSync(part, file); part = null;
       dl.file = file; dl.version = version; state.dl = 1; state.file = a.name; send(); bar(-1);
@@ -96,7 +98,10 @@ function setupUpdates({ name, page, repo }){
       if (part) try { fs.rmSync(part, { force: true }); } catch (e2) {}
       state.dl = null; send(); bar(-1);
       box({ type: 'warning', buttons: ['Open download page', 'OK'], defaultId: 0, cancelId: 1, title: name + ' update',
-        message: 'Couldn’t download ' + name + ' ' + version + '.', detail: 'You may be offline. The download page has it too.' })
+        message: e && e.noDigest ? name + ' ' + version + ' was downloaded but not opened.' : 'Couldn’t download ' + name + ' ' + version + '.',
+        detail: e && e.noDigest ? 'GitHub gave no checksum for this release, so the file could not be checked and was deleted. Get it from the download page instead.'
+          : e && e.message === 'checksum mismatch' ? 'The file did not match its checksum, so it was deleted and not opened. Try again, or use the download page.'
+          : 'You may be offline. The download page has it too.' })
         .then(r => { if (r.response === 0) shell.openExternal(page); });
     } finally { dl.busy = false; }
   };

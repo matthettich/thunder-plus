@@ -567,6 +567,22 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 6 (leaks and silence) (build 742, branch `beta-audit-w6-leaks`)
+Findings from `docs/audits/2026-12-04-code-review.md` (Parts 2, 3, 6), checked against beta build 741. Electron cannot run in the cloud session: the shell changes are covered by `tests/electron-file-allow.test.js` (main.js against a fake electron) and `tests/updater.test.js`, not by a real app.
+- **S-5 fixed (fail closed, no signing):** `electron/updater.js` direct download: no `digest` from GitHub = the file is deleted, never `shell.openPath`'d, and the person gets "downloaded but not opened" with the download page offered. A mismatch gets its own message. Code signing / `publisherName` / hardenedRuntime NOT added (owner: no paid signing). Auto-download for Windows installer / AppImage still rests on electron-updater's `latest.yml` sha512 (integrity, not authenticity): unchanged.
+- **S-3 fixed:** `clipboard-read` dropped from `ALLOW` (the page only calls `clipboard.writeText`). `fileSystem` kept: the page's `showSaveFilePicker` / `showOpenFilePicker` / `showDirectoryPicker` (sample folder) use it.
+- **S-4 deferred:** the persistent 64-path grant is what makes Open recent work across runs; scoping writes to the open project changes that behaviour (and Save as / render paths). Needs the owner's call: options are "forget recent files" action, or reads-only for old paths.
+- **S-1 fixed (rest):** every remaining channel now checks `fromApp(e)`: `upd-state/check/act`, all `link-*`, `io-mic`, `natural-scroll`, `playing`, `page-ready`, `close-ack`, `close-reply` (the audit's close-reply discard case). Test: a foreign frame and a child app frame are refused on each. A token on close-reply was not added (a page script in the main frame can still answer close-reply; the unsaved-work risk needs the page itself to be hostile, the same bar as before).
+- **S-7 fixed:** a malformed %-encoding in an `app://` URL is a 404, not a throw.
+- **S-6 deferred:** the argv path is how a double-click on Windows / Linux hands over a file; it is the same as `open-file` / `second-instance`. By design.
+- **S-2 deferred:** enforced CSP needs the inline scripts moved out (open item P3-2); too big for this wave.
+- **S-8 deferred (nit):** one `sendSync` at start.
+- **L-6 fixed:** `.github/workflows/desktop.yml` gains "Check the native addons were built": on Windows and macOS the job FAILS when `electron/link/thunder_link.node` or `electron/io/thunder_io.node` is missing while its `build.js` is in the repo; on Linux the skip is explicit (a `::warning::`, since there are no ALSA headers in CI, owner 7 Nov). The addon steps keep `continue-on-error` so their own logs stay readable and Linux still builds. Not fixed: `io/build.js` `fail()` deleting a good binary after one smoke-test failure (deliberate: "a failed build ships nothing").
+- **A-8 fixed:** the `?seqtest` harness (`window.__seqTest`, with `ev` = `eval` and the `new Function` in `fxMaps`, and the busy-wait `stall`) is not installed when `window.thunderDesktop` exists. It still loads in a browser test checkout (the tests need it); the website build still has it behind the query string. There is no other `eval` / `new Function` in `index.html`, `core/`, `chains/`, `waves/`, `pump/ui/` or `electron/` (the Expression module does not use one).
+- **A-11 fixed:** the I/O port `message` listener returns unless `e.source === window && e.origin === location.origin`. Untested in a real app: the preload posts with `window.postMessage(..., '*')` from the isolated world, which should give `source === window`; if the helper's hello stops arriving ("no answer" in Settings → Audio) this is the first suspect.
+- **Already fixed before this wave:** L-1, L-2, L-3, L-8 (wave 2), L-13 (`newer()`). **Not looked at / deferred:** L-4, L-5 (I/O helper lifecycle, need a Mac with the helper to test), L-7 (modal update dialog: needs an in-app banner, a UI change), L-9..L-12 (low; L-11 size cap and L-10 `.saving` sweep are safe but untested without Electron).
+- Tests: `npm test` passes after the link.test.js regex allowed the new guard.
+
 ### 4 Dec: audit wave 4 (repo size) (build 741, branch `beta-audit-w4-repo`)
 Findings from `docs/audits/2026-12-04-code-review.md` (Part 7, R-findings), checked against beta build 738 (the audit was written against 711).
 - **R-9 fixed:** deleted the two tracked `tools/drums/__pycache__/*.pyc` files and the 14 screenshots nothing references: root `side-1280.png`, `side-1440.png`, `side-1600.png`, `side3.png`, `side4-1280.png`, `side4-1600.png`, `side5.png`, and the same seven under `beta/`. `.gitignore` gains `__pycache__/` and `*.pyc`.
@@ -1300,6 +1316,14 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Audit wave 6: leaks and silence (4 Dec; build 742)**
+- [ ] Mac desktop app: Check for update when the release has no digest (hard to stage: tell Claude and it can mark one test release) refuses to open the .dmg and says "downloaded but not opened". A normal release (with a digest) still downloads and opens the .dmg.
+- [ ] Mac desktop app: copy (Cmd-C) and paste (Cmd-V) in text fields still work; "Copy playback report" still says copied.
+- [ ] Mac desktop app with the helper: Settings -> Audio shows the helper (not "no answer"); Record lists the interface inputs; MIDI out works. (The I/O port now needs the page's own origin.)
+- [ ] Mac desktop app: Link toggle, update button, close with unsaved changes (Save / Don't save / Cancel) and Cmd-Q all behave as before.
+- [ ] Desktop app: opening `app://thunder/%` (or a bad link) does nothing worse than a blank page; no seq-test hook (`window.__seqTest`) in the dev console.
+- [ ] Next desktop release run (Windows + Mac): the "Check the native addons were built" step is green; Linux shows the SKIPPED warning.
 
 **Audit wave 5: audio thread (4 Dec; build 740)**
 - [ ] Fold + Mac: play a plucked / Karplus synth (waves String module, the Pluck string layer) and drag Pump effect sliders: it sounds the same and has no new dropouts.
