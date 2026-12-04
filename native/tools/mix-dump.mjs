@@ -39,7 +39,7 @@ export const PAGE_SRC = [grab(/^const TRIM_0 = .*$/m), grab(/^const trimDb = .*$
 // the same laws for a blank page (the Chrome check): the core copy's lines + the page's
 export const LAW_SRC = ['const NT = 32, MT = NT;', coreSrc.match(/^const curve = .*$/m)[0], coreSrc.match(/^const TRK_UNITY = .*$/m)[0], coreSrc.match(/^const trackGain = .*$/m)[0],
   coreSrc.match(/^const clamp = .*$/m)[0], coreSrc.match(/^const int = .*$/m)[0], coreSrc.match(/^function chainsTracks\(\)\{[\s\S]*?\n\}/m)[0], coreSrc.match(/^const chainsFeed = .*$/m)[0],
-  coreSrc.match(/^let busPlanH = null;\nlet busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n\}/m)[0], 'let S = null;', PAGE_SRC].join('\n');
+  coreSrc.match(/^function srEdges\(mods, cables\)\{[\s\S]*?\n\}/m)[0], coreSrc.match(/^let busPlanH = null;\nlet busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n\}/m)[0], 'let S = null;', PAGE_SRC].join('\n');
 
 // C1g: which sources makeCore runs. The default is the repository root's old snapshot (this file's own goldens); chains-song-dump.mjs hands it the pinned beta copy (useSources) so the model
 // has beta's busPlan (bus into bus) and audible. Nothing else in this file changes.

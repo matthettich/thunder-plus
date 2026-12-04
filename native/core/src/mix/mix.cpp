@@ -5,6 +5,7 @@
 #include "rt/num.h"
 #include "rt/dbl.h"
 
+#include <set>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -98,6 +99,60 @@ double mix_trim_gain(double v) {
 }
 double mix_pan(double v) { return std::max(-1.0, std::min(1.0, (v - 128) / 127)); }
 
+// ---- Send / Receive pairs as cables (3 Dec, bus plan): srEdges(mods) of index.html. A Send feeds every Receive with the same label; the key is srKey's (chains-worklet.js,
+// waves/graph.h): lab 1-8 is "A".."H", else "t:" + the module's text, its first 200 UTF-16 units, trimmed (JS whitespace) and lower-cased; an empty key pairs nothing.
+// A local copy of srWs / srLower / srKey (waves/graph.h's are internal to the audio graph): keep them in step.
+inline bool srWs(char16_t c) { return (c >= 9 && c <= 13) || c == 32 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF; }
+inline char16_t srLower(char16_t c) {   // as graph.h: ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic letters
+  if (c >= 'A' && c <= 'Z') return (char16_t)(c + 32);
+  if (c < 0xC0) return c;
+  if ((c >= 0xC0 && c <= 0xDE && c != 0xD7)) return (char16_t)(c + 32);
+  if (c >= 0x100 && c <= 0x137) return (c & 1) ? c : (char16_t)(c + 1);
+  if (c >= 0x139 && c <= 0x148) return (c & 1) ? (char16_t)(c + 1) : c;
+  if (c >= 0x14A && c <= 0x177) return (c & 1) ? c : (char16_t)(c + 1);
+  if (c == 0x178) return 0xFF;
+  if (c >= 0x179 && c <= 0x17E) return (c & 1) ? (char16_t)(c + 1) : c;
+  if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) return (char16_t)(c + 32);
+  if (c >= 0x410 && c <= 0x42F) return (char16_t)(c + 32);
+  if (c >= 0x400 && c <= 0x40F) return (char16_t)(c + 80);
+  return c;
+}
+std::u16string utf8To16(std::string_view s) {
+  std::u16string o; size_t i = 0;
+  while (i < s.size()) {
+    const unsigned char c = (unsigned char)s[i]; uint32_t cp = c; int n = 0;
+    if (c >= 0xF0) { cp = c & 7; n = 3; } else if (c >= 0xE0) { cp = c & 15; n = 2; } else if (c >= 0xC0) { cp = c & 31; n = 1; }
+    i++; for (int k = 0; k < n && i < s.size(); k++, i++) cp = (cp << 6) | ((unsigned char)s[i] & 63);
+    if (cp >= 0x10000) { cp -= 0x10000; o.push_back((char16_t)(0xD800 + (cp >> 10))); o.push_back((char16_t)(0xDC00 + (cp & 1023))); } else o.push_back((char16_t)cp);
+  }
+  return o;
+}
+std::u16string srKeyOf(Json m) {
+  const double lv = toNumber(paramOf(m, "lab")); const double r = lv == lv ? js_round(lv) : 0;   // Math.round(m.params.lab) || 0
+  if (r >= 1 && r <= 8) return std::u16string(1, (char16_t)('A' + (int)r - 1));
+  Json t = m.get("text"); if (!t.isStr()) return std::u16string();
+  std::u16string u = utf8To16(t.asStr()); if (u.size() > 200) u.resize(200);
+  size_t a = 0, b = u.size(); while (a < b && srWs(u[a])) a++; while (b > a && srWs(u[b - 1])) b--;
+  if (a == b) return std::u16string();
+  std::u16string k = u"t:"; for (size_t i = a; i < b; i++) k.push_back(srLower(u[i])); return k;
+}
+// the extra edges Send id -> Receive id (as keyOf keys), for the module list `mods`
+// PORT RULE (srEdges in index.html): a pair counts only if (Receive has a cable out of `out` AND Send a cable into `in`) OR (Receive a cable out of `outR` AND Send a cable into `inR` or `in`)
+std::vector<std::pair<std::string, std::string>> sr_edges(Json mods, Json cables, int* uniq) {
+  std::map<std::u16string, std::vector<std::string>> snd, rcv; std::vector<std::pair<std::string, std::string>> out;
+  std::set<std::string> sIn, sInR, rOut, rOutR;
+  auto port = [](Json a, const char* n) { Json p = a.at(1); return p.isStr() && p.asStr() == n; };
+  if (cables.isArr()) for (size_t i = 0; i < cables.size(); i++) { Json c = cables.at(i); if (!c.isObj()) continue; Json f = c.get("from"), t = c.get("to"); if (!f.isArr() || !t.isArr()) continue;
+    if (port(t, "in")) sIn.insert(keyOf(t.at(0), uniq)); else if (port(t, "inR")) sInR.insert(keyOf(t.at(0), uniq));
+    if (port(f, "out")) rOut.insert(keyOf(f.at(0), uniq)); else if (port(f, "outR")) rOutR.insert(keyOf(f.at(0), uniq)); }
+  auto carries = [&](const std::string& sId, const std::string& r) { return (rOut.count(r) && sIn.count(sId)) || (rOutR.count(r) && (sInR.count(sId) || sIn.count(sId))); };
+  for (size_t i = 0; i < mods.size(); i++) { Json m = mods.at(i); if (!m.isObj()) continue; Json id = m.get("id"); if (id.missing() || id.isNull()) continue;
+    const bool s = isType(m, "send"), r = isType(m, "recv"); if (!s && !r) continue;
+    const std::u16string k = srKeyOf(m); if (k.empty()) continue; (s ? snd : rcv)[k].push_back(keyOf(id, uniq)); }
+  for (auto& kv : snd) { auto r = rcv.find(kv.first); if (r == rcv.end()) continue; for (const std::string& to : r->second) for (const std::string& from : kv.second) if (carries(from, to)) out.emplace_back(from, to); }
+  return out;
+}
+
 // ---- busPlan -------------------------------------------------------------------------------------------------------------------------
 BusPlan::BusPlan() { std::memset(feeds, 0, sizeof feeds); for (int t = 0; t < kSongNT; t++) { nFeeds[t] = 0; feedLen[t] = 0; feedMask[t] = 0; targets[t] = 0; loopTo[t] = srcAll[t] = busAll[t] = 0; } }
 
@@ -121,6 +176,7 @@ BusPlan bus_plan(Json d, const bool* chainOn) {
   std::map<std::string, std::vector<std::string>> nx;
   { Json cs = d.get("cables"); if (cs.isArr()) for (size_t i = 0; i < cs.size(); i++) { Json c = cs.at(i); if (!c.isObj() || !truthy(c.get("from")) || !truthy(c.get("to"))) continue;
       nx[keyOf(first(c.get("from")), &uniq)].push_back(keyOf(first(c.get("to")), &uniq)); } }
+  for (const auto& e : sr_edges(mods, d.get("cables"), &uniq)) nx[e.first].push_back(e.second);   // a Send / Receive pair is a cable (srEdges in index.html)
   const uint32_t cfeed = chains_feed(d, chainOn);
   // BUS INTO BUS (19 Nov, web build 651): a bus is a track the patch feeds from elsewhere whose OWN Track In (if any) does not reach its OWN
   // Chain Out (ownRet); a track can be a source and a bus. Edges are decided in (source, bus) order so a loop always drops the same cable.
