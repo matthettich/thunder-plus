@@ -5,6 +5,7 @@
 #include "rt/num.h"
 #include "rt/dbl.h"
 
+#include <set>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -136,12 +137,19 @@ std::u16string srKeyOf(Json m) {
   std::u16string k = u"t:"; for (size_t i = a; i < b; i++) k.push_back(srLower(u[i])); return k;
 }
 // the extra edges Send id -> Receive id (as keyOf keys), for the module list `mods`
-std::vector<std::pair<std::string, std::string>> sr_edges(Json mods, int* uniq) {
+// PORT RULE (srEdges in index.html): a pair counts only if (Receive has a cable out of `out` AND Send a cable into `in`) OR (Receive a cable out of `outR` AND Send a cable into `inR` or `in`)
+std::vector<std::pair<std::string, std::string>> sr_edges(Json mods, Json cables, int* uniq) {
   std::map<std::u16string, std::vector<std::string>> snd, rcv; std::vector<std::pair<std::string, std::string>> out;
+  std::set<std::string> sIn, sInR, rOut, rOutR;
+  auto port = [](Json a, const char* n) { Json p = a.at(1); return p.isStr() && p.asStr() == n; };
+  if (cables.isArr()) for (size_t i = 0; i < cables.size(); i++) { Json c = cables.at(i); if (!c.isObj()) continue; Json f = c.get("from"), t = c.get("to"); if (!f.isArr() || !t.isArr()) continue;
+    if (port(t, "in")) sIn.insert(keyOf(t.at(0), uniq)); else if (port(t, "inR")) sInR.insert(keyOf(t.at(0), uniq));
+    if (port(f, "out")) rOut.insert(keyOf(f.at(0), uniq)); else if (port(f, "outR")) rOutR.insert(keyOf(f.at(0), uniq)); }
+  auto carries = [&](const std::string& sId, const std::string& r) { return (rOut.count(r) && sIn.count(sId)) || (rOutR.count(r) && (sInR.count(sId) || sIn.count(sId))); };
   for (size_t i = 0; i < mods.size(); i++) { Json m = mods.at(i); if (!m.isObj()) continue; Json id = m.get("id"); if (id.missing() || id.isNull()) continue;
     const bool s = isType(m, "send"), r = isType(m, "recv"); if (!s && !r) continue;
     const std::u16string k = srKeyOf(m); if (k.empty()) continue; (s ? snd : rcv)[k].push_back(keyOf(id, uniq)); }
-  for (auto& kv : snd) { auto r = rcv.find(kv.first); if (r == rcv.end()) continue; for (const std::string& to : r->second) for (const std::string& from : kv.second) out.emplace_back(from, to); }
+  for (auto& kv : snd) { auto r = rcv.find(kv.first); if (r == rcv.end()) continue; for (const std::string& to : r->second) for (const std::string& from : kv.second) if (carries(from, to)) out.emplace_back(from, to); }
   return out;
 }
 
@@ -168,7 +176,7 @@ BusPlan bus_plan(Json d, const bool* chainOn) {
   std::map<std::string, std::vector<std::string>> nx;
   { Json cs = d.get("cables"); if (cs.isArr()) for (size_t i = 0; i < cs.size(); i++) { Json c = cs.at(i); if (!c.isObj() || !truthy(c.get("from")) || !truthy(c.get("to"))) continue;
       nx[keyOf(first(c.get("from")), &uniq)].push_back(keyOf(first(c.get("to")), &uniq)); } }
-  for (const auto& e : sr_edges(mods, &uniq)) nx[e.first].push_back(e.second);   // a Send / Receive pair is a cable (srEdges in index.html)
+  for (const auto& e : sr_edges(mods, d.get("cables"), &uniq)) nx[e.first].push_back(e.second);   // a Send / Receive pair is a cable (srEdges in index.html)
   const uint32_t cfeed = chains_feed(d, chainOn);
   // BUS INTO BUS (19 Nov, web build 651): a bus is a track the patch feeds from elsewhere whose OWN Track In (if any) does not reach its OWN
   // Chain Out (ownRet); a track can be a source and a bus. Edges are decided in (source, bus) order so a loop always drops the same cable.
