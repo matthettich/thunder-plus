@@ -977,6 +977,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       const int prev = stateA_;
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
       players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at);
+      resetFxLanes(at);                                                        // the page's resetSeq (index.html: "only STOP puts the switches back"): FLX / FLY / FLZ, GAT, RTG and the FXO switches go back to each slot's own setting (owner, 3 Dec: a late FLX survived Stop and applied from the top of the next play)
       if (chains_) chains_->stop();                                            // the page's tStop: chainsTempo with playing false; the events waiting for their quantum go
       midiOp(false, 0);                                                        // the MIDI stop, from every state (from IDLE it is repeated, harmless): done right after midi_begin of this quantum
       endStopAt_ = -1; stateA_ = THUNDER_LIVE_STATE_IDLE; clearPend_ = true;   // a stop clears the waiting list (live.h TIME)
@@ -1015,6 +1016,9 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
 }
 
 // PLAY (live.h, thunder_live_play): adopt the play's snapshot (the runner starts on ITS Seq), setTime(t0), the mixer from the song at once (no ramp), the tempo seed, state PLAYING.
+// AUDIO THREAD. Every effect host's 11 command lanes (sw0-7, flx, gat, rtg) are cancelled from `at` and set to -1, and the first-play events still waiting for a node are dropped: FxBank::reset, fixed-size lanes, no allocation.
+void LiveHost::resetFxLanes(double at) { if (fxBank_) for (int t = 0; t <= kSongNT; t++) fxBank_->reset(t, at, at); }
+
 void LiveHost::applyPlay(PlayPlan* p, int64_t qStart) {
   if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a newer play replaces one that never started
   if (!tryStartPlay(p, qStart)) stalledPlay_ = p;
@@ -1033,6 +1037,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
   commitChains(p->chains);                                                 // R7: the play's chains plan (null: none needed), BEFORE mix_->load (load's audible mask reads the plan)
   mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_);
+  resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row does not chase the effect commands above it yet (the page's chaseFx does): see docs/port/PICKUP.md
   players_->live().tempo((double)qStart / sr_, runner_.seq()->bpm());   // the tempo consumers are seeded: SEV_TEMPO is emitted only on a change (seq.cpp:995)
   if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, p->song->ticks ? p->song->ticks : 6);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
   const bool fromIdle = stateA_ == THUNDER_LIVE_STATE_IDLE;
