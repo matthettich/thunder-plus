@@ -425,7 +425,7 @@ clock mapping at that latency (7 Nov (16)). Re-check MIDI timing with Measure…
 - **v1.2.98** (7 Nov 2026; owner: "push it to main, build a desktop app"; Run workflow through the API with version 1.2.98,
   from `main` after PR #13 at build 476, run 42414595840): builds 468–476 on top of v1.2.97 (core watchdog, Pattern view arrows,
   Arrange new patterns, Chords on poly, playhead latency, EDIT pick-up / drop, PAD navigation, hold before drag, ?pbshow,
-  no whole-sample work on the audio thread). Pump effect port: owner said hold off.
+  no whole-sample work on the audio thread). (The 7 Nov "hold off" on the pump effect port was lifted by the owner on 3 Dec.)
 - **v1.2.97** (7 Nov 2026; owner: "once this is done, merge to main and make a new desktop build"; from `main` at build 467,
   run 42396748681): the recorder-cut fixes from CodeRabbit (PR #9, merged) on top of v1.2.96. From now on: beta → main by PR
   so CodeRabbit reviews it.
@@ -572,6 +572,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - Build 730 (branch `beta-follow-phrases`): FOLLOW's middle choice displays "Phrases" (was "Pages"; internal value still PATTERN), info line names FULL / PHRASES / OFF.
 - Owner asked about ALT + arrows in Arrange jumping back to the playhead with FOLLOW = Pages: by design (12 Nov `navT` hold) Arrange pages back after FOLLOW_HOLD (4 s) when FOLLOW is on, a minute when OFF. Owner to say whether ALT moves should hold longer.
 - PRs: #506 and #514 (test how-to + Owner's to-do refresh) merged; #451, #11, #7 closed at the owner's request; #364 (build 705) kept open, conflicts with beta.
+- **Queued (owner, 3 Dec 22:17: "Queue the additional pump work"), after the Fold playhead fix:** re-pin native's pump to c034b67 (the web's pin since build 720): WARBLE (type 26, 27 types, 22 parameters, 1032-sample latency at 48 kHz for PDC), VERB's three pitched modes, the BOUNCE click fix, the BLOOM edge (host writes 1 then 0); see the build 720 / 707 entries and PR #225. The old "hold off" note is lifted.
 - In progress: `n1/native-chase-fx` (native PLAY from a middle row chases effect commands), delegated.
 
 ### 3 Dec, night: the four fixes are merged (supersedes the evening pick-up below)
