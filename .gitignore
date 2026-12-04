@@ -13,3 +13,7 @@ electron/io/
 # agent worktrees made by Claude sessions (never part of the app)
 .claude/worktrees/
 .lint/
+
+# Python bytecode (R-9)
+__pycache__/
+*.pyc

@@ -27904,7 +27904,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 740;
+const BUILD = 741;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38550,6 +38550,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [741, '4 Dec', ['Offline: the audio-thread sequencer\'s core (core/seq-core.js) is now in the offline cache, so it loads without a connection like the other worklets. No sound change.']],
   [740, '4 Dec', ['Audio thread: a patch module that produces a bad (NaN / infinite) number is now silenced and reset on its own, instead of silencing the whole chain until you reload. Plucked strings and dragging a Pump effect slider no longer make garbage on the audio thread, so fewer dropouts on phones.']],
   [738, '4 Dec', ['Honest numbers: if the desktop audio helper cannot read an interface\'s input count, the input list says "input count unknown" instead of offering 2 inputs as if that were real (the real count shows once the input opens). The mastering window\'s level readout is now labelled SAMPLE PEAK in dBFS, which is what it measures.']],
   [737, '4 Dec', ['Desktop app: closing the window while a song plays now lets the Mac sleep again, a window that is stuck can always be closed (close it a second time), and Cmd-Q with a stuck window quits. Error log: it keeps the newest 200 messages instead of going silent after 200. The public /stable/ page no longer overwrites your song (it saves to its own copy).']],

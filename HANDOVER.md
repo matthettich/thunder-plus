@@ -567,6 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 4 (repo size) (build 741, branch `beta-audit-w4-repo`)
+Findings from `docs/audits/2026-12-04-code-review.md` (Part 7, R-findings), checked against beta build 738 (the audit was written against 711).
+- **R-9 fixed:** deleted the two tracked `tools/drums/__pycache__/*.pyc` files and the 14 screenshots nothing references: root `side-1280.png`, `side-1440.png`, `side-1600.png`, `side3.png`, `side4-1280.png`, `side4-1600.png`, `side5.png`, and the same seven under `beta/`. `.gitignore` gains `__pycache__/` and `*.pyc`.
+- **gs-tracker.png kept (not deleted):** the audit says nothing references it, but `tools/make-channel.sh` names it in an `--exclude`. Remove that exclude and the file together if the owner wants it gone.
+- **R-4 fixed:** `core/seq-core.js` is precached as `./core/seq-core.js?v=<BUILD>-rwir2p` (e.g. 741-rwir2p; the URL `CORE_URL()` builds from BUILD and CORE_REV). `tools/precache-check.mjs` now checks that URL, since the old pattern could not see it. New test in `tests/precache.test.js`. CACHE is `thunderplus-v739`.
+- **R-3 not changed (plan):** move `sounds/FluidR3Mono_GM.sf3` (23.7 MB) out of git into a Release asset, with `git rm --cached` and a download step on first use, since the app already fetches it at runtime. Needs the owner's OK: it changes what a clone contains and what the offline cache holds. The `io/vendor/miniaudio/miniaudio.h` duplicate under `beta/` should go in the same step.
+- **R-7 not changed (plan):** turn `tools/make-channel.sh` from a denylist into an allowlist of runtime paths (`index.html`, `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/`, `chains/`, `waves/`, `pump/`, `lxr/`, `core/`, `wavetables/`, `dsp/`). This decides what the public `beta/` copy ships, so the owner should see the list first. Check that `sw.js`'s precache still resolves after the change.
+- Tests: `npm test` passes (2242 pass, 0 fail, 33 skipped).
+
 ### 4 Dec: audit wave 5 (audio thread) (build 740, branch `beta-audit-w5-audio`)
 - **W-1 fixed (valid on beta):** `KSString.pluck` (index.html and waves-worklet.js, identical) allocated `ex` plus `ex.slice()` per note. Now two scratch arrays (`KS_EX`, `KS_SRC`, 4096 = `N`) made once at load; same maths and same order, so bit-identical (test compares against the old code).
 - **W-2 fixed (valid):** the pump effect's parameter view is cached on the state (`st.vw`, rebuilt only if `x.memory.buffer` or the `pump_values` pointer changes). `st.io` was already cached by buffer, so left.
