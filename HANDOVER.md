@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 3 (honest numbers) (build 738, branch `beta-audit-w3-numbers`)
+- **I-2 fixed (valid on beta):** `ReadSide` returned 2 on `get_device_info` failure and on "any"/no formats. It now returns 0 and `devices()` adds `inputsUnknown` / `outputsUnknown` booleans (`inputs` stays a number). Page: `devHasIn` / `devHasOut` keep such a device listed, labelled "input count unknown" (native audio settings, Record, Measure pick); Record's channel list shows "Input count unknown until opened" (disabled) until the input opens, then RCD.nch (openInput's real `channels`) takes over. Measure's pair list still falls back to a stereo pair when unknown (it only needs a pair). **Not compiled** (no node-gyp here): CI builds it; small, mechanical change.
+- **W-10 fixed (label):** master-worklet's `tp` is a sample peak; the mastering window readout (`mwRead`) said "PEAK dB", now "SAMPLE PEAK dBFS". The "TRUE PEAK / dBTP" cell at the pMETR drawing is the pump meter plugin's own value, not master-worklet's: not changed (not the audited path).
+- **I-1 fixed (priority only):** MIDI sender thread `THREAD_PRIORITY_TIME_CRITICAL` -> `HIGHEST`, `QOS_CLASS_USER_INTERACTIVE` -> `USER_INITIATED`. The last-0.5 ms yield-spin is kept (not measured here; at lower priority it no longer preempts capture). Deferred: shortening/removing the spin, needs a timing measurement on hardware. **Not compiled.**
+- **R-1 fixed:** `tools/make-channel.sh` refuses unless the ref is a real commit that is its own ancestor-reachable, optional `EXPECT_SHA` pin, requires a `const BUILD = N` and checks the copy carries it; writes `<dir>/build.json` {channel, ref, commit(full), build}; README names the full sha and build. Tested in a scratch repo (good, wrong EXPECT_SHA, missing ref).
+- **R-2 fixed (guard):** `beta-web.yml` fails if `origin/main` has app commits (index.html, sw.js, chains, waves, core, pump, thunder-core-client.js, master-worklet.js) not in `origin/beta`, listing them; `workflow_dispatch` input `override: yes` bypasses it. Not run in Actions: the first beta push after merge shows if it false-positives (then merge main into beta).
+- Tests: `npm test`.
+
 ### 4 Dec: audit wave 2 (data loss: stable/, close, sleep, tpLog) (build 737, branch `beta-audit-w2-dataloss`)
 - **C-2 fixed (valid on beta):** `stable/index.html` (build 338) wrote `thunderplus-song-v1` and `thunderplus-kit-v1`. Chosen: namespace, not delete or redirect (nothing of the owner's is touched, the rollback page keeps working). Stable now saves to `thunderstable-song-v1` / `thunderstable-kit-v1`; until it has saved once it READS the main keys (so the song still shows up), and its sample tidy-up also counts the main keys' sample refs (samples in IndexedDB are shared). `stable/sw.js` cache `thunderstable-v338b` so installed copies update. Not changed: `tools/make-channel.sh` (a regenerated stable/ or beta/ would need the same key rename; beta/ is a newer build and was left sharing keys).
 - **L-1 fixed:** ack now re-arms a 5 min watchdog instead of cancelling the timer; a second close (Cmd-W / red button / Cmd-Q) more than 5 s after the ask forces the close, so a page that acked and wedged can be closed. A dialog the person is reading is not force-closed within 5 min.
@@ -1263,6 +1271,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Audit wave 3: honest numbers (4 Dec; build 738)**
+- [ ] Desktop app (needs the helper rebuilt by CI): with the 500R8 plugged in, Record's Input list shows its real input count (28?). If it shows "input count unknown", tell Claude: the list stays honest but the channel picker waits until the input opens.
+- [ ] Mastering window: play something loud: the readout says SAMPLE PEAK ... dBFS.
+- [ ] After the next beta push: the Actions run "Beta web copy" passes (or says main has app commits beta lacks: then merge main into beta); `/beta/build.json` names a real commit and build 738.
 
 **Audit wave 2: close, sleep, stable (4 Dec; build 737)**
 - [ ] Mac desktop app: play a song, close the window (red button). Pass: it closes within 3 s (or at once if the page answers), and after closing the Mac can sleep (check `pmset -g assertions`: no PreventUserIdleSystemSleep / app suspension from Thunder Plus).
