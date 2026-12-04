@@ -22,7 +22,7 @@ add('owner solo 14 mute 03', owner(), { solo: [14], mute: [3] }); add('owner sol
 add('owner, CHN off on 08', owner(), { on: [...SRC, 14] }); add('owner, CHN off on 14', owner(), { on: [...SRC, 8] }); add('owner, notes on 14 too', owner(), { notes: [...SRC, 14] });
 add('chain 1-2-3-4', chain4(), { notes: [1] }); add('chain solo 04', chain4(), { solo: [4] }); add('chain solo 02', chain4(), { solo: [2] }); add('chain solo 01', chain4(), { solo: [1] });
 add('send 4, 5 -> 6 (own outs)', send(), { notes: [4, 5] }); add('loop 08 <-> 14', loop2(false)); add('loop 08 <-> 14, modules reversed', loop2(true));
-const BASE = () => cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
+const BASE = () => cut(/function srEdges\(mods\)\{[\s\S]*?\n\}\n/) + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
 export function build(){
   const out = [], mask = L => L.reduce((a, t) => a | (1 << t), 0);
   for (const c of cases){
