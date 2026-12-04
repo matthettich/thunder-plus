@@ -265,6 +265,7 @@ class LiveHost {
                                                      // Loop / Bpm / Perf -> the running Seq's setters; Lead -> lead_; StopTrack -> players_->stopTrack; MixSet -> mix_->set; SongAck -> a SONG record. (P3: FxCommit, Meters)
   void applyPlay(PlayPlan* p, int64_t qStart);       // adopt the play's snapshot (tryStartPlay), runner_.start, setTime(t0), mix_->load, tempo seed, STATE PLAYING; a play whose snapshot cannot be adopted yet is kept (stalledPlay_)
   bool tryStartPlay(PlayPlan* p, int64_t qStart);
+  void resetFxLanes(double at);                       // AUDIO THREAD: every effect host's command lanes back to rest (Stop, and the start of a play)
   void retryStalledPlay(int64_t qStart);
   void noteSongAdopted(int64_t qStart);              // ONE SONG record for the newest rev adopted (none for the snapshot an IDLE publish already acknowledged)
   void adopt(int64_t qStart);                        // step 2: seq_adopt; seqGone() if the Seq was dropped; padsHost_->beginQuantum(*players_, runner_.seq()) every quantum; busSlot_; PADS record
