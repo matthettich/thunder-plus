@@ -5925,7 +5925,7 @@ function pumpModule(key, d){
   return {
     type:key, scope:'mono', cost:d.cost, effect:true,
     inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' }, params,
-    create(){ return { h:-1, last:new Float64Array(d.ps.length).fill(NaN), pos:0, sn:-1 }; },
+    create(){ return { h:-1, dead:false, last:new Float64Array(d.ps.length).fill(NaN), pos:0, sn:-1 }; },
     destroy(st){ const x = globalThis.__pumpX; if (x && st.h >= 0) try { x.pump_free(st.h); } catch (e){} st.h = -1; },
     process(st, io, ctx){
       const L0 = io.in.in, R0 = linked(io, 'inR') ? io.in.inR : io.in.in, n = ctx.block, x = st.dead ? null : pumpWasmX();
@@ -5938,7 +5938,8 @@ function pumpModule(key, d){
       } else {
         let V = null;
         for (let i = 0; i < d.ps.length; i++){ const q = d.ps[i], raw = io.p[q[0]];
-          if (raw !== st.last[i]){ st.last[i] = raw; (V || (V = new Float32Array(x.memory.buffer, x.pump_values(st.h), d.np)))[q[1]] = value(q, raw); } }
+          if (raw !== st.last[i]){ st.last[i] = raw; if (!V){ const vp = x.pump_values(st.h); if (!st.vw || st.vb !== x.memory.buffer || st.vp !== vp){ st.vb = x.memory.buffer; st.vp = vp; st.vw = new Float32Array(st.vb, vp, d.np); } V = st.vw; }   // view cached: rebuilt only if the wasm memory grew or the pointer moved (no per-block allocation while a slider drags)
+          V[q[1]] = value(q, raw); } }
         if (V) x.pump_commit(st.h);
       }
       // the transport: tempo, playing, and the position since PLAY (the song's own grid when …Thunder Plus plays it)
@@ -6169,7 +6170,7 @@ class ChainsEngine {
     // SOURCE: tapMap[track] = the channel of input 2 that carries that track's own sound (the host sends only the tracks a
     // Sidechain In picks, 'tapmap'); null = channel k is track k (an older host).
     this.tapMap = null;
-    this.load = 0; this.telemetryOn = false;
+    this.load = 0; this.telemetryOn = false; this.nanScrubs = 0; this.nanLast = '';
     this._ios = new Map(); this._states = new Map();
     this._busy = 0; this._frames = 0;
     /* Phase 2: the host sets trackInL/trackInR so Track In modules read tracker audio. */
@@ -6369,8 +6370,21 @@ class ChainsEngine {
         if (want || io.byp){ this._bypRun(m, io, ctx, want); if (meter) this._jackPeaks(io, frames); continue; }
       }
       m.def.process(this._state(m), io, ctx);
+      this._scrub(m, io, frames);
       if (meter){ this._jackPeaks(io, frames); if (m.def.inputs && m.def.inputs.sc) this._scPeak(m, io, frames); }
     }
+  }
+  /* NaN/Infinity guard, per module: if any output sample is not finite, that module's outputs are zeroed (so nothing
+     downstream is poisoned), its state is destroyed (made afresh by _state() on the next block, so a filter or reverb
+     that latched NaN starts clean) and the event is counted (nanScrubs, nanLast: reported in telemetry()). Finite
+     samples are never touched, so normal output is bit-identical. */
+  _scrub(m, io, n){
+    for (const k in io.out){ const b = io.out[k]; for (let i = 0; i < n; i++){ const a = b[i]; if (a - a !== 0){ this._nan(m, io); return; } } }
+  }
+  _nan(m, io){
+    for (const k in io.out) io.out[k].fill(0);
+    const s = this._states.get(m.id); if (s){ this._destroy(s); this._states.delete(m.id); }
+    this.nanScrubs++; this.nanLast = m.id;
   }
   /* Jack meters (only while the editor shows them): the loudest sample on each output, and on each patched input,
      since the last telemetry. Plain loops over what io already holds, so nothing is made per block. */
@@ -6397,6 +6411,11 @@ class ChainsEngine {
     if (this.load > .95 && this.quality === 'full'){ this.quality = 'draft'; this.load = 0; this._calm = 0; if (this.onShed) this.onShed({ quality:this.quality }); }
     else if (this.quality === 'draft' && this.load < .5){ this._calm = (this._calm || 0) + .25; if (this._calm >= 8){ this._calm = 0; this.quality = 'full'; if (this.onShed) this.onShed({ quality:this.quality, recovered:true }); } }
     else this._calm = 0;
+  }
+  /* The output stage's last guard: a non-finite sample (from Track In, or a bus written by something unguarded) becomes 0
+     (counted as a scrub) rather than reaching the speakers or a downstream node. soft() of a finite value is finite. */
+  scrubOut(L, R, n){
+    for (let i = 0; i < n; i++){ const a = L[i], b = R[i]; if (a - a !== 0){ L[i] = 0; this.nanScrubs++; } if (b - b !== 0){ R[i] = 0; if (R !== L) this.nanScrubs++; } }
   }
   telemetry(){
     const buses = [];
@@ -6427,7 +6446,7 @@ class ChainsEngine {
     }
     // BYPASS: the modules passing their dry sound now (the editor lights their buttons, the tracker's switches included)
     const byp = []; for (const [id, io] of this._ios) if (io.byp) byp.push(id);
-    return { load:this.load, quality:this.quality, buses, mods, shows, jacks, byp, wasm:{ tfx:!!WASM.tfxX } };
+    return { load:this.load, quality:this.quality, buses, mods, shows, jacks, byp, wasm:{ tfx:!!WASM.tfxX }, nanScrubs:this.nanScrubs, nanLast:this.nanLast };
   }
   handleMessage(m){
     switch (m.op){
@@ -6513,6 +6532,7 @@ class ChainsProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < L.length; i++){ L[i] += e.busesL[o + i]; if (R !== L) R[i] += e.busesR[o + i]; }
     }
     for (let i = 0; i < L.length; i++){ L[i] = soft(L[i]); if (R !== L) R[i] = soft(R[i]); }
+    e.scrubOut(L, R, L.length);
     if (e.telemetryOn && (++this._blocks % 12) === 0) this.port.postMessage({ target:TARGET, op:OP.meter, value:e.telemetry() });
     else if (!e.telemetryOn) this._blocks++;
     return true;
@@ -6613,6 +6633,7 @@ class ThunderChains extends AudioWorkletProcessor {
     // Return this track's bus (the sum of its Chain Out modules) downstream.
     // (copied by loops: a view of the buses and of each send made every block was steady garbage)
     cpTo(L, 0, e.busesL, this.track * BLOCK, n); if (R !== L) cpTo(R, 0, e.busesR, this.track * BLOCK, n);
+    e.scrubOut(L, R, n);   // a non-finite sample never leaves this node (becomes 0, counted)
     // SENDS out: output 1, one channel per send (what this node's Sidechain Outs wrote this block).
     { const so = outs[1]; if (so) for (let k = 0; k < so.length && k < NSEND; k++) cpTo(so[k], 0, e.sendOut, k * BLOCK, n); }
     ++this._blocks;

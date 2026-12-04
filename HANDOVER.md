@@ -567,6 +567,16 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 5 (audio thread) (build 740, branch `beta-audit-w5-audio`)
+- **W-1 fixed (valid on beta):** `KSString.pluck` (index.html and waves-worklet.js, identical) allocated `ex` plus `ex.slice()` per note. Now two scratch arrays (`KS_EX`, `KS_SRC`, 4096 = `N`) made once at load; same maths and same order, so bit-identical (test compares against the old code).
+- **W-2 fixed (valid):** the pump effect's parameter view is cached on the state (`st.vw`, rebuilt only if `x.memory.buffer` or the `pump_values` pointer changes). `st.io` was already cached by buffer, so left.
+- **W-3 fixed (valid):** (1) chains `_render` calls `_scrub` after every module: any non-finite output sample zeroes that module's outputs, destroys its state (re-made by `_state()` next block) and counts `nanScrubs` / `nanLast` (in `telemetry()`); (2) `scrubOut` at the chains standalone output and the Thunder host node output, and a matching loop in waves' standalone and live-node outputs, replace a non-finite sample with 0. Finite samples are never touched (not the audit's `(-8, 8)` clamp, which would change loud finite output). Not done: the same per-module reset in waves (poly states are keyed per voice; deferred).
+- **W-9 partly fixed:** `Suppressor.bands(n, into)` fills one kept array (`mtBands`). The meter message object stays fresh because `tests/idle-shortcut.test.js` records posted messages by reference and must pass unchanged; chains `telemetry()` still builds its arrays (about 31/s per chain): deferred.
+- **W-18 fixed:** pump `create()` sets `dead:false`. **W-13 not a bug:** the guard keeps non-numbers on purpose and drops NaN/Infinity.
+- **Deferred:** W-4 (state built lazily), W-5 (compile on message), W-6, W-7 (`Date.now`, behaviour change to the load shed), W-8, W-10 (done in wave 3), W-11/W-12 (structure), W-14, W-15, W-16, W-17, W-19.
+- Native C++ port (branch `native`): not looked at or changed here; check its grain/string pluck allocation and its bus NaN handling.
+- Tests: `tests/audio-thread-w5.test.js`; full `npm test`.
+
 ### 4 Dec: audit wave 3 (honest numbers) (build 738, branch `beta-audit-w3-numbers`)
 - **I-2 fixed (valid on beta):** `ReadSide` returned 2 on `get_device_info` failure and on "any"/no formats. It now returns 0 and `devices()` adds `inputsUnknown` / `outputsUnknown` booleans (`inputs` stays a number). Page: `devHasIn` / `devHasOut` keep such a device listed, labelled "input count unknown" (native audio settings, Record, Measure pick); Record's channel list shows "Input count unknown until opened" (disabled) until the input opens, then RCD.nch (openInput's real `channels`) takes over. Measure's pair list still falls back to a stereo pair when unknown (it only needs a pair). **Not compiled** (no node-gyp here): CI builds it; small, mechanical change.
 - **W-10 fixed (label):** master-worklet's `tp` is a sample peak; the mastering window readout (`mwRead`) said "PEAK dB", now "SAMPLE PEAK dBFS". The "TRUE PEAK / dBTP" cell at the pMETR drawing is the pump meter plugin's own value, not master-worklet's: not changed (not the audited path).
@@ -1281,6 +1291,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Audit wave 5: audio thread (4 Dec; build 740)**
+- [ ] Fold + Mac: play a plucked / Karplus synth (waves String module, the Pluck string layer) and drag Pump effect sliders: it sounds the same and has no new dropouts.
+- [ ] A patch with a module that goes NaN (e.g. divide by zero) silences only that module; the rest of the chain keeps playing and recovers without a reload.
 
 **Audit wave 3: honest numbers (4 Dec; build 738)**
 - [ ] Desktop app (needs the helper rebuilt by CI): with the 500R8 plugged in, Record's Input list shows its real input count (28?). If it shows "input count unknown", tell Claude: the list stays honest but the channel picker waits until the input opens.
