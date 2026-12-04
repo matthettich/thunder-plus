@@ -5,7 +5,13 @@
 **Method:** read-only static audit across six parallel passes. No file was created, modified or deleted; `git status` is empty. No installs, builds, generators, tests or browser runs were executed.
 **Purpose:** a work list another agent can pick up without re-deriving anything. Every finding has an ID, a severity, an exact location, the concrete failure mode and the trigger.
 
-> **How to read this on `native`:** the audit was taken against `main` @ build 711, and the line numbers are that tree's. `native` is 985 commits ahead of `main`, so line numbers have drifted — trust `grep` over the numbers and treat the IDs as the stable handle. Two findings were re-checked on `native` at the moment this file was committed and both still hold: **`C-1`** (`.github/workflows/tests.yml:29` still runs `npm test … | tee node-tests.tap` with no `pipefail`) and **`C-2`** (`stable/index.html` still writes `thunderplus-song-v1`). Nothing here was executed, so no finding is a reproduction: each is a reading of the source plus, where stated, a measurement of the repository.
+> **Line numbers — now `native`'s:** the audit was taken against `main` @ build 711, so as first committed every reference was that tree's. They are re-located here on `native` for the twelve findings under "The twelve that actually matter" and for every CRITICAL and HIGH finding: each was found by searching `native` at `d2d3d98e` and reading the code at the hit. No prose was reworded, no finding added, removed or re-graded; two were re-checked on `native` and both still hold — **`C-1`** (`native`'s `.github/workflows/tests.yml:29` still runs `npm test … | tee node-tests.tap` with no `pipefail`) and **`C-2`** (`stable/index.html` still writes `thunderplus-song-v1`).
+>
+> **Moved (build 711 → `native`):** `C-1` `tests.yml:35`→`:29`. `H-3` `core.test.js:11`→`:10`, `fx-cores.test.js:12`→`:14`. `H-4` `seq-golden.mjs:55`→`:378`, `:74`→`:397`. `S-2` `main.js:56-70`→`:60-73`. `S-5` `adhoc-sign.js:13`→`:14`. `L-2` `main.js:142`→`:143`. `I-1` `midi.cc:105-152`→`:128-149`. `I-2` `thunder_io.cc:118-121`→`:103-112`; `ReadSide` `:139, 151-152`→`:100`, called at `:233-234`; page sites `:16027`→`:16116`, `:17115`→`:17204`, `:17351/17363`→`:17440/17452`, `:17382`→`:17471`. `W-1` `index.html:6040`→`:6060`. `W-2` `chains:6166-6173`→`:6165, 6189`. `W-3` `chains:6460`→`:6515`, `master-worklet:335`→`:338`, `pump-synth:216`→`:217`, `chains:5964`→`:5936`. `A-1` `index.html:3170-3179`→`:3181-3187`. `A-2` `:24690`→`:24839`. `A-3` `:22460`→`:22574`, `:22609`→`:22723`, `:22650`→`:22764`, `:27329`→`:27505`, `:22476`→`:22590`, `:8984`→`:9097`. `A-4`'s example lines re-picked, same four categories.
+>
+> **Already correct on `native`:** `C-2` (`stable/index.html` 7844 / 15764 / 15798 — `stable/` is frozen), `H-1` `arrange-focus-key.test.js:164`, `H-2` `io-native.test.js:10,16,20` and `:12`, `L-1` `main.js:131-135` and `:264`, `L-2` `:43-46`, `:128`, `:269`, `S-5` `updater.js:51`, `:58`, `:89-90`, `:144`, `I-1` `:110-113` and `:125`, `W-1` `waves:5797, 5801`, `W-2` `chains:5941`, `W-3` `chains:42`.
+>
+> **Still build 711:** every MEDIUM, LOW and NIT finding, and every count, size and build number in the document (`A-4`'s 674 of 1,042, `W-11`'s line counts, `R-3`'s byte totals, `R-1`'s build numbers) — none of those was re-measured on `native`, where all of them have changed. Trust `grep` over any number here. Nothing was executed, so no finding is a reproduction: each is a reading of the source plus, where stated, a measurement of the repository.
 
 ---
 
@@ -47,7 +53,7 @@ There is no remotely exploitable hole in the web app, and the lock-free ring buf
 Nothing else in this report matters as much, because everything else is supposed to be caught by this.
 
 ## `C-1` · CRITICAL · The CI test step is structurally unable to fail
-`.github/workflows/tests.yml:35`
+`.github/workflows/tests.yml:29`
 
 ```yaml
 - name: Node tests (npm test)
@@ -114,20 +120,20 @@ tests/arrange-focus-key.test.js:164
 **Fix:** in the ubuntu job, run `node io/build.js`, compile and run `ring-test.cc` with `-fsanitize=thread`, and fail (not skip) when the addon is expected but absent.
 
 ## `H-3` · HIGH · `npm test` silently drops the generator-drift checks
-`package.json` has **no dependencies at all**. `tools/make-core.mjs:16` `process.exit(2)` on missing acorn, and these degrade to skips instead of failures: `tests/core.test.js:11`, `tests/fx-cores.test.js:12`, `block-size.test.js`, `startup-song.test.js`, `idle-shortcut.test.js`.
+`package.json` has **no dependencies at all**. `tools/make-core.mjs:16` `process.exit(2)` on missing acorn, and these degrade to skips instead of failures: `tests/core.test.js:10`, `tests/fx-cores.test.js:14`, `block-size.test.js`, `startup-song.test.js`, `idle-shortcut.test.js`.
 
 `HANDOVER.md` tells the agent to `npm i --no-save acorn@8 acorn-walk@8 eslint@9 globals@15` by hand. So the normal local `npm test` — the one people run before committing — checks nothing about generated-file drift, in exactly the situation where they just edited `index.html` and should have regenerated `core/seq-core.js` and the `clkSpb`/`FlexCore`/`StepGateCore`/`RetrigCore` copies. CI installs acorn, so CI is covered *for this* — and useless anyway because of `C-1`.
 
 **Fix:** declare `acorn`, `acorn-walk`, `eslint`, `globals` as `devDependencies`; make a missing acorn a **failure** in the drift tests.
 
 ## `H-4` · HIGH · A page that throws on boot still passes the sequencer golden
-`tools/seq-golden.mjs:55`
+`tools/seq-golden.mjs:378`
 
 ```js
 page.on('pageerror', e => console.error('page error:', e.message));
 ```
 
-`failed = true` is set only by a golden diff (`:74`). A build whose `index.html` throws during startup — but whose later sequencer events happen to match — exits 0. Nothing in CI ever asserts "the app boots without a console error", which is the single most basic smoke test a 4 MB single-page app can have.
+`failed = true` is set only by a golden diff (`:397`). A build whose `index.html` throws during startup — but whose later sequencer events happen to match — exits 0. Nothing in CI ever asserts "the app boots without a console error", which is the single most basic smoke test a 4 MB single-page app can have.
 
 **Fix:** set `failed = true` on `pageerror`, allow-listing known-benign messages the way `tests/sweep/ui-lib.mjs` already does.
 
@@ -201,7 +207,7 @@ Under that stated threat model the one that matters is **`thunder:close-reply`**
 **Fix:** add `fromApp(e)` to all of the above; gate `close-reply` on a token issued with `thunder:close-ask`.
 
 ## `S-2` · HIGH · The CSP cannot block anything
-`electron/main.js:56-70` sets `Content-Security-Policy-Report-Only` with `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:`.
+`electron/main.js:60-73` sets `Content-Security-Policy-Report-Only` with `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:`.
 
 Report-Only *never blocks*. `'unsafe-inline'` *permits* injected script. The code comment is honest about the cause (the app is inline `<script>` blocks) and `HANDOVER.md` lists it as open item P3-2 — but the consequence deserves to be written down plainly: **there is no defence against script injection anywhere in this product.** With 39 `innerHTML` sites and ~55 `JSON.parse` calls on project data, the only thing between a hostile `.thunder` and the user's filesystem is the path allowlist (`S-4`).
 
@@ -237,7 +243,7 @@ Three problems that compose into silent RCE if the GitHub release is ever compro
    `a.sha256` is parsed from GitHub's `digest` field at `:51`; when absent the check is skipped entirely, and `updater.js:58` then runs `shell.openPath(dl.file)` on the downloaded, unsigned `.dmg`.
 3. **Auto-download on** (`updater.js:144`, `au.autoDownload = !notifyOnly`) with `autoInstallOnAppQuit`.
 
-**Fix:** treat a missing digest as failure, sign the Windows build and set `publisherName`, enable `hardenedRuntime` once a Developer ID exists. The `codesign --deep --force --sign -` at `electron/scripts/adhoc-sign.js:13` is a stopgap, not a substitute — Apple deprecates `--deep` precisely because it signs nested content indiscriminately, and its `--verify --deep --strict` shares the blind spot.
+**Fix:** treat a missing digest as failure, sign the Windows build and set `publisherName`, enable `hardenedRuntime` once a Developer ID exists. The `codesign --deep --force --sign -` at `electron/scripts/adhoc-sign.js:14` is a stopgap, not a substitute — Apple deprecates `--deep` precisely because it signs nested content indiscriminately, and its `--verify --deep --strict` shares the blind spot.
 
 ## `S-6` · LOW · A command-line argument silently pre-authorises a path
 `electron/main.js:96` — `allow.allow(argPath(process.argv))`. Anything that can launch the app with `C:\...\secret.thunder` hands the page read/write on it without a dialog. Bounded by the extension check and `existsSync`, but it breaks the invariant the module is named after.
@@ -276,7 +282,7 @@ The 3-second fallback is the **only** thing guaranteeing the window can close. T
 `electron/main.js:43-46` starts `prevent-app-suspension` when the page sends `thunder:playing: true` and stops it only when the page sends `false`.
 
 Nothing else releases it:
-- `:142` — `win.on('closed', () => { win = null; if (link) link.off(); ioStop(); })` — no `setPlaying(false)`.
+- `:143` — `win.on('closed', () => { win = null; if (link) link.off(); ioStop(); })` — no `setPlaying(false)`.
 - `:128` — `did-start-loading` resets `pageReady` and turns Link off on reload, but not `napBlock`. After a reload during playback, the *new* page believes it is stopped and will never send `false`.
 
 On Windows/Linux `window-all-closed` quits. **On macOS it does not** (`:269`), so an app whose page was playing when the window closed keeps the machine awake indefinitely, with no window and no way to see why.
@@ -351,7 +357,7 @@ The helper closes its previous side, and the page closes ports on some paths (`i
 The remaining exposure is `I-3` (an unchecked precondition, not a live bug) and `I-4` (exceptions escaping a CoreMIDI thread).
 
 ## `I-1` · HIGH · The MIDI sender thread outranks the audio callback and busy-spins
-`io/src/midi.cc:105-152`, specifically `:110-113` and `:125`
+`io/src/midi.cc:128-149`, specifically `:110-113` and `:125`
 
 ```cpp
 pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -364,7 +370,7 @@ The last 0.5 ms before every booked message is a spin loop on a thread raised ab
 **Fix:** cap at `THREAD_PRIORITY_HIGHEST` / `QOS_CLASS_USER_INITIATED`, and spin only the last ~50 µs (or not at all — `wait_until` at 100 µs granularity is ample for MIDI).
 
 ## `I-2` · HIGH · Channel detection silently reports 2
-`io/src/thunder_io.cc:118-121` (and `ReadSide` at `:139, 151-152`)
+`io/src/thunder_io.cc:103-112` (and `ReadSide` at `:100`, called at `:233-234`)
 
 ```cpp
 if (ch == 0) ch = (any || info.nativeDataFormatCount == 0) ? 2 : ch;
@@ -374,7 +380,7 @@ if (ma_context_get_device_info(ctx, type, &e->id, &info) != MA_SUCCESS) return 2
 
 When miniaudio cannot enumerate a device's native formats, the helper reports **2 inputs** — indistinguishable from a device that really has 2. It is also *precisely* the Chromium behaviour the helper was built to replace. The owner's 500R8 presents 28; a `get_device_info` failure offers 2 of 28, and the UI has no "unknown" state to render.
 
-And the page does use it as a bound: `index.html:16027` (`d.name + ' (' + d.inputs + ' in)'`), `:17115` (`n = … || d.inputs || 2`), `:17351/17363` (device list), `:17382` (`fillCh`). So the guessed 2 becomes the channel cap in the recorder. The entire justification for the addon disappears behind an optimistic default.
+And the page does use it as a bound: `index.html:16116` (`d.name + ' (' + d.inputs + ' in)'`), `:17204` (`n = … || d.inputs || 2`), `:17440/17452` (device list), `:17471` (`fillCh`). So the guessed 2 becomes the channel cap in the recorder. The entire justification for the addon disappears behind an optimistic default.
 
 **Fix:** return `0`/`null` for unknown, and let the page say "couldn't read the input count". Better: after `ma_device_init`, assert the opened channel count and report that as authoritative.
 
@@ -519,7 +525,7 @@ The id the page persists into a song or preset is `"Studio 1824c #2"`. Unplug th
 `chains/chains-worklet.js` (6,629), `waves/waves-worklet.js` (6,390), `master-worklet.js` (364), `pump/synth/pump-synth-worklet.js` (225), `core/core-processor.js` (853), `core/seq-core.js` (1,770). These are **generated regions cut out of `index.html`** by `tools/make-fx-cores.mjs` / `make-core.mjs` — worth knowing before editing any of them by hand.
 
 ## `W-1` · HIGH · Every plucked note allocates on the audio thread
-`waves/waves-worklet.js:5797, 5801` (identical copy at `index.html:6040`)
+`waves/waves-worklet.js:5797, 5801` (identical copy at `index.html:6060`)
 
 ```js
 const n = Math.ceil(P) + 2, k = 0.04 + 0.96 * bright * bright, ex = new Float32Array(n); let lp = 0, pk = 1e-9;
@@ -538,18 +544,18 @@ if (pos > 0.01){ const src = ex.slice(), L = Math.max(2, Math.round(P)); ... }
 if (raw !== st.last[i]){ st.last[i] = raw; (V || (V = new Float32Array(x.memory.buffer, x.pump_values(st.h), d.np)))[q[1]] = value(q, raw); }
 ```
 
-A dragging slider changes `raw` every block, so this allocates a new view every block for the whole drag — exactly the steady-garbage pattern the same file says it fixed elsewhere (`_gather` / `_tvL` at `:6166-6173`). `st.io = [0,1].map(...)` just below is the same problem.
+A dragging slider changes `raw` every block, so this allocates a new view every block for the whole drag — exactly the steady-garbage pattern the same file says it fixed elsewhere (`_gather` / `_tvL` at `:6165, 6189`). `st.io = [0,1].map(...)` just below is the same problem.
 
 **Fix:** keep `st.vw` and rebuild only when `x.memory.buffer` or the pointer changes — the pattern already used at `pump-synth-worklet.js:122` (`vv(X)`) and `:210`.
 
 ## `W-3` · HIGH · The bus output stage does not scrub NaN/Infinity
-`chains/chains-worklet.js:42` (`soft`), used in `p1`'s output loop at `:6460`
+`chains/chains-worklet.js:42` (`soft`), used in `p1`'s output loop at `:6515`
 
 ```js
 const soft = x => { const a = Math.abs(x); return a < .8 ? x : Math.sign(x) * (.8 + .2 * Math.tanh((a - .8) / .2)); };
 ```
 
-`soft(NaN)` is `NaN`. Compare the two places that *do* guard: `master-worklet.js:335` replaces anything outside `(-64, 64)` per sample, and `pump-synth-worklet.js:216` bails to `badBlock()` after 8 resets. Chains has ~40 guard sites spread across ~100 module bodies — safety here is per-module discipline, not a property of the graph. One unguarded module (division by a clamped-to-zero parameter, `Math.pow` of a negative base, a WASM effect returning Inf) latches NaN into `busesL`, and every downstream filter and reverb state holds it forever: **silence until the user reloads**. `pumpModule` recovers itself (`:5964`); nothing else does.
+`soft(NaN)` is `NaN`. Compare the two places that *do* guard: `master-worklet.js:338` replaces anything outside `(-64, 64)` per sample, and `pump-synth-worklet.js:217` bails to `badBlock()` after 8 resets. Chains has ~40 guard sites spread across ~100 module bodies — safety here is per-module discipline, not a property of the graph. One unguarded module (division by a clamped-to-zero parameter, `Math.pow` of a negative base, a WASM effect returning Inf) latches NaN into `busesL`, and every downstream filter and reverb state holds it forever: **silence until the user reloads**. `pumpModule` recovers itself (`:5936`); nothing else does.
 
 **Fix:** scrub at the bus write — one `if (!(x > -8 && x < 8)) x = 0` in the `soft` loop — and count/report per Chain Out.
 
@@ -655,7 +661,7 @@ One inline script, lines **3908–39761**: 35,853 lines, 4.0 MB, 3,094 top-level
 I looked specifically for unbounded growth and found **far less than expected**: this file has clearly survived several reviews and the classic mistakes are capped on purpose — undo (32 MB budget), `smpHeld` pruned every 60 s, `IRDATA` pruned, `dkCurveMemo` capped at 24 entries, `PB.log` at 400, `tpLogs` at 200, `MOLED` at 4096, backups 10 / rescues 3 / recents 8, and overlays that remove their own capture listeners. Reporting invented leaks would waste the next agent's time. What is real is **scale, timing, and silence**.
 
 ## `A-1` · HIGH · `tpLog` goes blind for the rest of the session after 200 messages
-`index.html:3170-3179`
+`index.html:3181-3187`
 
 ```js
 const seen = new Set(), logs = []; let n = 0;
@@ -670,7 +676,7 @@ function tpLog(where, err){
 **Fix:** count `logs.length` (the window) not an all-time total, and keep a `dropped` counter so a clamped log is visibly truncated.
 
 ## `A-2` · HIGH · "Reset audio engine" cannot rebuild the audio graph
-`index.html:24690`
+`index.html:24839`
 
 ```js
 /* RELOAD OFFER (11 Nov, queued item 9): Reset audio engine cannot make a new AudioContext (about 300 places hold `ctx` or nodes made on … */
@@ -681,7 +687,7 @@ That comment is the architecture confessing. The recovery button exists because 
 **Fix direction:** a single `AudioGraph` owner whose teardown swaps `ctx` and re-registers; consumers read `graph.ctx` rather than closing over one. Large, but it is the difference between "recoverable" and "restart the app".
 
 ## `A-3` · HIGH · Autosave stringifies the whole song synchronously, mid-playback, on the sequencer's thread
-`index.html:22460`, `:22609`, `:22650`
+`index.html:22574`, `:22723`, `:22764`
 
 ```js
 function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))); }
@@ -689,12 +695,12 @@ function flushS(){ clearTimeout(sT); sPend = false; songStore(); }
 function saveS(){ … clearTimeout(sT); sPend = true; sT = setTimeout(() => { sPend = false; songStore(); }, 600); … }
 ```
 
-`saveS()` has **155 call sites** — every cell edit, every recorded note. It debounces 600 ms into a full `JSON.stringify` + synchronous `localStorage.setItem`, with **no `tp.on` guard**. Compare the backup timer, which does guard: `setInterval(() => { if (!rendering && !tp.on) backupNow(false); }, BK_MS)` (`:27329`). With `NPH=4096, PROWS=32, RW=12` a full song is multi-MB of JSON, and the app's own rescue path treats **1.5 MB songs as normal** (`if (raw.length < 1500000)`, `:22476`). Typing or recording while the song plays lands a multi-MB stringify on the thread the file elsewhere calls out as the cause of late notes ("a render here … would hold up the sequencer's timer past its look-ahead", `:8984`).
+`saveS()` has **155 call sites** — every cell edit, every recorded note. It debounces 600 ms into a full `JSON.stringify` + synchronous `localStorage.setItem`, with **no `tp.on` guard**. Compare the backup timer, which does guard: `setInterval(() => { if (!rendering && !tp.on) backupNow(false); }, BK_MS)` (`:27505`). With `NPH=4096, PROWS=32, RW=12` a full song is multi-MB of JSON, and the app's own rescue path treats **1.5 MB songs as normal** (`if (raw.length < 1500000)`, `:22590`). Typing or recording while the song plays lands a multi-MB stringify on the thread the file elsewhere calls out as the cause of late notes ("a render here … would hold up the sequencer's timer past its look-ahead", `:9097`).
 
 **Fix:** skip or defer `songStore` while `tp.on` (flush on STOP); or serialise in the render worker / `requestIdleCallback`.
 
 ## `A-4` · HIGH · Failure is silent by default: 674 empty catch blocks
-674 of 1,042 `catch` blocks are `catch(e){}` — on audio scheduling (`:9141, 9146, 9187`), storage (`:8682, 8702, 8760`), DOM (`:8744, 9020`), and around whole UI passes (`try { … } catch(e){}` wrapping `draw()` at `:9008, 9016`). `tpLog` exists precisely to make these visible and is used at ~100 sites; the other 674 are untriaged, and any of them can be hiding the failure behind a bug report. There is no lint rule, no comment marker and no type to distinguish "expected to throw" from "nobody looked".
+674 of 1,042 `catch` blocks are `catch(e){}` — on audio scheduling (`:8811, 8893, 8967`), storage (`:8676, 8684, 8710`), DOM (`:9023, 9031`), and around whole UI passes (`try { … } catch(e){}` wrapping `draw()` at `:9665, 16243`). `tpLog` exists precisely to make these visible and is used at ~100 sites; the other 674 are untriaged, and any of them can be hiding the failure behind a bug report. There is no lint rule, no comment marker and no type to distinguish "expected to throw" from "nobody looked".
 
 **Fix:** a `tsafe(fn, where)` wrapper for the audio/storage paths that logs via `tpLog`, then an ESLint rule banning bare `catch {}` outside an allow-list.
 
@@ -937,7 +943,7 @@ Read this before acting. Several findings are static-evidence only, and a few wo
 - **The 28-channel premise is untested.** Whether miniaudio's CoreAudio backend actually yields 28 channels from `channels = 0`, and in what order, needs the owner's 500R8. `I-2` is certain regardless; the *fix* depends on what the backend can report.
 - **Windows WASAPI behaviour** and whether `THREAD_PRIORITY_TIME_CRITICAL` genuinely outranks the capture thread on target machines: reasoned from priority classes, not measured.
 - **`net.fetch(pathToFileURL(...))` MIME inference** in the `app://` handler — whether `.wasm` is served as `application/wasm` (streaming compile) or falls back. Needs a run.
-- **Whether the page's channel picker is bounded by `devices().inputs`** — I found four plausible sites (`:16027, :17115, :17351, :17382`) but did not trace which one the recorder opens with.
+- **Whether the page's channel picker is bounded by `devices().inputs`** — I found four plausible sites (`:16116, :17204, :17440, :17471`) but did not trace which one the recorder opens with.
 - **GitHub Actions history** was not inspected, so I cannot say how often the swallowed test failure has actually hidden a red run.
 - **The Link addon** was read only at the session-wrapper level; `link/sdk/` is gitignored, so no native Link code was reviewed.
 - **`tests/sweep/*.mjs`** (56 files) were not reviewed individually, only the shared harness and a header sample.
