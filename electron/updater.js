@@ -69,6 +69,7 @@ function setupUpdates({ name, page, repo }){
     let part = null;
     try {
       const a = repo && await assetOf(version); if (!a) throw new Error('no file');
+      if (!a.sha256){ const ne = new Error('no checksum'); ne.noDigest = true; throw ne; }   // FAIL CLOSED (audit S-5): checked before the download, so nothing is fetched that could not be checked
       const dir = app.getPath('downloads'), file = path.join(dir, a.name); part = file + '.part';
       const r = await net.fetch(a.url); if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
       const total = +r.headers.get('content-length') || a.size || 0, out = fs.createWriteStream(part), rd = r.body.getReader();
