@@ -93,7 +93,9 @@ const allow = createAllowList({ file: path.join(app.getPath('userData'), 'allowe
 const fromApp = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && isAppUrl(f.url); } catch (_) { return false; } };
 const NOT_APP = 'not allowed: not called from the app page';
 const argPath = argv => (argv || []).slice(1).find(a => /\.thunder$/i.test(a) && fs.existsSync(a)) || null;
-let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null;
+let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = 0;
+const ACK_WATCHDOG_MS = 5 * 60 * 1000;
+function forceClose(){ closeOk = true; closeAsk = 0; if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
 const sendPath = p => { allow.allow(p); if (pageReady && win) win.webContents.send('thunder:open-path', p); else pendingPath = p; };
 app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', () => { quitting = true; });
@@ -125,13 +127,22 @@ function createWindow(){
   closeOk = false; pageReady = false;
   win.loadURL('app://thunder/index.html');
   // a reload: wait for the page again. ABLETON LINK goes off with the page (a reload turns it on again from its own setting)
+  // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
+  // navigation only: the chains / waves editors are frames and their loads must not drop it).
   win.webContents.on('did-start-loading', () => { pageReady = false; if (link) link.off(); });
-  win.webContents.on('render-process-gone', () => { pageReady = false; if (link) link.off(); });
+  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { setPlaying(false); closeAsk = 0; } });
+  win.webContents.on('render-process-gone', () => { pageReady = false; closeAsk = 0; setPlaying(false); if (link) link.off(); });
+  // CLOSE (audit L-1, L-3): the page is asked first (unsaved work). No ack in 3 s: it is wedged, close anyway. An ack means a dialog may
+  // be up (a person can take their time), so a longer watchdog replaces the 3 s one rather than cancelling it, and closing again 5 s
+  // after the ask forces it, so a page that acked and then hung can still be closed (Cmd-W again, or Cmd-Q again).
   win.on('close', e => {
     if (closeOk || !pageReady) return;
+    if (closeAsk && Date.now() - closeAsk > 5000){ closeOk = true; clearTimeout(ackT); closeAsk = 0; if (quitting) setImmediate(() => app.quit()); return; }
     e.preventDefault();
+    if (closeAsk) return;   // already asked: the dialog is up
+    closeAsk = Date.now();
     win.webContents.send('thunder:close-ask');
-    clearTimeout(ackT); ackT = setTimeout(() => { closeOk = true; if (win) win.close(); }, 3000);
+    clearTimeout(ackT); ackT = setTimeout(forceClose, 3000);
   });
   // Links (help, licences) open in the normal browser rather than inside the app.
   // Never opens a window of its own (a new window would have no guard): http(s) goes to the browser, everything else is dropped.
@@ -140,7 +151,7 @@ function createWindow(){
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); });
   // ... and neither may a frame inside it (the chains / waves editors are app:// frames): only the app's own pages load there.
   win.webContents.on('will-frame-navigate', (e, url) => { if (e.isMainFrame) return; if (!isAppUrl(url) && url !== 'about:blank') { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; if (link) link.off(); ioStop(); });
+  win.on('closed', () => { win = null; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); ioStop(); });
 }
 
 app.on('second-instance', (e, argv) => { if (win){ if (win.isMinimized()) win.restore(); win.focus(); } const p = argPath(argv); if (p) sendPath(p); });
@@ -261,8 +272,8 @@ app.whenReady().then(() => {
   ipcMain.on('thunder:reload', e => { try { if (fromApp(e) && !e.sender.isDestroyed()) e.sender.reload(); } catch (_) {} });
   ipcMain.on('thunder:playing', (e, on) => setPlaying(!!on));   // APP NAP: held while the song plays
   ipcMain.on('thunder:page-ready', () => { pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
-  ipcMain.on('thunder:close-ack', () => clearTimeout(ackT));
-  ipcMain.on('thunder:close-reply', (e, ok) => { clearTimeout(ackT); if (!ok){ quitting = false; return; } closeOk = true; if (win) win.close(); if (quitting) app.quit(); });
+  ipcMain.on('thunder:close-ack', () => { clearTimeout(ackT); if (closeAsk) ackT = setTimeout(forceClose, ACK_WATCHDOG_MS); });
+  ipcMain.on('thunder:close-reply', (e, ok) => { clearTimeout(ackT); closeAsk = 0; if (!ok){ quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 function ioStop(){ const c = ioChild; ioChild = null; if (c){ try { c.kill(); } catch (e) {} } }
