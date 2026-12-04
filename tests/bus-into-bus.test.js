@@ -16,7 +16,7 @@ const mk = (S, extra) => {
   const c = vm.createContext(Object.assign({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, MT: NT, int: INT, d2, busPlanVal: null, busPlanH: 0 }, extra || {}));
   return c;
 };
-const BASE = () => cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut(/const chainsFeed = [^\n]*\n/, 'chainsFeed');
+const BASE = () => cut(/function srEdges\(mods\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut(/const chainsFeed = [^\n]*\n/, 'chainsFeed');
 function planCtx(S, planSrc = cut(RE_PLAN, 'busPlan')){
   const c = mk(S); vm.runInContext(BASE() + planSrc + '\nthis.busPlan = busPlan;', c); return c;
 }
