@@ -132,6 +132,10 @@ const CASES = [
   mk('x-lfob2-lpbcmd', j => { lfoB2(j, 8, 44); sprinkle(j, 45, ['LPB', 'TPO', 'PDL'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
   mk('x-lfob2-hut', j => { instruments(j); lfoB2(j, 4, 47, 0.3); sprinkle(j, 48, ['NUD', 'DEL', 'GRV', 'GGR', 'RET'], 0.7); }, { ref: 'lfo', max: 1500 }),
   mk('x-lfob2-hut-live', j => { instruments(j); lfoB2(j, 8, 49, 0.3); sprinkle(j, 50, ['NUD', 'DEL', 'GRV'], 0.8); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2000 }),
+  // build 736 (PHASE FREE): opt.freeBt is the live host's persistent clock (beats at bt 0); a FREE loop runs on it, nothing else does
+  mk('x-lfob2-free', j => { lfoB2(j, 4, 51); }, { ref: 'lfo', opt: { freeBt: 5.375 }, max: 1500 }),
+  mk('x-lfob2-free-mid', j => { lfoB2(j, 8, 52); }, { ref: 'lfo', opt: { freeBt: 123.0625, row: 14 }, max: 1500 }),
+  mk('x-lfob2-free-live', j => { lfoB2(j, 4, 53, 0.7); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),

@@ -69,6 +69,7 @@ struct SeqOpts {
   uint32_t randomSeed = 0x2545F491u;         // stands for Math.random (see above)
   int lx = 0;                                // lxp.st: the live transpose (used when live)
   bool hasAt = false; int atRef = 0; SeqAt at[kSeqTracks];   // o.at / o.atRef: each track where it was (a hand-over)
+  double freeBt = 0;                         // MOD PHASE FREE (build 736): the free clock's beats at bt 0 (o.freeBt: the live host's persistent clock; 0 for every render and sim run; junk is 0)
   const SeqChop* chop = nullptr;             // the pads' loop lengths and slice points (chop.h); borrowed, must outlive every Seq built from these opts. null: no pad has chop data
 };
 
@@ -169,6 +170,8 @@ class Seq {
   double base() const { return base_; }
   bool hasBtT() const { return hasBtT_; }
   double btT() const { return btT_; }
+  double freeBt0() const { return fb0_; }    // api.fb0: the FREE clock's beats at bt 0
+  void setFreeBt(double v) { fb0_ = v > 0 && std::isfinite(v) ? v : 0; }   // the live host sets it when the play starts (audio thread: no allocation)
   double bt() const { return bt_; }          // api.bt: the song position in beats at the last step
   uint64_t badSets() const { return badSets_; }   // setter calls ignored or clamped (setTime, setBpm, shift), ever
   int tks() const { return tks_; }
@@ -264,7 +267,7 @@ class Seq {
   struct LfSt { bool hasTb = false, hasDp = false; double tb = 0, dp = 0; int qn = 0; LfEv q[12]; };
   static constexpr int kLfN = 16;
   LfSt* lfSt(int t, int i) { return i >= 0 && i < kLfN ? &lfS_[(size_t)t * kLfN + (size_t)i] : &lfDummy_; }
-  double lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const;
+  double lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL, double f) const;
   void lfoFold(LfSt& st, double b);
   void lfoPut(LfSt& st, double b, int k, double v);
   static double lfoBpc(const Lfo& M, double lpbL) { return M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES_[(int)M.rt] : 1; }
@@ -294,6 +297,7 @@ class Seq {
 
   std::unique_ptr<Tr[]> tr_;
   // api
+  double fb0_ = 0;
   double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random
