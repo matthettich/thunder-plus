@@ -568,6 +568,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
 ### 4 Dec: build 732, pad ALT + arrows (re-made from #364; branch `beta-alt-arrange-2`; REVERT NOTE)
+- **Native RENDER FROM chases (4 Dec, branch `n1/native-render-from-chase`):** `SongRenderer` runs `seq_chase_fx` (the #517 silent run) in its constructor when `SeqOpts::row > 0` and dispatches the commands once before the first step (t = the Seq's first time), as index.html:26889. Random stream: the chase uses the render's own SeqOpts seed (`randomSeed` / `hasSeed` / `seed`); it is a separate Seq so it never draws from the render's stream (the page's chase draws from Math.random, also separate). ctest `render_chase_fx`. LiveHost's PLAY chase still uses the default stream (unchanged).
 
 Owner, 3 Dec: wants the 28 Nov build 705 behaviour (PR #364, branch `alt-arrange`, which conflicted after ~25 builds). Re-applied by hand on build 730; #364 is left open for the owner to close. Owner's words then: "I'd love alt + arrows to navigate around the arrangement always, just as it does (at least up and down) when phrase is in focus"; "we should step through empty cells"; "I don't want to change the behavior on a computer".
 

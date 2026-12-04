@@ -19,6 +19,7 @@ SongRenderer::SongRenderer(const Song& song, const SeqVars& vars, const RenderPa
   // the page's mixer as a render sets it (applyMix, live false) and the bus plan (no bus exists until a chains host is plugged in)
   mix_.setPlan(bus_plan(song.chainPatch, song.chainOn));
   mix_.load(song);
+  if (opts.row > 0) seq_chase_fx(song, vars, opts.row, 0.0, chase_, &opts);   // CHASE (index.html:26889): the effect commands above RENDER FROM, a silent run from the top; control thread, no audio
 }
 SongRenderer::~SongRenderer() = default;
 int SongRenderer::voices() const { return players_->voices(); }
@@ -137,6 +138,7 @@ void SongRenderer::quantum() {
   const bool midi = midi_ != nullptr;
   if (midi) { [[maybe_unused]] const int rc = midi_begin(midi_, t0, std::min(1.0, (double)kRenderQuantum / sr_), std::min(2.0, std::max(0.0, (double)latencyFrames() / sr_)), mix_.audibleMask()); assert(rc >= 0); }
   // 1. step the song up to LEAD ahead (at most 3 steps a quantum, as the web core's block)
+  if (!chased_) { chased_ = true; for (SeqEvent& e : chase_) { e.t = seq_->time(); dispatch(e); } chase_.clear(); }   // CHASE: the page's `evs = chaseEvs(row, seq.time)` come before every step's events, at the Seq's first time
   int n = 0;
   while (seq_->alive() && seq_->time() < t0 + lead && n++ < 3) {
     const int k = seq_->step(evs_.get(), kRenderEvents, step_.get());
