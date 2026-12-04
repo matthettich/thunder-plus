@@ -15927,7 +15927,7 @@ function menuFill(host, items, pick, cls = 'fitem'){
       const box = el('div', 'msubbox'); box.hidden = true; box.setAttribute('role', 'group'); box.setAttribute('aria-label', it.l);
       b.classList.add('msub'); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false');
       const car = el('kbd', 'mcar', '▸'); b.append(el('span', null, it.l), car);
-      b._sub = open => { box.hidden = open == null ? !box.hidden : !open; b.setAttribute('aria-expanded', String(!box.hidden)); car.textContent = box.hidden ? '▸' : '▾'; };
+      b._sub = open => { box.hidden = open == null ? !box.hidden : !open; b.setAttribute('aria-expanded', String(!box.hidden)); car.textContent = box.hidden ? '▸' : '▾'; const mm = b.closest('.sxmenu'); if (mm && mm._fit) mm._fit(); };
       b.addEventListener('click', () => b._sub());
       menuFill(box, subs, pick, cls);
       host.append(b, box); continue;
@@ -27854,7 +27854,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 732;
+const BUILD = 733;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36270,6 +36270,8 @@ function sxMenu(x, y, title, items){
   document.body.append(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+  // A group opened in place makes the menu taller: pull it back up so its last items stay inside the window (4 Dec: the Phrase cell menu ran off the bottom, Transpose octave to Play from the cursor row could not be reached with the mouse).
+  m._fit = () => { const q = m.getBoundingClientRect(); m.style.top = Math.max(4, Math.min(q.top, innerHeight - q.height - 6)) + 'px'; };
   const first = m.querySelector('button:not(:disabled)'); if (first) first.focus({preventScroll:true});
   // PRESS-DRAG-RELEASE (27 Oct, Phase 2), as desktop menus do: opened while a button is still held (a right-press), letting
   // go over an item picks it; letting go where it opened keeps the menu up for a click.
@@ -38449,6 +38451,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [733, '4 Dec', ['Right-click menus: opening a group (Generators, Tools) no longer pushes the end of the menu off the bottom of the window; the menu moves up to fit.']],
   [732, '4 Dec', ['Mobile (the on-screen pad): ALT + arrows now move around the song on every screen, one cell at a time, empty cells too, as they already did on Phrase, and the screen follows: FX, MOD and the Mixer show the new track, INST the block\u2019s instrument, Sect its sect. On the Mixer\u2019s FX row, EDIT + arrows turn effects on and off (as before; ALT + ▲▼ did it too). ‹ PREV / NEXT › still step instruments, tracks and sects. Computers in KEYS mode are unchanged; with PATTERN NAV off, the pad is as before.']],
   [731, '3 Dec', ['Native (beta): the playhead and the pad flashes now land with the sound: the page adds the engine’s own delay (master chain, delay compensation) to the output latency, and its clock offset no longer comes out early by the render-ahead depth']],
   [730, '3 Dec', ['Settings → FOLLOW: the middle choice is now called Phrases (was Pages)']],
