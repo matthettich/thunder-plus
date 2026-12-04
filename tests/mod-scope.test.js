@@ -17,6 +17,7 @@ test('mod scopes: the window is whole cycles of the slowest LFO (more for Random
   assert.equal(c.modWin([{ sh: 0, rt: 3, dp: 9 }]), 2, 'a 1/4 sine: 2 cycles of one beat');
   assert.equal(c.modWin([{ sh: 5, rt: 3, dp: 9 }]), 4, 'Random: 4 cycles so its steps show');
   assert.equal(c.modWin([{ sh: 0, rt: 0, dp: 9 }, { sh: 1, rt: 5, dp: 9 }]), 8, 'a sum: 2 cycles of the slowest (1 bar = 4 beats)');
+  assert.equal(c.modWin([{ sh: 4, rm: 1, ln: 3, dp: 64 }, { sh: 4, rm: 1, ln: 4, dp: 64 }], 4), 6, 'LINES 3 + 4 at LPB 4: 2 x their common 12 lines (3 beats), no wrap mid-cycle (CodeRabbit #533)');
 });
 test('mod scopes: LINES follows the LPB (window and wave), and the cache key knows the mode, the lines and the LPB', () => {
   const c = ctxOf(), A = { sh: 2, rt: 3, dp: 100, rm: 1, ln: 16 };   // S.lpb 8: 16 lines = 2 beats

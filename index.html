@@ -29168,12 +29168,9 @@ const modRtKey = L => L.rt + (L.rm === 1 ? 'L' + L.ln + '@' + modLpb() : '');
    frame loop only moves the dot (frame -> modScTick, about 20 a second, only on MOD, playing, visible, LOW POWER DISPLAY off).
    The dot reads the beat the way the grid's playhead reads its time: ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff
    through fxcBeat (the booked 'beat' events, the same clock the sequencer's LFO phase comes from). Nothing here touches makeSeq or the audio. */
-var MS_CYC = 2, MS_CYC_RND = 4;
 // The window holds whole cycles of every LFO (CodeRabbit on #533: LINES 3 and 4 with LPB 4 wrapped mid-cycle): the common period, in eighths of a line (every SYNC and LINES period is a whole number of them), when it is at most 16 x the longest one; else the longest (a long common period: a wrap glitch in the drawing only, never the sound).
-function modWin(items, lpb = modLpb()){ let per = 0, rnd = false, u = 1; const g = (a, b) => b ? g(b, a % b) : a;
-  for (const L of items){ const b = lfoBpc(L, lpb); per = Math.max(per, b); if (L.sh === 5) rnd = true; const n = Math.round(b * (lpb >= 1 ? lpb : 4) * 8); if (n > 0 && u) { u = u / g(u, n) * n; if (u > 1e7) u = 0; } }
-  const com = u ? u / (8 * (lpb >= 1 ? lpb : 4)) : 0, w = com && com <= per * 16 + 1e-9 ? com : per;
-  return (rnd ? MS_CYC_RND : MS_CYC) * (w || 1); }
+var MS_CYC = 2, MS_CYC_RND = 4;
+function modWin(items, lpb = modLpb()){ let per = 0, rnd = false, u = 1; const g = (a, b) => b ? g(b, a % b) : a; for (const L of items){ const b = lfoBpc(L, lpb); per = Math.max(per, b); if (L.sh === 5) rnd = true; const n = Math.round(b * (lpb >= 1 ? lpb : 4) * 8); if (n > 0 && u) { u = u / g(u, n) * n; if (u > 1e7) u = 0; } } const com = u ? u / (8 * (lpb >= 1 ? lpb : 4)) : 0, w = com && com <= per * 16 + 1e-9 ? com : per; return (rnd ? MS_CYC_RND : MS_CYC) * (w || 1); }
 function modMix(items, bt, mid = 128, lpb = modLpb()){ let v = mid; for (const L of items){ const x = bt / lfoBpc(L, lpb), cyc = Math.floor(x); v += lfoAt(L.sh, x - cyc, cyc) * L.dp / 2; } return clamp(v, 0, 255); }
 function modScKey(items, w, h, dpr, col, bt){ return items.map(L => L.sh + '.' + modRtKey(L) + '.' + L.dp).join(',') + '|' + w + 'x' + h + '|' + dpr + '|' + col + '|' + (items.some(L => L.sh === 5) ? Math.floor(bt / modWin(items)) : ''); }
 // the scopes for this track: one a filled row, then one sum for each target with two or more LFOs
