@@ -1126,25 +1126,39 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
-### Owner's to-do: what only Matt can do (keep it current; newest state 25 Nov)
+### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
 
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
-1. **Android signing secrets (blocks only the installable release APK).** On a computer:
-   - Make a keystore once and keep the file and password safe (losing it means a later build cannot install over an earlier one):
-     `keytool -genkeypair -v -storetype PKCS12 -keystore thunderplus.p12 -alias thunderplus -keyalg RSA -keysize 4096 -validity 10000` (it asks for a password and a name).
-   - Base64 it: Mac `base64 -i thunderplus.p12 | pbcopy`; Windows PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("thunderplus.p12")) | Set-Clipboard`.
-   - GitHub, repo `matthettich/thunder-plus` → Settings → Secrets and variables → Actions → New repository secret, four times: `ANDROID_KEYSTORE_B64` (the pasted base64), `ANDROID_KEYSTORE_PASS` (the password), `ANDROID_KEY_ALIAS` (`thunderplus`), `ANDROID_KEY_PASS` (the same password: a PKCS12 keystore has one).
-   - Then tell Claude "the secrets are set": it runs the Native workflow with `release` ticked and checks the APK name ends `-signed.apk`.
+0. **Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes** (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
-3. **Test APK for the Fold is ready (25 Nov, debug key).** On a computer signed in to GitHub: https://github.com/matthettich/thunder-plus/actions/runs/45720173488 → Artifacts → `thunder-plus-android-beta-apk` (a zip with the .apk). Copy the .apk to the phone, open it, allow "install unknown apps" for the app you opened it with. It installs as "Thunder Plus beta" beside the web app (its own songs). Then run `native/tests/ANDROID-CHECKLIST.md` (on `native`) and tell Claude what you find. NOTE: it is signed with the public debug key, so a later build signed with YOUR key will not install over it (uninstall first; songs saved inside it go with it: save them to the songs folder first).
+3. **Debug-key test APK (25 Nov): OBSOLETE (check).** Replaced by the signed betas. Only if that old APK is still on the Fold: uninstall it before installing a signed beta, and save songs to the songs folder first.
 4. **Decided 1 Dec (owner): no signed Mac build** (no Apple Developer membership) unless he ever sells the app; then everything that cannot be sold (e.g. the GPL LXR code) comes out. Unsigned Mac app: right-click → Open on first launch. **Open, no hurry:** whether the page client's fallback message, the 2.5 s "engine stopped" wait and "a refused edit keeps playing" are as wanted once he has used the Android beta.
 
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+#### How to run the open tests (added 3 Dec; the items below say which device and what a pass looks like)
+
+**1. Get the build.**
+- **Fold (Android native app).** Open the newest `native-android-beta-NNNN` release on GitHub (now https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134), download the signed `.apk` on the Fold, open it and allow "install unknown apps" for the app you opened it with. Builds signed with the owner's key install over each other, so songs stay. Only a very old debug-key test APK (25 Nov) must be uninstalled first, with songs saved to the songs folder before (check whether one is still on the Fold; it has run signed betas 1082 and 1113, so probably not).
+- **Mac / Windows native app (rolling build).** https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test, zip `thunder-plus-native-test-mac-arm64.zip` or `thunder-plus-native-test-win-x64.zip`. Each new build overwrites it. Unsigned: on the Mac right-click the app → Open the first time (no Apple signing, decided 1 Dec). On Windows, if SmartScreen blocks it, "More info" → "Run anyway" (check: not written down elsewhere in this file).
+- **Browser.** Web beta: https://matthettich.github.io/thunder-plus/beta/ (the "Beta web copy" workflow publishes `beta/`; reload twice if it still shows an old build). The regular desktop app is on `main` and far behind `beta`: do not use it for new items unless an item says "desktop app".
+- **Which build am I on?** Settings → App shows the build number. Compare it with the build named in the batch heading; if it is older, update first. In the native app the release number (1134) is the shell; the page build is the number in Settings → App.
+
+**2. The native engine, the CPU meter and the log.**
+- Settings → Sound → Advanced → Engine → **Native (beta)** (the others are Tight timing and Classic). The message says the change applies from the next PLAY; press PLAY again.
+- CPU meter: top bar, beside PLAY. On the native engine it shows the engine's load; tap it for the panel ("Native engine: N% of real time ..."). It goes red over 80%.
+- Log: Settings › Audio › Copy report, then paste it into the chat (check: Settings was reorganised in builds 727 to 729; if the row moved, type "report" in the Settings search box). For native items look for the `native:` line (`on yes`) and the debug panel line `native live engine: live ...`.
+
+**3. Order.** Go from the top of the list down: 3 Dec night fixes, then 729, 728, 727, 726, 725 and on. One song with a few tracks, an FX bar and a bus covers many items at once. **Check last** (probably covered by newer items; nothing is deleted or ticked until the owner reports): the 9 and 10 Nov batches near the bottom ("New on 9 Nov", "New on 10 Nov", "Carried over"), the old Worklets / clock / Background play tests, and the web-beta batches of builds 596 to 675.
+
+**4. Report.** Tell Claude the item, pass or fail, and the device (for example "729, Fold, item 2: pass"). Claude ticks it, or writes a bug entry with your notes. For a fail, paste the Copy report text. "Give me my test checklist" makes a Claude Doc of the open items grouped by phone, computer and hardware. "What do I need to do?" answers from "Owner's to-do".
+
 
 **3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)**
 - [ ] **Mac or Fold native app, Mixer:** PLAY, then STOP. Pass: the track bars and the master L / R bars fall to empty within about a second.
