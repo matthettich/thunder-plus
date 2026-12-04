@@ -1169,7 +1169,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
 0. ~~Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes~~ **Fold (3 Dec 21:51) and Mac (22:07): all pass. New bug on the Fold: playhead ahead of the sound, in the punch list.** Was: (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
-0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then.
+0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
 3. **Debug-key test APK (25 Nov): OBSOLETE (check).** Replaced by the signed betas. Only if that old APK is still on the Fold: uninstall it before installing a signed beta, and save songs to the songs folder first.
@@ -1203,6 +1203,46 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **3. Order.** Go from the top of the list down: 3 Dec night fixes, then 729, 728, 727, 726, 725 and on. One song with a few tracks, an FX bar and a bus covers many items at once. **Check last** (probably covered by newer items; nothing is deleted or ticked until the owner reports): the 9 and 10 Nov batches near the bottom ("New on 9 Nov", "New on 10 Nov", "Carried over"), the old Worklets / clock / Background play tests, and the web-beta batches of builds 596 to 675.
 
 **4. Report.** Tell Claude the item, pass or fail, and the device (for example "729, Fold, item 2: pass"). Claude ticks it, or writes a bug entry with your notes. For a fail, paste the Copy report text. "Give me my test checklist" makes a Claude Doc of the open items grouped by phone, computer and hardware. "What do I need to do?" answers from "Owner's to-do".
+
+
+#### Windows weekend pass (5–6 Dec)
+
+Nothing has been tried on Windows yet. Work top to bottom; report as in step 4 above ("Windows, item 7: pass").
+
+**Setup: three things to install**
+- **Native app (the main test).** `thunder-plus-native-test-win-x64.zip` from https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test. Right-click, Extract All, keep the whole folder together, run `Thunder Plus.exe`. SmartScreen: More info → Run anyway (unsigned, expected). It needs the Microsoft WebView2 runtime (check: the notes don't say; Windows 11 and updated Windows 10 normally have it, else install "WebView2 Evergreen Runtime" from Microsoft). Optional: `"Thunder Plus.exe" --register-file-type` in a Command Prompt in that folder, so a double-clicked `.thunder` opens in the app.
+- **Regular desktop app (Electron).** Latest release v1.3.23: `Thunder-Plus-1.3.23-win-x64.exe` (installer) or `Thunder-Plus-1.3.23-portable.exe`. It is built from `main`, so it is behind `beta`: use it only for items that say "desktop app", and to compare. It is a separate program from the native app.
+- **Web beta.** https://matthettich.github.io/thunder-plus/beta/ in Chrome and in Edge (reload twice for a fresh build). Settings → App shows the build number.
+- **Audio:** the native app plays through **WASAPI** (miniaudio) on the default output, with a device list in Settings → Audio. **No ASIO** (owner's decision, unless free to use). Whether exclusive mode, buffer size and rate are offered in the Windows shell is (check). Try: the default output, headphones, a USB interface (e.g. the Cranborne 500R8), a Bluetooth device. **MIDI** is plain WinMM: try a controller in, and a loopback (loopMIDI or a cable) out to in with clock.
+- **Log:** Settings › Audio › Copy report (or type "report" in the Settings search box); paste it for any fail.
+
+**Checklist** (Native app unless it says otherwise; "Native engine" = Settings → Sound → Advanced → Engine → Native (beta), then PLAY again)
+- [ ] **Install and launch** (native, then Electron). Pass: the window opens with the Thunder Plus page, no error box, Settings → App shows the build.
+- [ ] **Audio device (native).** Settings → Audio: pick the default, headphones, a USB interface; set sample rate and buffer if offered. Pass: sound from the chosen device; the choice is still there after a restart.
+- [ ] **PLAY / STOP, meters, CPU meter on Native (beta).** A song with a few tracks, an FX bar and a bus. Pass: plays with no crackle for 5 minutes; top-bar and Mixer meters move and fall to empty within about a second of STOP; the CPU meter shows the engine's load (batch headings "Build 722", "Build 725", "Build 717").
+- [ ] **Same on the Classic engine** (and Tight timing). Pass: the same, no stutter.
+- [ ] **Playhead with the sound (native).** 120 BPM / LPB 8, a song with a suppressor or pump on the master, then one with nothing. Pass: the playhead lands with the sound ("Pad ALT + arrows" batch, last item; on Windows the delay is `outLat` only, so it may be off: report in lines).
+- [ ] **Metronome click** (build 724). Pass: clicks on the beat, in time, on Native.
+- [ ] **FLX, effects, pump effects** (batches "3 Dec night fixes", "Build 720"). Pass: the FLX is cleared after STOP and replay; effects sound as on the Mac. Pump on the Windows native build is (check): an older note says it was not in yet, a newer one says it builds and runs. A missing pump is a note, not a fail.
+- [ ] **…chains and …waves windows** (batches "Build 721" to "Build 710", "Build 621"). Pass: open, drag modules, Send / Receive into a mixer shows BS and is heard; windows resize and close cleanly.
+- [ ] **Save, load, songs folder.** Save a song, close, reopen from File ▾ and by double-clicking the `.thunder` (after `--register-file-type`). Pass: identical song; the songs folder is where you expect.
+- [ ] **Sample import and record.** Drag a WAV in; record from the default input (WASAPI). Pass: the sample plays at its own pitch; the take is kept. Inputs on the native app are (check) (the I/O helper is Electron-only).
+- [ ] **MIDI in and out** (WinMM). Pass: a controller plays a synth or pad, no stuck notes; loopback with clock keeps a steady tempo for a minute. Unplug and replug: it comes back (check: WinMM has no hot-plug call, the shell rescans).
+- [ ] **Keyboard shortcuts.** Ctrl does what ⌘ does on the Mac (Ctrl+Z, Ctrl+C, Ctrl+Shift+T Reset track, Ctrl+←/→ FX presets); **Alt** does what ⌥ does (batch "Pad ALT + arrows": item "Computer in KEYS mode"; Alt+arrows on Song, Mixer, FX, MOD, INST). Pass: hints read "Ctrl", not "⌘" (e.g. "Ctrl+C" in the Song SELECTING hint). Windows may take Alt for the menu bar: report any focus jump (check).
+- [ ] **Window resize and high-DPI.** Drag the window small and large; try 100%, 125% and 150% display scaling, and a second monitor. Pass: layout reflows, text is sharp, canvases (meters, playhead, waves) are not blurry or offset.
+- [ ] **Sleep and wake; device unplug.** Play, sleep the PC, wake. Then unplug the output device while playing. Pass: after wake sound returns (or Reset audio engine fixes it); an unplugged device falls back to the default output and the app does not crash.
+- [ ] **Minimised for 10 minutes.** Play a busy song, minimise. Pass: no dropouts; the window restores.
+- [ ] **Paths with spaces and non-ASCII.** Save a song to a folder like `C:\Users\…\Müsik & test\`, open it from there and by drag and drop. Pass: saves and opens; the name shows correctly.
+- [ ] **Uninstall and reinstall keeps songs** (Electron). Save a song, uninstall, install again. Pass: the song and settings are still there. Native app: replace the folder with a newer zip; Pass: songs are still there (check where it keeps them).
+- [ ] **Web beta in Chrome and Edge.** The same PLAY / save / MIDI (Web MIDI) quick pass. Pass: plays, and Chrome and Edge agree.
+- [ ] **Check for update** (native). Pass: a message box answers; no hang. It offers nothing from test pre-releases.
+
+**Known Windows gaps (don't chase these)**
+- **Native app is unsigned** (no Authenticode): SmartScreen warns every new download. No installer for the native app yet: it is a folder; Check for update only tells you, it does not replace itself.
+- **No ASIO** (WASAPI only, owner's decision). Windows audio on the native app has never run on real hardware: the 28-input Cranborne test and the 30-minute clock-drift check are Mac-first.
+- **The I/O helper (many-channel inputs) is Electron-only** and its Windows build had a history of failing (node-gyp could not find Visual Studio on `windows-latest`; fixed by building on `windows-2022`, so the Electron installer should carry it: its WASAPI input test was never done). Without the helper, inputs are stereo.
+- **WinMM MIDI:** two identical devices cannot be told apart; no SysEx in; a rescan on plug / unplug.
+- Open, not Windows-specific: playhead can be ahead of the sound on the native engine (batch "Pad ALT + arrows", last item).
 
 
 **3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)**
