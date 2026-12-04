@@ -269,7 +269,7 @@ function planOf(mods, cables, onTracks, NT = 16) {
   const S = { chainPatch: { format: 'chains.patch', modules: mods, cables }, chainOn: new Array(NT).fill(0) };
   for (const t of onTracks) S.chainOn[t - 1] = 1;
   const c = sandbox({ S, NT, int: (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }, busPlanVal: null, busPlanH: 0 });
-  vm.runInContext(cut('index.html', /function srEdges\(mods\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut('index.html', /function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut('index.html', /const chainsFeed = [^\n]*\n/, 'chainsFeed') + cut('index.html', /function busPlan\(\)\{[\s\S]*?\n\}\n/, 'busPlan') + '\nthis.plan=busPlan;', c);
+  vm.runInContext(cut('index.html', /function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut('index.html', /function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut('index.html', /const chainsFeed = [^\n]*\n/, 'chainsFeed') + cut('index.html', /function busPlan\(\)\{[\s\S]*?\n\}\n/, 'busPlan') + '\nthis.plan=busPlan;', c);
   const P = c.plan();
   // Host-realm copies (Array.from), not the vm's arrays: deepStrictEqual also compares prototypes, and a cross-realm array
   // has a different Array.prototype, which fails even when the contents are identical.

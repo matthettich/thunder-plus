@@ -26,7 +26,7 @@ function plan(from, S, keep){
   const re = /let busPlanH = null,? ?(?:busPlanVal = null;|\nlet busPlanVal = null;)?\n?function busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/;
   const base = cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks', from) + cut(/const chainsFeed = [^\n]*\n/, 'chainsFeed', from);
   const m = from.match(/(let busPlanH = null[^\n]*\n(?:let busPlanVal = null;\n)?)?function busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/); assert.ok(m, 'busPlan');
-  vm.runInContext(base + cut(/function srEdges\(mods\)\{[\s\S]*?\n\}\n/, 'srEdges', from) + m[0] + '\nthis.busPlan = busPlan;', c); return keep ? c : c.busPlan();
+  vm.runInContext(base + cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges', from) + m[0] + '\nthis.busPlan = busPlan;', c); return keep ? c : c.busPlan();
 }
 const feeds8 = P => Array.from(P.feeds.get(7) || []).map(x => x + 1).sort((a, b) => a - b);
 for (const [name, from] of [['index.html', src], ['core/seq-core.js', coreSrc]]){
@@ -101,5 +101,23 @@ for (const [name, from] of [['index.html', src], ['core/seq-core.js', coreSrc]])
     vm.runInContext(chn + '\nthis.chnTx = chnTx;', c);
     const ct = c.chainsTracks();
     assert.deepEqual([0, 1, 2, 7].map(t => c.chnTx(t, P, ct)), ['BS', 'BS', 'BS', 'ON']);
+  });
+}
+
+// PORTS (CodeRabbit #507): a Receive's Out carries only its Send's In; Out R carries In R (In when In R has no cable), as srResolve runs it.
+// And the cache must notice a Send and a Receive trading places (same ids, labels and cables).
+for (const [name, from] of [['index.html', src], ['core/seq-core.js', coreSrc]]){
+  test(name + ': ports: Send fed only on In R, Receive Out used -> no feed; Receive Out R used -> feed (In R); Send fed on In, Receive Out R -> feed (falls back to In)', () => {
+    const mods = [T('t1', 'trackIn', 1), SD('s', 1), RV('r', 1), T('o', 'chainOut', 2)];
+    assert.deepEqual(f(plan(from, mk(mods, [C('t1', 'outR', 's', 'inR'), C('r', 'out', 'o', 'in')], [1, 2])), 2), []);
+    assert.deepEqual(f(plan(from, mk(mods, [C('t1', 'outR', 's', 'inR'), C('r', 'outR', 'o', 'inR')], [1, 2])), 2), [1]);
+    assert.deepEqual(f(plan(from, mk(mods, [C('t1', 'out', 's', 'in'), C('r', 'outR', 'o', 'inR')], [1, 2])), 2), [1]);
+  });
+  test(name + ': cache: a Send and a Receive trading types with the same ids and cables changes the plan', () => {
+    const cab = [C('t1', 'out', 'a', 'in'), C('b', 'out', 'o', 'in')];
+    const S = mk([T('t1', 'trackIn', 1), SD('a', 1), RV('b', 1), T('o', 'chainOut', 2)], cab, [1, 2]);
+    const c = plan(from, S, true); assert.deepEqual(f(c.busPlan(), 2), [1]);
+    S.chainPatch.modules = [T('t1', 'trackIn', 1), RV('a', 1), SD('b', 1), T('o', 'chainOut', 2)];
+    assert.deepEqual(f(c.busPlan(), 2), []);
   });
 }

@@ -121,13 +121,17 @@ function pumpPv(D, f, ov){
 }
 const isPumpT = k => !!(TFX[k] && TFX[k].pump);
 const FXSLOTS = 8;
-function srEdges(mods){
-  const snd = new Map(), rcv = new Map(), out = [];
+function srEdges(mods, cables){
+  const snd = new Map(), rcv = new Map(), out = [], sIn = new Set(), sInR = new Set(), rOut = new Set(), rOutR = new Set();
+  for (const c of cables || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)){
+    if (c.to[1] === 'in') sIn.add(c.to[0]); else if (c.to[1] === 'inR') sInR.add(c.to[0]);
+    if (c.from[1] === 'out') rOut.add(c.from[0]); else if (c.from[1] === 'outR') rOutR.add(c.from[0]); }
+  const carries = (sId, r) => (rOut.has(r) && sIn.has(sId)) || (rOutR.has(r) && (sInR.has(sId) || sIn.has(sId)));
   for (const m of mods || []) if (m && m.id != null && (m.type === 'send' || m.type === 'recv')){
     const l = Math.round(m.params && m.params.lab) || 0; let k = '';
     if (l >= 1 && l <= 8) k = 'ABCDEFGH'[l - 1]; else { const t = typeof m.text === 'string' ? m.text.slice(0, 200).trim().toLowerCase() : ''; if (t) k = 't:' + t; }
     if (!k) continue; const g = m.type === 'send' ? snd : rcv; if (!g.has(k)) g.set(k, []); g.get(k).push(m.id); }
-  for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) out.push([sId, r]);
+  for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) if (carries(sId, r)) out.push([sId, r]);
   return out;
 }
 let busPlanH = null;
@@ -135,8 +139,8 @@ let busPlanVal = null;
 function busPlan(){
   const d = S.chainPatch, ok = !!(d && d.format === 'chains.patch' && Array.isArray(d.modules));
   let h = ok ? 7 : 0; const mx = v => { h = (h * 31 + v) | 0; }, ms = x => { x = String(x); for (let i = 0; i < x.length; i++) mx(x.charCodeAt(i)); };
-  if (ok){ for (const m of d.modules) if (m){ ms(m.id); const k = m.type === 'trackIn' ? 1 : m.type === 'chainOut' ? 2 : 3; mx(k); if (k < 3) mx(+(m.params && m.params.track) | 0); if (k === 1) mx(+(m.params && m.params.pre) ? 5 : 4); if (m.type === 'send' || m.type === 'recv'){ mx(+(m.params && m.params.lab) | 0); ms(typeof m.text === 'string' ? m.text : ''); } }
-    for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); mx(59); ms(c.to[0]); } }
+  if (ok){ for (const m of d.modules) if (m){ ms(m.id); const k = m.type === 'trackIn' ? 1 : m.type === 'chainOut' ? 2 : 3; mx(k); if (k < 3) mx(+(m.params && m.params.track) | 0); if (k === 1) mx(+(m.params && m.params.pre) ? 5 : 4); if (m.type === 'send' || m.type === 'recv'){ mx(m.type === 'send' ? 61 : 67); mx(+(m.params && m.params.lab) | 0); ms(typeof m.text === 'string' ? m.text : ''); } }
+    for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); ms(c.from[1] || ''); mx(59); ms(c.to[0]); ms(c.to[1] || ''); } }
   for (let t = 0; t < NT; t++) mx(S.chainOn && S.chainOn[t] ? 2 : 1);
   if (busPlanVal && busPlanH === h) return busPlanVal;
   busPlanH = h;
@@ -144,7 +148,7 @@ function busPlan(){
   if (!ok) return P;
   const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
   const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
+  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
   const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; };
   // OWNER (25 Oct): a Chain Out for a track that brings its own sound in (its Track In reaches its own Chain Out) is that track's
   // own output, not a bus. A bus is a track the patch feeds from elsewhere. Without this, a send (4 and 5 keep their outs and also
