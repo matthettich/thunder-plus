@@ -15,7 +15,7 @@ test('mobile header: TRANSP hides only in body.mob.inpad, and the pad SEMI keys 
 });
 
 let PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
-test('mobile header: in a real page TRANSP is hidden in Mobile PAD only, the group sits in the tab row, nothing scrolls', { skip: process.env.TP_BROWSER_TESTS ? 'quarantined, audit H-1 (4 Dec): fails at 360px, "BPM, ROWS and REC in that order" (header order changed or test stale); needs a test fix' : 'opt-in: TP_BROWSER_TESTS=1' }, async () => {
+test('mobile header: in a real page TRANSP is hidden in Mobile PAD only, the group sits in the tab row, nothing scrolls', { skip: process.env.TP_BROWSER_TESTS ? false : 'opt-in: TP_BROWSER_TESTS=1' }, async () => {
   process.env.PLAYWRIGHT = PW;
   const { boot, app } = await import('./sweep/ui-lib.mjs');
   const vis = id => app0.page.evaluate(i => { const e = document.getElementById(i); return !!(e && e.offsetParent); }, id);
@@ -30,11 +30,18 @@ test('mobile header: in a real page TRANSP is hidden in Mobile PAD only, the gro
     let B = await at(w, h, 'mobile', 'pad');
     try {
       assert.equal(await vis('tXposeDn'), false, `${w}: TRANSP − hidden in Mobile PAD`); assert.equal(await vis('tXposeUp'), false, `${w}: TRANSP + hidden`);
-      const g = await B.page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(), t = document.getElementById('tTabs').getBoundingClientRect();
-        const ids = ['tClk', 'tRowsDn', 'tRowsV', 'tRowsUp', 'tRec'], rs = ids.map(r);
+      // Below 600 px the Mobile setup is "folded" (builds 631 / 636, owner): ROWS − / + and REC leave the header (ROWS: tap the number; REC: File menu > Record),
+      // BPM / LPB and the ROWS number sit up next to the CPU meter. At 600 px and over the whole group (BPM, ROWS − v +, REC) shares the tab row.
+      const folded = w < 600, ids = folded ? ['tClk', 'tRowsV'] : ['tClk', 'tRowsDn', 'tRowsV', 'tRowsUp', 'tRec'];
+      const g = await B.page.evaluate(ids => { const r = id => document.getElementById(id).getBoundingClientRect(), t = document.getElementById('tTabs').getBoundingClientRect();
+        const rs = ids.map(r);
         return { order: rs.every((x, i) => !i || x.left >= rs[i - 1].left - 1), tabsTop: t.top, tabsRight: t.right, grpTop: rs[0].top, grpLeft: rs[0].left, h: Math.min(...rs.map(x => x.height)),
-          scroll: document.documentElement.scrollWidth > innerWidth, tabsScroll: document.getElementById('tTabs').scrollWidth > document.getElementById('tTabs').clientWidth + 1 }; });
-      assert.ok(g.order, `${w}: BPM, ROWS and REC in that order`); assert.ok(g.h >= 39, `${w}: tap targets ${g.h}px`); assert.ok(!g.scroll && !g.tabsScroll, `${w}: nothing scrolls sideways`);
+          scroll: document.documentElement.scrollWidth > innerWidth, tabsScroll: document.getElementById('tTabs').scrollWidth > document.getElementById('tTabs').clientWidth + 1 }; }, ids);
+      if (folded) {
+        for (const id of ['tRowsDn', 'tRowsUp', 'tRec']) assert.equal(await vis(id), false, `${w}: ${id} leaves the folded header`);
+        for (const id of ids) assert.equal(await vis(id), true, `${w}: ${id} is on screen`);
+      }
+      assert.ok(g.order, `${w}: ${folded ? 'BPM and ROWS' : 'BPM, ROWS and REC'} in that order`); assert.ok(g.h >= (folded ? 24 : 39), `${w}: tap targets ${g.h}px`); assert.ok(!g.scroll && !g.tabsScroll, `${w}: nothing scrolls sideways`);
       if (w > 800) assert.ok(g.grpTop < g.tabsTop + 40 && g.grpLeft >= g.tabsRight - 1, '884: the group is in the tab row, right of the tabs');
     } finally { await B.close(); }
   }
