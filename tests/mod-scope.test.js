@@ -8,15 +8,23 @@ function cut(re, what){ const m = src.match(re); assert.ok(m, `index.html: could
 function ctxOf(){
   const lfo = cut(/function lfoAt\(sh, ph, cyc\)\{[\s\S]*?\n\}\n/, 'lfoAt');
   const rates = cut(/^var PERF_SCENES = [^\n]*PLFO_RATES = [^\n]*\n/m, 'PLFO_RATES (set once, above the saved-song load: build 698)');
-  const pure = cut(/var MS_CYC = 2[^\n]*\n[^\n]*function modWin[^\n]*\nfunction modMix[^\n]*\nfunction modScKey[^\n]*\n/, 'the scope maths');
+  const pure = cut(/var MS_CYC = 2[^\n]*\n[\s\S]*?function modScKey[^\n]*\n/, 'the scope maths');
   const c = vm.createContext({ Math, clamp: (v, a, b) => Math.min(b, Math.max(a, v)) });
-  vm.runInContext(rates + 'var PLFO_SHAPES = ["Sine","Triangle","Saw up","Saw down","Square","Random"];\n' + lfo + pure, c); return c;
+  vm.runInContext(rates + 'var PLFO_SHAPES = ["Sine","Triangle","Saw up","Saw down","Square","Random"];\nvar PLFO_RATE_NAMES = ["1/32"];\nconst modRate = rt => PLFO_RATE_NAMES[rt] || "?";\nvar S = { lpb: 8 };\n' + lfo + cut(/function lfoVal\([\s\S]*?\n\}\n/, 'lfoVal') + cut(/function lfoBpc\([^\n]*\n/, 'lfoBpc') + cut(/const modLpb = [^\n]*\n/, 'modLpb').replace('const ', 'var ') + cut(/const modRt = [^\n]*\n/, 'modRt').replace('const ', 'var ') + cut(/const modRtKey = [^\n]*\n/, 'modRtKey').replace('const ', 'var ') + pure, c); return c;
 }
 test('mod scopes: the window is whole cycles of the slowest LFO (more for Random)', () => {
   const c = ctxOf();
   assert.equal(c.modWin([{ sh: 0, rt: 3, dp: 9 }]), 2, 'a 1/4 sine: 2 cycles of one beat');
   assert.equal(c.modWin([{ sh: 5, rt: 3, dp: 9 }]), 4, 'Random: 4 cycles so its steps show');
   assert.equal(c.modWin([{ sh: 0, rt: 0, dp: 9 }, { sh: 1, rt: 5, dp: 9 }]), 8, 'a sum: 2 cycles of the slowest (1 bar = 4 beats)');
+  assert.equal(c.modWin([{ sh: 4, rm: 1, ln: 3, dp: 64 }, { sh: 4, rm: 1, ln: 4, dp: 64 }], 4), 6, 'LINES 3 + 4 at LPB 4: 2 x their common 12 lines (3 beats), no wrap mid-cycle (CodeRabbit #533)');
+});
+test('mod scopes: LINES follows the LPB (window and wave), and the cache key knows the mode, the lines and the LPB', () => {
+  const c = ctxOf(), A = { sh: 2, rt: 3, dp: 100, rm: 1, ln: 16 };   // S.lpb 8: 16 lines = 2 beats
+  assert.equal(c.modWin([A]), 4, '2 cycles of 2 beats'); assert.equal(c.modWin([A], 4), 8, 'at LPB 4: 4 beats a cycle');
+  assert.ok(Math.abs(c.modMix([A], 1.5) - (128 + 0.5 * 50)) < 1e-9, 'saw up at 3/4 of its 2-beat cycle');
+  const k = it => c.modScKey(it, 100, 30, 1, '#f00', 0); assert.notEqual(k([A]), k([{ sh: 2, rt: 3, dp: 100 }])); assert.notEqual(k([A]), k([{ ...A, ln: 17 }]));
+  const k8 = k([A]); vm.runInContext('S.lpb = 4', c); assert.notEqual(k8, k([A]), 'a new LPB redraws a LINES scope'); assert.equal(c.modRt(A), '16 ln'); assert.equal(c.modRtKey(A), '3L16@4');
 });
 test('mod scopes: the sum adds the LFOs around the middle and clamps like the sequencer', () => {
   const c = ctxOf(), A = { sh: 2, rt: 3, dp: 100 }, B = { sh: 4, rt: 3, dp: 60 };
