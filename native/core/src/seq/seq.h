@@ -311,5 +311,11 @@ class Seq {
   uint64_t dropped_ = 0; int maxEvs_ = 0, maxArp_ = 0;
 };
 
+// CHASE of the effect commands (index.html chaseEvs / CHASE_T, 31 Oct): playing the song from a row past the top, the commands of the rows before it still
+// count. A silent run of a sequencer (once, sim) from the top finds them: the steps whose lowest valid track row is below `row` are read, the LAST fxc / chc /
+// mvol / tvl / tpn / eng event of each (type, track, p) is kept, in first-seen order of its key, and every one gets t = `at`. CONTROL THREAD (steps a Seq,
+// allocates; midi_spp_for's kind). out is replaced. The chance rolls of that run draw from SeqOpts' default random stream (the page's draw from Math.random).
+void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out);
+
 }  // namespace thunder
 #endif
