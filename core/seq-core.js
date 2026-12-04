@@ -268,9 +268,9 @@ function lfoAt(sh, ph, cyc){
   let x = (cyc | 0) * 0x6D2B79F5 + 0x1234567; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return (((x ^ x >>> 14) >>> 0) / 4294967296) * 2 - 1;
 }
 function lfoBpc(L, lpb){ return L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) / (lpb >= 1 ? lpb : 4) : (PLFO_RATES[L.rt] || 1); }
-function lfoVal(M, st, b, lpb){
+function lfoVal(M, st, b, lpb, f){   // f: the FREE clock in beats (live: the beats played over every PLAY since the song was opened; renders and scopes: none, = b)
   let tb = st.tb, dp = st.dp; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) dp = e.v; else if (tb == null || e.b > tb) tb = e.b; }   // (a later-applied but older trigger never replaces a newer one)
-  const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : b / bpc, d = dp == null ? M.dp : dp;
+  const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : (M.ph === 1 && M.md !== 1 && f != null ? f : b) / bpc, d = dp == null ? M.dp : dp;
   if (M.md === 1) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
   const cyc = Math.floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
 }
@@ -301,7 +301,7 @@ function makeSeq(S, mode, o){
   const fresh = () => ({on:false, empty:false, row:0, cr:0, step:0, inst:0, rate:1, tsp:0, next:-1, last:null, rnl:{}, rnlNote:0, nth:new Map(), arc:{mode:0, spd:1},
     rel:0, g:0, grv:null, dir:0, ramp:new Map(), ph:null, phv:0, phh:false, xs:0, gj:0, tvlv:null, tpnv:null, fxvv:new Map(), pp:1, cnt:0, r0:0, wr:0, tch:null, skp:0, chd:0, seed:null, vn:-1});   // tch / skp / chd / seed: TCH, SKP, CHD and the track's SED; vn: see roll   // dir/pp/cnt: DIR's play direction, ping-pong heading, steps played this pass; r0: when it entered its song row
   for (let t = 0; t <= MT; t++) tr.push(fresh());
-  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null};
+  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null, fb0:(o && o.freeBt > 0 && isFinite(o.freeBt)) ? +o.freeBt : 0};   // fb0: the FREE clock's beats at bt 0 (PLAY's persistent clock; 0 for every render)
   const lfS = new Map(), lfSt = (t, i) => { const k = t * 64 + i; let s = lfS.get(k); if (!s) lfS.set(k, s = {tb:null, dp:null, q:[]}); return s; };   // MOD build 2: each LFO's trigger / depth state (see lfoVal)
   api.rebus = () => { busT.clear(); for (let t = 0; t < NT; t++) if (isBusT(t)) busT.add(t); };   // BUS EDITS WHILE PLAYING (20 Nov): the notes of a track that became a bus (or stopped being one) follow the plan from the next row; called when the plan changes
   // PERFORM: live play shares the panel's state (perfLive: a crossfader move is heard at once, and XFD / MAC move the panel);
@@ -581,7 +581,7 @@ function makeSeq(S, mode, o){
         let dup = false; for (let j = 0; j < i; j++) if (La[j] && La[j].id === L.id){ dup = true; break; } if (dup) continue;
         const g = tgtParse(L.id), fl = g.k === 'cut' || g.k === 'res' || g.k === 'dec' || g.k === 'tch', n = fl ? 1 : lfoPts(g.k === 'fx');
         const c = PF.sent.has(L.id) ? PF.sent.get(L.id) : tgtOwn(L.id, S);
-        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4); } return v; };
+        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4, api.fb0 + bb); } return v; };
         if (!(g.k === 'env' || g.k === 'atk' || g.k === 'sus' || g.k === 'rel')) for (let k = 0; k < n; k++){ const tt = t0 + dur * k / n;
           evs.push(...tgtEvs(L.id, clamp(Math.round(sw(tt, c)), 0, 255), tt, PF.pno)); }
         if (ENGK.includes(g.k) && g.t < NT){ let E = EP.get(g.t); if (!E) EP.set(g.t, E = {}); E[g.k] = []; for (let k = 0; k < ne; k++) E[g.k].push(sw(t0 + dur * k / ne)); } }
@@ -1377,13 +1377,13 @@ class ThunderCore extends AudioWorkletProcessor {
       if (c.chc) for (const e of c.chc.values()) if (!(e.v === 2)) this.ev(Object.assign({}, e, {t:d.t0}));   // (a momentary BYP flip, 2, is not carried over: its own −1 to end it may be past)
       if (c.eng) for (const e of c.eng.values()) this.engEv(Object.assign({}, e, {t:d.t0}));   // the steps run silently: the live engines' state they left, now (then the step it stopped on, below)
       if (first) for (const e of first.evs) if (e.type === 'eng') this.engEv(Object.assign({}, e, {t:e.t + (d.t0 - first.t)}));
-      if (first){ const dt = d.t0 - first.t; seq.base += dt; seq.time += dt; if (seq.btT != null) seq.btT += dt; }
+      if (first){ const dt = d.t0 - first.t; seq.base += dt; seq.time += dt; if (seq.btT != null) seq.btT += dt; seq.fb0 -= seq.bt; }   // FREE clock (build 736): counts from the step it stopped on (as the page's tStart)
       else seq.time = d.t0; }
     else { this.chase = null; seq = makeSeq(S, d.mode || 'song', Object.assign({}, d.o || {}, {live:true})); seq.time = d.t0; }
     this.seq = seq; this.ended = false; this.gen = d.gen | 0; this.hold = false; this.lr = null; this.ls = null;
     // WATCHDOG (phones; owner, 7 Nov, Fold, screen on: stutter, faster, slower, then it played on after STOP)
     this.watch = !!d.watch; this.ackT = currentTime; this.ackW = -1; this.ckW = Date.now(); this.ckA = currentTime; this.ckBad = 0;
-    this.port.postMessage({op:'started', gen:this.gen, late:at0 - d.t0, ms:Date.now() - ms0});
+    this.port.postMessage({op:'started', gen:this.gen, late:at0 - d.t0, ms:Date.now() - ms0, fb0:seq.fb0});
   }
 
   /* ---- the sampler: the page player's rendered-pad path (makePlayer: startNote, kill, pitchMods, modVoice, play) ---- */

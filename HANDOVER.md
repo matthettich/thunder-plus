@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: MOD PHASE FREE (persistent free clock; build 736, branch `beta-mod-free`, depends on #535; native half `n1/mod-free`, depends on #536)
+- Owner, 4 Dec 10:57: PHASE FREE is a real free-running LFO. **Rule:** a FREE looping LFO reads its phase from a beat clock that STOP / PLAY do not reset. It advances only while the song plays (pauses while stopped, continues at the next PLAY). A new song (`setSong`) resets it. SYNC and LFOs with no FREE are unchanged (bit for bit). **Renders** (offline, export, bounce, MIDI export, sim / chase runs) never pass the clock, so it starts at 0 and FREE = SYNC there: repeatable, page == native.
+- Decision: a FREE loop with a trigger keeps ignoring it (unchanged from build 735); a FREE one-shot is still started by PLAY or its trigger (the free clock does not apply to one-shots).
+- Page: `let freeBt` (index.html, above `tp`), outside makeSeq. `makeSeq` takes `o.freeBt` into `api.fb0`; `lfoVal(M, st, b, lpb, f)` uses `f = api.fb0 + b` for a FREE loop. `tStart` passes `freeBt` to the page sequencer; `coreO` adds it to the audio thread's PLAY / prep options. `tStop` adds the beats played (`tp.fb0` + the heard beat from the 'beat' events, `fxcBeat`; in a hand-over the beats booked) to `freeBt`. The page-engine and audio-thread sequencers both carry it; the hand-over (`seqHandover`, a STOP + PLAY) keeps it. The native engine (shell) has its own clock (see the native PR).
+- RESUME: the silent replay runs `seq.bt` beats before the step it stops on, so after it `fb0 -= seq.bt` (page `tStart`, core-processor `play`; the core reports `fb0` in its 'started' message). **Known small flaw:** the first audible step after a RESUME was worked out before that correction, so a FREE LFO's four points in that one step use the uncorrected clock (a one-line blip); every later step is right.
+- Audio thread (core/seq-core.js is regenerated): `api.fb0` in `makeSeq`, `lfoVal`'s `f`, the `sw` call; core-processor.js `play` (`seq.fb0 -= seq.bt`, `fb0` in 'started').
+- Tests: tests/mod-b2.test.js (FREE continues with freeBt, SYNC restarts, one-shot and trigger rules, junk values, the plumbing).
+
 ### 4 Dec: MOD build 2 (MODE, TRIGGER, PHASE, LFO commands; build 735, branch `beta-mod-b2`; native half `n1/mod-b2` into `native`)
 - Second of the four MOD builds. **Stored on an LFO** (all optional, missing = today; `normSong` / `normPerf` validates): `md: 1` one-shot (missing = loop), `tm: 1` TRIG Note or `tm: 2` TRIG Command (missing = none), `tf: 1` Note only when FINISHED (missing = EVERY note), `ph: 1` FREE (missing = SYNC). Nothing else about an LFO changed; `rm` / `ln` as in build 734.
 - **The clock** is `api.bt`, the beats since PLAY (PLAY from a middle row starts it at 0, a JMP does not move it). What `lfoVal(M, st, b, lpb)` (index.html, next to `lfoBpc`; copied into `core/seq-core.js`) does, in words:
@@ -1246,6 +1254,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**MOD: PHASE FREE is a persistent clock (4 Dec; build 736)**
+- [ ] Fold + Mac: a FREE (FR) looping LFO, Sine on PAN or a filter, rate 1 bar: PLAY, STOP mid-cycle, PLAY again. Pass: the sweep carries on from where it was (does not start at the middle / start of the wave); an SY LFO on another row starts again at PLAY. Repeat with PLAY from a different row and with RESUME (STOP, PLAY at the same cursor): FREE continues (one blip in the first line is known).
+- [ ] Fold + Mac: open another song (or New): the FREE clock starts at 0 again. Render the song twice: both renders are the same (FREE = SY in a render).
 
 **MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)**
 - [ ] Fold: MOD screen with 8 LFOs filled, the new MD / TR / PH cells on every row: all 8 rows fit without scrolling (a long target name is cut with an ellipsis), the scopes are drawn under the rows two across. Tap a cell (MD, TR, PH) and press EDIT: it cycles LP / 1X, -- / NT / NF / CM, SY / FR; the status line under the grid says what it means. Mac: the same with the keyboard, and drag / wheel on the cells.
