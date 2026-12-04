@@ -269,12 +269,12 @@ function lfoAt(sh, ph, cyc){
 }
 function lfoBpc(L, lpb){ return L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) / (lpb >= 1 ? lpb : 4) : (PLFO_RATES[L.rt] || 1); }
 function lfoVal(M, st, b, lpb){
-  let tb = st.tb, dp = st.dp; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) dp = e.v; else tb = e.b; }
+  let tb = st.tb, dp = st.dp; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) dp = e.v; else if (tb == null || e.b > tb) tb = e.b; }   // (a later-applied but older trigger never replaces a newer one)
   const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : b / bpc, d = dp == null ? M.dp : dp;
   if (M.md === 1) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
   const cyc = Math.floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
 }
-function lfoFold(st, b){ while (st.q.length && st.q[0].b <= b + 1e-9){ const e = st.q.shift(); if (e.k) st.dp = e.v; else st.tb = e.b; } }
+function lfoFold(st, b){ while (st.q.length && st.q[0].b <= b + 1e-9){ const e = st.q.shift(); if (e.k) st.dp = e.v; else if (st.tb == null || e.b > st.tb) st.tb = e.b; } }
 function lfoPut(st, e){ let i = st.q.length; while (i > 0 && st.q[i - 1].b > e.b) i--; st.q.splice(i, 0, e); }
 function partSnap(){
   const fx = {};
@@ -594,8 +594,9 @@ function makeSeq(S, mode, o){
     // MOD build 2: a note played on track t at time at (TRIG Note: its own track only) and the RLF / LD1–LD8 commands of its row, as events on each LFO's state.
     const lfNote = (t, at) => { const La = PFS.lfo[t]; if (!Array.isArray(La)) return; const b = api.bt + (at - t0) * api.bpm / 60;
       for (let i = 0; i < La.length; i++){ const M = La[i]; if (!M || M.tm !== 1) continue; const st = lfSt(t, i);
-        if (M.tf === 1){ let tb = st.tb; for (let k = 0; k < st.q.length; k++){ const e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k) tb = e.b; }
-          if (tb != null && (b - tb) / lfoBpc(M, api.lpb || S.lpb || 4) < 1 - 1e-9) continue; }   // FINISHED: not before its run is over
+        if (M.tf === 1){ let tb = st.tb; for (let k = 0; k < st.q.length; k++){ const e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k && (tb == null || e.b > tb)) tb = e.b; }
+          const bpc = lfoBpc(M, api.lpb || S.lpb || 4); if (tb != null && (b - tb) / bpc < 1 - 1e-9) continue;   // FINISHED: not before its run is over
+          for (let k = st.q.length - 1; k >= 0; k--) if (!st.q[k].k && st.q[k].b > b && st.q[k].b < b + bpc - 1e-9) st.q.splice(k, 1); }   // ...and a trigger still queued inside this run (a late DEL and an early NUD in one step) is dropped
         lfoPut(st, {b, k:0}); } };
     const lfCmd = (t, fx, at) => { const La = PFS.lfo[t]; if (!Array.isArray(La)) return; const b = api.bt + (at - t0) * api.bpm / 60;
       for (let i = 0; i < La.length; i++){ const M = La[i]; if (!M) continue; const st = lfSt(t, i);
@@ -766,7 +767,6 @@ function makeSeq(S, mode, o){
         if (notes.length && play && T.lk){ for (const n of Object.keys(T.lk)){ if (fx['LK' + (+n + 1)] != null) continue; const id = T.lk[n]; delete T.lk[n];   // a lock lasts until the next note without it
           evs.push(...tgtEvs(id, PF.sent.has(id) ? PF.sent.get(id) : null, at, PF.pno)); } }
         if (notes.length && play){
-          if (!muted && t < MT) lfNote(t, at);   // MOD build 2: TRIG Note
           const ii = fx.INS != null ? clamp(fx.INS, 0, NIs - 1) : r[IC] >= 0 ? Math.min(r[IC], NI - 1) : T.inst; T.inst = ii;
           const IS = instsNow(), I = IS[ii] || IS[0] || S.insts[ii] || S.insts[0];
           // PERFORM: the pad filter from a scene, macro, lock or LFO (pno) when no CUT / RES / DEC of the track's own is on
@@ -792,6 +792,7 @@ function makeSeq(S, mode, o){
             const nat = hut ? Math.max(t0 - hut, at + (rand() * 2 - 1) * hut) : at, hg = huv ? 1 - rand() * huv : 1;
             const note = nOf(n), rel = note - ROOT, npc = ((rel % 12) + 12) % 12, ntc = (S.tune && S.tune[npc]) || 0, rate = Math.pow(2, rel / 12) * Math.pow(2, ntc / 1200);
             if (!q) firstRate = rate;
+            if (!q && !muted && t < MT) lfNote(t, nat);   // MOD build 2: TRIG Note, at the note's own time (HUMAN TIME counts)
             const ev = {type:'note', t:nat, track:t, poly, col:ncol[q], pad:vtrk ? voiceForTrack(t) : I.pad, rate, gain:gain * hg, pan:fx.PAN != null ? fx.PAN : I.pan, ofs:fx.STA != null ? fx.STA : I.ofs,
               rev:fx.PLY != null ? (fx.PLY & 1) === 1 : !!I.rev, ...((fx.PLY != null ? (fx.PLY & 1) === 1 : !!I.rev) ? {rvd:((fx.PLY != null ? fx.PLY >> 4 & 15 : 0) || 4) * line} : {}), cut:fx.KIL != null ? nat + fx.KIL * tick : null, rel:fx.OFF != null ? nat + fx.OFF * tick : null,
               slide:fx.PSL && !q ? {from:T.rate, dur:fx.PSL * tick} : null, vk:fx.GEN != null ? 'g' + fx.GEN : fx.MUT != null ? 'm' + fx.MUT : null, tw:pc != null || pdc != null ? {cut:pc, res:prs, dec:pdc} : null, ...(T.cRel != null ? {rlo:decSec(T.cRel)} : {}), slc:fx.SLC != null ? fx.SLC : null, fdi:fx.FDI != null ? fx.FDI * tick : T.cAtk != null ? decSec(T.cAtk) : 0, trm:fx.TRM || 0, apn:fx.APN || 0, wob:fx.WOB != null ? wobOf(fx.WOB) : null, acc:(fx.VOL != null ? fx.VOL : r[VC]) >= 0xC0, ...mods,

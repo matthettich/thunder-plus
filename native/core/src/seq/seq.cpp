@@ -727,7 +727,7 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
 // ---- MOD build 2: MODE / TRIG / PHASE and the LFO commands (index.html lfoVal, lfoFold, lfoPut, lfNote, lfCmd: read those first; the same arithmetic in the same order) ----
 double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const {
   bool hasTb = st.hasTb, hasDp = st.hasDp; double tb = st.tb, dp = st.dp;
-  for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) { hasDp = true; dp = e.v; } else { hasTb = true; tb = e.b; } }
+  for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) { hasDp = true; dp = e.v; } else if (!hasTb || e.b > tb) { hasTb = true; tb = e.b; } }   // (a later-applied but older trigger never replaces a newer one)
   const double bpc = lfoBpc(M, lpbL);
   double x;
   if ((M.tm == 1 || M.tm == 2) && (M.md || !M.ph)) { if (!hasTb) x = 0; else { double d0 = b - tb; if (d0 < 0) d0 = 0; x = d0 / bpc; } } else x = b / bpc;
@@ -736,7 +736,7 @@ double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL) const {
   const double cyc = std::floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
 }
 void Seq::lfoFold(LfSt& st, double b) {
-  int n = 0; while (n < st.qn && st.q[n].b <= b + 1e-9) { const LfEv& e = st.q[n]; if (e.k) { st.hasDp = true; st.dp = e.v; } else { st.hasTb = true; st.tb = e.b; } n++; }
+  int n = 0; while (n < st.qn && st.q[n].b <= b + 1e-9) { const LfEv& e = st.q[n]; if (e.k) { st.hasDp = true; st.dp = e.v; } else if (!st.hasTb || e.b > st.tb) { st.hasTb = true; st.tb = e.b; } n++; }
   if (n) { for (int i = n; i < st.qn; i++) st.q[i - n] = st.q[i]; st.qn -= n; }
 }
 void Seq::lfoPut(LfSt& st, double b, int k, double v) {
@@ -749,8 +749,9 @@ void Seq::lfoPut(LfSt& st, double b, int k, double v) {
 void Seq::lfNote(int t, double at, double t0, double lpbL) {
   if (!lfoIsArr_[t]) return; const std::vector<Lfo>& La = lfo_[t]; const double b = bt_ + (at - t0) * bpm_ / 60;
   for (int i = 0; i < (int)La.size(); i++) { const Lfo& M = La[(size_t)i]; if (!M.present || M.tm != 1) continue; LfSt& st = *lfSt(t, i);
-    if (M.tf) { bool hasTb = st.hasTb; double tb = st.tb; for (int k = 0; k < st.qn; k++) { const LfEv& e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k) { hasTb = true; tb = e.b; } }
-      if (hasTb && (b - tb) / lfoBpc(M, lpbL) < 1 - 1e-9) continue; }   // FINISHED: not before its run is over
+    if (M.tf) { bool hasTb = st.hasTb; double tb = st.tb; for (int k = 0; k < st.qn; k++) { const LfEv& e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k && (!hasTb || e.b > tb)) { hasTb = true; tb = e.b; } }
+      const double bpc = lfoBpc(M, lpbL); if (hasTb && (b - tb) / bpc < 1 - 1e-9) continue;   // FINISHED: not before its run is over
+      { int w = 0; for (int k = 0; k < st.qn; k++) { const LfEv& e = st.q[k]; if (!e.k && e.b > b && e.b < b + bpc - 1e-9) continue; st.q[w++] = e; } st.qn = w; } }   // ...and a trigger still queued inside this run is dropped
     lfoPut(st, b, 0, 0); }
 }
 void Seq::lfCmd(int t, const Fx& fx, double at, double t0) {
@@ -956,7 +957,6 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(ONE) && nn > 1) { const int k = (int)std::floor(rnd() * nn); notes[0] = notes[k]; ncol[0] = ncol[k]; nn = 1; }   // ONE: one note of the chord
       if (nn && play && T.hasLk) for (int n = 0; n < 4; n++) { const int id = T.lk[n]; if (id < 0 || fx.H(LK1 + n)) continue; T.lk[n] = -1; tgtEvs(c, id, !sentHas(id), sentHas(id) ? sentVal_[(size_t)id] : 0, at); }   // a lock lasts until the next note without it
       if (nn && play) {
-        if (!muted && t < MT) lfNote(t, at, t0, plpbOf(-1));   // MOD build 2: TRIG Note
         const int ii = fx.H(INS) ? ci(fx[INS], 0, NIs_ - 1) : r[IC] >= 0 ? std::min((int)r[IC], NI - 1) : T.inst; T.inst = ii;
         const PInst& I = instOf(ii);
         // PERFORM: the pad filter from a scene, macro, lock or LFO (pno) when no CUT / RES / DEC of the track's own is on
@@ -988,6 +988,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
           double ntc = npc == std::floor(npc) && npc >= 0 && npc < 12 ? S_.tune[(int)npc] : 0; if (!(ntc == ntc)) ntc = 0;
           const double rate = js_pow(2, rel / 12) * js_pow(2, ntc / 1200);
           if (!q) firstRate = rate;
+          if (!q && !muted && t < MT) lfNote(t, nat, t0, plpbOf(-1));   // MOD build 2: TRIG Note, at the note's own time (HUMAN TIME counts)
           SeqEvent ev; ev.type = SEV_NOTE; ev.t = nat; ev.track = t; ev.poly = poly; ev.col = ncol[q]; ev.pad = V_.vtrk ? NPAD + t : I.pad; ev.rate = rate; ev.gain = gain * hg;
           ev.pan = fx.H(PAN) ? fx[PAN] : I.pan; ev.ofs = fx.H(STA) ? fx[STA] : I.ofs; ev.rev = fx.H(PLY) ? (fx[PLY] & 1) == 1 : I.rev;
           if (ev.rev) { ev.has |= SH_RVD; const int xl = fx.H(PLY) ? (fx[PLY] >> 4 & 15) : 0; ev.rvd = (xl ? xl : 4) * line; }   // PLY X1 (build 703): a live engine's reversed note lasts X lines (00 / 01: four)
