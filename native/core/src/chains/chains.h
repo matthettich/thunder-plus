@@ -72,7 +72,7 @@ struct CCtx : WCtx {
 };
 
 struct EngineOptions { Transport transport; Quality quality = Quality::Full; int focus = -1; };
-struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0, droppedTakes = 0; };   // droppedTakes: a finished Resample take that found the 16-place take queue full (its buffers are marked free again in place: nothing is freed, nothing allocated)
+struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0, droppedTakes = 0, nanScrubs = 0; };   // nanScrubs: non-finite samples zeroed at the node output (scrubOut; the JS per-module _scrub is not ported yet)   // droppedTakes: a finished Resample take that found the 16-place take queue full (its buffers are marked free again in place: nothing is freed, nothing allocated)
 
 class ChainsEngine {
  public:
@@ -142,6 +142,7 @@ class ChainsEngine {
   void setCarryFade(bool on) { carryFade_ = on; }   // the live runner cuts blocks at events: a Bypass crossfade then goes on across the cuts (a 128-sample ramp whatever the cuts); off for the engine API, as the JS (its blocks are whole)
   void setInlineService(bool on) { inlineService_ = on; }   // true (the default, offline): process() services the spares itself at the start of each block (one thread, as the JS makes its new instance at the next block); the live runner turns it off and its control thread calls serviceSpares()
   void serviceSpares();
+  void scrubOut(float* L, float* R, int n);   // audit W-3: non-finite samples -> 0, each counted in stats().nanScrubs (either pointer may be null)
   uint64_t spareSwaps() const { return spareSwaps_.load(); }
   uint64_t audioRemakes() const { return audioRemakes_.load(); }   // pump_new on the audio thread: 0 here, always (a swap needs no allocation; with no spare left the module is silenced for the block)
   // ---- live: swap a whole prepared patch in (audio thread, at a block start) ----

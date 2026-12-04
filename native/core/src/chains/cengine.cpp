@@ -335,6 +335,11 @@ void chains_mixdown(const ChainsEngine& e, float* L, float* R, int n) {
     for (int i = 0; i < n; i++) { L[i] = (float)((double)L[i] + (double)bl[i]); R[i] = (float)((double)R[i] + (double)br[i]); }
   }
   for (int i = 0; i < n; i++) { L[i] = (float)modfx::soft((double)L[i]); R[i] = (float)modfx::soft((double)R[i]); }
+  for (int i = 0; i < n; i++) { if (L[i] - L[i] != 0) L[i] = 0; if (R[i] - R[i] != 0) R[i] = 0; }   // W-3: the standalone output's guard (const engine: not counted)
+}
+void ChainsEngine::scrubOut(float* L, float* R, int n) {
+  if (L) for (int i = 0; i < n; i++) if (L[i] - L[i] != 0) { L[i] = 0; stats_.nanScrubs++; }
+  if (R) for (int i = 0; i < n; i++) if (R[i] - R[i] != 0) { R[i] = 0; stats_.nanScrubs++; }
 }
 
 // ---- ThunderChains: one node per track ------------------------------------------------------------------------------------------------------------------------
@@ -382,6 +387,7 @@ bool ChainsNode::p1(const NodeIn& in, NodeOut& out, int /*n*/, int a, int len) {
   const float* bl = e.bus(track_ + 1); const float* br = e.busR(track_ + 1);
   if (out.L) std::memcpy(out.L + a, bl, sizeof(float) * (size_t)len);
   if (out.R && out.R != out.L) std::memcpy(out.R + a, br, sizeof(float) * (size_t)len);
+  e.scrubOut(out.L ? out.L + a : nullptr, (out.R && out.R != out.L) ? out.R + a : nullptr, len);   // W-3 scrubOut: a non-finite sample never leaves the node
   if (out.sends) for (int k = 0; k < out.nSends && k < kSends; k++) if (out.sends[k]) std::memcpy(out.sends[k] + a, e.sendOut(k), sizeof(float) * (size_t)len);
   return true;
 }

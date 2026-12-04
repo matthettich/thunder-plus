@@ -210,7 +210,7 @@ struct LiveEvent {
 constexpr int kLiveLanes = 4, kLiveLatency = 127, kLiveQueue = 4096, kLivePending = 4096, kLiveSlots = 8;
 void waves_free_patch(PatchImpl* p);   // deletes a patch preparePatch / swapPatch handed out (PatchImpl is private to engine.cpp)
 double waves_live_pitch(double tune, double rate);   // the page's pitch(r): 36 + tune + 12 log2 r - 60 (r floored at 1e-6)
-struct LiveStats { uint64_t blocks = 0, cutBlocks = 0, lateEvents = 0, droppedEvents = 0, refusedPatches = 0, failedBlocks = 0; };
+struct LiveStats { uint64_t blocks = 0, cutBlocks = 0, lateEvents = 0, droppedEvents = 0, refusedPatches = 0, failedBlocks = 0, nanScrubs = 0; };   // nanScrubs: non-finite output samples replaced by 0 (waves-worklet.js live node)
 class WavesLive {
  public:
   WavesLive(double sampleRate, int maxVoices, Host* host = nullptr);
