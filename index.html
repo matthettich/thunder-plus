@@ -3182,10 +3182,12 @@ body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
   function tpLog(where, err){
     try {
       const msg = err === undefined ? '' : String(err && err.message || err), key = where + '|' + msg;
-      if (seen.has(key) || n >= 200) return; seen.add(key); n++;
+      // A rolling cap (audit A-1): the newest 200 are kept; a message already in the kept list is not repeated, and one that has
+      // fallen off the end can be recorded again, so a long session never goes blind.
+      if (seen.has(key)) return; seen.add(key);
       logs.push({t: Date.now(), where, msg, stack: err && err.stack ? String(err.stack).split('\n').slice(0, 4).join('\n') : ''});
-      if (logs.length > 200) logs.shift();
-      console.warn('[thunder] ' + where + (msg ? ': ' + msg : ''));
+      if (logs.length > 200){ const o = logs.shift(); seen.delete(o.where + '|' + o.msg); }
+      if (n < 200){ n++; console.warn('[thunder] ' + where + (msg ? ': ' + msg : '')); }   // the console stays capped (a loop of distinct errors must not flood it); the list keeps recording
     } catch (_) { /* the logger must never throw */ }
   }
   window.tpLog = tpLog; window.tpLogs = logs;
@@ -27895,7 +27897,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 736;
+const BUILD = 737;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38541,6 +38543,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [737, '4 Dec', ['Desktop app: closing the window while a song plays now lets the Mac sleep again, a window that is stuck can always be closed (close it a second time), and Cmd-Q with a stuck window quits. Error log: it keeps the newest 200 messages instead of going silent after 200. The public /stable/ page no longer overwrites your song (it saves to its own copy).']],
   [736, '4 Dec', ['MOD: PHASE FR (FREE) is now really free. A FREE looping LFO runs on a beat clock that STOP does not reset: it only moves while the song plays, and the next PLAY carries on from where it was (a new song starts it at 0). SY and LFOs with no trigger still start at PLAY, as before; renders and exports start the FREE clock at 0, so they repeat.']],
   [735, '4 Dec', ['MOD: each LFO has a MODE (LP loop, 1X one-shot: one run, then it holds its last value), a TRIG (-- none, NT every note on the track, NF a note only when the LFO has finished, CM the new RLF command) and a PHASE (SY starts at its wave start on PLAY or its trigger, FR runs free). Two new commands: RLF n restarts LFO n (00 every one) of the track, LD1\u2013LD8 set an LFO\u2019s depth from that row on. Old songs sound the same.']],
   [734, '4 Dec', ['MOD: eight LFOs on a track (was four). RATE can now be LINES: a cycle every N lines (1–256, shown as 16 ln), so it follows the song\u2019s LPB. EDIT on RATE switches SYNC and LINES; right-click RATE for Reset, Type and the switch. Old songs load and sound the same.']],

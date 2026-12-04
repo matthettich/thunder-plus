@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 2 (data loss: stable/, close, sleep, tpLog) (build 737, branch `beta-audit-w2-dataloss`)
+- **C-2 fixed (valid on beta):** `stable/index.html` (build 338) wrote `thunderplus-song-v1` and `thunderplus-kit-v1`. Chosen: namespace, not delete or redirect (nothing of the owner's is touched, the rollback page keeps working). Stable now saves to `thunderstable-song-v1` / `thunderstable-kit-v1`; until it has saved once it READS the main keys (so the song still shows up), and its sample tidy-up also counts the main keys' sample refs (samples in IndexedDB are shared). `stable/sw.js` cache `thunderstable-v338b` so installed copies update. Not changed: `tools/make-channel.sh` (a regenerated stable/ or beta/ would need the same key rename; beta/ is a newer build and was left sharing keys).
+- **L-1 fixed:** ack now re-arms a 5 min watchdog instead of cancelling the timer; a second close (Cmd-W / red button / Cmd-Q) more than 5 s after the ask forces the close, so a page that acked and wedged can be closed. A dialog the person is reading is not force-closed within 5 min.
+- **L-2 fixed:** `setPlaying(false)` on window `closed`, `render-process-gone` and main-frame `did-start-navigation` (not for the chains / waves frames).
+- **L-3 fixed:** the timeout path (`forceClose`) also calls `app.quit()` when quitting; the forced-by-second-attempt path does too.
+- **A-1 fixed:** `tpLog` is a rolling cap: the newest 200 distinct messages are kept, one that falls off can be recorded again. Tests: `tests/app-logic.test.js` flood cap still 200.
+- Not verified on a Mac (no Electron here): see punch list.
+
 ### 4 Dec: audit wave 1 (CI safety net; branch `beta-audit-w1-ci`)
 From `docs/audits/2026-12-04-code-review.md` (on `native`), Part 1. Each checked against beta build 736.
 - **C-1 fixed**: `tests.yml` sets `defaults.run.shell: bash` (= `bash -e -o pipefail`), so `npm test | tee` now fails the step.
@@ -1265,6 +1273,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Audit wave 2: close, sleep, stable (4 Dec; build 737)**
+- [ ] Mac desktop app: play a song, close the window (red button). Pass: it closes within 3 s (or at once if the page answers), and after closing the Mac can sleep (check `pmset -g assertions`: no PreventUserIdleSystemSleep / app suspension from Thunder Plus).
+- [ ] Mac desktop app: play, reload (Apply / reload), press STOP: pass: assertion released after the reload and not held while stopped.
+- [ ] Mac desktop app: Cmd-Q while playing with unsaved changes: pass: the leave dialog shows; Cancel stays; OK quits the app (no window-less app left in the Dock).
+- [ ] Browser: open `/stable/` (after the deploy), edit a cell, then open the main app: pass: your main song is unchanged (stable keeps its own copy).
+- [ ] Console: after >200 different errors `copy playback report` still shows the newest (hard to trigger; the unit test covers it).
 
 **MOD: PHASE FREE is a persistent clock (4 Dec; build 736)**
 - [ ] Fold + Mac: a FREE (FR) looping LFO, Sine on PAN or a filter, rate 1 bar: PLAY, STOP mid-cycle, PLAY again. Pass: the sweep carries on from where it was (does not start at the middle / start of the wave); an SY LFO on another row starts again at PLAY. Repeat with PLAY from a different row and with RESUME (STOP, PLAY at the same cursor): FREE continues (one blip in the first line is known).

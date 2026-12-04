@@ -19,6 +19,8 @@ test('page logger: dedupes identical messages, caps a flood, survives odd inputs
   for (let i = 0; i < 1000; i++) c.tpLog('flood', 'msg' + i);
   assert.ok(warns.length <= 200 && c.tpLogs.length <= 200, 'a flood is capped at 200 (got ' + warns.length + ')');
   assert.equal(typeof on.error, 'function'); assert.equal(typeof on.unhandledrejection, 'function');
+  assert.equal(c.tpLogs.length, 200, 'the list holds the newest 200'); c.tpLog('late', 'after the flood'); assert.equal(c.tpLogs[c.tpLogs.length - 1].msg, 'after the flood', 'a new message is still recorded after 200 (audit A-1)');
+  c.tpLog('flood', 'msg0'); assert.equal(c.tpLogs[c.tpLogs.length - 1].msg, 'msg0', 'one that fell off the end can be recorded again');
   const before = warns.length; on.unhandledrejection({ reason: new Error('late') }); assert.equal(warns.length, before, 'the cap also holds for handler-driven logs');
 });
 

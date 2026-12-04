@@ -7046,7 +7046,9 @@ class PitchFxCore {
 const $ = id => document.getElementById(id);
 const inAI = !!(window.claude && typeof window.claude.use === 'function');
 // ...Thunder Plus saves under its own names. The first time it opens it starts from a copy of ...Thunder's kit and song (only read, never written).
-const KEY = 'thunderplus-kit-v1', OLD_KEY = 'thunder-kit-v1';
+// 4 Dec (audit C-2): this frozen copy no longer WRITES the main app's song and kit keys (it saved an older, narrower format over
+// them). It saves to its own keys and, until it has saved once, reads the main app's as a starting point (read only).
+const KEY = 'thunderstable-kit-v1', MAIN_KEY = 'thunderplus-kit-v1', MAIN_TK = 'thunderplus-song-v1', OLD_KEY = 'thunder-kit-v1';
 
 /* ---------- parameter definitions ---------- */
 const st = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + ' st';
@@ -11858,7 +11860,7 @@ function smpTidy(){
   for (const id of smpHeld.keys()) used.add(id);
   try { for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) used.add(c.ref); } catch(e){}
   try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); } catch(e){}
-  try { for (const k of [KEY, TK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
+  try { for (const k of [KEY, TK, MAIN_KEY, MAIN_TK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
   otherTabs().then(busy => { if (busy) return;
     smpDb().then(db => { const tx = db.transaction('smp', 'readwrite'), st = tx.objectStore('smp'), q = st.getAllKeys();
       q.onsuccess = () => { for (const k of q.result) if (!used.has(k)){ st.delete(k); smpStored.delete(k); } }; }).catch(() => {}); });
@@ -11889,7 +11891,7 @@ function save(){
     if (storeWrite(KEY, JSON.stringify(kitToJSON(true))) && typeof toast === 'function') toast('Storage is full: the kit was saved without its samples. Export a kit or project file to keep them.');
   }
 }
-function loadSaved(){ try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); return null; } }
+function loadSaved(){ try { const s = localStorage.getItem(KEY) || localStorage.getItem(MAIN_KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); return null; } }
 // The whole kit as undo keeps it: settings as JSON, samples by id (their audio stays in smpHeld for the session).
 function kitUndoJSON(){ for (const v of kit.voices) try { vSnap(v); } catch(e){} return JSON.stringify(kitToJSON('ref')); }
 // Replaces the kit. Undo puts the previous kit back (one step), samples and all, until the app is closed.
@@ -13710,7 +13712,7 @@ function normalizeChainsImport(d){
    note, volume, instrument, 3 effects). 16 instruments each play one of the 8 pads. Pads are pre-rendered to
    buffers, so the sequencer only triggers buffers, which keeps 16 tracks cheap on a phone. The same event list
    drives live playback and offline renders, so a render sounds like what you hear. */
-const TK = 'thunderplus-song-v1', VK = 'thunderplus-view-v1';
+const TK = 'thunderstable-song-v1', VK = 'thunderplus-view-v1';
 // NI: instruments in a song (00–3F; 16 before 20 Oct). To give songs more, raise it: the I column, INS, the INST screen, the
 // instrument list and song files all follow it (songs keep up to NI; up to 256 fit the hex column).
 const NT = 32, NI = 64, ROOT = 48, OFF = 200, TICKS = 6, BASEW = 52, FITROWS = 18;
@@ -15654,7 +15656,7 @@ function demoSong(){
 // FIRST RUN (owner, 31 Oct): with no song saved yet the app opens the bundled ELECTRO project (sounds/ELECTRO.thunder);
 // the starter beat stays underneath until it has loaded (and if it can't be fetched).
 let FIRST_SONG = false;
-let S = (() => { try { const s = localStorage.getItem(TK) || localStorage.getItem('thunder-song-v1'); if (!s) FIRST_SONG = true; return s ? normSong(JSON.parse(s)) : demoSong(); } catch(e){ return demoSong(); } })();
+let S = (() => { try { const s = localStorage.getItem(TK) || localStorage.getItem(MAIN_TK) || localStorage.getItem('thunder-song-v1'); if (!s) FIRST_SONG = true; return s ? normSong(JSON.parse(s)) : demoSong(); } catch(e){ return demoSong(); } })();
 setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0);   // the song's impulse responses (Convolution reverb), from IndexedDB
 setTimeout(() => { if (swingConv || scConv) try { saveS(); } catch(e){ tpLog('could not save the converted song', e); } swingNote(); scNote(); }, 0);   // an older saved song was converted: save the new numbers, say so
 let sT = 0;
