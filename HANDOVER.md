@@ -567,6 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 4 (repo size) (build 739, branch `beta-audit-w4-repo`)
+Findings from `docs/audits/2026-12-04-code-review.md` (Part 7, R-findings), checked against beta build 738 (the audit was written against 711).
+- **R-9 fixed:** deleted the two tracked `tools/drums/__pycache__/*.pyc` files and the 14 screenshots nothing references: root `side-1280.png`, `side-1440.png`, `side-1600.png`, `side3.png`, `side4-1280.png`, `side4-1600.png`, `side5.png`, and the same seven under `beta/`. `.gitignore` gains `__pycache__/` and `*.pyc`.
+- **gs-tracker.png kept (not deleted):** the audit says nothing references it, but `tools/make-channel.sh` names it in an `--exclude`. Remove that exclude and the file together if the owner wants it gone.
+- **R-4 fixed:** `core/seq-core.js` is precached as `./core/seq-core.js?v=739-rwir2p` (the URL `CORE_URL()` builds from BUILD and CORE_REV). `tools/precache-check.mjs` now checks that URL, since the old pattern could not see it. New test in `tests/precache.test.js`. CACHE is `thunderplus-v739`.
+- **R-3 not changed (plan):** move `sounds/FluidR3Mono_GM.sf3` (23.7 MB) out of git into a Release asset, with `git rm --cached` and a download step on first use, since the app already fetches it at runtime. Needs the owner's OK: it changes what a clone contains and what the offline cache holds. The `io/vendor/miniaudio/miniaudio.h` duplicate under `beta/` should go in the same step.
+- **R-7 not changed (plan):** turn `tools/make-channel.sh` from a denylist into an allowlist of runtime paths (`index.html`, `sw.js`, `manifest.webmanifest`, `icons/`, `fonts/`, `chains/`, `waves/`, `pump/`, `lxr/`, `core/`, `wavetables/`, `dsp/`). This decides what the public `beta/` copy ships, so the owner should see the list first. Check that `sw.js`'s precache still resolves after the change.
+- Tests: `npm test` passes (2242 pass, 0 fail, 33 skipped).
+
 ### 4 Dec: audit wave 3 (honest numbers) (build 738, branch `beta-audit-w3-numbers`)
 - **I-2 fixed (valid on beta):** `ReadSide` returned 2 on `get_device_info` failure and on "any"/no formats. It now returns 0 and `devices()` adds `inputsUnknown` / `outputsUnknown` booleans (`inputs` stays a number). Page: `devHasIn` / `devHasOut` keep such a device listed, labelled "input count unknown" (native audio settings, Record, Measure pick); Record's channel list shows "Input count unknown until opened" (disabled) until the input opens, then RCD.nch (openInput's real `channels`) takes over. Measure's pair list still falls back to a stereo pair when unknown (it only needs a pair). **Not compiled** (no node-gyp here): CI builds it; small, mechanical change.
 - **W-10 fixed (label):** master-worklet's `tp` is a sample peak; the mastering window readout (`mwRead`) said "PEAK dB", now "SAMPLE PEAK dBFS". The "TRUE PEAK / dBTP" cell at the pMETR drawing is the pump meter plugin's own value, not master-worklet's: not changed (not the audited path).
