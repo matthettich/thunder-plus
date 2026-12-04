@@ -67,6 +67,20 @@ test('an LFO on a master effect with no MST cell: fxp events on every step, foll
   assert.ok(Math.abs(vs[0] - 128) <= 1 && ev[ev.length - 1].t > 1.8);
 });
 
+test('RATE LINES (build 734): a cycle every ln lines follows the LPB; eight LFOs on a track play; a SYNC LFO is unchanged', () => {
+  const lines = (lpb, ln) => { const S = mkSong({ cells: { 1: [0, 1, 2, 3] }, lfo: { 0: [{ id: 'pan:0', sh: 0, rt: 3, dp: 100, rm: 1, ln }] } }); S.lpb = lpb; return of(play(NEW, S, 'song'), 'tpn', 0); };
+  // 120 bpm = 2 beats a second. 16 lines at LPB 4 = 4 beats = 2 s; at LPB 8 = 2 beats = 1 s
+  for (const [lpb, ln, bpc] of [[4, 16, 4], [8, 16, 2], [4, 3, 0.75], [8, 256, 32]]) {
+    const ev = lines(lpb, ln); assert.ok(ev.length > 20, 'events at LPB ' + lpb);
+    ev.forEach(e => { const bt = e.t * 2 / bpc; assert.equal(e.v, Math.max(0, Math.min(255, Math.round(128 + Math.sin((bt - Math.floor(bt)) * 2 * Math.PI) * 50)))); }); }
+  // LINES at LPB 4 with 4 lines is exactly SYNC 1 beat (rt 3)
+  const sync = of(play(NEW, mkSong({ cells: { 1: [0, 1, 2, 3] }, lfo: { 0: [{ id: 'pan:0', sh: 0, rt: 3, dp: 100 }] } }), 'song'), 'tpn', 0);
+  assert.deepEqual(lines(4, 4), sync, 'LINES 4 at LPB 4 = SYNC 1/4 (a beat)');
+  // eight LFOs on one target add up (all eight run, none is dropped)
+  const eight = Array.from({ length: 8 }, (_, i) => ({ id: 'pan:0', sh: 4, rt: 3, dp: 16, ...(i % 2 ? { rm: 1, ln: 4 } : {}) }));
+  const ev = of(play(NEW, mkSong({ cells: { 1: [0, 1, 2, 3] }, lfo: { 0: eight } }), 'song'), 'tpn', 0);
+  assert.ok(ev.length > 20); ev.forEach(e => assert.equal(e.v, 128 + 64 * (e.t * 2 - Math.floor(e.t * 2) < 0.5 ? 1 : -1)), 'eight squares of dp 16 sum to +-64');
+});
 test('an LFO on a track idle on song rows 2 and 3: events on every step, the phase runs on from the song', () => {
   const S = mkSong({ cells: { 0: [0, 1], 1: [0, 1, 2, 3] }, lfo: { 0: [{ id: 'vol:0', sh: 0, rt: 5, dp: 100 }] } });
   const ev = of(play(NEW, S, 'song'), 'tva', 0);

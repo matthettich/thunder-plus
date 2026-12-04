@@ -567,6 +567,12 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: MOD build 1 (8 LFOs, RATE SYNC | LINES; build 734, branch `beta-mod-8lfo`; native half `n1/mod-8lfo-lines` into `native`)
+- First of the four builds in the "4 Dec, morning" plan. `PLFO_MAX` is 8 (one constant; nothing else assumed 4: the MOD screen's rows, `dims('mod')`, the scopes' row lookup, the Add LFO… message, the deck's MOD section all read it). Saved field names: `rm: 1` = RATE LINES (missing = SYNC) and `ln` = lines a cycle (1–256, default 16, kept while in SYNC so switching back and forth loses nothing). `normSong` writes `rm` only as 1 and clamps `ln` with `int(ln, 16)`.
+- Beats a cycle: `lfoBpc(L, lpb)` (next to `lfoAt`, which is unchanged) = `rm === 1 ? ln / lpb : PLFO_RATES[rt]`. `makeSeq`'s `lfoEvs` passes `api.lpb || S.lpb || 4` (so the LPB command and the song's LPB both count, a phrase's own LPB does not); `modMix` / `modWin` use `modLpb()` = `S.lpb` (the MOD screen's scopes do not see an LPB command in the song). A change of LPB while playing moves the LFO's phase (phase = song beats / beats a cycle), which is what "follows the LPB" means here. `core/seq-core.js` regenerated.
+- MOD screen: RATE shows `1/4` or `16 ln`. EDIT on RATE switches SYNC / LINES; ▲▼ / drag / wheel change the rate (LINES: one line a step, Ctrl eight); right-click RATE: Reset, Type a value… (lines, 1–256), Switch to SYNC / LINES. No double-click reset on MOD cells (none existed; the grid redraws between the clicks). Fold: 8 rows of 8 fit with the scope beside each row (380 × 800 checked in headless Chrome); desktop: scopes under the rows now take two columns when 8 will not fit in one. The deck's MOD section scrolls with 8 rows. The Perform sheet's LFO row (the first LFO only) shows a LINES rate as text (set on MOD).
+- Native: same change in `native/core/src/seq` (see its PR). Next: build 2 (MODE, TRIGGER, PHASE, restart / depth commands).
+
 ### 4 Dec: Mac menus sweep triage (build 733; branch `beta-menus-sweep-triage`)
 - Ran `tests/sweep/menus.mjs` on beta (build 732) in headless Chrome on Linux: 751 checks, 39 FAIL, so the Mac's new ctx failures are NOT WKWebView-only and NOT Settings state (this run did not touch Settings first; with `--only=ctx` they fail the same). Causes:
   - **Real app bug (fixed, build 733):** the Phrase cell, Pattern view cell and Phrase row number right-click menus are taller than the window once Generators and Tools are opened; `sxMenu` placed the closed menu inside the window and never moved it, so the last 11 items (Transpose up an octave … Play the song from the cursor row) were below the screen: the mouse could not reach them. `menuFill`'s group toggle now calls the menu's `_fit()`, which pulls it back up. (22 on the Mac, 33 in Chrome: Phrase cell, Pattern view cell, Phrase row number; the Mac's Pattern view list is shorter.)
@@ -1225,6 +1231,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)**
+- [ ] Fold: MOD screen with all 8 LFOs filled (add targets on a track): all 8 rows and a scope beside each fit without scrolling or overlap, text readable; ALT+◀▶ to another track and back. Pass: nothing cut off. Mac: the same, and the scopes under the rows are all drawn.
+- [ ] Fold + Mac: RATE cell: EDIT switches `1/4` to `16 ln` and back; ▲▼ change the lines one at a time (EDIT+Ctrl or the big step: eight); Mac right-click RATE: Reset, Type a value… (try 24, 0 and 300: 0 and 300 are refused), Switch. Pass: the cell and the scope follow.
+- [ ] Fold + Mac: LINES cycles every N lines: set LFO 1 on PAN (or a filter) to Square, 8 ln, play at LPB 8, then change LPB to 4 (top bar): the cycle gets twice as long in time, still 8 lines. 16 ln at LPB 4 sounds the same as SYNC 1 bar.
+- [ ] Fold + Mac: eight LFOs on one track all play (a few on the same target add up). Render the song: the same as played live.
+- [ ] Fold + Mac: open a song saved before this build that has 4 LFOs: they look and sound as they did (nothing in LINES).
 
 **Right-click menus fit the window (4 Dec; build 733)**
 - [ ] Computer: right-click a Phrase cell, open Generators and Tools in the menu: the menu moves up and every item to "Play the song from the cursor row" can be clicked (also in a short window). Pass: no item is below the bottom edge.
