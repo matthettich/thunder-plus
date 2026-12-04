@@ -425,7 +425,7 @@ clock mapping at that latency (7 Nov (16)). Re-check MIDI timing with Measure…
 - **v1.2.98** (7 Nov 2026; owner: "push it to main, build a desktop app"; Run workflow through the API with version 1.2.98,
   from `main` after PR #13 at build 476, run 42414595840): builds 468–476 on top of v1.2.97 (core watchdog, Pattern view arrows,
   Arrange new patterns, Chords on poly, playhead latency, EDIT pick-up / drop, PAD navigation, hold before drag, ?pbshow,
-  no whole-sample work on the audio thread). Pump effect port: owner said hold off.
+  no whole-sample work on the audio thread). (The 7 Nov "hold off" on the pump effect port was lifted by the owner on 3 Dec.)
 - **v1.2.97** (7 Nov 2026; owner: "once this is done, merge to main and make a new desktop build"; from `main` at build 467,
   run 42396748681): the recorder-cut fixes from CodeRabbit (PR #9, merged) on top of v1.2.96. From now on: beta → main by PR
   so CodeRabbit reviews it.
@@ -566,6 +566,46 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
    follows Ableton's guidelines (the name in full, Enabled / Disabled).
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
+
+### 4 Dec: build 732, pad ALT + arrows (re-made from #364; branch `beta-alt-arrange-2`; REVERT NOTE)
+
+Owner, 3 Dec: wants the 28 Nov build 705 behaviour (PR #364, branch `alt-arrange`, which conflicted after ~25 builds). Re-applied by hand on build 730; #364 is left open for the owner to close. Owner's words then: "I'd love alt + arrows to navigate around the arrangement always, just as it does (at least up and down) when phrase is in focus"; "we should step through empty cells"; "I don't want to change the behavior on a computer".
+
+**What changed (PAD input mode only, PATTERN NAV on, the default):** ALT + any arrow on Song, Sect, Inst, Mixer, FX, MOD and Project moves the song cursor one cell, empty cells included (master column where the screen shows it; stays at the edge), and the screen follows (`apFollow` with that screen as host). Phrase unchanged (`phraseGrid`). A computer in KEYS mode is untouched, including `otherPatStep` (⌥▲▼ on Mixer / FX / MOD / INST, 14 Nov), which still works as is. PATTERN NAV off: as before.
+
+| Screen | Pad ALT + arrows before | From 732 |
+|---|---|---|
+| Song (and Arrange holding the keys) | nearest FILLED block that way (`songGridDir`) | one cell, empty or not |
+| Sect | ◀▶ other sect, ▲▼ ±16 | move in the song; sect shown is the cell's |
+| Inst | ◀▶ other instrument | move in the song from this track; instrument is the block's |
+| Mixer | other track; FX row ALT+▲▼ effects on/off | move in the song from this track; FX row: EDIT + arrows (unchanged) |
+| FX, MOD | other track, wrapping | ◀▶ other track via the song column (no wrap); ▲▼ song rows |
+| Project | nothing | moves the song cursor |
+
+Still the same: ‹ PREV / NEXT › (`optDir` without `grid`), `[` `]`, all KEYS-mode keys, SHIFT / EDIT + arrows.
+
+**navT / holds:** `optDir(dir, grid)` sets `navT` first (12 Nov line) and `padArrStep` sets it again, so the playhead does not pull Arrange back (`arrFollowPage` holds on `navT` via FOLLOW_HOLD).
+
+**Code:** `optDir` one line after the Pattern view line (`if (grid && patNavOn && tv !== 'phrase') return padArrStep(dir);`), `padArrStep` after `otherPatStep`, pad hints `HINT.*` with `HINT_OLD` (PATTERN NAV off) and its line in the hint code, Mixer FX row info line, changelog 732, BUILD 732, sw.js v732, README (PAD bullet), `tests/pad-alt-arrange.test.js`.
+
+**To revert:** delete that one `optDir` line and the pad is as before on every screen. For tidiness: drop `!patNavOn &&` from the `HINT_OLD` line (and set `HINT.song / songP` back to "ALT+arrows next block", `songHintOld` to match), put the Mixer FX info line back to "ALT+▲▶ … ALT+▼◀", delete `padArrStep` and its test, add a changelog line, restore the README PAD bullet. Or `git revert` the 732 commit (touches nothing else).
+
+### 3 Dec, night: build 731, native playhead lands with the sound (branch `beta-native-playhead-lat`; engine half on `native`: `n1/native-playhead-lat`)
+- Owner 3 Dec 22:03: Mac native in sync; Fold speaker (no Bluetooth) 120 BPM / LPB 8, nothing on master, the playhead is ~4 lines (~250 ms) early. Earlier trace: the page delayed the playhead by the shell's outLat only; the browser engine adds `heardLat() + moFxLat()`.
+- Page: `thunder-core-client.js` (?v=16) stores `fxLat` (the core's `latency_frames`: master chain look-ahead + PDC, 0 from an older shell) from the `clock` event; `hostT(f)` = wall + offset + (outLat + fxLat) / sr for rows AND note flashes. It also takes the clock offset from the event's new `nowNs` (the shell's clock at the event) when present: Android's `wallNs` is the time the frame will be READ from the render-ahead ring, so (arrival - wallNs) landed early by the ring depth. Older shells: unchanged. Tests: `tests/native-client-pc5.test.js`.
+- Shell (native PR): `clock` gains `fxLat` and `nowNs`; Android outLat now comes from `AAudioStream_getTimestamp` (+ frames written; smoothed, floor = buffer size) instead of the buffer size. The ~250 ms is the speaker path's HAL/DAC delay that the buffer size never included; not verified on a device.
+- Owner's test: punch list "Playhead lands with the sound".
+### 3 Dec, late: owner's results, build 730, PRs tidied
+- Owner passed all three 3 Dec night fixes on the Fold (Mac passed at 22:07; Mac native playhead in sync). New bug on the Fold: the playhead is ahead of the sound (punch list, top; cause traced, fix planned).
+- Build 730 (branch `beta-follow-phrases`): FOLLOW's middle choice displays "Phrases" (was "Pages"; internal value still PATTERN), info line names FULL / PHRASES / OFF.
+- Owner asked about ALT + arrows in Arrange jumping back to the playhead with FOLLOW = Pages: by design (12 Nov `navT` hold) Arrange pages back after FOLLOW_HOLD (4 s) when FOLLOW is on, a minute when OFF. Owner to say whether ALT moves should hold longer.
+- PRs: #506 and #514 (test how-to + Owner's to-do refresh) merged; #451, #11, #7 closed at the owner's request; #364 (build 705) re-made as build 732 (#520, merged 4 Dec) and closed.
+- **ALREADY DONE (found 4 Dec):** native's pump was re-pinned to c034b67 on 1 Dec (native #467: cf4a8d3, parity 1f6b040; `third_party/PINS.md`, `kPumpTypes = 27`); the build 720 entry's "Native NOT re-pinned" was stale. Nothing queued. Was queued (owner, 3 Dec 22:17: "Queue the additional pump work"): re-pin native's pump to c034b67 (the web's pin since build 720): WARBLE (type 26, 27 types, 22 parameters, 1032-sample latency at 48 kHz for PDC), VERB's three pitched modes, the BOUNCE click fix, the BLOOM edge (host writes 1 then 0); see the build 720 / 707 entries and PR #225. The old "hold off" note is lifted.
+- In progress: `n1/native-chase-fx` (native PLAY from a middle row chases effect commands), delegated.
+
+### 3 Dec, night: the four fixes are merged (supersedes the evening pick-up below)
+- Merged: #508 (beta, Mixer meters fall after a native STOP), #507 (beta, Send / Receive in the bus plan, port-aware, hash covers type / lab / text / ports), #510 (native, the same in mix.cpp `sr_edges`; `native/tools/mix-dump.mjs` regex updated), #509 (native, `LiveHost::resetFxLanes` at Stop and play start), sync #512 (beta → native). **Signed Android beta 1134** (native 6775694) is out: https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134. Mac / Windows rolling build dispatched from 6775694 (release `desktop-native-test`).
+- Still open: a native PLAY from a middle row does not chase effect commands above it (the page's `chaseFx` does). `android_render_ahead` failed 1 of 3 local reruns (40 ms hold timing check): watch it.
 
 ### 3 Dec, evening: PICK UP HERE (owner moved to a new chat at 18:10)
 Four fix PRs are open from the owner's 3 Dec Mac test. None merged yet. The owner said: keep moving, merge when checks pass, send percentage updates, say when to switch model (Opus is fine for all of this; nothing left needs Fable).
@@ -1122,15 +1162,17 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
-### Owner's to-do: what only Matt can do (keep it current; newest state 1 Dec)
+### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
 
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
-1. **Android signing secrets: DONE (owner set the four ANDROID_* secrets, Nov).**
+0. ~~Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes~~ **Fold (3 Dec 21:51) and Mac (22:07): all pass. New bug on the Fold: playhead ahead of the sound, in the punch list.** Was: (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
+1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
-3. **Test APK for the Fold is ready (25 Nov, debug key).** On a computer signed in to GitHub: https://github.com/matthettich/thunder-plus/actions/runs/45720173488 → Artifacts → `thunder-plus-android-beta-apk` (a zip with the .apk). Copy the .apk to the phone, open it, allow "install unknown apps" for the app you opened it with. It installs as "Thunder Plus beta" beside the web app (its own songs). Then run `native/tests/ANDROID-CHECKLIST.md` (on `native`) and tell Claude what you find. NOTE: it is signed with the public debug key, so a later build signed with YOUR key will not install over it (uninstall first; songs saved inside it go with it: save them to the songs folder first).
+3. **Debug-key test APK (25 Nov): OBSOLETE (check).** Replaced by the signed betas. Only if that old APK is still on the Fold: uninstall it before installing a signed beta, and save songs to the songs folder first.
 4. **Decided 1 Dec (owner): no signed Mac build** (no Apple Developer membership) unless he ever sells the app; then everything that cannot be sold (e.g. the GPL LXR code) comes out. Unsigned Mac app: right-click → Open on first launch. **Open, no hurry:** whether the page client's fallback message, the 2.5 s "engine stopped" wait and "a refused edit keeps playing" are as wanted once he has used the Android beta.
 5. **Settings menus clean-up (owner, 2 Dec 20:23: "soon"; not started):** he finds the Settings menus redundant and a bit confusing. Example that came up: SECT / SECTIONS / SECTIONS BESIDE PHRASE are three switches with near-identical names, shown on the phone as checkboxes with different wording ("Hide sect page", "Show section names", "Show SECT in Arrange") and hard to find. Plan first: an audit of every Settings row (duplicates, overlaps, desktop vs phone labels, grouping), proposals for him to approve, then build.
 
@@ -1153,6 +1195,80 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **PR #494 (native core: MODFX dynamics meters; next signed beta after the merge)**
 - [x] **Fold and Mac native app:** bETA tESTING eLECTRO, a track with CMPR (Compressor classic) shown in the bottom FX bar, PLAY. Pass: IN, GR and OUT move with the music; STOP: they fall to rest. Same with Bus comp, Glue, Noise gate and Limiter if handy. In a browser nothing changed. **Owner, 3 Dec 17:30 (Mac rolling build df8fe27, page 729): Mac PASS (compressor meters move). Fold still to check on beta 1127.**
+**Pad ALT + arrows (4 Dec; build 732, re-made from #364)**
+- [ ] Fold, PAD mode: ALT + each arrow on Song moves one cell, empty cells included (ALT+▼ from a block lands on the empty row under it); ◀▶ track by track, master column last. Pass: cursor moves one cell every press; Arrange beside it follows and the playhead does not snap it back.
+- [ ] Fold, PAD mode: Mixer, FX, MOD: ALT+◀▶ change track (effects / LFOs shown follow), ALT+▲▼ move song rows. Mixer FX row: EDIT + ▲▼ turns effects on / off.
+- [ ] Fold, PAD mode: INST: ALT+▲▼ to a block of another instrument shows that instrument. Sect: ALT onto a block shows its sect. ‹ PREV / NEXT › still step instruments / tracks / sects.
+- [ ] Computer in KEYS mode: Option + arrows exactly as before on every screen (⌥▲▼ on Mixer / FX / MOD / INST still step blocks).
+- [ ] PATTERN NAV off (Settings): the pad's ALT keys and hints are the old ones.
+- [ ] **Playhead lands with the sound (3 Dec, build 731 + the native shell from `n1/native-playhead-lat`).** Fold (native Android app, phone speaker, then Bluetooth) and Mac native app: a song with a suppressor or pump on the master, then one with nothing on the master, 120 BPM / LPB 8, PLAY. Pass: the playhead lands with the sound on both (no 4-line lead on the Fold speaker); the Mac stays in sync. Report the offset in lines if it is still off.
+
+#### How to run the open tests (added 3 Dec; the items below say which device and what a pass looks like)
+
+**1. Get the build.**
+- **Fold (Android native app).** Open the newest `native-android-beta-NNNN` release on GitHub (now https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1134), download the signed `.apk` on the Fold, open it and allow "install unknown apps" for the app you opened it with. Builds signed with the owner's key install over each other, so songs stay. Only a very old debug-key test APK (25 Nov) must be uninstalled first, with songs saved to the songs folder before (check whether one is still on the Fold; it has run signed betas 1082 and 1113, so probably not).
+- **Mac / Windows native app (rolling build).** https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test, zip `thunder-plus-native-test-mac-arm64.zip` or `thunder-plus-native-test-win-x64.zip`. Each new build overwrites it. Unsigned: on the Mac right-click the app → Open the first time (no Apple signing, decided 1 Dec). On Windows, if SmartScreen blocks it, "More info" → "Run anyway" (check: not written down elsewhere in this file).
+- **Browser.** Web beta: https://matthettich.github.io/thunder-plus/beta/ (the "Beta web copy" workflow publishes `beta/`; reload twice if it still shows an old build). The regular desktop app is on `main` and far behind `beta`: do not use it for new items unless an item says "desktop app".
+- **Which build am I on?** Settings → App shows the build number. Compare it with the build named in the batch heading; if it is older, update first. In the native app the release number (1134) is the shell; the page build is the number in Settings → App.
+
+**2. The native engine, the CPU meter and the log.**
+- Settings → Sound → Advanced → Engine → **Native (beta)** (the others are Tight timing and Classic). The message says the change applies from the next PLAY; press PLAY again.
+- CPU meter: top bar, beside PLAY. On the native engine it shows the engine's load; tap it for the panel ("Native engine: N% of real time ..."). It goes red over 80%.
+- Log: Settings › Audio › Copy report, then paste it into the chat (check: Settings was reorganised in builds 727 to 729; if the row moved, type "report" in the Settings search box). For native items look for the `native:` line (`on yes`) and the debug panel line `native live engine: live ...`.
+
+**3. Order.** Go from the top of the list down: 3 Dec night fixes, then 729, 728, 727, 726, 725 and on. One song with a few tracks, an FX bar and a bus covers many items at once. **Check last** (probably covered by newer items; nothing is deleted or ticked until the owner reports): the 9 and 10 Nov batches near the bottom ("New on 9 Nov", "New on 10 Nov", "Carried over"), the old Worklets / clock / Background play tests, and the web-beta batches of builds 596 to 675.
+
+**4. Report.** Tell Claude the item, pass or fail, and the device (for example "729, Fold, item 2: pass"). Claude ticks it, or writes a bug entry with your notes. For a fail, paste the Copy report text. "Give me my test checklist" makes a Claude Doc of the open items grouped by phone, computer and hardware. "What do I need to do?" answers from "Owner's to-do".
+
+
+#### Windows weekend pass (5–6 Dec)
+
+Nothing has been tried on Windows yet. Work top to bottom; report as in step 4 above ("Windows, item 7: pass").
+
+**Setup: three things to install**
+- **Native app (the main test).** `thunder-plus-native-test-win-x64.zip` from https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test. Right-click, Extract All, keep the whole folder together, run `Thunder Plus.exe`. SmartScreen: More info → Run anyway (unsigned, expected). It needs the Microsoft WebView2 runtime (check: the notes don't say; Windows 11 and updated Windows 10 normally have it, else install "WebView2 Evergreen Runtime" from Microsoft). Optional: `"Thunder Plus.exe" --register-file-type` in a Command Prompt in that folder, so a double-clicked `.thunder` opens in the app.
+- **Regular desktop app (Electron).** Latest release v1.3.23: `Thunder-Plus-1.3.23-win-x64.exe` (installer) or `Thunder-Plus-1.3.23-portable.exe`. It is built from `main`, so it is behind `beta`: use it only for items that say "desktop app", and to compare. It is a separate program from the native app.
+- **Web beta.** https://matthettich.github.io/thunder-plus/beta/ in Chrome and in Edge (reload twice for a fresh build). Settings → App shows the build number.
+- **Audio:** the native app plays through **WASAPI** (miniaudio) on the default output, with a device list in Settings → Audio. **No ASIO** (owner's decision, unless free to use). Whether exclusive mode, buffer size and rate are offered in the Windows shell is (check). Try: the default output, headphones, a USB interface (e.g. the Cranborne 500R8), a Bluetooth device. **MIDI** is plain WinMM: try a controller in, and a loopback (loopMIDI or a cable) out to in with clock.
+- **Log:** Settings › Audio › Copy report (or type "report" in the Settings search box); paste it for any fail.
+
+**Checklist** (Native app unless it says otherwise; "Native engine" = Settings → Sound → Advanced → Engine → Native (beta), then PLAY again)
+- [ ] **Install and launch** (native, then Electron). Pass: the window opens with the Thunder Plus page, no error box, Settings → App shows the build.
+- [ ] **Audio device (native).** Settings → Audio: pick the default, headphones, a USB interface; set sample rate and buffer if offered. Pass: sound from the chosen device; the choice is still there after a restart.
+- [ ] **PLAY / STOP, meters, CPU meter on Native (beta).** A song with a few tracks, an FX bar and a bus. Pass: plays with no crackle for 5 minutes; top-bar and Mixer meters move and fall to empty within about a second of STOP; the CPU meter shows the engine's load (batch headings "Build 722", "Build 725", "Build 717").
+- [ ] **Same on the Classic engine** (and Tight timing). Pass: the same, no stutter.
+- [ ] **Playhead with the sound (native).** 120 BPM / LPB 8, a song with a suppressor or pump on the master, then one with nothing. Pass: the playhead lands with the sound ("Pad ALT + arrows" batch, last item; on Windows the delay is `outLat` only, so it may be off: report in lines).
+- [ ] **Metronome click** (build 724). Pass: clicks on the beat, in time, on Native.
+- [ ] **FLX, effects, pump effects** (batches "3 Dec night fixes", "Build 720"). Pass: the FLX is cleared after STOP and replay; effects sound as on the Mac. Pump on the Windows native build is (check): an older note says it was not in yet, a newer one says it builds and runs. A missing pump is a note, not a fail.
+- [ ] **…chains and …waves windows** (batches "Build 721" to "Build 710", "Build 621"). Pass: open, drag modules, Send / Receive into a mixer shows BS and is heard; windows resize and close cleanly.
+- [ ] **Save, load, songs folder.** Save a song, close, reopen from File ▾ and by double-clicking the `.thunder` (after `--register-file-type`). Pass: identical song; the songs folder is where you expect.
+- [ ] **Sample import and record.** Drag a WAV in; record from the default input (WASAPI). Pass: the sample plays at its own pitch; the take is kept. Inputs on the native app are (check) (the I/O helper is Electron-only).
+- [ ] **MIDI in and out** (WinMM). Pass: a controller plays a synth or pad, no stuck notes; loopback with clock keeps a steady tempo for a minute. Unplug and replug: it comes back (check: WinMM has no hot-plug call, the shell rescans).
+- [ ] **Keyboard shortcuts.** Ctrl does what ⌘ does on the Mac (Ctrl+Z, Ctrl+C, Ctrl+Shift+T Reset track, Ctrl+←/→ FX presets); **Alt** does what ⌥ does (batch "Pad ALT + arrows": item "Computer in KEYS mode"; Alt+arrows on Song, Mixer, FX, MOD, INST). Pass: hints read "Ctrl", not "⌘" (e.g. "Ctrl+C" in the Song SELECTING hint). Windows may take Alt for the menu bar: report any focus jump (check).
+- [ ] **Window resize and high-DPI.** Drag the window small and large; try 100%, 125% and 150% display scaling, and a second monitor. Pass: layout reflows, text is sharp, canvases (meters, playhead, waves) are not blurry or offset.
+- [ ] **Sleep and wake; device unplug.** Play, sleep the PC, wake. Then unplug the output device while playing. Pass: after wake sound returns (or Reset audio engine fixes it); an unplugged device falls back to the default output and the app does not crash.
+- [ ] **Minimised for 10 minutes.** Play a busy song, minimise. Pass: no dropouts; the window restores.
+- [ ] **Paths with spaces and non-ASCII.** Save a song to a folder like `C:\Users\…\Müsik & test\`, open it from there and by drag and drop. Pass: saves and opens; the name shows correctly.
+- [ ] **Uninstall and reinstall keeps songs** (Electron). Save a song, uninstall, install again. Pass: the song and settings are still there. Native app: replace the folder with a newer zip; Pass: songs are still there (check where it keeps them).
+- [ ] **Web beta in Chrome and Edge.** The same PLAY / save / MIDI (Web MIDI) quick pass. Pass: plays, and Chrome and Edge agree.
+- [ ] **Check for update** (native). Pass: a message box answers; no hang. It offers nothing from test pre-releases.
+
+**Known Windows gaps (don't chase these)**
+- **Native app is unsigned** (no Authenticode): SmartScreen warns every new download. No installer for the native app yet: it is a folder; Check for update only tells you, it does not replace itself.
+- **No ASIO** (WASAPI only, owner's decision). Windows audio on the native app has never run on real hardware: the 28-input Cranborne test and the 30-minute clock-drift check are Mac-first.
+- **The I/O helper (many-channel inputs) is Electron-only** and its Windows build had a history of failing (node-gyp could not find Visual Studio on `windows-latest`; fixed by building on `windows-2022`, so the Electron installer should carry it: its WASAPI input test was never done). Without the helper, inputs are stereo.
+- **WinMM MIDI:** two identical devices cannot be told apart; no SysEx in; a rescan on plug / unplug.
+- Open, not Windows-specific: playhead can be ahead of the sound on the native engine (batch "Pad ALT + arrows", last item).
+
+
+**3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)**
+- [x] **Mac or Fold native app, Mixer:** PLAY, then STOP. Pass: the track bars and the master L / R bars fall to empty within about a second. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass.**
+- [x] **Mac or Fold native app:** the snare with an FLX late in the song: let the FLX play, STOP, go to the top, PLAY. Pass: no FLX until the song reaches it again. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass ("Flx is cleared after stop").**
+- [x] **Any (browser or native), …chains:** Stereo mixer → Send (label or custom text) … Receive (same) → Chain Out 8. Pass: the tracks into the mixer show BS and are heard through track 8. And Track In 1 → Send A, Receive A → mixer → Chain Out 8: track 1 shows BS (not MS) and is heard. **Fold passed (owner, 3 Dec 21:51; Mac passed too, owner 3 Dec 22:07): pass ("Send to receive feeds a bus. Not clicks when send and receive names are changed.").**
+- [ ] **NEW BUG (owner, 3 Dec 21:51, Fold, Android beta 1134, native engine): the playhead runs ahead of the sound** ("The gui/playhead and the sound are out of alignment. I think the playhead happens before the sound"). Read-only trace (3 Dec): on a native run the page delays the playhead by the shell's outLat only; (1) the core's master-chain + PDC delay (`latency_frames`, live.h:223) never reaches the page (the browser path adds `moFxLat()`); (2) on Android `outLat` is the AAudio buffer size (live_jni.cpp:754), missing the HAL/DAC latency (the browser path corrects with getOutputTimestamp). Owner, 3 Dec 21:59: "Playback seems to be about four lines off" (four lines is far more than the traced latencies, roughly 0.5 s at 120 BPM / 4 LPB: ask for tempo, LPB, Bluetooth or wired, and what is on the master). Fix planned: send `fxLat` in the `clock` event, AAudio timestamp for `outLat`, page `hostT` adds both.
+
+**Build 730 (FOLLOW's middle choice reads "Phrases")**
+- [ ] **Phone or computer:** Settings, FOLLOW. Pass: the three choices read Off / Phrases / Full (was Pages); the info line names them FULL / PHRASES / OFF; your saved choice is unchanged.
 
 **Build 729 (messages use the new Settings names)**
 - [ ] **Phone or computer:** Settings → Sound → Advanced, change Engine. Pass: the message says "Engine: Classic, from the next PLAY." (or Tight timing / Native (beta)). Change Delay compensation: the message starts "Delay compensation …". Hide the bottom panel with its ✕: the message points at Settings → Screen → Bottom of the screen.

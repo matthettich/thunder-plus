@@ -192,21 +192,21 @@
   function sendLxp(st) { if (st === lxpSent) return; lxpSent = st; send({ t: 'lxp', st: st }); }
   // PC5 PLAYHEAD. The engine renders a few ms AHEAD of what is heard: a `rows` event at host frame f is due when f reaches the speaker, so it is not shown at arrival.
   // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
-  // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + output latency (frames from the clock event).
+  // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + (output latency + the core's fxLat) / sr (frames from the clock event).
   // A pair with wallNs 0 (no audio callback yet) is ignored; rows that arrive before the first good pair wait (at most 64). The item is the page's own tp.q entry {t (s, page clock), pos[33], bpm, tks, line}.
-  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
+  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, fx: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
   function phReset() { PH.pend.length = 0; PH.npend.length = 0; PH.seen.length = 0; }
   function phClock(m) {
     var w = m ? +m.wallNs : 0, f = m ? +m.f : NaN, sr = m && m.sr > 0 ? +m.sr : NC.sr;
     if (!(w > 0) || !isFinite(f) || !(sr > 0)) return;
-    var now = nowMs(), cand = now - w / 1e6;
+    var now = nowMs(), ref = m.nowNs > 0 ? +m.nowNs : w, cand = now - ref / 1e6;   // 3 Dec: `nowNs` (the shell's clock at the event; Android's wallNs is when the frame is READ from the render-ahead ring, ahead of now) keeps the offset from landing early by the ring depth; an older shell has none: wallNs as before
     if (PH.off == null || cand < PH.off) PH.off = cand; else PH.off = Math.min(cand, PH.off + (now - PH.offT) * 1e-4);
-    PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.have = true;
+    PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.fx = m.fxLat > 0 ? +m.fxLat : 0; PH.have = true;   // fxLat: the core's master-chain look-ahead + PDC delay in frames (0 from an older shell)
     if (PH.pend.length) { var p = PH.pend.splice(0); for (var i = 0; i < p.length; i++) phSend(p[i].f, p[i].it); }
     if (PH.npend.length) { var q = PH.npend.splice(0); for (var j = 0; j < q.length; j++) phNoteSend(q[j]); }   // N3: notes that came before the first good pair
   }
   // The heard moment of host frame f in seconds on the page's clock (performance.now()): the rows' map, and the pad flashes' (N3).
-  function hostT(f) { return (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + PH.lat / PH.sr * 1000) / 1000; }
+  function hostT(f) { return (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + (PH.lat + PH.fx) / PH.sr * 1000) / 1000; }
   function phSend(f, it) {
     it.t = hostT(f);
     try { host.row(it); } catch (e) { /* ignore */ }
