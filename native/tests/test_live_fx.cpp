@@ -300,6 +300,12 @@ int main() {
       H->stop(THUNDER_LIVE_NOW); H.run(l, r, 4096, 128, frame); const int after = stats(H.h).latency_frames;
       CHECK(during > 0, "mode %d: latency while playing (%d)", mode, during);
       if (mode == 1) CHECK(after <= during, "AUTO: after the stop the PDC's part is gone or nothing (%d -> %d)", during, after); else CHECK(after == during, "ON: the latency stays after the stop (%d -> %d)", during, after);
+      if (mode == 2) {   // 3 Dec: the CLOCK record carries the same figure (fx_lat), so the page can delay the playhead by it
+        H->play(po); H.run(l, r, 8192, 128, frame); thunder_live_ev_clock lc{}; bool haveC = false;
+        for (auto& rec : H.poll()) if (evType(rec) == THUNDER_LIVE_EV_CLOCK) { lc = evAs<thunder_live_ev_clock>(rec); haveC = true; }
+        CHECK(haveC && lc.fx_lat == during, "mode %d: CLOCK.fx_lat %d == stats.latency_frames %d", mode, lc.fx_lat, during);
+        H->stop(THUNDER_LIVE_NOW); H.run(l, r, 4096, 128, frame);
+      }
       H->play(po); H.run(l, r, 4096, 128, frame); CHECK(stats(H.h).latency_frames == during, "mode %d: the next play takes the latency back (%d)", mode, stats(H.h).latency_frames);
     }
   }

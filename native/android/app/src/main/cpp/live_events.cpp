@@ -33,7 +33,7 @@ bool eventToJson(const unsigned char* r, int bytes, std::string* out) {
   out->clear();
   switch (h.type) {
     case THUNDER_LIVE_EV_CLOCK: { thunder_live_ev_clock c; if (!take(r, bytes, &c)) return false;
-      ap(out, "{\"t\":\"clock\",\"f\":%lld,\"wallNs\":%lld,\"sr\":%d,\"outLat\":%d,\"under\":%u,\"voices\":%d,\"dropped\":%u}", (long long)c.h.f, (long long)c.wall_ns, c.sr, c.out_lat, c.under, c.voices, c.evt_dropped); return true; }
+      ap(out, "{\"t\":\"clock\",\"f\":%lld,\"wallNs\":%lld,\"sr\":%d,\"outLat\":%d,\"under\":%u,\"voices\":%d,\"dropped\":%u,\"fxLat\":%d}", (long long)c.h.f, (long long)c.wall_ns, c.sr, c.out_lat, c.under, c.voices, c.evt_dropped, c.fx_lat); return true; }
     case THUNDER_LIVE_EV_POS: { thunder_live_ev_pos p; if (!take(r, bytes, &p)) return false;
       ap(out, "{\"t\":\"pos\",\"f\":%lld,\"row\":%d,\"step\":%d,\"cr\":%d,\"bpm\":%.1f}", (long long)p.h.f, p.row, p.step, p.cr, p.bpm10 / 10.0); return true; }
     case THUNDER_LIVE_EV_ROWS: case THUNDER_LIVE_EV_HELD: {

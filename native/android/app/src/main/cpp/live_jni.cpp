@@ -117,6 +117,9 @@ struct Tune {
   std::atomic<int> buf{0}, cap{0}, burst{0}, grows{0}, startBuf{0}, lastXr{0}, ceil{0};
 };
 Tune g_tune;
+tpa::OutLatEstimator g_outEst;   // 3 Dec: AAudio-timestamp output latency (poller thread only; reset with g_outLat)
+std::atomic<int> g_latRawF{-1}, g_latSmF{0}, g_tsOk{0}, g_tsFail{0}, g_tsErr{0};   // for the tuner line: the timestamp latency raw / smoothed (frames), reads that worked / failed, the last AAudio error
+void* g_estStream = nullptr;   // the stream g_outEst was last fed from (a new stream starts it afresh)
 tpa::OutLatency g_outLat;   // P2-1: the output buffer nativeStatus last read, as ms for nativeRtSnapshot; 0 = not measured / engine off
 
 // Under g_dev + rerouteLock with a live stream. Returns the buffer size after tuning. The arithmetic is buf_tune.h (host-tested).
@@ -541,7 +544,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
                    g.aaTs = (int32_t(*)(void*, int32_t, int64_t*, int64_t*))dlsym(g.aaLib, "AAudioStream_getTimestamp"); g.aaWritten = (int64_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesWritten");
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
                    g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
-  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear(); g_cbMax.store(0, std::memory_order_relaxed);
+  g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; g_cbMax.store(0, std::memory_order_relaxed);
   rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
   g.eng.set(eng);
   g.audioEng.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
@@ -554,7 +557,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     eng->stopThreads(); if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }
     eng->destroy();
     { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked();
-      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); }
+      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
     return -3;
   }
   LOGI("live engine started at %u Hz (%s)", g.device.sampleRate, eng->renderAhead() ? "render-ahead" : "direct render");
@@ -585,7 +588,7 @@ void teardownLocked() {
   g.lastLatNs = -1; g.pendLatNs = -1;
   g.songText.reset(); g.kitText.reset(); g.kitDoc.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
   { std::lock_guard<std::mutex> dl(g_dev); if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaTs = nullptr; g.aaWritten = nullptr;
-    g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); }
+    g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
 }
 
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeShutdown(JNIEnv*, jobject) {
@@ -751,9 +754,15 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
         if (stream) {
           const int x = g.aaXrun ? g.aaXrun(stream) : 0;
           const int b = tuneLocked(stream, x, g.aaBuf ? g.aaBuf(stream) : 0, (int)g.device.sampleRate);   // F4: may grow the buffer first; the stats then report the new size
-          g_outLat.set(b > 0 ? b : 0, (int)g.device.sampleRate);
+          // 3 Dec: the output latency is what AAudio's timestamp says (buffer + HAL + DAC), not just the buffer: the page delays its playhead by it. Read here on the poller (rerouteLock held, so the stream cannot close);
+          // a missing timestamp falls back to the buffer size. The audio thread is not involved.
+          if (stream != g_estStream) { g_estStream = stream; g_outEst.reset(); }
+          int64_t tp = 0, tn = 0; int tsRc = -1; const bool tsOk = g.aaTs && g.aaWritten && (tsRc = g.aaTs(stream, CLOCK_MONOTONIC, &tp, &tn)) == 0;
+          if (tsOk) g_tsOk.fetch_add(1, std::memory_order_relaxed); else { g_tsFail.fetch_add(1, std::memory_order_relaxed); g_tsErr.store(tsRc, std::memory_order_relaxed); }
+          const int latF = g_outEst.update(tsOk, tp, tn, tsOk ? g.aaWritten(stream) : 0, monoNs(), (int)g.device.sampleRate, b);
+          g_outLat.set(latF, (int)g.device.sampleRate); g_latSmF.store(latF, std::memory_order_relaxed); g_latRawF.store((int)g_outEst.raw(), std::memory_order_relaxed);
           const uint64_t sh = eng->shortReads();   // F4d step 3: a short read of the ring is heard like an xrun: the host's underrun figure is the two together
-          eng->setHostStats(b > 0 ? b : 0, (x > 0 ? x : 0) + (int)(sh > 0x3fffffffu ? 0x3fffffffu : sh));   // the buffer size stands for the output latency (GUESS: an upper bound; H1c reads the AAudio timestamp as N0's probe does)
+          eng->setHostStats(latF, (x > 0 ? x : 0) + (int)(sh > 0x3fffffffu ? 0x3fffffffu : sh));   // outLat = the AAudio-timestamp latency (floor: the buffer size; the buffer size alone when no timestamp)
           // F2: the xruns AAudio counted since the A5 run began reach the gate's logger (N0 does the same in jni.cpp): "0 underruns" is then a measurement
           rtlog_host_underruns(&g_lrt, g_xrun.onStream(x));
           if (g.midiOn && b > 0 && g.device.sampleRate > 0) {   // the clock map's floor: one output buffer (an upper bound, as the host stats use it); only when it changed
@@ -1050,8 +1059,11 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   static const char* const kHint[] = {"not yet", "no API on this phone", "on", "createSession failed"};
   const int hs = g_hint.state.load();
   const size_t n = std::strlen(b);
-  if (ah.on) std::snprintf(b + n, sizeof b - n, "  callback hint not used (it only copies)  cpu %d", g_hint.cpu.load());
-  else std::snprintf(b + n, sizeof b - n, "  hint %s (target %d%%, sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], kHintTargetPct, g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
+  { const int rawF = g_latRawF.load(std::memory_order_relaxed);   // 3 Dec: what the page delays its playhead by (AAudio timestamp; the buffer size alone when no timestamp)
+    std::snprintf(b + n, sizeof b - n, "  OUTPUT LATENCY %d fr (%.1f ms; timestamp raw %s%.1f ms, reads ok %d / failed %d, last error %d)", g_latSmF.load(std::memory_order_relaxed), ms(g_latSmF.load(std::memory_order_relaxed)), rawF < 0 ? "none " : "", rawF < 0 ? 0.0 : ms(rawF), g_tsOk.load(std::memory_order_relaxed), g_tsFail.load(std::memory_order_relaxed), g_tsErr.load(std::memory_order_relaxed)); }
+  const size_t n2 = std::strlen(b);
+  if (ah.on) std::snprintf(b + n2, sizeof b - n2, "  callback hint not used (it only copies)  cpu %d", g_hint.cpu.load());
+  else std::snprintf(b + n2, sizeof b - n2, "  hint %s (target %d%%, sessions %d, reports %d, fails %d)  cpu %d", kHint[hs >= 0 && hs < 4 ? hs : 0], kHintTargetPct, g_hint.sessions.load(), g_hint.reports.load(), g_hint.fails.load(), g_hint.cpu.load());
   // F4d step 3: the ring and the renderer. `min` = the lowest fill a callback met since this line was last read (0 with short reads counted = the renderer was late); the load is the engine's real cost now.
   const size_t m = std::strlen(b);
   if (ah.on) {
