@@ -170,7 +170,7 @@ test('host chnDiff: a new marked cable is connected with fb:true; a cable whose 
 });
 test('host: the bottom-panel rail orders modules without the marked cable; the track-routing plan (plan.loop) is untouched', () => {
   assert.match(HOST, /by\.has\(c\.from\[0\]\) && by\.has\(c\.to\[0\]\) && c\.from\[0\] !== c\.to\[0\] && c\.fb !== true\)\{/);
-  const plan = block(HOST, 'for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); mx(59);', 'if (busPlanVal && busPlanH === h)');
+  const plan = block(HOST, 'for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); ms(c.from[1] || \'\'); mx(59);', 'if (busPlanVal && busPlanH === h)');
   assert.doesNotMatch(plan, /\bfb\b/);
 });
 

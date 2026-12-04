@@ -21743,23 +21743,29 @@ function scSay(t){ const U = sckUsesOf(t); toast(U.length ? `Track ${d2(t + 1)} 
    PRE SENDS (owner, 27 Oct): plan.pre holds the sources whose Track In has Bus send "Before its fader": their buses hear them
    after their chain and effects but before their fader and pan (mute and solo still silence them). */
 /* SEND / RECEIVE IN THE BUS PLAN (3 Dec, owner): the chains engine treats a Send and the Receive(s) with the same label as a cable (srResolve), so every walk of the patch's
-   cables must too. srEdges(mods) = the extra [Send id, Receive id] edges: lab 1-8 is A-H, 0 is the module's text (trimmed, lower case, the first 200 characters, as the
+   cables must too. srEdges(mods, cables) = the extra [Send id, Receive id] edges: lab 1-8 is A-H, 0 is the module's text (trimmed, lower case, the first 200 characters, as the
    engine keeps it); an empty key pairs nothing; a Send feeds every Receive of its label. Same key rule as srKey in the chains worklet. */
-function srEdges(mods){
-  const snd = new Map(), rcv = new Map(), out = [];
+/* PORTS (CodeRabbit #507): as srResolve, a Receive's Out carries only its Send's In, its Out R the Send's In R (In when In R has no cable). So a pair counts only when the
+   Receive uses a port that this Send has something cabled into. Still module-level (a Send fed on both ports with only Out used counts both sources): the plan stays a superset. */
+function srEdges(mods, cables){
+  const snd = new Map(), rcv = new Map(), out = [], sIn = new Set(), sInR = new Set(), rOut = new Set(), rOutR = new Set();
+  for (const c of cables || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)){
+    if (c.to[1] === 'in') sIn.add(c.to[0]); else if (c.to[1] === 'inR') sInR.add(c.to[0]);
+    if (c.from[1] === 'out') rOut.add(c.from[0]); else if (c.from[1] === 'outR') rOutR.add(c.from[0]); }
+  const carries = (sId, r) => (rOut.has(r) && sIn.has(sId)) || (rOutR.has(r) && (sInR.has(sId) || sIn.has(sId)));
   for (const m of mods || []) if (m && m.id != null && (m.type === 'send' || m.type === 'recv')){
     const l = Math.round(m.params && m.params.lab) || 0; let k = '';
     if (l >= 1 && l <= 8) k = 'ABCDEFGH'[l - 1]; else { const t = typeof m.text === 'string' ? m.text.slice(0, 200).trim().toLowerCase() : ''; if (t) k = 't:' + t; }
     if (!k) continue; const g = m.type === 'send' ? snd : rcv; if (!g.has(k)) g.set(k, []); g.get(k).push(m.id); }
-  for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) out.push([sId, r]);
+  for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) if (carries(sId, r)) out.push([sId, r]);
   return out;
 }
 let busPlanH = null, busPlanVal = null;
 function busPlan(){
   const d = S.chainPatch, ok = !!(d && d.format === 'chains.patch' && Array.isArray(d.modules));
   let h = ok ? 7 : 0; const mx = v => { h = (h * 31 + v) | 0; }, ms = x => { x = String(x); for (let i = 0; i < x.length; i++) mx(x.charCodeAt(i)); };
-  if (ok){ for (const m of d.modules) if (m){ ms(m.id); const k = m.type === 'trackIn' ? 1 : m.type === 'chainOut' ? 2 : 3; mx(k); if (k < 3) mx(+(m.params && m.params.track) | 0); if (k === 1) mx(+(m.params && m.params.pre) ? 5 : 4); if (m.type === 'send' || m.type === 'recv'){ mx(+(m.params && m.params.lab) | 0); ms(typeof m.text === 'string' ? m.text : ''); } }
-    for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); mx(59); ms(c.to[0]); } }
+  if (ok){ for (const m of d.modules) if (m){ ms(m.id); const k = m.type === 'trackIn' ? 1 : m.type === 'chainOut' ? 2 : 3; mx(k); if (k < 3) mx(+(m.params && m.params.track) | 0); if (k === 1) mx(+(m.params && m.params.pre) ? 5 : 4); if (m.type === 'send' || m.type === 'recv'){ mx(m.type === 'send' ? 61 : 67); mx(+(m.params && m.params.lab) | 0); ms(typeof m.text === 'string' ? m.text : ''); } }
+    for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); ms(c.from[1] || ''); mx(59); ms(c.to[0]); ms(c.to[1] || ''); } }
   for (let t = 0; t < NT; t++) mx(S.chainOn && S.chainOn[t] ? 2 : 1);
   if (busPlanVal && busPlanH === h) return busPlanVal;
   busPlanH = h;
@@ -21767,7 +21773,7 @@ function busPlan(){
   if (!ok) return P;
   const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
   const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
+  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
   const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; };
   // OWNER (25 Oct): a Chain Out for a track that brings its own sound in (its Track In reaches its own Chain Out) is that track's
   // own output, not a bus. A bus is a track the patch feeds from elsewhere. Without this, a send (4 and 5 keep their outs and also
@@ -21840,7 +21846,7 @@ function busOwnCheck(){
   const d = S.chainPatch; if (!(d && d.format === 'chains.patch' && Array.isArray(d.modules))){ busOwnWarned = ''; return; }
   const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
   const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
+  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
   const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; }, ti = [];
   for (const m of by.values()){ if (m.type !== 'trackIn') continue; const t = trk(m); if (t < 0) continue;
     const seen = new Set([m.id]), w = [m.id], outs = new Set();
@@ -21973,7 +21979,7 @@ function chainOutTargetsOf(t){
   const byId = new Map(), nx = new Map();
   for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
   for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
+  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
   const seen = new Set(), w = [], out = new Set();
   for (const m of ms) if (m && m.type === 'trackIn' && (((m.params && m.params.track) | 0) === t + 1) && !seen.has(m.id)){ seen.add(m.id); w.push(m.id); }
   while (w.length){
@@ -21989,7 +21995,7 @@ function chainInSourcesOf(b){
   const P = S.chainPatch, ms = (P && Array.isArray(P.modules)) ? P.modules : [], src = new Set(); let own = false;
   const nx = new Map(), byId = new Map(); for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
   for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
+  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
   for (const m of ms) if (m && m.type === 'trackIn'){ const k = int(m.params && m.params.track, 1); if (!(k >= 1 && k <= NT)) continue;
     const seen = new Set([m.id]), w = [m.id];
     while (w.length){ const id = w.pop(), x = byId.get(id);
@@ -25936,7 +25942,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1g5h6ui';
+const CORE_REV = '1jpuak6';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -26350,6 +26356,7 @@ function tStop(quiet){
   home = !quiet && tp.on && !stopToPlayhead() && fpHome && fpHome.t >= workT && fpHome.t >= arrHandT ? fpHome : null;
   arrP = !quiet && stopArrOn && !stopToPlayhead() && tv !== 'song' && tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean) && apPanel() ? tp.pos.map(q => q && Object.assign({}, q)) : null; });   // (12 Nov, owner: PLAY from the pad, ▼ / scroll down, STOP before row 2 jumped the cursor back to the top) fpHome is the cursor as FOLLOW first noted it, and is only noted again 4 s after your last key, press or scroll: a place you moved to after that note stands, only an untouched cursor goes back   // (9 Nov, owner: with ON STOP at STAYS it still ended up at the playback spot: FOLLOW had carried it there)
   tp.timer = 0; tp.on = false; try { if (rt && rt.pl) rt.pl.pdcSync(); moFxAt = -1e9; } catch(e){}   /* LATENCY COMP AUTO: stopped, pads answer at once again */
+   audioWake = performance.now();   // METERS REST (owner, 3 Dec, Mac native app: the Mixer's track and master bars froze at STOP): draw()'s meter scan runs while tp.on or for 1.5 s after this stamp, which only the page's own sequencer wrote; after a NATIVE run it was stale, so the bars' fall stopped with tp.on
   if (mtrMode === 'off') setTimeout(mtrWake, 0); fpMem = null; fpHome = null; tp.q = []; tp.pos = null; tp.snd = null; tp.stopAt = null; tp.ahead = tp.aheadT = 0; tp.rsUntil = 0; PB.rsA = null; G('runaway kick', rkReset);
   // HAND-OVER (seqHandover): the core and the voices already booked keep sounding until the page sequencer's first step
   if (tp.nc){ tp.nc = false; G('native engine', () => NC().stop()); }   // NATIVE CORE (PC3): the sound part of STOP; the rest of tStop runs as it does (rt is null: its graph calls are already guarded)
@@ -35030,7 +35037,7 @@ function chainMods(t){
   const d = S.chainPatch, act = new Set(); if (!d || !Array.isArray(d.modules)) return act;
   const q = [], inc = new Map();
   for (const c of d.cables || []) if (c && c.from && c.to){ if (!inc.has(c.to[0])) inc.set(c.to[0], []); inc.get(c.to[0]).push(c.from[0]); }
-  for (const e of srEdges(d.modules)){ if (!inc.has(e[1])) inc.set(e[1], []); inc.get(e[1]).push(e[0]); }   // Send -> Receive pair
+  for (const e of srEdges(d.modules, d.cables)){ if (!inc.has(e[1])) inc.set(e[1], []); inc.get(e[1]).push(e[0]); }   // Send -> Receive pair
   for (const m of d.modules) if (m && m.type === 'chainOut' && clamp(int(m.params && m.params.track, 1), 1, NT) - 1 === t){ act.add(m.id); q.push(m.id); }
   while (q.length) for (const a of inc.get(q.pop()) || []) if (!act.has(a)){ act.add(a); q.push(a); }
   return act;
@@ -35042,7 +35049,7 @@ function chainMods(t){
 function chainReach(d, ids){
   const nx = new Map(), seen = new Set(ids), w = [...ids];
   for (const c of (d && d.cables) || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)){ if (!nx.has(c.from[0])) nx.set(c.from[0], []); nx.get(c.from[0]).push(c.to[0]); }
-  for (const e of srEdges(d && d.modules)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // Send -> Receive pair
+  for (const e of srEdges(d && d.modules, d && d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // Send -> Receive pair
   while (w.length) for (const b of nx.get(w.pop()) || []) if (!seen.has(b)){ seen.add(b); w.push(b); }
   return seen;
 }

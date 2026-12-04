@@ -30,7 +30,7 @@ add('pair, one Send two Receives', { mods: [T('t1', 'trackIn', 1), SD('s', 1), R
 add('pair closes a loop', { mods: [T('t1', 'trackIn', 1), T('t2', 'trackIn', 2), SD('sa', 0, 'x'), RV('ra', 0, 'x'), SD('sb', 0, 'y'), RV('rb', 0, 'y'), T('o1', 'chainOut', 1), T('o2', 'chainOut', 2)], cables: [Cb('t1', 'sa'), Cb('ra', 'o2'), Cb('t2', 'sb'), Cb('rb', 'o1')], on: [1, 2] });
 add('pair upstream of a mixer (owner 17:37)', { mods: [T('t1', 'trackIn', 1), T('t2', 'trackIn', 2), T('t3', 'trackIn', 3), SD('s', 1, 'a \u2217 k1'), RV('r', 1, 'a \u2217 k1'), T('mx', 'smixer'), T('o8', 'chainOut', 8)], cables: [Cb('t1', 's'), Cb('r', 'mx'), Cb('t2', 'mx'), Cb('t3', 'mx'), Cb('mx', 'o8')], on: [1, 2, 3, 8] });
 add('send 4, 5 -> 6 (own outs)', send(), { notes: [4, 5] }); add('loop 08 <-> 14', loop2(false)); add('loop 08 <-> 14, modules reversed', loop2(true));
-const BASE = () => cut(/function srEdges\(mods\)\{[\s\S]*?\n\}\n/) + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
+const BASE = () => cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/) + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
 export function build(){
   const out = [], mask = L => L.reduce((a, t) => a | (1 << t), 0);
   for (const c of cases){
