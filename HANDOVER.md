@@ -567,6 +567,29 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: build 732, pad ALT + arrows (re-made from #364; branch `beta-alt-arrange-2`; REVERT NOTE)
+
+Owner, 3 Dec: wants the 28 Nov build 705 behaviour (PR #364, branch `alt-arrange`, which conflicted after ~25 builds). Re-applied by hand on build 730; #364 is left open for the owner to close. Owner's words then: "I'd love alt + arrows to navigate around the arrangement always, just as it does (at least up and down) when phrase is in focus"; "we should step through empty cells"; "I don't want to change the behavior on a computer".
+
+**What changed (PAD input mode only, PATTERN NAV on, the default):** ALT + any arrow on Song, Sect, Inst, Mixer, FX, MOD and Project moves the song cursor one cell, empty cells included (master column where the screen shows it; stays at the edge), and the screen follows (`apFollow` with that screen as host). Phrase unchanged (`phraseGrid`). A computer in KEYS mode is untouched, including `otherPatStep` (⌥▲▼ on Mixer / FX / MOD / INST, 14 Nov), which still works as is. PATTERN NAV off: as before.
+
+| Screen | Pad ALT + arrows before | From 732 |
+|---|---|---|
+| Song (and Arrange holding the keys) | nearest FILLED block that way (`songGridDir`) | one cell, empty or not |
+| Sect | ◀▶ other sect, ▲▼ ±16 | move in the song; sect shown is the cell's |
+| Inst | ◀▶ other instrument | move in the song from this track; instrument is the block's |
+| Mixer | other track; FX row ALT+▲▼ effects on/off | move in the song from this track; FX row: EDIT + arrows (unchanged) |
+| FX, MOD | other track, wrapping | ◀▶ other track via the song column (no wrap); ▲▼ song rows |
+| Project | nothing | moves the song cursor |
+
+Still the same: ‹ PREV / NEXT › (`optDir` without `grid`), `[` `]`, all KEYS-mode keys, SHIFT / EDIT + arrows.
+
+**navT / holds:** `optDir(dir, grid)` sets `navT` first (12 Nov line) and `padArrStep` sets it again, so the playhead does not pull Arrange back (`arrFollowPage` holds on `navT` via FOLLOW_HOLD).
+
+**Code:** `optDir` one line after the Pattern view line (`if (grid && patNavOn && tv !== 'phrase') return padArrStep(dir);`), `padArrStep` after `otherPatStep`, pad hints `HINT.*` with `HINT_OLD` (PATTERN NAV off) and its line in the hint code, Mixer FX row info line, changelog 732, BUILD 732, sw.js v732, README (PAD bullet), `tests/pad-alt-arrange.test.js`.
+
+**To revert:** delete that one `optDir` line and the pad is as before on every screen. For tidiness: drop `!patNavOn &&` from the `HINT_OLD` line (and set `HINT.song / songP` back to "ALT+arrows next block", `songHintOld` to match), put the Mixer FX info line back to "ALT+▲▶ … ALT+▼◀", delete `padArrStep` and its test, add a changelog line, restore the README PAD bullet. Or `git revert` the 732 commit (touches nothing else).
+
 ### 3 Dec, late: owner's results, build 730, PRs tidied
 - Owner passed all three 3 Dec night fixes on the Fold (Mac passed at 22:07; Mac native playhead in sync). New bug on the Fold: the playhead is ahead of the sound (punch list, top; cause traced, fix planned).
 - Build 730 (branch `beta-follow-phrases`): FOLLOW's middle choice displays "Phrases" (was "Pages"; internal value still PATTERN), info line names FULL / PHRASES / OFF.
@@ -1150,6 +1173,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Pad ALT + arrows (4 Dec; build 732, re-made from #364)**
+- [ ] Fold, PAD mode: ALT + each arrow on Song moves one cell, empty cells included (ALT+▼ from a block lands on the empty row under it); ◀▶ track by track, master column last. Pass: cursor moves one cell every press; Arrange beside it follows and the playhead does not snap it back.
+- [ ] Fold, PAD mode: Mixer, FX, MOD: ALT+◀▶ change track (effects / LFOs shown follow), ALT+▲▼ move song rows. Mixer FX row: EDIT + ▲▼ turns effects on / off.
+- [ ] Fold, PAD mode: INST: ALT+▲▼ to a block of another instrument shows that instrument. Sect: ALT onto a block shows its sect. ‹ PREV / NEXT › still step instruments / tracks / sects.
+- [ ] Computer in KEYS mode: Option + arrows exactly as before on every screen (⌥▲▼ on Mixer / FX / MOD / INST still step blocks).
+- [ ] PATTERN NAV off (Settings): the pad's ALT keys and hints are the old ones.
 
 #### How to run the open tests (added 3 Dec; the items below say which device and what a pass looks like)
 
