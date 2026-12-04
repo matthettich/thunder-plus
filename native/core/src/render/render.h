@@ -190,6 +190,7 @@ class SongRenderer {
   const Song& S_; const RenderPads& pads_;
   double sr_; int maxBlock_;
   std::unique_ptr<Seq> seq_;
+  std::vector<SeqEvent> chase_; bool chased_ = false;     // RENDER FROM's CHASE (index.html chaseEvs): found in the constructor, dispatched once before the first step
   std::unique_ptr<Players> players_;                     // the note players (render/players.h): the sampler's and the SoundFont pool, the routing, the shared voice list
   Mixer mix_;
   std::unique_ptr<SeqEvent[]> evs_;

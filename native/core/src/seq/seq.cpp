@@ -1056,10 +1056,11 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
 }
 
 
-void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out) {
+void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base) {
   out.clear();
   if (row <= 0) return;
-  SeqOpts o; o.row = 0; o.once = true; o.sim = true;
+  SeqOpts o; if (base) { o.randomSeed = base->randomSeed; o.hasSeed = base->hasSeed; o.seed = base->seed; }
+  o.row = 0; o.once = true; o.sim = true;
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;
   std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
