@@ -567,6 +567,16 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 4 Dec: audit wave 1 (CI safety net; branch `beta-audit-w1-ci`)
+From `docs/audits/2026-12-04-code-review.md` (on `native`), Part 1. Each checked against beta build 736.
+- **C-1 fixed**: `tests.yml` sets `defaults.run.shell: bash` (= `bash -e -o pipefail`), so `npm test | tee` now fails the step.
+- **H-4 fixed**: `tools/seq-golden.mjs` sets `failed = true` on any `pageerror`.
+- **H-3 fixed**: acorn, acorn-walk, eslint, globals are `devDependencies`; CI and local use `npm install`; `core.test.js` / `fx-cores.test.js` no longer skip (fail without acorn); new `tests/deps.test.js` fails loudly when acorn is absent (other acorn tests still skip behind it).
+- **M-4 fixed**: CI also runs on pushes to `main`.
+- **H-1 fixed (CI side)**: the job sets `TP_BROWSER_TESTS=1` and `PLAYWRIGHT=` (driver installed before the tests; Chrome from the runner image). Local run of the whole suite with it: about 16 min on 2 busy cores, so the timeout is 45 min. Two stale browser tests found and **quarantined** (named skips): `tests/fxbar-remove.test.js` (both cases: the delay-compensation toast replaces the "Removed ... from track" toast) and `tests/mobile-header.test.js` (360px "BPM, ROWS and REC in that order"). Both need a real fix; delete the skip to re-enable.
+- **H-2 deferred**: native addon / `ring-test.cc` under TSan in CI (`desktop.yml` still `continue-on-error`, no tests): needs a C++ toolchain job design; not cheap.
+- Without the browser opt-in `npm test` had 0 failures (2273 tests, 31 skipped), so pipefail alone turned nothing red.
+
 ### 4 Dec: MOD PHASE FREE (persistent free clock; build 736, branch `beta-mod-free`, depends on #535; native half `n1/mod-free`, depends on #536)
 - Owner, 4 Dec 10:57: PHASE FREE is a real free-running LFO. **Rule:** a FREE looping LFO reads its phase from a beat clock that STOP / PLAY do not reset. It advances only while the song plays (pauses while stopped, continues at the next PLAY). A new song (`setSong`) resets it. SYNC and LFOs with no FREE are unchanged (bit for bit). **Renders** (offline, export, bounce, MIDI export, sim / chase runs) never pass the clock, so it starts at 0 and FREE = SYNC there: repeatable, page == native.
 - Decision: a FREE loop with a trigger keeps ignoring it (unchanged from build 735); a FREE one-shot is still started by PLAY or its trigger (the free clock does not apply to one-shots).

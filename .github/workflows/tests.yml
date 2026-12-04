@@ -1,10 +1,10 @@
-# TESTS: every push to beta and every pull request runs the Node tests and the sequencer goldens.
+# TESTS: every push to beta or main and every pull request runs the Node tests and the sequencer goldens.
 # The sequencer goldens need a browser (headless Chrome), so `npm test` alone does not run them: three of them were
 # stale for two days in Nov 2026 without anyone noticing. The runner image ships Google Chrome; playwright is only the driver.
 name: Tests
 on:
   push:
-    branches: [beta]
+    branches: [beta, main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -15,14 +15,22 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash   # `bash -e -o pipefail`: a failing command before a pipe fails the step (audit C-1)
+    env:
+      PLAYWRIGHT: ${{ github.workspace }}/node_modules/playwright/index.mjs   # the browser tests find the driver here
+      TP_BROWSER_TESTS: 1   # audit H-1: the browser/UI suites run on every build (headless Chrome from the runner image)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: acorn (some tests cut functions out of index.html with it; they skip without it)
-        run: npm i --no-save --no-audit --no-fund acorn@8 acorn-walk@8 eslint@9 globals@15   # (eslint for the Lint step: one install, as a second --no-save install prunes the first)
+      - name: Dev dependencies (acorn for the drift tests, eslint for Lint; declared in package.json)
+        run: npm install --no-audit --no-fund
+      - name: Playwright driver (no browser download; the image has Chrome)
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-audit --no-fund playwright@1.56.1
       - name: Lint (a misspelled name, duplicate key or dead code fails the build; tools/lint.mjs, eslint.config.mjs)
         run: npm run lint
       - name: Node tests (npm test)
@@ -37,8 +45,6 @@ jobs:
           echo "::warning title=Node tests skipped in CI::$n tests SKIPPED (history-based or acorn): see the run summary"
           { echo "### Skipped Node tests: $n"; echo; sed 's/^/- /' skipped.txt; } >> "$GITHUB_STEP_SUMMARY"
           cat skipped.txt
-      - name: Playwright driver (no browser download; the image has Chrome)
-        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-audit --no-fund playwright@1.56.1
       - name: Sequencer goldens (page sequencer)
         run: PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" node tools/seq-golden.mjs
       - name: Sequencer goldens (audio-thread core)

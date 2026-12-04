@@ -9,9 +9,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const haveAcorn = [process.env.ACORN, '/opt/npm-tools/node_modules', path.join(ROOT, 'node_modules'), '/usr/lib/node_modules', '/usr/local/lib/node_modules'].some(d => d && fs.existsSync(path.join(d, 'acorn')));
 
-test('chains and waves worklets carry the current FX cores from index.html', { skip: !haveAcorn && 'acorn not installed' }, () => {
+test('chains and waves worklets carry the current FX cores from index.html', () => {   // audit H-3: no skip; without acorn the generator exits non-zero and this fails (run `npm install`)
   execFileSync(process.execPath, [path.join(ROOT, 'tools/make-fx-cores.mjs'), '--check'], { stdio: 'pipe' });
 });
 
