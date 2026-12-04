@@ -119,3 +119,28 @@ test('PLAY from a middle row: the clock starts at PLAY, a triggered LFO waits at
   assert.deepEqual(play(S, { row: 2 }, 16), ev);
   const a = tva, b = play(S, { row: 0 }, 16).filter(e => e.type === 'tva').slice(0, a.length); assert.ok(a.length >= 16); assert.deepEqual(a, b, 'the clock is beats since PLAY whatever the start row');
 });
+
+test('an older trigger folded later never replaces a newer one (NUD early / GRV): tb is the latest trigger beat', () => {
+  const st = { tb: null, dp: null, q: [] };
+  ctx.lfoPut(st, { b: 2, k: 0 }); ctx.lfoFold(st, 3); assert.equal(st.tb, 2);
+  ctx.lfoPut(st, { b: 1, k: 0 }); ctx.lfoFold(st, 3); assert.equal(st.tb, 2, 'a trigger at beat 1 applied after beat 2 does not move it back');
+  const st2 = { tb: 2, dp: null, q: [{ b: 1, k: 0 }] }, M = { sh: 2, rt: 3, dp: 100, tm: 1 };
+  assert.equal(ctx.lfoVal(M, st2, 2.5, 4), ctx.lfoVal(M, { tb: 2, dp: null, q: [] }, 2.5, 4), 'the same in lfoVal\'s queue scan');
+});
+
+test('TRIG Note FINISHED: a queued trigger inside the run of an accepted one is dropped (late DEL, early NUD)', () => {
+  // row 0: note with DEL 03 (3 ticks late = 0.0625 s at 6 ticks a line... 0.5 line), row 1: note with NUD FD (3 ticks early, back inside row 0's time)
+  const rows = [{ n: 48, c: cmd('DEL', 17) }, { n: 50, c: cmd('NUD', 0xFD) }, { n: -1 }, { n: -1 }];
+  const ev = pan(mkSong(rows, { 0: [L({ tm: 1, tf: 1, rt: 5 })] }), {}, 16);   // a 2 s run: only the first note counts
+  assert.ok(ev.length > 8);
+  const t1 = 0.125 - 3 * (0.125 / 6);   // the second note, 3 ticks early: the one that counts (the first, delayed to 0.1225 s, is queued inside its run and dropped)
+  ev.filter(e => e.t < 1.9).forEach(e => assert.equal(e.v, e.t < 0.125 - 1e-9 ? saw(0, 100) : saw((e.t - t1) * 2 / 4, 100), 't=' + e.t));
+});
+
+test('TRIG Note under HUMAN TIME: the trigger is the note\'s own (shifted) time', () => {
+  const rows = [{ n: -1 }, { n: -1 }, { n: 48 }, { n: -1 }];
+  const S = mkSong(rows, { 0: [L({ tm: 1, rt: 5 })] }, 1); S.insts = [{ hut: 50 }];
+  const evs = play(S, {}, 16), nt = evs.find(e => e.type === 'note');
+  assert.ok(nt && Math.abs(nt.t - 0.25) > 1e-6 && Math.abs(nt.t - 0.25) <= 0.05 + 1e-9, 'the note moved: ' + (nt && nt.t));
+  evs.filter(e => e.type === 'tpn' && e.track === 0 && e.t < 1.5).forEach(e => assert.equal(e.v, e.t < nt.t - 1e-9 ? saw(0, 100) : saw((e.t - nt.t) * 2 / 4, 100), 't=' + e.t));
+});
