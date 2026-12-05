@@ -27965,7 +27965,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 751;
+const BUILD = 753;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29263,6 +29263,9 @@ function projRows(){
 const modT = () => cFxT >= NT ? MT : cFxT;
 const modArr = () => { const a = S.perf && S.perf.lfo && S.perf.lfo[modT()]; return Array.isArray(a) ? a : []; };
 const modLab = L => tgtParse(L.id).t === modT() ? tgtLabel(L.id, true) : tgtLabel(L.id);
+/* TARGET cell (5 Dec, owner: long names squeezed the other columns): one FIXED width (MOD_TW) so every column stays put whatever the names; a name over it is cut with an ellipsis, the full one is in the cell's tooltip and the status line. Short form in the cell only: "TRACK 03 · " -> "T03 ", "MASTER · " -> "M ". */
+const MOD_TW = 18;
+const modCell = L => { let l = modLab(L).replace(/^TRACK (\d+) · /, 'T$1 ').replace(/^MASTER · /, 'M '); return l.length > MOD_TW ? l.slice(0, MOD_TW - 1) + '…' : l; };
 const modRate = rt => PLFO_RATE_NAMES[rt] || '?';
 /* RATE: SYNC | LINES (4 Dec, build 734). The cell shows the sync name (1/4, 2 bars) or, in LINES, "16 ln"; the beats a cycle come from lfoBpc. */
 const modLpb = () => Math.max(1, (S && S.lpb) || 4);
@@ -32406,7 +32409,7 @@ function info(){
     return `${trkLab(c.x)}${trkKind(c.x)} · TRIM ${trimS(m.trim)} · VOL ${dB(trackGain(m.vol))} · ${panS(m.pan)}` + (m.mute ? ' · muted' : '') + (m.solo ? ' · solo' : '') + (soloWhy(c.x) ? ' · ' + soloWhy(c.x) : '');
   }
   if (tv === 'mod'){ const M = modArr()[c.y], who = fxWho(cFxT) + ' · LFO ' + (c.y + 1);
-    return M ? `${who} · ${modLab(M)} · ${modShLong(M)}, ${modRtLong(M)} · depth ${hx(M.dp)} (${Math.round(M.dp / 255 * 100)}%) · ${modOptLong(M)}` : `${who} is empty · EDIT picks a target for it`; }
+    return M ? `${who} · TARGET ${tgtLabel(M.id)} · ${modShLong(M)}, ${modRtLong(M)} · depth ${hx(M.dp)} (${Math.round(M.dp / 255 * 100)}%) · ${modOptLong(M)}` : `${who} is empty · EDIT picks a target for it`; }
   const r = rowsOf(tv)[c.y]; if (!r || !r.info) return '';
   return typeof r.info === 'function' ? r.info(r.get ? r.get() : 0) : r.info;
 }
@@ -32717,7 +32720,7 @@ function draw(){
     for (const ch of ['L', 'R']) L.push([{t:ch + '   ', cls:'lb'}, {t:'', cls:'mm m1'}, {t:'', cls:'mm m2'}, {t:'', cls:'mm m3'}, {t:'', cls:'mm e'}, ' ', {t:'', cls:'mm lb'}]);
   } else if (tv === 'mod'){
     // MOD: one LFO a row (TARGET, SHAPE, RATE, DEPTH); an empty row shows a dash target
-    const A = modArr(), labsF = A.map(modLab), labs = labsF.map(l => l.length > 18 ? l.slice(0, 17) + '…' : l), tw = Math.max(6, ...labs.map(l => l.length)),   /* (a long target name is cut to 18 so the eight rows with MD TR PH fit the folded Fold; its title and the status line say it in full) */ sp = (q, n) => ' '.repeat(Math.max(0, n - q.length));
+    const A = modArr(), labsF = A.map(modLab), labs = A.map(modCell), tw = MOD_TW,   /* (fixed width: the columns never move; the full name is in the title and the status line) */ sp = (q, n) => ' '.repeat(Math.max(0, n - q.length));
     title = 'MOD ' + fxWho(cFxT); sub = A.length ? A.length + ' of ' + PLFO_MAX + ' LFOs' : 'no LFOs';
     L.push([{t:'   TARGET' + sp('TARGET', tw) + ' ', cls:'lb'}, {t:'SHAPE', cls:'lb mshb', title:'Drawn shapes: tap or click to open the shape editor (Shift+Enter on a SHAPE cell, or right-click it)'}, {t:'    RATE   DEP MD TR PH', cls:'lb'}]);
     for (let y = 0; y < PLFO_MAX; y++){ const M = A[y], n = {t:(y + 1) + '  ', cls:'lb'};
@@ -38731,7 +38734,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [751, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
+  [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
+  [751, '5 Dec', ['MOD: the columns keep one fixed width, so a long target name no longer squeezes the others. A long name is cut with an ellipsis (another track\u2019s targets start T03 instead of TRACK 03 \u00b7); hover it, or select it, to read the full name in the status line.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],
   [748, '5 Dec', ['Behind the scenes: the lock-screen / notification artwork is only set in a browser (http or https); inside the desktop apps it is skipped, which also removes a warning from their log.']],
