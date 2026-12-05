@@ -26719,10 +26719,12 @@ function msHook(el){ try { ['playing', 'pause', 'ended', 'volumechange', 'error'
 let msTitleNow = null;
 function msTitle(){ let f = ''; try { f = (typeof projTitle === 'function' ? projTitle() : typeof projLabel === 'function' && projLabel() || '').replace(/\.(thunder|json)$/i, ''); } catch(e){} return f || S.name || 'Song'; }
 function msIcon(p, sizes){ let u = p; try { u = new URL(p, location.href).href; } catch(e){} return {src:u, sizes, type:'image/png'}; }
+/* MediaImage src may only be http / https / data / blob: in a native shell the page is app:// (WebView2 / WKWebView), so the artwork is left out there (build 748); a browser is unchanged. */
+function msArtOk(){ try { return location.protocol === 'http:' || location.protocol === 'https:'; } catch(e){ return false; } }
 function msMeta(force){
   const ms = navigator.mediaSession; if (!ms || !bgOn || (!force && !tp.on) || tp.nc) return;   // (tp.nc: the shell has the one media notification while the native engine plays)
   const t = msTitle(); if (!force && t === msTitleNow) return; msTitleNow = t;
-  try { ms.metadata = new MediaMetadata({title:t, artist:'Thunder Plus', artwork:[msIcon('icons/plus-icon-192.png?v=3', '192x192'), msIcon('icons/plus-icon-512.png?v=3', '512x512')]}); if (!force) msLog('title now "' + t + '"'); } catch(e){}
+  try { ms.metadata = new MediaMetadata({title:t, artist:'Thunder Plus', artwork:msArtOk() ? [msIcon('icons/plus-icon-192.png?v=3', '192x192'), msIcon('icons/plus-icon-512.png?v=3', '512x512')] : []}); if (!force) msLog('title now "' + t + '"'); } catch(e){}
 }
 function bgPlay(on){
   if (on && tp.nc) return;   // NATIVE CORE: the shell's own media session; no hidden <audio> loop for nothing
@@ -27958,7 +27960,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 747;
+const BUILD = 748;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38724,6 +38726,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [748, '5 Dec', ['Behind the scenes: the lock-screen / notification artwork is only set in a browser (http or https); inside the desktop apps it is skipped, which also removes a warning from their log.']],
   [747, '5 Dec', ['Line art: the ROWS box on the folded phone matches the bar around it. The saved skin and screen are on before the first paint (no flash of the default look or the Synth page at start). Mac: colour-mix colours read back correctly; the MIDI panel no longer says "This browser" inside the app.']],
   [746, '4 Dec', ['Behind the scenes: the native test shells can switch on the test harness for their automated sweeps; nothing changes in the app.']],
   [745, '4 Dec', ['MOD: the SHAPE heading (which opens the drawn-shape editor) has a bigger tap area on a phone, and the pad help line on MOD says so.']],
