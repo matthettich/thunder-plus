@@ -73,7 +73,7 @@ exercise it, which is different from "passed".
 | 1 Transport | Play from row | not verified | not tested | **unknown** | — |
 | 2 Tracker commands | Any command entry / playback | not verified | not tested | **unknown** | Content editing deliberately untouched. |
 | 3 Engines on a pad | Synth page, Pad 00 `Kick` | Engine = **Tone drum** (`tone drum, rendered`), waveform drawn, `1.117 s peak -10.8 dB`, pad grid 00–17 visible incl. `LXR` pads and `SYN` pads | not tested | **unknown** | Did not cycle Layers / Bass / Voice / Acid / Machine / pump / SoundFont / LXR. |
-| 4 Track FX | Effect list opens | `Add effect` list has **67** entries (Air, Bus Comp, Compressor, EQ, Glue Comp, Limiter, … Flex (beat re-sequencer), Retrigger, Step gate, Trance gate) | not tested | **unknown** | List read from the page; no effect inserted. |
+| 4 Track FX | Effect list opens | The `Add effect` dropdown has 67 options: a `+ Add effect` header plus **66** effects (Air, Bus Comp, Compressor, EQ, Glue Comp, Limiter, … Flex (beat re-sequencer), Retrigger, Step gate, Trance gate) | not tested | **unknown** | List read from the page; no effect inserted. |
 | 4 Bus / master FX, pump FX, auto master | — | not verified | not tested | **unknown** | — |
 | 5 …chains / …waves | — | not verified | not tested | **unknown** | Tabs present in the header. |
 | 6 MOD | Open the MOD tab | `MOD TRACK 01`, `no LFOs`, `TARGET` column; hint `Ctrl+arrows change (on TARGET they step through the list) · Enter on TARGET picks one, on SHAPE / RATE steps on, on DEPTH types hex · Del removes the LFO · [ ] other track · Alt+← fx · Alt+→ project` | not tested | **unknown** | Rendered fine. |
