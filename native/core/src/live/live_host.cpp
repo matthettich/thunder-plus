@@ -23,6 +23,7 @@
 #include "midi/midi_spp.h"
 #include "modfx/modfx.h"
 #include "render/render.h"
+#include "render/live_cfg.h"
 #include "rt/num.h"
 
 namespace thunder {
@@ -79,6 +80,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     h->budget_ = o.max_pad_bytes ? o.max_pad_bytes : THUNDER_LIVE_DEFAULT_PAD_BYTES;
     h->maxSongBytes_ = o.max_song_bytes ? o.max_song_bytes : (uint64_t)THUNDER_LIVE_MAX_SONG_BYTES;
     h->players_.reset(new Players(nullptr, sr, maxVoices));        // no pads until the first snapshot: PadsHost::create publishes an EMPTY one, the first quantum adopts it
+    h->players_->setLiveOverridesRoute(true);                      // live engines (padLive): a pad the live pool has plays its engine; its buffer (the rendered twin) is the sampler route's sound otherwise
     h->players_->setDropLate(true);                                // ruling D-4: a note more than 0.15 s late is not played (stats.notes_late)
     if (o.flags & THUNDER_LIVE_F_PAGE_TIMING) h->players_->pool().setPageTiming(true);
     // (set below, once the mixer exists: FX1: page timing also means the page player's beat clock, as render_api.cpp sets it)
@@ -128,6 +130,8 @@ LiveHost::~LiveHost() {
   PlayPlan* pp; while (playBack_.pop(pp)) delete pp;
   { ChainsPlan* cp; while (chBack_.pop(cp)) dropChains(cp); }
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
+  delete livePend_.exchange(nullptr); delete liveBack_.exchange(nullptr);   // live engines: an offered pool never adopted, one handed back and not collected
+  if (players_) delete players_->adoptLive(nullptr);                        // the pool in use (nullptr when it is the players' own)
   if (midi_) { thunder_midi_free(midi_); midi_ = nullptr; }
 }
 
@@ -144,6 +148,7 @@ int LiveHost::collect() {
   int n = 0;
   n += (int)songSlot_.collect(); n += (int)busSlot_.collect(); n += (int)pdcSlot_.collect(); n += (int)masterSlot_.collect();
   n += (int)padsHost_->collect();
+  if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
@@ -256,7 +261,7 @@ int LiveHost::padSet(int pad, const float* l, const float* r, int64_t frames, do
   if (!same) {
     // THE BUDGET, judged before anything is allocated: what is held (current, in snapshots, retired and not yet freed, staged variations) plus what this call would add.
     const uint64_t add = (uint64_t)frames * (r ? 8u : 4u);
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + add > budget_) return kBudgetErr;
+    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;
   }
   int rc = padsHost_->setPad(pad, l, r, (int)frames, rate, nullptr, 0);
   if (rc == PadsHost::kOk && !same) { dropStagedVars(pad); padsDirty_ = true; }   // a pad whose audio changes loses its variations (staged ones too)
@@ -269,7 +274,7 @@ int LiveHost::padTake(int pad, float* block, bool stereo, int64_t frames, double
   if (frames > THUNDER_LIVE_MAX_PAD_FRAMES) return THUNDER_LIVE_E_LIMIT;
   collect();
   const uint64_t add = (uint64_t)frames * (stereo ? 8u : 4u);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
   const int rc = padsHost_->setPadTake(pad, block, stereo, (int)frames, rate);   // on any error the block is still the caller's
   if (rc == PadsHost::kOk) { dropStagedVars(pad); padsDirty_ = true; }
   refreshCtl();
@@ -310,7 +315,7 @@ int LiveHost::varSet(int ii, int kind, int num, int pad, const float* l, int64_t
     total += (size_t)frames * sizeof(float);
     if (total > (size_t)THUNDER_RENDER_MAX_PAD_BYTES || (pv.v.size() + (at == pv.v.size() ? 1 : 0)) > (size_t)THUNDER_RENDER_MAX_VARIATIONS) return THUNDER_LIVE_E_LIMIT;
     const size_t replaced = at < pv.v.size() ? pv.v[at].own.size() * sizeof(float) : 0;
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
+    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
     for (int64_t i = 0; i < frames; i++) if (!finite(l[i])) return THUNDER_LIVE_E_ARG;
     VarStage s; s.ii = ii; s.kind = (char)kind; s.num = num; s.frames = (int)frames; s.sr = rate; s.own.assign(l, l + frames); s.data = s.own.data();
     stagedVarBytes_ = stagedVarBytes_ - replaced + (size_t)frames * sizeof(float);
@@ -339,8 +344,68 @@ int LiveHost::fontAdd(const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTE
 int LiveHost::fontRemove(int) { return THUNDER_LIVE_E_UNSUPPORTED; }
 int LiveHost::padSf(int, int, int, int, const thunder_render_sf_params*, const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTED; }
 int LiveHost::padSfClear(int pad) { return pad < 0 || pad >= kRenderPads ? THUNDER_LIVE_E_ARG : 0; }   // (no preset can exist)
-int LiveHost::padLive(int, int, const uint8_t*, size_t, const thunder_render_live_params*) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::padLiveClear(int pad) { return pad < 0 || pad >= kRenderPads ? THUNDER_LIVE_E_ARG : 0; }   // (no node can exist)
+// LIVE ENGINES (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW: live_host.h padLive). Control thread.
+int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params) {
+  static_assert(kRenderPads <= kLivePads, "a render pad must fit the live pool");
+  if (pad < 0 || pad >= kRenderPads || !json || n == 0) return THUNDER_LIVE_E_ARG;
+  if (n > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;
+  collect();
+  try {
+    LivePadConfig cfg;
+    const LiveCfgErr ce = live_pad_config(kind, json, n, params, &cfg);
+    if (ce == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
+    if (ce != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;
+    const LiveWant* w = liveWant_[pad].get();
+    if (w && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
+    std::unique_ptr<LiveWant> nw(new LiveWant());
+    nw->kind = kind; nw->mask = cfg.trackMask; nw->json.assign(json, json + n); nw->cfg = cfg;
+    std::unique_ptr<LiveWant> keep = std::move(liveWant_[pad]);
+    liveWant_[pad] = std::move(nw);
+    const int r = rebuildLive();
+    if (r != THUNDER_LIVE_OK) liveWant_[pad] = std::move(keep);   // refused: the want (and the offered pool) as before
+    return r;
+  } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+
+int LiveHost::padLiveClear(int pad) {
+  if (pad < 0 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
+  if (!liveWant_[pad]) return THUNDER_LIVE_OK;   // (no node can exist)
+  collect();
+  std::unique_ptr<LiveWant> keep = std::move(liveWant_[pad]);
+  int r;
+  try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+  if (r != THUNDER_LIVE_OK) liveWant_[pad] = std::move(keep);
+  return r;
+}
+
+int LiveHost::rebuildLive() {
+  uint64_t est = 0;
+  for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask);
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
+  std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
+  if (!p) return THUNDER_LIVE_E_MEMORY;
+  size_t tot = 0, each[kRenderPads] = {};
+  for (int i = 0; i < kRenderPads; i++) {
+    if (!liveWant_[i]) continue;
+    if (!p->addPad(i, liveWant_[i]->cfg)) return THUNDER_LIVE_E_MEMORY;   // (a kind the pool does not build cannot get here: live_pad_config refused it)
+    each[i] = p->padBytes(i); tot += each[i];
+  }
+  std::memcpy(liveBytes_, each, sizeof each); liveBytesTotal_ = tot;
+  delete livePend_.exchange(p.release(), std::memory_order_acq_rel);   // an older offer the audio side never took: freed here
+  refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
+// Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load when nothing is offered.
+void LiveHost::adoptLivePool() {
+  if (livePend_.load(std::memory_order_relaxed) == nullptr) return;
+  if (stateA_ != THUNDER_LIVE_STATE_IDLE || stalledPlay_ || players_->live().active() != 0) return;   // only while stopped and the pool in use is silent (a swap cuts nothing that sounds)
+  if (liveBack_.load(std::memory_order_acquire) != nullptr) return;   // the control side has not taken the last one back yet: try again next quantum
+  LivePool* p = livePend_.exchange(nullptr, std::memory_order_acq_rel);
+  if (!p) return;
+  liveBack_.store(players_->adoptLive(p), std::memory_order_release);   // (nullptr when the replaced pool is the players' own: nothing to free)
+  liveAdopted_.fetch_add(1, std::memory_order_release);
+}
 
 int LiveHost::padsPublish() {
   collect();
@@ -893,6 +958,7 @@ void LiveHost::quantum() {
   const uint32_t nChainParams = chainParams_.avail();   // C2 L1: the snapshot of the edit ring BEFORE the command loop
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values
   const uint32_t nFxParams = fxParams_.avail();         // P3b: the same snapshot for the effects parameters (a record pushed after a commit that the loop did not see waits for the next quantum)
+  adoptLivePool();                                     // live engines: an offered pool, only while IDLE and silent (before the commands: a Play queued after it plays it)
   retryStalledPlay(qStart);
   if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // (a stalled play that started now)
   applyCommands(qStart, qStart + kLiveQuantum);

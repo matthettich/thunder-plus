@@ -69,9 +69,11 @@ extern "C" {
 uint32_t thunder_live_abi(void) { return THUNDER_LIVE_ABI; }
 
 uint32_t thunder_live_caps(void) {
-  // What THIS build has. The live host does not build SoundFonts, live-engine pads or a live-engine swap yet (LiveHost::fontAdd / padSf / padLive answer E_UNSUPPORTED): CAP_SF, CAP_LIVE_SWAP and CAP_ENGINES stay 0.
+  // What THIS build has. The live host does not build SoundFonts or a live-engine swap DURING a play yet (fontAdd / padSf answer E_UNSUPPORTED; padLive takes effect at the next stop): CAP_SF and CAP_LIVE_SWAP stay 0.
+  // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
+  c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
 #endif

@@ -105,7 +105,7 @@ static void test_static(void) {
   { const uint32_t c = thunder_live_caps();
     CHECK(c & THUNDER_LIVE_CAP_MASTER_SWAP, "P5 sets CAP_MASTER_SWAP");
     CHECK(c & THUNDER_LIVE_CAP_TAKE, "pad_take is built");
-    CHECK(!(c & (THUNDER_LIVE_CAP_SF | THUNDER_LIVE_CAP_LIVE_SWAP | THUNDER_LIVE_CAP_ENGINES)), "SoundFonts and live-engine pads are not in the live host: caps 0x%x", (unsigned)c); }
+    CHECK(!(c & (THUNDER_LIVE_CAP_SF | THUNDER_LIVE_CAP_LIVE_SWAP)) && (c & THUNDER_LIVE_CAP_ENGINES) == THUNDER_LIVE_CAP_ENGINES, "SoundFonts and the swap during a play are not in the live host, the four live engines are: caps 0x%x", (unsigned)c); }
   /* alloc / free */
   { float* b = thunder_live_alloc(1000); size_t i;
     CHECK(b != NULL, "alloc 1000"); if (b) { for (i = 0; i < 1000; i++) b[i] = (float)i; thunder_live_free(b); }
@@ -317,7 +317,8 @@ static void test_idle_and_args(void) {
   CHECK(thunder_live_font_add(L, (const uint8_t*)"RIFF", 4) == THUNDER_LIVE_E_UNSUPPORTED && thunder_live_font_add(L, NULL, 0) == THUNDER_LIVE_E_UNSUPPORTED, "font_add");
   CHECK(thunder_live_font_remove(L, 0) == THUNDER_LIVE_E_UNSUPPORTED, "font_remove");
   CHECK(thunder_live_pad_sf(L, 0, 0, 0, 0, NULL, NULL, 0) == THUNDER_LIVE_E_UNSUPPORTED, "pad_sf");
-  CHECK(thunder_live_pad_live(L, 0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)"{}", 2, NULL) == THUNDER_LIVE_E_UNSUPPORTED, "pad_live");
+  CHECK(thunder_live_pad_live(L, 0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)"{}", 2, NULL) == THUNDER_LIVE_E_ARG, "pad_live: a voice that is not a bass");
+  CHECK(thunder_live_pad_live(L, 0, 9, (const uint8_t*)"{}", 2, NULL) == THUNDER_LIVE_E_ARG, "pad_live: a kind not built");
   CHECK(thunder_live_pad_sf_clear(L, 0) == 0 && thunder_live_pad_live_clear(L, 0) == 0, "the clears: 0 (nothing to clear)");
   CHECK(thunder_live_pad_sf_clear(L, -1) == THUNDER_LIVE_E_ARG && thunder_live_pad_sf_clear(L, 256) == THUNDER_LIVE_E_ARG && thunder_live_pad_live_clear(L, -1) == THUNDER_LIVE_E_ARG && thunder_live_pad_live_clear(L, 256) == THUNDER_LIVE_E_ARG, "the clears: a bad pad");
   /* transport arguments (an IDLE host: queued, applied and dropped at the next quantum) */

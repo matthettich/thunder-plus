@@ -26,8 +26,12 @@ struct RenderedPad {
   bool kitDone = false;       // thunder_live_pad_kit succeeded (set by the publishing lambda: an E_BUSY retry repeats the lambda, and a pad whose take worked but whose kit did not still needs its kit)
 };
 
+// A kit slot whose voice is a live engine the live host builds (bass, vox, acid, mach): the voice object's JSON for thunder_live_pad_live. Its rendered twin is ALSO in `pads` (the sound while it has no node).
+struct LivePad { int slot = 0; int kind = 0; std::string json; };
+
 struct PadSet {
   std::vector<RenderedPad> pads;
+  std::vector<LivePad> live;        // n1/live-engines-host: the slots that play a live engine (applyLivePads)
   std::vector<std::string> notes;   // one line per pad the core could not render or rendered without something
   int dry = 0;                      // pads rendered WITHOUT a pad effect the core does not have
   int skipped = 0;                  // pads left empty (engine not rendered by the core, a refusal, no voice)
@@ -40,6 +44,13 @@ struct PadSet {
 
 // Renders every voice of kit `kitJson` (the `kit` member of a .thunder file) at `sr` Hz. bpm / lpb: the song's (songBpm(), songLpb()). Returns false only for an unreadable kit.
 bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out);
+
+// n1/live-engines-host: inside an engine call (control thread): every slot of `ps.live` gets thunder_live_pad_live, every other slot thunder_live_pad_live_clear (a no-op where it had none), so a reload or
+// an edited kit leaves exactly the live pads it names. Idempotent (an unchanged voice is not rebuilt), so an E_BUSY retry of the caller's lambda may repeat it. A refusal (budget, a voice the parse refuses) is NOT an
+// error of the load: that pad keeps playing its rendered twin and its slot is added to *refused (if given). Returns the number of live pads in place.
+int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused);
+// The live-engine kind (THUNDER_RENDER_LIVE_x) of an `engine` string, 0 when it is not one the live host builds.
+int liveKindOf(std::string_view engine);
 
 // The kit entry of slot i as the page's coreKitV makes it (index.html:23537): choke, syn (isSyn, index.html:4924: kit.held[i] when the project has no voice-per-track, else i >= 8), rel (relOf, seconds, 0 unless syn).
 // false for a slot with no voice. `kit` is the kit object (voices array, optional held).

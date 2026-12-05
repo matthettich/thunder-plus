@@ -135,11 +135,11 @@ extern "C" {
 /* caps (thunder_live_caps) */
 #define THUNDER_LIVE_CAP_EFFECTS 1u       /* tfx effects can be made (the effects library is linked); fx_plan does not answer E_UNSUPPORTED. Set by P5 when the core is built with THUNDER_HAVE_TFX */
 #define THUNDER_LIVE_CAP_MASTER_SWAP 2u   /* thunder_live_master_config works while a song plays (built in C++ by U37 P3, set by P5 in every build) */
-#define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (the live pool is swapped with the pads snapshot). NOT BUILT, and not set (P5): the live host has no live-engine pads at all yet, see CAP_ENGINES */
+#define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (the live pool is swapped with the pads snapshot). NOT BUILT, and not set: pad_live during a play is accepted and takes effect after the stop (the live pool is swapped only while IDLE and silent) */
 #define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work. NOT SET by P5: LiveHost does not wire SoundFonts yet, font_add / font_remove / pad_sf answer E_UNSUPPORTED whatever their arguments (pad_sf_clear: 0 for a pad in range) */
 #define THUNDER_LIVE_CAP_TAKE 16u         /* thunder_live_pad_take is available (PadsHost::setPadTake, built in P2; set by P5 in every build) */
 #define THUNDER_LIVE_CAP_CHAINS 0x200u    /* F_CHAINS exists and thunder_live_chain_edit works (bit 9: set by P5 / C2 in every build; bits 5..8 are CAP_ENGINES) */
-#define THUNDER_LIVE_CAP_ENGINES 0x1E0u   /* bits 5..8: live engines built: bass 1<<5, vox 1<<6, acid 1<<7, mach 1<<8 (THUNDER_RENDER_LIVE_x kind k: bit 4 + k). NONE is set by P5: pad_live answers E_UNSUPPORTED (pad_live_clear: 0 for a pad in range); a live pad stays on the SAMPLER route (ruling D8) */
+#define THUNDER_LIVE_CAP_ENGINES 0x1E0u   /* bits 5..8: live engines built: bass 1<<5, vox 1<<6, acid 1<<7, mach 1<<8 (THUNDER_RENDER_LIVE_x kind k: bit 4 + k). all four set (n1/live-engines-host): a pad given pad_live plays its engine whatever its route; its buffer stays the sound when it has no node */
 /* M1 */ #define THUNDER_LIVE_CAP_METERS2 0x400u   /* bit 10: thunder_live_meters_set, thunder_fx_type_name and the FXLVL / FXDYN records exist (METERS-DESIGN 5a; set in every build; needs F_METERS to be used) */
 
 typedef struct thunder_live thunder_live;
@@ -348,11 +348,11 @@ int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
 int thunder_live_pad_sf_clear(thunder_live* L, int pad);
 
-/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4; the voice JSON is copied and parsed; params->track_mask). The nodes are made HERE (a vox pad: 235 KB a masked
-   track; they count against the budget); nothing is allocated at a note. They do not change the route: set THUNDER_RENDER_ROUTE_LIVE too. THE CATCH: LivePool::addPad is a control call that today
-   must not overlap the audio thread (live_pool.h:71). With THUNDER_LIVE_CAP_LIVE_SWAP the new pool travels with the next pads snapshot and the audio side swaps to it at the quantum top: live voices
-   sounding at that moment are cut (released), the sampler's voices are not touched. WITHOUT the cap these calls are E_STATE while the state is not IDLE (and in IDLE they act at once; a threaded shell must also have no process call in flight: Players renders its live pool every quantum, so the cap is what makes the call safe against a running audio thread): the page then
-   changes live pads only between plays. Errors: E_ARG, E_LIMIT, E_STATE, E_MEMORY, E_UNSUPPORTED (a kind not built: see THUNDER_LIVE_CAP_ENGINES). pad_live_clear removes the pad's nodes (0 if none). */
+/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4; the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
+   plays its live engine whatever its route (the pad's buffer, e.g. the rendered twin, stays its sound while it has no node). Every change rebuilds the whole live pool on THIS thread (a vox pad: 235 KB a
+   masked track, counted against max_pad_bytes with the pads' buffers) and offers it to the audio side, which takes it at the top of a quantum only while the state is IDLE and no live voice still sounds:
+   so a call while a song plays is accepted and heard after the stop (THUNDER_LIVE_CAP_LIVE_SWAP is not set). The same voice again (kind, mask, bytes): nothing done. Nothing is allocated at a note; the
+   replaced pool is freed by a later control call (collect). Errors: E_ARG (pad, kind, JSON, params), E_LIMIT (budget, or JSON over 4 MiB), E_MEMORY. pad_live_clear removes the pad (0 if it had none). */
 int thunder_live_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params);
 int thunder_live_pad_live_clear(thunder_live* L, int pad);
 
