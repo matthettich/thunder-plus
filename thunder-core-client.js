@@ -530,7 +530,8 @@
     vars: new Map(),          // 'ii:vk:pad' -> {ii, vk, pad, data, sr, ver (the pad version it went with; 0 = not sent), bytes, sent}
     varKeep: 0, chopSig: new Map(),
     batchN: 0, commitT: 0, commitWait: 0, committed: 0, waiters: [],
-    kitSig: '', kitT: 0, kitRev: 0, toasted: false
+    kitSig: '', kitT: 0, kitRev: 0, toasted: false,
+    idFloor: 1                // put ids below this belong to an engine that has been rebuilt since: the shell's put store was cleared with it
   };
   NC.padProblem = '';         // '' or why a pad could not go to the core ('pad memory ...'): PC3's can() turns it into a fallback reason
 
@@ -555,9 +556,17 @@
     listen('err', function (m) {
       if (!NC.on || !m) return;
       var w = String(m.where || ''), msg = String(m.msg || '');
+      // A rebuild (dev.open, engine.reset, a lost device) clears the shell's put store. A buf.use we sent for a put that finished just before it reaches the NEW engine, which has no such put: this
+      // error is for an id of the earlier engine, and the pads go again on `engine up` anyway. Not a fault (Windows menus sweep: "no put with id N" after an Audio & MIDI change).
+      var np = w === 'buf.use' && /no put with id (\d+)/.exec(msg);
+      if (np && (+np[1]) < P.idFloor) return;
       if (/^(buf\.use|put|pad\.chop|pads\.commit|buf\.free)$/.test(w)) { log('native core client: pads: err from ' + w + ': ' + msg); if (PADMEM.test(msg)) problem('pad memory'); }
     });
-    listen('engine', function (m) { if (NC.on && m && m.up === true && P.api) { padReset(); NC.kit(P.api); } });   // the shell rebuilt the core (G13): send everything again
+    listen('engine', function (m) {
+      if (!NC.on || !m) return;
+      if (m.up === false) { padReset(); return; }   // being rebuilt: the core forgets every put and pad; nothing in flight may reach it
+      if (m.up === true && P.api) { padReset(); NC.kit(P.api); }
+    });   // the shell rebuilt the core (G13): send everything again
   }
   function forget(i) {
     var e = P.sent.get(i); if (!e) return;
@@ -565,7 +574,7 @@
     P.vars.forEach(function (v, k) { if (v.pad === i) { P.vars.delete(k); P.varKeep -= v.bytes; } });
   }
   function padReset(keepKit) {
-    P.gen++; P.q.length = 0; P.running = false;
+    P.gen++; P.q.length = 0; P.running = false; P.idFloor = P.nextId;
     clearTimeout(P.commitT); clearTimeout(P.commitWait); P.commitT = P.commitWait = 0;
     P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0;
     if (!keepKit) P.kitSig = ''; P.toasted = false; NC.padProblem = '';
