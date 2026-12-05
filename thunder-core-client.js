@@ -410,7 +410,7 @@
   function subscribe() {
     if (!tc || typeof tc.on !== 'function') return;
     var on = function (t, fn) { tc.on(t, fn); offs.push(function () { if (typeof tc.off === 'function') tc.off(t, fn); }); };
-    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load); } catch (e) { /* ignore */ } } });
+    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load, m.loadAvg); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2

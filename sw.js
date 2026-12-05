@@ -7,7 +7,7 @@ const FILES = ['./', './index.html', './manifest.webmanifest?v=9', './master-wor
   './chains/index.html', './chains/chains-worklet.js?v=61', './chains/dsp/tfx.wasm', './chains/fonts/Jost-400.woff', './chains/fonts/Jost-500.woff', './chains/fonts/Jost-600.woff', './chains/fonts/Jost-700.woff'];
 // LXR ENGINES: lxr/ is optional (GPL code that can be left out), so its files are cached when they are there and a
 // missing folder never stops the rest from installing.
-const OPTIONAL = ['./lxr/lxr-engine.js?v=2', './lxr/lxr.wasm?v=1', './thunder-core-client.js?v=18', './chains/icons/icon-192.png', './waves/icons/icon-192.png', './chains/manifest.webmanifest', './waves/manifest.webmanifest'];   // review P3-5: the chains/waves pages' own icon and manifest, offline
+const OPTIONAL = ['./lxr/lxr-engine.js?v=2', './lxr/lxr.wasm?v=1', './thunder-core-client.js?v=19', './chains/icons/icon-192.png', './waves/icons/icon-192.png', './chains/manifest.webmanifest', './waves/manifest.webmanifest'];   // review P3-5: the chains/waves pages' own icon and manifest, offline
 // cache:'reload': a new cache fills from the server, not from the HTTP cache (GitHub Pages serves 10-minute max-age), so a
 // rebuilt wasm or worklet can't be precached stale next to a new page.
 // ONE FILE AT A TIME (review P1-3): addAll failed the whole install on one 404 or blip, so the old worker stayed on forever. A
