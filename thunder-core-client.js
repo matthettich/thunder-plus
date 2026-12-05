@@ -776,7 +776,7 @@
   // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveS publishes the song.)
   function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
-  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend)
+  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
   function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; }
   function liveSoon() { if (L.t || !playSent || !L.sent) return; L.t = setTimeout(liveFlush, LIVE_MS); }
   function fin(x) { return typeof x === 'number' && isFinite(x); }
@@ -791,14 +791,14 @@
    *  {ok:false, busy:true} (or error 'busy': the core's ring of 16 was full) is not a refusal: the same list is sent again at the next tick. A timeout or a rejected ask counts as a refusal. */
   function fxvSend(t, k, kind, v) {
     var key = t + ':' + k; if (L.refused[key]) return;
-    var m = { t: 'fx.values', tr: t, slot: k, kind: kind, v: v }, g = L.gen;
+    var m = { t: 'fx.values', tr: t, slot: k, kind: kind, v: v }, g = L.gen, pn = L.pn[t];
     if (!tc || typeof tc.ask !== 'function') { send(m); return; }
     var p; try { p = tc.ask(m, FXV_MS); } catch (e) { L.refused[key] = 1; return; }
     Promise.resolve(p).then(function (r) {
-      if (g !== L.gen || !r || r.ok !== false) return;
+      if (g !== L.gen || pn !== L.pn[t] || !r || r.ok !== false) return;
       if (r.busy || r.error === 'busy') { L.retry[key] = 1; liveSoon(); return; }
       L.refused[key] = 1; delete L.retry[key];
-    }, function () { if (g === L.gen) L.refused[key] = 1; });
+    }, function () { if (g === L.gen && pn === L.pn[t]) L.refused[key] = 1; });
   }
 
   // One track's (or the master's) effect list: `raw` is what fx.plan would carry (plus the tempo the tempo-locked effects are mapped for), `str` the structure (which slots, which effect, on / off),
@@ -867,7 +867,7 @@
     for (var t = 0; t <= 32; t++) {
       var c = cur.fx[t], w = o.fx[t]; if (!c || !w || c === w) continue;
       var A = t < 32 ? S.tfx && S.tfx[t] : S.mfx, bpm = +S.bpm > 0 ? +S.bpm : 120;
-      if (c.str !== w.str) { send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
+      if (c.str !== w.str) { L.pn[t] = (L.pn[t] || 0) + 1; send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
       else for (var k = 0; k < c.p.length; k++) {   // (a slot whose values could not be sent, now or before, is left to the song)
         var np = c.p[k], op = w.p[k]; if (!np || !op) continue;
         for (var q = 0; q < 12; q++) if (np[q] !== op[q]) { send({ t: 'fx.set', tr: t, slot: k, p: np }); break; }

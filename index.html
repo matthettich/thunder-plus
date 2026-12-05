@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=20';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=21';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25669,7 +25669,8 @@ const ncSongHost = () => ({
   fxSlot:(f, sr, bpm) => { const T = f && TFX[f.type]; if (!T) return null;
     // PC6 (fx.values): a pump / modular slot's whole value list as the plan makes it. A pump slot's on a copy (pumpSync writes f.pump from the boxes, as tfxChain does, without touching the song's slot); a modular one is `mp`.
     if (T.pump){ let v = null; try { const g = Object.assign({}, f, {pump:Object.assign({}, f.pump)}); pumpSync(g); v = pumpPv(T, g); } catch(e){} return {kind:'pump', v}; }
-    if (T.mod){ let v = null; try { v = Array.from(T.map(f, sr, bpm)); } catch(e){} return {kind:'mod', v}; }
+    // 5 Dec (build 759): a MODFX effect's map() is an OBJECT by parameter name (in the table's order); Array.from(object) was [], so no CUT / COMP (classic) knob reached the core during PLAY. Not o.length: SPRING has a parameter called length.
+    if (T.mod){ let v = null; try { const o = T.map(f, sr, bpm); v = Array.from(Array.isArray(o) ? o : Object.values(o || {})); } catch(e){} return {kind:'mod', v}; }
     const p = new Array(12).fill(0); T.map(f, sr, bpm).forEach((v, i) => p[i] = v); return {kind:'fx', p}; },
   chainMods:() => { const o = {}; if (S.chainPatch && Array.isArray(S.chainPatch.modules)) for (const m of S.chainPatch.modules) if (m && m.id != null) o[m.id] = m.type; return o; },
   pdc:() => ({off:0, auto:1, on:2})[pdcModeOf()],
@@ -38824,6 +38825,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [760, '5 Dec', ['LOOP SEL now stays on until you turn it off. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
+  [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
   [756, '5 Dec', ['Settings > App has a new Diagnostics part at the bottom: Open debug panel shows the report to copy and paste into the chat, and in the Android app a tick (off by default) shows or hides the small debug tab on the left edge of the screen.']],
