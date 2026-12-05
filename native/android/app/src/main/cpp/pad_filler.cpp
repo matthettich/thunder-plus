@@ -97,7 +97,7 @@ bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* r
 // live:true (acid, mach, wavesl) AND the pump synths' live twins (pump/synth/pump-synth-engine.js: LIVE, which PsynCore.xeng() enters with live:true). A TABLE, kept by hand: test_android_live_engine.cpp reads index.html
 // and the pump file and fails when they drift (verify-n2 F14).
 bool padFxApplies(std::string_view e) {
-  static const char* const dry[] = {"bass", "vox", "acid", "mach", "wavesl", "pmonol", "ppolyl", "pcoill", "porbitl", "pfoldl", "pglossl", "ptractl", "pstrikel", "pboingl", "pfreezel", "pwobl", "plifel", "px0xl"};
+  static const char* const dry[] = {"bass", "vox", "acid", "mach", "wavesl", "pmonol", "ppolyl", "pcoill", "porbitl", "pfoldl", "pglossl", "ptractl", "pstrikel", "pboingl", "pfreezel", "pwobl", "plifel", "px0xl", "pacidl", "pkitl", "pmodall", "pphasel", "pprisml", "pvectorl", "pzipl", "pbreakl"};
   for (const char* d : dry) if (e == d) return false;
   return true;
 }
