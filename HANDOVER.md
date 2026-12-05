@@ -567,6 +567,11 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec: Settings > Sound: Exclusive mode switch for the native Windows shell (build 749, branch `beta-audio-exclusive`)
+- New row `naExclRow` (checkbox `naExcl`, after Audio buffer, before Input), shown only when the chosen output device says `exclusive: true` in `dev.list` (Windows WASAPI; never in browsers, Electron, Android or on the Mac). It sends `exclusive: true/false` with `dev.open` (client: `devExcl(outId)`, `devOpen` cfg / `aset.natExcl`; the page keeps its own copy `aset.natExcl` like `natSr` / `natBuf`, the shell keeps `audio.json`). The status line after the buffer line adds "Exclusive", or "Shared (exclusive refused: <why>)" when the shell fell back. Client `?v=17`. Test: `tests/native-exclusive-toggle.test.js`.
+### 5 Dec: Media Session artwork only on http(s) (build 748, branch `beta-mediasession-scheme`)
+- The shells' sweep logged "MediaImage src can only be of http/https/data/blob scheme: app://thunder/icons/plus-icon-192.png" on every play. `msMeta` now passes the artwork only when `location.protocol` is http: or https: (`msArtOk()`); browsers are unchanged. Test: `tests/mediasession-scheme.test.js`.
+
 ### 5 Dec: Line Art ROWS colour, no skin flash at start, WebKit colour / selection fixes (build 747, branch `beta-skin-startup`)
 - **ROWS box (owner: different colour from the boxes beside it on Line art).** Root cause: on the folded phone ROWS sits in the top bar (grey `--panel2` in Line art) but its buttons took the skin's button fill (white), while BPM / LPB and LEFT are transparent. `body.mob .top #tRowsV / #tRowsDn / #tRowsUp` now have `background:transparent`. Desktop was already consistent in every skin (checked all skins, computed colours of ROWS vs REC / LEFT).
 - **Skin / Synth flash at start.** Root cause: the saved skin (`applySkin(skin)`) and the saved screen (`setView`, near the end of the app script) apply after the first paint, and `view` defaults to `'synth'`. A tiny inline script in `<head>` now sets `data-skin` / `data-skinbase` from localStorage and adds `html.booting` (`visibility:hidden` on body, background from `thunderplus-skinbg-v1`, saved by `applySkin`); the app removes it right after the saved view is restored, and a 3 s timer removes it anyway.
@@ -1365,6 +1370,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- [ ] **Exclusive mode (5 Dec, build 749; Windows desktop app only).** Settings > Sound shows "Exclusive mode (lowest latency; other apps go silent)" for a WASAPI output. Tick it: the status line should say Exclusive and the output latency drop; with another app holding the device it should say "Shared (exclusive refused: ...)". Untick: back to shared. Not shown on Mac / phone / browser.
 
 **Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)**
 - [ ] Fold, Line art skin: ROWS (top bar, by BPM / LPB and LEFT) is the same grey as the bar around it, not a white box. Flip through two or three other skins: nothing looks different from before.
