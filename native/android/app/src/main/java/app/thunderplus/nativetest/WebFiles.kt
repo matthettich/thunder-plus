@@ -295,6 +295,9 @@ object WebFiles {
                 try {
                     writer.execute {
                         val name = nameOf(t)
+                        // the picker returned a file that already holds data (the owner picked an existing file): ask before writing over it
+                        val had = try { sizeOf(app, uri) } catch (e: Throwable) { null }
+                        if (ReplaceRules.needsAsk(had)) { val shown = shownName(app, uri, name); main.post { askReplace(a, t, uri, shown) }; return@execute }
                         val msg = try { copyOut(app, t.file, uri); Stats.saved++; t.reporter.report(SaveOutcome.SAVED, ""); SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); SaveMessages.failed(name, SaveMessages.reason(e)) }
                         Stats.last = msg.take(100)
                         drop(t.id)
@@ -304,6 +307,48 @@ object WebFiles {
             }
         }
         showNext()
+    }
+
+    private fun sizeOf(ctx: Context, uri: Uri): Long? = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    private fun shownName(ctx: Context, uri: Uri, fallback: String): String = try { ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null } } catch (e: Throwable) { null } ?: fallback
+
+    /** The Replace dialog that is open (main thread only) and the way to end it as cancelled; null when none. */
+    private var replaceOpen: Pair<android.app.AlertDialog, () -> Unit>? = null
+
+    /** MainActivity.onDestroy (main thread): a Replace dialog still open is removed by Android without its cancel listener, so end it here as cancelled (the page is told, the transfer is dropped). */
+    fun onActivityDestroyed() {
+        val r = replaceOpen ?: return
+        replaceOpen = null
+        try { r.first.dismiss() } catch (e: Throwable) { }
+        r.second()
+    }
+
+    /** Main thread. "Replace <name>?" with Replace / Cancel. Cancel leaves the file untouched and tells the page "cancelled" (as a cancelled picker does). Every way out ends the transfer exactly once. */
+    private fun askReplace(a: Activity, t: Transfer, uri: Uri, shown: String) {
+        val app = a.applicationContext
+        val gate = OnceGate()
+        val cancel = { if (gate.first()) { replaceOpen = null; Stats.cancelled++; Stats.last = "not saved (replace refused)"; t.reporter.report(SaveOutcome.CANCELLED, "replace refused"); drop(t.id); toast(app, SaveMessages.notSaved()) } }
+        if (a.isFinishing || a.isDestroyed) { cancel(); return }
+        try {
+            val d = android.app.AlertDialog.Builder(a).setTitle(ReplaceRules.title(shown)).setMessage(ReplaceRules.BODY)
+                .setPositiveButton("Replace") { _, _ -> if (gate.first()) { replaceOpen = null; writeChosen(app, t, uri) } }
+                .setNegativeButton("Cancel") { _, _ -> cancel() }
+                .setOnCancelListener { cancel() }.create()
+            replaceOpen = Pair(d, { cancel(); Unit })
+            d.show()
+        } catch (e: Throwable) { Log.i(TAG, "replace dialog: $e"); cancel() }   // no dialog, no overwrite
+    }
+
+    private fun writeChosen(app: Context, t: Transfer, uri: Uri) {
+        try {
+            writer.execute {
+                val name = nameOf(t)
+                val msg = try { copyOut(app, t.file, uri); Stats.saved++; t.reporter.report(SaveOutcome.SAVED, ""); SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); SaveMessages.failed(name, SaveMessages.reason(e)) }
+                Stats.last = msg.take(100)
+                drop(t.id)
+                main.post { toast(app, msg) }
+            }
+        } catch (e: Throwable) { Stats.failed++; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); drop(t.id); toast(app, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
     }
 
     /** temp file -> the chosen document, `"wt"` (truncate), flushed to the provider; the number of bytes written must equal the temp file's. */
