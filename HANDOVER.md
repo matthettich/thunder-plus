@@ -567,7 +567,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1182)
+### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1192)
 - **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
 - **Merged into `native`:**
   - #566 live engines (Bass, Voice, Acid, Machine) in the real-time host, so on Android and the native desktop apps those pads play live instead of their rendered twin. `Players` holds its live pool by pointer. `LiveHost::padLive` rebuilds the pool on the control thread, and the audio thread adopts it only while IDLE and silent, so an edit during a song is heard after STOP. The shells call `applyLivePads` after the pads are published. SongFit warns only for the pump synths' live twins. New ctest `live_engines` is bit-exact against SongRenderer and checks there is no allocation on the audio path. Full local ctest passed 301/301, and ASan/UBSan was clean.
@@ -592,7 +592,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - A live-pool swap DURING a play (`CAP_LIVE_SWAP`).
   - The Windows installer (NSIS / WiX calling `--register-file-type`).
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
-- **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
+- **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
@@ -1407,8 +1407,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
 
-**Native: live engines + desktop fixes (5 Dec; Android beta 1182, desktop-native-test)**
-- [ ] Fold (1182): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
+**Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)**
+- [ ] Fold (1192): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
 - [ ] Fold: turn a Bass pad's knob while the song plays. The change is heard after STOP and PLAY. That is by design for now; tell Claude if it gets in the way.
 - [ ] Mac + Windows native app: the same two checks.
 - [ ] Windows native: Settings › Sound lists the PC's outputs and inputs, and recording from an input works (WASAPI). With a WASAPI output, "Exclusive mode" appears. Ticked: the status says Exclusive (or Shared and why), and the sound continues.
