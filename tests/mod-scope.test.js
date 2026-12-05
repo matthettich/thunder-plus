@@ -10,7 +10,7 @@ function ctxOf(){
   const rates = cut(/^var PERF_SCENES = [^\n]*PLFO_RATES = [^\n]*\n/m, 'PLFO_RATES (set once, above the saved-song load: build 698)');
   const pure = cut(/var MS_CYC = 2[^\n]*\n[\s\S]*?function modScKey[^\n]*\n/, 'the scope maths');
   const c = vm.createContext({ Math, clamp: (v, a, b) => Math.min(b, Math.max(a, v)) });
-  vm.runInContext(rates + 'var PLFO_SHAPES = ["Sine","Triangle","Saw up","Saw down","Square","Random"];\nvar PLFO_RATE_NAMES = ["1/32"];\nconst modRate = rt => PLFO_RATE_NAMES[rt] || "?";\nvar S = { lpb: 8 };\n' + lfo + cut(/function lfoVal\([\s\S]*?\n\}\n/, 'lfoVal') + cut(/function lfoBpc\([^\n]*\n/, 'lfoBpc') + cut(/const modLpb = [^\n]*\n/, 'modLpb').replace('const ', 'var ') + cut(/const modRt = [^\n]*\n/, 'modRt').replace('const ', 'var ') + cut(/const modRtKey = [^\n]*\n/, 'modRtKey').replace('const ', 'var ') + pure, c); return c;
+  vm.runInContext(rates + 'var PLFO_SHAPES = ["Sine","Triangle","Saw up","Saw down","Square","Random"];\nvar PLFO_RATE_NAMES = ["1/32"];\nconst modRate = rt => PLFO_RATE_NAMES[rt] || "?";\nvar S = { lpb: 8 };\n' + lfo + cut(/function lfoVal\([\s\S]*?\n\}\n/, 'lfoVal') + cut(/function lfoBpc\([^\n]*\n/, 'lfoBpc') + cut(/const modLpb = [^\n]*\n/, 'modLpb').replace('const ', 'var ') + cut(/const modRt = [^\n]*\n/, 'modRt').replace('const ', 'var ') + cut(/const modRtKey = [^\n]*\n/, 'modRtKey').replace('const ', 'var ') + cut(/function lfoDraw\([\s\S]*?\n\}\n/, 'lfoDraw') + cut(/function lfShape[^\n]*\n/, 'lfShape') + cut(/^const modLib = [^\n]*\n(?:const [^\n]*\n)*?const modShKey = [^\n]*\n/m, 'the drawn-shape helpers') + pure, c); return c;
 }
 test('mod scopes: the window is whole cycles of the slowest LFO (more for Random)', () => {
   const c = ctxOf();
