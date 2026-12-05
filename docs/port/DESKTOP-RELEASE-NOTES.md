@@ -53,7 +53,7 @@ So today the shells' "Check for update" offers nothing from these releases. Deci
 - The shells' update check against a real release.
 
 ## Windows hardware punch list (ready to paste)
-Pump (MASTER, pump effects) is NOT in the Windows build yet (task W-PUMP is in progress): skip those; a missing pump is not a fail.
+Pump (MASTER, pump effects) is in the Windows build since #397 (merged 30 Nov, W-PUMP): the pump effects and synths should play, so a missing pump is a fail.
 
 - [ ] **Windows PC: first launch.** Download the Windows zip from the fixed link, extract all, run Thunder Plus.exe. Pass: SmartScreen shows "More info" then "Run anyway" (expected, unsigned), then the app window opens with the Thunder Plus page and no error box.
 - [ ] **Windows PC: a song plays through WASAPI on the default output.** Open a song and press play. Pass: sound comes from the default Windows output, no crackle, the meters move.
