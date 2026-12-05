@@ -27958,7 +27958,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 746;
+const BUILD = 747;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38724,7 +38724,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [746, '5 Dec', ['Line art: the ROWS box on the folded phone matches the bar around it. The saved skin and screen are on before the first paint (no flash of the default look or the Synth page at start). Mac: colour-mix colours read back correctly; the MIDI panel no longer says "This browser" inside the app.']],
+  [747, '5 Dec', ['Line art: the ROWS box on the folded phone matches the bar around it. The saved skin and screen are on before the first paint (no flash of the default look or the Synth page at start). Mac: colour-mix colours read back correctly; the MIDI panel no longer says "This browser" inside the app.']],
+  [746, '4 Dec', ['Behind the scenes: the native test shells can switch on the test harness for their automated sweeps; nothing changes in the app.']],
   [745, '4 Dec', ['MOD: the SHAPE heading (which opens the drawn-shape editor) has a bigger tap area on a phone, and the pad help line on MOD says so.']],
   [744, '4 Dec', ['MOD: three new tracker commands, LS1\u2013LS8, pick the shape of LFO 1\u20138 from that row on: 00\u201305 the stock waves, 10\u2013FF a shape you drew (the shape editor shows each one\u2019s number). A shape\u2019s number is never given to a new shape, and the help sheet lists the LFO commands. Old songs sound the same.']],
   [743, '4 Dec', ['MOD: draw your own LFO shapes. SHAPE now steps through the six stock waves and then your song\'s shapes; Shift+Enter on SHAPE (or tap the SHAPE heading, or right-click it) opens the shape editor: add, rename, duplicate and delete shapes, 16 to 64 steps, smooth or stepped, draw by dragging (or with the arrow keys). A one-shot holds its last value; deleting a shape sends the LFOs that use it back to Sine. Songs without drawn shapes sound exactly as before. (The pick-shape command comes in the next build.)']],
@@ -40222,8 +40223,9 @@ if (new URLSearchParams(location.search).has('pbshow')){ try {
 function coreTfx(){ const o = {}; for (const k in TFX) o[k] = {pump:!!TFX[k].pump, mod:!!TFX[k].mod, cv:TFX[k].cv || null, ps:(TFX[k].ps || []).map(q => q.lfo ? {k:q.k, min:q.min, max:q.max, lfo:true, pi:q.pi, ...(q.pb ? {pb:q.pb} : {})} : {k:q.k, min:q.min, max:q.max}),
   ...(TFX[k].pd ? {pd:TFX[k].pd.map(p => ({s:p.s, min:p.min, max:p.max, def:p.def, scale:p.scale, skew:p.skew, flags:p.flags}))} : {})}; return o; }
 function coreVars(){ return {vtrk, NSLOT, TFX:coreTfx()}; }
-/* AUDIT A-8: the test harness (it has eval) is never installed in the desktop app, whatever the URL says; only a plain browser test checkout gets it. */
-if (!window.thunderDesktop && new URLSearchParams(location.search).has('seqtest')) window.__seqTest = {
+/* AUDIT A-8: the test harness (it has eval) is never installed in the desktop app, whatever the URL says; only a plain browser test checkout gets it.
+   The native test shells (native/desktop) set thunderDesktop.sweep = true, and only when launched with --sweep-dir / --cdp-port, so their CI sweeps can use it. */
+if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLSearchParams(location.search).has('seqtest')) window.__seqTest = {
   idleSleep(m, d){ IDLE_SLEEP_S = m; IDLE_SLEEP_DESK_S = d; if (ctx && ctx.state === 'running'){ clearTimeout(bgSusT); bgSusT = setTimeout(bgIdle, bgWait()); } return {wait:bgWait(), hand:seqHandHere()}; },   // IDLE SLEEP test hook: shorter times
   idleState(){ return {state:ctx ? ctx.state : null, bgSus, armed:!!bgSusT}; },
   async load(text, name){ FIRST_SONG = false; await loadProjText(text, name || 'test.thunder'); return {name:S.name, bpm:S.bpm, nt:NT}; },

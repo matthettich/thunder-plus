@@ -567,7 +567,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 5 Dec: Line Art ROWS colour, no skin flash at start, WebKit colour / selection fixes (build 746, branch `beta-skin-startup`)
+### 5 Dec: Line Art ROWS colour, no skin flash at start, WebKit colour / selection fixes (build 747, branch `beta-skin-startup`)
 - **ROWS box (owner: different colour from the boxes beside it on Line art).** Root cause: on the folded phone ROWS sits in the top bar (grey `--panel2` in Line art) but its buttons took the skin's button fill (white), while BPM / LPB and LEFT are transparent. `body.mob .top #tRowsV / #tRowsDn / #tRowsUp` now have `background:transparent`. Desktop was already consistent in every skin (checked all skins, computed colours of ROWS vs REC / LEFT).
 - **Skin / Synth flash at start.** Root cause: the saved skin (`applySkin(skin)`) and the saved screen (`setView`, near the end of the app script) apply after the first paint, and `view` defaults to `'synth'`. A tiny inline script in `<head>` now sets `data-skin` / `data-skinbase` from localStorage and adds `html.booting` (`visibility:hidden` on body, background from `thunderplus-skinbg-v1`, saved by `applySkin`); the app removes it right after the saved view is restored, and a 3 s timer removes it anyway.
 - **WebKit pass (H9-NOTES section 6):** `rgbOf()` reads `color(srgb r g b [/ a])`; `-webkit-user-select` twins added to the last unprefixed `user-select` (index.html, chains, waves); the MIDI panel says "This app has no MIDI support." / "still starting" in a native shell instead of "This browser…" (the connect path already used `thunderCore` MIDI when its caps say so).
@@ -614,6 +614,8 @@ Tests only, no app change (index.html, BUILD and sw.js untouched). The three ski
 - `tests/mobile-header.test.js` (360px): **stale test, app is right.** Below 600 px on the Mobile setup the header is folded on purpose (builds 631 / 636): ROWS - / + and REC leave the header (ROWS: tap the number; REC: File menu > Record) and BPM / LPB sit by the CPU meter. The test now expects BPM then ROWS only below 600 px (and the three hidden ones hidden), and the full BPM / ROWS - v + / REC group in the tab row at 884; a source pin checks REC is still in the File menu.
 - `tests/modules-expr-editor.test.js` (CI run 47442398620, `waitForFunction` timed out at 20 s): the test now gives the two engine-report waits (condition waits already) a 60 s ceiling instead of 20 s (waiting for the engine up front was tried and made it worse: an idle page lets the engine stop). Same assertions. Passes locally (about 20 s); the flake itself could not be reproduced here, so this is a best-effort fix.
 
+### 4 Dec: sweep harness opt-in for native test shells (build 746, branch `beta-sweep-optin`)
+A-8 (build 742) left the `?seqtest` harness off whenever `window.thunderDesktop` exists, which also broke the native shells' CI sweeps (`native-desktop.yml`: `ready.mjs` waits for `__seqTest`; "the shell did not become ready in 120 s"). The gate is now `(!window.thunderDesktop || window.thunderDesktop.sweep === true) && ?seqtest`. Electron never sets `sweep` (a test pins that), and the native shells set it only when launched with `--sweep-dir` (Mac) / `--cdp-port` (Windows), so a normal launch is still protected. Test: `tests/electron-file-allow.test.js` (gate evaluated for no bridge / bridge / `sweep` false, 'true', true). Build 746 + `sw.js` bumped.
 ### 4 Dec: audit wave 6 (leaks and silence) (build 742, branch `beta-audit-w6-leaks`)
 Findings from `docs/audits/2026-12-04-code-review.md` (Parts 2, 3, 6), checked against beta build 741. Electron cannot run in the cloud session: the shell changes are covered by `tests/electron-file-allow.test.js` (main.js against a fake electron) and `tests/updater.test.js`, not by a real app.
 - **S-5 fixed (fail closed, no signing):** `electron/updater.js` direct download: no `digest` from GitHub = the file is deleted, never `shell.openPath`'d, and the person gets "downloaded but not opened" with the download page offered. A mismatch gets its own message. Code signing / `publisherName` / hardenedRuntime NOT added (owner: no paid signing). Auto-download for Windows installer / AppImage still rests on electron-updater's `latest.yml` sha512 (integrity, not authenticity): unchanged.
@@ -1364,7 +1366,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
-**Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 746)**
+**Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)**
 - [ ] Fold, Line art skin: ROWS (top bar, by BPM / LPB and LEFT) is the same grey as the bar around it, not a white box. Flip through two or three other skins: nothing looks different from before.
 - [ ] Phone and Mac: close and reopen the app on a non-default skin (Line art, Koss): no flash of the default look or the Synth page before your skin and last screen appear; the page never stays blank.
 - [ ] Mac: Settings, MIDI with a controller plugged in: it connects, or says "This app has no MIDI support." (not "This browser…").

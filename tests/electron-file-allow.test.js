@@ -158,6 +158,20 @@ test('S-3 / S-7 / A-8 / A-11: no clipboard-read grant, a malformed %-path is a 4
   assert.doesNotMatch(main.match(/const ALLOW = new Set\(\[[^\]]*\]/)[0], /clipboard-read/);
   assert.doesNotMatch(html, /navigator\.clipboard\.read\b/);
   assert.match(main, /try \{ p = decodeURIComponent\(new URL\(req\.url\)\.pathname\); \} catch \(_\) \{ return new Response\('Not found'/);
-  assert.match(html, /if \(!window\.thunderDesktop && new URLSearchParams\(location\.search\)\.has\('seqtest'\)\) window\.__seqTest/);
+  assert.match(html, /if \(\(!window\.thunderDesktop \|\| window\.thunderDesktop\.sweep === true\) && new URLSearchParams\(location\.search\)\.has\('seqtest'\)\) window\.__seqTest/);
   assert.match(html, /addEventListener\('message', e => \{ if \(e\.source !== window \|\| e\.origin !== location\.origin\) return;/);
+});
+
+test('A-8 opt-in: the harness gate is off with thunderDesktop, on only when thunderDesktop.sweep === true (native test shells)', () => {
+  const html = H.read('index.html'), m = html.match(/if \((\(!window\.thunderDesktop \|\| window\.thunderDesktop\.sweep === true\) && new URLSearchParams\(location\.search\)\.has\('seqtest'\))\) window\.__seqTest/);
+  assert.ok(m, 'gate present');
+  const gate = (td, search) => new Function('window', 'URLSearchParams', 'location', 'return ' + m[1])({ thunderDesktop: td }, URLSearchParams, { search });
+  assert.equal(gate(undefined, '?seqtest'), true, 'plain browser test checkout');
+  assert.equal(gate(undefined, ''), false, 'no query, no harness');
+  assert.equal(gate({}, '?seqtest'), false, 'Electron / a normal native launch');
+  assert.equal(gate({ sweep: false }, '?seqtest'), false);
+  assert.equal(gate({ sweep: 'true' }, '?seqtest'), false, 'only the boolean true');
+  assert.equal(gate({ sweep: true }, '?seqtest'), true, 'native shell launched for a sweep');
+  assert.equal(gate({ sweep: true }, ''), false);
+  assert.doesNotMatch(H.read('electron/main.js') + H.read('electron/preload.js'), /sweep/, 'Electron never sets it');
 });
