@@ -41,3 +41,7 @@ The Android app said "N pads play its rendered twin (the live engines are not in
   - A Voice level change is a parameter update; a Voice lyrics change takes the rebuild path.
   - The no-allocation run now includes a parameter update applied on the audio thread.
 - For the review: is "the top of the next quantum" fine (up to 2.7 ms later than the web app's message time)? Should the new `cut` glide? The JS doesn't glide either. Bass `set()` recomputes its partial tables in one go, so a big `parts` / `shape` jump steps at a quantum boundary, as the JS does at a message.
+- **Fable's review (5 Dec): read line by line, approved with two fixes pushed to this branch.**
+  - `padLive` read `livePend_` AFTER pushing the message. The audio side could take the message into the old pool, then adopt an offer built with the old values, and the control side would see no offer: stale values until the next change. It now reads `livePend_` before the push.
+  - `applyLiveParams` applies at most `kLiveParamsPerQuantum` (2) messages a quantum, in order (750 a second at 48 kHz). A Bass `set()` redoes 64 partials on each of the pad's nodes (up to 33 tracks), so an unbounded burst could cost a quantum.
+  - Answers: the top of the next quantum is fine; no glide on `cut` (same as the web app). Known and accepted: when `rebuildLive` fails after a parameter update with an offer pending, the update is still applied to the pool in use and the error is returned.

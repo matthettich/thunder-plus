@@ -149,8 +149,8 @@ int LiveHost::collect() {
   int n = 0;
   n += (int)songSlot_.collect(); n += (int)busSlot_.collect(); n += (int)pdcSlot_.collect(); n += (int)masterSlot_.collect();
   n += (int)padsHost_->collect();
-  if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }
-  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
+  if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
+  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
@@ -361,11 +361,12 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     if (w && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
     // n1/live-params: same kind and mask (vox: same lyrics) = a parameter update of the running nodes, heard at once (no rebuild)
     if (w && w->kind == kind && w->mask == cfg.trackMask && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt)) {
+      const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // review (5 Dec): read BEFORE the push. Read after it, the audio side could take the message (into the old pool) and then adopt the offer built with the old values, and this would see no offer: stale values until the next change
       std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = pad; m->cfg = cfg;
       if (!liveParams_.push(m.get())) return THUNDER_LIVE_E_BUSY;   // 64 updates queued and not yet taken by the audio side: the caller tries again (nothing changed)
       m.release();
       LiveWant* ww = liveWant_[pad].get(); ww->json.assign(json, json + n); ww->cfg = cfg;   // a later rebuild uses the new values
-      if (livePend_.load(std::memory_order_acquire)) return rebuildLive();   // an offered pool not adopted yet was built with the old values: offer one with the new ones (the message reaches the pool in use meanwhile)
+      if (pend) return rebuildLive();   // an offered pool not adopted yet was built with the old values: offer one with the new ones (the message reaches the pool in use meanwhile)
       return THUNDER_LIVE_OK;
     }
     std::unique_ptr<LiveWant> nw(new LiveWant());
@@ -423,7 +424,7 @@ void LiveHost::adoptLivePool() {
 void LiveHost::applyLiveParams() {
   if (liveParamHeld_) { if (!liveParamsBack_.push(liveParamHeld_)) return; liveParamHeld_ = nullptr; }
   LiveParamMsg* m;
-  while (liveParams_.pop(m)) {
+  for (int k = 0; k < kLiveParamsPerQuantum && liveParams_.pop(m); k++) {   // review (5 Dec): bounded per quantum (a Bass set() redoes 64 partials on each of the pad's nodes, up to 33 tracks); the rest wait one quantum, in order
     players_->live().setParams(m->pad, m->cfg);
     liveParamsApplied_.fetch_add(1, std::memory_order_release);
     if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
