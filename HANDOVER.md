@@ -567,6 +567,8 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec: Settings > Sound: Exclusive mode switch for the native Windows shell (build 749, branch `beta-audio-exclusive`)
+- New row `naExclRow` (checkbox `naExcl`, after Audio buffer, before Input), shown only when the chosen output device says `exclusive: true` in `dev.list` (Windows WASAPI; never in browsers, Electron, Android or on the Mac). It sends `exclusive: true/false` with `dev.open` (client: `devExcl(outId)`, `devOpen` cfg / `aset.natExcl`; the page keeps its own copy `aset.natExcl` like `natSr` / `natBuf`, the shell keeps `audio.json`). The status line after the buffer line adds "Exclusive", or "Shared (exclusive refused: <why>)" when the shell fell back. Client `?v=17`. Test: `tests/native-exclusive-toggle.test.js`.
 ### 5 Dec: Media Session artwork only on http(s) (build 748, branch `beta-mediasession-scheme`)
 - The shells' sweep logged "MediaImage src can only be of http/https/data/blob scheme: app://thunder/icons/plus-icon-192.png" on every play. `msMeta` now passes the artwork only when `location.protocol` is http: or https: (`msArtOk()`); browsers are unchanged. Test: `tests/mediasession-scheme.test.js`.
 
@@ -1368,6 +1370,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- [ ] **Exclusive mode (5 Dec, build 749; Windows desktop app only).** Settings > Sound shows "Exclusive mode (lowest latency; other apps go silent)" for a WASAPI output. Tick it: the status line should say Exclusive and the output latency drop; with another app holding the device it should say "Shared (exclusive refused: ...)". Untick: back to shared. Not shown on Mac / phone / browser.
 
 **Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)**
 - [ ] Fold, Line art skin: ROWS (top bar, by BPM / LPB and LEFT) is the same grey as the bar around it, not a white box. Flip through two or three other skins: nothing looks different from before.
