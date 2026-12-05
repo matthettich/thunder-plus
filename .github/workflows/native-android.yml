@@ -63,6 +63,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+          cache-read-only: ${{ github.ref != 'refs/heads/native' }}   # the default branch (main) never runs this, so without this no Gradle cache was ever written and every run fetched from Maven (429s, 5 Dec); pushes to native write it, PRs read it
       - name: Android SDK pieces (pinned)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -134,6 +135,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+          cache-read-only: ${{ github.ref != 'refs/heads/native' }}   # the default branch (main) never runs this, so without this no Gradle cache was ever written and every run fetched from Maven (429s, 5 Dec); pushes to native write it, PRs read it
       - name: Android SDK pieces (pinned)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
