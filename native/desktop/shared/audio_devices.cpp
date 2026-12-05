@@ -16,6 +16,7 @@ std::vector<AudioDevice> mergeAudioEndpoints(const std::vector<AudioEndpoint>& e
   auto fill = [](AudioDevice& d, const AudioEndpoint& e) {
     const int ch = e.channels > 0 ? e.channels : 2;
     if (e.input) { d.inId = "in:" + e.raw; d.inputs = ch; d.isDefaultIn = e.isDefault; } else { d.outId = "out:" + e.raw; d.outputs = ch; d.isDefaultOut = e.isDefault; }
+    if (e.canExclusive) d.exclusive = true;
     for (int r : e.rates) if (r > 0 && std::find(d.rates.begin(), d.rates.end(), r) == d.rates.end()) d.rates.push_back(r);
   };
   for (size_t i = 0; i < eps.size(); i++) {
@@ -42,7 +43,7 @@ std::string audioDevicesJson(const std::vector<AudioDevice>& devs) {
     s += "{\"id\":" + jsonQuote(d.id) + ",\"inId\":" + (d.inId.empty() ? "null" : jsonQuote(d.inId)) + ",\"outId\":" + (d.outId.empty() ? "null" : jsonQuote(d.outId)) + ",\"name\":" + jsonQuote(d.name) + ",\"backend\":" + jsonQuote(d.backend) +
          ",\"inputs\":" + std::to_string(d.inputs) + ",\"outputs\":" + std::to_string(d.outputs) + ",\"ins\":" + std::to_string(d.inputs) + ",\"outs\":" + std::to_string(d.outputs) + ",\"rates\":[";
     for (size_t k = 0; k < d.rates.size(); k++) { if (k) s += ","; s += std::to_string(d.rates[k]); }
-    s += std::string("],\"isDefaultIn\":") + (d.isDefaultIn ? "true" : "false") + ",\"isDefaultOut\":" + (d.isDefaultOut ? "true" : "false") + "}";
+    s += std::string("],\"isDefaultIn\":") + (d.isDefaultIn ? "true" : "false") + ",\"isDefaultOut\":" + (d.isDefaultOut ? "true" : "false") + ",\"exclusive\":" + (d.exclusive ? "true" : "false") + "}";
   }
   return s + "]";
 }
@@ -53,6 +54,17 @@ bool validateDevOpen(const DevOpenRequest& r, std::string* err) {
   if (r.buf != 0 && (r.buf < 16 || r.buf > 8192)) return bad("dev.open: buf must be 0 (leave the device as it is) or 16..8192 frames");
   if (r.out.size() > 512 || r.in.size() > 512) return bad("dev.open: an id is too long");
   return true;
+}
+
+ExclusiveOpen openMaybeExclusive(bool wanted, bool supported, const char* unsupportedWhy, const std::function<bool(bool, std::string*)>& tryOpen) {
+  ExclusiveOpen r; std::string e1, e2;
+  if (wanted && supported) {
+    if (tryOpen(true, &e1)) { r.ok = true; r.exclusive = true; return r; }
+    r.fellBack = true; r.why = "exclusive mode did not open (" + (e1.empty() ? std::string("no reason given") : e1) + "): the device is running in shared mode";
+  } else if (wanted) { r.fellBack = true; r.why = unsupportedWhy ? unsupportedWhy : "exclusive mode is not available here"; }
+  if (tryOpen(false, &e2)) { r.ok = true; return r; }
+  r.ok = false; r.err = e1.empty() ? e2 : ("exclusive: " + e1 + "; shared: " + e2);
+  return r;
 }
 
 OutChoice chooseOutput(const std::vector<AudioDevice>& devs, const std::string& wanted) {
@@ -85,6 +97,7 @@ AudioSettings AudioSettingsStore::load() const {
   const double sr = r.num("sr", 0), buf = r.num("buf", 0);
   s.sr = (sr == 0 || (sr >= 8000 && sr <= 384000)) ? (int)sr : 0;
   s.buf = (buf == 0 || (buf >= 16 && buf <= 8192)) ? (int)buf : 0;
+  s.exclusive = r.boolean("exclusive", false);
   if (s.out.size() > 512) s.out.clear();
   if (s.in.size() > 512) s.in.clear();
   return s;
@@ -96,7 +109,7 @@ bool AudioSettingsStore::save(const AudioSettings& s) const {
   fs::create_directories(fs::u8path(dir_), ec);
   const fs::path p = fs::u8path(dir_) / "audio.json", t = fs::u8path(dir_) / "audio.json.tmp";
   { std::ofstream o(t, std::ios::binary | std::ios::trunc); if (!o) return false;
-    o << "{\"out\":" << jsonQuote(s.out) << ",\"in\":" << jsonQuote(s.in) << ",\"sr\":" << s.sr << ",\"buf\":" << s.buf << "}"; o.flush(); if (!o) return false; }
+    o << "{\"out\":" << jsonQuote(s.out) << ",\"in\":" << jsonQuote(s.in) << ",\"sr\":" << s.sr << ",\"buf\":" << s.buf << ",\"exclusive\":" << (s.exclusive ? "true" : "false") << "}"; o.flush(); if (!o) return false; }
   fs::rename(t, p, ec);
   return !ec;
 }

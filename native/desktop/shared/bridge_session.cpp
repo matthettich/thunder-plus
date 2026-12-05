@@ -234,7 +234,7 @@ void BridgeSession::hello(const Call& h) {
   }
   std::string e;
   if (!host_.active()) {   // H7: the saved choice (audio.json) is the first output; the page's own dev.open follows after hello and rebuilds only when it differs
-    if (io_.settings) { const AudioSettings sv = io_.settings->load(); AudioConfig c; c.outId = sv.out; c.sampleRate = sv.sr; c.bufferFrames = sv.buf; host_.setAudioConfig(c); wantedOut_ = sv.out; wantedIn_ = sv.in; }
+    if (io_.settings) { const AudioSettings sv = io_.settings->load(); AudioConfig c; c.outId = sv.out; c.sampleRate = sv.sr; c.bufferFrames = sv.buf; c.exclusive = sv.exclusive; host_.setAudioConfig(c); wantedOut_ = sv.out; wantedIn_ = sv.in; }
     else wantedOut_ = host_.audioConfig().outId;
   }
   lifeGen_.fetch_add(1);
@@ -338,8 +338,11 @@ std::string BridgeSession::audioBody() {
   const LiveHost::AudioInfo a = host_.audioInfo();
   const double sr = a.sampleRate;
   char b[160];
-  std::snprintf(b, sizeof b, "\"sr\":%.0f,\"buf\":%d,\"latOut\":%d", sr, a.periodFrames, a.latencyFrames);
-  std::string o = std::string("\"audio\":{\"open\":") + (a.open ? "true" : "false") + ",\"name\":" + jsonQuote(a.name) + ",\"id\":" + jsonQuote(a.id) + "," + (a.open ? b : "\"sr\":0,\"buf\":0,\"latOut\":0") + "}";
+  std::snprintf(b, sizeof b, "\"sr\":%.0f,\"buf\":%d,\"latOut\":%d,\"latHw\":%d", sr, a.periodFrames, a.latencyFrames, a.hardwareLatencyFrames);
+  // N4: `exclusive` = what runs; `shared` = exclusive was asked for and is NOT what runs, `why` says why (never silent)
+  const bool fell = a.open && a.exclusiveWanted && !a.exclusive;
+  std::string o = std::string("\"audio\":{\"open\":") + (a.open ? "true" : "false") + ",\"name\":" + jsonQuote(a.name) + ",\"id\":" + jsonQuote(a.id) + "," + (a.open ? b : "\"sr\":0,\"buf\":0,\"latOut\":0,\"latHw\":0") +
+                  ",\"exclusive\":" + ((a.open && a.exclusive) ? "true" : "false") + ",\"shared\":" + (fell ? "true" : "false") + (fell ? ",\"why\":" + jsonQuote(a.why.empty() ? std::string("exclusive mode was not granted") : a.why) : std::string()) + "}";
   if (io_.input && io_.input->isOpen()) {
     const AudioInInfo i = io_.input->info();
     o += ",\"input\":{\"open\":true,\"name\":" + jsonQuote(i.name) + ",\"id\":" + jsonQuote(i.id) + ",\"channels\":" + std::to_string(i.channels) + ",\"sr\":" + std::to_string((long long)i.sampleRate) + ",\"buf\":" + std::to_string(i.periodFrames) + ",\"latIn\":" + std::to_string(i.latencyFrames) + "}";
@@ -365,10 +368,10 @@ void BridgeSession::closeInputKeepTake(const char* why) {
 
 void BridgeSession::devOpen(const Call& c) {
   auto fail = [&](const std::string& m) { err("dev.open", m); reply(c.id, "\"ok\":false,\"error\":" + jsonQuote(m) + ",\"err\":" + jsonQuote(m)); };
-  DevOpenRequest r; r.out = c.devOut; r.in = c.devIn; r.hasIn = c.hasIn; r.sr = c.devSr; r.buf = c.devBuf;
+  DevOpenRequest r; r.out = c.devOut; r.in = c.devIn; r.hasIn = c.hasIn; r.sr = c.devSr; r.buf = c.devBuf; r.exclusive = c.devExclusive;
   std::string e;
   if (!validateDevOpen(r, &e)) { fail(e); return; }
-  AudioConfig want; want.outId = r.out; want.sampleRate = r.sr; want.bufferFrames = r.buf;
+  AudioConfig want; want.outId = r.out; want.sampleRate = r.sr; want.bufferFrames = r.buf; want.exclusive = r.exclusive;
   bool rebuilt = false;
   if (!(host_.active() && host_.audioConfig() == want)) {
     if (!rebuild(want, &e)) { reply(c.id, "\"ok\":false,\"error\":" + jsonQuote(e) + ",\"err\":" + jsonQuote(e)); return; }
@@ -386,8 +389,11 @@ void BridgeSession::devOpen(const Call& c) {
       if (!same) { closeInputKeepTake("the input changed"); if (io_.input->open(ic, &inErr)) inCfg_ = ic; else { inCfg_ = AudioInConfig(); err("dev.open", "the input did not open: " + inErr); } }
     }
   }   // an input is only opened when the page names one
-  if (io_.settings) { AudioSettings sv; sv.out = r.out; sv.in = wantedIn_; sv.sr = r.sr; sv.buf = r.buf; io_.settings->save(sv); }
+  if (io_.settings) { AudioSettings sv; sv.out = r.out; sv.in = wantedIn_; sv.sr = r.sr; sv.buf = r.buf; sv.exclusive = r.exclusive; io_.settings->save(sv); }
   std::string body = std::string("\"ok\":true,\"rebuilt\":") + (rebuilt ? "true" : "false") + ",\"fellBack\":" + (note.fellBack ? "true" : "false") + ",\"requested\":" + jsonQuote(note.requested) + "," + audioBody();
+  { const LiveHost::AudioInfo ai = host_.audioInfo(); const bool fell = ai.open && ai.exclusiveWanted && !ai.exclusive;   // N4: the same three fields at the top, where the page reads the open result
+    body += std::string(",\"exclusive\":") + ((ai.open && ai.exclusive) ? "true" : "false") + ",\"shared\":" + (fell ? "true" : "false");
+    if (fell) body += ",\"why\":" + jsonQuote(ai.why.empty() ? std::string("exclusive mode was not granted") : ai.why); }
   if (!inErr.empty()) body += ",\"inError\":" + jsonQuote(inErr);
   reply(c.id, body);
 }

@@ -40,13 +40,29 @@ int main() {
   c = chooseInput(devs, "in:gone"); CHECK(c.id.empty() && c.fellBack, "a gone input: no input, reported");
   c = chooseInput(devs, ""); CHECK(c.id.empty() && !c.fellBack, "no input wanted");
 
+  // N4: exclusive mode. The list says per device whether it is possible (the backend's endpoints), the open falls back to shared with a reason.
+  { std::vector<AudioEndpoint> eps; AudioEndpoint o; o.raw = "aa"; o.name = "Speakers"; o.backend = "wasapi"; o.channels = 2; o.canExclusive = true; AudioEndpoint i = o; i.input = true;
+    eps.push_back(o); eps.push_back(i); AudioEndpoint m; m.raw = "bb"; m.name = "Mac"; m.backend = "coreaudio"; m.channels = 2; eps.push_back(m);
+    auto d = mergeAudioEndpoints(eps); const std::string js = audioDevicesJson(d);
+    CHECK(d.size() == 2 && d[0].exclusive && !d[1].exclusive && js.find("\"exclusive\":true") != std::string::npos && js.find("\"exclusive\":false") != std::string::npos, "N4 dev.list: exclusive per device (wasapi true, coreaudio false)");
+    thunder::JsonDoc jd; CHECK(jd.parse(js) && jd.root().size() == 2, "N4 the device list is still valid JSON"); }
+  { std::vector<bool> tries;
+    auto run = [&](bool want, bool sup, bool excOk, bool shOk) { tries.clear(); return openMaybeExclusive(want, sup, "no exclusive on this platform", [&](bool ex, std::string* e) { tries.push_back(ex); const bool ok = ex ? excOk : shOk; if (!ok && e) *e = ex ? "busy" : "gone"; return ok; }); };
+    auto r = run(false, true, true, true); CHECK(r.ok && !r.exclusive && !r.fellBack && r.why.empty() && tries == std::vector<bool>{false}, "N4 not asked: one shared attempt, nothing to report");
+    r = run(true, true, true, true); CHECK(r.ok && r.exclusive && !r.fellBack && tries == std::vector<bool>{true}, "N4 asked and granted: exclusive");
+    r = run(true, true, false, true); CHECK(r.ok && !r.exclusive && r.fellBack && r.why.find("busy") != std::string::npos && tries == std::vector<bool>({true, false}), "N4 exclusive refused: shared opens, the reason is kept: %s", r.why.c_str());
+    r = run(true, false, true, true); CHECK(r.ok && !r.exclusive && r.fellBack && r.why == "no exclusive on this platform" && tries == std::vector<bool>{false}, "N4 not supported (Mac): one shared attempt, the reason says why");
+    r = run(true, true, false, false); CHECK(!r.ok && r.err.find("busy") != std::string::npos && r.err.find("gone") != std::string::npos, "N4 both fail: the error has both reasons: %s", r.err.c_str()); }
   namespace fs = std::filesystem;
   const std::string dir = (fs::temp_directory_path() / "tpd-audio-settings-test").string();
   fs::remove_all(dir);
   AudioSettingsStore st(dir);
   CHECK(st.load() == AudioSettings(), "no file: defaults");
   AudioSettings a; a.out = "out:bb"; a.in = "in:bb"; a.sr = 96000; a.buf = 128;
-  CHECK(st.save(a) && st.load() == a, "saved and read back");
+  CHECK(st.save(a) && st.load() == a && !st.load().exclusive, "saved and read back");
+  a.exclusive = true; CHECK(st.save(a) && st.load() == a && st.load().exclusive, "N4 exclusive is saved and read back"); a.exclusive = false; st.save(a);
+  { FILE* f = std::fopen((dir + "/audio.json").c_str(), "wb"); std::fputs("{\"out\":\"out:x\"}", f); std::fclose(f); CHECK(!st.load().exclusive, "N4 an audio.json from before N4: exclusive false"); }
+  st.save(a);
   { FILE* f = std::fopen((dir + "/audio.json").c_str(), "wb"); std::fputs("{\"out\":\"out:x\",\"sr\":7,\"buf\":3}", f); std::fclose(f); }
   { AudioSettings b = st.load(); CHECK(b.out == "out:x" && b.sr == 0 && b.buf == 0, "a bad rate / buffer in the file is dropped, the id kept"); }
   { FILE* f = std::fopen((dir + "/audio.json").c_str(), "wb"); std::fputs("not json", f); std::fclose(f); CHECK(st.load() == AudioSettings(), "a damaged file: defaults"); }

@@ -42,6 +42,7 @@ int main() {
   LiveHost host([&] { auto o = std::unique_ptr<ConfigOut>(new ConfigOut(&ctl)); { std::lock_guard<std::mutex> g(om); out = o.get(); } return std::unique_ptr<AudioOut>(std::move(o)); });
   auto en = std::make_shared<FakeEnum>();
   en->devs = {FakeEnum::dev("spk", "Speakers", 0, 2, true), FakeEnum::dev("500r8", "500R8", 28, 2), FakeEnum::dev("hp", "Headphones", 0, 2)};
+  en->devs[1].exclusive = true;   // N4: a WASAPI-like device in the list (the others are not)
   FakeIn* fin = nullptr;
   InputCapture input([&] { auto p = std::unique_ptr<FakeIn>(new FakeIn()); fin = p.get(); return std::unique_ptr<AudioIn>(std::move(p)); });
   AudioSettingsStore store(dir);
@@ -59,7 +60,8 @@ int main() {
     CHECK(sink.find({"\"kind\":\"lost\""}).empty(), "no saved choice: no lost-device event");
 
     s.post("{\"t\":\"dev.list\",\"id\":2}"); s.drain();
-    { auto l = sink.find({"\"t\":\"reply\"", "\"id\":2"}); thunder::JsonDoc d; CHECK(d.parse(l) && d.root().boolean("ok") && d.root().arr("devices").size() == 3 && d.root().arr("devices").at(1).num("ins") == 28 && d.root().arr("devices").at(1).str("inId") == "in:500r8", "dev.list: three devices, the interface has 28 ins: %s", l.c_str()); }
+    { auto l = sink.find({"\"t\":\"reply\"", "\"id\":2"}); thunder::JsonDoc d; CHECK(d.parse(l) && d.root().boolean("ok") && d.root().arr("devices").size() == 3 && d.root().arr("devices").at(1).num("ins") == 28 && d.root().arr("devices").at(1).str("inId") == "in:500r8", "dev.list: three devices, the interface has 28 ins: %s", l.c_str());
+      CHECK(d.parse(l) && d.root().arr("devices").at(1).boolean("exclusive") && !d.root().arr("devices").at(0).boolean("exclusive") && l.find("\"exclusive\":false") != std::string::npos, "N4 dev.list: each device says whether exclusive mode is possible (the interface yes, the others no): %s", l.c_str()); }
 
     // dev.open: another output, rate and buffer -> a rebuild in the order the page needs (engine down, engine up with the new rate, then the reply)
     const size_t mark = sink.size();
@@ -78,6 +80,30 @@ int main() {
     { thunder::JsonDoc d; d.parse(sink.find({"\"t\":\"reply\"", "\"id\":5"})); CHECK(!d.root().boolean("ok") && d.root().str("error").find("sr") != std::string::npos && host.sampleRate() == 96000, "a bad rate: an error reply, the engine untouched"); }
     s.post("{\"t\":\"dev.open\",\"id\":6,\"out\":7}"); s.drain();
     { thunder::JsonDoc d; d.parse(sink.find({"\"t\":\"reply\"", "\"id\":6"})); CHECK(!d.root().boolean("ok"), "an id that is not a string: refused"); }
+
+    // N4: exclusive mode through dev.open. Same out / sr / buf / in as above so only `exclusive` differs; the last call puts it back.
+    auto devOpenEx = [&](int id, const char* exField) -> thunder::JsonDoc* {
+      static thunder::JsonDoc d;
+      s.post("{\"t\":\"dev.open\",\"id\":" + std::to_string(id) + ",\"out\":\"out:500r8\",\"sr\":96000,\"buf\":128,\"in\":\"in:500r8\"" + exField + "}"); s.drain();
+      const std::string idk = "\"id\":" + std::to_string(id); d.parse(sink.find({"\"t\":\"reply\"", idk.c_str()})); return &d; };
+    { auto r = devOpenEx(70, "")->root(); CHECK(r.boolean("ok") && !r.boolean("exclusive") && !r.boolean("shared") && !r.obj("audio").boolean("exclusive") && !r.obj("audio").boolean("shared") && r.obj("audio").str("why").empty() && r.obj("audio").num("latHw") == 64, "N4 an old dev.open (no exclusive): not exclusive, not 'shared because', the hardware latency part is reported"); }
+    { auto r = devOpenEx(71, ",\"exclusive\":true")->root(); const auto a = r.obj("audio");   // this platform (the fake: canExclusive false) has no exclusive mode
+      CHECK(r.boolean("ok") && r.boolean("rebuilt") && !r.boolean("exclusive") && r.boolean("shared") && r.str("why").find("only for WASAPI") != std::string::npos && !a.boolean("exclusive") && a.boolean("shared") && a.str("why") == r.str("why"), "N4 exclusive asked where there is none: the open works, exclusive false, shared true, why says so"); }
+    { auto r = devOpenEx(72, ",\"exclusive\":true")->root(); CHECK(r.boolean("ok") && !r.boolean("rebuilt") && r.boolean("shared"), "N4 the same exclusive ask again is a no-op (config equal) and still reports the fall-back"); }
+    devOpenEx(78, "");   // back to shared, so the next exclusive ask is a change (a rebuild)
+    { std::lock_guard<std::mutex> g(ctl.m); ctl.canExclusive = true; ctl.attempts.clear(); }
+    { auto r = devOpenEx(73, ",\"exclusive\":true")->root(); std::vector<bool> at; { std::lock_guard<std::mutex> g(ctl.m); at = ctl.attempts; }
+      CHECK(r.boolean("ok") && r.boolean("rebuilt") && r.boolean("exclusive") && !r.boolean("shared") && r.obj("audio").boolean("exclusive") && at.size() == 1 && at[0], "N4 exclusive granted: one exclusive attempt, exclusive true, not shared"); }
+    { AudioSettings sv = store.load(); CHECK(sv.exclusive && sv.out == "out:500r8", "N4 the exclusive choice is saved"); }
+    { std::lock_guard<std::mutex> g(ctl.m); ctl.exclusiveFails = true; ctl.attempts.clear(); }
+    { s.post("{\"t\":\"engine.reset\"}"); s.drain(); }   // the saved config is exclusive: a reopen tries exclusive, the device refuses, shared runs
+    { std::vector<bool> at; { std::lock_guard<std::mutex> g(ctl.m); at = ctl.attempts; }
+      s.post("{\"t\":\"dev.list\",\"id\":75}"); s.drain(); thunder::JsonDoc d; d.parse(sink.find({"\"t\":\"reply\"", "\"id\":75"})); const auto a = d.root().obj("audio");
+      CHECK(at.size() == 2 && at[0] && !at[1] && !a.boolean("exclusive") && a.boolean("shared") && a.str("why").find("AUDCLNT_E_DEVICE_IN_USE") != std::string::npos && a.str("why").find("shared mode") != std::string::npos, "N4 the device refuses exclusive: exclusive tried, then shared, and the audio body says why (never silent)"); }
+    s.post("{\"t\":\"dev.open\",\"id\":76,\"out\":\"out:500r8\",\"exclusive\":\"yes\"}"); s.drain();
+    { thunder::JsonDoc d; d.parse(sink.find({"\"t\":\"reply\"", "\"id\":76"})); CHECK(!d.root().boolean("ok") && d.root().str("error").find("exclusive") != std::string::npos, "N4 exclusive that is not a boolean: refused"); }
+    { std::lock_guard<std::mutex> g(ctl.m); ctl.exclusiveFails = false; ctl.canExclusive = false; }
+    { auto r = devOpenEx(77, "")->root(); CHECK(r.boolean("ok") && r.boolean("rebuilt") && !r.boolean("exclusive") && !r.boolean("shared"), "N4 back to the default config"); }
 
     // the input and its takes through the bridge
     s.post("{\"t\":\"rec.arm\",\"id\":10,\"ins\":[0,5,27]}"); s.drain();
