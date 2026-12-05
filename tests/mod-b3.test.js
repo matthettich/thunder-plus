@@ -133,7 +133,7 @@ test('sequencer: an edit of the library while playing is heard at the next step 
   const late = evs.filter(e => e.t > 1.4); assert.ok(late.length > 4 && new Set(late.map(e => e.v)).size > 3 && late.every(e => e.v >= 28 && e.v <= 228), 'deleted: Sine again');
 });
 test('the core is built from index.html (lfoDraw, lfShape, the dr argument)', () => {
-  const core = H.read('core/seq-core.js'); for (const s of ['function lfoDraw(st, sp, ph, loop)', 'function lfShape(A, id)', 'function lfoVal(M, st, b, lpb, f, dr)', 'lfShape(S.lfs, M.ls)']) assert.ok(core.includes(s), s);
+  const core = H.read('core/seq-core.js'); for (const s of ['function lfoDraw(st, sp, ph, loop)', 'function lfShape(A, id)', 'function lfoVal(M, st, b, lpb, f, dr, A)', 'lfShape(S.lfs, M.ls)']) assert.ok(core.includes(s), s);
 });
 
 // ---- a real page (opt-in: TP_BROWSER_TESTS=1 PLAYWRIGHT=...) ----
