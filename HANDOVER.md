@@ -1429,6 +1429,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 - [ ] **Phone and computer:** pick each of ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (group "pump") on a pad: it makes sound on a played note, the presets load and differ.
 - [ ] **Phone and computer:** the live twin of each ("... live") on a tracker track plays; KIT live and BREAK live play pads / slices from C-4 up the white keys.
 - [ ] **Computer:** PRISM, ZIP, BREAK: no pause or click on the first note; BREAK slices 1-16 each play a different part.
+
 **MOD columns (5 Dec; build 751)**
 - [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
 
