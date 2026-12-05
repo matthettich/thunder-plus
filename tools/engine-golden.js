@@ -53,7 +53,7 @@ function engine() {
 /* ---- the list of factory voices ----------------------------------------------------------------------------- */
 const DRUM_ENGINES = new Set(['tone', 'fmdrum', 'skin', 'breath', 'blip']);
 const NOT_COVERED = [
-  { what: 'pump synths (pmono, ppoly, pcoil, porbit, pfold, pgloss, ptract, pstrike, pboing, px0x, plife, pfreeze, pwob and live twins)', reason: 'wasm (pump/synth/pump-synth.wasm); already hashed by tests/pump-synth.test.js and tests/golden/pump-synth.json' },
+  { what: 'pump synths (pmono, ppoly, pcoil, porbit, pfold, pgloss, ptract, pstrike, pboing, px0x, plife, pfreeze, pwob, pacid, pkit, pmodal, pphase, pprism, pvector, pzip, pbreak and live twins)', reason: 'wasm (pump/synth/pump-synth.wasm); already hashed by tests/pump-synth.test.js and tests/golden/pump-synth.json' },
   { what: 'LXR drum voices (lxdrum, lxsnare, lxcym, lxhat), also inside ELECTRO.thunder', reason: 'lxr/lxr.wasm needs the lxr-engine.js glue loaded and a compiled module; no existing test loads it in Node, so it is not covered here (the sweep covers it in Chrome)' },
   { what: 'layer types plaits and elements, and wasm-backed layer presets', reason: 'need thunder-dsp.wasm (PL / TX), which the page instantiates; no Node loader exists in the tests' },
   { what: 'layer type waves and engine wavesl (waves live)', reason: 'need the waves engine (waves/waves-worklet.js, WavesDSP) and a patch; covered by tests/waves.test.js' },

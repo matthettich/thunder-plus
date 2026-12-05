@@ -1228,7 +1228,7 @@ body:not(.legon) .tside .tlegend{display:none}
 /* THE SIDE PANEL TAKES THE SKIN (owner, 15 Nov: "make the sidebar with the meters and instruments match the skin", "an awkward grey strip at the bottom if the command bar is on"): its ground is the tracker screen's own (--panel, as .tscr, the command bar and the tab strip), not --side, the paler tint the term skins give cards; the strip under it was the command bar's --panel against that paler ground. The text is the tracker's font (--mono), the offset block of its cards the skin's own light (--inv), not white. */
 :root .tside, :root .tside :is(button, select, input){font-family:var(--mono)}
 .tcmd.cmini{background:var(--panel)}
-:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1.5px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section) */
+:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section; 5 Dec, owner: same weight as the other lines, so 1px like .ttabs / .dock / .screen, not 1.5px) */
 .tside .tcard{flex:none; display:flex; flex-direction:column; min-height:0; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);
   box-shadow:4px 4px 0 0 var(--inv, #fff), 4px 4px 0 1.5px var(--line)}
 .tside .tcst .tstat{background:var(--ink); color:var(--inv); padding:5px 8px 6px; gap:1px}
@@ -3950,8 +3950,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <!-- …PUMP SYNTHS (26 Oct 2026): pump MONO, POLY and COIL as rendered synth engines (pump/synth/: the plugins' own DSP in
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
-<script src="pump/synth/pump-synth-meta.js?v=6"></script>
-<script src="pump/synth/pump-synth-engine.js?v=10"></script>
+<script src="pump/synth/pump-synth-meta.js?v=7"></script>
+<script src="pump/synth/pump-synth-engine.js?v=11"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
 <script src="pump/pump-meta.js?v=9"></script>
@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=19';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=20';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -8960,7 +8960,7 @@ const PW = {w:null, ready:false, wv:false, lx:false, ps:false, id:0, jobs:new Ma
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=2';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
-const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=6', 'pump/synth/pump-synth-engine.js?v=10'];
+const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=11'];
 function rwStart(plMod, txMod, lxMod, psMod){
   try {
     const sc = [...document.scripts].find(x => x.textContent.includes('===ENGINE ' + 'START==='));
@@ -9043,7 +9043,7 @@ function lnTempo(){
   return lnT; }
 /* LN TEMPO END */
 setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
-const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo   // LXR ENGINES: an LFO synced to the tempo
+const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
 function stale(i){ const c = slotAt(cache, i); return !c || slotAt(dirty, i) || c.sr !== padSR() || (c.bpm || 0) !== padBpm(i); }
 function install(i, c){ slotAt(padRev, i); padRev[i] = (padRev[i] || 0) + 1; cache[i] = c; dirty[i] = false; bufs[i] = null; if (typeof coreBuf === 'function') try { coreBuf(i); } catch(e){} }
 function bgRender(i){
@@ -10038,13 +10038,13 @@ const ENGINE_GROUPS = [
   const lxr = typeof LxrCore !== 'undefined' ? Object.keys(LxrCore.engines) : [];
   const G = [
     ['Layers', ['layers']],
-    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', ...lxr]],
-    ['Bass', ['acid', 'bass', 'pwob', 'pwobl']],
+    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pkit', 'pkitl', 'pbreak', 'pbreakl', ...lxr]],
+    ['Bass', ['acid', 'pacid', 'pacidl', 'bass', 'pwob', 'pwobl']],
     ['Analog', ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'mach', 'drift']],
-    ['Digital, FM & wavetable', ['table', 'phase', 'partials', 'vector', 'chip', 'pgloss', 'pglossl', 'bytebeat']],
-    ['Physical models', ['modal', 'pcoil', 'pcoill', 'scanned', 'strings', 'wind']],
+    ['Digital, FM & wavetable', ['table', 'phase', 'pphase', 'pphasel', 'partials', 'vector', 'pvector', 'pvectorl', 'chip', 'pgloss', 'pglossl', 'bytebeat']],
+    ['Physical models', ['modal', 'pmodal', 'pmodall', 'pcoil', 'pcoill', 'scanned', 'strings', 'wind']],
     ['Keys', ['piano', 'ep', 'organ']],
-    ['Pads & textures', ['swarm', 'porbit', 'porbitl', 'pfreeze', 'pfreezel', 'resynth', 'pfold', 'pfoldl']],
+    ['Pads & textures', ['swarm', 'porbit', 'porbitl', 'pfreeze', 'pfreezel', 'pzip', 'pzipl', 'resynth', 'pprism', 'pprisml', 'pfold', 'pfoldl']],
     ['Voice', ['vox', 'ptract', 'ptractl']],
     ['Modular', ['wavesl']],
     ['SoundFont', ['sf']]];
@@ -19319,7 +19319,7 @@ let plFailed = false;
   // LXR ENGINES: lxr/lxr.wasm, compiled here (and handed to the render Worker) when the engine file loaded
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
-  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=11').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=12').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -21075,7 +21075,7 @@ const pumpAllowed = t => t >= NT || isBusT(t);
 /* …PUMP: window.PumpFX, the interface the pop-up windows (later stages) use. Documented in docs/PUMP-FX.md; keep the two
    in step. A slot is addressed by (track, slot): track 0..NT-1, or NT (PumpFX.MASTER) for the master; slot 0..3. */
 const PumpFX = window.PumpFX = (() => {
-  const subs = new Set(), watchers = new Set(), lats = new Map();
+  const subs = new Set(), watchers = new Set(), lats = new Map(), learnOn = new Map(), lastFr = new Map();   // lastFr: each slot's latest telemetry frame, so a window opened again draws at once (AUTO MASTER, owner 5 Dec)
   let settleT = 0, pollT = 0;
   const arr = t => t >= NT ? S.mfx : (S.tfx && S.tfx[t]);
   const slotOf = (t, k) => { const A = arr(t), f = A && A[k]; return f && isPumpT(f.type) ? f : null; };
@@ -21140,13 +21140,25 @@ const PumpFX = window.PumpFX = (() => {
         if (pr.v[p.s] !== undefined) f.pump[p.s] = pumpClamp(p, pr.v[p.s]); else if (!keep.includes(p.s)) f.pump[p.s] = p.def; }
       f.pname = pr.n; apply(t, f, false); notify(t, opts.src); return true;
     },
-    hold(t, k, kind, a = 0, b = 0, c = 0, d = 0){ const f = slotOf(t, k), n = nodeOf(t); if (f && n) try { n.port.postMessage({phold:{key:keyOf(k, f), kind, a, b, c, d}}); } catch(e){} },
+    // Returns true when the message was posted (false: no such slot, or no audio node for the track right now), so a window can say so.
+    // AUTO MASTER (owner, 5 Dec): a LEARN start (kind 3, a = 1) is remembered here, with or without the window, so the song's STOP can end it (endLearns).
+    hold(t, k, kind, a = 0, b = 0, c = 0, d = 0){ const f = slotOf(t, k), n = nodeOf(t); if (!(f && n)) return false;
+      if (NCON() && tp.nc) return false;   // the native engine plays the song: nodeOf is its meter view, which has no pump slot to hand a hold to (the message would vanish while the window shows a LEARN)
+      try { n.port.postMessage({phold:{key:keyOf(k, f), kind, a, b, c, d}}); } catch(e){ return false; }
+      if (kind === 3 && typeOf(f) === 'master'){ const lk = (t >= NT ? 'M' : t) + '/' + keyOf(k, f); if (a === 1) learnOn.set(lk, performance.now()); else learnOn.delete(lk); }
+      return true; },
+    // The song's STOP ends every LEARN still listening (it uses what it heard, as FINISH LEARN does). Not for a quiet restart.
+    endLearns(){ let n = 0; for (const lk of [...learnOn.keys()]){ learnOn.delete(lk); const m = /^(M|\d+)\/(\d+):/.exec(lk); if (!m) continue; if (this.hold(m[1] === 'M' ? NT : +m[1], +m[2], 3, 2)) n++; } return n; },
+    learning(t, k){ const f = slotOf(t, k); return !!f && learnOn.has((t >= NT ? 'M' : t) + '/' + keyOf(k, f)); },
     // Telemetry ~31 times a second while subscribed (also while the song is stopped, as long as sound reaches the
     // effect); cb({gone:true}) once when the slot is emptied or gets another effect. Returns the unsubscribe function.
     subscribe(t, k, cb, opts = {}){
       const f = slotOf(t, k); if (!f || typeof cb !== 'function') return () => {};
       const s = {t, k, cb, key:keyOf(k, f), back:clamp(opts.back == null ? 8192 : opts.back | 0, 0, 32768), node:null};
       subs.add(s); poll();
+      // A window opened again has nothing to draw until the audio thread's next frame, and while the engine sleeps (or the song is stopped and
+      // silent) none comes: hand it the last one (without its sound rings) at once. Dropped with the song (clearLast).
+      const last = lastFr.get((t >= NT ? 'M' : t) + '/' + s.key); if (last) queueMicrotask(() => { if (subs.has(s)) try { cb(Object.assign({rings:[]}, last)); } catch(e){ console.warn('PumpFX subscriber', e); } });
       return () => { if (!subs.has(s)) return; subs.delete(s); if (s.node && !shared(s, s.node)) try { s.node.port.postMessage({ptel:{key:s.key, on:false}}); } catch(e){} poll(); };
     },
     onChange(cb){ watchers.add(cb); return () => watchers.delete(cb); },
@@ -21181,7 +21193,11 @@ const PumpFX = window.PumpFX = (() => {
     // for the app
     _feed(n, frames){ for (const fr of frames){
       if (fr.type === 8 || fr.type === 2) n.pmeter = n.pmeter || new Map(), n.pmeter.set(fr.slot, {key:fr.key, t:fr.t, at:performance.now()});
+      if (fr.rings && fr.t && fr.key) for (let t = 0; t <= NT; t++) if (nodeOf(t) === n){ const f = slotOf(t, fr.slot);
+        if (f && keyOf(fr.slot, f) === fr.key){ const lk = (t >= NT ? 'M' : t) + '/' + fr.key; lastFr.set(lk, {slot:fr.slot, key:fr.key, type:fr.type, sr:fr.sr, lat:fr.lat, t:fr.t});
+          if (typeOf(f) === 'master' && fr.t.length > 5 && fr.t[5] < 0.5 && performance.now() - (learnOn.get(lk) || 0) > 800) learnOn.delete(lk); } }   // (telemetry t[5]: MASTER is listening; a frame older than the start still says no, so only a later one counts: the plugin ended it by itself)
       for (const s of subs) if (s.node === n && s.key === fr.key && fr.rings) try { s.cb(fr); } catch(e){ console.warn('PumpFX subscriber', e); } } },
+    clearLast(){ lastFr.clear(); learnOn.clear(); },
     // …PUMP MASTER: a LEARN finished: the analysis goes into the slot (saved with the song), not an undo step of its own
     _pst(n, list){ for (let t = 0; t <= NT; t++) if (nodeOf(t) === n) for (const [slot, key, sk, text] of list){
       const f = slotOf(t, slot); if (!f || keyOf(slot, f) !== key || !f.pst || !(sk in f.pst) || f.pst[sk] === text) continue;
@@ -25328,7 +25344,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=16', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=17', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -25686,7 +25702,7 @@ const ncSongHost = () => ({
   notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
-  cpuIn:l => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (l - p.v) * 0.3 : l, t:now}; },   // NATIVE CPU (build 717): the clock event's load; eased (0.3) so the header does not jump
+  cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 754): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
@@ -26493,6 +26509,8 @@ function tStop(quiet){
   if (tp.on){ PB.stopT = performance.now(); PB.strayN = 0; if (!quiet) G('stop report', pbAfterStop); }   // (every stop, quiet ones too: the deaf-core check counts from the latest)
   if (tp.on && lk && !lk.restart) G('Link', lkStopped);   // ABLETON LINK: start / stop sync
   if (tp.timer) G('pump timer', () => tp.timer.stop());
+  // AUTO MASTER (owner, 5 Dec): the song's STOP ends a LEARN that is still listening (it keeps what it heard), whether or not its window is open. A quiet stop (a restart, a song change) leaves it alone.
+  if (!quiet && !handing) G('auto master learn', () => PumpFX.endLearns());
   // RESUME: where the song stopped (the positions last heard), the track it follows, and the cursor then
   if (tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean)) G('resume point', () => {
     const P = tp.pos.map(q => q && Object.assign({}, q)), want = tv === 'song' ? cs.song.x : cTrack;
@@ -27948,7 +27966,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -36901,6 +36919,8 @@ const mbuf = new Float32Array(512), mbuf2 = new Float32Array(1024);
 // the time the track effects take, which is most of what the tracker adds.
 /* NATIVE CPU (build 717): while the native engine plays, the page's own worklets do almost nothing, so the meter shows the engine's own load (the bridge's clock event, 1 = all of real time). null otherwise: the web path is unchanged. */
 function ncCpu(){ return tp.on && tp.nc && cpu.nat && performance.now() - cpu.nat.t < 1500 ? cpu.nat.v : null; }
+/* 5 Dec (build 754): the native PEAK hold, only where the shell also sends the average (then ncCpu() is the average); null from an older shell, whose one figure is ncCpu(). */
+function ncPeak(){ return tp.on && tp.nc && cpu.nat && cpu.nat.avg && performance.now() - cpu.nat.t < 1500 ? cpu.nat.pk : null; }
 function fxLoads(){
   const L = []; if (!rt) return L;
   rt.pl.buses.forEach((b, t) => { if (t < NT && b.fx) L.push([d2(t + 1), b.fx.load || 0]); });
@@ -36967,7 +36987,7 @@ function cpuMeter(){
   const txt = v == null ? '0%' : Math.round(v * 100) + '%', wid = v == null ? '0' : Math.min(100, v * 100).toFixed(0) + '%';
   const drop = now - glitch.t < 3000;   // a dropout in the last 3 s turns the meter red
   const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (nv == null && ((cap && cap.under > 0) || drop)));   // (native: the browser's own dropout counters say nothing about the native engine)
-  const ttl = nv != null ? 'Native (beta)’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
+  const ttl = nv != null ? (ncPeak() != null ? 'Native (beta)’s average cost over about a second: how much of real time it uses for every sound, effect and voice. Short peaks over 100% are absorbed by the buffer; it can’t keep up when this stays near or over 100%. Tap for the peak.' : 'Native (beta)’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.') : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
     + (glitch.n ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
   // BATTERY: touch the DOM only when something shown changed (a rewrite every 500 ms kept the page restyling while idle)
   const key = txt + '|' + wid + '|' + warn + '|' + hot + '|' + ttl; if (b._cpuKey === key) return; b._cpuKey = key;
@@ -37039,12 +37059,13 @@ function cpuRank(m){
   const sum = parts.reduce((a, x) => a + x.v, 0), total = typeof m.total === 'number' ? m.total : null, list = parts.slice();
   if (total != null && (total - sum >= 0.02 || m.native)) list.push({name:m.native ? 'Native (beta), everything in it (drums, synths, effects, mixing)' : 'Everything else in the audio engine (drums, synth voices, mixing)', v:total - sum, part:false});
   list.sort((a, b) => b.v - a.v); const top = list.slice(0, 5).map(x => ({name:x.name, share:pct(x.v), v:x.v, part:x.part}));
-  const head = m.native ? 'Native (beta): ' + pct(total) + ' of real time. This is the engine’s whole cost; there is no per-effect breakdown yet.' : total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
+  const head = m.native ? (m.peak != null ? 'Native (beta): average ' + pct(total) + ' · peak ' + pct(m.peak) + ' of real time. Short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%. This is the engine’s whole cost; there is no per-effect breakdown yet.' : 'Native (beta): ' + pct(total) + ' of real time. This is the engine’s whole cost; there is no per-effect breakdown yet.') : total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
   const d = m.drops | 0, l = m.late | 0, st = m.stalls | 0, s = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   let keep;
   if (total != null && total > 1) keep = 'Not keeping up: the audio engine is over 100%.';
   else if (d) keep = 'Not keeping up: ' + s(d, 'dropout') + ' in the last minute' + (l ? ' and ' + s(l, 'late note') : '') + '.';
   else if (l) keep = 'Mostly keeping up: ' + s(l, 'late note') + ' in the last minute (worst ' + Math.round((m.worstLate || 0) * 1000) + ' ms), no dropouts.';
+  else if (m.native) keep = 'The native engine\u2019s dropout history is not shown here yet: judge by what you hear and by the average staying below 100%.';   // (review, 5 Dec: its drops / late are not measured, so they are not reported as zero)
   else if (!m.playing && !m.engine) keep = 'The audio engine has not started yet.';
   else keep = (m.playing ? 'Keeping up: no' : 'Nothing playing. No') + ' dropouts or late notes in the last minute' + (st ? ', but ' + s(st, 'screen stall') + ' (the screen froze for over 0.1 s)' : '') + '.';
   let tip;
@@ -37075,7 +37096,7 @@ function cpuFxTop(A, sl, nameOf){
 }
 function cpuMeasured(){
   const nv = ncCpu();
-  if (nv != null) return {total:nv, peak:null, parts:[], native:true, drops:0, late:0, worstLate:0, stalls:0, playing:true, engine:true, latency:latOf(), lowPower:!!lpOn, screen:scrRead('draw'), seqPage:null};   // (the page's own drops / late notes are about its worklets, not the native engine)
+  if (nv != null) return {total:nv, peak:ncPeak(), parts:[], native:true, drops:0, late:0, worstLate:0, stalls:0, playing:true, engine:true, latency:latOf(), lowPower:!!lpOn, screen:scrRead('draw'), seqPage:null};   // (the page's own drops / late notes are about its worklets, not the native engine)
   const now = performance.now(), cap = cpu.cap && now - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && now - cpu.probe.t < 1500 ? cpu.probe : null;
   const tn = t => { const nm = S.mix && S.mix[t] && S.mix[t].nm; return 'Track ' + d2(t + 1) + (nm ? ' ' + nm : ''); }, parts = [];
   if (rt){ rt.pl.buses.forEach((b, t) => { if (t >= NT) return; if (b.fx && b.fx.load) parts.push({name:'Effects · ' + tn(t) + cpuFxTop(S.tfx[t], b.fx.sl, fxNameOf), v:b.fx.load}); if (b.chn && b.chn.load) parts.push({name:'Chains · ' + tn(t), v:b.chn.load}); });
@@ -37479,6 +37500,7 @@ function altDrag(e, x, y){
    Shift slows a drag down (27 Oct: Shift took big steps). */
 const valCell = (s, x, y) => !!s && !onPset() && (tv === 'mixer' ? y === 0 || y === 1 || (y === 7 && (x === 0 || x === 2))
   : tv === 'mod' ? x >= 1 && y >= 0 : (tv === 'fx' || tv === 'inst' || tv === 'project') && y >= 0 && !(tv === 'fx' && y >= 1 && y <= FXSLOTS) && !s.classList.contains('lb') && !s.classList.contains('act'));   // FX slot rows: a drag moves the effect (FX SCREEN DRAG), never swaps it (2 Nov)
+let mstTapT = 0;   // AUTO MASTER label on the Mixer (owner, 5 Dec): one tap only selects it; a second tap within 450 ms (a double-click) opens it
 const gridDown = e => {
   // RIGHT-CLICK (Ctrl+click on a Mac): the cell under the mouse becomes the cursor, unless it is inside the selection
   // (which stays); the contextmenu event that follows opens the commands there (cmdCtx). Nothing is edited or dragged.
@@ -37531,7 +37553,7 @@ const gridDown = e => {
   if (mselDown(e, x, y)) return;   // MOUSE SELECT: drag selects, Shift-click extends, a selection drags to move or copy
   // While selecting, a tap only moves the selection's corner there: it never opens or edits the cell.
   if (selA && selA.v === tv && GRIDV.has(tv) && y >= 0){ c.x = x; c.y = y; draw(); return startScroll(e); }
-  if (tv === 'mixer' && y === 7){ if (x === 1){ c.y = 7; c.mx = 1; draw(); openMst(); return; } if (c.mx === 1){ c.mx = x; c.y = 7; draw(); return startScroll(e); } }
+  if (tv === 'mixer' && y === 7){ if (x === 1){ const now = performance.now(), dbl = mstTapT && now - mstTapT < 450 && c.y === 7 && c.mx === 1; c.y = 7; c.mx = 1; draw(); if (dbl){ mstTapT = 0; openMst(); } else mstTapT = now; return; } if (c.mx === 1){ c.mx = x; c.y = 7; draw(); return startScroll(e); } }
   // (the master row's cells are numbered by mx, not track: GAIN STAGING, 27 Oct, added OUT as mx 2)
   const was = tv === 'mixer' && y === 7 ? c.y === 7 && (c.mx || 0) === x : GRIDV.has(tv) || tv === 'mixer' || tv === 'mod' ? c.x === x && c.y === y : c.y === y;
   if (e.pointerType === 'mouse' && e.button === 0 && valCell(s, x, y)){   // VALUE MOUSE: the drag changes it from the start
@@ -38777,6 +38799,10 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
 const CHANGES = [
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
   [756, '5 Dec', ['Settings > App has a new Diagnostics part at the bottom: Open debug panel shows the report to copy and paste into the chat, and in the Android app a tick (off by default) shows or hides the small debug tab on the left edge of the screen.']],
+  [755, '5 Dec', ['AUTO MASTER: LEARN pressed while a song plays now starts at once (a start that gets lost is sent again), the stop button counts the seconds it has heard and says when no sound is reaching it, and the song\u2019s STOP ends a LEARN that is still listening.', 'AUTO MASTER\u2019s window draws straight away when you open it again. On the Mixer, one tap on the AUTO MASTER label only selects it; a double tap opens it. Closing the window with a tap no longer presses the button underneath (it often pressed REC).']],
+  [754, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second (it shows the average once you have a native app build that sends it; older app builds keep showing the one figure, the peak), so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
+  [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
+  [752, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
   [751, '5 Dec', ['MOD: the columns keep one fixed width, so a long target name no longer squeezes the others. A long name is cut with an ellipsis (another track\u2019s targets start T03 instead of TRACK 03 \u00b7); hover it, or select it, to read the full name in the status line.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],
@@ -40407,7 +40433,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=10"></script>
+<script src="pump/ui/kit.js?v=11"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
@@ -40418,7 +40444,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
 <script src="pump/ui/band.js?v=1"></script>
 <script src="pump/ui/wide.js?v=1"></script>
 <script src="pump/ui/heat.js?v=1"></script>
-<script src="pump/ui/master.js?v=3"></script>
+<script src="pump/ui/master.js?v=4"></script>
 <script src="pump/ui/gate.js?v=1"></script>
 <script src="pump/ui/tune.js?v=2"></script>
 <script src="pump/ui/chop.js?v=1"></script>
