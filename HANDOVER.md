@@ -594,6 +594,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
+### 5 Dec: MOD fixed column widths (build 751, branch `beta-mod-columns`, PR into `beta`)
+- Owner: "MOD target names are causing that window to compress everything next to them." Cause: the TARGET column was as wide as the longest name (`tw`), so a long name widened the line and the Fold's fit shrank every column. Now `MOD_TW = 18` is fixed: every row has the same column widths; `modCell` cuts a longer name with an ellipsis and shortens another track's prefix (`TRACK 03 · ` -> `T03 `, `MASTER · ` -> `M `). The cell's `title` and the status line (new `TARGET <full name>`, like SHAPE's detail) have the full name. Test: `tests/mod-columns.test.js` (browser part: Fold 380 x 800 and desktop, opt-in TP_BROWSER_TESTS=1).
+- [ ] (punch list) Fold and desktop, MOD with a long target (a pump effect parameter, a …chains parameter, another track's): the other columns stay where they are, the name is cut with an ellipsis, and the status line shows the full name.
+
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
 - Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
@@ -1411,6 +1415,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**MOD columns (5 Dec; build 751)**
+- [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
 
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
