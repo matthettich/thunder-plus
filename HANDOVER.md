@@ -567,6 +567,12 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec: Line Art ROWS colour, no skin flash at start, WebKit colour / selection fixes (build 746, branch `beta-skin-startup`)
+- **ROWS box (owner: different colour from the boxes beside it on Line art).** Root cause: on the folded phone ROWS sits in the top bar (grey `--panel2` in Line art) but its buttons took the skin's button fill (white), while BPM / LPB and LEFT are transparent. `body.mob .top #tRowsV / #tRowsDn / #tRowsUp` now have `background:transparent`. Desktop was already consistent in every skin (checked all skins, computed colours of ROWS vs REC / LEFT).
+- **Skin / Synth flash at start.** Root cause: the saved skin (`applySkin(skin)`) and the saved screen (`setView`, near the end of the app script) apply after the first paint, and `view` defaults to `'synth'`. A tiny inline script in `<head>` now sets `data-skin` / `data-skinbase` from localStorage and adds `html.booting` (`visibility:hidden` on body, background from `thunderplus-skinbg-v1`, saved by `applySkin`); the app removes it right after the saved view is restored, and a 3 s timer removes it anyway.
+- **WebKit pass (H9-NOTES section 6):** `rgbOf()` reads `color(srgb r g b [/ a])`; `-webkit-user-select` twins added to the last unprefixed `user-select` (index.html, chains, waves); the MIDI panel says "This app has no MIDI support." / "still starting" in a native shell instead of "This browser…" (the connect path already used `thunderCore` MIDI when its caps say so).
+- Tests: `tests/skin-startup.test.js`.
+
 ### 4 Dec, night: PICK UP HERE (beta = build 745 = native's page; signed Android beta/stable 1164)
 - **Merged since the evening block:** #551 (native …chains NaN scrub + fresh state, goldens, census), #556 (native MOD builds 3 + 4, carried #554, synced beta 743–745), #558 (HANDOVER), #559 (CI checkout: blobless full history, so the ten old-build golden test files run in CI: skipped went from about 33 to 3, all pass). Signed Android **1164** (dispatch run 47475701453).
 - **CHASE 20000-step limit: not a bug, nothing changed.** A phrase stores at most `PROWS` = 32 lines and a song 256 rows, so a straight run to any start row is at most 8192 steps; the 20000 guard only stops a JMP / HOP loop that never reaches the row. Page `chaseEvs` and native `seq_chase_fx` agree.
@@ -1357,6 +1363,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 746)**
+- [ ] Fold, Line art skin: ROWS (top bar, by BPM / LPB and LEFT) is the same grey as the bar around it, not a white box. Flip through two or three other skins: nothing looks different from before.
+- [ ] Phone and Mac: close and reopen the app on a non-default skin (Line art, Koss): no flash of the default look or the Synth page before your skin and last screen appear; the page never stays blank.
+- [ ] Mac: Settings, MIDI with a controller plugged in: it connects, or says "This app has no MIDI support." (not "This browser…").
 
 **MOD: SHAPE heading tap area (4 Dec; build 745)**
 - [ ] Fold, MOD: one tap on the word SHAPE in the header row opens the Drawn Shapes sheet first time (owner couldn't find it on 744). The PAD help line on MOD starts "tap SHAPE (header) for drawn shapes".
