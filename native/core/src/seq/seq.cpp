@@ -50,8 +50,8 @@ constexpr int NT = kSongNT, MT = kSeqMT, NI = kNI, ROOT = 48, NOTE_OFF = 200, TI
 enum Fxc { ARP = 0, ARC, CHA, DEL, GRV, GGR, HOP, INS, KIL, OFF, NTH, RET, REP, RND, RNL, PSL, PBN, PVB, SED, TPO, TSP, VOL, PIT, FIN, PLY, STA, PAN, TIC, WOB, FXO, FLX, GAT, RTG,
   CCA, CCB, CCC, CCD, PGM, BYP, CSL, DIR, MUT, GEN, PRB, FXS, FXV, SCA, SCG, CUT, RES, DEC, FDI, TRM, APN, TVL, TPN, STP, LPB, PDL, ONE, MPB, MAT, CND, NUD, RTV, SLC, XFD, MAC,
   LK1, LK2, LK3, LK4, PRT, END, JMP, FLY, ATK, REL, TCH, SKP, CHD, KN1, KN2, KN3, KN4, KN5, KN6, KN7, KN8, FLZ,
-  RST, RUP, RDN, MUL, SWP, GTO, SPK, PUL, HLD, RLF, LD1, LD2, LD3, LD4, LD5, LD6, LD7, LD8, FXC_N };   // KN1-KN8 (patch knobs, build 663), FLZ (build 672) and the step components (build 704) are at the end, as in index.html
-static_assert(FXC_N == kFxcCount, "FXC has 108 commands");
+  RST, RUP, RDN, MUL, SWP, GTO, SPK, PUL, HLD, RLF, LD1, LD2, LD3, LD4, LD5, LD6, LD7, LD8, LS1, LS2, LS3, LS4, LS5, LS6, LS7, LS8, FXC_N };   // KN1-KN8 (patch knobs, build 663), FLZ (build 672) and the step components (build 704) are at the end, as in index.html
+static_assert(FXC_N == kFxcCount, "FXC has 116 commands");
 
 inline bool isSigned(int c) { return c == PBN || c == TSP || c == PIT || c == FIN || c == NUD || c == RTV; }
 inline int rstep(int c) {   // RSTEP[c] || 17
@@ -98,6 +98,16 @@ double lfoAt(double sh, double ph, double cyc) {
   uint32_t x = js_to_uint32((double)js_to_int32(cyc) * (double)0x6D2B79F5 + (double)0x1234567);
   x = js_imul(x ^ (x >> 15), x | 1u); x ^= x + js_imul(x ^ (x >> 7), x | 61u);
   return ((double)(x ^ (x >> 14)) / 4294967296.0) * 2 - 1;
+}
+// lfoDraw(st, sp, ph, loop) (MOD build 3, index.html): a drawn shape's value at phase ph; st are the n points 0..255
+double lfoDraw(const uint8_t* st, int n, bool sp, double ph, bool loop) {
+  const double p = ph * n; double i = std::floor(p);
+  if (i != i) return kNaN;   // the JS reads st[NaN] (undefined): NaN
+  if (i >= n) i = n - 1; else if (i < 0) i = 0;
+  const int k = (int)i;
+  const double a = st[k] / 127.5 - 1; if (sp) return a;
+  const double b = (loop ? st[(k + 1) % n] : k + 1 < n ? st[k + 1] : st[n - 1]) / 127.5 - 1;
+  return a + (b - a) * (p - k);
 }
 inline uint32_t hmix(uint32_t x) { x = js_imul(x ^ (x >> 16), 0x85EBCA6Bu); x = js_imul(x ^ (x >> 13), 0xC2B2AE35u); return x ^ (x >> 16); }
 
@@ -260,8 +270,21 @@ int Seq::intern(Json id) {
   TgtId g; g.s = std::string(s); parseId(g); if (g.ok) g.own = tgtOwnOf(g, &g.fxOk);
   return internStr(s, std::move(g));
 }
+// buildLfs: index.html normLfs over S_.lfs into lfShapes_ (control thread, at construction). At most 64 shapes; an entry is dropped unless it is an object with an array st, a whole-number id >= 0
+// not seen before; st: the first 64 values, each clamp(int(v, 128), 0, 255), padded with 128 to 16; sp 1 = stepped.
+void Seq::buildLfs() {
+  lfShapes_.n = 0; const Json A = S_.lfs; if (!A.isArr()) return;
+  for (size_t i = 0; i < A.size() && lfShapes_.n < kLfsMax; i++) { const Json x = A.at(i); if (!x.isObj()) continue;
+    const Json st = x.get("st"), id = x.get("id"); if (!st.isArr() || !id.isNum()) continue;
+    const double d = id.asNum(); if (!std::isfinite(d) || d != std::floor(d) || d < 0) continue;
+    bool seen = false; for (int k = 0; k < lfShapes_.n; k++) if (lfShapes_.id[k] == d) { seen = true; break; } if (seen) continue;
+    const int k = lfShapes_.n++; uint8_t* o = lfShapes_.st + (size_t)k * kLfsSt; int n = 0;
+    for (size_t m = 0; m < st.size() && n < kLfsSt; m++) o[n++] = (uint8_t)cd(jint(st.at(m), 128), 0, 255);
+    while (n < 16) o[n++] = 128;
+    lfShapes_.id[k] = d; lfShapes_.len[k] = n; const Json sp = x.get("sp"); lfShapes_.sp[k] = sp.isNum() && sp.asNum() == 1; }
+}
 void Seq::buildPerf() {   // perfOf(S): S.perf, or freshPerf() (no scenes' values, eight macros at 0, no locks, no LFOs)
-  loadIds();
+  loadIds(); buildLfs();
   const Json P = S_.perf;
   for (int t = 0; t < kSeqTracks; t++) { lfoIsArr_[t] = false; for (int n = 0; n < 4; n++) lk_[t][n] = -1; }
   double xf = 0;
@@ -287,6 +310,8 @@ void Seq::buildPerf() {   // perfOf(S): S.perf, or freshPerf() (no scenes' value
           x.sh = L.get("sh").isNum() ? L.get("sh").asNum() : kNaN; x.rt = L.get("rt").isNum() ? L.get("rt").asNum() : kNaN; x.dp = jnum(L.get("dp"));
           { const Json rm = L.get("rm"), ln = L.get("ln"); x.rm = rm.isNum() && rm.asNum() == 1; x.ln = nullish(ln) ? kNaN : cd(jint(ln, 16), 1, 256); }   // index.html normSong: rm 1 = LINES; ln clamp(int(ln, 16), 1, 256)
           { const Json md = L.get("md"), tm = L.get("tm"), tf = L.get("tf"), ph = L.get("ph"); x.md = md.isNum() && md.asNum() == 1; x.tm = tm.isNum() && (tm.asNum() == 1 || tm.asNum() == 2) ? (int)tm.asNum() : 0; x.tf = tf.isNum() && tf.asNum() == 1; x.ph = ph.isNum() && ph.asNum() == 1; }   // index.html normSong (MOD build 2)
+          { const Json ls = L.get("ls"); x.hasLs = ls.isNum() && std::isfinite(ls.asNum()) && ls.asNum() == std::floor(ls.asNum()) && ls.asNum() >= 0; x.ls = x.hasLs ? ls.asNum() : 0;   // index.html normPerf: Number.isInteger(L.ls) && L.ls >= 0
+            if (x.hasLs) for (int k = 0; k < lfShapes_.n; k++) if (lfShapes_.id[k] == x.ls) { x.lsIdx = k; break; } }   // lfShape: the first entry with that id (normLfs keeps ids unique, and every st is non-empty)
           lfo_[t].push_back(x); } } }
   } else { for (int i = 0; i < PERF_MACROS; i++) { Macro M; M.v = 0; M.hasV = true; macros_.push_back(std::move(M)); } }
   pfXf_ = xf; pfMac_.assign(std::max<size_t>((size_t)PERF_MACROS, macros_.size()), 0); pfMacSet_.assign(pfMac_.size(), 0);
@@ -728,22 +753,26 @@ void Seq::lfoEvs(Ctx& c, int t, double t0, double dur) {
 
 // ---- MOD build 2: MODE / TRIG / PHASE and the LFO commands (index.html lfoVal, lfoFold, lfoPut, lfNote, lfCmd: read those first; the same arithmetic in the same order) ----
 double Seq::lfoVal(const Lfo& M, const LfSt& st, double b, double lpbL, double f) const {   // f: the FREE clock in beats (index.html lfoVal: fb0 + b)
-  bool hasTb = st.hasTb, hasDp = st.hasDp; double tb = st.tb, dp = st.dp;
-  for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) { hasDp = true; dp = e.v; } else if (!hasTb || e.b > tb) { hasTb = true; tb = e.b; } }   // (a later-applied but older trigger never replaces a newer one)
+  bool hasTb = st.hasTb, hasDp = st.hasDp, hasOs = st.hasOs; double tb = st.tb, dp = st.dp, os = st.os;
+  for (int i = 0; i < st.qn; i++) { const LfEv& e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k == 1) { hasDp = true; dp = e.v; } else if (e.k == 2) { hasOs = true; os = e.v; } else if (!hasTb || e.b > tb) { hasTb = true; tb = e.b; } }   // (a later-applied but older trigger never replaces a newer one)
   const double bpc = lfoBpc(M, lpbL);
   double x;
   if ((M.tm == 1 || M.tm == 2) && (M.md || !M.ph)) { if (!hasTb) x = 0; else { double d0 = b - tb; if (d0 < 0) d0 = 0; x = d0 / bpc; } } else x = (M.ph && !M.md ? f : b) / bpc;
   const double d = hasDp ? dp : M.dp;
-  if (M.md) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
-  const double cyc = std::floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
+  int di = M.hasLs ? M.lsIdx : -1;   // MOD build 3: dr = the drawn shape M.ls names (lfShape, resolved at build), or none; an `ls` that names no shape plays Sine
+  double sh;   // MOD build 4: an LSn command's shape (os: 0-5 a stock wave, 16-255 the library shape with id os - 16, found in lfShapes_; a missing one = Sine) replaces the LFO's own
+  if (hasOs) { if (os < 6) { sh = os; di = -1; } else { sh = 0; di = lfShIdx(os - 16); } } else sh = di >= 0 || !M.hasLs ? M.sh : 0;
+  const uint8_t* ds = di >= 0 ? lfShapes_.st + (size_t)di * kLfsSt : nullptr;
+  if (M.md) { const double u = x < 1 ? x : 1; return (di >= 0 ? lfoDraw(ds, lfShapes_.len[di], lfShapes_.sp[di] != 0, u, false) : lfoAt(sh, u, 0)) * d / 2; }
+  const double cyc = std::floor(x), ph = x - cyc; return (di >= 0 ? lfoDraw(ds, lfShapes_.len[di], lfShapes_.sp[di] != 0, ph, true) : lfoAt(sh, ph, cyc)) * d / 2;
 }
 void Seq::lfoFold(LfSt& st, double b) {
-  int n = 0; while (n < st.qn && st.q[n].b <= b + 1e-9) { const LfEv& e = st.q[n]; if (e.k) { st.hasDp = true; st.dp = e.v; } else if (!st.hasTb || e.b > st.tb) { st.hasTb = true; st.tb = e.b; } n++; }
+  int n = 0; while (n < st.qn && st.q[n].b <= b + 1e-9) { const LfEv& e = st.q[n]; if (e.k == 1) { st.hasDp = true; st.dp = e.v; } else if (e.k == 2) { st.hasOs = true; st.os = e.v; } else if (!st.hasTb || e.b > st.tb) { st.hasTb = true; st.tb = e.b; } n++; }
   if (n) { for (int i = n; i < st.qn; i++) st.q[i - n] = st.q[i]; st.qn -= n; }
 }
 void Seq::lfoPut(LfSt& st, double b, int k, double v) {
   if (&st == &lfDummy_) return;
-  if (st.qn == 12) { const LfEv& e = st.q[0]; if (e.k) { st.hasDp = true; st.dp = e.v; } else { st.hasTb = true; st.tb = e.b; } for (int i = 1; i < 12; i++) st.q[i - 1] = st.q[i]; st.qn--; }   // full: the oldest is applied now (the page's list is unbounded; 12 are never reached by a row)
+  if (st.qn == 12) { const LfEv& e = st.q[0]; if (e.k == 1) { st.hasDp = true; st.dp = e.v; } else if (e.k == 2) { st.hasOs = true; st.os = e.v; } else { st.hasTb = true; st.tb = e.b; } for (int i = 1; i < 12; i++) st.q[i - 1] = st.q[i]; st.qn--; }   // full: the oldest is applied now (the page's list is unbounded; 12 are never reached by a row)
   int i = st.qn; while (i > 0 && st.q[i - 1].b > b) i--;
   for (int j = st.qn; j > i; j--) st.q[j] = st.q[j - 1];
   st.q[i].b = b; st.q[i].k = k; st.q[i].v = v; st.qn++;
@@ -760,7 +789,8 @@ void Seq::lfCmd(int t, const Fx& fx, double at, double t0) {
   if (!lfoIsArr_[t]) return; const std::vector<Lfo>& La = lfo_[t]; const double b = bt_ + (at - t0) * bpm_ / 60;
   for (int i = 0; i < (int)La.size(); i++) { const Lfo& M = La[(size_t)i]; if (!M.present) continue; LfSt& st = *lfSt(t, i);
     if (fx.H(RLF) && M.tm == 2 && (fx[RLF] == 0 || fx[RLF] == i + 1)) lfoPut(st, b, 0, 0);
-    if (i < 8 && fx.H(LD1 + i)) lfoPut(st, b, 1, fx[LD1 + i]); }
+    if (i < 8 && fx.H(LD1 + i)) lfoPut(st, b, 1, fx[LD1 + i]);
+    if (i < 8 && fx.H(LS1 + i)) { const double sp = fx[LS1 + i]; if (sp < 6 || sp >= 16) lfoPut(st, b, 2, sp); } }   // MOD build 4: LS(i+1) = a shape event (6-15: no change, never queued)
 }
 
 // ---- the clock's setters (SEQ-LIVE-DESIGN A1) ---------------------------------------------------------------------------------
@@ -935,7 +965,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       // GTO XX (build 704, the OP jump): after this row the track goes on from row XX of the same phrase; the pass still lasts the phrase's length
       if (fx.H(GTO) && cOn) gto = std::min(fx[GTO], PROWS - 1);
       if (cOn) fxEvs(c, t, fx, at, line);
-      if (cOn && !muted && (fx.H(RLF) || fx.H(LD1) || fx.H(LD2) || fx.H(LD3) || fx.H(LD4) || fx.H(LD5) || fx.H(LD6) || fx.H(LD7) || fx.H(LD8))) lfCmd(t, fx, at, t0);   // MOD build 2
+      if (cOn && !muted && (fx.H(RLF) || fx.H(LD1) || fx.H(LD2) || fx.H(LD3) || fx.H(LD4) || fx.H(LD5) || fx.H(LD6) || fx.H(LD7) || fx.H(LD8) || fx.H(LS1) || fx.H(LS2) || fx.H(LS3) || fx.H(LS4) || fx.H(LS5) || fx.H(LS6) || fx.H(LS7) || fx.H(LS8))) lfCmd(t, fx, at, t0);   // MOD build 2
       if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; }
       // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes
       if (cOn && t < MT) {

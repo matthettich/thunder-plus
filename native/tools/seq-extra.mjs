@@ -17,16 +17,18 @@ const out = path.resolve(process.argv[2] || '/tmp/seq-extra'), exe = process.arg
 fs.mkdirSync(out, { recursive: true });
 const FXC0 = ['ARP','ARC','CHA','DEL','GRV','GGR','HOP','INS','KIL','OFF','NTH','RET','REP','RND','RNL','PSL','PBN','PVB','SED','TPO','TSP','VOL','PIT','FIN','PLY','STA','PAN','TIC','WOB','FXO','FLX','GAT','RTG',
   'CCA','CCB','CCC','CCD','PGM','BYP','CSL','DIR','MUT','GEN','PRB','FXS','FXV','SCA','SCG','CUT','RES','DEC','FDI','TRM','APN','TVL','TPN','STP','LPB','PDL','ONE','MPB','MAT','CND','NUD','RTV','SLC','XFD','MAC','LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD','KN1','KN2','KN3','KN4','KN5','KN6','KN7','KN8','FLZ'];
-// MOD build 2 (4 Dec): RLF and LD1-LD8 (after the step components, which this list never had). The older cases draw their commands from FXC0 only, so the older beta pin in tests/web-ref (which does not know the new ones) still agrees.
-const LDN = Array.from({ length: 8 }, (_, i) => 'LD' + (i + 1)), FXC = [...FXC0, 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', ...LDN];
+// MOD build 4 (4 Dec): LS1-LS8 follow LD8. MOD build 2 (4 Dec): RLF and LD1-LD8 (after the step components, which this list never had). The older cases draw their commands from FXC0 only, so the older beta pin in tests/web-ref (which does not know the new ones) still agrees.
+const LDN = Array.from({ length: 8 }, (_, i) => 'LD' + (i + 1)), LSN = Array.from({ length: 8 }, (_, i) => 'LS' + (i + 1)), FXC = [...FXC0, 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', ...LDN, ...LSN];
+// LSn values: the stock waves 00-05, the ignored 06-0F, library ids 10 + id (ids 0 3 5 9 12 of lfoB3) and ids no library has (a missing shape = Sine)
+const LSV = [0, 1, 2, 3, 4, 5, 6, 9, 15, 16, 19, 21, 25, 28, 17, 99, 255, 20, 30];
 const rng = seed => () => { let x = seed += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; };
 const base = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'));
 
 // commands into the free second and third command columns (and some rows without a note), from `pool`, values by kind
-function sprinkle(j, seed, pool, dens = 0.6) {
+function sprinkle(j, seed, pool, dens = 0.6, only = null) {   // only: LSn values drawn from this list instead of LSV
   const R = rng(seed), val = c => { const r = Math.floor(R() * 256);
-    return c === 'TPO' ? 100 + r % 80 : c === 'TIC' ? r % 13 : c === 'LPB' ? r % 9 : c === 'PDL' ? r % 3 : c === 'HOP' ? r % 32 : c === 'DIR' ? r % 5 : c === 'PRT' ? r % 4 : c === 'INS' ? r % 70
-      : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'TCH' || c === 'CHA' || c === 'PRB' ? [0, 64, 128, 200, 255][r % 5] : c === 'SED' ? r % 6 : c === 'SKP' || c === 'CHD' ? r % 2 : c === 'JMP' ? r % 12 : c === 'RLF' ? r % 10 : r; };
+    return c.startsWith('LS') && only ? only[r % only.length] : c === 'TPO' ? 100 + r % 80 : c === 'TIC' ? r % 13 : c === 'LPB' ? r % 9 : c === 'PDL' ? r % 3 : c === 'HOP' ? r % 32 : c === 'DIR' ? r % 5 : c === 'PRT' ? r % 4 : c === 'INS' ? r % 70
+      : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'TCH' || c === 'CHA' || c === 'PRB' ? [0, 64, 128, 200, 255][r % 5] : c === 'SED' ? r % 6 : c === 'SKP' || c === 'CHD' ? r % 2 : c === 'JMP' ? r % 12 : c === 'RLF' ? r % 10 : c.startsWith('LS') ? LSV[r % LSV.length] : r; };
   let n = 0;
   j.song.phrases.forEach(ph => { if (!Array.isArray(ph)) return; ph.forEach(r => { if (!Array.isArray(r)) return;
     for (const k of [8, 10]) { if (r[k] >= 0 || R() > (r[0] >= 0 ? dens : dens / 6)) continue; const c = pool[Math.floor(R() * pool.length)]; r[k] = FXC.indexOf(c); r[k + 1] = val(c); n++; } }); });
@@ -89,6 +91,22 @@ function lfoB2(j, lpb, seed, dens = 0.5, pool = ['RLF', ...LDN]) {
     32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, md: 1 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120, tm: 2 }] };
   if (pool) sprinkle(j, seed, pool, dens);
 }
+// Build 743 (MOD build 3): drawn shapes. S.lfs = the song's shape library (what normLfs keeps: ids unique, 16..64 values 0..255, sp 1 stepped), `ls` on an LFO names one (sh stays: ignored while the shape
+// exists; an ls naming no shape plays Sine). Lengths 16 / 37 / 64, smooth and stepped, loop and one-shot (md 1, holds the last point), a missing shape, junk entries in lfs that both sides skip.
+function lfoB3(j, lpb, seed, junk = false) {
+  const S = j.song, R = rng(seed + 1000); S.lpb = lpb; perform(j);
+  const draw = (n, f) => Array.from({ length: n }, (_, i) => Math.max(0, Math.min(255, Math.round(f(i, n)))));
+  S.lfs = [{ id: 0, n: 'Wob', st: draw(16, (i, n) => 127.5 + 127.5 * Math.sin(i / n * 7)) }, { id: 3, n: 'Steps', st: draw(37, () => R() * 255), sp: 1 }, { id: 5, n: 'Long', st: draw(64, () => R() * 255) },
+    { id: 9, n: 'Edge', st: [0, 255, 0, 255, 128, 128, 255, 0, 17, 200, 3, 250, 0, 0, 255, 255] }, { id: 12, n: 'Ramp', st: draw(48, (i, n) => i * 255 / (n - 1)), sp: 1 }];
+  if (junk) S.lfs.splice(1, 0, null, 7, { id: 'x', st: [1, 2] }, { id: -1, st: [3] }, { id: 21 }, { id: 3, n: 'Dup', st: draw(16, () => 0) });   // normLfs drops these; lfShape skips them
+  S.perf.lfo = {
+    0: [{ id: 'vol:0', sh: 0, rt: 3, dp: 80, ls: 0 }, { id: 'pan:0', sh: 2, rt: 4, dp: 120, ls: 3 }, { id: 'pan:0', sh: 1, rt: 2, dp: 90, ls: 5, rm: 1, ln: 8 }, { id: 'cut:0', sh: 4, rt: 2, dp: 100, ls: 99 },
+      { id: 'res:0', sh: 5, rt: 1, dp: 255, ls: 9, md: 1 }, { id: 'dec:0', sh: 3, rt: 7, dp: 140, ls: 12, md: 1, tm: 1 }, { id: 'env:0', sh: 2, rt: 3, dp: 100, ls: 3, md: 1 }, { id: 'vol:0', sh: 3, rt: 5, dp: 60, ls: 5, tm: 1, tf: 1 }],
+    1: [{ id: 'pan:1', sh: 3, rt: 5, dp: 200, ls: 12, tm: 2 }, { id: 'fx:1:2:0', sh: 4, rt: 1, dp: 60, ls: 0, md: 1 }, { id: 'pan:1', sh: 0, rt: 0, dp: 30, ls: 3, ph: 1 }],
+    2: [{ id: 'tch:2', sh: 2, rt: 3, dp: 180, ls: 5, tm: 1, md: 1 }, { id: 'pan:2', sh: 1, rt: 4, dp: 100, ls: 1, rm: 1, ln: 12 }, { id: 'vol:2', sh: 2, rt: 4, dp: 90 }],
+    12: [{ id: 'vol:12', sh: 1, rt: 4, dp: 100, ls: 9 }, { id: 'cut:12', sh: 0, rt: 3, dp: 90, ls: 0, md: 1 }],
+    32: [{ id: 'vol:32', sh: 0, rt: 2, dp: 40, ls: 12 }, { id: 'fx:32:1:1', sh: 1, rt: 5, dp: 120, ls: 5, tm: 2 }] };
+}
 function instruments(j) {
   const S = j.song; S.insts.forEach((I, i) => { if (i % 3 === 0) I.kf = 1; if (i % 4 === 1) I.hut = 5 + i % 40; if (i % 5 === 2) I.huv = 10 + (i * 7) % 80; if (i % 6 === 3) I.tsp = (i % 7) - 3; });
   S.scale = 5; S.sroot = 3; S.tune = [0, -12.5, 7, 0, 33, -50, 0, 4.25, 0, 0, 18, -3];
@@ -100,6 +118,17 @@ function withEndAndJmp(j, jmpRow, to, endRow) {   // a JMP in the master column'
       S.phrases[np] = JSON.parse(JSON.stringify(ph)); S.plen[np] = S.plen[pid]; S.plpb[np] = S.plpb[pid]; S.phrases[np][20][6] = FXC.indexOf(cmd); S.phrases[np][20][7] = v;
       S.chains[c2] = JSON.parse(JSON.stringify(ch)); S.chains[c2][0][0] = np; S.song[y][t] = c2; return; } };
   put(jmpRow, 'JMP', to); put(endRow, 'END', 0);
+}
+
+// MOD build 4: the master column's own phrase (its own copies, other columns keep theirs) with LS1-LS3 and LD1 on rows spread over the phrase: the master's LFOs (S.perf.lfo[32]) follow
+function masterLs(j, seed) {
+  const S = j.song, R = rng(seed), vals = [0, 3, 16, 19, 25, 6, 99, 21, 255];
+  for (let y = 0; y < S.song.length; y++) { const src = S.song[y][0], ch0 = src >= 0 ? S.chains[src] : null, pid = ch0 && ch0[0] ? ch0[0][0] : -1; if (pid < 0) continue;
+    const np = S.phrases.findIndex((p, i) => i > 300 && !p), c2 = S.chains.findIndex((p, i) => i > 300 && !p);
+    const ph = S.phrases[np] = JSON.parse(JSON.stringify(S.phrases[pid])); S.plen[np] = S.plen[pid]; S.plpb[np] = S.plpb[pid];
+    ph.forEach((r, i) => { if (!Array.isArray(r)) return; r[0] = -1; r[1] = -1; r[2] = -1; r[3] = -1; r[4] = -1; r[5] = -1; r[6] = -1; r[7] = -1; r[8] = -1; r[9] = -1; r[10] = -1; r[11] = -1;
+      if (i % 3 === 1) { const c = ['LS1', 'LS2', 'LS3', 'LD1', 'RLF'][Math.floor(R() * 5)]; r[6] = FXC.indexOf(c); r[7] = c[0] === 'L' && c[1] === 'S' ? vals[Math.floor(R() * vals.length)] : Math.floor(R() * 256); } });
+    S.chains[c2] = JSON.parse(JSON.stringify(ch0)); S.chains[c2][0][0] = np; S.song[y][32] = c2; }
 }
 
 const mk = (id, edit, extra = {}) => ({ id, edit, ...extra });
@@ -137,6 +166,24 @@ const CASES = [
   mk('x-lfob2-free-mid', j => { lfoB2(j, 8, 52); }, { ref: 'lfo', opt: { freeBt: 123.0625, row: 14 }, max: 1500 }),
   mk('x-lfob2-free-live', j => { lfoB2(j, 4, 53, 0.7); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
+  // build 743 (MOD build 3): drawn shapes (S.lfs, `ls` on an LFO); the page's core with lfoDraw / lfShape (native/tests/web-ref-lfo)
+  mk('x-lfob3-lpb4', j => { lfoB3(j, 4, 61); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-lpb8', j => { lfoB3(j, 8, 62); sprinkle(j, 63, ['RLF', ...LDN], 0.6); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-junk', j => { lfoB3(j, 4, 64, true); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-mid', j => { lfoB3(j, 4, 65); sprinkle(j, 66, ['RLF', ...LDN], 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob3-hut', j => { instruments(j); lfoB3(j, 4, 67); sprinkle(j, 68, ['NUD', 'DEL', 'GRV', 'RLF'], 0.6); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob3-free-live', j => { lfoB3(j, 4, 69); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
+  // build 744 (MOD build 4): LS1-LS8, a shape picked from a row (k 2 events, os in lfoVal); the page's core (native/tests/web-ref-lfo)
+  mk('x-lfob4-stock', j => { lfoB3(j, 4, 71); sprinkle(j, 72, ['LS1', 'LS2', 'LS3', 'LS4'], 0.5, [0, 1, 2, 3, 4, 5]); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob4-lib', j => { lfoB3(j, 4, 73); sprinkle(j, 74, LSN, 0.5, [16, 19, 21, 25, 28]); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob4-missing', j => { lfoB3(j, 8, 75); sprinkle(j, 76, LSN, 0.5, [17, 18, 99, 255, 20]); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob4-ignored', j => { lfoB3(j, 4, 77); sprinkle(j, 78, LSN, 0.6, [6, 7, 9, 12, 15]); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob4-master', j => { lfoB3(j, 4, 79); const S = j.song; S.perf.lfo[32] = [{ id: 'vol:32', sh: 2, rt: 3, dp: 100 }, { id: 'fx:32:1:1', sh: 1, rt: 4, dp: 120, ls: 5 }, { id: 'vol:32', sh: 0, rt: 2, dp: 60, tm: 1 }]; masterLs(j, 80); }, { ref: 'lfo', max: 1500 }),
+  // a pick, then the song restarts (once: false, live: the page and native both wrap / replay): the shapes go back to each LFO's own after STOP / a new run (mid row start = a new run)
+  mk('x-lfob4-restart', j => { lfoB3(j, 4, 81); sprinkle(j, 82, LSN, 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2600 }),
+  mk('x-lfob4-restart-mid', j => { lfoB3(j, 4, 83); sprinkle(j, 84, LSN, 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob4-together', j => { lfoB3(j, 8, 85); sprinkle(j, 86, ['RLF', ...LDN, ...LSN], 0.7); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob4-together-live', j => { instruments(j); lfoB2(j, 4, 87, 0.5); sprinkle(j, 88, [...LSN, 'RLF', 'NUD', 'DEL', 'GRV', ...LDN], 0.8); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
