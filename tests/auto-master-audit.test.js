@@ -60,6 +60,7 @@ async function rig(o = {}) {
   return { B, P, ev, learnBtn, press };
 }
 // every phold the master node is sent (kind, a), and optionally the first `drop` LEARN starts lost on the way
+const dedupe = a => a.filter((p, i) => !(i && p[0] === a[i - 1][0] && p[1] === a[i - 1][1]));   // (a start sent again by the window's retry is the same start)
 const spy = (ev, drop = 0) => ev(`(() => { const n = rt.mfx; window.__ph = []; window.__drop = ${drop}; const o = n.port.postMessage.bind(n.port);
   n.port.postMessage = m => { if (m && m.phold){ window.__ph.push([m.phold.kind, m.phold.a]); if (m.phold.kind === 3 && m.phold.a === 1 && window.__drop > 0){ window.__drop--; return; } } return o(m); }; return 1; })()`);
 
@@ -90,14 +91,14 @@ test('in a real page: the song\'s STOP finishes a LEARN, window open or closed',
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1000); await ev(`openMst()`); await P.waitForTimeout(800); await spy(ev);
     await press(); await P.waitForTimeout(800); assert.match((await learnBtn()).label, /^STOP/);
     await ev(`tStop()`); await P.waitForTimeout(300);
-    assert.deepEqual(JSON.parse(await ev(`JSON.stringify(window.__ph)`)), [[3, 1], [3, 2]], 'the start, then the finish from STOP');
+    assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1], [3, 2]], 'the start, then the finish from STOP');
     await P.waitForTimeout(1200); assert.match((await learnBtn()).label, /LEARN$/, 'the button is back');
     // window closed: LEARN started from the API, then STOP
     await ev(`PumpUI.closeAll()`); await ev(`window.__ph = []`); await ev(`PumpFX.hold(NT, ${MK}, 3, 1)`); await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(900);
     assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), true); await ev(`tStop()`); await P.waitForTimeout(200);
-    assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), false); assert.deepEqual(JSON.parse(await ev(`JSON.stringify(window.__ph)`)), [[3, 1], [3, 2]]);
+    assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), false); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1], [3, 2]]);
     // a quiet stop (a restart, a song change) leaves a LEARN alone
-    await ev(`window.__ph = []`); await ev(`PumpFX.hold(NT, ${MK}, 3, 1)`); await ev(`tStop(true)`); assert.deepEqual(JSON.parse(await ev(`JSON.stringify(window.__ph)`)), [[3, 1]]);
+    await ev(`window.__ph = []`); await ev(`PumpFX.hold(NT, ${MK}, 3, 1)`); await ev(`tStop(true)`); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1]]);
   } finally { await B.close(); }
 });
 test('in a real page: a window opened again draws at once even when no new telemetry arrives', opt, async () => {
