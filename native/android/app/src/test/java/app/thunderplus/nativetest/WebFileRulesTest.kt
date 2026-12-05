@@ -216,4 +216,10 @@ class WebFileRulesTest {
         assertEquals("Replace song.thunder?", ReplaceRules.title("song.thunder"))
         assertEquals("Replace " + "x".repeat(80) + "?", ReplaceRules.title("x".repeat(200)))
     }
+    @Test fun theOnceGateLetsOnlyTheFirstWayOutThrough() {
+        val g = OnceGate()
+        assertTrue(g.first())
+        assertFalse(g.first())   // e.g. the dialog was destroyed, then a late button press
+        assertFalse(g.first())
+    }
 }

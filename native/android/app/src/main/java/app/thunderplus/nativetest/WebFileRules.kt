@@ -161,6 +161,13 @@ object ReplaceRules {
     const val BODY = "A file with this name is already there. Saving puts this one over it."
 }
 
+/** Runs an action at most once, however many paths (button, back, outside tap, activity destroyed) try to. */
+class OnceGate {
+    private val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** True for the first caller only. */
+    fun first(): Boolean = done.compareAndSet(false, true)
+}
+
 /** Blob URLs the page-side intercept already took (the last [max]): the DownloadListener must not handle the same save again. */
 class TakenUrls(private val max: Int = 20) {
     private val urls = ArrayDeque<String>()
