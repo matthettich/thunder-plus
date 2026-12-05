@@ -183,6 +183,15 @@
     },
     /** Settings > Audio > Reset audio engine (branch 17): the shell stops, rebuilds and says {t:'engine', up:true}; the page then sends the song again. */
     reset: function () { if (NC.on && tc) { send({ t: 'engine.reset' }); } },
+    /** 5 Dec (build 761): read-only clock figures for the playback report's "native clock" block (null when no engine is attached). Nothing here changes behaviour. */
+    clockInfo: function () {
+      if (!NC.on) return null;
+      var sr = PH.sr || NC.sr || 0, ms = function (fr) { return sr > 0 ? fr / sr * 1000 : null; }, now = nowMs();
+      return { host: NC.hostName || '', build: NC.shellBuild || '', sr: sr, have: PH.have, w0: PH.have ? PH.w0 : null, f0: PH.have ? PH.f0 : null, off: PH.off,
+        outLat: PH.have ? PH.lat : NC.outLat | 0, outLatMs: ms(PH.have ? PH.lat : NC.outLat | 0), fxLat: PH.fx, fxLatMs: ms(PH.fx),
+        hasNowNs: PH.have ? PH.dNow != null : null, nowMinusWallMs: PH.dNow, ageMs: PH.age,
+        aheadMs: PH.lastT == null ? null : PH.lastT * 1000 - now, aheadAtSendMs: PH.aheadSend };
+    },
     /** Test and report hooks. */
     state: function () { return { engineUp: engineUp && !lost, playing: playSent, verdict: verdict, rev: revN, heard: songHeard, failed: !!failed, sendCost: sendCost }; }
   };
@@ -194,21 +203,21 @@
   // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
   // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + (output latency + the core's fxLat) / sr (frames from the clock event).
   // A pair with wallNs 0 (no audio callback yet) is ignored; rows that arrive before the first good pair wait (at most 64). The item is the page's own tp.q entry {t (s, page clock), pos[33], bpm, tks, line}.
-  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, fx: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
+  var PH = { dNow: null, age: null, lastT: null, aheadSend: null, have: false, f0: 0, w0: 0, sr: 0, lat: 0, fx: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
   function phReset() { PH.pend.length = 0; PH.npend.length = 0; PH.seen.length = 0; }
   function phClock(m) {
     var w = m ? +m.wallNs : 0, f = m ? +m.f : NaN, sr = m && m.sr > 0 ? +m.sr : NC.sr;
     if (!(w > 0) || !isFinite(f) || !(sr > 0)) return;
     var now = nowMs(), ref = m.nowNs > 0 ? +m.nowNs : w, cand = now - ref / 1e6;   // 3 Dec: `nowNs` (the shell's clock at the event; Android's wallNs is when the frame is READ from the render-ahead ring, ahead of now) keeps the offset from landing early by the ring depth; an older shell has none: wallNs as before
     if (PH.off == null || cand < PH.off) PH.off = cand; else PH.off = Math.min(cand, PH.off + (now - PH.offT) * 1e-4);
-    PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.fx = m.fxLat > 0 ? +m.fxLat : 0; PH.have = true;   // fxLat: the core's master-chain look-ahead + PDC delay in frames (0 from an older shell)
+    PH.offT = now; PH.dNow = m.nowNs > 0 ? (+m.nowNs - w) / 1e6 : null; PH.age = now - (w / 1e6 + PH.off); PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.fx = m.fxLat > 0 ? +m.fxLat : 0; PH.have = true;   // fxLat: the core's master-chain look-ahead + PDC delay in frames (0 from an older shell)
     if (PH.pend.length) { var p = PH.pend.splice(0); for (var i = 0; i < p.length; i++) phSend(p[i].f, p[i].it); }
     if (PH.npend.length) { var q = PH.npend.splice(0); for (var j = 0; j < q.length; j++) phNoteSend(q[j]); }   // N3: notes that came before the first good pair
   }
   // The heard moment of host frame f in seconds on the page's clock (performance.now()): the rows' map, and the pad flashes' (N3).
   function hostT(f) { return (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + (PH.lat + PH.fx) / PH.sr * 1000) / 1000; }
   function phSend(f, it) {
-    it.t = hostT(f);
+    it.t = hostT(f); PH.lastT = it.t; PH.aheadSend = (it.t * 1000 - nowMs());
     try { host.row(it); } catch (e) { /* ignore */ }
   }
   function phRows(m) {
@@ -500,6 +509,7 @@
     NC.caps = caps; NC.core = String(r.core || '');
     NC.sr = sr; NC.outLat = num(r.outLat, 0, 1e7, 0);
     NC.hostName = String(r.host || (tc && tc.host) || '');
+    NC.shellBuild = r.build != null ? String(r.build) : r.appBuild != null ? String(r.appBuild) : r.ver != null ? String(r.ver) : '';   // 5 Dec: for the playback report's native clock block only
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
