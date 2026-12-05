@@ -89,7 +89,7 @@ test('FXC ends with ...CHD, KN1..KN8, FLZ, then the step components, in order (s
   for (const s of [src, core]) {
     const f = fxcOf(s), i = f.indexOf('CHD');
     assert.ok(i > 0);
-    assert.deepEqual(f.slice(i), ['CHD', ...KN, 'FLZ', 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', ...Array.from({ length: 8 }, (_, i) => 'LD' + (i + 1))]);   // FLZ (23 Nov) goes after them, the step components (28 Nov) after FLZ
+    assert.deepEqual(f.slice(i), ['CHD', ...KN, 'FLZ', 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', ...Array.from({ length: 8 }, (_, i) => 'LD' + (i + 1)), ...Array.from({ length: 8 }, (_, i) => 'LS' + (i + 1))]);   // FLZ (23 Nov) goes after them, the step components (28 Nov) after FLZ
     assert.equal(f.filter(x => x === 'KN1').length, 1);
   }
   assert.deepEqual(fxcOf(src), fxcOf(core), 'core FXC matches the app');
