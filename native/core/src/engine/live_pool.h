@@ -57,6 +57,7 @@ class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the f
   virtual uint32_t shellForced() const = 0;    // note-offs the shell's queue kept by discarding later events
   virtual bool idle() const = 0;               // LiveShell::idle (the idle skip)
   virtual void fastForward(uint64_t H) = 0;    // LiveShell::fastForward
+  virtual void setParams(const LivePadConfig& c) = 0;   // n1/live-params: the core's parameters from c (its kind's member; vox: setFields, the lyrics untouched). Allocation-free: audio thread, between quanta
 };
 
 class LivePool {
@@ -70,6 +71,8 @@ class LivePool {
   // Control thread. Makes (or replaces) the pad's nodes. false: the kind is not built yet or an allocation failed (std::bad_alloc propagates where exceptions are on).
   bool addPad(int pad, const LivePadConfig& cfg);
   void removePad(int pad);
+  // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
+  bool setParams(int pad, const LivePadConfig& cfg);
   void setTrace(std::vector<LiveTraceRec>* v) { trace_ = v; }
   bool has(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind != LiveKind::None; }
   size_t padBytes(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].bytes : 0; }

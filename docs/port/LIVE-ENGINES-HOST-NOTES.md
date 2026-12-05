@@ -29,3 +29,15 @@ The Android app said "N pads play its rendered twin (the live engines are not in
 - A swap DURING a play (CAP_LIVE_SWAP): would need moving held voices / engine-target state across pools, or a per-pad node swap.
 - Track masks from the song: the shells pass no mask (all 33 tracks): a vox pad costs about 10.9 MB, a bass 2.4 MB. Passing the tracks that use the pad would cut that.
 - The owner's ear test (punch list): the Android app and the native desktop apps play Bass / Voice / Acid / Machine pads live (portamento, filter sweeps and envelopes follow the knobs as on the web app), and the twins message is gone for those.
+
+## Follow-up: knob / preset changes heard at once (branch `n1/live-params`, owner 5 Dec 08:31: "Do it now and Fable can review")
+**NEEDS FABLE'S REVIEW** (with #566).
+- A `pad_live` for a pad already wanted with the **same kind and track mask** (and, for Voice, the **same lyrics**) is a **parameter update**. No pool is rebuilt. The control side makes a `LiveParamMsg {pad, cfg}` and pushes its pointer through `liveParams_` (`Spsc<LiveParamMsg*, 64>`; full: E_BUSY, nothing changed). The want's JSON and config are updated so a later rebuild keeps the new values. If a rebuilt pool is offered and not yet adopted, the offer is rebuilt with the new values too.
+- **Audio thread** (`LiveHost::applyLiveParams`, step 1 right after `adoptLivePool`): pops each message, calls `LivePool::setParams(pad, cfg)`, and pushes the pointer back through `liveParamsBack_`. If the return ring is full, it holds the message in `liveParamHeld_` and hands it back first next quantum (never frees it). `collect()` frees the returned messages; `~LiveHost` frees all three places.
+- `LivePool::setParams`: every node of the pad gets `LiveEng::setParams(cfg)`, i.e. the core's `set()` for Bass, Acid and Machine (array arithmetic only, checked: no allocation) and the new `VoxCore::setFields()` for Voice (the numeric fields, NOT the lyrics: lyrics parsing allocates, so a lyrics change takes the rebuild path and is heard after STOP). The audio thread never copies a `LivePadConfig` (it holds a `std::string`); it reads the message's config by reference.
+- Behaviour matches the web app: the JS live node calls `core.set()` when the params message arrives, mid-note included. Here the change lands at the top of the next 128-frame quantum.
+- Tests (`live_engines` 2b):
+  - A mid-song `pad_live` with new Bass values equals `SongRenderer` with `setParams` at the same quantum, bit for bit. No pool is offered or swapped.
+  - A Voice level change is a parameter update; a Voice lyrics change takes the rebuild path.
+  - The no-allocation run now includes a parameter update applied on the audio thread.
+- For the review: is "the top of the next quantum" fine (up to 2.7 ms later than the web app's message time)? Should the new `cut` glide? The JS doesn't glide either. Bass `set()` recomputes its partial tables in one go, so a big `parts` / `shape` jump steps at a quantum boundary, as the JS does at a message.

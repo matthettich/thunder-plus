@@ -224,6 +224,12 @@ void VoxCore::reset() {   // the constructor's state (and its `segs_` / `curCo_`
   for (int j = 0; j < 8; j++) { cph_[j] = std::fmod(j * 0.618, 1.0); cdp_[j] = std::fmod(j * 0.371, 1.0); }
 }
 
+void VoxCore::setFields(const VoxP& o) {
+#define XP_CP(n, d) p_.n = o.n;
+  XP_VOX(XP_CP)
+#undef XP_CP
+}
+
 bool VoxCore::set(const VoxP& o) {
 #define XP_CP(n, d) p_.n = o.n;
   XP_VOX(XP_CP)

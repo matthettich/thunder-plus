@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <type_traits>
 
 namespace thunder {
 
@@ -28,6 +29,12 @@ class LiveEngT final : public LiveEng {
   uint32_t shellForced() const override { return sh_.forced(); }
   bool idle() const override { return sh_.idle(); }
   void fastForward(uint64_t H) override { sh_.fastForward(H); }
+  void setParams(const LivePadConfig& c) override {
+    if constexpr (std::is_same<SH, LiveBass>::value) sh_.core().set(c.bass);
+    else if constexpr (std::is_same<SH, LiveVox>::value) sh_.core().setFields(c.vox);
+    else if constexpr (std::is_same<SH, LiveAcid>::value) sh_.core().set(c.acid);
+    else sh_.core().set(c.mach);
+  }
  private:
   SH sh_;
 };
@@ -35,6 +42,12 @@ class LiveEngT final : public LiveEng {
 
 LivePool::LivePool(double sampleRate) : sr_(sampleRate), scr_(new float[2 * kQuantum]()) {}
 LivePool::~LivePool() = default;
+
+bool LivePool::setParams(int pad, const LivePadConfig& cfg) {
+  if (pad < 0 || pad >= kLivePads || pads_[pad].kind == LiveKind::None || pads_[pad].kind != cfg.kind) return false;
+  for (auto& n : pads_[pad].nodes) n->eng->setParams(cfg);
+  return true;
+}
 
 bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
   if (pad < 0 || pad >= kLivePads) return false;

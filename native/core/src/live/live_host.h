@@ -369,10 +369,19 @@ class LiveHost {
   std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
   std::atomic<uint32_t> liveAdopted_{0};
   int rebuildLive();                                 // control: a new pool of every wanted pad, offered (E_LIMIT / E_MEMORY: nothing offered)
+  // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
+  // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
+  // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.
+  struct LiveParamMsg { int pad = 0; LivePadConfig cfg; };
+  Spsc<LiveParamMsg*, 64> liveParams_, liveParamsBack_;
+  LiveParamMsg* liveParamHeld_ = nullptr;            // audio: a message applied whose hand-back found the return ring full (handed back first next quantum)
+  std::atomic<uint32_t> liveParamsApplied_{0};
+  void applyLiveParams();                            // audio, step 1 (after adoptLivePool): allocation-free, lock-free
   void adoptLivePool();                              // audio, step 1: the offered pool when IDLE and silent (allocation-free)
  public:
   uint32_t liveAdoptedForTest() const { return liveAdopted_.load(std::memory_order_acquire); }   // TEST ONLY (any thread): pools the audio side has adopted
   bool livePendingForTest() const { return livePend_.load(std::memory_order_acquire) != nullptr; }   // TEST ONLY: a pool is offered and not adopted yet
+  uint32_t liveParamsAppliedForTest() const { return liveParamsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: parameter updates the audio side applied
  private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy
