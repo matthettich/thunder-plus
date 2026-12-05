@@ -153,7 +153,7 @@ test('CPU meter (build 717): every clock event with a numeric load reaches host.
   delete r.host.cpuIn; r.emit('clock', { f: 192000, wallNs: 103e9, sr: 48000, outLat: 480, load: 0.5 });
 });
 test('CPU meter (build 717): the page hook eases the load, and ncCpu() answers only for a playing native run', () => {
-  const HK = (src.match(/\n  cpuIn:l => \{[^\n]*\n/) || [])[0], FN = (src.match(/\nfunction ncCpu\(\)\{[^\n]*\n/) || [])[0]; assert.ok(HK && FN);
+  const HK = (src.match(/\n  cpuIn:\(l, a\) => \{[^\n]*\n/) || [])[0], FN = (src.match(/\nfunction ncCpu\(\)\{[^\n]*\n/) || [])[0]; assert.ok(HK && FN);
   let t = 0; const sb = { performance: { now: () => t }, isFinite, tp: { on: true, nc: true }, cpu: { nat: null } }; vm.createContext(sb);
   vm.runInContext('const host = {' + HK.replace(/,\s*$/, '') + '};' + FN, sb);
   assert.equal(vm.runInContext('ncCpu()', sb), null, 'nothing yet');
