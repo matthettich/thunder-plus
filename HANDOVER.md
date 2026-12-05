@@ -1408,6 +1408,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - [ ] After switching to pump mastering, pressing auto master **LEARN** during playback doesn't start learning: it waits for a PLAY press. On the second open it learned.
    - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
    - [ ] **Auto master doesn't draw its display after closing and reopening** the window (owner, 5 Dec 09:22).
+   - [ ] **Mixer: a single tap on the auto master label only selects it; a double tap opens auto master** (owner, 5 Dec 09:22; today a single tap opens it).
    - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
 
 7. **Android app: start on the native engine every time it reopens** (owner, 5 Dec). Today a reopen can come back on the old (web) engine. Make Native the default at launch on Android (the engine choice in Settings › Sound › Advanced › Engine), keeping the automatic fall-back for a song the native engine can't play.
