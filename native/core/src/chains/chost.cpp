@@ -18,6 +18,7 @@ ChainsPlan::~ChainsPlan() {
 }
 
 ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]) {}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
+void ChainsHost::serviceNan() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().serviceNanRemakes(); }
 ChainsHost::~ChainsHost() { for (int t = 0; t < kSongNT; t++) delete node_[t]; }
 
 // pass() (index.html:25909-25913, busStemPlan :25816-25820, busClosure :25823-25827)

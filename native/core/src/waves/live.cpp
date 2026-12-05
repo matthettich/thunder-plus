@@ -96,6 +96,7 @@ void WavesLive::segment(int64_t end) {
     double a = (double)bl[i] * g, b = (double)br[i] * g;
     if (dr != 0) { a = js_tanh(a * dr) * dn; b = js_tanh(b * dr) * dn; }
     a = modfx::soft(a); b = modfx::soft(b);
+    if (a - a != 0) { a = 0; st_.nanScrubs++; } if (b - b != 0) { b = 0; st_.nanScrubs++; }   // W-3: a non-finite sample never reaches the ring
     const size_t at = (size_t)((pos_ + i) & 511); ringL_[at] = (float)a; ringR_[at] = (float)b;
   }
   pos_ = end;
