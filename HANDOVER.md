@@ -567,10 +567,27 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
-- Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
-- Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
-- [ ] (punch list) Windows desktop app: Settings > Audio & MIDI, change the device / sample rate / buffer a few times with a song loaded: pads still sound after each change, no "no put with id" in the log.
+### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1182)
+- **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
+- **Merged into `native`:**
+  - #566 live engines (Bass, Voice, Acid, Machine) in the real-time host, so on Android and the native desktop apps those pads play live instead of their rendered twin. `Players` holds its live pool by pointer. `LiveHost::padLive` rebuilds the pool on the control thread, and the audio thread adopts it only while IDLE and silent, so an edit during a song is heard after STOP. The shells call `applyLivePads` after the pads are published. SongFit warns only for the pump synths' live twins. New ctest `live_engines` is bit-exact against SongRenderer and checks there is no allocation on the audio path. Full local ctest passed 301/301, and ASan/UBSan was clean.
+  - #562 Windows: the device list and recording input over WASAPI, `WM_DPICHANGED`, and `unlock-screen`.
+  - #564 the sweep harness opt-in: `thunderDesktop.sweep` is set only with `--sweep-dir` / `--cdp-port`. The Mac sweeps had all been timing out since A-8 / build 742.
+  - #567 Mac `unlock-screen`, plus tests for the bridge queue-full path and the pending-open slot.
+  - #568 the WASAPI exclusive option (falls back to shared and says why) and a real Windows output latency (`GetStreamLatency` + the granted buffer).
+  - #570 the `desktop_audio_session` macOS flake: the test matched an "engine up" record left over from the earlier wake rebuild. This flake had kept every Mac desktop job red, and with it the rolling test build.
+  - #573 docs: the WORKPLAN status table, the desktop release notes and the H6 channel table.
+  - Syncs #569 (beta 746–747) and #575 (beta 748–749, open while this was written).
+- **Merged into `beta`:** #561 (channel copies leave out io/), #563 (746 sweep opt-in), #565 (747 Line Art ROWS colour, no skin flash at start, WebKit `rgbOf` / user-select / MIDI text), #571 (748 Media Session artwork on http(s) only, which removes an ERR from every play in the shells), #574 (749 Settings › Sound "Exclusive mode" switch, shown only for a WASAPI output).
+- **Open at hand-off:** #572 `n4/win-sweep-gate`, the Windows menus sweep as a real gate. In a sweep run the native dialogs answer "cancelled", the gate uses known fails, and `continue-on-error` comes off both menus steps. It was 45 FAILs before, mostly native dialogs blocking the runner. Merge it when the Windows job is green.
+- **Next (no hardware needed):**
+  - Track masks for live pads from the song: today every live pad gets nodes on all 33 tracks, about 10.9 MB for a Voice pad.
+  - The pump synths' live twins and …waves live as live-host kinds.
+  - A live-pool swap DURING a play (`CAP_LIVE_SWAP`).
+  - The Windows installer (NSIS / WiX calling `--register-file-type`).
+  - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
+- **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed by the push run after #566 when both shell jobs are green).
+
 
 ### 5 Dec: Settings > Sound: Exclusive mode switch for the native Windows shell (build 749, branch `beta-audio-exclusive`)
 - New row `naExclRow` (checkbox `naExcl`, after Audio buffer, before Input), shown only when the chosen output device says `exclusive: true` in `dev.list` (Windows WASAPI; never in browsers, Electron, Android or on the Mac). It sends `exclusive: true/false` with `dev.open` (client: `devExcl(outId)`, `devOpen` cfg / `aset.natExcl`; the page keeps its own copy `aset.natExcl` like `natSr` / `natBuf`, the shell keeps `audio.json`). The status line after the buffer line adds "Exclusive", or "Shared (exclusive refused: <why>)" when the shell fell back. Client `?v=17`. Test: `tests/native-exclusive-toggle.test.js`.
@@ -1366,6 +1383,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
 0. ~~Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes~~ **Fold (3 Dec 21:51) and Mac (22:07): all pass. New bug on the Fold: playhead ahead of the sound, in the punch list.** Was: (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+0a. **Fable: review PR #566 (live engines in the real-time host; merged before review on the owner's word, 4 Dec 23:41).** Read `docs/port/LIVE-ENGINES-HOST-NOTES.md` section 3 on `native` line by line (the audio-thread pool adoption). Until then, treat live-engine pads on native as unreviewed.
 0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
@@ -1376,7 +1394,15 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
-- [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
+**Native: live engines + desktop fixes (5 Dec; Android beta 1182, desktop-native-test)**
+- [ ] Fold (1182): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
+- [ ] Fold: turn a Bass pad's knob while the song plays. The change is heard after STOP and PLAY. That is by design for now; tell Claude if it gets in the way.
+- [ ] Mac + Windows native app: the same two checks.
+- [ ] Windows native: Settings › Sound lists the PC's outputs and inputs, and recording from an input works (WASAPI). With a WASAPI output, "Exclusive mode" appears. Ticked: the status says Exclusive (or Shared and why), and the sound continues.
+- [ ] Windows native: drag the window to a monitor with different scaling. The layout follows and is not blurry or offset.
+- [ ] Mac + Windows native: lock the screen while playing, then unlock. Sound continues, or comes back by itself.
+- [ ] Windows native: the playhead lands with the sound (the reported output latency now includes WASAPI's stream latency; it may read a little early or late, so say which).
+
 - [ ] **Exclusive mode (5 Dec, build 749; Windows desktop app only).** Settings > Sound shows "Exclusive mode (lowest latency; other apps go silent)" for a WASAPI output. Tick it: the status line should say Exclusive and the output latency drop; with another app holding the device it should say "Shared (exclusive refused: ...)". Untick: back to shared. Not shown on Mac / phone / browser.
 
 **Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)**
@@ -1480,7 +1506,7 @@ Nothing has been tried on Windows yet. Work top to bottom; report as in step 4 a
 - **Native app (the main test).** `thunder-plus-native-test-win-x64.zip` from https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test. Right-click, Extract All, keep the whole folder together, run `Thunder Plus.exe`. SmartScreen: More info → Run anyway (unsigned, expected). It needs the Microsoft WebView2 runtime (check: the notes don't say; Windows 11 and updated Windows 10 normally have it, else install "WebView2 Evergreen Runtime" from Microsoft). Optional: `"Thunder Plus.exe" --register-file-type` in a Command Prompt in that folder, so a double-clicked `.thunder` opens in the app.
 - **Regular desktop app (Electron).** Latest release v1.3.23: `Thunder-Plus-1.3.23-win-x64.exe` (installer) or `Thunder-Plus-1.3.23-portable.exe`. It is built from `main`, so it is behind `beta`: use it only for items that say "desktop app", and to compare. It is a separate program from the native app.
 - **Web beta.** https://matthettich.github.io/thunder-plus/beta/ in Chrome and in Edge (reload twice for a fresh build). Settings → App shows the build number.
-- **Audio:** the native app plays through **WASAPI** (miniaudio) on the default output, with a device list in Settings → Audio. **No ASIO** (owner's decision, unless free to use). Whether exclusive mode, buffer size and rate are offered in the Windows shell is (check). Try: the default output, headphones, a USB interface (e.g. the Cranborne 500R8), a Bluetooth device. **MIDI** is plain WinMM: try a controller in, and a loopback (loopMIDI or a cable) out to in with clock.
+- **Audio:** the native app plays through **WASAPI** (miniaudio) on the default output, with a device list in Settings → Audio. **No ASIO** (owner's decision, unless free to use). Since 5 Dec the Windows shell lists outputs and inputs, offers rate and buffer like the Mac, and has an Exclusive mode switch for WASAPI outputs (build 749 page; it says Shared and why if the device refuses). Try: the default output, headphones, a USB interface (e.g. the Cranborne 500R8), a Bluetooth device. **MIDI** is plain WinMM: try a controller in, and a loopback (loopMIDI or a cable) out to in with clock.
 - **Log:** Settings › Audio › Copy report (or type "report" in the Settings search box); paste it for any fail.
 
 **Checklist** (Native app unless it says otherwise; "Native engine" = Settings → Sound → Advanced → Engine → Native (beta), then PLAY again)
@@ -1490,10 +1516,10 @@ Nothing has been tried on Windows yet. Work top to bottom; report as in step 4 a
 - [ ] **Same on the Classic engine** (and Tight timing). Pass: the same, no stutter.
 - [ ] **Playhead with the sound (native).** 120 BPM / LPB 8, a song with a suppressor or pump on the master, then one with nothing. Pass: the playhead lands with the sound ("Pad ALT + arrows" batch, last item; on Windows the delay is `outLat` only, so it may be off: report in lines).
 - [ ] **Metronome click** (build 724). Pass: clicks on the beat, in time, on Native.
-- [ ] **FLX, effects, pump effects** (batches "3 Dec night fixes", "Build 720"). Pass: the FLX is cleared after STOP and replay; effects sound as on the Mac. Pump on the Windows native build is (check): an older note says it was not in yet, a newer one says it builds and runs. A missing pump is a note, not a fail.
+- [ ] **FLX, effects, pump effects** (batches "3 Dec night fixes", "Build 720"). Pass: the FLX is cleared after STOP and replay; effects sound as on the Mac. Pump is in the Windows native build (#397, merged 30 Nov); was marked (check): an older note says it was not in yet, a newer one says it builds and runs. A missing pump is a note, not a fail.
 - [ ] **…chains and …waves windows** (batches "Build 721" to "Build 710", "Build 621"). Pass: open, drag modules, Send / Receive into a mixer shows BS and is heard; windows resize and close cleanly.
 - [ ] **Save, load, songs folder.** Save a song, close, reopen from File ▾ and by double-clicking the `.thunder` (after `--register-file-type`). Pass: identical song; the songs folder is where you expect.
-- [ ] **Sample import and record.** Drag a WAV in; record from the default input (WASAPI). Pass: the sample plays at its own pitch; the take is kept. Inputs on the native app are (check) (the I/O helper is Electron-only).
+- [ ] **Sample import and record.** Drag a WAV in; record from the default input (WASAPI). Pass: the sample plays at its own pitch; the take is kept. Inputs on the native app: Settings › Sound lists the WASAPI inputs since 5 Dec (#562); the I/O helper is Electron-only.
 - [ ] **MIDI in and out** (WinMM). Pass: a controller plays a synth or pad, no stuck notes; loopback with clock keeps a steady tempo for a minute. Unplug and replug: it comes back (check: WinMM has no hot-plug call, the shell rescans).
 - [ ] **Keyboard shortcuts.** Ctrl does what ⌘ does on the Mac (Ctrl+Z, Ctrl+C, Ctrl+Shift+T Reset track, Ctrl+←/→ FX presets); **Alt** does what ⌥ does (batch "Pad ALT + arrows": item "Computer in KEYS mode"; Alt+arrows on Song, Mixer, FX, MOD, INST). Pass: hints read "Ctrl", not "⌘" (e.g. "Ctrl+C" in the Song SELECTING hint). Windows may take Alt for the menu bar: report any focus jump (check).
 - [ ] **Window resize and high-DPI.** Drag the window small and large; try 100%, 125% and 150% display scaling, and a second monitor. Pass: layout reflows, text is sharp, canvases (meters, playhead, waves) are not blurry or offset.
