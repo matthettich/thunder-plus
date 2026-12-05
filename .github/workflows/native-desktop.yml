@@ -204,6 +204,18 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes:0" "$P" | grep -qx com.matthettich.thunderplus.project
           /usr/libexec/PlistBuddy -c "Print :UTExportedTypeDeclarations:0:UTTypeIdentifier" "$P" | grep -qx com.matthettich.thunderplus.project
           /usr/libexec/PlistBuddy -c "Print :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0" "$P" | grep -qx thunder
+      - name: App icon (Resources/AppIcon.icns present, CFBundleIconFile set, 16 to 1024 px)
+        run: |
+          APP="build/desktop/Thunder Plus.app"
+          test -s "$APP/Contents/Resources/AppIcon.icns"
+          ICON="$(plutil -extract CFBundleIconFile raw "$APP/Contents/Info.plist")"
+          echo "CFBundleIconFile=$ICON"
+          test -n "$ICON"
+          test -s "$APP/Contents/Resources/${ICON%.icns}.icns"
+          mkdir -p chk && iconutil -c iconset "$APP/Contents/Resources/AppIcon.icns" -o chk/AppIcon.iconset
+          ls chk/AppIcon.iconset
+          test "$(ls chk/AppIcon.iconset | wc -l)" -ge 10
+          sips -g pixelWidth chk/AppIcon.iconset/icon_512x512@2x.png | grep -q 1024
       - name: Shell selftest (every channel answers; null audio device)
         timeout-minutes: 5
         run: |
