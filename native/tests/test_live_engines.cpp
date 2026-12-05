@@ -122,6 +122,56 @@ int main() {
     size_t bad = 0; for (int64_t i = 0; i < N; i++) if (std::memcmp(&l[(size_t)i], &smpL[(size_t)i], 4)) bad++;
     CHECK(bad == 0, "a cleared pad plays its buffer, as SongRenderer's sampler route (%zu differ)", bad);
   }
+  // ---- (2b) n1/live-params: a knob change on a live pad while playing is heard at once (no rebuild), bit-exact with SongRenderer given the same change at the same quantum
+  { const char* kBass2 = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.4,\"bass\":{\"cut\":2400}}";
+    const int64_t N1 = 128 * 700;   // (a quantum boundary, inside the song)
+    std::vector<float> rL((size_t)N), rR((size_t)N);
+    { LivePadConfig cb, ca, cb2; cfgOf(THUNDER_RENDER_LIVE_BASS, kBass, &cb); cfgOf(THUNDER_RENDER_LIVE_ACID, kAcid, &ca); cfgOf(THUNDER_RENDER_LIVE_BASS, kBass2, &cb2);
+      rp.route[0] = PadRoute::Live; rp.route[1] = PadRoute::Live;
+      SeqOpts so; so.once = false; so.live = false; so.sim = false; so.randomSeed = 0x2545F491u;
+      SongRenderer R(song, vars, rp, SR, 512, so, 64); R.players().live().addPad(0, cb); R.players().live().addPad(1, ca);
+      R.block(rL.data(), rR.data(), (int)N1);
+      CHECK(R.players().live().setParams(0, cb2), "reference setParams");
+      R.block(rL.data() + N1, rR.data() + N1, (int)(N - N1));
+      rp.route[0] = PadRoute::Sampler; rp.route[1] = PadRoute::Sampler; }
+    { size_t d = 0; for (int64_t i = N1; i < N; i++) if (rL[(size_t)i] != refL[(size_t)i]) d++; CHECK(d > 1000, "the changed parameters change the sound (%zu samples differ after the change)", d); }
+    Host H(opts(0, 4096)); H.song(text); H.loadPads(ps, 3);
+    H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr); H->padLive(1, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr);
+    H->play(playOpts(0)); std::vector<float> l, r; int64_t fr = 0; H.run(l, r, N1, 128, fr);
+    const uint32_t ad0 = H->liveAdoptedForTest();
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass2, std::strlen(kBass2), nullptr) == 0, "a knob change while playing: accepted");
+    CHECK(!H->livePendingForTest(), "no rebuild offered for a parameter change");
+    H.run(l, r, N - N1, 128, fr);
+    CHECK(H->liveParamsAppliedForTest() == 1 && H->liveAdoptedForTest() == ad0, "applied once, no pool swapped (%u applied)", H->liveParamsAppliedForTest());
+    size_t bad = 0, first = (size_t)-1; for (int64_t i = 0; i < N; i++) if (std::memcmp(&l[(size_t)i], &rL[(size_t)i], 4) || std::memcmp(&r[(size_t)i], &rR[(size_t)i], 4)) { if (first == (size_t)-1) first = (size_t)i; bad++; }
+    CHECK(bad == 0, "the live host with a mid-song knob change equals SongRenderer with setParams at the same quantum (%zu differ, first at %zu)", bad, first);
+    // a vox lyrics change is NOT a parameter update (it allocates): it takes the rebuild path (offered, heard after STOP)
+    const char* v1 = "{\"engine\":\"vox\",\"level\":0,\"tune\":0,\"drive\":0,\"vox\":{\"txt\":\"one two\"}}";
+    const char* v2 = "{\"engine\":\"vox\",\"level\":0,\"tune\":0,\"drive\":0,\"vox\":{\"txt\":\"three four\"}}";
+    const char* v3 = "{\"engine\":\"vox\",\"level\":0.5,\"tune\":0,\"drive\":0,\"vox\":{\"txt\":\"one two\"}}";
+    thunder_render_live_params lp; std::memset(&lp, 0, sizeof lp); lp.size = sizeof lp; lp.track_mask = 1 << 2;
+    CHECK(H->padLive(2, THUNDER_RENDER_LIVE_VOX, (const uint8_t*)v1, std::strlen(v1), &lp) == 0 && H->livePendingForTest(), "a new vox pad while playing: offered");
+    H->stop(THUNDER_LIVE_NOW); H.run(48000 * 5, 128, fr); H.poll();
+    CHECK(!H->livePendingForTest(), "adopted after the stop");
+    const uint32_t ap = H->liveParamsAppliedForTest();
+    CHECK(H->padLive(2, THUNDER_RENDER_LIVE_VOX, (const uint8_t*)v3, std::strlen(v3), &lp) == 0 && !H->livePendingForTest(), "vox: same lyrics, a new level: a parameter update");
+    H.run(256, 128, fr); CHECK(H->liveParamsAppliedForTest() == ap + 1, "vox parameter update applied");
+    CHECK(H->padLive(2, THUNDER_RENDER_LIVE_VOX, (const uint8_t*)v2, std::strlen(v2), &lp) == 0 && H->livePendingForTest(), "vox: new lyrics: the rebuild path");
+  }
+  // ---- (2c) review (5 Dec): a parameter message older than the pool the audio side adopts is skipped (it must not overwrite the newer pool's values)
+  { Host H(opts(0, 4096)); H.song(text);
+    const char* kBassB = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.4,\"bass\":{\"cut\":2400}}";
+    const char* kBassC = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.1,\"bass\":{\"cut\":900}}";
+    thunder_render_live_params m1; std::memset(&m1, 0, sizeof m1); m1.size = sizeof m1; m1.track_mask = 1;
+    thunder_render_live_params m2 = m1; m2.track_mask = 2;
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &m1) == 0, "A offered");
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassB, std::strlen(kBassB), &m1) == 0, "B: a parameter update while A is still offered");
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassC, std::strlen(kBassC), &m2) == 0 && H->livePendingForTest(), "C (another mask): a rebuild");
+    int64_t fr = 0; H.run(1024, 128, fr);
+    CHECK(!H->livePendingForTest() && H->liveParamsAppliedForTest() == 0, "C's pool adopted, B's older message skipped (%u applied)", H->liveParamsAppliedForTest());
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassB, std::strlen(kBassB), &m2) == 0 && !H->livePendingForTest(), "a later update for the pool in use");
+    H.run(256, 128, fr); CHECK(H->liveParamsAppliedForTest() == 1, "applied (%u)", H->liveParamsAppliedForTest());
+  }
   // ---- (3) budget and arguments
   { thunder_live_opts o = opts(0, 4096); o.max_pad_bytes = 4u << 20;   // 4 MiB: one bass pad on 33 tracks (2.4 MB) fits, a vox (10.9 MB) does not
     Host H(o); H.song(text);
@@ -146,11 +196,13 @@ int main() {
     g_cnt = 0; g_have = false;
     H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr); H->padLive(1, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr);
     quanta(4);
-    H->play(playOpts(THUNDER_LIVE_NOW)); quanta(1500); H.poll();
+    H->play(playOpts(THUNDER_LIVE_NOW)); quanta(700); H.poll();
+    { const char* kb2 = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.4,\"bass\":{\"cut\":2400}}"; H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kb2, std::strlen(kb2), nullptr); }   // n1/live-params: applied on the audio side inside the count
+    quanta(800); H.poll();
     H->padLive(2, THUNDER_RENDER_LIVE_MACH, (const uint8_t*)"{\"engine\":\"mach\",\"level\":0,\"tune\":0,\"drive\":0,\"mach\":{}}", 56, nullptr);
     H->stop(THUNDER_LIVE_NOW); quanta(2500); H.poll();
     const unsigned long n = g_cnt;
-    CHECK(H->liveAdoptedForTest() == 2, "two adoptions inside the counted run (%u)", H->liveAdoptedForTest());
+    CHECK(H->liveAdoptedForTest() == 2 && H->liveParamsAppliedForTest() == 1, "two adoptions and one parameter update inside the counted run (%u, %u)", H->liveAdoptedForTest(), H->liveParamsAppliedForTest());
     CHECK(n == 0, "%lu allocator calls on the audio path; first: %s", n, g_first);
   }
 #else

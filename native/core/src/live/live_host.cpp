@@ -131,6 +131,7 @@ LiveHost::~LiveHost() {
   { ChainsPlan* cp; while (chBack_.pop(cp)) dropChains(cp); }
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
   delete livePend_.exchange(nullptr); delete liveBack_.exchange(nullptr);   // live engines: an offered pool never adopted, one handed back and not collected
+  { LiveParamMsg* m; while (liveParams_.pop(m)) delete m; while (liveParamsBack_.pop(m)) delete m; delete liveParamHeld_; liveParamHeld_ = nullptr; }   // n1/live-params
   if (players_) delete players_->adoptLive(nullptr);                        // the pool in use (nullptr when it is the players' own)
   if (midi_) { thunder_midi_free(midi_); midi_ = nullptr; }
 }
@@ -149,6 +150,7 @@ int LiveHost::collect() {
   n += (int)songSlot_.collect(); n += (int)busSlot_.collect(); n += (int)pdcSlot_.collect(); n += (int)masterSlot_.collect();
   n += (int)padsHost_->collect();
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
+  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
@@ -357,6 +359,23 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     if (ce != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;
     const LiveWant* w = liveWant_[pad].get();
     if (w && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
+    // n1/live-params: same kind and mask (vox: same lyrics) = a parameter update of the running nodes, heard at once (no rebuild).
+    // Not while a node of the pool in use has FAILED (its core hit a bad value and latched): the setter does not clear that, a rebuild makes fresh nodes (review, 5 Dec).
+    if (w && w->kind == kind && w->mask == cfg.trackMask && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
+      // Review (5 Dec). Everything that can fail happens BEFORE the message is published, so an error changes nothing:
+      const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // read before the push: read after it, the audio side could take the message into the old pool, adopt the offer built with the old values, and this would see no offer
+      std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = pad; m->cfg = cfg;
+      std::vector<uint8_t> nj(json, json + n); LivePadConfig nc = cfg;
+      if (liveParams_.space() == 0) return THUNDER_LIVE_E_BUSY;   // 64 updates queued and not yet taken by the audio side: the caller tries again (nothing changed). This thread is the only producer, so room now is room at the push below
+      LiveWant* ww = liveWant_[pad].get(); ww->json.swap(nj); std::swap(ww->cfg, nc);   // a later rebuild uses the new values (swaps: cannot fail; nj / nc now hold the old ones)
+      if (pend) {   // an offered pool not adopted yet was built with the old values: offer one with the new ones first
+        int r; try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+        if (r != THUNDER_LIVE_OK) { ww->json.swap(nj); std::swap(ww->cfg, nc); return r; }   // nothing changed
+      }
+      m->seq = liveSeq_;   // the newest pool this message is newer than: the audio side skips a message older than the pool it holds (that pool was built with these values, or with later ones)
+      liveParams_.push(m.release());
+      return THUNDER_LIVE_OK;
+    }
     std::unique_ptr<LiveWant> nw(new LiveWant());
     nw->kind = kind; nw->mask = cfg.trackMask; nw->json.assign(json, json + n); nw->cfg = cfg;
     std::unique_ptr<LiveWant> keep = std::move(liveWant_[pad]);
@@ -391,6 +410,7 @@ int LiveHost::rebuildLive() {
     each[i] = p->padBytes(i); tot += each[i];
   }
   std::memcpy(liveBytes_, each, sizeof each); liveBytesTotal_ = tot;
+  p->tag = ++liveSeq_;   // n1/live-params: parameter messages made before this pool are not for it
   delete livePend_.exchange(p.release(), std::memory_order_acq_rel);   // an older offer the audio side never took: freed here
   refreshCtl();
   return THUNDER_LIVE_OK;
@@ -405,6 +425,17 @@ void LiveHost::adoptLivePool() {
   if (!p) return;
   liveBack_.store(players_->adoptLive(p), std::memory_order_release);   // (nullptr when the replaced pool is the players' own: nothing to free)
   liveAdopted_.fetch_add(1, std::memory_order_release);
+}
+
+// n1/live-params. Audio thread, step 1, right after adoptLivePool (a pool adopted this quantum is the one that gets the update). Allocation-free, lock-free: the ring pops, LivePool::setParams (each node's core
+// set(): array arithmetic, no allocation; vox: setFields), the hand-back push. A message whose hand-back finds the return ring full is held and handed back first next quantum (never freed here).
+void LiveHost::applyLiveParams() {
+  if (liveParamHeld_) { if (!liveParamsBack_.push(liveParamHeld_)) return; liveParamHeld_ = nullptr; }
+  LiveParamMsg* m;
+  for (int k = 0; k < kLiveParamsPerQuantum && liveParams_.pop(m); k++) {   // review (5 Dec): bounded per quantum (a Bass set() redoes 64 partials on each of the pad's nodes, up to 33 tracks); the rest wait one quantum, in order
+    { LivePool& lp = players_->live(); if (m->seq >= lp.tag) { lp.setParams(m->pad, m->cfg); liveParamsApplied_.fetch_add(1, std::memory_order_release); } }   // a message older than the pool in use is superseded (review, 5 Dec): the pool was built from the wanted values after it
+    if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
+  }
 }
 
 int LiveHost::padsPublish() {
@@ -959,6 +990,7 @@ void LiveHost::quantum() {
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values
   const uint32_t nFxParams = fxParams_.avail();         // P3b: the same snapshot for the effects parameters (a record pushed after a commit that the loop did not see waits for the next quantum)
   adoptLivePool();                                     // live engines: an offered pool, only while IDLE and silent (before the commands: a Play queued after it plays it)
+  applyLiveParams();                                   // n1/live-params: parameter updates of live pads, heard at once
   retryStalledPlay(qStart);
   if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // (a stalled play that started now)
   applyCommands(qStart, qStart + kLiveQuantum);

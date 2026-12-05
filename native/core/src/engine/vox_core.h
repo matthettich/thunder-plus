@@ -27,6 +27,7 @@ class VoxCore {
  public:
   static constexpr double kBlk = 16;
   explicit VoxCore(double sr);
+  void setFields(const VoxP& o);          // n1/live-params: set()'s parameter copy WITHOUT the lyrics (no allocation: the live host's real-time parameter update; a lyrics change goes through set())
   bool set(const VoxP& o);               // false: the JS's set() threw (the new lyrics could not be parsed; the parameters are kept, the old syllables too, as in the JS)
   bool on(bool leg, double n, bool same);
   void off();
