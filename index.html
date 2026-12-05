@@ -25652,6 +25652,8 @@ const ncSongHost = () => ({
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
+  // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
+  if (mode === 'song' && !tp.on && loopSel && !(o && (o.only || o.rz || o.at || o._warm || (o.loop && o.loop !== loopArm)))){ const lp = lpSelHeld(); if (lp) o = Object.assign({}, o, {row:lp.y0, loop:lp}); else if (o && o.loop && !loopSel) o = Object.assign({}, o, {loop:undefined}); }
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
   // after the last change, and the first PLAY can stall the page for a second or two (the audio engine starting); if the page is killed or reloaded
   // in that stall, the last notes were never written. A change still waiting is written now, before anything heavy starts. (Not reproduced: a guard.)
@@ -26431,7 +26433,7 @@ function corePump(){
 /* PANIC (27 Oct, audit B18): Stop when already stopped (F8 again) lets go of everything still sounding: the voices, and on
    every MIDI port and channel All Sound Off, All Notes Off and the sustain pedal up (a stop only sent All Notes Off on the
    channels the song used). Effect tails ring on; Settings → Audio → Reset audio engine clears those too. */
-function stopKey(){ if (tp.on) return tStop(); const warm = !!warmTok; warmTok = null; if (warm){ try { lpRestore(); lpSelRestore(); } catch(e){} } panic(); if (warm) try { draw(); } catch(e){} }   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it; 12 Nov, review: loop play / LP.SEL never began then, so LOOP and LOOP SEL go back as they were)   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it)
+function stopKey(){ if (tp.on) return tStop(); const warm = !!warmTok; warmTok = null; if (warm){ try { lpRestore(); } catch(e){} } panic(); if (warm) try { draw(); } catch(e){} }   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it; 12 Nov, review: loop play never began then, so LOOP goes back as it was. 5 Dec, build 760: LOOP SEL is a state and stays)   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it)
 function panic(){
   try { if (rt && ctx) rt.pl.stopAll(ctx.currentTime); } catch(e){ tpLog('rt stopAll on stop', e); }
   try { moRelease(); } catch(e){}
@@ -27907,7 +27909,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -27965,7 +27967,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 754;
+const BUILD = 760;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30427,29 +30429,40 @@ function playPatLoop(){
 }
 // LP.SEL (12 Nov, owner: "add a lp.sel button to the command bar that loops the selection in arrange mode. Can be next to the loop play button"; "It can disappear on folded"): next to loop play on the control bar. With rows selected on
 // Arrange (the Song screen, or Arrange holding the keys beside Phrase) it is LOOP SEL's own path: LOOP SEL turned on from the selection (toggleLoop arms the rows), then playCtx plays the song looping them, every track; nothing new in
-// the sequencer. With no selection (lead's decision: or one row) it is loop play on the cursor's row (playPatLoop) and says how to select more. Pressed while it plays, it stops. LOOP SEL goes back to what it was when the song stops, as LOOP does
-// after loop play (lpW). lsW: {was, arm: LOOP SEL and its armed rows before, seen: tp.on has been true since}. If the selection changes while it plays, draw()'s syncLoop follows it only on the Song screen itself (selA is then Arrange's); beside Phrase the running loop keeps its rows.
+// the sequencer. With no selection (lead's decision: or one row) it is loop play on the cursor's row (playPatLoop) and says how to select more. Pressed while it plays, it stops. (Until build 760 LOOP SEL then went back to what it was when the song stopped, as LOOP does
+// after loop play (lpW); it no longer does, see STAYS ON below.) If the selection changes while it plays, draw()'s syncLoop follows it only on the Song screen itself (selA is then Arrange's); beside Phrase the running loop keeps its rows.
 // LOCK (23 Nov, owner: "make it so the selection is locked once loop selection is selected so you can work within the selection"; keep LOOP SEL's
 // follow-the-selection as the alternative): a loop LP.SEL starts holds its rows (lsLock) while you select and edit elsewhere; syncLoop / loopFor
 // don't re-arm from the selection. LP.SEL again while it plays: with 2+ other rows selected, the loop moves there (still locked); else it stops.
-// STOP releases it (lpSelRestore). The lock counts only while playing or warming up (CodeRabbit on #292: a warm-up start that is then refused
-// can't leave a stale lock behind).
+// STAYS ON (5 Dec, build 760, owner: "make it so loop selection persists until it's turned off again"; STOP used to give LOOP SEL back as it was,
+// and on the folded phone with the FX screen up the only PLAY is the pad's plain one): LP.SEL turns LOOP SEL ON and it is a STATE. STOP does not
+// clear it, the lock (lsLock) stays too, and tStart() itself starts every song PLAY (pad PLAY, control bar Play, header Play, Space, F5-F7, REC,
+// a restart after STOP, the native engine's play call) looping the held rows. It ends only with LP.SEL again, the LOOP SEL button (on the phone
+// the pad's lit LOOP key), a new or opened song (setSong), or when the looped rows are empty or gone (lpSelHeld says so). Not saved in the song.
+// LP.SEL again while it plays: with 2+ other rows selected, the loop moves there (still locked); else it turns LOOP SEL off and stops, as before.
 let lsLock = false;
-let lsW = null;
-function lpSelRestore(){ lsLock = false; if (!lsW) return; const w = lsW; lsW = null; loopSel = w.was; loopArm = w.arm; }
+function lpSelClear(){ lsLock = false; loopSel = false; loopArm = null; }
+// The Arrange rows LOOP SEL holds for a song PLAY, or null. Rows that are out of the song or have no block at all are "gone": LOOP SEL goes off and says so.
+function lpSelHeld(){
+  if (!loopSel || !loopArm || loopArm.v !== 'song') return null;
+  const a = loopArm; let any = false;
+  if (a.y1 > a.y0 && a.y1 < S.song.length) for (let y = a.y0; y <= a.y1 && !any; y++) if (S.song[y] && S.song[y].some(v => v >= 0)) any = true;
+  if (any) return a;
+  lpSelClear(); toast(`LOOP SEL is off: the looped rows ${hx(a.y0)}–${hx(a.y1)} are empty or gone`, 3200); return null;
+}
 function lpSelPlay(){
   if (tp.on){
-    if (lsLock && lsW && tv === 'song'){ const r = sxRect();   // LOCK: a new selection moves the locked loop there
+    if (lsLock && loopSel && tv === 'song'){ const r = sxRect();   // LOCK: a new selection moves the locked loop there
       if (r && r.y1 > r.y0 && !(loopArm && loopArm.v === 'song' && loopArm.y0 === r.y0 && loopArm.y1 === r.y1)){
         loopArm = {v:'song', y0:r.y0, y1:r.y1}; if (tp.loopV === 'song') tp.seq.setLoop(loopArm);
         toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}`); draw(); return; } }
-    tStopUser(); return; }   // the restore is in draw(), which tStop runs
+    if (loopSel) lpSelClear();
+    tStopUser(); return; }
+  if (loopSel && lsLock){ lpSelClear(); draw(); toast('LOOP SEL off'); return; }   // LP.SEL again, stopped: the state ends
   if (tv !== 'song') return toast('LOOP SEL loops the selected rows on Arrange.');
   const r = sxRect(), rows = !!r && r.y1 > r.y0;
-  lsW = {was:loopSel, arm:loopArm, seen:false};
-  if (rows){ if (!loopSel) toggleLoop(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; playCtx(); if (tp.on || warmTok){ lsLock = true; toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}: select and edit freely; LP.SEL on other rows moves it, STOP ends it`, 2600); } }   // LOOP SEL's own path: arms the selected rows, then plays them (LOCK: and holds them)
+  if (rows){ if (!loopSel) toggleLoop(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; lsLock = true; toast(`LOOP SEL on: every PLAY loops rows ${hx(r.y0)}–${hx(r.y1)} until you press LP.SEL again · select and edit freely`, 3200); playCtx(); }   // LOOP SEL's own path: arms the selected rows (LOCK: holds them), then plays them
   else { playPatLoop(); toast(`Looping row ${rS(cs.song.y, 3)}: select 2 or more rows for a longer loop`, 2400); }
-  if (tp.on) lsW.seen = true; else if (!warmTok){ lpSelRestore(); draw(); }
 }
 // Ctrl/⌘+/ (owner, 20 Oct: Renoise's solo key): the track being worked on, as the bottom panel's track strip picks it (dkTrack:
 // the song cursor's track on Song and with Arrange holding the keys, the mixer's, FX's, else the phrase's). Solo adds up, as
@@ -30485,7 +30498,7 @@ function soloKey(all){
   toast(m.solo ? `Solo on: track ${d2(t + 1)}` + (n > 1 ? ` (${n} soloed)` : '') + ' · ' + keyHint('mod+shift+/') + ' clears all' : `Solo off: track ${d2(t + 1)}` + (n ? ` (${n} still soloed)` : ''));
 }
 function toggleLoop(){
-  loopSel = !loopSel;
+  loopSel = !loopSel; lsLock = false;   // (LOOP SEL's own button follows the selection; LP.SEL locks after this)
   if (!loopSel) loopArm = null;
   if (loopSel && selA && selA.v === tv && GRIDV.has(tv) && !onPset()){
     const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1};
@@ -30505,7 +30518,7 @@ function syncLoop(){
   }
   if (!tp.loopV) return;
   if (!loopSel){ tp.seq.setLoop(null); return; }
-  if (!(lsLock && (tp.on || warmTok)) && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
+  if (!lsLock && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   tp.seq.setLoop(loopArm && loopArm.v === tp.loopV ? loopArm : null);
 }
 // KEY TRANS. (KEYS mode, top bar): a lock (owner, 3 Nov): while it is on, ▲ / ▼ transpose the selection a semitone and play its
@@ -30537,7 +30550,7 @@ function topSelVis(){
 }
 function loopFor(view){
   if (!loopSel || !GRIDV.has(view)) return null;
-  if (!(lsLock && (tp.on || warmTok)) && selA && selA.v === view && !onPset()){ const r = selRect(); loopArm = {v:view, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
+  if (!lsLock && selA && selA.v === view && !onPset()){ const r = selRect(); loopArm = {v:view, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   else if (!loopArm || loopArm.v !== view) return null;
   if (loopArm.y1 <= loopArm.y0) return null;
   // A phrase plays only its ROWS: a loop past them would play row 0 over and over. Keep it inside.
@@ -31303,7 +31316,7 @@ function takeLatch(){ const l = {shift:latch.shift, opt:latch.opt}; latch.shift 
 function setLatch(on){ latchOn = on; try { localStorage.setItem(LK, on ? '1' : '0'); } catch(e){} takeLatch(); }
 let rep = 0;
 function keyVis(){ document.querySelectorAll('#trk .k[data-b]').forEach(k => { const b = k.dataset.b; if (b in held){ k.classList.toggle('dn', held[b]); k.classList.toggle('lt', !held[b] && !!latch[b]); } });
-  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat);
+  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat || (isMobile() && loopSel));   // (build 760: the phone has no LOOP SEL button; its lit LOOP key shows LOOP SEL is on)
   const xp = $('tKeyTrans'); if (xp) xp.classList.toggle('on', xposeArm); }
 function dirPress(b, l = {}){
   for (const k in held) if (held[k]) used[k] = true;
@@ -31331,7 +31344,7 @@ function press(b, fromKey){
     // (13 Nov, owner: "Remove that shortcut!"; supersedes 31 Oct and build 573's narrowing) a second PLAY tap after a stop is always a plain PLAY from the cursor, whatever the timing; it never moves the cursor.
     if (mod('shift')){ used.shift = true; takeLatch(); playKey(true); } else playKey(false); return; }
   // LOOP is a sticky toggle, not a held key: a tap flips it (the pattern loop; LOOP SEL is in the tab bar on a computer).
-  if (b === 'loop'){ toggleLoopPat(); clearTimeout(rep); return; }
+  if (b === 'loop'){ if (isMobile() && loopSel) toggleLoop(); else toggleLoopPat(); clearTimeout(rep); return; }   // (build 760: on the phone a lit LOOP with LOOP SEL on turns LOOP SEL off)
   if (b === 'save'){ clearTimeout(rep); saveProj(false); return; }   // SAVE (owner, 8 Nov): the same Save song as the File menu and Ctrl/⌘+S (a tap, not a key held)
   // MUTE / SOLO (owner, 8 Nov): a tap latches, a second tap undoes it. (12 Nov, owner: "a way to clear all solo and mute, maybe a quick double tap on the button") a second tap on the same one
   // within 350 ms, with no other pad press between, clears every track's solo AND mute (either button); the first tap still acts at once, so a single tap is as it was
@@ -32823,7 +32836,7 @@ function draw(){
   document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
   document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
   if (lpW){ if (tp.on) lpW.seen = true; else if (lpW.seen) lpRestore(); }   // LOOP PLAY ended: LOOP back as it was
-  if (lsW){ if (tp.on) lsW.seen = true; else if (lsW.seen) lpSelRestore(); }   // LP.SEL ended: LOOP SEL back as it was
+  if (lsLock && !loopSel) lsLock = false;   // (LOOP SEL is a state, build 760: STOP leaves it; only turning it off ends the lock)
   $('kPlay').classList.toggle('on', tp.on);
   /* LOOP BESIDE PLAY (609, owner; build 627: LEFT of PLAY, "Put loop to the left of playback"): on the desktop layout the LOOP button sits right before PLAY in the top bar; on the Mobile setup it is back in the selection bar */
   { const lp = $('tLoop'), ps = $('tSong'), sb = $('tLoopSel'), m = isMobile();
@@ -32840,7 +32853,7 @@ function draw(){
   const sb = $('tCmd').querySelector('[data-c=song]'); if (sb){ cmdSongSet(sb); sb.classList.toggle('on', tp.on); }
   const onSong = tv === 'song';
   xposeTitles();
-  { const lb = $('tCmd').querySelector('[data-c=lpsel]'), arrK = !!(typeof apReady !== 'undefined' && apReady && apF === 'arr'), vis = onSong || arrK; if (lb){ lb.hidden = !vis; lb.classList.toggle('on', !!lsW && tp.on); } $('tCmd').classList.toggle('lps', vis); }   // LP.SEL: where a song selection can exist (Song, Arrange holding the keys)
+  { const lb = $('tCmd').querySelector('[data-c=lpsel]'), arrK = !!(typeof apReady !== 'undefined' && apReady && apF === 'arr'), vis = onSong || arrK; if (lb){ lb.hidden = !vis; lb.classList.toggle('on', loopSel); } $('tCmd').classList.toggle('lps', vis); }   // LP.SEL: where a song selection can exist (Song, Arrange holding the keys)
   { const seq = ['song', ...(sectsOn ? ['sect'] : []), 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'];
     const TCV = {song:'#dbe6f8', sect:'#e9e0f8', phrase:'#d8f0e2', inst:'#fbe2d2', mixer:'#f6edc8', fx:'#f8dce8', mod:'#ebdcf6', project:'#d5eef2'};
     let i = 0; $('tCmd').querySelectorAll('button[data-c]').forEach(b => { const on = !(onSong ? b.dataset.c === 'b:-16' || b.dataset.c === 'b:16' : b.dataset.c === 'clone' || b.dataset.c === 'cldn');
@@ -38737,6 +38750,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [760, '5 Dec', ['LOOP SEL now stays on until you turn it off. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [754, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second (it shows the average once you have a native app build that sends it; older app builds keep showing the one figure, the peak), so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
   [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
   [752, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
