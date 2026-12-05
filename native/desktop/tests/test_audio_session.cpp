@@ -149,7 +149,10 @@ int main() {
       // generous deadline (15 s on a quiet runner, up to 60 s on a loaded one); the first rebuild is due after stallMs, a retry only after 5 s
       for (int i = 0; i < 750 * waitScale && sink.find({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
       s.drain();
-      const size_t st = sink.index({"\"t\":\"device\"", "\"reason\":\"stall\"", "\"stopped\":true"}, m7), up = sink.index({"\"t\":\"engine\"", "\"up\":true"}, m7), ro = sink.index({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, m7);
+      // the engine-up and reopened records are looked for AFTER the stall's own "device stopped": a late "engine up" of the wake rebuild above can land after m7 (CI macOS: up 60 < stopped 62), which is not this rebuild's
+      const size_t st = sink.index({"\"t\":\"device\"", "\"reason\":\"stall\"", "\"stopped\":true"}, m7);
+      const size_t up = st == (size_t)-1 ? (size_t)-1 : sink.index({"\"t\":\"engine\"", "\"up\":true"}, st + 1);
+      const size_t ro = up == (size_t)-1 ? (size_t)-1 : sink.index({"\"kind\":\"reopened\"", "\"why\":\"stall\""}, up + 1);
       CHECK(st != (size_t)-1 && up != (size_t)-1 && ro != (size_t)-1 && st < up && up < ro && host.active(), "a stalled output is rebuilt: device stopped, engine up (the page forgets its failed mark), reopened (stopped %zu up %zu reopened %zu active %d, stallMs %d, jitter %.1f ms)", st, up, ro, (int)host.active(), stallMs, jit);
       std::this_thread::sleep_for(std::chrono::milliseconds(std::min(3500, 2 * stallMs)));   // longer than the stall threshold, shorter than the 5 s retry back-off
       int n = 0; { auto v = sink.all(); for (size_t i = m7; i < v.size(); i++) if (v[i].find("\"kind\":\"reopened\"") != std::string::npos && v[i].find("\"why\":\"stall\"") != std::string::npos) n++; }
