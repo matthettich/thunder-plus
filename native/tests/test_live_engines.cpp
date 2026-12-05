@@ -60,19 +60,20 @@ int main() {
   const std::string text = song3();
   Song song; JsonError je; if (!song.load(text.data(), text.size(), &je, true)) { std::printf("FAIL: song does not load: %s\n", je.msg ? je.msg : "?"); return 1; }
   PadSet ps; static RenderPads rp; fillRenderPads(rp, ps);
+  SeqVars vars;   // (SongRenderer keeps a reference: it must outlive the renderers)
   const int64_t N = (int64_t)(SR * 6);
   // ---- (1) the reference: SongRenderer, pads 0 and 1 on the live route with the same configs
   std::vector<float> refL((size_t)N), refR((size_t)N);
   { LivePadConfig cb, ca; CHECK(cfgOf(THUNDER_RENDER_LIVE_BASS, kBass, &cb) && cfgOf(THUNDER_RENDER_LIVE_ACID, kAcid, &ca), "configs parse");
     rp.route[0] = PadRoute::Live; rp.route[1] = PadRoute::Live;
     SeqOpts so; so.once = false; so.live = false; so.sim = false; so.randomSeed = 0x2545F491u;
-    SongRenderer R(song, SeqVars(), rp, SR, 512, so, 64);
+    SongRenderer R(song, vars, rp, SR, 512, so, 64);
     CHECK(R.players().live().addPad(0, cb) && R.players().live().addPad(1, ca), "reference pads");
     R.block(refL.data(), refR.data(), (int)N);
     rp.route[0] = PadRoute::Sampler; rp.route[1] = PadRoute::Sampler; }
   // the same song with pads 0 / 1 as samplers (the rendered twin's stand-in): must differ, or the parity proves nothing
   std::vector<float> smpL((size_t)N), smpR((size_t)N);
-  { SeqOpts so; so.once = false; so.live = false; so.sim = false; so.randomSeed = 0x2545F491u; SongRenderer R(song, SeqVars(), rp, SR, 512, so, 64); R.block(smpL.data(), smpR.data(), (int)N); }
+  { SeqOpts so; so.once = false; so.live = false; so.sim = false; so.randomSeed = 0x2545F491u; SongRenderer R(song, vars, rp, SR, 512, so, 64); R.block(smpL.data(), smpR.data(), (int)N); }
   { size_t d = 0; for (int64_t i = 0; i < N; i++) if (refL[(size_t)i] != smpL[(size_t)i]) d++; double pk = 0; for (float x : refL) pk = std::max(pk, (double)std::fabs(x));
     CHECK(d > (size_t)N / 4 && pk > 0.01, "the live reference differs from the sampler one (%zu samples) and is not silent (peak %g)", d, pk); }
 
