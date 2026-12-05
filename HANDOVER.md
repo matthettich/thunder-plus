@@ -579,14 +579,20 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - #573 docs: the WORKPLAN status table, the desktop release notes and the H6 channel table.
   - Syncs #569 (beta 746–747) and #575 (beta 748–749, open while this was written).
 - **Merged into `beta`:** #561 (channel copies leave out io/), #563 (746 sweep opt-in), #565 (747 Line Art ROWS colour, no skin flash at start, WebKit `rgbOf` / user-select / MIDI text), #571 (748 Media Session artwork on http(s) only, which removes an ERR from every play in the shells), #574 (749 Settings › Sound "Exclusive mode" switch, shown only for a WASAPI output).
-- **Open at hand-off:** #572 `n4/win-sweep-gate`, the Windows menus sweep as a real gate. In a sweep run the native dialogs answer "cancelled", the gate uses known fails, and `continue-on-error` comes off both menus steps. It was 45 FAILs before, mostly native dialogs blocking the runner. Merge it when the Windows job is green.
+- **Also merged later that morning:**
+  - #572 the Windows menus sweep is a real gate (738 checks, 6 known; in a sweep run the native dialogs answer cancelled). `continue-on-error` is off both menus steps.
+  - #577 (beta 750) / #578 (native) the core-client fix for "no put with id N" after an audio rebuild: `engine up:false` resets the pad queue, and errors for ids from an older engine are ignored.
+  - #579 the Mac sweeps retry once with a fresh shell when the shell stops answering (the probe's first `info` flake; root cause in the folder driver not found).
+  - #580 Android jobs write a Gradle cache from pushes to `native` (every run had pulled from Maven Central and hit 429s).
+  - The rolling desktop-native-test was refreshed on 5 Dec at 12:03 UTC (run 47514289998). It has everything up to #575 + #579; the put-race fix (#578) arrives with the next green push run.
+  - **Still flaky:** the Mac WKWebView sweeps sometimes see "the shell did not answer in 60000 ms" while the shell's main thread sits idle (the probe on 5 Dec, layout on #578). #579 retries the whole sweep once with a fresh shell; the cause in the folder driver (`--sweep-dir`, `wk/link.mjs`) is the next Mac item.
 - **Next (no hardware needed):**
   - Track masks for live pads from the song: today every live pad gets nodes on all 33 tracks, about 10.9 MB for a Voice pad.
   - The pump synths' live twins and …waves live as live-host kinds.
   - A live-pool swap DURING a play (`CAP_LIVE_SWAP`).
   - The Windows installer (NSIS / WiX calling `--register-file-type`).
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
-- **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed by the push run after #566 when both shell jobs are green).
+- **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
