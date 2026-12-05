@@ -109,6 +109,7 @@ class ChainsHost {
   ~ChainsHost();                             // deletes the nodes it adopted (nothing may be running)
   bool valid() const { return ev_ != nullptr; }   // false: the event array could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
   ChainsHost(const ChainsHost&) = delete; ChainsHost& operator=(const ChainsHost&) = delete;
+  void serviceNan();   // CONTROL THREAD (audit W-3): every settled node's modules that went non-finite get their fresh object made here, and the old ones freed (ChainsEngine::serviceNanRemakes). Call it from the control loop.
 
   // The heard set of an offline mix (pass(): index.html:25909-25913 keepT = audible tracks that have notes, busStemPlan adds the buses a kept track feeds, busClosure (:25823) the audible sources of every kept bus).
   // audible: Mixer::audibleMask(); noteTracks: bit t = the song plays a note on track t. (A stem's heard set is the stem's own: SongRenderer::setStem.)

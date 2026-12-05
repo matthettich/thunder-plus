@@ -38,6 +38,7 @@ void waves_mixdown(const WavesEngine& e, float* L, float* R, int n) {
     for (int i = 0; i < n; i++) { L[i] = (float)((double)L[i] + (double)bl[i]); R[i] = (float)((double)R[i] + (double)br[i]); }
   }
   for (int i = 0; i < n; i++) { L[i] = (float)waves_soft((double)L[i]); R[i] = (float)waves_soft((double)R[i]); }
+  for (int i = 0; i < n; i++) { if (L[i] - L[i] != 0) L[i] = 0; if (R[i] - R[i] != 0) R[i] = 0; }   // W-3: the standalone output's guard
 }
 
 // ---- VoicePool ----------------------------------------------------------------------------------------------------------------------

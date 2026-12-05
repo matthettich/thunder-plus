@@ -46,7 +46,7 @@ ChainsEngine::ChainsEngine(double sampleRate, const EngineOptions& o, Host* host
   p_.reset(newPatch(valid_ ? sr_ : 48000, host_)); curA_.store(p_.get(), std::memory_order_release);
   bindCtx();
 }
-ChainsEngine::~ChainsEngine() { p_.reset(); }
+ChainsEngine::~ChainsEngine() { p_.reset(); for (Remake& r : remakes_) { delete r.fresh; delete r.old; r.fresh = r.old = nullptr; } }
 void ChainsEngine::bindCtx() {
   CCtx& c = ctx_;
   c.sr = valid_ ? sr_ : 48000; c.key = &ChainsEngine::keyCb; c.keyUser = this; c.host = host_;
@@ -246,7 +246,48 @@ bool ChainsEngine::loadPatch(Json doc) {
 int ChainsEngine::patchModules() const { return p_->nMods; }
 int ChainsEngine::patchCables() const { return p_->nCables; }
 
-void ChainsEngine::serviceSparesOf(PatchImpl* p) { if (!p) return; for (auto& m : p->mods) for (Slot& s : m->slots) if (s.mod) s.mod->service(); }
+void ChainsEngine::serviceSparesOf(PatchImpl* p) { serviceRemakes(p); if (!p) return; for (auto& m : p->mods) for (Slot& s : m->slots) if (s.mod) s.mod->service(); }
+// Audit W-3, the control thread's half (live only; offline the audio thread remakes at once): make the fresh objects asked for, free the old ones handed back.
+// An ask for a patch that is no longer the running one is dropped (its ModNode may be gone).
+void ChainsEngine::serviceRemakes(PatchImpl* p) {
+  for (Remake& r : remakes_) {
+    const int st = r.st.load(std::memory_order_acquire);
+    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (st == 2 && r.p != p) { int e = 2; if (r.st.compare_exchange_strong(e, 4, std::memory_order_acq_rel)) { delete r.fresh; r.fresh = nullptr; r.st.store(0, std::memory_order_release); } continue; }
+    if (st != 1) continue;
+    if (r.p != p || !p) { r.st.store(0, std::memory_order_release); continue; }
+    ModNode& m = *r.m; Slot& s = m.slots[0];
+    // (p->seeds: made unarmed, so nothing is drawn from the host here; a module may keep a reference to it, as at build. Its drawn counter is the
+    //  audio thread's too: the count may be off by a concurrent draw, which only changes how many seeds the new object's arm mirrors, live only.)
+    p->seeds.armed = false; const uint32_t d0 = p->seeds.drawn; std::unique_ptr<modfx::Module> f = m.def->make(p->sr, p->seeds); r.drawn = p->seeds.drawn - d0; p->seeds.armed = true;
+    if (f) { f->prepare(s.p); if (m.wi->flags & waves::kWF_Text) f->prepareText(m.text.data(), m.textLen); }
+    r.fresh = f.release(); r.st.store(2, std::memory_order_release);
+  }
+}
+// Audit W-3, the audio thread's half, at module m's turn. Offline: remake in place (the JS's _state() makes a new state at this point). Live: swap
+// in a fresh object if the control thread has one ready, else stay silent this block (outputs zero, the module does not run).
+bool ChainsEngine::remakeNow(ModNode& m) {
+  if (!m.nanDead) return true;
+  Slot& s = m.slots[0]; PatchImpl& G = *p_;
+  if (inlineService_) {
+    G.destroySlot(m, s);
+    G.seeds.armed = false; const uint32_t d0 = G.seeds.drawn; s.mod = m.def->make(G.sr, G.seeds); s.drawn = G.seeds.drawn - d0; G.seeds.armed = true;
+    if (s.mod) { s.mod->prepare(s.p); if (m.wi->flags & waves::kWF_Text) s.mod->prepareText(m.text.data(), m.textLen); }
+    m.nanDead = false; nanRemakes_++; return true;
+  }
+  for (Remake& r : remakes_) {
+    const int st = r.st.load(std::memory_order_acquire); if (st != 1 && st != 2) continue;   // (r.p / r.m are written by this thread only, before st 1 is published)
+    if (r.m != &m || r.p != &G) continue;
+    int e = 2;
+    if (st == 2 && r.st.compare_exchange_strong(e, 5, std::memory_order_acq_rel)) {   // 5: the audio thread is swapping
+      G.destroySlot(m, s); r.old = s.mod.release(); s.mod.reset(r.fresh); r.fresh = nullptr; s.drawn = r.drawn; s.armed = false;
+      r.st.store(3, std::memory_order_release); m.nanDead = false; nanRemakes_++; return true;
+    }
+    return false;   // asked, not ready yet
+  }
+  for (Remake& r : remakes_) { int e = 0; if (r.st.load(std::memory_order_relaxed) == 0 && r.st.compare_exchange_strong(e, 6, std::memory_order_acq_rel)) { r.p = &G; r.m = &m; r.st.store(1, std::memory_order_release); return false; } }   // 6: being filled
+  return false;   // every place busy: ask again next block
+}
 void ChainsEngine::serviceSpares() { serviceSparesOf(p_.get()); }
 
 // ---- the inputs the host sets (setTrackInputs is inline) --------------------------------------------------------------------------------------------------------
@@ -272,6 +313,7 @@ bool ChainsEngine::render(int frames) {
   for (ModNode* mp : G.order) {
     ModNode& m = *mp; if (act && !act[(size_t)m.idx]) continue;
     Slot& s = m.slots[0];
+    if (m.nanDead && !remakeNow(m)) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // W-3: live, waiting for its fresh state: silent
     G.gather(m, s, -1); G.arm(s);
     if (!s.mod) continue;
     IO io; for (int k = 0; k < m.wi->nin; k++) { io.in[k] = s.in[k]; io.linked[k] = m.linked[k]; } for (int k = 0; k < m.wi->nout; k++) io.out[k] = s.out[k]; io.p = s.p;
@@ -298,6 +340,9 @@ bool ChainsEngine::render(int frames) {
     }
     s.mod->run(io, ctx);
     if (ctx.fail) { stats_.failedBlocks++; std::memset(busesL_.get(), 0, sizeof(float) * kChannels * kBlock); std::memset(busesR_.get(), 0, sizeof(float) * kChannels * kBlock); return false; }
+    // W-3 (chains-worklet.js _scrub): any non-finite sample in its outputs (first `frames`) zeroes all of them and marks the module for a fresh state
+    { const int no = m.wi->nout; bool bad = false; for (int k = 0; k < no && !bad; k++) { const float* o = s.out[k]; for (int i = 0; i < frames; i++) { const float a = o[i]; if (a - a != 0) { bad = true; break; } } }
+      if (bad) { for (int k = 0; k < no; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); m.nanDead = true; stats_.nanScrubs++; } }
   }
   return true;
 }
@@ -335,6 +380,11 @@ void chains_mixdown(const ChainsEngine& e, float* L, float* R, int n) {
     for (int i = 0; i < n; i++) { L[i] = (float)((double)L[i] + (double)bl[i]); R[i] = (float)((double)R[i] + (double)br[i]); }
   }
   for (int i = 0; i < n; i++) { L[i] = (float)modfx::soft((double)L[i]); R[i] = (float)modfx::soft((double)R[i]); }
+  for (int i = 0; i < n; i++) { if (L[i] - L[i] != 0) L[i] = 0; if (R[i] - R[i] != 0) R[i] = 0; }   // W-3: the standalone output's guard (const engine: not counted)
+}
+void ChainsEngine::scrubOut(float* L, float* R, int n) {
+  if (L) for (int i = 0; i < n; i++) if (L[i] - L[i] != 0) { L[i] = 0; stats_.nanScrubs++; }
+  if (R) for (int i = 0; i < n; i++) if (R[i] - R[i] != 0) { R[i] = 0; stats_.nanScrubs++; }
 }
 
 // ---- ThunderChains: one node per track ------------------------------------------------------------------------------------------------------------------------
@@ -382,6 +432,7 @@ bool ChainsNode::p1(const NodeIn& in, NodeOut& out, int /*n*/, int a, int len) {
   const float* bl = e.bus(track_ + 1); const float* br = e.busR(track_ + 1);
   if (out.L) std::memcpy(out.L + a, bl, sizeof(float) * (size_t)len);
   if (out.R && out.R != out.L) std::memcpy(out.R + a, br, sizeof(float) * (size_t)len);
+  e.scrubOut(out.L ? out.L + a : nullptr, (out.R && out.R != out.L) ? out.R + a : nullptr, len);   // W-3 scrubOut: a non-finite sample never leaves the node
   if (out.sends) for (int k = 0; k < out.nSends && k < kSends; k++) if (out.sends[k]) std::memcpy(out.sends[k] + a, e.sendOut(k), sizeof(float) * (size_t)len);
   return true;
 }
