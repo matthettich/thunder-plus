@@ -50,6 +50,7 @@ struct ModNode {
   // U31 (…chains): the bypass state and the patch's own bypass setting (_byp), the module's bypass number as set (_bn), the dry copy kept while bypassing
   bool bypassed = false; int fade = 0; bool fadeTo = false; double bypP = 0, bnP = 0;   // fade / fadeTo: a bypass crossfade in progress across cut blocks (live runner): samples done of the 128, and where it goes
   std::vector<float> dry;
+  bool nanDead = false;   // …chains (audit W-3): its output went non-finite last block; its state is remade before it runs again (ChainsEngine::render / serviceRemakes)
   bool bypOk = false; int pIn = -1, pInR = -1, pOut = -1, pOutR = -1;   // bypOk: In and Out are audio ports (the JS's bypOk); the port numbers the bypass reads
 };
 inline int weightOf(const WInfo& w) {

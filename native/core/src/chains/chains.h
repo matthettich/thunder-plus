@@ -21,7 +21,7 @@
 #include "waves/waves.h"
 
 namespace thunder {
-namespace waves { class PatchImpl; struct ModTable; }
+namespace waves { class PatchImpl; struct ModTable; namespace detail { struct ModNode; } }
 namespace chains {
 
 using waves::Host;
@@ -142,6 +142,7 @@ class ChainsEngine {
   void setCarryFade(bool on) { carryFade_ = on; }   // the live runner cuts blocks at events: a Bypass crossfade then goes on across the cuts (a 128-sample ramp whatever the cuts); off for the engine API, as the JS (its blocks are whole)
   void setInlineService(bool on) { inlineService_ = on; }   // true (the default, offline): process() services the spares itself at the start of each block (one thread, as the JS makes its new instance at the next block); the live runner turns it off and its control thread calls serviceSpares()
   void serviceSpares();
+  void serviceNanRemakes() { serviceRemakes(currentPatch()); }   // control thread: only the W-3 remakes (not the pump spares), for hosts that do not call serviceSpares
   void scrubOut(float* L, float* R, int n);   // audit W-3: non-finite samples -> 0, each counted in stats().nanScrubs (either pointer may be null)
   uint64_t spareSwaps() const { return spareSwaps_.load(); }
   uint64_t audioRemakes() const { return audioRemakes_.load(); }   // pump_new on the audio thread: 0 here, always (a swap needs no allocation; with no spare left the module is silenced for the block)
@@ -171,6 +172,19 @@ class ChainsEngine {
   CCtx ctx_; Stats stats_; bool lastFailed_ = false; size_t memBudget_ = kDefaultMemoryBudget; mutable std::string lastError_;
   std::atomic<uint64_t> spareSwaps_{0}, audioRemakes_{0}; bool inlineService_ = true, carryFade_ = false;
   std::unique_ptr<TakeQ> takes_;
+  // Audit W-3 (chains-worklet.js _scrub / _state): a module whose output goes non-finite is zeroed and its state remade before its next run.
+  // Offline (inlineService_) the audio thread remakes it itself at its next turn, as the JS's _state() does. Live, the audio thread asks
+  // (st 1), the control thread's serviceSpares makes a fresh object (st 2), the audio thread swaps it in at the module's turn (st 3, the old
+  // object handed back), the control thread frees the old one (st 0). Until then the module stays silent. No allocation on the audio thread.
+  struct Remake { std::atomic<int> st{0}; waves::PatchImpl* p = nullptr; waves::detail::ModNode* m = nullptr; modfx::Module* fresh = nullptr; modfx::Module* old = nullptr; uint32_t drawn = 0; };
+  static constexpr int kRemakes = 16;
+  Remake remakes_[kRemakes];
+  void serviceRemakes(waves::PatchImpl* p);
+  bool remakeNow(waves::detail::ModNode& m);   // audio thread, at m's turn: true = m may run (remade, or not dead)
+ public:
+  uint64_t nanRemakes() const { return nanRemakes_.load(); }   // module states remade after non-finite output
+ private:
+  std::atomic<uint64_t> nanRemakes_{0};
 };
 void chains_free_patch(waves::PatchImpl* p);   // deletes a patch preparePatch / swapPatch handed out (PatchImpl is private to the engines)
 
