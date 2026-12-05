@@ -55,7 +55,7 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
   let dbRange = [3, 6, 12].includes(st.range) ? st.range : 6, advanced = !!st.adv;
   const saveUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({range:dbRange, adv:advanced})); } catch(e){} };
   const ana = {valid:false, lufs:-70, truePeak:-120, lra:0, seconds:0};
-  let learning = false, planValid = false, learnSec = 0, gotFrame = false;
+  let learning = false, planValid = false, learnSec = 0, gotFrame = false, learnWant = null, learnAdv = 0, learnLast = -1;
   const curve = new Float32Array(NCP), bandsCurve = new Float32Array(NCP), curveT = new Float32Array(NCP), bandsT = new Float32Array(NCP);
   const target = new Float32Array(NB), measured = new Float32Array(NB), eqGain = new Float32Array(NEQ), autoEq = new Float32Array(NEQ);
   let ratio = 1, thr = 0, liftMax = 0, lift = 0, sideLo = 0, sideHi = 0, makeup = 0, outPred = -70, cmpDb = 0, peakOver = 0, limLoss = 0, eqDelta = 0, inST = -Infinity, outST = -Infinity;
@@ -203,10 +203,25 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
   }
 
   // ---- LEARN, ADVANCED
+  // A LEARN start is a message to the audio thread that can be lost (the effect is not there yet, the engine is asleep, a native run): learnWant
+  // keeps it pending until a telemetry frame says MASTER is listening, and sends it again (every 0.6 s, four times) while it does not.
+  // learnAdv: when the count last moved, so a LEARN that hears nothing says so instead of sitting at 0:00.
   function toggleLearn(){
-    if (learning){ ui.hold(3, 2); learning = false; ui.status = 'Learned: the master follows this song now'; }
-    else { ui.hold(3, 1); learning = true; learnSec = 0; ui.status = 'Learning: play the song; press LEARN again when it has played (or stop the song)'; }
+    if (learning || learnWant){ ui.hold(3, 2); learning = false; learnWant = null; ui.status = 'Learned: the master follows this song now'; }
+    else {
+      const ok = ui.hold(3, 1); learnSec = 0; learnAdv = performance.now(); learnLast = -1;
+      if (ok === false){ learning = false; learnWant = null; ui.status = 'MASTER can’t hear the song just now (the audio engine is not ready, or the native engine is playing: stop, then play on the web engine)'; }
+      else { learning = true; learnWant = {at:performance.now(), tries:1, seen:false}; ui.status = 'Learning: play the song; press LEARN again when it has played (or stop the song)'; }
+    }
     ui.dirty = true;
+  }
+  function learnCheck(){   // every tick: a start that no frame has confirmed is sent again
+    if (!learnWant) return;
+    const el = performance.now() - learnWant.at;
+    if (el > 600 * learnWant.tries && learnWant.seen){
+      if (learnWant.tries >= 4){ learnWant = null; learning = false; ui.status = 'LEARN did not start: press it again (play the song first if the engine is asleep)'; ui.dirty = true; }
+      else { learnWant.tries++; ui.hold(3, 1); }
+    }
   }
   function setAdvanced(a){ advanced = a; ui.layoutAll(); saveUi(); ui.dirty = true; }
 
@@ -340,8 +355,11 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
       const banner = (s, bgc, fg, y) => { const tw = Math.min(display.w - 8, ui.textW(s, 'label', 12, 1) + 22), lb = R(display.cx - tw / 2, y, tw, 24);
         ui.fill(lb, bgc); ui.text(lb.cx, lb.cy, s, 'label', 12, fg, 'center', 1); };
       const nl = ui.narrow;   // (the narrow display is too narrow for the long lines: two shorter banners)
-      if (learning){ if (nl){ banner('LEARNING  ' + clock(learnSec), t.ink, t.on, display.cy - 26); banner('PLAY THE SONG, THEN PRESS STOP', t.ink, t.on, display.cy + 2); }
-        else banner('LEARNING  ' + clock(learnSec) + '  ·  PLAY THE SONG, THEN PRESS STOP', t.ink, t.on, display.cy - 12); }
+      const quiet = learning && performance.now() - learnAdv > 1500;   // listening, and the count has not moved: no sound is reaching MASTER
+      if (learning){ const what = learnWant ? 'STARTING' : 'LEARNING', hint = quiet ? 'NO SOUND YET  ·  PLAY THE SONG' : 'PLAY THE SONG, THEN PRESS STOP';
+        if (nl){ banner(what + '  ' + clock(learnSec), t.ink, t.on, display.cy - 26); banner(hint, t.ink, t.on, display.cy + 2); }
+        else banner(what + '  ' + clock(learnSec) + '  ·  ' + hint, t.ink, t.on, display.cy - 12); }
+      else if (ana.valid && !planValid) banner('LEARNED  ·  PLAY THE SONG TO SEE THE DISPLAY', t.ink, t.on, display.cy - 12);
       else if (!ana.valid){ if (nl){ banner('PLAY THE SONG AND PRESS LEARN', t.ink, t.on, display.cy - 26); banner('UNTIL THEN MASTER CHANGES NOTHING', t.ink, t.on, display.cy + 2); }
         else banner('PLAY THE SONG AND PRESS LEARN  ·  UNTIL THEN MASTER CHANGES NOTHING', t.ink, t.on, display.cy - 12); }
       if (V('compare') >= 0.5){
@@ -537,7 +555,10 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
       if (fPost.any) Spectrum.update(dt, post, fPost); }
     if (t.length < B0 + 303) return;
     gotFrame = true;
-    learning = t[B0] >= 0.5; ana.valid = t[B0 + 1] >= 0.5; learnSec = t[B0 + 3]; planValid = t[B0 + 4] >= 0.5;
+    const lf = t[B0] >= 0.5;
+    if (lf) learnWant = null;
+    else if (learnWant){ if (!learnWant.seen && performance.now() - learnWant.at > 150){ learnWant.seen = true; learnWant.at = performance.now(); ui.hold(3, 1); } }   // a frame well after the press, and it is not listening: the start was lost on the way, send it again now
+    learning = lf || !!learnWant; ana.valid = t[B0 + 1] >= 0.5; learnSec = lf ? t[B0 + 3] : 0; planValid = t[B0 + 4] >= 0.5;
     if (ana.valid){ ana.lufs = t[B0 + 2]; ana.seconds = t[B0 + 5]; ana.lra = t[B0 + 6]; ana.truePeak = t[B0 + 7]; }
     for (let i = 0; i < NCP; i++){ curveT[i] = t[B0 + 8 + i]; bandsT[i] = t[B0 + 104 + i]; }
     for (let b = 0; b < NB; b++){ target[b] = t[B0 + 200 + b]; measured[b] = t[B0 + 231 + b]; }
@@ -554,6 +575,7 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
     const k = 1 - Math.exp(-dt / 0.12);
     for (let i = 0; i < NCP; i++){ curve[i] += (curveT[i] - curve[i]) * k; bandsCurve[i] += (bandsT[i] - bandsCurve[i]) * k; }
     compGr = Math.max(pcg, compGr - 12 * dt); limGr = Math.max(plg, limGr - 12 * dt); resGr = Math.max(pres, resGr - 12 * dt); pcg = plg = pres = 0;
+    if (learning){ if (learnSec !== learnLast){ learnLast = learnSec; learnAdv = performance.now(); } learnCheck(); }
     learnBtn.label = learning ? 'STOP ' + clock(learnSec) : ana.valid ? 'RE-LEARN' : 'LEARN';
     // the spectrum scale follows the learned song
     if (ana.valid && planValid){ let mx = -200; for (let b = 0; b < NB; b++) if (bandFreq(b) < 16000) mx = Math.max(mx, measured[b]); specTop = mx + 6; specBottom = mx - 30; }
@@ -564,7 +586,7 @@ U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(
     layout, drawBody, down, drag:dragFn, up, hover, wheel, key, frame, tick,
     leave(){ hoverX = -1; },
     reload(){ fromState(); },
-    animating(){ return U.now() - ui.lastFrame < 2 || outMeter.lvl[0] > -100 || outMeter.lvl[1] > -100 || compGr > 0.05 || limGr > 0.05 || resGr > 0.05; },
+    animating(){ return learning || U.now() - ui.lastFrame < 2 || outMeter.lvl[0] > -100 || outMeter.lvl[1] > -100 || compGr > 0.05 || limGr > 0.05 || resGr > 0.05; },
     entryText(s){ if (!SHOWN.has(s)) return null; const sv = shownValue(s, V(s)); return s === 'ratio_trim' ? sv.toFixed(2) : s === 'low_mono_trim' || s === 'width_trim' ? sv.toFixed(0) : sv.toFixed(1); },
     preParse(s, txt){ if (!SHOWN.has(s)) return txt; const n = parseFloat(String(txt).trim().replace(',', '.')); return Number.isFinite(n) ? String(fromShown(s, n)) : txt; },
     fmtStatus:s => formatParam(s, V(s)),
