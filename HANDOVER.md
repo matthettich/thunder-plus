@@ -1409,6 +1409,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
    - [ ] **Auto master doesn't draw its display after closing and reopening** the window (owner, 5 Dec 09:22).
    - [ ] **Mixer: a single tap on the auto master label only selects it; a double tap opens auto master** (owner, 5 Dec 09:22; today a single tap opens it).
+   - [ ] **Auto master LEARN shows no count on the stop button while it listens**, so it is hard to tell it is working (owner, 5 Dec 09:24).
+   - [ ] **Audit auto master end to end** (owner asked): open / close / reopen, LEARN started during playback or from stopped, song STOP, the stop button's count, the display redraw, the pump mastering switch, taps passing through to REC, the Mixer label. One pass that fixes the items above together and lists anything else found.
    - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
 
 7. **Android app: start on the native engine every time it reopens** (owner, 5 Dec). Today a reopen can come back on the old (web) engine. Make Native the default at launch on Android (the engine choice in Settings › Sound › Advanced › Engine), keeping the automatic fall-back for a song the native engine can't play.
