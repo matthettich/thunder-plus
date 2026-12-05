@@ -13,7 +13,7 @@ export TPD_SWEEP_DIR="$(mktemp -d)" TPD_SWEEP_SHIM=wk SWEEP_LIVE=1
 export TPD_SHELL_PID=$!
 if ! node native/desktop/tests/sweep/wk/ready.mjs; then cat "shell-$NAME.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; fi
 node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
-if ! grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt" || grep -q "the shell did not answer in" "sweep-$NAME-macos.txt"; then   # the sweep never reached its summary, or the shell stopped answering the driver (a hang of the shell, not a check; CI 5 Dec: the probe's first `info` got no answer while the shell sat idle): once more with a fresh shell, and say so. A second failure stands.
+if ! grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt" || grep -q "the shell did not answer in\|shell timed out" "sweep-$NAME-macos.txt"; then   # the sweep never reached its summary, or the shell stopped answering the driver (a hang of the shell, not a check; CI 5 Dec: the probe's first `info` got no answer while the shell sat idle): once more with a fresh shell, and say so. A second failure stands.
   echo "RETRY: $NAME did not finish; starting a fresh shell and running it once more (the first attempt's log is kept above)"
   echo "--- the first shell's output:"; tail -60 "shell-$NAME.txt"; kill -0 $TPD_SHELL_PID 2>/dev/null && echo "(the first shell is still running)" || echo "(the first shell is GONE: it exited or crashed on its own)"; crashes
   kill $TPD_SHELL_PID 2>/dev/null; sleep 2

@@ -17,13 +17,21 @@ export class Link {
   }
   constructor(dir = process.env.TPD_SWEEP_DIR) {
     if (!dir) throw new Error('TPD_SWEEP_DIR is not set (the folder the shell was started with: --sweep-dir)');
-    this.dir = dir; this.n = 0;
+    this.dir = dir; this.seqFile = path.join(dir, 'seq.txt');
+    // Command numbers never repeat in one folder, not even across node processes (ready.mjs, then the sweep, then quit.mjs each make a Link): the next number is kept in seq.txt. A fresh process that restarted at 1 could pick up
+    // a res-1.json left by an earlier call that had timed out (an answer for a different command), or collide with a file the shell was still handling.
+    let n = 0; try { n = parseInt(fs.readFileSync(this.seqFile, 'utf8'), 10) || 0; } catch (_) {}
+    for (const f of fs.readdirSync(dir)) { const m = /^(?:cmd|res)-(\d+)\./.exec(f); if (m) n = Math.max(n, +m[1]); }
+    this.n = n;
   }
   // Send one command and wait for its answer. Throws on an `err` answer, or when the shell does not answer in `timeout` ms.
   async call(op, args = {}, timeout = 60000) {
     const id = ++this.n;
     const tmp = path.join(this.dir, `cmd-${id}.tmp`), fin = path.join(this.dir, `cmd-${id}.json`), res = path.join(this.dir, `res-${id}.json`);
-    fs.writeFileSync(tmp, JSON.stringify({ op, ...args })); fs.renameSync(tmp, fin);
+    const st = this.seqFile + '.tmp'; fs.writeFileSync(st, String(id)); fs.renameSync(st, this.seqFile);
+    try { fs.unlinkSync(res); } catch (_) {}   // (a leftover answer under this number is never ours)
+    // `tmo`: the shell's own time limit for this command, a little under ours, so a command it cannot finish is answered with an error instead of being lost (the shell never stays busy with a command we have given up on)
+    fs.writeFileSync(tmp, JSON.stringify({ op, ...args, tmo: Math.max(1000, timeout - 3000) })); fs.renameSync(tmp, fin);
     const t0 = Date.now();
     for (;;) {
       if (fs.existsSync(res)) {

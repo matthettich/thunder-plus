@@ -79,15 +79,15 @@ export class WkPage {
     if (!a.ok) throw new Error(a.err.slice(0, 400));
     return a.v;
   }
-  async evaluate(fn, arg) {
+  async evaluate(fn, arg, timeout) {
     const src = typeof fn === 'function' ? `const __f = ${fn.toString()}; return await __f(${arg === undefined ? '' : JSON.stringify(arg)});` : `return await (${fn});`;
-    return this._eval(src);
+    return this._eval(src, timeout);
   }
   async waitForFunction(fn, arg, { timeout = 30000 } = {}) {
     const t0 = Date.now();
-    for (;;) { const v = await this.evaluate(fn, arg).catch(() => null); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('waitForFunction timed out'); await sleep(100); }
+    for (;;) { const v = await this.evaluate(fn, arg, 10000).catch(() => null); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('waitForFunction timed out'); await sleep(100); }
   }
-  async waitForTimeout(ms) { await sleep(ms); await this._eval('return 1;').catch(() => {}); }   // (the answer also carries the page's log)
+  async waitForTimeout(ms) { await sleep(ms); await this._eval('return 1;', 10000).catch(() => {}); }   // (the answer also carries the page's log)
   locator(sel, o = {}) { return new WkLocator(this, { sel, ht: o.hasText instanceof RegExp ? { s: o.hasText.source, f: o.hasText.flags } : typeof o.hasText === 'string' ? { s: o.hasText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f: 'i' } : null, nth: 0 }); }   // (a string hasText is a case-insensitive substring, as in Playwright)
   click(sel) { return this.locator(sel).first().click(); }
   async screenshot({ path: file }) { await this.link.call('snapshot', { path: path.resolve(file) }); }
@@ -107,7 +107,7 @@ export class WkPage {
     if (this.keysNative) {
       const { kc, chars, charsIm } = nsKey(code, mods), m = [...mods];
       await this.link.call('key', { down: true, kc, chars, charsIm, mods: m }); await this.link.call('key', { down: false, kc, chars, charsIm, mods: m });
-      await this._eval('return 1;').catch(() => {}); return;
+      await this._eval('return 1;', 10000).catch(() => {}); return;
     }
     const k = domKey(code, shift);
     await this._eval(fill(KEY_JS, { mods: [...mods], code, key: k.key, keyCode: k.keyCode }));

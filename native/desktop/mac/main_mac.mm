@@ -6,6 +6,9 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <cstdio>
 #include <execinfo.h>
 #include <signal.h>
@@ -178,7 +181,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
 @implementation TPDApp {
   NSWindow* _win; WKWebView* _web; TPDScheme* _scheme; NSTimer* _timer;
   std::unique_ptr<MacPlatform> _plat; std::unique_ptr<tpd::ShellCore> _core;
-  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::string _sweepDir; NSTimer* _sweepTimer; NSString* _sweepNavId; bool _sweepBusy; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
+  bool _selftest, _nullAudio, _selfTestStarted, _devtools, _allowMultiple; std::string _sweepDir; NSTimer* _sweepTimer; NSString* _sweepNavId; bool _sweepBusy; NSString* _sweepCur; id _sweepActivity; std::vector<std::string> _launchArgs; std::string _webDir; std::string _pendingOpen; std::string _a5Log;
 }
 - (instancetype)init {
   if ((self = [super init])) {
@@ -246,7 +249,8 @@ static tpd::ShellCore* g_dropCore = nullptr;
   if (!_selftest && _sweepDir.empty()) [_win setFrameAutosaveName:@"ThunderPlusMainWindow"];
   [self buildMenu];
   [_web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:_sweepDir.empty() ? @"app://thunder/index.html" : @"app://thunder/index.html?seqtest=1"]]];   // H9: the sweeps need the page's ?seqtest=1 hook (as the Windows sweep)
-  if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepTimer = [NSTimer scheduledTimerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }]; }
+  if (!_sweepDir.empty()) { _win.acceptsMouseMovedEvents = YES; _sweepActivity = [[NSProcessInfo processInfo] beginActivityWithOptions:(NSActivityUserInitiated | NSActivityLatencyCritical) reason:@"sweep driver"];   // no App Nap / timer coalescing for a test shell that sits behind a CI session
+    _sweepTimer = [NSTimer timerWithTimeInterval:0.025 repeats:YES block:^(NSTimer*) { [self sweepPoll]; }]; [[NSRunLoop mainRunLoop] addTimer:_sweepTimer forMode:NSRunLoopCommonModes]; }   // common modes: a tracking / modal loop (a menu, a resize) must not stop the poll
   [_win makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
   // DEVICE RECOVERY (Electron's powerMonitor 'resume'): the computer woke, the page checks its audio output again
@@ -310,7 +314,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
 }
 - (void)webView:(WKWebView*)w didFailNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
 - (void)webView:(WKWebView*)w didFailProvisionalNavigation:(WKNavigation*)nav withError:(NSError*)e { [self sweepNavDone:e.localizedDescription]; }
-- (void)webViewWebContentProcessDidTerminate:(WKWebView*)w { _core->api().onLoadStart(); [w reload]; }
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)w { if (!_sweepDir.empty()) { std::fprintf(stderr, "SWEEP: the web content process terminated\n"); if (_sweepCur) { NSString* c = _sweepCur; _sweepNavId = nil; [self sweepAnswer:c with:@{ @"err" : @"the web content process terminated" }]; } } _core->api().onLoadStart(); [w reload]; }
 - (void)webView:(WKWebView*)w decidePolicyForNavigationAction:(WKNavigationAction*)a decisionHandler:(void (^)(WKNavigationActionPolicy))h {
   NSString* s = a.request.URL.scheme;   // S-4: the window only ever shows app://thunder (a data: or blob: page would still get the bridge); https links go to the browser
   if (tpd::isAppOrigin(S(a.request.URL.absoluteString)) || [s isEqualToString:@"about"]) { h(WKNavigationActionPolicyAllow); return; }
@@ -358,13 +362,23 @@ static tpd::ShellCore* g_dropCore = nullptr;
     if (_selftest) { std::printf("SELFTEST FAIL\nshutdown abandoned: the bridge worker was still inside a long load after 3 s\n"); std::fflush(stdout); }
     _exit(2);
   } }   // L-2: a worker inside a long load is waited for 3 s at most
+// H9: EVERY command that was read gets exactly one answer. The answer of a command that is no longer the current one (it already timed out) is dropped, so it can neither be written twice nor free the shell for the wrong command.
+// The file goes out as res-<n>.tmp, then rename() (atomic, and it replaces a res-<n>.json that is still there; NSFileManager's move would fail on it and lose the answer).
 - (void)sweepAnswer:(NSString*)cid with:(NSDictionary*)d {
+  if (!_sweepCur || ![_sweepCur isEqualToString:cid]) { std::fprintf(stderr, "SWEEP: dropped a late answer for cmd %s (current: %s)\n", [cid UTF8String], _sweepCur ? [_sweepCur UTF8String] : "none"); return; }
   NSString* dir = N(_sweepDir);
   NSString* tmp = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"res-%@.tmp", cid]];
   NSString* fin = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"res-%@.json", cid]];
-  [sweepJson(d) writeToFile:tmp atomically:NO encoding:NSUTF8StringEncoding error:nil];
-  [[NSFileManager defaultManager] moveItemAtPath:tmp toPath:fin error:nil];
-  _sweepBusy = false;
+  NSError* we = nil;
+  if (![sweepJson(d) writeToFile:tmp atomically:NO encoding:NSUTF8StringEncoding error:&we] || rename([tmp fileSystemRepresentation], [fin fileSystemRepresentation]) != 0) std::fprintf(stderr, "SWEEP: could not write the answer of cmd %s: %s\n", [cid UTF8String], we ? [[we localizedDescription] UTF8String] : strerror(errno));
+  if (_sweepNavId && [_sweepNavId isEqualToString:cid]) _sweepNavId = nil;
+  _sweepCur = nil; _sweepBusy = false;
+}
+// The command did not finish in its time (an eval whose completion handler never fires, a page promise that never settles, a load that never ends): answer it with an error so the shell is free for the next one.
+- (void)sweepTimeout:(NSString*)cid op:(NSString*)op ms:(double)ms {
+  if (!_sweepCur || ![_sweepCur isEqualToString:cid]) return;
+  std::fprintf(stderr, "SWEEP: cmd %s (%s) did not finish in %.0f ms (web view loading=%d url=%s window visible=%d key=%d occlusion=%d active=%d); answering it with an error\n", [cid UTF8String], [op UTF8String], ms, (int)_web.isLoading, _web.URL ? [_web.URL.absoluteString UTF8String] : "-", (int)_win.isVisible, (int)_win.isKeyWindow, (int)((_win.occlusionState & NSWindowOcclusionStateVisible) != 0), (int)NSApp.isActive);
+  [self sweepAnswer:cid with:@{ @"err" : [NSString stringWithFormat:@"shell timed out: '%@' did not finish in %.0f ms (the page's promise never settled, or WebKit never called back)", op, ms] }];
 }
 - (void)sweepNavDone:(NSString*)err {
   if (!_sweepNavId) return;
@@ -386,11 +400,16 @@ static tpd::ShellCore* g_dropCore = nullptr;
   NSData* data = [NSData dataWithContentsOfFile:path];
   [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
   NSString* cid = [NSString stringWithFormat:@"%ld", bestN];
+  _sweepCur = cid;
   NSDictionary* c = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
   if (![c isKindOfClass:[NSDictionary class]]) { _sweepBusy = true; [self sweepAnswer:cid with:@{ @"err" : @"bad command file" }]; return; }
   _sweepBusy = true;
   NSString* op = c[@"op"];
   TPDApp* me = self;
+  { const bool isNav = [op isEqualToString:@"nav"] || [op isEqualToString:@"reload"];   // the shell's own time limit: the driver sends `tmo` (a little under its own wait); without one, a default per op
+    double tmo = [c[@"tmo"] isKindOfClass:[NSNumber class]] ? [c[@"tmo"] doubleValue] : (isNav ? 85000 : [op isEqualToString:@"eval"] ? 50000 : 25000);
+    tmo = std::min(600000.0, std::max(1000.0, tmo)); NSString* tc = cid; NSString* to = op;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(tmo * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [me sweepTimeout:tc op:to ms:tmo]; }); }
   if ([op isEqualToString:@"eval"]) {
     if (@available(macOS 11.0, *)) {
     [_web callAsyncJavaScript:c[@"js"] arguments:@{} inFrame:nil inContentWorld:[WKContentWorld pageWorld] completionHandler:^(id r, NSError* e) {
