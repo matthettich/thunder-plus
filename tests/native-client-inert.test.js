@@ -59,9 +59,9 @@ test('(a) while on, padSR() is the engine rate with no AudioContext made', () =>
   sb.__thunderClient.on = false; assert.equal(run(sb, 'padSR()'), 48000);
 });
 test('(a) the Settings value "Native (beta)" (was "Native core (test)") is listed only where window.thunderCore exists; the saved default and the old setter text are unchanged', () => {
-  const seg = cut(/const updCore = makeSeg\([^\n]*\n[^\n]*\n[^\n]*\n/, 'updCore');
+  const seg = cut(/const updCore = makeSeg\([^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n/, 'updCore');
   assert.match(seg, /\[\['core', 'Tight timing'\], \['page', 'Classic'\]\]\.concat\(window\.thunderCore \? \[\['native', 'Native \(beta\)'\]\] : \[\]\)/);
-  assert.match(seg, /\(\) => window\.thunderCore && \(aset\.core === 'native' \|\| \(aset\.core !== 'page' && NC\(\) && NC\(\)\.hostName === 'android'\)\) \? 'native' : coreWanted\(\) \? 'core' : 'page'/);   // (1 Dec) Android plays native by default (wanted()): the row says so
+  assert.match(seg, /\(\) => window\.thunderCore && ncWantNative\(\) \? 'native' : aset\.core === 'native' \? 'native' : coreWanted\(\) \? 'core' : 'page'/);   // (1 Dec) Android plays native by default (wanted()): the row says so
   assert.match(seg, /'Engine: Classic, from the next PLAY\.', 2500\)/);
   assert.match(src, /const d = \{sink:'', lat:'interactive', rate:0, vol:90, psLive:'auto', pdc:false, core:'core',/, 'aset.core defaults to core');
   // run the segment's option list in a sandbox
@@ -75,15 +75,15 @@ test('(a) the Settings value "Native (beta)" (was "Native core (test)") is liste
 test('(b) branch count: PC1 + PC3 own rows 1, 2, 3, 4, 5, 6, 15, 16, 17 and 18 of N2-PAGE-CLIENT 4.3 (and the two media-session guards), PC2 adds 7, 8 (two), 9, 10 (two); a new NCON() / tp.nc use needs a row there and a change here', () => {
   const at = re => (src.split('\n').map((l, i) => re.test(l) ? i + 1 : 0).filter(Boolean));
   assert.equal((src.match(/\bNCON\(\)/g) || []).length, 26, 'NCON() occurrences: build 755 PumpFX.hold (a LEARN / hold has no pump slot on a native run: it returns false so the window says so, no engine call), build 724 metSync (the click setting, only through the client\'s own metroSync), ncMeters (build 722, the draw() meter feed), the hush in tStart (the page engine never starts over a native run the page lost track of); DIAG-1 nativeWhyShow and the tStart report line (both only read, both inside the `thunderCore || native` guard); PC7 natC() (the one gate of Settings > Audio, the recorder and MIDI on the desktop shell); padSR (PC1), tStart (4), saveS (6), resetAudio (17); coreBuf, coreKit, coreKitCheck, coreVar, setSong, setKit (PC2); mfSet, the OUT bar drag, pdcSet, thunderChains.param (PC4); fxDynNodeOf (M5)');
-  assert.equal((src.match(/\bNC\(\)/g) || []).length, 27, 'NC() occurrences: build 724 metSync (2), updCore\'s getter (2: Android shows Native core, 1 Dec); DIAG-1 nativeDiag (2) and the tStart report line (why); PC7 natC(); padSR, tStart x3 (can, start, hush), tStop (5), saveS, resetAudio, corePost (16); coreBuf, coreKit, coreKitCheck, setSong, setKit, newKit (PC2); mfSet, the OUT bar drag, pdcSet, param (PC4)');
+  assert.equal((src.match(/\bNC\(\)/g) || []).length, 25, 'NC() occurrences: build 724 metSync (2), updCore\'s getter (none since build 757: ncWantNative decides); DIAG-1 nativeDiag (2) and the tStart report line (why); PC7 natC(); padSR, tStart x3 (can, start, hush), tStop (5), saveS, resetAudio, corePost (16); coreBuf, coreKit, coreKitCheck, setSong, setKit, newKit (PC2); mfSet, the OUT bar drag, pdcSet, param (PC4)');
   assert.equal((src.match(/\btp\.nc\b/g) || []).length, 37, 'tp.nc: build 755 PumpFX.hold (same line as its NCON()), ncPeak (5 Dec, the CPU meter peak), ncMeters (build 722), N3 (pad flashes: blinkMs, heardNow, the scope line and sndFrame\'s live test, notesWant, note: 6 more), PC5 (the playhead: host.row, frame()\'s drain / hear / song-wrap guard / alive() guard, tickDots: 7 more), the header countdown (played, pos, tickLen with its comment), perfPush, perfFill (15), corePost (16), tStop x2 (5), msMeta x2 (code and comment) and bgPlay (the one media session), the ncSongHost comment, ncCpu (build 717: the CPU meter reads the engine\'s load only while a native run plays)');
   for (const [re, fn] of [[/^function perfPush\(\)/, 'perfPush'], [/^function perfFill\(/, 'perfFill'], [/^const corePost = /, 'corePost'], [/^\s*if \(tp\.nc\)\{ tp\.nc = false;/, 'tStop'], [/const ms = navigator\.mediaSession; if \(!ms \|\| !bgOn/, 'msMeta'], [/^\s*if \(on && tp\.nc\) return;/, 'bgPlay']]) assert.equal(at(re).length, 1, fn);
   assert.equal(at(/\btp\.nc\b/).length, 33, 'tp.nc on 33 lines (PumpFX.hold, build 755; ncPeak; ncMeters, N3: blinkMs, heardNow, the scope line, sndFrame\'s live test, notesWant, note; ncCpu; PC5: row, the frame() drain, hear, the song-wrap guard, the alive() guard, tickDots; the header countdown: played, pos, tickLen; M5: fxDynNodeOf, chains and master meters) (the tp literal and begin() say nc: without the tp. prefix)');
   for (const fn of ['coreBuf', 'coreKit', 'coreKitCheck', 'coreVar']) assert.ok(new RegExp('NCON\\(\\)[^\\n]*', 'm').test(cut(new RegExp('function ' + fn + '\\([^\\n]*(\\n[^\\n]*)?', 'm'), fn)), fn + ' has its branch');
   assert.equal((src.match(/\bncPadApi\b/g) || []).length, 8, 'ncPadApi: its definition, the five PC2 calls (coreVar does not need it), and PC3\'s padApi line (typeof test and call)');
   assert.equal((src.match(/\bloadClient\b/g) || []).length, 2, 'loadClient: its declaration and its one call site');
-  assert.equal((src.match(/window\.thunderCore/g) || []).length, 14, 'window.thunderCore: build 756 dbgTC (the debug panel tab setting and Open debug panel row only send fire-and-forget messages through it, no branch on it at load: no PLAY path or client load depends on it); build 723 NATIVE_SHELL and the service worker register guard (no service worker in the shells); DIAG-1 nativeDiag (3) and the tStart report line; window.thunderCore: PC7 IOAPI (the Electron helper path is for Electron only: the desktop shell has thunderDesktop.io too); the loader comment, srGuess, updCore (options, get, comment), the call site');
-  assert.equal((src.match(/aset\.core === 'native'/g) || []).length, 6, "aset.core === 'native': DIAG-1 nativeDiag, nativeWhyShow, the tStart report line; srGuess, updCore's getter, the call site");
+  assert.equal((src.match(/window\.thunderCore/g) || []).length, 18, 'window.thunderCore: build 757 (4: the ncWantNative block\'s comment, its test, the load-time clean-up, the Settings row\'s setter); build 756 dbgTC (the debug panel tab setting and Open debug panel row only send fire-and-forget messages through it, no branch on it at load: no PLAY path or client load depends on it); build 723 NATIVE_SHELL and the service worker register guard (no service worker in the shells); DIAG-1 nativeDiag (3) and the tStart report line; window.thunderCore: PC7 IOAPI (the Electron helper path is for Electron only: the desktop shell has thunderDesktop.io too); the loader comment, srGuess, updCore (options, get, comment), the call site');
+  assert.equal((src.match(/aset\.core === 'native'/g) || []).length, 8, "aset.core === 'native': build 757 (ncWantNative's browser branch, its comment, the load-time clean-up, the row's getter for a browser pick; the getter's Android clause went); DIAG-1 nativeDiag, nativeWhyShow, the tStart report line; srGuess, updCore's getter, the call site");
   assert.ok(/else if \(!\(window\.thunderCore \|\| aset\.core === 'native'\)\)\{ const AC = /.test(SRGUESS), 'branch 2');
   // the PC3 branches say what they are: tStart's is the first thing after the render prep and before the first PLAY's audio warm-up (rtInit)
   const ts = src.slice(src.indexOf('function tStart(mode, o){'), src.indexOf('function tStart(mode, o){') + 6000);
@@ -103,7 +103,7 @@ test('(b) __thunderClient appears only inside the loader block; thunder-core-cli
   assert.ok(start > 0 && endIdx > start);
   lines.forEach((l, i) => {
     if (l.includes('__thunderClient')) assert.ok(i >= start && i <= endIdx, 'line ' + (i + 1) + ' mentions __thunderClient outside the loader: ' + l.slice(0, 80));
-    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=19';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
+    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=20';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
   });
   assert.equal(lines.filter(l => /^\s*s\.src = /.test(l) && l.includes('thunder-core-client.js')).length, 1);
 });
@@ -128,7 +128,7 @@ test('(c) switch off, no thunderCore: the call site does not call loadClient; no
 test('(c) with the shell or the native pick the loader makes one script for the client file, and not a second time', () => {
   for (const o of [{ thunderCore: {} }, { core: 'native' }]) {
     const sb = rig(o); run(sb, LOADER + CALL + ';'); assert.equal(sb.__log.creates.join(), 'script');
-    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=19'); assert.equal(sb.__log.appended.length, 1);
+    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=20'); assert.equal(sb.__log.appended.length, 1);
     sb.__thunderClient = {}; run(sb, 'loadClient()'); assert.equal(sb.__log.creates.length, 1, 'already loaded: nothing more');
   }
 });
@@ -163,9 +163,9 @@ test('client: defines only window.__thunderClient, and loading it twice keeps th
 test('sw.js: the client is an OPTIONAL entry (a missing file cannot fail the install), the file exists, and BUILD matches the cache', () => {
   const fs = require('fs'), path = require('path');
   const opt = (sw.match(/const OPTIONAL = \[([^\]]*)\]/) || [])[1] || '', files = (sw.match(/const FILES = \[[\s\S]*?\];/) || [])[0] || '';
-  assert.ok(opt.includes("'./thunder-core-client.js?v=19'")); assert.ok(!files.includes('thunder-core-client.js'));
+  assert.ok(opt.includes("'./thunder-core-client.js?v=20'")); assert.ok(!files.includes('thunder-core-client.js'));
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'thunder-core-client.js')));
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=19'"), 'the page and the service worker name the same URL');
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=20'"), 'the page and the service worker name the same URL');
   const b = src.match(/const BUILD = (\d+);/)[1]; assert.ok(sw.includes("'thunderplus-v" + b + "'"));
 });
 test('build 723: the web path still reaches the native begin() only through NCON() && can(); the service worker lines are guarded by the shell test', () => {
