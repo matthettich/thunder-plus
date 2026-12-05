@@ -30512,14 +30512,14 @@ function playPatLoop(){
 // clear it, the lock (lsLock) stays too, and tStart() itself starts every song PLAY (pad PLAY, control bar Play, header Play, Space, F5-F7, REC,
 // a restart after STOP, the native engine's play call) looping the held rows. It ends only with LP.SEL again, the LOOP SEL button (on the phone
 // the pad's lit LOOP key), a new or opened song (setSong), or when the looped rows are empty or gone (lpSelHeld says so). Not saved in the song.
-// LP.SEL again while it plays: with 2+ other rows selected, the loop moves there (still locked); else it turns LOOP SEL off and stops, as before.
+// LP.SEL while it plays: with LOOP SEL on and 2+ other rows selected, the loop moves there (still locked); else with it on it turns LOOP SEL off and the song plays on; with it off it turns it on for the selection or the cursor's row, live (no stop).
 let lsLock = false;
 function lpSelClear(){ lsLock = false; loopSel = false; loopArm = null; }
 // The Arrange rows LOOP SEL holds for a song PLAY, or null. Rows that are out of the song or have no block at all are "gone": LOOP SEL goes off and says so.
 function lpSelHeld(){
   if (!loopSel || !loopArm || loopArm.v !== 'song') return null;
   const a = loopArm; let any = false;
-  if (a.y1 > a.y0 && a.y1 < S.song.length) for (let y = a.y0; y <= a.y1 && !any; y++) if (S.song[y] && S.song[y].some(v => v >= 0)) any = true;
+  if (a.y1 >= a.y0 && a.y1 < S.song.length) for (let y = a.y0; y <= a.y1 && !any; y++) if (S.song[y] && S.song[y].some(v => v >= 0)) any = true;
   if (any) return a;
   lpSelClear(); toast(`LOOP SEL is off: the looped rows ${hx(a.y0)}–${hx(a.y1)} are empty or gone`, 3200); return null;
 }
@@ -30529,8 +30529,12 @@ function lpSelPlay(){
       if (r && r.y1 > r.y0 && !(loopArm && loopArm.v === 'song' && loopArm.y0 === r.y0 && loopArm.y1 === r.y1)){
         loopArm = {v:'song', y0:r.y0, y1:r.y1}; if (tp.loopV === 'song') tp.seq.setLoop(loopArm);
         toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}`); draw(); return; } }
-    if (loopSel) lpSelClear();
-    tStopUser(); return; }
+    if (loopSel){ lpSelClear(); if (tp.loopV === 'song'){ tp.loopV = ''; try { tp.seq.setLoop(null); } catch(e){} } draw(); toast('LOOP SEL off: playing on'); return; }   // ON, pressed while playing: off, and the song simply carries on (no stop)
+    // OFF, pressed while playing (build 760, owner 5 Dec, Fold: "Pressing LOOP SEL on mobile doesn't work if playback is already happening"): ON for the selected rows, or the cursor's song row, without stopping. The sequencer takes the loop live (api.setLoop): a track inside the rows wraps at the last one, a track outside goes to the first row when its block ends, so no restart; the native engine is sent the same range through the stand-in's setLoop
+    if (tp.mode !== 'song' || tp.loopV === 'bus') return toast('LOOP SEL loops the song: press it on the song, or STOP first.');
+    const q = sxRect(), many = !!q && q.y1 > q.y0, y0 = many ? q.y0 : cs.song.y, y1 = many ? q.y1 : cs.song.y;
+    loopSel = true; lsLock = true; loopArm = {v:'song', y0, y1}; tp.loopV = 'song'; try { tp.seq.setLoop(loopArm); } catch(e){ tpLog('LOOP SEL mid-play', e); }
+    draw(); toast(y1 > y0 ? `LOOP SEL on: looping rows ${hx(y0)}–${hx(y1)}, playing on · press it again to turn it off` : `LOOP SEL on: looping row ${hx(y0)}, playing on · press it again to turn it off`, 3000); return; }
   if (loopSel && lsLock){ lpSelClear(); draw(); toast('LOOP SEL off'); return; }   // LP.SEL again, stopped: the state ends
   if (tv !== 'song') return toast('LOOP SEL loops the selected rows on Arrange.');
   const r = sxRect(), rows = !!r && r.y1 > r.y0;
@@ -31370,7 +31374,7 @@ function playCtx(){
     if (lv === 'song') return tStart('song', {row:lp.y0, loop:lp});
     if (tv === 'sect') return tStart('sect', {sect:cSect, track:cTrack, loop:lp});
     if (tv === 'phrase') return tStart('phrase', {phrase:cPhrase, track:cTrack, loop:lp});
-  } else if (loopSel && GRIDV.has(tv)) toast('LOOP SEL is on: select 2 or more rows to loop');
+  } else if (loopSel && GRIDV.has(tv) && !(lsLock && loopArm && loopArm.v === 'song')) toast('LOOP SEL is on: select 2 or more rows to loop');
   if (tv === 'sect') return tStart('sect', {sect:cSect, track:cTrack});
   // PATTERN VIEW: like the phrase, this screen's play is the open track's phrase; PLAY (Space) plays every track from the
   // pattern's song row on (owner, 19 Oct: back to this after trying PLAY = the whole pattern).
@@ -31468,7 +31472,7 @@ const CMDS = [['b:-16', '−−', 'Change the value down a lot (EDIT+▼)'], ['b
   ['cldn', 'CLN↓', 'Clone the block (or selected blocks) into new, unique numbers on a new row below; the rows below move down (' + MODK + '+Shift+C)'], ['copy', 'COPY', 'Copy the selection, or what is under the cursor (a note comes with its instrument) (ALT)'],
   ['cut', 'CUT', 'Cut the selection, or what is under the cursor (ALT+EDIT)'], ['paste', 'PASTE', 'Paste (SHIFT+EDIT)'],
   ['undo', 'UNDO', 'Undo the last change to the song (' + MODK + '+Z)'], ['redo', 'REDO', 'Redo (' + MODK + '+Y)'], ['song', '▶↻', 'Loop play (12 Nov): turns LOOP on and plays the song from the cursor row, repeating its row; press LOOP while it plays to carry on as normal play, or this again to stop (' + MODK + '+Space). The pad’s PLAY and Space play plain'],
-  ['lpsel', 'LOOP SEL', 'Loops the selected rows of the song (every track): select rows on Arrange, then this plays them round and round; again to stop. With nothing selected it loops the cursor’s row, as loop play does (12 Nov)'],
+  ['lpsel', 'LOOP SEL', 'Loops the selected rows of the song (every track): select rows on Arrange, then this plays them round and round, and LOOP SEL stays on (every PLAY loops them) until you press this again. Pressed while the song plays it loops the selection (or the cursor’s row) without stopping. With nothing selected it loops the cursor’s row, as loop play does (12 Nov; 5 Dec)'],
   ['ins', 'INS', 'Insert an empty row below the cursor’s row; the rows below move down (the whole song row on the Song, the phrase’s row on Phrase and Sect). ' + MODK + '+Alt+Enter'],
   ['mpat', 'MUTE PAT', 'Mute or unmute the pattern block under the cursor, or every block in the selection (as Alt+click, M on the Song). The track’s own MUTE is on the pad and in the Mixer']];   // MUTE PATTERN (owner, 8 Nov): Arrange only
 function cmdAction(a){
@@ -38824,7 +38828,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [760, '5 Dec', ['LOOP SEL now stays on until you turn it off. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
+  [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],

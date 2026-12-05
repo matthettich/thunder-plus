@@ -76,6 +76,42 @@ test('lpSelPlay: pressed again while stopped it turns LOOP SEL off and plays not
   assert.equal(c.loopSel, false); assert.equal(c.loopArm, null); assert.ok(!c.log.includes('playCtx') && !c.log.includes('pat') && !c.log.includes('stop')); assert.match(c.log.join(), /LOOP SEL off/);
 });
 
+// LP.SEL / LOOP SEL pressed WHILE PLAYING (owner, 5 Dec, Fold: "Pressing LOOP SEL on mobile doesn't work if playback is already happening"): off -> ON for the selection or the cursor's row,
+// live and without a stop; on -> off and the song plays on. The sequencer takes the loop through setLoop (inside the rows: it wraps at the last; outside: the tracks go to the first row when their block ends).
+function playRig({ sel = null, cursor = 9, loopSel = false, arm = null, lock = false, mode = 'song', loopV = '' } = {}) {
+  const f = fnBody('lpSelPlay'), log = [];
+  const c = { tp: { on: true, mode, loopV, seq: { setLoop: L => log.push('setLoop:' + (L ? L.v + ':' + L.y0 + '-' + L.y1 : 'none')) } }, tv: 'song', loopSel, loopArm: arm, lsLock: lock, cs: { song: { y: cursor } }, log,
+    hx: n => n.toString(16).padStart(2, '0'), sxRect: () => sel, draw: () => log.push('draw'), toast: m => log.push('toast:' + m), tpLog() {}, tStopUser: () => log.push('STOP'), tStart: () => log.push('RESTART'), playCtx: () => log.push('RESTART'), playPatLoop: () => log.push('RESTART') };
+  vm.createContext(c); vm.runInContext('var lsLock = this.lsLock;\n' + fnBody('lpSelClear') + f + '\nthis.go = lpSelPlay; this.lock = () => lsLock;', c); return c;
+}
+test('on, mid-play, playhead inside the rows (or not): selected rows are taken live; no stop, no restart', () => {
+  const c = playRig({ sel: { y0: 4, y1: 7 } }); c.go();
+  assert.equal(c.loopSel, true); assert.equal(c.lock(), true); assert.equal(c.tp.loopV, 'song'); assert.equal(JSON.stringify(c.loopArm), JSON.stringify({ v: 'song', y0: 4, y1: 7 }));
+  assert.ok(c.log.includes('setLoop:song:4-7'), 'the running sequencer (and, on the native engine, the stand-in: NC.loop) is given the range'); assert.ok(!c.log.includes('STOP') && !c.log.includes('RESTART'), 'playback is not restarted');
+  assert.ok(c.tp.on);
+});
+test('on, mid-play, nothing selected: the cursor\'s song row; one row selected: the cursor row too', () => {
+  for (const sel of [null, { y0: 9, y1: 9 }]) { const c = playRig({ sel, cursor: 12 }); c.go(); assert.equal(JSON.stringify(c.loopArm), JSON.stringify({ v: 'song', y0: c.loopArm.y0, y1: c.loopArm.y0 })); assert.equal(c.loopArm.y0, 12, 'the cursor row'); assert.ok(!c.log.includes('STOP')); }
+});
+test('on, mid-play on a loop play (LOOP, loopV pat) switches to the song loop; a phrase / bus play does not take it', () => {
+  const c = playRig({ sel: { y0: 4, y1: 7 }, loopV: 'pat' }); c.go(); assert.equal(c.tp.loopV, 'song');
+  for (const o of [{ mode: 'phrase' }, { loopV: 'bus' }]) { const d = playRig(Object.assign({ sel: { y0: 4, y1: 7 } }, o)); d.go(); assert.equal(d.loopSel, false); assert.ok(d.log.some(x => x.startsWith('toast:LOOP SEL loops the song'))); assert.ok(!d.log.includes('STOP')); }
+});
+test('off, mid-play: LOOP SEL goes off, the running loop is released, the song keeps playing (no stop)', () => {
+  const c = playRig({ loopSel: true, arm: { v: 'song', y0: 4, y1: 7 }, lock: true, loopV: 'song' }); c.go();
+  assert.equal(c.loopSel, false); assert.equal(c.loopArm, null); assert.equal(c.lock(), false); assert.equal(c.tp.loopV, ''); assert.ok(c.log.includes('setLoop:none')); assert.ok(c.tp.on); assert.ok(!c.log.includes('STOP'));
+});
+test('on and playing, with other rows selected: the lock moves there (unchanged)', () => {
+  const c = playRig({ sel: { y0: 16, y1: 19 }, loopSel: true, arm: { v: 'song', y0: 4, y1: 7 }, lock: true, loopV: 'song' }); c.go();
+  assert.equal(c.loopArm.y0, 16); assert.ok(c.log.includes('setLoop:song:16-19')); assert.equal(c.loopSel, true);
+});
+test('a one-row held loop is valid for a PLAY; the phone reaches LP.SEL through the thin command bar and Edit, which are not hidden under 700 px', () => {
+  assert.equal(rig({ arm: { v: 'song', y0: 4, y1: 4 }, song: (() => { const r = Array.from({ length: 256 }, () => Array(33).fill(-1)); r[4][0] = 1; return r; })() }).start('song', { row: 9 }).loop.y0, 4);
+  assert.match(src, /@media \(max-width:699px\)\{ \.tcmd:not\(\.cmini\) button\[data-c=lpsel\]\{display:none\} \}/, 'only the big bar loses it');
+  assert.match(src, /const CMD_MINI_ORDER = \[[^\]]*'lpsel'/); assert.match(src, /it\('lpsel', 'LOOP SEL: loop the selected rows/);
+  assert.match(src, /if \(c === 'lpsel'\) return lpSelPlay\(\);/);
+});
+
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs', require('path').join(H.ROOT || require('path').resolve(__dirname, '..'), 'node_modules/playwright/index.mjs')].find(f => fs.existsSync(f));
 test('in a real page: LP.SEL on, STOP, the pad PLAY loops the same rows; off, it plays normally; a new song clears it; the native stub gets the loop range', { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
   process.env.PLAYWRIGHT = PW;
@@ -117,6 +153,14 @@ test('in a real page: LP.SEL on, STOP, the pad PLAY loops the same rows; off, it
     await app(B.page, `go('song'), lpSelPlay(), draw(), 1`);
     r = await J(`({sel: loopSel, lock: lsLock, arm: loopArm, lit: $('tLoopSel').classList.contains('on')})`); assert.ok(!r.sel && !r.lock && !r.arm && !r.lit, 'off, and unlit');
     await app(B.page, `go('fx'), cs.song.y = ${y1}, press('play'), 1`); await B.page.waitForTimeout(1000); r = await J(`({on: tp.on, loopV: tp.loopV})`); assert.ok(r.on && !r.loopV, 'plain play'); await app(B.page, `tStopUser(), 1`);
+    // LP.SEL pressed while playing: off -> on for the cursor's row without a stop; on -> off and it plays on
+    await app(B.page, `tStop(true), loopSel = false, loopArm = null, lsLock = false, go('song'), selA = {x:0, y:${y0}, v:'song'}, cs.song.y = ${y1}, tStart('song', {row:0}), 1`); await B.page.waitForTimeout(1200);
+    await app(B.page, `tp.seq.__same = 1, 1`); r = await J(`({on: tp.on, loopV: tp.loopV})`); assert.ok(r.on && !r.loopV, 'plain play going');
+    await app(B.page, `lpSelPlay(), 1`); await B.page.waitForTimeout(500);
+    r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, lock: lsLock, arm: loopArm, same: tp.seq.__same})`); assert.ok(r.on && r.loopV === 'song' && r.sel && r.lock, 'on, mid-play, still playing'); assert.equal(r.arm.y0, y0); assert.equal(r.arm.y1, y1); assert.equal(r.same, 1, 'not restarted');
+    await B.page.waitForTimeout(2500); r = await J(`tp.pos.filter(Boolean).map(p => p.row)`); assert.ok(r.every(x => x >= y0 && x <= y1), 'the tracks stay inside the rows: ' + r);
+    await app(B.page, `lpSelPlay(), 1`); await B.page.waitForTimeout(300);
+    r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, same: tp.seq.__same})`); assert.ok(r.on && !r.loopV && !r.sel && r.same === 1, 'off, mid-play: plays on'); await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(300);
     // a new song clears it
     await app(B.page, `tStop(true), go('song'), selA = {x:0, y:${y0}, v:'song'}, cs.song.y = ${y1}, lpSelPlay(), 1`); await B.page.waitForTimeout(800); await app(B.page, `tStopUser(), 1`);
     assert.equal(await J(`loopSel`), true); await app(B.page, `setSong(freshSong(), 'x'), 1`); await B.page.waitForTimeout(300);
