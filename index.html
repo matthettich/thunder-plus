@@ -37006,6 +37006,7 @@ function cpuRank(m){
   if (total != null && total > 1) keep = 'Not keeping up: the audio engine is over 100%.';
   else if (d) keep = 'Not keeping up: ' + s(d, 'dropout') + ' in the last minute' + (l ? ' and ' + s(l, 'late note') : '') + '.';
   else if (l) keep = 'Mostly keeping up: ' + s(l, 'late note') + ' in the last minute (worst ' + Math.round((m.worstLate || 0) * 1000) + ' ms), no dropouts.';
+  else if (m.native) keep = 'Dropouts are not counted on the native engine yet: judge by what you hear and by the average staying below 100%.';   // (review, 5 Dec: its drops / late are not measured, so they are not reported as zero)
   else if (!m.playing && !m.engine) keep = 'The audio engine has not started yet.';
   else keep = (m.playing ? 'Keeping up: no' : 'Nothing playing. No') + ' dropouts or late notes in the last minute' + (st ? ', but ' + s(st, 'screen stall') + ' (the screen froze for over 0.1 s)' : '') + '.';
   let tip;
@@ -38736,7 +38737,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [752, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second, not the peak, so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
+  [752, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second (with an older shell it still shows the peak), so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
   [751, '5 Dec', ['MOD: the columns keep one fixed width, so a long target name no longer squeezes the others. A long name is cut with an ellipsis (another track\u2019s targets start T03 instead of TRACK 03 \u00b7); hover it, or select it, to read the full name in the status line.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],

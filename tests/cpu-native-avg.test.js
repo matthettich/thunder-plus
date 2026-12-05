@@ -35,7 +35,7 @@ test('the panel text: "average X% · peak Y%" and the plain line', () => {
   const r = JSON.parse(JSON.stringify(p.sb.cpuRank(meas(p))));
   assert.match(r.head, /^Native \(beta\): average 45% · peak 120% of real time\. Short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%\./);
   assert.equal(r.bad, false, 'a peak over 100% with a low average is not "not keeping up"');
-  assert.equal(r.keep, 'Keeping up: no dropouts or late notes in the last minute.');
+  assert.match(r.keep, /^Dropouts are not counted on the native engine yet/, 'native dropouts are unmeasured, not reported as zero');
   p.sb.host.cpuIn(1.3, 1.1); for (let i = 0; i < 30; i++) p.sb.host.cpuIn(1.3, 1.1);
   const r2 = JSON.parse(JSON.stringify(p.sb.cpuRank(meas(p)))); assert.equal(r2.bad, true, 'a sustained average over 100% is'); assert.match(r2.keep, /over 100%/);
 });
