@@ -24,6 +24,9 @@ jobs:
       TP_BROWSER_TESTS: 1   # audit H-1: the browser/UI suites run on every build (headless Chrome from the runner image)
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # the whole commit history, so the golden tests that compare with an older build (`git show <base>:core/seq-core.js`, ten files) run instead of skipping
+          filter: blob:none     # a partial clone: old files are fetched only when a test asks for one, so this costs little more than a shallow checkout
       - uses: actions/setup-node@v4
         with:
           node-version: 22
