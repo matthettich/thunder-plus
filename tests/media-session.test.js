@@ -22,7 +22,7 @@ function rig({ active = true } = {}) {
   const code = active ? m[0] : m[0].replace('const MS_ACTIVE = true', 'const MS_ACTIVE = false');
   const ctx = vm.createContext({ Math, Promise, console, performance: { now: () => 5000 }, Audio: FakeAudio, URL: Object.assign(function (p, base) { this.href = new globalThis.URL(p, base).href; }, { createObjectURL: b => (blobs.push(b), 'blob:x') }),
     Blob: function (parts) { this.parts = parts; }, ArrayBuffer, DataView, localStorage: { getItem: () => '1', setItem() {} },
-    navigator: { userAgent: 'Android', mediaSession: ms }, MediaMetadata: function (o) { Object.assign(this, o); }, S: { name: 'My Song' }, tp, location: { href: 'https://x.example/beta/index.html' }, projLabel: () => proj.label,
+    navigator: { userAgent: 'Android', mediaSession: ms }, MediaMetadata: function (o) { Object.assign(this, o); }, S: { name: 'My Song' }, tp, location: { href: 'https://x.example/beta/index.html', protocol: 'https:' }, projLabel: () => proj.label,
     tStop: () => { tp.on = false; ctx.bgPlay(false); }, playCtx() {}, pbLog: s => log.push(s), pbState: () => 'state', setTimeout: () => 0,
     document: { hidden: false, addEventListener() {} } });
   vm.runInContext(code.replace(/\/\* ===== END BACKGROUND PLAY$/, ''), ctx);
