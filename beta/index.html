@@ -959,6 +959,8 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs .phd{display:flex; gap:8px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--ttl); color:var(--ttl-ink)} .pbs .phd b{font-size:var(--fs-5); white-space:nowrap}
 .pbs .phd input{flex:1; min-width:0; padding:7px 10px; border:1px solid var(--line); background:var(--panel); min-height:36px}
 .pbs .plist{overflow-y:auto; flex:1; overscroll-behavior:contain}
+.pbs .dbgbar{display:flex; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line)} .pbs .dbgbar button{min-height:40px; padding:0 14px}
+.pbs .dbgrep{margin:0; padding:10px 12px; font:var(--fs-2)/1.4 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text}
 .pbs .pcat{display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; padding:11px 14px; border:0; border-bottom:1px solid var(--line); font-weight:600; background:var(--panel); color:var(--ink); min-height:44px}
 .pbs .pcat small{font-weight:400; color:var(--muted); margin-left:auto} .pbs .pcat::after{content:'▸'; color:var(--muted)} .pbs .pcat.open::after{content:'▾'}
 .pbs .pit{display:flex; align-items:center; gap:6px; padding:0 8px 0 24px; border-bottom:1px solid color-mix(in srgb, var(--line) 35%, transparent); min-height:44px}
@@ -3311,6 +3313,9 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="btnrow" id="installRow" hidden><button type="button" id="installBtn" hidden>Install app</button><span class="lbl" id="installMsg"></span></div>
       <h3>Storage</h3>
       <div class="btnrow" id="storeRow"><span class="lbl" id="storeInfo">Storage: …</span><button type="button" id="storeTidy" title="Deletes stored samples that no pad, preset or saved project uses">Clear unused samples</button><button type="button" id="phrTidy" title="Empties every phrase and block that isn't on the song, so their numbers are free for new ones (Undo brings them back)">Clear unused phrases</button></div>
+      <h3>Diagnostics</h3>
+      <div class="btnrow" id="dbgTabRow" hidden><label class="cb" title="The small tab on the left edge of the screen in the Android app that opens its debug panel. Off keeps it out of the way; Open debug panel below still reaches the report."><input type="checkbox" id="ckDbgTab">Show the debug panel tab (app)</label></div>
+      <div class="btnrow"><button type="button" id="dbgOpen" title="Opens the debug panel: the report to copy and paste into the chat (build, sound engine, latency, the playback log, errors)">Open debug panel (copy report)</button></div>
     </div>
   </section>
 
@@ -16281,6 +16286,31 @@ $('audDefaults').addEventListener('click', async () => {
   toast('Audio settings are back to their defaults.');
 });
 $('audReport').addEventListener('click', () => pbCopy());
+/* DEBUG PANEL FROM SETTINGS (5 Dec, owner): the Android app's debug panel has a small tab ("≡", left edge) that sat over the page
+   all the time. Settings > App > Diagnostics now has a tick for that tab (default OFF = hidden) and an Open debug panel row.
+   Page side only: the tab belongs to the shell, so the page tells it with thunderCore.send (fire and forget; a shell that does
+   not know the messages ignores them): {t:'debug.tab', show} at start and on every change, {t:'debug.open'} from the row.
+   The row ALSO opens the page's own report sheet (the same report as Settings > Sound > Copy report, with a Copy button),
+   so it works on the web, desktop and any shell, with no browser-only API beyond the clipboard Copy report already uses. */
+const DBG_TAB_KEY = 'thunderplus-dbgtab-v1';
+var dbgTabOn = (() => { try { return localStorage.getItem(DBG_TAB_KEY) === '1'; } catch(e){ return false; } })();
+const dbgTC = () => window.thunderCore || null;   // the one place this block names the shell's bridge
+function dbgShell(msg){ try { const tc = dbgTC(); if (tc && typeof tc.send === 'function') tc.send(msg); } catch(e){} }
+function dbgTabSend(){ dbgShell({t:'debug.tab', show: dbgTabOn}); }
+function setDbgTab(on){ dbgTabOn = !!on; try { localStorage.setItem(DBG_TAB_KEY, dbgTabOn ? '1' : '0'); } catch(e){ tpLog('debug tab setting save', e); } dbgTabSend(); }
+function debugSheet(){
+  const sh = sheetShell('ssh', 'Debug panel', 'Debug panel', ''), {list} = sh; sh.q.hidden = true;
+  const pre = el('pre', 'dbgrep'); pre.textContent = pbReportText(); pre.tabIndex = 0;
+  const bar = el('div', 'dbgbar'), cp = el('button', 'sm', 'Copy report'), rf = el('button', 'sm', 'Refresh'); cp.type = rf.type = 'button';
+  cp.addEventListener('click', () => pbCopy()); rf.addEventListener('click', () => { pre.textContent = pbReportText(); });
+  bar.append(cp, rf); list.append(bar, pre);
+}
+function dbgOpen(){ dbgShell({t:'debug.open'}); debugSheet(); }
+$('dbgOpen').addEventListener('click', dbgOpen);
+{ const c = $('ckDbgTab'), r = $('dbgTabRow'), sync = () => { r.hidden = !(dbgTC() || window.thunderDesktop); c.checked = dbgTabOn; };   // the tick is only for an app shell: on the web there is no tab
+  c.addEventListener('change', () => setDbgTab(c.checked));
+  new MutationObserver(sync).observe($('pApp'), {attributes:true, attributeFilter:['hidden']}); sync();
+  dbgTabSend(); try { const tc = dbgTC(); if (tc && tc.on) tc.on('bridge', dbgTabSend); } catch(e){} }
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (!$('pAudio').hidden) audRefresh(); try { devRecover('devicechange'); } catch(e){ tpLog('audio device change recovery', e); } });
 /* ---------- skins (the Seeds set) ---------- */
 const SKINS = [
@@ -26372,10 +26402,13 @@ function pbTracks(why){ try { if (!rt || !rt.pl) return; const o = [], any = S.m
   rt.pl.buses.forEach((b, t) => { if (!b || t >= NT) return; const a = audible(t), g = b.g.gain.value, shut = a && g < 0.01, rest = !!(b.fx && b.fx._rest), sp = S.mix[t].solo ? 'S' : S.mix[t].mute ? 'M' : '';
     if (shut || (a && rest) || sp || (!a && !any && !nm)) o.push(`${t + 1}${sp}${a ? '' : ' silent'} g${g.toFixed(2)}${b.fx ? ' fx' + (rest ? 'R' : '') : ''}${b.chn ? ' chn' : ''}${b.dl && b.dl.delayTime.value > 0.0005 ? ' d' + Math.round(b.dl.delayTime.value * 1000) : ''}${shut ? ' SHUT' : ''}${a && rest ? ' STUCK-REST' : ''}`); });
   pbLog(`tracks (${why}): solo ${any ? 'yes' : 'no'} mute ${nm ? 'yes' : 'no'}${o.length ? ' · ' + o.join(' | ') : ' · all audible'}`); } catch(e){} }
-async function pbCopy(){
+function pbReportText(){
   const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}latency ${ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wlOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
   const errs = (window.tpLogs || []).slice(-20).map(l => new Date(l.t).toISOString().slice(11, 19) + ' ' + l.where + ': ' + l.msg);   // (review P3-9: what tpLog caught goes into the report)
-  const txt = head + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
+  return head + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
+}
+async function pbCopy(){
+  const txt = pbReportText();
   try { await navigator.clipboard.writeText(txt); toast('Playback report copied: paste it into the chat.', 3500); }
   catch(e){ try { await deliver('thunder-playback-report.txt', new Blob([txt], {type:'text/plain'})); } catch(e2){ toastErr('Couldn’t copy the report here.'); } }
 }
@@ -27983,7 +28016,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 755;
+const BUILD = 756;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38756,6 +38789,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [756, '5 Dec', ['Settings > App has a new Diagnostics part at the bottom: Open debug panel shows the report to copy and paste into the chat, and in the Android app a tick (off by default) shows or hides the small debug tab on the left edge of the screen.']],
   [755, '5 Dec', ['AUTO MASTER: LEARN pressed while a song plays now starts at once (a start that gets lost is sent again), the stop button counts the seconds it has heard and says when no sound is reaching it, and the song\u2019s STOP ends a LEARN that is still listening.', 'AUTO MASTER\u2019s window draws straight away when you open it again. On the Mixer, one tap on the AUTO MASTER label only selects it; a double tap opens it. Closing the window with a tap no longer presses the button underneath (it often pressed REC).']],
   [754, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second (it shows the average once you have a native app build that sends it; older app builds keep showing the one figure, the peak), so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
   [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
