@@ -1144,7 +1144,12 @@
     for (i = 0; i < r.length; i++) if (isFinite(+r[i]) && +r[i] > 0 && o.indexOf(+r[i]) < 0) o.push(+r[i]);
     return o.sort(function (a, b) { return a - b; });
   }
-  /** dev.open. cfg {out, in, sr, buf}: out defaults to the one wanted now ('' = default), `in` is left out unless given (the input stays as it is), sr / buf default to the page's saved choice (aset.natSr / natBuf).
+  /** Can this output (outId '' = the system default) run WASAPI exclusive? Only a device that says `exclusive: true` in dev.list (Windows shell); never on the Mac. */
+  function devExcl(outId) {
+    for (var i = 0; i < DV.devices.length; i++) { var x = DV.devices[i]; if (outId ? x.outId === outId : (x.isDefaultOut && x.outId)) return x.exclusive === true; }
+    return false;
+  }
+  /** dev.open. cfg {out, in, sr, buf, exclusive}: out defaults to the one wanted now ('' = default), `in` is left out unless given (the input stays as it is), sr / buf default to the page's saved choice (aset.natSr / natBuf).
    *  An sr that is not in the output device's own rates is sent as 0 (the shell's miniaudio would resample it, with bursty callbacks and MIDI jitter: the F-review's rule). Never rejects. */
   function devOpen(cfg) {
     cfg = cfg || {};
@@ -1154,6 +1159,8 @@
     if (!(sr > 0) || devRates(out).indexOf(sr) < 0) sr = 0;
     buf = buf >= 16 && buf <= 8192 ? Math.round(buf) : 0;
     var m = { t: 'dev.open', out: out, sr: sr, buf: buf };
+    var xc = cfg.exclusive != null ? !!cfg.exclusive : !!a.natExcl;   // exclusive is sent only for a device that can (or to switch one that runs exclusive / fell back off): a shell without it never sees the field
+    if (devExcl(out)) m.exclusive = xc; else if (DV.audio && (DV.audio.exclusive || DV.audio.shared)) m.exclusive = false;
     if (cfg.in != null) m.in = String(cfg.in);
     return tc.ask(m, 30000).then(function (r) {   // 30 s: the first open of an input can sit on the macOS microphone prompt
       if (r && r.ok) { takeList(r); DV.wantOut = out; if (m.in != null) DV.wantIn = m.in; emit7('dev', { kind: 'opened', reply: r }); }
@@ -1211,7 +1218,7 @@
   NC.midiOn = function () { return capOn('midi') && capOn('devices'); };   // the Android live shell also says caps.midi (its own MIDI path): the desktop shell is the one that says caps.devices
   NC.rtOn = function () { return capOn('rt'); };
   NC.devState = function () { return DV; };
-  NC.devList = devList; NC.devOpen = devOpen; NC.devRates = devRates; NC.bufSizes = function () { return BUFS.slice(); };
+  NC.devList = devList; NC.devOpen = devOpen; NC.devRates = devRates; NC.devExcl = devExcl; NC.bufSizes = function () { return BUFS.slice(); };
   NC.recArm = function (chs) { return recAsk({ t: 'rec.arm', ins: chs }); };
   NC.recStart = function () { return recAsk({ t: 'rec.start' }); };
   NC.recStop = function () { return recAsk({ t: 'rec.stop' }, 15000); };
