@@ -3945,8 +3945,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <!-- …PUMP SYNTHS (26 Oct 2026): pump MONO, POLY and COIL as rendered synth engines (pump/synth/: the plugins' own DSP in
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
-<script src="pump/synth/pump-synth-meta.js?v=6"></script>
-<script src="pump/synth/pump-synth-engine.js?v=10"></script>
+<script src="pump/synth/pump-synth-meta.js?v=7"></script>
+<script src="pump/synth/pump-synth-engine.js?v=11"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
 <script src="pump/pump-meta.js?v=9"></script>
@@ -8949,7 +8949,7 @@ const PW = {w:null, ready:false, wv:false, lx:false, ps:false, id:0, jobs:new Ma
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=2';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
-const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=6', 'pump/synth/pump-synth-engine.js?v=10'];
+const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=11'];
 function rwStart(plMod, txMod, lxMod, psMod){
   try {
     const sc = [...document.scripts].find(x => x.textContent.includes('===ENGINE ' + 'START==='));
@@ -9032,7 +9032,7 @@ function lnTempo(){
   return lnT; }
 /* LN TEMPO END */
 setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
-const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo   // LXR ENGINES: an LFO synced to the tempo
+const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
 function stale(i){ const c = slotAt(cache, i); return !c || slotAt(dirty, i) || c.sr !== padSR() || (c.bpm || 0) !== padBpm(i); }
 function install(i, c){ slotAt(padRev, i); padRev[i] = (padRev[i] || 0) + 1; cache[i] = c; dirty[i] = false; bufs[i] = null; if (typeof coreBuf === 'function') try { coreBuf(i); } catch(e){} }
 function bgRender(i){
@@ -10027,13 +10027,13 @@ const ENGINE_GROUPS = [
   const lxr = typeof LxrCore !== 'undefined' ? Object.keys(LxrCore.engines) : [];
   const G = [
     ['Layers', ['layers']],
-    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', ...lxr]],
-    ['Bass', ['acid', 'bass', 'pwob', 'pwobl']],
+    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pkit', 'pkitl', 'pbreak', 'pbreakl', ...lxr]],
+    ['Bass', ['acid', 'pacid', 'pacidl', 'bass', 'pwob', 'pwobl']],
     ['Analog', ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'mach', 'drift']],
-    ['Digital, FM & wavetable', ['table', 'phase', 'partials', 'vector', 'chip', 'pgloss', 'pglossl', 'bytebeat']],
-    ['Physical models', ['modal', 'pcoil', 'pcoill', 'scanned', 'strings', 'wind']],
+    ['Digital, FM & wavetable', ['table', 'phase', 'pphase', 'pphasel', 'partials', 'vector', 'pvector', 'pvectorl', 'chip', 'pgloss', 'pglossl', 'bytebeat']],
+    ['Physical models', ['modal', 'pmodal', 'pmodall', 'pcoil', 'pcoill', 'scanned', 'strings', 'wind']],
     ['Keys', ['piano', 'ep', 'organ']],
-    ['Pads & textures', ['swarm', 'porbit', 'porbitl', 'pfreeze', 'pfreezel', 'resynth', 'pfold', 'pfoldl']],
+    ['Pads & textures', ['swarm', 'porbit', 'porbitl', 'pfreeze', 'pfreezel', 'pzip', 'pzipl', 'resynth', 'pprism', 'pprisml', 'pfold', 'pfoldl']],
     ['Voice', ['vox', 'ptract', 'ptractl']],
     ['Modular', ['wavesl']],
     ['SoundFont', ['sf']]];
@@ -19281,7 +19281,7 @@ let plFailed = false;
   // LXR ENGINES: lxr/lxr.wasm, compiled here (and handed to the render Worker) when the engine file loaded
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
-  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=11').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=12').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -25290,7 +25290,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=16', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=17', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -27965,7 +27965,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 752;
+const BUILD = 753;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38734,6 +38734,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
   [752, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
   [751, '5 Dec', ['MOD: the columns keep one fixed width, so a long target name no longer squeezes the others. A long name is cut with an ellipsis (another track\u2019s targets start T03 instead of TRACK 03 \u00b7); hover it, or select it, to read the full name in the status line.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],

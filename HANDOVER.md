@@ -613,6 +613,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
+### 5 Dec: eight new pump instruments: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (build 753, branch `beta-pump-synths-8`, PR into `beta`; pump PR #14 "wasm: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK for Thunder Plus")
+- Pump side: `wasm/pump_synth.cpp` gets types 13-20 (`SynthAcid` ... `SynthBreak`), `psyn_warm_type(type, units)` (builds PRISM / ZIP / BREAK sources in slices of a few ms, so no pause on the first note), `std::thread` shim; `BreakSounds.hpp` / `PrismAnalysis.hpp` got steppable `BreakJob` / `AnalysisJob` (same arithmetic: hashes identical). Native parity vs the DPF plugins: worst difference 0.00 for all eight; the existing 13 render bit-identical to before (233 renders).
+- Thunder side: engines `pacid pkit pmodal pphase pprism pvector pzip pbreak` (group "pump", each with a live twin `p<name>l`). Drums: KIT and BREAK are kits (pads from C-4; BREAK = 16 slices, "Slice 1-16"). Bass: ACID. Digital: PHASE, VECTOR. Physical: MODAL. Pads: ZIP, PRISM. Files: `pump/synth/pump-synth.wasm`, `pump-synth-meta.js` (`?v=` 7 / wasm 12), `pump-synth-engine.js` (KINDS / LIVE / ORDER / SECS / HIDE_OF / fixRows), `pump-synth-worklet.js` (warm per block for 17, 19, 20; BREAK sends CC123 on gate drop).
+- Left out on purpose: ACID and BREAK sequencers (seq_mode fixed 0, pattern rows hidden); File sources of ZIP, PRISM A/B and BREAK (they read as no sound, rows excluded). The eight live twins have no engine-target (MOD) map yet (`tests/eng-targets-pump.test.js` UNMAPPED): follow-up for ACID / VECTOR / ZIP.
+- Tests: `tests/pump-synth-eight.test.js` (new), `tests/pump-synth.test.js` and `tests/golden/pump-synth.json` extended (first 13 hashes unchanged).
+- Native follow-up (branch `native`, not done here): `native/core/src/engine/pumpsynth.cpp` needs the eight types mirroring `pump_synth.cpp`, the warm / BreakJob / AnalysisJob equivalents, kit and slice note mapping from MIDI 48, CC123 for BREAK, seq_mode 0, tempo hooks, live-host kinds for the twins, and `native/tools/census.mjs` / engine lists.
+- [ ] (punch list) Phone and computer, build 753: pick each new engine (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK) on a pad: it makes sound on a played note; the presets list loads and each preset sounds different.
+- [ ] (punch list) Phone and computer: put the live twin of each (names end "live") on a tracker track and play: it sounds; KIT live and BREAK live play pads / slices from C-4 up the white keys.
+- [ ] (punch list) PRISM, ZIP and BREAK: the first note after choosing the engine plays without a pause or click; BREAK slices 1-16 each play a different part of the break.
 ### 5 Dec: MOD fixed column widths (build 751, branch `beta-mod-columns`, PR into `beta`)
 - Owner: "MOD target names are causing that window to compress everything next to them." Cause: the TARGET column was as wide as the longest name (`tw`), so a long name widened the line and the Fold's fit shrank every column. Now `MOD_TW = 18` is fixed: every row has the same column widths; `modCell` cuts a longer name with an ellipsis and shortens another track's prefix (`TRACK 03 · ` -> `T03 `, `MASTER · ` -> `M `). The cell's `title` and the status line (new `TARGET <full name>`, like SHAPE's detail) have the full name. Test: `tests/mod-columns.test.js` (browser part: Fold 380 x 800 and desktop, opt-in TP_BROWSER_TESTS=1).
 - [ ] (punch list) Fold and desktop, MOD with a long target (a pump effect parameter, a …chains parameter, another track's): the other columns stay where they are, the name is cut with an ellipsis, and the status line shows the full name.
@@ -1451,6 +1460,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**Eight new pump synths (5 Dec; build 753)**
+- [ ] **Phone and computer:** pick each of ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (group "pump") on a pad: it makes sound on a played note, the presets load and differ.
+- [ ] **Phone and computer:** the live twin of each ("... live") on a tracker track plays; KIT live and BREAK live play pads / slices from C-4 up the white keys.
+- [ ] **Computer:** PRISM, ZIP, BREAK: no pause or click on the first note; BREAK slices 1-16 each play a different part.
 **Command bar divider (5 Dec; build 752)**
 - [ ] **Computer and folded phone, each skin you use (try IDM, Line art, 909).** With the small command bar on, look at the line between it and the Song / Arrange / Phrase / Pattern screen above it. Pass: it is a thin line in the skin's line colour, the same weight as the lines between the tabs and the panes and around the side panel's cards, still visible, not heavier.
 
