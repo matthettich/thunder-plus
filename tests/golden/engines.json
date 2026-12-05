@@ -6,7 +6,7 @@
  "notDeterministic": [],
  "notCovered": [
   {
-   "what": "pump synths (pmono, ppoly, pcoil, porbit, pfold, pgloss, ptract, pstrike, pboing, px0x, plife, pfreeze, pwob and live twins)",
+   "what": "pump synths (pmono, ppoly, pcoil, porbit, pfold, pgloss, ptract, pstrike, pboing, px0x, plife, pfreeze, pwob, pacid, pkit, pmodal, pphase, pprism, pvector, pzip, pbreak and live twins)",
    "reason": "wasm (pump/synth/pump-synth.wasm); already hashed by tests/pump-synth.test.js and tests/golden/pump-synth.json"
   },
   {
