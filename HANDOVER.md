@@ -588,6 +588,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed by the push run after #566 when both shell jobs are green).
 
+### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
+- Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
+- Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
+- [ ] (punch list) Windows desktop app: Settings > Audio & MIDI, change the device / sample rate / buffer a few times with a song loaded: pads still sound after each change, no "no put with id" in the log.
 
 ### 5 Dec: Settings > Sound: Exclusive mode switch for the native Windows shell (build 749, branch `beta-audio-exclusive`)
 - New row `naExclRow` (checkbox `naExcl`, after Audio buffer, before Input), shown only when the chosen output device says `exclusive: true` in `dev.list` (Windows WASAPI; never in browsers, Electron, Android or on the Mac). It sends `exclusive: true/false` with `dev.open` (client: `devExcl(outId)`, `devOpen` cfg / `aset.natExcl`; the page keeps its own copy `aset.natExcl` like `natSr` / `natBuf`, the shell keeps `audio.json`). The status line after the buffer line adds "Exclusive", or "Shared (exclusive refused: <why>)" when the shell fell back. Client `?v=17`. Test: `tests/native-exclusive-toggle.test.js`.
@@ -1393,6 +1397,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Audio change with pads (5 Dec; build 750)**
+- [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
 
 **Native: live engines + desktop fixes (5 Dec; Android beta 1182, desktop-native-test)**
 - [ ] Fold (1182): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
