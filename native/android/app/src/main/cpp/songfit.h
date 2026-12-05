@@ -40,7 +40,7 @@ struct FitResult {
   bool ok = true;
   bool pending = false;             // no kit yet: not a verdict (ok is false); the next `fit` event after kit.load is
   std::vector<FitReason> reasons;
-  std::vector<std::string> warns;   // non-fatal facts the page shows ("3 pads play their rendered twin": a live-engine pad (bass, vox, acid, mach) stays on the sampler route, live.h CAP_ENGINES / ruling D8)
+  std::vector<std::string> warns;   // non-fatal facts the page shows ("3 pads play their rendered twin": a live-engine pad whose engine the build lacks: the pump synths' live twins, and bass / vox / acid / mach without live.h CAP_ENGINES)
   std::string json(int64_t rev) const;   // {"t":"fit","rev":N,"ok":..,"reasons":[{"code","text"}],"reasonTexts":[..],"warn":[..]}: the bridge's `fit` event (reasonTexts and warn are the flat lists of the song.load reply, CORE-BRIDGE 7 G14)
 };
 

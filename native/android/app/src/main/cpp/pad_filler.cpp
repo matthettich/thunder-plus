@@ -112,6 +112,21 @@ int dryFx(thunder::Json fx) {   // pad effects the core does not host (Kind::Oth
 
 }  // namespace
 
+int liveKindOf(std::string_view e) {
+  return e == "bass" ? THUNDER_RENDER_LIVE_BASS : e == "vox" ? THUNDER_RENDER_LIVE_VOX : e == "acid" ? THUNDER_RENDER_LIVE_ACID : e == "mach" ? THUNDER_RENDER_LIVE_MACH : 0;
+}
+
+int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused) {
+  bool want[THUNDER_LIVE_PADS] = {}; int n = 0;
+  for (const LivePad& p : ps.live) {
+    if (p.slot < 0 || p.slot >= THUNDER_LIVE_PADS) continue;
+    const int r = thunder_live_pad_live(L, p.slot, p.kind, (const uint8_t*)p.json.data(), p.json.size(), nullptr);
+    if (r == 0) { want[p.slot] = true; n++; } else if (refused) refused->push_back(p.slot);
+  }
+  for (int s = 0; s < THUNDER_LIVE_PADS; s++) if (!want[s]) thunder_live_pad_live_clear(L, s);   // (0 where the slot had no live pad: nothing rebuilt)
+  return n;
+}
+
 bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out) {
   using namespace thunder;
   const auto t0 = std::chrono::steady_clock::now();
@@ -130,6 +145,7 @@ bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, Pad
     if (!v.isObj()) continue;
     char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
     const bool syn = isSyn(i);
+    if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
     EngRenderOpts o; o.sr = sr; o.bpm = bpm > 0 ? bpm : 120; o.hold = syn ? v.num("len") : 0;
     size_t n = 0; int st = kEngUnsupported;
     *xv = XengVoice();

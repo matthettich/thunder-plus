@@ -88,13 +88,14 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
         else if (xv->kind == XKind::None) { *ev = EngVoice(); renders = eng_voice_from_json(*ev, v, v.arr("layers"), v.arr("fx")) && eng_render_bound(*ev, o) > 0; }
         if (!renders) { add(r, "engine", std::string(tag) + " (" + std::string(eng.empty() ? "layers" : eng) + ") is an instrument the new engine cannot render"); continue; }
         bool psLive = false; psyn_kind_of_key(eng.data(), eng.size(), &psLive);   // U33: the pump synths' live twins (pmonol ...) play their rendered twin, as bass / vox / acid / mach do (the rendered ones, pmono ..., are the engine itself)
-        if (eng == "bass" || eng == "vox" || eng == "acid" || eng == "mach" || psLive) twins++;
+        const int lk = eng == "bass" ? 1 : eng == "vox" ? 2 : eng == "acid" ? 3 : eng == "mach" ? 4 : 0;   // THUNDER_RENDER_LIVE_x
+        if (psLive || (lk && !(caps & (1u << (4 + lk))))) twins++;   // n1/live-engines-host: bass / vox / acid / mach play live where the build has them (CAP_ENGINES bit 4 + kind); the pump synths' live twins not yet
         // a pad effect counts only where the page applies it (engFx: padFxApplies) and only when the core build does not host it (Kind::Other: today every type the library does not have; after the pad-effects unit, #314,
         // its types are Kind::Lib and only a type nobody knows stays Other): the check needs no change when #314 lands.
         const Json fx = padFxApplies(eng) ? v.arr("fx") : Json();
         for (size_t k = 0; k < fx.size(); k++) { EngFx f; eng_fx_from_json(f, fx.at(k)); if (f.kind == EngFx::Kind::Other && f.on) { dryPads++; if (dryPads <= 8) add(r, "pad-effect", std::string(tag) + " has a pad effect the new engine does not have"); else r.ok = false; break; } }
       }
-      if (twins > 0) r.warns.push_back(std::to_string(twins) + (twins == 1 ? " pad plays" : " pads play") + " its rendered twin (the live engines are not in the new engine yet)");
+      if (twins > 0) r.warns.push_back(std::to_string(twins) + (twins == 1 ? " pad plays" : " pads play") + " its rendered twin (that live engine is not in the new engine yet)");
     } else add(r, "unreadable", "the kit could not be read");
   }
   return r;

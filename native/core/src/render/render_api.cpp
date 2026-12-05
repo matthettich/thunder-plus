@@ -18,6 +18,7 @@
 
 #include "render/render.h"
 #include "render/players.h"
+#include "render/live_cfg.h"
 #include "engine/xeng.h"
 #include "sf/sf.h"
 #include "rt/json.h"
@@ -494,29 +495,14 @@ int thunder_render_set_pad_live(thunder_render* r, int pad, int kind, const uint
   if (!r) return THUNDER_RENDER_E_ARG;
   if (r->dead || r->started) return THUNDER_RENDER_E_STATE;
   if (!padOk(pad) || !voice_json || n == 0 || n > THUNDER_RENDER_MAX_VARS_BYTES) return THUNDER_RENDER_E_ARG;
-  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH) return THUNDER_RENDER_E_ARG;   // (the pump synths and waves: later steps)
-  uint64_t mask = 0;
-  if (params) {
-    if (params->size < 2 * sizeof(uint32_t)) return THUNDER_RENDER_E_ARG;
-    thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q;
-    const size_t k = std::min<size_t>(params->size, sizeof q); std::memcpy(&q, params, k); q.size = (uint32_t)sizeof q;
-    if (q.reserved0 != 0 || (q.track_mask >> 33) != 0) return THUNDER_RENDER_E_ARG;
-    mask = q.track_mask;
-  }
   TR_TRY {
-    JsonDoc doc; JsonError je;
-    if (!doc.parse((const char*)voice_json, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_RENDER_E_MEMORY : THUNDER_RENDER_E_ARG;
-    if (!doc.root().isObj()) return THUNDER_RENDER_E_ARG;
-    std::unique_ptr<XengVoice> V(new XengVoice());
-    if (!xeng_voice_from_json(*V, doc.root(), Json())) return THUNDER_RENDER_E_ARG;
-    LivePadConfig cfg; cfg.trackMask = mask;
-    if (kind == THUNDER_RENDER_LIVE_BASS) { if (V->kind != XKind::Bass) return THUNDER_RENDER_E_ARG; cfg.kind = LiveKind::Bass; cfg.bass = V->bass; cfg.bass.tune = V->tune; cfg.bass.drive = V->drive; cfg.bass.level = V->level; }   // (tune, drive and level come from the voice, as the page's node params do)
-    else if (kind == THUNDER_RENDER_LIVE_VOX) { if (V->kind != XKind::Vox) return THUNDER_RENDER_E_ARG; cfg.kind = LiveKind::Vox; cfg.vox = V->vox; cfg.vox.tune = V->tune; cfg.vox.drive = V->drive; cfg.vox.level = V->level; }
-    else if (kind == THUNDER_RENDER_LIVE_ACID) { if (V->kind != XKind::Acid) return THUNDER_RENDER_E_ARG; cfg.kind = LiveKind::Acid; cfg.acid = V->acid; cfg.acid.tune = V->tune; cfg.acid.drive = V->drive; cfg.acid.level = V->level; }
-    else { if (V->kind != XKind::Mach) return THUNDER_RENDER_E_ARG; cfg.kind = LiveKind::Mach; cfg.mach = V->mach; cfg.mach.tune = V->tune; cfg.mach.drive = V->drive; cfg.mach.level = V->level; }
+    LivePadConfig cfg;
+    const LiveCfgErr ce = live_pad_config(kind, voice_json, n, params, &cfg);   // (render/live_cfg.h: the parse the live host shares)
+    if (ce == LiveCfgErr::Memory) return THUNDER_RENDER_E_MEMORY;
+    if (ce != LiveCfgErr::Ok) return THUNDER_RENDER_E_ARG;
     LivePool& L = r->R->players().live();
     // the nodes' bytes count against the pad budget (the old pad's nodes are released only when the new ones are in: judged with both held)
-    size_t each = 0; { int tracks = kVoiceTracks; if (mask) { tracks = 0; for (uint64_t m = mask; m; m &= m - 1) tracks++; } each = (size_t)tracks * (kind == THUNDER_RENDER_LIVE_BASS ? 72000 : kind == THUNDER_RENDER_LIVE_VOX ? 5 * 66000 : 53000); }
+    const size_t each = live_pad_bytes_estimate(kind, cfg.trackMask);
     if (r->padBytes + each > THUNDER_RENDER_MAX_PAD_BYTES) return THUNDER_RENDER_E_LIMIT;
     const size_t old = L.padBytes(pad);
     if (!L.addPad(pad, cfg)) return THUNDER_RENDER_E_ARG;
@@ -537,3 +523,37 @@ int thunder_render_clear_pad_live(thunder_render* r, int pad) {
 }
 
 }  // extern "C"
+
+namespace thunder {
+
+LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out) {
+  if (!json || n == 0 || !out) return LiveCfgErr::Arg;
+  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH) return LiveCfgErr::Arg;   // (the pump synths and waves: later steps)
+  uint64_t mask = 0;
+  if (params) {
+    if (params->size < 2 * sizeof(uint32_t)) return LiveCfgErr::Arg;
+    thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q;
+    const size_t k = std::min<size_t>(params->size, sizeof q); std::memcpy(&q, params, k); q.size = (uint32_t)sizeof q;
+    if (q.reserved0 != 0 || (q.track_mask >> 33) != 0) return LiveCfgErr::Arg;
+    mask = q.track_mask;
+  }
+  JsonDoc doc; JsonError je;
+  if (!doc.parse((const char*)json, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? LiveCfgErr::Memory : LiveCfgErr::Arg;
+  if (!doc.root().isObj()) return LiveCfgErr::Arg;
+  std::unique_ptr<XengVoice> V(new XengVoice());
+  if (!xeng_voice_from_json(*V, doc.root(), Json())) return LiveCfgErr::Arg;
+  LivePadConfig cfg; cfg.trackMask = mask;
+  if (kind == THUNDER_RENDER_LIVE_BASS) { if (V->kind != XKind::Bass) return LiveCfgErr::Arg; cfg.kind = LiveKind::Bass; cfg.bass = V->bass; cfg.bass.tune = V->tune; cfg.bass.drive = V->drive; cfg.bass.level = V->level; }   // (tune, drive and level come from the voice, as the page's node params do)
+  else if (kind == THUNDER_RENDER_LIVE_VOX) { if (V->kind != XKind::Vox) return LiveCfgErr::Arg; cfg.kind = LiveKind::Vox; cfg.vox = V->vox; cfg.vox.tune = V->tune; cfg.vox.drive = V->drive; cfg.vox.level = V->level; }
+  else if (kind == THUNDER_RENDER_LIVE_ACID) { if (V->kind != XKind::Acid) return LiveCfgErr::Arg; cfg.kind = LiveKind::Acid; cfg.acid = V->acid; cfg.acid.tune = V->tune; cfg.acid.drive = V->drive; cfg.acid.level = V->level; }
+  else { if (V->kind != XKind::Mach) return LiveCfgErr::Arg; cfg.kind = LiveKind::Mach; cfg.mach = V->mach; cfg.mach.tune = V->tune; cfg.mach.drive = V->drive; cfg.mach.level = V->level; }
+  *out = cfg;
+  return LiveCfgErr::Ok;
+}
+
+size_t live_pad_bytes_estimate(int kind, uint64_t trackMask) {
+  int tracks = kVoiceTracks; if (trackMask) { tracks = 0; for (uint64_t m = trackMask; m; m &= m - 1) tracks++; }
+  return (size_t)tracks * (kind == THUNDER_RENDER_LIVE_BASS ? 72000 : kind == THUNDER_RENDER_LIVE_VOX ? 5 * 66000 : 53000);
+}
+
+}  // namespace thunder

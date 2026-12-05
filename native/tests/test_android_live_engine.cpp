@@ -115,6 +115,7 @@ int main() {
     for (auto& r : f.reasons) CHECK(r.text.find("pad 10 ") == std::string::npos, "voice 10 (mach + spring) is dry on the page: no reason: %s", r.text.c_str());
     CHECK(f.warns.size() == 1 && f.warns[0].find("4 pads play its rendered twin") != std::string::npos, "ELECTRO warn: %zu entries, first '%s'", f.warns.size(), f.warns.empty() ? "" : f.warns[0].c_str());
     { const std::string fj = f.json(3); CHECK(fj.find("\"ok\":true,\"reasons\":[],\"reasonTexts\":[]") != std::string::npos && fj.find("\"warn\":[\"4 pads") != std::string::npos, "fit json (C2b ported spring / crush: no reason left, the four twins stay a warning): %s", fj.c_str()); }
+    { FitResult e = songFit(songT, kitT, full | THUNDER_LIVE_CAP_ENGINES, 0, expectSkipped == 0); CHECK(e.warns.empty(), "with CAP_ENGINES ELECTRO's four live pads are not twins: %zu warns, first '%s'", e.warns.size(), e.warns.empty() ? "" : e.warns[0].c_str()); }
     FitResult g = songFit(songT, kitT, THUNDER_LIVE_CAP_EFFECTS, 0, expectSkipped == 0);   // no chains in the host: ELECTRO has chainOn
     bool nc = false; for (auto& r : g.reasons) if (r.code == "no-chains") nc = true;
     CHECK(nc, "ELECTRO without CAP_CHAINS must say no-chains");
@@ -139,6 +140,8 @@ int main() {
       }
       FitResult m = songFit(song0, R"({"voices":[{"engine":"pmono","len":0.3,"pmono":{}},{"engine":"bass","bass":{}},{"engine":"pmonol","pmonol":{}}]})", THUNDER_LIVE_CAP_EFFECTS, 0, true);
       CHECK(m.ok && m.warns.size() == 1 && m.warns[0].find("2 pads play its rendered twin") != std::string::npos, "pmono + bass + pmonol: the twins warning counts bass and pmonol, not pmono: '%s'", m.warns.empty() ? "" : m.warns[0].c_str());
+      FitResult m2 = songFit(song0, R"({"voices":[{"engine":"pmono","len":0.3,"pmono":{}},{"engine":"bass","bass":{}},{"engine":"pmonol","pmonol":{}}]})", THUNDER_LIVE_CAP_EFFECTS | THUNDER_LIVE_CAP_ENGINES, 0, true);
+      CHECK(m2.ok && m2.warns.size() == 1 && m2.warns[0].find("1 pad plays its rendered twin") != std::string::npos, "with CAP_ENGINES only pmonol is a twin: '%s'", m2.warns.empty() ? "" : m2.warns[0].c_str());
     }
 #endif
     CHECK(!songFit("not json", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "garbage does not fit");
@@ -217,9 +220,12 @@ int main() {
       int r = thunder_live_pad_take(L, p.slot, p.block, 0, p.frames, 48000.0); if (r) return r; p.block = nullptr;
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
     }
-    return thunder_live_pads_publish(L);
+    const int pr = thunder_live_pads_publish(L); if (pr) return pr;
+    std::vector<int> refused; const int nl = applyLivePads(L, ps, &refused);   // n1/live-engines-host: ELECTRO's bass / vox / acid / mach pads play live (the pool is adopted by the threaded fake callback while IDLE)
+    return nl == (int)ps.live.size() && refused.empty() ? 0 : -77;
   });
-  CHECK(rc == 0, "pads: %d", rc);
+  CHECK(rc == 0, "pads (and %zu live pads): %d", ps.live.size(), rc);
+  CHECK(ps.live.size() == 4, "ELECTRO has four live-engine pads (the four twins of the fit warning): %zu", ps.live.size());
   rc = E.call([&](thunder_live* L) { thunder_live_play_opts po; std::memset(&po, 0, sizeof po); po.size = sizeof po; po.t0 = THUNDER_LIVE_NOW; po.pdc_mode = 1; po.random_seed = 0x2545F491u; return thunder_live_play(L, &po); });
   CHECK(rc == 0, "play: %d", rc);
   E.call([&](thunder_live* L) { return thunder_live_meters_want(L, 10.0); });
@@ -234,6 +240,7 @@ int main() {
   CHECK(nonfinite.load() == 0, "non-finite samples: %d", nonfinite.load());
   CHECK(peak.load() > 0.02f, "the song is silent: peak %.4f", (double)peak.load());
   CHECK(ss.find("\"seqDropped\":0") != std::string::npos, "sequencer dropped events");
+  { const size_t k = ss.find("\"notesLive\":"); const int nl = k == std::string::npos ? -1 : std::atoi(ss.c_str() + k + 12); CHECK(nl > 0, "ELECTRO's live pads played through the live engines: notesLive %d", nl); }
 #ifdef THUNDER_LIVE_F_CHAINS
   { // C2b: with F_CHAINS the host runs ELECTRO's chain: a node exists, nothing was refused and no block failed
     CHECK(E.chainsOn(), "the host was created with F_CHAINS");

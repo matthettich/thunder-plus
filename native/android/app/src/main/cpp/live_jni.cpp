@@ -689,7 +689,9 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
     }
-    return thunder_live_pads_publish(L);
+    r = thunder_live_pads_publish(L); if (r) return r;
+    tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach): after the pads, so the twin is in place first; a refused one keeps its twin
+    return 0;
   }, 20000);
   { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this load ran on (a shutdown / reset meanwhile: the results are dropped)
     if (g.eng.get() == eng) {
@@ -868,7 +870,9 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
     }
-    return thunder_live_pads_publish(L);
+    r = thunder_live_pads_publish(L); if (r) return r;
+    tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach): after the pads, so the twin is in place first; a refused one keeps its twin
+    return 0;
   }, 20000);
   { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this load ran on (a shutdown / reset meanwhile: the results are dropped)
     if (g.eng.get() == eng) {

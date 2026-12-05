@@ -171,10 +171,12 @@ class LiveHost {
   int fontRemove(int fontId);
   int padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
   int padSfClear(int pad);
-  // padLive(): LivePool::addPad(pad, LivePadConfig) (live_pool.h:71) for kinds 1..4 (engine_json parse of the voice JSON as render_api.cpp thunder_render_set_pad_live does). NO C++ SUPPORT for calling it while
-  // the audio thread runs: Players owns its LivePool BY VALUE (players.h:61 live_). P2 builds the swappable pool (a LivePool* in Players and a second pool built beside, published with the pads snapshot); until then
-  // the method answers E_STATE unless idle_ (control's view: no play issued since the last stop was acknowledged by a STOPPED record AND the audio thread is not running a quantum: a host that calls process
-  // concurrently cannot be idle; see notes question 3).
+  // padLive() (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW): the pad plays its live engine (kinds 1..4: bass, vox, acid, mach) instead of the pad's buffer (the rendered twin stays the sampler's sound
+  // for a pad with no node). The voice JSON is read by live_pad_config (render/live_cfg.h, the parse thunder_render_set_pad_live uses). The control side keeps the WANTED live pads (liveWant_); every change
+  // REBUILDS a whole LivePool here (all wanted pads' nodes made on this thread) and offers it through livePend_ (an unadopted older offer is freed here). The audio side adopts it at the start of a quantum
+  // ONLY while the host is IDLE, no play is stalled and no live voice of the pool in use still sounds (adoptLivePool); the pool it replaced comes back through liveBack_ and collect() frees it. So a call
+  // while a song plays is accepted and takes effect after the stop (CAP_LIVE_SWAP stays unset: notes held in the old pool would be cut by a swap). An unchanged voice (same kind, mask, JSON bytes): nothing done.
+  // Budget: the nodes' estimated bytes (live_pad_bytes_estimate) of every wanted pad, with the pads' buffers, against max_pad_bytes (E_LIMIT, the want unchanged). padLiveClear: the want removed, rebuilt.
   int padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params);
   int padLiveClear(int pad);
   // padsPublish(): collect(); PadsHost::publish() (pads_snap.h): kFull -> E_BUSY, kNoMem -> E_MEMORY.
@@ -358,8 +360,20 @@ class LiveHost {
   void (*testTap_)(void*, Mixer&, int64_t) = nullptr; void* testTapUser_ = nullptr;   // TEST ONLY: setTestTap
   std::unique_ptr<LiveFont> fonts_[THUNDER_LIVE_MAX_FONTS];
   int sfFont_[kRenderPads]; size_t sfBytes_[kRenderPads];   // which font a pad's preset came from; its PCM bytes (for fontRemove and the budget)
-  size_t liveBytes_[kRenderPads];                    // LivePool::padBytes (live_pool.h:75) of each live pad
-  size_t fontBytes_ = 0, liveBytesTotal_ = 0;        // the rest of the budget besides PadsHost's buffers
+  size_t liveBytes_[kRenderPads] = {};               // LivePool::padBytes (live_pool.h:75) of each live pad (of the pool last built)
+  size_t fontBytes_ = 0, liveBytesTotal_ = 0;        // the rest of the budget besides PadsHost's buffers (liveBytesTotal_: the nodes of the pool last built)
+  // LIVE ENGINES (padLive): the control side's wanted live pads; the rebuilt pool goes to the audio side through livePend_ (exchange both sides: each pointer has ONE owner at any time), the pool it
+  // replaced comes back through liveBack_ (audio stores only when it is empty; collect() exchanges it out and frees it). liveAdopted_: pools adopted (stats / tests).
+  struct LiveWant { int kind = 0; uint64_t mask = 0; std::vector<uint8_t> json; LivePadConfig cfg; };
+  std::unique_ptr<LiveWant> liveWant_[kRenderPads];
+  std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
+  std::atomic<uint32_t> liveAdopted_{0};
+  int rebuildLive();                                 // control: a new pool of every wanted pad, offered (E_LIMIT / E_MEMORY: nothing offered)
+  void adoptLivePool();                              // audio, step 1: the offered pool when IDLE and silent (allocation-free)
+ public:
+  uint32_t liveAdoptedForTest() const { return liveAdopted_.load(std::memory_order_acquire); }   // TEST ONLY (any thread): pools the audio side has adopted
+  bool livePendingForTest() const { return livePend_.load(std::memory_order_acquire) != nullptr; }   // TEST ONLY: a pool is offered and not adopted yet
+ private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy
   std::atomic<uint64_t> ctlPadHeld_{0}, ctlPadRetired_{0}, ctlSessionBytes_{0}, songPublished_{0};

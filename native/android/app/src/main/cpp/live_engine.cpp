@@ -535,9 +535,9 @@ std::string LiveEngine::statsJson() {
   char b[768];
   std::snprintf(b, sizeof b,
     "{\"state\":%d,\"frames\":%lld,\"quanta\":%llu,\"calls\":%llu,\"steps\":%llu,\"seqDropped\":%llu,\"runnerSkips\":%llu,\"padBytes\":%llu,\"padBudget\":%llu,\"latencyFrames\":%d,\"voices\":%d,\"peakVoices\":%d,"
-    "\"notesPlayed\":%d,\"notesLate\":%d,\"notesNoPad\":%d,\"notesVarMissing\":%d,\"cmdBusy\":%u,\"cmdLate\":%u,\"evtDropped\":%u,\"fxRemakes\":%u,\"fxAdopts\":%u,\"fxSpareDropped\":%u}",
+    "\"notesPlayed\":%d,\"notesLive\":%d,\"notesLate\":%d,\"notesNoPad\":%d,\"notesVarMissing\":%d,\"cmdBusy\":%u,\"cmdLate\":%u,\"evtDropped\":%u,\"fxRemakes\":%u,\"fxAdopts\":%u,\"fxSpareDropped\":%u}",
     s.state, (long long)s.frames, (unsigned long long)s.quanta, (unsigned long long)s.calls, (unsigned long long)s.steps, (unsigned long long)s.seq_dropped, (unsigned long long)s.runner_skips,
-    (unsigned long long)s.pad_bytes_held, (unsigned long long)s.pad_budget, s.latency_frames, s.voices, s.peak_voices, s.notes_played, s.notes_late, s.notes_no_pad, s.notes_var_missing, s.cmd_busy, s.cmd_late, s.evt_dropped, s.fx_remakes, s.fx_spare_adopts, s.fx_spare_dropped);   // PS: pump instances made in the audio thread / wakes that took a spare / requests the ring refused
+    (unsigned long long)s.pad_bytes_held, (unsigned long long)s.pad_budget, s.latency_frames, s.voices, s.peak_voices, s.notes_played, s.notes_live, s.notes_late, s.notes_no_pad, s.notes_var_missing, s.cmd_busy, s.cmd_late, s.evt_dropped, s.fx_remakes, s.fx_spare_adopts, s.fx_spare_dropped);   // PS: pump instances made in the audio thread / wakes that took a spare / requests the ring refused
   std::string out = b;
 #ifdef THUNDER_LIVE_F_CHAINS
   if (chainsOn_ && !out.empty() && out.back() == '}') {   // the chains host's counters (C2): nodes > 0 means a song's chain is running
