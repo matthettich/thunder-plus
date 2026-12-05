@@ -10,6 +10,8 @@
 #include <thread>
 #include "check.h"
 #include "live_host.h"
+#include "host_clock.h"
+#include <cstdlib>
 #include "pad_filler.h"
 #include "rt/json.h"
 #include "test_audio.h"
@@ -42,6 +44,11 @@ int main() {
   }
   CHECK(finite && peak > 0.001, "audio is finite and not silent (peak %.4f)", peak);
   CHECK(events.find("\"t\":\"clock\"") != std::string::npos, "the event list has clock events");
+  // 5 Dec: a clock event's nowNs is on the SHELL's clock (hostNowNs), the one that stamps wallNs. On macOS the engine file's CLOCK_MONOTONIC counts the time asleep and hostNowNs does not:
+  // apple_clock_shim.h makes them one (on a Mac that has slept since boot this check fails without it).
+  { const size_t at = events.rfind("\"nowNs\":"); CHECK(at != std::string::npos, "clock events carry nowNs");
+    if (at != std::string::npos) { const long long nn = std::atoll(events.c_str() + at + 8); const long long d = (long long)tpd::hostNowNs() - nn;
+      CHECK(d >= 0 && d < 5000000000LL, "nowNs is the shell's clock (hostNowNs - nowNs = %lld ms)", d / 1000000); } }
   CHECK(events.find("\"t\":\"state\"") != std::string::npos || events.find("\"t\":\"pos\"") != std::string::npos, "the event list has state / pos events");
   CHECK(events.find("\"t\":\"meters\",") != std::string::npos, "a PLAY switches the 70-float meters record on (the page's track / master meters): no page call needed");
   CHECK(host.load() >= 0 && host.loadAvg() >= 0, "load figures (peak hold and average)");

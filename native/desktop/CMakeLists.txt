@@ -36,6 +36,10 @@ target_compile_features(thunder_desktop_shared PUBLIC cxx_std_17)
 if(TARGET thunder_lxr)
   target_link_libraries(thunder_desktop_shared PUBLIC thunder_lxr)
 endif()
+if(APPLE)
+  # live_engine.cpp's clock (monoNs: the `nowNs` of every clock event) must be the shell's own (hostNowNs, CLOCK_UPTIME_RAW), which stamps `wallNs`: shared/apple_clock_shim.h. The Android file is not edited.
+  set_source_files_properties(${TPA_CPP}/live_engine.cpp PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/shared/apple_clock_shim.h")
+endif()
 if(MSVC)
   # live_engine.cpp (the Android shell's file) uses clock_gettime: a force-included shim gives MSVC one (QueryPerformanceCounter); the Android file is not edited.
   set_source_files_properties(${TPA_CPP}/live_engine.cpp ${TPA_CPP}/live_events.cpp ${TPA_CPP}/songfit.cpp ${TPA_CPP}/pad_filler.cpp PROPERTIES COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/shared/posix_shim.h")
