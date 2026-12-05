@@ -1226,7 +1226,7 @@ body:not(.legon) .tside .tlegend{display:none}
 /* THE SIDE PANEL TAKES THE SKIN (owner, 15 Nov: "make the sidebar with the meters and instruments match the skin", "an awkward grey strip at the bottom if the command bar is on"): its ground is the tracker screen's own (--panel, as .tscr, the command bar and the tab strip), not --side, the paler tint the term skins give cards; the strip under it was the command bar's --panel against that paler ground. The text is the tracker's font (--mono), the offset block of its cards the skin's own light (--inv), not white. */
 :root .tside, :root .tside :is(button, select, input){font-family:var(--mono)}
 .tcmd.cmini{background:var(--panel)}
-:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1.5px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section) */
+:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section; 5 Dec, owner: same weight as the other lines, so 1px like .ttabs / .dock / .screen, not 1.5px) */
 .tside .tcard{flex:none; display:flex; flex-direction:column; min-height:0; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);
   box-shadow:4px 4px 0 0 var(--inv, #fff), 4px 4px 0 1.5px var(--line)}
 .tside .tcst .tstat{background:var(--ink); color:var(--inv); padding:5px 8px 6px; gap:1px}
@@ -27965,7 +27965,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 750;
+const BUILD = 751;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38731,6 +38731,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [751, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],
   [748, '5 Dec', ['Behind the scenes: the lock-screen / notification artwork is only set in a browser (http or https); inside the desktop apps it is skipped, which also removes a warning from their log.']],
