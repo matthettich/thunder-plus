@@ -1,5 +1,5 @@
-/* pump/synth/pump-synth-engine.js: …pump's instruments (MONO, POLY, COIL, ORBIT, FOLD, GLOSS, TRACT and the drum machines STRIKE, BOING, X0X)
- * as Thunder Plus synth engines.
+/* pump/synth/pump-synth-engine.js: …pump's instruments (MONO, POLY, COIL, ORBIT, FOLD, GLOSS, TRACT, FREEZE, WOB, ACID, MODAL, PHASE, PRISM, VECTOR, ZIP,
+ * and the kits STRIKE, BOING, X0X, LIFE, KIT and BREAK) as Thunder Plus synth engines.
  *
  * The sound is the plugins' own DSP (pump-synth.wasm, built by pump/wasm/build.sh from pump/wasm/pump_synth.cpp, the
  * plugins' engines without DPF). Their parameters and factory presets come from pump-synth-meta.js, generated from the
@@ -43,6 +43,16 @@ const KINDS = {
   pfreeze:{t:11, k:'freeze', name:'Freeze', title:'pump FREEZE', tag:'spectral freeze: a sound as a cloud of frozen, shimmering spectral grains', len:4},
   pwob:{t:12, k:'wob', name:'Wob', title:'pump WOB', tag:'additive bass: 256 partials · morph · vowels · comb · reese · tempo wobble', len:2, bpm:true},
   plife:{t:10, k:'life', name:'Life', title:'pump LIFE', tag:'groovebox voices: 8 FM / ring / kick tones · pitch-shifting delay', len:1.5, kit:true},
+  /* ADDED 5 Dec (build 751). The names that Thunder Plus already has an engine of (Acid, Modal, Phase, Vector) say "pump". */
+  pacid:{t:13, k:'acid', name:'pump Acid', title:'pump ACID', tag:'acid bass: five voicings · slides and accents · diode ladder to screamer', len:1.5},
+  pkit:{t:14, k:'kit', name:'Kit', title:'pump KIT', tag:'drum synth: 8 pads, each a kick, snare, clap, hat, tom, metal, FM or noise voice', len:1.5, kit:true},
+  pmodal:{t:15, k:'modal', name:'pump Modal', title:'pump MODAL', tag:'physical modelling: struck, plucked, bowed or blown bars, strings, plates, bells', len:3},
+  pphase:{t:16, k:'phase', name:'pump Phase', title:'pump PHASE', tag:'FM in six engines (2 to 6 operators) · phase distortion', len:2},
+  pprism:{t:17, k:'prism', name:'Prism', title:'pump PRISM', tag:'resynthesis: a sound taken apart into 128 partials · morph two sounds · freeze, scan', len:3},
+  pvector:{t:18, k:'vector', name:'pump Vector', title:'pump VECTOR', tag:'four sources on a joystick · wave sequence · scanned string', len:3},
+  pzip:{t:19, k:'zip', name:'Zip', title:'pump ZIP', tag:'zipper: a frozen spectrum, a chunk of it looped, hard-edged · refresh on the beat', len:3, bpm:true},
+  /* BREAK: a pad plays one of the break's 16 slices (its Slice), as a kit plays a drum; the step sequencer is the tracker */
+  pbreak:{t:20, k:'break', name:'Break', title:'pump BREAK', tag:'break chopper: 14 soul and funk breaks cut in 16 slices · 8 momentary effects', len:2, kit:true, slices:16, bpm:true},
 };
 /* The live twins: the same instrument, played live. Shown after their rendered engine in the picker. */
 const LIVE = {
@@ -59,8 +69,16 @@ const LIVE = {
   pwobl:{twin:'pwob', name:'Wob live', title:'pump WOB live', tag:'played live: the wobble in time with the song, glide and legato, bends'},
   plifel:{twin:'plife', name:'Life kit live', title:'pump LIFE kit live', tag:'its eight tones on one track: C-4 D-4 E-4… (the Game of Life grid stays in the plugin)'},
   px0xl:{twin:'px0x', name:'X0X kit live', title:'pump X0X kit live', tag:'the whole kit on one track: C-4 D-4 E-4… play its eleven drums'},
+  pacidl:{twin:'pacid', name:'pump Acid live', title:'pump ACID live', tag:'played live: overlapping notes slide, hard notes accent · the capacitor charges up over accents'},
+  pkitl:{twin:'pkit', name:'Kit live', title:'pump KIT kit live', tag:'the whole kit on one track: C-4 D-4 E-4… play its eight pads'},
+  pmodall:{twin:'pmodal', name:'pump Modal live', title:'pump MODAL live', tag:'played live: chords, glide, a bow or a breath that goes on for as long as the note is held'},
+  pphasel:{twin:'pphase', name:'pump Phase live', title:'pump PHASE live', tag:'played live: chords, glide, the operators’ envelopes follow the held note'},
+  pprisml:{twin:'pprism', name:'Prism live', title:'pump PRISM live', tag:'played live: chords of resynthesised partials, glide, scanning as you hold'},
+  pvectorl:{twin:'pvector', name:'pump Vector live', title:'pump VECTOR live', tag:'played live: chords, glide, the vector path and the wave sequence keep moving'},
+  pzipl:{twin:'pzip', name:'Zip live', title:'pump ZIP live', tag:'played live: chords of zipping spectra, glide, a new frame on the beat'},
+  pbreakl:{twin:'pbreak', name:'Break live', title:'pump BREAK kit live', tag:'the 16 slices on one track: C-4 D-4 E-4… (the white keys) · from C-2 up they hold the 8 effects'},
 };
-const ORDER = ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'pcoil', 'pcoill', 'porbit', 'porbitl', 'pfold', 'pfoldl', 'pgloss', 'pglossl', 'ptract', 'ptractl', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pfreeze', 'pfreezel', 'pwob', 'pwobl'];
+const ORDER = ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'pcoil', 'pcoill', 'porbit', 'porbitl', 'pfold', 'pfoldl', 'pgloss', 'pglossl', 'ptract', 'ptractl', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pfreeze', 'pfreezel', 'pwob', 'pwobl', 'pacid', 'pacidl', 'pkit', 'pkitl', 'pmodal', 'pmodall', 'pphase', 'pphasel', 'pprism', 'pprisml', 'pvector', 'pvectorl', 'pzip', 'pzipl', 'pbreak', 'pbreakl'];
 /* trim: POLY's level is set for chords (a voice sums in at 0.3, 8 of them to a chord), so one rendered note sits under
    MONO's and COIL's. A pad is one note, which the tracker stacks for chords, so POLY's render is 3.5 dB up (x1.5): as
    far as its loudest factory voice (Unison brass lead) allows without passing -1 dBFS, since the plugin's own safety
@@ -69,15 +87,25 @@ const ORDER = ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'pcoil', 'pcoill', 'porbit'
 /* Kept in the pad (so it carries the plugin's whole state) but not shown: they do nothing to a single rendered note
    (the mod wheel, pitch bend, glide and note priority need a played line). */
 const HIDE = new Set(['wheel_vib', 'glide', 'glide_mode', 'priority', 'legato', 'bend_range', 'wheel_mod', 'bend', 'voice_mode', 'voices', 'mode', 'follow', 'wheel']);   // (wheel: WOB's mod wheel to its wobble: no wheel here)   // (follow: the drum machines' editor follows the drum played)   // (ORBIT's voices and mode: a rendered pad is one note)
+/* Per instrument, the plugin's own parameters kept in the pad but not shown (the step sequencers: the tracker is the sequencer; the File
+   sources; what a File needs), and the ones a shared name above hides that this instrument needs (PRISM's Mode and Follow). */
+const HIDE_OF = {
+  pacid:/^(seq_mode|seq_length|seq_rate|swing|gate_len|transpose|rnd_.*|s\d\d_.*)$/,   // ACID's pattern and its random generator
+  pbreak:/^(seq_mode|seq_length|seq_rate|swing|file_bars|s\d\d_.*)$/,   // BREAK's pattern, and FILE LENGTH (for a file)
+  pzip:/^root$/,   // ZIP's ROOT is the note a File was cut at
+};
+const UNHIDE = {pprism:new Set(['mode', 'follow'])};
 /* ...which a live twin shows (bend range and the mod wheel stay hidden: the tracker's pitch commands are sent as bend
    over the whole range, and there is no wheel). */
 const LIVE_ROWS = {pmonol:[['Glide & legato', ['glide', 'glide_mode', 'legato', 'priority']]], ppolyl:[['Glide', ['glide']]], pcoill:[['Voices', ['voices']]], porbitl:[['Voices', ['voices', 'voice_mode', 'glide']]],
   pfoldl:[['Voices', ['voices', 'voice_mode', 'glide']]], pglossl:[['Voices', ['mode', 'glide']]], ptractl:[['Voices', ['voices', 'voice_mode', 'glide']]], pstrikel:[], pboingl:[], px0xl:[], plifel:[],
-  pfreezel:[['Voices', ['voices', 'voice_mode', 'glide']]], pwobl:[['Glide & legato', ['glide', 'legato']]]};   // COIL's VOICES: how many notes ring at once (a rendered pad is one)
+  pfreezel:[['Voices', ['voices', 'voice_mode', 'glide']]], pwobl:[['Glide & legato', ['glide', 'legato']]],
+  pacidl:[], pkitl:[], pmodall:[['Voices', ['voices', 'voice_mode', 'glide']]], pphasel:[['Voices', ['voices', 'voice_mode', 'glide']]], pprisml:[['Voices', ['voices', 'voice_mode', 'glide']]],
+  pvectorl:[['Voices', ['voices', 'voice_mode', 'glide']]], pzipl:[['Voices', ['voices', 'voice_mode', 'glide']]], pbreakl:[]};   // COIL's VOICES: how many notes ring at once (a rendered pad is one)
 /* What the live instance is held to whatever the pad says: the widest bend, so a slide of an octave or two is one bend. */
-const LIVE_FIXED = {pmonol:{bend_range:24}, ppolyl:{bend_range:24}, pcoill:{bend:12}, pglossl:{bend_range:24}};
+const LIVE_FIXED = {pmonol:{bend_range:24}, ppolyl:{bend_range:24}, pcoill:{bend:12}, pglossl:{bend_range:24}, pacidl:{bend_range:24}, pphasel:{bend:24}};   // (PHASE's and ACID's own bend range: a slide is one bend)
 /* Held whatever the pad says, rendered and live: X0X's own sequencer off (the tracker plays it). */
-const FIXED = {px0x:{seq_mode:0}, plife:{mode:0}};
+const FIXED = {px0x:{seq_mode:0}, plife:{mode:0}, pacid:{seq_mode:0}, pbreak:{seq_mode:0}};   // (ACID's and BREAK's step sequencers off)
 /* A kit's drums: the parameters named <drum>_… (in the plugin's order), the rest are the kit's. X0X's step patterns and
    its sequencer's settings are left out (the tracker is the sequencer). */
 const KIT_SKIP = /(_steps|^seq_|^swing$|^ac_steps$|^(mode|rate|length|offset|sensitivity|x_wrap|y_wrap|colour|cols|rows|rule|trigger|pattern|reseed)$)/;
@@ -118,6 +146,27 @@ const SECS = {
     ['Amp', ['attack', 'decay', 'sustain', 'release']], ['Play', ['vel', 'octave', 'o_tune', 'o_drive', 'volume']]],
   pcoil:[['Springs', ['model', 'tension', 'drip', 'harmonic', 'spread', 'wobble']], ['Ring', ['decay', 'release', 'tone', 'excite']],
     ['Tank & output', ['tank', 'grit', 'width']], ['Play', ['vel', 'velocity', 'octave', 'volume']]],
+  pacid:[['Voice', ['model', 'wave', 'pw', 'osc2', 'detune', 'sub', 'noise']], ['Filter', ['cutoff', 'res', 'env_mod', 'decay', 'key_track', 'slope']],
+    ['Accent & slide', ['accent', 'accent_vel', 'slide']], ['Amp', ['attack', 'sustain', 'release']],
+    ['LFO', ['lfo_shape', 'lfo_rate', 'lfo_pitch', 'lfo_cutoff', 'lfo_pw']], ['Play', ['vel', 'o_tune', 'o_drive', 'volume']]],
+  pmodal:[['Resonator', ['model', 'modes', 'material', 'decay', 'damp', 'bright', 'stretch']], ['Exciter', ['exciter', 'position', 'hardness', 'noise', 'pressure']],
+    ['Vibrato', ['vibrato', 'vib_rate']], ['Play', ['vel', 'velocity', 'spread', 'octave', 'volume']]],
+  pphase:[['Engine', ['engine', 'algorithm', 'feedback', 'chip', 'tone']], ['LFO', ['lfo_rate', 'lfo_am', 'lfo_pm']], ['Pitch', ['pitch_env', 'pitch_decay', 'transpose']],
+    ...[1, 2, 3, 4, 5, 6].map(k => ['Operator ' + k, ['wave', 'ratio', 'fine', 'detune', 'level', 'attack', 'decay', 'sustain', 'release', 'velocity', 'am', 'fixed'].map(q => 'op' + k + '_' + q)]),
+    ['Phase distortion', ['pd_wave1', 'pd_wave1b', 'pd_wave2', 'pd_wave2b', 'pd_dcw1', 'pd_dcw2', 'pd_key', 'pd_attack', 'pd_decay', 'pd_sustain', 'pd_release', 'pd_detune', 'pd_octave', 'pd_mod']],
+    ['Play', ['vel', 'volume']]],
+  pprism:[['Sound', ['source_a', 'source_b', 'morph']], ['Playback', ['mode', 'speed', 'start', 'end', 'scan', 'follow']],
+    ['Partials', ['partials', 'tilt', 'odd_even', 'inharm', 'true', 'formant', 'blur', 'noise', 'width']], ['Amp', ['attack', 'decay', 'sustain', 'release', 'velocity']],
+    ['Play', ['vel', 'octave', 'volume']]],
+  pvector:[...['a', 'b', 'c', 'd'].map(k => ['Source ' + k.toUpperCase(), ['type', 'wave', 'tune', 'fine', 'level'].map(q => 'src' + k + '_' + q)]),
+    ['Vector', ['x', 'y', 'vec_amount', 'vec_time', 'vec_loop']], ['Path', ['p1_x', 'p1_y', 'p2_x', 'p2_y', 'p3_x', 'p3_y', 'p4_x', 'p4_y']],
+    ['Wave sequence', ['seq_rate', 'seq_steps', 'seq_stride', 'seq_xfade', 'seq_loop', 'seq_transpose']], ['Scanned string', ['scan_tension', 'scan_damping', 'scan_centre', 'scan_hammer', 'scan_speed']],
+    ['Filter', ['cutoff', 'reso', 'env_cut', 'keytrack']], ['Filter envelope', ['f_attack', 'f_decay', 'f_sustain', 'f_release']], ['Amp', ['attack', 'decay', 'sustain', 'release']],
+    ['LFO', ['lfo_rate', 'lfo_pitch', 'lfo_x', 'lfo_y', 'lfo_cut']], ['Play', ['vel', 'velocity', 'spread', 'octave', 'volume']]],
+  pzip:[['Sound', ['source', 'track']], ['Frame', ['position', 'speed', 'spray', 'grains', 'blur']],
+    ['Loop', ['loop', 'loop_start', 'pitch_mode', 'ratio', 'refresh', 'refresh_hops', 'refresh_note', 'xfade', 'edge', 'grit', 'spread']],
+    ['Spectrum', ['tilt', 'shimmer', 'low', 'high', 'phase', 'width']], ['Filter', ['cutoff', 'reso', 'env_amt']],
+    ['Amp', ['attack', 'decay', 'sustain', 'release', 'velocity']], ['Play', ['vel', 'octave', 'o_tune', 'volume']]],
 };
 /* Row names where the plugin's short name needs its section's word or is a single letter. */
 const LBL = {f_a:'Attack', f_d:'Decay', f_s:'Sustain', f_r:'Release', a_a:'Attack', a_d:'Decay', a_s:'Sustain', a_r:'Release',
@@ -155,16 +204,39 @@ function rowOf(p){
   else f = v => isInt ? String(Math.round(v)) : v.toFixed(2);
   return {l, min:p.min, max:p.max, c, d:p.def, f};
 }
+/* The rows the instruments' own tables get wrong for Thunder Plus: a File source is not here (the pad's sound is FREEZE's only), the
+   effects of BREAK are named by what they do, and the labels the plugin's short names don't give. */
+function fixRows(key, m, rows){
+  const by = s => m.params.find(p => p.s === s);
+  const noFile = (s, lo) => { const r = rows[s], p = by(s); if (r && p) r.min = lo; };
+  if (key === 'pzip') noFile('source', 1);   // 0 is File
+  if (key === 'pprism'){
+    noFile('source_a', 1);   // 0 is File A
+    const r = rows.source_b, p = by('source_b'); if (r) r.f = v => Math.round(v) <= 1 ? 'Off' : p.ch[Math.round(v)];   // 1 is File B: no sound, as Off
+  }
+  if (key === 'pbreak'){
+    if (rows.source) rows.source.max = by('source').max - 1;   // the last is File
+    const names = ['Stutter', 'Repeat', 'Reverse', 'Tape stop', 'Filter', 'High-pass', 'Crush', 'Echo'];
+    names.forEach((n, i) => { const a = rows['fx' + (i + 1) + '_amount'], h = rows['fx' + (i + 1) + '_hold']; if (a) a.l = n + ' amount'; if (h) h.l = n + ' on'; });
+    if (rows.fit) rows.fit.l = 'Fit to tempo'; if (rows.transpose) rows.transpose.l = 'Pitch (semitones)';
+  }
+}
 const ENG = {};
 for (const key in KINDS){
   const K = KINDS[key], m = META.synth[K.k], rows = {}, defs = {};
-  for (const p of m.params){ defs[al(p.s)] = p.def; if (!HIDE.has(p.s) && !((p.flags | 0) & (8 | 32))) rows[al(p.s)] = rowOf(p); }
+  for (const p of m.params){ defs[al(p.s)] = p.def; if ((!HIDE.has(p.s) || (UNHIDE[key] && UNHIDE[key].has(p.s))) && !((p.flags | 0) & (8 | 32)) && !(HIDE_OF[key] && HIDE_OF[key].test(p.s))) rows[al(p.s)] = rowOf(p); }
+  fixRows(key, m, rows);
   if (key === 'pcoil' && rows.velocity) rows.velocity.l = 'Vel → kick';
   if (key === 'plife'){ rows.fm.l = 'FM (all)'; rows.decay.l = 'Decay (all)'; rows.pitch_range.l = 'LFO → pitch'; rows.lfo_rate.l = 'LFO rate'; rows.lfo_depth.l = 'LFO depth'; }   // COIL's: how hard a note kicks the springs
   if (rows.volume) rows.volume.noRnd = true;   // a random sound at -40 dB isn't a sound
   rows.vel = {l:'Hit', min:1, max:127, c:'int', d:100, f:v => String(Math.round(v)), noRnd:true}; defs.vel = 100;
   let secs;
-  if (K.kit){   // the drums' pages (one shows at a time: the pad's Drum), then the kit's
+  if (K.slices){   // BREAK: a pad plays one of the break's slices (Slice), the break's and the effects' rows are the rest
+    rows.kd = {l:'Slice', min:0, max:K.slices - 1, c:'int', d:0, f:v => 'Slice ' + (Math.round(v) + 1), noRnd:true}; defs.kd = 0;
+    K.drums = K.slices; K.drumNames = Array.from({length:K.slices}, (_, i) => 'Slice ' + (i + 1));
+    const fx = []; for (let i = 1; i <= 8; i++) fx.push('fx' + i + '_hold', 'fx' + i + '_amount');
+    secs = [['Slice', ['kd', 'vel']], ['Break', ['source', 'fit', 'transpose', 'tone', 'o_drive', 'volume']], ['Effects', fx]].map(([t, ks]) => [t, ks.filter(q => rows[q])]);
+  } else if (K.kit){   // the drums' pages (one shows at a time: the pad's Drum), then the kit's
     const drums = [], kitKeys = [];
     for (const p of m.params){ const s = al(p.s); if (KIT_SKIP.test(p.s)){ delete rows[s]; continue; } if (!rows[s]) continue;
       const i = p.s.indexOf('_'), pre = i > 0 ? p.s.slice(0, i) : '', d = pre && (!KIT_DRUM[key] || KIT_DRUM[key].test(pre)) && m.params.filter(q => q.s.startsWith(pre + '_')).length >= 5 ? pre : '';
@@ -181,7 +253,11 @@ for (const key in KINDS){
   } else secs = SECS[key].map(([t, ks]) => [t, ks.filter(s => rows[s])]).filter(([, ks]) => ks.length);
   // a preset is the plugin's: its values over the defaults (Default is the card's Init)
   const pre = [['Init', {}]];
-  for (const pr of m.presets) if (pr.n !== 'Default') pre.push([pr.n, Object.fromEntries(Object.entries(pr.v).map(([q, v]) => [al(q), v]))]);
+  const seen = new Set(['[]']);   // (an instrument with its sequencer left out: a preset that differs from an earlier one only in the pattern is the same sound here)
+  for (const pr of m.presets) if (pr.n !== 'Default'){
+    const v = Object.fromEntries(Object.entries(pr.v).filter(([q]) => !(HIDE_OF[key] && HIDE_OF[key].test(q))).map(([q, x]) => [al(q), x]));
+    if (HIDE_OF[key]){ const sig = JSON.stringify(Object.entries(v).sort()); if (seen.has(sig)) continue; seen.add(sig); }
+    pre.push([pr.n, v]); }
   ENG[key] = {rows, defs, secs, pre, about:m.about || '', specs:m.params};
 }
 for (const key in LIVE){
@@ -232,7 +308,7 @@ const PsynCore = {
      the Synth page plays), and rel is the amp's release in ms (how a held rendered note fades when let go). */
   xeng(){ const o = {}; for (const k of ORDER){ const tw = twinOf(k);
     o[k] = {live:!!LIVE[k], twin:LIVE[k] ? tw : PsynCore.twin(k), d:() => Object.assign({}, ENG[k].defs), r:(P, sr, hold, V, bpm) => PsynCore.render(tw, P, sr, hold, V, bpm),
-      rel:P => tw === 'pcoil' ? (P.release || 0.4) * 1000 : (tw === 'porbit' || tw === 'pgloss' || tw === 'ptract') ? (P.release || 300) : tw === 'pfold' ? (P.fall || 300) : (tw === 'pfreeze' || tw === 'pwob') ? (P.release || 300) : KINDS[tw].kit ? 30 : (P.a_r || 150)}; }
+      rel:P => tw === 'pcoil' ? (P.release || 0.4) * 1000 : (tw === 'porbit' || tw === 'pgloss' || tw === 'ptract') ? (P.release || 300) : tw === 'pfold' ? (P.fall || 300) : (tw === 'pfreeze' || tw === 'pwob' || tw === 'pacid' || tw === 'pprism' || tw === 'pzip') ? (P.release || 300) : tw === 'pvector' ? (P.release || 500) : (tw === 'pmodal' || tw === 'pphase') ? 300 : KINDS[tw].kit ? 30 : (P.a_r || 150)}; }
     return o; },
   // XUI entries: the card's rows, sections and the plugin's factory presets
   xui(){
@@ -242,8 +318,12 @@ const PsynCore = {
         note:ENG[k].about + ' The …pump plugin’s own engine and values: C-4 plays its MIDI note 60. ' + (LIVE[k]
           ? 'Played live in the tracker, like the plugin in a DAW: the VOL column is each note’s velocity (Velocity here when a note has none), a note sounds for as long as it is held, and slides, bends and vibrato bend its pitch. '
             + 'The Synth page and pad effects use its render, and so does the tracker on a device that can’t keep up (it says so). It shares its values with ' + KINDS[tw].title + ': switch between them and the sound stays.'
+          : tw === 'pbreak' ? 'A pad plays one slice of the break (Slice, 1 to 16), Hit is how hard; Tune speeds it up or slows it down, and FIT plays the break at the song’s tempo. An effect switched on (Effects) is held through the slice. ' + KINDS[tw].title + ' kit live plays the 16 slices from one track: C-4 D-4 E-4… up the white keys, and the white keys from C-2 hold the eight effects while they sound. The step sequencer is not here (the tracker is the sequencer), nor is the File source.'
           : KINDS[tw].kit ? 'A pad plays one of the kit’s drums (Drum: its page shows); Hit is how hard. Tune speeds it up or slows it down. ' + KINDS[tw].title + ' kit live plays the whole kit from one track: ' + Array.from({length:KINDS[tw].drums || 8}, (_, i) => noteName(whiteKey(i) + 12)).join(' ') + '.' + (tw === 'px0x' ? ' Accent is for hits at or above Accent velocity.' : '')
           : 'Hit is how hard the note is played when the pad renders; ' + (tw === 'pcoil' ? 'the springs ring for their Decay and fade over Release when the note is let go.' : 'a held note fades over the Amp release when it is let go.'))
+          + (tw === 'pacid' ? ' A note at or above ACCENT VELOCITY is accented' + (LIVE[k] ? ' and a note that overlaps the one before slides into it.' : ' (a rendered note has no neighbour to slide from).') + ' The plugin’s step sequencer is not here: the tracker is the sequencer.' : '')
+          + (tw === 'pprism' || tw === 'pzip' ? ' The built-in sounds only: the File source is not here.' : '')
+          + (tw === 'pzip' ? ' REFRESH on Sync needs the song’s tempo: the pad is rendered again when it changes.' : '')
           + (tw === 'porbit' ? ' CHAOS and SYNC are the two to learn: low Chaos and high Sync is a clean, pitched tone; raise Chaos for period doubling and noise, lower Sync to let it drift. Slides and bends reach ±2 semitones (the plugin’s bend range).' : '')}; }
     return o;
   },
@@ -275,7 +355,7 @@ const PsynCore = {
       X.psyn_midi(h, 0, 0x90, note, vel);
       const raw = new Float32Array(maxS + BLK), g = K.trim || 1; let n = 0, quiet = 0, off = false;
       while (n < maxS + lat){
-        if (!off && offAt < n + BLK){ X.psyn_midi(h, Math.max(0, offAt - n), 0x80, note, 0); off = true; }
+        if (!off && offAt < n + BLK){ X.psyn_midi(h, Math.max(0, offAt - n), 0x80, note, 0); if (K.slices) X.psyn_midi(h, Math.max(0, offAt - n), 0xB0, 123, 0); off = true; }   // (a slice plays on through the break until another takes over: all notes off fades it)
         X.psyn_process(h, BLK);
         const L = f32(X.psyn_out(0), BLK), R = f32(X.psyn_out(1), BLK);
         let pk = 0;

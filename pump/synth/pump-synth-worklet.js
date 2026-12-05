@@ -1,4 +1,4 @@
-/* pump/synth/pump-synth-worklet.js: the …pump instruments played live (Mono live, Poly live, Coil live), as an
+/* pump/synth/pump-synth-worklet.js: the …pump instruments played live (Mono live, Poly live, Coil live and the rest), as an
  * AudioWorklet processor. One node per track and pad; one pump-synth.wasm instance per audio thread, shared by the nodes
  * (each node is a handle in it), compiled from the bytes the first node brings.
  *
@@ -30,6 +30,7 @@ const TMAP = {
   11:{atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // FREEZE: the amp envelope only
   12:{cut:['cutoff', 20, 16000], res:['res', 0, 100], env:['filter_env', -4, 8], atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // WOB
 };
+const WARM_TYPE = {17:1, 19:1, 20:1};   // PRISM, ZIP, BREAK: instruments with built-in sounds made a slice at a time (FREEZE, 11, has its own line below)
 const CUT_K = 18000 / 30, ENV_D = 4 / 0.008, COMMIT_EVERY = 1;   // COMMIT_EVERY: a modulated value is committed at most every Nth quantum
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 // per-block helpers made once (a closure `at` (now psAt), a closure in modRead / lane.some and the lane parameters' names ('t' + j …) were rebuilt every block)
@@ -160,6 +161,10 @@ class PsynProc extends AudioWorkletProcessor {
     // FREEZE's built-in spectra (pump 26 Nov, psyn_warm): made a slice at a time, about 2 x 0.17 ms once per audio block on this thread
     // (whichever FREEZE node runs first in the block), until all seven are ready; a note before then finishes its own source at once
     if (this.type === 11 && X.psyn_warm && !globalThis.__psynWarmDone && globalThis.__psynWarmAt !== currentFrame){ globalThis.__psynWarmAt = currentFrame; try { if (X.psyn_warm(2) === 0) globalThis.__psynWarmDone = true; } catch (e){ globalThis.__psynWarmDone = true; } }
+    // the same for ZIP (FREEZE's spectra), PRISM's analysed sources and BREAK's breaks (pump 5 Dec, psyn_warm_type): the ones a node plays, one slice
+    // (a hit, a frame, 2 engine blocks) of one source per audio block (the first of the type to run in it); not latched: a node on another source asks for it
+    if (WARM_TYPE[this.type] && X.psyn_warm_type){ const g = globalThis, at = g.__psynWarmTy || (g.__psynWarmTy = {});
+      if (at[this.type] !== currentFrame){ at[this.type] = currentFrame; try { X.psyn_warm_type(this.type, 2); } catch (e){ at[this.type] = Infinity; } } }
     const bpm = P.bpm ? P.bpm[0] : 120; if (bpm !== this.bpm && X.psyn_tempo){ X.psyn_tempo(this.h, bpm); this.bpm = bpm; }
     if (this.fileDirty && X.psyn_file){ this.fileDirty = false; const F = this.file, n = F ? Math.min(F.d.length, Math.round(F.sr * 20)) : 0, p = n ? X.psyn_buf(n) : 0;
       if (p){ new Float32Array(X.memory.buffer, p, n).set(F.d.subarray(0, n)); X.psyn_file(this.h, n, F.sr); } else X.psyn_file(this.h, 0, 0); }
@@ -189,7 +194,7 @@ class PsynProc extends AudioWorkletProcessor {
           X.psyn_midi(this.h, i, 0x90, note, vel);
           if (old >= 0 && leg && old !== note) X.psyn_midi(this.h, i, 0x80, old, 0);
           ln.note = note; any = true;
-        } else if (!ga && ln.lg){ if (ln.note >= 0) X.psyn_midi(this.h, i, 0x80, ln.note, 0); ln.note = -1; }
+        } else if (!ga && ln.lg){ if (ln.note >= 0){ X.psyn_midi(this.h, i, 0x80, ln.note, 0); if (this.type === 20) X.psyn_midi(this.h, i, 0xB0, 123, 0); } ln.note = -1; }   // (BREAK: a slice plays on through the break until another takes over; all notes off fades it)
         ln.lt = tg; ln.lg = ga;
       }
     }

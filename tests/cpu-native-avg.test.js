@@ -1,4 +1,4 @@
-// NATIVE CPU METER (5 Dec 2026, build 752): the header shows the shell's ~1 s AVERAGE (clock event field loadAvg), the panel shows "average X% · peak Y%" and one plain line;
+// NATIVE CPU METER (5 Dec 2026, build 754): the header shows the shell's ~1 s AVERAGE (clock event field loadAvg), the panel shows "average X% · peak Y%" and one plain line;
 // an older shell that sends only `load` (the peak hold) still works: its figure is shown as before and the panel has no peak line.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
@@ -35,7 +35,7 @@ test('the panel text: "average X% · peak Y%" and the plain line', () => {
   const r = JSON.parse(JSON.stringify(p.sb.cpuRank(meas(p))));
   assert.match(r.head, /^Native \(beta\): average 45% · peak 120% of real time\. Short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%\./);
   assert.equal(r.bad, false, 'a peak over 100% with a low average is not "not keeping up"');
-  assert.match(r.keep, /^Dropouts are not counted on the native engine yet/, 'native dropouts are unmeasured, not reported as zero');
+  assert.match(r.keep, /^The native engine\u2019s dropout history is not shown here yet/, 'native dropouts are unmeasured, not reported as zero');
   p.sb.host.cpuIn(1.3, 1.1); for (let i = 0; i < 30; i++) p.sb.host.cpuIn(1.3, 1.1);
   const r2 = JSON.parse(JSON.stringify(p.sb.cpuRank(meas(p)))); assert.equal(r2.bad, true, 'a sustained average over 100% is'); assert.match(r2.keep, /over 100%/);
 });
