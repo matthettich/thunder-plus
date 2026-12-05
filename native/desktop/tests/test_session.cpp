@@ -1,6 +1,7 @@
 // H6: the thunderCore bridge end to end on the host (bridge_session.h): the page's messages in, replies and events out, with the live engine behind a hand-driven output.
 // The same sequence the page client sends: hello (ask), song.load (ask), kit.load, a put + buf.use + pads.commit, play, mix.set, stop; the refusals; engine.reset.
 #include <atomic>
+#include <condition_variable>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -112,6 +113,30 @@ int main() {
     b3.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"id\":1}"); b3.drain(); b3.post("{\"t\":\"engine.reset\"}"); b3.drain();
     CHECK(s3.find({"\"t\":\"engine\"", "\"up\":false", "\"error\":\"the live engine did not restart"}) != "" && s3.find({"\"t\":\"err\"", "\"where\":\"engine.reset\"", "\"fatal\":true"}) != "" && s3.count("\"up\":true") == 0 && !h3.active(), "a failed engine.reset: engine up:false + error, a fatal err, never up:true");
     b3.shutdown(); h3.shutdown(); }
+  // N4: the queue at capacity (kMaxQueueMsgs). The worker is held inside an emit (only on its own thread), so nothing is taken from the queue; every song.load before hello is an ask that gets an error reply, in order.
+  { tpd::LiveHost h4([] { return std::unique_ptr<tpd::AudioOut>(new ManualOut(48000)); });
+    std::mutex gm; std::condition_variable gcv; bool gate = false; std::atomic<bool> held{false}; std::thread::id wid; std::atomic<bool> wset{false};
+    Sink s4;
+    tpd::BridgeSession b4(h4, [&](const std::string& l) {
+      if (!wset) { wid = std::this_thread::get_id(); wset = true; }   // the first emit comes from the worker (the err of the first message)
+      s4.add(l);
+      if (std::this_thread::get_id() == wid) { held = true; std::unique_lock<std::mutex> lk(gm); gcv.wait(lk, [&] { return gate; }); } });
+    CHECK(b4.post("{\"t\":\"bpm\",\"v\":1}"), "the first message is queued");
+    for (int i = 0; i < 2000 && !held; i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(held, "the worker is held inside its first emit");
+    const int cap = (int)tpd::kMaxQueueMsgs; int accepted = 0, refused = 0;
+    for (int i = 1; i <= cap + 5; i++) { if (b4.post("{\"t\":\"song.load\",\"S\":{},\"id\":" + std::to_string(i) + "}")) accepted++; else refused++; }
+    CHECK(accepted == cap && refused == 5, "the queue holds exactly kMaxQueueMsgs: %d accepted, %d refused", accepted, refused);
+    CHECK(s4.count("refused: the shell's message queue is full") >= 10, "each refusal is told at once: an err and an error reply (%d lines)", s4.count("refused: the shell's message queue is full"));   // 5 x (err + reply)
+    { std::lock_guard<std::mutex> g(gm); gate = true; } gcv.notify_all(); b4.drain();
+    // the refused ones (ids cap+1..cap+5) were answered at once, before the held worker went on; the accepted ones were answered in the order posted
+    int last = 0; bool ordered = true, all = true;
+    for (auto& l : s4.all()) { if (l.find("\"t\":\"reply\"") == std::string::npos || l.find("the live engine is down") == std::string::npos) continue; const size_t k = l.find("\"id\":"); const int id = atoi(l.c_str() + k + 5); if (id <= cap) { if (id != last + 1) ordered = false; last = id; } }
+    all = last == cap;
+    CHECK(ordered && all, "the accepted messages are all handled, in the order posted (last id %d)", last);
+    for (int i = cap + 1; i <= cap + 5; i++) { const std::string idp = "\"id\":" + std::to_string(i) + ","; CHECK(s4.find({"\"t\":\"reply\"", idp.c_str(), "refused: the shell's message queue is full"}) != "", "refused id %d: an error reply", i); }
+    CHECK(b4.post("{\"t\":\"bpm\",\"v\":2}"), "after the queue drained, posting works again");
+    b4.drain(); b4.shutdown(); }
   run = false; dev.join();
   s.shutdown(); host.shutdown();
   DONE("test_desktop_session");
