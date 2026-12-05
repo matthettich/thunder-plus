@@ -1451,6 +1451,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**Command bar divider (5 Dec; build 752)**
+- [ ] **Computer and folded phone, each skin you use (try IDM, Line art, 909).** With the small command bar on, look at the line between it and the Song / Arrange / Phrase / Pattern screen above it. Pass: it is a thin line in the skin's line colour, the same weight as the lines between the tabs and the panes and around the side panel's cards, still visible, not heavier.
+
 **MOD columns (5 Dec; build 751)**
 - [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
 
@@ -3122,6 +3125,10 @@ Build 632, on `beta`. The owner wanted BPM / LPB, ROWS, LEFT (LEFT = the time-le
 Build 631, on `beta`. The owner: "make the top of the folded phone look a little less awkward": (a) BPM / LPB left of the countdown timer, (b) REC out of the header into a menu, (c) ROWS between LEFT and LPB without − / +. The request's wording was ambiguous about what 'LEFT' is (the time-left box is itself labelled LEFT, yet is to be right of BPM / LPB and left of ROWS); I read it as the resulting order ROWS, BPM / LPB, time left, which fits (a), (b) and the listed order. At 344 px the top bar (Tracker / Synth, File, Settings, Play, CPU) has no room for more, so the time left MOVES to the tempo line (`applyPlatform`: `fold = isMobile() && !mqUnfolded.matches`, back to the top bar when unfolded) and CSS (`max-width:599px`, `body.mob`) orders the line ROWS, BPM / LPB, time left and hides `#tRowsDn`, `#tRowsUp` and `#tRec`. Tap-to-type on the ROWS number was already there (`#tRowsV`, askText, clamped to PROWS). REC: File menu, a 'Record' section with `REC: OFF · tap to turn on` / `ON · tap to turn off` / `counting in…` calling `setRec(!rec.on)`, the header button's own action; File (not Settings) because REC is an action with a state, and Settings holds its options. The CLICK (metronome) button stays where it was. Checked at 344 px in IDM, default and 909 (headless Chrome screenshots), and at 800 px (unchanged). If the owner meant the timer to stay in the top bar, it is the one line in `applyPlatform`.
 
 Tests added: `folded-header` (source pins).
+
+## 5 Dec (command bar divider matches the other lines; build 752)
+
+Build 752, on `beta`. The owner: "make the line that separates the command bar from the arrange and tracker windows the same weight as the other lines." The rule is `.tcmd.cmini` `border-top` (build 622, 15 Nov), which was 1.5 px; the app's other dividers (`.ttabs`, `.dock`, `.screen`, the side panel's cards) are 1 px in `var(--line)`. Now 1 px, same variable. Checked in headless Chrome: all 66 skins at 1440x900 report a 1 px solid top border on the small bar in `--line`, equal to the side card's border; IDM, Line art and 909 also at 380x800 folded. Screenshots before / after taken (computed widths are 1 px at 1x either way; the 1.5 px showed as heavier on 2x / 1.25x screens). Test added: `cmdbar-line-weight`.
 
 ## 15 Nov (a line on the small command bar; the side panel's instrument list auditions; builds 622 and 623)
 
