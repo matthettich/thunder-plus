@@ -594,6 +594,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
+### 5 Dec: MOD fixed column widths (build 751, branch `beta-mod-columns`, PR into `beta`)
+- Owner: "MOD target names are causing that window to compress everything next to them." Cause: the TARGET column was as wide as the longest name (`tw`), so a long name widened the line and the Fold's fit shrank every column. Now `MOD_TW = 18` is fixed: every row has the same column widths; `modCell` cuts a longer name with an ellipsis and shortens another track's prefix (`TRACK 03 · ` -> `T03 `, `MASTER · ` -> `M `). The cell's `title` and the status line (new `TARGET <full name>`, like SHAPE's detail) have the full name. Test: `tests/mod-columns.test.js` (browser part: Fold 380 x 800 and desktop, opt-in TP_BROWSER_TESTS=1).
+- [ ] (punch list) Fold and desktop, MOD with a long target (a pump effect parameter, a …chains parameter, another track's): the other columns stay where they are, the name is cut with an ellipsis, and the status line shows the full name.
+
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
 - Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
@@ -1412,8 +1416,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
-**Command bar divider (5 Dec; build 751)**
+**Command bar divider (5 Dec; build 752)**
 - [ ] **Computer and folded phone, each skin you use (try IDM, Line art, 909).** With the small command bar on, look at the line between it and the Song / Arrange / Phrase / Pattern screen above it. Pass: it is a thin line in the skin's line colour, the same weight as the lines between the tabs and the panes and around the side panel's cards, still visible, not heavier.
+
+**MOD columns (5 Dec; build 751)**
+- [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
 
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
@@ -3084,9 +3091,9 @@ Build 631, on `beta`. The owner: "make the top of the folded phone look a little
 
 Tests added: `folded-header` (source pins).
 
-## 5 Dec (command bar divider matches the other lines; build 751)
+## 5 Dec (command bar divider matches the other lines; build 752)
 
-Build 751, on `beta`. The owner: "make the line that separates the command bar from the arrange and tracker windows the same weight as the other lines." The rule is `.tcmd.cmini` `border-top` (build 622, 15 Nov), which was 1.5 px; the app's other dividers (`.ttabs`, `.dock`, `.screen`, the side panel's cards) are 1 px in `var(--line)`. Now 1 px, same variable. Checked in headless Chrome: all 66 skins at 1440x900 report a 1 px solid top border on the small bar in `--line`, equal to the side card's border; IDM, Line art and 909 also at 380x800 folded. Screenshots before / after taken (computed widths are 1 px at 1x either way; the 1.5 px showed as heavier on 2x / 1.25x screens). Test added: `cmdbar-line-weight`.
+Build 752, on `beta`. The owner: "make the line that separates the command bar from the arrange and tracker windows the same weight as the other lines." The rule is `.tcmd.cmini` `border-top` (build 622, 15 Nov), which was 1.5 px; the app's other dividers (`.ttabs`, `.dock`, `.screen`, the side panel's cards) are 1 px in `var(--line)`. Now 1 px, same variable. Checked in headless Chrome: all 66 skins at 1440x900 report a 1 px solid top border on the small bar in `--line`, equal to the side card's border; IDM, Line art and 909 also at 380x800 folded. Screenshots before / after taken (computed widths are 1 px at 1x either way; the 1.5 px showed as heavier on 2x / 1.25x screens). Test added: `cmdbar-line-weight`.
 
 ## 15 Nov (a line on the small command bar; the side panel's instrument list auditions; builds 622 and 623)
 
