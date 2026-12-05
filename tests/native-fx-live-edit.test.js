@@ -25,9 +25,11 @@ const m = INDEX.match(/\n  fxSlot:\(f, sr, bpm\) => \{[\s\S]*?return \{kind:'fx'
 assert.ok(m, 'fxSlot moved in index.html (the ncSongHost hook)');
 const u8 = v => Math.max(0, Math.min(255, v | 0)) / 255;
 // MODFX "cut" as the page builds it (index.html "The MODFX effects as track effects"): map(f) is an OBJECT keyed by the module's parameter names, in the table's order
-const MODCUT = { low: ['low', 2, 20, 2000], high: ['high', 2, 1000, 20000], slope: ['slope', 0], length: ['length', 0] };   // (a parameter NAMED length, as SPRING has: the list must not be mistaken for an array)
+const MODCUT = { low: ['low', 2, 20, 2000], high: ['high', 2, 1000, 20000], slope: ['slope', 0] };   // the real CUT table: low, high, slope
 const TFX = {
-  cut: { mod: 'cut', ps: [{ k: 'low' }, { k: 'high' }, { k: 'slope' }, { k: 'length' }], map: f => { const o = {}; for (const p in MODCUT) { const c = MODCUT[p]; o[p] = c[1] === 2 ? c[2] * Math.pow(c[3] / c[2], u8(f[c[0]])) : f[c[0]]; } return o; } },
+  cut: { mod: 'cut', ps: [{ k: 'low' }, { k: 'high' }, { k: 'slope' }], map: f => { const o = {}; for (const p in MODCUT) { const c = MODCUT[p]; o[p] = c[1] === 2 ? c[2] * Math.pow(c[3] / c[2], u8(f[c[0]])) : f[c[0]]; } return o; } },
+  // SPRING has a parameter NAMED length: a value list must not be mistaken for an array because of it (its own fixture, not CUT's)
+  spring: { mod: 'spring', ps: [{ k: 'decay' }, { k: 'length' }], map: f => ({ decay: f.decay / 255, length: f.length / 255 }) },
   delay: { map: f => [f.time, f.fb] },
   pcomp: { pump: 'comp' },
 };
@@ -37,7 +39,7 @@ const pageFxSlot = vm.runInContext('({' + m[0].replace(/,\s*$/, '') + '})', ctx)
 const mkS = () => ({ name: 'Night', bpm: 120, song: [], master: 255, mout: 255, limiter: true, mst: { on: true, lim: { on: true } },
   mix: Array.from({ length: 32 }, () => ({ vol: 224, trim: 128, pan: 128, mute: false, solo: false })),
   tfx: Array.from({ length: 32 }, () => [null, null, null, null]), mfx: [null, null, null, null], chainPatch: null });
-const cutFx = (low = 40, high = 255, slope = 1) => ({ type: 'cut', on: true, low, high, slope, length: 5 });
+const cutFx = (low = 40, high = 255, slope = 1) => ({ type: 'cut', on: true, low, high, slope });
 function rig({ caps = { nativeAudio: true, fxValues: true }, fxvReply = null, verdictFor = null } = {}) {
   const ck = clock(), sent = [], asked = [], handlers = {}; let loads = 0;
   const sb = { window: null, Promise, Error, JSON, Object, Array, Map, isFinite, Math, Date, setTimeout: ck.setTimeout, clearTimeout: ck.clearTimeout, setInterval: ck.setInterval, clearInterval: ck.clearInterval };
@@ -73,15 +75,30 @@ const small = r => r.msgs('mix.set', 'fx.plan', 'fx.set', 'fx.values', 'master.c
 // ---- the page's hook -----------------------------------------------------------------------------------------------------------------------
 test('host.fxSlot for a MODFX effect (CUT) carries its value list in the table\'s order: one finite number per control (the page\'s map() is an object, not an array)', () => {
   const i = pageFxSlot(cutFx(40, 255, 2), 48000, 120);
-  assert.equal(i.kind, 'mod'); assert.ok(Array.isArray(i.v), 'a list'); assert.equal(i.v.length, 4, 'low, high, slope, length: the planned count of the core (n = the effect\'s control count)');
+  assert.equal(i.kind, 'mod'); assert.ok(Array.isArray(i.v), 'a list'); assert.equal(i.v.length, 3, 'low, high, slope: the planned count of the core (n = the effect\'s control count)');
   assert.ok(i.v.every(Number.isFinite)); assert.equal(i.v[2], 2); assert.ok(Math.abs(i.v[0] - 20 * Math.pow(100, 40 / 255)) < 1e-9, 'low is the mapped Hz, first');
+});
+
+test('host.fxSlot for a MODFX effect with a parameter NAMED length (SPRING): the list is still its two values, not []', () => {
+  const i = pageFxSlot({ type: 'spring', on: true, decay: 255, length: 51 }, 48000, 120);
+  assert.deepEqual(i.v, [1, 0.2]);
+});
+test('a late fx.values refusal for a slot whose effect was REPLACED does not mark the new effect: its knobs still go live', async () => {
+  let late = null;
+  const r = await playingWith(withTfx(3, [cutFx(40), null, null, null]), { fxvReply: x => (x.kind === 'mod' && !late ? (late = new Promise(res => { r.lateRefuse = () => res({ ok: false, error: 'rc -1' }); })) : { ok: true }) });
+  r.edit(S => { S.tfx[3][0].low = 120; }); await r.ck.advance(16);                      // an fx.values for slot 0 is out, unanswered
+  r.edit(S => { S.tfx[3][0] = { type: 'spring', on: true, decay: 100, length: 100 }; }); await r.ck.advance(16);   // another effect in the slot: a new plan
+  assert.equal(r.msgs('fx.plan').length, 1);
+  r.lateRefuse(); await flush();                                                       // the refusal for the OLD plan arrives now
+  r.clear(); r.edit(S => { S.tfx[3][0].decay = 150; }); await r.ck.advance(16);
+  assert.equal(r.msgs('fx.values').length, 1, 'the new effect\'s knob is sent: the old refusal is ignored');
 });
 
 // ---- (a) a track effect edited during PLAY on the native engine ------------------------------------------------------------------------------------
 test('(a) a CUT knob moved during PLAY reaches the engine at once as fx.values (caps.fxValues): the whole value list of that slot, no fx.plan', async () => {
   const r = await playingWith(withTfx(3, [cutFx(40), null, null, null]));
   r.edit(S => { S.tfx[3][0].low = 120; }); await r.ck.advance(16);
-  const v = r.msgs('fx.values'); assert.equal(v.length, 1, 'sent: ' + JSON.stringify(small(r).map(x => x.t))); assert.equal(v[0].tr, 3); assert.equal(v[0].slot, 0); assert.equal(v[0].kind, 'mod'); assert.equal(v[0].v.length, 4);
+  const v = r.msgs('fx.values'); assert.equal(v.length, 1, 'sent: ' + JSON.stringify(small(r).map(x => x.t))); assert.equal(v[0].tr, 3); assert.equal(v[0].slot, 0); assert.equal(v[0].kind, 'mod'); assert.equal(v[0].v.length, 3);
   assert.ok(Math.abs(v[0].v[0] - 20 * Math.pow(100, 120 / 255)) < 1e-9); assert.equal(r.msgs('fx.plan').length, 0);
 });
 test('(a) an effect ADDED to a track during PLAY is an fx.plan at once (16 ms), carrying the slot list and the tempo; the song follows 250 ms later and never replans it', async () => {
