@@ -594,6 +594,16 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
+### 5 Dec: eight new pump instruments: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (build 751, branch `beta-pump-synths-8`, PR into `beta`; pump PR #14 "wasm: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK for Thunder Plus")
+- Pump side: `wasm/pump_synth.cpp` gets types 13-20 (`SynthAcid` ... `SynthBreak`), `psyn_warm_type(type, units)` (builds PRISM / ZIP / BREAK sources in slices of a few ms, so no pause on the first note), `std::thread` shim; `BreakSounds.hpp` / `PrismAnalysis.hpp` got steppable `BreakJob` / `AnalysisJob` (same arithmetic: hashes identical). Native parity vs the DPF plugins: worst difference 0.00 for all eight; the existing 13 render bit-identical to before (233 renders).
+- Thunder side: engines `pacid pkit pmodal pphase pprism pvector pzip pbreak` (group "pump", each with a live twin `p<name>l`). Drums: KIT and BREAK are kits (pads from C-4; BREAK = 16 slices, "Slice 1-16"). Bass: ACID. Digital: PHASE, VECTOR. Physical: MODAL. Pads: ZIP, PRISM. Files: `pump/synth/pump-synth.wasm`, `pump-synth-meta.js` (`?v=` 7 / wasm 12), `pump-synth-engine.js` (KINDS / LIVE / ORDER / SECS / HIDE_OF / fixRows), `pump-synth-worklet.js` (warm per block for 17, 19, 20; BREAK sends CC123 on gate drop).
+- Left out on purpose: ACID and BREAK sequencers (seq_mode fixed 0, pattern rows hidden); File sources of ZIP, PRISM A/B and BREAK (they read as no sound, rows excluded). The eight live twins have no engine-target (MOD) map yet (`tests/eng-targets-pump.test.js` UNMAPPED): follow-up for ACID / VECTOR / ZIP.
+- Tests: `tests/pump-synth-eight.test.js` (new), `tests/pump-synth.test.js` and `tests/golden/pump-synth.json` extended (first 13 hashes unchanged).
+- Native follow-up (branch `native`, not done here): `native/core/src/engine/pumpsynth.cpp` needs the eight types mirroring `pump_synth.cpp`, the warm / BreakJob / AnalysisJob equivalents, kit and slice note mapping from MIDI 48, CC123 for BREAK, seq_mode 0, tempo hooks, live-host kinds for the twins, and `native/tools/census.mjs` / engine lists.
+- [ ] (punch list) Phone and computer, build 751: pick each new engine (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK) on a pad: it makes sound on a played note; the presets list loads and each preset sounds different.
+- [ ] (punch list) Phone and computer: put the live twin of each (names end "live") on a tracker track and play: it sounds; KIT live and BREAK live play pads / slices from C-4 up the white keys.
+- [ ] (punch list) PRISM, ZIP and BREAK: the first note after choosing the engine plays without a pause or click; BREAK slices 1-16 each play a different part of the break.
+
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
 - Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
@@ -1411,6 +1421,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Eight new pump synths (5 Dec; build 751)**
+- [ ] **Phone and computer:** pick each of ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (group "pump") on a pad: it makes sound on a played note, the presets load and differ.
+- [ ] **Phone and computer:** the live twin of each ("... live") on a tracker track plays; KIT live and BREAK live play pads / slices from C-4 up the white keys.
+- [ ] **Computer:** PRISM, ZIP, BREAK: no pause or click on the first note; BREAK slices 1-16 each play a different part.
 
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.

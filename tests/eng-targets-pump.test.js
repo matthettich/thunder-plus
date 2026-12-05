@@ -7,7 +7,8 @@ const test = require('node:test'), assert = require('node:assert/strict'), vm = 
 const H = require('./helpers');
 
 const MAPPED = { pmonol: 'mono', ppolyl: 'poly', porbitl: 'orbit', pglossl: 'gloss', pwobl: 'wob' };
-const UNMAPPED = ['pfoldl', 'pstrikel', 'pboingl', 'px0xl', 'plifel'];
+// (the eight of 5 Dec, build 751, are unmapped too: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP and BREAK keep the post-engine liveCut for CUT / RES; a map for ACID, VECTOR and ZIP is a follow-up)
+const UNMAPPED = ['pfoldl', 'pstrikel', 'pboingl', 'px0xl', 'plifel', 'pacidl', 'pkitl', 'pmodall', 'pphasel', 'pprisml', 'pvectorl', 'pzipl', 'pbreakl'];
 // the amp envelope only (no cutoff, resonance or filter envelope: they keep the post-engine liveCut): the symbols each really has
 const ENV_ONLY = { pcoill: { meta: 'coil', id: 2, n: 2 }, ptractl: { meta: 'tract', id: 6, n: 4 }, pfreezel: { meta: 'freeze', id: 11, n: 4 } };
 const CUR = H.read('pump/synth/pump-synth-worklet.js');
