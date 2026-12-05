@@ -73,6 +73,7 @@ class LivePool {
   void removePad(int pad);
   // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
   bool setParams(int pad, const LivePadConfig& cfg);
+  uint32_t tag = 0;   // the live host's build count for this pool (0: the players' own); written before the pool is offered, read by the audio side that holds it
   void setTrace(std::vector<LiveTraceRec>* v) { trace_ = v; }
   bool has(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind != LiveKind::None; }
   size_t padBytes(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].bytes : 0; }

@@ -372,7 +372,8 @@ class LiveHost {
   // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
   // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
   // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.
-  struct LiveParamMsg { int pad = 0; LivePadConfig cfg; };
+  struct LiveParamMsg { int pad = 0; uint32_t seq = 0; LivePadConfig cfg; };
+  uint32_t liveSeq_ = 0;                             // control: counts the pools offered (LivePool::tag); a message carries the count at its push
   Spsc<LiveParamMsg*, 64> liveParams_, liveParamsBack_;
   static constexpr int kLiveParamsPerQuantum = 2;    // audio: updates applied per quantum (750 a second at 48 kHz; bounds the work a burst can put in one quantum)
   LiveParamMsg* liveParamHeld_ = nullptr;            // audio: a message applied whose hand-back found the return ring full (handed back first next quantum)

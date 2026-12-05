@@ -158,6 +158,20 @@ int main() {
     H.run(256, 128, fr); CHECK(H->liveParamsAppliedForTest() == ap + 1, "vox parameter update applied");
     CHECK(H->padLive(2, THUNDER_RENDER_LIVE_VOX, (const uint8_t*)v2, std::strlen(v2), &lp) == 0 && H->livePendingForTest(), "vox: new lyrics: the rebuild path");
   }
+  // ---- (2c) review (5 Dec): a parameter message older than the pool the audio side adopts is skipped (it must not overwrite the newer pool's values)
+  { Host H(opts(0, 4096)); H.song(text);
+    const char* kBassB = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.4,\"bass\":{\"cut\":2400}}";
+    const char* kBassC = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.1,\"bass\":{\"cut\":900}}";
+    thunder_render_live_params m1; std::memset(&m1, 0, sizeof m1); m1.size = sizeof m1; m1.track_mask = 1;
+    thunder_render_live_params m2 = m1; m2.track_mask = 2;
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &m1) == 0, "A offered");
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassB, std::strlen(kBassB), &m1) == 0, "B: a parameter update while A is still offered");
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassC, std::strlen(kBassC), &m2) == 0 && H->livePendingForTest(), "C (another mask): a rebuild");
+    int64_t fr = 0; H.run(1024, 128, fr);
+    CHECK(!H->livePendingForTest() && H->liveParamsAppliedForTest() == 0, "C's pool adopted, B's older message skipped (%u applied)", H->liveParamsAppliedForTest());
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBassB, std::strlen(kBassB), &m2) == 0 && !H->livePendingForTest(), "a later update for the pool in use");
+    H.run(256, 128, fr); CHECK(H->liveParamsAppliedForTest() == 1, "applied (%u)", H->liveParamsAppliedForTest());
+  }
   // ---- (3) budget and arguments
   { thunder_live_opts o = opts(0, 4096); o.max_pad_bytes = 4u << 20;   // 4 MiB: one bass pad on 33 tracks (2.4 MB) fits, a vox (10.9 MB) does not
     Host H(o); H.song(text);
