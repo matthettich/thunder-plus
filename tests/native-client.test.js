@@ -178,3 +178,22 @@ test('host android-n0 (the N0 shim) gets put(id, one mono Float32Array, 1 MB), t
   const p = r.log.find(l => l[0] === 'putN0'); assert.ok(p, 'the shim form'); assert.deepEqual(p[2], [0, 0, 0, 0], 'L = 1, R = -1: the mean'); assert.equal(p[3], 1 << 20);
   assert.equal(r.page.cache[0].data[0], 1, 'the page\'s own array is untouched');
 });
+
+test('a rebuilt engine (engine up:false / up:true) never makes a stale buf.use error: in-flight puts are freed, an err for an earlier engine\'s put id is not a fault, the pads go again', async () => {
+  // Windows menus sweep: Settings > Audio & MIDI change -> the shell clears its put store while the page's buf.use for a put that had just finished is on its way:
+  // the new engine answers err buf.use "no put with id N" (an id of the old engine).
+  const r = await on(rig({ putMs: 30 })), logs = []; r.host.tpLog = (...a) => logs.push(a.join(' '));
+  r.render(0, 10, 1); r.NC.kit(r.api); await wait(5);             // kit.load, then pad 0's put (id 1) is in flight
+  r.emit('engine', { up: false }); await wait(60);                // rebuilt while it was in flight
+  const use = () => r.log.filter(l => l[0] === 'send' && l[1].t === 'buf.use').map(l => l[1]);
+  assert.equal(use().length, 0, 'a put that finishes after the engine went down is freed, not used');
+  assert.ok(r.log.some(l => l[0] === 'send' && l[1].t === 'buf.free' && l[1].id === 1));
+  r.emit('engine', { up: true, sr: 48000 }); await wait(80);      // up: everything again (new ids)
+  const ids = r.log.filter(l => l[0] === 'put').map(l => l[1]); assert.ok(ids.length >= 2 && ids[ids.length - 1] > 1, 'the pad was put again under a new id');
+  assert.equal(use().length, 1); assert.equal(use()[0].id, ids[ids.length - 1]);
+  // the race the client cannot see: buf.use already sent for id N, then the rebuild, then the new engine's error for N
+  const N = use()[0].id; r.emit('engine', { up: false }); r.emit('engine', { up: true, sr: 48000 });
+  r.emit('err', { where: 'buf.use', msg: 'no put with id ' + N }); await wait(5);
+  assert.equal(logs.filter(l => /no put with id/.test(l)).length, 0, 'not logged'); assert.equal(r.NC.padProblem, '');
+  await wait(80); r.emit('err', { where: 'buf.use', msg: 'no put with id 9999' }); assert.equal(logs.filter(l => /no put with id 9999/.test(l)).length, 1, 'an id of the CURRENT engine is still reported');
+});
