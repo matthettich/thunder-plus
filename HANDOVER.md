@@ -586,6 +586,13 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
   - Keep messages short and include the test-build links.
 
+### 5 Dec: effect edits during PLAY (build 759, branch `beta-fx-live-edit`)
+- **Owner's report (5 Dec 12:02):** "some fx are not taking effect until play and stop. I had a cut on a track and heard no difference until I stopped."
+- **Cause (page side, found and fixed):** the native core plans a song's effects only at PLAY (a whole `song.load` during PLAY swaps the notes, never the effects), so every effect edit must go as `fx.plan` / `fx.set` / `fx.values`. `host.fxSlot` (index.html, `ncSongHost`) gave `{kind:'mod', v:[]}` for every MODFX track effect (CUT = "Low and high cut", Compressor (classic), plate / spring / lite reverb, ...): `TFX[k].map(f)` of those is an object by parameter name and `Array.from(object)` is `[]`, so the client had no list and sent no `fx.values` for their knobs. Fix: `Object.values` in the table's order (the core's `fx_mod_map` order). Not `o.length`: SPRING has a parameter called `length`. The older tests faked the list (`f.mv`), so this was never caught.
+- **Checked and fine:** adding / removing / retyping / bypassing an effect during PLAY = `fx.plan` at once (16 ms); a plain effect's knob = `fx.set`; a pump knob = `fx.values`; the master (track 32) the same; a pattern edit (CUT / RES typed in a phrase) = the whole song 250 ms after the last edit, adopted by the engine at the next quantum, heard when playback reaches that row (same as the web engine: the next pass of the row). Web engine: a CUT knob during PLAY posts the new chain to the track-effect worklet at once (checked in headless Chrome by watching the port; not heard).
+- **Known, not changed:** `fx.plan` / `fx.set` / `mix.set` are fire-and-forget; a shell refusal (`err` event, e.g. E_STATE for a second staged plan, E_BUSY) only reaches the playback report, the page's baseline moves on, and that edit waits for the next PLAY. `fx.values` refusals are likewise silent by design. Not checked: whether a newly planned effect can stay asleep (fxhost idle / rest logic, audio thread) on a device.
+- Tests: `tests/native-fx-live-edit.test.js` (what is and is not sent during PLAY per case; the real-page run is opt-in, TP_BROWSER_TESTS=1).
+
 ### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1192)
 - **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
 - **Merged into `native`:**
@@ -1464,6 +1471,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Effect edits during PLAY (5 Dec; build 759)**
+- [ ] **Android native app, a track effect while the song plays (build 759):** with a song playing, put CUT (Low and high cut) on a track and drag LOW CUT up: the sound changes as you drag, without STOP. Same for COMP (classic) or a plate / spring reverb knob. Also add / bypass / remove an effect while playing (that already worked). If a CUT still does nothing until STOP, tell me which screen you added it on (FX bar, FX screen or chains) and whether it was a CUT effect or a CUT command in a pattern.
 
 **Native CPU meter (5 Dec; build 754)**
 - [ ] **CPU meter on the native apps (build 754 + the matching shell).** Play a heavy song. The header CPU is the average over about a second: it no longer jumps to 100%+ for one slow block. Tap it: "average X% · peak Y%" and one plain line (short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%). Does a reading near 100% now go with real dropouts?

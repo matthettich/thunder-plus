@@ -25615,7 +25615,8 @@ const ncSongHost = () => ({
   fxSlot:(f, sr, bpm) => { const T = f && TFX[f.type]; if (!T) return null;
     // PC6 (fx.values): a pump / modular slot's whole value list as the plan makes it. A pump slot's on a copy (pumpSync writes f.pump from the boxes, as tfxChain does, without touching the song's slot); a modular one is `mp`.
     if (T.pump){ let v = null; try { const g = Object.assign({}, f, {pump:Object.assign({}, f.pump)}); pumpSync(g); v = pumpPv(T, g); } catch(e){} return {kind:'pump', v}; }
-    if (T.mod){ let v = null; try { v = Array.from(T.map(f, sr, bpm)); } catch(e){} return {kind:'mod', v}; }
+    // 5 Dec (build 759): a MODFX effect's map() is an OBJECT by parameter name (in the table's order); Array.from(object) was [], so no CUT / COMP (classic) knob reached the core during PLAY. Not o.length: SPRING has a parameter called length.
+    if (T.mod){ let v = null; try { const o = T.map(f, sr, bpm); v = Array.from(Array.isArray(o) ? o : Object.values(o || {})); } catch(e){} return {kind:'mod', v}; }
     const p = new Array(12).fill(0); T.map(f, sr, bpm).forEach((v, i) => p[i] = v); return {kind:'fx', p}; },
   chainMods:() => { const o = {}; if (S.chainPatch && Array.isArray(S.chainPatch.modules)) for (const m of S.chainPatch.modules) if (m && m.id != null) o[m.id] = m.type; return o; },
   pdc:() => ({off:0, auto:1, on:2})[pdcModeOf()],
@@ -27965,7 +27966,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 754;
+const BUILD = 759;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38737,6 +38738,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once; it used to wait until you stopped and pressed PLAY again. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [754, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second (it shows the average once you have a native app build that sends it; older app builds keep showing the one figure, the peak), so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
   [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
   [752, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
