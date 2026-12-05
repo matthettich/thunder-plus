@@ -1,0 +1,4 @@
+# N4: FAIL rows of tests/sweep/menus.mjs that the Windows gate accepts (gate.mjs: `<start of the check's name>  # why`). Format as wk/known-fails.txt. Measured on the CI Windows job (WebView2 over CDP).
+# The same ones fail in the sweep's own headless Chrome (see wk/known-fails.txt, 29 Nov): sweep timing / app issues, not the shell's.
+File[tracker/song] › Open project…   # covered by DIV.toast (same in Chrome; the previous click's toast is still up: timing)
+Edit[song] › Play the song from the cursor row   # item not found (same in Chrome)
