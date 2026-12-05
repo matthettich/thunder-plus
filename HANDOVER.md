@@ -567,6 +567,25 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec, 09:30: PICK UP HERE (a new chat starts from this; beta = build 751; native = live engines + desktop fixes; signed Android 1192)
+- **Open PRs, finish landing them first.** Rules: merge when checks pass; native PRs need every non-Mac job green unless they touch Mac code; Maven 429 / `desktop_audio_session` flakes count as passing if the log shows only that. Beta PRs that collide on BUILD: merge origin/beta into the branch and take the next free number.
+  - **#589** command bar divider 1.5 px → 1 px (being re-bumped to build 752).
+  - **#587** (beta) + **pump #14** (matthettich/pump main): the eight new pump synths (ACID, KIT, BREAK, MODAL, PHASE, VECTOR, PRISM, ZIP + live twins; being re-bumped to 753). Merge pump #14 when its `tests` job passes (about 1 h on main), then #587.
+  - **#586** (native): live-engine pads take knob / preset changes at once (parameter update). Built by the Opus lead, NEEDS FABLE'S REVIEW with #566.
+  - **#591** (native): `docs/port/PARITY-AUDIT.md` (web vs native gaps, recommended order).
+  - The CPU meter agent's PRs (average in the header, peak in the panel; beta + native, titles mention the CPU meter), if open.
+  - **#590**: this HANDOVER.
+- **After merging:** sync beta into native (merge commit, beta's HANDOVER wins), dispatch `native-android.yml` with `inputs[release]=true` for a signed Android beta, and send the owner the Android link and https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test.
+- **Then the owner's to-dos for today** (Owner's to-do, items 1–8; item 1 is #586): native recording (COUNT-IN workaround noted), parity gaps (…chains pump modules, sidechain and Resample first), debug panel access from Settings, the auto master audit and bugs, native as the default engine on all three apps, the native port of the eight pump synths (the agent's follow-up list is in #587's HANDOVER entry), MOD engine targets for the new live twins.
+- **Permissions for the next session (owner, 4 and 5 Dec):**
+  - Merge PRs when checks pass and after reviewing them.
+  - Push, create branches, open PRs, comment `@coderabbitai review` (wait up to 15 min; don't wait if it is rate limited).
+  - Dispatch workflows (`native-desktop.yml`; `native-android.yml` with `release=true`).
+  - Sync beta into native.
+  - matthettich/pump is attached with push access for the synth work.
+  - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
+  - Keep messages short and include the test-build links.
+
 ### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1192)
 - **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
 - **Merged into `native`:**
@@ -1414,6 +1433,22 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - SING (it is Thunder's own Vox voice).
    Lead's call: ACID's and BREAK's built-in sequencers are not ported (the tracker is the sequencer); their sound engines are.
 
+3. **Recording on native.** Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
+4. **Web / native parity audit** (owner wants the same features on both). Started 5 Dec as `docs/port/PARITY-AUDIT.md` on `native` (PR "Docs: web vs native parity audit"). Work its recommended order. Known so far: recording; a …chains **pump module** cannot run on native ("can't run a pump module", owner 5 Dec); the pump synths' live twins and …waves live; the new pump synths (to-do 2).
+5. **Debug panel: hide its on-screen target, open it from Settings.** The owner wants the floating debug target hidden by an option, and a way to open the debug panel (to copy the report) from the bottom of the Settings menu.
+6. **Bugs (owner, 5 Dec):**
+   - [ ] After switching to pump mastering, pressing auto master **LEARN** during playback doesn't start learning: it waits for a PLAY press. On the second open it learned.
+   - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
+   - [ ] **Auto master doesn't draw its display after closing and reopening** the window (owner, 5 Dec 09:22).
+   - [ ] **Mixer: a single tap on the auto master label only selects it; a double tap opens auto master** (owner, 5 Dec 09:22; today a single tap opens it).
+   - [ ] **Auto master LEARN shows no count on the stop button while it listens**, so it is hard to tell it is working (owner, 5 Dec 09:24).
+   - [ ] **Audit auto master end to end** (owner asked): open / close / reopen, LEARN started during playback or from stopped, song STOP, the stop button's count, the display redraw, the pump mastering switch, taps passing through to REC, the Mixer label. One pass that fixes the items above together and lists anything else found.
+   - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
+
+7. **Android, Mac and Windows native apps: start on the native engine every time they open** (owner, 5 Dec; Mac / Windows added 09:26). On Mac and Windows the native engine is used only when Settings › Sound › Engine is "Native (beta)"; make it the default in the native desktop shells too. Today a reopen can come back on the old (web) engine. Make Native the default at launch on Android (the engine choice in Settings › Sound › Advanced › Engine), keeping the automatic fall-back for a song the native engine can't play.
+
+8. **Owner's parity tester (5 Dec):** the owner may hand a low-cost agent (e.g. Freebuff) a prompt to compare the web beta with the native desktop app area by area and open a PR into `beta` with `PARITY-TEST-<date>-<os>.md` (report only, no merging, no other files). When that PR arrives: turn its mismatches into to-dos here, checked against `docs/port/PARITY-AUDIT.md`.
+
 0a. **Fable: review PR #566 (live engines in the real-time host; merged before review on the owner's word, 4 Dec 23:41).** Read `docs/port/LIVE-ENGINES-HOST-NOTES.md` section 3 on `native` line by line (the audio-thread pool adoption). Until then, treat live-engine pads on native as unreviewed.
 0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
@@ -1429,6 +1464,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 - [ ] **Phone and computer:** pick each of ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (group "pump") on a pad: it makes sound on a played note, the presets load and differ.
 - [ ] **Phone and computer:** the live twin of each ("... live") on a tracker track plays; KIT live and BREAK live play pads / slices from C-4 up the white keys.
 - [ ] **Computer:** PRISM, ZIP, BREAK: no pause or click on the first note; BREAK slices 1-16 each play a different part.
+**Command bar divider (5 Dec; build 752)**
+- [ ] **Computer and folded phone, each skin you use (try IDM, Line art, 909).** With the small command bar on, look at the line between it and the Song / Arrange / Phrase / Pattern screen above it. Pass: it is a thin line in the skin's line colour, the same weight as the lines between the tabs and the panes and around the side panel's cards, still visible, not heavier.
 
 **MOD columns (5 Dec; build 751)**
 - [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
@@ -3101,6 +3138,10 @@ Build 632, on `beta`. The owner wanted BPM / LPB, ROWS, LEFT (LEFT = the time-le
 Build 631, on `beta`. The owner: "make the top of the folded phone look a little less awkward": (a) BPM / LPB left of the countdown timer, (b) REC out of the header into a menu, (c) ROWS between LEFT and LPB without − / +. The request's wording was ambiguous about what 'LEFT' is (the time-left box is itself labelled LEFT, yet is to be right of BPM / LPB and left of ROWS); I read it as the resulting order ROWS, BPM / LPB, time left, which fits (a), (b) and the listed order. At 344 px the top bar (Tracker / Synth, File, Settings, Play, CPU) has no room for more, so the time left MOVES to the tempo line (`applyPlatform`: `fold = isMobile() && !mqUnfolded.matches`, back to the top bar when unfolded) and CSS (`max-width:599px`, `body.mob`) orders the line ROWS, BPM / LPB, time left and hides `#tRowsDn`, `#tRowsUp` and `#tRec`. Tap-to-type on the ROWS number was already there (`#tRowsV`, askText, clamped to PROWS). REC: File menu, a 'Record' section with `REC: OFF · tap to turn on` / `ON · tap to turn off` / `counting in…` calling `setRec(!rec.on)`, the header button's own action; File (not Settings) because REC is an action with a state, and Settings holds its options. The CLICK (metronome) button stays where it was. Checked at 344 px in IDM, default and 909 (headless Chrome screenshots), and at 800 px (unchanged). If the owner meant the timer to stay in the top bar, it is the one line in `applyPlatform`.
 
 Tests added: `folded-header` (source pins).
+
+## 5 Dec (command bar divider matches the other lines; build 752)
+
+Build 752, on `beta`. The owner: "make the line that separates the command bar from the arrange and tracker windows the same weight as the other lines." The rule is `.tcmd.cmini` `border-top` (build 622, 15 Nov), which was 1.5 px; the app's other dividers (`.ttabs`, `.dock`, `.screen`, the side panel's cards) are 1 px in `var(--line)`. Now 1 px, same variable. Checked in headless Chrome: all 66 skins at 1440x900 report a 1 px solid top border on the small bar in `--line`, equal to the side card's border; IDM, Line art and 909 also at 380x800 folded. Screenshots before / after taken (computed widths are 1 px at 1x either way; the 1.5 px showed as heavier on 2x / 1.25x screens). Test added: `cmdbar-line-weight`.
 
 ## 15 Nov (a line on the small command bar; the side panel's instrument list auditions; builds 622 and 623)
 

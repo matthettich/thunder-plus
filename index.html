@@ -1226,7 +1226,7 @@ body:not(.legon) .tside .tlegend{display:none}
 /* THE SIDE PANEL TAKES THE SKIN (owner, 15 Nov: "make the sidebar with the meters and instruments match the skin", "an awkward grey strip at the bottom if the command bar is on"): its ground is the tracker screen's own (--panel, as .tscr, the command bar and the tab strip), not --side, the paler tint the term skins give cards; the strip under it was the command bar's --panel against that paler ground. The text is the tracker's font (--mono), the offset block of its cards the skin's own light (--inv), not white. */
 :root .tside, :root .tside :is(button, select, input){font-family:var(--mono)}
 .tcmd.cmini{background:var(--panel)}
-:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1.5px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section) */
+:root .tcmd.cmini, :root[data-skinbase] .tcmd.cmini:not(#zz){border-top:1px solid var(--line)}   /* (15 Nov, owner: a thin bar on top of the small command bar, so it reads as its own section; 5 Dec, owner: same weight as the other lines, so 1px like .ttabs / .dock / .screen, not 1.5px) */
 .tside .tcard{flex:none; display:flex; flex-direction:column; min-height:0; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);
   box-shadow:4px 4px 0 0 var(--inv, #fff), 4px 4px 0 1.5px var(--line)}
 .tside .tcst .tstat{background:var(--ink); color:var(--inv); padding:5px 8px 6px; gap:1px}
@@ -38735,6 +38735,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [753, '5 Dec', ['Eight more …pump instruments as synth engines (group pump in the engine list), each with a live twin: ACID (acid bass, five voicings, slides and accents), KIT (drum synth, eight pads), MODAL (struck, plucked, bowed and blown resonators), PHASE (FM in six engines, phase distortion), PRISM (a sound resynthesised from its partials), VECTOR (four sources on a joystick, wave sequence), ZIP (zipper spectra) and BREAK (soul and funk breaks cut into 16 slices, eight effects). The tracker is their sequencer: ACID\u2019s and BREAK\u2019s step sequencers and the File sources of ZIP, PRISM and BREAK are not here. Nothing else changes.']],
+  [752, '5 Dec', ['The line along the top of the small command bar is the same weight as the app\'s other dividers (it was a little heavier on sharp screens).']],
   [751, '5 Dec', ['MOD: the columns keep one fixed width, so a long target name no longer squeezes the others. A long name is cut with an ellipsis (another track\u2019s targets start T03 instead of TRACK 03 \u00b7); hover it, or select it, to read the full name in the status line.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],
