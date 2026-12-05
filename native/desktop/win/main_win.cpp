@@ -16,6 +16,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <wtsapi32.h>
 #include <winhttp.h>
 #include <wrl.h>
 
@@ -367,6 +368,15 @@ int registerFileType(bool on) {
 LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
   switch (m) {
     case WM_SIZE: resizeWeb(); return 0;
+    case WM_DPICHANGED: {   // N4: per-monitor v2: the window moved to a monitor with another scale (or the scale changed): take the rectangle Windows suggests, then the page fills the client area again
+      const RECT* r = (const RECT*)l;
+      if (r) SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);   // sends WM_SIZE -> resizeWeb()
+      resizeWeb();   // explicit as well (no WM_SIZE comes when the size did not change)
+      return 0;
+    }
+    case WM_WTSSESSION_CHANGE:   // N4: Electron's powerMonitor 'unlock-screen': the session was unlocked, the page checks its audio output again (same channel as 'resume')
+      if (w == WTS_SESSION_UNLOCK && g_core) g_core->api().push("thunder:power", "\"unlock-screen\"");
+      return 0;
     case WM_GETMINMAXINFO: { auto* mm = (MINMAXINFO*)l; mm->ptMinTrackSize.x = 380; mm->ptMinTrackSize.y = 500; return 0; }
     case WM_FLUSH: if (g_core) g_core->flush(); return 0;
     case WM_COPYDATA: {   // H8: a second launch hands over its file (single instance). Only our own message (magic + "TPD1\n" + an existing .thunder / .json path) is accepted.
@@ -385,6 +395,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       DestroyWindow(h); return 0;
     case WM_DESTROY:
       boundsSave();
+      WTSUnRegisterSessionNotification(h);   // N4 (harmless if it was never registered)
       KillTimer(h, TIMER_TICK);
       // L-2: the window is gone first; the worker may be inside a long song load: wait for it at most 3 s, then leave the process (the objects it uses are never destroyed under it)
       if (g_core && !g_core->shutdown(3000)) {
@@ -457,6 +468,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Thunder Plus", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
 
   tpd::ShellCore::Options o; o.nullAudio = g_nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
+  o.devices = tpd::makeMiniaudioEnumerator(); o.input = [] { return tpd::makeMiniaudioIn(); };   // N4 (as the Mac): the OS device list and every input channel, over miniaudio's WASAPI backend (Settings > Audio)
   o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };
   o.deliver = [](const std::string& text) { if (g_web) g_web->PostWebMessageAsString(W(text).c_str()); };
@@ -471,6 +483,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   { bool maxed = false; const bool placed = boundsRestore(&maxed);
     ShowWindow(g_hwnd, placed && maxed ? SW_SHOWMAXIMIZED : show == SW_HIDE ? SW_SHOWNORMAL : show); }
   SetTimer(g_hwnd, TIMER_TICK, 100, nullptr);
+  WTSRegisterSessionNotification(g_hwnd, NOTIFY_FOR_THIS_SESSION);   // N4: WM_WTSSESSION_CHANGE (unlock). Failure is not fatal: the page just gets no 'unlock-screen'
   if (g_selftest) SetTimer(g_hwnd, TIMER_WATCHDOG, 120000, nullptr);
   createWebView();
   MSG msg;

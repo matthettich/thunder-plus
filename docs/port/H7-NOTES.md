@@ -94,3 +94,9 @@ Read line by line: `LiveHost::audioCb`, `MidiManager::audioBlock` → `tpa::Midi
 - **`rtlog_reset` race:** accepted as on Android (figures of one snapshot, never memory). **`rescan` holding `mu_` across the control call:** accepted; no deadlock (no control task takes `mu_`), the worst case is `midi.ports` / `midi.cfg` waiting up to 1.5 s behind a busy control thread. Fix only if seen.
 
 **Small, left as they are:** `parked_` grows by one small struct per unplugged MIDI input; a partly failed `InputRing::init` leaks its first ring; `InputRing::lost_` is not zeroed on reopen (the session reports `dropped_`); the latency tick blocks the poller up to 1.5 s when the control thread is gone (teardown only).
+
+## Windows device list / input (N4, branch `n4/win-devices`)
+
+`win/main_win.cpp` now sets `o.devices = makeMiniaudioEnumerator()` and `o.input = makeMiniaudioIn()` exactly as the Mac does, so Settings > Audio lists devices and inputs on Windows (miniaudio WASAPI backend, shared mode for capture; `MA_ENABLE_WASAPI` was already set). `audio_miniaudio.cpp` needed NO change: its CoreAudio-only parts are `#if defined(__APPLE__)` with a neutral `#else` (buffer size / hardware latency report 0 on Windows, so the page shows the period only). No shared file was edited. Audio and capture callbacks (`MaOut::data`, `MaIn::data`) are untouched.
+
+Test: `tests/test_audio_win.cpp` (`desktop_audio_win`, Windows only, built by dependency from `test_desktop_midi_winmm`, which the CI job already names): real enumeration twice, the "no device" error path (malformed ids and an id that names nothing, output and input), default open / close without starting; passes with zero devices (the runner). Not verified: WASAPI exclusive mode, 28-input capture on real hardware, device hot-plug on Windows (the page's device watcher polls; `WM_DEVICECHANGE` only wakes MIDI).
