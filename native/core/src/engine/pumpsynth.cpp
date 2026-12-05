@@ -47,10 +47,12 @@ namespace thunder {
 using namespace xe;
 
 #include "engine/pumpsynthtable.inc"
-static_assert(kPsynDefN == kPsynTypes, "the table has the 13 instruments");
+// The table is generated from the pinned pump and holds all 21 instruments (pump PR #14 added ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as ids 13-20, appended: the first 13 keep their ids). This host runs the first
+// kPsynTypes (13) only; the other eight answer "unsupported" (psyn_kind() is nullptr for them) until their native port (docs/port/PUMP-SYNTHS-8-NOTES.md).
+static_assert(kPsynDefN >= kPsynTypes, "the table has at least the 13 hosted instruments");
 
 namespace {
-int maxParams() { int m = 0; for (int i = 0; i < kPsynDefN; i++) m = kPsynDefs[i].n > m ? kPsynDefs[i].n : m; return m; }
+int maxParams() { int m = 0; for (int i = 0; i < kPsynTypes; i++) m = kPsynDefs[i].n > m ? kPsynDefs[i].n : m; return m; }
 const bool kTableOk = maxParams() <= kPsynMaxParams;
 
 // KINDS of pump-synth-engine.js: key, plugin key, type id, len, trim, kit, drums, bpm. (The page's order is by type id: pmono 0 ... pwob 12 after plife 10 / pfreeze 11.)

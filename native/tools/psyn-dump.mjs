@@ -20,6 +20,10 @@ const args = process.argv.slice(2); const opt = {}; const pos = [];
 for (let i = 0; i < args.length; i++) { if (args[i] === '--wasm') opt.wasm = args[++i]; else if (args[i].startsWith('--')) opt[args[i].slice(2)] = true; else pos.push(args[i]); }
 const WASM = opt.wasm || process.env.PSYN_WASM || path.join(ROOT, 'pump/synth/pump-synth.wasm');
 
+// The native host (pumpsynth.cpp, kPsynTypes) hosts the first 13 instruments (type ids 0-12). The eight added by pump PR #14 (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK: ids 13-20) are not hosted yet: native answers
+// "unsupported" for their keys, so they are not cases here. Raise this to 21 together with kPsynTypes when the native port of them lands (docs/port/PUMP-SYNTHS-8-NOTES.md).
+const NATIVE_TYPES = 13;
+
 function load() {   // as tests/pump-synth.test.js does
   const c = { console: { warn() {}, log() {} }, Math, Float32Array, Uint8Array, WebAssembly, Object, Array, Set, Map, JSON, String, Number, isFinite };
   c.globalThis = c; c.self = c; vm.createContext(c);
@@ -28,7 +32,7 @@ function load() {   // as tests/pump-synth.test.js does
   c.PsynCore.attachModule(new WebAssembly.Module(fs.readFileSync(WASM)));
   return c;
 }
-const C = load(), P = C.PsynCore, xe = P.xeng(), ui = P.xui(), META = C.PUMP_SYNTH_META, KEYS = P.rendered;   // KEYS: pmono ... pwob (the rendered engines; a live twin renders as its twin)
+const C = load(), P = C.PsynCore, xe = P.xeng(), ui = P.xui(), META = C.PUMP_SYNTH_META, KEYS = P.rendered.filter(k => P.engines[k].t < NATIVE_TYPES);   // KEYS: pmono ... pwob (the rendered engines; a live twin renders as its twin)
 const AL = { drive: 'o_drive', tune: 'o_tune', level: 'o_level' }, al = s => AL[s] || s;
 const mb32 = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const hashOf = s => { let h = 0x811c9dc5 >>> 0; for (const ch of Buffer.from(s)) { h ^= ch; h = Math.imul(h, 0x01000193) >>> 0; } return h; };
@@ -106,5 +110,5 @@ for (const c of cases) {
   rows.push({ name: c.name, k: c.k, type: P.engines[c.k].t, pad: c.pad, sr: c.sr, hold: c.hold, vlen: c.vlen || 0, bpm: c.bpm || 0, file: c.file || null, n: d.length, hash, goldenOk: gold, finite });
 }
 const latency = []; for (const k of KEYS) for (const sr of [8000, 22050, 44100, 48000, 96000]) latency.push({ k, sr, lat: P.latency(k, sr) });
-fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ wasm: path.basename(WASM), cases: rows, latency, engines, meta, goldenRows: Object.keys(G).length, goldenBad }));
-console.log('psyn-dump: ' + rows.length + ' cases, ' + rows.reduce((a, r) => a + r.n, 0) + ' samples, ' + bad + ' not finite, golden rows ' + (Object.keys(G).length - goldenBad) + ' of ' + Object.keys(G).length + ' equal the web golden hash -> ' + out);
+fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ wasm: path.basename(WASM), cases: rows, latency, engines, meta, goldenRows: KEYS.filter(k => G[k]).length, goldenBad }));
+console.log('psyn-dump: ' + rows.length + ' cases, ' + rows.reduce((a, r) => a + r.n, 0) + ' samples, ' + bad + ' not finite, golden rows ' + (KEYS.filter(k => G[k]).length - goldenBad) + ' of ' + KEYS.filter(k => G[k]).length + ' equal the web golden hash -> ' + out);
