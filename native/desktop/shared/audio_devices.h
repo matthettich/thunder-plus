@@ -6,6 +6,7 @@
 #define TPD_AUDIO_DEVICES_H
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -21,6 +22,7 @@ struct AudioEndpoint {
   int channels = 0;                   // the widest native channel count; 0 = not known (reported as 2)
   std::vector<int> rates;             // the native sample rates (an "any" entry, 0, is left out)
   bool isDefault = false;
+  bool canExclusive = false;          // N4: the backend has an exclusive mode for this device (WASAPI)
 };
 
 // One device as the page sees it (the helper's `devices` record plus `ins` / `outs`, the names CORE-BRIDGE `dev.list` uses).
@@ -31,6 +33,7 @@ struct AudioDevice {
   int inputs = 0, outputs = 0;        // 0 = no such side
   std::vector<int> rates;             // sorted, unique, both sides
   bool isDefaultIn = false, isDefaultOut = false;
+  bool exclusive = false;             // N4: dev.open may ask for exclusive mode on this device (Windows WASAPI: true; CoreAudio and the null device: false)
 };
 
 // A capture and a playback entry become ONE record only when the name AND the raw id are equal; unsure stays separate (the helper's rule). Order: first appearance. A channel count of 0 is reported as 2.
@@ -40,7 +43,7 @@ std::vector<AudioDevice> mergeAudioEndpoints(const std::vector<AudioEndpoint>& e
 std::string audioDevicesJson(const std::vector<AudioDevice>& devs);
 
 // What `dev.open` asks for. out / in: an id from dev.list, "" = the system default (out) / no input (in). sr: 0 = the device's own, else 8000..384000. buf: 0 = leave the device as it is, else 16..8192 frames.
-struct DevOpenRequest { std::string out, in; int sr = 0, buf = 0; bool hasIn = false; };
+struct DevOpenRequest { std::string out, in; int sr = 0, buf = 0; bool hasIn = false; bool exclusive = false; };
 // Clamps and checks; the error is a readable text. `sr` and `buf` outside their ranges are refused, not clamped (a typo must not become another rate).
 bool validateDevOpen(const DevOpenRequest& r, std::string* err);
 
@@ -51,7 +54,7 @@ OutChoice chooseOutput(const std::vector<AudioDevice>& devs, const std::string& 
 OutChoice chooseInput(const std::vector<AudioDevice>& devs, const std::string& wantedInId);
 
 // What the page chose last, kept between runs (the page also keeps its own copy and sends dev.open after hello).
-struct AudioSettings { std::string out, in; int sr = 0, buf = 0; bool operator==(const AudioSettings& o) const { return out == o.out && in == o.in && sr == o.sr && buf == o.buf; } };
+struct AudioSettings { std::string out, in; int sr = 0, buf = 0; bool exclusive = false; bool operator==(const AudioSettings& o) const { return out == o.out && in == o.in && sr == o.sr && buf == o.buf && exclusive == o.exclusive; } };
 class AudioSettingsStore {
  public:
   explicit AudioSettingsStore(std::string dir) : dir_(std::move(dir)) {}   // "" = nothing is kept
@@ -60,6 +63,11 @@ class AudioSettingsStore {
  private:
   std::string dir_;
 };
+
+// N4: opening an output that may be exclusive. `tryOpen(exclusive, &err)` makes ONE attempt (the OS part). Wanted and `supported`: exclusive first, then shared when it fails (the failure is kept in `why`, never dropped).
+// Wanted and not `supported`: one shared attempt, `why` = unsupportedWhy. Not wanted: one shared attempt, nothing to report. ok false: even the shared attempt failed, `err` says why (the exclusive failure first when there was one).
+struct ExclusiveOpen { bool ok = false, exclusive = false, fellBack = false; std::string why, err; };   // fellBack: exclusive was wanted and is not what runs
+ExclusiveOpen openMaybeExclusive(bool wanted, bool supported, const char* unsupportedWhy, const std::function<bool(bool exclusive, std::string* err)>& tryOpen);
 
 // The OS side of the list (audio_miniaudio.cpp; a fake in the tests). list() may block for a moment (a driver call): never on the audio thread.
 class AudioEnumerator {

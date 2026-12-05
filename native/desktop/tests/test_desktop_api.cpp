@@ -96,6 +96,10 @@ int main() {
   api.onLoadStart(); out.clear(); api.openPath("/x/y.thunder"); CHECK(out.empty(), "open-path waits for page-ready");
   api.handle("{\"ch\":\"thunder:page-ready\",\"a\":[]}"); CHECK(out.size() == 1 && out[0].find("thunder:open-path") != std::string::npos && out[0].find("/x/y.thunder") != std::string::npos, "page-ready flushes the pending path");
   out.clear(); api.openPath("/z.thunder"); CHECK(out.size() == 1, "once ready it goes at once");
+  // N4: a second open request while one is pending (before page-ready): one slot, the newest wins, delivered once; a reload (load start) makes the page not ready again, and the slot starts empty
+  api.onLoadStart(); out.clear(); api.openPath("/first.thunder"); api.openPath("/second.thunder"); CHECK(out.empty(), "two open requests before page-ready: nothing is pushed");
+  api.handle("{\"ch\":\"thunder:page-ready\",\"a\":[]}"); CHECK(out.size() == 1 && out[0].find("thunder:open-path") != std::string::npos && out[0].find("/second.thunder") != std::string::npos && out[0].find("/first.thunder") == std::string::npos, "the newest request wins, once (%zu pushes)", out.size());
+  out.clear(); api.handle("{\"ch\":\"thunder:page-ready\",\"a\":[]}"); { int n = 0; for (auto& o : out) if (o.find("thunder:open-path") != std::string::npos) n++; CHECK(n == 0, "a second page-ready does not deliver the path again"); }
 
   // the close hand-off
   { FakePlat p2; int64_t t = 0; std::vector<std::string> o2; DesktopApi::Config c2; c2.nowMs = [&] { return t; };

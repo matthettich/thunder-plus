@@ -2,6 +2,7 @@
 #ifndef TPD_TEST_AUDIO_H
 #define TPD_TEST_AUDIO_H
 #include <chrono>
+#include "audio_devices.h"
 #include "live_host.h"
 class ManualOut : public tpd::AudioOut {
  public:
@@ -29,6 +30,8 @@ struct ConfigCtl {
   std::mutex m; std::vector<tpd::AudioConfig> opened; std::set<std::string> missing;   // `missing`: out ids that will not open
   std::atomic<bool> lost{false}; std::atomic<int> reroutes{0};
   double rate = 48000;
+  bool canExclusive = false, exclusiveFails = false;   // N4: a Windows-like output (exclusive possible) / a device that refuses exclusive mode
+  std::vector<bool> attempts;                          // N4: every open attempt's mode, in order (true = exclusive)
 };
 class ConfigOut : public tpd::AudioOut {
  public:
@@ -36,6 +39,13 @@ class ConfigOut : public tpd::AudioOut {
   void configure(const tpd::AudioConfig& c) override { cfg_ = c; }
   bool open(Callback cb, void* user, double* sr, std::string* err) override {
     { std::lock_guard<std::mutex> g(ctl_->m); ctl_->opened.push_back(cfg_); if (ctl_->missing.count(cfg_.outId)) { if (err) *err = "no such device"; return false; } }
+    exc_ = false; why_.clear();
+    const tpd::ExclusiveOpen eo = tpd::openMaybeExclusive(cfg_.exclusive, ctl_->canExclusive, "exclusive mode exists only for WASAPI on Windows", [&](bool ex, std::string* e) {
+      std::lock_guard<std::mutex> g(ctl_->m); ctl_->attempts.push_back(ex);
+      if (ex && ctl_->exclusiveFails) { if (e) *e = "AUDCLNT_E_DEVICE_IN_USE"; return false; }
+      return true; });
+    if (!eo.ok) { if (err) *err = eo.err; return false; }
+    exc_ = eo.exclusive; why_ = eo.why;
     cb_ = cb; user_ = user; *sr = cfg_.sampleRate ? cfg_.sampleRate : ctl_->rate; sr_ = *sr; ctl_->lost = false; return true;
   }
   bool start(std::string*) override { started_ = true; return true; }
@@ -44,6 +54,9 @@ class ConfigOut : public tpd::AudioOut {
   std::string name() const override { return cfg_.outId.empty() ? "Default Out" : "Out " + cfg_.outId; }
   int periodFrames() const override { return cfg_.bufferFrames ? cfg_.bufferFrames : 256; }
   int latencyFrames() const override { return periodFrames() + 64; }
+  int hwLatencyFrames() const override { return 64; }
+  bool exclusive() const override { return exc_; }
+  std::string sharedWhy() const override { return why_; }
   bool lost() const override { return ctl_->lost.load(); }
   int reroutes() const override { return ctl_->reroutes.load(); }
   std::string deviceId() const override { return cfg_.outId; }
@@ -54,6 +67,7 @@ class ConfigOut : public tpd::AudioOut {
   }
   bool started_ = false;
  private:
+  bool exc_ = false; std::string why_;
   ConfigCtl* ctl_; tpd::AudioConfig cfg_; Callback cb_ = nullptr; void* user_ = nullptr; double sr_ = 48000;
 };
 #endif

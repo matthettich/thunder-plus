@@ -264,6 +264,9 @@ Translation translate(const std::string& raw) {
     Json sr = j.get("sr"), buf = j.get("buf");
     if ((!sr.missing() && !sr.isNull() && !sr.isNum()) || (!buf.missing() && !buf.isNull() && !buf.isNum())) return refuse("dev.open: sr and buf must be numbers");
     c.devSr = sr.isNum() ? toInt(sr.asNum()) : 0; c.devBuf = buf.isNum() ? toInt(buf.asNum()) : 0;
+    Json ex = j.get("exclusive");   // N4: optional (an old page does not send it = false)
+    if (!ex.missing() && !ex.isNull() && !ex.isBool()) return refuse("dev.open: exclusive must be true or false");
+    c.devExclusive = ex.isBool() && ex.asBool();
     return callOf(std::move(c));
   }
   if (t == "rec.arm") {

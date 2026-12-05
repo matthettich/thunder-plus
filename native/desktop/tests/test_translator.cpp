@@ -48,6 +48,8 @@ int main() {
   // H7: devices and the recorder
   CHECK(isCall(T("{\"t\":\"dev.list\",\"id\":11}"), Op::DevList), "dev.list");
   { auto t = T("{\"t\":\"dev.open\",\"id\":12,\"out\":\"out:ab\",\"in\":\"in:cd\",\"sr\":96000,\"buf\":128}"); CHECK(isCall(t, Op::DevOpen) && t.call.devOut == "out:ab" && t.call.devIn == "in:cd" && t.call.hasIn && t.call.devSr == 96000 && t.call.devBuf == 128, "dev.open fields"); }
+  { auto a = T("{\"t\":\"dev.open\",\"id\":12,\"out\":\"out:ab\"}"), b = T("{\"t\":\"dev.open\",\"id\":12,\"out\":\"out:ab\",\"exclusive\":true}"), c = T("{\"t\":\"dev.open\",\"id\":12,\"exclusive\":false}");   // N4
+    CHECK(isCall(a, Op::DevOpen) && !a.call.devExclusive && isCall(b, Op::DevOpen) && b.call.devExclusive && isCall(c, Op::DevOpen) && !c.call.devExclusive && refusedWith(T("{\"t\":\"dev.open\",\"id\":12,\"exclusive\":1}"), "exclusive") && refusedWith(T("{\"t\":\"dev.open\",\"id\":12,\"exclusive\":\"yes\"}"), "exclusive"), "dev.open exclusive: absent = false, true / false parsed, a non-boolean refused"); }
   { auto t = T("{\"t\":\"rec.arm\",\"id\":13,\"ins\":[0,5,27]}"); CHECK(isCall(t, Op::RecArm) && t.call.ins.size() == 3 && t.call.ins[2] == 27, "rec.arm"); }
   CHECK(refusedWith(T("{\"t\":\"rec.arm\",\"id\":13}"), "ins"), "rec.arm needs ins");
   { auto t = T("{\"t\":\"take\",\"id\":14,\"take\":2,\"ch\":1,\"off\":100,\"n\":300}"); CHECK(isCall(t, Op::Take) && t.call.takeCh == 1 && t.call.takeOff == 100 && t.call.takeN == 300, "take"); }
