@@ -472,6 +472,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };
   o.deliver = [](const std::string& text) { if (g_web) g_web->PostWebMessageAsString(W(text).c_str()); };
+  o.sweep = g_cdpPort > 0;   // N4: only a sweep run (--cdp-port) tells the page it may install its ?seqtest harness
   o.selfTest = g_selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest
   o.onSelfTest = [](bool ok, const std::string& rep) { finishSelfTest(ok, rep); };
   o.autoUpdateCheck = !g_selftest && !g_nullAudio && std::string(THUNDER_APP_VERSION).find('-') == std::string::npos;   // H8: a release build looks for a newer release by itself; dev builds (0.0.0-native.N) and CI runs do not (the Update menu item still works)

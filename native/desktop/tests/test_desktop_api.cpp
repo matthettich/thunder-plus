@@ -55,6 +55,11 @@ int main() {
     out.clear(); api.handle("{\"ch\":\"thunder:natural-scroll\",\"id\":3,\"a\":[]}"); CHECK(out[0].find("true") != std::string::npos, "natural-scroll asks the platform");
     CHECK(api.initJson().find("\"available\":false") != std::string::npos && api.initJson().find("Link") != std::string::npos, "initJson: link not available, with a reason"); }
 
+  // N4: only a sweep run (--sweep-dir / --cdp-port) tells the bridge to set thunderDesktop.sweep; a default api never does
+  { CHECK(api.initJson().find("sweep") == std::string::npos, "N4: the default initJson has no sweep flag");
+    DesktopApi::Config sc; sc.version = "9.9.9"; sc.sweep = true; DesktopApi sw(&plat, [](const std::string&) {}, sc);
+    CHECK(sw.initJson().find("\"sweep\":true") != std::string::npos, "N4: the sweep config says so in initJson"); }
+
   // files
   const fs::path dir = fs::temp_directory_path() / "tpd_desktop_api_test"; fs::remove_all(dir); fs::create_directories(dir);
   const std::string song = (dir / "a b.thunder").u8string();

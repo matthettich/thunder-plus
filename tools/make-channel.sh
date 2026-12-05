@@ -6,7 +6,7 @@
 #   tools/make-channel.sh origin/beta beta thunderbeta- "beta"
 #
 # What it does (the same steps used by hand for stable/ at build 338):
-#   - git archive of <ref>, without sounds/ (the copy reads ../sounds/), electron/, tests/, tools/, docs/, stable/, beta/
+#   - git archive of <ref>, without sounds/ (the copy reads ../sounds/), electron/, tests/, tools/, docs/, stable/, beta/, io/ (the native helper's sources: the page never loads them; audit R-3)
 #     and the repo's own notes;
 #   - sounds/ paths in index.html and sw.js point one folder up;
 #   - the service worker's cache is renamed <cache-prefix>… and only clears its own old caches, so the main app's
@@ -34,7 +34,7 @@ rm -rf "$DIR"; mkdir -p "$DIR"
 git archive "$REF" | tar -x -C "$DIR" \
   --exclude='sounds' --exclude='electron' --exclude='tests' --exclude='tools' --exclude='docs' \
   --exclude='stable' --exclude='beta' --exclude='.github' --exclude='HANDOVER.md' --exclude='package.json' \
-  --exclude='gs-tracker.png' --exclude='.gitignore'
+  --exclude='gs-tracker.png' --exclude='.gitignore' --exclude='io'
 SHA=$(git rev-parse --short "$REF")
 
 # ../sounds/

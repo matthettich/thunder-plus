@@ -257,7 +257,7 @@ void DesktopApi::reply(const std::string& id, const std::string& v) { if (id.emp
 void DesktopApi::push(const char* ch, const std::string& v) { emit_(std::string("{\"t\":\"dpush\",\"ch\":\"") + ch + "\",\"v\":" + (v.empty() ? "null" : v) + "}"); }
 
 std::string DesktopApi::initJson() const {
-  return "{\"version\":" + jsonQuote(cfg_.version) + ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not in the native desktop shell yet (H8)\"},"
+  return "{\"version\":" + jsonQuote(cfg_.version) + (cfg_.sweep ? ",\"sweep\":true" : "") + ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not in the native desktop shell yet (H8)\"},"
          "\"io\":{\"available\":false}}";
 }
 
