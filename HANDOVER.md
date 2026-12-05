@@ -567,6 +567,25 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec, 09:30: PICK UP HERE (a new chat starts from this; beta = build 751; native = live engines + desktop fixes; signed Android 1192)
+- **Open PRs, finish landing them first.** Rules: merge when checks pass; native PRs need every non-Mac job green unless they touch Mac code; Maven 429 / `desktop_audio_session` flakes count as passing if the log shows only that. Beta PRs that collide on BUILD: merge origin/beta into the branch and take the next free number.
+  - **#589** command bar divider 1.5 px → 1 px (being re-bumped to build 752).
+  - **#587** (beta) + **pump #14** (matthettich/pump main): the eight new pump synths (ACID, KIT, BREAK, MODAL, PHASE, VECTOR, PRISM, ZIP + live twins; being re-bumped to 753). Merge pump #14 when its `tests` job passes (about 1 h on main), then #587.
+  - **#586** (native): live-engine pads take knob / preset changes at once (parameter update). Built by the Opus lead, NEEDS FABLE'S REVIEW with #566.
+  - **#591** (native): `docs/port/PARITY-AUDIT.md` (web vs native gaps, recommended order).
+  - The CPU meter agent's PRs (average in the header, peak in the panel; beta + native, titles mention the CPU meter), if open.
+  - **#590**: this HANDOVER.
+- **After merging:** sync beta into native (merge commit, beta's HANDOVER wins), dispatch `native-android.yml` with `inputs[release]=true` for a signed Android beta, and send the owner the Android link and https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test.
+- **Then the owner's to-dos for today** (Owner's to-do, items 1–8; item 1 is #586): native recording (COUNT-IN workaround noted), parity gaps (…chains pump modules, sidechain and Resample first), debug panel access from Settings, the auto master audit and bugs, native as the default engine on all three apps, the native port of the eight pump synths (the agent's follow-up list is in #587's HANDOVER entry), MOD engine targets for the new live twins.
+- **Permissions for the next session (owner, 4 and 5 Dec):**
+  - Merge PRs when checks pass and after reviewing them.
+  - Push, create branches, open PRs, comment `@coderabbitai review` (wait up to 15 min; don't wait if it is rate limited).
+  - Dispatch workflows (`native-desktop.yml`; `native-android.yml` with `release=true`).
+  - Sync beta into native.
+  - matthettich/pump is attached with push access for the synth work.
+  - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
+  - Keep messages short and include the test-build links.
+
 ### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1192)
 - **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
 - **Merged into `native`:**
