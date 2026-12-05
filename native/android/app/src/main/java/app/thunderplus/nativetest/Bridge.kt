@@ -98,6 +98,8 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     private fun onPageMessage(m: WebMessageCompat) {
         if (m.type == WebMessageCompat.TYPE_ARRAY_BUFFER) { if (LiveBridge.liveSession) LiveBridge.onBytes(m.arrayBuffer) else onBytes(m.arrayBuffer); return }
         val s = m.data ?: return
+        // debug panel tab (debug.tab / debug.open): shell-only, answered here before anything reaches the live host, the N0 core or ThunderHost.command (DebugTab.kt)
+        if (DebugTab.handle(s, DebugTab.state(activity))) { DebugTab.onChange?.invoke(); return }
         // N2 H3: songs and samples (file.*) work in every mode: the live host, the N0 test core, no engine at all
         if (BridgeTranslator.typeOf(s)?.startsWith("file.") == true) { SongFiles.handle(activity, s); return }
         // N2 H5-1: the recovery copy of a swipe-away (recovery.get / recovery.drop)

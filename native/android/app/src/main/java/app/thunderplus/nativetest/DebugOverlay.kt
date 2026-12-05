@@ -45,6 +45,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
     /** Everything the handle shows and hides: the explicit list collapse works on (P3-2). */
     private val panel = ArrayList<View>()
     private var collapsed = true
+    private val tab = DebugTab.state(act)
 
     /** P2-5: one worker for the overlay's slow button actions (a tap used to start a new Thread). */
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "thunder-overlay-work").also { t -> t.isDaemon = true } }
@@ -79,7 +80,16 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         setBackgroundColor(if (c) Color.TRANSPARENT else Color.argb(235, 0, 0, 0)); handle.text = if (c) "≡" else "Hide panel"
         handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (c) 18f else 10f)   // 1 Dec: the collapsed glyph was 10 sp on a 14 dp strip
         applyPlacement()
+        applyVisibility()
     }
+
+    /** The tick (DebugTab.kt): collapsed and not ticked, the overlay is not on screen at all; a debug.open or the volume chord expands it anyway, and closing it returns to the tick's state. */
+    private fun applyVisibility() { tab.apply { if (collapsed) closePanel() else openPanel() }; visibility = if (tab.overlayVisible) View.VISIBLE else View.GONE }
+
+    /** debug.tab / debug.open / the volume chord: main thread. */
+    fun onDebugTabChanged() { if (tab.open == collapsed) setCollapsed(!tab.open) else applyVisibility() }
+    /** The volume chord: expand when closed, close when open. */
+    fun toggleFromChord() { setCollapsed(!collapsed) }
 
     /**
      * Collapsed: only a small tab (48dp x 48dp since 1 Dec, was 14dp x 56dp: the owner could not hit it on the Fold; 48 dp is the Material minimum for a touch target; a "≡" glyph, 18 sp, was 10 sp) on the LEFT edge, vertically centred, inside the content area (no negative margins, so nothing clips it), clear of the top tab row and of the pad EDIT button (bottom right).
@@ -165,6 +175,7 @@ class DebugOverlay(private val act: Activity, private val loadPage: (String) -> 
         val results = ScrollView(act).apply { addView(resultsBox); layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (120 * act.resources.displayMetrics.density).toInt()) }
         panel.addAll(listOf(verdict, readout, runLines, runRow, ctlRow, midiRow, midiLine, liveRow, liveLine, aheadRow, updRow, results))
         addView(handle); panel.forEach { addView(it) }
+        DebugTab.onChange = { ui.post { onDebugTabChanged() } }
         setCollapsed(true)
     }
 

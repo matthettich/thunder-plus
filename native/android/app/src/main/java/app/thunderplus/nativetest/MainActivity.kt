@@ -182,6 +182,14 @@ class MainActivity : Activity() {
         scheduleLift(kFrontGraceMs)
     }
 
+    private val chord = VolumeChord()
+    /** The debug panel's fallback way in (works with a page that never sends debug.tab): volume Up, Up, Down, Down within 3 s. The keys are NOT consumed: the volume still changes. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.repeatCount == 0 && (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            chord.onKey(keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP, SystemClock.uptimeMillis())) overlay.toggleFromChord()
+        return super.onKeyDown(keyCode, event)
+    }
+
     /** N2 H5: Back (the gesture, the button, predictive back): the WebView's history first, otherwise the app goes to the background and KEEPS PLAYING; it never finishes the activity (ShellPolicy.back). */
     private var backCb: Any? = null   // an android.window.OnBackInvokedCallback (API 33): held as Any so that Android 10 to 12 never load the class
     @android.annotation.TargetApi(33) private fun registerBack() {
