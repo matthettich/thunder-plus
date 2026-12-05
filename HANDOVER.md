@@ -567,6 +567,9 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec: Media Session artwork only on http(s) (build 748, branch `beta-mediasession-scheme`)
+- The shells' sweep logged "MediaImage src can only be of http/https/data/blob scheme: app://thunder/icons/plus-icon-192.png" on every play. `msMeta` now passes the artwork only when `location.protocol` is http: or https: (`msArtOk()`); browsers are unchanged. Test: `tests/mediasession-scheme.test.js`.
+
 ### 5 Dec: Line Art ROWS colour, no skin flash at start, WebKit colour / selection fixes (build 747, branch `beta-skin-startup`)
 - **ROWS box (owner: different colour from the boxes beside it on Line art).** Root cause: on the folded phone ROWS sits in the top bar (grey `--panel2` in Line art) but its buttons took the skin's button fill (white), while BPM / LPB and LEFT are transparent. `body.mob .top #tRowsV / #tRowsDn / #tRowsUp` now have `background:transparent`. Desktop was already consistent in every skin (checked all skins, computed colours of ROWS vs REC / LEFT).
 - **Skin / Synth flash at start.** Root cause: the saved skin (`applySkin(skin)`) and the saved screen (`setView`, near the end of the app script) apply after the first paint, and `view` defaults to `'synth'`. A tiny inline script in `<head>` now sets `data-skin` / `data-skinbase` from localStorage and adds `html.booting` (`visibility:hidden` on body, background from `thunderplus-skinbg-v1`, saved by `applySkin`); the app removes it right after the saved view is restored, and a 3 s timer removes it anyway.

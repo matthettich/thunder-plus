@@ -96,7 +96,7 @@ void finishSelfTest(bool ok, const std::string& rep, UINT code = 0) {
 class WinPlatform : public tpd::IPlatform {
  public:
   std::string pickOpenFile(const std::string& startDir) override {
-    if (g_selftest) return "";
+    if (g_selftest || g_cdpPort > 0) return "";   // N4: a sweep run (--cdp-port) never opens a native dialog on the CI runner: Open answers "cancelled" (as the Mac's --sweep-dir run does)
     std::wstring buf(32768, L'\0'), dir = W(startDir);
     OPENFILENAMEW o{}; o.lStructSize = sizeof o; o.hwndOwner = g_hwnd; o.lpstrFile = &buf[0]; o.nMaxFile = (DWORD)buf.size();
     o.lpstrFilter = L"Thunder Plus project (*.thunder, *.json)\0*.thunder;*.json\0All files\0*.*\0"; o.lpstrInitialDir = dir.empty() ? nullptr : dir.c_str();
@@ -104,6 +104,7 @@ class WinPlatform : public tpd::IPlatform {
     return GetOpenFileNameW(&o) ? U(buf.c_str()) : std::string();
   }
   std::string pickSaveFile(const std::string& dir, const std::string& name, const std::string& filterName, const std::string& ext) override {
+    if (g_cdpPort > 0 && !g_selftest) return "";   // N4: sweep run: Save / out-pick answer "cancelled", no dialog
     if (g_selftest) {   // P1-1: the selftest's render write goes to a real temp file (a name starting "tpd-selftest-"); every other Save dialog answers "cancelled"
       if (name.compare(0, 13, "tpd-selftest-") != 0) return "";
       wchar_t tmp[MAX_PATH + 2]; const DWORD n = GetTempPathW(MAX_PATH, tmp);
@@ -118,6 +119,7 @@ class WinPlatform : public tpd::IPlatform {
     return GetSaveFileNameW(&o) ? U(buf.c_str()) : std::string();
   }
   void showInFolder(const std::string& path) override {
+    if (g_cdpPort > 0) return;   // N4: sweep run: no Explorer window
     PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(W(path).c_str());
     if (pidl) { SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0); ILFree(pidl); }
   }
@@ -166,8 +168,8 @@ class WinPlatform : public tpd::IPlatform {
     if (ses) WinHttpCloseHandle(ses);
     return ok;
   }
-  void openUrl(const std::string& url) override { if (url.rfind(tpd::kReleasesPrefix, 0) == 0) ShellExecuteW(nullptr, L"open", W(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
-  void notify(const std::string& title, const std::string& message) override { MessageBoxW(nullptr, W(message).c_str(), W(title).c_str(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND); }
+  void openUrl(const std::string& url) override { if (g_cdpPort > 0) return; /* N4: sweep run: no browser launch */ if (url.rfind(tpd::kReleasesPrefix, 0) == 0) ShellExecuteW(nullptr, L"open", W(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+  void notify(const std::string& title, const std::string& message) override { if (g_cdpPort > 0) return; /* N4: sweep run: no modal MessageBox */ MessageBoxW(nullptr, W(message).c_str(), W(title).c_str(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND); }
 };
 WinPlatform g_plat;
 
@@ -242,7 +244,7 @@ void onControllerReady() {
   g_ctrl->get_CoreWebView2(&g_web);
   ComPtr<ICoreWebView2Settings> st; g_web->get_Settings(&st);
   // (L-3) DevTools only on request: --devtools or --cdp-port
-  if (st) { st->put_IsStatusBarEnabled(FALSE); st->put_AreDevToolsEnabled(g_devtools || g_cdpPort > 0 ? TRUE : FALSE); st->put_IsZoomControlEnabled(FALSE); }
+  if (st) { st->put_IsStatusBarEnabled(FALSE); st->put_AreDevToolsEnabled(g_devtools || g_cdpPort > 0 ? TRUE : FALSE); if (g_cdpPort > 0) st->put_AreDefaultScriptDialogsEnabled(FALSE);   /* N4: sweep run: alert / confirm / prompt are dismissed, none is shown */ st->put_IsZoomControlEnabled(FALSE); }
   resizeWeb();
   EventRegistrationToken tok;
   g_web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
