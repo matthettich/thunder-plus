@@ -202,4 +202,18 @@ class WebFileRulesTest {
     @Test fun theWordsThePageHears() {
         assertEquals(listOf("saved", "cancelled", "failed"), SaveOutcome.values().map { it.wire })
     }
+
+    @Test fun aChosenFileThatHoldsDataNeedsAReplaceAnswer() {
+        assertTrue(ReplaceRules.needsAsk(1))
+        assertTrue(ReplaceRules.needsAsk(250_000))
+    }
+    @Test fun aFreshEmptyOrUnknownSizedFileDoesNotAsk() {
+        assertFalse(ReplaceRules.needsAsk(0))
+        assertFalse(ReplaceRules.needsAsk(null))
+        assertFalse(ReplaceRules.needsAsk(-1))
+    }
+    @Test fun theReplaceQuestionNamesTheFileAndCapsALongName() {
+        assertEquals("Replace song.thunder?", ReplaceRules.title("song.thunder"))
+        assertEquals("Replace " + "x".repeat(80) + "?", ReplaceRules.title("x".repeat(200)))
+    }
 }
