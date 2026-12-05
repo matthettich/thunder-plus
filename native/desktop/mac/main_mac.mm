@@ -210,6 +210,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
   TPDApp* me = self;
   o.requestFlush = [me] { dispatch_async(dispatch_get_main_queue(), ^{ [me flushToPage]; }); };
   o.deliver = [me](const std::string& text) { [me runInPage:"window.__thunderRecv(" + tpd::jsonQuote(text) + ")"]; };
+  o.sweep = !_sweepDir.empty();   // N4: only a sweep run (--sweep-dir) tells the page it may install its ?seqtest harness
   o.selfTest = _selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest
   o.onSelfTest = [me](bool ok, const std::string& rep) { std::printf("SELFTEST %s\n%s", ok ? "PASS" : "FAIL", rep.c_str()); std::fflush(stdout); _exit(ok ? 0 : 1); };   // _exit: the worker and audio threads are not unwound (L-9)
   { NSArray* sup = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES); if (sup.count) o.dataDir = S([sup[0] stringByAppendingPathComponent:@"Thunder Plus Native"]); }   // recovery copy, picked-paths list (its own folder: the Electron app uses "Thunder Plus")

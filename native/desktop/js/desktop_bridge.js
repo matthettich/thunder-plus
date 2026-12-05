@@ -193,6 +193,9 @@
     }
   };
 
+  /* N4: the UI sweeps' shells only (INIT.sweep comes from --sweep-dir / --cdp-port): the page installs its ?seqtest harness for thunderDesktop.sweep === true and for no other thunderDesktop (audit A-8). Read-only, not configurable. */
+  if (INIT.sweep === true) Object.defineProperty(window.thunderDesktop, 'sweep', { value: true, enumerable: true });
+
   /* ---------------------------------------------------------------- the shell's lines */
   window.__thunderRecv = function (text) {
     var lines = String(text).split('\n');

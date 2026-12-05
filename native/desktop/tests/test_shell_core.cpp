@@ -24,6 +24,9 @@ int main() {
   // the bootstrap constants
   { const char js[] = "// the __TPD_INIT__ word in a comment stays\nvar INIT = __TPD_INIT__;"; const std::string s = core.bootstrapScript(js, sizeof js - 1); CHECK(s.find("var INIT = {") != std::string::npos && s.find("var INIT = __TPD_INIT__") == std::string::npos && s.find("\"version\":\"1.2.3\"") != std::string::npos, "bootstrap: constants in place: %s", s.c_str()); }
   { const char js[] = "var INIT = __TPD_INIT__;"; const std::string s = core.bootstrapScript(js, sizeof js - 1); CHECK(s.find("window.top===window") != std::string::npos && s.find("location.protocol==='app:'") != std::string::npos && s.find("var INIT = {") != std::string::npos, "S-2: the bootstrap runs in the main frame of app://thunder only"); }
+  // N4: the sweep flag reaches the bootstrap only in a sweep run, and the bridge sets it read-only
+  { const char js[] = "var INIT = __TPD_INIT__;"; CHECK(core.bootstrapScript(js, sizeof js - 1).find("sweep") == std::string::npos, "N4: a normal launch's bootstrap has no sweep flag");
+    ShellCore::Options so = o; so.sweep = true; ShellCore sc(&plat, so); CHECK(sc.bootstrapScript(js, sizeof js - 1).find("\"sweep\":true") != std::string::npos, "N4: a sweep launch's bootstrap has it"); }
   // D: reaches the API; its reply is batched until flush()
   core.onPageMessage("D:{\"ch\":\"thunder:upd-state\",\"id\":5,\"a\":[]}");
   CHECK(flushes == 1 && delivers == 0, "a reply asks for one flush and is not delivered until flush()");

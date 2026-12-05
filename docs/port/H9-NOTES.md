@@ -28,6 +28,8 @@ In a sweep run the shell never blocks on a native dialog (Open / Save answer "ca
 - A layout row measured at a window size the Mac could not give is a NOTE, not a PASS (the runner's screen is 1024x768; a sweep window may be larger than the screen only because `TPDWindow` does not clamp it).
 - Real input: `TPD_KEYS=native` sends every key as a real `NSEvent` (the Option characters and dead keys a Mac keyboard makes), `TPD_MOUSE=native` every click.
 
+**The page's harness is opt-in (N4, 4 Dec).** Audit A-8 (beta build 742) stopped the page installing `window.__seqTest` whenever `window.thunderDesktop` exists, which left both shells' sweeps waiting ("the shell did not become ready in 120 s": `ready.mjs` waits for `__seqTest`). The page now installs it for `?seqtest` when there is no `thunderDesktop` OR `thunderDesktop.sweep === true` (beta PR "Sweep harness: opt-in for native test shells"). The shells set that flag only in a sweep run: `ShellCore::Options::sweep` (Mac: `--sweep-dir`; Windows: `--cdp-port`) -> `DesktopApi::Config::sweep` -> `initJson()` carries `"sweep":true` -> `js/desktop_bridge.js` does `Object.defineProperty(window.thunderDesktop, 'sweep', {value:true, enumerable:true})` (read-only, not configurable) before the page's script runs. A normal launch has no `sweep` property at all. Checks: `test_desktop_api` (default `initJson()` has no sweep; the sweep config has it) and `test_shell_core` (the bootstrap script has it only with `Options::sweep`). Electron never sets it.
+
 ## 2. What is covered, what is not (CI, the macOS arm64 job; every step is a gate unless marked)
 
 | Step | Checks | Result (last green read) |

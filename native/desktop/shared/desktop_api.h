@@ -69,6 +69,7 @@ class DesktopApi {
     bool asyncIo = false;                      // T-1: file reads / writes and base64 decoding run on a worker thread and the reply is emitted from there (Emit must then be thread-safe); false: inline (tests)
     std::function<void()> onSaved;             // a project file was written (any thread): the recovery copy is older than the save
     std::vector<std::string> allowDirs;        // S-1: folders whose files the page may read / write without a dialog (the app's own songs folder, if there is one; none today)
+    bool sweep = false;                        // N4: the UI sweeps' shells (--sweep-dir / --cdp-port) only: initJson() says so and the bridge sets thunderDesktop.sweep = true, which the page needs before it installs its ?seqtest harness
     bool autoUpdateCheck = false;              // H8: look for a newer release 8 s after start and every 4 h (a release build only; the shells leave it off for dev builds, --selftest and --null-audio)
     std::string allowFile;                     // S-1: where the list of picked paths is kept between runs (so "Open recent" works); "" = this run only
   };
