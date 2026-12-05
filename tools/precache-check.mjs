@@ -25,5 +25,18 @@ for (const page of ['index.html', 'chains/index.html', 'waves/index.html']){
     if (!cached.has(p)) problems.push(page + ' links ' + m[1] + ', which sw.js does not precache');
   }
 }
+// The audio-thread core is loaded from a URL built in code (CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV), so the
+// pattern above cannot see it. Check the URL the page builds against sw.js (review R-4).
+{
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const build = (idx.match(/const BUILD = (\d+);/) || [])[1], rev = (idx.match(/const CORE_REV = (['"`])([^'"`]+)\1;/) || [])[2];
+  if (!build || !rev) problems.push('could not read BUILD / CORE_REV from index.html: update this check (review R-4)');
+  else {
+    const p = 'core/seq-core.js', want = build + '-' + rev;
+    if (!fs.existsSync(path.join(ROOT, p))) problems.push('index.html loads ' + p + ', which does not exist');
+    else if (!cached.has(p)) problems.push('index.html loads ' + p + '?v=' + want + ', which sw.js does not precache');
+    else if (cached.get(p) !== want) problems.push('index.html loads ' + p + '?v=' + want + ', but sw.js precaches ?v=' + (cached.get(p) || '(none)'));
+  }
+}
 if (problems.length){ console.error('precache check: ' + problems.length + ' problem(s)\n  ' + [...new Set(problems)].join('\n  ')); process.exit(1); }
 console.log('precache check: ' + cached.size + ' precached files, every versioned file the pages load matches sw.js');

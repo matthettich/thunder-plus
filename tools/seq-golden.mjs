@@ -375,7 +375,7 @@ const browser = await chromium.launch({ ...(CHROME ? { executablePath: CHROME } 
 let failed = !LIVE_OK;
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  page.on('pageerror', e => console.error('page error:', e.message));
+  page.on('pageerror', e => { console.error('page error:', e.message); failed = true; });   // audit H-4: a page that throws fails the run
   await page.goto(`http://localhost:${port}/index.html?seqtest=1`);
   await page.waitForFunction(() => !!window.__seqTest, null, { timeout: 30000 });
   await page.waitForTimeout(1500);   // let the app's own first-run work settle

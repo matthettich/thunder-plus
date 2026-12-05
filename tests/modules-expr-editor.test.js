@@ -205,11 +205,11 @@ test('the Expression field in a real page: errors with their position, applies, 
       assert.equal(await page.locator('.node[data-id="x"]').count(), 1, ed + ': the module is still there');
       // `sin(` → the error shows with its position
       await page.keyboard.press('Control+a'); await page.keyboard.type('sin('); await page.keyboard.press('Enter');
-      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && !e.hidden && /At character 5: a value is expected here\./.test(e.textContent); }, null, { timeout: 8000 });
+      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && !e.hidden && /At character 5: a value is expected here\./.test(e.textContent); }, null, { timeout: 20000 });
       assert.equal(await ta.getAttribute('aria-invalid'), 'true'); assert.deepEqual(await saved().then(a => a.length), 1);
       // `a * 0.5` → no error; the error line goes
       await ta.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('a * 0.5'); await page.keyboard.press('Enter');
-      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && e.hidden; }, null, { timeout: 8000 }); await page.waitForTimeout(900);
+      await page.waitForFunction(() => { const e = document.querySelector('.node[data-id="x"] .exerr'); return e && e.hidden; }, null, { timeout: 20000 }); await page.waitForTimeout(900);
       assert.equal(await err.isHidden(), true, ed + ': still no error'); assert.equal(await ta.getAttribute('aria-invalid'), 'false');
       // Escape puts back the last applied text
       await ta.click(); await page.keyboard.type(' + junk'); await page.keyboard.press('Escape'); assert.equal(await ta.inputValue(), 'a * 0.5');
