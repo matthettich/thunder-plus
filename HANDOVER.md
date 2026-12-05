@@ -1409,6 +1409,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
    - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
 
+7. **Android app: start on the native engine every time it reopens** (owner, 5 Dec). Today a reopen can come back on the old (web) engine. Make Native the default at launch on Android (the engine choice in Settings › Sound › Advanced › Engine), keeping the automatic fall-back for a song the native engine can't play.
+
 0a. **Fable: review PR #566 (live engines in the real-time host; merged before review on the owner's word, 4 Dec 23:41).** Read `docs/port/LIVE-ENGINES-HOST-NOTES.md` section 3 on `native` line by line (the audio-thread pool adoption). Until then, treat live-engine pads on native as unreviewed.
 0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
