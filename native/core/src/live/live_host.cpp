@@ -758,6 +758,7 @@ int LiveHost::chainEdit(const uint8_t* ops, size_t n, int64_t at) {
         const Json m = mods.at(k); if (!m.isObj() || m.str("id") != id) continue;
         const std::string_view ty = m.str("type");
         if (ty == "trackIn" || ty == "chainOut" || ty == "scin" || ty == "scout") return THUNDER_LIVE_E_ARG;
+        if ((ty == "send" || ty == "recv") && name == "lab") return THUNDER_LIVE_E_ARG;   // a label is another cable set: structural (cdiff.cpp, ChainsLive::apply); the shell publishes the patch, never compiled on the audio thread
         found = true;
       }
       if (!found) return THUNDER_LIVE_E_ARG;
