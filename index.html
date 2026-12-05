@@ -8860,7 +8860,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=18';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=19';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25648,7 +25648,7 @@ const ncSongHost = () => ({
   notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
-  cpuIn:l => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (l - p.v) * 0.3 : l, t:now}; },   // NATIVE CPU (build 717): the clock event's load; eased (0.3) so the header does not jump
+  cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 751): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
@@ -27965,7 +27965,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 750;
+const BUILD = 751;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36857,6 +36857,8 @@ const mbuf = new Float32Array(512), mbuf2 = new Float32Array(1024);
 // the time the track effects take, which is most of what the tracker adds.
 /* NATIVE CPU (build 717): while the native engine plays, the page's own worklets do almost nothing, so the meter shows the engine's own load (the bridge's clock event, 1 = all of real time). null otherwise: the web path is unchanged. */
 function ncCpu(){ return tp.on && tp.nc && cpu.nat && performance.now() - cpu.nat.t < 1500 ? cpu.nat.v : null; }
+/* 5 Dec (build 751): the native PEAK hold, only where the shell also sends the average (then ncCpu() is the average); null from an older shell, whose one figure is ncCpu(). */
+function ncPeak(){ return tp.on && tp.nc && cpu.nat && cpu.nat.avg && performance.now() - cpu.nat.t < 1500 ? cpu.nat.pk : null; }
 function fxLoads(){
   const L = []; if (!rt) return L;
   rt.pl.buses.forEach((b, t) => { if (t < NT && b.fx) L.push([d2(t + 1), b.fx.load || 0]); });
@@ -36923,7 +36925,7 @@ function cpuMeter(){
   const txt = v == null ? '0%' : Math.round(v * 100) + '%', wid = v == null ? '0' : Math.min(100, v * 100).toFixed(0) + '%';
   const drop = now - glitch.t < 3000;   // a dropout in the last 3 s turns the meter red
   const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (nv == null && ((cap && cap.under > 0) || drop)));   // (native: the browser's own dropout counters say nothing about the native engine)
-  const ttl = nv != null ? 'Native (beta)’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
+  const ttl = nv != null ? (ncPeak() != null ? 'Native (beta)’s average cost over about a second: how much of real time it uses for every sound, effect and voice. Short peaks over 100% are absorbed by the buffer; it can’t keep up when this stays near or over 100%. Tap for the peak.' : 'Native (beta)’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.') : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
     + (glitch.n ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
   // BATTERY: touch the DOM only when something shown changed (a rewrite every 500 ms kept the page restyling while idle)
   const key = txt + '|' + wid + '|' + warn + '|' + hot + '|' + ttl; if (b._cpuKey === key) return; b._cpuKey = key;
@@ -36995,7 +36997,7 @@ function cpuRank(m){
   const sum = parts.reduce((a, x) => a + x.v, 0), total = typeof m.total === 'number' ? m.total : null, list = parts.slice();
   if (total != null && (total - sum >= 0.02 || m.native)) list.push({name:m.native ? 'Native (beta), everything in it (drums, synths, effects, mixing)' : 'Everything else in the audio engine (drums, synth voices, mixing)', v:total - sum, part:false});
   list.sort((a, b) => b.v - a.v); const top = list.slice(0, 5).map(x => ({name:x.name, share:pct(x.v), v:x.v, part:x.part}));
-  const head = m.native ? 'Native (beta): ' + pct(total) + ' of real time. This is the engine’s whole cost; there is no per-effect breakdown yet.' : total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
+  const head = m.native ? (m.peak != null ? 'Native (beta): average ' + pct(total) + ' · peak ' + pct(m.peak) + ' of real time. Short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%. This is the engine’s whole cost; there is no per-effect breakdown yet.' : 'Native (beta): ' + pct(total) + ' of real time. This is the engine’s whole cost; there is no per-effect breakdown yet.') : total != null ? 'Audio engine: ' + pct(total) + ' of its time' + (m.peak != null && m.peak - total >= 0.05 ? ', peak ' + pct(m.peak) : '') : 'This browser doesn’t report the whole audio engine, so only the parts below are counted.';
   const d = m.drops | 0, l = m.late | 0, st = m.stalls | 0, s = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   let keep;
   if (total != null && total > 1) keep = 'Not keeping up: the audio engine is over 100%.';
@@ -37031,7 +37033,7 @@ function cpuFxTop(A, sl, nameOf){
 }
 function cpuMeasured(){
   const nv = ncCpu();
-  if (nv != null) return {total:nv, peak:null, parts:[], native:true, drops:0, late:0, worstLate:0, stalls:0, playing:true, engine:true, latency:latOf(), lowPower:!!lpOn, screen:scrRead('draw'), seqPage:null};   // (the page's own drops / late notes are about its worklets, not the native engine)
+  if (nv != null) return {total:nv, peak:ncPeak(), parts:[], native:true, drops:0, late:0, worstLate:0, stalls:0, playing:true, engine:true, latency:latOf(), lowPower:!!lpOn, screen:scrRead('draw'), seqPage:null};   // (the page's own drops / late notes are about its worklets, not the native engine)
   const now = performance.now(), cap = cpu.cap && now - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && now - cpu.probe.t < 1500 ? cpu.probe : null;
   const tn = t => { const nm = S.mix && S.mix[t] && S.mix[t].nm; return 'Track ' + d2(t + 1) + (nm ? ' ' + nm : ''); }, parts = [];
   if (rt){ rt.pl.buses.forEach((b, t) => { if (t >= NT) return; if (b.fx && b.fx.load) parts.push({name:'Effects · ' + tn(t) + cpuFxTop(S.tfx[t], b.fx.sl, fxNameOf), v:b.fx.load}); if (b.chn && b.chn.load) parts.push({name:'Chains · ' + tn(t), v:b.chn.load}); });
@@ -38731,6 +38733,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [751, '5 Dec', ['Native app: the CPU meter in the header now shows the average load over about a second, not the peak, so it no longer reads 120% when nothing is wrong. Tap it for "average X% \u00b7 peak Y%" and a plain line: short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%.']],
   [750, '5 Dec', ['Behind the scenes (native app): changing the audio device, sample rate or pre-render no longer logs a stray "no put with id" error from the pad transfer.']],
   [749, '5 Dec', ['Windows desktop app: Settings \u2192 Sound has an Exclusive mode switch (lowest latency; other apps go silent) when the output device can do it. The line below the device says Exclusive, or Shared and why it was refused.']],
   [748, '5 Dec', ['Behind the scenes: the lock-screen / notification artwork is only set in a browser (http or https); inside the desktop apps it is skipped, which also removes a warning from their log.']],

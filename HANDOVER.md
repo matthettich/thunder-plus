@@ -594,6 +594,11 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
 - **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
 
+### 5 Dec: native CPU meter shows the average, the panel the peak (build 751, branch `beta-cpu-avg`, PR into `beta`; shell side: `native-cpu-avg`, PR into `native`)
+- Owner: "My CPU meter is getting as high as 120 without noticeable dropout or issues... it's confusing." Cause: the native `load` is a PEAK hold (one slow block jumps it over 100 % and it decays slowly); on Android the renderer runs ahead into a buffer, so short spikes are absorbed.
+- Clock event now carries `load` (still the peak hold, unchanged) and a new `loadAvg` (exponential average, tau about 1 s). Page: `cpuIn(l, a)`: the header (`ncCpu()`) shows the average (eased 0.3 as before); `ncPeak()` is the peak, only when the shell sent an average. An older shell that sends only `load`: its one figure is shown as before and the panel has no peak line. Panel head: "average X% · peak Y% of real time" plus the line "short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%". `thunder-core-client.js` is `?v=19`. Test `tests/cpu-native-avg.test.js`.
+- [ ] (punch list) Native app (Fold / Mac / Windows): play a heavy song. The header CPU stays steadily below the old reading and does not flash to 100%+ for one slow block. Tap it: "average X% · peak Y%" and the plain line. Needs the native build with the matching shell change (PR `native-cpu-avg`); with an older shell the meter behaves as before.
+
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
 - Fix in `thunder-core-client.js` (works for Android too: same protocol): `engine up:false` now resets the pad queue (a put finishing after it is freed, not used); put ids below `P.idFloor` (set at every pad reset) are an earlier engine's, so an `err buf.use "no put with id N"` for one is ignored. Test: `tests/native-client.test.js` (last test). Client `?v=18`.
@@ -1411,6 +1416,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Native CPU meter (5 Dec; build 751)**
+- [ ] **CPU meter on the native apps (build 751 + the matching shell).** Play a heavy song. The header CPU is the average over about a second: it no longer jumps to 100%+ for one slow block. Tap it: "average X% · peak Y%" and one plain line (short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%). Does a reading near 100% now go with real dropouts?
 
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
