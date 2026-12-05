@@ -28,7 +28,8 @@ struct AudioConfig {
   std::string outId;
   int sampleRate = 0;
   int bufferFrames = 0;
-  bool operator==(const AudioConfig& o) const { return outId == o.outId && sampleRate == o.sampleRate && bufferFrames == o.bufferFrames; }
+  bool exclusive = false;   // N4: ask for WASAPI exclusive mode (Windows only; ignored, and reported as not granted, elsewhere). The open falls back to shared when the device refuses, and says so (AudioOut::sharedWhy).
+  bool operator==(const AudioConfig& o) const { return outId == o.outId && sampleRate == o.sampleRate && bufferFrames == o.bufferFrames && exclusive == o.exclusive; }
 };
 
 // H7: the MIDI side of a running engine, implemented by MidiManager (midi_manager.h). LiveHost calls it in the order of the Android shell's live_jni.cpp start / teardown; every method but audioBlock and the
@@ -73,6 +74,10 @@ class AudioOut {
   virtual bool lost() const { return false; }                                            // the stream stopped by itself (the device went away)
   virtual int reroutes() const { return 0; }                                             // how many times the OS moved the stream to another device by itself (the default output changed); the clock map is republished
   virtual std::string deviceId() const { return std::string(); }                         // the id the output opened ("" = not known)
+  // N4. Valid after open() succeeded (constants until close()).
+  virtual bool exclusive() const { return false; }                                       // the device runs in WASAPI exclusive mode
+  virtual std::string sharedWhy() const { return std::string(); }                        // exclusive was asked for and NOT granted: why (""  = nothing to report)
+  virtual int hwLatencyFrames() const { return 0; }                                // the part of latencyFrames() that is the device's own delay beyond the callback's buffer (0: not known)
 };
 using AudioOutFactory = std::function<std::unique_ptr<AudioOut>()>;
 
@@ -94,7 +99,7 @@ class LiveHost {
   AudioConfig audioConfig() const { std::lock_guard<std::mutex> g(life_); return cfg_; }
   struct OpenNote { bool fellBack = false; std::string requested, actualName, actualId; };
   OpenNote openNote() const { std::lock_guard<std::mutex> g(life_); return note_; }
-  struct AudioInfo { bool open = false; std::string name, id; double sampleRate = 0; int periodFrames = 0, latencyFrames = 0; bool lost = false; };
+  struct AudioInfo { bool open = false; std::string name, id; double sampleRate = 0; int periodFrames = 0, latencyFrames = 0, hardwareLatencyFrames = 0; bool lost = false, exclusive = false, exclusiveWanted = false; std::string why; };
   AudioInfo audioInfo() const;
   // MIDI (null: no MIDI). Set before start(); not owned.
   void setMidi(MidiService* m) { std::lock_guard<std::mutex> g(life_); midi_ = m; }

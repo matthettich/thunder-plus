@@ -18,6 +18,17 @@
 #include <CoreAudio/CoreAudio.h>
 #include <CoreFoundation/CoreFoundation.h>
 #endif
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>   // IAudioClient::GetStreamLatency (miniaudio keeps the client as a ma_ptr in ma_device::wasapi; its own COM wrappers are private to miniaudio_impl.c)
+#endif
 
 namespace tpd {
 namespace {
@@ -114,6 +125,28 @@ unsigned currentBufferFrames(const ma_device_id*, bool) { return 0; }
 unsigned hardwareLatencyFrames(const ma_device_id*, bool) { return 0; }
 #endif
 
+// N4: the output's delay on Windows. CONTROL THREAD only (open / start): it makes COM calls.
+// WASAPI says it in IAudioClient::GetStreamLatency (the pipeline's delay beyond the frames the client has handed over: in shared mode the audio engine's period plus the endpoint's, in exclusive mode the device's own buffering);
+// miniaudio keeps the client in ma_device::wasapi.pAudioClientPlayback. Returns DEVICE frames; 0 when it cannot tell (not WASAPI, the call failed, a figure over one second is nonsense).
+#if defined(_WIN32) && defined(MA_SUPPORT_WASAPI)
+unsigned wasapiOutputLatencyFrames(ma_device* d) {
+  if (!d || !d->pContext || d->pContext->backend != ma_backend_wasapi) return 0;
+  IAudioClient* c = static_cast<IAudioClient*>(d->wasapi.pAudioClientPlayback);
+  if (!c) return 0;
+  REFERENCE_TIME t = 0;   // 100 ns units
+  if (FAILED(c->GetStreamLatency(&t)) || t <= 0) return 0;
+  const double rate = d->playback.internalSampleRate > 0 ? (double)d->playback.internalSampleRate : (double)d->sampleRate;
+  const double frames = (double)t * 1e-7 * rate;
+  return (frames > 0 && frames < rate) ? (unsigned)(frames + 0.5) : 0;
+}
+// The frames the engine's buffer holds before the device: miniaudio's period x periods, or the endpoint buffer WASAPI actually granted when that is larger (low-latency shared mode: internalPeriodSizeInFrames is not the real buffer size).
+unsigned wasapiQueuedFrames(const ma_device* d) {
+  const unsigned viaPeriods = d->playback.internalPeriodSizeInFrames * (d->playback.internalPeriods ? d->playback.internalPeriods : 1);
+  const unsigned actual = d->wasapi.actualBufferSizeInFramesPlayback;
+  return actual > viaPeriods ? actual : viaPeriods;
+}
+#endif
+
 // ---- the device list -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 class MaEnum : public AudioEnumerator {
  public:
@@ -123,10 +156,11 @@ class MaEnum : public AudioEnumerator {
     ma_device_info *pPlay = nullptr, *pCap = nullptr; ma_uint32 nPlay = 0, nCap = 0;
     if (ma_context_get_devices(&g_ctx, &pPlay, &nPlay, &pCap, &nCap) != MA_SUCCESS) return {};
     const char* be = ma_get_backend_name(g_ctx.backend);
+    const bool canExcl = g_ctx.backend == ma_backend_wasapi;   // N4: WASAPI has an exclusive mode for its devices; CoreAudio and the rest do not
     std::vector<AudioEndpoint> eps;
     auto side = [&](const ma_device_info* arr, ma_uint32 n, bool input) {
       for (ma_uint32 i = 0; i < n; i++) {
-        AudioEndpoint e; e.input = input; e.raw = idHex(&arr[i].id); e.name = arr[i].name; e.backend = be ? be : ""; e.isDefault = arr[i].isDefault != 0;
+        AudioEndpoint e; e.input = input; e.raw = idHex(&arr[i].id); e.name = arr[i].name; e.backend = be ? be : ""; e.isDefault = arr[i].isDefault != 0; e.canExclusive = canExcl;
         const std::string key = (input ? "i" : "o") + e.raw;
         const DeviceDetail* cached = cache_.find(key);
         if (!cached) {   // the details (channels, rates) once per device id: asking a driver every second is not free
@@ -163,7 +197,7 @@ class MaOut : public AudioOut {
   void configure(const AudioConfig& c) override { want_ = c; }
   bool open(Callback cb, void* user, double* sampleRate, std::string* err) override {
     if (init_) { if (err) *err = "the output is already open (one open per object: close it first)"; return false; }   // the first stays as it was
-    closing_ = false; lost_ = false; reroutes_ = 0;   // a reused object starts clean (no callback can be running: init_ is false)
+    closing_ = false; lost_ = false; reroutes_ = 0; exclusive_ = false; why_.clear(); latency_ = 0; hw_ = 0;   // a reused object starts clean (no callback can be running: init_ is false)
     cb_ = cb; user_ = user;
     ma_device_id id; const bool haveId = !want_.outId.empty();
     if (haveId && !parseId(want_.outId, "out:", &id)) { if (err) *err = "not a device id: " + want_.outId; return false; }
@@ -171,6 +205,7 @@ class MaOut : public AudioOut {
     cfg.playback.pDeviceID = haveId ? &id : nullptr;
     cfg.playback.format = ma_format_f32;
     cfg.playback.channels = 2;
+    cfg.playback.shareMode = ma_share_mode_shared;
     cfg.sampleRate = (ma_uint32)want_.sampleRate;   // 0: the device's native rate
     cfg.periodSizeInFrames = (ma_uint32)want_.bufferFrames;
     if (want_.bufferFrames == 0) { const unsigned cur = currentBufferFrames(haveId ? &id : nullptr, false); if (cur) cfg.periodSizeInFrames = cur; }   // never resize the interface
@@ -178,31 +213,61 @@ class MaOut : public AudioOut {
     cfg.notificationCallback = &MaOut::notify;
     cfg.pUserData = this;
     cfg.performanceProfile = ma_performance_profile_low_latency;
-    ma_result r;
-    { std::lock_guard<std::mutex> g(g_ctxM); r = sharedContext(); if (r == MA_SUCCESS) r = ma_device_init(&g_ctx, &cfg, &dev_); }
-    if (r != MA_SUCCESS) { if (err) *err = std::string("ma_device_init failed: ") + ma_result_description(r); return false; }
+    // N4: exclusive when asked for AND the platform has it (WASAPI); the shared retry and the reason are the result, not a silent change (audio_devices.h: openMaybeExclusive)
+#if defined(_WIN32) && defined(MA_SUPPORT_WASAPI)
+    const bool excSupported = true;
+#else
+    const bool excSupported = false;
+#endif
+    const ExclusiveOpen eo = openMaybeExclusive(want_.exclusive, excSupported, "exclusive mode exists only for WASAPI on Windows (CoreAudio has no such mode)", [&](bool exclusive, std::string* e) {
+      cfg.playback.shareMode = exclusive ? ma_share_mode_exclusive : ma_share_mode_shared;
+      ma_result r;
+      { std::lock_guard<std::mutex> g(g_ctxM); r = sharedContext(); if (r == MA_SUCCESS) r = ma_device_init(&g_ctx, &cfg, &dev_); }
+      if (r != MA_SUCCESS && e) *e = std::string("ma_device_init failed: ") + ma_result_description(r);
+      return r == MA_SUCCESS;
+    });
+    if (!eo.ok) { if (err) *err = eo.err; return false; }
+    exclusive_ = eo.exclusive; why_ = eo.why;
     init_ = true; id_ = want_.outId; *sampleRate = (double)dev_.sampleRate; name_ = dev_.playback.name;
     period_ = (int)dev_.playback.internalPeriodSizeInFrames;
-    const double devRate = dev_.playback.internalSampleRate > 0 ? (double)dev_.playback.internalSampleRate : (double)dev_.sampleRate;
-    const unsigned hw = hardwareLatencyFrames(haveId ? &id : nullptr, false);
-    // what sits between the callback and the speaker: the callback's buffer (as many periods as miniaudio keeps queued: UNVERIFIED on CoreAudio, where it is one) plus the device's own delay, in the engine's frames
-    latency_ = (int)(((double)period_ * (double)(dev_.playback.internalPeriods ? dev_.playback.internalPeriods : 1) + (double)hw) * (double)dev_.sampleRate / devRate);
+    haveId_ = haveId; if (haveId) id_ma_ = id;
+    refreshLatency();
     return true;
   }
   bool start(std::string* err) override {
     const ma_result r = ma_device_start(&dev_);
     if (r != MA_SUCCESS) { if (err) *err = std::string("ma_device_start failed: ") + ma_result_description(r); return false; }
+    refreshLatency();   // control thread: WASAPI's figures are settled once the stream runs
     return true;
   }
   void close() override { if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }   // stops the callback
   int state() const override { return init_ ? (int)ma_device_get_state(&dev_) : 0; }
   std::string name() const override { return name_; }
   int periodFrames() const override { return period_; }
-  int latencyFrames() const override { return latency_; }
+  int latencyFrames() const override { return latency_.load(std::memory_order_relaxed); }
+  int hwLatencyFrames() const override { return hw_.load(std::memory_order_relaxed); }
+  bool exclusive() const override { return exclusive_; }
+  std::string sharedWhy() const override { return why_; }
   bool lost() const override { return lost_.load(std::memory_order_relaxed); }
   int reroutes() const override { return reroutes_.load(std::memory_order_relaxed); }
   std::string deviceId() const override { return id_; }
  private:
+  // CONTROL THREAD (open, start): what sits between the callback and the speaker, in the ENGINE's frames = the callback's buffer (as many periods as miniaudio keeps queued: UNVERIFIED on CoreAudio, where it is one;
+  // on WASAPI the larger of period x periods and the endpoint buffer granted) plus the device's own delay (CoreAudio: the device / safety-offset / stream properties; WASAPI: GetStreamLatency). Stored in atomics the poller reads.
+  void refreshLatency() {
+    const double devRate = dev_.playback.internalSampleRate > 0 ? (double)dev_.playback.internalSampleRate : (double)dev_.sampleRate;
+    double queued = (double)period_ * (double)(dev_.playback.internalPeriods ? dev_.playback.internalPeriods : 1);
+    unsigned hw = 0;
+#if defined(_WIN32) && defined(MA_SUPPORT_WASAPI)
+    queued = (double)wasapiQueuedFrames(&dev_);
+    hw = wasapiOutputLatencyFrames(&dev_);
+#else
+    hw = hardwareLatencyFrames(haveId_ ? &id_ma_ : nullptr, false);
+#endif
+    const double k = (double)dev_.sampleRate / devRate;
+    hw_.store((int)((double)hw * k), std::memory_order_relaxed);
+    latency_.store((int)((queued + (double)hw) * k), std::memory_order_relaxed);
+  }
   // THE AUDIO THREAD: the clock read, then the engine's callback.
   static void data(ma_device* d, void* out, const void*, ma_uint32 frames) {
     MaOut* s = static_cast<MaOut*>(d->pUserData);
@@ -215,7 +280,8 @@ class MaOut : public AudioOut {
     else if (n->type == ma_device_notification_type_rerouted) s->reroutes_.fetch_add(1);
   }
   ma_device dev_{}; bool init_ = false; Callback cb_ = nullptr; void* user_ = nullptr; std::string name_, id_; AudioConfig want_;
-  int period_ = 0, latency_ = 0;
+  int period_ = 0; bool exclusive_ = false, haveId_ = false; std::string why_; ma_device_id id_ma_{};
+  std::atomic<int> latency_{0}, hw_{0};
   std::atomic<bool> lost_{false}, closing_{false};
   std::atomic<int> reroutes_{0};
 };

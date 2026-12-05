@@ -35,8 +35,8 @@ Teardown order (`LiveHost::teardownLocked`): stop and transport(false) so the co
 ## Protocol additions (CORE-BRIDGE v1, additive)
 
 Down (all asks carry `id`):
-- `dev.list` -> `{ok, devices:[{id,inId,outId,name,backend,inputs,outputs,ins,outs,rates,isDefaultIn,isDefaultOut}], out, in, audio:{open,name,id,sr,buf,latOut}, input:{...}}`
-- `dev.open {out?, in?, sr?, buf?}` -> `{ok, rebuilt, fellBack, requested, audio, input, inError?}`. `sr` 0 or 8000..384000, `buf` 0 or 16..8192; 0 = the device's own. The same config again is a no-op (no rebuild). `buf` 0 never resizes the interface's buffer: the device's current CoreAudio size is used. The choice is saved to `audio.json`.
+- `dev.list` -> `{ok, devices:[{id,inId,outId,name,backend,inputs,outputs,ins,outs,rates,isDefaultIn,isDefaultOut,exclusive}], out, in, audio:{open,name,id,sr,buf,latOut,latHw,exclusive,shared,why?}, input:{...}}` (`exclusive` per device and the `audio` fields: see N4 below)
+- `dev.open {out?, in?, sr?, buf?, exclusive?}` -> `{ok, rebuilt, fellBack, requested, exclusive, shared, why?, audio, input, inError?}`. `sr` 0 or 8000..384000, `buf` 0 or 16..8192; 0 = the device's own. The same config again is a no-op (no rebuild). `buf` 0 never resizes the interface's buffer: the device's current CoreAudio size is used. The choice is saved to `audio.json`.
 - `rec.arm {ins:[ch...]}`, `rec.start`, `rec.stop` -> `{take, frames, sr, nch}`; `take {take, ch?, off?, n?}` -> reply `{ok, sr, nch, frames, hostNs0, latencyFrames}` plus `take.chunk {rid, c, off, b}` events (float32 base64, 64 MiB per call); `take.free {take}`.
 - `rt.reset`, `rt.snapshot` -> the A5 logger's fields (`sr`, `calls`, drift, worst callback, overruns).
 - `midi.cfg` is applied by `MidiManager` (still refused in a shell with no MIDI).
@@ -45,6 +45,21 @@ Up:
 - `{t:'dev',kind:'changed',devices:[...]}` (list changed), `kind:'lost'` (`which:'out'|'in'`, `id`, `fellBack?`), `kind:'reopened'`, `kind:'changed',wantedBack:'out'` (the wanted device is back; nothing is switched).
 - `{t:'rec',pk,frames,rec,full,dropped}` about 15 Hz while armed; `{t:'rec.done',take,partial:true,why,...}` when the input vanishes mid-take.
 - `{t:'midi.ports',devs,ins,ports,late,sent}` on change and every 3 s; `{t:'midi.in', ...}` (the Android shape: `f` host frame, `wall` ns, `port` token, message).
+
+## N4: WASAPI exclusive and the Windows output latency
+
+Message fields (all additive; a page that never sends or reads them behaves as before):
+- `dev.open {exclusive: true|false}`, optional, default false; anything else than a boolean is refused (`ok:false`). It is part of the config: the same config again is a no-op, a change of `exclusive` rebuilds the output. Saved in `audio.json` (`exclusive`; a file without it reads as false) and reopened at start.
+- `dev.list` devices carry `exclusive: bool`: exclusive mode is possible for this device. Windows WASAPI devices: true. CoreAudio and the null device: false. The page may show the option only where it is true.
+- The `audio` body (hello, `dev.list`, `dev.open`, `dev` reopen replies) carries `exclusive` (what RUNS), `shared` (true only when exclusive was ASKED FOR and is not what runs) and `why` (present exactly when `shared` is true). `dev.open` mirrors `exclusive`, `shared`, `why` at the top level of its reply. Never silent: an exclusive open that fails (device in use by another app, format refused, no exclusive support on this platform) retries in shared mode and the reply says `shared:true, why:"exclusive mode did not open (<miniaudio error>): the device is running in shared mode"`. On the Mac `exclusive` is always false; asking gives `shared:true, why:"exclusive mode exists only for WASAPI on Windows (CoreAudio has no such mode)"`. If even the shared open fails, the usual `ok:false` error carries both reasons.
+- `audio.latHw`: the device's own delay inside `latOut` (see below), 0 when unknown.
+
+Code: `AudioConfig::exclusive`; `openMaybeExclusive` (audio_devices.{h,cpp}: pure logic, tested on Linux, also used by the test output so the session test goes through the same fall-back rule); `MaOut::open` sets `ma_share_mode_exclusive` on `cfg.playback.shareMode` for the first attempt. The device fallback of `LiveHost::start` (saved id gone: the system default) keeps `exclusive` as asked.
+
+Windows `latOut` (`AudioOut::latencyFrames`, was only the period x periods): computed on the control thread in `open()` and again after `start()` (WASAPI's figures are settled once the stream runs), stored in atomics. It is, in the engine's frames,
+`max(internalPeriodSize x internalPeriods, ma_device::wasapi.actualBufferSizeInFramesPlayback)` (the frames the engine's buffer holds before the device: in low-latency shared mode miniaudio's period is not the real buffer) plus `IAudioClient::GetStreamLatency()` (`latHw`: the pipeline's delay beyond that buffer: the audio engine and endpoint in shared mode, the device's own buffering in exclusive mode), converted from device frames at `internalSampleRate` to the engine's rate. 0 for `latHw` when the call fails or says more than one second. Not included: the DAC / converter delay of the hardware itself (nothing in WASAPI reports it) and a USB interface's own safety buffer; the `GetStreamLatency` figure may already include part of the endpoint buffer in some drivers, so the sum can be a little high (double counting) rather than low. THIS IS UNVERIFIED: the owner's A5 / playhead test on Windows hardware decides whether the number is right (compare the playhead with a loopback recording; if it is off by about the buffer, one of the two terms is double counted and the fix is one line in `MaOut::refreshLatency`).
+
+Real-time: no line that runs on the audio thread changed. `MaOut::data` is untouched; the new code is `MaOut::open`, `MaOut::start`, `MaOut::refreshLatency` (control thread) and plain atomics read by the engine's poller. Windows tests (`test_audio_win.cpp`) were NOT extended: PR #562 (Windows device list) is not in `native` yet; a follow-up adds an exclusive-open smoke test there.
 
 ## Real-time code list (for the F-review)
 

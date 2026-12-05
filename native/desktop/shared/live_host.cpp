@@ -302,6 +302,7 @@ LiveHost::AudioInfo LiveHost::audioInfo() const {
   AudioInfo i;
   if (!out_) return i;
   i.open = true; i.name = out_->name(); i.id = out_->deviceId(); i.sampleRate = sr_.load(); i.periodFrames = out_->periodFrames(); i.latencyFrames = out_->latencyFrames(); i.lost = out_->lost();
+  i.hardwareLatencyFrames = out_->hwLatencyFrames(); i.exclusive = out_->exclusive(); i.exclusiveWanted = cfg_.exclusive; i.why = out_->sharedWhy();
   return i;
 }
 
