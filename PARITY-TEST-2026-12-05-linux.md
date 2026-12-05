@@ -79,6 +79,30 @@ Not run, and why: `render-compare.sh` and `--master`/`--fx` whole-song figures n
 made in **headless Chrome** (playwright), which this VM cannot install (no root; `libnss3` and
 `libgbm` absent). MODFX / pump-synth / LXR gates were not built in this pass.
 
+### The owner's own song (a build-750 save, 2026-12-05)
+
+Supplied as an attachment; it arrived **cut at 1,000,000 characters** (the save is ~1.5 MB), so the
+tail — `chains`, `phrases`, `insts`, `mix` and later — is missing and the exact file could not be fed
+to the native tools. What the retained header does show:
+
+- It is **not a new song**: it is this repo's `sounds/BETA-TESTING-ELECTRO.thunder` (a build-634
+  save of the same demo), re-saved by **build 750**. Name, `bpm` 120, `swing` 50/2, `flx256`,
+  `gat00`, `limiter`, `master` 255, song rows and phrase rows match the committed file.
+- One structural change in the chain patch: a **send/recv pair** (`mmx8i65m9jr` `send`,
+  `mmx8i69to83` `recv`, both `lab 0`, text `a * k2`) sits between the 7-channel stereo mixer
+  `mmvohebij95` and the chain output `toumvohdvso9da` (track 8, bus 1). That is **11 modules / 18
+  cables** vs the committed file's 9 / 16. Otherwise only the canvas view, `chainPatch.meta.modified`
+  and `build` differ.
+- Because the twin is in the repo, that save was reproduced locally (committed song + its send/recv
+  chain + `build` 750) and rendered: **6,909,056 frames (143.94 s), steps 2304, events 5154, notes
+  2202, peak 0.0000, exit 0**, WAV **byte-identical** to the build-634 twin's render. So on the native
+  side the send/recv hop parses, compiles and changes nothing — no crash, no silent re-route, no
+  fallback to another engine.
+- Caveat: the repo carries no pad samples, so all 2202 notes report `no pad` and both renders are
+  silence. This checks the graph, the chain compile and the transport, **not** the sound.
+
+To finish this with the real file, send it whole (see *To finish this test*).
+
 ---
 
 ## Areas
@@ -127,6 +151,9 @@ measured clock stability — the native *app* never ran — so no timing row abo
 
 ## To finish this test (needs your machine, not this one)
 
+0. If you want your own song walked through the areas, get the whole file here: attachments are cut at
+   1,000,000 characters, so a ~1.5 MB `.thunder` loses its tail. A `.zip` of it, or the file committed
+   to a branch, arrives complete.
 1. Run each area on **Windows x64 or Apple-silicon macOS** with the zip from
    `releases/tag/desktop-native-test`, `Settings › Sound › Engine = Native (beta)`.
 2. On any failure use `Settings › Audio › Copy report` (or type `report` in the Settings search box;
