@@ -61,5 +61,5 @@ test('an output that fell back to shared is switched off by a later open', async
   await w.NC.devOpen({ out: 'out:m' }); assert.equal(w.asked.filter(m => m.t === 'dev.open').pop().exclusive, false);
 });
 test('cache busters follow the client change', () => {
-  assert.ok(H.read('sw.js').includes("'./thunder-core-client.js?v=20'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=20'"));
+  assert.ok(H.read('sw.js').includes("'./thunder-core-client.js?v=21'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=21'"));
 });
