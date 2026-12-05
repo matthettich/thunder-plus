@@ -254,6 +254,7 @@
 
   // Native PLAY is wanted: Android's shell is the choice (the old engine only when the owner picked "Page (old)"); any other host only on the owner's pick.
   function wanted() {
+    if (typeof host.nativeWanted === 'function') return !!host.nativeWanted();   // build 757: the page decides (inside a shell: Native at every launch unless the owner picked the old engine this run)
     var c = host.aset && host.aset.core;
     return c === 'native' || (c !== 'page' && NC.hostName === 'android');
   }
