@@ -30529,7 +30529,7 @@ function lpSelPlay(){
       if (r && r.y1 > r.y0 && !(loopArm && loopArm.v === 'song' && loopArm.y0 === r.y0 && loopArm.y1 === r.y1)){
         loopArm = {v:'song', y0:r.y0, y1:r.y1}; if (tp.loopV === 'song') tp.seq.setLoop(loopArm);
         toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}`); draw(); return; } }
-    if (loopSel){ lpSelClear(); if (tp.loopV === 'song'){ tp.loopV = ''; try { tp.seq.setLoop(null); } catch(e){} } draw(); toast('LOOP SEL off: playing on'); return; }   // ON, pressed while playing: off, and the song simply carries on (no stop)
+    if (loopSel){ lpSelClear(); if (tp.loopV === 'song'){ tp.loopV = ''; try { tp.seq.setLoop(null); } catch(e){ tpLog('LOOP SEL off mid-play', e); } } draw(); toast('LOOP SEL off: playing on'); return; }   // ON, pressed while playing: off, and the song simply carries on (no stop)
     // OFF, pressed while playing (build 760, owner 5 Dec, Fold: "Pressing LOOP SEL on mobile doesn't work if playback is already happening"): ON for the selected rows, or the cursor's song row, without stopping. The sequencer takes the loop live (api.setLoop): a track inside the rows wraps at the last one, a track outside goes to the first row when its block ends, so no restart; the native engine is sent the same range through the stand-in's setLoop
     if (tp.mode !== 'song' || tp.loopV === 'bus') return toast('LOOP SEL loops the song: press it on the song, or STOP first.');
     const q = sxRect(), many = !!q && q.y1 > q.y0, y0 = many ? q.y0 : cs.song.y, y1 = many ? q.y1 : cs.song.y;
