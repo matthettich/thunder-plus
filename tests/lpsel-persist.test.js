@@ -33,7 +33,7 @@ test('not for a phrase / sect play, a bus play, a hand-over, a resume at positio
 });
 test('a MIDI-clock slave start and the diagnostics never take the held loop (_plain); the person\'s own starts do', () => {
   assert.equal(rig().start('song', { row: 9, _plain: true }).row, 9); assert.equal(rig().start('song', { row: 9, _plain: true }).loop, undefined);
-  const mid = src.slice(src.indexOf('if (st === 0xFA || st === 0xFB){'), src.indexOf('mx.slave = true; return;', src.indexOf('if (st === 0xFA || st === 0xFB){')) + 40);
+  const k = src.indexOf('if (st === 0xFA || st === 0xFB){'), mid = src.slice(k, k + 1500);
   assert.match(mid, /tStart\('song', \{row:at\.row, _plain:true\}\)/); assert.match(mid, /tStart\('song', \{row:songRow\(\), _plain:true\}\); else if \(loopSel\) tStart\('song', \{row:songRow\(\), _plain:true\}\); else playCtx\(\);/);
   const diag = (src.match(/tStart\('song', \{row:0, _plain:true\}\)/g) || []).length; assert.equal(diag, 5, 'pbshow play, the three probes, the self-test');
   assert.doesNotMatch(src.replace(/tStart\('song', \{row:0, _plain:true\}\)/g, ''), /(?:pbPlay|createAnalyser|busLR|beatClock)[^\n]*tStart\('song', \{row:0\}\)/);
