@@ -1401,6 +1401,14 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - SING (it is Thunder's own Vox voice).
    Lead's call: ACID's and BREAK's built-in sequencers are not ported (the tracker is the sequencer); their sound engines are.
 
+3. **Recording on native.** Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
+4. **Web / native parity audit** (owner wants the same features on both). Started 5 Dec as `docs/port/PARITY-AUDIT.md` on `native` (PR "Docs: web vs native parity audit"). Work its recommended order. Known so far: recording; a …chains **pump module** cannot run on native ("can't run a pump module", owner 5 Dec); the pump synths' live twins and …waves live; the new pump synths (to-do 2).
+5. **Debug panel: hide its on-screen target, open it from Settings.** The owner wants the floating debug target hidden by an option, and a way to open the debug panel (to copy the report) from the bottom of the Settings menu.
+6. **Bugs (owner, 5 Dec):**
+   - [ ] After switching to pump mastering, pressing auto master **LEARN** during playback doesn't start learning: it waits for a PLAY press. On the second open it learned.
+   - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
+   - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
+
 0a. **Fable: review PR #566 (live engines in the real-time host; merged before review on the owner's word, 4 Dec 23:41).** Read `docs/port/LIVE-ENGINES-HOST-NOTES.md` section 3 on `native` line by line (the audio-thread pool adoption). Until then, treat live-engine pads on native as unreviewed.
 0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
