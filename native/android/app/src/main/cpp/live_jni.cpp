@@ -32,6 +32,7 @@
 #include "core_mask.h"
 #include "floor_policy.h"
 #include "live_engine.h"
+#include "load_meter.h"
 #include "midi_in.h"
 #include "midi_out.h"
 #include "miniaudio.h"
@@ -429,10 +430,10 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   const int64_t t1 = monoNs();
   rtlog_end(&g_lrt, t1, (int)frames);
   if (frames >= kMinStatFrames) {   // a callback of a few frames is rendered like any other, but its time over its period says nothing (a fixed cost over a tiny period) and would hand the hint a target of microseconds (audit 29 Nov A3)
-  const double period = (double)frames / (double)dev->sampleRate, work = (double)(t1 - t0) * 1e-9, prev = g_load.load(std::memory_order_relaxed);
+  const double period = (double)frames / (double)dev->sampleRate, work = (double)(t1 - t0) * 1e-9;
   const double now = work / period;
-  g_load.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);   // no allocation, no lock
-  g_loadAvg.store(g_loadAvg.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed); g_cbFrames.store((int)frames, std::memory_order_relaxed);
+  tpa::loadMeterUpdate(g_load, g_loadAvg, now, period);   // 5 Dec: peak hold + ~1 s average, relaxed atomics and arithmetic (no allocation, no lock)
+  g_cbFrames.store((int)frames, std::memory_order_relaxed);
   if ((int)frames > g_cbMax.load(std::memory_order_relaxed)) g_cbMax.store((int)frames, std::memory_order_relaxed);
   // F4d step 1: after the load figures, so its own cost is not in them. The TARGET is kHintTargetPct of the callback period, not the whole of it: a session told "the period" is satisfied by work that
   // just fits (the Fold sat at 84 % of its period stopped or playing, on a small core or a big one: the clock was lowered until the work filled the target), which leaves nothing for a heavy block.
@@ -1121,6 +1122,12 @@ JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(
   auto eng = g.eng.get();
   if (eng && eng->renderAhead()) return (jdouble)eng->rendererLoad();
   return (jdouble)g_load.load(std::memory_order_relaxed);
+}
+// The same, as the ~1 s AVERAGE (the page's header meter shows this; nativeLoad stays the peak hold).
+JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadAvg(JNIEnv*, jobject) {
+  auto eng = g.eng.get();
+  if (eng && eng->renderAhead()) return (jdouble)eng->rendererLoadAvg();
+  return (jdouble)g_loadAvg.load(std::memory_order_relaxed);
 }
 
 // F4d step 3: the switch (for the NEXT engine start; a running engine keeps its mode) and the ring depth in quanta (2 .. 64; a running engine takes it at once). Any thread.

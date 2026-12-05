@@ -44,7 +44,7 @@ int main() {
   CHECK(events.find("\"t\":\"clock\"") != std::string::npos, "the event list has clock events");
   CHECK(events.find("\"t\":\"state\"") != std::string::npos || events.find("\"t\":\"pos\"") != std::string::npos, "the event list has state / pos events");
   CHECK(events.find("\"t\":\"meters\",") != std::string::npos, "a PLAY switches the 70-float meters record on (the page's track / master meters): no page call needed");
-  CHECK(host.load() >= 0, "load figure");
+  CHECK(host.load() >= 0 && host.loadAvg() >= 0, "load figures (peak hold and average)");
   CHECK(host.call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }) == 0, "stop");
   for (int i = 0; i < 4; i++) mo->tick(480);
   host.shutdown();

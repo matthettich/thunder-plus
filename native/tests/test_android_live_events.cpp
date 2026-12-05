@@ -1,11 +1,13 @@
 // M4: the shell's JSON for the effect meter records (native/android/app/src/main/cpp/live_events.cpp): FXLVL -> fx.lvl, FXDYN -> fx.dyn. No Android, no engine: hand-built records
 // (the layout the core posts is checked by test_live_meters2; here the decode of the same structs).
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 
 #include "live_events.h"
+#include "load_meter.h"
 #include "thunder/live.h"
 
 static int g_fail = 0;
@@ -14,6 +16,19 @@ static int g_fail = 0;
 int main() {
   using namespace tpa;
   std::string o;
+  {   // 5 Dec: the CPU meter's two figures (load_meter.h): the peak hold (the old "load") and a ~1 s average ("loadAvg"). One slow block jumps the peak, the average barely moves.
+    std::atomic<double> pk{0}, av{0};
+    const double per = 128.0 / 48000;   // a render quantum
+    for (int i = 0; i < 3000; i++) loadMeterUpdate(pk, av, 0.30, per);   // ~8 s of steady 30 %
+    CHECK(std::fabs(pk.load() - 0.30) < 1e-6 && std::fabs(av.load() - 0.30) < 0.02, "steady load: peak %.3f avg %.3f", pk.load(), av.load());
+    loadMeterUpdate(pk, av, 1.30, per);   // ONE slow block, 130 % of its period
+    CHECK(pk.load() >= 1.30 - 1e-9, "the peak jumps over 100 %%: %.3f", pk.load());
+    CHECK(av.load() < 0.40 && av.load() < pk.load(), "the average stays low after one slow block: avg %.3f peak %.3f", av.load(), pk.load());
+    for (int i = 0; i < 1000; i++) loadMeterUpdate(pk, av, 1.20, per);   // sustained overload: both follow
+    CHECK(av.load() > 1.0, "a sustained overload moves the average over 100 %%: %.3f", av.load());
+    std::atomic<double> p2{0}, a2{0}; loadMeterUpdate(p2, a2, 0.5, 5.0);   // a block longer than tau: alpha caps at 1
+    CHECK(std::fabs(a2.load() - 0.5) < 1e-12, "alpha is capped at 1");
+  }
   {   // FXLVL: linear peaks, 8 numbers, seq and f carried, an absent slot is 0
     thunder_live_ev_fxlvl v; std::memset(&v, 0, sizeof v);
     v.h.type = THUNDER_LIVE_EV_FXLVL; v.h.bytes = sizeof v; v.h.seq = 77; v.h.f = 123456; v.track = 3; v.slots = 0x5;

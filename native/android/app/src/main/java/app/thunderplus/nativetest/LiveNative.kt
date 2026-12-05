@@ -62,6 +62,8 @@ object LiveNative {
     external fun nativePadChop(pad: Int, loopSecs: Double, nSlices: Int, pointsFrames: DoubleArray): Int
     /** The callback's time over its period, peak-held (CORE-BRIDGE 7 G9). */
     external fun nativeLoad(): Double
+    /** The same load as a ~1 s average (the page's header meter). nativeLoad stays the peak hold. */
+    external fun nativeLoadAvg(): Double
     /** F4: the output buffer tuner's line (buffer, start, cap, burst, grows, xruns, callback load). */
     external fun nativeTune(): String
     /** F4d: which path the NEXT engine start uses: true = render-ahead thread (default), false = direct render in the audio callback. Does not change a running engine. */

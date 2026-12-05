@@ -277,13 +277,13 @@ void BridgeSession::pump() {
     if (!host_.active()) continue;
     const std::string ev = host_.drainEvents();
     if (ev.empty()) continue;
-    const std::string ld = num(host_.load());
+    const std::string ld = num(host_.load()), la = num(host_.loadAvg());
     std::string out; size_t i = 0;
     while (i < ev.size()) {
       size_t j = ev.find('\n', i); if (j == std::string::npos) j = ev.size();
       std::string line = ev.substr(i, j - i); i = j + 1;
       if (line.empty()) continue;
-      if (line.compare(0, 12, "{\"t\":\"clock\"") == 0 && line.back() == '}') { line.pop_back(); line += ",\"load\":" + ld + "}"; }   // CORE-BRIDGE 7 G9
+      if (line.compare(0, 12, "{\"t\":\"clock\"") == 0 && line.back() == '}') { line.pop_back(); line += ",\"load\":" + ld + ",\"loadAvg\":" + la + "}"; }   // CORE-BRIDGE 7 G9
       if (!out.empty()) out += '\n';
       out += line;
     }

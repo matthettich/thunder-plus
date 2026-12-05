@@ -129,7 +129,8 @@ class LiveHost {
   int play(int mode, int row, int track, int sect, int phrase, int hasLoop, int y0, int y1, int64_t t0, int hasSeed, int seed, int pdc, uint64_t onlyBits, int hasOnly);
 
   std::string drainEvents();
-  double load() const { return load_.load(std::memory_order_relaxed); }
+  double load() const { return load_.load(std::memory_order_relaxed); }          // the PEAK hold (the old figure)
+  double loadAvg() const { return loadAvg_.load(std::memory_order_relaxed); }    // the ~1 s average
   // ANY thread: how many times the output has called the audio callback since this host was made (never reset: the hot-plug watcher compares two readings to see a stream that is open but no longer runs)
   uint64_t callbacks() const { return cbCount_.load(std::memory_order_relaxed); }
   bool chainsOn() const;
@@ -163,7 +164,7 @@ class LiveHost {
   rtlog rt_;
   std::atomic<int> lastReroutes_{0};
   std::atomic<double> sr_{0};
-  std::atomic<double> load_{0};
+  std::atomic<double> load_{0}, loadAvg_{0};
   std::atomic<uint64_t> cbCount_{0};
   mutable std::mutex life_;
   std::mutex loadM_;

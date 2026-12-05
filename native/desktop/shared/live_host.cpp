@@ -11,6 +11,7 @@
 
 #include "pad_block.h"
 #include "pad_filler.h"
+#include "load_meter.h"
 #include "thunder/live.h"
 #ifdef THUNDER_HAVE_LXR
 #include "thunder/lxr_module.h"
@@ -40,8 +41,8 @@ void LiveHost::audioCb(void* user, float* out, int frames, int64_t wallNs) {
   if (MidiService* m = h->audioMidi_.load(std::memory_order_acquire)) m->audioBlock(frames, hostF, e->engineOffsetRT(), wall);
   const int64_t t1 = steadyNs();
   rtlog_end(&h->rt_, t1, frames);
-  const double period = (double)frames / h->sr_.load(std::memory_order_relaxed), work = (double)(t1 - t0) * 1e-9, prev = h->load_.load(std::memory_order_relaxed), now = work / period;
-  h->load_.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);
+  const double period = (double)frames / h->sr_.load(std::memory_order_relaxed), work = (double)(t1 - t0) * 1e-9, now = work / period;
+  tpa::loadMeterUpdate(h->load_, h->loadAvg_, now, period);   // 5 Dec: the peak hold as before plus a ~1 s average (load_meter.h: relaxed atomics and arithmetic)
 }
 
 int LiveHost::start(bool chains, std::string* err) {
@@ -129,7 +130,7 @@ void LiveHost::teardownLocked() {
   eng.reset();
   lastSlots_.clear();
   songText_.reset(); kitText_.reset(); kitDoc_.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
-  sr_.store(0); load_.store(0);
+  sr_.store(0); load_.store(0); loadAvg_.store(0);
 }
 
 void LiveHost::shutdown() { std::lock_guard<std::mutex> lk(life_); teardownLocked(); }

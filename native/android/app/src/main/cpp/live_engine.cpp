@@ -1,5 +1,6 @@
 // N2 H1a: LiveEngine (live_engine.h). Read the header first.
 #include "live_engine.h"
+#include "load_meter.h"
 
 #include <time.h>
 
@@ -399,9 +400,8 @@ void LiveEngine::renderLoop() {
       ring_.push(l, r, kQ);
       procCalls_.fetch_add(1, std::memory_order_release);
       const int64_t work = monoNs() - t0;
-      const double now = (double)work / (double)quantumNs, prev = rLoadPeak_.load(std::memory_order_relaxed);
-      rLoadPeak_.store(now > prev ? now : prev * 0.95 + now * 0.05, std::memory_order_relaxed);
-      rLoadAvg_.store(rLoadAvg_.load(std::memory_order_relaxed) * 0.99 + now * 0.01, std::memory_order_relaxed);
+      const double now = (double)work / (double)quantumNs;
+      loadMeterUpdate(rLoadPeak_, rLoadAvg_, now, (double)quantumNs * 1e-9);   // 5 Dec: peak hold + ~1 s average (a quantum is 128 frames, so the old 0.99 per quantum was ~0.3 s): relaxed atomics and arithmetic
       if (work > rWorstNs_.load(std::memory_order_relaxed)) rWorstNs_.store(work, std::memory_order_relaxed);
       rQuanta_.fetch_add(1, std::memory_order_relaxed);
       prevUnder = ring_.fill() + kQ <= aheadTarget();
