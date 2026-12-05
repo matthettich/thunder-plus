@@ -144,7 +144,7 @@ if(THUNDER_DESKTOP_SHELL)
     target_link_libraries(ThunderPlus PRIVATE thunder_desktop_audio "-framework Cocoa" "-framework WebKit")
     target_compile_definitions(ThunderPlus PRIVATE THUNDER_APP_VERSION="${THUNDER_APP_VERSION}")
     target_compile_options(ThunderPlus PRIVATE -fobjc-arc)
-    set_target_properties(ThunderPlus PROPERTIES OUTPUT_NAME "Thunder Plus" MACOSX_BUNDLE_BUNDLE_NAME "Thunder Plus" MACOSX_BUNDLE_GUI_IDENTIFIER "com.matthettich.thunderplus.native"
+    set_target_properties(ThunderPlus PROPERTIES OUTPUT_NAME "Thunder Plus" MACOSX_BUNDLE_BUNDLE_NAME "Thunder Plus" MACOSX_BUNDLE_ICON_FILE "AppIcon" MACOSX_BUNDLE_GUI_IDENTIFIER "com.matthettich.thunderplus.native"
       MACOSX_BUNDLE_SHORT_VERSION_STRING "${THUNDER_APP_VERSION}" MACOSX_BUNDLE_BUNDLE_VERSION "${THUNDER_APP_VERSION}" MACOSX_BUNDLE_INFO_STRING "Thunder Plus (native shell, unsigned)")
     tpd_bundle_web(ThunderPlus "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>/Resources/web")
     # H7: the audio input needs NSMicrophoneUsageDescription in Info.plist (macOS asks the person the first time an input opens; without the key the open is refused). PlistBuddy runs after the plist is written.
@@ -152,6 +152,8 @@ if(THUNDER_DESKTOP_SHELL)
       COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/add_mic_key.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>"
       # H8: the .thunder document type + UTI (mac/Info-extra.plist). The hardened-runtime audio-input entitlement (mac/Thunder.entitlements) is applied at signing time by mac/sign.sh.
       COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/plist_extras.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>" "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info-extra.plist" "${CMAKE_OSX_DEPLOYMENT_TARGET}"
-      COMMENT "Info.plist: NSMicrophoneUsageDescription, .thunder document type" VERBATIM)
+      # The app icon: AppIcon.icns built from the repo's icons/plus-icon-512.png (the standard icon: the native shell has no beta/stable channels; the Electron beta's swapped-dogs icon is not used here) + CFBundleIconFile.
+      COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/make_icns.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>" "${TPD_REPO}/icons/plus-icon-512.png"
+      COMMENT "Info.plist: NSMicrophoneUsageDescription, .thunder document type; Resources/AppIcon.icns" VERBATIM)
   endif()
 endif()
