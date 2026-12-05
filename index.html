@@ -26637,7 +26637,7 @@ function recNote(note, vol, ii, h, ts){
   const c = rec.chord.n++;
   row[c] = note; row[IC] = ii;
   if (vol >= 0 && recS.vel) row[VC] = c && row[VC] >= 0 ? Math.max(row[VC], vol) : vol;
-  last.note = note; last.inst = ii;
+  last.note = note; last.inst = ii; lastOff = null;
   saveS(); draw();
 }
 function recLive(note, vol, ii, h, ts){
@@ -27966,7 +27966,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -28024,7 +28024,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 757;
+const BUILD = 758;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29655,6 +29655,7 @@ function fxNeed(t, type){
 }
 function after(k, v, x, y, val){
   const prevFxc = last.fxc;
+  if (k === 'note' && val !== OFF) lastOff = null;   // a typed pitch is current, not the picked-up OFF
   if (k === 'note') lastChord = null;   // CHORD PICK-UP: a note typed (or EDIT+arrows) is the current note again, not the chord
   if (val >= 0 && val !== OFF && k in last) last[k] = val;
   if (k === 'inst' && val >= 0) instPicked = true;
@@ -29689,6 +29690,12 @@ function clipCellQuiet(x, y){
    are untouched; a chord dropped on a mono track writes just the note that was under the cursor, and says so. lastChord: {ref, cols, notes}; it
    is only good while last.note is still its ref (typing or recording a note, or picking up another single note, drops it). Song data only. */
 let lastChord = null;
+/* OFF PICK-UP (5 Dec, owner: "pressing EDIT once on the OFF doesn't pick up the OFF, it replaces it with a note"). A note OFF is the cell value OFF (200),
+   which is >= 0 (filled) but is not a pitch, so the pick-up and drop code, which keys on a pitch, treated it as "not a note": EDIT / Enter on it
+   wrote the current note over it. Now it is picked up like a note (copied, the source stays); Enter / EDIT on an empty note cell then drops an OFF
+   until a pitch becomes current. lastOff: {ref} and only good while last.note is still its ref (typing, recording or picking up a note drops it). */
+let lastOff = null;
+const offCur = () => !!lastOff && lastOff.ref === last.note;
 const rowChord = r => { const c = []; for (let k = 0; k < NCOL; k++) if (r[k] >= 0) c.push([k, r[k]]); return c; };   // [column, note or OFF] of the row's filled note columns
 const chordNames = ch => ch.map(([, v]) => v === OFF ? 'OFF' : noteS(v)).join(' ');
 function chordClip(r, ch){ const row = new Array(IC + 1); for (const [k, v] of ch) row[k] = v; row[IC] = r[IC]; clip = {v:'phrase', x0:0, d:[row], line:false}; }
@@ -29712,6 +29719,11 @@ function chordDrop(y){
 function pickUp(x, y, say){
   const p = S.phrases[cPhrase]; if (!p || y < 0) return;
   const r = p[y], k = PK[x], got = [];
+  if (k === 'note' && tv === 'phrase' && r[x] === OFF){   // OFF PICK-UP: the OFF is the current thing; the instrument and note stay as they were
+    lastChord = null; lastOff = {ref:last.note}; if (say) clipCellQuiet(x, y);
+    toast('Picked up: OFF' + (say ? ' · copied (' + pasteKey() + ' pastes it) · Enter on an empty note adds it' : '')); draw(); return;
+  }
+  if (k === 'note' && tv === 'phrase' && r[x] >= 0) lastOff = null;   // a pitch is current again
   if (k === 'note' && tv === 'phrase' && r[x] >= 0 && r[x] !== OFF){ const ch = polyView() && !busTrack(cTrack) ? rowChord(r) : []; if (ch.length >= 2) return pickUpChord(x, r, ch, say); lastChord = null; }   // (one note: as before, and no chord stays current)
   const clipped = say && tv === 'phrase' && clipCellQuiet(x, y);
   if (r[IC] >= 0 && (r[IC] !== last.inst || r[IC] !== cInst || !instPicked)){ last.inst = cInst = r[IC]; instPicked = true; const I = S.insts[r[IC]]; got.push(`instrument ${hx(r[IC])} (pad ${hx(I.pad)} ${(kit.voices[I.pad] || {}).name || ''})`.replace(' )', ')')); }
@@ -29760,6 +29772,7 @@ function insertAt(x, y, k, chordOk){
     const keep = lastChord; setCell(tv, x, y, last[k]); after(k, tv, x, y, last[k]); lastChord = keep;   // a mono track holds one note: the one that was under the cursor
     return toast(`Dropped a note (${noteS(last.note)}): ${keep.notes.length}-note chords need a poly track (9–16)`, 3500);
   }
+  if (chordOk && k === 'note' && tv === 'phrase' && offCur()){ const keep = lastOff; setCell(tv, x, y, OFF); after(k, tv, x, y, OFF); lastOff = keep; return; }   // OFF PICK-UP: drop the OFF
   setCell(tv, x, y, last[k]); after(k, tv, x, y, last[k]);
 }
 function bump(d, big){
@@ -29968,8 +29981,8 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
       const r = S.phrases[cPhrase][c.y];
       // PICK UP, DROP (owner, 7 Nov): the pad's EDIT does what Enter does on a filled note: picks it up (note and instrument), as
       // on the instrument, volume and effect beside it; EDIT on an empty note drops it. (It stamped the current note over it.)
-      // A quick second tap never turns it into a note off. On an OFF, EDIT still writes the current note.
-      if (k === 'note' && v !== OFF && !stamp){ lastTap = {t:0, key:'', empty:false}; pickUp(c.x, c.y, true); aud(r); return; }
+      // A quick second tap never turns it into a note off. An OFF is picked up the same way (5 Dec); Shift+Enter writes the current note over it.
+      if (k === 'note' && !stamp){ lastTap = {t:0, key:'', empty:false}; pickUp(c.x, c.y, true); if (v !== OFF) aud(r); return; }   // (5 Dec: an OFF too: build 758)
       if (k === 'note'){ r[c.x] = last.note; if (instPicked || r[IC] < 0) r[IC] = defInst(); after('note', 'phrase', c.x, c.y, last.note); }
       else { last.inst = cInst = v; instPicked = true; const I = S.insts[v]; toast(`Instrument set to ${hx(v)} (pad ${hx(I.pad)} ${(kit.voices[I.pad] || {}).name || ''})`.replace(' )', ')')); draw(); }
       return;
@@ -38797,6 +38810,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
   [756, '5 Dec', ['Settings > App has a new Diagnostics part at the bottom: Open debug panel shows the report to copy and paste into the chat, and in the Android app a tick (off by default) shows or hides the small debug tab on the left edge of the screen.']],
   [755, '5 Dec', ['AUTO MASTER: LEARN pressed while a song plays now starts at once (a start that gets lost is sent again), the stop button counts the seconds it has heard and says when no sound is reaching it, and the song\u2019s STOP ends a LEARN that is still listening.', 'AUTO MASTER\u2019s window draws straight away when you open it again. On the Mixer, one tap on the AUTO MASTER label only selects it; a double tap opens it. Closing the window with a tap no longer presses the button underneath (it often pressed REC).']],
