@@ -18661,8 +18661,8 @@ function clkIn(st, ts){
     // Continue after a position plays the song from there (the position counts once; a Continue with none is a Start).
     const P = st === 0xFB ? mx.inSpp / 4 : 0; mx.inSpp = 0;
     const at = P > 0 ? songRowAt(P) : null;
-    if (at){ tStart('song', {row:at.row}); mx.inOff = P - at.b; mx.slave = true; return; }
-    if (GRIDV.has(tv) && tv !== 'song') tStart('song', {row:songRow()}); else playCtx();
+    if (at){ tStart('song', {row:at.row, _plain:true}); mx.inOff = P - at.b; mx.slave = true; return; }
+    if (GRIDV.has(tv) && tv !== 'song') tStart('song', {row:songRow(), _plain:true}); else if (loopSel) tStart('song', {row:songRow(), _plain:true}); else playCtx();   // (build 760: another device's clock starts a plain song, never the held LOOP SEL rows)
     mx.slave = true; return;
   }
   if (st === 0xFC){ mx.inRun = false; if (tp.on && mx.slave) tStop(); mx.slave = false; return; }
@@ -25653,7 +25653,7 @@ const ncSongHost = () => ({
 });
 function tStart(mode, o){
   // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
-  if (mode === 'song' && !tp.on && loopSel && !(o && (o.only || o.rz || o.at || o._warm || (o.loop && o.loop !== loopArm)))){ const lp = lpSelHeld(); if (lp) o = Object.assign({}, o, {row:lp.y0, loop:lp}); else if (o && o.loop && !loopSel) o = Object.assign({}, o, {loop:undefined}); }
+  if (mode === 'song' && !tp.on && loopSel && !(o && (o.only || o.rz || o.at || o._warm || o._plain || (o.loop && o.loop !== loopArm)))){ const lp = lpSelHeld(); if (lp) o = Object.assign({}, o, {row:lp.y0, loop:lp}); else if (o && o.loop && !loopSel) o = Object.assign({}, o, {loop:undefined}); }
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
   // after the last change, and the first PLAY can stall the page for a second or two (the audio engine starting); if the page is killed or reloaded
   // in that stall, the last notes were never written. A change still waiting is written now, before anything heavy starts. (Not reproduced: a guard.)
@@ -40242,7 +40242,7 @@ if (new URLSearchParams(location.search).has('pbshow')){ try {
   box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#000;color:#0f0;font:11px/1.25 monospace;max-height:38vh;overflow:auto;padding:4px;opacity:.92';
   box.innerHTML = '<button type="button" id="pbPlay">PLAY</button> <button type="button" id="pbStop">STOP</button> <span id="pbHead"></span><pre id="pbText" style="margin:2px 0 0;white-space:pre-wrap"></pre>';
   document.body.append(box);
-  box.querySelector('#pbPlay').onclick = () => { try { if (tp.on) tStop(true); tStart('song', {row:0}); } catch(e){ pbLog('pbshow play: ' + e); } };
+  box.querySelector('#pbPlay').onclick = () => { try { if (tp.on) tStop(true); tStart('song', {row:0, _plain:true}); } catch(e){ pbLog('pbshow play: ' + e); } };
   box.querySelector('#pbStop').onclick = () => { try { tStopUser(); } catch(e){ pbLog('pbshow stop: ' + e); } };
   setInterval(() => { try {
     $('pbHead').textContent = `build ${BUILD} · seq ${aset.core} · core ${core.ready ? 'ready' : '-'}${core.bad ? ' BAD' : ''} · ${ctx ? ctx.state + ' t=' + ctx.currentTime.toFixed(1) + ' heard ' + Math.round(heardLat() * 1000) + 'ms' : 'no audio yet'} · on=${tp.on ? 1 : 0} core=${tp.core ? 1 : 0}`;
@@ -40304,16 +40304,16 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   async envelope(ms, pad){ let src = master;
     if (pad != null){ const sq = makeSeq(S, 'song', {row:0, once:true, sim:true}); let tr = -1; for (let n = 0; n < 400 && sq.alive() && tr < 0; n++) for (const e of sq.step().evs) if (e.type === 'note' && e.pad === pad){ tr = e.track; break; }
       rtInit(); if (tr >= 0) src = rt.pl.buses[tr].p; }
-    tStart('song', {row:0}); const a = ctx.createAnalyser(); a.fftSize = 1024; src.connect(a); const buf = new Float32Array(1024), out = [];
+    tStart('song', {row:0, _plain:true}); const a = ctx.createAnalyser(); a.fftSize = 1024; src.connect(a); const buf = new Float32Array(1024), out = [];
     const t0 = performance.now(); while (performance.now() - t0 < ms){ a.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; out.push(Math.sqrt(s / buf.length)); await new Promise(r => setTimeout(r, 25)); }
     tStop(true); try { src.disconnect(a); } catch(e){} return out; },
   // A track's left and right level (RMS) every 25 ms for `ms` from PLAY, after its pan (for TPN checks).
-  async busLR(t, ms){ tStart('song', {row:0}); const sp = ctx.createChannelSplitter(2), aL = ctx.createAnalyser(), aR = ctx.createAnalyser(); aL.fftSize = aR.fftSize = 1024;
+  async busLR(t, ms){ tStart('song', {row:0, _plain:true}); const sp = ctx.createChannelSplitter(2), aL = ctx.createAnalyser(), aR = ctx.createAnalyser(); aL.fftSize = aR.fftSize = 1024;
     rt.pl.buses[t].p.connect(sp); sp.connect(aL, 0); sp.connect(aR, 1); const b = new Float32Array(1024), out = [], rms = a => { a.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.sqrt(s / b.length); };
     const t0 = performance.now(); while (performance.now() - t0 < ms){ out.push([rms(aL), rms(aR)]); await new Promise(r => setTimeout(r, 25)); }
     tStop(true); try { rt.pl.buses[t].p.disconnect(sp); } catch(e){} return out; },
   // The tempo-locked effects' beat clock, sampled every 50 ms for `ms` from PLAY.
-  async beatClock(ms){ tStart('song', {row:0}); const a = ctx.createAnalyser(); a.fftSize = 256; rt.pl.clkBus.connect(a); const b = new Float32Array(256), out = [];
+  async beatClock(ms){ tStart('song', {row:0, _plain:true}); const a = ctx.createAnalyser(); a.fftSize = 256; rt.pl.clkBus.connect(a); const b = new Float32Array(256), out = [];
     const t0 = performance.now(); while (performance.now() - t0 < ms){ a.getFloatTimeDomainData(b); out.push(Math.round(b[255] * 100) / 100); await new Promise(r => setTimeout(r, 50)); }
     tStop(true); await new Promise(r => setTimeout(r, 100)); a.getFloatTimeDomainData(b); out.push(Math.round(b[255] * 100) / 100); try { rt.pl.clkBus.disconnect(a); } catch(e){} return out; },
   // ABLETON LINK (tools/link-test.mjs, with a fake window.thunderDesktop.link): what the page sees and does. beat: the newest
@@ -40361,7 +40361,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      performance.now()). `stall` blocks the main thread for that many ms every `every` ms, to show what a busy screen does. */
   async timing(ms, stall, every){
     const lead = [], mlead = [];
-    tStart('song', {row:0});   // starts the engine too; the first rows are booked before the probe is in, so they aren't counted
+    tStart('song', {row:0, _plain:true});   // starts the engine too; the first rows are booked before the probe is in, so they aren't counted
     for (let i = 0; i < 100 && !(rt && rt.pl && tp.on); i++) await new Promise(r => setTimeout(r, 50));
     const pl = rt && rt.pl; if (!pl) return {error:'no audio engine'};
     const play0 = pl.play, ms0 = msend;
