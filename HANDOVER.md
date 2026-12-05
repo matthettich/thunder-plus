@@ -585,7 +585,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - #579 the Mac sweeps retry once with a fresh shell when the shell stops answering (the probe's first `info` flake; root cause in the folder driver not found).
   - #580 Android jobs write a Gradle cache from pushes to `native` (every run had pulled from Maven Central and hit 429s).
   - The rolling desktop-native-test was refreshed on 5 Dec at 12:03 UTC (run 47514289998). It has everything up to #575 + #579; the put-race fix (#578) arrives with the next green push run.
-  - **Still flaky:** the Mac WKWebView sweeps sometimes see "the shell did not answer in 60000 ms" while the shell's main thread sits idle (the probe on 5 Dec, layout on #578). #579 retries the whole sweep once with a fresh shell; the cause in the folder driver (`--sweep-dir`, `wk/link.mjs`) is the next Mac item.
+  - #582 the Mac sweep driver can no longer lose a command. The shell answers every command it reads exactly once, with a time limit ("shell timed out" plus a window-state line on stderr). The poll timer runs in common modes, and the command numbers carry across node processes. Likely cause: a WebKit completion handler that never fired left `_sweepBusy` set. One dispatch run passed every Mac sweep clean; if "SWEEP: cmd N did not finish" lines show up in later logs, they confirm the cause.
 - **Next (no hardware needed):**
   - Track masks for live pads from the song: today every live pad gets nodes on all 33 tracks, about 10.9 MB for a Voice pad.
   - The pump synths' live twins and …waves live as live-host kinds.
