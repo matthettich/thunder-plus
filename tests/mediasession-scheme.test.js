@@ -11,3 +11,9 @@ test('msArtOk: true on http / https, false on app: / file:', () => {
 test('msMeta only builds the icons through msArtOk()', () => {
   assert.match(src, /artwork:msArtOk\(\) \? \[msIcon\('icons\/plus-icon-192\.png\?v=3', '192x192'\), msIcon\('icons\/plus-icon-512\.png\?v=3', '512x512'\)\] : \[\]/);
 });
+test('msMeta on an app:// page sets metadata with no artwork', () => {
+  const m = /function msArtOk\(\)\{[^\n]*\}/.exec(src), n = /function msMeta\(force\)\{[\s\S]*?\n\}/.exec(src); assert.ok(m && n);
+  const ms = {}; const ctx = { navigator: { mediaSession: ms }, MediaMetadata: function (o) { Object.assign(this, o); }, bgOn: true, tp: { on: true }, msTitleNow: null, msTitle: () => 'x', msIcon: () => ({}), msLog() {}, location: { protocol: 'app:' } };
+  vm.runInNewContext(m[0] + '\n' + n[0] + '\nmsMeta(true)', ctx);
+  assert.equal(ms.metadata.artwork.length, 0);
+});
