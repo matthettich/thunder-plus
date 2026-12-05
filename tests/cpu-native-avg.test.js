@@ -1,4 +1,4 @@
-// NATIVE CPU METER (5 Dec 2026, build 751): the header shows the shell's ~1 s AVERAGE (clock event field loadAvg), the panel shows "average X% · peak Y%" and one plain line;
+// NATIVE CPU METER (5 Dec 2026, build 752): the header shows the shell's ~1 s AVERAGE (clock event field loadAvg), the panel shows "average X% · peak Y%" and one plain line;
 // an older shell that sends only `load` (the peak hold) still works: its figure is shown as before and the panel has no peak line.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
