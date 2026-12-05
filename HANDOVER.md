@@ -1345,6 +1345,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**MOD: SHAPE heading tap area (4 Dec; build 745)**
+- [ ] Fold, MOD: one tap on the word SHAPE in the header row opens the Drawn Shapes sheet first time (owner couldn't find it on 744). The PAD help line on MOD starts "tap SHAPE (header) for drawn shapes".
+
 **MOD build 4: LS1–LS8 and stable shape ids (4 Dec; build 744)**
 - [ ] Fold + Mac: draw a shape, note its value in the editor (e.g. `LS value 11`). In a phrase put `LS1 11` on row 4 and a note on each row: LFO 1 on that track plays your shape from row 4 on and goes back to its own SHAPE when the song stops. `LS1 03` plays Saw down, `LS1 0A` changes nothing, `LS1 FF` (no such shape) plays Sine.
 - [ ] Fold + Mac: the cell's description reads `LFO 1 of this track: shape “<name>”`; the command picker has LS1–LS8 under "LFOs (MOD)"; on the master column LS1 moves a master LFO.
