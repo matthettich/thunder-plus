@@ -110,6 +110,15 @@ on the web copy until core.wasm exists)"*, and `window.thunderCore` is `false` o
 
 ---
 
+## Clock timing: do not level the native clock down
+
+Owner's ground rule for this test, recorded here so a later reader does not "fix" parity the wrong
+way: **the native app's clock stability is liked and must not be reduced.** A clock/tempo/jitter
+difference found on a later run is an observation to report, not a defect to close by making the
+native side behave like the web app (or by relaxing anything that keeps its clock steady). Nothing
+in this run measured clock stability — the native app never ran — so no timing row above is a
+finding either way.
+
 ## To finish this test (needs your machine, not this one)
 
 1. Run each area's check on **Windows x64 or Apple-silicon macOS** with the zip from
