@@ -830,6 +830,18 @@ body.mlearn .row.mtarget input[type=range]{outline:3px solid var(--pl); outline-
 .updb{position:fixed; left:50%; transform:translateX(-50%); top:calc(10px + env(safe-area-inset-top,0px)); z-index:20; background:var(--pl); color:var(--inv); border:0; padding:12px 18px; font-size:var(--fs-4); font-weight:600; box-shadow:0 4px 16px rgba(0,0,0,.25); white-space:nowrap}
 .ask{position:fixed; inset:0; z-index:125; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.45); padding:16px}
 .ask .askbox{background:var(--bench); color:var(--ink); border:1px solid var(--line); padding:16px 18px; width:min(440px, 100%); max-height:calc(100vh - 32px); overflow:auto; box-shadow:0 8px 32px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:12px}
+.ask.lfe .askbox{width:min(520px, 100%); padding:12px; gap:8px}
+.lfe .lfel{display:flex; flex-wrap:wrap; gap:4px; max-height:80px; overflow:auto; align-content:flex-start}
+.lfe .lfel button{min-height:30px; padding:0 8px; font-size:var(--fs-3); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.lfe .lfer{display:flex; gap:4px; align-items:center}
+.lfe .lfer button{flex:1 1 0; min-width:0; min-height:36px; padding:0 4px; font-size:var(--fs-3)}
+.lfe .lfes{font-size:var(--fs-3); color:var(--muted); padding-right:2px}
+.lfe button.on:not(#zz):not(#zz){background:var(--ink); color:var(--inv)}
+.lfe canvas{width:100%; height:150px; display:block; touch-action:none; border:1px solid var(--line); background:var(--panel); box-sizing:border-box}
+.lfe .lfei{font-size:var(--fs-3); color:var(--ink); font-variant-numeric:tabular-nums}
+.lfe .lfem, .lfe .lfeh{font-size:var(--fs-3); min-height:1.3em}
+.mshb{cursor:pointer; text-decoration:underline dotted; position:relative}
+.mshb::after{content:''; position:absolute; inset:-14px -8px -2px}   /* a finger-sized hit area round the small heading (upwards, so it never covers LFO 1's SHAPE cell below), with no change to the grid's layout */
 .ask .asktitle{font-weight:600; font-size:var(--fs-5); line-height:1.3}
 .ask .askmsg{white-space:pre-wrap; line-height:1.4; font-size:var(--fs-4); color:var(--muted)}
 body.dropping::after{content:''; position:fixed; inset:6px; border:3px dashed var(--ink); border-radius:12px; pointer-events:none; z-index:90; opacity:.5}   /* FILE DROP */
@@ -3885,7 +3897,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <h3>Track effects</h3>
 <p>Each track and the master have 8 effect slots (FX screen, or the Mixer’s FX row): 73 effects on a track and 82 on a bus or the master (with the nine pump ones; pump EQ goes on any track), in groups: dynamics and EQ (compressors, Bus and Glue Comp, limiter, noise gate, transient shaper, multiband, air), filters (filter, ladder, low and high cut, auto-wah, vowel, envelope filter), drive and lo-fi (saturation, drive, overdrive, tube, tape, wavefolder, bitcrush, lo-fi, degrade, vintage sampler (an SP-1200, SP-12, MPC60, SP-202 at each of its grades, or Emulator II: their rate and bit depth, converters, filters and noise), vinyl, dub tape, cab), modulation (chorus, ensemble, dimension, flanger, phaser, tremolo, auto-pan, rotary, ring mod, cross-mod, frequency shifter), delays (simple, tape, BBD, pitch, granular, reverse echo), reverbs (room, plate, spring, space, Galactic, pitch reverb, convolution), pitch and voice (pitch shifter, harmonizer, pitch correct), resonators (resonator, comb, Rings), spectral and granular (Clouds, Beads, spectral, extreme stretch), rhythmic (Flex, Step gate, Retrigger, trance gate, pump, Beat grains, Beat scramble, Glitch sequencer) and utility (stereo width, utility). The pad's Add effect menu has 65 of them. On the Mixer’s FX row, ALT (Ctrl/⌘ in KEYS mode) + ▲▶ turns a track's effects on in order, up to eight, and ALT + ▼◀ turns the last one off without losing its settings — turn the count back up and it returns; with none on, slots fill from 1. EDIT on the row opens the FX screen. Renders include them; stems skip the master effects and limiter. For drums and IDM: <b>Beat grains</b> (a rhythmic grain cloud in time with the song, after Output Portal: rate, density, size, position, spray, pitch and random pitch, reverse, shape, stereo, freeze), <b>Beat scramble</b> (re-orders the last bar's slices, some reversed; keep the beats, new every bar or looped) and <b>Glitch sequencer</b> (each step may stutter, reverse, jump an octave, tape-stop, crush or drop out). Under a slot's controls, <b>› PRESET</b> lists INIT, factory presets (over 230 across the effects) and the song's own, and <b>› SAVE AS PRESET…</b> keeps the slot's settings for that effect. <b>› EQ WINDOW</b> (at the bottom of the FX screen, on any track) opens the track's pump EQ in its own window, adding one to a free slot if needed; pump EQ works on every track, the other pump effects on buses and the master.</p>
 <p><b>The FX screen</b> keeps the slot list and the open slot's controls apart: ▲▼ move within one of the two, and ◀▶ (or a sideways swipe) open the slot under the cursor and go back to the list — so scrolling never changes the effect you are editing. A filled slot shows ›, and the open one shows ▪.</p>
-<p><b>The MOD screen</b> (between FX and PROJECT) lists the track's eight LFOs, one a row: TARGET (EDIT or a click opens the target list; it starts at this track), SHAPE, RATE (SYNC: a cycle every 1/32 … 8 bars, in time with the song; LINES, shown as <code>16 ln</code>: a cycle every N lines, 1–256, so it follows the LPB) and DEPTH (00–FF). EDIT on RATE switches SYNC and LINES; right-click RATE for Reset, Type a number of lines and the switch. EDIT+arrows or a drag change a value (in LINES one line a step, 8 with Ctrl) (on TARGET they step through the target list, ▲▼ eight at a time), Delete takes the LFO out, ALT+◀▶ picks another track (the master too), and it follows the FX screen's track. Right-click an effect parameter on the FX screen (or its value on the FX bar) → <b>Add LFO…</b> puts one on it; a ~ after a parameter's name shows that an LFO moves it. Each LFO has a scope that draws its shape, with a dot that moves along it in time with the song (two or more LFOs on one target also get a scope of their sum); wide screens show them under the rows, a folded phone beside each row, and LOW POWER DISPLAY draws them still. …pump effects aren't targets yet.</p>
+<p><b>The MOD screen</b> (between FX and PROJECT) lists the track's eight LFOs, one a row: TARGET (EDIT or a click opens the target list; it starts at this track), SHAPE, RATE (SYNC: a cycle every 1/32 … 8 bars, in time with the song; LINES, shown as <code>16 ln</code>: a cycle every N lines, 1–256, so it follows the LPB) and DEPTH (00–FF). EDIT on RATE switches SYNC and LINES; right-click RATE for Reset, Type a number of lines and the switch. EDIT+arrows or a drag change a value (in LINES one line a step, 8 with Ctrl) (on TARGET they step through the target list, ▲▼ eight at a time), Delete takes the LFO out, ALT+◀▶ picks another track (the master too), and it follows the FX screen's track. Right-click an effect parameter on the FX screen (or its value on the FX bar) → <b>Add LFO…</b> puts one on it; a ~ after a parameter's name shows that an LFO moves it. Each LFO has a scope that draws its shape, with a dot that moves along it in time with the song (two or more LFOs on one target also get a scope of their sum); wide screens show them under the rows, a folded phone beside each row, and LOW POWER DISPLAY draws them still. <b>Drawn shapes:</b> SHAPE steps through the six stock waves, then the song's own drawn shapes (by name). Shift+Enter on SHAPE, a tap on the SHAPE heading or a right-click opens the shape editor: Add, Rename, Duplicate, Delete, 16 / 32 / 48 / 64 steps (changing it resamples), SMOOTH or STEPPED, and drawing by dragging across the bars (on a keyboard ◀ ▶ pick a step, ▲ ▼ change it; Shift fine, Ctrl/⌘ big). A one-shot holds its last value. Deleting a shape puts the LFOs that use it back to Sine. Three tracker commands drive the LFOs from a row (listed below). …pump effects aren't targets yet.</p>
+<div class="fxg"><div><code>RLF</code>restart LFO n (01–08; 00 every one) of this track from the start of its wave: for LFOs whose TRIG is COMMAND</div><div><code>LD1</code>–<code>LD8</code>depth of LFO 1–8 of this track, 00–FF, from that row on</div><div><code>LS1</code>–<code>LS8</code>shape of LFO 1–8 from that row on: 00–05 Sine, Triangle, Saw up, Saw down, Square, Random; 10–FF a drawn shape (its value is shown beside its name in the shape editor, e.g. 13); 06–0F do nothing; a deleted shape plays Sine. All three last until the song stops</div></div>
 <p><b>chains</b> (the modular effects screen) is live: adding or removing a module, moving a cable, or turning a slider is heard at once — no need to restart playback. Its <b>Resample</b> module records what passes through it into a pad, starting on the next bar, and slices it so you can chop it like a breakbeat.</p></section>
     <section id="hGen"><h2>Generators</h2><p>GEN (PAD mode, beside LOOP), Edit ▾ → Generators, or a right-click. Each opens a panel that stays up while the song plays: <kbd>G</kbd> rolls again, <kbd>Space</kbd> plays, <kbd>Esc</kbd> or Done closes, and each roll is one undo step. They write into the selected rows, else the whole phrase (Drum pattern: the song row under the cursor).</p><table>
 <tr><td>Drum pattern</td><td>A beat across tracks: KICK, SNARE, HATS and PERC each get a track and an instrument (found from your pad names). STYLE (Four on the floor, Broken beat, Jungle, Footwork, Halftime, IDM euclidean), DENSITY, VARIATION (later bars change, a fill at the end). A track with nothing on the row gets a new phrase; a block that also plays elsewhere is made a unique copy first (SHARED), unless you choose to rewrite it everywhere</td></tr>
@@ -19587,7 +19600,7 @@ const CC_NAMES = {0:'bank select', 1:'mod wheel', 2:'breath', 4:'foot', 5:'glide
 // A port letter's cable on this device, for INST.
 const portName = p => { const o = midiOut(p); return o ? (o.name || 'connected') : midi.outIds[p] ? 'not connected now' : 'no cable: Settings → MIDI'; };
 const FXC = ['ARP','ARC','CHA','DEL','GRV','GGR','HOP','INS','KIL','OFF','NTH','RET','REP','RND','RNL','PSL','PBN','PVB','SED','TPO','TSP','VOL','PIT','FIN','PLY','STA','PAN','TIC','WOB','FXO','FLX','GAT','RTG',
-  'CCA','CCB','CCC','CCD','PGM','BYP','CSL','DIR','MUT','GEN','PRB','FXS','FXV','SCA','SCG','CUT','RES','DEC','FDI','TRM','APN','TVL','TPN','STP','LPB','PDL','ONE','MPB','MAT','CND','NUD','RTV','SLC','XFD','MAC','LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD','KN1','KN2','KN3','KN4','KN5','KN6','KN7','KN8','FLZ','RST','RUP','RDN','MUL','SWP','GTO','SPK','PUL','HLD','RLF','LD1','LD2','LD3','LD4','LD5','LD6','LD7','LD8'];   // new commands go on the end, so saved songs keep their numbers
+  'CCA','CCB','CCC','CCD','PGM','BYP','CSL','DIR','MUT','GEN','PRB','FXS','FXV','SCA','SCG','CUT','RES','DEC','FDI','TRM','APN','TVL','TPN','STP','LPB','PDL','ONE','MPB','MAT','CND','NUD','RTV','SLC','XFD','MAC','LK1','LK2','LK3','LK4','PRT','END','JMP','FLY','ATK','REL','TCH','SKP','CHD','KN1','KN2','KN3','KN4','KN5','KN6','KN7','KN8','FLZ','RST','RUP','RDN','MUL','SWP','GTO','SPK','PUL','HLD','RLF','LD1','LD2','LD3','LD4','LD5','LD6','LD7','LD8','LS1','LS2','LS3','LS4','LS5','LS6','LS7','LS8'];   // new commands go on the end, so saved songs keep their numbers
 const FXC_V1 = ['RET','DEL','CUT','CHA','PSL','RND','OFS','REV','PAN','TPO','HOP'];   // song files before v2
 const V1NAME = {CUT:'KIL', OFS:'STA', REV:'PLY'};
 const SIGNED = new Set(['PBN','TSP','PIT','FIN','NUD','RTV']);
@@ -19655,6 +19668,7 @@ const FXI = {
   // MOD build 2 (4 Dec): LFO commands (docs: HANDOVER 4 Dec MOD build 2)
   RLF:v => v ? (v >= 1 && v <= PLFO_MAX ? `Restart LFO ${v} of this track (MOD, TRIG COMMAND) from the start of its wave` : `LFO ${v} does not exist (1–${PLFO_MAX})`) : 'Restart every LFO of this track whose TRIG is COMMAND',
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(k => ['LD' + k, v => `LFO ${k} of this track at depth ${hx(v)} (${Math.round(v / 255 * 100)}%) from here on, whatever its DEPTH cell says (until the song stops)`])),
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(k => ['LS' + k, v => `LFO ${k} of this track: ${lfsCmdText(v)} from here on, instead of its SHAPE cell (until the song stops)`])),
   XFD:v => `Crossfader to ${Math.round(v / 2.55)}% (scene A → B)`,
   MAC:v => (v >> 4) >= 1 && (v >> 4) <= 8 ? `Macro ${v >> 4} (${(perfOf().mac[(v >> 4) - 1] || {}).n || ''}) to ${Math.round((v & 15) * 100 / 15)}%` : 'Macro X (1–8) to Y (0–F)',
   LK1:v => 'Lock 1 to ' + hx(v), LK2:v => 'Lock 2 to ' + hx(v), LK3:v => 'Lock 3 to ' + hx(v), LK4:v => 'Lock 4 to ' + hx(v),
@@ -22345,7 +22359,7 @@ function freshSong(){
     song:Array.from({length:256}, () => new Array(NT + 1).fill(-1)), chains:new Array(NPH).fill(null), phrases:new Array(NPH).fill(null),
     insts:Array.from({length:NI}, (_, i) => freshInst(i)), mix:Array.from({length:NT}, freshMix),
     tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:16, plen:new Array(NPH).fill(16), plpb:new Array(NPH).fill(0),
-    ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
+    ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), lfs:[], parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
 }
 const int = (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d;
 // The saved song is read at start-up, before nslots (a const further down) exists. Calling it there threw, and the
@@ -22482,6 +22496,7 @@ function normSong(j){
   S.presets = normPresets(j.presets);
   S.fxPre = normFxPre(j.fxPre);   // FX PRESETS: the song's own, per effect type
   S.perf = normPerf(j.perf); S.parts = normParts(j.parts);   // PERFORM (1 Nov)
+  S.lfs = normLfs(j.lfs); { let m = 0; for (const q of S.lfs) if (q.id >= m) m = q.id + 1; S.lfsNx = Number.isInteger(j.lfsNx) && j.lfsNx >= m ? j.lfsNx : m; }   // MOD build 3: the drawn LFO shapes; MOD build 4: lfsNx, the next shape id (an integer >= the highest id + 1; missing = that)
   S.rcol = {}; if (j.rcol && typeof j.rcol === 'object') for (const k in j.rcol){ const y = int(k, -1), c = int(j.rcol[k], 0); if (y >= 0 && y < 256 && c > 0 && c < TCOL.length) S.rcol[y] = c; }   // ROW COLOURS (3 Nov)
   S.bcol = {}; if (j.bcol && typeof j.bcol === 'object') for (const k in j.bcol){ const v = int(k, -1), c = int(j.bcol[k], 0); if (v >= 0 && c > 0 && c < TCOL.length) S.bcol[v] = c; }   // BLOCK COLOURS
   S.scale = clamp(int(j.scale, 0), 0, SCALES.length - 1); S.sroot = clamp(int(j.sroot, 0), 0, 11);   // SCALE / SCALE ROOT (20 Oct)
@@ -22543,7 +22558,7 @@ function demoSong(){
 // PERFORM's sizes and LFO lists, set early and only here (the PERFORM block below uses them): the saved song is read just below, before the
 // PERFORM block runs, and normSong saw them undefined then: scenes A / B came back empty, parts shrank to one, and a song with
 // a track LFO threw (PLFO_SHAPES.length), so the app opened the starter beat instead and autosaved it over the song.
-var PERF_SCENES = 16, PERF_MACROS = 8, PERF_PARTS = 16, PLFO_MAX = 8, PLFO_LN_DEF = 16, PLFO_LN_MAX = 256, PLFO_RATES = [1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32], PLFO_SHAPES = ['Sine', 'Triangle', 'Saw up', 'Saw down', 'Square', 'Random'];
+var PERF_SCENES = 16, PERF_MACROS = 8, PERF_PARTS = 16, PLFO_MAX = 8, PLFO_LN_DEF = 16, PLFO_LN_MAX = 256, PLFO_RATES = [1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32], PLFO_SHAPES = ['Sine', 'Triangle', 'Saw up', 'Saw down', 'Square', 'Random'], LFS_MAX = 64, LFS_ID_MAX = 239, LFS_NAME = 16, LFS_MIN_ST = 16, LFS_MAX_ST = 64;   // LFS_*: the song's drawn-shape library (MOD build 3): shapes, name length, steps a shape
 /* ===STRETCH PICKER DATA START=== Declared here, before the saved song is read just below: normSong calls sxLoad, which reads SY_PICK and OS_KEYS, and a
    const further down was still in its temporal dead zone then, so EVERY saved song threw at start-up and the app opened the starter beat (build 660, 20 Nov;
    fixed build 674). Anything normSong reaches must be declared above the saved-song load (tests/startup-song.test.js checks this). */
@@ -22981,6 +22996,15 @@ var PLFO_RATE_NAMES = ['1/32', '1/16', '1/8', '1/4', '1/2', '1 bar', '2 bars', '
 function freshPerf(){ return {sc:Array.from({length:PERF_SCENES}, (_, i) => ({n:'', v:{}})), xa:0, xb:1, xf:0,
   mac:Array.from({length:PERF_MACROS}, (_, i) => ({n:'M' + (i + 1), v:0, tg:[]})), lk:{}, lfo:{}}; }
 function tgtOk(id){ return typeof id === 'string' && /^(vol|pan|cut|res|dec|tch|env|atk|sus|rel):\d+$|^fx:\d+:\d+:\d+(:\d+)?$|^kn:\d+:[1-8]$/.test(id); }   // kn:t:k (22 Nov): knob K1–K8 of track t's patch
+/* MOD build 3: S.lfs = the song's library of drawn LFO shapes, up to LFS_MAX of {id, n, st, sp?}: id a whole number >= 0, unique and stable (an LFO's `ls` names it), n a name (up to LFS_NAME),
+   st the points (LFS_MIN_ST..LFS_MAX_ST values 0..255; a short one is padded with 128 to LFS_MIN_ST, a long one cut), sp 1 = stepped (missing = smooth). Junk entries are dropped, a repeated id keeps its first. */
+function normLfs(a){
+  const out = [], seen = new Set(); if (!Array.isArray(a)) return out;
+  for (const x of a){ if (out.length >= LFS_MAX) break; if (!x || typeof x !== 'object' || !Array.isArray(x.st) || !Number.isInteger(x.id) || x.id < 0 || seen.has(x.id)) continue; seen.add(x.id);
+    const st = x.st.slice(0, LFS_MAX_ST).map(v => clamp(int(v, 128), 0, 255)); while (st.length < LFS_MIN_ST) st.push(128);
+    out.push(Object.assign({id:x.id, n:typeof x.n === 'string' && x.n.trim() ? x.n.trim().slice(0, LFS_NAME) : 'Shape ' + x.id, st}, x.sp === 1 ? {sp:1} : null)); }
+  return out;
+}
 function normPerf(j){
   const P = freshPerf(); if (!j || typeof j !== 'object') return P;
   const v8 = x => clamp(int(x, 0), 0, 255), vals = o => { const r = {}; if (o && typeof o === 'object') for (const k in o) if (tgtOk(k)) r[k] = v8(o[k]); return r; };
@@ -22992,7 +23016,7 @@ function normPerf(j){
   if (j.lfo && typeof j.lfo === 'object') for (const k in j.lfo){ const t = int(k, -1);   // one object (the old shape) or an array of up to PLFO_MAX
     const a = (Array.isArray(j.lfo[k]) ? j.lfo[k] : [j.lfo[k]]).filter(L => L && typeof L === 'object' && tgtOk(L.id)).slice(0, PLFO_MAX).map(L =>
       Object.assign({id:L.id, sh:clamp(int(L.sh, 0), 0, PLFO_SHAPES.length - 1), rt:clamp(int(L.rt, 3), 0, PLFO_RATES.length - 1), dp:v8(L.dp == null ? 128 : L.dp)}, L.rm === 1 ? {rm:1} : null, L.ln != null ? {ln:clamp(int(L.ln, PLFO_LN_DEF), 1, PLFO_LN_MAX)} : null,
-        L.md === 1 ? {md:1} : null, L.tm === 1 || L.tm === 2 ? {tm:L.tm} : null, L.tf === 1 ? {tf:1} : null, L.ph === 1 ? {ph:1} : null));   // MOD build 2: md 1 = one-shot, tm 1 = Note / 2 = Command trigger, tf 1 = Note only when FINISHED, ph 1 = FREE (all missing = today's)
+        L.md === 1 ? {md:1} : null, L.tm === 1 || L.tm === 2 ? {tm:L.tm} : null, L.tf === 1 ? {tf:1} : null, L.ph === 1 ? {ph:1} : null, Number.isInteger(L.ls) && L.ls >= 0 ? {ls:L.ls} : null));   // MOD build 3: ls = a drawn shape's id in S.lfs (sh stays: the fallback). MOD build 2: md 1 = one-shot, tm 1 = Note / 2 = Command trigger, tf 1 = Note only when FINISHED, ph 1 = FREE (all missing = today's)
     if (t >= 0 && t <= 128 && a.length) P.lfo[t] = a; }
   return P;
 }
@@ -23123,6 +23147,16 @@ function lfoAt(sh, ph, cyc){
   if (sh === 4) return ph < 0.5 ? 1 : -1;
   let x = (cyc | 0) * 0x6D2B79F5 + 0x1234567; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return (((x ^ x >>> 14) >>> 0) / 4294967296) * 2 - 1;
 }
+/* MOD build 3: a DRAWN shape. st = the points (0..255), sp 1 = stepped, ph 0..1 the phase, loop true = it wraps (smooth: the last point glides to the first).
+   Point i holds from ph = i / n; smooth glides from point i to the next. A one-shot has no next point after the last: it holds it (and ph = 1 holds the last point). No allocation: it runs on the audio thread. -1 .. +1 like lfoAt. */
+function lfoDraw(st, sp, ph, loop){
+  const n = st.length, p = ph * n; let i = Math.floor(p); if (i >= n) i = n - 1; else if (i < 0) i = 0;
+  const a = st[i] / 127.5 - 1; if (sp === 1) return a;
+  const b = (loop ? st[(i + 1) % n] : i + 1 < n ? st[i + 1] : st[n - 1]) / 127.5 - 1;
+  return a + (b - a) * (p - i);
+}
+// The library shape an LFO's `ls` names, or null (no ls, or no such shape: lfoVal then plays Sine). A scan of at most LFS_MAX whole numbers, no allocation, always the current library (an edit, an undo or a delete is heard at the next step).
+function lfShape(A, id){ if (id != null && A) for (let i = 0; i < A.length; i++){ const s = A[i]; if (s && s.id === id && s.st && s.st.length) return s; } return null; }
 // Beats one cycle of an LFO takes. SYNC (no rm): PLFO_RATES[rt]. LINES (rm 1, 4 Dec, build 734): ln lines a cycle, so ln / lpb beats: it follows the LPB.
 function lfoBpc(L, lpb){ return L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) / (lpb >= 1 ? lpb : 4) : (PLFO_RATES[L.rt] || 1); }
 /* MOD build 2 (4 Dec): MODE, TRIGGER, PHASE and the LFO commands. Stored on the LFO (all missing = today's): md 1 = one-shot (a cycle, then holds its last value),
@@ -23133,14 +23167,16 @@ function lfoBpc(L, lpb){ return L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) / 
      A trigger is a note played on the LFO's own track (muted blocks and skipped notes do not count; with FINISHED only once the run is over: a one-shot at its end, a loop after a cycle), or an RLF command for TRIG Command.
    - FREE loop (build 736): runs on the FREE clock f = o.freeBt + b (renders: o.freeBt is 0, so f = b), the triggers do nothing. The page keeps freeBt across PLAYs: it advances only while the song plays, STOP keeps it, the next PLAY continues, a new song resets it. (Before 736 a FREE loop ran on b.) (A one-shot has no free running: it is started by PLAY, or by its trigger.)
    - One-shot: the phase stops at the end of the wave and holds lfoAt(sh, 1) (Random: its first value).
-   st = {tb: last trigger beat | null, dp: depth from an LDn command | null, q: pending [{b, k:0 trigger | 1 depth, v}] sorted by b}: what is due by beat b counts. */
-function lfoVal(M, st, b, lpb, f){   // f: the FREE clock in beats (live: the beats played over every PLAY since the song was opened; renders and scopes: none, = b)
-  let tb = st.tb, dp = st.dp; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k) dp = e.v; else if (tb == null || e.b > tb) tb = e.b; }   // (a later-applied but older trigger never replaces a newer one)
+   st = {tb: last trigger beat | null, dp: depth from an LDn command | null, os: shape from an LSn command | null (own), q: pending [{b, k:0 trigger | 1 depth | 2 shape, v}] sorted by b}: what is due by beat b counts. */
+function lfoVal(M, st, b, lpb, f, dr, A){   // dr: the library shape M.ls names (lfShape), or null. An LFO with an `ls` and no shape (deleted) plays Sine.   f: the FREE clock in beats (live: the beats played over every PLAY since the song was opened; renders and scopes: none, = b)
+  let tb = st.tb, dp = st.dp, os = st.os; for (let i = 0; i < st.q.length; i++){ const e = st.q[i]; if (e.b > b + 1e-9) break; if (e.k === 1) dp = e.v; else if (e.k === 2) os = e.v; else if (tb == null || e.b > tb) tb = e.b; }   // (a later-applied but older trigger never replaces a newer one)
   const bpc = lfoBpc(M, lpb), x = (M.tm === 1 || M.tm === 2) && (M.md === 1 || M.ph !== 1) ? (tb == null ? 0 : Math.max(0, b - tb) / bpc) : (M.ph === 1 && M.md !== 1 && f != null ? f : b) / bpc, d = dp == null ? M.dp : dp;
-  if (M.md === 1) return lfoAt(M.sh, x < 1 ? x : 1, 0) * d / 2;
-  const cyc = Math.floor(x); return lfoAt(M.sh, x - cyc, cyc) * d / 2;
+  let sh;   // MOD build 4: an LSn command's shape (os: 0-5 a stock wave, 16-255 the library shape with id os - 16; a missing one = Sine) replaces the LFO's own
+  if (os != null){ if (os < 6){ sh = os; dr = null; } else { sh = 0; dr = lfShape(A, os - 16); } } else sh = dr || M.ls == null ? M.sh : 0;
+  if (M.md === 1){ const u = x < 1 ? x : 1; return (dr ? lfoDraw(dr.st, dr.sp, u, false) : lfoAt(sh, u, 0)) * d / 2; }
+  const cyc = Math.floor(x), ph = x - cyc; return (dr ? lfoDraw(dr.st, dr.sp, ph, true) : lfoAt(sh, ph, cyc)) * d / 2;
 }
-function lfoFold(st, b){ while (st.q.length && st.q[0].b <= b + 1e-9){ const e = st.q.shift(); if (e.k) st.dp = e.v; else if (st.tb == null || e.b > st.tb) st.tb = e.b; } }
+function lfoFold(st, b){ while (st.q.length && st.q[0].b <= b + 1e-9){ const e = st.q.shift(); if (e.k === 1) st.dp = e.v; else if (e.k === 2) st.os = e.v; else if (st.tb == null || e.b > st.tb) st.tb = e.b; } }
 function lfoPut(st, e){ let i = st.q.length; while (i > 0 && st.q[i - 1].b > e.b) i--; st.q.splice(i, 0, e); }
 // PARTS: a part is the song's instruments, every track's VOL and PAN and the values of its (non-pump) effects. Save part
 // keeps them; Load part puts them back as the song's own (one undo step); PRT on a phrase row switches to it while the song
@@ -23172,7 +23208,7 @@ function makeSeq(S, mode, o){
     rel:0, g:0, grv:null, dir:0, ramp:new Map(), ph:null, phv:0, phh:false, xs:0, gj:0, tvlv:null, tpnv:null, fxvv:new Map(), pp:1, cnt:0, r0:0, wr:0, tch:null, skp:0, chd:0, seed:null, vn:-1});   // tch / skp / chd / seed: TCH, SKP, CHD and the track's SED; vn: see roll   // dir/pp/cnt: DIR's play direction, ping-pong heading, steps played this pass; r0: when it entered its song row
   for (let t = 0; t <= MT; t++) tr.push(fresh());
   const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null, fb0:(o && o.freeBt > 0 && isFinite(o.freeBt)) ? +o.freeBt : 0};   // fb0: the FREE clock's beats at bt 0 (PLAY's persistent clock; 0 for every render)
-  const lfS = new Map(), lfSt = (t, i) => { const k = t * 64 + i; let s = lfS.get(k); if (!s) lfS.set(k, s = {tb:null, dp:null, q:[]}); return s; };   // MOD build 2: each LFO's trigger / depth state (see lfoVal)
+  const lfS = new Map(), lfSt = (t, i) => { const k = t * 64 + i; let s = lfS.get(k); if (!s) lfS.set(k, s = {tb:null, dp:null, os:null, q:[]}); return s; };   // MOD build 2: each LFO's trigger / depth state (see lfoVal)
   api.rebus = () => { busT.clear(); for (let t = 0; t < NT; t++) if (isBusT(t)) busT.add(t); };   // BUS EDITS WHILE PLAYING (20 Nov): the notes of a track that became a bus (or stopped being one) follow the plan from the next row; called when the plan changes
   // PERFORM: live play shares the panel's state (perfLive: a crossfader move is heard at once, and XFD / MAC move the panel);
   // anything else (renders, MIDI export) starts from the song's own. The first step sends what the scenes and macros ask for.
@@ -23451,7 +23487,7 @@ function makeSeq(S, mode, o){
         let dup = false; for (let j = 0; j < i; j++) if (La[j] && La[j].id === L.id){ dup = true; break; } if (dup) continue;
         const g = tgtParse(L.id), fl = g.k === 'cut' || g.k === 'res' || g.k === 'dec' || g.k === 'tch', n = fl ? 1 : lfoPts(g.k === 'fx');
         const c = PF.sent.has(L.id) ? PF.sent.get(L.id) : tgtOwn(L.id, S);
-        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4, api.fb0 + bb); } return v; };
+        const sw = (tt, v = 0) => { const bb = api.bt + (tt - t0) * api.bpm / 60; for (let j = i; j < La.length; j++){ const M = La[j]; if (!M || M.id !== L.id) continue; v += lfoVal(M, lfSt(t, j), bb, api.lpb || S.lpb || 4, api.fb0 + bb, M.ls == null ? null : lfShape(S.lfs, M.ls), S.lfs); } return v; };
         if (!(g.k === 'env' || g.k === 'atk' || g.k === 'sus' || g.k === 'rel')) for (let k = 0; k < n; k++){ const tt = t0 + dur * k / n;
           evs.push(...tgtEvs(L.id, clamp(Math.round(sw(tt, c)), 0, 255), tt, PF.pno)); }
         if (ENGK.includes(g.k) && g.t < NT){ let E = EP.get(g.t); if (!E) EP.set(g.t, E = {}); E[g.k] = []; for (let k = 0; k < ne; k++) E[g.k].push(sw(t0 + dur * k / ne)); } }
@@ -23461,7 +23497,7 @@ function makeSeq(S, mode, o){
     /* The master column is read last, but its SED and TCH count for every track on the same row: read them first. */
     { const T = tr[MT]; if (mode !== 'phrase' && T.on && !(T.rel > rel0 + 1e-9)){ const cid = sectId(T, MT), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, !T.empty && chRow ? chRow[0] : -1);
         if (r && cmdV(r, RNDI) == null && cmdV(r, RNLI) == null && cmdV(r, REPI) == null){ const sd = cmdV(r, SEDI), tc = cmdV(r, TCHI); if (sd != null) sseed = sd ? sd * 2654435761 >>> 0 : null; if (tc != null) mtch = tc; } } }   /* (a row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on) */
-    // MOD build 2: a note played on track t at time at (TRIG Note: its own track only) and the RLF / LD1–LD8 commands of its row, as events on each LFO's state.
+    // MOD build 2: a note played on track t at time at (TRIG Note: its own track only) and the RLF / LD1–LD8 / LS1–LS8 (MOD build 4: k 2 = shape) commands of its row, as events on each LFO's state.
     const lfNote = (t, at) => { const La = PFS.lfo[t]; if (!Array.isArray(La)) return; const b = api.bt + (at - t0) * api.bpm / 60;
       for (let i = 0; i < La.length; i++){ const M = La[i]; if (!M || M.tm !== 1) continue; const st = lfSt(t, i);
         if (M.tf === 1){ let tb = st.tb; for (let k = 0; k < st.q.length; k++){ const e = st.q[k]; if (e.b > b + 1e-9) break; if (!e.k && (tb == null || e.b > tb)) tb = e.b; }
@@ -23471,7 +23507,8 @@ function makeSeq(S, mode, o){
     const lfCmd = (t, fx, at) => { const La = PFS.lfo[t]; if (!Array.isArray(La)) return; const b = api.bt + (at - t0) * api.bpm / 60;
       for (let i = 0; i < La.length; i++){ const M = La[i]; if (!M) continue; const st = lfSt(t, i);
         if (fx.RLF != null && M.tm === 2 && (fx.RLF === 0 || fx.RLF === i + 1)) lfoPut(st, {b, k:0});
-        const d = fx['LD' + (i + 1)]; if (d != null) lfoPut(st, {b, k:1, v:d}); } };
+        const d = fx['LD' + (i + 1)]; if (d != null) lfoPut(st, {b, k:1, v:d});
+        const sp = fx['LS' + (i + 1)]; if (sp != null && (sp < 6 || sp >= 16)) lfoPut(st, {b, k:2, v:sp}); } };
     const lfoRan = [];   // the tracks whose own row ran this step (their LFO went out with it)
     for (let t = 0; t <= MT; t++){
       const T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue;
@@ -23609,7 +23646,7 @@ function makeSeq(S, mode, o){
         // GTO XX (28 Nov, the OP jump): after this row the track goes on from row XX of the same phrase; the pass still lasts the phrase's length
         if (fx.GTO != null && cOn) gto = Math.min(fx.GTO, PROWS - 1);
         if (cOn) fxEvs(t, fx, at, line);
-        if (cOn && !muted && (fx.RLF != null || fx.LD1 != null || fx.LD2 != null || fx.LD3 != null || fx.LD4 != null || fx.LD5 != null || fx.LD6 != null || fx.LD7 != null || fx.LD8 != null)) lfCmd(t, fx, at);   // MOD build 2
+        if (cOn && !muted && (fx.RLF != null || fx.LD1 != null || fx.LD2 != null || fx.LD3 != null || fx.LD4 != null || fx.LD5 != null || fx.LD6 != null || fx.LD7 != null || fx.LD8 != null || fx.LS1 != null || fx.LS2 != null || fx.LS3 != null || fx.LS4 != null || fx.LS5 != null || fx.LS6 != null || fx.LS7 != null || fx.LS8 != null)) lfCmd(t, fx, at);   // MOD build 2
         if (cOn && fx.FXV != null){ const sel = T.fxs || {s:0, p:0}, sk = sel.s + ':' + sel.p; sweep(T.fxvv.get(sk), fx.FXV, at, (tt, v) => evs.push({type:'fxp', t:tt, track:t, slot:sel.s, pi:sel.p, v})); T.fxvv.set(sk, fx.FXV); }   // FXV   // momentary lengths count rows (a row averages one line)
         // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes.
         if (cOn && t < MT){
@@ -25991,7 +26028,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'rwir2p';
+const CORE_REV = 'syyd65';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27904,7 +27941,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 742;
+const BUILD = 745;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29208,6 +29245,17 @@ const modLpb = () => Math.max(1, (S && S.lpb) || 4);
 const modRt = L => L.rm === 1 ? (L.ln >= 1 ? L.ln : PLFO_LN_DEF) + ' ln' : modRate(L.rt);
 const modRtLong = L => L.rm === 1 ? 'a cycle every ' + (L.ln >= 1 ? L.ln : PLFO_LN_DEF) + ' lines (LINES, ' + +(lfoBpc(L, modLpb())).toFixed(3) + ' beats at LPB ' + modLpb() + ')' : 'a cycle every ' + modRate(L.rt);
 const modRtKey = L => L.rt + (L.rm === 1 ? 'L' + L.ln + '@' + modLpb() : '');
+/* DRAWN SHAPES (MOD build 3). An LFO's SHAPE is one of the six stock waves (sh) or a shape of the song's library (S.lfs, named by ls). The SHAPE cell steps through the stock waves, then the library shapes (by name), and back.
+   An LFO whose ls names no shape (deleted) plays Sine and says "shape missing". The editor is modShapes() (below the MOD cells). */
+const modLib = () => Array.isArray(S.lfs) ? S.lfs : (S.lfs = []);
+const modShOf = L => L && L.ls != null ? lfShape(S.lfs, L.ls) : null;
+const modRnd = L => L.ls == null && L.sh === 5;   // Random: only the stock wave (a drawn shape has no Random)
+const modShKey = L => { const d = modShOf(L); return L.ls == null ? '' : d ? 'd' + L.ls + (d.sp === 1 ? 's' : 'm') + d.st.join(',') : 'x' + L.ls; };
+const modShName = L => L.ls == null ? PLFO_SHAPES[L.sh] || '?' : modShOf(L) ? modShOf(L).n : 'shape missing';
+const modShCell = L => { const n = L.ls == null ? PLFO_SHAPES[L.sh] || '?' : modShOf(L) ? modShOf(L).n : 'MISSING'; return n.length > 8 ? n.slice(0, 7) + '…' : n; };   // (8 wide, as Triangle: so the eight rows still fit the folded Fold)
+const modShLong = L => L.ls == null ? PLFO_SHAPES[L.sh] || '?' : modShOf(L) ? 'drawn "' + modShOf(L).n + '" (' + modShOf(L).st.length + ' steps, ' + (modShOf(L).sp === 1 ? 'stepped' : 'smooth') + ')' : 'shape missing (it was deleted: playing Sine)';
+const modShIdx = L => { if (L.ls == null) return clamp(L.sh | 0, 0, PLFO_SHAPES.length - 1); const i = modLib().findIndex(q => q.id === L.ls); return i < 0 ? 0 : PLFO_SHAPES.length + i; };
+function modShSet(L, i){ const n = PLFO_SHAPES.length, lib = modLib(); i = clamp(i, 0, n + lib.length - 1); if (i < n){ L.sh = i; delete L.ls; } else L.ls = lib[i - n].id; }   // (sh stays when a drawn shape is picked: it is the stock wave older builds read)
 /* MOD SCOPES (owner, 9 Nov): each LFO drawn as a small scope, the real lfoAt, depth as height, a square playhead on the wave in time with
    the song. Two or more LFOs on one target add a scope of their sum (around the middle, clamped like the sequencer's).
    WINDOW: 2 cycles of the LFO's rate (4 for Random, so its steps show); a sum shows 2 cycles of its slowest LFO (4 with a Random one).
@@ -29219,9 +29267,9 @@ const modRtKey = L => L.rt + (L.rm === 1 ? 'L' + L.ln + '@' + modLpb() : '');
 // The window holds whole cycles of every LFO (CodeRabbit on #533: LINES 3 and 4 with LPB 4 wrapped mid-cycle): the common period, in eighths of a line (every SYNC and LINES period is a whole number of them), when it is at most 16 x the longest one; else the longest (a long common period: a wrap glitch in the drawing only, never the sound).
 var MS_CYC = 2, MS_CYC_RND = 4;
 function modWin(items, lpb = modLpb()){ if (items.length === 1 && items[0].md === 1) return 1.25 * lfoBpc(items[0], lpb);   /* a one-shot: its run and a tail for the hold */
-  let per = 0, rnd = false, u = 1; const g = (a, b) => b ? g(b, a % b) : a; for (const L of items){ const b = lfoBpc(L, lpb); per = Math.max(per, b); if (L.sh === 5) rnd = true; const n = Math.round(b * (lpb >= 1 ? lpb : 4) * 8); if (n > 0 && u) { u = u / g(u, n) * n; if (u > 1e7) u = 0; } } const com = u ? u / (8 * (lpb >= 1 ? lpb : 4)) : 0, w = com && com <= per * 16 + 1e-9 ? com : per; return (rnd ? MS_CYC_RND : MS_CYC) * (w || 1); }
+  let per = 0, rnd = false, u = 1; const g = (a, b) => b ? g(b, a % b) : a; for (const L of items){ const b = lfoBpc(L, lpb); per = Math.max(per, b); if (modRnd(L)) rnd = true; const n = Math.round(b * (lpb >= 1 ? lpb : 4) * 8); if (n > 0 && u) { u = u / g(u, n) * n; if (u > 1e7) u = 0; } } const com = u ? u / (8 * (lpb >= 1 ? lpb : 4)) : 0, w = com && com <= per * 16 + 1e-9 ? com : per; return (rnd ? MS_CYC_RND : MS_CYC) * (w || 1); }
 const MOD_ST0 = {tb:0, dp:null, q:[]};   // the scope draws a run from beat 0, as if triggered there
-function modMix(items, bt, mid = 128, lpb = modLpb()){ let v = mid; for (const L of items) v += lfoVal(L, MOD_ST0, bt, lpb); return clamp(v, 0, 255); }
+function modMix(items, bt, mid = 128, lpb = modLpb()){ let v = mid; for (const L of items) v += lfoVal(L, MOD_ST0, bt, lpb, undefined, L.ls == null ? null : lfShape(S.lfs, L.ls)); return clamp(v, 0, 255); }
 /* Where the scope's dot is (a beat): a triggered LFO (the page does not see its triggers) waits at the start of its wave; a one-shot that nothing triggers runs once from PLAY
    and rests at its end; the rest wrap round the window as before. */
 function modDotBeat(items, bt, win, lpb = modLpb()){ const L = items.length === 1 ? items[0] : null;
@@ -29233,11 +29281,11 @@ const modMd = L => L.md === 1 ? '1X' : 'LP', modTg = L => L.tm === 1 ? (L.tf ===
 const modTgI = L => L.tm === 1 ? (L.tf === 1 ? 2 : 1) : L.tm === 2 ? 3 : 0;
 function modTgSet(L, i){ delete L.tm; delete L.tf; if (i === 1) L.tm = 1; else if (i === 2){ L.tm = 1; L.tf = 1; } else if (i === 3) L.tm = 2; }
 const modOptLong = L => (L.md === 1 ? 'ONE-SHOT (holds its last value)' : 'LOOP') + ' · ' + (L.tm === 1 ? 'TRIG NOTE on this track' + (L.tf === 1 ? ', only when FINISHED' : ', every note') : L.tm === 2 ? 'TRIG COMMAND (RLF restarts it)' : 'no trigger (locked to PLAY)') + ' · PHASE ' + (L.ph === 1 ? 'FREE' + (L.tm && L.md !== 1 ? ' (a free loop ignores its trigger)' : '') : 'SYNC');
-function modScKey(items, w, h, dpr, col, bt){ return items.map(L => L.sh + '.' + modRtKey(L) + '.' + L.dp + '.' + (L.md === 1 ? 1 : 0)).join(',') + '|' + w + 'x' + h + '|' + dpr + '|' + col + '|' + (items.some(L => L.sh === 5) ? Math.floor(bt / modWin(items)) : ''); }
+function modScKey(items, w, h, dpr, col, bt){ return items.map(L => L.sh + '.' + modShKey(L) + '.' + modRtKey(L) + '.' + L.dp + '.' + (L.md === 1 ? 1 : 0)).join(',') + '|' + w + 'x' + h + '|' + dpr + '|' + col + '|' + (items.some(modRnd) ? Math.floor(bt / modWin(items)) : ''); }
 // the scopes for this track: one a filled row, then one sum for each target with two or more LFOs
 function modScGroups(){
   const A = modArr(), out = [], by = new Map();
-  A.forEach((L, y) => { if (!L) return; out.push({items:[L], y, lab:(y + 1) + ' ' + (PLFO_SHAPES[L.sh] || '?') + ' · ' + modRt(L) + (modOpt(L) ? ' · ' + modOpt(L) : '')}); (by.get(L.id) || by.set(L.id, []).get(L.id)).push(L); });
+  A.forEach((L, y) => { if (!L) return; out.push({items:[L], y, lab:(y + 1) + ' ' + modShName(L) + ' · ' + modRt(L) + (modOpt(L) ? ' · ' + modOpt(L) : '')}); (by.get(L.id) || by.set(L.id, []).get(L.id)).push(L); });
   for (const [, g] of by) if (g.length > 1) out.push({items:g, sum:true, lab:'SUM · ' + modLab(g[0])});
   return out;
 }
@@ -29248,7 +29296,7 @@ function modScDraw(e, bt){
   const dpr = e.dpr, w = Math.round(e.ww * dpr), h = Math.round(e.wh * dpr); if (w < 4 || h < 4) return;
   const key = modScKey(e.items, e.ww, e.wh, dpr, modSc.col, bt); if (key === e.key) return; e.key = key; modSc.draws++;
   const cv = e.cv; if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
-  const g = cv.getContext('2d'), win = modWin(e.items), base = e.items.some(L => L.sh === 5) ? Math.floor(bt / win) * win : 0, pad = e.pad * dpr, n = w;
+  const g = cv.getContext('2d'), win = modWin(e.items), base = e.items.some(modRnd) ? Math.floor(bt / win) * win : 0, pad = e.pad * dpr, n = w;
   g.clearRect(0, 0, w, h); g.strokeStyle = modSc.col; g.lineWidth = Math.max(1, dpr); g.lineJoin = 'miter'; g.lineCap = 'butt'; g.beginPath();
   for (let i = 0; i < n; i++){ const v = modMix(e.items, base + win * i / (n - 1)), y = pad + (1 - v / 255) * (h - 2 * pad); if (i) g.lineTo(i + .5, y); else g.moveTo(.5, y); }
   g.stroke();
@@ -29257,7 +29305,7 @@ function modScMove(bt){
   for (let i = 0; i < modSc.n; i++){ const e = modSc.pool[i], dot = e.dot;
     if (lpOn){ dot.style.display = 'none'; continue; } dot.style.display = '';
     const win = modWin(e.items), pb = modDotBeat(e.items, bt, win), x = pb / win * e.ww, v = modMix(e.items, e.items.length === 1 ? pb : bt), y = e.pad + (1 - v / 255) * (e.wh - 2 * e.pad);
-    if (e.items.some(L => L.sh === 5)) modScDraw(e, bt);   // Random: the window turned over
+    if (e.items.some(modRnd)) modScDraw(e, bt);   // Random: the window turned over
     const s = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; if (e.tf !== s){ e.tf = s; dot.style.transform = s; } }
   modSc.moves++;
 }
@@ -29270,7 +29318,7 @@ function modScSync(rebuilt){
   if (tv !== 'mod' || !modArr().length){ if (modSc.on) modScOff(); return; }
   let layer = modSc.el; if (!layer){ layer = modSc.el = el('div', 'modsc'); layer.setAttribute('aria-hidden', 'true'); scr.append(layer); }
   const de = document.documentElement, dpr = Math.min(2, devicePixelRatio || 1), grp = modScGroups();
-  const geo = [scr.clientWidth, scr.clientHeight, Math.round((($('tStage') || {}).hidden ? 0 : $('tStage').getBoundingClientRect().left)), scr.style.fontSize, de.dataset.skin, scr.dataset.ts, fxAcV, dpr, lpOn ? 1 : 0, grp.map(q => q.items.map(L => L.sh + '.' + modRtKey(L) + '.' + L.dp + '.' + L.id + '.' + modOpt(L)).join(',')).join(';')].join('|');
+  const geo = [scr.clientWidth, scr.clientHeight, Math.round((($('tStage') || {}).hidden ? 0 : $('tStage').getBoundingClientRect().left)), scr.style.fontSize, de.dataset.skin, scr.dataset.ts, fxAcV, dpr, lpOn ? 1 : 0, grp.map(q => q.items.map(L => L.sh + '.' + modShKey(L) + '.' + modRtKey(L) + '.' + L.dp + '.' + L.id + '.' + modOpt(L)).join(',')).join(';')].join('|');
   layer.style.display = 'block'; modSc.on = true;
   if (!rebuilt && geo === modSc.geo){ if (!tp.on) modScMove(0); return; }
   modSc.geo = geo; modSc.col = getComputedStyle(layer).color;
@@ -29330,7 +29378,7 @@ function modBump(d, big){
     L.id = ids[i]; saveS(); draw(); return;
   }
   if (!L) return toast('LFO ' + (c.y + 1) + ' is empty: EDIT on TARGET picks what it moves', 2500);
-  if (c.x === 1) L.sh = clamp(L.sh + d, 0, PLFO_SHAPES.length - 1);
+  if (c.x === 1) modShSet(L, modShIdx(L) + d);   // the stock waves, then the library's shapes (it stops at the ends)
   else if (c.x === 2){ if (L.rm === 1) L.ln = clamp((L.ln >= 1 ? L.ln : PLFO_LN_DEF) + d * (big ? 8 : 1), 1, PLFO_LN_MAX); else L.rt = clamp(L.rt + d, 0, PLFO_RATES.length - 1); }
   else if (c.x === 4){ if (d > 0) L.md = 1; else delete L.md; }
   else if (c.x === 5) modTgSet(L, clamp(modTgI(L) + d, 0, 3));
@@ -29346,6 +29394,113 @@ async function modRateType(L, y){
   const m = /^\s*(\d{1,3})\s*(ln|lines?)?\s*$/i.exec(a), n = m ? +m[1] : 0; if (!n || n > PLFO_LN_MAX) return toast('Not a number of lines: 1–' + PLFO_LN_MAX);
   L.rm = 1; L.ln = n; saveS(); draw();
 }
+/* SHAPE EDITOR (MOD build 3). Opened from MOD: Shift+Enter on a SHAPE cell, a tap or click on the SHAPE heading, or the SHAPE cell's right-click menu. A modal sheet (the app's .ask) with the song's
+   shape list (Add, Rename, Duplicate, Delete), the steps (16 / 32 / 48 / 64: changing it resamples), SMOOTH | STEPPED and the drawing: drag across the bars (touch or mouse), or on the computer ◀ ▶ move the step,
+   ▲ ▼ change its value (4; Shift 1; Ctrl/⌘ 32), Delete sets it to the middle. Every change goes through saveS(), so it is heard at once (the audio thread gets the song like any edit) and a drag is one Undo step (undoHeld).
+   Add makes a 16-step copy of the stock wave of the LFO under the MOD cursor (Sine when there is none; Square and Random are stepped). Deleting a shape sets the LFOs that use it back to Sine. */
+let lfeOpen = null;
+const lfsMaxId = () => { let m = 0; for (const q of modLib()) if (q.id >= m) m = q.id + 1; return m; };
+// The next shape id (MOD build 4): S.lfsNx, never reused after a delete, so an LSn command keeps naming the shape it was typed for; -1 when no id fits the command value (LFS_ID_MAX 239). lfsTake(id) records it.
+const lfsNewId = () => { const m = lfsMaxId(), nx = Math.max(1, Number.isInteger(S.lfsNx) && S.lfsNx >= m ? S.lfsNx : m); return nx > LFS_ID_MAX ? -1 : nx; };
+const LFS_IDS_OUT = 'No free shape number: the commands LS1–LS8 reach shapes 0–' + LFS_ID_MAX + ', and all of them have been used (a deleted number is not used again)';
+const lfsTake = id => { S.lfsNx = id + 1; return id; };
+const lfsVal = q => q.id <= LFS_ID_MAX ? 'LS value ' + hx(q.id + 16) : 'no LS value (number too high)';
+const lfsName = id => { const q = lfShape(S.lfs, id); return q ? q.n : null; };
+// What an LSn value does, in words (the cell's description): 00-05 stock, 06-0F nothing, 10-FF the library shape with id value - 16.
+const lfsCmdText = v => v < 6 ? 'shape ' + PLFO_SHAPES[v] : v < 16 ? 'no change (06–0F are not used)' : (lfsName(v - 16) ? 'shape “' + lfsName(v - 16) + '”' : 'shape missing (plays Sine)');
+const lfsSample = (sh, n) => { const st = []; for (let i = 0; i < n; i++) st.push(clamp(Math.round((lfoAt(sh, i / n, i) + 1) * 127.5), 0, 255)); return st; };
+function lfsResample(st, m, stepped){ const n = st.length, out = []; for (let i = 0; i < m; i++){ const p = i * n / m, j = Math.min(n - 1, Math.floor(p)); if (stepped) out.push(st[j]); else { const a = st[j], b = st[(j + 1) % n]; out.push(clamp(Math.round(a + (b - a) * (p - j)), 0, 255)); } } return out; }
+function lfsEach(f){ const P = S.perf && S.perf.lfo; if (P) for (const k in P) if (Array.isArray(P[k])) for (const L of P[k]) if (L) f(L); }
+const lfsUsers = id => { let c = 0; lfsEach(L => { if (L.ls === id) c++; }); return c; };
+// Delete a shape; the LFOs that used it go back to Sine (no ls, sh 0). Returns how many. (No saveS here.)
+function lfsDelete(id){ const lib = modLib(), i = lib.findIndex(q => q.id === id); if (i < 0) return 0; lib.splice(i, 1); let c = 0; lfsEach(L => { if (L.ls === id){ delete L.ls; L.sh = 0; c++; } }); return c; }
+const lfsGone = c => c ? c + (c === 1 ? ' LFO went' : ' LFOs went') + ' back to Sine' : '';
+function modShapes(sel){
+  if (lfeOpen) return; if (askOpen) askOpen(null);
+  const L0 = modArr()[cs.mod.y]; let cur = sel != null ? sel : L0 && L0.ls != null && modShOf(L0) ? L0.ls : (modLib()[0] || {}).id, ci = 0, drawing = null, tm = 0;
+  const wrap = el('div', 'ask lfe'), box = el('div', 'askbox'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', 'Drawn LFO shapes');
+  const ttl = el('div', 'asktitle'), list = el('div', 'lfel'), cv = el('canvas'), info = el('div', 'lfei'), say = el('div', 'askmsg lfem');
+  const btn = (t, f, title) => { const b = el('button', null, t); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', f); return b; };
+  const shp = () => modLib().find(q => q.id === cur) || null;
+  const status = t => { say.textContent = t; };
+  const commit = () => { clearTimeout(tm); tm = 0; saveS(); };   // (the song: heard now; one Undo step for a drag)
+  const poke = () => { if (!tm) tm = setTimeout(() => { tm = 0; saveS(); }, 90); };
+  const paint = () => {
+    const sh = shp(), dpr = Math.min(2, devicePixelRatio || 1), w = Math.max(60, Math.round((cv.clientWidth || 300) * dpr)), h = Math.round(150 * dpr); if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
+    const g = cv.getContext('2d'), cs0 = getComputedStyle(box), ink = cs0.color, line = cs0.getPropertyValue('--line') || '#888'; g.clearRect(0, 0, w, h); if (!sh) return;
+    const n = sh.st.length, bw = w / n; g.fillStyle = line; g.globalAlpha = .5;
+    for (let i = 0; i < n; i++){ const y = (1 - sh.st[i] / 255) * (h - 2) + 1; g.fillRect(Math.round(i * bw) + 1, y, Math.max(1, Math.round(bw) - 2), h - y); }
+    g.globalAlpha = 1; g.strokeStyle = line; g.lineWidth = 1; g.setLineDash([3 * dpr, 3 * dpr]); g.beginPath(); g.moveTo(0, h / 2 + .5); g.lineTo(w, h / 2 + .5); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = ink; g.lineWidth = Math.max(1.5, 1.5 * dpr); g.beginPath();   // the real curve: what lfoDraw plays over one cycle
+    for (let x = 0; x < w; x++){ const v = lfoDraw(sh.st, sh.sp, x / w, true), y = (1 - (v + 1) / 2) * (h - 2) + 1; if (x) g.lineTo(x + .5, y); else g.moveTo(.5, y); } g.stroke();
+    ci = clamp(ci, 0, n - 1); g.strokeStyle = ink; g.lineWidth = Math.max(1, dpr); g.strokeRect(Math.round(ci * bw) + .5, .5, Math.max(2, Math.round(bw) - 1), h - 1);   // the cursor step
+    info.textContent = 'Step ' + (ci + 1) + ' of ' + n + ' · value ' + sh.st[ci] + ' (' + (sh.st[ci] / 127.5 - 1 >= 0 ? '+' : '') + (sh.st[ci] / 127.5 - 1).toFixed(2) + ')' + ' · ' + (sh.sp === 1 ? 'stepped' : 'smooth') + ' · ' + lfsVal(sh);
+  };
+  const render = () => {
+    const lib = modLib(); if (!shp()) cur = (lib[0] || {}).id; const sh = shp(); list.textContent = ''; ttl.textContent = 'DRAWN SHAPES · ' + lib.length + ' of ' + LFS_MAX;
+    if (!lib.length) list.append(el('div', 'askmsg', 'No shapes yet. Add makes one (a copy of the LFO’s wave) to draw on.'));
+    for (const q of lib){ const b = el('button', q.id === cur ? 'on' : null, q.id <= LFS_ID_MAX ? q.n + ' · ' + hx(q.id + 16) : q.n); b.type = 'button'; b.title = q.n + ' · ' + q.st.length + ' steps · ' + lfsVal(q) + (lfsUsers(q.id) ? ' · used by ' + lfsUsers(q.id) + ' LFO(s)' : ''); b.setAttribute('aria-pressed', String(q.id === cur));
+      b.addEventListener('click', () => { cur = q.id; ci = 0; render(); }); list.append(b); }
+    for (const b of box.querySelectorAll('[data-lf]')){ const k = b.dataset.lf; b.disabled = !sh && k !== 'add' && k !== 'done'; if (k === 'add') b.disabled = lib.length >= LFS_MAX;
+      if (/^s\d+$/.test(k)) b.classList.toggle('on', !!sh && sh.st.length === +k.slice(1)); if (k === 'sm') b.classList.toggle('on', !!sh && sh.sp !== 1); if (k === 'sp') b.classList.toggle('on', !!sh && sh.sp === 1);
+      if (k === 'use'){ const L = modArr()[cs.mod.y]; b.disabled = !sh || !L; b.textContent = L ? 'Use on LFO ' + (cs.mod.y + 1) : 'Use on LFO'; } }
+    paint();
+  };
+  const tag = (k, b) => { b.dataset.lf = k; return b; };
+  const done = () => { if (lfeOpen !== done) return; lfeOpen = null; clearTimeout(tm); if (tm){ tm = 0; saveS(); } wrap.remove(); document.removeEventListener('keydown', key, true); removeEventListener('resize', paint); draw(); };
+  const add = () => { const lib = modLib(); if (lib.length >= LFS_MAX) return status('A song holds ' + LFS_MAX + ' shapes: delete one first');
+    const id = lfsNewId(); if (id < 0) return status(LFS_IDS_OUT);
+    const L = modArr()[cs.mod.y], stock = L && L.ls == null ? L.sh : 0; lfsTake(id); lib.push(Object.assign({id, n:(PLFO_SHAPES[stock] + ' ' + id).slice(0, LFS_NAME), st:lfsSample(stock, 16)}, stock === 4 || stock === 5 ? {sp:1} : null));
+    cur = id; ci = 0; commit(); render(); status('Added “' + shp().n + '”: a 16-step copy of ' + PLFO_SHAPES[stock] + '. Draw on it; Use puts it on the LFO.'); };
+  const rename = async () => { const sh = shp(); if (!sh) return; const id = sh.id, v = await askText({title:'Rename shape'}, sh.n, LFS_NAME, 'Rename'); if (v == null) return;
+    const q = modLib().find(z => z.id === id), t = v.trim().slice(0, LFS_NAME); if (!q) return; if (!t) return status('A shape needs a name'); q.n = t; commit(); render(); status('Renamed to “' + t + '”'); };
+  const dup = () => { const sh = shp(), lib = modLib(); if (!sh) return; if (lib.length >= LFS_MAX) return status('A song holds ' + LFS_MAX + ' shapes: delete one first');
+    const id = lfsNewId(); if (id < 0) return status(LFS_IDS_OUT); lfsTake(id); const c = Object.assign({id, n:(sh.n + ' 2').slice(0, LFS_NAME), st:sh.st.slice()}, sh.sp === 1 ? {sp:1} : null); lib.splice(lib.indexOf(sh) + 1, 0, c); cur = id; commit(); render(); status('Duplicated as “' + c.n + '”'); };
+  const del = async () => { const sh = shp(); if (!sh) return; const id = sh.id, u = lfsUsers(id), ok = await askYes({title:'Delete “' + sh.n + '”?', body:(u ? u + (u === 1 ? ' LFO uses' : ' LFOs use') + ' it and will go back to Sine.' : 'No LFO uses it.') + ' An LS command that names it plays Sine (its number is not given to a new shape).'}, 'Delete'); if (!ok) return;
+    const lib = modLib(), i = lib.findIndex(q => q.id === id); if (i < 0) return; const c = lfsDelete(id); cur = (lib[Math.min(i, lib.length - 1)] || {}).id; commit(); render(); const m = 'Deleted “' + sh.n + '”' + (c ? ' · ' + lfsGone(c) : ''); status(m); toast(m, 3500); };
+  const steps = m => { const sh = shp(); if (!sh || sh.st.length === m) return; sh.st = lfsResample(sh.st, m, sh.sp === 1); ci = clamp(Math.floor(ci * m / sh.st.length), 0, m - 1); commit(); render(); status(m + ' steps (resampled)'); };
+  const setSp = on => { const sh = shp(); if (!sh) return; if (on) sh.sp = 1; else delete sh.sp; commit(); render(); status(on ? 'STEPPED: each step holds its value' : 'SMOOTH: glides from step to step (a loop glides from the last step to the first)'); };
+  const use = () => { const sh = shp(), L = modArr()[cs.mod.y]; if (!sh || !L) return; L.ls = sh.id; commit(); render(); status('LFO ' + (cs.mod.y + 1) + ' plays “' + sh.n + '”'); };
+  const set = (i, v) => { const sh = shp(); if (!sh) return; sh.st[clamp(i, 0, sh.st.length - 1)] = clamp(Math.round(v), 0, 255); };
+  const pos = e => { const sh = shp(), r = cv.getBoundingClientRect(), n = sh ? sh.st.length : 1; return {i:clamp(Math.floor((e.clientX - r.left) / Math.max(1, r.width) * n), 0, n - 1), v:clamp(Math.round((1 - (e.clientY - r.top) / Math.max(1, r.height)) * 255), 0, 255)}; };
+  cv.addEventListener('pointerdown', e => { if (!shp() || (e.pointerType === 'mouse' && e.button !== 0)) return; e.preventDefault(); cv.setPointerCapture(e.pointerId); cv.focus(); const p = pos(e); drawing = p; ci = p.i; set(p.i, p.v); paint(); poke(); });
+  cv.addEventListener('pointermove', e => { if (!drawing) return; const p = pos(e); if (p.i === drawing.i && p.v === drawing.v) return;
+    const a = drawing.i, b = p.i, n = Math.abs(b - a); for (let k = 1; k <= n; k++){ const i = a + (b > a ? k : -k); set(i, drawing.v + (p.v - drawing.v) * k / n); }   // fast drags fill the steps between
+    set(p.i, p.v); drawing = p; ci = p.i; paint(); poke(); });
+  const up = () => { if (!drawing) return; drawing = null; commit(); render(); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.tabIndex = 0; cv.setAttribute('role', 'application'); cv.setAttribute('aria-label', 'Shape drawing: drag to draw; left and right move the step, up and down change its value');
+  const key = e => {
+    if (askOpen) return;   // the rename / delete sheet on top has its own keys
+    e.stopPropagation(); const sh = shp(), k = e.key, big = e.ctrlKey || e.metaKey, onB = e.target && e.target.closest && e.target.closest('button');
+    if (k === 'Escape'){ e.preventDefault(); return done(); }
+    if (big && !e.altKey && (k === 'z' || k === 'Z' || k === 'y' || k === 'Y')){ e.preventDefault(); commit(); undoStep(k === 'y' || k === 'Y' || e.shiftKey ? 1 : -1); render(); return; }
+    if (sh && (k === 'ArrowLeft' || k === 'ArrowRight')){ e.preventDefault(); ci = clamp(ci + (k === 'ArrowRight' ? 1 : -1) * (big ? 4 : 1), 0, sh.st.length - 1); return paint(); }
+    if (sh && (k === 'ArrowUp' || k === 'ArrowDown')){ e.preventDefault(); set(ci, sh.st[ci] + (k === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 1 : big ? 32 : 4)); paint(); return commit(); }
+    if (sh && (k === 'Home' || k === 'End')){ e.preventDefault(); ci = k === 'Home' ? 0 : sh.st.length - 1; return paint(); }
+    if (sh && (k === 'Delete' || k === 'Backspace') && !onB){ e.preventDefault(); set(ci, 128); paint(); return commit(); }
+    if (k === 'Enter' && !onB){ e.preventDefault(); return done(); }
+    if (!(e.target && e.target.closest && e.target.closest('.ask')) && k !== 'Tab') e.preventDefault();
+  };
+  const row1 = el('div', 'lfer'), row2 = el('div', 'lfer'), row3 = el('div', 'lfer'), row4 = el('div', 'lfer');
+  row1.append(tag('add', btn('Add', add, 'New shape: a 16-step copy of this LFO’s wave')), tag('ren', btn('Rename', rename)), tag('dup', btn('Duplicate', dup)), tag('del', btn('Delete', del, 'LFOs that use it go back to Sine')));
+  row2.append(el('span', 'lfes', 'STEPS')); for (const m of [16, 32, 48, 64]) row2.append(tag('s' + m, btn(String(m), () => steps(m), m + ' steps (changing the number resamples the shape)')));
+  row4.append(el('span', 'lfes', 'MODE '), tag('sm', btn('SMOOTH', () => setSp(false), 'Glides from step to step')), tag('sp', btn('STEPPED', () => setSp(true), 'Each step holds its value')));
+  row3.append(tag('use', btn('Use on LFO', use, 'Put this shape on the LFO under the MOD cursor')), tag('done', btn('Done', done)));
+  const hint = el('div', 'askmsg lfeh', 'Drag across the bars to draw. On a keyboard: ◀ ▶ step, ▲ ▼ value (Shift fine, ' + MODK + ' big), Delete = middle, ' + MODK + '+Z undoes, Esc closes.');
+  box.append(ttl, list, row1, row2, row4, cv, info, say, hint, row3); wrap.append(box);
+  const t0 = performance.now();   // the tap that opened it must not reach it: no clicks for 0.35 s, no backdrop close for 0.4 s
+  wrap.addEventListener('click', e => { if (performance.now() - t0 < 350){ e.preventDefault(); e.stopPropagation(); } }, true);
+  wrap.addEventListener('pointerdown', e => { if (e.target === wrap && performance.now() - t0 > 400){ e.preventDefault(); done(); } });
+  lfeOpen = done; document.addEventListener('keydown', key, true); addEventListener('resize', paint); document.body.append(wrap); render();
+  setTimeout(() => cv.focus(), 0);
+}
+function modShMenu(e){
+  const t = e.target.closest && e.target.closest('[data-x][data-y]'); if (!t || +t.dataset.x !== 1) return false;
+  const y = +t.dataset.y, L = modArr()[y]; if (!L) return false; cs.mod.x = 1; cs.mod.y = y; draw();
+  sxMenu(e.clientX, e.clientY, 'LFO ' + (y + 1) + ' SHAPE', [{l:'Draw shapes…', f:() => modShapes()}, {l:'Sine', f:() => { modShSet(L, 0); saveS(); draw(); }}, ...modLib().map((q, i) => ({l:q.n, f:() => { modShSet(L, PLFO_SHAPES.length + i); saveS(); draw(); }}))]);
+  return true;
+}
 function modRateMenu(e){
   const t = e.target.closest && e.target.closest('[data-x][data-y]'); if (!t || +t.dataset.x !== 2) return false;
   const y = +t.dataset.y, L = modArr()[y]; if (!L) return false; cs.mod.x = 2; cs.mod.y = y; draw();
@@ -29354,10 +29509,11 @@ function modRateMenu(e){
   return true;
 }
 // EDIT / Enter: TARGET opens the picker; SHAPE steps on (round to the first); RATE switches SYNC and LINES; DEPTH takes a hex number
-async function modEdit(){
+async function modEdit(stamp){
   const c = cs.mod, L = modArr()[c.y];
   if (c.x === 0 || !L) return modPick(c.y);
-  if (c.x === 1) L.sh = (L.sh + 1) % PLFO_SHAPES.length; else if (c.x === 2) modRateMode(L);
+  if (c.x === 1 && stamp) return modShapes();   // Shift+Enter on SHAPE: the shape editor
+  if (c.x === 1) modShSet(L, (modShIdx(L) + 1) % (PLFO_SHAPES.length + modLib().length));   // round to the first else if (c.x === 2) modRateMode(L);
   else if (c.x === 4){ if (L.md === 1) delete L.md; else L.md = 1; }
   else if (c.x === 5) modTgSet(L, (modTgI(L) + 1) % 4);
   else if (c.x === 6){ if (L.ph === 1) delete L.ph; else L.ph = 1; }
@@ -29581,7 +29737,7 @@ const FXB = {RST:'Reset pass counters (NTH, CND 1ST, RUP / RDN) from this row: 0
   RTV:'Note repeat (RET) curve: + rises to the last hit, − fades', SLC:'Play slice XX of a sliced sound', XFD:'Crossfader 00 scene A … FF scene B',
   MAC:'Macro X (1–8) to Y (0–F)', LK1:'Lock 1 (Perform → Locks) to XX', LK2:'Lock 2 to XX', LK3:'Lock 3 to XX', LK4:'Lock 4 to XX', PRT:'Switch to part XX (00 = the song’s own)',
   DIR:'Play direction from here on: 00 forward, 01 backwards, 02 ping-pong, 03 random',
-  RLF:'Restart LFO n of this track (MOD: TRIG COMMAND) from its wave start; 00 every one', ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(k => ['LD' + k, `Set the depth of this track’s LFO ${k} (MOD) to 00–FF from here on`]))};
+  RLF:'Restart LFO n of this track (MOD: TRIG COMMAND) from its wave start; 00 every one', ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(k => ['LD' + k, `Set the depth of this track’s LFO ${k} (MOD) to 00–FF from here on`])), ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(k => ['LS' + k, `Pick the shape of this track’s LFO ${k} (MOD) from here on: 00–05 the stock waves, 10–FF a drawn shape (its value is in the shape editor)`]))};
 for (const c of CC_CMDS) FXB[c] = `MIDI CC: send 00–7F to the instrument’s CC ${c[2]}`;
 // FX COLUMN GROUPS (owner, 23 Oct): the picker lists the commands under headings by what they do, as the track effect
 // picker does (fxsOpen), the everyday ones first in each group. Only the picker's order changes: cells keep their
@@ -29596,7 +29752,7 @@ const FXC_GROUPS = [
   ['Effects and FX patterns', ['FXO', 'FXS', 'FXV', 'BYP', 'KN1', 'KN2', 'KN3', 'KN4', 'KN5', 'KN6', 'KN7', 'KN8', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG']],
   ['Tempo and groove', ['TPO', 'TIC', 'LPB', 'PDL', 'GRV', 'GGR']],
   ['Play order', ['HOP', 'DIR', 'GTO', 'PUL', 'HLD', 'END', 'JMP']],
-  ['LFOs (MOD)', ['RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8']],
+  ['LFOs (MOD)', ['RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LS1', 'LS2', 'LS3', 'LS4', 'LS5', 'LS6', 'LS7', 'LS8']],
   ['MIDI', ['PGM', 'CCA', 'CCB', 'CCC', 'CCD', 'CSL', 'MPB', 'MAT']]];
 const fxcGroup = n => { for (const [g, l] of FXC_GROUPS) if (l.includes(n)) return g; return 'More'; };
 // The names gathered by group, the groups in the order they first appear in names.
@@ -29604,7 +29760,7 @@ const fxcByGroup = names => [...new Set(names.map(fxcGroup))].flatMap(g => names
 const FXLIST_ALL = [-1, ...fxcByGroup([...FXC_GROUPS.flatMap(([, l]) => l), ...FXC.filter(n => fxcGroup(n) === 'More').sort()])
   .map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 // Master phrases offer only the commands that mean something on the master bus: its level and effects first, then timing.
-const MST_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 'TPO', 'TIC', 'GGR', 'HOP', 'DEL', 'CHA', 'TCH', 'NTH', 'CND', 'REP', 'RND', 'RNL', 'SED', 'PRB', 'FXS', 'FXV', 'SCG', 'LPB', 'PDL', 'STP', 'XFD', 'MAC', 'PRT', 'LK1', 'LK2', 'LK3', 'LK4', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8'];
+const MST_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 'TPO', 'TIC', 'GGR', 'HOP', 'DEL', 'CHA', 'TCH', 'NTH', 'CND', 'REP', 'RND', 'RNL', 'SED', 'PRB', 'FXS', 'FXV', 'SCG', 'LPB', 'PDL', 'STP', 'XFD', 'MAC', 'PRT', 'LK1', 'LK2', 'LK3', 'LK4', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LS1', 'LS2', 'LS3', 'LS4', 'LS5', 'LS6', 'LS7', 'LS8'];
 const FXLIST_MST = [-1, ...fxcByGroup(MST_FXC).map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 let FXLIST = FXLIST_ALL;
 const fxListNow = () => (FXLIST = mstView() ? FXLIST_MST : FXLIST_ALL);
@@ -29758,7 +29914,7 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
     return;
   }
   if (tv === 'mixer'){ if (c.y === 7 && c.mx === 1) return openMst(); if (c.y === 5) return go('fx'); if (c.y === 4){ setChainOn(c.x, !S.chainOn[c.x]); draw(); return; } if (mixFv()){ toast(`Track ${d2(c.x + 1)} · VOL ${hx(S.mix[c.x].vol)} · ${dB(trackGain(S.mix[c.x].vol))} · Del resets to E0`); return; } if (c.y === 6){ scSay(c.x); return; } /* SOURCE: the SC row only shows; Enter / EDIT says what listens to the track */ if (c.y === 2 || c.y === 3){ const m = S.mix[c.x]; if (c.y === 2) setMute(m, !m.mute); else setSolo(m, !m.solo); mixChanged(); draw(); } return; }
-  if (tv === 'mod') return modEdit();
+  if (tv === 'mod') return modEdit(stamp);
   const r = rowsOf(tv)[c.y]; if (!r) return;
   // ONE CONFIRM (27 Oct, Phase 2): a row that replaces something asks in the app's one dialog (it took a second EDIT, the
   // "Tap EDIT twice" note). A double EDIT still goes straight through (editDouble), as before.
@@ -32172,7 +32328,7 @@ const HINT = {
   inst:'EDIT+◀▶ ±1 ▲▼ ±more · EDIT on › runs it · ALT+arrows move in the song (the block’s instrument follows) · SHIFT+◀ phrase',
   mixer:'EDIT+◀▶ ±1 ▲▼ ±16 · ▼ from SC: the VOL fader · ALT+arrows move in the song (◀▶ other track) · FX row: EDIT+▲▼ FX on (up to 8) / off · EDIT mutes, solos, toggles CHN or opens FX · SC row: lit when the track is a sidechain source (EDIT says for what) · ALT+EDIT reset · SHIFT+▶ FX · SHIFT+▲ back',
   fx:'EDIT adds · ▶ opens its controls · EDIT+◀▶ change · ALT+EDIT remove or reset · ALT+arrows move in the song (◀▶ other track) · SHIFT+◀ mixer',
-  mod:'EDIT on TARGET picks what it moves · EDIT+◀▶ ±1 ▲▼ ±more · ALT+EDIT removes the LFO · ALT+arrows move in the song (◀▶ other track) · SHIFT+◀ fx · SHIFT+▶ project',
+  mod:'tap SHAPE (header) for drawn shapes · EDIT on TARGET picks what it moves · EDIT+◀▶ ±1 ▲▼ ±more · ALT+EDIT removes the LFO · ALT+arrows move in the song (◀▶ other track) · SHIFT+◀ fx · SHIFT+▶ project',
   project:'EDIT on › runs it · EDIT+◀▶ change · ALT+EDIT reset · ALT+arrows move in the song · SHIFT+▼ back',
 };
 // PATTERN NAV off (build 705): the pad's ALT keys are the old ones on these screens, so are their hints
@@ -32226,7 +32382,7 @@ function info(){
     return `${trkLab(c.x)}${trkKind(c.x)} · TRIM ${trimS(m.trim)} · VOL ${dB(trackGain(m.vol))} · ${panS(m.pan)}` + (m.mute ? ' · muted' : '') + (m.solo ? ' · solo' : '') + (soloWhy(c.x) ? ' · ' + soloWhy(c.x) : '');
   }
   if (tv === 'mod'){ const M = modArr()[c.y], who = fxWho(cFxT) + ' · LFO ' + (c.y + 1);
-    return M ? `${who} · ${modLab(M)} · ${PLFO_SHAPES[M.sh]}, ${modRtLong(M)} · depth ${hx(M.dp)} (${Math.round(M.dp / 255 * 100)}%) · ${modOptLong(M)}` : `${who} is empty · EDIT picks a target for it`; }
+    return M ? `${who} · ${modLab(M)} · ${modShLong(M)}, ${modRtLong(M)} · depth ${hx(M.dp)} (${Math.round(M.dp / 255 * 100)}%) · ${modOptLong(M)}` : `${who} is empty · EDIT picks a target for it`; }
   const r = rowsOf(tv)[c.y]; if (!r || !r.info) return '';
   return typeof r.info === 'function' ? r.info(r.get ? r.get() : 0) : r.info;
 }
@@ -32539,10 +32695,10 @@ function draw(){
     // MOD: one LFO a row (TARGET, SHAPE, RATE, DEPTH); an empty row shows a dash target
     const A = modArr(), labsF = A.map(modLab), labs = labsF.map(l => l.length > 18 ? l.slice(0, 17) + '…' : l), tw = Math.max(6, ...labs.map(l => l.length)),   /* (a long target name is cut to 18 so the eight rows with MD TR PH fit the folded Fold; its title and the status line say it in full) */ sp = (q, n) => ' '.repeat(Math.max(0, n - q.length));
     title = 'MOD ' + fxWho(cFxT); sub = A.length ? A.length + ' of ' + PLFO_MAX + ' LFOs' : 'no LFOs';
-    L.push([{t:'   TARGET' + sp('TARGET', tw) + ' SHAPE    RATE   DEP MD TR PH', cls:'lb'}]);
+    L.push([{t:'   TARGET' + sp('TARGET', tw) + ' ', cls:'lb'}, {t:'SHAPE', cls:'lb mshb', title:'Drawn shapes: tap or click to open the shape editor (Shift+Enter on a SHAPE cell, or right-click it)'}, {t:'    RATE   DEP MD TR PH', cls:'lb'}]);
     for (let y = 0; y < PLFO_MAX; y++){ const M = A[y], n = {t:(y + 1) + '  ', cls:'lb'};
       if (!M){ L.push([n, {t:'---', cls:cc(0, y, 'e'), x:0, y}, sp('---', tw) + ' ', {t:'--', cls:cc(1, y, 'e'), x:1, y}, sp('--', 8) + ' ', {t:'--', cls:cc(2, y, 'e'), x:2, y}, sp('--', 6) + ' ', {t:'--', cls:cc(3, y, 'e'), x:3, y}, '  ', {t:'--', cls:cc(4, y, 'e'), x:4, y}, ' ', {t:'--', cls:cc(5, y, 'e'), x:5, y}, ' ', {t:'--', cls:cc(6, y, 'e'), x:6, y}]); continue; }
-      const sh = PLFO_SHAPES[M.sh] || '?', rt = modRt(M);
+      const sh = modShCell(M), rt = modRt(M);
       L.push([n, {t:labs[y], cls:cc(0, y, / \(empty\)$/.test(labsF[y]) ? 'e' : 'cf'), x:0, y, title:tgtLabel(M.id)}, sp(labs[y], tw) + ' ', {t:sh, cls:cc(1, y, 'v'), x:1, y}, sp(sh, 8) + ' ', {t:rt, cls:cc(2, y, 'v'), x:2, y}, sp(rt, 6) + ' ', {t:hx(M.dp), cls:cc(3, y, 'v'), x:3, y}, '  ', {t:modMd(M), cls:cc(4, y, 'v'), x:4, y, title:'MODE: LP loop, 1X one-shot (holds its last value)'}, ' ', {t:modTg(M), cls:cc(5, y, 'v'), x:5, y, title:'TRIG: -- none, NT a note on this track, NF a note when it has FINISHED, CM the RLF command'}, ' ', {t:modPh(M), cls:cc(6, y, 'v'), x:6, y, title:'PHASE: SY starts at its wave start on PLAY or its trigger, FR runs free'}]); }
   } else {
     if (tv === 'inst'){ title = 'INST ' + hx(cInst); const I = S.insts[cInst]; sub = (I.mo | 0) === 1 ? midiTag(cInst).trim() : (isSyn(I.pad) ? 'SYNTH ' : 'PAD ') + hx(I.pad) + midiTag(cInst); }
@@ -32813,6 +32969,7 @@ grid.addEventListener('pointermove', e => {
 }, true);
 const mfEnd = e => { if (!mfDrag || e.pointerId !== mfDrag.id) return; const t = mfDrag.t; mfDrag = null; grid.querySelectorAll('.mfbar.on').forEach(b => b.classList.remove('on')); mixChanged(); draw(); };
 grid.addEventListener('pointerup', mfEnd, true); grid.addEventListener('pointercancel', mfEnd, true);
+grid.addEventListener('pointerdown', e => { if (tv === 'mod' && (e.pointerType !== 'mouse' || e.button === 0) && e.target.closest && e.target.closest('.mshb')){ e.preventDefault(); e.stopPropagation(); modShapes(); } }, true);   // MOD build 3: the SHAPE heading opens the shape editor (touch and mouse; on pointerdown, because the grid draws again under the finger and a click would never reach the heading)
 grid.addEventListener('dblclick', e => { const b = e.target.closest && e.target.closest('.mfbar:not(.mobar)'); if (!b || tv !== 'mixer') return; e.preventDefault(); e.stopPropagation();
   mfType(+b.dataset.t); }, true);   /* TYPED ENTRY (15 Nov, owner): a double-click types the level; Reset is Alt / ⌘-click and the right-click menu */
 // RIGHT-CLICK a fader (3 Nov): Reset / Type a value (the Mixer's command menu stays for the rest of the grid)
@@ -33859,7 +34016,7 @@ function lockSheet(t = focusT()){
     if (L){ const x = el('button', 'sm', '✕'); x.type = 'button'; x.addEventListener('click', () => { P.lfo[t].shift(); if (!P.lfo[t].length) delete P.lfo[t]; saveS(); render(); }); r.append(x); }
     list.append(r);
     if (L){ const sel = (lab, names, v, set) => { const rr = el('div', 'pfrow'), s = el('select'); names.forEach((n, i) => s.append(new Option(n, i))); s.value = v; s.addEventListener('change', () => { set(+s.value); saveS(); s.blur(); }); rr.append(el('span', 'pfl', lab), s); return rr; };
-      list.append(sel('SHAPE', PLFO_SHAPES, L.sh, v => L.sh = v), (L.rm === 1 ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'RATE'), el('span', null, modRt(L) + ' (set on MOD)')); return rr; })() : sel('RATE', PLFO_RATE_NAMES, L.rt, v => L.rt = v)), perfRow('DEPTH', L.dp, v => { L.dp = v; saveS(); }, null));
+      list.append(L.ls != null ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'SHAPE'), el('span', null, modShName(L) + ' (set on MOD)')); return rr; })() : sel('SHAPE', PLFO_SHAPES, L.sh, v => L.sh = v), (L.rm === 1 ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'RATE'), el('span', null, modRt(L) + ' (set on MOD)')); return rr; })() : sel('RATE', PLFO_RATE_NAMES, L.rt, v => L.rt = v)), perfRow('DEPTH', L.dp, v => { L.dp = v; saveS(); }, null));
       list.append(el('p', 'note', 'It moves the target around its value now (its scene or macro value, else the song’s own) while the song plays, in time with it, in renders too.')); } };
   render();
 }
@@ -35404,14 +35561,14 @@ function dkModList(){ const t = focusT(), a = S.perf && S.perf.lfo && S.perf.lfo
 function deckMod(){
   const B = $('dkModB'); if (!B) return; if (!deck.mod){ setText($('dkModT'), 'MOD'); return; }
   const {t, a} = dkModList(); setText($('dkModT'), t === MT ? 'MOD · MASTER' : `MOD · TRACK ${d2(t + 1)}`);
-  const sig = t + '|' + a.map(L => L.id + '.' + L.sh + '.' + modRtKey(L) + '.' + L.dp).join(',') + '|' + (document.documentElement.dataset.skin || '') + '|' + (animOn ? 1 : 0);
+  const sig = t + '|' + a.map(L => L.id + '.' + L.sh + '.' + modShKey(L) + '.' + modRtKey(L) + '.' + L.dp).join(',') + '|' + (document.documentElement.dataset.skin || '') + '|' + (animOn ? 1 : 0);
   if (sig === dkMd.sig) return; dkMd.sig = sig; dkMd.rows = [];
   B.textContent = '';
   if (!a.length){ const n = el('div', 'dmn', 'No LFO on this track'); n.title = 'Open the MOD screen to add one'; n.addEventListener('click', () => dkModGo(t)); B.append(n); return; }
   dkMd.col = getComputedStyle(B).color;
   a.forEach((L, i) => {
-    const r = el('div', 'dmr'), w = el('span', 'dmw'), cv = el('canvas'), dot = el('i'), lab = el('span', 'dml', (i + 1) + ' ' + (PLFO_SHAPES[L.sh] || '?') + ' · ' + modRt(L)), dst = el('span', 'dmd', tgtParse(L.id).t === t ? tgtLabel(L.id, true) : tgtLabel(L.id));
-    r.title = 'LFO ' + (i + 1) + ': ' + (PLFO_SHAPES[L.sh] || '?') + ', ' + modRt(L) + ', depth ' + L.dp + ' → ' + dst.textContent + ' · click: open MOD';
+    const r = el('div', 'dmr'), w = el('span', 'dmw'), cv = el('canvas'), dot = el('i'), lab = el('span', 'dml', (i + 1) + ' ' + modShName(L) + ' · ' + modRt(L)), dst = el('span', 'dmd', tgtParse(L.id).t === t ? tgtLabel(L.id, true) : tgtLabel(L.id));
+    r.title = 'LFO ' + (i + 1) + ': ' + modShName(L) + ', ' + modRt(L) + ', depth ' + L.dp + ' → ' + dst.textContent + ' · click: open MOD';
     w.append(cv, dot); r.append(w, lab, dst); r.addEventListener('click', () => dkModGo(t));
     B.append(r);
     const W = 48, H = 18, dpr = Math.min(2, devicePixelRatio || 1); cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -37371,7 +37528,7 @@ function cmdCtx(e){
   if (view !== 'tracker' || (e.pointerType && e.pointerType === 'touch')) return;
   if (e.target.closest('input,textarea,select,[contenteditable],#tArr,#fxPick,.sxmenu')) return;
   e.preventDefault();
-  if (tv === 'mod' && modRateMenu(e)) return;
+  if (tv === 'mod' && (modRateMenu(e) || modShMenu(e))) return;
   if (!$('gedit').hidden) geditToggle(false);
   { const rn = tv === 'song' && e.target.closest('[data-r]'); if (rn){ rowColour(+rn.dataset.r); return; } }   // ROW COLOURS (3 Nov): the Song's row numbers
   if (tv === 'phrase' && SX.pvcol && typeof pvActive === 'function' && pvActive() && e.target.closest('.pvrn, .pvrow')){ rowColour(cs.song.y); return; }   // ROW COLOUR IN PATTERN: this pattern's song row
@@ -38552,6 +38709,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [745, '4 Dec', ['MOD: the SHAPE heading (which opens the drawn-shape editor) has a bigger tap area on a phone, and the pad help line on MOD says so.']],
+  [744, '4 Dec', ['MOD: three new tracker commands, LS1\u2013LS8, pick the shape of LFO 1\u20138 from that row on: 00\u201305 the stock waves, 10\u2013FF a shape you drew (the shape editor shows each one\u2019s number). A shape\u2019s number is never given to a new shape, and the help sheet lists the LFO commands. Old songs sound the same.']],
+  [743, '4 Dec', ['MOD: draw your own LFO shapes. SHAPE now steps through the six stock waves and then your song\'s shapes; Shift+Enter on SHAPE (or tap the SHAPE heading, or right-click it) opens the shape editor: add, rename, duplicate and delete shapes, 16 to 64 steps, smooth or stepped, draw by dragging (or with the arrow keys). A one-shot holds its last value; deleting a shape sends the LFOs that use it back to Sine. Songs without drawn shapes sound exactly as before. (The pick-shape command comes in the next build.)']],
   [742, '4 Dec', ['Desktop app safety: a Mac / portable download whose release has no checksum is no longer opened (it is deleted and you are told, with the download page offered). The app no longer asks for permission to read your clipboard (copy still works), and its test hooks are off in the desktop app. No sound change.']],
   [741, '4 Dec', ['Offline: the audio-thread sequencer\'s core (core/seq-core.js) is now in the offline cache, so it loads without a connection like the other worklets. No sound change.']],
   [740, '4 Dec', ['Audio thread: a patch module that produces a bad (NaN / infinite) number is now silenced and reset on its own, instead of silencing the whole chain until you reload. Plucked strings and dragging a Pump effect slider no longer make garbage on the audio thread, so fewer dropouts on phones.']],

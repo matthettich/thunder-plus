@@ -40,7 +40,7 @@ const near1 = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-3, m + ': ' + a + ' vs
 
 test('FXC: the nine step components are on its end, after FLZ, in order', () => {
   const f = Array.from(vm.runInContext('FXC', ctx)), i = f.indexOf('FLZ');
-  assert.deepEqual(f.slice(i), ['FLZ', 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8']);
+  assert.deepEqual(f.slice(i), ['FLZ', 'RST', 'RUP', 'RDN', 'MUL', 'SWP', 'GTO', 'SPK', 'PUL', 'HLD', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LS1', 'LS2', 'LS3', 'LS4', 'LS5', 'LS6', 'LS7', 'LS8']);
 });
 
 test('RUP: each play of the row climbs X semitones (Y plays, then the written note again); X and Y 0 mean 1 and 4; no scale on a plain instrument', () => {
