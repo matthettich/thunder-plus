@@ -69,6 +69,7 @@ int main() {
   s.post("{\"t\":\"play\",\"mode\":\"song\",\"row\":0}"); s.drain();
   std::this_thread::sleep_for(std::chrono::milliseconds(1200));
   CHECK(sink.count("\"t\":\"clock\"") > 0 && sink.find({"\"t\":\"clock\"", "\"load\":"}) != "", "clock events carry the load figure");
+  CHECK(sink.find({"\"t\":\"clock\"", "\"load\":", "\"loadAvg\":"}) != "", "clock events carry loadAvg (the ~1 s average) beside load (the peak hold)");
   CHECK(sink.count("\"t\":\"meters\"") > 0, "meters events arrive (%d)", sink.count("\"t\":\"meters\""));
   CHECK(sink.find({"\"t\":\"state\""}) != "" || sink.find({"\"t\":\"pos\""}) != "", "state / pos events");
   CHECK(peak > 0.001, "the song made sound (peak %.4f)", (double)peak);

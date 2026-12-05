@@ -154,7 +154,8 @@ class LiveEngine {
   AheadStats aheadStats(bool resetWindow);
   int ringFill() const { return ring_.ready() ? ring_.fill() : 0; }   // ANY: frames in the ring now (a status figure; the callback's own view is aheadStats().fill)
   uint64_t shortReads() const { return shortReads_.load(std::memory_order_relaxed); }
-  double rendererLoad() const { return rLoadPeak_.load(std::memory_order_relaxed); }
+  double rendererLoad() const { return rLoadPeak_.load(std::memory_order_relaxed); }       // the PEAK hold
+  double rendererLoadAvg() const { return rLoadAvg_.load(std::memory_order_relaxed); }     // the ~1 s average
   // process calls so far, by whoever makes them (the callback, or the renderer): what empties the core's command and song rings. audioCalls() stays the count of DEVICE callbacks.
   int64_t engineCalls() const { return procCalls_.load(std::memory_order_relaxed); }
 

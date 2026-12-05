@@ -220,7 +220,7 @@ object LiveBridge {
             if (!LiveEngine.active) return@start false
             val ev = LiveNative.nativeDrainEvents()
             if (ev.isNotEmpty()) {
-                val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad())
+                val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad()) + ",\"loadAvg\":" + "%.3f".format(java.util.Locale.US, LiveNative.nativeLoadAvg())
                 for (line in ev.split('\n')) if (line.isNotEmpty()) emit(if (line.startsWith("{\"t\":\"clock\"")) line.dropLast(1) + ",\"load\":" + load + "}" else line)   // CORE-BRIDGE 7 G9
             }
         } catch (e: Exception) { Log.i(TAG, "pump: $e") }

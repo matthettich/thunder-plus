@@ -567,7 +567,26 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1182)
+### 5 Dec, 09:30: PICK UP HERE (a new chat starts from this; beta = build 751; native = live engines + desktop fixes; signed Android 1192)
+- **Open PRs, finish landing them first.** Rules: merge when checks pass; native PRs need every non-Mac job green unless they touch Mac code; Maven 429 / `desktop_audio_session` flakes count as passing if the log shows only that. Beta PRs that collide on BUILD: merge origin/beta into the branch and take the next free number.
+  - **#589** command bar divider 1.5 px → 1 px (being re-bumped to build 752).
+  - **#587** (beta) + **pump #14** (matthettich/pump main): the eight new pump synths (ACID, KIT, BREAK, MODAL, PHASE, VECTOR, PRISM, ZIP + live twins; being re-bumped to 753). Merge pump #14 when its `tests` job passes (about 1 h on main), then #587.
+  - **#586** (native): live-engine pads take knob / preset changes at once (parameter update). Built by the Opus lead, NEEDS FABLE'S REVIEW with #566.
+  - **#591** (native): `docs/port/PARITY-AUDIT.md` (web vs native gaps, recommended order).
+  - The CPU meter agent's PRs (average in the header, peak in the panel; beta + native, titles mention the CPU meter), if open.
+  - **#590**: this HANDOVER.
+- **After merging:** sync beta into native (merge commit, beta's HANDOVER wins), dispatch `native-android.yml` with `inputs[release]=true` for a signed Android beta, and send the owner the Android link and https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test.
+- **Then the owner's to-dos for today** (Owner's to-do, items 1–8; item 1 is #586): native recording (COUNT-IN workaround noted), parity gaps (…chains pump modules, sidechain and Resample first), debug panel access from Settings, the auto master audit and bugs, native as the default engine on all three apps, the native port of the eight pump synths (the agent's follow-up list is in #587's HANDOVER entry), MOD engine targets for the new live twins.
+- **Permissions for the next session (owner, 4 and 5 Dec):**
+  - Merge PRs when checks pass and after reviewing them.
+  - Push, create branches, open PRs, comment `@coderabbitai review` (wait up to 15 min; don't wait if it is rate limited).
+  - Dispatch workflows (`native-desktop.yml`; `native-android.yml` with `release=true`).
+  - Sync beta into native.
+  - matthettich/pump is attached with push access for the synth work.
+  - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
+  - Keep messages short and include the test-build links.
+
+### 5 Dec, early: PICK UP HERE (beta = build 749; native = live engines + desktop fixes; signed Android beta/stable 1192)
 - **Owner's brief (4 Dec, 23:31):** keep going on the native Windows and Mac desktop work, everything that can be finished and checked without his hands, and also the "pads play its rendered twin" work, which he wanted merged BEFORE review: **Fable reviews #566 on 5 Dec** (section 3 of `docs/port/LIVE-ENGINES-HOST-NOTES.md` on `native`: the audio-thread pool swap). He asked for no updates until about 8 am.
 - **Merged into `native`:**
   - #566 live engines (Bass, Voice, Acid, Machine) in the real-time host, so on Android and the native desktop apps those pads play live instead of their rendered twin. `Players` holds its live pool by pointer. `LiveHost::padLive` rebuilds the pool on the control thread, and the audio thread adopts it only while IDLE and silent, so an edit during a song is heard after STOP. The shells call `applyLivePads` after the pads are published. SongFit warns only for the pump synths' live twins. New ctest `live_engines` is bit-exact against SongRenderer and checks there is no allocation on the audio path. Full local ctest passed 301/301, and ASan/UBSan was clean.
@@ -579,14 +598,29 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - #573 docs: the WORKPLAN status table, the desktop release notes and the H6 channel table.
   - Syncs #569 (beta 746–747) and #575 (beta 748–749, open while this was written).
 - **Merged into `beta`:** #561 (channel copies leave out io/), #563 (746 sweep opt-in), #565 (747 Line Art ROWS colour, no skin flash at start, WebKit `rgbOf` / user-select / MIDI text), #571 (748 Media Session artwork on http(s) only, which removes an ERR from every play in the shells), #574 (749 Settings › Sound "Exclusive mode" switch, shown only for a WASAPI output).
-- **Open at hand-off:** #572 `n4/win-sweep-gate`, the Windows menus sweep as a real gate. In a sweep run the native dialogs answer "cancelled", the gate uses known fails, and `continue-on-error` comes off both menus steps. It was 45 FAILs before, mostly native dialogs blocking the runner. Merge it when the Windows job is green.
+- **Also merged later that morning:**
+  - #572 the Windows menus sweep is a real gate (738 checks, 6 known; in a sweep run the native dialogs answer cancelled). `continue-on-error` is off both menus steps.
+  - #577 (beta 750) / #578 (native) the core-client fix for "no put with id N" after an audio rebuild: `engine up:false` resets the pad queue, and errors for ids from an older engine are ignored.
+  - #579 the Mac sweeps retry once with a fresh shell when the shell stops answering (the probe's first `info` flake; root cause in the folder driver not found).
+  - #580 Android jobs write a Gradle cache from pushes to `native` (every run had pulled from Maven Central and hit 429s).
+  - The rolling desktop-native-test was refreshed on 5 Dec at 12:03 UTC (run 47514289998). It has everything up to #575 + #579; the put-race fix (#578) arrives with the next green push run.
+  - #582 the Mac sweep driver can no longer lose a command. The shell answers every command it reads exactly once, with a time limit ("shell timed out" plus a window-state line on stderr). The poll timer runs in common modes, and the command numbers carry across node processes. Likely cause: a WebKit completion handler that never fired left `_sweepBusy` set. One dispatch run passed every Mac sweep clean; if "SWEEP: cmd N did not finish" lines show up in later logs, they confirm the cause.
 - **Next (no hardware needed):**
   - Track masks for live pads from the song: today every live pad gets nodes on all 33 tracks, about 10.9 MB for a Voice pad.
   - The pump synths' live twins and …waves live as live-host kinds.
   - A live-pool swap DURING a play (`CAP_LIVE_SWAP`).
   - The Windows installer (NSIS / WiX calling `--register-file-type`).
   - Removing `docs/port/PICKUP.md`'s stale W-PUMP lines (pump has been on Windows since #397).
-- **Test builds:** Android beta 1182 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1182/thunder-plus-android-beta-1182-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed by the push run after #566 when both shell jobs are green).
+- **Test builds:** Android beta 1192 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1192/thunder-plus-android-beta-1192-signed.apk (1182 had the live engines; 1192 adds page 750 and the put-race fix) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshed 5 Dec 12:03 UTC; both shell jobs green).
+
+### 5 Dec: native CPU meter shows the average, the panel the peak (build 752, branch `beta-cpu-avg`, PR into `beta`; shell side: `native-cpu-avg`, PR into `native`)
+- Owner: "My CPU meter is getting as high as 120 without noticeable dropout or issues... it's confusing." Cause: the native `load` is a PEAK hold (one slow block jumps it over 100 % and it decays slowly); on Android the renderer runs ahead into a buffer, so short spikes are absorbed.
+- Clock event now carries `load` (still the peak hold, unchanged) and a new `loadAvg` (exponential average, tau about 1 s). Page: `cpuIn(l, a)`: the header (`ncCpu()`) shows the average (eased 0.3 as before); `ncPeak()` is the peak, only when the shell sent an average. An older shell that sends only `load`: its one figure is shown as before and the panel has no peak line. Panel head: "average X% · peak Y% of real time" plus the line "short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%". `thunder-core-client.js` is `?v=19`. Test `tests/cpu-native-avg.test.js`.
+- [ ] (punch list) Native app (Fold / Mac / Windows): play a heavy song. The header CPU stays steadily below the old reading and does not flash to 100%+ for one slow block. Tap it: "average X% · peak Y%" and the plain line. Needs the native build with the matching shell change (PR `native-cpu-avg`); with an older shell the meter behaves as before.
+
+### 5 Dec: MOD fixed column widths (build 751, branch `beta-mod-columns`, PR into `beta`)
+- Owner: "MOD target names are causing that window to compress everything next to them." Cause: the TARGET column was as wide as the longest name (`tw`), so a long name widened the line and the Fold's fit shrank every column. Now `MOD_TW = 18` is fixed: every row has the same column widths; `modCell` cuts a longer name with an ellipsis and shortens another track's prefix (`TRACK 03 · ` -> `T03 `, `MASTER · ` -> `M `). The cell's `title` and the status line (new `TARGET <full name>`, like SHAPE's detail) have the full name. Test: `tests/mod-columns.test.js` (browser part: Fold 380 x 800 and desktop, opt-in TP_BROWSER_TESTS=1).
+- [ ] (punch list) Fold and desktop, MOD with a long target (a pump effect parameter, a …chains parameter, another track's): the other columns stay where they are, the name is cut with an ellipsis, and the status line shows the full name.
 
 ### 5 Dec: "no put with id N" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)
 - Cause (found from the code, not yet seen on a device): the shell's `rebuild()` (native/desktop/shared/bridge_session.cpp, `puts_.clear()`) clears the put store. A page `put` that had just finished sent `buf.use` before it saw `engine up:false`, so the NEW engine answered `err buf.use "no put with id N"` (N = an id of the old engine). Harmless (the pads go again on `engine up`) but it is what the Windows menus sweep catches in the Audio & MIDI rows (known-fails-win.txt).
@@ -1387,6 +1421,30 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
 0. ~~Test the Android beta 1134 and the `desktop-native-test` Mac build against the 3 Dec night fixes~~ **Fold (3 Dec 21:51) and Mac (22:07): all pass. New bug on the Fold: playhead ahead of the sound, in the punch list.** Was: (Mixer meters fall after STOP, FLX does not carry past STOP, Send / Receive into a mixer shows BS). They are the first batch of the punch list; how to get the builds and report is in "How to run the open tests" just above it.
+**Today's to-dos (owner, 5 Dec 08:12):**
+1. **Live-engine pads take preset / knob changes in real time on native.** Today, a Bass / Voice / Acid / Machine pad edit made during a song is heard only after STOP, because `LiveHost::padLive` rebuilds the whole pool and swaps it in only while IDLE and silent. Fix: send the new parameters to the running nodes, as the web app does, so the edit is heard at the next note mid-song. Real-time audio code: the top model (Fable) builds it or reviews it, together with the #566 review. Keep the rebuild path for adding or removing a live pad.
+2. **Add the new pump synths to Thunder Plus.** Not in the app yet: pump **ACID** (acid bass, 5 voicings, 16-step sequencer), **BREAK** (break chopper, 16 slices), **KIT** (drum synth), **MODAL** (physical / modal synth), **PHASE** (FM in six engines + phase distortion), **PRISM** (resynthesis; its DSP is already in `pump_synth.cpp` but has no engine key), **VECTOR** (vector synth), **ZIP** (zipper synth, from FREEZE's zipper sound). Each gets a rendered engine and a live twin like the existing 13 (`pmono` … `pwob`, `pump/synth/pump-synth-engine.js`, `wasm/build.sh` in matthettich/pump), web first on `beta`, then the native core's `pumpsynth.cpp` for parity. Left out on purpose:
+   - TABLE (owner skipped it, Oct).
+   - MACHINE (GPL drum firmware: the LXR engine already covers it).
+   - SING (it is Thunder's own Vox voice).
+   Lead's call: ACID's and BREAK's built-in sequencers are not ported (the tracker is the sequencer); their sound engines are.
+
+3. **Recording on native.** Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
+4. **Web / native parity audit** (owner wants the same features on both). Started 5 Dec as `docs/port/PARITY-AUDIT.md` on `native` (PR "Docs: web vs native parity audit"). Work its recommended order. Known so far: recording; a …chains **pump module** cannot run on native ("can't run a pump module", owner 5 Dec); the pump synths' live twins and …waves live; the new pump synths (to-do 2).
+5. **Debug panel: hide its on-screen target, open it from Settings.** The owner wants the floating debug target hidden by an option, and a way to open the debug panel (to copy the report) from the bottom of the Settings menu.
+6. **Bugs (owner, 5 Dec):**
+   - [ ] After switching to pump mastering, pressing auto master **LEARN** during playback doesn't start learning: it waits for a PLAY press. On the second open it learned.
+   - [ ] Pressing **STOP** on the song should also stop auto master (its learn / playback).
+   - [ ] **Auto master doesn't draw its display after closing and reopening** the window (owner, 5 Dec 09:22).
+   - [ ] **Mixer: a single tap on the auto master label only selects it; a double tap opens auto master** (owner, 5 Dec 09:22; today a single tap opens it).
+   - [ ] **Auto master LEARN shows no count on the stop button while it listens**, so it is hard to tell it is working (owner, 5 Dec 09:24).
+   - [ ] **Audit auto master end to end** (owner asked): open / close / reopen, LEARN started during playback or from stopped, song STOP, the stop button's count, the display redraw, the pump mastering switch, taps passing through to REC, the Mixer label. One pass that fixes the items above together and lists anything else found.
+   - [ ] **Closing auto master often also presses REC** (the tap lands on the button underneath). Add a safety: the closing tap must not reach what is under the window (swallow the pointer-up / click after the close, or a short guard on REC).
+
+7. **Android, Mac and Windows native apps: start on the native engine every time they open** (owner, 5 Dec; Mac / Windows added 09:26). On Mac and Windows the native engine is used only when Settings › Sound › Engine is "Native (beta)"; make it the default in the native desktop shells too. Today a reopen can come back on the old (web) engine. Make Native the default at launch on Android (the engine choice in Settings › Sound › Advanced › Engine), keeping the automatic fall-back for a song the native engine can't play.
+
+8. **Owner's parity tester (5 Dec):** the owner may hand a low-cost agent (e.g. Freebuff) a prompt to compare the web beta with the native desktop app area by area and open a PR into `beta` with `PARITY-TEST-<date>-<os>.md` (report only, no merging, no other files). When that PR arrives: turn its mismatches into to-dos here, checked against `docs/port/PARITY-AUDIT.md`.
+
 0a. **Fable: review PR #566 (live engines in the real-time host; merged before review on the owner's word, 4 Dec 23:41).** Read `docs/port/LIVE-ENGINES-HOST-NOTES.md` section 3 on `native` line by line (the audio-thread pool adoption). Until then, treat live-engine pads on native as unreviewed.
 0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
@@ -1398,11 +1456,17 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**Native CPU meter (5 Dec; build 752)**
+- [ ] **CPU meter on the native apps (build 752 + the matching shell).** Play a heavy song. The header CPU is the average over about a second: it no longer jumps to 100%+ for one slow block. Tap it: "average X% · peak Y%" and one plain line (short peaks over 100% are absorbed by the buffer; dropouts come when the average stays near or over 100%). Does a reading near 100% now go with real dropouts?
+
+**MOD columns (5 Dec; build 751)**
+- [ ] **MOD long target names (Fold and desktop).** Give LFOs long targets (a pump effect parameter, a …chains parameter, another track's): the columns do not move or squeeze, the name is cut with an ellipsis, and the full name shows in the status line when the cell is selected.
+
 **Audio change with pads (5 Dec; build 750)**
 - [ ] **Audio change with pads (5 Dec, build 750; Windows / Mac desktop app).** Settings > Audio & MIDI: change the device / sample rate / buffer several times with a song loaded and pads rendered: the pads still play after each change; the log shows no "no put with id" error.
 
-**Native: live engines + desktop fixes (5 Dec; Android beta 1182, desktop-native-test)**
-- [ ] Fold (1182): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
+**Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)**
+- [ ] Fold (1192): ELECTRO (or any song with Bass / Voice / Acid / Machine pads) shows NO "pads play its rendered twin" message. Those pads sound like the web app's live engines: slides glide, a held note keeps sounding past the pad's length, and the filter follows CUT / RES commands and MOD engine targets while a note holds.
 - [ ] Fold: turn a Bass pad's knob while the song plays. The change is heard after STOP and PLAY. That is by design for now; tell Claude if it gets in the way.
 - [ ] Mac + Windows native app: the same two checks.
 - [ ] Windows native: Settings › Sound lists the PC's outputs and inputs, and recording from an input works (WASAPI). With a WASAPI output, "Exclusive mode" appears. Ticked: the status says Exclusive (or Shared and why), and the sound continues.
