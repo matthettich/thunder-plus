@@ -740,3 +740,28 @@ The explicit `engineReset()` path runs on the bridge executor and is serialized;
 
 **Verification limit:** Source inspection only. No Android build, tests, AMidi loopback, hot-plug stress, allocation injection, sanitizer, emulator, or physical-device run was performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-027 remain the retained findings; NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-028 — Android fallback file-transfer callback parses numeric fields outside its exception boundary
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt:47-50` (WebMessageListener invokes `onFileMessage()` directly, without a surrounding catch)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt:140-149` (`onFileMessage()` parses `pid`, `id`, `off`, and `total` with throwing conversions before entering its `try` block)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt:185-186` (the catch intended to translate transfer failures into a `file.done` response)
+
+**Issue:** The legacy/base64 file-transfer WebMessageListener calls `onFileMessage()` directly. That function splits the incoming message and immediately converts four page-supplied fields using `String.toInt()` / `String.toLong()`. These conversions occur before the `try` block that handles malformed transfer input. A malformed or out-of-range numeric field (for example, a non-decimal PID or an ID larger than `Int.MAX_VALUE`) therefore throws `NumberFormatException` out of the listener callback instead of returning the intended `file.done {ok:false}` response. The catch around Base64 decoding and file I/O does not cover these earlier parse operations. This can crash the callback thread/process and leaves the page without a transfer completion response.
+
+**Suggested verification/fix:** Move message splitting, field-count validation and all numeric conversions inside the existing `try`, or parse with `toIntOrNull()` / `toLongOrNull()` and route failures through a safe error reply that does not depend on a successfully parsed PID. Add tests for non-numeric fields, empty fields, and values outside Int/Long range, asserting the callback reports failure and the process remains alive.
+
+**Confidence:** Confirmed source-level uncaught conversion-exception path. No Android WebView runtime reproduction was performed.
+
+
+## Review pass update — Android fallback upload message parsing
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt` (WebMessageListener registration, base64 upload framing, numeric field parsing, temporary-file lifecycle and native put forwarding)
+- `native/android/app/src/main/cpp/jni.cpp` (legacy `nativePutBytes` range checks and core put handoff)
+- `native/core/src/live/live_api.cpp` (public put API validation and transfer budget path)
+
+**Result:** NAT-028 is the additional reportable issue from this pass. The base64 fallback's error-handling block begins only after the page-controlled numeric fields have already been converted with throwing methods. The direct listener callback does not catch those conversion exceptions. The binary ArrayBuffer live path is separate and remains covered by the live PutStore findings NAT-023/NAT-024.
+
+**Verification limit:** Source inspection only. No builds, tests, malformed WebMessage execution, WebView crash reproduction, or device runs were performed. The report now has 27 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-028); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
