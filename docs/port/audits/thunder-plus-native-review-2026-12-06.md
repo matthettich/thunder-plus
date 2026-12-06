@@ -139,3 +139,18 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 ## Review correction — NAT-010 withdrawn
 
 A follow-up check of `FxHost`'s member-buffer declarations shows that `Lb_` and `Rb_` are allocated as `kFxBlock + 2` floats. The anti-denormal loop's final paired access for an odd `n` writes index `n` within this padded internal scratch allocation; it does not write past the allocated array. The same padding also accommodates the intentional `n + 1` clear in the rest path. Therefore the previously added NAT-010 claim of an out-of-bounds access was incorrect and is withdrawn. No source change is warranted on that evidence. Odd-length behavior may still merit a regression test for signal semantics, but it is not retained as a memory-safety finding.
+
+
+## Review pass update — Android render-ahead and MIDI input
+
+**Additional files inspected on `native`:**
+- `native/android/app/src/main/cpp/live_engine.cpp` and `.h` (render-ahead callback, renderer, control queue, poller, lifecycle)
+- `native/android/app/src/main/cpp/ahead_ring.h` and `short_read_fade.h` (SPSC ring and short-read concealment)
+- `native/android/app/src/main/cpp/midi_in.cpp` and `.h`, plus the AMidi reader in `midi_jni.cpp`
+- `native/desktop/shared/midi_rx.h` and `midi_manager.cpp` (desktop MIDI input ring and reader)
+
+**Result:** No additional reportable finding in this pass. The render-ahead ring's single-writer/single-reader ownership and quiet-only reset/discard contract are explicit; the inspected callback path copies available frames, zero-fills short reads, and does not wait. The MIDI parser's handling of running status, interleaved real-time bytes, system-common messages, and SysEx is bounded and consistent with its stated page-facing contract. Existing restart-boundary concerns remain covered by NAT-008 and NAT-009; this pass did not independently reproduce them.
+
+**Correction:** NAT-010 was withdrawn after confirming the FX host's internal scratch buffers include two padding samples. It is not counted among actionable findings.
+
+**Verification limit:** Source inspection only. No builds, tests, sanitizers, Android device runs, or physical MIDI/audio-device tests were performed.
