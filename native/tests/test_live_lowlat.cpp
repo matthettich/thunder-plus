@@ -118,7 +118,7 @@ int main() {
 
   const MasterLat ml = masterLat(); const int sd = safetyDrop();
   std::printf("pump MASTER latency: %d full, %d low (RESONANCE kept: %d); safety limiter drop %d frames\n", ml.full, ml.low, ml.lowRes, sd);
-  LCHECK(ml.full == 4454 && ml.low > 0 && ml.low < 200 && ml.lowRes == ml.low + (ml.full - ml.low) - (ml.full - ml.lowRes) && sd > 0, "the parts: MASTER %d -> %d, safety -%d", ml.full, ml.low, sd);
+  LCHECK(ml.full == 4454 && ml.low > 0 && ml.low < 200 && ml.lowRes - ml.low == 4096 && sd > 0, "the parts: MASTER %d -> %d (RESONANCE kept: %d, its STFT 4096 at 48 kHz), safety -%d", ml.full, ml.low, ml.lowRes, sd);
 
   struct V { const char* name; const std::string* text; int nMaster; bool safety; };
   const V vs[] = {{"BETA-TESTING-ELECTRO", &beta, 1, true}, {"ELECTRO", &el, 0, false}};   // (ELECTRO: no pump MASTER; its mastering has its own limiter on, so the safety limiter is out of the path)

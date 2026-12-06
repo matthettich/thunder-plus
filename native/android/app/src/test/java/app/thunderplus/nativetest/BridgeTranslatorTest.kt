@@ -90,6 +90,7 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.LowLat(1), call("{\"t\":\"lowlat.set\",\"on\":1}"))
         assertEquals(LiveCall.LowLat(0), call("{\"t\":\"lowlat.set\",\"on\":0}"))
         assertTrue(refused("{\"t\":\"lowlat.set\",\"on\":2}").msg.contains("lowlat"))
+        assertTrue(refused("{\"t\":\"lowlat.set\",\"on\":1.5}").msg.contains("lowlat"))
         assertEquals(LiveCall.Metro(1, 0.6, 4), call("{\"t\":\"metro\",\"on\":true,\"lvl\":0.6}"))
         assertEquals(LiveCall.Metro(0, 1.0, 9), call("{\"t\":\"metro\",\"on\":0,\"lvl\":3,\"every\":9}"))
         assertEquals(LiveCall.Metro(1, 0.0, 0), call("{\"t\":\"metro\",\"on\":1,\"lvl\":-1,\"every\":0}"))

@@ -28,7 +28,9 @@ True look-ahead is only about 500 frames. The rest is STFT latency, and 4096 of 
 
 **One setting, "Low latency (live)", on the real-time engine only.** `thunder_live_low_latency(L, on)` is the C API.
 It is ON by default in the native apps: the shells call it when they make the engine, and the page's Settings row can
-switch it off. The core's own default is OFF, so tests, goldens and renders don't change. The web engine doesn't have
+switch it off (Settings → Sound → Timing → Low latency (live), beta PR #633, build 775). The page sends
+`lowlat.set` before every PLAY and again after an engine rebuild, so a rebuilt engine (which starts ON) gets the
+page's choice back before it plays. The core's own default is OFF, so tests, goldens and renders don't change. The web engine doesn't have
 it: the page's `pump/pump.wasm` is still the c034b67 build and has no low-latency command (see "Follow-ups").
 
 **When on, taken at the next PLAY, never mid-song.** It moves the sound by the master's look-ahead, so it can't change
@@ -75,6 +77,13 @@ test_master), with the same -1 dBTP ceiling. 2 ms would give +0.19 dB for 1 ms m
 
 What is left on the owner's song is CALM 2048 + TONE 2048 (STFT). Only shorter FFTs (a sound change) or a live bypass
 would remove those, and the lead chose neither.
+
+## Known edge (out of memory only)
+
+When `play()` fails after the master's plan was made (a later track plan or the PDC plan throws: E_MEMORY), that
+plan must still be committed, because FxHost::plan's commits go in order (`unwindFx`). Its pump MASTER instances then
+take the new mode at that commit, while the old song keeps playing. The latency the clock reports follows that commit
+exactly, so the playheads stay right. The safety limiter keeps its old look-ahead until the next successful PLAY.
 
 ## Follow-ups
 

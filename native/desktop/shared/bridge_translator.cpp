@@ -186,7 +186,7 @@ Translation translate(const std::string& raw) {
     c.n = n; c.pad = ival(j, "pad", 0); double ls; c.loopSecs = numOf(j, &ls, "loopSecs") ? ls : 0.0;
     return callOf(std::move(c));
   }
-  if (t == "lowlat.set") { c.op = Op::LowLat; const int on = ival(j, "on", -1); if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); c.mode = on; return callOf(std::move(c)); }   // LOW LATENCY (live pads): thunder_live_low_latency, taken at the next play
+  if (t == "lowlat.set") { c.op = Op::LowLat; const Json v = j.get("on"); const double on = v.isNum() ? v.asNum() : -1; if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); c.mode = (int)on; return callOf(std::move(c)); }   // (exactly 0 or 1: 1.5 is refused, not truncated)   // LOW LATENCY (live pads): thunder_live_low_latency, taken at the next play
   if (t == "pdc.set") { c.op = Op::PdcSet; const int m = ival(j, "mode", -1); if (m < 0 || m > 2) return refuse("pdc.set mode must be 0, 1 or 2"); c.mode = m; return callOf(std::move(c)); }
   if (t == "metro") {   // NC: the core-rendered click. {on: bool|0|1, lvl: 0..1 (the page's CLICK LEVEL / 100), every?: accent period in beats, default 4}
     c.op = Op::Metro; double lv = 0;

@@ -193,7 +193,7 @@ object BridgeTranslator {
                 val n = j.optInt("n", pts.size).coerceIn(2, 64)
                 call(LiveCall.PadChop(j.optInt("pad"), num(j, "loopSecs") ?: 0.0, n, pts))
             }
-            "lowlat.set" -> { val on = j.optInt("on", -1); if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); call(LiveCall.LowLat(on)) }
+            "lowlat.set" -> { val d = j.optDouble("on", Double.NaN); if (d != 0.0 && d != 1.0) return refuse("lowlat.set on must be 0 or 1"); call(LiveCall.LowLat(d.toInt())) }   // (exactly 0 or 1: 1.5 is refused, not truncated)
             "pdc.set" -> { val m = j.optInt("mode", -1); if (m !in 0..2) return refuse("pdc.set mode must be 0, 1 or 2"); call(LiveCall.PdcSet(m)) }
             "metro" -> {   // NC: {on: bool|0|1, lvl: 0..1, every?: 4}
                 val lv = j.optDouble("lvl", Double.NaN); if (lv.isNaN()) return refuse("metro without lvl")
