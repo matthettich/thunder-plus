@@ -214,3 +214,16 @@ This requires a module's first processed block to be shorter than a later block 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The C4 service path runs after `LiveHost::collect()` has popped and settled returned chain plans; `ChainsHost::serviceSpares()` then services only its settled control-side nodes and each engine's atomically published current patch. A patch swapped out concurrently remains owned by its unsettled/returned plan until the control thread frees it, so the service traversal does not intentionally walk a freed patch. Pump instance creation/destruction is routed through the process-wide `CtlGate`; the audio path uses the non-waiting `PumpGate` and hands failed handles back for control-thread cleanup. The inspected focused tests cover repeated pump failure/spare replacement, structural patch publication during servicing, two-thread live operation, and audio-path allocator calls. These are coverage observations from source; they are not tests run by this review.
 
 **Verification limit:** Source inspection only. No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Continue with the remaining live host integration, render/voice paths, and lifecycle edge cases before treating the audit as complete.
+
+
+## Review pass update — live voice pool and offline render lifecycle
+
+**Additional files inspected on `native`:**
+- `native/core/src/engine/live_pool.cpp` (pad/node construction, note and modulation scheduling, queue pressure, stop/kill behavior, idle skip/wake, fast-forward and render mixing)
+- `native/core/src/render/players.cpp` (sampler / SoundFont / live-engine routing, mono/poly takeover and cross-pool polyphony cap)
+- `native/core/src/render/render.cpp` (song dispatch, chains/effects setup, stem routing, quantum scheduling and end-of-song release)
+- `native/core/src/render/render_api.cpp` (render-handle construction, pad/variation/SoundFont/live-pad setup, length estimation, read/drain and destruction)
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The live pool builds replacement pad nodes before publishing them, keeps node ownership in pad slots, and bounds note scheduling with explicit queue/drop and forced-off policies. The idle-skip path advances the shell and core clocks on wake and has focused bit-for-bit parity coverage in the existing test suite. Player routing and cross-pool polyphony accounting are explicit across sampler, SoundFont and live voices. The render API rejects post-start pad mutation, applies input validation and size limits before replacing pad/variation data, and contains exceptions at the C ABI boundaries. These are source-review observations; this review did not execute the tests.
+
+**Verification limit:** Source inspection only. No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Continue with the remaining native voice-core, SoundFont, MIDI scheduling, and public API edge cases before treating the audit as complete.
