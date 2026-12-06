@@ -567,7 +567,18 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 06:05: PICK UP HERE (beta = build 775; native = da3b0b1: beta 775 + low latency #632 + MASTER LEARN shells #620 + REC count-in #623; signed Android beta 1247)
+### 6 Dec, 07:50: PICK UP HERE (beta = build 775; native = 112986a: + #622 learned master into the song; signed Android beta 1250)
+- **Test builds:** Android beta 1250 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1250/thunder-plus-android-beta-1250-signed.apk (sent 07:45) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (da3b0b1 with count-in passed; the push run on 112986a adds #622).
+- **Merged 07:35: #622** into native (CAP_FXSTATE is bit 16); #638 into beta. All of pump #15, #619, #620, #622, #623, #632 and #633 still NEED FABLE REVIEW.
+- **In progress: the eight pump synths on native** (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK, types 13–20). Scoped 07:40: native hosts 13 of 21 (`kPsynTypes = 13`, pumpsynth.h:17; refused() at pumpsynth.cpp:73). The pump pin eadd48d already contains 200f82e (4 ahead, 0 behind), so no re-pin is needed; docs/port/PUMP-SYNTHS-8-NOTES.md still names 200f82e.
+  - **Step A (an Opus agent started 07:45, branch `n1/pump-synths-8-rendered`):** rendered pads for all 21, warm for PRISM/ZIP/BREAK run on the control thread, tests and generators updated. No audio-thread code. PR title starts "NEEDS FABLE REVIEW". The lead reviews and merges it, then builds an Android beta.
+  - **Step C (top model, audio thread):** live-host kinds for all the pump twins (`…l`, today in pad_filler.cpp's dry list with a SongFit warning). Never reach the lazy warm in psyn_process.
+  - **Left out of step A:** ACID/BREAK built-in sequencers, File sources (ZIP, PRISM A/B, BREAK), tempo hooks.
+  - **Owner (6 Dec, 07:58): yes to both, on the web first, to pick up Monday:** (1) ACID and BREAK built-in sequencers and the File sources for ZIP, PRISM A/B and BREAK in the web pump synths (then natively); (2) the MOD engine targets for the new live twins (tests/eng-targets-pump.test.js UNMAPPED).
+- After that, by the owner's priority: …chains pump modules on native; page pump.wasm from the native pin (drop the c034b67 TUNE / STUTTER overlay); per-pad live update; recording (b), (c).
+- Runner queue, release tags (find the newest `native-android-beta-*` by published_at) and permissions: as in the 04:20 and 01:10 entries below.
+
+### 6 Dec, 06:05: (superseded) (beta = build 775; native = da3b0b1: beta 775 + low latency #632 + MASTER LEARN shells #620 + REC count-in #623; signed Android beta 1247)
 - **Test builds:** Android beta 1247 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1247/thunder-plus-android-beta-1247-signed.apk (sent 06:00) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (4db8b2d with LEARN passed; the push run on da3b0b1 adds count-in).
 - **Merged 05:50: #623** (REC count-in on the native clock) into native; #637 (HANDOVER) into beta. It stays NEEDS FABLE REVIEW (audio-thread lines are in its PR comment), like #619, #620, #632, pump #15 and #633.
 - **In flight: #622** (learned analysis back into the song). Native was merged in at 06:00 and its CI is running. **CAP_FXSTATE moved 0x8000 → 0x10000 (bit 16)** because #623's COUNT_IN already had bit 15; the hello keys go by name, so the page is unchanged. The lead reviewed the `FxHost::pumpHandle` change: fine. When every job is green (Mac included), merge it and build an Android beta. NEEDS FABLE REVIEW.
