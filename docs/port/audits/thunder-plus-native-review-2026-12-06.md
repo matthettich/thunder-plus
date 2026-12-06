@@ -134,3 +134,12 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 **Result:** No additional issue met the bar for a reportable finding in this pass. In particular, the inspected shell's event ordering and bounded queue behavior, reset/seek contract, live-pool wake/fast-forward path, and VoxCore's allocation-free field update path have corresponding focused test coverage. The reset tests explicitly cover reset followed by seek and latency silence; the idle tests compare fast-forward against processing silence. This is a source-review assessment, not a claim that those tests were executed in this review.
 
 **Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
+
+
+### NAT-010 — Odd-sized FX blocks write one sample past the block
+
+**Location:** `native/core/src/fx/fxhost.cpp:395`
+
+The anti-denormal dither loop advances by two frames but unconditionally reads and writes both `k` and `k + 1`. When `FxHost::p1()` receives an odd `n`, the final iteration accesses `L[n]` and `R[n]`, one sample beyond the valid block. `FxHost::process()` accepts positive lengths up to `kFxMaxCall` and explicitly chunks larger calls into `kFxBlock` pieces; the final chunk can be odd. The mixer forwards its requested `N` to the FX hook without an even-frame guard. This is an out-of-bounds read/write in the audio path for odd-sized calls and can corrupt adjacent scratch state or trip memory sanitizers.
+
+**Suggested verification/fix:** Add an odd-length regression for a live FX host (including an odd final chunk after a multi-quantum call) under ASan; dither pairs only while `k + 1 < n`, and handle a final unpaired sample without touching the next element. Alternatively, reject/normalize odd lengths at a clearly documented API boundary, but do not rely on an undocumented host parity assumption.
