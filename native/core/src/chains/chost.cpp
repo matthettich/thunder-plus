@@ -19,6 +19,7 @@ ChainsPlan::~ChainsPlan() {
 
 ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]) {}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
 void ChainsHost::serviceNan() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().serviceNanRemakes(); }
+void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h)
 ChainsHost::~ChainsHost() { for (int t = 0; t < kSongNT; t++) delete node_[t]; }
 
 // pass() (index.html:25909-25913, busStemPlan :25816-25820, busClosure :25823-25827)
@@ -75,7 +76,7 @@ ChainsPlan* ChainsHost::planImpl(Json chainPatch, const bool* chainOn, uint32_t 
         } else {
           chains::EngineOptions o; o.transport.tempo = song.tempo; o.transport.lpb = song.lpb; o.transport.ticks = song.ticks; o.transport.playing = false;   // processorOptions.transport (index.html:21137)
           std::unique_ptr<ChainsNode> n(new ChainsNode(sr_, t, o));
-          if (live_) n->engine().setInlineService(false);   // a spare pump instance is never built on the audio thread (R12; nobody services them until C4)
+          if (live_) n->engine().setInlineService(false);   // a spare pump instance is never built on the audio thread (R12): the control thread makes them (serviceSpares, C4: LiveHost::collect)
           if (!n->engine().valid() || !n->engine().loadPatch(chainPatch)) { refused = true; break; }
           k = &P.trk_[P.nTrk_++]; k->track = t; k->node = n.get(); k->fresh = n.release();
         }

@@ -7,6 +7,7 @@
 #include "engine/engine.h"
 #include "engine/engine_json.h"
 #include "engine/xeng.h"
+#include "fx/pumpfx.h"
 #include "pad_filler.h"
 #include "rt/json.h"
 #include "thunder/live.h"
@@ -47,17 +48,18 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
   const Json mods = S.obj("chainPatch").arr("modules");
   bool chainOn = false; { const Json co = S.arr("chainOn"); for (size_t i = 0; i < co.size(); i++) if (truthy(co.at(i))) chainOn = true; }
   if (chainOn && mods.size() > 0 && !(caps & THUNDER_LIVE_CAP_CHAINS)) add(r, "no-chains", "the song uses chains and this engine has none");
-  { bool sc = false, rs = false, pm = false; std::string unknown;
+  { bool sc = false, rs = false, pm = false; int pumpN = 0; std::string unknown;
     for (size_t i = 0; i < mods.size(); i++) {
       const std::string_view t = mods.at(i).str("type");
       if (t == "scin" || t == "scout") sc = true;
       else if (t == "resample") rs = true;
-      else if (isPumpModule(t)) pm = !kPumpInChainServiced || pm;
+      else if (isPumpModule(t)) { pm = !kPumpInChainServiced || pm; pumpN++; }
       else if (unknown.empty() && !t.empty() && !chains::cdef(t)) unknown = std::string(t);
     }
     if (sc) add(r, "sidechain", "the song uses a sidechain in its chains");
     if (rs) add(r, "resample", "the song's chains use a Resample module");
     if (pm) add(r, "pump-in-chain", "the song's chains use a pump effect module, which the new engine's chains cannot run yet");
+    if (!pm && pumpN > 0 && chainOn && !thunder::pump::available()) r.warns.push_back(std::to_string(pumpN) + (pumpN == 1 ? " chain pump module passes" : " chain pump modules pass") + " the sound dry in this build (no pump library)");   // C4: not a refusal (songfit.h)
     if (!unknown.empty()) add(r, "module", "the song's chains use a module this build does not have (" + unknown + ")");
   }
   // instruments: stretch; KEY FOLLOW with a live transpose on

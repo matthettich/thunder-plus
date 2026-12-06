@@ -12,7 +12,10 @@
 //   no-lxr          a voice of the optional drum engines (lxdrum, lxsnare, lxcym, lxhat) while the module is not registered (a closed build): the pad would be empty.
 //   too-big         the song text is over the host's limit (opts.max_song_bytes, 16 MiB by default).
 //   resample        the chain patch has a Resample module (type "resample": live.h NOT IN THIS API, C3 / C4).
-//   pump-in-chain   the chain patch has a pump module (ptube psnap pgate pecho pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang): a pump module in a live chain has no spare instance until C4 (kPumpInChainServiced).
+//   pump-in-chain   the chain patch has a pump module (ptube psnap pgate pecho pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang) while kPumpInChainServiced is false. Since C4 (LiveHost::collect services the spares,
+//                   ChainsHost::serviceSpares) it is true and this reason is never given; the code is kept for a build that turns it off. A build WITHOUT the pump library (pump::available() false: the closed MSVC build,
+//                   THUNDER_WITH_PUMP=OFF) is not refused either: its pump modules pass the sound unchanged (PumpMod::process, as the worklet does before pump.wasm arrives), so the song plays and gets a WARNING
+//                   ("N chain pump modules pass the sound dry in this build") in `warns`.
 //   module          the chain patch has a module type this build does not know (chains::cdef is null).
 //   lxp             the page has a live transpose on (FitContext::lxpActive) and the song has a KEY FOLLOW instrument (kf): live.h has no `lxp` call (G11).
 //   clock-follow    the page follows an external MIDI clock (FitContext::clockIn: midi.cfg): the live host has no MIDI clock in (live.h NOT IN THIS API; N2-PAGE-CLIENT 4.6).
@@ -33,8 +36,8 @@ namespace tpa {
 struct FitReason { std::string code; std::string text; };
 // What only the page / shell knows (not in the song text): passed by the bridge from the messages it has seen.
 struct FitContext { bool lxpActive = false; bool clockIn = false; };
-// A pump module in a live chain is serviced only when C4 (the pump service() driver) is built: false today (live.h NOT IN THIS API).
-constexpr bool kPumpInChainServiced = false;
+// A pump module in a live chain is serviced (its spare instances made and freed on the control thread) since C4: LiveHost::collect calls ChainsHost::serviceSpares. False would bring back the `pump-in-chain` refusal.
+constexpr bool kPumpInChainServiced = true;
 
 struct FitResult {
   bool ok = true;

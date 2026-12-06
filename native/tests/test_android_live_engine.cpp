@@ -19,6 +19,7 @@
 #include "live_events.h"
 #include "pad_filler.h"
 #include "songfit.h"
+#include "fx/pumpfx.h"
 #include "rt/json.h"
 #ifdef THUNDER_HAVE_LXR
 #include "thunder/lxr_module.h"
@@ -155,7 +156,13 @@ int main() {
     { const uint32_t caps = THUNDER_LIVE_CAP_EFFECTS | 0x200u;
       auto codesOf = [&](const std::string& song, FitContext ctx = FitContext()) { std::string c; for (auto& r : songFit(song, emptyKit, caps, 0, true, ctx).reasons) c += r.code + " "; return c; };
       CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})").find("resample") != std::string::npos, "resample");
-      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").find("pump-in-chain") != std::string::npos, "pump module in a chain");
+      // C4: a pump module in a chain is serviced (LiveHost::collect -> ChainsHost::serviceSpares): no longer a reason; without the pump library it plays dry, with a warning (songfit.h)
+      CHECK(kPumpInChainServiced, "C4: chain pump modules are serviced");
+      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").find("pump-in-chain") == std::string::npos, "a pump module in a chain is no reason: '%s'", codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").c_str());
+      { const FitResult pf = songFit(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"pverb"},{"type":"pgrain"},{"type":"chainOut"}]}})", emptyKit, caps, 0, true);
+        bool dryWarn = false; for (auto& w : pf.warns) if (w.find("2 chain pump modules pass the sound dry") != std::string::npos) dryWarn = true;
+        CHECK(pf.ok, "pverb + pgrain in a chain fit");
+        CHECK(dryWarn == !thunder::pump::available(), "the dry warning comes exactly when the build has no pump library (warned %d, pump %d)", (int)dryWarn, (int)thunder::pump::available()); }
       CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"nosuchmodule"}]}})").find("module") != std::string::npos, "unknown module");
       CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"vcf"},{"type":"chainOut"}]}})").empty(), "known modules fit: '%s'", codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"vcf"},{"type":"chainOut"}]}})").c_str());
       FitContext lx; lx.lxpActive = true; FitContext ck; ck.clockIn = true;

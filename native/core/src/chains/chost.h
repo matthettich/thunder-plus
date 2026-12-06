@@ -21,8 +21,8 @@
 //   THREADED HOST (C2): the plan must come BACK from the audio side through a ring (release on push, acquire on pop) before the control side reads committed_ / the nodes in settle() or deletes the plan;
 //      until then the audio thread owns it.
 //
-// LIVE (C2b, docs/port/C2-DESIGN.md R4, R10, R12): a host made with `live` = true makes its nodes with inlineService off (a spare pump instance is never built on the audio thread; until C4 nobody services them: a pump module in a live
-// chain has no spare). plan(..., keepPatch = true) leaves the nodes that already exist with the patch they run (no preparePatch, no swap: commit only sets their bus map): for a song whose chain differs from the playing one in the bus plan
+// LIVE (C2b, docs/port/C2-DESIGN.md R4, R10, R12): a host made with `live` = true makes its nodes with inlineService off (a spare pump instance is never built on the audio thread; C4: the control thread makes them in serviceSpares(), which
+// LiveHost::collect calls). plan(..., keepPatch = true) leaves the nodes that already exist with the patch they run (no preparePatch, no swap: commit only sets their bus map): for a song whose chain differs from the playing one in the bus plan
 // alone. param() is the page's `param` op, posted to every node. play() / stop() are the page's chainsTempo with `playing` true / false (index.html:23075; the page calls it at the end of tStart, in tStop and on a tempo edit):
 // the host's transport carries `playing_` (default TRUE: an offline render is playing from sample 0, so its goldens are untouched), applyTransport sends it, and both calls clear the event queue (look-ahead events of a Seq that is
 // gone must not be applied). A tempo edit needs no call of its own: the Seq's SEV_TEMPO reaches event().
@@ -110,6 +110,11 @@ class ChainsHost {
   bool valid() const { return ev_ != nullptr; }   // false: the event array could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
   ChainsHost(const ChainsHost&) = delete; ChainsHost& operator=(const ChainsHost&) = delete;
   void serviceNan();   // CONTROL THREAD (audit W-3): every settled node's modules that went non-finite get their fresh object made here, and the old ones freed (ChainsEngine::serviceNanRemakes). Call it from the control loop.
+  // CONTROL THREAD (C4, the pump service() driver): serviceNan's work AND the pump modules' spare instances (ChainsEngine::serviceSparesOf on every settled node's current patch): the dead instances the audio side handed back are
+  // freed here and the next spare is made here (PumpMod::service, inside the pump gate), so the audio thread only ever swaps a ready spare in. Same thread discipline as serviceNan: the settled nodes only (ctlNode_), each node's
+  // currentPatch() (the patch its audio side runs now; a patch swapped out by a commit not yet settled is freed by this same thread, with its plan, so it is never serviced while freed). One control thread; call it from the
+  // control loop (LiveHost::collect) after the settles. Supersedes serviceNan (it runs the W-3 remakes too).
+  void serviceSpares();
 
   // The heard set of an offline mix (pass(): index.html:25909-25913 keepT = audible tracks that have notes, busStemPlan adds the buses a kept track feeds, busClosure (:25823) the audible sources of every kept bus).
   // audible: Mixer::audibleMask(); noteTracks: bit t = the song plays a note on track t. (A stem's heard set is the stem's own: SongRenderer::setStem.)
