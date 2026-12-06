@@ -18,6 +18,9 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
 | NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
 | NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
+| NAT-012 | P1 | Host pad/variation bridges allocate caller-sized buffers before core limits and budget checks | Confirmed source-level resource-amplification gap |
+| NAT-013 | P2 | Pad upload leaks its raw sample block if shared-holder allocation fails | Confirmed source-level ownership gap |
+| NAT-014 | P2 | Desktop MIDI startup can leave a partially attached engine and reader after thread creation fails | Confirmed conditional lifecycle gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -275,3 +278,34 @@ The stress test exercises the holder after it has been successfully constructed,
 **Suggested verification/fix:** Establish ownership before the fallible raw-buffer allocation (for example, construct a `PadBlock` with a null pointer, then allocate and assign its pointer), or keep the raw block in a local RAII owner with a deleter until the shared holder has been constructed successfully. Add an allocation-failure test at the holder-construction boundary and assert that the sample block is freed exactly once. Keep the JNI boundary's exception behavior explicit rather than allowing allocation exceptions to cross it.
 
 **Confidence:** Confirmed source-level ownership gap. The allocation-failure path was not fault-injected; no builds or tests were run in this review.
+
+
+## NAT-014 — Desktop MIDI startup can leave a partially attached engine and reader after thread creation fails
+
+**Locations:**
+- native/desktop/shared/midi_manager.cpp:27-39 (MidiManager::engineAttach, engineStarted)
+- native/desktop/shared/live_host.cpp:52-76 (LiveHost::start)
+- native/desktop/shared/live_host.cpp:85-106 (teardownLocked early return and MIDI detach)
+- native/desktop/shared/midi_manager.cpp:47-61 (engineStopping, engineDetached)
+
+**Issue:** engineAttach() starts the external MIDI host and stores a shared pointer to the new LiveEngine in MidiManager::eng_. engineStarted() then sets the control runner, sets readerRun_ = true, starts the MIDI reader thread, and subsequently constructs the scan thread. If construction of the scan thread throws (for example, std::system_error when the process cannot create another thread), the reader is already running and MidiManager still owns the engine. The exception propagates out of LiveHost::start(), which has no local rollback boundary around this sequence. At that point LiveHost::eng_ and out_ have not yet been assigned; its normal teardownLocked() therefore takes the early return for no published engine and no output, and does not call engineStopping() / engineDetached(). The MIDI reader and external MIDI host can consequently remain attached to an engine whose desktop host start was reported as failed. If reader-thread construction itself throws, readerRun_ has already been set true and the external MIDI attachment is still active, though no reader was created.
+
+This is a low-frequency resource-exhaustion path, not a normal startup failure. It is separate from NAT-002, which concerns Android miniaudio device cleanup, and NAT-006, which concerns exceptions escaping Android worker-thread entry points.
+
+**Suggested verification/fix:** Make engineStarted() transactional: create all required threads with rollback on any failure, reset readerRun_, join any thread already started, clear the control runner / engine reference as appropriate, and stop the external MIDI host. Also give LiveHost::start() a single rollback path covering MIDI attach/start, engine threads, and output ownership. Fault-inject failure on scan-thread creation after the reader has started and assert that no MIDI worker, sender, or engine reference remains.
+
+**Confidence:** Confirmed source-level partial-startup ownership gap. The thread-creation failure was not fault-injected; no builds or tests were run in this review.
+
+
+## Review pass update — desktop host startup, bridge dispatch, and MIDI lifecycle
+
+**Additional files inspected on the current native head (337a8c01c80c37ad3e910acfc9ae281be9093027):**
+- native/desktop/shared/live_host.cpp/.h (audio callback publication, start/teardown order, shared engine lifetime, pad/variation staging)
+- native/desktop/shared/audio_miniaudio.cpp (output/input open, start, close, notification and reroute behavior)
+- native/desktop/shared/bridge_session.cpp and bridge_translator.cpp (message queue, worker dispatch, exception handling, input validation and translation)
+- native/desktop/shared/midi_manager.cpp and midi_rx.h (engine attach/start/stop/detach, scan and reader threads, callback ring ownership)
+- native/android/app/src/main/cpp/live_engine.cpp/.h (control task timeout semantics, poller/renderer thread boundaries and shutdown)
+
+**Result:** NAT-014 is the additional reportable issue from this pass. Other inspected callback and teardown paths retain their documented ordering: the output is closed before the engine threads are joined, and the output object remains alive while the poller can read it. The audio callback acquires the published engine pointer and performs no host locking; the host closes the stream before clearing the pointer. The bridge worker catches exceptions around individual message dispatch, but that does not provide rollback for the partially completed MIDI startup sequence described by NAT-014.
+
+**Verification limit:** Source inspection only. No thread-creation fault injection, builds, tests, sanitizers, or device runs were performed. The audit remains incomplete; all retained findings require independent verification and prioritisation.
