@@ -69,6 +69,31 @@ jobs:
       - name: Song corpus lines (which bundled songs fit the native engine; W-LXR turns ELECTRO to fit ok)
         shell: pwsh
         run: ctest --test-dir build -C Release -R desktop_song_corpus -V | Select-String "corpus|GAP|NOT GATED"
+      - name: "App icon (the exe carries an icon resource, RT_GROUP_ICON 101)"
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "build\desktop\Release\Thunder Plus.exe").Path
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class ResChk {
+            [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint fl);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr FindResource(IntPtr m, IntPtr name, IntPtr type);
+            [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr m);
+            public static int Check(string exe) {
+              IntPtr m = LoadLibraryEx(exe, IntPtr.Zero, 0x2);   // LOAD_LIBRARY_AS_DATAFILE
+              if (m == IntPtr.Zero) return -1;
+              try { return FindResource(m, (IntPtr)101, (IntPtr)14) == IntPtr.Zero ? 0 : 1; }   // RT_GROUP_ICON = 14, IDI_APPICON = 101
+              finally { FreeLibrary(m); }
+            }
+          }
+          '@
+          $r = [ResChk]::Check($exe)
+          Write-Host "RT_GROUP_ICON 101 present: $r"
+          if ($r -ne 1) { throw "Thunder Plus.exe has no icon resource (IDI_APPICON 101)" }
+          Add-Type -AssemblyName System.Drawing
+          $ico = New-Object System.Drawing.Icon("build\desktop\app_icon.ico", 256, 256)
+          Write-Host "app_icon.ico opens, 256 px entry: $($ico.Width)x$($ico.Height)"
+          if ($ico.Width -ne 256) { throw "app_icon.ico has no 256 px image" }
       - name: Shell selftest (every channel answers; null audio device)
         shell: pwsh
         timeout-minutes: 5
