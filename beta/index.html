@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=24';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=25';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -21099,7 +21099,7 @@ const PumpFX = window.PumpFX = (() => {
       if (!f || keyOf(s.k, f) !== s.key){ subs.delete(s); try { s.cb({gone:true}); } catch(e){} continue; }
       const n = nodeOf(s.t);
       if (n !== s.node){ if (s.node && !shared(s, s.node)) try { s.node.port.postMessage({ptel:{key:s.key, on:false}}); } catch(e){}
-        s.node = n || null; if (n) try { n.port.postMessage({ptel:{key:s.key, on:true, back:s.back}}); } catch(e){} } }
+        s.node = n || null; if (n) try { n.port.postMessage({ptel:{key:s.key, on:true, back:s.back, rings:s.rings}}); } catch(e){} } }
     if (subs.size && !pollT) pollT = setInterval(poll, 500);
     if (!subs.size && pollT){ clearInterval(pollT); pollT = 0; }
   }
@@ -21143,7 +21143,7 @@ const PumpFX = window.PumpFX = (() => {
     // Returns true when the message was posted (false: no such slot, or no audio node for the track right now), so a window can say so.
     // AUTO MASTER (owner, 5 Dec): a LEARN start (kind 3, a = 1) is remembered here, with or without the window, so the song's STOP can end it (endLearns).
     hold(t, k, kind, a = 0, b = 0, c = 0, d = 0){ const f = slotOf(t, k), n = nodeOf(t); if (!(f && n)) return false;
-      if (NCON() && tp.nc) return false;   // the native engine plays the song: nodeOf is its meter view, which has no pump slot to hand a hold to (the message would vanish while the window shows a LEARN)
+      if (NCON() && (tp.nc || !rt) && !(NC().fxHoldOn && NC().fxHoldOn())) return false;   // the native engine plays the song: its meter view takes a hold only when the shell says caps.fxHold (build 769: fx.hold); otherwise the message would vanish while the window shows a LEARN
       try { n.port.postMessage({phold:{key:keyOf(k, f), kind, a, b, c, d}}); } catch(e){ return false; }
       if (kind === 3 && typeOf(f) === 'master'){ const lk = (t >= NT ? 'M' : t) + '/' + keyOf(k, f); if (a === 1) learnOn.set(lk, performance.now()); else learnOn.delete(lk); }
       return true; },
@@ -21154,7 +21154,7 @@ const PumpFX = window.PumpFX = (() => {
     // effect); cb({gone:true}) once when the slot is emptied or gets another effect. Returns the unsubscribe function.
     subscribe(t, k, cb, opts = {}){
       const f = slotOf(t, k); if (!f || typeof cb !== 'function') return () => {};
-      const s = {t, k, cb, key:keyOf(k, f), back:clamp(opts.back == null ? 8192 : opts.back | 0, 0, 32768), node:null};
+      const s = {t, k, cb, key:keyOf(k, f), back:clamp(opts.back == null ? 8192 : opts.back | 0, 0, 32768), rings:Array.isArray(opts.rings) ? opts.rings.slice(0, 4) : undefined, node:null};   // rings (build 769): the sample feeds the window reads (the native engine sends only those; the worklet sends all)
       subs.add(s); poll();
       // A window opened again has nothing to draw until the audio thread's next frame, and while the engine sleeps (or the song is stopped and
       // silent) none comes: hand it the last one (without its sound rings) at once. Dropped with the song (clearLast).
@@ -25683,6 +25683,8 @@ const ncSongHost = () => ({
   midiCfg:() => ({outs:midi.outIds.slice(), clockOut:midi.clk.slice(), gearDelay:midi.lats.slice(), clockIn:!!midi.clkIn}),
   // M5 (effect meters): the page's METERS rule, and the page's own fxDynIn for the shell's fx.dyn reports
   meterHold:() => meterHold(), fxDynIn:(n, list) => fxDynIn(n, list),
+  // build 769 (pump windows on the native engine): the shell's fx.tel reports as the worklet's {pump} frames, to the pop-ups watching that view
+  pumpFeed:(n, frames) => PumpFX._feed(n, frames),
   // M5 (chains meters): the tracks the visible chains screen shows (Track In / Chain Out modules' tracks), and the shell's ch.lvl peaks for the screen's meters
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
@@ -28052,7 +28054,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 768;
+const BUILD = 769;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33525,7 +33527,8 @@ function fxDynIn(n, list){
     fxDynFeed(D, v, now, FXLV.has(String(key).split(':')[1])); D.t = now; }
 }
 // The node that runs a track's effects (t −1: the master's), and switching its reports on (one node at a time).
-const fxDynNodeOf = t => NCON() && tp.nc ? NC().fxNode(t < 0 ? 32 : t) : !rt ? null : t < 0 ? rt.mfx || null : (rt.pl.buses[t] && rt.pl.buses[t].fx) || null;
+// build 769: the native view also while stopped when there is no web engine (rt), so a pump window keeps its native feed and LEARN can start before PLAY
+const fxDynNodeOf = t => NCON() && (tp.nc || !rt) ? NC().fxNode(t < 0 ? 32 : t) : !rt ? null : t < 0 ? rt.mfx || null : (rt.pl.buses[t] && rt.pl.buses[t].fx) || null;
 let fxTelNode = null;
 // FX BAR: the node whose slots' levels the bottom bar shows (one at a time, like the FX screen's reports)
 let fxLvlNode = null;
@@ -38862,6 +38865,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [769, '5 Dec', ['Native apps (phone and computer): auto master works on the native engine. LEARN listens (the stop button counts the seconds), the display draws, and the song\u2019s STOP ends the learn. Every pump window\u2019s display and its listen / audition keys work there too. Not yet: what LEARN heard is not saved with the song on the native engine (it stays for this session).']],
   [768, '5 Dec', ['Native app: changing a Machine, Bass, Acid or Voice pad\u2019s preset or knobs on the Synth page while a song plays is heard on the next note, without STOP and PLAY (the page now sends the changed kit to the engine about a second after you stop moving the control; with an app build older than this one it may still need STOP and PLAY).']],
   [767, '5 Dec', ['Native app: a note you change while the song plays is heard on the next pass, not a loop or two later']],
   [766, '5 Dec', ['Arrange and the Song screen: EDIT (the pad) on a pattern picks it up, like Enter and like notes and commands in Phrase (toast "Picked up: pattern 0A"); EDIT on an empty cell then places that same pattern there; EDIT on another pattern picks that one up instead. A quick second EDIT still makes a unique copy, EDIT twice on an empty cell is still a new empty pattern, and SHIFT+▶ / GEN still open the phrase. Picking up is cleared when you open another song.']],
@@ -40508,7 +40512,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=11"></script>
+<script src="pump/ui/kit.js?v=12"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
@@ -40519,7 +40523,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
 <script src="pump/ui/band.js?v=1"></script>
 <script src="pump/ui/wide.js?v=1"></script>
 <script src="pump/ui/heat.js?v=1"></script>
-<script src="pump/ui/master.js?v=4"></script>
+<script src="pump/ui/master.js?v=5"></script>
 <script src="pump/ui/gate.js?v=1"></script>
 <script src="pump/ui/tune.js?v=2"></script>
 <script src="pump/ui/chop.js?v=1"></script>
