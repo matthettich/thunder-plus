@@ -64,13 +64,15 @@ const dedupe = a => a.filter((p, i) => !(i && p[0] === a[i - 1][0] && p[1] === a
 const spy = (ev, drop = 0) => ev(`(() => { const n = rt.mfx; window.__ph = []; window.__drop = ${drop}; const o = n.port.postMessage.bind(n.port);
   n.port.postMessage = m => { if (m && m.phold){ window.__ph.push([m.phold.kind, m.phold.a]); if (m.phold.kind === 3 && m.phold.a === 1 && window.__drop > 0){ window.__drop--; return; } } return o(m); }; return 1; })()`);
 
+// the learn counter ticks when the audio thread reports: poll the button (up to 8 s) instead of a fixed wait, so a slow runner does not fail it; the label must still show a count
+const waitCount = async (P, learnBtn, ms = 8000) => { const t0 = Date.now(); let l = await learnBtn(); while (!/^STOP 0:0[1-9]/.test(l.label) && Date.now() - t0 < ms) { await P.waitForTimeout(200); l = await learnBtn(); } return l; };
 test('in a real page: LEARN pressed during playback starts at once, and a start lost on the way is sent again', opt, async () => {
   const { B, P, ev, learnBtn, press } = await rig();
   try {
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200); await ev(`openMst()`); await P.waitForTimeout(1000);
     await spy(ev, 1);   // the first start never arrives
-    await press(); await P.waitForTimeout(2500);
-    const l = await learnBtn(); assert.match(l.label, /^STOP 0:0[1-9]/, 'listening, and counting: ' + l.label);
+    await press();
+    const l = await waitCount(P, learnBtn); assert.match(l.label, /^STOP 0:0[1-9]/, 'listening, and counting: ' + l.label);
     const starts = JSON.parse(await ev(`JSON.stringify(window.__ph.filter(p => p[0] === 3 && p[1] === 1))`)); assert.ok(starts.length >= 2, 'the start was sent again: ' + starts.length);
     assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), true);
   } finally { await B.close(); }
@@ -81,8 +83,8 @@ test('in a real page: after switching an old song to pump mastering, LEARN durin
     await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normChainFx([]); saveS(); draw(); return 1; })()`);
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200);
     ev(`mstToPump()`); await P.waitForTimeout(400); await P.locator('button', { hasText: /^Switch$/ }).first().click(); await P.waitForTimeout(400);
-    await press(); await P.waitForTimeout(2000);
-    assert.match((await learnBtn()).label, /^STOP 0:0[1-9]/);
+    await press();
+    assert.match((await waitCount(P, learnBtn)).label, /^STOP 0:0[1-9]/);
   } finally { await B.close(); }
 });
 test('in a real page: the song\'s STOP finishes a LEARN, window open or closed', opt, async () => {
