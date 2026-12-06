@@ -670,3 +670,34 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulator/device runs, concurrent reopen stress, or ThreadSanitizer runs were performed. The report now has 24 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-025); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-026 — Android engine shutdown clears PutStore concurrently with the bridge worker
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:20-24` (the `PutStore` instance and its single-thread executor)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:51-52` (page headers and binary chunks access `PutStore` on the executor)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:245` (`reset()` directly calls `puts.clear()` on its caller's thread)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt:188` (`shutdown()` calls `LiveBridge.reset()` synchronously and is documented as safe to call from the main thread)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderService.kt:86,94` (service lifecycle invokes `LiveEngine.shutdown()` outside the bridge executor)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:302-310,314-323,378-385` (the `PutStore` mutable header, `HashMap` transfer/completed-buffer maps, and unsynchronized `clear()`)
+
+**Issue:** Normal bridge operations are serialized on `LiveBridge.exec`: both `handle()` and `onBytes()` enqueue their work there, and `runMessage()` / `onChunk()` mutate the singleton `puts` store. However, `LiveBridge.reset()` calls `puts.clear()` directly on whichever thread invoked reset. `LiveEngine.shutdown()` calls this method synchronously; its own contract says shutdown returns at once and is safe on the main thread, and `ThunderService.onDestroy()` / task-removal paths invoke it from the Android service lifecycle. Thus a service shutdown can clear `cur`, `parts`, `done`, and `held` concurrently with a queued/running header or chunk operation. These fields and the backing `HashMap` instances are not synchronized. This is a JVM data race and can cause inconsistent transfer accounting, lost or resurrected pending/completed buffers, or concurrent map mutation while a chunk is completing. It also defeats the intended reset guarantee that all transfers are discarded at engine shutdown.
+
+The explicit `engineReset()` path runs on the bridge executor and is serialized; the issue is the other callers of `LiveEngine.shutdown()` (notably service lifecycle shutdown), which call the same reset method from outside that executor.
+
+**Suggested verification/fix:** Serialize every `PutStore` access, including reset, on `LiveBridge.exec` (or put a single lock around all store operations and keep its scope short). Preserve ordering so a reset cannot be overtaken by an old queued chunk or a new session's header. Add a stress test that concurrently submits headers/chunks and invokes reset repeatedly, asserting no exceptions, no negative/inconsistent `held`, and zero in-flight/completed buffers after the reset barrier.
+
+**Confidence:** Confirmed source-level cross-thread access to an unsynchronized mutable store. No Android runtime stress or JVM concurrency test was run.
+
+
+## Review pass update — Android bridge reset and transfer-store ownership
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt` (single-thread executor, page message/chunk enqueue, reset and engine-reset paths)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt` (PutStore mutable state, transfer/completed maps and clear behavior)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (shutdown threading contract and synchronous bridge reset)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderService.kt` (service lifecycle shutdown callers)
+
+**Result:** NAT-026 is the additional reportable issue from this pass. The bridge's ordinary protocol handling is correctly serialized, but shutdown bypasses that executor and clears the same store directly. The explicit engine-reset message is safe because it runs on the bridge worker; service-driven shutdown is not guaranteed to run there. The fix should serialize reset with header/chunk operations and establish a reset barrier before accepting a new session.
+
+**Verification limit:** Source inspection only. No builds, tests, emulator/device runs, concurrent reset stress, or JVM race testing were performed. The report now has 25 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-026); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
