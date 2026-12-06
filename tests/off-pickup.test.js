@@ -58,9 +58,27 @@ test('a note typed after picking up an OFF is the current note (EDIT on an empty
 test('a note changed behind its back (recording sets last.note) is not the OFF any more', () => {
   const R = rig(); R.row(2)[0] = OFF; R.tap(0, 2); R.c.last.note = 55; R.tap(0, 7); assert.equal(R.row(7)[0], 55);
 });
-test('a quick second EDIT on the same OFF picks it up again (not a different cell, not a note); on an empty cell it is still EDIT x 2 = the OFF', () => {
-  const R = rig(); R.row(2)[0] = OFF; R.tap(0, 2); R.tap(0, 2, false, false, 100); assert.equal(R.row(2)[0], OFF); assert.equal(R.log.dbl, 0);
+test('EDIT twice quickly on an OFF writes the current note over it (build 772); on an empty cell it is still EDIT x 2 = the OFF', () => {
+  const R = rig(); R.row(2)[0] = OFF; R.c.last.note = 55; R.tap(0, 2); R.tap(0, 2, false, false, 100);
+  assert.equal(R.row(2)[0], 55, 'the current note replaces the OFF'); assert.equal(R.c.getOff(), null, 'the pitch is current again'); assert.equal(R.log.dbl, 0);
+  assert.match(R.log.toast.at(-1), /^Note G-4 written over the OFF/); assert.equal(R.row(2)[IC], 2, 'an empty instrument cell gets the default instrument, as Shift+Enter does');
   const D = rig(); D.tap(0, 3); assert.equal(D.row(3)[0], 48, 'EDIT on an empty cell writes the current note, as before'); D.tap(0, 3, false, false, 100); assert.equal(D.log.dbl, 1, 'the second tap is editDouble (writes the OFF)');
+});
+test('EDIT x 2 on an empty cell after an OFF was picked up drops an OFF and keeps it (the second tap does not turn that OFF into a note)', () => {
+  const R = rig(); R.row(2)[0] = OFF; R.tap(0, 2); R.tap(0, 6); R.tap(0, 6, false, false, 100);
+  assert.equal(R.row(6)[0], OFF); assert.equal(R.log.dbl, 1); assert.equal(R.row(2)[0], OFF);
+});
+test('a slow second EDIT on an OFF (past the double-tap window) just picks it up again; Enter has its own window; the chosen instrument is kept', () => {
+  const R = rig(); R.row(2)[0] = OFF; R.tap(0, 2); R.tap(0, 2, false, false, 600); assert.equal(R.row(2)[0], OFF); assert.ok(R.c.getOff());
+  const E = rig(); E.row(2)[0] = OFF; E.c.instPicked = true; E.c.last.inst = 1; E.row(2)[IC] = 3; E.tap(0, 2, true); E.tap(0, 2, true, false, 300);
+  assert.equal(E.row(2)[0], 48, 'Enter twice: the same'); assert.equal(E.row(2)[IC], 2, 'an instrument was picked: it is written, as Shift+Enter does');
+});
+test('poly: EDIT twice on one OFF of a row writes the note in that column only', () => {
+  const R = rig({ poly: true }); const r = R.row(2); r[0] = 50; r[1] = OFF; r[2] = 55; r[IC] = 1; R.c.last.note = 60;
+  R.tap(1, 2); R.tap(1, 2, false, false, 100); assert.deepEqual([...R.row(2).slice(0, 3)], [50, 60, 55]); assert.equal(R.getChord ? R.c.getChord() : null, null);
+});
+test('a quick second EDIT on a normal note is as before (picked up twice, nothing written)', () => {
+  const R = rig(); R.row(2)[0] = 60; R.row(2)[IC] = 1; R.tap(0, 2); R.tap(0, 2, false, false, 100); assert.equal(R.row(2)[0], 60); assert.equal(R.log.dbl, 0);
 });
 test('Enter does the same as EDIT (they share editTap); Shift+Enter still stamps the current note over an OFF', () => {
   const R = rig(); R.row(2)[0] = OFF; R.tap(0, 2, true); assert.equal(R.row(2)[0], OFF); assert.ok(R.c.getOff());
@@ -81,7 +99,7 @@ test('effect cells: a command and a value of 00 are picked up and dropped, never
   R.tap(FX0 + 1, 2); assert.equal(R.row(2)[FX0 + 1], 0); assert.equal(R.c.last.fxv, 0, 'a 00 value is picked up as a value (was not skipped as empty)');
 });
 test('the OFF is pinned in the source and no audio code is touched', () => {
-  assert.match(src, /if \(k === 'note' && !stamp\)\{ lastTap = \{t:0, key:'', empty:false\}; pickUp\(c\.x, c\.y, true\); if \(v !== OFF\) aud\(r\); return; \}/);
+  assert.match(src, /if \(k === 'note' && !stamp\)\{ if \(v !== OFF\) lastTap = \{t:0, key:'', empty:false\}; pickUp\(c\.x, c\.y, true\); if \(v !== OFF\) aud\(r\); return; \}/);
   assert.doesNotMatch(offCode + insertAtSrc, /seq|worklet|rt\.|ctx\./i);
 });
 
