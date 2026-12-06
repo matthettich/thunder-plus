@@ -19317,7 +19317,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=13';
+const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=14';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -28093,7 +28093,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 775;
+const BUILD = 776;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38914,6 +38914,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [776, '6 Dec', ['pump effects: TUNE and STUTTER (and VOX) in a song now play without the clicks they could make; the pump engine is rebuilt from the same version the native apps use.']],
   [775, '5 Dec', ['Native apps: pads you tap answer sooner while a song plays. The master’s pump MASTER and safety limiter skip most of their look-ahead on the native engine (about 90 ms less on a song with pump MASTER, CALM and TONE on the master). Settings → Sound → Low latency (live), on by default; it takes effect at the next PLAY. Exports keep the full look-ahead.']],
   [774, '5 Dec', ['…chains and …waves on a touch screen: picking a cable up no longer rearranges a collapsed module under your finger, so two quick taps on a patched input put the cable back and never open a menu.']],
   [773, '5 Dec', ['Android: Save suggests the name of the file you opened (the app now tells the page the name the file picker showed), and a name you type in the Save dialog is remembered for the next Save.']],
