@@ -259,3 +259,19 @@ The core eventually rejects an over-limit pad (`THUNDER_LIVE_MAX_PAD_FRAMES`, pe
 **Suggested verification/fix:** Add bridge-level preflight before allocation/copy: validate `frames <= THUNDER_LIVE_MAX_PAD_FRAMES`, check the one-pad byte ceiling including channel count, and reject sizes that cannot fit the host's remaining pad budget. For variations, validate frame and per-pad limits before constructing the temporary vector, and account for the existing pad and staged variations. If the bridge cannot reliably query remaining budget, add a core preflight/size-reservation API or stage through a bounded ownership path rather than duplicating untrusted input first. Add Android and desktop tests using oversized frame counts and payloads that exceed the configured aggregate budget; assert rejection occurs without a large allocation or copy.
 
 **Confidence:** Confirmed source-level ordering and resource-amplification issue. Runtime OOM was not reproduced; no builds or tests were run in this review.
+
+
+## NAT-013 — Pad upload leaks the raw sample block if shared-holder allocation fails
+
+**Locations:**
+- Android: `native/android/app/src/main/cpp/live_jni.cpp:920-923`
+- Desktop: `native/desktop/shared/live_host.cpp:244-247`
+- Holder: `native/android/app/src/main/cpp/pad_block.h:8-16`
+
+**Issue:** Both platform upload paths first obtain a raw `float*` from `thunder_live_alloc()`, then call `std::make_shared<tpa::PadBlock>(b)`. The raw block is only released by `PadBlock::~PadBlock()`, but that destructor can own it only after `make_shared` successfully allocates and constructs the holder. If the shared control-block/object allocation throws (most notably `std::bad_alloc` under memory pressure), no RAII owner exists yet and the already-allocated sample block is leaked. In the Android JNI entry point the exception also has no local boundary; in the desktop call it can escape the host method. This is distinct from NAT-012: NAT-012 concerns allocating/copying too much input before core validation, while this is an ownership leak on failure to establish the intended owner.
+
+The stress test exercises the holder after it has been successfully constructed, but does not inject failure between `thunder_live_alloc` and `make_shared`.
+
+**Suggested verification/fix:** Establish ownership before the fallible raw-buffer allocation (for example, construct a `PadBlock` with a null pointer, then allocate and assign its pointer), or keep the raw block in a local RAII owner with a deleter until the shared holder has been constructed successfully. Add an allocation-failure test at the holder-construction boundary and assert that the sample block is freed exactly once. Keep the JNI boundary's exception behavior explicit rather than allowing allocation exceptions to cross it.
+
+**Confidence:** Confirmed source-level ownership gap. The allocation-failure path was not fault-injected; no builds or tests were run in this review.
