@@ -262,6 +262,7 @@ class LiveHost {
   void learnNote(int track, int slot, int pt, int kind, double a);
   int serviceLearn();
   int fxStatePoll(thunder_live_fx_state* out, char* text, int cap);
+  const uint32_t* learnReads() const { return learnR_; }   // ML-3d (tests, CONTROL): the reads by outcome: [0] got the text, [1] no answer, [2] not stopped / silent, [3] no MASTER, [4] still listening
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
   // but SongRenderer only calls it before the first block (render.h:128), a latency change has no PDC / output-delay path, and the quantum buffer's latency report would jump. Returns E_UNSUPPORTED until P3 builds it.
   int masterConfig(const uint8_t* mst, size_t n, bool safety);
@@ -449,7 +450,7 @@ class LiveHost {
   /* ML */ uint32_t telCursor_ = 0;
   /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0; int64_t nextNs = 0; };
   /* ML-3d */ LearnEnt learn_[8];                                  // CONTROL ONLY: the LEARNs started (fx_hold kind 3 a 1) whose result is not read yet
-  /* ML-3d */ uint32_t stAskNext_ = 0;                             // CONTROL ONLY: request numbers
+  /* ML-3d */ uint32_t stAskNext_ = 0, learnR_[5] = {0, 0, 0, 0, 0};                             // CONTROL ONLY: request numbers
   /* ML-3d */ std::atomic<uint32_t> stAskId_{0}; std::atomic<int32_t> stAskH_{-1}; std::atomic<int32_t> stAskReady_{0};   // AUDIO writes (H and READY relaxed, then ID release), CONTROL reads (ID acquire)
   /* ML-3d */ struct StateRec { int track, slot, pt; std::string text; };
   /* ML-3d */ std::mutex stMu_; std::deque<StateRec> stOut_;     // CONTROL pushes, any thread pops (fxStatePoll); never the audio thread

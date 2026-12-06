@@ -193,7 +193,7 @@ class FxHost {
   void pmidi(int slot, double at, int status, int d1, int d2);  // {pmidi}: a note for a creative effect (NOTES FROM), `at` in seconds on the block clock; kept in time order
   void hold(const char* key, int kind, double a, double b, double c, double d);   // {phold}: pump_hold on the slot with this chain key (listen / audition / MASTER LEARN)
   /* ML (docs/port/MASTER-LEARN-NATIVE.md): the LIVE host's pump windows. AUDIO thread only. pumpHandle: the pump instance (pump's handle) of the slot with this slot NUMBER when its type is `pt`, else -1 (no such slot,
-     another type since a plan swap, pump not running in this host). The caller enters a PumpGate before using it. setTelWatch: a window is fed from this slot: it never rests while the bit is set (the worklet's
+     another type since a plan swap). It does not depend on the last block's gate. The caller enters a PumpGate (or holds the control gate) before using it. setTelWatch: a window is fed from this slot: it never rests while the bit is set (the worklet's
      `!this.ptel.has(s.key)` in pumpRest); kept by slot number, so it survives a plan swap. Nothing else changes: with no bit set the output is bit-identical. */
   int pumpHandle(int slot, int pt) const;
   void setTelWatch(int slot, bool on) { if (slot >= 0 && slot < 8) { if (on) telWatch_ |= (uint8_t)(1u << slot); else telWatch_ &= (uint8_t)~(1u << slot); } }

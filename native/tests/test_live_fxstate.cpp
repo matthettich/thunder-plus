@@ -28,7 +28,7 @@ void free(void* p) { if (g_on && p) g_cnt++; __libc_free(p); }
 
 namespace {
 const std::string MST = "[{\"type\":\"pmaster\",\"on\":true}]";
-struct Got { int at = -1, n = 0; std::string text; unsigned long allocs = 0; };
+struct Got { int at = -1, n = 0; std::string text; unsigned long allocs = 0; uint32_t r[5] = {0, 0, 0, 0, 0}; };
 bool g_limitTest = false, g_limitSeen = false;
 int pollState(LiveHost* L, std::string* text) {
   thunder_live_fx_state s; std::memset(&s, 0, sizeof s); s.size = sizeof s; std::vector<char> b(65536);
@@ -69,7 +69,7 @@ Got run(const std::string& text, const PadSet& ps, int total, std::vector<Ev> ev
   // after the last quantum asked for: the audio side runs on (stopped, silent) while the control side keeps collecting, 3 s of wall-clock time at most (a loaded machine runs late), 0.5 s more once a record came
   gate.store(1 << 30); const auto tEnd = std::chrono::steady_clock::now() + std::chrono::seconds(3); auto tGot = tEnd;
   while (std::chrono::steady_clock::now() < std::min(tEnd, tGot)) { H->collect(); std::string t; if (pollState(H.h, &t) == 1) { if (g.at < 0) g.at = q.load(); g.n++; g.text = t; tGot = std::chrono::steady_clock::now() + std::chrono::milliseconds(500); } std::this_thread::sleep_for(std::chrono::microseconds(200)); }
-  go.store(false); au.join(); g.allocs = allocs.load();
+  go.store(false); au.join(); g.allocs = allocs.load(); for (int i = 0; i < 5; i++) g.r[i] = H->learnReads()[i];
   (void)countAlloc;
   return g;
 }
@@ -91,7 +91,7 @@ int main() {
 
   {   // ---- (2) LEARN while playing, then STOP; (6) no allocation ----
     const Got g = run(text, ps, Q, {{30, [](Host& H) { CHECK(H->fxHold(32, 0, "pmaster", 3, 1, 0, 0, 0) == 0, "LEARN"); }}, {STOP, [](Host& H) { CHECK(H->stop(-1) == 0, "STOP"); }}}, true);
-    CHECK(g.n == 1, "the analysis came once (%d)", g.n);
+    CHECK(g.n == 1, "the analysis came once (%d; reads: got %u, no answer %u, not silent %u, no MASTER %u, listening %u)", g.n, g.r[0], g.r[1], g.r[2], g.r[3], g.r[4]);
     CHECK(g.at > STOP, "not before the stop (quantum %d, stop at %d)", g.at, STOP);
     CHECK(g.at >= 0 && g.at < STOP + 1200, "within about 3 s of it (%d quanta)", g.at - STOP);
     CHECK(g.text.compare(0, 11, "pumpmaster1") == 0 && std::isfinite(field(g.text, "lufs")) && field(g.text, "sec") > 2.5, "an analysis: %.60s... (lufs %g, sec %g)", g.text.c_str(), field(g.text, "lufs"), field(g.text, "sec"));

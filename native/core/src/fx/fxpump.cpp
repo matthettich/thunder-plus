@@ -276,8 +276,9 @@ void FxHost::hold(const char* key, int kind, double a, double b, double c, doubl
     pump::hold(slots_[i].pu->h, kind, (float)a, (float)b, (float)c, (float)d); return; }   // (+q.a || 0: the caller hands numbers)
 }
 
-int FxHost::pumpHandle(int slot, int pt) const {   // ML: the live host's hold / telemetry (audio thread)
-  if (!pumpOk_) return -1;
+int FxHost::pumpHandle(int slot, int pt) const {   // ML: the live host's hold / telemetry / state read (audio thread, between blocks)
+  // (NOT pumpOk_: that is the gate's answer for the LAST block, false after a block the control thread's gate skipped, which made a hold or a state read right after one find "no instance" (ML-3d, seen on the macOS CI runner).
+  // The handle is the slot's own state; the caller takes its PumpGate, or holds the control gate, before any pump call, and an instance is renewed only inside this thread's process.)
   for (int i = 0; i < nSlots_; i++) if (slots_[i].slot == slot && slots_[i].pu && slots_[i].pu->h >= 0) return slots_[i].pu->pt == pt ? slots_[i].pu->h : -1;
   return -1;
 }

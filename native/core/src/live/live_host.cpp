@@ -769,6 +769,7 @@ int LiveHost::serviceLearn() {
       if (t && len > 5 && t[5] >= 0.5f) { x.r = -4; return; }                    // still listening (a LEARN started while stopped waits for PLAY)
       x.r = pump::state_get(h, "analysis", &x.text) ? 1 : -3;
     }, &x);
+    learnR_[x.r == 1 ? 0 : -x.r]++;
     if (x.r == 1) { { std::lock_guard<std::mutex> g(stMu_); if (stOut_.size() >= 16) stOut_.pop_front(); stOut_.push_back(StateRec{e.track, e.slot, e.pt, std::move(x.text)}); } e = LearnEnt(); got++; continue; }
     if (x.r == -3) { e = LearnEnt(); continue; }
     if (x.r == -1) { e.nextNs = now + 500000000LL; continue; }   // no answer: the audio side is not running; keep trying
