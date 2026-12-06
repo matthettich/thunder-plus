@@ -403,6 +403,7 @@
     lastTick = on ? nowMs() : 0;
     mtrNote(false);   // M5: every stop, fall-back, engine change and PLAY start passes here: the meter wish is looked at again (off when nothing plays natively)
     if (on) watchT = setInterval(function () {
+      NC.kitWatch();   // build 767: a live pad's preset / knob edited while the engine plays
       mtrNote(false);   // M5: the page's meterHold() can change under a running PLAY (Settings > METERS)
       var n = nowMs(), late = lastTick && n - lastTick > TICK_LATE_MS; lastTick = n;
       if (late) { quietUntil = n + 600; return; }   // the page's main thread was busy: the `clock` events are still queued, not missing. Skip this round, wait one more period
@@ -545,7 +546,7 @@
     vars: new Map(),          // 'ii:vk:pad' -> {ii, vk, pad, data, sr, ver (the pad version it went with; 0 = not sent), bytes, sent}
     varKeep: 0, chopSig: new Map(),
     batchN: 0, commitT: 0, commitWait: 0, committed: 0, waiters: [],
-    kitSig: '', kitT: 0, kitRev: 0, toasted: false,
+    kitSig: '', kitKv: '', kitPend: '', kitT: 0, kitRev: 0, toasted: false,
     idFloor: 1                // put ids below this belong to an engine that has been rebuilt since: the shell's put store was cleared with it
   };
   NC.padProblem = '';         // '' or why a pad could not go to the core ('pad memory ...'): PC3's can() turns it into a fallback reason
@@ -592,7 +593,7 @@
     P.gen++; P.q.length = 0; P.running = false; P.idFloor = P.nextId;
     clearTimeout(P.commitT); clearTimeout(P.commitWait); P.commitT = P.commitWait = 0;
     P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0;
-    if (!keepKit) P.kitSig = ''; P.toasted = false; NC.padProblem = '';
+    if (!keepKit) { P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; } P.toasted = false; NC.padProblem = '';
     var w = P.waiters; P.waiters = []; for (var i = 0; i < w.length; i++) { clearTimeout(w[i].t); w[i].res(false); }
   }
   function limitBytes() { return NC.maxPadBytes > 0 ? NC.maxPadBytes * BUDGET_FRAC : 0; }
@@ -739,22 +740,34 @@
     var kv, kit; try { kv = P.api.kitV(); kit = P.api.kitJSON(); } catch (e) { log('native core client: kit list failed', e); return; }
     // The signature is the slot list AND the voice definitions (30 Nov, the owner: "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid: the slot list alone stayed the same when a pad's
     // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
+    var kvS = ''; try { kvS = JSON.stringify(kv); } catch (e) { /* below */ }
     var sig; try { sig = JSON.stringify(kv) + '|' + JSON.stringify(kit); } catch (e) { sig = String(nowMs()); }   // unserialisable: send it (never keep a stale kit)
     P.kitT = nowMs();
     // kit.load {kit, rev}: the page's kit (voice definitions, no sample data) is what the shell renders pads from (pad_filler renderPads); it answers `kit {empty:[slots]}`. Sent only when the voice list (kv) changed.
     if (sig !== P.kitSig) {
-      P.kitSig = sig; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
+      P.kitSig = sig; P.kitKv = kvS; P.kitPend = ''; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
       // the shell now renders every pad it can, replacing the page's: forget what the core holds (bookkeeping only, no rm), so padsAll puts every pad again and the page's render wins
       P.sent.clear(); P.bytes = 0; P.chopSig.clear(); P.vars.forEach(function (v) { v.sent = 0; });
     }
     NC.padsAll(P.api);
   };
   // The page's 200 ms look at whether the kit changed while the core plays (coreKitCheck).
+  // A change of the voice list (kv) goes at once. A change of the kit text alone (a live pad's preset or knob: Machine, Bass, Acid, Voice) goes when two looks, one tick apart, see the same text: a knob drag does not re-render every pad in
+  // the shell on each step (kit.load = renderPads + applyLivePads: a param update of the running nodes when the pad's kind and tracks are unchanged).
   NC.kitCheck = function (api) {
     wire(api); if (!NC.on || !P.api) return;
     var t = nowMs(); if (t - P.kitT < 200) return; P.kitT = t;
-    try { if (JSON.stringify(P.api.kitV()) !== P.kitSig) NC.kit(P.api); } catch (e) { log('native core client: kit check failed', e); }
+    try {
+      var kvS = JSON.stringify(P.api.kitV());
+      if (kvS !== P.kitKv) { P.kitPend = ''; return NC.kit(P.api); }
+      var sig = kvS + '|' + JSON.stringify(P.api.kitJSON());
+      if (sig === P.kitSig) { P.kitPend = ''; return; }
+      if (P.kitPend !== sig) { P.kitPend = sig; return; }
+      P.kitPend = ''; NC.kit(P.api);
+    } catch (e) { log('native core client: kit check failed', e); }
   };
+  // While a native PLAY runs (the 500 ms watch): the page's coreKitCheck lives in the WASM core's `rows` handler, which a native run never reaches (build 767).
+  NC.kitWatch = function () { if (playSent && P.api && P.wired) NC.kitCheck(P.api); };
   // setKit: a new kit. Every pad the core holds goes; the new renders follow through NC.pad.
   NC.newKit = function (api) {
     wire(api); if (!NC.on) return;
