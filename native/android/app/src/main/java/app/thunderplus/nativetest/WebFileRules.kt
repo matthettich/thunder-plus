@@ -81,6 +81,15 @@ object SaveNames {
     fun choose(disposition: String?, pageName: String?, mime: String?): String =
         clean(fromDisposition(disposition)) ?: clean(pageName) ?: ("thunder-export." + extFor(mime))
 
+    /** What a finished save is REPORTED to the page as: the name the provider shows for the file the owner picked in the save dialog ([shown], DISPLAY_NAME: a rename in the dialog), else [choose] (the name asked for). */
+    fun reported(shown: String?, disposition: String?, pageName: String?, mime: String?): String = clean(shown) ?: choose(disposition, pageName, mime)
+
+    /** The file the open picker returned, as JSON for the page (`ThunderDl.pickedName()`): the provider's DISPLAY_NAME (cleaned) and SIZE (-1: unknown). Empty when there is no usable name. */
+    fun pickedJson(displayName: String?, size: Long?): String {
+        val n = clean(displayName) ?: return ""
+        return "{\"name\":" + org.json.JSONObject.quote(n) + ",\"size\":" + (if (size != null && size >= 0) size else -1L) + "}"
+    }
+
     /** The type the save picker is given: the blob's type, else (a project file) JSON, else octet-stream. The picker only uses it to suggest an extension; a type it does not know is fine. */
     fun mimeFor(blobMime: String?, name: String): String {
         val m = mimeOnly(blobMime)

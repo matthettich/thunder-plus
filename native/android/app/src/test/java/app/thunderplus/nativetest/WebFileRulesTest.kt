@@ -222,4 +222,17 @@ class WebFileRulesTest {
         assertFalse(g.first())   // e.g. the dialog was destroyed, then a late button press
         assertFalse(g.first())
     }
+    // ---- the names the page is told (5 Dec: Save suggested "Song 1" again after a rename in the picker, and after an open) ----
+    @Test fun aSaveIsReportedUnderTheNameLeftInTheDialog() {
+        assertEquals("acid.thunder", SaveNames.reported("acid.thunder", null, "Song 1.thunder", "application/json"))   // renamed in the picker: the new name
+        assertEquals("Song 1.thunder", SaveNames.reported(null, null, "Song 1.thunder", "application/json"))        // the provider did not say: the name asked for
+        assertEquals("Song 1.thunder", SaveNames.reported("  ", null, "Song 1.thunder", "application/json"))
+        assertEquals("a b.thunder", SaveNames.reported("dir/a b.thunder", null, "x.thunder", ""))                   // cleaned like every other name
+    }
+    @Test fun thePickedFileIsDescribedForThePage() {
+        assertEquals("{\"name\":\"acid.thunder\",\"size\":1234}", SaveNames.pickedJson("acid.thunder", 1234L))
+        assertEquals("{\"name\":\"acid.thunder\",\"size\":-1}", SaveNames.pickedJson("acid.thunder", null))
+        assertEquals("", SaveNames.pickedJson(null, 5L))
+        assertEquals("", SaveNames.pickedJson("   ", 5L))
+    }
 }
