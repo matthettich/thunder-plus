@@ -502,3 +502,31 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, malformed-input execution, fuzzing, sanitizers, or device runs were performed. The report now has 18 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-019); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-020 — Android kit.load ignores renderPads() failure and can publish an empty kit
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_jni.cpp:843-862` (`nativeKitLoad`: parses the kit JSON, ignores the `renderPads()` return value, then computes the slots to retain/remove)
+- `native/android/app/src/main/cpp/live_jni.cpp:863-882` (publishes the resulting pad set, clears live-pad slots not present in the set, and stores the supplied kit as the current kit)
+- `native/android/app/src/main/cpp/pad_filler.h` (`renderPads` contract: false means the kit is unreadable)
+- `native/android/app/src/main/cpp/pad_filler.cpp` (`renderPads`: returns false when JSON parsing fails, the root is not an object, or `voices` is not an array)
+
+**Issue:** `nativeKitLoad()` first checks only that `kitText` is syntactically valid JSON. It then calls `tpa::renderPads(...)` but discards its boolean result. The renderer explicitly returns false when the parsed root is not an object or its `voices` member is not an array. For a syntactically valid but structurally invalid kit (for example, an object with no `voices` member), the untouched `PadSet` remains empty. The loader consequently computes every previously loaded slot as gone, queues `thunder_live_pad_set(..., frames=0, ...)` for those slots, publishes the empty pad set, and calls `applyLivePads()` with an empty live-pad list (which clears all live-pad slots). It also stores the invalid kit text/document and returns success if the host operations succeed. This makes a malformed or incompatible `kit.load` destructive rather than a refusal, unlike `nativeLoadProject()`, which checks the same renderer's return value and rejects an unreadable kit.
+
+**Suggested verification/fix:** Check `renderPads()` and return an error before calculating `goneP`, publishing pads, clearing live engines, or replacing `g.kitText/g.kitDoc`. Add Android/JVM-independent tests for syntactically valid JSON with a missing `voices` member, a non-array `voices`, and a non-object root; verify that a failed load leaves the previously published pads and live-pad state unchanged.
+
+**Confidence:** Confirmed source-level destructive failure path. The exact host API effects follow from the inspected calls; no Android runtime reproduction or regression test was run.
+
+
+## Review pass update — Android live kit publication and pad ownership
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_jni.cpp` (engine start/stop/reopen, project/song/kit load, pad take/remove/publish, live FX and JNI argument transfer)
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` (control, poller and render-ahead threads; command timeout and shutdown behavior)
+- `native/android/app/src/main/cpp/pad_filler.cpp/.h` and `pad_block.h` (kit structure validation, pad render failure, live-pad mapping and allocation ownership)
+- `native/android/app/src/main/cpp/midi_in.cpp/.h`, `midi_out.cpp/.h`, and `midi_jni.cpp` (MIDI parser, host lifecycle, Android MIDI port attachment and reader/sender ownership)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt`, `OrderedWorker.kt`, and `LiveEngine.kt` (message validation, ordered native lifecycle calls, Kotlin-side engine state)
+
+**Result:** NAT-020 is the additional reportable issue from this pass. The project-load path checks `renderPads()` and refuses an unreadable kit, but the standalone kit-load path does not; it can interpret a structurally invalid kit as an empty successful replacement and clear existing pads/live engines. The inspected `PadBlock` ownership helper explicitly keeps a taken block alive until ownership transfers to the core, and the control-thread task captures its shared owners across an abandoned timeout. The Android live engine's stop path joins control, poller and renderer threads before destroying the host; no additional lifecycle finding was retained from this pass. MIDI parser and host code were inspected for protocol and ownership context; no duplicate of the existing MIDI findings was added.
+
+**Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, fault injection, fuzzing, or sanitizers were run. The report now has 19 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-020); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
