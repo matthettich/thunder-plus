@@ -18,9 +18,13 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
 | NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
 | NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
+| NAT-008 | P2 | Android MIDI parser and device backlog survive engine stop | Confirmed |
+| NAT-009 | P2 | Desktop MIDI input ring backlog and parser state cross engine restarts | Confirmed |
+| NAT-011 | P2 | Tempo-locked MODFX consumers read beyond the published beat-clock length | Confirmed source-level contract mismatch |
 | NAT-012 | P1 | Host pad/variation bridges allocate caller-sized buffers before core limits and budget checks | Confirmed source-level resource-amplification gap |
 | NAT-013 | P2 | Pad upload leaks its raw sample block if shared-holder allocation fails | Confirmed source-level ownership gap |
 | NAT-014 | P2 | Desktop MIDI startup can leave a partially attached engine and reader after thread creation fails | Confirmed conditional lifecycle gap |
+| NAT-015 | P2 | Desktop MIDI scan and reader workers can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -309,3 +313,31 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 **Result:** NAT-014 is the additional reportable issue from this pass. Other inspected callback and teardown paths retain their documented ordering: the output is closed before the engine threads are joined, and the output object remains alive while the poller can read it. The audio callback acquires the published engine pointer and performs no host locking; the host closes the stream before clearing the pointer. The bridge worker catches exceptions around individual message dispatch, but that does not provide rollback for the partially completed MIDI startup sequence described by NAT-014.
 
 **Verification limit:** Source inspection only. No thread-creation fault injection, builds, tests, sanitizers, or device runs were performed. The audit remains incomplete; all retained findings require independent verification and prioritisation.
+
+
+## NAT-015 — Desktop MIDI scan and reader workers can terminate the process on uncaught exceptions
+
+**Locations:**
+- `native/desktop/shared/midi_manager.cpp:27-39` (direct `std::thread` entry points)
+- `native/desktop/shared/midi_manager.cpp:129-174` (`rescan`, port/container and backend operations)
+- `native/desktop/shared/midi_manager.cpp:176-185` (`scanMain`)
+- `native/desktop/shared/midi_manager.cpp:188-216` (`readerMain`)
+
+**Issue:** `engineStarted()` launches `readerMain()` directly as a `std::thread` entry point, and the manager launches `scanMain()` directly when the scan worker is first needed. Neither loop has an exception boundary. Both execute operations that can throw: the scan path builds and grows vectors/maps, creates `shared_ptr<InPort>` and ring storage, invokes backend enumeration/open/close methods, constructs JSON for publication, and calls host/device-list operations. The reader copies the current port vector and constructs MIDI event JSON before pushing events. A `std::bad_alloc` or an exception from a backend/host callback escaping either thread entry function invokes `std::terminate`, taking down the desktop process rather than reporting a recoverable MIDI-service failure. This is distinct from NAT-005 (the capture drain worker), NAT-006 (Android LiveEngine workers), and NAT-014 (partial startup rollback when thread creation itself fails): NAT-015 concerns exceptions during the lifetime of already-running desktop MIDI workers.
+
+**Suggested verification/fix:** Add catch-all boundaries at each worker entry and define worker-specific failure handling. The scan worker should preserve a usable last-known port state, record/report a scan failure, and continue or retry according to policy; the reader should stop forwarding after a terminal failure and notify the host without allowing an exception to escape. Avoid silently swallowing failures that leave the MIDI service appearing healthy. Add injectable backend/allocation failures in both workers and assert the process remains alive and shutdown can join the workers cleanly.
+
+**Confidence:** Confirmed source-level exception-boundary gap. No allocation/backend exception was injected; no builds or tests were run in this review.
+
+
+## Review pass update — Android engine-slot synchronization and desktop MIDI worker boundaries
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/engine_slot.h` and `live_jni.cpp` (JNI engine acquisition, lifecycle replacement, ownership across calls)
+- `native/core/src/live/live_api.cpp` and `native/core/include/thunder/live.h` (public C ABI handle checks, exception translation, process/control contracts)
+- `native/desktop/shared/midi_manager.cpp/.h` and `midi_rx.h` (scan/reader workers, ring/parser ownership, backend calls and shutdown)
+- `native/core/src/live/live_host.cpp` (pad/variation validation and budget checks)
+
+**Result:** NAT-015 is the additional reportable issue from this pass. The suspected JNI shared-engine race was not retained: Android routes engine access through `tpa::Slot`, whose `get()` returns a shared ownership copy under the same mutex used by `set()` and `take()`. The public live C API's control wrappers contain exceptions when exceptions are enabled, and its documented destroy contract explicitly excludes concurrent in-flight calls. Existing Android and desktop MIDI restart-boundary issues remain NAT-008 and NAT-009; this pass did not establish a separate defect beyond those findings.
+
+**Verification limit:** Source inspection only. No fault injection, builds, tests, sanitizers, or device runs were performed. The report now has 14 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-015); NAT-010 remains withdrawn. The audit is still an interim handoff, not a completed audit.
