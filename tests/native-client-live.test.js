@@ -89,10 +89,11 @@ test('a fader drag: sixty edits in a second are about sixty mix.set (one per 16 
   await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'one whole song after the drag');
   assert.ok(r.log.lastIndexOf('mix.set') < r.log.indexOf('song.load?'), 'the small messages go before the song');
 });
-test('with saveS on every move (the wheel, the keys): still one song.load, 250 ms after the last', async () => {
+test('with saveS on every move (the wheel, the keys) during PLAY: a throttle (build 762), a song.load every 120 ms at most, the last move sent', async () => {
   const r = await playing();
   for (let i = 0; i < 30; i++) { r.edit(S => { S.mix[1].pan = 60 + i; }); await r.ck.advance(10); }
-  assert.equal(r.songLoads().length, 0); await r.ck.advance(260); assert.equal(r.songLoads().length, 1);
+  assert.ok(r.songLoads().length >= 1 && r.songLoads().length <= 3, 'one send per 120 ms, not one per move: ' + r.songLoads().length);
+  await r.ck.advance(260); assert.equal(r.songLoads().length <= 4, true); assert.equal(r.songLoads()[r.songLoads().length - 1].S.mix[1].pan, 89, 'the last move went');
 });
 test('edits are not sent while stopped; the song takes them, and PLAY then sends no mix.set for them', async () => {
   const r = await up(); r.clear();

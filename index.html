@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=21';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=24';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -15472,12 +15472,12 @@ const shellSaves = () => !!(window.ThunderDl && typeof window.ThunderDl.begin ==
 // A newer Android shell also tells the page how a save really ended (window.__tpSaveDone(name, 'saved' | 'cancelled' | 'failed', reason)); older shells have no reportsResult and keep the old behaviour.
 const shellReports = () => shellSaves() && typeof window.ThunderDl.reportsResult === 'function' && (()=>{try{return window.ThunderDl.reportsResult()===true}catch(e){return false}})();
 // One-shot wait for the shell's report. Call BEFORE deliver (the report can come at once); await the result after. No timeout: the user may sit in the save dialog. A second wait resolves the first as 'failed'.
-let saveWaitEnd = null;
+let saveWaitEnd = null, saveRepName = null;   // saveRepName: the file name a shell reported for the save (a shell that sends the name picked in the dialog lets the page keep it)
 function saveReportWait(){
   if (saveWaitEnd) saveWaitEnd('failed');
   return new Promise(res => {
     const end = o => { if (saveWaitEnd === end) saveWaitEnd = null; if (window.__tpSaveDone === hook) window.__tpSaveDone = null; res(o === 'saved' || o === 'cancelled' ? o : 'failed'); };
-    const hook = (name, outcome, reason) => end(outcome);
+    const hook = (name, outcome, reason) => { if (outcome === 'saved' && name) saveRepName = String(name); end(outcome); };
     saveWaitEnd = end; window.__tpSaveDone = hook;
   });
 }
@@ -18699,8 +18699,8 @@ function clkIn(st, ts){
     // Continue after a position plays the song from there (the position counts once; a Continue with none is a Start).
     const P = st === 0xFB ? mx.inSpp / 4 : 0; mx.inSpp = 0;
     const at = P > 0 ? songRowAt(P) : null;
-    if (at){ tStart('song', {row:at.row}); mx.inOff = P - at.b; mx.slave = true; return; }
-    if (GRIDV.has(tv) && tv !== 'song') tStart('song', {row:songRow()}); else playCtx();
+    if (at){ tStart('song', {row:at.row, _plain:true}); mx.inOff = P - at.b; mx.slave = true; return; }
+    if (GRIDV.has(tv) && tv !== 'song') tStart('song', {row:songRow(), _plain:true}); else if (loopSel) tStart('song', {row:songRow(), _plain:true}); else playCtx();   // (build 760: another device's clock starts a plain song, never the held LOOP SEL rows)
     mx.slave = true; return;
   }
   if (st === 0xFC){ mx.inRun = false; if (tp.on && mx.slave) tStop(); mx.slave = false; return; }
@@ -25707,6 +25707,8 @@ const ncSongHost = () => ({
   row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
+  // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
+  if (mode === 'song' && !tp.on && loopSel && !(o && (o.only || o.rz || o.at || o._warm || o._plain || (o.loop && o.loop !== loopArm)))){ const lp = lpSelHeld(); if (lp) o = Object.assign({}, o, {row:lp.y0, loop:lp}); else if (o && o.loop && !loopSel) o = Object.assign({}, o, {loop:undefined}); }
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
   // after the last change, and the first PLAY can stall the page for a second or two (the audio engine starting); if the page is killed or reloaded
   // in that stall, the last notes were never written. A change still waiting is written now, before anything heavy starts. (Not reproduced: a guard.)
@@ -26411,10 +26413,22 @@ function pbTracks(why){ try { if (!rt || !rt.pl) return; const o = [], any = S.m
   rt.pl.buses.forEach((b, t) => { if (!b || t >= NT) return; const a = audible(t), g = b.g.gain.value, shut = a && g < 0.01, rest = !!(b.fx && b.fx._rest), sp = S.mix[t].solo ? 'S' : S.mix[t].mute ? 'M' : '';
     if (shut || (a && rest) || sp || (!a && !any && !nm)) o.push(`${t + 1}${sp}${a ? '' : ' silent'} g${g.toFixed(2)}${b.fx ? ' fx' + (rest ? 'R' : '') : ''}${b.chn ? ' chn' : ''}${b.dl && b.dl.delayTime.value > 0.0005 ? ' d' + Math.round(b.dl.delayTime.value * 1000) : ''}${shut ? ' SHUT' : ''}${a && rest ? ' STUCK-REST' : ''}`); });
   pbLog(`tracks (${why}): solo ${any ? 'yes' : 'no'} mute ${nm ? 'yes' : 'no'}${o.length ? ' · ' + o.join(' | ') : ' · all audible'}`); } catch(e){} }
+/* 5 Dec (build 761, diagnostic only): the native clock block of the playback report: the figures behind the playhead's map from engine frames to page time (NC.clockInfo()). '' with no shell / no engine attached. */
+function nativeClockText(){
+  try {
+    const c = NC(); if (!c || typeof c.clockInfo !== 'function') return ''; const i = c.clockInfo(); if (!i) return '';
+    const f1 = v => v == null || !isFinite(v) ? '-' : (Math.round(v * 10) / 10).toString(), fr = (n, m) => (n == null ? '-' : Math.round(n)) + ' frames (' + f1(m) + ' ms)';
+    return '--- native clock ---\n' + `host ${i.host || '-'} · shell build ${i.build || 'not reported'} · sample rate ${i.sr || '-'} Hz\n`
+      + (i.have ? `clock map: w0 ${f1(i.w0)} ms · f0 ${i.f0} · off ${f1(i.off)} ms\n` : 'clock map: no clock event yet\n')
+      + `outLat ${fr(i.outLat, i.outLatMs)} · fxLat ${fr(i.fxLat, i.fxLatMs)}\n`
+      + `latest clock event: nowNs ${i.hasNowNs == null ? '-' : i.hasNowNs ? 'present' : 'ABSENT (wallNs used)'} · nowNs - wallNs ${f1(i.nowMinusWallMs)} ms · age when handled ${f1(i.ageMs)} ms\n`
+      + `newest queued position item: due ${f1(i.aheadMs)} ms ahead of now (${f1(i.aheadAtSendMs)} ms when queued)\n`;
+  } catch(e){ return ''; }
+}
 function pbReportText(){
   const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}latency ${ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wlOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
   const errs = (window.tpLogs || []).slice(-20).map(l => new Date(l.t).toISOString().slice(11, 19) + ' ' + l.where + ': ' + l.msg);   // (review P3-9: what tpLog caught goes into the report)
-  return head + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
+  return head + nativeClockText() + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
 }
 async function pbCopy(){
   const txt = pbReportText();
@@ -26489,7 +26503,7 @@ function corePump(){
 /* PANIC (27 Oct, audit B18): Stop when already stopped (F8 again) lets go of everything still sounding: the voices, and on
    every MIDI port and channel All Sound Off, All Notes Off and the sustain pedal up (a stop only sent All Notes Off on the
    channels the song used). Effect tails ring on; Settings → Audio → Reset audio engine clears those too. */
-function stopKey(){ if (tp.on) return tStop(); const warm = !!warmTok; warmTok = null; if (warm){ try { lpRestore(); lpSelRestore(); } catch(e){} } panic(); if (warm) try { draw(); } catch(e){} }   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it; 12 Nov, review: loop play / LP.SEL never began then, so LOOP and LOOP SEL go back as they were)   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it)
+function stopKey(){ if (tp.on) return tStop(); const warm = !!warmTok; warmTok = null; if (warm){ try { lpRestore(); } catch(e){} } panic(); if (warm) try { draw(); } catch(e){} }   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it; 12 Nov, review: loop play never began then, so LOOP goes back as it was. 5 Dec, build 760: LOOP SEL is a state and stays)   // (10 Nov: warmTok: a STOP inside the first PLAY's warm-up cancels it)
 function panic(){
   try { if (rt && ctx) rt.pl.stopAll(ctx.currentTime); } catch(e){ tpLog('rt stopAll on stop', e); }
   try { moRelease(); } catch(e){}
@@ -27241,7 +27255,8 @@ const DESK_APP = (window.thunderDesktop && window.thunderDesktop.app) || null;
 const PJT = [{description:'Thunder Plus project', accept:{'application/json':['.thunder', '.json']}}];
 const projText = ref => JSON.stringify({app:'thunder-project', v:1, build:BUILD, song:Object.assign({}, songOut(S), {presets:ref ? SP() : fullPresets(), irs:ref ? (S.irs || []) : irsFull()}), kit:kitToJSON(ref ? 'ref' : false)});   // ref (backups only): samples by id, not inline audio; files and exports call it with no argument
 const projBlob = () => new Blob([projText()], {type:'application/json'});
-const projName = () => `${safe(S.name || 'Song')}.thunder`;
+/* THE SUGGESTED FILE NAME (5 Dec, build 765): the file the song came from or was last saved as (projLoose, kept across a relaunch), while the song's name is unchanged; else the song's name. Only a phone has a loose name (no handle, no path), so the desktop and Chrome are unchanged. */
+const projName = () => { const b = projLoose && projLoose.s === S.name ? fileSongName(projLoose.f) : ''; return `${safe(b || S.name || 'Song')}.thunder`; };
 // Sharing the project file: the share sheet on phones (Drive, Gmail, Quick Share, Nearby…), so a song started on the
 // phone can be opened on the computer with LOAD PROJECT, and the other way round.
 const canShareProj = () => !inAI && !!(navigator.canShare && window.File) && (() => { try { return navigator.canShare({files:[new File(['{}'], 'a.json', {type:'application/json'})]}); } catch(e){ return false; } })();
@@ -27254,6 +27269,15 @@ async function shareProj(){
 }
 /* Save / Save as under a new file name: a default-named song takes that name (before the file is written, so the name inside the file matches). True when it renamed. */
 function adoptFileName(fname){ if (!songNameDefault(S.name)) return false; const n = fileSongName(fname); if (!n || n === S.name) return false; S.name = n; try { saveS(); draw(); msMeta(); } catch(e){} return true; }
+/* A project save by download (phones): the name asked for, or the one a shell reports back, becomes the file's name, so the next Save suggests it (and the notification shows it). */
+async function deliverProj(){
+  const asked = projName(); saveRepName = null;
+  if (!await deliverSaved(asked, projBlob())) return false;
+  const got = saveRepName || asked; saveRepName = null;
+  if (got !== asked) adoptFileName(got);
+  projLooseSet(got);
+  return true;
+}
 async function writeTo(h){ const w = await h.createWritable(); await w.write(projBlob()); await w.close(); }
 // The browser's file permission: asked again after a restart (a click or Ctrl/⌘+S counts as the go-ahead).
 async function fsPerm(h, write){ try { const o = {mode:write ? 'readwrite' : 'read'}; if (await h.queryPermission(o) === 'granted') return true; return await h.requestPermission(o) === 'granted'; } catch(e){ return false; } }
@@ -27271,6 +27295,9 @@ let projFile = null, projPath = null;
 // A project opened from a file the app got no handle or path for (Android's file picker, Open with, Share): its file name, kept with the song's own name at the time, so the
 // notification's title and the window title can still say "acid" and not the song's inner default "Song 1"; dropped by projSet, and not used once the song is renamed.
 let projLoose = null;
+const PLK = 'thunderplus-projloose-v1';   // build 765: kept with the stored song, so a relaunch still knows the file's name
+function projLooseSet(f, keepMeta){ projLoose = f ? {f:String(f), s:S.name} : null; try { if (projLoose) localStorage.setItem(PLK, JSON.stringify(projLoose)); else localStorage.removeItem(PLK); } catch(e){ tpLog('the file name could not be kept', e); } if (!keepMeta) try { msMeta(); dirtyShow(); } catch(e){ tpLog('the title could not be refreshed', e); } }
+try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
 if (!DESK && canFS) kvGet('cur').then(h => { if (h && !projFile){ projFile = h; try { msMeta(); } catch(e){} } });
@@ -27282,7 +27309,7 @@ const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? pr
 const songNameDefault = n => { n = String(n == null ? '' : n).trim(); return !n || /^song(\s+\d+)?$/i.test(n); };
 const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replace(/\.(thunder|json)$/i, '').trim().slice(0, 40).trim();
 function projSet(path, handle){
-  projPath = path || null; projFile = handle || null; projLoose = null;
+  projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
   if (!DESK && canFS) kvSet('cur', projFile || null);
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
@@ -27341,7 +27368,7 @@ async function defSongForget(){
 }
 function newSong(){ return guardLeave('starting a new project', () => {
   const t = defSongTxt(); let d = null; if (t) try { d = normSong(JSON.parse(t)); d.name = freshSong().name; } catch(e){ d = null; tpLog('the default song could not be read', e); }
-  setSong(d || freshSong(), d ? 'New project from your default. The kit is unchanged.' : 'New project. The kit is unchanged.'); setDirty(false); })(); }
+  setSong(d || freshSong(), d ? 'New project from your default. The kit is unchanged.' : 'New project. The kit is unchanged.'); projLooseSet(null); setDirty(false); })(); }
 let saving = false;
 // Save: back to the project's file (the desktop app writes it by path; Chrome / Edge through the file handle), else it asks
 // where. Elsewhere (phones) it downloads a copy. Save as always asks. True when it saved.
@@ -27369,10 +27396,10 @@ async function saveProj(as){
       try { const h = await window.showSaveFilePicker(Object.assign({suggestedName:projName()}, isAndroid ? {} : {types:PJT})); adoptFileName(h.name); await writeTo(h); setDirty(false); projSet(null, h); toast('Saved ' + h.name); return true; }
       // FIX (sweep, 4 Nov): when the picker itself fails (not Cancel), the song still gets saved, as a download
       catch(e){ if (e && e.name === 'AbortError') return false; toastErr('Couldn’t save there (' + ((e && e.message) || e) + '). Saved to Downloads instead.', 6000);
-        if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true; }
+        if (!await deliverProj()) return false; setDirty(false); return true; }
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); }
-    if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true;
+    if (!await deliverProj()) return false; setDirty(false); return true;
   } finally { saving = false; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
@@ -27389,7 +27416,7 @@ async function loadProjText(text, name, where){
     if (where && (where.file || where.path || where.h) && songNameDefault(ns.name)){ const fn = fileSongName(name); if (fn) ns.name = fn; }
     setSong(ns, 'Loaded ' + (ns.name || name));
     if (where && (where.path || where.h)){ projSet(where.path, where.h); setDirty(false); } else setDirty(!!(where && where.dirty));
-    if (where && where.file && !where.path && !where.h && name){ projLoose = {f:String(name), s:S.name}; try { msMeta(); dirtyShow(); } catch(e){} }   /* no handle: the file's name is all the app has of it */
+    if (where && where.file && !where.path && !where.h && name) projLooseSet(name);   /* no handle: the file's name is all the app has of it */
     // FIX (27 Oct, audit B2): an opened project starts a fresh undo history, as in any DAW. Undo used to bring back the
     // previous project's song while the app pointed at the new file, so the next Save wrote the old song over it. (New song
     // and Funk breaks keep their undo: the owner's choice.) After the kit's and the song's own snapshots have run.
@@ -27967,7 +27994,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); tp.paused = null; freeBt = 0; pendPlace = null; try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -28025,7 +28052,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 759;
+const BUILD = 768;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30000,9 +30027,12 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
     }
     // ENTER PICKS UP A PATTERN (owner, 3 Nov: as Enter on a note does): on the Song screen and Arrange, Enter on a block makes it
     // the current one, so Enter on an empty cell places it (keyboard arranging). Enter twice still makes a unique copy.
-    if (tv === 'song' && enter && v >= 0){ const nm = sectsOn ? 'sect ' + hp(v) : 'pattern ' + hp(firstPhrase(v)); sectPicked = v;   // (picked up on purpose: Enter on an empty cell places this one, see below)
-      if (last.sect === v) toast('Already current: ' + nm + ' · Enter on an empty cell places it', 1600);
-      else { last.sect = v; toast('Now current: ' + nm + ' · Enter on an empty cell places it, twice for a unique copy', 2000); draw(); }
+    /* EDIT PICKS UP A PATTERN TOO (build 766; owner, 5 Dec, Fold: "Can EDIT / Enter in the Arrange window pick up a pattern, like it does with notes and commands in Phrase?"): the pad's EDIT did nothing on a filled block (Enter picked it up since 3 Nov). Now both do:
+       one tap on a filled block makes it the current one, one tap on an empty cell places that same pattern (a shared one, as a clone is; UNIQUE PER TRACK and the bus rule are setCell's), another filled block picks that one up instead.
+       A quick second tap is still the unique copy (editDouble) and EDIT x2 on an empty cell is still a new empty pattern. Opening the phrase is unchanged (SHIFT+▶, GEN). To undo: put `enter &&` back. */
+    if (tv === 'song' && v >= 0){ const nm = sectsOn ? 'sect ' + hp(v) : 'pattern ' + hp(firstPhrase(v)); sectPicked = v;   // (picked up on purpose: Enter on an empty cell places this one, see below)
+      if (last.sect === v) toast(enter ? 'Already current: ' + nm + ' · Enter on an empty cell places it' : 'Picked up: ' + nm + ' · EDIT on an empty cell places it', 1600);
+      else { last.sect = v; toast(enter ? 'Now current: ' + nm + ' · Enter on an empty cell places it, twice for a unique copy' : 'Picked up: ' + nm + ' · EDIT on an empty cell places it, twice for a unique copy', 2000); draw(); }
       return; }
     if (tv === 'phrase') pickUp(c.x, c.y);
     // NEW, NOT A COPY (owner, 7 Nov: from the Pattern view into Arrange, EDIT on empty cells on tracks 2 and 3 gave 01 and 02 with
@@ -30500,29 +30530,44 @@ function playPatLoop(){
 }
 // LP.SEL (12 Nov, owner: "add a lp.sel button to the command bar that loops the selection in arrange mode. Can be next to the loop play button"; "It can disappear on folded"): next to loop play on the control bar. With rows selected on
 // Arrange (the Song screen, or Arrange holding the keys beside Phrase) it is LOOP SEL's own path: LOOP SEL turned on from the selection (toggleLoop arms the rows), then playCtx plays the song looping them, every track; nothing new in
-// the sequencer. With no selection (lead's decision: or one row) it is loop play on the cursor's row (playPatLoop) and says how to select more. Pressed while it plays, it stops. LOOP SEL goes back to what it was when the song stops, as LOOP does
-// after loop play (lpW). lsW: {was, arm: LOOP SEL and its armed rows before, seen: tp.on has been true since}. If the selection changes while it plays, draw()'s syncLoop follows it only on the Song screen itself (selA is then Arrange's); beside Phrase the running loop keeps its rows.
+// the sequencer. With no selection (lead's decision: or one row) it is loop play on the cursor's row (playPatLoop) and says how to select more. Pressed while it plays, it stops. (Until build 760 LOOP SEL then went back to what it was when the song stopped, as LOOP does
+// after loop play (lpW); it no longer does, see STAYS ON below.) If the selection changes while it plays, draw()'s syncLoop follows it only on the Song screen itself (selA is then Arrange's); beside Phrase the running loop keeps its rows.
 // LOCK (23 Nov, owner: "make it so the selection is locked once loop selection is selected so you can work within the selection"; keep LOOP SEL's
 // follow-the-selection as the alternative): a loop LP.SEL starts holds its rows (lsLock) while you select and edit elsewhere; syncLoop / loopFor
 // don't re-arm from the selection. LP.SEL again while it plays: with 2+ other rows selected, the loop moves there (still locked); else it stops.
-// STOP releases it (lpSelRestore). The lock counts only while playing or warming up (CodeRabbit on #292: a warm-up start that is then refused
-// can't leave a stale lock behind).
+// STAYS ON (5 Dec, build 760, owner: "make it so loop selection persists until it's turned off again"; STOP used to give LOOP SEL back as it was,
+// and on the folded phone with the FX screen up the only PLAY is the pad's plain one): LP.SEL turns LOOP SEL ON and it is a STATE. STOP does not
+// clear it, the lock (lsLock) stays too, and tStart() itself starts every song PLAY (pad PLAY, control bar Play, header Play, Space, F5-F7, REC,
+// a restart after STOP, the native engine's play call) looping the held rows. It ends only with LP.SEL again, the LOOP SEL button (on the phone
+// the pad's lit LOOP key), a new or opened song (setSong), or when the looped rows are empty or gone (lpSelHeld says so). Not saved in the song.
+// LP.SEL while it plays: with LOOP SEL on and 2+ other rows selected, the loop moves there (still locked); else with it on it turns LOOP SEL off and the song plays on; with it off it turns it on for the selection or the cursor's row, live (no stop).
 let lsLock = false;
-let lsW = null;
-function lpSelRestore(){ lsLock = false; if (!lsW) return; const w = lsW; lsW = null; loopSel = w.was; loopArm = w.arm; }
+function lpSelClear(){ lsLock = false; loopSel = false; loopArm = null; }
+// The Arrange rows LOOP SEL holds for a song PLAY, or null. Rows that are out of the song or have no block at all are "gone": LOOP SEL goes off and says so.
+function lpSelHeld(){
+  if (!loopSel || !loopArm || loopArm.v !== 'song') return null;
+  const a = loopArm; let any = false;
+  if (a.y1 >= a.y0 && a.y1 < S.song.length) for (let y = a.y0; y <= a.y1 && !any; y++) if (S.song[y] && S.song[y].some(v => v >= 0)) any = true;
+  if (any) return a;
+  lpSelClear(); toast(`LOOP SEL is off: the looped rows ${hx(a.y0)}–${hx(a.y1)} are empty or gone`, 3200); return null;
+}
 function lpSelPlay(){
   if (tp.on){
-    if (lsLock && lsW && tv === 'song'){ const r = sxRect();   // LOCK: a new selection moves the locked loop there
+    if (lsLock && loopSel && tv === 'song'){ const r = sxRect();   // LOCK: a new selection moves the locked loop there
       if (r && r.y1 > r.y0 && !(loopArm && loopArm.v === 'song' && loopArm.y0 === r.y0 && loopArm.y1 === r.y1)){
         loopArm = {v:'song', y0:r.y0, y1:r.y1}; if (tp.loopV === 'song') tp.seq.setLoop(loopArm);
         toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}`); draw(); return; } }
-    tStopUser(); return; }   // the restore is in draw(), which tStop runs
+    if (loopSel){ lpSelClear(); if (tp.loopV === 'song'){ tp.loopV = ''; try { tp.seq.setLoop(null); } catch(e){ tpLog('LOOP SEL off mid-play', e); } } draw(); toast('LOOP SEL off: playing on'); return; }   // ON, pressed while playing: off, and the song simply carries on (no stop)
+    // OFF, pressed while playing (build 760, owner 5 Dec, Fold: "Pressing LOOP SEL on mobile doesn't work if playback is already happening"): ON for the selected rows, or the cursor's song row, without stopping. The sequencer takes the loop live (api.setLoop): a track inside the rows wraps at the last one, a track outside goes to the first row when its block ends, so no restart; the native engine is sent the same range through the stand-in's setLoop
+    if (tp.mode !== 'song' || tp.loopV === 'bus') return toast('LOOP SEL loops the song: press it on the song, or STOP first.');
+    const q = sxRect(), many = !!q && q.y1 > q.y0, y0 = many ? q.y0 : cs.song.y, y1 = many ? q.y1 : cs.song.y;
+    loopSel = true; lsLock = true; loopArm = {v:'song', y0, y1}; tp.loopV = 'song'; try { tp.seq.setLoop(loopArm); } catch(e){ tpLog('LOOP SEL mid-play', e); }
+    draw(); toast(y1 > y0 ? `LOOP SEL on: looping rows ${hx(y0)}–${hx(y1)}, playing on · press it again to turn it off` : `LOOP SEL on: looping row ${hx(y0)}, playing on · press it again to turn it off`, 3000); return; }
+  if (loopSel && lsLock){ lpSelClear(); draw(); toast('LOOP SEL off'); return; }   // LP.SEL again, stopped: the state ends
   if (tv !== 'song') return toast('LOOP SEL loops the selected rows on Arrange.');
   const r = sxRect(), rows = !!r && r.y1 > r.y0;
-  lsW = {was:loopSel, arm:loopArm, seen:false};
-  if (rows){ if (!loopSel) toggleLoop(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; playCtx(); if (tp.on || warmTok){ lsLock = true; toast(`Loop locked to rows ${hx(r.y0)}–${hx(r.y1)}: select and edit freely; LP.SEL on other rows moves it, STOP ends it`, 2600); } }   // LOOP SEL's own path: arms the selected rows, then plays them (LOCK: and holds them)
+  if (rows){ if (!loopSel) toggleLoop(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; lsLock = true; toast(`LOOP SEL on: every PLAY loops rows ${hx(r.y0)}–${hx(r.y1)} until you press LP.SEL again · select and edit freely`, 3200); playCtx(); }   // LOOP SEL's own path: arms the selected rows (LOCK: holds them), then plays them
   else { playPatLoop(); toast(`Looping row ${rS(cs.song.y, 3)}: select 2 or more rows for a longer loop`, 2400); }
-  if (tp.on) lsW.seen = true; else if (!warmTok){ lpSelRestore(); draw(); }
 }
 // Ctrl/⌘+/ (owner, 20 Oct: Renoise's solo key): the track being worked on, as the bottom panel's track strip picks it (dkTrack:
 // the song cursor's track on Song and with Arrange holding the keys, the mixer's, FX's, else the phrase's). Solo adds up, as
@@ -30558,7 +30603,7 @@ function soloKey(all){
   toast(m.solo ? `Solo on: track ${d2(t + 1)}` + (n > 1 ? ` (${n} soloed)` : '') + ' · ' + keyHint('mod+shift+/') + ' clears all' : `Solo off: track ${d2(t + 1)}` + (n ? ` (${n} still soloed)` : ''));
 }
 function toggleLoop(){
-  loopSel = !loopSel;
+  loopSel = !loopSel; lsLock = false;   // (LOOP SEL's own button follows the selection; LP.SEL locks after this)
   if (!loopSel) loopArm = null;
   if (loopSel && selA && selA.v === tv && GRIDV.has(tv) && !onPset()){
     const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1};
@@ -30578,7 +30623,7 @@ function syncLoop(){
   }
   if (!tp.loopV) return;
   if (!loopSel){ tp.seq.setLoop(null); return; }
-  if (!(lsLock && (tp.on || warmTok)) && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
+  if (!lsLock && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   tp.seq.setLoop(loopArm && loopArm.v === tp.loopV ? loopArm : null);
 }
 // KEY TRANS. (KEYS mode, top bar): a lock (owner, 3 Nov): while it is on, ▲ / ▼ transpose the selection a semitone and play its
@@ -30610,7 +30655,7 @@ function topSelVis(){
 }
 function loopFor(view){
   if (!loopSel || !GRIDV.has(view)) return null;
-  if (!(lsLock && (tp.on || warmTok)) && selA && selA.v === view && !onPset()){ const r = selRect(); loopArm = {v:view, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
+  if (!lsLock && selA && selA.v === view && !onPset()){ const r = selRect(); loopArm = {v:view, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   else if (!loopArm || loopArm.v !== view) return null;
   if (loopArm.y1 <= loopArm.y0) return null;
   // A phrase plays only its ROWS: a loop past them would play row 0 over and over. Keep it inside.
@@ -31167,10 +31212,16 @@ function optDir(dir, grid){
 // the track and sect following as if it had been opened from the Song screen. Returns false when this phrase
 // isn't in the song (the caller steps by number). At an edge it stays put and says so.
 function phraseGrid(dir){
-  followPhraseBlock();
+  /* ALT + ◀▶ KEEPS THE LINE (build 763; owner, 5 Dec, Fold, song playing: "Alt plus Left/Right jumps to the playhead instead of staying on the same line").
+     With FOLLOW ON / PATTERN the open phrase is the one the cursor's track PLAYS (followPlay), while the song cursor stays on the row the user put it on.
+     followPhraseBlock() then looked for the block that plays the shown phrase and moved the song cursor to it: the playhead's row. So ◀▶ went to the
+     neighbour track on the playhead's row. Now a sideways move keeps the cursor's song row when the shown phrase is not on it (it is not on it only
+     because FOLLOW swapped the phrase); ▲▼ and a phrase that is on the cursor's row are as before. To undo: delete `keepRow` and its use. */
+  const keepRow = (dir === 'left' || dir === 'right') && tp.on && followMode && !pvActive() && cTrack === cs.song.x && cs.song.y >= 0 && !pvHas(cs.song.y, cTrack, cPhrase);
+  if (!keepRow) followPhraseBlock();
   const x0 = cs.song.x, y0 = cs.song.y, here = S.song[y0] && S.song[y0][x0];
   const pend = !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === x0 && pendPlace.y === y0;   // on an empty cell already
-  if (!pend && (!(here >= 0) || !(S.chains[here] || []).some(r => r[0] === cPhrase))) return false;
+  if (!keepRow && !pend && (!(here >= 0) || !(S.chains[here] || []).some(r => r[0] === cPhrase))) return false;
   // One cell at a time, empty cells included (as in Pattern view): an empty cell opens a fresh phrase that goes on the
   // song once it has a note. At the grid's edge it stays put.
   let x = x0, y = y0;
@@ -31357,7 +31408,7 @@ function playCtx(){
     if (lv === 'song') return tStart('song', {row:lp.y0, loop:lp});
     if (tv === 'sect') return tStart('sect', {sect:cSect, track:cTrack, loop:lp});
     if (tv === 'phrase') return tStart('phrase', {phrase:cPhrase, track:cTrack, loop:lp});
-  } else if (loopSel && GRIDV.has(tv)) toast('LOOP SEL is on: select 2 or more rows to loop');
+  } else if (loopSel && GRIDV.has(tv) && !(lsLock && loopArm && loopArm.v === 'song')) toast('LOOP SEL is on: select 2 or more rows to loop');
   if (tv === 'sect') return tStart('sect', {sect:cSect, track:cTrack});
   // PATTERN VIEW: like the phrase, this screen's play is the open track's phrase; PLAY (Space) plays every track from the
   // pattern's song row on (owner, 19 Oct: back to this after trying PLAY = the whole pattern).
@@ -31376,7 +31427,7 @@ function takeLatch(){ const l = {shift:latch.shift, opt:latch.opt}; latch.shift 
 function setLatch(on){ latchOn = on; try { localStorage.setItem(LK, on ? '1' : '0'); } catch(e){} takeLatch(); }
 let rep = 0;
 function keyVis(){ document.querySelectorAll('#trk .k[data-b]').forEach(k => { const b = k.dataset.b; if (b in held){ k.classList.toggle('dn', held[b]); k.classList.toggle('lt', !held[b] && !!latch[b]); } });
-  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat);
+  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat || (isMobile() && loopSel));   // (build 760: the phone has no LOOP SEL button; its lit LOOP key shows LOOP SEL is on)
   const xp = $('tKeyTrans'); if (xp) xp.classList.toggle('on', xposeArm); }
 function dirPress(b, l = {}){
   for (const k in held) if (held[k]) used[k] = true;
@@ -31404,7 +31455,7 @@ function press(b, fromKey){
     // (13 Nov, owner: "Remove that shortcut!"; supersedes 31 Oct and build 573's narrowing) a second PLAY tap after a stop is always a plain PLAY from the cursor, whatever the timing; it never moves the cursor.
     if (mod('shift')){ used.shift = true; takeLatch(); playKey(true); } else playKey(false); return; }
   // LOOP is a sticky toggle, not a held key: a tap flips it (the pattern loop; LOOP SEL is in the tab bar on a computer).
-  if (b === 'loop'){ toggleLoopPat(); clearTimeout(rep); return; }
+  if (b === 'loop'){ if (isMobile() && loopSel) toggleLoop(); else toggleLoopPat(); clearTimeout(rep); return; }   // (build 760: on the phone a lit LOOP with LOOP SEL on turns LOOP SEL off)
   if (b === 'save'){ clearTimeout(rep); saveProj(false); return; }   // SAVE (owner, 8 Nov): the same Save song as the File menu and Ctrl/⌘+S (a tap, not a key held)
   // MUTE / SOLO (owner, 8 Nov): a tap latches, a second tap undoes it. (12 Nov, owner: "a way to clear all solo and mute, maybe a quick double tap on the button") a second tap on the same one
   // within 350 ms, with no other pad press between, clears every track's solo AND mute (either button); the first tap still acts at once, so a single tap is as it was
@@ -31455,7 +31506,7 @@ const CMDS = [['b:-16', '−−', 'Change the value down a lot (EDIT+▼)'], ['b
   ['cldn', 'CLN↓', 'Clone the block (or selected blocks) into new, unique numbers on a new row below; the rows below move down (' + MODK + '+Shift+C)'], ['copy', 'COPY', 'Copy the selection, or what is under the cursor (a note comes with its instrument) (ALT)'],
   ['cut', 'CUT', 'Cut the selection, or what is under the cursor (ALT+EDIT)'], ['paste', 'PASTE', 'Paste (SHIFT+EDIT)'],
   ['undo', 'UNDO', 'Undo the last change to the song (' + MODK + '+Z)'], ['redo', 'REDO', 'Redo (' + MODK + '+Y)'], ['song', '▶↻', 'Loop play (12 Nov): turns LOOP on and plays the song from the cursor row, repeating its row; press LOOP while it plays to carry on as normal play, or this again to stop (' + MODK + '+Space). The pad’s PLAY and Space play plain'],
-  ['lpsel', 'LOOP SEL', 'Loops the selected rows of the song (every track): select rows on Arrange, then this plays them round and round; again to stop. With nothing selected it loops the cursor’s row, as loop play does (12 Nov)'],
+  ['lpsel', 'LOOP SEL', 'Loops the selected rows of the song (every track): select rows on Arrange, then this plays them round and round, and LOOP SEL stays on (every PLAY loops them) until you press this again. Pressed while the song plays it loops the selection (or the cursor’s row) without stopping. With nothing selected it loops the cursor’s row, as loop play does (12 Nov; 5 Dec)'],
   ['ins', 'INS', 'Insert an empty row below the cursor’s row; the rows below move down (the whole song row on the Song, the phrase’s row on Phrase and Sect). ' + MODK + '+Alt+Enter'],
   ['mpat', 'MUTE PAT', 'Mute or unmute the pattern block under the cursor, or every block in the selection (as Alt+click, M on the Song). The track’s own MUTE is on the pad and in the Mixer']];   // MUTE PATTERN (owner, 8 Nov): Arrange only
 function cmdAction(a){
@@ -32896,7 +32947,7 @@ function draw(){
   document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
   document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
   if (lpW){ if (tp.on) lpW.seen = true; else if (lpW.seen) lpRestore(); }   // LOOP PLAY ended: LOOP back as it was
-  if (lsW){ if (tp.on) lsW.seen = true; else if (lsW.seen) lpSelRestore(); }   // LP.SEL ended: LOOP SEL back as it was
+  if (lsLock && !loopSel) lsLock = false;   // (LOOP SEL is a state, build 760: STOP leaves it; only turning it off ends the lock)
   $('kPlay').classList.toggle('on', tp.on);
   /* LOOP BESIDE PLAY (609, owner; build 627: LEFT of PLAY, "Put loop to the left of playback"): on the desktop layout the LOOP button sits right before PLAY in the top bar; on the Mobile setup it is back in the selection bar */
   { const lp = $('tLoop'), ps = $('tSong'), sb = $('tLoopSel'), m = isMobile();
@@ -32913,7 +32964,7 @@ function draw(){
   const sb = $('tCmd').querySelector('[data-c=song]'); if (sb){ cmdSongSet(sb); sb.classList.toggle('on', tp.on); }
   const onSong = tv === 'song';
   xposeTitles();
-  { const lb = $('tCmd').querySelector('[data-c=lpsel]'), arrK = !!(typeof apReady !== 'undefined' && apReady && apF === 'arr'), vis = onSong || arrK; if (lb){ lb.hidden = !vis; lb.classList.toggle('on', !!lsW && tp.on); } $('tCmd').classList.toggle('lps', vis); }   // LP.SEL: where a song selection can exist (Song, Arrange holding the keys)
+  { const lb = $('tCmd').querySelector('[data-c=lpsel]'), arrK = !!(typeof apReady !== 'undefined' && apReady && apF === 'arr'), vis = onSong || arrK; if (lb){ lb.hidden = !vis; lb.classList.toggle('on', loopSel); } $('tCmd').classList.toggle('lps', vis); }   // LP.SEL: where a song selection can exist (Song, Arrange holding the keys)
   { const seq = ['song', ...(sectsOn ? ['sect'] : []), 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'];
     const TCV = {song:'#dbe6f8', sect:'#e9e0f8', phrase:'#d8f0e2', inst:'#fbe2d2', mixer:'#f6edc8', fx:'#f8dce8', mod:'#ebdcf6', project:'#d5eef2'};
     let i = 0; $('tCmd').querySelectorAll('button[data-c]').forEach(b => { const on = !(onSong ? b.dataset.c === 'b:-16' || b.dataset.c === 'b:16' : b.dataset.c === 'clone' || b.dataset.c === 'cldn');
@@ -38811,6 +38862,14 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [768, '5 Dec', ['Native app: changing a Machine, Bass, Acid or Voice pad\u2019s preset or knobs on the Synth page while a song plays is heard on the next note, without STOP and PLAY (the page now sends the changed kit to the engine about a second after you stop moving the control; with an app build older than this one it may still need STOP and PLAY).']],
+  [767, '5 Dec', ['Native app: a note you change while the song plays is heard on the next pass, not a loop or two later']],
+  [766, '5 Dec', ['Arrange and the Song screen: EDIT (the pad) on a pattern picks it up, like Enter and like notes and commands in Phrase (toast "Picked up: pattern 0A"); EDIT on an empty cell then places that same pattern there; EDIT on another pattern picks that one up instead. A quick second EDIT still makes a unique copy, EDIT twice on an empty cell is still a new empty pattern, and SHIFT+▶ / GEN still open the phrase. Picking up is cleared when you open another song.']],
+  [765, '5 Dec', ['Android: Save suggests the song\'s own file name (the file you opened or last saved), not “Song 1”, and it is still remembered after you close and reopen the app; the lock-screen title shows it too.']],
+  [764, '5 Dec', ['\u2026chains and \u2026waves on a touch screen: two quick taps on a cable\u2019s input no longer open the "Find a module" menu (the second tap now just drops the cable, as a tap should). A menu on a cable, a module or the background needs a long press (half a second, without moving); a mouse keeps its double-click and right-click. A tap on a port may wander a little more before it counts as a drag.']],
+  [763, '5 Dec', ['ALT + Left / Right keeps the cursor on its line while a song plays: with FOLLOW ON or PATTERN the open pattern had been swapped for the one playing, and the move then went to the neighbour track on the playhead\'s row instead of the row the cursor was on. Moving sideways now keeps the cursor\'s song row. LOOP then double-EDIT dropping an empty pattern at the playhead: checked on Song and Arrange (it lands on the cursor\'s cell there; the Phrase path was the ALT move above).']],
+  [761, '5 Dec', ['The playback report (Settings > Sound > Copy playback report, and the debug panel) has a new "native clock" block in the Mac, Windows and Android apps: the engine\u2019s clock figures, to find why the playheads can run behind the sound. Nothing about playback changed.']],
+  [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
@@ -38884,9 +38943,9 @@ const CHANGES = [
   [686, '26 Nov', ['Picking up an effect command with Enter no longer shows a message.', 'Arrange / Song: CLN↓ while the song plays no longer clones the wrong block after the song wraps.', 'Synth page: ◀ ▶ beside Pad presets step through the pad presets, like the engine presets.', 'Instruments in use on the song (sidebar and Synth page) have a thicker line and a light tint, so they stand out from free ones.', 'chains: a message when a bus has a Track In set to its own track (that stops it being a bus, so the tracks feeding it go quiet).']],
   [685, '26 Nov', ['Behind the scenes: in the Mac and Windows desktop app\u2019s native shell, Settings \u203a Audio now picks the output and input device, the buffer and the device\u2019s own sample rates, and shows the latency; Record a sample records every input of the interface; Settings \u203a MIDI lists the shell\u2019s ports and plays notes in.', 'Nothing changes in the Electron app, the website or the Android app.']],
   [684, '26 Nov', ['Desktop app security fix: the app now only reads or writes a project, render or export file that you picked in its Open / Save as / Render to dialogs, opened from the desktop, dropped on the window, or opened from Open recent. Nothing else on your computer can be reached from inside a song file.', 'If an old recent project says it can\u2019t open, pick it once with Open and it works from the list again.']],
-  [681, '25 Nov', ['Behind the scenes: with the Android app\u2019s native engine playing, the knobs of a pump or modular (…chains / …waves) effect now reach the sound at once, and the app keeps a copy of your unsaved project for the shell; after the app was swiped away with unsaved work, the next start asks \u201cRestore unsaved changes?\u201d.', 'Nothing changes while the native engine is off.']],
   [683, '25 Nov', ['Behind the scenes: with the Android app\u2019s native engine playing, the master panel\u2019s IN / OUT LUFS, compressor and limiter reduction, suppressor bars and true-peak now move with the sound (the engine reports them while the panel is open), and go silent on stop.', 'Nothing changes while the native engine is off.']],
   [682, '25 Nov', ['Behind the scenes: with the Android app\u2019s native engine playing, the \u2026chains screen\u2019s track in / out level meters now move with the sound (the engine reports them while that screen is open), and go silent on stop.', 'Nothing changes while the native engine is off.']],
+  [681, '25 Nov', ['Behind the scenes: with the Android app\u2019s native engine playing, the knobs of a pump or modular (…chains / …waves) effect now reach the sound at once, and the app keeps a copy of your unsaved project for the shell; after the app was swiped away with unsaved work, the next start asks \u201cRestore unsaved changes?\u201d.', 'Nothing changes while the native engine is off.']],
   [680, '25 Nov', ['Behind the scenes: with the native engine playing, the FX bar and FX screen can now ask it for each effect slot\'s level and for the compressors\' reduction (the page asks for one track at a time, and nothing while METERS is off).', 'Nothing changes while the native engine is off.']],
   [679, '25 Nov', ['Behind the scenes: with the native engine playing, a fader, mute, solo, pan, an effect knob, the master settings, the latency mode and a …chains slider now reach the sound at once, as one small message each (the whole song still follows a moment later).', 'Nothing changes while the native engine is off.']],
   [678, '25 Nov', ['Behind the scenes: with the native engine on, the page can now publish the song, send its pad renders, kit list, variations and chop data (copies, with a memory limit), and press PLAY and STOP on it. A song it cannot play goes back to the old engine with a short message.', 'Nothing changes while the native engine is off.']],
@@ -40307,7 +40366,7 @@ if (new URLSearchParams(location.search).has('pbshow')){ try {
   box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#000;color:#0f0;font:11px/1.25 monospace;max-height:38vh;overflow:auto;padding:4px;opacity:.92';
   box.innerHTML = '<button type="button" id="pbPlay">PLAY</button> <button type="button" id="pbStop">STOP</button> <span id="pbHead"></span><pre id="pbText" style="margin:2px 0 0;white-space:pre-wrap"></pre>';
   document.body.append(box);
-  box.querySelector('#pbPlay').onclick = () => { try { if (tp.on) tStop(true); tStart('song', {row:0}); } catch(e){ pbLog('pbshow play: ' + e); } };
+  box.querySelector('#pbPlay').onclick = () => { try { if (tp.on) tStop(true); tStart('song', {row:0, _plain:true}); } catch(e){ pbLog('pbshow play: ' + e); } };
   box.querySelector('#pbStop').onclick = () => { try { tStopUser(); } catch(e){ pbLog('pbshow stop: ' + e); } };
   setInterval(() => { try {
     $('pbHead').textContent = `build ${BUILD} · seq ${aset.core} · core ${core.ready ? 'ready' : '-'}${core.bad ? ' BAD' : ''} · ${ctx ? ctx.state + ' t=' + ctx.currentTime.toFixed(1) + ' heard ' + Math.round(heardLat() * 1000) + 'ms' : 'no audio yet'} · on=${tp.on ? 1 : 0} core=${tp.core ? 1 : 0}`;
@@ -40369,16 +40428,16 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   async envelope(ms, pad){ let src = master;
     if (pad != null){ const sq = makeSeq(S, 'song', {row:0, once:true, sim:true}); let tr = -1; for (let n = 0; n < 400 && sq.alive() && tr < 0; n++) for (const e of sq.step().evs) if (e.type === 'note' && e.pad === pad){ tr = e.track; break; }
       rtInit(); if (tr >= 0) src = rt.pl.buses[tr].p; }
-    tStart('song', {row:0}); const a = ctx.createAnalyser(); a.fftSize = 1024; src.connect(a); const buf = new Float32Array(1024), out = [];
+    tStart('song', {row:0, _plain:true}); const a = ctx.createAnalyser(); a.fftSize = 1024; src.connect(a); const buf = new Float32Array(1024), out = [];
     const t0 = performance.now(); while (performance.now() - t0 < ms){ a.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; out.push(Math.sqrt(s / buf.length)); await new Promise(r => setTimeout(r, 25)); }
     tStop(true); try { src.disconnect(a); } catch(e){} return out; },
   // A track's left and right level (RMS) every 25 ms for `ms` from PLAY, after its pan (for TPN checks).
-  async busLR(t, ms){ tStart('song', {row:0}); const sp = ctx.createChannelSplitter(2), aL = ctx.createAnalyser(), aR = ctx.createAnalyser(); aL.fftSize = aR.fftSize = 1024;
+  async busLR(t, ms){ tStart('song', {row:0, _plain:true}); const sp = ctx.createChannelSplitter(2), aL = ctx.createAnalyser(), aR = ctx.createAnalyser(); aL.fftSize = aR.fftSize = 1024;
     rt.pl.buses[t].p.connect(sp); sp.connect(aL, 0); sp.connect(aR, 1); const b = new Float32Array(1024), out = [], rms = a => { a.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.sqrt(s / b.length); };
     const t0 = performance.now(); while (performance.now() - t0 < ms){ out.push([rms(aL), rms(aR)]); await new Promise(r => setTimeout(r, 25)); }
     tStop(true); try { rt.pl.buses[t].p.disconnect(sp); } catch(e){} return out; },
   // The tempo-locked effects' beat clock, sampled every 50 ms for `ms` from PLAY.
-  async beatClock(ms){ tStart('song', {row:0}); const a = ctx.createAnalyser(); a.fftSize = 256; rt.pl.clkBus.connect(a); const b = new Float32Array(256), out = [];
+  async beatClock(ms){ tStart('song', {row:0, _plain:true}); const a = ctx.createAnalyser(); a.fftSize = 256; rt.pl.clkBus.connect(a); const b = new Float32Array(256), out = [];
     const t0 = performance.now(); while (performance.now() - t0 < ms){ a.getFloatTimeDomainData(b); out.push(Math.round(b[255] * 100) / 100); await new Promise(r => setTimeout(r, 50)); }
     tStop(true); await new Promise(r => setTimeout(r, 100)); a.getFloatTimeDomainData(b); out.push(Math.round(b[255] * 100) / 100); try { rt.pl.clkBus.disconnect(a); } catch(e){} return out; },
   // ABLETON LINK (tools/link-test.mjs, with a fake window.thunderDesktop.link): what the page sees and does. beat: the newest
@@ -40426,7 +40485,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      performance.now()). `stall` blocks the main thread for that many ms every `every` ms, to show what a busy screen does. */
   async timing(ms, stall, every){
     const lead = [], mlead = [];
-    tStart('song', {row:0});   // starts the engine too; the first rows are booked before the probe is in, so they aren't counted
+    tStart('song', {row:0, _plain:true});   // starts the engine too; the first rows are booked before the probe is in, so they aren't counted
     for (let i = 0; i < 100 && !(rt && rt.pl && tp.on); i++) await new Promise(r => setTimeout(r, 50));
     const pl = rt && rt.pl; if (!pl) return {error:'no audio engine'};
     const play0 = pl.play, ms0 = msend;

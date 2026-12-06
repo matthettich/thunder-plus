@@ -197,3 +197,17 @@ test('a rebuilt engine (engine up:false / up:true) never makes a stale buf.use e
   assert.equal(logs.filter(l => /no put with id/.test(l)).length, 0, 'not logged'); assert.equal(r.NC.padProblem, '');
   await wait(80); r.emit('err', { where: 'buf.use', msg: 'no put with id 9999' }); assert.equal(logs.filter(l => /no put with id 9999/.test(l)).length, 1, 'an id of the CURRENT engine is still reported');
 });
+
+// 5 Dec (owner, Fold, build 754: "changes to the presets aren't picking up until STOP then PLAY"): on a native run nothing called kitCheck (coreKitCheck lived in the WASM core's `rows` handler),
+// so a preset / knob edit of a live pad (kit text changed, voice list kv unchanged) was never sent as kit.load during PLAY. The client's own 500 ms PLAY watch now looks (kitWatch).
+test('live pad preset: a kit text change during a native PLAY goes out as ONE kit.load once it has settled; a change of the voice list at once; no PLAY, no watch', async () => {
+  const r = await on(rig()); let preset = 1; r.api.kitJSON = () => ({ app: 'thunder', voices: [{ name: 'mach', engine: 'mach', preset }] });
+  r.NC.kit(r.api); await wait(20); const kits = () => r.log.filter(l => l[0] === 'send' && l[1].t === 'kit.load').map(l => l[1]);
+  assert.equal(kits().length, 1);
+  preset = 2; r.NC.kitWatch(); await wait(5); assert.equal(kits().length, 1, 'not playing: the watch does nothing');
+  r.NC.kitCheck(r.api); await wait(210); assert.equal(kits().length, 1, 'first look at a new kit text: pending, a knob drag is still moving');
+  preset = 3; r.NC.kitCheck(r.api); await wait(210); assert.equal(kits().length, 1, 'it moved again: still pending');
+  r.NC.kitCheck(r.api); await wait(30); assert.equal(kits().length, 2, 'two looks the same: sent'); assert.equal(kits()[1].kit.voices[0].preset, 3);
+  r.NC.kitCheck(r.api); await wait(210); r.NC.kitCheck(r.api); await wait(30); assert.equal(kits().length, 2, 'unchanged: nothing more');
+});
+test('the client\'s PLAY watch calls kitWatch (build 767)', () => { const src = H.read('thunder-core-client.js'); assert.match(src, /watchT = setInterval\(function \(\) \{\s*NC\.kitWatch\(\);/); });
