@@ -1,0 +1,103 @@
+# Thunder Plus native review — 2026-12-06
+
+**Status:** Interim handoff; review remains in progress  
+**Reviewed branch:** `native`  
+**Handoff branch:** `review/native-2026-12-06`  
+**Method:** Read-only source inspection. No source, test, build, or configuration files were changed. No builds, tests, sanitizers, or device runs were performed.
+
+This report is for independent verification and prioritisation. Confidence describes what static inspection establishes; it is not a claim of runtime reproduction.
+
+## Findings
+
+| ID | Priority | Finding | Confidence |
+|---|---|---|---|
+| NAT-001 | P1 | Recording gap-fill allocates before applying the take-size cap | Confirmed |
+| NAT-002 | P2 | Android startup exceptions can bypass audio-device cleanup | Confirmed source-level exception-safety gap |
+| NAT-003 | P1* | Multiple live handles on separate audio threads can race shared FX pump state | Confirmed conditional API risk |
+| NAT-004 | P2 | Stopping a take can discard frames still queued in the capture ring | Confirmed |
+| NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
+| NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
+| NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
+
+`P1*` applies when multiple live handles using pump effects are processed on distinct audio threads. The current shell paths inspected use one live engine.
+
+### NAT-001 — Gap-fill allocation bypasses recording-size cap
+
+**Location:** `native/desktop/shared/input_capture.cpp:124-139`
+
+When a capture-frame gap is detected, the drain thread inserts zero samples into every channel and increments the take frame count before calculating bytes and checking `maxTakeBytes_`. The cap therefore does not bound the potentially large gap-fill allocation. A long dropped-callback interval can allocate beyond the configured take limit and exhaust memory.
+
+**Coverage gap:** `native/desktop/tests/test_input_capture.cpp:54-62` attempts to overfill the ring but does not assert that a drop or nonzero gap actually occurred. Lines 64-74 test the cap with contiguous callbacks, not a gap crossing the cap.
+
+**Suggested verification/fix:** Deterministically create a known gap that exceeds the remaining budget; calculate projected size including gap and incoming samples before growing vectors; account for omitted frames without allocating silence beyond the cap.
+
+### NAT-002 — Android startup exceptions bypass audio-device cleanup
+
+**Locations:** `native/android/app/src/main/cpp/live_jni.cpp:489-560`; `native/android/app/src/main/cpp/live_engine.cpp:53-95`
+
+`nativeStart()` initializes miniaudio and sets `g.deviceInit` before creating/starting the engine. Explicit cleanup exists for ordinary error returns, but no encompassing exception boundary or RAII owner protects the initialized device. Engine vector assignments, MIDI setup, callback/function construction, and `std::thread` construction can throw. Such an exception skips cleanup; a later start may return the stale device sample rate because `g.deviceInit` remains true, despite incomplete engine startup.
+
+**Suggested verification/fix:** Inject failures after device initialization; use RAII or a single cleanup path; catch at the JNI boundary, reset partial global state, and verify a subsequent start recovers.
+
+### NAT-003 — Public live API does not enforce the pump's process-wide single-audio-thread requirement
+
+**Locations:** `native/core/src/fx/fxpump.cpp:8-18, 152-168`; `native/core/src/live/live_api.cpp:90-105`; `native/core/include/thunder/live.h:8-12, 80-84`; `native/tests/test_pump.cpp:153-184`
+
+The pump implementation documents process-wide shared, non-thread-safe state and requires all pump hosts to run on one audio thread. However, `thunder_live_create()` allows independent live handles; the public API does not enforce a singleton or a process-wide audio-thread owner. `PumpGate` checks audio-vs-control access but does not exclude a second audio thread. Two live handles processing pump effects on separate audio threads can therefore race shared pump buffers/state.
+
+The inspected desktop and Android shells each use one live engine, so this is not evidence of failure in their ordinary path. The offline renderer explicitly does not use pump effects; this finding concerns concurrent live handles. Existing pump tests cover one audio thread versus a control thread, not two audio threads.
+
+**Suggested verification/fix:** Test two live handles with pump slots on separate audio threads under TSan. Either enforce/document one process-wide audio-thread owner or redesign pump state per handle; do not block the real-time callback on a mutex.
+
+### NAT-004 — Stop can discard frames still queued in the capture ring
+
+**Locations:** `native/desktop/shared/input_capture.cpp:78-101, 109-148`; `native/desktop/tests/test_input_capture.cpp:54-74`
+
+`InputCapture::stop()` immediately disables recording, publishes the take, and clears the active take. The drain thread consumes the ring asynchronously. If accepted frames remain queued when stop occurs, the drain later consumes them while recording is false, so they are not appended. This can truncate the take tail, and the missing frames may not be reflected in take gap/lost counters. There is also a start-boundary question: `start()` does not flush or watermark queued frames, so pre-start queued frames may enter the new take.
+
+**Coverage gap:** Existing tests wait for the ring to empty before stopping.
+
+**Suggested verification/fix:** Define start/stop frame watermarks; drain through the stop watermark before publishing; define whether pre-start queued frames are excluded or intentional pre-roll; test stop with known queued frames.
+
+### NAT-005 — Allocation exceptions can escape the desktop capture drain thread
+
+**Location:** `native/desktop/shared/input_capture.cpp:47, 109-152`
+
+The capture worker is launched as `std::thread([this] { drain(); })`. The drain path performs potentially throwing allocations, including scratch-buffer resize, silence insertion, and per-channel vector growth. There is no exception boundary at the thread entry point. An exception escaping a `std::thread` entry function invokes `std::terminate`.
+
+**Suggested verification/fix:** Add a thread-boundary catch and explicit failed/full take state; surface the error to the host; add allocator-failure injection tests. This is separate from NAT-001: bounded growth can still fail under memory pressure.
+
+### NAT-006 — LiveEngine worker threads have no exception containment
+
+**Locations:** `native/android/app/src/main/cpp/live_engine.cpp:91-95, 437-460 and poller/renderer loops thereafter`
+
+The control, poller, and optional renderer loops run directly as thread entry functions. The control loop invokes queued `std::function` tasks without a catch boundary. The poller constructs JSON strings, pushes events, and may resize state buffers; renderer hooks invoke host callbacks. These operations can throw. An exception escaping any worker entry function can invoke `std::terminate`. A control-task exception can additionally leave its caller waiting until timeout if completion/notification is skipped.
+
+**Suggested verification/fix:** Catch at each worker boundary; complete throwing control tasks with an error and notify waiters; report terminal poller/renderer failures and shut down cleanly; add fault-injection coverage.
+
+### NAT-007 — Desktop output rerouting leaves cached latency and device identity stale
+
+**Locations:** `native/desktop/shared/audio_miniaudio.cpp:230-280`; `native/desktop/shared/live_host.cpp:78-88, 307-310`
+
+The miniaudio output backend refreshes latency during open/start. Its reroute notification increments a reroute counter but does not refresh cached latency or device name. The live host notices the reroute and remaps MIDI, but continues using the cached `latencyFrames()` and output name. After OS rerouting (for example, speakers to Bluetooth), reported device identity and latency compensation can still describe the previous output.
+
+**Suggested verification/fix:** Schedule a non-real-time refresh after reroute; refresh device identity and hardware/queued latency; publish refreshed values before updating MIDI latency mapping; test with fake outputs having different names and latencies.
+
+## CI and test context
+
+The repository has meaningful existing coverage. The native core workflow builds across compilers and runs core tests, including ASan/UBSan. The desktop workflow builds Windows/macOS shells and runs desktop tests. The Android workflow builds the native library/APK, but its CMake configuration disables native tests and the workflow does not exercise JNI startup on a physical device. These findings are missing scenarios within existing coverage, not a claim that the project has no tests.
+
+This review did not run CI or local tests. Findings are based on source inspection and should be independently verified before changes are made.
+
+## Suggested verification order
+
+1. NAT-001: deterministic gap crossing the take cap.
+2. NAT-004: stop with accepted frames queued.
+3. NAT-002: injected post-device-init failure and successful subsequent restart.
+4. NAT-003: two live handles/pump effects on separate audio threads under TSan.
+5. NAT-005 and NAT-006: allocation/callback fault injection in worker threads.
+6. NAT-007: simulated output reroute with changed latency and identity.
+
+## Scope and handoff
+
+This is an interim handoff, not a complete native audit. Continue reviewing native MIDI, desktop device lifecycle, Android lifecycle integration, and remaining native DSP/host paths. This report authorizes review and prioritisation only; it does not authorise source changes.
