@@ -262,16 +262,17 @@ This requires a module's first processed block to be shorter than a later block 
 **Verification limit:** No builds, tests, fuzzers, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Remaining work is a final cross-component pass over native host integration, public API contracts and the previously recorded findings against the current branch before calling the review complete.
 
 
-## NAT-012 — Host pad/variation bridges allocate and copy caller-sized buffers before core limits and budget checks
+## NAT-012 — Host pad/variation/chop bridges allocate and copy caller-sized buffers before core limits and budget checks
 
 **Locations:**
 - Android: `native/android/app/src/main/cpp/live_jni.cpp:919-943` (`nativePadTake`, `nativeVarSet`)
+- Android chop path: `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:194-200` (materializes the full JSON `slices` array as a `DoubleArray`, while clamping `n` to 2..64); `LiveBridge.kt:110` forwards it; `native/android/app/src/main/cpp/live_jni.cpp:1057-1067` copies the full array into a native vector before passing at most `nSlices` points to the core
 - Desktop: `native/desktop/shared/live_host.cpp:235-256` (`LiveHost::padTake`, `LiveHost::varSet`)
 - Core checks occur later: `native/core/src/live/live_host.cpp:278-284, 300-326`
 
 **Issue:** The platform bridge allocates a temporary native buffer and copies the entire caller-provided payload before the core validates the maximum frame count, per-pad byte ceiling, and remaining host pad-memory budget. Android `nativePadTake` checks only that the Java byte arrays contain `frames * 4` bytes, then calls `thunder_live_alloc(frames * channels)` and copies the data. Android `nativeVarSet` constructs a `vector<float>(frames)` and copies before calling the core. The desktop wrappers follow the same ordering: `padTake` allocates and copies before `LiveHost::padTake`; `varSet` allocates and copies before `LiveHost::varSet`.
 
-The core eventually rejects an over-limit pad (`THUNDER_LIVE_MAX_PAD_FRAMES`, per-pad bytes, or aggregate `max_pad_bytes`) and rejects an over-limit variation / aggregate budget. That prevents the oversized buffer from being adopted, but it does not prevent the bridge's temporary allocation and copy. At the documented maximum frame count, a mono pad staging buffer can be around 1 GiB and stereo around 2 GiB before the configured host budget is consulted; variation staging can likewise allocate a very large vector before the core's frame and budget checks. A sufficiently large but structurally valid Java array / desktop payload can therefore cause severe transient memory pressure or process OOM even though the core will subsequently refuse it.
+The core eventually rejects an over-limit pad (`THUNDER_LIVE_MAX_PAD_FRAMES`, per-pad bytes, or aggregate `max_pad_bytes`) and rejects an over-limit variation / aggregate budget. That prevents the oversized buffer from being adopted, but it does not prevent the bridge's temporary allocation and copy. At the documented maximum frame count, a mono pad staging buffer can be around 1 GiB and stereo around 2 GiB before the configured host budget is consulted; variation staging can likewise allocate a very large vector before the core's frame and budget checks. The Android chop path has the same ordering defect in a more wasteful form: Kotlin first materializes every page-supplied slice point, JNI copies the entire array into another vector, and only then truncates the values passed to the core to the clamped `nSlices` value (at most 64). Thus a large `slices` array can consume memory proportional to its full length twice even though all but at most 64 points are discarded. A sufficiently large but structurally valid Java array / desktop payload can therefore cause severe transient memory pressure or process OOM even though the core will subsequently refuse it or use only a small prefix.
 
 **Suggested verification/fix:** Add bridge-level preflight before allocation/copy: validate `frames <= THUNDER_LIVE_MAX_PAD_FRAMES`, check the one-pad byte ceiling including channel count, and reject sizes that cannot fit the host's remaining pad budget. For variations, validate frame and per-pad limits before constructing the temporary vector, and account for the existing pad and staged variations. If the bridge cannot reliably query remaining budget, add a core preflight/size-reservation API or stage through a bounded ownership path rather than duplicating untrusted input first. Add Android and desktop tests using oversized frame counts and payloads that exceed the configured aggregate budget; assert rejection occurs without a large allocation or copy.
 
@@ -803,3 +804,15 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 
 **Verification limit:** Source inspection only. No Android build, tests, allocation fault injection, JNI runtime reproduction, emulator, or physical-device run was performed. The report now has 28 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-029); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+
+
+## Review pass update — Android chop-point staging and bridge size amplification
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt` (page JSON `slices` array conversion and 2..64 slice-count clamp)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt` (dispatch to `nativePadChop`)
+- `native/android/app/src/main/cpp/live_jni.cpp` (`nativePadChop` full-array native copy and later truncation before the core call)
+
+**Result:** This pass extends NAT-012 rather than adding a separate finding. The chop command converts the entire JSON slice array to a Kotlin `DoubleArray`, then JNI copies the entire array into a second native vector, while the core call consumes no more than 64 points. There is no preflight limit on the supplied array length. This is the same caller-sized staging/allocation-before-validation pattern already tracked for pad and variation uploads, with avoidable duplicate storage and discarded tail elements.
+
+**Verification limit:** Source inspection only. No Android build, tests, allocation fault injection, oversized WebView message, emulator, or physical-device run was performed. The report remains at 28 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-029); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
