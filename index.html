@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=21';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=22';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -26413,10 +26413,22 @@ function pbTracks(why){ try { if (!rt || !rt.pl) return; const o = [], any = S.m
   rt.pl.buses.forEach((b, t) => { if (!b || t >= NT) return; const a = audible(t), g = b.g.gain.value, shut = a && g < 0.01, rest = !!(b.fx && b.fx._rest), sp = S.mix[t].solo ? 'S' : S.mix[t].mute ? 'M' : '';
     if (shut || (a && rest) || sp || (!a && !any && !nm)) o.push(`${t + 1}${sp}${a ? '' : ' silent'} g${g.toFixed(2)}${b.fx ? ' fx' + (rest ? 'R' : '') : ''}${b.chn ? ' chn' : ''}${b.dl && b.dl.delayTime.value > 0.0005 ? ' d' + Math.round(b.dl.delayTime.value * 1000) : ''}${shut ? ' SHUT' : ''}${a && rest ? ' STUCK-REST' : ''}`); });
   pbLog(`tracks (${why}): solo ${any ? 'yes' : 'no'} mute ${nm ? 'yes' : 'no'}${o.length ? ' · ' + o.join(' | ') : ' · all audible'}`); } catch(e){} }
+/* 5 Dec (build 761, diagnostic only): the native clock block of the playback report: the figures behind the playhead's map from engine frames to page time (NC.clockInfo()). '' with no shell / no engine attached. */
+function nativeClockText(){
+  try {
+    const c = NC(); if (!c || typeof c.clockInfo !== 'function') return ''; const i = c.clockInfo(); if (!i) return '';
+    const f1 = v => v == null || !isFinite(v) ? '-' : (Math.round(v * 10) / 10).toString(), fr = (n, m) => (n == null ? '-' : Math.round(n)) + ' frames (' + f1(m) + ' ms)';
+    return '--- native clock ---\n' + `host ${i.host || '-'} · shell build ${i.build || 'not reported'} · sample rate ${i.sr || '-'} Hz\n`
+      + (i.have ? `clock map: w0 ${f1(i.w0)} ms · f0 ${i.f0} · off ${f1(i.off)} ms\n` : 'clock map: no clock event yet\n')
+      + `outLat ${fr(i.outLat, i.outLatMs)} · fxLat ${fr(i.fxLat, i.fxLatMs)}\n`
+      + `latest clock event: nowNs ${i.hasNowNs == null ? '-' : i.hasNowNs ? 'present' : 'ABSENT (wallNs used)'} · nowNs - wallNs ${f1(i.nowMinusWallMs)} ms · age when handled ${f1(i.ageMs)} ms\n`
+      + `newest queued position item: due ${f1(i.aheadMs)} ms ahead of now (${f1(i.aheadAtSendMs)} ms when queued)\n`;
+  } catch(e){ return ''; }
+}
 function pbReportText(){
   const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}latency ${ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wlOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
   const errs = (window.tpLogs || []).slice(-20).map(l => new Date(l.t).toISOString().slice(11, 19) + ' ' + l.where + ': ' + l.msg);   // (review P3-9: what tpLog caught goes into the report)
-  return head + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
+  return head + nativeClockText() + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
 }
 async function pbCopy(){
   const txt = pbReportText();
@@ -28027,7 +28039,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 760;
+const BUILD = 761;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38828,6 +38840,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [761, '5 Dec', ['The playback report (Settings > Sound > Copy playback report, and the debug panel) has a new "native clock" block in the Mac, Windows and Android apps: the engine\u2019s clock figures, to find why the playheads can run behind the sound. Nothing about playback changed.']],
   [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
