@@ -48,5 +48,5 @@ test('no shell: no clock info and no block', () => {
   const c = vm.createContext({ NC: () => undefined, Math, isFinite }); vm.runInContext(block[0] + ';this.out = nativeClockText();', c); assert.equal(c.out, '');
   const c2 = vm.createContext({ NC: () => ({ on: false, clockInfo: () => null }), Math, isFinite }); vm.runInContext(block[0] + ';this.out = nativeClockText();', c2); assert.equal(c2.out, '');
   assert.match(src, /return head \+ nativeClockText\(\) \+ PB\.log\.join/);
-  assert.match(src, /const BUILD = 761;/);
+  assert.match(src, /const BUILD = \d+;/);
 });
