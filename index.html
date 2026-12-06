@@ -25679,7 +25679,7 @@ const ncSongHost = () => ({
   // PC6 (the shell's recovery copy): dirty / projText feed recovery.put; askRestore is the "Restore unsaved changes?" question (0 Restore, 1 Discard, -1 closed); restore keeps a backup of what is open, then loads the project text as a restored backup is.
   dirty:() => projDirty, projText:() => projText(),
   askRestore:(title, when) => askPick({title:'Restore unsaved changes?', body:'The app was closed with unsaved changes to \u201c' + title + '\u201d' + (when ? ' (' + when + ')' : '') + '. Restore them? Discard throws them away.'}, ['Restore', 'Discard']),
-  restore:async (text, name) => { try { await backupNow(true); } catch(e){} return await loadProjText(text, name, {dirty:true}); },
+  restore:async (text, name) => { try { await backupNow(true); } catch(e){} const keep = projLoose; const ok = await loadProjText(text, name, {dirty:true}); if (ok && keep && keep.s === S.name) projLooseSet(keep.f); return ok; },   // (build 773: opening the recovery copy dropped the file name the song came from, so Save suggested the song's own name)
   // PC7 (the shell's MIDI): the four ports as Settings > MIDI holds them, for midi.cfg (sent again when the engine comes back up)
   h7Ready:() => natAudInit(),
   midiCfg:() => ({outs:midi.outIds.slice(), clockOut:midi.clk.slice(), gearDelay:midi.lats.slice(), clockIn:!!midi.clkIn}),
@@ -27431,8 +27431,17 @@ async function loadProjText(text, name, where){
     return true;
   } catch(err){ toast(err.message || 'Couldn’t read that project file.'); return false; }
 }
-async function loadProjFile(f, h){
-  return await loadProjText(await f.text(), f.name, h ? {h, file:true} : {file:true});
+/* THE PICKED FILE'S NAME (Android, 5 Dec, build 773): the WebView hands the page a File whose name is whatever the browser engine made of the content:// URI, which is not always the name the picker showed
+   (a document id, nothing, a name without its extension). The Android shell asks the provider for DISPLAY_NAME of the file the owner picked and gives it through ThunderDl.pickedName() (JSON {name, size},
+   once per pick); it is used when its size is the file's (so a stale answer, or another file, is never taken), else the File's own name. */
+function shellPickedName(f){
+  try { const T = window.ThunderDl; if (!T || typeof T.pickedName !== 'function') return '';
+    const o = JSON.parse(T.pickedName() || 'null');
+    if (o && typeof o.name === 'string' && o.name.trim() && (!(o.size >= 0) || o.size === f.size)) return o.name.trim(); } catch(e){ tpLog('the picked file name could not be read from the app', e); }
+  return '';
+}
+async function loadProjFile(f, h, picked){
+  return await loadProjText(await f.text(), picked || f.name, h ? {h, file:true} : {file:true});
 }
 async function openProj(){
   if (!await okToLeave('opening another project')) return;
@@ -28058,7 +28067,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 772;
+const BUILD = 773;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38037,7 +38046,7 @@ try { new ResizeObserver(() => patFit()).observe(document.querySelector('.ttabba
 $('tRowsUp').addEventListener('click', () => setRows(plen(rowsId()) + 1));
 $('tRowsV').addEventListener('click', async () => { const id = rowsId(), n = await askText({title:`Rows in phrase ${hp(id)}`, body:`1 to ${PROWS}. The − and + beside it step by one. New phrases start at this size too.`}, plen(id), 4, 'Set'); if (n != null && Number.isFinite(+n) && n.trim() !== '') setRows(Math.round(+n)); });
 $('tClk').addEventListener('click', () => toast(`${tp.on ? tp.bpm : S.bpm} BPM, ${tp.on ? tp.tks : S.ticks || TICKS} ticks a step (Project → TEMPO, TICKS)`));
-$('projIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProjFile(f); });
+$('projIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProjFile(f, null, shellPickedName(f)); });   // (the shell's name is asked at once: it is the one for THIS pick)
 $('chainsIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importChainsFile(f); });
 new ResizeObserver(() => scheduleRefit(false)).observe(scr);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => scheduleRefit(true));
@@ -38879,6 +38888,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [773, '5 Dec', ['Android: Save suggests the name of the file you opened (the app now tells the page the name the file picker showed), and a name you type in the Save dialog is remembered for the next Save.']],
   [772, '5 Dec', ['EDIT twice quickly on a note OFF writes the current note over it (EDIT once still picks the OFF up, so you can store OFFs and clear them easily).']],
   [770, '5 Dec', ['Native apps: what auto master LEARN heard is now saved with the song on the native engine too (it is read when the song stops), and the FX screen shows LEARNED with its loudness.']],
   [769, '5 Dec', ['Native apps (phone and computer): auto master works on the native engine. LEARN listens (the stop button counts the seconds), the display draws, and the song\u2019s STOP ends the learn. Every pump window\u2019s display and its listen / audition keys work there too. Not yet: what LEARN heard is not saved with the song on the native engine (it stays for this session).']],
