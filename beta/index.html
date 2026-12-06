@@ -3412,6 +3412,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="audrow" id="naStatRow" hidden><span class="lbl" id="naStat" style="flex:1 1 auto"></span></div>
       <h3>Timing</h3>
       <div class="segrow" title="Auto: lines every track up when an effect with look-ahead (CALM, TONE, LIMIT, TUNE, linear-phase EQ…) sits on a track or bus: the others wait for it while the song plays. Does nothing otherwise. Stopped, pads answer at once. On: the same, also while stopped (pads feel later whenever such an effect is loaded). Off: never: a track or bus with such an effect plays late. Renders follow this setting."><span>Delay compensation</span><div class="seg" id="segPdc"></div></div>
+      <div class="segrow" id="lowLatRow" hidden title="Plays what you tap sooner by skipping the master's look-ahead; peaks are caught by a fast safety limiter. Exports always use full look-ahead. Takes effect at the next PLAY."><span>Low latency (live)</span><div class="seg" id="segLowLat"></div></div>
       <details id="audAdv">
         <summary>Advanced</summary>
       <div class="segrow" id="coreRow" title="Where the song is sequenced. Tight timing: the steps are worked out on the audio thread and rendered pads play there, so a busy screen can’t make them late. Classic: worked out on the page, as before. On a phone or tablet it plays Classic unless you pick Tight timing here, because loading it can slow the phone’s audio clock. Native (beta): the app’s own engine (Android and desktop apps); the apps start on it every time, and picking Tight timing or Classic there lasts until you close the app."><span>Engine</span><div class="seg" id="segCore"></div></div>
@@ -8871,7 +8872,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=27';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=28';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -16109,7 +16110,7 @@ async function audRefresh(){
   $('audNames').hidden = !sinkOk || !audDevs.length || audDevs.every(d => d.label);
   if (!sinkOk) $('audOutRow').title = 'This browser can’t pick the output. On Android, use the system’s media output switcher or plug in the interface. On a computer, Chrome, Edge and the desktop app can choose it here.';
   $('audLvl').value = aset.vol; audLvlShow();
-  updLat(); updARate(); updPdc(); audRestartRow(); audStatus(); natAudSync();
+  updLat(); updARate(); updPdc(); lowLatRow(); audRestartRow(); audStatus(); natAudSync();
 }
 function audLvlShow(){ const v = aset.vol; $('audLvlV').textContent = v <= 0 ? '−∞ dB' : (20 * Math.log10(v / 100)).toFixed(1) + ' dB'; }
 function audRestartRow(){ const need = !!((ctx && aLive && (aLive.lat !== latOf() || aLive.rate !== aset.rate)) || NOWK !== !!aset.noWk); $('audRestartRow').hidden = !need; if (need){ const adv = $('audAdv'); if (adv) adv.open = true; } }   // (Apply (reload) sits in Advanced: it opens by itself when a change needs it)
@@ -16236,6 +16237,16 @@ function pdcSet(v){ aset.pdcMode = v === 'on' || v === 'off' ? v : 'auto'; aset.
     : 'Delay compensation Off: a look-ahead effect plays late.', 3200);
   pdcNotice(); }
 const updPdc = makeSeg($('segPdc'), [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], () => pdcModeOf(), pdcSet);
+/* LOW LATENCY (live) (owner, 5 Dec; docs/port/LOW-LATENCY-MASTER.md on `native`): the native engine runs pump MASTER and the safety limiter on the master with almost no look-ahead
+   (MASTER 4454 -> 166 frames, the safety limiter 3 -> 1 ms), so what you tap is heard sooner (BETA-TESTING-ELECTRO: 183 -> 91 ms). This device's choice, aset.lowLat, ON unless switched off.
+   Shown only where the engine has it (the native apps: hello caps.lowLat); the page's own engine (pump.wasm of an older pump) does not. The engine takes it at the next PLAY (switching mid-song would jump
+   the sound by the look-ahead); renders and exports always keep the full look-ahead. The client sends it (lowlat.set) before each PLAY and whenever it changes. */
+const lowLatOn = () => aset.lowLat !== false;
+const ncLowLatOk = () => { try { const C = NCON() && NC(); return !!(C && C.lowLatOk && C.lowLatOk()); } catch(e){ return false; } };
+const updLowLat = makeSeg($('segLowLat'), [[1, 'On'], [0, 'Off']], () => lowLatOn() ? 1 : 0, v => {
+  aset.lowLat = !!v; asetSave(); try { if (ncLowLatOk()) NC().lowLatSync(); } catch(e){ tpLog('low latency: could not send the setting', e); }
+  toast((v ? 'Low latency on' : 'Low latency off') + (tp && tp.on ? ': from the next PLAY (stop and play again to hear it).' : ': from the next PLAY.'), 3000); });
+function lowLatRow(){ const r = $('lowLatRow'); if (r) r.hidden = !ncLowLatOk(); updLowLat(); }
 /* THE ONE-TIME NOTICE (owner, 14 Nov: people who had it OFF now get AUTO, so say so once): the first time on this device that AUTO
    really delays something (T > 0), as an effect is added, PLAY starts or the setting changes: one toast, never in a render. */
 function pdcWho(sr){ let w = null;
@@ -25709,6 +25720,7 @@ const ncSongHost = () => ({
   // N3 (pad flashes): a note of the engine's `notes` record as the page's own note event (t on performance.now(), heard); the client asks for the records only while this screen shows pads or the INST LIST
   // NC (build 724): the metronome click is rendered by the engine on a native run; its setting as the page has it (the client sends it when it changes, and before PLAY)
   metro:() => ({on:metOn(), lvl:clamp(recS.lvl, 0, 100) / 100}),
+  lowLat:() => lowLatOn(),   // LOW LATENCY (live): the client sends it as lowlat.set (only with hello caps.lowLat)
   notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlOn)),
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
@@ -28081,7 +28093,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 774;
+const BUILD = 775;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38902,6 +38914,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [775, '5 Dec', ['Native apps: pads you tap answer sooner while a song plays. The master’s pump MASTER and safety limiter skip most of their look-ahead on the native engine (about 90 ms less on a song with pump MASTER, CALM and TONE on the master). Settings → Sound → Low latency (live), on by default; it takes effect at the next PLAY. Exports keep the full look-ahead.']],
   [774, '5 Dec', ['…chains and …waves on a touch screen: picking a cable up no longer rearranges a collapsed module under your finger, so two quick taps on a patched input put the cable back and never open a menu.']],
   [773, '5 Dec', ['Android: Save suggests the name of the file you opened (the app now tells the page the name the file picker showed), and a name you type in the Save dialog is remembered for the next Save.']],
   [772, '5 Dec', ['EDIT twice quickly on a note OFF writes the current note over it (EDIT once still picks the OFF up, so you can store OFFs and clear them easily).']],
