@@ -777,3 +777,29 @@ The explicit `engineReset()` path runs on the bridge executor and is serialized;
 
 **Verification limit:** Source and test-design inspection only. No builds, tests, sanitizers, audio hardware, emulator, or physical-device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-028 remain the retained findings; NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-029 — Android song/kit load JNI methods allow C++ allocation exceptions to escape into the VM
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_jni.cpp:800-809` (`bytesOf()` allocates a shared vector and resizes it without an exception boundary)
+- `native/android/app/src/main/cpp/live_jni.cpp:818-839` (`nativeSongLoad()` copies the page payload into shared strings/arrays and parses the published song state without a JNI-level catch)
+- `native/android/app/src/main/cpp/live_jni.cpp:843-886` (`nativeKitLoad()` allocates the kit text/document/pad set, grows slot vectors and builds the response without a JNI-level catch)
+
+**Issue:** These JNI entry points process page-controlled song and kit payloads, but the C++ allocations performed by the wrapper are outside the exception-translation boundary used by the core C API. `bytesOf()` can throw while constructing its shared vector or resizing it; the song path then creates multiple shared strings and a shared error buffer, while the kit path creates shared strings/documents/pad sets and grows vectors while collecting slots and removed slots. The parser/renderer and response construction can also allocate. None of these JNI methods catches `std::bad_alloc` or other C++ exceptions around the wrapper work. The core's `thunder_live_*()` calls translating exceptions to status codes does not protect allocations that happen before or after those calls in the JNI wrapper. If one of these operations throws (most plausibly under memory pressure while loading a large project/kit), the exception escapes the JNI native method instead of becoming a controlled Java-visible load failure; C++ exceptions must not unwind through the JNI boundary and can terminate the process.
+
+This is separate from NAT-002's partially initialized audio-device cleanup during `nativeStart()`, NAT-006's exceptions escaping long-lived worker threads, and NAT-013/NAT-017's specific raw-resource ownership gaps. It concerns ordinary page-triggered song/kit load JNI calls after the engine is already running.
+
+**Suggested verification/fix:** Add a JNI-boundary exception guard around each load entry point (or a shared wrapper that catches `std::bad_alloc` and all other C++ exceptions), returning a stable failure JSON while ensuring partially built resources are RAII-owned. Keep the catch outside the entire wrapper operation, not just the core C API call. Add allocation-failure injection at `bytesOf()`, shared-string/document/pad-set construction, slot-vector growth and response construction; assert the Java caller receives a failure result, the process remains alive, and the currently published song/kit state is unchanged.
+
+**Confidence:** Confirmed source-level missing exception boundary around throwing wrapper allocations. No allocation fault injection, Android build, JNI runtime reproduction, emulator, or device run was performed.
+
+
+## Review pass update — Android live-load JNI exception boundaries
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_jni.cpp` (`bytesOf`, `nativeSongLoad`, `nativeKitLoad`, `nativeLoadProject`, JNI allocation and response construction)
+- `native/core/src/live/live_api.cpp` (core C API exception translation and its scope)
+
+**Result:** NAT-029 is the additional reportable issue from this pass. The public live C API catches exceptions around its own control calls, but the Android JNI wrappers allocate and parse outside that boundary. In particular, song/kit load helpers allocate payload copies, shared ownership holders, parsed documents, pad sets and response strings without a catch at the JNI entry point. The existing exception findings cover engine startup, worker threads and specific raw-resource handoffs; they do not cover these ordinary load-call wrapper allocations.
+
+**Verification limit:** Source inspection only. No Android build, tests, allocation fault injection, JNI runtime reproduction, emulator, or physical-device run was performed. The report now has 28 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-029); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
