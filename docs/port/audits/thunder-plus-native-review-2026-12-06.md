@@ -530,3 +530,30 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, fault injection, fuzzing, or sanitizers were run. The report now has 19 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-020); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-021 — Android song-load timeout can leave SongFit's cached song stale after native publication succeeds
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_engine.cpp:410-424` (`LiveEngine::call`: returns `-1001` when the caller times out after the control task has started)
+- `native/android/app/src/main/cpp/live_engine.cpp:437-462` (`controlLoop`: continues executing a started task and records its eventual result; it does not cancel a task merely because the waiting caller abandoned it)
+- `native/android/app/src/main/cpp/live_jni.cpp:818-839` (`nativeSongLoad`: updates `g.songText`, `g.bpm`, and `g.lpb` only when the synchronous `call()` returns `0`)
+
+**Issue:** The documented `LiveEngine::call()` contract says `-1001` means the caller timed out while the task was already running and the operation may still be applied. The control loop does not cancel that running task; it continues calling `thunder_live_song_publish()` and eventually stores the task's result. However, `nativeSongLoad()` updates the shell's cached song text and timing values only when the immediate return code is `0`. If the wait expires and the still-running publish subsequently succeeds, the live core contains the new song while `g.songText`, `g.bpm`, and `g.lpb` still describe the previous song. The subsequent `nativeFit()` reads `g.songText` (and kit-load rendering reads the cached BPM/LPB), so the fit verdict and pad rendering can be based on stale project state even though the song is already active in the core. The page receives a timeout/unknown result for an operation that may later have succeeded.
+
+**Suggested verification/fix:** Add a deterministic test with a control task held beyond the 20-second wait, then released to return success. Verify that the core's published revision and the shell's cached SongFit text/timing converge. Track completion of an in-flight publish separately from the waiting JNI caller (for example, commit the cached state from a completion path tied to the task's generation/revision); do not treat `-1001` as proof that publication failed. Ensure a newer load or engine generation cannot be overwritten by a late completion from an older task.
+
+**Confidence:** Confirmed timeout/control-loop contract mismatch and cache-update condition. The long-running task and subsequent success were not reproduced on an Android runtime.
+
+
+## Review pass update — Android asynchronous song publication and JNI load state
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` (`call()` timeout semantics, task abandonment, control-loop completion, poller/renderer lifecycle)
+- `native/android/app/src/main/cpp/live_jni.cpp` (`nativeSongLoad`, `nativeKitLoad`, `nativeLoadProject`, pad take/remove/publish and JNI array handling)
+- `native/android/app/src/main/cpp/pad_filler.cpp/.h` (render failure contract, live-pad publication and rendered-pad ownership)
+- `native/android/app/src/main/cpp/pad_block.h` (ownership transfer across control-task retries and timeout)
+- `native/android/app/src/main/cpp/midi_jni.cpp` (AMidi input/output port lifetime and reader-thread attach/detach paths)
+
+**Result:** NAT-021 is the additional reportable issue from this pass. The control-call API deliberately distinguishes a dropped-before-start task (`-1000`) from an already-running task whose result is unknown to the caller (`-1001`); the worker continues the latter. The song-load JNI wrapper nevertheless commits its SongFit cache only on immediate success. This permits the native host and the shell's cached song/timing state to diverge after a slow successful publication. The remaining inspected JNI pad-transfer paths validate array lengths before copying and use `PadBlock` to preserve allocation ownership through queued-task retries; no additional pad-buffer finding was retained.
+
+**Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, fault injection, fuzzing, or sanitizers were run. The report now has 20 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-021); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
