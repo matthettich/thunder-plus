@@ -413,6 +413,10 @@ static void test_play_args(void) {
   p = play_of(0); p.pdc_mode = 3; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "pdc_mode 3"); p.pdc_mode = -1; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "pdc_mode -1");
   p = play_of(((int64_t)1 << 62) + 1); CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "t0 above 2^62");
   p = play_of(0); p.test_sim = 1; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "test_sim on a product host");
+  p = play_of(0); p.count_in = -1; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "count_in -1"); p.count_in = 9; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "count_in 9");
+  p = play_of(0); p.reserved1 = 1; CHECK(thunder_live_play(L, &p) == THUNDER_LIVE_E_ARG, "reserved1");
+  p = play_of(THUNDER_LIVE_NOW); p.count_in = 8; CHECK(thunder_live_play(L, &p) == 0, "count_in 8");
+  p = play_of(THUNDER_LIVE_NOW); p.size = 88; p.count_in = 9; /* past size 88 (a caller from before REC-NATIVE): not read */ CHECK(thunder_live_play(L, &p) == 0, "size 88: count_in is not read");
   /* sizes: a short struct leaves the rest default; a newer caller must have zeroed what this build does not know */
   p = play_of(THUNDER_LIVE_NOW); p.size = 16; p.mode = 7; /* past size 16: not read */ CHECK(thunder_live_play(L, &p) == 0, "size 16: fields past it are defaults (a mode past it is not read)");
   memset(big, 0, sizeof big); p = play_of(THUNDER_LIVE_NOW); memcpy(big, &p, sizeof p); { uint32_t sz = (uint32_t)sizeof big; memcpy(big, &sz, 4); }

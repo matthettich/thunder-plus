@@ -42,6 +42,8 @@ struct PumpSlot {
   float* rbl = nullptr; float* rbr = nullptr;
   std::string stKey[2], stVal[2]; int nSt = 0;   // FX1: the state texts (pumpNew: pumpState for each `pst` key), given again to a fresh instance
   void giveState();                              // pump_state_set for each text on instance h (inside the gate)
+  bool ll = false, llRes = false;                // LOW LATENCY (FxEntry::ll / llRes, fixed for the slot's life): every instance of the slot (make, renew, an adopted spare) gets pump MASTER's low-latency command
+  void giveLowLat();                             // pump_hold(h, 3, 4, 1, llRes) when ll, right after the instance is made (inside the gate; allocation-free in pump)
   // PS (1 Dec, the pump spare; fxpump.cpp, docs/port/PP-NOTES.md): the box the control thread leaves a ready instance in while this slot rests. Made by make(); the audio thread reads `box` and `spareDue`, the control side the box.
   std::shared_ptr<SpareBox> box;
   bool spareDue = false;                         // a request for a spare is owed (the ring was full): asked again at the next block while resting

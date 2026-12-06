@@ -10,9 +10,9 @@ for (const ed of ['chains', 'waves']) {
   test(ed + ': the background dblclick (Find a module) ignores a finger and a pen', () => {
     const m = src.match(/ws\.addEventListener\('dblclick', e => \{[\s\S]*?quickAddAt\(e\.clientX, e\.clientY\);\n\}\);/);
     assert.ok(m, 'the dblclick handler is gone');
-    assert.match(m[0], /if \(lastDownFinger \|\| \(e\.sourceCapabilities && e\.sourceCapabilities\.firesTouchEvents\)\)\{ e\.preventDefault\(\); return; \}/);
-    assert.ok(m[0].indexOf('lastDownFinger') < m[0].indexOf('quickAddAt'), 'the finger test comes before the menu opens');
-    assert.match(src, /window\.addEventListener\('pointerdown', e => \{ lastDownFinger = isFinger\(e\); \}, true\);/);
+    assert.match(m[0], /if \(fingerNow\(e\)\)\{ e\.preventDefault\(\); return; \}/);   // (build 774: fingerNow = the last press was a finger, or one went down within 1 s, or the browser says touch)
+    assert.ok(m[0].indexOf('fingerNow') < m[0].indexOf('quickAddAt'), 'the finger test comes before the menu opens');
+    assert.match(src, /window\.addEventListener\('pointerdown', e => \{ lastDownFinger = isFinger\(e\); if \(lastDownFinger\) lastTouchAt = performance\.now\(\); \}, true\);/);
   });
   test(ed + ': the long press is 500 ms with an 8 px slop; a tap on a port may wander 16 px; the port hit area is 32 px or more on touch', () => {
     assert.match(src, /const LP_MS = 500, LP_SLOP = 8, TOUCH_SLIDE_PX = 8;/);
@@ -21,7 +21,7 @@ for (const ed of ['chains', 'waves']) {
     assert.match(src, /@media \(pointer: coarse\)\{[\s\S]*?\.jack::before\{content:''; position:absolute; inset:-9px;/);   // 20 + 18 = 38 px (a gate jack: 15 + 22 = 37)
   });
   test(ed + ': a finger held on a port gets no browser contextmenu; a mouse right-click still does', () => {
-    assert.match(src, /e\.target\.closest\('\.jack'\) && \(lastDownFinger \|\| \(e\.sourceCapabilities && e\.sourceCapabilities\.firesTouchEvents\)\)\) return;/);
+    assert.match(src, /e\.target\.closest\('\.jack, \.port'\) && fingerNow\(e\)\) return;/);   // (build 774: the whole port row)
     assert.match(src, /hit\.addEventListener\('dblclick', ev => \{ ev\.stopPropagation\(\); ev\.preventDefault\(\); cableDblAt/, 'a mouse double-click on a cable still removes it');
   });
 }

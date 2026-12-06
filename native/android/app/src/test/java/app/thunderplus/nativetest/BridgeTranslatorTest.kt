@@ -35,6 +35,11 @@ class BridgeTranslatorTest {
         assertEquals(2, (call("{\"t\":\"play\",\"mode\":2}") as LiveCall.Play).mode)
         assertTrue(refused("{\"t\":\"play\",\"mode\":\"weird\"}").msg.contains("unknown play mode"))
         assertTrue(refused("{\"t\":\"play\",\"pdc\":5}").msg.contains("pdc"))
+        // REC-NATIVE: ci, the count-in beats (0 .. 8; default 0)
+        assertEquals(0, (call("{\"t\":\"play\"}") as LiveCall.Play).countIn)
+        assertEquals(4, (call("{\"t\":\"play\",\"ci\":4}") as LiveCall.Play).countIn)
+        assertTrue(refused("{\"t\":\"play\",\"ci\":9}").msg.contains("ci"))
+        assertTrue(refused("{\"t\":\"play\",\"ci\":-1}").msg.contains("ci"))
     }
 
     @Test fun transportCommands() {
@@ -87,6 +92,10 @@ class BridgeTranslatorTest {
         assertEquals(0, none.slices.size); assertEquals(2, none.nSlices)
         assertTrue(refused("{\"t\":\"pad.chop\",\"pad\":4,\"slices\":[-1]}").msg.contains("slice"))
         assertEquals(LiveCall.PdcSet(2), call("{\"t\":\"pdc.set\",\"mode\":2}"))
+        assertEquals(LiveCall.LowLat(1), call("{\"t\":\"lowlat.set\",\"on\":1}"))
+        assertEquals(LiveCall.LowLat(0), call("{\"t\":\"lowlat.set\",\"on\":0}"))
+        assertTrue(refused("{\"t\":\"lowlat.set\",\"on\":2}").msg.contains("lowlat"))
+        assertTrue(refused("{\"t\":\"lowlat.set\",\"on\":1.5}").msg.contains("lowlat"))
         assertEquals(LiveCall.Metro(1, 0.6, 4), call("{\"t\":\"metro\",\"on\":true,\"lvl\":0.6}"))
         assertEquals(LiveCall.Metro(0, 1.0, 9), call("{\"t\":\"metro\",\"on\":0,\"lvl\":3,\"every\":9}"))
         assertEquals(LiveCall.Metro(1, 0.0, 0), call("{\"t\":\"metro\",\"on\":1,\"lvl\":-1,\"every\":0}"))

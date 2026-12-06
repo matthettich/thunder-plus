@@ -16,7 +16,7 @@ constexpr size_t kRecoveryMaxChars = 24000000;   // the page's RCV_MAX
 constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: absent or null `at`
 
 enum class Op {
-  SongLoad, KitLoad, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, Metro, EngineReset,
+  SongLoad, KitLoad, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, LowLat, Metro, EngineReset,
   BufUse, BufFree, Hello, MidiCfg, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff,   // ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot   // H7
 };
@@ -29,7 +29,7 @@ struct Call {
   int id = -1;                   // Hello: the ask's id
   bool live = false;             // Hello
   // Play
-  int mode = 0, row = 0, track = 0, sect = -1, phrase = -1, hasLoop = 0, y0 = 0, y1 = 0, hasSeed = 0, seed = 0, pdc = 1, hasOnly = 0; uint64_t onlyBits = 0;
+  int mode = 0, row = 0, track = 0, sect = -1, phrase = -1, hasLoop = 0, y0 = 0, y1 = 0, hasSeed = 0, seed = 0, pdc = 1, hasOnly = 0, countIn = 0; uint64_t onlyBits = 0;   // countIn: play's `ci` (REC-NATIVE)
   // Bpm / Lead / Perf / MixSet value, MixSet ramp, Perf what / index, MixSet key, FxParam slot, FxPlan bpm, MetersWant hz, PadChop loopSecs
   double v = 0, ramp = -1, bpm = 120, hz = 0, loopSecs = 0;
   int key = 0, what = -1, index = 0, slot = -1, safety = 1, n = 0;   // MasterConfig safety, PadChop / PadsCommit n

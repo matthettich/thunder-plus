@@ -47,11 +47,12 @@ test('the update check and banner are web-only too (source pins)', () => {
 const BEGIN = cut(/  begin:\(mode, o, seq\) => \{[\s\S]*?\n    return o;\n  \},\n/, 'ncSongHost.begin');
 test('native begin(): draw() is not run inside the handler, once in the next task; everything else is as before', async () => {
   const order = [], tp = { on: false, paused: null };
-  const sb = { tp, loopPat: false, S: { song: [], bpm: 120, ticks: 6 }, TICKS: 6, resumeOn: false, cs: { song: { y: 0 } }, patRow: 0, patCur: 0, curKey: () => 'k',
+  const sb = { tp, rec: { on: false, hist: [1] }, recS: { cnt: 1 }, mx: { slave: false }, ncCountInOk: () => true, loopPat: false, S: { song: [], bpm: 120, ticks: 6 }, TICKS: 6, resumeOn: false, cs: { song: { y: 0 } }, patRow: 0, patCur: 0, curKey: () => 'k',
     tStop: () => order.push('tStop'), stageStart: () => order.push('stageStart'), pbStopCancel: () => {}, pbLog: () => {}, pbState: () => '', songBtn: () => order.push('songBtn'),
     draw: () => order.push('draw'), frameWake: () => order.push('frameWake'), wakeLock: () => order.push('wakeLock'), tpLog: () => {}, stgNatPend: false, setTimeout, Object, Math };
   vm.createContext(sb); const begin = vm.runInContext('({' + BEGIN.replace(/,\n$/, '') + '}).begin', sb);
   const o = begin('song', { row: 3 }, { }); assert.equal(o.row, 3); assert.equal(tp.on, true); assert.equal(tp.nc, true); assert.equal(tp.mode, 'song');
+  assert.equal(tp.ncCi, 0, 'REC off: no count-in'); assert.equal(sb.rec.hist.length, 0, 'REC-NATIVE: a new run starts a new step log');
   assert.ok(!order.includes('draw'), 'no draw inside the handler'); assert.deepEqual(order, ['tStop', 'stageStart', 'songBtn', 'frameWake', 'wakeLock']);
   await new Promise(r => setTimeout(r, 5)); assert.deepEqual(order.filter(x => x === 'draw').length, 1);
 });

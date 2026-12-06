@@ -126,7 +126,7 @@ class LiveHost {
   int padChop(int pad, double loopSecs, int nSlices, const std::vector<double>& framePts);
   // Every other control call: runs `fn` on the control thread (E_BUSY retried). -2 when no engine.
   int call(std::function<int(thunder_live*)> fn, int timeoutMs = 5000);
-  int play(int mode, int row, int track, int sect, int phrase, int hasLoop, int y0, int y1, int64_t t0, int hasSeed, int seed, int pdc, uint64_t onlyBits, int hasOnly);
+  int play(int mode, int row, int track, int sect, int phrase, int hasLoop, int y0, int y1, int64_t t0, int hasSeed, int seed, int pdc, uint64_t onlyBits, int hasOnly, int countIn = 0);
 
   std::string drainEvents();
   double load() const { return load_.load(std::memory_order_relaxed); }          // the PEAK hold (the old figure)

@@ -83,6 +83,30 @@ object WebFiles {
         return true
     }
 
+    /**
+     * The name of the file the owner picked, for the page (`ThunderDl.pickedName()`). The WebView gives the page a File named from the content:// URI by its own rules, which the 5 Dec test on the Fold
+     * suggests is not always the name the picker showed (Save then suggested "Song 1"). The shell asks the provider (DISPLAY_NAME, SIZE) on its own thread, so a slow cloud provider never holds the main thread;
+     * the page's call waits for it a moment. One pick = one answer (taken once); more than one file picked = none.
+     */
+    @Volatile private var pickedLookup: java.util.concurrent.Future<String>? = null
+    private val lookup = Executors.newSingleThreadExecutor { Thread(it, "thunder-webfiles-name").also { t -> t.isDaemon = true } }
+
+    private fun notePicked(uris: Array<Uri>?) {
+        pickedLookup = null
+        val app = act?.get()?.applicationContext ?: return
+        if (uris == null || uris.size != 1) return
+        val u = uris[0]
+        try { pickedLookup = lookup.submit(java.util.concurrent.Callable { describe(app, u) }) } catch (t: Throwable) { Log.i(TAG, "picked name: $t") }
+    }
+
+    private fun describe(ctx: Context, uri: Uri): String = try {
+        var n: String? = null; var sz: Long? = null
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) { if (!c.isNull(0)) n = c.getString(0); if (!c.isNull(1)) sz = c.getLong(1) }
+        }
+        SaveNames.pickedJson(n, sz)
+    } catch (t: Throwable) { Log.i(TAG, "describe: $t"); "" }
+
     private fun answer(cb: ValueCallback<Array<Uri>>, uris: Array<Uri>?) { try { cb.onReceiveValue(uris) } catch (t: Throwable) { Log.i(TAG, "chooser answer: $t") } }
 
     /** MainActivity.onActivityResult, before SongFiles. Returns true when the request code was ours. */
@@ -93,6 +117,7 @@ object WebFiles {
         if (c == null || c.code != req) return true       // the result of a chooser that a newer one cancelled: already answered, dropped
         chooser = null
         val uris = try { if (resultCode == Activity.RESULT_OK) WebChromeClient.FileChooserParams.parseResult(resultCode, data) else null } catch (t: Throwable) { Log.i(TAG, "parse: $t"); null }
+        notePicked(if (uris == null || uris.isEmpty()) null else uris)   // before the answer: the page asks for the name as the file arrives
         answer(c.cb, if (uris == null || uris.isEmpty()) null else uris)
         return true
     }
@@ -105,9 +130,11 @@ object WebFiles {
         @Volatile var lastChunkAt = System.currentTimeMillis()
         @Volatile var done = false
         @Volatile var gotChunk = false
+        /** The name the provider shows for the file picked in the save dialog (DISPLAY_NAME), set once the picker answered: a rename in the dialog is what the page is told. */
+        @Volatile var shown: String? = null
         val startedAt = System.currentTimeMillis()
         /** The one report of how this transfer ended (saved / cancelled / failed) to the page. */
-        val reporter = SaveReporter { o, r -> postResult(SaveNames.choose(disposition, name, mime), o, r) }
+        val reporter = SaveReporter { o, r -> postResult(SaveNames.reported(shown, disposition, name, mime), o, r) }
     }
     private val transfers = java.util.concurrent.ConcurrentHashMap<String, Transfer>()
     private val ready = ArrayDeque<Transfer>()          // main thread only: received, waiting for the save picker
@@ -209,6 +236,11 @@ object WebFiles {
         /** True: this shell tells the page how every intercepted save ended (`window.__tpSaveDone`), so the page may wait for it before it calls the song saved. Older shells have no such method. */
         @JavascriptInterface fun reportsResult(): Boolean = true
 
+        /** The file the last open picker returned: `{"name":"acid.thunder","size":1234}` (the provider's DISPLAY_NAME and SIZE), or "" (none, several files, no name, or the provider did not answer in 2 s). Taken once per pick. */
+        @JavascriptInterface fun pickedName(): String {
+            return try { val f = pickedLookup ?: return ""; pickedLookup = null; f.get(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Throwable) { Log.i(TAG, "pickedName: $e"); "" }
+        }
+
         /** The tracker says once per page load that it is installed (for logcat). */
         @JavascriptInterface fun ping() { Stats.pings++; Log.i(TAG, "save intercept installed in the page") }
 
@@ -240,7 +272,7 @@ object WebFiles {
         }
     }
 
-    private fun nameOf(t: Transfer): String = SaveNames.choose(t.disposition, t.name, t.mime)
+    private fun nameOf(t: Transfer): String = SaveNames.reported(t.shown, t.disposition, t.name, t.mime)
 
     private fun fail(t: Transfer, why: String) {
         Log.i(TAG, "transfer ${t.id}: $why"); Stats.failed++; Stats.last = "failed: ${why.take(80)}"
@@ -294,6 +326,7 @@ object WebFiles {
                 val app = a.applicationContext
                 try {
                     writer.execute {
+                        t.shown = try { shownName(app, uri, "").ifBlank { null } } catch (e: Throwable) { null }   // the name the owner left in the dialog (a rename sticks: reported to the page, shown in the toast)
                         val name = nameOf(t)
                         // the picker returned a file that already holds data (the owner picked an existing file): ask before writing over it
                         val had = try { sizeOf(app, uri) } catch (e: Throwable) { null }

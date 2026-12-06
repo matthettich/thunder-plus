@@ -16,7 +16,7 @@ import org.json.JSONObject
 //   * mix.set {tr: 0..31 | 'm', k: 'vol'|'trim'|'pan'|'mute'|'solo'|'out', v, ramp?, at?} -> thunder_live_mix_set (tr 'm' = 32). k 'send' has no live call: err event.
 //   * CORE-BRIDGE section 7 (the lead's additions, 24 Nov): fx.plan {tr, slots, bpm} -> thunder_live_fx_plan then fx_commit at NOW; fx.set {tr, slot, p:[12 numbers], at?} -> thunder_live_fx_param (G5a: the vector form;
 //     the old single-parameter form {tr, slot, p:n, v} is refused with a message); fx.commit {tr, at?} and fx.param (the same as fx.set with a vector) are kept; master.config {mst, safety?} -> master_config (G5b);
-//     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
+//     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); lowlat.set {on} (low latency, live pads); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
 //     song.load may be an ask: reply {ok, rev, reasons, warn} from SongFit (G14).
 //   * chain.edit {ops: [..], at?} -> thunder_live_chain_edit (needs the chains host).
 //   * meters.want {rate} -> thunder_live_meters_want (rate 0: off; > 30 is clamped to 30).
@@ -46,7 +46,7 @@ object BridgeTranslator {
         class SongLoad(val raw: ByteArray) : LiveCall()
         class KitLoad(val raw: ByteArray) : LiveCall()
         data class Play(val mode: Int, val row: Int, val track: Int, val sect: Int, val phrase: Int, val hasLoop: Int, val y0: Int, val y1: Int, val t0: Long,
-                        val hasSeed: Int, val seed: Int, val pdc: Int, val onlyBits: Long, val hasOnly: Int) : LiveCall()
+                        val hasSeed: Int, val seed: Int, val pdc: Int, val onlyBits: Long, val hasOnly: Int, val countIn: Int = 0) : LiveCall()   // countIn: play's `ci` (REC-NATIVE)
         data class Stop(val at: Long) : LiveCall()
         data class Hold(val at: Long) : LiveCall()
         data class Bpm(val bpm: Double, val at: Long) : LiveCall()
@@ -74,6 +74,7 @@ object BridgeTranslator {
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
+        data class LowLat(val on: Int) : LiveCall()
         /** NC: the core-rendered metronome click. [on] 0 / 1, [level] 0..1 (the page's CLICK LEVEL / 100), [every] the accent period in beats (0: none). */
         data class Metro(val on: Int, val level: Double, val every: Int) : LiveCall()
         object EngineReset : LiveCall()
@@ -146,9 +147,11 @@ object BridgeTranslator {
                 j.optJSONArray("only")?.let { a -> hasOnly = 1; for (i in 0 until a.length()) { val tr = a.optInt(i, -1); if (tr in 0..31) only = only or (1L shl tr) } }
                 val pdc = j.optInt("pdc", 1)
                 if (pdc !in 0..2) return refuse("pdc must be 0, 1 or 2")
+                val ci = j.optInt("ci", 0)   // REC-NATIVE: the COUNT-IN in beats (live.h play_opts.count_in)
+                if (ci !in 0..8) return refuse("ci (count-in beats) must be 0..8")
                 call(LiveCall.Play(mode, j.optInt("row", 0), j.optInt("track", 0), j.optInt("sect", -1), j.optInt("phrase", -1),
                     if (loop != null) 1 else 0, loop?.optInt("y0", 0) ?: 0, loop?.optInt("y1", 0) ?: 0, at(j),
-                    if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly))
+                    if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly, ci))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
             "stop" -> call(LiveCall.Stop(at(j)))
@@ -196,6 +199,7 @@ object BridgeTranslator {
                 val n = j.optInt("n", pts.size).coerceIn(2, 64)
                 call(LiveCall.PadChop(j.optInt("pad"), num(j, "loopSecs") ?: 0.0, n, pts))
             }
+            "lowlat.set" -> { val d = j.optDouble("on", Double.NaN); if (d != 0.0 && d != 1.0) return refuse("lowlat.set on must be 0 or 1"); call(LiveCall.LowLat(d.toInt())) }   // (exactly 0 or 1: 1.5 is refused, not truncated)
             "pdc.set" -> { val m = j.optInt("mode", -1); if (m !in 0..2) return refuse("pdc.set mode must be 0, 1 or 2"); call(LiveCall.PdcSet(m)) }
             "metro" -> {   // NC: {on: bool|0|1, lvl: 0..1, every?: 4}
                 val lv = j.optDouble("lvl", Double.NaN); if (lv.isNaN()) return refuse("metro without lvl")

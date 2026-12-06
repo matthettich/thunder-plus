@@ -48,6 +48,12 @@ const char* fx_pump_key(int pt) { return pt >= 0 && pt < kPumpDefN ? kPumpDefs[p
 int fx_pump_bypass(int pt) { return pt >= 0 && pt < kPumpDefN ? kPumpDefs[pt].bi : -1; }
 bool fx_pump_creative(int pt) { return pt >= 0 && pt < kPumpDefN && kPumpDefs[pt].cr; }
 bool fx_pump_clocked(int pt) { return pt >= 0 && pt < kPumpDefN && kPumpDefs[pt].clk; }
+namespace {
+int masterPt() { static const int pt = [] { for (int i = 0; i < kPumpDefN; i++) if (!std::strcmp(kPumpDefs[i].key, "master")) return i; return -1; }(); return pt; }
+int masterResOn() { static const int ix = [] { const int pt = masterPt(); for (int i = 0; pt >= 0 && fx_pump_param_name(pt, i); i++) if (!std::strcmp(fx_pump_param_name(pt, i), "resonance_on")) return i; return -1; }(); return ix; }
+}
+bool fx_pump_is_master(int t) { return fx_is_pump(t) && masterPt() >= 0 && t - kPumpT0 == masterPt(); }
+bool fx_pump_master_res(const FxEntry& e) { const int ix = masterResOn(); return fx_pump_is_master(e.t) && ix >= 0 && ix < e.npv && e.pv[ix] >= 0.5f; }
 
 // ---- pump's C entry points (pump_wasm.cpp: PUMP_API is extern "C" off wasm) --------------------------------------------------------------------
 #ifdef THUNDER_HAVE_PUMP
@@ -195,7 +201,8 @@ PumpSlot* PumpSlot::make(const FxEntry& e, double sr) {
     for (int i = 0; i < u->nSt; i++) { b.stKey[i] = u->stKey[i]; b.stVal[i] = u->stVal[i]; hh = fnvBytes(hh, b.stKey[i].data(), b.stKey[i].size()); hh = fnvBytes(hh, "\0", 1); hh = fnvBytes(hh, b.stVal[i].data(), b.stVal[i].size()); hh = fnvBytes(hh, "\0", 1); }
     b.stHash = fnvBytes(hh, &b.nSt, sizeof b.nSt);
   }
-  { CtlGate g; u->h = stagedNew(pt, u->pv, u->npv, u->bi, u->byp, true, sr); if (u->h >= 0) u->giveState(); }
+  u->ll = e.ll; u->llRes = e.llRes;
+  { CtlGate g; u->h = stagedNew(pt, u->pv, u->npv, u->bi, u->byp, true, sr); if (u->h >= 0) { u->giveState(); u->giveLowLat(); } }
   if (u->h < 0) return nullptr;
   return up.release();
 }
@@ -205,6 +212,7 @@ int PumpSlot::probeLatency(const FxEntry& e, double sr) {
   CtlGate g;
   const int h = stagedNew(pt, e.pv, n < 0 ? 0 : n, e.bi, false, false, sr);   // pumpLatencyOf: staged values only, no bypass of its own
   if (h < 0) return -1;
+  if (e.ll) pump::hold(h, 3, 4.f, 1.f, e.llRes ? 1.f : 0.f, 0.f);   // LOW LATENCY: the latency the slot's own instances will have (PumpSlot::giveLowLat)
   const int lat = pump::latency(h); pump::destroy(h); return lat;
 }
 // U31 (the …chains pump modules): an instance made / freed on the control thread with the staged values (the JS's pumpNew without a bypass of its own). -1: refused.
@@ -222,9 +230,10 @@ PumpSlot::~PumpSlot() {
 bool PumpSlot::renew(double sr) {   // audio thread, inside a PumpGate that is ok: no control thread is in pump now
   if (h >= 0) pump::destroy(h);
   h = stagedNew(pt, pv, npv, bi, byp, true, sr); dirty = false;
-  if (h >= 0) giveState();
+  if (h >= 0) { giveState(); giveLowLat(); }
   return h >= 0;
 }
+void PumpSlot::giveLowLat() { if (ll && h >= 0) pump::hold(h, 3, 4.f, 1.f, llRes ? 1.f : 0.f, 0.f); }   // pump MASTER's command 4 (wasm/fx/master.cpp): its latency changes at once, before the first block
 void PumpSlot::giveState() { for (int i = 0; i < nSt; i++) if (!stVal[i].empty()) pump::state_set(h, stKey[i], stVal[i]); }
 
 // ---- FxHost: the pump parts ----------------------------------------------------------------------------------------------------------------------
@@ -414,7 +423,7 @@ bool FxHost::spareAdopt(PumpSlot& u) {
   if (bh - c->bt.load(std::memory_order_acquire) >= SpareCtl::kBack) return false;
   SpareRec* rec = u.box->spare.exchange(nullptr, std::memory_order_acq_rel); if (!rec) return false;
   void* give = rec->inst; bool ok = false;
-  if (rec->hash == u.stageHash(sr_, u.byp)) { void* old = pump::adopt(u.h, rec->inst); if (old != rec->inst) { give = old; ok = true; u.dirty = false; } }   // (a stale handle gives the spare itself back: not adopted)
+  if (rec->hash == u.stageHash(sr_, u.byp)) { void* old = pump::adopt(u.h, rec->inst); if (old != rec->inst) { give = old; ok = true; u.dirty = false; u.giveLowLat(); } }   // (a stale handle gives the spare itself back: not adopted)
   c->back[bh & (SpareCtl::kBack - 1)] = SpareBack{give, rec}; c->bh.store(bh + 1, std::memory_order_release);
   return ok;
 }

@@ -390,6 +390,10 @@ typedef struct thunder_live_play_opts {   /* the Seq's options (SeqOpts, seq.h) 
   int32_t spp;                  /* Song Position Pointer in 16ths for the MIDI Start: 0 .. 16383; -1: the host computes it from `row` (midi_spp_for: it STEPS A SEQ, allocates, control-side) */
   int32_t pdc_mode;             /* latency compensation: 0 off, 1 auto, 2 on (pdc_mode_of); the plan is built here from the song's effects */
   int32_t test_once, test_sim;  /* TEST ONLY (the goldens of tools/seq-golden.mjs are made with once / sim on): SeqOpts::once / sim. 0, 0: a live play's (loops; no sim). A product leaves them 0: nonzero is E_ARG unless the host was created with F_DUMP_STEPS */
+  int32_t count_in;             /* REC-NATIVE (THUNDER_LIVE_CAP_COUNT_IN): beats of COUNT-IN, 0 .. 8 (the page's COUNT-IN bars x 4). 0: none (the play exactly as before). n > 0: `t0` (or the next quantum + 0.08 s) is the FIRST
+                                   count-in click and the sequencer's first step is due n beats later (60 / the Seq's start tempo each); the n clicks are the metronome's voice (accent on beats 0, 4), at its level, sounding
+                                   whatever its mode (the page's countIn clicks with METRONOME off too). A stop drops the clicks still waiting. Above 8 or below 0: E_ARG */
+  int32_t reserved1;            /* must be 0 */
 } thunder_live_play_opts;
 
 /* CONTROL. Allocates (a fresh SeqSession for this PLAY and its starting Seq, the Players-side plans, the effects plans of the song, the master chain's configuration, the PDC plan) and uses the LAST
@@ -452,6 +456,14 @@ int thunder_live_mix_set(thunder_live* L, int track, int key, double value, doub
    and when the mode changes (play builds it itself). The BUS PLAN has no call of its own: song_publish builds it (bus_plan(song.chainPatch, song.chainOn)) and publishes it beside the song snapshot (a bus EXISTS only
    with a chains host: ruling D1, F_CHAINS; without one the plan only gives solo its chains-aware audible mask). Errors: E_ARG, E_MEMORY, E_BUSY (a plan is waiting; retry), E_STATE (no song published). */
 int thunder_live_pdc_set(thunder_live* L, int mode);
+
+/* CONTROL. LOW LATENCY (live pads; owner, 5 Dec): on = 1, off = 0 (the default of a new handle: off). Taken by the NEXT thunder_live_play, never in the middle of a song (it moves the sound by the master's
+   look-ahead): that play makes every pump MASTER of the master's effects in pump's low-latency mode (its limiter at 1 ms of look-ahead instead of 5, RESONANCE's 4096-sample STFT left out unless RESONANCE
+   is on at that play; a RESONANCE switch during the song is heard from the next play, the latency never moves mid-song) and runs the SAFETY limiter at 1 ms instead of 3 ms. Everything the clock event's
+   fx_lat and stats.latency_frames report follows exactly. Track effects, the PDC between tracks and the song's own mastering stages are not touched. A render (thunder_render_*) never has it: exports
+   keep the full look-ahead. 48 kHz, BETA-TESTING-ELECTRO: 8763 -> 4379 frames. Errors: E_ARG (on not 0 / 1). Allocates nothing; any time, also while playing (then from the next play). */
+int thunder_live_low_latency(thunder_live* L, int on);
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */
 /* Need F_EFFECTS (else E_STATE). tfx effects only (ids 0 .. 33 and the JS cores 93 .. 103: fxhost.h); a pump effect (kind 200 and up) is hosted too (FX1: PumpSlot), but a pump slot has no FXV / fx_param yet (a slot whose
@@ -530,7 +542,7 @@ int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t
    The reads happen inside thunder_live_collect (and the other control calls that collect). fx_state_poll (ANY thread, one record at a time; it takes a mutex, never on the audio thread): the next text read, 1 written (text
    NUL-terminated, out->len its length), 0 none, E_LIMIT when text_cap <= out->len (the record stays; out->len says the size), E_ARG (NULL, size below 8). The text goes back into the song as the slot's `pst.analysis`;
    a song (or plan) that carries it gives it to a FRESH instance (FxHost::plan: a slot kept by its key keeps its own state). THUNDER_LIVE_CAP_FXSTATE. */
-#define THUNDER_LIVE_CAP_FXSTATE 0x8000u   /* bit 15: thunder_live_fx_state_poll and the reads described above (set in every build) */
+#define THUNDER_LIVE_CAP_FXSTATE 0x10000u  /* bit 16 (moved from 15 on 6 Dec: bit 15 is REC-NATIVE COUNT_IN): thunder_live_fx_state_poll and the reads described above (set in every build) */
 typedef struct thunder_live_fx_state {
   uint32_t size;                          /* sizeof(thunder_live_fx_state), set by the caller */
   int32_t track, slot, pump_type;
@@ -835,9 +847,10 @@ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spe
    `size` first (the ABI rule). mode: 0 off, 1 on (the page's metOn(): METRONOME ALWAYS, or ON WHILE RECORDING with REC on, is decided by the page). level: 0 .. 1 (the page's CLICK LEVEL / 100; the click's peak is level x 0.55 on the
    accent, x 0.35 on the other beats). accent_every: the accent period in beats counted from PLAY (the page: 4; 0 = no accent). The click is a triangle (1568 Hz accent, 1046 Hz otherwise; 2 ms attack, exponential decay to -80 dB at 60 ms,
    the same on both channels) that starts at the sample of its beat (frame = llround(t * sr) of the Seq's beat) and is ADDED to the output after the master chain and the safety limiter (never compressed, never delayed by the PDC, never
-   in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is NOT
-   built. Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
+   in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is
+   thunder_live_play_opts.count_in (THUNDER_LIVE_CAP_COUNT_IN). Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
 #define THUNDER_LIVE_CAP_METRO 0x2000u    /* bit 13: thunder_live_metro exists (set in every build) */
+#define THUNDER_LIVE_CAP_COUNT_IN 0x8000u /* bit 15 (REC-NATIVE; bit 14 is ML's THUNDER_LIVE_CAP_FXHOLD): thunder_live_play_opts.count_in is read (set in every build). A build without it never reads the field (a newer caller's non-zero count_in is E_ARG there by the ABI rule) */
 typedef struct thunder_live_metro_spec {
   uint32_t size;
   uint32_t mode;                /* 0 off, 1 on */

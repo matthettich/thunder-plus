@@ -82,6 +82,8 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_METRO;     /* NC */
   c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
   c |= THUNDER_LIVE_CAP_FXSTATE;   /* ML-3d */
+  c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
+  c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
   return c;
 }
 
@@ -189,6 +191,7 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at) { return ctl
 
 int thunder_live_mix_set(thunder_live* L, int track, int key, double value, double ramp, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.mixSet(track, key, value, ramp, at); }); }
 int thunder_live_pdc_set(thunder_live* L, int mode) { return ctl(L, [&](LiveHost& h) { return h.pdcSet(mode); }); }
+int thunder_live_low_latency(thunder_live* L, int on) { return ctl(L, [&](LiveHost& h) { return h.lowLatency(on); }); }
 
 // ---- 6. EFFECTS AND MASTER ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 // A JSON text above 4 MiB (THUNDER_LIVE_MAX_VARS_BYTES, the vars' limit) is E_LIMIT before it is parsed: a slot list or a master chain object is a few KB (live.h).

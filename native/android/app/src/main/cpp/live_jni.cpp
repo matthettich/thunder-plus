@@ -954,7 +954,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeVarSet(J
 }
 
 // play {mode,row,at?,...}: every field of thunder_live_play_opts the page can send. t0 < 0: the next quantum + 0.08 s.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(JNIEnv*, jobject, jint mode, jint row, jint track, jint sect, jint phrase, jint hasLoop, jint y0, jint y1, jlong t0, jint hasSeed, jint seed, jint pdc, jlong onlyBits, jint hasOnly) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(JNIEnv*, jobject, jint mode, jint row, jint track, jint sect, jint phrase, jint hasLoop, jint y0, jint y1, jlong t0, jint hasSeed, jint seed, jint pdc, jlong onlyBits, jint hasOnly, jint countIn) {
   auto eng = g.eng.get(); if (!eng) return -2;
   playBoost(eng.get());
   const uint32_t rs = (uint32_t)(monoNs() & 0x7fffffff) | 1u;
@@ -962,7 +962,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(J
     thunder_live_play_opts po; std::memset(&po, 0, sizeof po);
     po.size = (uint32_t)sizeof po; po.t0 = t0 < 0 ? THUNDER_LIVE_NOW : t0; po.mode = mode; po.row = row; po.track = track; po.sect = sect; po.phrase = phrase;
     po.has_loop = hasLoop; po.loop_y0 = y0; po.loop_y1 = y1; po.has_seed = hasSeed; po.seed = (uint32_t)seed; po.random_seed = rs; po.spp = -1; po.pdc_mode = pdc;
-    po.only = (uint64_t)onlyBits; po.has_only = hasOnly;
+    po.only = (uint64_t)onlyBits; po.has_only = hasOnly; po.count_in = countIn;   // REC-NATIVE
     (void)thunder_live_meters_want(L, 30.0);   // 2 Dec (owner, beta 1099: no meters): the page's PLAY comes HERE, and only nativePlay (the shell's own test PLAY) asked for the 70-float `meters` record, so the Mixer's track / master meters (build 722) had no record unless a meters.want happened to be in force. As nativePlay and the desktop LiveHost::play: 30 a second at every PLAY
     if (g.midiOn) tpa::host().setPlayingDirect(true);
     return thunder_live_play(L, &po);
@@ -1045,6 +1045,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDrain
 JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineOffset(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jlong)(eng ? eng->engineOffset() : 0); }
 
 
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLowLat(JNIEnv*, jobject, jint on) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000); }   // LOW LATENCY (live pads), taken at the next play
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000); }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) {   // NC
   auto eng = g.eng.get(); if (!eng) return -2;

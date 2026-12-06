@@ -124,6 +124,8 @@ Translation translate(const std::string& raw) {
     if (!loop.missing()) { c.hasLoop = 1; c.y0 = ival(loop, "y0", 0); c.y1 = ival(loop, "y1", 0); }
     c.at = atOf(j);
     if (has(j, "seed")) { c.hasSeed = 1; c.seed = (int)toI64(j.num("seed", 0)); }
+    c.countIn = ival(j, "ci", 0);   // REC-NATIVE: the COUNT-IN in beats (live.h play_opts.count_in)
+    if (c.countIn < 0 || c.countIn > 8) return refuse("ci (count-in beats) must be 0..8");
     return callOf(std::move(c));
   }
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
@@ -186,6 +188,7 @@ Translation translate(const std::string& raw) {
     c.n = n; c.pad = ival(j, "pad", 0); double ls; c.loopSecs = numOf(j, &ls, "loopSecs") ? ls : 0.0;
     return callOf(std::move(c));
   }
+  if (t == "lowlat.set") { c.op = Op::LowLat; const Json v = j.get("on"); const double on = v.isNum() ? v.asNum() : -1; if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); c.mode = (int)on; return callOf(std::move(c)); }   // (exactly 0 or 1: 1.5 is refused, not truncated)   // LOW LATENCY (live pads): thunder_live_low_latency, taken at the next play
   if (t == "pdc.set") { c.op = Op::PdcSet; const int m = ival(j, "mode", -1); if (m < 0 || m > 2) return refuse("pdc.set mode must be 0, 1 or 2"); c.mode = m; return callOf(std::move(c)); }
   if (t == "metro") {   // NC: the core-rendered click. {on: bool|0|1, lvl: 0..1 (the page's CLICK LEVEL / 100), every?: accent period in beats, default 4}
     c.op = Op::Metro; double lv = 0;
