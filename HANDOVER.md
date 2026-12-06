@@ -567,6 +567,13 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec, 22:35: PICK UP HERE (beta = build 774; native = beta 774 + #627; signed Android beta building from native c28d635)
+- **Landed tonight:** #629 (build 774, with #626 build 772 and #628 build 773) into beta; #627 (Android picker DISPLAY_NAME, `ThunderDl.pickedName()`) and #630 (sync of beta 769–774, merge commit, beta's HANDOVER) into native. All reviewed by the lead.
+- **Builds in flight:** `native-android.yml` release=true dispatched on native c28d635 (run 47613180429; the APK link is `native-android-beta-<run's build number>` on the Releases page); `native-desktop.yml` dispatched on native so desktop-native-test carries page 774 (the sync was page-only, so no push run started). If this chat ran out first: check both runs, send the owner the links, add the 774 tests to the punch list (Save suggests the opened file's name; a rename in the Save dialog sticks; EDIT twice on an OFF writes the note; two quick taps on a patched input in a collapsed …chains / …waves module never open a menu).
+- **Cancelled to free runners for the build (owner allowed, 22:24); re-run their CI:** PR runs on n1/low-latency-master, n1/master-learn-shells, n1/rec-countin, beta-lowlat-setting; the duplicate Android push run and an old native push run (5603977).
+- **Owner's priority (22:18): pump on the native engine before recording.** Order: (1) low-latency pump MASTER option A (agent already working: pump PR, native PR, Settings row); (2) pump on native: #620 → #622 (MASTER LEARN / hold / telemetry; #620's Mac WKWebView hang first), the eight pump synths natively, …chains pump modules on native, page pump.wasm from the native pin; (3) per-pad live update (the 1 s preset delay), live phrase-cell op; (4) recording: #623 count-in (re-run, Fable), desktop audio takes, Android mic (top model); (5) shell build number in hello.
+- **Permissions (owner, 22:24):** cancel, merge and build whatever is needed, plus everything in the 21:15 list. Git access checked: admin + push on thunder-plus and pump. The owner's Android build comes before anything not already in progress.
+
 ### 5 Dec, 21:15: PICK UP HERE (beta = build 771; native = live params, pump pin, pump windows core #619, Mac clock fix, icons; signed Android beta 1224)
 - **Test builds:** web https://matthettich.github.io/thunder-plus/beta/ · Android beta 1224 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1224/thunder-plus-android-beta-1224-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (refreshes by itself when a push run on `native` is green).
 - **Owner's 1224 results (Fold, 20:20):** live-pad knob / preset changes heard about 1 s after letting go (OK, usable); note edits much tighter; CUT live OK; LOOP SEL OK; ALT + Left/Right OK; native default OK. Still failing: Save suggests "Song 1"; a …chains menu still opened on two quick taps. Asked for: EDIT twice on an OFF writes the current note. All three are in the PRs below.
@@ -1634,6 +1641,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Builds 772–774 (5 Dec; Android beta from native c28d635, with #627)**
+- [ ] **Fold (Android beta): open a song file, then Save.** Pass: Save suggests the opened file's name, not "Song 1".
+- [ ] **Fold: in the Save dialog, rename the file, save, then Save again.** Pass: the second Save suggests the new name.
+- [ ] **Any device: in a phrase, EDIT on an OFF, then EDIT again quickly.** Pass: the current note (and instrument) replaces the OFF, with a toast. A single EDIT still picks the OFF up.
+- [ ] **Fold: …chains / …waves, collapsed module with a patched input: two quick taps on the input.** Pass: the cable comes up and goes back, the module doesn't rearrange under your finger, and no menu opens.
 
 **Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)**
 - [ ] **Fold (Android native app) and Mac (native app):** play a song, open auto master (Mixer, AUTO MASTER), press LEARN. Pass: the stop button counts the seconds, the display draws (curves, spectrum, loudness), and the song's STOP ends the learn (the window says learned). Also press LEARN with the song stopped, then PLAY: it starts counting.
