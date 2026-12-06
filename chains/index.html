@@ -2160,7 +2160,7 @@ window.addEventListener('pointerdown', e => {
   lpCancel();
   if (!isFinger(e) || !e.isPrimary || playMode || !ws.contains(e.target) || !e.target.closest) return;
   const t = e.target;
-  if (t.closest('.jack, select, textarea, .valedit, button, .hint, .dock, .val, canvas, .dlgov')) return;
+  if (t.closest('.jack, .port, select, textarea, .valedit, button, .hint, .dock, .val, canvas, .dlgov')) return;
   const kind = t.closest('.bend') ? 'bend' : t.closest('.hit') ? 'cable' : t.closest('.node') ? 'node' : 'bg';
   lpState = { x:e.clientX, y:e.clientY, id:e.pointerId, target:t, kind, t:setTimeout(() => {
     const s = lpState; lpState = null; if (!s || playMode) return;
@@ -3823,7 +3823,12 @@ function compactFit(n){
   const again = () => { clearTimeout(t); t = setTimeout(() => { let any = false; for (const n of nodes.values()) if (n.m.collapsed){ n.fitKey = null; compactFit(n); any = true; } if (any) markScene(); }, 120); };
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', again);
   new MutationObserver(again).observe(document.head, { childList:true, subtree:true, characterData:true }); }
+/* A CABLE IN THE HAND KEEPS THE LAYOUT (5 Dec, build 774; owner on a Fold: two quick taps on a patched input still opened a menu): picking a cable up un-patches its port, and a collapsed module draws only patched
+   ports, so the port row (or the modulation stub) the finger was on vanished and the second tap landed on the module body or the background: the cable was dropped and lost, the long press ran on the
+   module, a browser contextmenu from the held finger opened the module's menu. The layout waits until the cable is let go (onJackDown sets compactHold, its pointerup clears it and lays out once). */
+let compactHold = false;
 function compactAll(){
+  if (compactHold) return;
   let any = false; for (const n of nodes.values()) if (n.m.collapsed){ any = true; break; }
   if (!any) return;
   const U = cableUse();
@@ -3989,7 +3994,9 @@ const cableEls = new Map();
    a selected cable and a hovered one show their bend handles. Cables and modules are never selected together. */
 let selCable = null, relDirty = false, hsZ = 0;
 let lastDownFinger = false;   // the last press anywhere was a finger or a pen (its dblclick is never a menu: a long press is)
-window.addEventListener('pointerdown', e => { lastDownFinger = isFinger(e); }, true);
+let lastTouchAt = -1e9;   // when a finger or pen last went down (a mouse-type pointerdown after it does not undo that)
+window.addEventListener('pointerdown', e => { lastDownFinger = isFinger(e); if (lastDownFinger) lastTouchAt = performance.now(); }, true);
+const fingerNow = e => lastDownFinger || performance.now() - lastTouchAt < 1000 || !!(e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents);
 let cableDblAt = -1e9;   // when a cable was last removed by a double-click or double-tap: the browser's own dblclick that follows lands on the empty background and must not open Find a module
 function clearCableSel(){ if (!selCable) return; const el = cableEls.get(selCable); if (el){ el.g.classList.remove('sel'); if (el.gh) el.gh.classList.remove('sel'); } selCable = null; }
 function selectCable(c){
@@ -4274,6 +4281,7 @@ function onJackDown(e, jack){
   if (playMode) return;   // PLAY: a jack is not a control; the press goes on to the background, which pans
   e.stopPropagation(); e.preventDefault();
   if (drag) return; // already drawing a cable: this click finishes it
+  compactHold = true;
   let anchor = { id: jack.dataset.id, port: jack.dataset.port, dir: jack.dataset.dir, kind: jack.dataset.kind };
   let snapped = false;
   if (anchor.dir === 'in'){
@@ -4318,13 +4326,15 @@ function onJackDown(e, jack){
     window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); window.removeEventListener('keydown', esc);
     document.querySelectorAll('.jack.target').forEach(j => j.classList.remove('target'));
     const d = drag; drag = null; d.el.g.remove(); autoPanV = [0, 0];
-    if (ev.type === 'pointercancel') return;
-    const t = findTarget(ev);
-    if (!t){ if (snapped) toast('Cable removed'); return; }
-    const tt = { id: t.dataset.id, port: t.dataset.port, dir: t.dataset.dir };
-    if (tt.dir === d.anchor.dir){ if (snapped) toast('Cable removed'); return; }
-    const out = d.anchor.dir === 'out' ? d.anchor : tt, inp = d.anchor.dir === 'out' ? tt : d.anchor;
-    connect([out.id, out.port], [inp.id, inp.port], d.anchor.dir === 'out' ? d.pts : d.pts.slice().reverse(), !snapped);   // (the undo step is taken inside, once the cable is accepted: a refused one leaves none)
+    try {   // (the layout waits until the cable has landed or gone: the jack must still be there for findTarget)
+      if (ev.type === 'pointercancel') return;
+      const t = findTarget(ev);
+      if (!t){ if (snapped) toast('Cable removed'); return; }
+      const tt = { id: t.dataset.id, port: t.dataset.port, dir: t.dataset.dir };
+      if (tt.dir === d.anchor.dir){ if (snapped) toast('Cable removed'); return; }
+      const out = d.anchor.dir === 'out' ? d.anchor : tt, inp = d.anchor.dir === 'out' ? tt : d.anchor;
+      connect([out.id, out.port], [inp.id, inp.port], d.anchor.dir === 'out' ? d.pts : d.pts.slice().reverse(), !snapped);   // (the undo step is taken inside, once the cable is accepted: a refused one leaves none)
+    } finally { compactHold = false; compactAll(); }
   };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('keydown', esc);
 }
@@ -4812,7 +4822,7 @@ function hideMenu(){ ctx.hidden = true; if (ctx.contains(document.activeElement)
    click on it in the list) adds it right there. Esc or a click elsewhere closes it. Custom modules are in the list too. */
 ws.addEventListener('dblclick', e => {
   if (performance.now() - cableDblAt < 400){ e.preventDefault(); return; }   // the second tap / click that removed a cable
-  if (lastDownFinger || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)){ e.preventDefault(); return; }   // CABLE TAPS ON TOUCH (5 Dec, build 764): two quick taps are two taps (pick up the cable, drop it): the dblclick the browser adds on top of them must not open Find a module. A finger gets it from a long press on the background.   // the second tap / click that removed a cable
+  if (fingerNow(e)){ e.preventDefault(); return; }   // CABLE TAPS ON TOUCH (5 Dec, build 764): two quick taps are two taps (pick up the cable, drop it): the dblclick the browser adds on top of them must not open Find a module. A finger gets it from a long press on the background.   // the second tap / click that removed a cable
   const under = document.elementFromPoint(e.clientX, e.clientY);
   if (!under || !ws.contains(under) || under.closest('.node, .hint, .hit, .decor, .dock, .bend, button, input, select, textarea')) return;
   e.preventDefault();
@@ -4849,7 +4859,7 @@ ws.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); 
 ws.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (playMode || performance.now() - lpFiredAt < 1500) return;   // PLAY: no menus; a long press that already opened one (the browser's own contextmenu follows it)
-  if (e.target.closest && e.target.closest('.jack') && (lastDownFinger || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents))) return;   // the browser's own contextmenu from a finger held on a port (before our 500 ms long press, which skips ports): no menu, the tap is a tap
+  if (e.target.closest && e.target.closest('.jack, .port') && fingerNow(e)) return;   // the browser's own contextmenu from a finger held on a port (before our 500 ms long press, which skips ports): no menu, the tap is a tap
   ctxMenu(e.target, e.clientX, e.clientY, { touch: isFinger(e) || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) });
 });
 // The module / cable / background menu: a right-click, or a long press (o.touch: the extra touch items, and Delete asks first).
