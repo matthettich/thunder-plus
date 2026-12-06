@@ -393,3 +393,17 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 **Result:** NAT-017 is the additional reportable issue from this pass. Both attach directions open a raw AMidi port before allocating the RAII wrapper responsible for closing it. The normal PortTable/shared-pointer path correctly keeps a port alive while the sender is using it and destroys replaced entries outside the table lock; the gap is specifically the earlier raw-handle-to-owner transition if allocation fails.
 
 **Verification limit:** Source inspection only. No allocation fault injection, Android build, tests, sanitizers, emulator, or physical MIDI-device run was performed. The report now has 16 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit.
+
+## Review pass update — master processing, latency compensation, and metering
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/core/src/master/master.cpp` and `.h` (suppressor FFT/window state, compressor detector and envelope, limiter look-ahead/deque, true-peak interpolation, loudness windows, silence shortcut, meter queue)
+- `native/core/src/master/chain.cpp` and `.h`, plus `master/eq.cpp` (song-setting normalization, EQ coefficient construction, mastering/safety-limiter selection, low-latency mode and latency reporting)
+- `native/core/src/mix/pdc.cpp` and `.h` (bus-arrival recursion, per-track and feed delays, clock delays, mode transitions)
+- `native/core/src/mix/mix.cpp` (bus plan, strip/feed routing, delay/clock lanes and master-hook placement)
+- `native/core/src/meter/meter.cpp` and `.h` (fixed-window peak/RMS accumulation, event queue and publication pacing)
+- Focused coverage in `native/tests/test_master.cpp`, `test_pdc.cpp`, and `test_meter.cpp`
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The mastering processor's working buffers and limiter look-ahead storage are constructed up front; configuration changes update fixed storage without allocating, and processing is split into bounded 128-frame quanta. The limiter's monotonic minimum queue and delay/box windows remain bounded by the configured look-ahead capacity. Mastering and safety-limiter activation are mutually exclusive where the mastering limiter replaces the safety limiter; the EQ contributes no look-ahead latency. The live master hook runs after the master-volume lane and before the output fader, while the host's latency reporting includes the active mastering/safety stages. PDC's per-track pump latency plan remains separate from master-chain latency, and the inspected mixer applies its direct/feed/clock delays at the documented routing points. Meter accumulation uses fixed rings and a bounded event queue; the queue is consumed on the same audio thread as documented. Existing focused tests compare the master processor against worklet-generated cases and cover PDC reference plans and meter windows/queue behavior. These are source and test-coverage observations only.
+
+**Verification limit:** No builds, tests, sanitizers, fuzzers, or device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017 remain the retained findings; NAT-010 remains withdrawn. The audit remains in progress pending further cross-component review and independent verification of the findings.
