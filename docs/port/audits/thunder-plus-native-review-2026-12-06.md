@@ -18,9 +18,8 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
 | NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
 | NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
-| NAT-010 | P1* | Odd-sized FX blocks write one sample past the block | Confirmed conditional on odd frame count |
 
-`P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads; NAT-010 requires an odd-sized FX block. The inspected shell paths use one live engine, and runtime frame-size parity has not yet been verified.
+`P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
 ### NAT-001 — Gap-fill allocation bypasses recording-size cap
 
@@ -92,13 +91,12 @@ This review did not run CI or local tests. Findings are based on source inspecti
 
 ## Suggested verification order
 
-1. NAT-010: odd-sized FX blocks and odd final chunks under ASan.
-2. NAT-001: deterministic gap crossing the take cap.
-3. NAT-004: stop with accepted frames queued.
-4. NAT-002: injected post-device-init failure and successful subsequent restart.
-5. NAT-003: two live handles/pump effects on separate audio threads under TSan.
-6. NAT-005 and NAT-006: allocation/callback fault injection in worker threads.
-7. NAT-007: simulated output reroute with changed latency and identity.
+1. NAT-001: deterministic gap crossing the take cap.
+2. NAT-004: stop with accepted frames queued.
+3. NAT-002: injected post-device-init failure and successful subsequent restart.
+4. NAT-003: two live handles/pump effects on separate audio threads under TSan.
+5. NAT-005 and NAT-006: allocation/callback fault injection in worker threads.
+6. NAT-007: simulated output reroute with changed latency and identity.
 
 ## Scope and handoff
 
@@ -135,13 +133,9 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 
 **Result:** No additional issue met the bar for a reportable finding in this pass. In particular, the inspected shell's event ordering and bounded queue behavior, reset/seek contract, live-pool wake/fast-forward path, and VoxCore's allocation-free field update path have corresponding focused test coverage. The reset tests explicitly cover reset followed by seek and latency silence; the idle tests compare fast-forward against processing silence. This is a source-review assessment, not a claim that those tests were executed in this review.
 
-**Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-010 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
+**Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
 
 
-### NAT-010 — Odd-sized FX blocks write one sample past the block
+## Review correction — NAT-010 withdrawn
 
-**Location:** `native/core/src/fx/fxhost.cpp:395`
-
-The anti-denormal dither loop advances by two frames but unconditionally reads and writes both `k` and `k + 1`. When `FxHost::p1()` receives an odd `n`, the final iteration accesses `L[n]` and `R[n]`, one sample beyond the valid block. `FxHost::process()` accepts positive lengths up to `kFxMaxCall` and explicitly chunks larger calls into `kFxBlock` pieces; the final chunk can be odd. The mixer forwards its requested `N` to the FX hook without an even-frame guard. This is an out-of-bounds read/write in the audio path for odd-sized calls and can corrupt adjacent scratch state or trip memory sanitizers.
-
-**Suggested verification/fix:** Add an odd-length regression for a live FX host (including an odd final chunk after a multi-quantum call) under ASan; dither pairs only while `k + 1 < n`, and handle a final unpaired sample without touching the next element. Alternatively, reject/normalize odd lengths at a clearly documented API boundary, but do not rely on an undocumented host parity assumption.
+A follow-up check of `FxHost`'s member-buffer declarations shows that `Lb_` and `Rb_` are allocated as `kFxBlock + 2` floats. The anti-denormal loop's final paired access for an odd `n` writes index `n` within this padded internal scratch allocation; it does not write past the allocated array. The same padding also accommodates the intentional `n + 1` clear in the rest path. Therefore the previously added NAT-010 claim of an out-of-bounds access was incorrect and is withdrawn. No source change is warranted on that evidence. Odd-length behavior may still merit a regression test for signal semantics, but it is not retained as a memory-safety finding.
