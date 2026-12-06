@@ -86,7 +86,7 @@ int main() {
   s.post("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + S + ",\"vars\":null,\"rev\":8,\"id\":50}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":50", "\"pending\":true"}) != "", "after a reset the kit is gone: the song is pending again");
   // M4 parity: the caps, the meters lists, fx.values as an ask
-  CHECK(sink.find({"\"id\":2", "\"meters2\":true", "\"notes\":true", "\"metro\":true", "\"fxValues\":true", "\"recoveryPut\":false"}) != "", "hello caps: meters2, notes and fxValues true, recoveryPut false without a recovery folder: %s", sink.find({"\"id\":2"}).c_str());
+  CHECK(sink.find({"\"id\":2", "\"meters2\":true", "\"notes\":true", "\"metro\":true", "\"lowLat\":true", "\"fxValues\":true", "\"recoveryPut\":false"}) != "", "hello caps: meters2, notes, lowLat and fxValues true, recoveryPut false without a recovery folder: %s", sink.find({"\"id\":2"}).c_str());
   s.post("{\"t\":\"meters.want\",\"rate\":10,\"fx\":[0,\"m\"],\"dyn\":[0]}"); s.post("{\"t\":\"meters.want\",\"rate\":10,\"fx\":[],\"dyn\":[]}"); s.post("{\"t\":\"meters.want\",\"rate\":10,\"fx\":[99]}"); s.drain();
   CHECK(sink.find({"\"where\":\"meters.want\"", "bad track"}) != "" && sink.count("\"where\":\"meters.want\"") == 1, "meters.want with lists reaches the core; a bad track is refused (%d errs)", sink.count("\"where\":\"meters.want\""));
   s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[0.5,0.25],\"id\":60}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[],\"id\":61}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":9,\"kind\":\"mod\",\"v\":[1],\"id\":62}"); s.drain();

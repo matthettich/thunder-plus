@@ -453,6 +453,14 @@ int thunder_live_mix_set(thunder_live* L, int track, int key, double value, doub
    with a chains host: ruling D1, F_CHAINS; without one the plan only gives solo its chains-aware audible mask). Errors: E_ARG, E_MEMORY, E_BUSY (a plan is waiting; retry), E_STATE (no song published). */
 int thunder_live_pdc_set(thunder_live* L, int mode);
 
+/* CONTROL. LOW LATENCY (live pads; owner, 5 Dec): on = 1, off = 0 (the default of a new handle: off). Taken by the NEXT thunder_live_play, never in the middle of a song (it moves the sound by the master's
+   look-ahead): that play makes every pump MASTER of the master's effects in pump's low-latency mode (its limiter at 1 ms of look-ahead instead of 5, RESONANCE's 4096-sample STFT left out unless RESONANCE
+   is on at that play; a RESONANCE switch during the song is heard from the next play, the latency never moves mid-song) and runs the SAFETY limiter at 1 ms instead of 3 ms. Everything the clock event's
+   fx_lat and stats.latency_frames report follows exactly. Track effects, the PDC between tracks and the song's own mastering stages are not touched. A render (thunder_render_*) never has it: exports
+   keep the full look-ahead. 48 kHz, BETA-TESTING-ELECTRO: 8763 -> 4379 frames. Errors: E_ARG (on not 0 / 1). Allocates nothing; any time, also while playing (then from the next play). */
+int thunder_live_low_latency(thunder_live* L, int on);
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
+
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */
 /* Need F_EFFECTS (else E_STATE). tfx effects only (ids 0 .. 33 and the JS cores 93 .. 103: fxhost.h); a pump effect (kind 200 and up) is hosted too (FX1: PumpSlot), but a pump slot has no FXV / fx_param yet (a slot whose
    engine is missing is left out, as the JS leaves it out: the sound passes). The track is 0 .. 31 or THUNDER_LIVE_MASTER (the master effects host). */

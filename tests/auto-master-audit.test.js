@@ -6,9 +6,9 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const H = require('./helpers');
 const src = H.read('index.html'), kit = H.read('pump/ui/kit.js'), mst = H.read('pump/ui/master.js'), sw = H.read('sw.js');
 
-test('source: PumpFX.hold says whether it posted, remembers a LEARN, and gives up on a native run', () => {
+test('source: PumpFX.hold says whether it posted, remembers a LEARN, and gives up on a native run unless the shell takes holds (build 769: caps.fxHold)', () => {
   const m = src.match(/    hold\(t, k, kind, a = 0, b = 0, c = 0, d = 0\)\{[\s\S]*?return true; \},/); assert.ok(m, 'hold');
-  assert.match(m[0], /if \(!\(f && n\)\) return false;/); assert.match(m[0], /if \(NCON\(\) && tp\.nc\) return false;/, 'the native meter view has no pump slot');
+  assert.match(m[0], /if \(!\(f && n\)\) return false;/); assert.match(m[0], /if \(NCON\(\) && \(tp\.nc \|\| !rt\) && !\(NC\(\)\.fxHoldOn && NC\(\)\.fxHoldOn\(\)\)\) return false;/, 'the native meter view takes a hold only with caps.fxHold');
   assert.match(m[0], /if \(kind === 3 && typeOf\(f\) === 'master'\)[\s\S]*?learnOn\.set\(lk, performance\.now\(\)\)[\s\S]*?learnOn\.delete\(lk\)/);
   assert.match(src, /endLearns\(\)\{[\s\S]*?this\.hold\([^)]*3, 2\)/, 'finish');
 });
@@ -41,8 +41,8 @@ test('source (pump/ui/kit.js): the closing tap is swallowed; hold returns the ho
   assert.match(kit, /if \(this\.ptrDown \|\| t0 - \(this\.upAt \|\| -1e9\) < 500\) swallowAfterClose\(this\.el\.getBoundingClientRect\(\), this\.ptrId, !!this\.ptrDown\)/);
   assert.match(kit, /this\.ptrDown = true; this\.ptrId = e\.pointerId;/); assert.match(kit, /this\.upAt = performance\.now\(\); this\.ptrDown = false;/);
 });
-test('source: the vendored files carry new ?v= numbers in the page and the service worker (kit 11, master 4), build 755 or later', () => {
-  assert.match(src, /pump\/ui\/kit\.js\?v=11/); assert.match(src, /pump\/ui\/master\.js\?v=4/); assert.match(sw, /pump\/ui\/kit\.js\?v=11/); assert.match(sw, /pump\/ui\/master\.js\?v=4/);
+test('source: the vendored files carry new ?v= numbers in the page and the service worker (kit 12, master 5 since build 769), build 755 or later', () => {
+  assert.match(src, /pump\/ui\/kit\.js\?v=12/); assert.match(src, /pump\/ui\/master\.js\?v=5/); assert.match(sw, /pump\/ui\/kit\.js\?v=12/); assert.match(sw, /pump\/ui\/master\.js\?v=5/);
   const b = +src.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 755, 'build 755 or later (later builds stack on it)'); assert.match(sw, new RegExp('thunderplus-v' + b)); assert.match(sw, new RegExp('seq-core\\.js\\?v=' + b + '-')); assert.match(src, /\n  \[755, '5 Dec', \[/);
 });
 
@@ -64,13 +64,15 @@ const dedupe = a => a.filter((p, i) => !(i && p[0] === a[i - 1][0] && p[1] === a
 const spy = (ev, drop = 0) => ev(`(() => { const n = rt.mfx; window.__ph = []; window.__drop = ${drop}; const o = n.port.postMessage.bind(n.port);
   n.port.postMessage = m => { if (m && m.phold){ window.__ph.push([m.phold.kind, m.phold.a]); if (m.phold.kind === 3 && m.phold.a === 1 && window.__drop > 0){ window.__drop--; return; } } return o(m); }; return 1; })()`);
 
+// the learn counter ticks when the audio thread reports: poll the button (up to 8 s) instead of a fixed wait, so a slow runner does not fail it; the label must still show a count
+const waitCount = async (P, learnBtn, ms = 8000) => { const t0 = Date.now(); let l = await learnBtn(); while (!/^STOP 0:0[1-9]/.test(l.label) && Date.now() - t0 < ms) { await P.waitForTimeout(200); l = await learnBtn(); } return l; };
 test('in a real page: LEARN pressed during playback starts at once, and a start lost on the way is sent again', opt, async () => {
   const { B, P, ev, learnBtn, press } = await rig();
   try {
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200); await ev(`openMst()`); await P.waitForTimeout(1000);
     await spy(ev, 1);   // the first start never arrives
-    await press(); await P.waitForTimeout(2500);
-    const l = await learnBtn(); assert.match(l.label, /^STOP 0:0[1-9]/, 'listening, and counting: ' + l.label);
+    await press();
+    const l = await waitCount(P, learnBtn); assert.match(l.label, /^STOP 0:0[1-9]/, 'listening, and counting: ' + l.label);
     const starts = JSON.parse(await ev(`JSON.stringify(window.__ph.filter(p => p[0] === 3 && p[1] === 1))`)); assert.ok(starts.length >= 2, 'the start was sent again: ' + starts.length);
     assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), true);
   } finally { await B.close(); }
@@ -81,8 +83,8 @@ test('in a real page: after switching an old song to pump mastering, LEARN durin
     await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normChainFx([]); saveS(); draw(); return 1; })()`);
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200);
     ev(`mstToPump()`); await P.waitForTimeout(400); await P.locator('button', { hasText: /^Switch$/ }).first().click(); await P.waitForTimeout(400);
-    await press(); await P.waitForTimeout(2000);
-    assert.match((await learnBtn()).label, /^STOP 0:0[1-9]/);
+    await press();
+    assert.match((await waitCount(P, learnBtn)).label, /^STOP 0:0[1-9]/);
   } finally { await B.close(); }
 });
 test('in a real page: the song\'s STOP finishes a LEARN, window open or closed', opt, async () => {

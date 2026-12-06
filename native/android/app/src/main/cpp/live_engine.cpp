@@ -65,6 +65,9 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   char e[256] = {0};
   L_ = thunder_live_create(&o, e, sizeof e);
   if (!L_) { if (err) *err = e[0] ? e : "thunder_live_create failed"; return false; }
+#ifdef THUNDER_LIVE_CAP_LOWLAT
+  thunder_live_low_latency(L_, 1);   // LOW LATENCY (live pads): ON by default in the native apps (owner, 5 Dec); the page's Settings row (lowlat.set) may switch it off. Taken at the next play.
+#endif
   l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {

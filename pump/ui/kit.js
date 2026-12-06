@@ -351,7 +351,7 @@ class Win {
     this.buildDom(); this.buildHeader();
     this.h = this.D.make(this) || {};
     this.layoutAll(); this.place(true);
-    this.unsub = FX.subscribe(t, k, fr => this.onFrame(fr), {back:this.D.back == null ? 8192 : this.D.back});
+    this.unsub = FX.subscribe(t, k, fr => this.onFrame(fr), {back:this.D.back == null ? 8192 : this.D.back, rings:this.D.rings});
     this.offChange = FX.onChange((tt, src) => { if (tt === this.t && src !== this.id) this.reloadSoon(); });
     if (this.h.reload) this.h.reload();
   }

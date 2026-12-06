@@ -49,7 +49,7 @@ function tint(c, hue){
 }
 const hue = (col, row) => ((col + row) % 12) * 30 + 10;
 
-U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, make(ui){
+U.define('master', {W:940, H:560, nW:480, nH:1230, bypass:true, back:8192, rings:[1], make(ui){   // rings: the output feed only (k 1: the spectrum; the native engine sends just that)
   // ---- state (UIMaster's members)
   const st = (() => { try { const v = JSON.parse(localStorage.getItem(UI_KEY)); return v && typeof v === 'object' ? v : {}; } catch(e){ return {}; } })();
   let dbRange = [3, 6, 12].includes(st.range) ? st.range : 6, advanced = !!st.adv;

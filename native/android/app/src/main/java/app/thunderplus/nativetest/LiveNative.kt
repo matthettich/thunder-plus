@@ -61,6 +61,7 @@ object LiveNative {
     external fun nativeDrainEvents(): String
     external fun nativeEngineOffset(): Long
     external fun nativePdcSet(mode: Int): Int
+    external fun nativeLowLat(on: Int): Int   // LOW LATENCY (live pads): thunder_live_low_latency, taken at the next play
     external fun nativeMetro(on: Int, level: Float, every: Int): Int
     /** pad.chop: slice points in FRAMES (divided by the engine rate in C++); nSlices 2..64. */
     external fun nativePadChop(pad: Int, loopSecs: Double, nSlices: Int, pointsFrames: DoubleArray): Int
