@@ -567,6 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 6 Dec, 14:00: PICK UP HERE (beta = build 776; native = c9a6ded: + #645 sync of beta 776, + #642 …chains pump modules; signed Android beta 1259)
+- **Test builds:** Android beta 1259 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1259/thunder-plus-android-beta-1259-signed.apk (sent 13:55) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on c9a6ded refreshes it) · web https://matthettich.github.io/thunder-plus/beta/
+- **Merged:** #643 (build 776: page pump.wasm built from the native pin eadd48d with wasi-sdk 25; only ptune ×3 and pvox switches-on goldens moved), #645 (sync beta 776 into native), **#642** (C4: `ChainsHost::serviceSpares()` called from `LiveHost::collect`, the control thread, in place of `serviceNan`; `kPumpInChainServiced = true`; a build without the pump library warns instead of refusing; new ctest `live_chains_pump`; every job green incl. sanitizers and Mac). #642 NEEDS FABLE REVIEW. For Fable: no cap on spare makes per collect (the FxBank pump slots make at most one per collect); it assumes one control thread calls collect().
+- **In flight: #644** (drop native's TUNE / STUTTER overlay: overlay-pump.sh, the pump-fx-old pin). It failed `song`, `song_golden_current` and `chains_golden_current` because the generated tables still held the old goldens; re-made 13:30 (`node native/tools/song-golden.mjs`, `node native/tools/chains-dump.mjs --golden`: the same four cases changed). CI re-running. When every non-Mac job is green, merge it and dispatch an Android beta. NEEDS FABLE REVIEW (build files only).
+- **Owner (12:28): build Android betas before Fable review.** Don't wait for a Fable review to dispatch a beta.
+- **Next: step C** (live twins of the 21 pump synths; audio thread; **top model**). This chat is on Opus, so it is waiting for the owner to switch models or say go ahead on Opus. Scope as in the 09:50 entry.
+- Then: page pump.wasm is DONE (only the web Low latency row is left, default off on the web engine: a small follow-up); per-pad live update; recording (b), (c). Monday: ACID/BREAK sequencers, File sources, MOD targets on the web (09:50 entry).
+- Runner queue, release tags and permissions: as in the 04:20 and 01:10 entries below.
+
 ### 6 Dec: build 776, page `pump/pump.wasm` rebuilt from the pump commit native is pinned to, eadd48d (branch `web/pump-wasm-eadd48d`, PR into `beta`; web only, `native/` untouched; the native overlay-drop PR depends on this one)
 - Re-pin of the web's pump from c034b67 (build 720) to **eadd48de33cfcfaff12cb473a5fb7fe25f0ea67a** (pump main: the 200f82e TUNE / STUTTER click fixes, the eight synths, and MASTER's low-latency mode, which is OFF unless a host sends it). **Built** with wasi-sdk 25 (the toolchain `wasm/build.sh` names; no Emscripten), `wasm/build.sh` from a `git archive` of eadd48d: `pump/pump.wasm` 1,709,007 bytes (was 1,704,773), sha1 `cfc1b8647af3440eb6d723cd440e48ac21f2894a`, sha256 `9f8dfa7b55a82350304cd8a352edb2c94d149232743224d7ba52a72be6e40381`. `pump/pump-meta.js` came out **byte-identical** (27 types, same sha1 stamp), and so did `pump/synth/pump-synth.wasm` (sha256 `3f3a4a82...c41aef8`, the build 754 file) and `pump-synth-meta.js`: none is in the diff, so the …chains generated blocks (`tools/pump-chains.mjs`) were not regenerated (run as is it still rewrites the hand-edited …pump naming and the `cpTo` line: the generator is still stale, fix it before it is needed).
 - **`?v=`:** `pump.wasm` 13 -> 14 (index.html, chains/index.html, sw.js); cache `thunderplus-v776`, `BUILD` 776, `CORE_REV` part of the core URL follows BUILD (sw.js `core/seq-core.js?v=776-syyd65`), changelog 776.
@@ -575,7 +584,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - **Low latency on the web:** the new wasm has `pump_hold` (MASTER low latency), but the web Settings row is NOT added here (follow-up: add the Low latency row on the web engine, default off).
 - **Native follow-up:** the PR into `native` that deletes `native/core/third_party/overlay-pump.sh` and the `pump-fx-old` pin needs this build in `native` first (its pump tests and the golden tools read the shipped `pump/pump.wasm`).
 
-### 6 Dec, 09:50: PICK UP HERE (beta = build 775; native = 82ffd1b: + #640, the eight pump synths rendered; signed Android beta 1253)
+### 6 Dec, 09:50: (superseded) (beta = build 775; native = 82ffd1b: + #640, the eight pump synths rendered; signed Android beta 1253)
 - **Test builds:** Android beta 1253 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1253/thunder-plus-android-beta-1253-signed.apk (sent 09:50) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on 82ffd1b refreshes it with the eight synths) · web https://matthettich.github.io/thunder-plus/beta/
 - **Merged 09:30: #640** (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as rendered pads; every check green; lead-reviewed). It NEEDS FABLE REVIEW, like pump #15, #619, #620, #622, #623, #632 and #633. For Fable: the warm loop `while (psyn_warm_type(type, 1 << 20) > 0) {}` in `PumpSynth::make` (control thread) has no upper bound. Also merged: #639 (HANDOVER 07:50) into beta.
 - **Punch list (beta 1253, Fold):** add a pad with each of the eight new pump synths. Pass: each makes a sound; KIT and BREAK play a different drum / slice per pad; ZIP and BREAK follow the song's tempo; PRISM, ZIP and BREAK open without a long stall on the first note. Their live twins (`…l`) still play the rendered sound, with a SongFit note.
@@ -1726,6 +1735,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**…chains pump modules on the native engine (6 Dec; Android beta 1259, #642)**
+- [ ] **Fold (Android native app):** open a song whose …chains patch has a pump module (pverb, pgrain, ptube…) and play. Pass: no "plays on the old engine" notice; the effect is heard; it keeps sounding over a few minutes.
+- [ ] **Mac / Windows native app:** the same, after the desktop test build refreshes.
 
 **pump TUNE / STUTTER rebuilt (6 Dec; build 776)**
 - [ ] **Computer (web beta):** in a song, put pump TUNE on a track and pump STUTTER (and VOX) on another, and play. Pass: TUNE and STUTTER/VOX sound without clicks; nothing else sounds different (other pump effects, saved songs as before).
