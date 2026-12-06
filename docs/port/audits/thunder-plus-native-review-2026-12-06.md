@@ -27,6 +27,14 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-015 | P2 | Desktop MIDI scan and reader workers can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
 | NAT-016 | P2 | Android MIDI input reader can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
 | NAT-017 | P2 | Android MIDI attach can leak opened AMidi ports if ownership allocation fails | Confirmed source-level ownership gap |
+| NAT-018 | P2 | Desktop bridge event-pump and device-watcher threads lack exception boundaries | Confirmed source-level exception-boundary gap |
+| NAT-019 | P2 | Desktop PutStore converts untrusted JSON numbers before range validation | Confirmed source-level undefined-conversion gap |
+| NAT-020 | P2 | Android kit.load ignores renderPads failure and can publish an empty kit | Confirmed source-level destructive failure path |
+| NAT-021 | P2 | Android song-load timeout can leave SongFit's cached song stale after publication succeeds | Confirmed timeout/cache contract mismatch |
+| NAT-022 | P2 | Android kit.load caches a kit when its control task was dropped before execution | Confirmed source-level cache inconsistency |
+| NAT-023 | P2 | Malformed put.header leaves the previous chunk header armed in both shells | Confirmed cross-platform protocol-state bug |
+| NAT-024 | P2 | Android PutStore offset arithmetic can wrap and falsely accept an out-of-range chunk | Confirmed source-level integer-wrap path |
+| NAT-025 | P2 | Android pad-chop and tuner JNI readers bypass the device-state lock | Confirmed unsynchronized source-level reads |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
