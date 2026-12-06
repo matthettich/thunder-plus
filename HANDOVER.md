@@ -567,7 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 07:50: PICK UP HERE (beta = build 775; native = 112986a: + #622 learned master into the song; signed Android beta 1250)
+### 6 Dec, 09:50: PICK UP HERE (beta = build 775; native = 82ffd1b: + #640, the eight pump synths rendered; signed Android beta 1253)
+- **Test builds:** Android beta 1253 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1253/thunder-plus-android-beta-1253-signed.apk (sent 09:50) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on 82ffd1b refreshes it with the eight synths) · web https://matthettich.github.io/thunder-plus/beta/
+- **Merged 09:30: #640** (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as rendered pads; every check green; lead-reviewed). It NEEDS FABLE REVIEW, like pump #15, #619, #620, #622, #623, #632 and #633. For Fable: the warm loop `while (psyn_warm_type(type, 1 << 20) > 0) {}` in `PumpSynth::make` (control thread) has no upper bound. Also merged: #639 (HANDOVER 07:50) into beta.
+- **Punch list (beta 1253, Fold):** add a pad with each of the eight new pump synths. Pass: each makes a sound; KIT and BREAK play a different drum / slice per pad; ZIP and BREAK follow the song's tempo; PRISM, ZIP and BREAK open without a long stall on the first note. Their live twins (`…l`) still play the rendered sound, with a SongFit note.
+- **Next: step C** (live twins of all 21 pump synths as live-host kinds; audio thread; top model): engine/livehost*, Android pad_filler.cpp liveKindOf and the dry list, the songfit.cpp warning, desktop live_host.cpp. Warm PRISM/ZIP/BREAK on the control thread before arming; never reach the lazy warm in psyn_process; extend the rt_core allocation guard to all 21.
+- **Monday (owner, 07:58):** on the web first, ACID/BREAK built-in sequencers and the File sources for ZIP, PRISM A/B and BREAK (then natively); and the MOD engine targets for the new live twins.
+- After that, by the owner's priority: …chains pump modules on native; page pump.wasm from the native pin; per-pad live update; recording (b), (c). Runner queue, release tags and permissions: as in the 04:20 and 01:10 entries below.
+
+### 6 Dec, 07:50: (superseded) (beta = build 775; native = 112986a: + #622 learned master into the song; signed Android beta 1250)
 - **Test builds:** Android beta 1250 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1250/thunder-plus-android-beta-1250-signed.apk (sent 07:45) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (da3b0b1 with count-in passed; the push run on 112986a adds #622).
 - **Merged 07:35: #622** into native (CAP_FXSTATE is bit 16); #638 into beta. All of pump #15, #619, #620, #622, #623, #632 and #633 still NEED FABLE REVIEW.
 - **In progress: the eight pump synths on native** (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK, types 13–20). Scoped 07:40: native hosts 13 of 21 (`kPsynTypes = 13`, pumpsynth.h:17; refused() at pumpsynth.cpp:73). The pump pin eadd48d already contains 200f82e (4 ahead, 0 behind), so no re-pin is needed; docs/port/PUMP-SYNTHS-8-NOTES.md still names 200f82e.
@@ -1710,6 +1718,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Eight new pump synths (6 Dec; Android beta 1253, #640)**
+- [ ] **Fold: a pad with each of ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK.** Pass: each makes a sound; KIT and BREAK play a different drum / slice per pad; ZIP and BREAK follow the song's tempo; no long stall on the first PRISM / ZIP / BREAK note.
 
 **Low latency (live pads) (5 Dec; build 775, needs the native shells with #632)**
 - [ ] **Fold (Android native app):** Settings → Sound → Timing shows **Low latency (live)**, On. Play a loud song with pump MASTER / CALM / TONE on the master (BETA-TESTING-ELECTRO) and tap pads along with it. Pass: the pads feel sooner than before; Settings → Sound → Fix problems → Copy playback report shows fxLat about half of before (about 4379 frames on BETA-TESTING-ELECTRO, was 8694); the master sounds the same (no clipping, no pumping). Then switch it Off, STOP, PLAY, and compare: Off should feel late again, with fxLat back to about 8700.
