@@ -25,6 +25,7 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-013 | P2 | Pad upload leaks its raw sample block if shared-holder allocation fails | Confirmed source-level ownership gap |
 | NAT-014 | P2 | Desktop MIDI startup can leave a partially attached engine and reader after thread creation fails | Confirmed conditional lifecycle gap |
 | NAT-015 | P2 | Desktop MIDI scan and reader workers can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
+| NAT-016 | P2 | Android MIDI input reader can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -341,3 +342,29 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 **Result:** NAT-015 is the additional reportable issue from this pass. The suspected JNI shared-engine race was not retained: Android routes engine access through `tpa::Slot`, whose `get()` returns a shared ownership copy under the same mutex used by `set()` and `take()`. The public live C API's control wrappers contain exceptions when exceptions are enabled, and its documented destroy contract explicitly excludes concurrent in-flight calls. Existing Android and desktop MIDI restart-boundary issues remain NAT-008 and NAT-009; this pass did not establish a separate defect beyond those findings.
 
 **Verification limit:** Source inspection only. No fault injection, builds, tests, sanitizers, or device runs were performed. The report now has 14 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-015); NAT-010 remains withdrawn. The audit is still an interim handoff, not a completed audit.
+
+
+## NAT-016 — Android MIDI input reader can terminate the process on uncaught exceptions
+
+**Locations:**
+- `native/android/app/src/main/cpp/midi_jni.cpp:74-89` (`inLoop`, direct reader-thread entry function)
+- `native/android/app/src/main/cpp/midi_jni.cpp:63-64, 78-86` (parser feed and sink callback)
+- `native/android/app/src/main/cpp/live_jni.cpp:90-96` (`midiInSink` event construction and forwarding)
+
+**Issue:** `midiInStart()` launches `inLoop` directly as a `std::thread` entry point. The loop polls each AMidi output port, feeds received data to `MidiInParser`, and invokes `inEmit`. The sink then obtains the current engine and constructs MIDI event JSON via `midiInJson` before forwarding it through `LiveEngine::pushEvent`. This path can perform allocating operations (including string construction); neither `inLoop` nor the callback path establishes an exception boundary. If an allocation failure or another C++ exception escapes the reader thread, the C++ thread-entry contract calls `std::terminate`, terminating the Android process. This is separate from NAT-006, which covers the LiveEngine control, poller, and renderer workers, and NAT-015, which covers the desktop MIDI scan and reader workers.
+
+**Suggested verification/fix:** Add a catch-all boundary at the Android MIDI reader thread entry and define a visible failure policy: stop accepting input for that generation, report the reader failure to the host, and ensure stop/restart can join or retire the failed worker safely. Avoid silently continuing with a partially advanced parser or claiming MIDI input is healthy. Add injectable failures in event construction / sink forwarding and assert the process remains alive and a subsequent reader generation can start cleanly.
+
+**Confidence:** Confirmed source-level exception-boundary gap. No allocation/backend exception was injected; no Android build, test, sanitizer, emulator, or device run was performed.
+
+
+## Review pass update — Android MIDI input worker exception boundary
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/midi_jni.cpp` (AMidi input-port ownership, reader generation, polling loop, parser and sink callback)
+- `native/android/app/src/main/cpp/live_jni.cpp` (MIDI sink event construction and engine forwarding)
+- `native/desktop/shared/bridge_session.cpp` and `native/desktop/shared/midi_manager.cpp` (desktop dispatch and MIDI worker comparison)
+
+**Result:** NAT-016 is the additional reportable issue from this pass. The Android AMidi input reader invokes the parser and engine sink from its direct thread entry point; the event construction path can allocate, and there is no exception boundary before returning through the thread function. The desktop bridge's per-message `std::exception` catch does not protect this independent Android worker.
+
+**Verification limit:** Source inspection only. No builds, tests, fault injection, sanitizers, emulator, or device runs were performed. The report now has 15 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-016); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit.
