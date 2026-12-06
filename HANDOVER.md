@@ -602,6 +602,25 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
   - Keep messages short and include the test-build links.
 
+### 5 Dec: what native auto master learned is saved with the song (build 770, branch `beta-master-learn-state`, stacked on #621; core + shells #622 into `native`)
+- The lead approved plan 3(d). The core reads MASTER's analysis on the control side, only after a LEARN ended (FINISH, or the song played and stopped) and while the transport is stopped and silent, with the pump gate held (`thunder_live_fx_state_poll`, `CAP_FXSTATE`). The shells send `fx.state {tr, slot, pt, key, text}`.
+- Page: the client's `fx.state` goes to `host.pumpState` -> `PumpFX._pstAt` (`_pst` without the node test): saved as `f.pst.analysis`, plus the "learned" toast and the FX screen row. Client `?v=26`.
+- Restore on load already worked: a fresh native instance gets `pst.analysis` from the plan.
+- Measured on Linux: the native text is byte-identical to the worklet's `{pst}` for the same input (fxhold_web). Not run on a device.
+- **No upstream needed (checked 5 Dec):** `pump/ui/kit.js` and `pump/ui/*.js` are NOT in matthettich/pump. Every one of its 28 branches was searched (`kit.js` / `master.js` anywhere in the tree): they are Thunder's own browser ports of pump's C++ UIs (`common/ui/PumpUI.hpp`, `plugins/master/UIMaster.cpp`). The "vendored from matthettich/pump: upstream these edits" notes on builds 755 and 769 are wrong; edit these files here only.
+
+### 5 Dec: auto master LEARN and pump windows on the native engine (build 769, branch `beta-master-learn-native`; core #619 and shells #620 into `native`)
+- **Owner's report (5 Dec morning, Fold):** auto master did nothing on the Android app. **Cause:** on a native run `fxDynNodeOf` gave the page client's meter view (`NC().fxNode(32)`), which had no hold and no telemetry, so LEARN went nowhere and the display never drew (#594 / build 755 only said so).
+- **Plan:** `docs/port/MASTER-LEARN-NATIVE.md` on `native` (#619).
+  - Core (#619, NEEDS FABLE REVIEW): `thunder_live_fx_hold / fx_tel_on / fx_tel_off / fx_tel_poll`, `CAP_FXHOLD` 0x4000. Holds and watchings ride the LiveCmd ring. The audio side copies `pump_tel` and the sample feeds into a triple buffer and FIFOs every 1536 frames.
+  - Shells (#620): ops `fx.hold / fx.telOn / fx.telOff`, `caps.fxHold`, and `fx.tel` events from the shared poller (float32 as base64).
+- **This page PR:**
+  - `thunder-core-client.js` (`?v=25`): the fxNode view takes `{phold}` / `{ptel}` and turns `fx.tel` into the worklet's `{pump}` frames (`host.pumpFeed` -> `PumpFX._feed`). It exists with `caps.fxHold` alone, and watchings are stated again on engine up.
+  - `index.html`: `PumpFX.hold` refuses on native only without `fxHoldOn()`. `subscribe` passes `opts.rings`. `fxDynNodeOf` gives the native view also while stopped when there is no web engine, so LEARN can start before PLAY.
+  - `pump/ui/kit.js` (`?v=12`) passes the window's `rings`; `pump/ui/master.js` (`?v=5`) asks for feed 1 only. (Not vendored: see the build 770 entry, no upstream needed.)
+- **Known gap (core plan 3(d), not built):** on a native run what LEARN heard is NOT saved with the song (the web reads `pump_state_get` on the audio thread; natively that allocates). It stays for the session. The plan proposes a control-side read when the transport is stopped; it needs the lead's yes.
+- Tests: `tests/native-client-fxhold.test.js` (new, 5); updated pins in auto-master-audit, native-client-inert (NC() count 28), native-client-meters, the `?v=25` tests. Not run on a device.
+
 ### 5 Dec: native apps start on the native engine (build 757, branch `beta-native-default`)
 - **Cause.** The page kept the engine pick in `aset.core` (localStorage). Native was used only when `aset.core === 'native'` (picked by hand in Settings), except on Android, where the client's `wanted()` also said yes for anything but `'page'` (only once `hostName` was 'android'). So Mac and Windows opened on Tight timing (the default `'core'`) every time. On Android a stored `'page'` (a Classic pick, or a reset by an older build) made every later launch use the old engine, and the Settings row showed it. Nothing in the shells (`native/`) picks the engine: the bridge script sets `window.thunderCore` at document start, so there is no presence race. The per-song fall-back does not persist: `failed` and `toasted` in `thunder-core-client.js` are per song (the `S` object), and `can()` is asked again on every PLAY. A PLAY before the hello is answered plays on the page engine for that one PLAY only (no setting changes).
 - **Fix.** `ncWantNative()` in `index.html`: inside a shell (`window.thunderCore`) it is true unless this run's in-memory `ncSess` is `'old'`; outside a shell it is the old `aset.core === 'native'` test (browser and Electron unchanged). `aset.core` now only remembers which OLD engine the fall-back uses (Tight timing or Classic); a stored `'native'` is turned back to `'core'` at load. The client's `wanted()` asks `host.nativeWanted()` (client `?v=19`). **Decision:** an explicit Tight timing / Classic pick inside an app lasts for that run only (`ncSess` is never stored), so the next launch is Native; the Engine row's help says so. A song the engine can't play still plays on the old engine for that song and the next song tries Native again.
@@ -612,6 +631,22 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - **Native review, first pass (report only, no builds), native 639a938:** verdict MERGE. `docs/port/reviews/verify-639a938.md`. F1 (a Send / Receive `lab` edit through `chain_edit` compiled on the audio thread) is fixed by PR #598 (the page already never sends it: PC8). Open follow-ups: stereo / inR-only Send / Receive fixture cases (F2); the label case-fold table differs from JS `toLowerCase` outside ASCII / basic Greek (F4); five tests exit 0 without Node (L7).
 - **Follow-up from #587's review:** in `pump/synth/pump-synth-worklet.js` the `WARM_TYPE` block sets `at[type] = Infinity` after a throw, which does not stop the retry (the next block's frame differs): a warm call that throws is retried every audio block. Use a separate 'failed' flag.
 - **Native pump MASTER LEARN:** on a native run the page cannot send LEARN to the engine (#594 says so in the window): a parity gap for to-do 4.
+### 5 Dec: REC on the native engine, part (a) (build 771, branch `beta-rec-native`; native PR #623)
+- **Plan:** `docs/port/REC-NATIVE.md` (on `native` via #623): every REC mode, where it breaks on native, the design per mode, and the order: (a) tracker REC + count-in, (b) desktop PATTERN takes on the native input, (c) Android input.
+- **What the owner saw:** most likely the toast "Not using Native (beta) for this song: the REC count-in needs Classic or Tight timing". `blocked()` sent every PLAY with REC on and COUNT-IN set (default 1 BAR) to the old engine. "REC off" is only the toast for turning REC off.
+- **Found:** tracker REC during a native run dropped every note. `host.row` (the native playhead) never fed `rec.hist`, so `recStep` returned null ("counting in"). The time bases also differed (native rows are on `performance.now()`, `recLive` used `p2a`).
+- **Page fix (this build):**
+  - `recHistNat(it)` logs the native steps in time order. `recLive` / `recOff` read the press on `performance.now()` during a native run.
+  - The count-in no longer falls back when the client says `countInOk()` (hello `caps.countIn` + `caps.metro`). `begin` works out `tp.ncCi` (beats, as tStart: REC on, from stopped, not slaved).
+  - The client sends `play {ci}`. `host.played` shows COUNT on the REC button for the count.
+  - Client `?v=24` -> `25`.
+- **Native (#623, NEEDS FABLE REVIEW):**
+  - `thunder_live_play_opts.count_in` (0..8) and `THUNDER_LIVE_CAP_COUNT_IN`. The play's start frame gets the first click and the song starts n beats later. The clicks are the metronome's voice and sound with METRONOME off.
+  - `ci` on both shells' `play`; hello `countIn`.
+  - Until #623 is in a shell build the page behaves as before (falls back, says why).
+- Tests: `tests/native-rec.test.js` (7, new); source-guard counts in `native-client-inert` (NCON 27, NC 27, tp.nc 40 / 36 lines), the pc5 and sw-play fake pages given `rec`.
+- **Left:** (b) PATTERN takes on the desktop native input (page only, design in REC-NATIVE 2 (b)); (c) Android input (RECORD_AUDIO, AAudio capture into `input_capture`, `rec.*` in `BridgeTranslator.kt` / JNI: top model); native input monitoring (not planned: use the interface's direct monitoring).
+
 ### 5 Dec: live pad presets during PLAY on native (build 768, was 767 on its branch, branch `beta-live-preset-native`)
 - **Owner's report (5 Dec 16:30, Fold, signed Android beta 1204 = native cbb6d54, with #586; page 754):** "Using the Machine engine on mobile, changes to the presets aren't picking up until pressing STOP then PLAY."
 - **Cause (page side, found and fixed):** the page's only look at the kit during PLAY, `coreKitCheck()`, is called from `coreMsg` (index.html, the `rows` messages of the WASM core's worklet). A native run never gets those messages (the shell sends `rows` events to the client's playhead, not to `coreMsg`), so `NC.kitCheck` never ran: a live pad's preset or knob edit (kit text changed, voice list `kv` unchanged; a live pad has no render, so `NC.pad` sends nothing either) produced NO `kit.load` until the next PLAY (`coreSyncAll` -> `NC.kit`). #586's param-update path was never reached. (Also: `NC.kitCheck` compared `kitV()` with `P.kitSig`, which is `kv|kit`, so it could never be equal; harmless but it did a full compare on every call.)
@@ -1551,7 +1586,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - SING (it is Thunder's own Vox voice).
    Lead's call: ACID's and BREAK's built-in sequencers are not ported (the tracker is the sequencer); their sound engines are.
 
-3. **Recording on native.** Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
+3. **Recording on native.** (5 Dec evening: part (a) built, build 771 + native #623 for the count-in, plan `docs/port/REC-NATIVE.md`; (b) desktop pattern takes and (c) Android input are left; test items in the punch list.) Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
 4. **Web / native parity audit** (owner wants the same features on both). Started 5 Dec as `docs/port/PARITY-AUDIT.md` on `native` (PR "Docs: web vs native parity audit"). Work its recommended order. Known so far: recording; a …chains **pump module** cannot run on native ("can't run a pump module", owner 5 Dec); the pump synths' live twins and …waves live; the new pump synths (to-do 2).
 5. ~~**Debug panel: hide its on-screen target, open it from Settings.**~~ **DONE in build 756** (branch `beta-debug-panel-settings`; the shell half is open, see the 5 Dec entry). The owner wants the floating debug target hidden by an option, and a way to open the debug panel (to copy the report) from the bottom of the Settings menu.
 6. **Bugs (owner, 5 Dec):**
@@ -1580,6 +1615,16 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)**
+- [ ] **Fold (Android native app) and Mac (native app):** play a song, open auto master (Mixer, AUTO MASTER), press LEARN. Pass: the stop button counts the seconds, the display draws (curves, spectrum, loudness), and the song's STOP ends the learn (the window says learned). Also press LEARN with the song stopped, then PLAY: it starts counting.
+- [ ] **Build 770 (needs shells with #622):** play, LEARN, let it play, STOP. Pass: toast “pump MASTER learned the song (x LUFS)” and the FX screen row reads LEARNED x LUFS. Save, reload the song, PLAY: auto master is already learned (no LEARN needed).
+
+**REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)**
+- [ ] **Fold (Android beta with #623) and Mac / Windows native app: REC with COUNT-IN OFF.** Song playing on Native, REC on, cursor on a track: tap pads / play keys / a MIDI keyboard. The notes appear on the steps you played them on (TICKS timing: with a DEL for lateness). The song stays on Native (no "Not using Native" toast).
+- [ ] **Same devices: REC with COUNT-IN 1 BAR (and 2 BARS), from stopped.** PLAY: 4 (8) clicks, the REC button reads COUNT, then the song starts on the beat after the last click on the Native engine (no "Not using Native" toast). Notes played during the count are not written; notes after it are. Works with METRONOME OFF too.
+- [ ] **Same devices: STOP during the count-in.** No more clicks, the song never starts.
+- [ ] **Older app build (without #623), build 771 page:** REC + COUNT-IN still plays on the old engine and says why, as before.
 
 **Live pad presets during PLAY (5 Dec; build 768)**
 - [ ] **Fold (Android native app):** play a song with a Machine pad (also try Bass / Acid), open the Synth page and change that pad's preset, then a knob. Pass = heard on the pad's next note about a second after you stop moving the control, without STOP and PLAY; the song keeps playing without a gap. If not, copy the playback report (Settings > App > Diagnostics) into the chat.
