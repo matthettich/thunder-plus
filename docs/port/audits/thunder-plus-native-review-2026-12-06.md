@@ -154,3 +154,18 @@ A follow-up check of `FxHost`'s member-buffer declarations shows that `Lb_` and 
 **Correction:** NAT-010 was withdrawn after confirming the FX host's internal scratch buffers include two padding samples. It is not counted among actionable findings.
 
 **Verification limit:** Source inspection only. No builds, tests, sanitizers, Android device runs, or physical MIDI/audio-device tests were performed.
+
+
+## Review pass update — DSP modules and platform audio lifecycle
+
+**Additional files inspected on `native`:**
+- `native/core/src/fx/fxhost.cpp` and `.h` (effect-plan commit, block splitting, slot execution, nap/sleep path, odd-sized final blocks)
+- `native/core/src/fx/fxbank.cpp` (track/master FX host wiring, event and parameter queues, pump latency reporting)
+- `native/core/src/modfx/mod_convolve.cpp`, `mod_spectral.cpp`, `mod_reverbs.cpp`, `mod_delays.cpp`, and `mod_voice.cpp` (selected DSP module families, state allocation, block processing, parameter/index handling)
+- `native/core/src/modfx/modfx.h` and `util.h` (module block-size gate, fixed-buffer and typed-array contracts)
+- `native/desktop/shared/audio_miniaudio.cpp`, `audio_devices.cpp`, and their public interfaces (enumeration, device open/start/close, capture callback, latency calculation, reroute/lost notifications)
+- `native/android/app/src/main/cpp/live_jni.cpp` and `jni.cpp` (live startup, stream reopen, teardown, legacy test-core startup/stop)
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The FX host normalizes absent/invalid beat-clock inputs before its sleep logic, limits MODFX calls to the documented 128-frame block contract, and splits larger FX-host calls into bounded chunks. The inspected spectral and convolution paths allocate their working storage up front and guard parameter-derived table/index selection. Desktop device enumeration and open/close state are serialized around the shared miniaudio context; output reroute notification is intentionally atomic-only, while the existing stale latency/device-identity consequence remains NAT-007. Android stream reopen parks the renderer and discards the old ring before rebuilding, with failed reopen routed through teardown. Existing Android startup exception-safety risk remains NAT-002; this pass did not establish a separate defect beyond that finding.
+
+**Verification limit:** Source inspection only. No builds, tests, sanitizers, Android device runs, or physical audio-device reroute tests were performed. NAT-001 through NAT-009 remain the actionable findings; NAT-010 remains withdrawn. Continue with remaining DSP families and host/platform edge cases before treating the audit as complete.
