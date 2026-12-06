@@ -637,3 +637,28 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulator/device runs, overflow-input execution, or sanitizers were performed. The report now has 23 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-024); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-025 — Android pad-chop and tuner JNI readers bypass the device-state lock
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_jni.cpp:75-82` (declares `g_dev` as the mutex protecting `ma_device` fields and explicitly states that readers must try-lock it while the stream is rebuilt)
+- `native/android/app/src/main/cpp/live_jni.cpp:604-633` (`nativeReopenStream` holds `g_life` and `g_dev` while uninitializing/reinitializing `g.device`)
+- `native/android/app/src/main/cpp/live_jni.cpp:1057-1066` (`nativePadChop` reads `g.device.sampleRate` without `g_life` or `g_dev`)
+- `native/android/app/src/main/cpp/live_jni.cpp:1071-1078` (`nativeTune` reads `g.device.sampleRate` and `g.aaSetBuf` without `g_dev`)
+
+**Issue:** The file documents `g_dev` as the synchronization protecting miniaudio device fields and the AAudio function pointers while start, teardown, and stream reopen change them. `nativePadChop()` obtains a shared engine reference but then reads `g.device.sampleRate` without either of the locks held by the reconfiguration paths. `nativeReopenStream()` keeps the engine published while it uninitializes and reinitializes `g.device`, so a concurrent chop call can read the device structure while miniaudio is rewriting it. `nativeTune()` has the same problem for `g.device.sampleRate` and additionally reads `g.aaSetBuf`, which start/teardown assign or clear under `g_dev`. The atomic `deviceInit` flag does not make these separate non-atomic fields safe to read concurrently. These are C++ data races during a stream rebuild; a chop can also divide its slice positions by an inconsistent or zero sample rate.
+
+**Suggested verification/fix:** Snapshot the required device fields under the documented lock. For `nativePadChop`, take `g_life` briefly to copy the engine and its sample rate together (as `nativePadTake` and `nativePadRemove` already do), or use a consistently applied `g_dev` try-lock and refuse/retry while rebuilding. For `nativeTune`, take `g_dev` while copying `sampleRate` and the AAudio capability flags/pointers, then format the line from local copies after unlocking. Add a concurrent test/fault harness that calls chop and tune while repeatedly reopening and shutting down the stream; run under ThreadSanitizer where the Android native build supports it.
+
+**Confidence:** Confirmed unsynchronized source-level reads against explicitly documented writer locks. No Android runtime or ThreadSanitizer reproduction was performed.
+
+
+## Review pass update — Android JNI device-field synchronization
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_jni.cpp` (device lock contract, nativeStart/teardown/reopen writers, nativePadChop and nativeTune readers)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (stream reopen/watchdog and status/tuner call paths)
+
+**Result:** NAT-025 is the additional reportable issue from this pass. Most status and stream-state readers use `g_dev` with a try-lock and skip their round while the stream is rebuilt; the pad-chop JNI path and tuner status path do not. The engine remains published during a stream-only reopen, so the shared engine reference does not itself protect the separate `ma_device` fields. The fix should snapshot the fields under the existing lock rather than widening lock scope around rendering or control calls.
+
+**Verification limit:** Source inspection only. No builds, tests, emulator/device runs, concurrent reopen stress, or ThreadSanitizer runs were performed. The report now has 24 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-025); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
