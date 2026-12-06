@@ -381,7 +381,7 @@
     try { var ci = host.countIn ? host.countIn() | 0 : 0; if (ci > 0 && NC.countInOk()) m.ci = Math.min(8, ci); } catch (e) { /* ignore */ }   // REC-NATIVE: the COUNT-IN in beats; the engine clicks it and starts the song after it (only with caps.countIn)
     lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
-    metNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
+    metNote(false); llNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
     try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
     // the live state the JS core got at PLAY: PERFORM, the look-ahead, the tempo set while waiting
     try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
@@ -458,7 +458,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
@@ -976,8 +976,20 @@
     if (MET.sent === null && !w.on && !force) { MET.sent = sg; return; }   // never asked and not wanted: the core's own default (off) stands
     MET.sent = sg; send({ t: 'metro', on: !!w.on, lvl: lvl, every: 4 });
   }
+  /* LOW LATENCY (live) (hello caps.lowLat; native live.h thunder_live_low_latency): the page's wish host.lowLat() goes as ONE `lowlat.set {on}` when it differs from the last one sent: before `play`
+     (the engine takes it at the play), at every watch tick (a change in Settings is also sent at once by NC.lowLatSync()), and again after the engine is rebuilt (the shell's default is on).
+     A shell without caps.lowLat is never sent it. */
+  var LL = { sent: null };
+  function lowLatCap() { return !!(NC.on && NC.caps && NC.caps.lowLat === true); }
+  function llNote(force) {
+    if (!lowLatCap() || !tc || down()) return;
+    var w; try { w = host && typeof host.lowLat === 'function' ? host.lowLat() : null; } catch (e) { w = null; }
+    if (w === null || w === undefined) return;
+    var v = w ? 1 : 0; if (!force && LL.sent === v) return;
+    LL.sent = v; send({ t: 'lowlat.set', on: v });
+  }
   function mtrNote(force) {
-    metNote(false);
+    metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -992,7 +1004,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { MET.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { MET.sent = null; LL.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -1066,6 +1078,9 @@
   NC.metersSync = function (force) { mtrNote(!!force); };
   /** NC: METRONOME / CLICK LEVEL / REC changed: the click's setting is looked at again (sent at once when it differs). */
   NC.metroSync = function () { metNote(false); };
+  /** LOW LATENCY (live): the engine has it (hello caps.lowLat): Settings shows its row. lowLatSync sends a changed setting at once (the engine takes it at the next PLAY). */
+  NC.lowLatOk = function () { return lowLatCap(); };
+  NC.lowLatSync = function () { llNote(false); };
   /** REC-NATIVE: the engine can play the REC count-in (`play` {ci}: hello caps.countIn, which needs the engine's click, caps.metro). False: the page keeps handing a count-in PLAY to the old engine. */
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
   function onFxLvl(m) {
