@@ -31,7 +31,7 @@ test('build 756: BUILD, the service-worker cache and the core URL agree, and CHA
   assert.ok(+/const BUILD = (\d+);/.exec(src)[1] >= 756);
   const b = +/const BUILD = (\d+);/.exec(src)[1];
   assert.ok(sw.includes("'thunderplus-v" + b + "'")); assert.ok(sw.includes('core/seq-core.js?v=' + b + '-'));
-  assert.match(src, /const CHANGES = \[\n\s*\[\d+, '5 Dec', \[/); assert.match(src, /\[756, '5 Dec', \['Settings > App has a new Diagnostics part/);
+  assert.match(src, /const CHANGES = \[\n\s*\[\d+, '\d+ Dec', \[/); assert.match(src, /\[756, '5 Dec', \['Settings > App has a new Diagnostics part/);
 });
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const opt = { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 120000 };
