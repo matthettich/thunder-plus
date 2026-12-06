@@ -17,9 +17,10 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-004 | P2 | Stopping a take can discard frames still queued in the capture ring | Confirmed |
 | NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
 | NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
-| NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |\n| NAT-010 | P1* | Odd-sized FX blocks write one sample past the block | Confirmed conditional on odd frame count |
+| NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
+| NAT-010 | P1* | Odd-sized FX blocks write one sample past the block | Confirmed conditional on odd frame count |
 
-`P1*` applies when multiple live handles using pump effects are processed on distinct audio threads. The current shell paths inspected use one live engine.
+`P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads; NAT-010 requires an odd-sized FX block. The inspected shell paths use one live engine, and runtime frame-size parity has not yet been verified.
 
 ### NAT-001 — Gap-fill allocation bypasses recording-size cap
 
@@ -91,12 +92,13 @@ This review did not run CI or local tests. Findings are based on source inspecti
 
 ## Suggested verification order
 
-1. NAT-001: deterministic gap crossing the take cap.
-2. NAT-004: stop with accepted frames queued.
-3. NAT-002: injected post-device-init failure and successful subsequent restart.
-4. NAT-003: two live handles/pump effects on separate audio threads under TSan.
-5. NAT-005 and NAT-006: allocation/callback fault injection in worker threads.
-6. NAT-007: simulated output reroute with changed latency and identity.
+1. NAT-010: odd-sized FX blocks and odd final chunks under ASan.
+2. NAT-001: deterministic gap crossing the take cap.
+3. NAT-004: stop with accepted frames queued.
+4. NAT-002: injected post-device-init failure and successful subsequent restart.
+5. NAT-003: two live handles/pump effects on separate audio threads under TSan.
+6. NAT-005 and NAT-006: allocation/callback fault injection in worker threads.
+7. NAT-007: simulated output reroute with changed latency and identity.
 
 ## Scope and handoff
 
