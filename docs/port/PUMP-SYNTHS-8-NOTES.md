@@ -2,7 +2,7 @@
 
 ## What this change does
 - Pin `matthettich/pump` at `200f82ea1b00310208602cb26c4a6939ddf6330e` (merge of pump PR #14). `wasm/build.sh` there makes a `pump-synth.wasm` byte-identical to the one web build 754 shipped (SHA-256 `3f3a4a82...c4aef8`).
-- Two files (TuneEngine.hpp, StutterEngine.hpp) stay at c034b67 through `third_party/overlay-pump.sh`, because the page's `pump/pump.wasm` and goldens still hold the old TUNE / STUTTER (see PINS.md).
+- (Was: two files, TuneEngine.hpp and StutterEngine.hpp, stayed at c034b67 through `third_party/overlay-pump.sh`. Gone on 6 Dec: the page's `pump/pump.wasm` is built from the pin since web build 776; see PINS.md.)
 - `pumpsynthtable.inc` regenerated (21 instruments); `pumpsynth.cpp` runs the first 13 (`kPsynTypes`), `psyn_cases.inc` is unchanged (`psyn-dump.mjs` has `NATIVE_TYPES = 13`); `psyn_warm_type` is exported by the CMake wasm link; the eight live twin keys are dry in `padFxApplies`; `song_golden.inc` regenerated (the page's JSON goldens grew).
 - Native still answers "unsupported" for pacid pkit pmodal pphase pprism pvector pzip pbreak and their `...l` twins, as before.
 

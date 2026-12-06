@@ -5,12 +5,13 @@
 # Since pump e43ee10 (pump PR #6, fix/synth-table-reads; the pin moved past it to a4635be on 29 Nov) the four patches this script carried (WOB sub phase wrap, BandWaves::read, GLOSS DigiWaves::read, the SynthBase::run insertion sort)
 # are upstream and are GONE from here (docs/port/REPIN-NATIVE-NOTES.md). (1 Dec: the PS block at the END of this script adds the pump_prepare / pump_adopt API and two thread-safety changes, host builds only.) No bug-fix patch is left: f4 aligned(16) is upstream since 59d7ea5. Instead the script FAILS when the checkout does not hold those fixes (a pin moved back to an older commit would silently
 # reintroduce the over-reads and the per-block allocation).
-# Usage: prepare-pump.sh PUMP_PIN_DIR OUT PUMP_FX_OLD_DIR      (OUT gets common/ wasm/ plugins/)
+# Usage: prepare-pump.sh PUMP_PIN_DIR OUT      (OUT gets common/ wasm/ plugins/)
 set -e
 P=$1; O=$2
-[ -n "$P" ] && [ -n "$O" ] && [ -n "$3" ] || { echo "usage: prepare-pump.sh PUMP_DIR OUT PUMP_FX_OLD_DIR" >&2; exit 2; }
-# the tree is the pin with two files from the older pump-fx-old commit (overlay-pump.sh says why); $3 is that checkout
-sh "$(dirname "$0")/overlay-pump.sh" "$P" "$3" "$O"
+[ -n "$P" ] && [ -n "$O" ] || { echo "usage: prepare-pump.sh PUMP_DIR OUT" >&2; exit 2; }
+# the tree is a copy of the pin (common/ wasm/ plugins/); until 6 Dec it had two files of c034b67 laid over it (the old TUNE / STUTTER overlay, gone since the page ships a pump.wasm built from the pin)
+rm -rf "$O"; mkdir -p "$O"
+for d in common wasm plugins; do cp -r "$P/$d" "$O/$d"; done
 [ ! -d "$O/plugins/machine" ] || { echo "prepare-pump.sh: plugins/machine (GPL) is in the checkout" >&2; exit 1; }
 # The upstream fixes this script used to patch in (each must be there exactly once):
 need() { [ "$(grep -cF -- "$2" "$O/$1")" -eq 1 ] || { echo "prepare-pump.sh: $1 does not hold the upstream fix (expected once: $2): the pin is older than it must be" >&2; exit 1; }; }
