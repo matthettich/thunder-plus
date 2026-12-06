@@ -92,6 +92,10 @@ int main() {
   s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[0.5,0.25],\"id\":60}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[],\"id\":61}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":9,\"kind\":\"mod\",\"v\":[1],\"id\":62}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":60", "\"ok\":false", "\"error\":\"rc "}) != "", "fx.values on an empty slot: the core refuses, the ask gets {ok:false, error}: %s", sink.find({"\"id\":60"}).c_str());
   CHECK(sink.find({"\"id\":61", "\"ok\":false", "1..512"}) != "" && sink.find({"\"id\":62", "\"ok\":false", "slot must be 0..7"}) != "", "fx.values refusals carry ok:false and error");
+  // ML: the pump windows' ops reach the core (caps.fxHold; a type the core does not know is its E_ARG as an err; a hold for a slot with nothing in it is accepted: the audio side drops it)
+  CHECK(sink.find({"\"id\":2", "\"fxHold\":true"}) != "", "hello caps: fxHold true");
+  s.post("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pnope\"}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"mask\":2}"); s.post("{\"t\":\"fx.telOff\",\"tr\":\"m\",\"slot\":0}"); s.drain();
+  CHECK(sink.count("\"where\":\"fx.hold\"") == 0 && sink.count("\"where\":\"fx.telOff\"") == 0 && sink.count("\"where\":\"fx.telOn\"") == 1 && sink.find({"\"where\":\"fx.telOn\"", "rc -1"}) != "", "fx.hold / fx.telOn / fx.telOff reach the core; an unknown pump type is refused there (%d errs)", sink.count("\"where\":\"fx.telOn\""));
   // R-1: the limits, refused at once with an error reply for an ask
   CHECK(!s.post("{\"t\":\"song.load\",\"S\":\"" + std::string(tpd::kMaxSongBytes, 'x') + "\",\"id\":70}"), "a song.load over 16 MiB is refused by post()");
   CHECK(sink.find({"\"id\":70", "\"ok\":false", "16 MiB"}) != "" && sink.find({"\"where\":\"song.load\"", "refused"}) != "", "... with an err and an error reply");

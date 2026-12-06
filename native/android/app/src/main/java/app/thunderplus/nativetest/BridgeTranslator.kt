@@ -67,6 +67,10 @@ object BridgeTranslator {
             override fun equals(other: Any?) = other is FxValues && track == other.track && slot == other.slot && kind == other.kind && v.contentEquals(other.v) && at == other.at && id == other.id
             override fun hashCode() = (((track * 31 + slot) * 31 + kind) * 31 + v.contentHashCode()) * 31 + at.hashCode()
         }
+        /** ML (docs/port/MASTER-LEARN-NATIVE.md): a pump window's hold ([kind] 0..3; MASTER LEARN is kind 3, a = 1 start / 2 finish / 3 cancel) and its watching ([back] 0..32768 samples, [mask] the feeds 0..15). [type]: the page's slot type ("pmaster"). */
+        data class FxHold(val track: Int, val slot: Int, val type: String, val kind: Int, val a: Double, val b: Double, val c: Double, val d: Double) : LiveCall()
+        data class FxTelOn(val track: Int, val slot: Int, val type: String, val back: Int, val mask: Int) : LiveCall()
+        data class FxTelOff(val track: Int, val slot: Int) : LiveCall()
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
@@ -250,6 +254,22 @@ object BridgeTranslator {
                 val d = DoubleArray(a.length()) { val x = a.opt(it); if (x is Number) x.toDouble() else Double.NaN }
                 if (d.any { it.isNaN() || it.isInfinite() }) return refuse("fx.values: a value is not a number")
                 call(LiveCall.FxValues(tr, slot, kind, d, at(j), id))
+            }
+            "fx.hold", "fx.telOn", "fx.telOff" -> {   // ML: fx.hold {tr, slot, type, kind, a?..d?}; fx.telOn {tr, slot, type, back?, mask?}; fx.telOff {tr, slot}
+                val tr = track(j.opt("tr")) ?: return refuse("$t: bad tr")
+                val slot = j.optInt("slot", -1); if (slot !in 0..7) return refuse("$t: slot must be 0..7")
+                if (t == "fx.telOff") return call(LiveCall.FxTelOff(tr, slot))
+                val type = j.optString("type", ""); if (type.isEmpty() || type.length > 15 || type[0] != 'p') return refuse("$t: type must be a pump effect's slot type (\"pmaster\")")
+                if (t == "fx.hold") {
+                    val kind = j.optInt("kind", -1); if (kind !in 0..3) return refuse("fx.hold: kind must be 0..3")
+                    val v = DoubleArray(4); val names = arrayOf("a", "b", "c", "d")
+                    for (i in 0..3) { if (j.has(names[i]) && !j.isNull(names[i])) { val x = j.opt(names[i]); if (x !is Number) return refuse("fx.hold: ${names[i]} must be a number"); v[i] = x.toDouble() }; if (v[i].isNaN() || v[i].isInfinite()) return refuse("fx.hold: a value is not a number") }
+                    call(LiveCall.FxHold(tr, slot, type, kind, v[0], v[1], v[2], v[3]))
+                } else {
+                    val back = if (j.has("back")) j.optInt("back", -1) else 8192; if (back !in 0..32768) return refuse("fx.telOn: back must be 0..32768")
+                    val mask = if (j.has("mask")) j.optInt("mask", -1) else 15; if (mask !in 0..15) return refuse("fx.telOn: mask must be 0..15")
+                    call(LiveCall.FxTelOn(tr, slot, type, back, mask))
+                }
             }
             "buf.use" -> {
                 val kind = j.optString("kind", "pad")

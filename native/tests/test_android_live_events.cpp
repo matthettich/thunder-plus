@@ -117,6 +117,13 @@ int main() {
     w->n = 60000; w->h.bytes = (uint16_t)sizeof buf; CHECK(eventToJson(buf, (int)sizeof buf, &o) && o.find("\"n\":12,") != std::string::npos, "n is clamped to 12: %s", o.substr(0, 60).c_str());
     CHECK(!eventToJson(buf, 10, &o), "a short header is refused");
   }
+  {   // ML: a pump window's report as fx.tel (base64 float32, exact)
+    thunder_live_fx_tel h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 32; h.slot = 0; h.pump_type = 26; h.seq = 7; h.lat = 4454; h.n_t = 2; h.n_rings = 2; h.ring_n[0] = 0; h.ring_n[1] = 1; h.ring_pos[0] = 10; h.ring_pos[1] = 99; h.sr = 48000;
+    const float t[2] = {1.0f, -2.5f}, r[1] = {0.5f};
+    const std::string o = fxTelToJson(&h, t, r);
+    CHECK(o == "{\"t\":\"fx.tel\",\"tr\":32,\"slot\":0,\"pt\":26,\"seq\":7,\"sr\":48000,\"lat\":4454,\"lost\":0,\"t64\":\"AACAPwAAIMA=\",\"rings\":[{\"k\":0,\"pos\":10,\"d64\":\"\"},{\"k\":1,\"pos\":99,\"d64\":\"AAAAPw==\"}]}", "fx.tel json: %s", o.c_str());
+    h.n_rings = 0; h.n_t = 0; CHECK(fxTelToJson(&h, t, r).find("\"t64\":\"\",\"rings\":[]}") != std::string::npos, "an empty report is valid JSON");
+  }
   std::printf(g_fail ? "FAILED: %d\n" : "ok\n", g_fail);
   return g_fail ? 1 : 0;
 }

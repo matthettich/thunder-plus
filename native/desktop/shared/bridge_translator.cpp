@@ -251,6 +251,22 @@ Translation translate(const std::string& raw) {
     c.at = atOf(j);
     return callOf(std::move(c));
   }
+  // ML (docs/port/MASTER-LEARN-NATIVE.md): a pump window's hold and its watching. fx.hold {tr, slot, type, kind 0..3, a?, b?, c?, d?}; fx.telOn {tr, slot, type, back? 0..32768, mask? 0..15}; fx.telOff {tr, slot}.
+  if (t == "fx.hold" || t == "fx.telOn" || t == "fx.telOff") {
+    c.op = t == "fx.hold" ? Op::FxHold : t == "fx.telOn" ? Op::FxTelOn : Op::FxTelOff;
+    if (!trackOf(j.get("tr"), &c.track)) return refuse(t + ": bad tr");
+    c.slot = ival(j, "slot", -1); if (c.slot < 0 || c.slot > 7) return refuse(t + ": slot must be 0..7");
+    if (c.op == Op::FxTelOff) return callOf(std::move(c));
+    c.kind = std::string(j.str("type")); if (c.kind.empty() || c.kind.size() > 15 || c.kind[0] != 'p') return refuse(t + ": type must be a pump effect's slot type (\"pmaster\")");
+    if (c.op == Op::FxHold) {
+      c.n = ival(j, "kind", -1); if (c.n < 0 || c.n > 3) return refuse("fx.hold: kind must be 0..3");
+      for (const char* k : {"a", "b", "c", "d"}) { double d = 0; if (has(j, k)) { Json e = j.get(k); if (!e.isNum()) return refuse(std::string("fx.hold: ") + k + " must be a number"); d = e.asNum(); } if (!std::isfinite(d)) return refuse("fx.hold: a value is not a number"); c.vals.push_back(d); }
+      return callOf(std::move(c));
+    }
+    c.frames = has(j, "back") ? ival(j, "back", -1) : 8192; if (c.frames < 0 || c.frames > 32768) return refuse("fx.telOn: back must be 0..32768");
+    c.kinds = has(j, "mask") ? ival(j, "mask", -1) : 15; if (c.kinds < 0 || c.kinds > 15) return refuse("fx.telOn: mask must be 0..15");
+    return callOf(std::move(c));
+  }
   if (t == "recovery.put") {
     c.op = Op::RecoveryPut; Json p = j.get("project");
     if (!p.isStr() || p.asStr().empty() || p.asStr().size() > kRecoveryMaxChars) return ign;   // not stored: the older copy stays (the page's RCV_MAX)
