@@ -168,7 +168,7 @@ A follow-up check of `FxHost`'s member-buffer declarations shows that `Lb_` and 
 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The FX host normalizes absent/invalid beat-clock inputs before its sleep logic, limits MODFX calls to the documented 128-frame block contract, and splits larger FX-host calls into bounded chunks. The inspected spectral and convolution paths allocate their working storage up front and guard parameter-derived table/index selection. Desktop device enumeration and open/close state are serialized around the shared miniaudio context; output reroute notification is intentionally atomic-only, while the existing stale latency/device-identity consequence remains NAT-007. Android stream reopen parks the renderer and discards the old ring before rebuilding, with failed reopen routed through teardown. Existing Android startup exception-safety risk remains NAT-002; this pass did not establish a separate defect beyond that finding.
 
-**Verification limit:** Source inspection only. No builds, tests, sanitizers, Android device runs, or physical audio-device reroute tests were performed. NAT-001 through NAT-009 remain the actionable findings; NAT-010 remains withdrawn. Continue with remaining DSP families and host/platform edge cases before treating the audit as complete.
+**Verification limit:** Source inspection only. No builds, tests, sanitizers, Android device runs, or physical audio-device reroute tests were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Continue with remaining DSP families and host/platform edge cases before treating the audit as complete.
 
 
 ### NAT-011 — Tempo-locked MODFX consumers read beyond the published beat-clock length
@@ -182,3 +182,17 @@ This requires a module's first processed block to be shorter than a later block 
 **Suggested verification/fix:** Add tests that process each tempo-locked module first with a short block and then with a full 128-frame block. Preserve the published clock-length semantics: consumers should not treat samples at indices `>= bpn` as zero-valued beat positions. For Step Gate, handle the tail as the JS undefined/out-of-range case; for `clk_spb`, bound endpoint sampling to the published length or otherwise preserve the JS result when the requested endpoint is absent. Do not simply extend the clock with extrapolated beats unless that is the intended/spec-tested behavior.
 
 **Confidence:** Confirmed source-level contract mismatch; runtime audible impact not reproduced in this review.
+
+
+## Review pass update — remaining MODFX DSP families
+
+**Additional files inspected on `native`:**
+- `native/core/src/modfx/mod_cv.cpp` (CV utilities, pitch follow/track, divider, Euclidean and block-fill behavior)
+- `native/core/src/modfx/mod_gen.cpp`, `bbexpr.cpp`, and `bbexpr.h` (Chaos integration, Bytebeat timing, formula parser/compiler and bytecode execution)
+- `native/core/src/modfx/mod_basic.cpp`, `mod_filters.cpp`, `mod_stereo.cpp`, and `mod_misc.cpp` (basic studio effects, filters, stereo utilities, harmonizer, Blip drum, Life, Resonator and Degrade)
+- `native/core/src/modfx/mod_mods.cpp` (optional Marbles/Tides wrappers and fixed-size input/output copies)
+- `native/core/src/modfx/modfx.cpp`, `modfx.h`, `util.h`, and `bfutil.h` (registry, module run gate, shared buffers and numeric helpers)
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The MODFX entry point refuses negative or over-128-frame blocks before dispatch; fixed-size full-buffer fills and copies are consistent with the documented 128-sample buffer contract. The inspected CV ring/window indices are bounded by their allocated lengths, Bytebeat's per-sample phase increment is capped, Chaos' interpolation/substep loops are bounded, and the optional Marbles/Tides wrappers constrain copies and DSP calls to their fixed input/output capacities. This is a source-review assessment only; it does not establish runtime equivalence or audible behavior.
+
+**Verification limit:** No builds, tests, sanitizers, Android device runs, or audio-device runs were performed. NAT-011 remains a confirmed source-level clock-length contract mismatch, with runtime impact not reproduced. NAT-010 remains withdrawn. Continue with remaining host integration, concurrency and lifecycle edge cases before treating the audit as complete.
