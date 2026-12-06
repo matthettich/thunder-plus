@@ -18,6 +18,7 @@
 #include <string>
 
 #include "chains/cdiff.h"
+#include "fx/pumpfx.h"   // ML: pump::hold / tel / rings and PumpGate (the pump windows)
 #include "engine/layer_pe.h"
 #include "live/dump_plain.h"
 #include "midi/midi_spp.h"
@@ -94,7 +95,8 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       if (!h->chains_ || !h->chains_->valid()) return fail("out of memory (chains)");
       h->chains_->stop();
     }
-    if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); }  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
+    if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); }
+    if (o.flags & THUNDER_LIVE_F_EFFECTS) h->telSubs_.reset(new FxTelSub[kFxTelSubs]);   // ML: the pump windows' feeds (~570 KB), made here, before the audio thread exists  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
     if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->setMasterHook(); }   // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
@@ -679,6 +681,84 @@ int LiveHost::fxValues(int track, int slot, int kind, const double* v, int n, in
   if (!fxValues_.push(r)) { cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }
   return THUNDER_LIVE_OK;
 }
+// ML (docs/port/MASTER-LEARN-NATIVE.md): the pump windows, control side. The page's slot type string ("p" + the pump name) to the pump type, -1 when it is not one.
+static int pumpTypeOfName(const char* type) {
+  if (!type || type[0] != 'p') return -1;
+  for (int pt = 0; pt < kPumpTypes; pt++) { const char* k = fx_pump_key(pt); if (k && std::strcmp(type + 1, k) == 0) return pt; }
+  return -1;
+}
+int LiveHost::fxHold(int track, int slot, const char* type, int kind, double a, double b, double c, double d) {
+  if (!(flags_ & THUNDER_LIVE_F_EFFECTS) || !fxBank_) return THUNDER_LIVE_E_STATE;
+  if (track < 0 || track > THUNDER_LIVE_MASTER || slot < 0 || slot >= kFxSlots || kind < 0 || kind > 3) return THUNDER_LIVE_E_ARG;
+  const int pt = pumpTypeOfName(type); if (pt < 0) return THUNDER_LIVE_E_ARG;
+  const double v[4] = {a, b, c, d};
+  for (double x : v) if (!finite(x) || !std::isfinite((float)x)) return THUNDER_LIVE_E_ARG;
+  LiveCmd cm; cm.type = LiveCmdType::FxHold; cm.at = -1; cm.i0 = track; cm.i1 = slot; cm.i2 = pt | (kind << 8); cm.x = a; cm.y = b;
+  const float fc = (float)c, fd = (float)d; uint32_t uc, ud; std::memcpy(&uc, &fc, 4); std::memcpy(&ud, &fd, 4);
+  cm.i64a = (int64_t)(((uint64_t)ud << 32) | (uint64_t)uc);
+  return push(cm);
+}
+int LiveHost::fxTelOn(int track, int slot, const char* type, int back, uint32_t mask) {
+  if (!(flags_ & THUNDER_LIVE_F_EFFECTS) || !fxBank_ || !telSubs_) return THUNDER_LIVE_E_STATE;
+  if (track < 0 || track > THUNDER_LIVE_MASTER || slot < 0 || slot >= kFxSlots || back < 0 || back > 32768 || mask > 0xFu) return THUNDER_LIVE_E_ARG;
+  const int pt = pumpTypeOfName(type); if (pt < 0) return THUNDER_LIVE_E_ARG;
+  int idx = -1;
+  for (int i = 0; i < kFxTelSubs && idx < 0; i++) if (telCtl_[i].track == track && telCtl_[i].slot == slot) idx = i;
+  for (int i = 0; i < kFxTelSubs && idx < 0; i++) if (telCtl_[i].track < 0) idx = i;
+  if (idx < 0) return THUNDER_LIVE_E_BUSY;
+  uint32_t g = ++telGenNext_; if (!g) g = ++telGenNext_;
+  LiveCmd cm; cm.type = LiveCmdType::FxTel; cm.at = -1; cm.i0 = track; cm.i1 = slot; cm.i2 = idx; cm.x = back;
+  cm.i64a = (int64_t)(((uint64_t)g << 32) | ((uint64_t)mask << 16) | (uint64_t)(pt + 1));
+  FxTelSub& S = telSubs_[idx]; const uint32_t old = S.gen.load(std::memory_order_relaxed);
+  S.gen.store(g, std::memory_order_release);   // before the command: the first report of this watching is already welcome
+  const int rc = push(cm); if (rc) { S.gen.store(old, std::memory_order_release); return rc; }
+  telCtl_[idx].track = track; telCtl_[idx].slot = slot;
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::fxTelOff(int track, int slot) {
+  if (!(flags_ & THUNDER_LIVE_F_EFFECTS) || !fxBank_ || !telSubs_) return THUNDER_LIVE_E_STATE;
+  if (track < 0 || track > THUNDER_LIVE_MASTER || slot < 0 || slot >= kFxSlots) return THUNDER_LIVE_E_ARG;
+  int idx = -1; for (int i = 0; i < kFxTelSubs; i++) if (telCtl_[i].track == track && telCtl_[i].slot == slot) idx = i;
+  if (idx < 0) return THUNDER_LIVE_OK;
+  LiveCmd cm; cm.type = LiveCmdType::FxTel; cm.at = -1; cm.i0 = track; cm.i1 = slot; cm.i2 = idx; cm.i64a = 0;
+  FxTelSub& S = telSubs_[idx]; const uint32_t old = S.gen.load(std::memory_order_relaxed);
+  S.gen.store(0, std::memory_order_release);
+  const int rc = push(cm); if (rc) { S.gen.store(old, std::memory_order_release); return rc; }
+  telCtl_[idx].track = -1; telCtl_[idx].slot = -1;
+  return THUNDER_LIVE_OK;
+}
+// ML, CONSUMER (one thread). Takes the middle frame of the next subscription that has one; hands it out only if it belongs to the watching in force. The first frame of a watching moves the feeds' read counts to where it began.
+int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap) {
+  if (!out || tcap < 0 || rcap < 0 || (tcap > 0 && !t) || (rcap > 0 && !rings)) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  if (!telSubs_) return THUNDER_LIVE_E_STATE;
+  for (int j = 0; j < kFxTelSubs; j++) {
+    const int i = (int)((telCursor_ + (uint32_t)j) % (uint32_t)kFxTelSubs); FxTelSub& S = telSubs_[i];
+    const uint32_t g = S.gen.load(std::memory_order_acquire); if (!g) continue;
+    if (!(S.mid.load(std::memory_order_acquire) & 4u)) continue;
+    S.front = S.mid.exchange(S.front, std::memory_order_acq_rel) & 3u;
+    const FxTelFrame& F = S.buf[S.front];
+    if (F.gen != g) continue;   // made for an earlier watching of this subscription
+    if (S.cgen != g) { S.cgen = g; for (int k = 0; k < kFxTelRings; k++) S.fr[k].store(F.ringFrom[k], std::memory_order_release); }
+    thunder_live_fx_tel o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o;
+    o.track = F.track; o.slot = F.slot; o.pump_type = F.pt; o.seq = F.seq; o.lat = F.lat; o.n_rings = F.nRings; o.ring_lost = F.lost; o.sr = sr_;
+    o.n_t = F.len < tcap ? F.len : tcap; if (o.n_t > 0) std::memcpy(t, F.t, sizeof(float) * (size_t)o.n_t);
+    int used = 0;
+    for (int k = 0; k < kFxTelRings; k++) {
+      o.ring_pos[k] = F.ringPos[k];
+      const uint32_t r = S.fr[k].load(std::memory_order_relaxed), w = F.ringW[k];
+      uint32_t n = w - r; if (n > kFxTelFifo) n = 0;   // (never: the writer keeps w - r within the FIFO)
+      uint32_t take = n; if (take > (uint32_t)(rcap - used)) take = (uint32_t)(rcap - used);
+      for (uint32_t q = 0; q < take; q++) rings[used + (int)q] = S.fifo[k][(w - take + q) & (kFxTelFifo - 1)];
+      used += (int)take; o.ring_n[k] = (int32_t)take;
+      if (n) S.fr[k].store(w, std::memory_order_release);
+    }
+    std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); if (sz >= 4) std::memcpy(out, &o.size, 4);
+    telCursor_ = (uint32_t)(i + 1);
+    return 1;
+  }
+  return 0;
+}
 int LiveHost::masterConfig(const uint8_t* mst, size_t n, bool safety) {
   if (!(flags_ & THUNDER_LIVE_F_MASTER) || !mchain_) return THUNDER_LIVE_E_STATE;
   collect();
@@ -994,6 +1074,7 @@ void LiveHost::quantum() {
   applyLiveParams();                                   // n1/live-params: parameter updates of live pads, heard at once
   retryStalledPlay(qStart);
   if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // (a stalled play that started now)
+  if (nHoldWait_) retryHolds();                         // ML: holds that met the pump gate closed, before the new commands (their order is kept)
   applyCommands(qStart, qStart + kLiveQuantum);
   if (testFxSeam_) testFxSeam_(testFxSeamUser_);   // TEST ONLY (null in a product): between the command loop and the effects drain
   applyFxParams(qStart, nFxParams);
@@ -1120,6 +1201,8 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (meterBank_) { if (c.x > 0) { meterBank_->setRate(c.x); metersOn_ = true; } else metersOn_ = false; }
       break;
     case LiveCmdType::MetersSet: applyMetersSet(c); break;   // M1
+    case LiveCmdType::FxHold: applyFxHold(c); break;   // ML
+    case LiveCmdType::FxTel: applyFxTel(c); break;     // ML
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
   }
 }
@@ -1240,6 +1323,78 @@ void LiveHost::applyFxValues(int64_t qStart, uint32_t n) {   // PP: at most the 
     const double now = (double)qStart / sr_, at = r.at < 0 || r.at - off_ < qStart ? now : (double)(r.at - off_) / sr_;
     FxHost& H = fxBank_->host(r.track);
     if (r.kind == THUNDER_LIVE_FXV_PUMP) H.psetPumpRt(at, r.slot, r.pv, r.n); else H.psetModRt(at, r.slot, r.mp, r.n);   // the host's queues; applied by the first block that starts within 64 samples of `at`
+  }
+}
+// ML, AUDIO (docs/port/MASTER-LEARN-NATIVE.md). A hold: pump_hold on the slot's instance inside an audio PumpGate (an atomic store in pump MASTER). true: done, or dropped because the slot is gone / of another type now;
+// false: the gate was closed (the control thread is making a pump instance): the caller keeps it for the next quantum. No allocation, no lock, no log.
+bool LiveHost::holdNow(int track, int slot, int pt, int kind, float a, float b, float c, float d) {
+  if (!fxBank_ || track < 0 || track > kSongNT) return true;
+  const int h = fxBank_->host(track).pumpHandle(slot, pt); if (h < 0) { fxHoldMiss_++; return true; }
+  PumpGate g(true); if (!g.ok) return false;
+  pump::hold(h, kind, a, b, c, d);
+  return true;
+}
+void LiveHost::applyFxHold(const LiveCmd& c) {
+  const uint64_t u = (uint64_t)c.i64a; const uint32_t uc = (uint32_t)u, ud = (uint32_t)(u >> 32); float fc, fd; std::memcpy(&fc, &uc, 4); std::memcpy(&fd, &ud, 4);
+  const FxHoldWait w{c.i0, c.i1, c.i2 & 0xFF, (c.i2 >> 8) & 0xFF, (float)c.x, (float)c.y, fc, fd, 0};
+  if (nHoldWait_ == 0 && holdNow(w.track, w.slot, w.pt, w.kind, w.a, w.b, w.c, w.d)) return;   // (one waiting already: this one waits behind it, the order is kept)
+  if (nHoldWait_ < 8) holdWait_[nHoldWait_++] = w; else fxHoldDrop_++;
+}
+void LiveHost::retryHolds() {
+  int k = 0;
+  for (int i = 0; i < nHoldWait_; i++) {
+    FxHoldWait w = holdWait_[i];
+    if (k == 0 && holdNow(w.track, w.slot, w.pt, w.kind, w.a, w.b, w.c, w.d)) continue;   // (a hold behind one that still waits waits too)
+    if (++w.tries >= 64) { fxHoldDrop_++; continue; }
+    holdWait_[k++] = w;
+  }
+  nHoldWait_ = k;
+}
+void LiveHost::applyFxTel(const LiveCmd& c) {
+  if (!telSubs_ || !fxBank_ || c.i2 < 0 || c.i2 >= kFxTelSubs) return;
+  FxTelSub& S = telSubs_[c.i2];
+  if (S.on) { fxBank_->host(S.track).setTelWatch(S.slot, false); S.on = false; }
+  const uint64_t u = (uint64_t)c.i64a; const int ptp1 = (int)(u & 0xFFFFu);
+  if (!ptp1 || c.i0 < 0 || c.i0 > kSongNT) return;   // off
+  S.on = true; S.first = true; S.track = c.i0; S.slot = c.i1; S.pt = ptp1 - 1; S.mask = (uint32_t)((u >> 16) & 0xFu); S.agen = (uint32_t)(u >> 32);
+  S.back = (int)c.x; S.seq = 0; S.lost = 0; S.due = 0;
+  fxBank_->host(S.track).setTelWatch(S.slot, true);
+}
+// ML, AUDIO, step 9: each watched slot's report every 1536 frames at 48 kHz (the worklet's 12 blocks of 128; scaled with the rate). Inside an audio PumpGate (closed: tried again at the next quantum). The snapshot is pump_tel
+// copied (it exchanges the plugin's max-since-last-read meters, as the worklet's one read per report); each feed in the mask appends its new samples to its FIFO (the first report reaches `back` samples back; a full FIFO
+// keeps the oldest unread samples and loses the newest, counted); then the frame is published (triple buffer). Fixed-size copies only: no allocation, no lock, no log.
+void LiveHost::copyFxTel() {
+  if (!telSubs_ || !fxBank_) return;
+  for (int i = 0; i < kFxTelSubs; i++) {
+    FxTelSub& S = telSubs_[i];
+    if (!S.on || qFrame_ < S.due) continue;
+    const int h = fxBank_->host(S.track).pumpHandle(S.slot, S.pt); if (h < 0) continue;
+    PumpGate g(true); if (!g.ok) continue;
+    const int64_t period = std::max<int64_t>(kLiveQuantum, std::llround(sr_ * 1536.0 / 48000.0));
+    S.due = qFrame_ + period;
+    FxTelFrame& F = S.buf[S.bk];
+    int len = pump::tel_len(S.pt); if (len > kFxTelMax) len = kFxTelMax; if (len < 0) len = 0;
+    const float* src = pump::tel(h); if (!src) len = 0; else if (len) std::memcpy(F.t, src, sizeof(float) * (size_t)len);
+    F.gen = S.agen; F.seq = ++S.seq; F.track = S.track; F.slot = S.slot; F.pt = S.pt; F.len = len; F.lat = pump::latency(h);
+    int nr = pump::rings(h); if (nr < 0) nr = 0; if (nr > kFxTelRings) nr = kFxTelRings; F.nRings = nr;
+    for (int k = 0; k < kFxTelRings; k++) {
+      uint32_t w = S.fw[k].load(std::memory_order_relaxed);
+      if (S.first) S.from[k] = w;
+      if (k >= nr) { F.ringPos[k] = 0; F.ringW[k] = w; F.ringFrom[k] = S.from[k]; continue; }
+      const uint32_t pos = pump::ring_pos(h, k); const int cap = pump::ring_cap(h, k);
+      if (S.first) { uint32_t b = (uint32_t)S.back; if (cap > 0 && b > (uint32_t)(cap - 1)) b = (uint32_t)(cap - 1); if (b > pos) b = pos; S.rp[k] = pos - b; }
+      if ((S.mask >> k) & 1u) {
+        uint32_t cnt = pos - S.rp[k]; if (cap <= 0) cnt = 0; else if (cnt > (uint32_t)(cap - 1)) cnt = (uint32_t)(cap - 1);
+        uint32_t r = S.fr[k].load(std::memory_order_acquire); if ((int32_t)(S.from[k] - r) > 0) r = S.from[k];   // what lies before `from` is an earlier watching's: the reader skips it (fx_tel_poll), so it is room
+        const uint32_t room = kFxTelFifo - (w - r);
+        uint32_t n = cnt; if (n > room) { S.lost += n - room; n = room; }
+        if (n) { const float* d = pump::ring_read(h, k, pos - cnt, (int)n); if (d) { for (uint32_t q = 0; q < n; q++) S.fifo[k][(w + q) & (kFxTelFifo - 1)] = d[q]; w += n; } }
+        S.fw[k].store(w, std::memory_order_release);
+      }
+      S.rp[k] = pos; F.ringPos[k] = pos; F.ringW[k] = w; F.ringFrom[k] = S.from[k];
+    }
+    S.first = false; F.lost = S.lost;
+    S.bk = S.mid.exchange(S.bk | 4u, std::memory_order_acq_rel) & 3u;
   }
 }
 void LiveHost::clearWaiting(int64_t qStart) {
@@ -1611,6 +1766,7 @@ void LiveHost::afterBlock(int64_t qStart) {
   postFxMeters(qStart + kLiveQuantum);   // M1
   postChainsMeters(qStart + kLiveQuantum);   // M3
   postMasterMeters(qStart + kLiveQuantum);   // M2
+  copyFxTel();   // ML: the pump windows' reports (nothing when none is watched)
   publish();
   state_.store(stateA_, std::memory_order_release);
 }

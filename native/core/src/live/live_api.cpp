@@ -80,6 +80,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_METERS2;   /* M1 */
   c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
   c |= THUNDER_LIVE_CAP_METRO;     /* NC */
+  c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
   return c;
 }
 
@@ -230,6 +231,13 @@ void thunder_live_host_stats(thunder_live* L, int out_latency_frames, int underr
 int thunder_live_poll(thunder_live* L, void* buf, int cap) {
   if (!L || !buf || cap < 0) return THUNDER_LIVE_E_ARG;
   return L->h->poll(buf, cap);   // (CONSUMER: allocates nothing; it still works on a dead handle, so that the records posted before the failure can be read)
+}
+/* ML */ int thunder_live_fx_hold(thunder_live* L, int track, int slot, const char* fx_type, int kind, double a, double b, double c, double d) { return ctl(L, [&](LiveHost& h) { return h.fxHold(track, slot, fx_type, kind, a, b, c, d); }); }
+/* ML */ int thunder_live_fx_tel_on(thunder_live* L, int track, int slot, const char* fx_type, int back, uint32_t ring_mask) { return ctl(L, [&](LiveHost& h) { return h.fxTelOn(track, slot, fx_type, back, ring_mask); }); }
+/* ML */ int thunder_live_fx_tel_off(thunder_live* L, int track, int slot) { return ctl(L, [&](LiveHost& h) { return h.fxTelOff(track, slot); }); }
+/* ML */ int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t, int t_cap, float* rings, int rings_cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->fxTelPoll(out, t, t_cap, rings, rings_cap);   // (CONSUMER: allocates nothing, takes no lock)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {

@@ -58,6 +58,8 @@ enum class LiveCmdType : uint8_t {
   /* M1 */ MetersSet,    // x = METERS rate Hz (0: off), y = chains_hz (0: 16), i1 = chains_tracks (M3, bit t 0..31), i0 = kinds (THUNDER_LIVE_MK_*), i64a = fx_tracks (bit t, 32 = master): the whole metering subscription, a replacement state
   /* NC */ Metro,        // i0 = mode (0 off, 1 on), x = level 0..1, i1 = accent_every: the click setting, a replacement state
   ChainsCommit, // p = ChainsPlan* (ownership goes to the audio side; the plan comes back through chBack_ after the commit); at = NOW always: it never waits in pend_
+  /* ML */ FxHold,       // i0 = track, i1 = slot, i2 = pump type | kind << 8, x = a, y = b, i64a = float bits of c (low 32) and d (high 32); at = NOW always (docs/port/MASTER-LEARN-NATIVE.md)
+  /* ML */ FxTel,        // i0 = track, i1 = slot, i2 = subscription index, i64a = gen << 32 | ring_mask << 16 | (pump type + 1) (0: off), x = back; at = NOW always
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -80,6 +82,25 @@ struct LiveFxParam { int32_t track = 0, slot = 0; int64_t at = -1; double p[12] 
 /* PP: thunder_live_fx_values. One fixed-size record (copied, ~1.2 KB: a pump slot's value list is up to 280 floats): the pump values as float32 (what the plugin takes), the modular ones as doubles (what FxEntry::mp holds). */
 constexpr uint32_t kLiveFxValuesRing = THUNDER_LIVE_FXVALUES_RING;   // 16
 struct LiveFxValues { int32_t track = 0, slot = 0, kind = 0, n = 0; int64_t at = -1; float pv[kPumpMaxParams] = {0}; double mp[kModMaxParams] = {0}; };
+
+/* ML (docs/port/MASTER-LEARN-NATIVE.md): one pump-window subscription. Made with the host (F_EFFECTS), never reallocated. Three sides:
+   AUDIO writes the triple buffer's back frame and the feeds' FIFOs (step 9), CONSUMER (fx_tel_poll's thread) takes the middle frame and reads the FIFOs, CONTROL publishes `gen` (0: off). Wait-free both ways. */
+constexpr int kFxTelSubs = THUNDER_LIVE_FXTEL_SUBS, kFxTelRings = THUNDER_LIVE_FXTEL_RINGS, kFxTelMax = THUNDER_LIVE_FXTEL_MAX;
+constexpr uint32_t kFxTelFifo = 8192;   // samples per feed (a power of two): more than 5 reports at 48 kHz, 2.6 at 96 kHz
+struct FxTelFrame { uint32_t gen = 0, seq = 0; int32_t track = 0, slot = 0, pt = 0, len = 0, lat = 0, nRings = 0; uint32_t ringPos[kFxTelRings] = {0}, ringW[kFxTelRings] = {0}, ringFrom[kFxTelRings] = {0}; uint32_t lost = 0; float t[kFxTelMax]; };
+struct FxTelSub {
+  std::atomic<uint32_t> gen{0};                        // CONTROL writes (release): the watching in force, 0 = none; CONSUMER reads (acquire): a frame of another gen is never handed out
+  FxTelFrame buf[3];                                    // the triple buffer
+  std::atomic<uint32_t> mid{1};                         // the middle frame's index | 4 when it holds a frame the consumer has not taken
+  float fifo[kFxTelRings][kFxTelFifo];                  // the sample feeds
+  std::atomic<uint32_t> fw[kFxTelRings], fr[kFxTelRings];   // write (audio) / read (consumer) counts of each feed, wrapping
+  // AUDIO ONLY
+  bool on = false, first = true; int track = 0, slot = 0, pt = 0, back = 0; uint32_t mask = 0, agen = 0, seq = 0, lost = 0, bk = 0; int64_t due = 0; uint32_t rp[kFxTelRings] = {0}, from[kFxTelRings] = {0};
+  // CONSUMER ONLY
+  uint32_t front = 2, cgen = 0;
+  FxTelSub() { for (int k = 0; k < kFxTelRings; k++) { fw[k].store(0); fr[k].store(0); } }
+};
+struct FxHoldWait { int track, slot, pt, kind; float a, b, c, d; int tries; };   // ML: a hold that met the pump gate closed (AUDIO ONLY)
 
 // The chains host's parameter edits (C2 R8): one record per `param` op, in its own ring, drained at step 1 AFTER the commands (a param sent after a commit meets the new patch). id / name are NUL-terminated and fit
 // (the control side judges: an id or a name that does not fit is not representable). Every node gets every record (ChainsHost::param).
@@ -228,6 +249,11 @@ class LiveHost {
   int fxParam(int track, int slot, const double* p12, int64_t at);
   // PP: fxValues(): judged against ppKind_ (the last planned chain), pushed on fxValues_; the audio side calls FxHost::psetPumpRt / psetModRt (fxhost.h) at the top of the quantum, after the commands (docs/port/PP-NOTES.md).
   int fxValues(int track, int slot, int kind, const double* v, int n, int64_t at);
+  /* ML: the pump windows (thunder_live_fx_hold / fx_tel_on / fx_tel_off: CONTROL; fx_tel_poll: CONSUMER). Holds and subscriptions ride cmds_; the frames come back through telSubs_ (docs/port/MASTER-LEARN-NATIVE.md). */
+  int fxHold(int track, int slot, const char* type, int kind, double a, double b, double c, double d);
+  int fxTelOn(int track, int slot, const char* type, int back, uint32_t mask);
+  int fxTelOff(int track, int slot);
+  int fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap);
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
   // but SongRenderer only calls it before the first block (render.h:128), a latency change has no PDC / output-delay path, and the quantum buffer's latency report would jump. Returns E_UNSUPPORTED until P3 builds it.
   int masterConfig(const uint8_t* mst, size_t n, bool safety);
@@ -299,6 +325,7 @@ class LiveHost {
   void setMasterHook();                                       // Mixer::setMasterFx: the hook is on while the master chain exists or the master effects host has slots (SongRenderer::setEffects / setMasterChain)
   static void masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds);   // SongRenderer::masterHook
   void applyPdc(int64_t qStart, bool nowGlide);               // pdc_apply(mix, pdcCur_, ...) at the mixer's time
+  /* ML */ void applyFxHold(const LiveCmd& c); void applyFxTel(const LiveCmd& c); bool holdNow(int track, int slot, int pt, int kind, float a, float b, float c, float d); void retryHolds(); void copyFxTel();   // AUDIO
   void applyFxValues(int64_t qStart, uint32_t n);                        // PP: step 1, right after applyFxParams: drain fxValues_ (at most the n records of the pre-loop snapshot) into FxHost::psetPumpRt / psetModRt
   void applyFxParams(int64_t qStart, uint32_t n);                        // step 1: drain fxParams_ into FxHost::psetAt (after the commands, so a param sent after a commit meets the new chain)
   void clearWaiting(int64_t qStart);                          // a stop / a started play: the waiting list is cleared; an FxCommit in it is committed first (its plan must not be lost)
@@ -408,6 +435,10 @@ class LiveHost {
   Spsc<LiveCmd, kLiveCmdRing> cmds_;                 // control pushes, audio pops
   Spsc<LiveFxParam, kLiveFxParamRing> fxParams_;     // control pushes, audio pops
   Spsc<LiveFxValues, kLiveFxValuesRing> fxValues_;    // PP: control pushes, audio pops
+  /* ML */ std::unique_ptr<FxTelSub[]> telSubs_;       // F_EFFECTS: kFxTelSubs, made by create() (see FxTelSub for who touches what)
+  /* ML */ struct TelCtl { int track = -1, slot = -1; } telCtl_[kFxTelSubs]; uint32_t telGenNext_ = 0;   // CONTROL ONLY: which slot each subscription watches
+  /* ML */ FxHoldWait holdWait_[8]; int nHoldWait_ = 0; uint32_t fxHoldMiss_ = 0, fxHoldDrop_ = 0;   // AUDIO ONLY
+  /* ML */ uint32_t telCursor_ = 0;                     // CONSUMER ONLY: fx_tel_poll's round robin
   SnapSlot<SongSnap> songSlot_;                      // control: SeqSession::publish; audio: seq_adopt; control: collect()
   SnapSlot<LiveBusMsg> busSlot_;                     // plain adopt()
   SnapSlot<LivePdcMsg> pdcSlot_;

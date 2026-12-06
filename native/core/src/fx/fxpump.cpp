@@ -56,6 +56,7 @@ float* pump_stage(); int pump_new(int type, double sr); void pump_free(int h); f
 void pump_process(int h, int n, int sc); int pump_latency(int h); float* pump_tel(int h); int pump_tel_len(int type); int pump_nparams(int type);
 void pump_midi(int h, int frame, int status, int d1, int d2); void pump_transport(int h, double bpm, double ppq, int playing);
 void pump_hold(int h, int kind, float a, float b, float c, float d);
+int pump_rings(int h); unsigned pump_ring_pos(int h, int k); int pump_ring_cap(int h, int k); float* pump_ring_read(int h, int k, unsigned from, int count);
 char* pump_text(); void pump_state_set(int h);
 void* pump_prepare(int type, double sr, const float* values, int n); void pump_prepare_state(void* inst, const char* key, const char* value); void* pump_adopt(int h, void* inst); void pump_discard(void* inst);
 }
@@ -76,6 +77,10 @@ const float* tel(int h) { return pump_tel(h); }
 void midi(int h, int frame, int status, int d1, int d2) { pump_midi(h, frame, status, d1, d2); }
 void transport(int h, double bpm, double ppq, int playing) { pump_transport(h, bpm, ppq, playing); }
 void hold(int h, int kind, float a, float b, float c, float d) { pump_hold(h, kind, a, b, c, d); }
+int rings(int h) { return pump_rings(h); }
+uint32_t ring_pos(int h, int k) { return pump_ring_pos(h, k); }
+int ring_cap(int h, int k) { return pump_ring_cap(h, k); }
+const float* ring_read(int h, int k, uint32_t from, int count) { return pump_ring_read(h, k, from, count); }
 float* values(int h) { return pump_values(h); }
 void commit(int h) { pump_commit(h); }
 float* io(int ch) { return pump_io(ch); }
@@ -111,6 +116,10 @@ const float* tel(int) { return nullptr; }
 void midi(int, int, int, int, int) {}
 void transport(int, double, double, int) {}
 void hold(int, int, float, float, float, float) {}
+int rings(int) { return 0; }
+uint32_t ring_pos(int, int) { return 0; }
+int ring_cap(int, int) { return 0; }
+const float* ring_read(int, int, uint32_t, int) { return nullptr; }
 float* values(int) { return nullptr; }
 void commit(int) {}
 float* io(int) { static float b[4096]; return b; }
@@ -258,6 +267,12 @@ void FxHost::hold(const char* key, int kind, double a, double b, double c, doubl
     pump::hold(slots_[i].pu->h, kind, (float)a, (float)b, (float)c, (float)d); return; }   // (+q.a || 0: the caller hands numbers)
 }
 
+int FxHost::pumpHandle(int slot, int pt) const {   // ML: the live host's hold / telemetry (audio thread)
+  if (!pumpOk_) return -1;
+  for (int i = 0; i < nSlots_; i++) if (slots_[i].slot == slot && slots_[i].pu && slots_[i].pu->h >= 0) return slots_[i].pu->pt == pt ? slots_[i].pu->h : -1;
+  return -1;
+}
+
 // set()'s tail: `s.up` of every pump slot, the latency of the pump slots before it that are not bypassed away (a METER, which has no bypass, is skipped whole when OFF).
 // (build 616: the sound reaches a slot that much late, so a clocked or creative effect after CALM needs a song position that much earlier.) Needs pumpOk_.
 void FxHost::pumpUp() {
@@ -327,7 +342,7 @@ void FxHost::restDelay(PumpSlot& u, int n) {
 // for its latency + 1024 samples, bypassed, then takes over). Returns true when it has written the slot's output itself. tg: the slot is wanted ON now.
 bool FxHost::pumpRest(Slot& s, int n, bool tg, bool pqOn) {
   PumpSlot& u = *s.pu; if (u.bi < 0 || u.h < 0) return false;
-  const bool can = !tg && !u.fxo && !pqOn;   // (the JS also refuses while a pop-up window is fed (ptel): those are not hosted here)
+  const bool can = !tg && !u.fxo && !pqOn && !(s.slot >= 0 && s.slot < 8 && ((telWatch_ >> s.slot) & 1u));   // ML: and never while a window is fed (the JS's ptel.has(s.key); setTelWatch)
   float* L = Lb_; float* R = Rb_;
   if (!u.rs) {
     if (!can || !u.byp || u.pch) { if (u.hasRd) { u.rok = 0; u.rsig = 0; } if (u.pch) { u.pch = false; u.pd = false; } return false; }
