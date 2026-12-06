@@ -70,7 +70,7 @@ void checkWave(const char* what, const Run& on, const Run& off, const std::vecto
 
 int main() {
   // (1)
-  static_assert(THUNDER_LIVE_CAP_COUNT_IN == 0x4000u, "cap bit");
+  static_assert(THUNDER_LIVE_CAP_COUNT_IN == 0x8000u, "cap bit");
   CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_COUNT_IN) != 0, "caps has COUNT_IN");
   Run never; { Host H(mkOpts()); play(H, playOpts(THUNDER_LIVE_NOW), 6.0, never); }
   Run zero; { Host H(mkOpts()); play(H, ci(0), 6.0, zero); }

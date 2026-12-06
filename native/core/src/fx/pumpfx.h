@@ -79,6 +79,11 @@ const float* tel(int h);
 void midi(int h, int frame, int status, int d1, int d2);
 void transport(int h, double bpm, double ppq, int playing);
 void hold(int h, int kind, float a, float b, float c, float d);
+// ML: the sample feeds (pump_rings / pump_ring_pos / pump_ring_cap / pump_ring_read: pre / post spectra, scopes). Audio thread, inside a PumpGate; ring_read's pointer is pump's shared buffer (valid until the next call).
+int rings(int h);
+uint32_t ring_pos(int h, int k);
+int ring_cap(int h, int k);
+const float* ring_read(int h, int k, uint32_t from, int count);
 void state_set(int h, const std::string& key, const std::string& value);
 float* values(int h);
 void commit(int h);

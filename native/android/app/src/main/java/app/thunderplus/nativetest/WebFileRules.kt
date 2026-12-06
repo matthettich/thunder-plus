@@ -153,6 +153,21 @@ object SaveMessages {
     }
 }
 
+/** The system "save as" picker returns a document it made (empty) or, when the owner picks an existing file, that file with its content. The app is the one that writes over it, so it asks first (`Replace <name>?`). */
+object ReplaceRules {
+    /** [sizeBytes]: the chosen document's size as its provider reports it (null / negative = unknown). Only a document that visibly holds data counts as "existing": a fresh one is empty, and an unknown size must not nag on every save. */
+    fun needsAsk(sizeBytes: Long?): Boolean = sizeBytes != null && sizeBytes > 0
+    fun title(name: String): String = "Replace ${name.take(80)}?"
+    const val BODY = "A file with this name is already there. Saving puts this one over it."
+}
+
+/** Runs an action at most once, however many paths (button, back, outside tap, activity destroyed) try to. */
+class OnceGate {
+    private val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** True for the first caller only. */
+    fun first(): Boolean = done.compareAndSet(false, true)
+}
+
 /** Blob URLs the page-side intercept already took (the last [max]): the DownloadListener must not handle the same save again. */
 class TakenUrls(private val max: Int = 20) {
     private val urls = ArrayDeque<String>()

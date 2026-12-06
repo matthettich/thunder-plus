@@ -47,7 +47,7 @@ section 9); only where they are written changes.
 Smallest design that keeps the song and the count-in on one clock:
 
 - **Core** (`live.h`): `thunder_live_play_opts` gets `int32_t count_in` (beats, 0..8; ABI: appended, a shorter caller
-  reads 0) and `int32_t reserved1` (must be 0). New cap `THUNDER_LIVE_CAP_COUNT_IN 0x4000u` (bit 14). `LiveHost::play`
+  reads 0) and `int32_t reserved1` (must be 0). New cap `THUNDER_LIVE_CAP_COUNT_IN 0x8000u` (bit 15; bit 14 is FXHOLD). `LiveHost::play`
   checks the range (E_ARG) and puts it in the `PlayPlan`.
 - **Audio thread** (`tryStartPlay`, `live_host.cpp`): with `count_in = n > 0` the play's start `t0` (the given frame, or
   the next quantum + 0.08 s) becomes the **first count-in click**, and the song's first step is set `n` beats later:

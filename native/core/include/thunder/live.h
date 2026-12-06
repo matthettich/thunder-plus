@@ -494,6 +494,40 @@ int thunder_live_fx_param(thunder_live* L, int track, int slot, const double* p1
 #define THUNDER_LIVE_CAP_FXVALUES 0x800u   /* bit 11 (bit 10 is M1's THUNDER_LIVE_CAP_METERS2): thunder_live_fx_values exists. Set in every build; without the pump library / with no effects it answers E_STATE / E_ARG as above */
 int thunder_live_fx_values(thunder_live* L, int track, int slot, int kind, const double* v, int n, int64_t at);
 
+/* ML (docs/port/MASTER-LEARN-NATIVE.md). THE PUMP WINDOWS: a hold (the page's {phold}) and a window's telemetry feed (the page's {ptel}), so pump MASTER's LEARN and display (and every pump window's listen
+   band, audition, LIMIT reset and display) work on the native engine. THUNDER_LIVE_CAP_FXHOLD; all need F_EFFECTS (E_STATE without it).
+   fx_hold (CONTROL): pump_hold(kind, a, b, c, d) on the pump effect in slot `slot` (0 .. 7) of `track` (0 .. 31, THUNDER_LIVE_MASTER), applied at the top of the next quantum, between blocks, as the worklet applies a {phold}.
+     `fx_type` is the page's slot type string ("pmaster"): the hold reaches the slot only if its pump effect is still of that type then (a plan swapped since: dropped, counted). kind 0 .. 3 (pump_wasm.cpp: 0 listen band,
+     1 audition, 2 LIMIT reset loudness, 3 MASTER LEARN: a = 1 start, 2 finish, 3 cancel); a .. d finite (passed as float32). E_ARG: a bad track / slot / kind / number, a type that is not a pump effect, NULL. E_BUSY:
+     the command ring is full (nothing changed). A hold that meets the pump gate closed (the control thread making a pump instance that quantum) is retried at the next quanta (at most 64, 8 waiting).
+   fx_tel_on / fx_tel_off (CONTROL): a window watches that slot. Up to THUNDER_LIVE_FXTEL_SUBS at once (one per track and slot: a second on for the same slot replaces the first, a fresh feed); E_BUSY beyond, or when the
+     command ring is full. `back`: how far the first report of each sample feed reaches into the past (0 .. 32768 samples, as the page's subscribe). `ring_mask`: bit k = send sample feed k (pump_rings; 0 = none,
+     the snapshot only). While watched the slot never rests. Off for a slot not watched: OK, nothing done.
+   fx_tel_poll (CONSUMER: ONE thread, the one that calls thunder_live_poll): the next report of a watched slot that has not been handed out (the audio side makes one every 1536 frames at 48 kHz, as the worklet's
+     12 blocks; the rate scales). Writes the header, up to t_cap floats of the snapshot (pump_tel, out->n_t written) and up to rings_cap samples of the feeds (feed 0's out->ring_n[0] first, then feed 1's ...;
+     the newest when they do not fit). Returns 1 (call again), 0 nothing new, E_ARG (NULL, `size` below 8), E_STATE (no F_EFFECTS). A report made for an earlier watching of the slot is never handed out. No allocation, no lock. */
+#define THUNDER_LIVE_CAP_FXHOLD 0x4000u   /* bit 14: thunder_live_fx_hold / fx_tel_on / fx_tel_off / fx_tel_poll exist (set in every build) */
+#define THUNDER_LIVE_FXTEL_SUBS 4
+#define THUNDER_LIVE_FXTEL_RINGS 4
+#define THUNDER_LIVE_FXTEL_MAX 1024       /* the most snapshot floats a report holds (pump MASTER: 309) */
+typedef struct thunder_live_fx_tel {
+  uint32_t size;                          /* sizeof(thunder_live_fx_tel), set by the caller */
+  int32_t track, slot, pump_type;         /* the watched slot; its pump type (pump_wasm.cpp's order) */
+  uint32_t seq;                           /* the reports of this watching, from 1 (a gap: reports the reader did not take in time) */
+  int32_t lat;                            /* the plugin's latency now (pump_latency, samples) */
+  int32_t n_t;                            /* snapshot floats written to t */
+  int32_t n_rings;                        /* the effect's sample feeds (pump_rings, at most THUNDER_LIVE_FXTEL_RINGS) */
+  int32_t ring_n[THUNDER_LIVE_FXTEL_RINGS];     /* samples of feed k written to `rings` (0 for a feed not in ring_mask) */
+  uint32_t ring_pos[THUNDER_LIVE_FXTEL_RINGS];  /* feed k's write position after its last sample (pump_ring_pos) */
+  uint32_t ring_lost;                     /* samples the reader did not take in time (cumulative for this watching) */
+  uint32_t reserved;                      /* 0 */
+  double sr;                              /* the engine's sample rate */
+} thunder_live_fx_tel;
+int thunder_live_fx_hold(thunder_live* L, int track, int slot, const char* fx_type, int kind, double a, double b, double c, double d);
+int thunder_live_fx_tel_on(thunder_live* L, int track, int slot, const char* fx_type, int back, uint32_t ring_mask);
+int thunder_live_fx_tel_off(thunder_live* L, int track, int slot);
+int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t, int t_cap, float* rings, int rings_cap);
+
 /* CONTROL. THE MASTER CHAIN (mastering + safety limiter: master_chain_from_song(mst, limiter), chain.h:36). `mst_json`: the song's `mst` object (NULL / n 0: freshMst); `safety`: S.limiter 0 / 1. play already sets the song's own
    configuration at its start; this call is the EDIT while playing (rtRoute): the configuration is parsed here and the audio side applies it at the top of the next quantum (MasterChain::configure keeps the processors'
    states). BUILT IN C++ by U37 P3 (LiveHost::masterConfig: MasterChain::configure at the top of a quantum; a changed latency shows in stats.latency_frames; no PDC path is needed, the PDC plan never reads the master chain): P5 sets THUNDER_LIVE_CAP_MASTER_SWAP. (The sentence below about E_UNSUPPORTED is for a build without it.) Without the cap: E_UNSUPPORTED,
@@ -792,7 +826,7 @@ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spe
    in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is
    thunder_live_play_opts.count_in (THUNDER_LIVE_CAP_COUNT_IN). Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
 #define THUNDER_LIVE_CAP_METRO 0x2000u    /* bit 13: thunder_live_metro exists (set in every build) */
-#define THUNDER_LIVE_CAP_COUNT_IN 0x4000u /* bit 14 (REC-NATIVE): thunder_live_play_opts.count_in is read (set in every build). A build without it never reads the field (a newer caller's non-zero count_in is E_ARG there by the ABI rule) */
+#define THUNDER_LIVE_CAP_COUNT_IN 0x8000u /* bit 15 (REC-NATIVE; bit 14 is ML's THUNDER_LIVE_CAP_FXHOLD): thunder_live_play_opts.count_in is read (set in every build). A build without it never reads the field (a newer caller's non-zero count_in is E_ARG there by the ABI rule) */
 typedef struct thunder_live_metro_spec {
   uint32_t size;
   uint32_t mode;                /* 0 off, 1 on */

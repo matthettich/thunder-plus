@@ -9,5 +9,5 @@ test('go() does not re-arm from another screen\'s selection over Arrange\'s arme
 test('Arrange\'s own selection is still armed on leaving the Song screen, and loopFor / syncLoop are unchanged', () => {
   assert.ok(go.includes("loopFor(tv)"));
   assert.match(src, /function loopFor\(view\)\{\n  if \(!loopSel \|\| !GRIDV\.has\(view\)\) return null;/);
-  assert.match(src, /if \(!\(lsLock && \(tp\.on \|\| warmTok\)\) && tv === tp\.loopV && selA/);
+  assert.match(src, /if \(!lsLock && tv === tp\.loopV && selA/);
 });

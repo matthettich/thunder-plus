@@ -1,0 +1,3 @@
+// Configured by CMake into <build>/app_icon.rc: the exe's icon resource (id 101 = IDI_APPICON in win/resource.h). @APP_ICO@ is the .ico make_ico.ps1 generated at configure time.
+#include "resource.h"
+IDI_APPICON ICON "@APP_ICO@"
