@@ -192,6 +192,11 @@ class FxHost {
   void psetModRt(double at, int slot, const double* mp, int n);
   void pmidi(int slot, double at, int status, int d1, int d2);  // {pmidi}: a note for a creative effect (NOTES FROM), `at` in seconds on the block clock; kept in time order
   void hold(const char* key, int kind, double a, double b, double c, double d);   // {phold}: pump_hold on the slot with this chain key (listen / audition / MASTER LEARN)
+  /* ML (docs/port/MASTER-LEARN-NATIVE.md): the LIVE host's pump windows. AUDIO thread only. pumpHandle: the pump instance (pump's handle) of the slot with this slot NUMBER when its type is `pt`, else -1 (no such slot,
+     another type since a plan swap, pump not running in this host). The caller enters a PumpGate before using it. setTelWatch: a window is fed from this slot: it never rests while the bit is set (the worklet's
+     `!this.ptel.has(s.key)` in pumpRest); kept by slot number, so it survives a plan swap. Nothing else changes: with no bit set the output is bit-identical. */
+  int pumpHandle(int slot, int pt) const;
+  void setTelWatch(int slot, bool on) { if (slot >= 0 && slot < 8) { if (on) telWatch_ |= (uint8_t)(1u << slot); else telWatch_ &= (uint8_t)~(1u << slot); } }
   // SOURCE (COMP's External sidechain, `sck`): this block's inputs 1 and 2 of the node, as pointers valid for the next process() call: taps[c] the sound of the
   // c-th tapped track (`setTapMap`), sends[i] send i + 1; each at least as long as the block. nullptr / 0: nothing connected (sck then hears silence).
   void setSources(const float* const* taps, int nTaps, const float* const* sends, int nSends) { taps_ = nTaps > 0 ? taps : nullptr; nTaps_ = nTaps; sends_ = nSends > 0 ? sends : nullptr; nSends_ = nSends; }
@@ -304,6 +309,7 @@ class FxHost {
   PumpLat latLast_[kFxSlots]; int nLatLast_ = -1; bool latReady_ = false;   // this.platS (the last list posted), the {plat} post
   PumpTelOut ptelOut_[kFxSlots], ptelTmp_[kFxSlots]; int nPtelOut_ = 0, nPtelTmp_ = 0;
   uint32_t remakes_ = 0, gated_ = 0;
+  uint8_t telWatch_ = 0;                          // ML: bit = slot number fed to a window (setTelWatch)
   struct SpareCtl; std::unique_ptr<SpareCtl> sp_;   // PS: null = spares off (offline); set by setSpares before the audio thread runs
   uint32_t adopts_ = 0, spareDropped_ = 0;
   bool spareAsk(PumpSlot& u);                     // audio, in the gate: post a request for a spare with u's values (false: no room; u.spareDue says it is owed)

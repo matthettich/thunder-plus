@@ -133,7 +133,7 @@ CASES.push({ name: 'x_two_hosts_same', sig: 'mix', sig2: 'mix', frames: NF, bp: 
 
 // ---- the run ----------------------------------------------------------------------------------------------------------------------------------
 const sigOf = (name, n) => SIG[name](n);
-function runCase(c) {
+export function runCase(c) {   // (exported for fxhold-dump.mjs; ML)
   const n = c.frames || NF, bpm = c.bpm || 120, sizes = c.sizes || [128];
   globalThis.__pumpX = undefined; globalThis.__pumpBytes = undefined; globalThis.__pumpMod = pumpMod;   // a fresh pump.wasm instance for the case
   const A = mkNode(c.chain, c.tapMap), nodes = [A]; if (c.chain2) nodes.push(mkNode(c.chain2, c.tapMap));
