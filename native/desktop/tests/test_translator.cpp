@@ -33,6 +33,7 @@ int main() {
   CHECK(T("{\"t\":\"meters.want\",\"rate\":100}").call.hz == 30 && T("{\"t\":\"meters.want\",\"rate\":-1}").call.hz == 0, "meters.want clamps");
   { auto t = T("{\"t\":\"pad.chop\",\"pad\":3,\"loopSecs\":2.5,\"slices\":[0,100,200,300]}"); CHECK(isCall(t, Op::PadChop) && t.call.pad == 3 && t.call.n == 4 && t.call.pts.size() == 4 && t.call.loopSecs == 2.5, "pad.chop"); }
   CHECK(refusedWith(T("{\"t\":\"pad.chop\",\"pad\":3,\"slices\":[0,-1]}"), "slice point") && refusedWith(T("{\"t\":\"pad.chop\",\"slices\":[]}"), "needs pad"), "pad.chop refusals");
+  CHECK(T("{\"t\":\"lowlat.set\",\"on\":1}").call.op == Op::LowLat && T("{\"t\":\"lowlat.set\",\"on\":0}").call.mode == 0 && refusedWith(T("{\"t\":\"lowlat.set\",\"on\":2}"), "lowlat") && refusedWith(T("{\"t\":\"lowlat.set\",\"on\":1.5}"), "lowlat") && refusedWith(T("{\"t\":\"lowlat.set\"}"), "lowlat"), "lowlat.set");
   CHECK(T("{\"t\":\"pdc.set\",\"mode\":2}").call.mode == 2 && refusedWith(T("{\"t\":\"pdc.set\",\"mode\":5}"), "mode"), "pdc.set");
   { auto a = T("{\"t\":\"metro\",\"on\":true,\"lvl\":0.6}"), b = T("{\"t\":\"metro\",\"on\":0,\"lvl\":3,\"every\":9}"), c = T("{\"t\":\"metro\",\"on\":1,\"lvl\":-1,\"every\":0}");
     CHECK(isCall(a, Op::Metro) && a.call.mode == 1 && a.call.v == 0.6 && a.call.index == 4 && isCall(b, Op::Metro) && b.call.mode == 0 && b.call.v == 1 && b.call.index == 9 && c.call.mode == 1 && c.call.v == 0 && c.call.index == 0 && refusedWith(T("{\"t\":\"metro\",\"on\":true}"), "lvl"), "metro"); }

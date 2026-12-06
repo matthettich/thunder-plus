@@ -80,6 +80,10 @@ enum FxRefusal { kRefSidechain = 0, kRefNotesFrom, kRefNoEngine, kRefUnknown, kR
 // pump state texts of one slot (MASTER's learned analysis, TUNE's notes): made by the song reader, read by plan() (control thread) and then not needed
 struct FxSlotText { std::string key[2], val[2]; int n = 0; };
 const char* fx_pump_key(int pt);       // the page's type name ("eq", "comp", ..., "strip", "bounce"); the chain key is slot + ":p" + this
+// LOW LATENCY: the pump type id of MASTER (kPumpT0 + its pt), and whether an entry's own values have MASTER's RESONANCE on (`resonance_on` >= 0.5; a value not given is pump's default, off)
+bool fx_pump_is_master(int t);
+struct FxEntry;
+bool fx_pump_master_res(const FxEntry& e);
 int fx_pump_bypass(int pt);            // the parameter index of the plugin's own bypass (the page's pumpIdx[...].bypass), -1: METER has none
 bool fx_pump_creative(int pt);         // the entry's `cr`: transport + notes (the creative effects and MASTER)
 bool fx_pump_clocked(int pt);          // the entry's `clk`: GATE, STUTTER, CHOP keep running on the clock while silent
@@ -115,6 +119,9 @@ struct FxEntry {
   // MODFX slots (kind kModT0 + i): the controls' bytes as the slot holds them (mb, FXV moves them) and the module's values made from them (mp, the table's order); bpm: the entry's `bpm`
   double mb[kModMaxParams] = {0}, mp[kModMaxParams] = {0}; int nmp = 0; double bpm = 0;
   double lat = 0;              // the latency LATENCY COMP counts (pumpLatencyOf), samples: set by plan(), read by slotLatency()
+  // LOW LATENCY (live only; set by plan() on a host with setLowLatency(true), never by a caller): a pump MASTER made with pump's low-latency mode (1 ms limiter lookahead, no RESONANCE STFT unless
+  // llRes: RESONANCE latched into the path). plan() reuses an instance only when both match, so the instance's latency is always the entry's `lat`.
+  bool ll = false, llRes = false;
   FxEntry() { std::memset(pv, 0, sizeof pv); }
 };
 
@@ -158,6 +165,11 @@ class FxHost {
 
   // ---- control thread ----
   // From entries (the JS `set(chain)`): objects are made for keys the chain after the previous plan does not hold. nullptr if there is no effects library.
+  // LOW LATENCY (control thread; live hosts only: a render never calls it, so it stays off there). From the next plan() on, a pump MASTER entry is made in pump's low-latency mode
+  // (FxEntry::ll). RESONANCE's place in the path (FxEntry::llRes) is chosen from the entry's own values only by the FIRST plan() after this call (LiveHost::play calls it just before planning a
+  // song); a later plan() (a mid-play edit) keeps the path of the instance it reuses, so a RESONANCE switch never changes the latency while a song plays: it is taken at the next PLAY.
+  void setLowLatency(bool on) { ll_ = on; llRelatch_ = true; }
+  bool lowLatency() const { return ll_; }
   FxPlan* plan(const FxEntry* entries, int n, modfx::Seeds* seeds = nullptr);   // seeds: the module seed counter shared by the hosts of one render (the JS has one per audio thread); nullptr: a fresh one
   // From a song's slot list (S.tfx[t] / S.mfx: up to 8 objects or null): normTfx + tfxChain for the wasm effects; others are left out.
   FxPlan* planFromSong(Json slots, double bpm, double restartN, modfx::Seeds* seeds = nullptr);
@@ -289,6 +301,7 @@ class FxHost {
   bool lvl_ = false, tel_ = false; int lvlN_ = 0, telN_ = 0; float lvlP_[8] = {0};
   bool lvlReady_ = false; float lvlOut_[8] = {0};
   int nDynOut_ = 0; FxDyn dynOut_[kFxSlots];
+  bool ll_ = false, llRelatch_ = false;   // LOW LATENCY (control thread only): setLowLatency
   uint32_t planSeq_ = 0;   // P3b (control thread only): plans so far that made an effect with statics; the first starts from the fresh-instance values, the k-th from a hash of k
   // audio thread only from here (until the next line's comment): written by process() and by commit()
   uint64_t rand_ = 0;   // wasi-libc's rand() state of this host's "module" (see dsp/wasi_rand.cpp)

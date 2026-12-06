@@ -113,6 +113,7 @@ struct PlayPlan {
   MasterChainConfig master;                          // master_chain_from_song(song.mst, song.limiter); used when F_MASTER
   FxPlan* fx[kSongNT + 1] = {nullptr};               // the song's track and master effects (FxHost::planFromSong); null: the track keeps what it has; committed at the play (audio), then returned
   bool hasMaster = false;
+  bool lowLat = false;                               // LOW LATENCY: the master chain's safety limiter at its short look-ahead (MasterChain::setLowLatency), applied with `master` at the play
   ChainsPlan* chains = nullptr; ChainsHost* chainsHost = nullptr;   // C2: the play's chains plan (null: none needed), committed at the play (audio) or at its drop, returned with the PlayPlan; ~PlayPlan settles and deletes it (control; chainsHost outlives every plan)
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
@@ -240,6 +241,9 @@ class LiveHost {
   // pdcSet(): pdc_plan(busCur_, slots from the staged / committed plans' entries, sr, mode) (pdc.h:39) into a LivePdcMsg, published on pdcSlot_; the audio side applies it with pdc_apply(mix_, plan, PdcApply{mode, live = true,
   // playing, now}) (pdc.h:48) at step 2.
   int pdcSet(int mode);
+  // LOW LATENCY (thunder_live_low_latency): the control side's wish, taken by the next play() (FxHost::setLowLatency on the master's host before it is planned, PlayPlan::lowLat for the master chain).
+  int lowLatency(int on);
+  bool lowLatencyWanted() const { return lowLat_; }
   // fxPlan(): FxBank::host(t).planFromSong(Json slots, bpm, 0) (fxhost.h:130) with the slots JSON parsed into a JsonDoc kept until the commit; the FxPlan is staged in stagedFx_[t]. fxCommit(): LiveCmd::FxCommit with the plan.
   // NO C++ SUPPORT FOR THE WHOLE PATH: FxBank::load (fxbank.h:25) commits "now" (offline); the live path calls host(t).plan / commit directly (both public through FxBank::host, fxbank.h:21). FxHost::plan reuses objects of the
   // previous plan (fxhost.h:128), so every plan is committed in order (the E_STATE rule of live.h).
@@ -366,6 +370,7 @@ class LiveHost {
   BusPlan busCur_;                                   // bus_plan of songCur_ (pdcSet and play use it)
   std::shared_ptr<SeqSession> sess_;                 // THIS play's session; null while idle
   void (*testSeam_)(void*) = nullptr; void* testSeamUser_ = nullptr;   // TEST ONLY: called in play() between the two statements of F9
+  bool lowLat_ = false;                              // LOW LATENCY (control thread): lowLatency()
   bool controlPlaying_ = false;                      // control's view: a play was issued and no stop
   std::shared_ptr<const Song> chainsSong_;           // C2 CONTROL: the song whose chain patch and CHN flags the audio side has, or will have once what is in flight lands (moves forward only when a call returns OK)
   BusPlan chainsBus_; uint32_t chainsFeed_ = 0;      // C2 CONTROL: bus_plan(chainsSong_) and chains_feed(chainsSong_); a host that never planned: the default plan, 0
