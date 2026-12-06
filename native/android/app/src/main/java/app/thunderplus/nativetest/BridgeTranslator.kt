@@ -16,7 +16,7 @@ import org.json.JSONObject
 //   * mix.set {tr: 0..31 | 'm', k: 'vol'|'trim'|'pan'|'mute'|'solo'|'out', v, ramp?, at?} -> thunder_live_mix_set (tr 'm' = 32). k 'send' has no live call: err event.
 //   * CORE-BRIDGE section 7 (the lead's additions, 24 Nov): fx.plan {tr, slots, bpm} -> thunder_live_fx_plan then fx_commit at NOW; fx.set {tr, slot, p:[12 numbers], at?} -> thunder_live_fx_param (G5a: the vector form;
 //     the old single-parameter form {tr, slot, p:n, v} is refused with a message); fx.commit {tr, at?} and fx.param (the same as fx.set with a vector) are kept; master.config {mst, safety?} -> master_config (G5b);
-//     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
+//     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); lowlat.set {on} (low latency, live pads); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
 //     song.load may be an ask: reply {ok, rev, reasons, warn} from SongFit (G14).
 //   * chain.edit {ops: [..], at?} -> thunder_live_chain_edit (needs the chains host).
 //   * meters.want {rate} -> thunder_live_meters_want (rate 0: off; > 30 is clamped to 30).
@@ -70,6 +70,7 @@ object BridgeTranslator {
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
+        data class LowLat(val on: Int) : LiveCall()
         /** NC: the core-rendered metronome click. [on] 0 / 1, [level] 0..1 (the page's CLICK LEVEL / 100), [every] the accent period in beats (0: none). */
         data class Metro(val on: Int, val level: Double, val every: Int) : LiveCall()
         object EngineReset : LiveCall()
@@ -192,6 +193,7 @@ object BridgeTranslator {
                 val n = j.optInt("n", pts.size).coerceIn(2, 64)
                 call(LiveCall.PadChop(j.optInt("pad"), num(j, "loopSecs") ?: 0.0, n, pts))
             }
+            "lowlat.set" -> { val on = j.optInt("on", -1); if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); call(LiveCall.LowLat(on)) }
             "pdc.set" -> { val m = j.optInt("mode", -1); if (m !in 0..2) return refuse("pdc.set mode must be 0, 1 or 2"); call(LiveCall.PdcSet(m)) }
             "metro" -> {   // NC: {on: bool|0|1, lvl: 0..1, every?: 4}
                 val lv = j.optDouble("lvl", Double.NaN); if (lv.isNaN()) return refuse("metro without lvl")

@@ -39,7 +39,7 @@ get airwindows https://github.com/airwindows/airwindows  143a86df3642881e0be4bf8
   /plugins/LinuxVST/src/Cabs /plugins/LinuxVST/src/Tube2
 # pump: the owner's own repo (U03). Sparse checkout WITHOUT plugins/machine (GPL-3.0-only LXR firmware): it is never even on disk.
 # tests/data/mix.f32 is the input of pump's own wasm/compare.mjs.
-get pump https://github.com/matthettich/pump 200f82ea1b00310208602cb26c4a6939ddf6330e \
+get pump https://github.com/matthettich/pump 5c07fad10581801b13d5a0633938322cbd6da096 \
   /LICENSE /THIRD_PARTY_NOTICES.md /common/ /wasm/ /plugins/ '!/plugins/machine/' /tools/check-licence-boundary.sh /tests/data/mix.f32
 # pump-fx-old: two files of the PREVIOUS pump pin (c034b67), laid over the pin by overlay-pump.sh: the page's pump.wasm and goldens still hold the TUNE / STUTTER of that commit (see overlay-pump.sh).
 get pump-fx-old https://github.com/matthettich/pump c034b670d5732b02c9e5f3dd5fb5b10dda8e6fad /plugins/tune/TuneEngine.hpp /plugins/stutter/StutterEngine.hpp

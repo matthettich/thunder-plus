@@ -1,7 +1,7 @@
 #!/bin/sh
 # The pump tree the native builds compile: the pinned checkout's common/ wasm/ plugins/, with TWO files taken from the OLDER pump commit pump-fx-old (fetch.sh): plugins/tune/TuneEngine.hpp and
 # plugins/stutter/StutterEngine.hpp (they also reach VOX through VoxFx.hpp and GRUMBLE).
-# Why: pump main (the pin, 200f82e) holds the TUNE / STUTTER click fixes (pump PRs "TUNE: no clicks on non-vocal input", "STUTTER: crossfade every seam"), but the page's committed pump/pump.wasm is still the
+# Why: pump main (200f82e; the pin 5c07fad is 200f82e + MASTER's low-latency mode, which touches neither file) holds the TUNE / STUTTER click fixes (pump PRs "TUNE: no clicks on non-vocal input", "STUTTER: crossfade every seam"), but the page's committed pump/pump.wasm is still the
 # c034b67 build (web build 754 shipped a new pump-synth.wasm only), and the page's goldens (tests/golden/chains*.json: ptune, pvox) and tests (the pump effects against pump/pump.wasm) hold the OLD audio.
 # Native must render what the page renders, so these two files stay at c034b67 until the page ships a pump.wasm built from the pin (then: delete this script, the pump-fx-old pin and its uses in
 # core/pump/CMakeLists.txt, prepare-pump.sh, and re-run the goldens' tools). Nothing else differs: the synths (pump_synth.cpp and the plugins/<synth> folders) include neither file.
