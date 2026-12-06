@@ -31196,10 +31196,16 @@ function optDir(dir, grid){
 // the track and sect following as if it had been opened from the Song screen. Returns false when this phrase
 // isn't in the song (the caller steps by number). At an edge it stays put and says so.
 function phraseGrid(dir){
-  followPhraseBlock();
+  /* ALT + ◀▶ KEEPS THE LINE (build 763; owner, 5 Dec, Fold, song playing: "Alt plus Left/Right jumps to the playhead instead of staying on the same line").
+     With FOLLOW ON / PATTERN the open phrase is the one the cursor's track PLAYS (followPlay), while the song cursor stays on the row the user put it on.
+     followPhraseBlock() then looked for the block that plays the shown phrase and moved the song cursor to it: the playhead's row. So ◀▶ went to the
+     neighbour track on the playhead's row. Now a sideways move keeps the cursor's song row when the shown phrase is not on it (it is not on it only
+     because FOLLOW swapped the phrase); ▲▼ and a phrase that is on the cursor's row are as before. To undo: delete `keepRow` and its use. */
+  const keepRow = (dir === 'left' || dir === 'right') && tp.on && followMode && !pvActive() && cTrack === cs.song.x && cs.song.y >= 0 && !pvHas(cs.song.y, cTrack, cPhrase);
+  if (!keepRow) followPhraseBlock();
   const x0 = cs.song.x, y0 = cs.song.y, here = S.song[y0] && S.song[y0][x0];
   const pend = !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === x0 && pendPlace.y === y0;   // on an empty cell already
-  if (!pend && (!(here >= 0) || !(S.chains[here] || []).some(r => r[0] === cPhrase))) return false;
+  if (!keepRow && !pend && (!(here >= 0) || !(S.chains[here] || []).some(r => r[0] === cPhrase))) return false;
   // One cell at a time, empty cells included (as in Pattern view): an empty cell opens a fresh phrase that goes on the
   // song once it has a note. At the grid's edge it stays put.
   let x = x0, y = y0;
@@ -38843,6 +38849,7 @@ const CHANGES = [
   [764, '5 Dec', ['\u2026chains and \u2026waves on a touch screen: two quick taps on a cable\u2019s input no longer open the "Find a module" menu (the second tap now just drops the cable, as a tap should). A menu on a cable, a module or the background needs a long press (half a second, without moving); a mouse keeps its double-click and right-click. A tap on a port may wander a little more before it counts as a drag.']],
   [761, '5 Dec', ['The playback report (Settings > Sound > Copy playback report, and the debug panel) has a new "native clock" block in the Mac, Windows and Android apps: the engine\u2019s clock figures, to find why the playheads can run behind the sound. Nothing about playback changed.']],
   [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
+  [763, '5 Dec', ['ALT + Left / Right keeps the cursor on its line while a song plays: with FOLLOW ON or PATTERN the open pattern had been swapped for the one playing, and the move then went to the neighbour track on the playhead\'s row instead of the row the cursor was on. Moving sideways now keeps the cursor\'s song row. LOOP then double-EDIT dropping an empty pattern at the playhead: checked on Song and Arrange (it lands on the cursor\'s cell there; the Phrase path was the ALT move above).']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
