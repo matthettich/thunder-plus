@@ -46,7 +46,7 @@ object BridgeTranslator {
         class SongLoad(val raw: ByteArray) : LiveCall()
         class KitLoad(val raw: ByteArray) : LiveCall()
         data class Play(val mode: Int, val row: Int, val track: Int, val sect: Int, val phrase: Int, val hasLoop: Int, val y0: Int, val y1: Int, val t0: Long,
-                        val hasSeed: Int, val seed: Int, val pdc: Int, val onlyBits: Long, val hasOnly: Int) : LiveCall()
+                        val hasSeed: Int, val seed: Int, val pdc: Int, val onlyBits: Long, val hasOnly: Int, val countIn: Int = 0) : LiveCall()   // countIn: play's `ci` (REC-NATIVE)
         data class Stop(val at: Long) : LiveCall()
         data class Hold(val at: Long) : LiveCall()
         data class Bpm(val bpm: Double, val at: Long) : LiveCall()
@@ -147,9 +147,11 @@ object BridgeTranslator {
                 j.optJSONArray("only")?.let { a -> hasOnly = 1; for (i in 0 until a.length()) { val tr = a.optInt(i, -1); if (tr in 0..31) only = only or (1L shl tr) } }
                 val pdc = j.optInt("pdc", 1)
                 if (pdc !in 0..2) return refuse("pdc must be 0, 1 or 2")
+                val ci = j.optInt("ci", 0)   // REC-NATIVE: the COUNT-IN in beats (live.h play_opts.count_in)
+                if (ci !in 0..8) return refuse("ci (count-in beats) must be 0..8")
                 call(LiveCall.Play(mode, j.optInt("row", 0), j.optInt("track", 0), j.optInt("sect", -1), j.optInt("phrase", -1),
                     if (loop != null) 1 else 0, loop?.optInt("y0", 0) ?: 0, loop?.optInt("y1", 0) ?: 0, at(j),
-                    if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly))
+                    if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly, ci))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
             "stop" -> call(LiveCall.Stop(at(j)))

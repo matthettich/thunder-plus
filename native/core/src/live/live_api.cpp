@@ -81,6 +81,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
   c |= THUNDER_LIVE_CAP_METRO;     /* NC */
   c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
+  c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
   return c;
 }

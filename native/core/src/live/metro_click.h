@@ -49,12 +49,21 @@ class MetroClick {
     have_ = true; tp_ = t; vp_ = v;
   }
 
+  // REC-NATIVE COUNT-IN: one click at engine time `tk` that sounds whatever `on` says (the page's countIn clicks with METRONOME off too), at the level set. Late by up to 20 ms: now; later: skipped. A full list drops it (counted).
+  void cue(double tk, bool accent, int64_t qStart) {
+    if (!std::isfinite(tk)) return;
+    int64_t f = (int64_t)std::llround(tk * sr_);
+    if (f < qStart) { if ((double)(qStart - f) > kLateSec * sr_) { late_++; return; } f = qStart; }
+    if (nPend_ >= kPend) { dropped_++; return; }
+    pend_[nPend_].frame = f; pend_[nPend_].accent = accent; pend_[nPend_].force = true; nPend_++;
+  }
+
   // Adds the click to L / R (the quantum's samples `qStart` .. `qStart + n`): starts the voices that fall due, mixes every voice that sounds.
   void render(float* L, float* R, int n, int64_t qStart) {
     const int64_t qEnd = qStart + n;
     int w = 0;
     for (int i = 0; i < nPend_; i++) {
-      if (pend_[i].frame < qEnd) { if (on_) start(pend_[i]); }        // (a click that was waiting when the setting went off does not sound)
+      if (pend_[i].frame < qEnd) { if (on_ || pend_[i].force) start(pend_[i]); }   // (a beat click that was waiting when the setting went off does not sound; a count-in click does)
       else pend_[w++] = pend_[i];
     }
     nPend_ = w;
@@ -83,7 +92,7 @@ class MetroClick {
   uint32_t dropped() const { return dropped_; }    // clicks lost because kPend were waiting
 
  private:
-  struct Pend { int64_t frame; bool accent; };
+  struct Pend { int64_t frame; bool accent; bool force; };   // force: a count-in click (cue), sounds with the setting off
   struct Voice { bool live = false, accent = false; int64_t start = 0; double lv = 0; };
   static constexpr double kEps = 1e-6;
 
@@ -92,7 +101,7 @@ class MetroClick {
     int64_t f = (int64_t)std::llround(tk * sr_);
     if (f < qStart) { if ((double)(qStart - f) > kLateSec * sr_) { late_++; return; } f = qStart; }
     if (nPend_ >= kPend) { dropped_++; return; }
-    pend_[nPend_].frame = f; pend_[nPend_].accent = every_ > 0 && n % every_ == 0; nPend_++;
+    pend_[nPend_].frame = f; pend_[nPend_].accent = every_ > 0 && n % every_ == 0; pend_[nPend_].force = false; nPend_++;
   }
   void start(const Pend& p) {
     const double lv = (double)level_ * (p.accent ? kAccentGain : kBeatGain);

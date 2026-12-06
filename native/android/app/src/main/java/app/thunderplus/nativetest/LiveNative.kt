@@ -38,7 +38,7 @@ object LiveNative {
     external fun nativePadRemove(pad: Int): Int   // pad_set with 0 frames: the pad is gone (audible at the next pads.commit)
     external fun nativePadsPublish(): Int
     external fun nativeVarSet(ii: Int, kind: Int, num: Int, pad: Int, l: ByteArray, frames: Int, rate: Double): Int
-    external fun nativePlayEx(mode: Int, row: Int, track: Int, sect: Int, phrase: Int, hasLoop: Int, y0: Int, y1: Int, t0: Long, hasSeed: Int, seed: Int, pdc: Int, onlyBits: Long, hasOnly: Int): Int
+    external fun nativePlayEx(mode: Int, row: Int, track: Int, sect: Int, phrase: Int, hasLoop: Int, y0: Int, y1: Int, t0: Long, hasSeed: Int, seed: Int, pdc: Int, onlyBits: Long, hasOnly: Int, countIn: Int): Int
     external fun nativeHold(at: Long): Int
     external fun nativeLead(seconds: Double, at: Long): Int
     external fun nativePerf(what: Int, index: Int, v: Double, at: Long): Int

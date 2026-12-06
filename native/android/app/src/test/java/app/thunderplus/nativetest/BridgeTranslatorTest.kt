@@ -35,6 +35,11 @@ class BridgeTranslatorTest {
         assertEquals(2, (call("{\"t\":\"play\",\"mode\":2}") as LiveCall.Play).mode)
         assertTrue(refused("{\"t\":\"play\",\"mode\":\"weird\"}").msg.contains("unknown play mode"))
         assertTrue(refused("{\"t\":\"play\",\"pdc\":5}").msg.contains("pdc"))
+        // REC-NATIVE: ci, the count-in beats (0 .. 8; default 0)
+        assertEquals(0, (call("{\"t\":\"play\"}") as LiveCall.Play).countIn)
+        assertEquals(4, (call("{\"t\":\"play\",\"ci\":4}") as LiveCall.Play).countIn)
+        assertTrue(refused("{\"t\":\"play\",\"ci\":9}").msg.contains("ci"))
+        assertTrue(refused("{\"t\":\"play\",\"ci\":-1}").msg.contains("ci"))
     }
 
     @Test fun transportCommands() {

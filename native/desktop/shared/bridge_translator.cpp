@@ -124,6 +124,8 @@ Translation translate(const std::string& raw) {
     if (!loop.missing()) { c.hasLoop = 1; c.y0 = ival(loop, "y0", 0); c.y1 = ival(loop, "y1", 0); }
     c.at = atOf(j);
     if (has(j, "seed")) { c.hasSeed = 1; c.seed = (int)toI64(j.num("seed", 0)); }
+    c.countIn = ival(j, "ci", 0);   // REC-NATIVE: the COUNT-IN in beats (live.h play_opts.count_in)
+    if (c.countIn < 0 || c.countIn > 8) return refuse("ci (count-in beats) must be 0..8");
     return callOf(std::move(c));
   }
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
