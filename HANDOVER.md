@@ -602,6 +602,18 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
   - Delegate routine work to cheaper agents and review every diff; read audio-thread code line by line.
   - Keep messages short and include the test-build links.
 
+### 5 Dec: auto master LEARN and pump windows on the native engine (build 769, branch `beta-master-learn-native`; core #619 and shells #620 into `native`)
+- **Owner's report (5 Dec morning, Fold):** auto master did nothing on the Android app. **Cause:** on a native run `fxDynNodeOf` gave the page client's meter view (`NC().fxNode(32)`), which had no hold and no telemetry, so LEARN went nowhere and the display never drew (#594 / build 755 only said so).
+- **Plan:** `docs/port/MASTER-LEARN-NATIVE.md` on `native` (#619).
+  - Core (#619, NEEDS FABLE REVIEW): `thunder_live_fx_hold / fx_tel_on / fx_tel_off / fx_tel_poll`, `CAP_FXHOLD` 0x4000. Holds and watchings ride the LiveCmd ring. The audio side copies `pump_tel` and the sample feeds into a triple buffer and FIFOs every 1536 frames.
+  - Shells (#620): ops `fx.hold / fx.telOn / fx.telOff`, `caps.fxHold`, and `fx.tel` events from the shared poller (float32 as base64).
+- **This page PR:**
+  - `thunder-core-client.js` (`?v=25`): the fxNode view takes `{phold}` / `{ptel}` and turns `fx.tel` into the worklet's `{pump}` frames (`host.pumpFeed` -> `PumpFX._feed`). It exists with `caps.fxHold` alone, and watchings are stated again on engine up.
+  - `index.html`: `PumpFX.hold` refuses on native only without `fxHoldOn()`. `subscribe` passes `opts.rings`. `fxDynNodeOf` gives the native view also while stopped when there is no web engine, so LEARN can start before PLAY.
+  - `pump/ui/kit.js` (`?v=12`) passes the window's `rings`; `pump/ui/master.js` (`?v=5`) asks for feed 1 only. Both are vendored from matthettich/pump: **upstream these two edits.**
+- **Known gap (core plan 3(d), not built):** on a native run what LEARN heard is NOT saved with the song (the web reads `pump_state_get` on the audio thread; natively that allocates). It stays for the session. The plan proposes a control-side read when the transport is stopped; it needs the lead's yes.
+- Tests: `tests/native-client-fxhold.test.js` (new, 5); updated pins in auto-master-audit, native-client-inert (NC() count 28), native-client-meters, the `?v=25` tests. Not run on a device.
+
 ### 5 Dec: native apps start on the native engine (build 757, branch `beta-native-default`)
 - **Cause.** The page kept the engine pick in `aset.core` (localStorage). Native was used only when `aset.core === 'native'` (picked by hand in Settings), except on Android, where the client's `wanted()` also said yes for anything but `'page'` (only once `hostName` was 'android'). So Mac and Windows opened on Tight timing (the default `'core'`) every time. On Android a stored `'page'` (a Classic pick, or a reset by an older build) made every later launch use the old engine, and the Settings row showed it. Nothing in the shells (`native/`) picks the engine: the bridge script sets `window.thunderCore` at document start, so there is no presence race. The per-song fall-back does not persist: `failed` and `toasted` in `thunder-core-client.js` are per song (the `S` object), and `can()` is asked again on every PLAY. A PLAY before the hello is answered plays on the page engine for that one PLAY only (no setting changes).
 - **Fix.** `ncWantNative()` in `index.html`: inside a shell (`window.thunderCore`) it is true unless this run's in-memory `ncSess` is `'old'`; outside a shell it is the old `aset.core === 'native'` test (browser and Electron unchanged). `aset.core` now only remembers which OLD engine the fall-back uses (Tight timing or Classic); a stored `'native'` is turned back to `'core'` at load. The client's `wanted()` asks `host.nativeWanted()` (client `?v=19`). **Decision:** an explicit Tight timing / Classic pick inside an app lasts for that run only (`ncSess` is never stored), so the next launch is Native; the Engine row's help says so. A song the engine can't play still plays on the old engine for that song and the next song tries Native again.
@@ -1580,6 +1592,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)**
+- [ ] **Fold (Android native app) and Mac (native app):** play a song, open auto master (Mixer, AUTO MASTER), press LEARN. Pass: the stop button counts the seconds, the display draws (curves, spectrum, loudness), and the song's STOP ends the learn (the window says learned). Also press LEARN with the song stopped, then PLAY: it starts counting.
+- [ ] **Known gap, check it is only this:** reload the song after a native LEARN: the learned analysis is gone (not saved on the native engine yet).
 
 **Live pad presets during PLAY (5 Dec; build 768)**
 - [ ] **Fold (Android native app):** play a song with a Machine pad (also try Bass / Acid), open the Synth page and change that pad's preset, then a knob. Pass = heard on the pad's next note about a second after you stop moving the control, without STOP and PLAY; the song keeps playing without a gap. If not, copy the playback report (Settings > App > Diagnostics) into the chat.
