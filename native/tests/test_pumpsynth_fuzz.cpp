@@ -1,4 +1,4 @@
-// U33: a combined-fields fuzz of the …pump synths' rendered path and of the per-block interface (core/src/engine/pumpsynth.{h,cpp}). Every one of the 13 synths; several parameters at once at extreme / NaN /
+// U33: a combined-fields fuzz of the …pump synths' rendered path and of the per-block interface (core/src/engine/pumpsynth.{h,cpp}). Every one of the 21 synths; several parameters at once at extreme / NaN /
 // infinite values (or every parameter at once); notes (Tune) from -200 to +300 and the non-finite ones; Hit (vel) and a kit's Drum out of range; Level and Drive extreme; sample rates 8000 to 96000 and the
 // ones pump refuses; lengths (hold) from one sample to 10 s and out of range; FREEZE's File of any length and rate; and PumpSynth driven directly: events at wild frames, blocks of 1 to 4096 frames, set() while it
 // runs. A per-render time limit (SIGALRM where there is one). Under ASan + UBSan (-DTHUNDER_SANITIZE=ON) a memory error, a signed overflow, a bad shift, a read past a table etc. aborts the run.
@@ -74,7 +74,7 @@ int main() {
 #endif
   Rng r(seed); long refused = 0, one = 0, nonFinite = 0, samples = 0; double slowest = 0; std::string slowWhat; std::vector<float> buf, file;
   std::string nf;
-  PumpSynth::builtins();   // FREEZE's built-in spectra (about a second): outside the time limit
+  PumpSynth::builtins();   // FREEZE's built-in spectra, PRISM's analysed sources, BREAK's breaks (a few seconds): outside the time limit
   for (long it = 0; it < nComb; it++) {
     PsynPad P; P.type = r.pick(kPsynTypes); if (r.pick(40) == 0) P.type = r.pick(2) ? -1 : kPsynTypes + r.pick(3);
     const int np = psyn_param_count(P.type);

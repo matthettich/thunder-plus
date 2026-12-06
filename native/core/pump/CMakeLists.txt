@@ -1,7 +1,7 @@
 # U03: the pump DSP (the owner's own repo matthettich/pump, pinned in third_party/fetch.sh and PINS.md) as static libraries, built from the
 # same sources and the numerics-relevant flags as pump/wasm/build.sh:
 #   thunder_pump        what wasm/pump_wasm.cpp exposes (pump_*: 27 effect types; wasm/fx/<name>.cpp for the 18 creative ones)
-#   thunder_pump_synth  what wasm/pump_synth.cpp exposes (psyn_*: 21 instruments; the host runs the first 13)
+#   thunder_pump_synth  what wasm/pump_synth.cpp exposes (psyn_*: 21 instruments; the host renders all 21, PUMP-SYNTHS-8)
 #   thunder_pump_pffft  the vendored pffft both use (BSD-style licence)
 # With the wasi-sdk toolchain (native/tools/build-wasm.sh) each is also linked into pump.wasm / pump-synth.wasm.
 # LICENCE: nothing under pump's plugins/machine/ (GPL-3.0-only LXR firmware) is compiled here: the fetch leaves that folder out of the

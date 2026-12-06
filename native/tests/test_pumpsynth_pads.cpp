@@ -1,7 +1,7 @@
 // U33 wiring: the …pump synths as PADS of a song (XKind::Psyn in xeng_voice.cpp): a pad's voice JSON, written the way the PAGE writes it (index.html: the voice's engine key, its level / tune / drive / len,
 // and the plugin's values under the engine's own key with the page's names: psyn_pad_key = pump-synth-engine.js `al`; vel and kd), through xeng_voice_from_json + xeng_render_bound + xeng_render_voice,
 // against xeng_psyn called directly with the PsynPad the JS would build (PsynCore.render's P: xParams(V) = normX(pad's values) + the voice's tune / drive / level). Bit-exact: the same code path with the same numbers,
-// so the web parity of xeng_psyn itself (test_pumpsynth: goldens of tools/psyn-dump.mjs) carries over. Also: all 26 keys (13 rendered + 13 live twins) are voices, a live twin renders as its twin, a pad effect reaches a
+// so the web parity of xeng_psyn itself (test_pumpsynth: goldens of tools/psyn-dump.mjs) carries over. Also: all 42 keys (21 rendered + 21 live twins) are voices, a live twin renders as its twin, a pad effect reaches a
 // rendered synth and NOT a live twin (engFx), FREEZE's File is the pad's frzL layer sample, a voice without len plays the instrument's own, and a rate pump refuses is refused (never silence).
 #include <cmath>
 #include <cstdio>
@@ -113,11 +113,19 @@ int main() {
   { Spec s; s.key = "pwobl"; s.len = 0.3; s.bpm = 90; s.seed = 2; exactCase("WOB live: the song's tempo 90", s, "pwob"); }
   { Spec s; s.key = "pfreeze"; s.len = 0.3; s.file = true; exactCase("FREEZE: File = layer frzL's sample", s); }
   { Spec s; s.key = "pfreezel"; s.len = 0.3; s.file = true; exactCase("FREEZE live: File = layer frzL's sample", s, "pfreeze"); }
+  // PUMP-SYNTHS-8: the eight added instruments as pads
+  { Spec s; s.key = "pacid"; s.len = 0.3; s.tune = -5; s.seed = 2; exactCase("ACID: its sequencer held off (FIXED)", s); }
+  { Spec s; s.key = "pkit"; s.len = 0.3; s.kd = 5; s.vel = 80; s.tune = 0.6; exactCase("KIT kit: Drum 5 (tune as rate)", s); }
+  { Spec s; s.key = "pbreak"; s.len = 0.3; s.kd = 11; s.bpm = 140; exactCase("BREAK: Slice 12, tempo 140, CC 123", s); }
+  { Spec s; s.key = "pbreakl"; s.len = 0.3; s.kd = 2; s.bpm = 95; exactCase("BREAK live: renders as BREAK", s, "pbreak"); }
+  { Spec s; s.key = "pprism"; s.len = 0.3; s.seed = 3; exactCase("PRISM: built-in sources warmed in make()", s); }
+  { Spec s; s.key = "pzip"; s.len = 0.3; s.bpm = 100; exactCase("ZIP: the song's tempo 100", s); }
   { Spec s; s.key = "pmono"; exactCase("MONO: no len in the voice (K.len 2 s)", s); }
   { Spec s; s.key = "pmono"; s.len = 5; s.hold = 0.15; exactCase("MONO: hold beats V.len", s); }
 
-  // every key of the page's XENG (13 rendered + 13 live twins): a voice, the right kind, a sound (not the zero sample), refused only where stated
-  { int n = 0, live = 0; static const char* const rendered[] = {"pmono", "ppoly", "pcoil", "porbit", "pfold", "pgloss", "ptract", "pstrike", "pboing", "px0x", "plife", "pfreeze", "pwob"};
+  // every key of the page's XENG (21 rendered + 21 live twins): a voice, the right kind, a sound (not the zero sample), refused only where stated
+  { int n = 0, live = 0; static const char* const rendered[] = {"pmono", "ppoly", "pcoil", "porbit", "pfold", "pgloss", "ptract", "pstrike", "pboing", "px0x", "plife", "pfreeze", "pwob",
+      "pacid", "pkit", "pmodal", "pphase", "pprism", "pvector", "pzip", "pbreak"};
     for (const char* r : rendered) for (int l = 0; l < 2; l++) {
       Spec s; s.key = std::string(r) + (l ? "l" : ""); s.len = 0.2; s.sr = 16000; s.seed = 1 + n % 3; s.file = !std::strcmp(r, "pfreeze");
       bool lv = false; const PsynKind* K = psyn_kind_of_key(s.key.c_str(), s.key.size(), &lv); CHECK(K && lv == (l == 1) && K->type >= 0, "%s: key table", s.key.c_str()); if (!K) continue;
@@ -125,7 +133,7 @@ int main() {
       const std::vector<float> ref = direct(s, K, s.file);
       CHECK(o.parsed && o.kind == XKind::Psyn && o.st == kEngOk && o.n > 1 && same(ref, o.d.data(), o.n), "%s: parsed %d kind %d status %d len %zu (direct %zu)", s.key.c_str(), (int)o.parsed, (int)o.kind, o.st, o.n, ref.size());
     }
-    CHECK(n == 26 && live == 13, "26 keys expected, %d (%d live)", n, live);
+    CHECK(n == 2 * kPsynTypes && live == kPsynTypes, "%d keys expected, %d (%d live)", 2 * kPsynTypes, n, live);
     std::printf("  all %d keys (%d live twins): voice, XKind::Psyn, rendered, bit-exact against xeng_psyn\n", n, live); }
   CHECK(xeng_kind("pmono", 5) == XKind::Psyn && xeng_kind("pcoil", 5) == XKind::Psyn && xeng_kind("pcoill", 6) == XKind::Psyn && xeng_kind("pwobl", 5) == XKind::Psyn && xeng_kind("pmonoll", 7) == XKind::None && xeng_kind("p", 1) == XKind::None && xeng_kind("sf", 2) == XKind::Other, "xeng_kind");
 

@@ -1,4 +1,4 @@
-// U33: the …pump synths (MONO, POLY, COIL, ORBIT, FOLD, GLOSS, TRACT, STRIKE, BOING, X0X, LIFE, FREEZE, WOB) hosted natively: pump's own instruments (the pinned matthettich/pump,
+// U33: the …pump synths (MONO, POLY, COIL, ORBIT, FOLD, GLOSS, TRACT, STRIKE, BOING, X0X, LIFE, FREEZE, WOB; since PUMP-SYNTHS-8 also ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK) hosted natively: pump's own instruments (the pinned matthettich/pump,
 // wasm/pump_synth.cpp: its C interface psyn_*, built STRICT by core/pump/CMakeLists.txt as thunder_pump_synth) behind two things:
 //   PumpSynth        an instance that plays MIDI events with a sample offset and renders per block (the interface the live lanes can reuse; PROVISIONAL, the lead's to wire)
 //   xeng_psyn        the RENDERED path: PsynCore.render of pump/synth/pump-synth-engine.js (a note into a fresh instance, held, released, rendered until it has died away, folded to mono,
@@ -14,7 +14,7 @@
 namespace thunder {
 
 // ---- the table (generated, pumpsynthtable.inc: from the pinned pump's own parameter tables) ----------------------------------------------------------------------------------------------
-constexpr int kPsynTypes = 13;          // psyn_types(): mono poly coil orbit fold gloss tract strike boing x0x life freeze wob (pump_synth.cpp's Type enum order)
+constexpr int kPsynTypes = 21;          // psyn_types(): mono poly coil orbit fold gloss tract strike boing x0x life freeze wob, then acid kit modal phase prism vector zip break (ids 13-20; pump_synth.cpp's Type enum order)
 constexpr int kPsynMaxParams = 256;     // the most parameters of any instrument is 144 (BOING); a static_assert in pumpsynth.cpp
 constexpr int kPsynFlagInt = 2, kPsynFlagBool = 4, kPsynFlagOutput = 8;   // pump::ParamSpec flags the page looks at (rowOf, the HIDE / flags & (8 | 32) filter)
 struct PsynParamInfo { const char* sym; float mn, mx, def; int flags; };
@@ -26,11 +26,11 @@ struct PsynKind {                       // KINDS[key] of pump-synth-engine.js (w
   double trim;                          // the render's level trim (POLY 1.5)
   bool kit;                             // a drum machine: a pad plays one of the kit's drums
   int drums;                            // a kit's drum count (K.drums, derived by the page from the parameter names: tests/psyn_test checks it against the page)
-  bool bpm;                             // WOB: the song's tempo reaches it
+  bool bpm;                             // WOB, ZIP, BREAK: the page's flag (the render passes the song's tempo to every instrument, as PsynCore.render does)
 };
 const PsynKind* psyn_kind(int type);                // nullptr outside 0..kPsynTypes-1
 const PsynKind* psyn_kind_by_key(const char* key);  // "pmono" ...; the live twins ("pmonol") are not here: they render as their twin
-// Any key of the page's XENG that PsynCore.xeng() adds (the 13 rendered ones and their 13 live twins, pump-synth-engine.js LIVE: every twin is its rendered key + "l"): the kind, `*live` set for a twin; nullptr for any other key.
+// Any key of the page's XENG that PsynCore.xeng() adds (the 21 rendered ones and their 21 live twins, pump-synth-engine.js LIVE: every twin is its rendered key + "l"): the kind, `*live` set for a twin; nullptr for any other key.
 const PsynKind* psyn_kind_of_key(const char* key, size_t n, bool* live);
 int psyn_param_count(int type);
 const PsynParamInfo* psyn_param(int type, int i);   // nullptr outside the table
@@ -45,6 +45,8 @@ class PumpSynth {
   PumpSynth(const PumpSynth&) = delete; PumpSynth& operator=(const PumpSynth&) = delete;
   // Control thread (allocates): an instance of `type` at `sr` (pump refuses a rate outside 1000..768000 Hz, or a type outside the table: false). `values` are the plugin's values in its
   // parameter order, `n` of them (NaN, or fewer than the instrument has: the default; clamped by pump as a host's setParameterValue is).
+  // PRISM, ZIP and BREAK: the built-in sounds this instance plays (PRISM's analysed sources A / B, ZIP's FREEZE spectra, BREAK's break) are made HERE, to completion (psyn_warm_type until 0), so no
+  // process() of it reaches pump's lazy warm (which would make them inside psyn_process). A value moved later by set() (another source) is not warmed: the offline render never does that; the live host is step C.
   bool make(int type, double sr, const double* values, int n);
   void destroy();
   bool ok() const { return h_ >= 0; }
@@ -53,11 +55,12 @@ class PumpSynth {
   void file(const float* mono, int n, double sr);   // FREEZE's File source (control thread: copies)
   void set(int i, double v);           // a value of the running instance: written now, applied at the next process()
   // Audio thread: no allocation after make() for every instrument but FREEZE's first note of a built-in source (builtins() warms them) and the event sort of pump's SynthBase::run (see the notes).
+  // NOT YET for the eight added instruments (13-20): only their rendered path (xeng_psyn, offline) is ported; their per-block use from an audio thread is step C (docs/port/PUMP-SYNTHS-8-NOTES.md).
   // midi(): status 0x90 note on / 0x80 note off / 0xE0 pitch bend ..., `frame` the sample of the NEXT process() call (0..4095, a later one is clamped by pump); at most 512 events per process(), the rest are dropped by pump.
   void midi(int frame, int status, int d1, int d2);
   void process(int n);                 // n <= 4096 frames (more is cut to 4096 by pump), into out(0) / out(1)
   static const float* out(int ch);     // pump's process-global output blocks (4096 floats each, valid until the next process() of ANY instance)
-  static void builtins();              // control thread: builds FREEZE's seven built-in spectra now (pump caches them on first use), so no later note allocates
+  static void builtins();              // control thread: builds FREEZE's seven built-in spectra (also ZIP's sources), PRISM's seven analysed sources and BREAK's built-in breaks now (pump caches them), so no later note makes one
  private:
   int h_ = -1, type_ = -1;
 };
@@ -73,8 +76,8 @@ struct PsynPad {                        // `P` of PsynCore.render: the pad's val
   PsynPad();                            // every parameter NaN (its default)
   void setDefaults();                   // every parameter at the table's default (the page's `d()`)
 };
-struct PsynFile { const float* data = nullptr; double len = 0, sr = 0; };   // FREEZE's File: V.layers[V.frzL].sample (.data, .sr); data == nullptr: none
-// One note rendered: `hold` (`hold || V.len || K.len`: pass V.len as `vlen`, 0 for none), `bpm` (> 0: WOB's tempo), `file` (FREEZE only). out == nullptr: only the size the caller's buffer must have (an upper bound
+struct PsynFile { const float* data = nullptr; double len = 0, sr = 0; };   // FREEZE's File (the only File source the page hands over: ZIP's, PRISM's and BREAK's are left out there too, "no sound"): V.layers[V.frzL].sample (.data, .sr); data == nullptr: none
+// One note rendered: `hold` (`hold || V.len || K.len`: pass V.len as `vlen`, 0 for none), `bpm` (> 0: the song's tempo, psyn_tempo: WOB's wobble, ZIP's and BREAK's clocks), `file` (FREEZE only). out == nullptr: only the size the caller's buffer must have (an upper bound
 // of the work area, at least 1). Otherwise the finished sound goes into out and its length is returned; 0 if `cap` is too small, 1 (a zero sample) where the JS returns Float32Array(1): an unknown type, or a
 // rate pump refuses. No allocation except what PumpSynth::make does (control thread, offline).
 size_t xeng_psyn(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap);

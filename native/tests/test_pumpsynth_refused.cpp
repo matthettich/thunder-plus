@@ -1,5 +1,5 @@
 // U33 follow-up: the NOT-BUILT configuration of the pump synths (THUNDER_WITH_PUMP=OFF, and MSVC, where pump is not built). core/src/engine/pumpsynth.cpp then has no pump library behind it and every instance must be
-// REFUSED cleanly: make() is false for all 13 instruments, an instrument reports latency 0, the instance's calls are harmless, and the rendered path gives what the page's render gives for a refused instance:
+// REFUSED cleanly: make() is false for all 21 instruments, an instrument reports latency 0, the instance's calls are harmless, and the rendered path gives what the page's render gives for a refused instance:
 // Float32Array(1), one zero sample, never a crash and never the 0 that means "buffer too small". (test_pumpsynth and test_pumpsynth_fuzz print "not run" and return 77 there: they need the library.)
 // Built in every configuration; where pump IS built it prints "not run" and returns 77 (ctest SKIP); the CI step "Closed build" (THUNDER_WITH_PUMP=OFF) runs it for real.
 #include <cmath>

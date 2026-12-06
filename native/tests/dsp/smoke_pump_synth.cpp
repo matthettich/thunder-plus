@@ -20,7 +20,7 @@ void psyn_file(int h, int n, double sr);
 int main() {
   int bad = 0;
   const int nt = psyn_types();
-  if (nt != 21) { std::printf("psyn_types() = %d, expected 21 (the 13 hosted + the eight of pump PR #14)\n", nt); ++bad; }   // the wasm-side library: every instrument the pinned pump builds; the native host runs the first 13 (pumpsynth.cpp kPsynTypes)
+  if (nt != 21) { std::printf("psyn_types() = %d, expected 21 (the 13 of U33 + the eight of pump PR #14)\n", nt); ++bad; }   // the wasm-side library: every instrument the pinned pump builds; the native host renders all 21 (pumpsynth.cpp kPsynTypes)
   for (int type = 0; type < nt; ++type) {
     int h = psyn_new(type, 48000.0);
     if (h < 0) { std::printf("psyn type %d: not created\n", type); ++bad; continue; }

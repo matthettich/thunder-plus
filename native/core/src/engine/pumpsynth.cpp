@@ -26,6 +26,7 @@ int psyn_latency(int h);
 void psyn_tempo(int h, double bpm);
 float* psyn_buf(int n);
 void psyn_file(int h, int n, double sr);
+int psyn_warm_type(int type, int units);
 }
 #else
 static int psyn_nparams(int) { return 0; }
@@ -41,27 +42,36 @@ static int psyn_latency(int) { return 0; }
 static void psyn_tempo(int, double) {}
 static float* psyn_buf(int) { return nullptr; }
 static void psyn_file(int, int, double) {}
+static int psyn_warm_type(int, int) { return 0; }
 #endif
 
 namespace thunder {
 using namespace xe;
 
 #include "engine/pumpsynthtable.inc"
-// The table is generated from the pinned pump and holds all 21 instruments (pump PR #14 added ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as ids 13-20, appended: the first 13 keep their ids). This host runs the first
-// kPsynTypes (13) only; the other eight answer "unsupported" (psyn_kind() is nullptr for them) until their native port (docs/port/PUMP-SYNTHS-8-NOTES.md).
-static_assert(kPsynDefN >= kPsynTypes, "the table has at least the 13 hosted instruments");
+// The table is generated from the pinned pump and holds all 21 instruments (pump PR #14 added ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as ids 13-20, appended: the first 13 keep their ids). This host runs
+// all 21 for the RENDERED path (xeng_psyn); the eight added ones' live (per-block, audio-thread) use is step C of docs/port/PUMP-SYNTHS-8-NOTES.md.
+static_assert(kPsynDefN == kPsynTypes, "the table holds exactly the hosted instruments");
 
 namespace {
 int maxParams() { int m = 0; for (int i = 0; i < kPsynTypes; i++) m = kPsynDefs[i].n > m ? kPsynDefs[i].n : m; return m; }
 const bool kTableOk = maxParams() <= kPsynMaxParams;
 
-// KINDS of pump-synth-engine.js: key, plugin key, type id, len, trim, kit, drums, bpm. (The page's order is by type id: pmono 0 ... pwob 12 after plife 10 / pfreeze 11.)
+// KINDS of pump-synth-engine.js: key, plugin key, type id, len, trim, kit, drums, bpm. (The page's order is by type id: pmono 0 ... pwob 12 after plife 10 / pfreeze 11, then pacid 13 ... pbreak 20.)
+// KIT's drums (8) the page derives from its parameter names as for the other kits; BREAK is a kit of K.slices = 16 slices (K.drums = K.slices).
 const PsynKind kKinds[kPsynTypes] = {
   {"pmono", "mono", 0, 2, 1, false, 0, false},   {"ppoly", "poly", 1, 4, 1.5, false, 0, false}, {"pcoil", "coil", 2, 4, 1, false, 0, false},   {"porbit", "orbit", 3, 3, 1, false, 0, false},
   {"pfold", "fold", 4, 2, 1, false, 0, false},   {"pgloss", "gloss", 5, 2, 1, false, 0, false}, {"ptract", "tract", 6, 4, 1, false, 0, false},
   {"pstrike", "strike", 7, 1.5, 1, true, 8, false}, {"pboing", "boing", 8, 1.5, 1, true, 8, false}, {"px0x", "x0x", 9, 1.5, 1, true, 11, false},
   {"plife", "life", 10, 1.5, 1, true, 8, false}, {"pfreeze", "freeze", 11, 4, 1, false, 0, false}, {"pwob", "wob", 12, 2, 1, false, 0, true},
+  {"pacid", "acid", 13, 1.5, 1, false, 0, false}, {"pkit", "kit", 14, 1.5, 1, true, 8, false},   {"pmodal", "modal", 15, 3, 1, false, 0, false}, {"pphase", "phase", 16, 2, 1, false, 0, false},
+  {"pprism", "prism", 17, 3, 1, false, 0, false}, {"pvector", "vector", 18, 3, 1, false, 0, false}, {"pzip", "zip", 19, 3, 1, false, 0, true}, {"pbreak", "break", 20, 2, 1, true, 16, true},
 };
+// BREAK (K.slices): a slice plays on through the break until another takes over, so the render sends all notes off (CC 123) with the note-off (PsynCore.render)
+constexpr int kTypePrism = 17, kTypeZip = 19, kTypeBreak = 20;
+inline bool slices(const PsynKind* K) { return K->type == kTypeBreak; }
+// FIXED of pump-synth-engine.js: px0x {seq_mode: 0}, plife {mode: 0}, pacid {seq_mode: 0}, pbreak {seq_mode: 0} (the plugins' own sequencers off: the tracker plays them)
+inline const char* fixedSym(int type) { return type == 9 || type == 13 || type == kTypeBreak ? "seq_mode" : type == 10 ? "mode" : nullptr; }
 
 // Math.fround of a double without the C++ conversion's undefined behaviour above the float range (a value at or above FLT_MAX + half an ulp is Infinity)
 inline float fround(double d) {
@@ -115,6 +125,9 @@ bool PumpSynth::make(int type, double sr, const double* values, int n) {
     st[i] = std::isfinite(v) ? fround(v) : std::nanf("");   // unwritten (NaN) = the default, as pump's stage; a non-finite value is the default, as the page's render
   }
   h_ = psyn_new(type, sr); type_ = h_ >= 0 ? type : -1;
+  // PRISM / ZIP / BREAK: psyn_new's sync() has said which built-in sounds this instance plays; make them now, to the end (control thread), so psyn_process never finishes one itself
+  // (pump's lazy warm: allocations and up to hundreds of ms inside the block). FREEZE needs nothing here: PUMP_FREEZE_EAGER builds its seven spectra in psyn_new.
+  if (h_ >= 0 && (type == kTypePrism || type == kTypeZip || type == kTypeBreak)) while (psyn_warm_type(type, 1 << 20) > 0) {}
   return h_ >= 0;
 }
 void PumpSynth::destroy() { if (h_ >= 0) psyn_free(h_); h_ = -1; }
@@ -137,13 +150,20 @@ void PumpSynth::midi(int frame, int status, int d1, int d2) { if (h_ >= 0) psyn_
 void PumpSynth::process(int n) { if (h_ >= 0) psyn_process(h_, n); }
 const float* PumpSynth::out(int ch) { return psyn_out(ch); }
 void PumpSynth::builtins() {
-  const int src = psyn_param_index(11, "source");
-  for (int a = 1; a <= 7; a++) {
-    double v[kPsynMaxParams]; for (double& x : v) x = std::nan("");
-    if (src >= 0) v[src] = a;
-    PumpSynth s; if (!s.make(11, 48000.0, v, kPsynDefs[11].n)) continue;
-    s.process(256);
-  }
+  // an instance per built-in source: make() builds it (FREEZE: all seven spectra, which are ZIP's too; PRISM: the analysed source A; BREAK: the break), then a block
+  auto each = [](int type, const char* sym, int from, int to) {
+    const int src = psyn_param_index(type, sym);
+    for (int a = from; a <= to; a++) {
+      double v[kPsynMaxParams]; for (double& x : v) x = std::nan("");
+      if (src >= 0) v[src] = a;
+      PumpSynth s; if (!s.make(type, 48000.0, v, kPsynDefs[type].n)) continue;
+      s.process(256);
+    }
+  };
+  each(11, "source", 1, 7);                                   // FREEZE: 0 is File
+  each(kTypePrism, "source_a", 1, 7);                         // PRISM: 0 is File A (source B 2..8 are the same seven)
+  { const PsynParamInfo* p = psyn_param(kTypeBreak, psyn_param_index(kTypeBreak, "source"));
+    each(kTypeBreak, "source", 0, p ? (int)p->mx - 1 : -1); }   // BREAK: the last one is File
 }
 
 // ---- the rendered path -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -196,11 +216,10 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
   double v[kPsynMaxParams];
   const int np = kPsynDefs[q.K->type].n;
   for (int i = 0; i < np; i++) v[i] = P.v[i];
-  if (q.K->type == 9) { const int i = psyn_param_index(9, "seq_mode"); if (i >= 0) v[i] = 0; }   // FIXED.px0x: its own sequencer off
-  if (q.K->type == 10) { const int i = psyn_param_index(10, "mode"); if (i >= 0) v[i] = 0; }      // FIXED.plife
+  if (const char* f = fixedSym(q.K->type)) { const int i = psyn_param_index(q.K->type, f); if (i >= 0) v[i] = 0; }   // FIXED: X0X's, ACID's and BREAK's own sequencers off, LIFE's mode 0
   PumpSynth s;
   if (!s.make(q.K->type, q.rate, v, np)) { out[0] = 0; return 1; }   // h < 0: Float32Array(1)
-  if (bpm > 0) s.tempo(bpm);                                          // WOB's wobble: the song's tempo
+  if (bpm > 0) s.tempo(bpm);                                          // the song's tempo (WOB's wobble; ZIP's / BREAK's clocks), for any instrument as the JS does
   if (q.K->type == 11 && file && file->data && file->len > 0) {      // FREEZE's File source: the pad's own sound
     const double nn = mn(file->len, js_round(file->sr * 20));
     if (nn == nn && nn >= 1 && nn <= 192000.0 * 40) s.file(file->data, (int)nn, file->sr);
@@ -210,7 +229,12 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
   const double g = q.K->trim;
   size_t n = 0; int quiet = 0; bool off = false;   // n: samples rendered so far (a multiple of BLK)
   while ((double)n < q.maxS + lat) {
-    if (!off && q.offAt < (double)n + kPsynBlock) { s.midi((int)mx(0, q.offAt - (double)n), 0x80, q.note, 0); off = true; }
+    if (!off && q.offAt < (double)n + kPsynBlock) {
+      const int at = (int)mx(0, q.offAt - (double)n);
+      s.midi(at, 0x80, q.note, 0);
+      if (slices(q.K)) s.midi(at, 0xB0, 123, 0);   // BREAK: all notes off fades the slice (it plays on through the break otherwise)
+      off = true;
+    }
     s.process(kPsynBlock);
     const float* L = PumpSynth::out(0); const float* R = PumpSynth::out(1);
     double pk = 0;
