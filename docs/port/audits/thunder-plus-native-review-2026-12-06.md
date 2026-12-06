@@ -583,3 +583,32 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, timeout injection, or sanitizers were run. The report now has 21 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-022); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-023 — Malformed put.header leaves the previous chunk header armed in both shells
+
+**Locations:**
+- `native/desktop/shared/put_store.cpp:18-20` (`PutStore::header`: parse failure returns before clearing/replacing `cur_`)
+- `native/desktop/shared/put_store.cpp:31-34` (`chunk()` consumes whichever header remains in `cur_`)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:308-314` (Kotlin `PutStore.header`: `JSONException` returns before assigning or clearing `cur`)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:318-322` (Kotlin `chunk()` consumes the still-armed `cur`)
+- `native/desktop/shared/bridge_session.cpp:75-80` and `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:63` (the shells report the malformed header but continue processing subsequent binary chunks)
+- `native/desktop/tests/test_put_store.cpp:38-45` (malformed-header test is performed with no header pending; no malformed replacement case is covered)
+
+**Issue:** Both implementations return an error for a malformed header without clearing the previously pending header. The bridge then continues processing the next binary message normally. If a valid header A is pending, a malformed header B arrives, and B's corresponding bytes follow, those bytes are consumed using header A's `pid/id/channel/offset/last` values. Depending on the old transfer state, this can write B's sample bytes into A's buffer and potentially complete A with data from the wrong message. This defeats the intended rule documented in both implementations that a new header replaces and drops an older header before the next chunk; malformed replacements are the exception because the early parse return leaves the old header active.
+
+**Suggested verification/fix:** Clear the pending header before attempting to parse each new header (or on every parse/type failure), so a malformed replacement cannot authorize the following bytes under an earlier header. Add matching desktop and Android tests: submit a valid pending header, submit malformed JSON, then submit bytes and assert they are rejected as an ArrayBuffer without a valid header and cannot complete or mutate the original transfer.
+
+**Confidence:** Confirmed source-level protocol-state bug in both shells. No runtime reproduction was performed.
+
+
+## Review pass update — cross-platform binary put protocol state
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/put_store.cpp/.h` and `native/desktop/tests/test_put_store.cpp` (pending header state, malformed-header behavior, chunk assembly and existing protocol tests)
+- `native/desktop/shared/bridge_session.cpp` (serialized text/base64 message dispatch and header/chunk routing)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt` (`PutStore` implementation and parse-failure handling)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt` (Android header and byte-message routing)
+
+**Result:** NAT-023 is the additional reportable issue from this pass. The desktop and Android implementations share the same stale-header behavior: malformed JSON returns before the pending header is cleared, while the next binary message still enters `chunk()`. The current desktop malformed-header test starts with no pending header, so it does not exercise the sequence that triggers the issue. The normal second-valid-header replacement behavior remains implemented and tested; the gap is specifically the parse-failure path.
+
+**Verification limit:** Source inspection only. No builds, tests, emulator/device runs, malformed-message execution, or sanitizers were performed. The report now has 22 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-023); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
