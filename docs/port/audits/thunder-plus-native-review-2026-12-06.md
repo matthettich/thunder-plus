@@ -612,3 +612,28 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulator/device runs, malformed-message execution, or sanitizers were performed. The report now has 22 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-023); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-024 — Android PutStore offset arithmetic can wrap and falsely accept an out-of-range chunk
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:347-352` (offset bounds check, destination-index conversion, and BitSet range conversion)
+- `native/android/app/src/test/java/app/thunderplus/nativetest/BridgeTranslatorTest.kt:266-280` and `282-320` (ordinary bounds/refusal tests; no Long-overflow offset case)
+- Contrast: `native/desktop/shared/put_store.cpp:55-59` uses a 64-bit interval map for received ranges, so an overflowed byte offset is not mistaken for a completed [0, frames) range.
+
+**Issue:** Android's `PutStore.chunk()` accepts an offset as a signed `Long`, checks `o < 0 || o * 4 + bytes.size > p.data[c].size`, then converts the byte destination and received-float interval to 32-bit `Int` values. Kotlin/JVM integer multiplication wraps on overflow, and `Long.toInt()` keeps the low 32 bits. A positive in-range `Long` such as `2^62` therefore makes `o * 4` wrap to zero; `o.toInt()` and `(o + 1).toInt()` also become 0 and 1. With a one-frame transfer and a four-byte final chunk, the bounds check passes, the bytes are copied at offset zero, the BitSet marks frame zero as received, and the store can publish the buffer as a successful completion even though the header claimed an offset far beyond the buffer. This is an input-validation bypass and cross-platform behavioral divergence, not an out-of-bounds write in this particular path.
+
+**Suggested verification/fix:** Reject offsets above the largest representable float offset for the buffer before doing arithmetic (and use checked multiplication/addition or division-based bounds checks). Keep the range representation in a type that cannot silently truncate to `Int`, and convert to `Int` only after the buffer bound proves it safe. Add a regression test with `o=4611686018427387904`, `n=1`, `frames=1`, `last=true`, `sr=48000`, and one float; it must be rejected and must not create a completed buffer. Add corresponding boundary tests around the largest valid offset.
+
+**Confidence:** Confirmed source-level integer-wrap path under Kotlin/JVM arithmetic. No Android/JVM runtime reproduction was performed.
+
+
+## Review pass update — Android PutStore offset bounds and range accounting
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt` (`PutStore.chunk` offset arithmetic, ByteArray destination conversion and BitSet coverage)
+- `native/android/app/src/test/java/app/thunderplus/nativetest/BridgeTranslatorTest.kt` (PutStore happy path, channel/range errors, stale header replacement, expiry and budget tests)
+- `native/desktop/shared/put_store.cpp` (desktop counterpart's range-map completion check)
+
+**Result:** NAT-024 is the additional reportable issue from this pass. The Android implementation performs a potentially overflowing `Long * 4` before its bounds comparison and then narrows the offset and end position to `Int` for both the copy and BitSet. A large positive offset can wrap through all three operations and falsely satisfy the one-frame completion test. The desktop counterpart's interval map does not mark the wrapped destination as the claimed low range, so it does not exhibit this same false-completion behavior.
+
+**Verification limit:** Source inspection only. No builds, tests, emulator/device runs, overflow-input execution, or sanitizers were performed. The report now has 23 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-024); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
