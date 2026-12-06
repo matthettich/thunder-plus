@@ -227,3 +227,19 @@ This requires a module's first processed block to be shorter than a later block 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The live pool builds replacement pad nodes before publishing them, keeps node ownership in pad slots, and bounds note scheduling with explicit queue/drop and forced-off policies. The idle-skip path advances the shell and core clocks on wake and has focused bit-for-bit parity coverage in the existing test suite. Player routing and cross-pool polyphony accounting are explicit across sampler, SoundFont and live voices. The render API rejects post-start pad mutation, applies input validation and size limits before replacing pad/variation data, and contains exceptions at the C ABI boundaries. These are source-review observations; this review did not execute the tests.
 
 **Verification limit:** Source inspection only. No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Continue with the remaining native voice-core, SoundFont, MIDI scheduling, and public API edge cases before treating the audit as complete.
+
+
+## Review pass update — SoundFont decode/render, MIDI scheduling, and sampler voice pools
+
+**Additional files inspected on `native`:**
+- `native/core/src/sf/sf_parse.cpp` (SF2/SF3 table parsing, zone merging, generator/modulator bounds, parse-work and allocation budgets)
+- `native/core/src/sf/sf_decode.cpp` (Ogg/Vorbis scanning and decode, frame/work/byte budgets, alias-stream cache, resampling, fallback PCM and decoder lifetime)
+- `native/core/src/sf/sf_voice.cpp`, `sf_render.cpp`, and `sf_live.cpp` (zone selection, modulators, preset rendering, live voice allocation, sample bounds, loops, envelopes, filters and pool lifecycle)
+- `native/core/src/midi/midisched.cpp` and `.h` (time-ordered outbox, SPSC output, note ownership, ring pressure, STOP/CLEAR reconciliation, clock, held notes, ARP returns, echo, glide, LFO and live-key paths)
+- `native/core/src/midi/midi_api.cpp` (C API validation, command/retire rings, song lifetime, control/audio thread boundary and stats publication)
+- `native/core/src/voice/voice.cpp` (sampler voice allocation, event scheduling, reader bounds, automation and stop/release behavior)
+- Existing focused coverage in `native/tests/test_sf.cpp`, `test_midi_sched.cpp`, `test_midi_api.cpp`, `test_voice.cpp`, and the SF/MIDI golden fixtures.
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The SoundFont path uses bounded table/work accounting, validates decoded PCM before it reaches voice state, limits zone selection and sample indexing, and guards Vorbis decoder lifetime across allocation failures. Live SoundFont and sampler pools use fixed-capacity voice storage and bounded automation/event structures. MIDI scheduling uses fixed-capacity queues, preserves message ordering by frame and creation order, accounts for note ownership across tracks, and has explicit recovery/diagnostic handling for ring saturation and STOP/CLEAR. The C API separates control-thread ownership from audio-thread use through command and retire rings and rejects malformed public inputs. Existing tests and golden fixtures exercise decoder budgets/aliasing/resampling, voice behavior, MIDI ledger parity, queue pressure and API lifecycle. This is source inspection and test-coverage review only; the tests were not executed.
+
+**Verification limit:** No builds, tests, fuzzers, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Remaining work is a final cross-component pass over native host integration, public API contracts and the previously recorded findings against the current branch before calling the review complete.
