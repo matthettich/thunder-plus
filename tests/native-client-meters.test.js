@@ -123,8 +123,8 @@ test('without caps.meters2 nothing is asked, no view is made, the events are not
   r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); await r.ck.advance(500); r.NC.metersSync(true); await r.ck.advance(500); r.emit('engine', { up: true, sr: 48000 }); await r.ck.advance(500);
   assert.equal(r.want().length, 0); assert.ok(!r.handlers['fx.lvl'] && !r.handlers['fx.dyn']);
 });
-test('page side: with the switch off fxDynNodeOf is what it was; the host hands the client meterHold and fxDynIn; the view is a node (port) the page\'s own fxLvlSet / fxTelSet drive', async () => {
-  assert.match(src, /const fxDynNodeOf = t => NCON\(\) && tp\.nc \? NC\(\)\.fxNode\(t < 0 \? 32 : t\) : !rt \? null : t < 0 \? rt\.mfx \|\| null : \(rt\.pl\.buses\[t\] && rt\.pl\.buses\[t\]\.fx\) \|\| null;/);
+test('page side: with the switch off fxDynNodeOf is what it was (build 769: the native view also while stopped with no web engine); the host hands the client meterHold and fxDynIn; the view is a node (port) the page\'s own fxLvlSet / fxTelSet drive', async () => {
+  assert.match(src, /const fxDynNodeOf = t => NCON\(\) && \(tp\.nc \|\| !rt\) \? NC\(\)\.fxNode\(t < 0 \? 32 : t\) : !rt \? null : t < 0 \? rt\.mfx \|\| null : \(rt\.pl\.buses\[t\] && rt\.pl\.buses\[t\]\.fx\) \|\| null;/);
   assert.match(src, /meterHold:\(\) => meterHold\(\), fxDynIn:\(n, list\) => fxDynIn\(n, list\),/);
   // the page's fxLvlSet / fxTelSet, unchanged, on the view: the old node off, the new one on
   const r = await playing(); r.clear();

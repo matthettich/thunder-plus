@@ -7,7 +7,7 @@ const src = require('./helpers').read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ' in index.html; this test needs updating'); return m[0]; };
 const helpers = cut(/const songNameDefault = [^\n]*\nconst fileSongName = [^\n]*\n/, 'songNameDefault / fileSongName');
 const adopt = cut(/function adoptFileName\(fname\)\{[^\n]*\n/, 'adoptFileName');
-const loaders = cut(/async function loadProjText\(text, name, where\)\{[\s\S]*?\n\}\nasync function loadProjFile\(f, h\)\{[\s\S]*?\n\}\n/, 'loadProjText / loadProjFile');
+const loaders = cut(/async function loadProjText\(text, name, where\)\{[\s\S]*?\n\}\nasync function loadProjFile\(f, h(?:, picked)?\)\{[\s\S]*?\n\}\n/, 'loadProjText / loadProjFile');
 
 function rig(cur = 'Song 1') {
   const ev = { saveS: 0, setSong: [], dirty: [], toasts: [], titles: 0 };
