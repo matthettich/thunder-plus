@@ -567,6 +567,16 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 5 Dec, 23:45: PICK UP HERE (beta = build 775; native = beta 774 + #627; signed Android beta 1237; a check-in fires at 00:32 after the usage reset)
+- **Test builds:** Android beta 1237 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1237/thunder-plus-android-beta-1237-signed.apk (page 774 + #627) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (native-desktop.yml dispatched on c28d635 at 22:30 for page 774) · web https://matthettich.github.io/thunder-plus/beta/
+- **Merged since 22:35:** #631 (HANDOVER), #633 (build 775: Settings › Sound › Low latency (live); hidden unless the shell says caps.lowLat) into beta; **pump #15** into pump main (merge commit `eadd48d`, MASTER low-latency mode, off by default).
+- **In flight, land in this order, then build:**
+  1. **#632** (native, NEEDS FABLE REVIEW; audio-thread lines listed in the PR comment): re-pinned to pump `eadd48d` and merged with native c28d635 at 23:35; full CI running. It touches `native/desktop/shared`, so the Mac jobs must be green too. Merge when every job is green (Maven 429 / fetch.sh 403 / desktop_audio_session flakes count as passing if the log shows only that).
+  2. **#634** (sync beta 775 into native, clean merge, beta's HANDOVER). Merge when `test` is green; then sync again if beta has moved.
+  3. Dispatch `native-android.yml` with `inputs[release]=true` on native (and `native-desktop.yml`, since a page-only sync starts no push run); send the owner both links; add #632's punch-list items (already in the punch list under "Low latency (live pads)").
+- **Owner (22:45):** push signed Android betas regularly so there is an up-to-date beta to use; keep this file current for an agent starting Monday evening.
+- **Still to re-run:** CI of #620 (n1/master-learn-shells) and #623 (n1/rec-countin), cancelled at 22:30 to free runners. Then follow the owner's priority list in the 22:35 entry (pump on native before recording).
+
 ### 5 Dec, 22:35: PICK UP HERE (beta = build 774; native = beta 774 + #627; signed Android beta building from native c28d635)
 - **Landed tonight:** #629 (build 774, with #626 build 772 and #628 build 773) into beta; #627 (Android picker DISPLAY_NAME, `ThunderDl.pickedName()`) and #630 (sync of beta 769–774, merge commit, beta's HANDOVER) into native. All reviewed by the lead.
 - **Next (owner, 22:35, from his other chat):** pump #15 (MASTER low-latency mode, off by default): merge, then re-pin native #632 to its merge commit and re-run its full ctest + Gradle (its CI was cancelled); then #633 (Settings row, web build 775). 183 → 91 ms on BETA-TESTING-ELECTRO, no clipping, about +0.28 dB at defaults (shorter limiter look-ahead). All three NEED FABLE REVIEW.
