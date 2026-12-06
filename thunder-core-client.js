@@ -15,6 +15,7 @@
   var ASK_MS = 5000;         // CORE-BRIDGE section 2 / 7 G14: no song.load verdict within 5 s = NOT ok (reason 'no-verdict')
   var PUBLISH_MS = 250;      // N2-PAGE-CLIENT 4.4: the whole song, 250 ms after the last edit
   var SLOW_SEND_MS = 4, SLOW_PUBLISH_MS = 1000;   // 4.4's fallback for a big song: when handing it to the bridge held the page 4 ms or more, the next publish waits for a second of quiet
+  var PLAY_PUBLISH_MS = 120, PLAY_SLOW_PUBLISH_MS = 300;   // build 762: while a PLAY runs an edit is a THROTTLE, not a debounce: one timer at a time, the edits in between ride along in its send (a debounce reset by every edit sent nothing during a burst, so a change was heard a loop or two late)
   var sendCost = 0;          // how long the last song.load took to hand over (the bridge stringifies it: the main-thread cost the design watches)
   var BEAT_PLAY_MS = 2000;   // can(): a `clock` event within 2 s (4.6)
   var TICK_LATE_MS = 1500;   // a watchdog tick this late skips its round
@@ -183,6 +184,15 @@
     },
     /** Settings > Audio > Reset audio engine (branch 17): the shell stops, rebuilds and says {t:'engine', up:true}; the page then sends the song again. */
     reset: function () { if (NC.on && tc) { send({ t: 'engine.reset' }); } },
+    /** 5 Dec (build 761): read-only clock figures for the playback report's "native clock" block (null when no engine is attached). Nothing here changes behaviour. */
+    clockInfo: function () {
+      if (!NC.on) return null;
+      var sr = PH.sr || NC.sr || 0, ms = function (fr) { return sr > 0 ? fr / sr * 1000 : null; }, now = nowMs();
+      return { host: NC.hostName || '', build: NC.shellBuild || '', sr: sr, have: PH.have, w0: PH.have ? PH.w0 : null, f0: PH.have ? PH.f0 : null, off: PH.off,
+        outLat: PH.have ? PH.lat : NC.outLat | 0, outLatMs: ms(PH.have ? PH.lat : NC.outLat | 0), fxLat: PH.fx, fxLatMs: ms(PH.fx),
+        hasNowNs: PH.have ? PH.dNow != null : null, nowMinusWallMs: PH.dNow, ageMs: PH.age,
+        aheadMs: PH.lastT == null ? null : PH.lastT * 1000 - now, aheadAtSendMs: PH.aheadSend };
+    },
     /** Test and report hooks. */
     state: function () { return { engineUp: engineUp && !lost, playing: playSent, verdict: verdict, rev: revN, heard: songHeard, failed: !!failed, sendCost: sendCost }; }
   };
@@ -194,21 +204,21 @@
   // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
   // offset = now - wallNs on every clock event, kept as a lower envelope (the arrival delay only ever adds; let up 100 ppm for drift). Due time (page ms) = wall(f) + offset + (output latency + the core's fxLat) / sr (frames from the clock event).
   // A pair with wallNs 0 (no audio callback yet) is ignored; rows that arrive before the first good pair wait (at most 64). The item is the page's own tp.q entry {t (s, page clock), pos[33], bpm, tks, line}.
-  var PH = { have: false, f0: 0, w0: 0, sr: 0, lat: 0, fx: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
+  var PH = { dNow: null, age: null, lastT: null, aheadSend: null, have: false, f0: 0, w0: 0, sr: 0, lat: 0, fx: 0, off: null, offT: 0, bpm: 0, pend: [], npend: [], seen: [], mode: 'song', sect: -1 };
   function phReset() { PH.pend.length = 0; PH.npend.length = 0; PH.seen.length = 0; }
   function phClock(m) {
     var w = m ? +m.wallNs : 0, f = m ? +m.f : NaN, sr = m && m.sr > 0 ? +m.sr : NC.sr;
     if (!(w > 0) || !isFinite(f) || !(sr > 0)) return;
     var now = nowMs(), ref = m.nowNs > 0 ? +m.nowNs : w, cand = now - ref / 1e6;   // 3 Dec: `nowNs` (the shell's clock at the event; Android's wallNs is when the frame is READ from the render-ahead ring, ahead of now) keeps the offset from landing early by the ring depth; an older shell has none: wallNs as before
     if (PH.off == null || cand < PH.off) PH.off = cand; else PH.off = Math.min(cand, PH.off + (now - PH.offT) * 1e-4);
-    PH.offT = now; PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.fx = m.fxLat > 0 ? +m.fxLat : 0; PH.have = true;   // fxLat: the core's master-chain look-ahead + PDC delay in frames (0 from an older shell)
+    PH.offT = now; PH.dNow = m.nowNs > 0 ? (+m.nowNs - w) / 1e6 : null; PH.age = now - (w / 1e6 + PH.off); PH.f0 = f; PH.w0 = w / 1e6; PH.sr = sr; PH.lat = m.outLat > 0 ? +m.outLat : NC.outLat > 0 ? NC.outLat : 0; PH.fx = m.fxLat > 0 ? +m.fxLat : 0; PH.have = true;   // fxLat: the core's master-chain look-ahead + PDC delay in frames (0 from an older shell)
     if (PH.pend.length) { var p = PH.pend.splice(0); for (var i = 0; i < p.length; i++) phSend(p[i].f, p[i].it); }
     if (PH.npend.length) { var q = PH.npend.splice(0); for (var j = 0; j < q.length; j++) phNoteSend(q[j]); }   // N3: notes that came before the first good pair
   }
   // The heard moment of host frame f in seconds on the page's clock (performance.now()): the rows' map, and the pad flashes' (N3).
   function hostT(f) { return (PH.w0 + (f - PH.f0) / PH.sr * 1000 + PH.off + (PH.lat + PH.fx) / PH.sr * 1000) / 1000; }
   function phSend(f, it) {
-    it.t = hostT(f);
+    it.t = hostT(f); PH.lastT = it.t; PH.aheadSend = (it.t * 1000 - nowMs());
     try { host.row(it); } catch (e) { /* ignore */ }
   }
   function phRows(m) {
@@ -258,11 +268,15 @@
   }
   var nowMs = function () { return host && host.now ? host.now() : Date.now(); };
   function schedPublish() {
-    clearTimeout(publishT); publishT = setTimeout(function () { publishT = 0; if (stale()) publish(); }, sendCost >= SLOW_SEND_MS ? SLOW_PUBLISH_MS : PUBLISH_MS);
+    var slow = sendCost >= SLOW_SEND_MS;
+    var fire = function () { publishT = 0; if (stale()) publish(); };   // publish() waits for a send still out and then sends the newest: an edit made meanwhile is not lost
+    if (playSent) { if (publishT) return; publishT = setTimeout(fire, slow ? PLAY_SLOW_PUBLISH_MS : PLAY_PUBLISH_MS); return; }   // PLAY: a timer already pending carries this edit too
+    clearTimeout(publishT); publishT = setTimeout(fire, slow ? SLOW_PUBLISH_MS : PUBLISH_MS);   // stopped: N2-PAGE-CLIENT 4.4, a debounce
   }
 
   // Native PLAY is wanted: Android's shell is the choice (the old engine only when the owner picked "Page (old)"); any other host only on the owner's pick.
   function wanted() {
+    if (typeof host.nativeWanted === 'function') return !!host.nativeWanted();   // build 757: the page decides (inside a shell: Native at every launch unless the owner picked the old engine this run)
     var c = host.aset && host.aset.core;
     return c === 'native' || (c !== 'page' && NC.hostName === 'android');
   }
@@ -398,6 +412,7 @@
     lastTick = on ? nowMs() : 0;
     mtrNote(false);   // M5: every stop, fall-back, engine change and PLAY start passes here: the meter wish is looked at again (off when nothing plays natively)
     if (on) watchT = setInterval(function () {
+      NC.kitWatch();   // build 767: a live pad's preset / knob edited while the engine plays
       mtrNote(false);   // M5: the page's meterHold() can change under a running PLAY (Settings > METERS)
       var n = nowMs(), late = lastTick && n - lastTick > TICK_LATE_MS; lastTick = n;
       if (late) { quietUntil = n + 600; return; }   // the page's main thread was busy: the `clock` events are still queued, not missing. Skip this round, wait one more period
@@ -508,6 +523,7 @@
     NC.caps = caps; NC.core = String(r.core || '');
     NC.sr = sr; NC.outLat = num(r.outLat, 0, 1e7, 0);
     NC.hostName = String(r.host || (tc && tc.host) || '');
+    NC.shellBuild = r.build != null ? String(r.build) : r.appBuild != null ? String(r.appBuild) : r.ver != null ? String(r.ver) : '';   // 5 Dec: for the playback report's native clock block only
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
@@ -539,7 +555,7 @@
     vars: new Map(),          // 'ii:vk:pad' -> {ii, vk, pad, data, sr, ver (the pad version it went with; 0 = not sent), bytes, sent}
     varKeep: 0, chopSig: new Map(),
     batchN: 0, commitT: 0, commitWait: 0, committed: 0, waiters: [],
-    kitSig: '', kitT: 0, kitRev: 0, toasted: false,
+    kitSig: '', kitKv: '', kitPend: '', kitT: 0, kitRev: 0, toasted: false,
     idFloor: 1                // put ids below this belong to an engine that has been rebuilt since: the shell's put store was cleared with it
   };
   NC.padProblem = '';         // '' or why a pad could not go to the core ('pad memory ...'): PC3's can() turns it into a fallback reason
@@ -586,7 +602,7 @@
     P.gen++; P.q.length = 0; P.running = false; P.idFloor = P.nextId;
     clearTimeout(P.commitT); clearTimeout(P.commitWait); P.commitT = P.commitWait = 0;
     P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0;
-    if (!keepKit) P.kitSig = ''; P.toasted = false; NC.padProblem = '';
+    if (!keepKit) { P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; } P.toasted = false; NC.padProblem = '';
     var w = P.waiters; P.waiters = []; for (var i = 0; i < w.length; i++) { clearTimeout(w[i].t); w[i].res(false); }
   }
   function limitBytes() { return NC.maxPadBytes > 0 ? NC.maxPadBytes * BUDGET_FRAC : 0; }
@@ -733,22 +749,34 @@
     var kv, kit; try { kv = P.api.kitV(); kit = P.api.kitJSON(); } catch (e) { log('native core client: kit list failed', e); return; }
     // The signature is the slot list AND the voice definitions (30 Nov, the owner: "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid: the slot list alone stayed the same when a pad's
     // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
+    var kvS = ''; try { kvS = JSON.stringify(kv); } catch (e) { /* below */ }
     var sig; try { sig = JSON.stringify(kv) + '|' + JSON.stringify(kit); } catch (e) { sig = String(nowMs()); }   // unserialisable: send it (never keep a stale kit)
     P.kitT = nowMs();
     // kit.load {kit, rev}: the page's kit (voice definitions, no sample data) is what the shell renders pads from (pad_filler renderPads); it answers `kit {empty:[slots]}`. Sent only when the voice list (kv) changed.
     if (sig !== P.kitSig) {
-      P.kitSig = sig; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
+      P.kitSig = sig; P.kitKv = kvS; P.kitPend = ''; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
       // the shell now renders every pad it can, replacing the page's: forget what the core holds (bookkeeping only, no rm), so padsAll puts every pad again and the page's render wins
       P.sent.clear(); P.bytes = 0; P.chopSig.clear(); P.vars.forEach(function (v) { v.sent = 0; });
     }
     NC.padsAll(P.api);
   };
   // The page's 200 ms look at whether the kit changed while the core plays (coreKitCheck).
+  // A change of the voice list (kv) goes at once. A change of the kit text alone (a live pad's preset or knob: Machine, Bass, Acid, Voice) goes when two looks, one tick apart, see the same text: a knob drag does not re-render every pad in
+  // the shell on each step (kit.load = renderPads + applyLivePads: a param update of the running nodes when the pad's kind and tracks are unchanged).
   NC.kitCheck = function (api) {
     wire(api); if (!NC.on || !P.api) return;
     var t = nowMs(); if (t - P.kitT < 200) return; P.kitT = t;
-    try { if (JSON.stringify(P.api.kitV()) !== P.kitSig) NC.kit(P.api); } catch (e) { log('native core client: kit check failed', e); }
+    try {
+      var kvS = JSON.stringify(P.api.kitV());
+      if (kvS !== P.kitKv) { P.kitPend = ''; return NC.kit(P.api); }
+      var sig = kvS + '|' + JSON.stringify(P.api.kitJSON());
+      if (sig === P.kitSig) { P.kitPend = ''; return; }
+      if (P.kitPend !== sig) { P.kitPend = sig; return; }
+      P.kitPend = ''; NC.kit(P.api);
+    } catch (e) { log('native core client: kit check failed', e); }
   };
+  // While a native PLAY runs (the 500 ms watch): the page's coreKitCheck lives in the WASM core's `rows` handler, which a native run never reaches (build 767).
+  NC.kitWatch = function () { if (playSent && P.api && P.wired) NC.kitCheck(P.api); };
   // setKit: a new kit. Every pad the core holds goes; the new renders follow through NC.pad.
   NC.newKit = function (api) {
     wire(api); if (!NC.on) return;
@@ -784,7 +812,7 @@
   // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveS publishes the song.)
   function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
-  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend)
+  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
   function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; }
   function liveSoon() { if (L.t || !playSent || !L.sent) return; L.t = setTimeout(liveFlush, LIVE_MS); }
   function fin(x) { return typeof x === 'number' && isFinite(x); }
@@ -799,14 +827,14 @@
    *  {ok:false, busy:true} (or error 'busy': the core's ring of 16 was full) is not a refusal: the same list is sent again at the next tick. A timeout or a rejected ask counts as a refusal. */
   function fxvSend(t, k, kind, v) {
     var key = t + ':' + k; if (L.refused[key]) return;
-    var m = { t: 'fx.values', tr: t, slot: k, kind: kind, v: v }, g = L.gen;
+    var m = { t: 'fx.values', tr: t, slot: k, kind: kind, v: v }, g = L.gen, pn = L.pn[t];
     if (!tc || typeof tc.ask !== 'function') { send(m); return; }
     var p; try { p = tc.ask(m, FXV_MS); } catch (e) { L.refused[key] = 1; return; }
     Promise.resolve(p).then(function (r) {
-      if (g !== L.gen || !r || r.ok !== false) return;
+      if (g !== L.gen || pn !== L.pn[t] || !r || r.ok !== false) return;
       if (r.busy || r.error === 'busy') { L.retry[key] = 1; liveSoon(); return; }
       L.refused[key] = 1; delete L.retry[key];
-    }, function () { if (g === L.gen) L.refused[key] = 1; });
+    }, function () { if (g === L.gen && pn === L.pn[t]) L.refused[key] = 1; });
   }
 
   // One track's (or the master's) effect list: `raw` is what fx.plan would carry (plus the tempo the tempo-locked effects are mapped for), `str` the structure (which slots, which effect, on / off),
@@ -875,7 +903,7 @@
     for (var t = 0; t <= 32; t++) {
       var c = cur.fx[t], w = o.fx[t]; if (!c || !w || c === w) continue;
       var A = t < 32 ? S.tfx && S.tfx[t] : S.mfx, bpm = +S.bpm > 0 ? +S.bpm : 120;
-      if (c.str !== w.str) { send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
+      if (c.str !== w.str) { L.pn[t] = (L.pn[t] || 0) + 1; send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
       else for (var k = 0; k < c.p.length; k++) {   // (a slot whose values could not be sent, now or before, is left to the song)
         var np = c.p[k], op = w.p[k]; if (!np || !op) continue;
         for (var q = 0; q < 12; q++) if (np[q] !== op[q]) { send({ t: 'fx.set', tr: t, slot: k, p: np }); break; }

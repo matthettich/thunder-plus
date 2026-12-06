@@ -69,11 +69,42 @@ test('publish: a whole song 250 ms after the last edit, keys in the order the sh
   r.NC.edit(); await r.ck.advance(1000); assert.equal(r.songLoads().length, 2, 'nothing changed (same version): nothing sent');
   assert.ok(![...r.sent, ...r.asked].some(x => x.t === 'song.patch'), 'song.patch is never sent');
 });
-test('publish: a slow hand-over (4 ms or more) makes the next publish wait for a second of quiet', async () => {
+test('publish: stopped, a slow hand-over (4 ms or more) makes the next publish wait for a second of quiet', async () => {
   const r = rig(); await r.NC.attach(r.host); r.beat();
   const ask = r.tc.ask; r.tc.ask = (m, ms) => { const p = ask(m, ms); if (m.t === 'song.load') r.ck.tick(6); return p; };
   await r.ck.advance(300); assert.equal(r.songLoads().length, 1); assert.ok(r.NC.state().sendCost >= 4);
   r.bump(); r.NC.edit(); await r.ck.advance(500); assert.equal(r.songLoads().length, 1); await r.ck.advance(600); assert.equal(r.songLoads().length, 2);
+});
+// Build 762: while a PLAY runs an edit is a throttle (one timer at a time), so a burst of edits reaches the engine every 120 / 300 ms, not after the burst.
+const slowAsk = r => { const ask = r.tc.ask; r.tc.ask = (m, ms) => { const p = ask(m, ms); if (m.t === 'song.load') r.ck.tick(6); return p; }; };
+const playing = async slow => { const r = rig(); await r.NC.attach(r.host); r.beat(); if (slow) slowAsk(r); await r.ck.advance(300); r.bump(); r.NC.start('song', { row: 0 }); await r.ck.advance(20); assert.equal(r.NC.state().playing, true); assert.equal(!!(r.NC.state().sendCost >= 4), !!slow); return r; };
+test('publish during PLAY: one edit is sent within 120 ms (fast hand-over)', async () => {
+  const r = await playing(false); const n = r.songLoads().length;
+  r.bump(); r.NC.edit(); await r.ck.advance(119); assert.equal(r.songLoads().length, n, 'not before the timer'); await r.ck.advance(2); assert.equal(r.songLoads().length, n + 1);
+});
+test('publish during PLAY: one edit is sent within 300 ms (slow hand-over), not 1000', async () => {
+  const r = await playing(true); const n = r.songLoads().length;
+  r.bump(); r.NC.edit(); await r.ck.advance(299); assert.equal(r.songLoads().length, n); await r.ck.advance(2); assert.equal(r.songLoads().length, n + 1);
+});
+for (const slow of [false, true]) test('publish during PLAY: a burst of edits every 100 ms for 2 s sends at least every 300 ms and once more after the last edit (' + (slow ? 'slow' : 'fast') + ')', async () => {
+  const r = await playing(slow); const n0 = r.songLoads().length, t0 = r.ck.now(), at = [];
+  const seen = () => { while (at.length < r.songLoads().length - n0) at.push(r.ck.now() - t0); };
+  for (let i = 0; i < 20; i++) { r.bump(); r.NC.edit(); for (let k = 0; k < 10; k++) { await r.ck.advance(10); seen(); } r.beat(); }
+  assert.ok(at.length >= 6, 'sends during the burst, not only after it: ' + at.length);
+  const gaps = [at[0]].concat(at.slice(1).map((x, i) => x - at[i])); assert.ok(gaps.every(g => g <= 320), 'gaps ' + gaps.join(','));
+  const last = r.songLoads().length; await r.ck.advance(slow ? 350 : 150); await r.ck.advance(0);
+  assert.ok(r.songLoads().length >= last && !r.NC.state().verdict.pending, 'settled'); assert.equal(r.songLoads()[r.songLoads().length - 1].rev, r.NC.state().rev, 'the last send holds the newest song');
+});
+test('publish during PLAY: an edit made while a send is out is not lost (a send, then another timer)', async () => {
+  let hold = false; const r = rig({ verdictFor: () => (hold ? (hold = false, { __hold: true, reply: { ok: true, rev: 9, reasons: [], warn: [] } }) : { ok: true, reasons: [], warn: [] }) });
+  await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.bump(); r.NC.start('song', { row: 0 }); await r.ck.advance(20); assert.equal(r.NC.state().playing, true); hold = true;
+  const k = r.songLoads().length; r.bump(); r.NC.edit(); await r.ck.advance(130); assert.equal(r.songLoads().length, k + 1, 'the send is out, unanswered');
+  r.bump(); r.NC.edit(); await r.ck.advance(400); assert.equal(r.songLoads().length, k + 1, 'held behind the one in flight');
+  r.releases[0](); await r.ck.advance(10); assert.equal(r.songLoads().length, k + 2, 'then the newest');
+});
+test('publish when stopped: still a debounce (250 ms of quiet; a second edit restarts it)', async () => {
+  const r = await up(); const n = r.songLoads().length;
+  r.bump(); r.NC.edit(); await r.ck.advance(200); r.bump(); r.NC.edit(); await r.ck.advance(200); assert.equal(r.songLoads().length, n, 'the second edit restarted the wait'); await r.ck.advance(60); assert.equal(r.songLoads().length, n + 1);
 });
 test('publish: one song.load at a time; an edit while one is out goes after its answer', async () => {
   let n = 0; const r = rig({ verdictFor: () => (++n === 1 ? { __hold: true, reply: { ok: true, rev: 1, reasons: [], warn: [] } } : { ok: true, reasons: [], warn: [] }) });
