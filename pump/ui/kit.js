@@ -378,7 +378,7 @@ class Win {
   setMany(obj){ this.begin(); for (const s in obj) this.setParam(s, obj[s]); this.end(); }
   flushGesture(){ const q = this.pend; this.pend = {}; if (this.liveQ){ Object.assign(q, this.liveQ); this.liveQ = null; } if (Object.keys(q).length) FX.set(this.t, this.k, q, {src:this.id}); }
   setOn(on){ this.on = !!on; FX.setOn(this.t, this.k, this.on); this.dirty = true; }
-  hold(kind, a = 0, b = 0, c = 0, d = 0){ FX.hold(this.t, this.k, kind, a, b, c, d); }
+  hold(kind, a = 0, b = 0, c = 0, d = 0){ return FX.hold(this.t, this.k, kind, a, b, c, d); }   // (true: posted; false: no slot or no audio node just now)
   serialize(){ const o = {}; for (const p of this.P) if (!skipFlags(p)) o[p.s] = this.value(p.s); return o; }
   reloadSoon(){ if (this.relQ) return; this.relQ = true; queueMicrotask(() => { this.relQ = false; this.reload(); }); }
   reload(){
@@ -698,6 +698,7 @@ class Win {
     let btn = e.button, m = modsOf(e);
     if (isMac && btn === 0 && e.ctrlKey){ btn = 2; m = Object.assign({}, m, {ctrl:false}); }   // Ctrl-click on a Mac is a right-click
     try { this.cv.setPointerCapture(e.pointerId); } catch(_){}
+    this.ptrDown = true; this.ptrId = e.pointerId;
     if (!touch) try { this.el.focus({preventScroll:true}); } catch(_){}
     e.preventDefault();
     this.finishPointer(x, y);
@@ -763,6 +764,7 @@ class Win {
     const [x, y] = this.pos(e); this.lp = null; clearTimeout(this.lpT);
     try { this.cv.releasePointerCapture(e.pointerId); } catch(_){}
     if (this.drag){ if (this.drag.kind === 'size'){ const s = lsGet(SIZE_KEY, {}); s[this.type] = +this.scale.toFixed(3); lsSet(SIZE_KEY, s); } this.drag = null; this.el.classList.remove('moving'); return; }
+    this.upAt = performance.now(); this.ptrDown = false;   // (close() swallows the tap's own leftovers when a control of this very tap closed the window)
     if (this.active){ const c = this.active; this.active = null; c.up(this, x, y); this.dirty = true; return; }
     if (this.bodyActive){ this.bodyActive = false; if (this.h.up) this.h.up(x, y, cancel); this.dirty = true; }
   }
@@ -808,7 +810,12 @@ class Win {
     if (this.dirty || (anim && ts - this.lastPaint >= ANIM_MS)){ this.fresh = false; this.paint(); }
   }
   close(){
-    if (this.closed) return; this.closed = true; this.finishPointer(0, 0);
+    if (this.closed) return; this.closed = true;
+    // THE CLOSING TAP STAYS HERE (Thunder Plus, 5 Dec: closing AUTO MASTER often pressed REC): the window is gone by the end of its own pointer-up,
+    // so the tap's compatibility mouse events (mousedown / mouseup / click, sent to what is now under the finger) landed on the button underneath.
+    // For half a second after a close made by a tap, those events inside the window's old frame go nowhere. Pointer events are not touched.
+    try { const t0 = performance.now(); if (this.ptrDown || t0 - (this.upAt || -1e9) < 500) swallowAfterClose(this.el.getBoundingClientRect(), this.ptrId, !!this.ptrDown); } catch(e){}
+    this.finishPointer(0, 0);
     try { if (this.h.close) this.h.close(); } catch(e){}
     try { this.unsub(); } catch(e){} try { this.offChange(); } catch(e){}
     this.el.remove(); wins.delete(this.t + '/' + this.k);
@@ -816,6 +823,27 @@ class Win {
   }
 }
 
+// The tap that closed a window is not for what lies under it. A key (the ✕ key, BYPASS…) acts on pointer-DOWN, so the window is already
+// gone when that same tap's pointer-up and click arrive: they went to the button under the finger (AUTO MASTER's ✕ often pressed REC).
+// This catches them: the tap's own pointer-up (down: the pointer is still held when the window closes), then, for 450 ms, the compatibility
+// mouse events a touch sends after it (mousedown / mouseup / click) that land inside the window's old frame. Anything else passes.
+function swallowAfterClose(r, pid, down){
+  const NAMES = ['pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'];
+  let until = performance.now() + (down ? 3000 : 450);
+  const inside = e => e.clientX >= r.left - 3 && e.clientX <= r.right + 3 && e.clientY >= r.top - 3 && e.clientY <= r.bottom + 3;
+  const h = e => {
+    if (performance.now() > until){ off(); return; }
+    const own = (e.type === 'pointerup' || e.type === 'pointercancel') && e.pointerId === pid;
+    if (!own && !inside(e)) return;
+    if (own) until = performance.now() + 450;
+    if (e.type === 'pointercancel') return;   // (nothing to hide; the gesture is over)
+    if (!own && (e.type === 'pointerup')) return;   // (another finger's)
+    e.stopImmediatePropagation(); e.preventDefault();
+  };
+  const off = () => { clearTimeout(tm); for (const n of NAMES) removeEventListener(n, h, true); };
+  const tm = setTimeout(off, down ? 3500 : 500);
+  for (const n of NAMES) addEventListener(n, h, true);
+}
 function loop(ts){
   raf = 0; const dt = lastTs ? clamp((ts - lastTs) / 1000, 0.001, 0.25) : 1 / 30; lastTs = ts;
   for (const w of wins.values()) try { w.tick(dt, ts); } catch(e){ warnOnce('pump window tick (' + w.type + ')', e); }

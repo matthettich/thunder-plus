@@ -195,7 +195,7 @@ test('lazy worklets: the saved Sequencer default is not a pick on a phone (aset.
   const src = H.read('index.html');
   assert.doesNotMatch(src, /corePick:\s*(true|1)\b/, 'not set by default');
   assert.match(src, /function coreWanted\(\)\{ return aset\.core === 'core' && \(!wkLazy\(\) \|\| !!aset\.corePick\); \}/);
-  assert.match(src, /aset\.core = v; aset\.corePick = true; asetSave\(\);/, 'the Settings handler marks the pick (as aset.latPick does)');
+  assert.match(src, /aset\.core = v; aset\.corePick = true; \}\n\s*asetSave\(\);/, 'the Settings handler marks the pick (as aset.latPick does)');
   assert.equal((src.match(/aset\.core === 'core'/g) || []).length, 1, 'only coreWanted reads the raw setting: every loader asks it');
   assert.match(src, /if \(coreWanted\(\) && core\.ready && !core\.bad && !\(o && o\.page\)\) coreStart\(/);
   assert.match(src, /plays Classic unless you pick Tight timing here/, 'the Sequencer row says so');

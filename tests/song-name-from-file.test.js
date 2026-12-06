@@ -18,6 +18,7 @@ function rig(cur = 'Song 1') {
     const kitFromJSON = k => k, kitReplaceOk = async () => true, setKit = () => {}, presetsByRef = () => {}, undoReset = () => {};
     const setSong = (s) => { ev.setSong.push(s.name); S = s; projLoose = null; };
     const projSet = (p, h) => { projP = p || null; projH = h || null; projLoose = null; };
+    const projLooseSet = f => { projLoose = f ? {f:String(f), s:S.name} : null; };   // build 765: the real one also keeps it in storage
     const setDirty = on => { projDirty = !!on; ev.dirty.push(!!on); };
     const saveS = () => { ev.saveS = (ev.saveS || 0) + 1; projDirty = true; }, draw = () => {}, msMeta = () => {}, dirtyShow = () => {};
     const toast = m => ev.toasts.push(m), toastErr = m => ev.toasts.push(m), tpLog = () => {};

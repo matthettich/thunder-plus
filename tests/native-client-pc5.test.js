@@ -164,3 +164,11 @@ test('CPU meter (build 717): the page hook eases the load, and ncCpu() answers o
   t = 2200; vm.runInContext('host.cpuIn(0.2)', sb); sb.tp.nc = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'not a native run: the web meter');
   sb.tp.nc = true; sb.tp.on = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'stopped');
 });
+
+test('clockInfo (build 761, playback report): ahead = the newest queued item\'s due time minus now, and it is read-only', async () => {
+  const r = await playing();
+  r.emit('rows', ev(52800, [E(0, 0, 4, 2)]));
+  const i = r.NC.clockInfo(); assert.equal(i.aheadMs, r.rows[0].t * 1000 - r.now); assert.ok(Math.abs(i.aheadMs - 110) < 1e-6, 'due 110 ms ahead: ' + i.aheadMs);
+  r.setNow(5300); assert.ok(Math.abs(r.NC.clockInfo().aheadMs - (-190)) < 1e-6); assert.ok(Math.abs(r.NC.clockInfo().aheadAtSendMs - 110) < 1e-6);
+  assert.equal(r.rows.length, 1, 'asking changed nothing');
+});

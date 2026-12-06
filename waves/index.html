@@ -2149,6 +2149,7 @@ function playBlocked(){ if (!playMode) return false; toast('Play mode: tap Edit 
 // (the browser's own long-press menu is not reliable). It gives up when the finger moves more than 8 screen px (the same 8 px as a drag), lifts,
 // or a second finger lands, and it never fires in Play.
 const LP_MS = 500, LP_SLOP = 8, TOUCH_SLIDE_PX = 8;
+const JACK_TAP_PX = 16;   // build 764: a finger's tap on a port may wander this far (screen px) and still be a tap; past it, the cable is a drag
 let lpState = null, lpFiredAt = -1e9;
 const lpCancel = () => { if (lpState){ clearTimeout(lpState.t); lpState = null; } };
 window.addEventListener('pointerdown', e => {
@@ -3615,6 +3616,8 @@ const cableEls = new Map();
 /* CABLE SELECTION (13 Nov, audit D6, D9): a click on a cable selects it (Delete removes it, Escape or a click on the background lets go);
    a selected cable and a hovered one show their bend handles. Cables and modules are never selected together. */
 let selCable = null, relDirty = false, hsZ = 0;
+let lastDownFinger = false;   // the last press anywhere was a finger or a pen (its dblclick is never a menu: a long press is)
+window.addEventListener('pointerdown', e => { lastDownFinger = isFinger(e); }, true);
 let cableDblAt = -1e9;   // when a cable was last removed by a double-click or double-tap: the browser's own dblclick that follows lands on the empty background and must not open Find a module
 function clearCableSel(){ if (!selCable) return; const el = cableEls.get(selCable); if (el){ el.g.classList.remove('sel'); if (el.gh) el.gh.classList.remove('sel'); } selCable = null; }
 function selectCable(c){
@@ -3918,7 +3921,7 @@ function onJackDown(e, jack){
   const up = ev => {
     if (drag.drawing && ev.type === 'pointercancel' && !ev.manual) return;
     // Touch: a tap on a jack (no drag) picks the cable up; the next tap on a jack plugs it in, a tap anywhere else drops it.
-    if (touch && !drag.armed && ev.type === 'pointerup' && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 12){
+    if (touch && !drag.armed && ev.type === 'pointerup' && Math.hypot(ev.clientX - sx, ev.clientY - sy) < JACK_TAP_PX){
       drag.armed = true; toast(snapped ? 'Tap a jack to move the cable there, or empty space to remove it.' : 'Now tap the jack to connect to.'); return;
     }
     if (drag.armed && ev.type === 'pointercancel' && !ev.manual) return;
@@ -4392,6 +4395,7 @@ function hideMenu(){ ctx.hidden = true; if (ctx.contains(document.activeElement)
    click on it in the list) adds it right there. Esc or a click elsewhere closes it. Custom modules are in the list too. */
 ws.addEventListener('dblclick', e => {
   if (performance.now() - cableDblAt < 400){ e.preventDefault(); return; }   // the second tap / click that removed a cable
+  if (lastDownFinger || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)){ e.preventDefault(); return; }   // CABLE TAPS ON TOUCH (5 Dec, build 764): two quick taps are two taps (pick up the cable, drop it): the dblclick the browser adds on top of them must not open Find a module. A finger gets it from a long press on the background.   // the second tap / click that removed a cable
   const under = document.elementFromPoint(e.clientX, e.clientY);
   if (!under || !ws.contains(under) || under.closest('.node, .hint, .hit, .decor, .dock, .bend, button, input, select, textarea')) return;
   e.preventDefault();
@@ -4428,6 +4432,7 @@ ws.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); 
 ws.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (playMode || performance.now() - lpFiredAt < 1500) return;   // PLAY: no menus; a long press that already opened one (the browser's own contextmenu follows it)
+  if (e.target.closest && e.target.closest('.jack') && (lastDownFinger || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents))) return;   // the browser's own contextmenu from a finger held on a port (before our 500 ms long press, which skips ports): no menu, the tap is a tap
   ctxMenu(e.target, e.clientX, e.clientY, { touch: isFinger(e) || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) });
 });
 // The module / cable / background menu: a right-click, or a long press (o.touch: the extra touch items, and Delete asks first).
