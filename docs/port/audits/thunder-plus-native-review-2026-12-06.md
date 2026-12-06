@@ -196,3 +196,21 @@ This requires a module's first processed block to be shorter than a later block 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The MODFX entry point refuses negative or over-128-frame blocks before dispatch; fixed-size full-buffer fills and copies are consistent with the documented 128-sample buffer contract. The inspected CV ring/window indices are bounded by their allocated lengths, Bytebeat's per-sample phase increment is capped, Chaos' interpolation/substep loops are bounded, and the optional Marbles/Tides wrappers constrain copies and DSP calls to their fixed input/output capacities. This is a source-review assessment only; it does not establish runtime equivalence or audible behavior.
 
 **Verification limit:** No builds, tests, sanitizers, Android device runs, or audio-device runs were performed. NAT-011 remains a confirmed source-level clock-length contract mismatch, with runtime impact not reproduced. NAT-010 remains withdrawn. Continue with remaining host integration, concurrency and lifecycle edge cases before treating the audit as complete.
+
+
+## Review pass update — C4 live chain pump service and patch lifecycle
+
+**Native branch reviewed:** `c9a6ded5f1b5a931e180365de9068e73266e6612` (merge of PR #642).
+
+**Additional files inspected on `native`:**
+- `native/core/src/chains/cengine.cpp` (pump/remake servicing, current-patch publication, patch swaps and retired patch lifetime)
+- `native/core/src/chains/clive.cpp` (live event queue, patch mailbox, audio-thread swap and control-thread service)
+- `native/core/src/chains/chost.cpp` and `.h` (settle protocol, settled-node ownership, `serviceSpares()`)
+- `native/core/src/chains/cmods2.cpp` (pump module creation, spare hand-off, parameter snapshot, bad-instance return and destruction)
+- `native/core/src/live/live_host.cpp` (`collect()` ordering)
+- `native/core/src/fx/fxpump.cpp` and `pumpfx.h` (process-wide pump gate and staged instance API)
+- `native/tests/test_live_chains_pump.cpp`, `test_chains_threads.cpp`, and `test_chains_alloc.cpp` (focused lifecycle, concurrent service and audio-allocation coverage)
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. The C4 service path runs after `LiveHost::collect()` has popped and settled returned chain plans; `ChainsHost::serviceSpares()` then services only its settled control-side nodes and each engine's atomically published current patch. A patch swapped out concurrently remains owned by its unsettled/returned plan until the control thread frees it, so the service traversal does not intentionally walk a freed patch. Pump instance creation/destruction is routed through the process-wide `CtlGate`; the audio path uses the non-waiting `PumpGate` and hands failed handles back for control-thread cleanup. The inspected focused tests cover repeated pump failure/spare replacement, structural patch publication during servicing, two-thread live operation, and audio-path allocator calls. These are coverage observations from source; they are not tests run by this review.
+
+**Verification limit:** Source inspection only. No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 and NAT-011 remain the actionable findings; NAT-010 remains withdrawn. Continue with the remaining live host integration, render/voice paths, and lifecycle edge cases before treating the audit as complete.
