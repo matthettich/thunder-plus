@@ -613,6 +613,13 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - **Follow-up from #587's review:** in `pump/synth/pump-synth-worklet.js` the `WARM_TYPE` block sets `at[type] = Infinity` after a throw, which does not stop the retry (the next block's frame differs): a warm call that throws is retried every audio block. Use a separate 'failed' flag.
 - **Native pump MASTER LEARN:** on a native run the page cannot send LEARN to the engine (#594 says so in the window): a parity gap for to-do 4.
 
+### 5 Dec: native edits during PLAY sent at once (build 762, branch `beta-native-edit-throttle`)
+- **Owner's report (native apps):** a note edit during PLAY is heard only a loop or two later.
+- **Cause (page client, measured with a stub client test):** `schedPublish()` in `thunder-core-client.js` restarted a debounce on every edit (250 ms, or 1000 ms once the last `song.load` hand-over took 4 ms or more, which a real song usually does on a phone), so a burst of edits less than a second apart sent nothing until it ended. The core then adopts the song within a quantum, and its look-ahead (lead 0.25 s) adds the rest. The web engine uses a fixed 100 ms timer that later edits do not reset.
+- **Fix (page client only, no native/ or worklet change):** while a PLAY is running (`playSent`) `schedPublish()` is a throttle: a timer already pending is left alone, else one is armed at 120 ms (fast hand-over) or 300 ms (slow); the edits in between ride along in that send. An edit made while a `song.load` is out is not lost: `publish()` waits for the one in flight and then sends the newest. Stopped: the old debounce (250 / 1000 ms). Client `?v=` 23 (beta was 21; open PR #609 also bumps to 21 from an older base and will need 22 when it lands, so 23 is the one after that: renumber if #609 lands differently).
+- **Cost caveat:** a whole-song stringify (the bridge's `song.load`) up to about 8 times a second while editing during PLAY (every 120 ms fast, 300 ms slow). The proper long-term fix is a live phrase-cell op in the bridge and LiveHost (top-model work).
+- Tests: `tests/native-client-song.test.js` (one edit within 120 / 300 ms, a burst every 100 ms for 2 s sends at least every 300 ms and once after the last edit, an edit during a send is kept, stopped is still a debounce).
+
 ### 5 Dec: effect edits during PLAY (build 759, branch `beta-fx-live-edit`)
 - **Owner's report (5 Dec 12:02):** "some fx are not taking effect until play and stop. I had a cut on a track and heard no difference until I stopped."
 - **Cause (page side, found and fixed):** the native core plans a song's effects only at PLAY (a whole `song.load` during PLAY swaps the notes, never the effects), so every effect edit must go as `fx.plan` / `fx.set` / `fx.values`. `host.fxSlot` (index.html, `ncSongHost`) gave `{kind:'mod', v:[]}` for every MODFX track effect (CUT = "Low and high cut", Compressor (classic), plate / spring / lite reverb, ...): `TFX[k].map(f)` of those is an object by parameter name and `Array.from(object)` is `[]`, so the client had no list and sent no `fx.values` for their knobs. Fix: `Object.values` in the table's order (the core's `fx_mod_map` order). Not `o.length`: SPRING has a parameter called `length`. The older tests faked the list (`f.mv`), so this was never caught.
@@ -1527,6 +1534,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Native edits during PLAY (5 Dec; build 762)**
+- [ ] **Fold / Mac native app:** play a looping pattern and change a note a few rows ahead of the playhead: it is heard on the same pass (before: a loop or two later). Try a few quick edits in a row too.
 
 **Effect edits during PLAY (5 Dec; build 759)**
 - [ ] **Android native app, a track effect while the song plays (build 759):** with a song playing, put CUT (Low and high cut) on a track and drag LOW CUT up: the sound changes as you drag, without STOP. Same for COMP (classic) or a plate / spring reverb knob. Also add / bypass / remove an effect while playing (that already worked). If a CUT still does nothing until STOP, tell me which screen you added it on (FX bar, FX screen or chains) and whether it was a CUT effect or a CUT command in a pattern.
