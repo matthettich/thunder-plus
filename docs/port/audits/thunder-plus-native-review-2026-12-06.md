@@ -444,3 +444,33 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The engine JSON loader refuses layer/effect arrays beyond the fixed voice capacities; the render API checks the computed output bound against caller capacity before writing, and the offline pad-effect path converts allocation failure into an explicit status. The inspected XENG helpers impose representable render and delay-line bounds and use per-thread scratch storage; the associated fuzz harnesses exercise extreme, non-finite, and combined parameter cases with guard samples around output buffers. The Plaits/Elements workspace is thread-local and has an explicit prepare/readiness contract; the live host's audio-thread preparation requirement is documented, and the inspected live host / desktop / Android lifecycle code maintains separate control, callback, poller and renderer roles with explicit shutdown ordering and shared engine-slot ownership. The chains live runner uses bounded event/patch storage and reserves queue capacity for state-changing events. Existing tests include allocator-failure sweeps for pad FX, live-engine parity and swap behavior, and threaded live-host plan publication. These are source and test-design observations only; they do not establish that the tests pass on this checkout.
 
 **Verification limit:** No builds, tests, sanitizers, fuzzers, emulators, or device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017 remain the 16 retained findings; NAT-010 remains withdrawn. This remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-018 — Desktop bridge event-pump and device-watcher threads lack exception boundaries
+
+**Locations:**
+- `native/desktop/shared/bridge_session.cpp:269, 279` (direct thread launches for `devWatch` and `pump`)
+- `native/desktop/shared/bridge_session.cpp:282-300` (`pump`: event draining and output-string construction)
+- `native/desktop/shared/bridge_session.cpp:464-514` (`devWatch`: device enumeration, JSON construction, and rebuild-queue publication)
+
+**Issue:** The desktop bridge starts its event-pump and device-watcher as independent `std::thread` entry functions. Neither `pump()` nor `devWatch()` has a top-level exception boundary. Both perform operations that can throw: the pump drains and transforms event strings and invokes the host emit callback; the watcher enumerates devices, builds device-list JSON, and posts rebuild/fallback messages. An allocation failure or exception from an injected device/host callback can therefore escape either thread entry function. Under the C++ thread contract, an exception escaping a `std::thread` entry function invokes `std::terminate`, terminating the desktop process. The message worker's `run()` has a `std::exception` catch, but that does not protect these two separate threads.
+
+This is distinct from NAT-015, which concerns the desktop MIDI scan and reader workers, and NAT-005/006/016, which concern capture and Android workers. It also does not imply that ordinary device enumeration or event pumping currently fails; the gap is the absence of a failure boundary if one of those operations throws.
+
+**Suggested verification/fix:** Add catch-all boundaries at both thread entry points and define visible failure behavior. A pump failure should be surfaced as a terminal bridge/event-delivery failure rather than silently leaving the page apparently connected; a device-watcher failure should report the failed watch and either retry safely or disable watching while preserving the live audio stream. Add injectable allocation/host-enumerator/emit failures and assert the process remains alive and shutdown can join both workers.
+
+**Confidence:** Confirmed source-level exception-boundary gap. No exception was injected; no build, test, sanitizer, or physical-device run was performed.
+
+
+## Review pass update — desktop bridge and audio-service lifecycle
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/audio_miniaudio.cpp` (device enumeration/cache, WASAPI and CoreAudio latency, output and input open/start/close, notification callbacks)
+- `native/desktop/shared/audio_devices.cpp` (endpoint pairing, device selection/fallback, open-request validation, persisted audio settings)
+- `native/desktop/shared/bridge_session.cpp/.h` (message queue and dispatch, event pump, device watcher, output rebuild, input/take operations, shutdown/timeout contract)
+- `native/desktop/shared/midi_manager.cpp` (engine attach/start/stop, port rescan, MIDI input reader and backend lifecycle)
+- `native/desktop/shared/live_host.cpp` (audio callback, output startup, engine publication, teardown ordering, song/kit publication)
+
+**Result:** NAT-018 is the additional reportable issue from this pass. The inspected output/input callbacks remain deliberately small and use atomics for notification state; device enumeration and settings operations stay off the audio callback. The bridge message worker has a `std::exception` boundary around message execution, and the shutdown timeout contract explicitly requires the caller to leave the process without destroying the session/host if the worker has not finished. That protection does not extend to the independently launched event-pump and device-watcher threads, which can allocate and invoke host callbacks without their own exception boundaries. The reviewed MIDI reader/scan exception gap remains NAT-015; this pass did not identify a duplicate MIDI finding.
+
+**Verification limit:** Source inspection only. No builds, tests, fault injection, sanitizers, audio hardware, or MIDI-device runs were performed. The report now has 17 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-018); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
