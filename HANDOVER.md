@@ -567,7 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 04:20: PICK UP HERE (beta = build 775; native = 4db8b2d: beta 775 + low latency #632 + MASTER LEARN shells #620; signed Android beta 1245)
+### 6 Dec, 06:05: PICK UP HERE (beta = build 775; native = da3b0b1: beta 775 + low latency #632 + MASTER LEARN shells #620 + REC count-in #623; signed Android beta 1247)
+- **Test builds:** Android beta 1247 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1247/thunder-plus-android-beta-1247-signed.apk (sent 06:00) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (4db8b2d with LEARN passed; the push run on da3b0b1 adds count-in).
+- **Merged 05:50: #623** (REC count-in on the native clock) into native; #637 (HANDOVER) into beta. It stays NEEDS FABLE REVIEW (audio-thread lines are in its PR comment), like #619, #620, #632, pump #15 and #633.
+- **In flight: #622** (learned analysis back into the song). Native was merged in at 06:00 and its CI is running. **CAP_FXSTATE moved 0x8000 → 0x10000 (bit 16)** because #623's COUNT_IN already had bit 15; the hello keys go by name, so the page is unchanged. The lead reviewed the `FxHost::pumpHandle` change: fine. When every job is green (Mac included), merge it and build an Android beta. NEEDS FABLE REVIEW.
+- **Caps bits now in use:** 1, 2, 4, 8, 0x1E0, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000 FXHOLD, 0x8000 COUNT_IN, 0x10000 FXSTATE, 0x100000 LOWLAT. The next free bit is 0x20000.
+- **Next, by the owner's priority:** the eight pump synths natively; …chains pump modules on native; page pump.wasm from the native pin; per-pad live update (the 1 s preset delay); then recording (b) desktop audio takes, (c) Android mic (top model).
+- Runner queue, release tags and permissions: as in the 04:20 and 01:10 entries below.
+
+### 6 Dec, 04:20: (superseded) (beta = build 775; native = 4db8b2d: beta 775 + low latency #632 + MASTER LEARN shells #620; signed Android beta 1245)
 - **Test builds:** Android beta 1245 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1245/thunder-plus-android-beta-1245-signed.apk (sent 04:15) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on 4db8b2d refreshes it; 1e2e0dd, with low latency, passed at 02:20). Beta release tags are `native-android-beta-<N>`, and N is not the run number: list the releases to find it.
 - **Merged 04:00: #620** (MASTER LEARN shells: fx.hold / fx.telOn / fx.telOff and fx.tel events; the core was #619). Conflicts with #632 were only caps / op-list unions (fxHold 0x4000, countIn 0x8000, lowLat 0x100000). It stays NEEDS FABLE REVIEW, together with #619, #632, pump #15 and #633.
 - **In flight: #623** (REC count-in on the native clock; native merged in again at 04:05, CI running, touches desktop/shared so the Mac jobs must be green). Merge it, then dispatch `native-android.yml` release=true and send the links. NEEDS FABLE REVIEW; the audio-thread lines are in the PR comment.
