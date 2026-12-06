@@ -101,3 +101,13 @@ This review did not run CI or local tests. Findings are based on source inspecti
 ## Scope and handoff
 
 This is an interim handoff, not a complete native audit. Continue reviewing native MIDI, desktop device lifecycle, Android lifecycle integration, and remaining native DSP/host paths. This report authorizes review and prioritisation only; it does not authorise source changes.
+
+### NAT-008 — Android MIDI input parser and device backlog survive engine stop
+
+**Location:** `native/android/app/src/main/cpp/midi_jni.cpp:73-145`
+
+Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops and joins (or detaches after its timeout) the polling thread, but does not reset those parsers, drain or flush the AMidi output-port receive queue, or detach the ports. A later `midiInStart()` resumes polling the same ports and parser instances. Consequently, a channel message split across the stop/start boundary can be completed and emitted to the new engine, and messages buffered by the device before/during the stopped interval can be delivered after restart. This can create stale or unintended MIDI events in a newly started session. The exact amount of queued data retained is device/AMidi dependent.
+
+**Coverage gap:** The inspected Android MIDI tests exercise parser behavior and engine sink integration, but do not exercise the actual AMidi reader's stop/restart boundary with a partially received message or queued input.
+
+**Suggested verification/fix:** Add a testable reader/port abstraction and simulate a partial message followed by stop/start, plus queued pre-restart events. Define the desired session boundary explicitly; reset each parser and discard or deliberately timestamp/filter pre-start queued input before enabling delivery to the new engine. Ensure the sink is installed before accepting any post-start messages.
