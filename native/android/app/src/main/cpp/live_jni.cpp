@@ -1029,6 +1029,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDrain
 JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineOffset(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jlong)(eng ? eng->engineOffset() : 0); }
 
 
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLowLat(JNIEnv*, jobject, jint on) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000); }   // LOW LATENCY (live pads), taken at the next play
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000); }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) {   // NC
   auto eng = g.eng.get(); if (!eng) return -2;

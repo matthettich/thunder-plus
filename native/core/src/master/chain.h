@@ -43,6 +43,12 @@ class MasterChain {
   // rtRoute / pass(): the chain for this configuration. Allocation-free; the processors' states are kept (a render configures once, before its first block).
   void configure(const MasterChainConfig& c);
   void process(float* L, float* R, int frames);   // in place
+  // LOW LATENCY (live only: LiveHost applies it with a play's configuration; a render never calls it): the SAFETY limiter runs with kLowLatSafetyLookMs of look-ahead instead of SAFE_LIM's 3 ms
+  // (its true-peak detector and its clip at the ceiling stay, so no sample passes -1 dBFS). Mastering's own stages are the song's and are not touched. Audio thread, allocation-free (the
+  // limiter's buffers are sized at construction); a change clears the safety limiter's delay line, so it is made only as a song starts. Off: exactly the chain of before.
+  static constexpr double kLowLatSafetyLookMs = 1.0;
+  void setLowLatency(bool on);
+  bool lowLatency() const { return lowLat_; }
   bool mstActive() const { return mstOn_; }        // mastering is in the path (mst.on)
   bool eqActive() const { return eq_.nodes() > 0; }
   bool workletActive() const { return wkOn_; }     // the thunder-master worklet exists (a stage needs it)
@@ -58,7 +64,8 @@ class MasterChain {
  private:
   double sr_;
   MasterEq eq_; std::unique_ptr<MasterProcessor> mst_, safe_;
-  bool mstOn_ = false, wkOn_ = false, safeOn_ = false;
+  bool mstOn_ = false, wkOn_ = false, safeOn_ = false, lowLat_ = false;
+  MasterSet safeSet() const;   // SAFE_LIM, with the low-latency look-ahead when lowLat_
 };
 
 }  // namespace thunder

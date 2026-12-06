@@ -162,10 +162,15 @@ FxPlan* FxHost::plan(const FxEntry* e, int n, modfx::Seeds* seeds) {
     const bool pmp = fx_is_pump(e[i].t), mdf = fx_is_mod(e[i].t) && fx_mod_key(e[i].t) != nullptr;
     if (e[i].t < 0 || (e[i].t > 33 && !fx_is_core(e[i].t) && !pmp && !mdf)) { refused_[kRefUnknown]++; continue; }   // not an effect hosted here: left out (the sound passes), counted
     int j = -1; for (int k = 0; k < nCtl_; k++) if (!used[k] && std::strcmp(ctl_[k].key, e[i].key) == 0) { j = k; break; }
+    // LOW LATENCY (setLowLatency): a pump MASTER is made in pump's low-latency mode; RESONANCE's place in its path comes from its own values at the first plan after setLowLatency (a PLAY),
+    // otherwise from the instance it reuses; an instance whose mode differs is not reused (a fresh one is made). With ll_ off nothing here changes anything (ll = llRes = false everywhere).
+    bool ll = false, llRes = false;
+    if (ll_ && pmp && fx_pump_is_master(e[i].t)) { ll = true; llRes = fx_pump_master_res(e[i]); if (!llRelatch_ && j >= 0 && ctl_[j].ll) llRes = ctl_[j].llRes; }
+    if (j >= 0 && pmp && (ctl_[j].ll != ll || ctl_[j].llRes != llRes)) j = -1;
     const int w = pl->n_;
     if (j >= 0) { used[j] = true; pl->reuse_[w] = true; nf[w] = ctlFx_[j]; }
-    else { Fx* f; if (pmp) f = make_pump(e[i], sr_); else if (mdf) f = fx_make_mod(e[i], sr_, sd); else if (fx_is_core(e[i].t)) f = make_clk(e[i].t, sr_); else { if (!pl->rsUsed_) { pl->rsUsed_ = true; seedPlan(pl); } ModuleState ms(&pl->rs_.rand, &pl->rs_.stm, &pl->rs_.daisy); f = make_fx(e[i].t, (float)sr_); } if (!f) { refused_[kRefNoEngine]++; continue; } pl->fx_[w] = f; nf[w] = f; }
-    pl->e_[w] = e[i]; pl->e_[w].pst = nullptr; pl->n_++;
+    else { Fx* f; if (pmp && ll) { FxEntry ce = e[i]; ce.ll = ll; ce.llRes = llRes; f = make_pump(ce, sr_); } else if (pmp) f = make_pump(e[i], sr_); else if (mdf) f = fx_make_mod(e[i], sr_, sd); else if (fx_is_core(e[i].t)) f = make_clk(e[i].t, sr_); else { if (!pl->rsUsed_) { pl->rsUsed_ = true; seedPlan(pl); } ModuleState ms(&pl->rs_.rand, &pl->rs_.stm, &pl->rs_.daisy); f = make_fx(e[i].t, (float)sr_); } if (!f) { refused_[kRefNoEngine]++; continue; } pl->fx_[w] = f; nf[w] = f; }
+    pl->e_[w] = e[i]; pl->e_[w].pst = nullptr; pl->e_[w].ll = ll; pl->e_[w].llRes = llRes; pl->n_++;
     if (pmp) {   // LATENCY COMP counts pumpLatencyOf(slot): a temporary instance with the slot's values; the one measured for the same values before is kept
       FxEntry& c = pl->e_[w]; const int jj = j;
       if (jj >= 0 && ctl_[jj].npv == c.npv && ctl_[jj].bi == c.bi && std::memcmp(ctl_[jj].pv, c.pv, sizeof(float) * (size_t)c.npv) == 0) c.lat = ctl_[jj].lat;
@@ -173,6 +178,7 @@ FxPlan* FxHost::plan(const FxEntry* e, int n, modfx::Seeds* seeds) {
     }
   }
   nCtl_ = pl->n_; for (int i = 0; i < nCtl_; i++) { ctl_[i] = pl->e_[i]; ctlFx_[i] = nf[i]; }
+  llRelatch_ = false;
   return plp.release();
 }
 

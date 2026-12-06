@@ -86,8 +86,10 @@ void MasterChain::configure(const MasterChainConfig& c) {
   if (!c.mstOn) { s.sup.on = s.comp.on = s.lim.on = false; }
   mst_->set(s);
   safeOn_ = c.safety && !(c.mstOn && c.set.lim.on && wkOn_);   // mLim = ch.wk && M.lim.on
-  safe_->set(master_safe_limiter_set());
+  safe_->set(safeSet());
 }
+MasterSet MasterChain::safeSet() const { MasterSet s = master_safe_limiter_set(); if (lowLat_) s.lim.look = kLowLatSafetyLookMs; return s; }
+void MasterChain::setLowLatency(bool on) { if (on == lowLat_) return; lowLat_ = on; safe_->set(safeSet()); }
 
 int MasterChain::latencyMastering() const { return wkOn_ ? mst_->latency() : 0; }
 int MasterChain::latencySafety() const { return safeOn_ ? safe_->latencyLim() : 0; }

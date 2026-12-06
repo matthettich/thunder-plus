@@ -387,9 +387,10 @@
     if (o.loop && o.loop.y0 != null) m.loop = { y0: o.loop.y0 | 0, y1: (o.loop.y1 != null ? o.loop.y1 : o.loop.y0) | 0 };
     if (o.only && o.only.length != null) m.only = Array.prototype.slice.call(o.only);
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
+    try { var ci = host.countIn ? host.countIn() | 0 : 0; if (ci > 0 && NC.countInOk()) m.ci = Math.min(8, ci); } catch (e) { /* ignore */ }   // REC-NATIVE: the COUNT-IN in beats; the engine clicks it and starts the song after it (only with caps.countIn)
     lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
-    metNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
+    metNote(false); llNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
     try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
     // the live state the JS core got at PLAY: PERFORM, the look-ahead, the tempo set while waiting
     try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
@@ -439,6 +440,8 @@
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', function (m) { NT.fxLvl++; onFxLvl(m); }); on('fx.dyn', function (m) { NT.fxDyn++; onFxDyn(m); }); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
+    if (fxHoldCap()) on('fx.tel', onFxTel);   // ML: only with caps.fxHold
+    if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
@@ -464,7 +467,8 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
         publish();
@@ -981,8 +985,20 @@
     if (MET.sent === null && !w.on && !force) { MET.sent = sg; return; }   // never asked and not wanted: the core's own default (off) stands
     MET.sent = sg; send({ t: 'metro', on: !!w.on, lvl: lvl, every: 4 });
   }
+  /* LOW LATENCY (live) (hello caps.lowLat; native live.h thunder_live_low_latency): the page's wish host.lowLat() goes as ONE `lowlat.set {on}` when it differs from the last one sent: before `play`
+     (the engine takes it at the play), at every watch tick (a change in Settings is also sent at once by NC.lowLatSync()), and again after the engine is rebuilt (the shell's default is on).
+     A shell without caps.lowLat is never sent it. */
+  var LL = { sent: null };
+  function lowLatCap() { return !!(NC.on && NC.caps && NC.caps.lowLat === true); }
+  function llNote(force) {
+    if (!lowLatCap() || !tc || down()) return;
+    var w; try { w = host && typeof host.lowLat === 'function' ? host.lowLat() : null; } catch (e) { w = null; }
+    if (w === null || w === undefined) return;
+    var v = w ? 1 : 0; if (!force && LL.sent === v) return;
+    LL.sent = v; send({ t: 'lowlat.set', on: v });
+  }
   function mtrNote(force) {
-    metNote(false);
+    metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -997,19 +1013,68 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; NT.wants++; if (m.notes) NT.wantNotes++; if (m.fx.length || m.dyn.length) NT.wantFx++; send(m);
   }
-  function mtrReset() { MET.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { MET.sent = null; LL.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
     if (i < 0) return false; list.splice(i, 1); return true;
   }
-  /** The page's node-like view of track tr (32 = the master's effects), or null: no meters2 (the panels stay empty as today) or a track outside 0..32. */
+  /* ---- ML (docs/port/MASTER-LEARN-NATIVE.md on `native`): the pump windows on the native engine. Only with hello.caps.fxHold. The fxNode view's port also takes the page's own {phold} (a hold: auto master LEARN, EQ listen,
+     CALM audition, LIMIT reset) -> fx.hold, and {ptel} (a window watches a slot) -> fx.telOn / fx.telOff; the shell's fx.tel reports come back as the worklet's {pump} frames through host.pumpFeed(view, frames)
+     (PumpFX._feed), so PumpFX and the windows are unchanged. A watching is kept per view (tel: key -> {back, mask}) and stated again when the engine comes back up. Not tied to PLAY: the effect runs (and LEARN can start)
+     while the song is stopped too. ---- */
+  function fxHoldCap() { return !!(NC.on && NC.caps && NC.caps.fxHold === true); }
+  NC.fxHoldOn = function () { return fxHoldCap() && !down(); };
+  function keyParts(key) { var m = /^(\d+):(p[a-z0-9]+)$/.exec(String(key || '')); return m ? { slot: +m[1], type: m[2] } : null; }
+  function ringMask(r) { if (!r || typeof r.length !== 'number') return 15; var mk = 0; for (var i = 0; i < r.length; i++) { var k = r[i]; if (k >= 0 && k <= 3 && k === Math.floor(k)) mk |= 1 << k; } return mk; }
+  function telSend(v, key, w) { var p = keyParts(key); if (!p || !tc || down()) return; if (w) send({ t: 'fx.telOn', tr: v.tr, slot: p.slot, type: p.type, back: w.back, mask: w.mask }); else send({ t: 'fx.telOff', tr: v.tr, slot: p.slot }); }
+  function viewPost(v, m) {
+    if (m.phold) { if (!fxHoldCap() || !tc || down()) return; var q = m.phold, p = keyParts(q.key); if (!p) return; var num = function (x) { x = +x; return isFinite(x) ? x : 0; };
+      send({ t: 'fx.hold', tr: v.tr, slot: p.slot, type: p.type, kind: q.kind | 0, a: num(q.a), b: num(q.b), c: num(q.c), d: num(q.d) }); return true; }
+    if (m.ptel) { if (!fxHoldCap()) return; var r = m.ptel, tel = v.tel || (v.tel = {});
+      if (r.on) { var w = { back: Math.max(0, Math.min(32768, r.back | 0)), mask: ringMask(r.rings) }; tel[r.key] = w; telSend(v, r.key, w); } else if (tel[r.key]) { delete tel[r.key]; telSend(v, r.key, null); }
+      return true; }
+  }
+  function telResend() { if (!fxHoldCap()) return; for (var tr in MTR.views) { var v = MTR.views[tr]; if (v && v.tel) for (var key in v.tel) telSend(v, key, v.tel[key]); } }
+  var B64 = (function () { var a = new Int16Array(128).fill(-1), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; for (var i = 0; i < 64; i++) a[c.charCodeAt(i)] = i; return a; })();
+  /** base64 of little-endian float32 (the shell's t64 / d64) -> Float32Array; null when it is not that. */
+  function f32Of(s) {
+    if (typeof s !== 'string') return null; var n = s.length; if (n % 4) return null; var pad = n && s[n - 1] === '=' ? (s[n - 2] === '=' ? 2 : 1) : 0, len = n / 4 * 3 - pad; if (len % 4) return null;
+    var u = new Uint8Array(len), o = 0;
+    for (var i = 0; i < n; i += 4) { var x = 0; for (var j = 0; j < 4; j++) { var ch = s.charCodeAt(i + j), v = ch === 61 ? 0 : ch < 128 ? B64[ch] : -1; if (v < 0) return null; x = x << 6 | v; }
+      if (o < len) u[o++] = x >> 16 & 255; if (o < len) u[o++] = x >> 8 & 255; if (o < len) u[o++] = x & 255; }
+    var f = new Float32Array(len / 4), dv = new DataView(u.buffer); for (var k = 0; k < f.length; k++) f[k] = dv.getFloat32(k * 4, true);
+    return f;
+  }
+  /* fx.tel {tr, slot, pt, seq, sr, lat, lost, t64, rings:[{k, pos, d64}]}: one report of a watched slot -> the worklet's {pump} frame {slot, key, type, sr, lat, t, rings:[{k, pos, d}]} for the view's subscribers (key = slot + ':' + the page's
+     slot type now: a slot that holds another effect now matches no subscriber). */
+  function onFxTel(m) {
+    if (!fxHoldCap() || !m || !(m.tr >= 0 && m.tr <= 32) || m.tr !== Math.floor(m.tr) || !(m.slot >= 0 && m.slot <= 7)) return;
+    var v = MTR.views[m.tr]; if (!v || !v.tel) return;
+    var S = host.S && host.S(), A = S ? (m.tr === 32 ? S.mfx : S.tfx && S.tfx[m.tr]) : null, f = A && A[m.slot]; if (!f || typeof f.type !== 'string') return;
+    var key = m.slot + ':' + f.type; if (!v.tel[key]) return;
+    var t = f32Of(m.t64); if (!t) return;
+    var rings = []; if (m.rings && typeof m.rings.length === 'number') for (var i = 0; i < m.rings.length; i++) { var r = m.rings[i], d = r && f32Of(r.d64); if (d) rings.push({ k: r.k | 0, pos: r.pos >>> 0, d: d }); }
+    if (typeof host.pumpFeed === 'function') try { host.pumpFeed(v, [{ slot: m.slot, key: key, type: m.pt | 0, sr: +m.sr || NC.sr, lat: m.lat | 0, t: t, rings: rings }]); } catch (e) { log('native core client: pumpFeed failed', e); }
+  }
+  /* build 770 (plan 3(d)): fx.state {tr, slot, pt, key, text}: what pump MASTER learned, read by the core while stopped. Into the slot as the worklet's {pst}: host.pumpState(tr, [[slot, slot:type, key, text]]) (PumpFX._pstAt
+     saves it with the song when it differs and toasts). Only with caps.fxState; the key is built from the page's slot type now (a slot that holds another effect matches nothing). */
+  function fxStateCap() { return !!(NC.on && NC.caps && NC.caps.fxState === true); }
+  function onFxState(m) {
+    if (!fxStateCap() || !m || !(m.tr >= 0 && m.tr <= 32) || m.tr !== Math.floor(m.tr) || !(m.slot >= 0 && m.slot <= 7) || typeof m.key !== 'string' || typeof m.text !== 'string') return;
+    var S = host.S && host.S(), A = S ? (m.tr === 32 ? S.mfx : S.tfx && S.tfx[m.tr]) : null, f = A && A[m.slot]; if (!f || typeof f.type !== 'string') return;
+    if (typeof host.pumpState === 'function') try { host.pumpState(m.tr, [[m.slot, m.slot + ':' + f.type, m.key, m.text]]); } catch (e) { log('native core client: pumpState failed', e); }
+  }
+  NC._f32Of = f32Of;   // (tests)
+  /** The page's node-like view of track tr (32 = the master's effects), or null: neither meters2 nor fxHold (the panels stay empty as today) or a track outside 0..32. */
   NC.fxNode = function (tr) {
-    if (!meters2() || !(tr >= 0 && tr <= 32) || tr !== Math.floor(tr)) return null;
+    if (!(meters2() || fxHoldCap()) || !(tr >= 0 && tr <= 32) || tr !== Math.floor(tr)) return null;
     var v = MTR.views[tr];
     if (!v) {
       v = MTR.views[tr] = { tr: tr, lvl: null, lvlT: 0, dyn: null, port: { postMessage: function (m) {
         if (!m) return;
+        if (viewPost(v, m)) return;   // ML: a hold or a watching
+        if (!meters2()) return;
         var ch = false;
         if (m.lvl !== undefined) ch = want(MTR.wanted.fx, tr, !!m.lvl) || ch;
         if (m.tel !== undefined) ch = want(MTR.wanted.dyn, tr, !!m.tel) || ch;
@@ -1022,6 +1087,11 @@
   NC.metersSync = function (force) { mtrNote(!!force); };
   /** NC: METRONOME / CLICK LEVEL / REC changed: the click's setting is looked at again (sent at once when it differs). */
   NC.metroSync = function () { metNote(false); };
+  /** LOW LATENCY (live): the engine has it (hello caps.lowLat): Settings shows its row. lowLatSync sends a changed setting at once (the engine takes it at the next PLAY). */
+  NC.lowLatOk = function () { return lowLatCap(); };
+  NC.lowLatSync = function () { llNote(false); };
+  /** REC-NATIVE: the engine can play the REC count-in (`play` {ci}: hello caps.countIn, which needs the engine's click, caps.metro). False: the page keeps handing a count-in PLAY to the old engine. */
+  NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
     var v = MTR.views[m.tr | 0]; if (!v) return;

@@ -515,7 +515,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   } catch (...) { if (sess) sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
   plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
-  if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
+  if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; plan->lowLat = lowLat_; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
   plan->cfgOrd = ++cfgOrd_;
   auto unwindFx = [&]() { for (int t = 0; t <= kSongNT; t++) if (plan->fx[t]) { LiveCmd fc; fc.type = LiveCmdType::FxCommit; fc.i0 = t; fc.p = plan->fx[t]; if (cmds_.push(fc)) { plan->fx[t] = nullptr; fxOut_++; } } };   // plans already made must reach their hosts (FxHost::plan's rule): sent as plain commits
   // C2 R3 / R6 / L2: THE CHAINS DECISION comes BEFORE the effects plans: a refusal here (E_BUSY: a plan in flight or no room in the edit ring; E_MEMORY) returns with nothing sent and nothing changed, while the effects plans, once made, MUST reach
@@ -531,6 +531,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     bool bad = false;
     try {
       modfx::SeedCounter seeds;
+      fxBank_->host(kSongNT).setLowLatency(lowLat_);   // LOW LATENCY: the master's pump MASTER slots, and RESONANCE's place in their path, are chosen by this plan (FxHost::setLowLatency)
       plan->fx[kSongNT] = fxBank_->host(kSongNT).planFromSong(songCur_->mfx, songCur_->bpm, 0, &seeds);
       ppNote(kSongNT, plan->fx[kSongNT]);   // PP
       for (int t = 0; t < kSongNT && !bad; t++) { plan->fx[t] = fxBank_->host(t).planFromSong(songCur_->tfx.at((size_t)t), songCur_->bpm, 0, &seeds); noteFxPlanned(t, plan->fx[t]); }
@@ -604,6 +605,11 @@ void LiveHost::noteFxPlanned(int track, const FxPlan* p) {
   int n = 0;
   if (p) for (int i = 0; i < p->size(); i++) { const FxEntry& e = p->entry(i); const bool pump = fx_is_pump(e.t); ctlPdc_[track][n++] = PdcSlot{track, e.slot, e.on, pump && e.bi >= 0, pump ? e.lat : 0.0}; }   // FxHost::slotBypass / slotLatency, read from the entry
   ctlPdcN_[track] = n;
+}
+int LiveHost::lowLatency(int on) {
+  if (on != 0 && on != 1) return THUNDER_LIVE_E_ARG;
+  lowLat_ = on != 0;   // taken by the next play(): nothing is sent now (the latency must not move mid-song)
+  return THUNDER_LIVE_OK;
 }
 int LiveHost::pdcSet(int mode) {
   if (mode < 0 || mode > 2) return THUNDER_LIVE_E_ARG;
@@ -1245,6 +1251,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   // P3: the song's effects, the master chain and the PDC plan (SongRenderer's setEffects / setMasterChain / setPlan, in the order a render calls them). The tempo the effects were mapped for is the song's (FxBank::load(S, S.bpm)).
   if (fxBank_) { fxBank_->setBpm(p->song->bpm); commitWaitingFx(qStart); commitPlayFx(p, qStart); }   // a waiting FxCommit was planned before the play's own plans: it goes first
   bookChase(p, *sn);   // CHASE: after the plans are in (an FXC with no node yet waits for the track's commit), before the runner's first step
+  if (mchain_ && p->hasMaster) mchain_->setLowLatency(p->lowLat);   // LOW LATENCY: taken at a play only (whatever the ordinals say: a master_config never carries it)
   if (mchain_ && p->hasMaster && p->cfgOrd >= masterOrd_) { mchain_->configure(p->master); masterOrd_ = p->cfgOrd; }
   if ((flags_ & THUNDER_LIVE_F_EFFECTS) && p->cfgOrd >= pdcOrd_) { pdcCur_ = p->pdc; pdcMode_ = p->pdcMode; pdcHave_ = true; pdcOrd_ = p->cfgOrd; applyPdc(qStart, !fromIdle); }   // from IDLE the delays are set AT ONCE as a render sets them (nothing of this play sounds yet: the first note is >= 80 ms away); over a running song they glide 10 ms
   // R1 (verify-283): the published state is stored BEFORE the play goes back. The control side decides "playing" from `playOut_ > 0 || state_ == PLAYING`, and a collect() that pops this plan lowers playOut_ at once:
