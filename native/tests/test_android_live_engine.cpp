@@ -133,12 +133,16 @@ int main() {
     {   // U33: a pump synth pad (owner's report, build 600: "pad 8 (pmono) is an instrument the new engine cannot render") fits; its live twin fits with the twins warning
       const std::string song0 = R"({"insts":[],"chainOn":[]})";
       auto kitOf = [](const char* eng, int n) { std::string k = "{\"voices\":["; for (int i = 0; i < n; i++) k += std::string(i ? "," : "") + "{\"engine\":\"" + eng + "\",\"name\":\"p\",\"len\":0.3,\"fx\":[],\"layers\":[],\"" + eng + "\":{}}"; return k + "]}"; };
-      for (const char* e : {"pmono", "ppoly", "pcoil", "porbit", "pfold", "pgloss", "ptract", "pstrike", "pboing", "px0x", "plife", "pfreeze", "pwob"}) {
+      for (const char* e : {"pmono", "ppoly", "pcoil", "porbit", "pfold", "pgloss", "ptract", "pstrike", "pboing", "px0x", "plife", "pfreeze", "pwob", "pacid", "pkit", "pmodal", "pphase", "pprism", "pvector", "pzip", "pbreak"}) {
         FitResult p = songFit(song0, kitOf(e, 1), THUNDER_LIVE_CAP_EFFECTS, 0, true);
         CHECK(p.ok && p.reasons.empty() && p.warns.empty(), "a %s pad fits with no reason and no warning: ok %d, %zu reasons, %zu warns", e, (int)p.ok, p.reasons.size(), p.warns.size());
         std::string lv = std::string(e) + "l"; FitResult q = songFit(song0, kitOf(lv.c_str(), 2), THUNDER_LIVE_CAP_EFFECTS, 0, true);
         CHECK(q.ok && q.reasons.empty() && q.warns.size() == 1 && q.warns[0].find("2 pads play its rendered twin") != std::string::npos, "two %s pads fit with the twins warning: ok %d, %zu reasons, warn '%s'", lv.c_str(), (int)q.ok, q.reasons.size(), q.warns.empty() ? "" : q.warns[0].c_str());
+        FitResult q2 = songFit(song0, kitOf(lv.c_str(), 2), THUNDER_LIVE_CAP_EFFECTS | THUNDER_LIVE_CAP_PSYN, 0, true);   // step C: they play live where the build has CAP_PSYN
+        CHECK(q2.ok && q2.reasons.empty() && q2.warns.empty(), "two %s pads with CAP_PSYN: no warning: ok %d, %zu reasons, %zu warns", lv.c_str(), (int)q2.ok, q2.reasons.size(), q2.warns.size());
+        CHECK(liveKindOf(lv) == THUNDER_RENDER_LIVE_PSYN && liveKindOf(e) == 0, "liveKindOf: %s is kind 5, %s (rendered) is not live", lv.c_str(), e);
       }
+      CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_PSYN) != 0, "a build with the pump library reports CAP_PSYN");
       FitResult m = songFit(song0, R"({"voices":[{"engine":"pmono","len":0.3,"pmono":{}},{"engine":"bass","bass":{}},{"engine":"pmonol","pmonol":{}}]})", THUNDER_LIVE_CAP_EFFECTS, 0, true);
       CHECK(m.ok && m.warns.size() == 1 && m.warns[0].find("2 pads play its rendered twin") != std::string::npos, "pmono + bass + pmonol: the twins warning counts bass and pmonol, not pmono: '%s'", m.warns.empty() ? "" : m.warns[0].c_str());
       FitResult m2 = songFit(song0, R"({"voices":[{"engine":"pmono","len":0.3,"pmono":{}},{"engine":"bass","bass":{}},{"engine":"pmonol","pmonol":{}}]})", THUNDER_LIVE_CAP_EFFECTS | THUNDER_LIVE_CAP_ENGINES, 0, true);

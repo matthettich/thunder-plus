@@ -95,7 +95,7 @@ bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* r
 
 // The page's rule (index.html: engFx, "Pad effects run on Layers and on every engine that always plays its render"): dry are Bass and Voice (renderVoice returns before padFx) and every engine of the XENG table with
 // live:true (acid, mach, wavesl) AND the pump synths' live twins (pump/synth/pump-synth-engine.js: LIVE, which PsynCore.xeng() enters with live:true). A TABLE, kept by hand: test_android_live_engine.cpp reads index.html
-// and the pump file and fails when they drift (verify-n2 F14).
+// and the pump file and fails when they drift (verify-n2 F14). (Step C: the twins now PLAY live (liveKindOf); they stay here because the page gives a live engine no pad effects, whether it plays live or its render.)
 bool padFxApplies(std::string_view e) {
   static const char* const dry[] = {"bass", "vox", "acid", "mach", "wavesl", "pmonol", "ppolyl", "pcoill", "porbitl", "pfoldl", "pglossl", "ptractl", "pstrikel", "pboingl", "pfreezel", "pwobl", "plifel", "px0xl", "pacidl", "pkitl", "pmodall", "pphasel", "pprisml", "pvectorl", "pzipl", "pbreakl"};
   for (const char* d : dry) if (e == d) return false;
@@ -113,7 +113,13 @@ int dryFx(thunder::Json fx) {   // pad effects the core does not host (Kind::Oth
 }  // namespace
 
 int liveKindOf(std::string_view e) {
-  return e == "bass" ? THUNDER_RENDER_LIVE_BASS : e == "vox" ? THUNDER_RENDER_LIVE_VOX : e == "acid" ? THUNDER_RENDER_LIVE_ACID : e == "mach" ? THUNDER_RENDER_LIVE_MACH : 0;
+  if (e == "bass") return THUNDER_RENDER_LIVE_BASS;
+  if (e == "vox") return THUNDER_RENDER_LIVE_VOX;
+  if (e == "acid") return THUNDER_RENDER_LIVE_ACID;
+  if (e == "mach") return THUNDER_RENDER_LIVE_MACH;
+  bool live = false;   // step C: the pump synths' live twins (pmonol ... pbreakl; the rendered keys pmono ... are not live engines). Refused where the build has no pump library: the pad keeps its twin
+  if (thunder::psyn_kind_of_key(e.data(), e.size(), &live) && live) return THUNDER_RENDER_LIVE_PSYN;
+  return 0;
 }
 
 int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused) {

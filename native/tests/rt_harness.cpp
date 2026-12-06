@@ -1156,8 +1156,8 @@ done:
   std::printf("rt_engine_u26 ok: %d renders (%zu samples) of bass, the bass / voice cores and the live shell (bass, vox) under the allocation guard\n", renders, total); return 0;
 }
 
-// U33: the pump synths' per-block interface (PumpSynth: the live lanes' reusable path) under the guard, WITH events. Control thread, outside the guard: every instrument is made (psyn_new allocates) and FREEZE's built-in
-// spectra are built (PumpSynth::builtins). Under the guard, for all 13 instruments: 640 blocks of 32 to 512 frames in which every kind of block occurs: no event; a note-on; a note-off; several events at once (note-ons and
+// U33: the pump synths' per-block interface (PumpSynth) under the guard, WITH events. Control thread, outside the guard: every instrument is made (psyn_new allocates; PRISM / ZIP / BREAK finish their sources) and FREEZE's built-in
+// spectra are built (PumpSynth::builtins). Under the guard, for all 21 instruments (step C; 13 before): 640 blocks of 32 to 512 frames in which every kind of block occurs: no event; a note-on; a note-off; several events at once (note-ons and
 // -offs, a chord with equal offsets, offsets NOT in queue order so the event sort has work to do, a pitch bend and a controller); and a block with 40 events queued in reverse order. Nothing may allocate in any of them.
 // (Before the fourth patch of third_party/prepare-pump.sh every block with an event made one operator new in all 13 synths: the temporary buffer of std::stable_sort in pump's SynthBase::run; this case then aborts
 // with "operator new" inside the guard. The first note-on of each instrument is under the guard too.) The rendered path (xeng_psyn) is offline and allocates by design (an instance per render).
@@ -1167,10 +1167,10 @@ static int run_pumpsynth() {
 #else
   using namespace thunder;
   PumpSynth::builtins();
-  const int ns = 13; PumpSynth S[13]; size_t total = 0; unsigned long events = 0, blocksWithEvents = 0;
+  const int ns = kPsynTypes; PumpSynth S[kPsynTypes]; size_t total = 0; unsigned long events = 0, blocksWithEvents = 0;   // step C: all 21 (PRISM / ZIP / BREAK warmed by make())
   for (int t = 0; t < ns; t++) {
     if (!S[t].make(t, 48000.0, nullptr, 0)) { std::printf("rt_pumpsynth FAIL: type %d not made\n", t); return 1; }
-    if (t == 12) S[t].tempo(120.0);
+    if (t == 12 || t == 19 || t == 20) S[t].tempo(120.0);
   }
   { rt_guard g;
     for (int b = 0; b < 640; b++) for (int t = 0; t < ns; t++) {
@@ -1187,7 +1187,57 @@ static int run_pumpsynth() {
       S[t].process(n); const float* L = PumpSynth::out(0); for (int i = 0; i < n; i++) total += std::isfinite(L[i]) ? 1u : 0u;
     }
   }
-  std::printf("rt_pumpsynth ok: 13 instruments x 640 blocks (%zu finite samples of the left channel; %lu blocks with events, %lu events: note-on, note-off, several at once, reverse order) under the allocation guard\n", total, blocksWithEvents, events);
+  std::printf("rt_pumpsynth ok: %d instruments x 640 blocks", ns); std::printf(" (%zu finite samples of the left channel; %lu blocks with events, %lu events: note-on, note-off, several at once, reverse order) under the allocation guard\n", total, blocksWithEvents, events);
+  return 0;
+#endif
+}
+
+// STEP C: the pump synths' LIVE TWINS through the live pool under the guard: a pad of each of the 21 types on eight tracks (made outside the guard: the instances, PRISM / ZIP / BREAK sources warmed), 12 s of quanta with
+// mono and poly notes (the four lanes), offs, engine-target events, tempo changes, parameter updates (LivePool::setParams: the configs made outside), stopAll and quiet stretches (instances given back, re-bound).
+// Nothing may allocate or free; nothing may be non-finite.
+static int run_live_psyn() {
+#ifndef THUNDER_HAVE_PUMP
+  std::printf("rt_live_psyn: not run (no pump library on this platform)\n"); return 0;
+#else
+  using namespace thunder;
+  LivePool lp(48000); static LivePadConfig cfg[kPsynTypes], cfg2[kPsynTypes];
+  for (int k = 0; k < kPsynTypes; k++) {
+    cfg[k].kind = LiveKind::Psyn; cfg[k].trackMask = 0xFFu; cfg[k].psyn = PsynPad(); cfg[k].psyn.type = k; cfg2[k] = cfg[k];
+    cfg2[k].psyn.level = -3; cfg2[k].psyn.drive = 0.3; cfg2[k].psyn.tune = 0.5;   // another level, drive, tune (and the instrument's parameters at their defaults: committed again)
+    if (!lp.addPad(k, cfg[k])) return fail("addPad failed (live psyn)");
+  }
+  const int NT = 8; static std::vector<float> bufL((size_t)kVoiceTracks * 128), bufR((size_t)kVoiceTracks * 128); float* inL[kVoiceTracks]; float* inR[kVoiceTracks];
+  for (int t = 0; t < kVoiceTracks; t++) { inL[t] = bufL.data() + (size_t)t * 128; inR[t] = bufR.data() + (size_t)t * 128; }
+  uint32_t rng = 9; auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0; };
+  bool finite = true; uint32_t notes = 0, maxIdle = 0, sets = 0; const int64_t total = 48000LL * 12; double peak = 0;
+  { rt_guard g;
+    for (int64_t q0 = 0; q0 < total; q0 += 128) {
+      const double now = (double)q0 / 48000; lp.setTime(now);
+      if (q0 % (128 * 16) == 0) {
+        const bool quiet = now >= 5 && now < 8;
+        for (int t = 0; t < NT; t++) {
+          if (!quiet && rnd() < 0.6) { SeqEvent e; e.type = SEV_NOTE; e.t = now + 0.05 + rnd() * 0.01; e.track = t; e.pad = (double)(int)(rnd() * kPsynTypes); e.rate = 0.5 + rnd() * 1.5; e.gain = 1; e.pan = 128; e.poly = rnd() < 0.5; e.col = (int)(rnd() * 4); e.vc = rnd() < 0.5 ? -1 : 8 + rnd() * 247; e.vel = e.vc >= 0 ? e.vc / 255 : 1;   // (the sequencer: vel = hit x VOL / 255)
+            if (rnd() < 0.2) { e.has |= SH_SLIDE; e.slideFrom = 1; e.slideDur = 0.05; }
+            if (rnd() < 0.2) { e.has |= SH_BEND; e.bendMul = 1.5; e.bendT1 = e.t + 0.2; }
+            if (lp.note(e, (int)e.pad, 80 + rnd() * 100, nullptr)) notes++;
+            if (rnd() < 0.7) { SeqEvent o; o.type = SEV_OFF; o.t = e.t + 0.03 + rnd() * 0.3; o.track = t; lp.off(o); } }
+          if (rnd() < 0.2) { SeqEvent e; e.type = SEV_ENG; e.t = now + 0.05; e.track = t; for (int k = 0; k < 5; k++) e.engC[k] = rnd() < 0.5 ? -1 : rnd() * 255; for (int k = 0; k < 7; k++) e.engO[k] = rnd() < 0.5 ? 0 : (rnd() - 0.5) * 100; lp.eng(e); }
+        }
+        if (rnd() < 0.1) lp.tempo(now + 0.05, 60 + rnd() * 140);
+        if (rnd() < 0.15) { const int k = (int)(rnd() * kPsynTypes); lp.setParams(k, (sets++ & 1) ? cfg[k] : cfg2[k]); }
+        if (rnd() < 0.03 || (now >= 5 && now < 5.05)) lp.stopAll(now + 0.05);
+      }
+      for (int t = 0; t < NT; t++) { std::fill(inL[t], inL[t] + 128, 0.f); std::fill(inR[t], inR[t] + 128, 0.f); }
+      lp.render(inL, inR, 128, q0); maxIdle = std::max(maxIdle, lp.idleNodes());
+      for (int t = 0; t < NT; t++) for (int i = 0; i < 128; i++) { if (!std::isfinite(inL[t][i]) || !std::isfinite(inR[t][i])) finite = false; else peak = std::max(peak, (double)std::fabs(inL[t][i])); }
+    }
+  }
+  const LiveStats s = lp.stats();
+  if (!finite) return fail("the live psyn pool produced a non-finite sample");
+  if (notes < 200 || peak < 1e-3) return fail("the live psyn pool played (almost) nothing");
+  if (maxIdle == 0) return fail("the idle skip never engaged in the live psyn pool");
+  if (lp.failedNodes()) return fail("a live psyn node failed");
+  std::printf("rt_harness: live psyn pool: 21 live twins, %u notes (mono and poly lanes, %u without an instance), %u parameter updates, ENGINE TARGETS, tempo, stopAll, %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
   return 0;
 #endif
 }
@@ -1441,6 +1491,7 @@ int main(int argc, char** argv) {
   if (int r = run_engine_xeng2()) return r;
   if (int r = run_engine_xeng3()) return r;
   if (int r = run_pumpsynth()) return r;
+  if (int r = run_live_psyn()) return r;
   if (int r = run_engine_u24()) return r;
   if (int r = run_engine_u25()) return r;
   if (int r = run_engine_u26()) return r;

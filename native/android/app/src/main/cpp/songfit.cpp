@@ -11,6 +11,9 @@
 #include "pad_filler.h"
 #include "rt/json.h"
 #include "thunder/live.h"
+#ifndef THUNDER_LIVE_CAP_PSYN
+#define THUNDER_LIVE_CAP_PSYN 0x20000u   /* live.h (step C); a header without it never reports the bit, so the twins keep their warning */
+#endif
 #ifndef THUNDER_LIVE_CAP_CHAINS
 #define THUNDER_LIVE_CAP_CHAINS 0x200u   /* live.h of n1/c2-live (#311); a header without it never reports the bit, so a chains song falls back until #311 is merged */
 #endif
@@ -89,9 +92,9 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
         if (xeng_voice_from_json(*xv, v, v.arr("fx"))) renders = xeng_render_bound(*xv, o) > 0;
         else if (xv->kind == XKind::None) { *ev = EngVoice(); renders = eng_voice_from_json(*ev, v, v.arr("layers"), v.arr("fx")) && eng_render_bound(*ev, o) > 0; }
         if (!renders) { add(r, "engine", std::string(tag) + " (" + std::string(eng.empty() ? "layers" : eng) + ") is an instrument the new engine cannot render"); continue; }
-        bool psLive = false; psyn_kind_of_key(eng.data(), eng.size(), &psLive);   // U33: the pump synths' live twins (pmonol ...) play their rendered twin, as bass / vox / acid / mach do (the rendered ones, pmono ..., are the engine itself)
+        bool psLive = false; psyn_kind_of_key(eng.data(), eng.size(), &psLive);   // U33: the pump synths' live twins (pmonol ...; the rendered ones, pmono ..., are the engine itself)
         const int lk = eng == "bass" ? 1 : eng == "vox" ? 2 : eng == "acid" ? 3 : eng == "mach" ? 4 : 0;   // THUNDER_RENDER_LIVE_x
-        if (psLive || (lk && !(caps & (1u << (4 + lk))))) twins++;   // n1/live-engines-host: bass / vox / acid / mach play live where the build has them (CAP_ENGINES bit 4 + kind); the pump synths' live twins not yet
+        if ((psLive && !(caps & THUNDER_LIVE_CAP_PSYN)) || (lk && !(caps & (1u << (4 + lk))))) twins++;   // bass / vox / acid / mach play live where the build has them (CAP_ENGINES bit 4 + kind); the pump synths' live twins where it has CAP_PSYN (step C: the pump library)
         // a pad effect counts only where the page applies it (engFx: padFxApplies) and only when the core build does not host it (Kind::Other: today every type the library does not have; after the pad-effects unit, #314,
         // its types are Kind::Lib and only a type nobody knows stays Other): the check needs no change when #314 lands.
         const Json fx = padFxApplies(eng) ? v.arr("fx") : Json();

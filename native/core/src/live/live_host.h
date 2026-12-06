@@ -198,7 +198,7 @@ class LiveHost {
   int fontRemove(int fontId);
   int padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
   int padSfClear(int pad);
-  // padLive() (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW): the pad plays its live engine (kinds 1..4: bass, vox, acid, mach) instead of the pad's buffer (the rendered twin stays the sampler's sound
+  // padLive() (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW): the pad plays its live engine (kinds 1..5: bass, vox, acid, mach, and since step C the pump synths' live twins) instead of the pad's buffer (the rendered twin stays the sampler's sound
   // for a pad with no node). The voice JSON is read by live_pad_config (render/live_cfg.h, the parse thunder_render_set_pad_live uses). The control side keeps the WANTED live pads (liveWant_); every change
   // REBUILDS a whole LivePool here (all wanted pads' nodes made on this thread) and offers it through livePend_ (an unadopted older offer is freed here). The audio side adopts it at the start of a quantum
   // ONLY while the host is IDLE, no play is stalled and no live voice of the pool in use still sounds (adoptLivePool); the pool it replaced comes back through liveBack_ and collect() frees it. So a call

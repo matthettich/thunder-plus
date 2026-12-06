@@ -8,6 +8,12 @@
 // L5 (a note-off always wins): the timeline holds kTimeline events a node; when it is full a NoteOn / Bpm / Wob event is dropped (liveQueueDropped); a NoteOff discards what is booked at or after it (liveForcedOff) and is kept; LiveShell::enqueue follows the same rule.
 //
 // L2 AS BUILT (verify-265 F6): one node per masked track (vox: five), all made in addPad, none at a note, no bind / re-bind: memory per pad per track is bass 57 KB, acid 38 KB, mach 38 KB, vox 235 KB. There is no idle skip yet (it comes with `eng`).
+// STEP C (the pump synths' live twins, LiveKind::Psyn; docs/port/PUMP-SYNTHS-LIVE-NOTES.md): the JS's psNode is ONE node per (track, pad) with four note LANES (r/g/t/l/v + j) on one plugin instance. Here: four Nodes per
+// masked track, one per lane (each its own timeline, rate lane and voice state, as the core's lanes have their own `cur`), the lane-0 node the LEAD: it holds the engine (PsynEng: one pump instance, made in addPad on
+// the control thread, freed with the pool), the gain / pan lanes all four lanes write (the JS's ov.g / ov.pn are the node's), the engine-target lanes, and runs the instance once a quantum with the four lanes'
+// events merged. A mono note plays lane 0 and takes the track over; a poly note takes a lane (polyPs: the same column, else a free one, else the oldest) and takes nothing over.
+// INSTANCES: the JS makes a node (an instance) per track the pad first plays on; made in advance for all 33 tracks that is up to 33 x 5 MB (COIL), so the pad has kPsynInsts instances (made in addPad) and a track's
+// lead binds a free one when a note reaches it and gives it back when its voices have ended and the instance sleeps (a second of silence, no note held). A fifth track sounding at once gets none: silent, counted noNode.
 // REAL-TIME RULES: addPad allocates; note() and render() allocate nothing.
 #ifndef THUNDER_ENGINE_LIVE_POOL_H
 #define THUNDER_ENGINE_LIVE_POOL_H
@@ -17,6 +23,7 @@
 #include <vector>
 
 #include "engine/live_shell.h"
+#include "engine/pumpsynth.h"
 #include "rt/auto.h"
 #include "rt/sampletime.h"
 #include "seq/seq.h"
@@ -24,12 +31,15 @@
 
 namespace thunder {
 
-enum class LiveKind : uint8_t { None = 0, Bass = 1, Vox = 2, Acid = 3, Mach = 4 };
+enum class LiveKind : uint8_t { None = 0, Bass = 1, Vox = 2, Acid = 3, Mach = 4, Psyn = 5 };
+constexpr int kPsynInsts = 4;   // step C: a pump synth pad's instances (at most; one per masked track if fewer), shared by its tracks' lead nodes: bound at a note, given back when the node sleeps   // Psyn (step C): a …pump synth's live twin (pmonol ... pbreakl), any of the 21 types (LivePadConfig::psyn.type)
 constexpr int kLivePads = 256;
 
 struct LivePadConfig {
   LiveKind kind = LiveKind::None;
   BassP bass; VoxP vox; AcidP acid; MachP mach;
+  // Psyn (step C): the pad's values (PsynPad: the plugin's parameters by index, NaN = none; tune / drive / level the VOICE's, vel the pad's Velocity = the worklet's `hit`), FREEZE's File (empty: none)
+  PsynPad psyn; std::vector<float> psynFile; double psynFileSr = 0;
   uint64_t trackMask = 0;   // bit t: the pad may play on track t (0 .. 32); 0 = all 33
 };
 
@@ -58,6 +68,7 @@ class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the f
   virtual bool idle() const = 0;               // LiveShell::idle (the idle skip)
   virtual void fastForward(uint64_t H) = 0;    // LiveShell::fastForward
   virtual void setParams(const LivePadConfig& c) = 0;   // n1/live-params: the core's parameters from c (its kind's member; vox: setFields, the lyrics untouched). Allocation-free: audio thread, between quanta
+  virtual void setLaneRate(int, const Auto*, const double*) {}   // step C (PsynEng): note lane j's rate lane (setRateFeed is lane 0's); the shells have one lane
 };
 
 class LivePool {
@@ -136,7 +147,9 @@ class LivePool {
     double base = 1, vrate = 1;         // the note's rate and the rate a `mul` / bend left (v.base, v.rate)
     bool inT = false;                   // the voice is in its track's voice list (off / stp take it out; mod reaches it only there)
     bool used = false;                  // a note was ever booked on this node (stopAll acts on used nodes)
-    double lastBpm = -1;                // the bass node's bpm lane as last set
+    double lastBpm = -1;                // the bass node's bpm lane as last set (Psyn: the lead's)
+    Node* lead = this;                  // step C: a pump synth lane's lead node (lane 0: itself); every other node: itself
+    Node* grp[kVoicePoly] = {};         // step C: the lead's four lanes (lane 0 first); null elsewhere
     bool started = false;
     bool skip = false;   // the idle skip: the node is not processed (its voice has ended and its output is silent, or it never ran)
     struct EngLanes { AutoN<kAutoEng> a[12]; EngLanes() { for (int i = 0; i < 12; i++) a[i].reset(i < 5 ? -1 : 0); } };   // the twelve engine targets (seconds): c* default -1, o* default 0
@@ -153,6 +166,8 @@ class LivePool {
     LiveKind kind = LiveKind::None; std::vector<std::unique_ptr<Node>> nodes; Node* byTrack[kVoiceTracks] = {}; size_t bytes = 0;
     std::vector<Node*> poly;            // vox: kVoicePoly nodes a track (index track * kVoicePoly + j - 1), null where the mask has none
     std::vector<VoxG> vg;               // vox: per track
+    int psynType = -1; double hit = 100;   // Psyn: the instrument, the pad's Velocity (a note without a VOL column plays it)
+    std::vector<std::unique_ptr<PsynLiveInst>> psi; std::vector<Node*> psiOwner;   // Psyn: the pad's instances (made in addPad) and the lead node each is bound to (audio thread: runPsyn binds at a note, gives back when idle)
   };
 
   void rebuildActive();
@@ -162,6 +177,9 @@ class LivePool {
   void modVoice(Node& n, const SeqEvent& e, const double* arp);
   void bookCtl(Node& n, LiveEvType type, double t, double v);   // a Bpm / Wob event at the sample of time t
   bool polyVox(const SeqEvent& e, PadSlot& ps, double bpm, const double* arp);
+  bool polyPs(const SeqEvent& e, PadSlot& ps, double bpm, const double* arp);   // step C: core-processor.js liveNote's `ev.poly && lk.ps` branch
+  void runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR);   // step C: a pump synth's lead node (the four lanes' events into one instance)
+  std::unique_ptr<LiveEvent[]> evs_;   // step C: the merged events of a pump synth's four lanes (kVoicePoly * (kTimeline + 1)), made with the pool
   void kill(Node& n, double at);
   void engPut(Node& n, const double c[5], const double o[7], double at, bool ramp);
   struct EngSt { bool has = false; double c[5] = {-1, -1, -1, -1, -1}, o[7] = {0, 0, 0, 0, 0, 0, 0}; };

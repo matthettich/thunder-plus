@@ -502,7 +502,7 @@ int thunder_render_set_pad_live(thunder_render* r, int pad, int kind, const uint
     if (ce != LiveCfgErr::Ok) return THUNDER_RENDER_E_ARG;
     LivePool& L = r->R->players().live();
     // the nodes' bytes count against the pad budget (the old pad's nodes are released only when the new ones are in: judged with both held)
-    const size_t each = live_pad_bytes_estimate(kind, cfg.trackMask);
+    const size_t each = live_pad_bytes_estimate(kind, cfg.trackMask, cfg.psyn.type, r->sr);
     if (r->padBytes + each > THUNDER_RENDER_MAX_PAD_BYTES) return THUNDER_RENDER_E_LIMIT;
     const size_t old = L.padBytes(pad);
     if (!L.addPad(pad, cfg)) return THUNDER_RENDER_E_ARG;
@@ -528,7 +528,8 @@ namespace thunder {
 
 LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out) {
   if (!json || n == 0 || !out) return LiveCfgErr::Arg;
-  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH) return LiveCfgErr::Arg;   // (the pump synths and waves: later steps)
+  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH && kind != THUNDER_RENDER_LIVE_PSYN) return LiveCfgErr::Arg;   // (waves: a later step)
+  if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_live_available()) return LiveCfgErr::Arg;   // (no pump library: the pad keeps its rendered twin)
   uint64_t mask = 0;
   if (params) {
     if (params->size < 2 * sizeof(uint32_t)) return LiveCfgErr::Arg;
@@ -546,13 +547,19 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
   if (kind == THUNDER_RENDER_LIVE_BASS) { if (V->kind != XKind::Bass) return LiveCfgErr::Arg; cfg.kind = LiveKind::Bass; cfg.bass = V->bass; cfg.bass.tune = V->tune; cfg.bass.drive = V->drive; cfg.bass.level = V->level; }   // (tune, drive and level come from the voice, as the page's node params do)
   else if (kind == THUNDER_RENDER_LIVE_VOX) { if (V->kind != XKind::Vox) return LiveCfgErr::Arg; cfg.kind = LiveKind::Vox; cfg.vox = V->vox; cfg.vox.tune = V->tune; cfg.vox.drive = V->drive; cfg.vox.level = V->level; }
   else if (kind == THUNDER_RENDER_LIVE_ACID) { if (V->kind != XKind::Acid) return LiveCfgErr::Arg; cfg.kind = LiveKind::Acid; cfg.acid = V->acid; cfg.acid.tune = V->tune; cfg.acid.drive = V->drive; cfg.acid.level = V->level; }
+  else if (kind == THUNDER_RENDER_LIVE_PSYN) {   // step C: a live twin only (pmonol ...: the rendered keys are not live engines); the pad's values, its tune / drive / level, FREEZE's File
+    if (V->kind != XKind::Psyn || !V->psynLive) return LiveCfgErr::Arg;
+    cfg.kind = LiveKind::Psyn; cfg.psyn = V->psyn; cfg.psyn.tune = V->tune; cfg.psyn.drive = V->drive; cfg.psyn.level = V->level;
+    if (V->psyn.type == 11) { cfg.psynFile = V->psynFile; cfg.psynFileSr = V->psynFileSr; }
+  }
   else { if (V->kind != XKind::Mach) return LiveCfgErr::Arg; cfg.kind = LiveKind::Mach; cfg.mach = V->mach; cfg.mach.tune = V->tune; cfg.mach.drive = V->drive; cfg.mach.level = V->level; }
   *out = cfg;
   return LiveCfgErr::Ok;
 }
 
-size_t live_pad_bytes_estimate(int kind, uint64_t trackMask) {
+size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType, double sr) {
   int tracks = kVoiceTracks; if (trackMask) { tracks = 0; for (uint64_t m = trackMask; m; m &= m - 1) tracks++; }
+  if (kind == THUNDER_RENDER_LIVE_PSYN) return (size_t)tracks * kLivePsynTrackBytes + (size_t)std::min(tracks, kPsynInsts) * psyn_live_inst_bytes(psynType, sr);
   return (size_t)tracks * (kind == THUNDER_RENDER_LIVE_BASS ? 72000 : kind == THUNDER_RENDER_LIVE_VOX ? 5 * 66000 : 53000);
 }
 
