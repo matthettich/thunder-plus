@@ -15,6 +15,7 @@
   var ASK_MS = 5000;         // CORE-BRIDGE section 2 / 7 G14: no song.load verdict within 5 s = NOT ok (reason 'no-verdict')
   var PUBLISH_MS = 250;      // N2-PAGE-CLIENT 4.4: the whole song, 250 ms after the last edit
   var SLOW_SEND_MS = 4, SLOW_PUBLISH_MS = 1000;   // 4.4's fallback for a big song: when handing it to the bridge held the page 4 ms or more, the next publish waits for a second of quiet
+  var PLAY_PUBLISH_MS = 120, PLAY_SLOW_PUBLISH_MS = 300;   // build 762: while a PLAY runs an edit is a THROTTLE, not a debounce: one timer at a time, the edits in between ride along in its send (a debounce reset by every edit sent nothing during a burst, so a change was heard a loop or two late)
   var sendCost = 0;          // how long the last song.load took to hand over (the bridge stringifies it: the main-thread cost the design watches)
   var BEAT_PLAY_MS = 2000;   // can(): a `clock` event within 2 s (4.6)
   var TICK_LATE_MS = 1500;   // a watchdog tick this late skips its round
@@ -258,7 +259,10 @@
   }
   var nowMs = function () { return host && host.now ? host.now() : Date.now(); };
   function schedPublish() {
-    clearTimeout(publishT); publishT = setTimeout(function () { publishT = 0; if (stale()) publish(); }, sendCost >= SLOW_SEND_MS ? SLOW_PUBLISH_MS : PUBLISH_MS);
+    var slow = sendCost >= SLOW_SEND_MS;
+    var fire = function () { publishT = 0; if (stale()) publish(); };   // publish() waits for a send still out and then sends the newest: an edit made meanwhile is not lost
+    if (playSent) { if (publishT) return; publishT = setTimeout(fire, slow ? PLAY_SLOW_PUBLISH_MS : PLAY_PUBLISH_MS); return; }   // PLAY: a timer already pending carries this edit too
+    clearTimeout(publishT); publishT = setTimeout(fire, slow ? SLOW_PUBLISH_MS : PUBLISH_MS);   // stopped: N2-PAGE-CLIENT 4.4, a debounce
   }
 
   // Native PLAY is wanted: Android's shell is the choice (the old engine only when the owner picked "Page (old)"); any other host only on the owner's pick.
