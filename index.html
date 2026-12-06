@@ -28039,7 +28039,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 761;
+const BUILD = 764;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38840,6 +38840,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [764, '5 Dec', ['\u2026chains and \u2026waves on a touch screen: two quick taps on a cable\u2019s input no longer open the "Find a module" menu (the second tap now just drops the cable, as a tap should). A menu on a cable, a module or the background needs a long press (half a second, without moving); a mouse keeps its double-click and right-click. A tap on a port may wander a little more before it counts as a drag.']],
   [761, '5 Dec', ['The playback report (Settings > Sound > Copy playback report, and the debug panel) has a new "native clock" block in the Mac, Windows and Android apps: the engine\u2019s clock figures, to find why the playheads can run behind the sound. Nothing about playback changed.']],
   [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
