@@ -10,6 +10,7 @@
 
 #include "live_common.h"
 #include "fx/fxhost.h"
+#include "fx/pumpfx.h"
 using namespace lt;
 
 #if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__) && !defined(THUNDER_SANITIZE_BUILD)
@@ -132,6 +133,16 @@ int main() {
     CHECK(sec1 > sec0 + 1.0f, "the seconds learned grow (%g -> %g)", sec0, sec1);
     CHECK(after >= 10, "not learning after the cancel (%d)", after);
     CHECK(okRing, "mask 0: no feed samples");
+  }
+  {   // ---- (3b) a hold right after a block the control thread's pump gate skipped still lands (ML-3d: pumpHandle once read the last block's gate and dropped it as "no instance"; seen on the macOS CI runner) ----
+    Host H(opts(THUNDER_LIVE_F_EFFECTS, 4096)); H.song(text); H.loadPads(ps); H->play(playOpts(0));
+    H->fxPlan(THUNDER_LIVE_MASTER, (const uint8_t*)MST.data(), MST.size(), 120); H->fxCommit(THUNDER_LIVE_MASTER, -1);
+    int64_t fr = 0; H->fxTelOn(32, 0, "pmaster", 0, 0); H.run(128 * 40, 128, fr);
+    struct G { Host* H; int64_t* fr; } gx{&H, &fr};
+    thunder::pump_ctl_gated([](void* u) { G& g = *static_cast<G*>(u); g.H->run(128, 128, *g.fr); }, &gx);   // one block with the gate held: the pump slots are skipped in it
+    CHECK(H->fxHold(32, 0, "pmaster", 3, 1, 0, 0, 0) == 0, "LEARN right after it");
+    H.run(128 * 30, 128, fr); auto r = pollAll(H.h); bool learning = false; for (const Rep& x : r) if (x.h.n_t > 5 && x.t[5] >= 0.5f) learning = true;
+    CHECK(learning, "the hold landed: MASTER listens (%zu reports)", r.size());
   }
   {   // ---- (4) an earlier watching is never handed out ----
     Host H(opts(THUNDER_LIVE_F_EFFECTS, 4096)); H.song(text); H.loadPads(ps); H->play(playOpts(0));

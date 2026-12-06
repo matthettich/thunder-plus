@@ -68,6 +68,10 @@ struct PumpGate { explicit PumpGate(bool use); ~PumpGate(); bool ok, used; PumpG
 int pump_make_staged(int pt, const float* pv, int npv, double sr);
 void pump_free_ctl(int h);
 
+// ML-3d (docs/port/MASTER-LEARN-NATIVE.md 3(d)): CONTROL thread only. Runs fn(user) with the pump gate held, as a pump_new does: the audio thread passes every pump slot of every host meanwhile (it never waits). fn may
+// wait (the live host waits there for one quantum's answer). Used only while the transport is stopped and silent.
+void pump_ctl_gated(void (*fn)(void*), void* user);
+
 // pump's C entry points (wasm/pump_wasm.cpp), thin wrappers so the rest compiles without the library (no pump: every call is a no-op and a refused creation).
 namespace pump {
 bool available();
@@ -87,6 +91,8 @@ uint32_t ring_pos(int h, int k);
 int ring_cap(int h, int k);
 const float* ring_read(int h, int k, uint32_t from, int count);
 void state_set(int h, const std::string& key, const std::string& value);
+// ML-3d: pump_state_get (pump's shared text buffer: "key" in, the value out). Inside pump_ctl_gated only (the audio thread's renew writes the same buffer). false: no library.
+bool state_get(int h, const std::string& key, std::string* out);
 float* values(int h);
 void commit(int h);
 float* io(int ch);

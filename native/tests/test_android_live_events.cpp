@@ -124,6 +124,11 @@ int main() {
     CHECK(o == "{\"t\":\"fx.tel\",\"tr\":32,\"slot\":0,\"pt\":26,\"seq\":7,\"sr\":48000,\"lat\":4454,\"lost\":0,\"t64\":\"AACAPwAAIMA=\",\"rings\":[{\"k\":0,\"pos\":10,\"d64\":\"\"},{\"k\":1,\"pos\":99,\"d64\":\"AAAAPw==\"}]}", "fx.tel json: %s", o.c_str());
     h.n_rings = 0; h.n_t = 0; CHECK(fxTelToJson(&h, t, r).find("\"t64\":\"\",\"rings\":[]}") != std::string::npos, "an empty report is valid JSON");
   }
+  {   // ML-3d: fx.state (the text escaped)
+    thunder_live_fx_state h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 32; h.slot = 1; h.pump_type = 23; std::snprintf(h.key, sizeof h.key, "analysis"); const char* t = "pumpmaster1;sec=1.0\"\\\n"; h.len = (int)std::strlen(t);
+    const std::string o = fxStateToJson(&h, t);
+    CHECK(o == "{\"t\":\"fx.state\",\"tr\":32,\"slot\":1,\"pt\":23,\"key\":\"analysis\",\"text\":\"pumpmaster1;sec=1.0\\\"\\\\\\u000a\"}", "fx.state json: %s", o.c_str());
+  }
   std::printf(g_fail ? "FAILED: %d\n" : "ok\n", g_fail);
   return g_fail ? 1 : 0;
 }

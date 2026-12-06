@@ -12,7 +12,10 @@
 #define THUNDER_LIVE_LIVE_HOST_H
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include "thunder/live.h"
@@ -60,6 +63,7 @@ enum class LiveCmdType : uint8_t {
   ChainsCommit, // p = ChainsPlan* (ownership goes to the audio side; the plan comes back through chBack_ after the commit); at = NOW always: it never waits in pend_
   /* ML */ FxHold,       // i0 = track, i1 = slot, i2 = pump type | kind << 8, x = a, y = b, i64a = float bits of c (low 32) and d (high 32); at = NOW always (docs/port/MASTER-LEARN-NATIVE.md)
   /* ML */ FxTel,        // i0 = track, i1 = slot, i2 = subscription index, i64a = gen << 32 | ring_mask << 16 | (pump type + 1) (0: off), x = back; at = NOW always
+  /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -259,6 +263,11 @@ class LiveHost {
   int fxTelOn(int track, int slot, const char* type, int back, uint32_t mask);
   int fxTelOff(int track, int slot);
   int fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap);
+  /* ML-3d: what MASTER learned (docs/port/MASTER-LEARN-NATIVE.md 3(d)). learnNote: fxHold's bookkeeping (CONTROL); serviceLearn: called by collect() (CONTROL; may hold the pump gate for a few quanta while stopped); fxStatePoll: ANY thread. */
+  void learnNote(int track, int slot, int pt, int kind, double a);
+  int serviceLearn();
+  int fxStatePoll(thunder_live_fx_state* out, char* text, int cap);
+  const uint32_t* learnReads() const { return learnR_; }   // ML-3d (tests, CONTROL): the reads by outcome: [0] got the text, [1] no answer, [2] not stopped / silent, [3] no MASTER, [4] still listening
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
   // but SongRenderer only calls it before the first block (render.h:128), a latency change has no PDC / output-delay path, and the quantum buffer's latency report would jump. Returns E_UNSUPPORTED until P3 builds it.
   int masterConfig(const uint8_t* mst, size_t n, bool safety);
@@ -444,7 +453,14 @@ class LiveHost {
   /* ML */ std::unique_ptr<FxTelSub[]> telSubs_;       // F_EFFECTS: kFxTelSubs, made by create() (see FxTelSub for who touches what)
   /* ML */ struct TelCtl { int track = -1, slot = -1; } telCtl_[kFxTelSubs]; uint32_t telGenNext_ = 0;   // CONTROL ONLY: which slot each subscription watches
   /* ML */ FxHoldWait holdWait_[8]; int nHoldWait_ = 0; uint32_t fxHoldMiss_ = 0, fxHoldDrop_ = 0;   // AUDIO ONLY
-  /* ML */ uint32_t telCursor_ = 0;                     // CONSUMER ONLY: fx_tel_poll's round robin
+  /* ML */ uint32_t telCursor_ = 0;
+  /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0; int64_t nextNs = 0; };
+  /* ML-3d */ LearnEnt learn_[8];                                  // CONTROL ONLY: the LEARNs started (fx_hold kind 3 a 1) whose result is not read yet
+  /* ML-3d */ uint32_t stAskNext_ = 0, learnR_[5] = {0, 0, 0, 0, 0};                             // CONTROL ONLY: request numbers
+  /* ML-3d */ std::atomic<uint32_t> stAskId_{0}; std::atomic<int32_t> stAskH_{-1}; std::atomic<int32_t> stAskReady_{0};   // AUDIO writes (H and READY relaxed, then ID release), CONTROL reads (ID acquire)
+  /* ML-3d */ struct StateRec { int track, slot, pt; std::string text; };
+  /* ML-3d */ std::mutex stMu_; std::deque<StateRec> stOut_;     // CONTROL pushes, any thread pops (fxStatePoll); never the audio thread
+                     // CONSUMER ONLY: fx_tel_poll's round robin
   SnapSlot<SongSnap> songSlot_;                      // control: SeqSession::publish; audio: seq_adopt; control: collect()
   SnapSlot<LiveBusMsg> busSlot_;                     // plain adopt()
   SnapSlot<LivePdcMsg> pdcSlot_;

@@ -155,7 +155,7 @@ export function runCase(c) {   // (exported for fxhold-dump.mjs; ML)
       N.node.process([[a, a2], taps.map(t => t.slice(f0, f0 + m)), sends.map(t => t.slice(f0, f0 + m))], [o], P);
       outs[ni][0].set(o[0], f0); outs[ni][1].set(o[1], f0);
       if (TRACE === c.name && !ni) { const st = N.node.slots.map(x => (x.pu !== undefined ? 'h' + x.pu + ' rs' + (x.rs | 0) + (x.byp ? 'B' : '') + (x.dead ? 'D' : '') : '-')).join(' '); if (st !== lastSt) { console.log(`block ${b} frame ${f0}: ${st}`); lastSt = st; } }
-      for (let i = np; i < N.posts.length; i++) { const p = N.posts[i]; if (p.lvl || p.dyn || p.pump || p.plat || p.failed) tel.push({ b, f: f0, node: ni, m: p }); }
+      for (let i = np; i < N.posts.length; i++) { const p = N.posts[i]; if (p.lvl || p.dyn || p.pump || p.plat || p.failed || p.pst) tel.push({ b, f: f0, node: ni, m: p }); }
     });
     f0 += m; b++;
   }

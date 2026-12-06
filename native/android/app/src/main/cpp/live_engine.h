@@ -281,7 +281,8 @@ class LiveEngine {
   std::atomic<bool> parkedPub_{false};
 
   EventQueue events_;
-  std::vector<float> telT_, telR_;            // ML: the poller's scratch for thunder_live_fx_tel_poll (made at create)
+  std::vector<float> telT_, telR_;
+  std::vector<char> stateTxt_;                // ML-3d: the poller's scratch for thunder_live_fx_state_poll            // ML: the poller's scratch for thunder_live_fx_tel_poll (made at create)
   std::mutex sm_;                             // the status (poller writes, anyone reads)
   struct Status {
     int state = 0; int row = 0, step = 0; double bpm = 0; int64_t clockF = 0; int voices = 0; uint32_t under = 0; int outLat = 0;

@@ -85,6 +85,27 @@ int main(int argc, char** argv) {
   const double oDb = err > 0 ? 20 * std::log10(err / std::max(peak, 1e-30)) : -INFINITY;
   CHECK(oDb <= kGateDb, "the output within the gate: %.1f dB", oDb);
   std::printf("fxhold_web: %d window frames; snapshot worst |diff| %.3g (tolerance 0.05 + 0.1 %%); feeds %.1f dB; output %.1f dB; %d frames learning\n", frames, tWorst, rDb, oDb, learnSeen);
+  // ---- ML-3d: the learned text (v_learn_state: LEARN at block 40, FINISH at 1150, the worklet's own {pst} read). The native read is the live host's: pump_state_get inside pump_ctl_gated, at the block the worklet posted it.
+  { std::string js2, in2; JsonDoc d2;
+    if (!readFile(dir + "/v_learn_state.json", &js2) || !readFile(dir + "/v_learn_state.in.f32", &in2) || !d2.parse(js2)) { CHECK(false, "v_learn_state reference missing"); }
+    else { Json M2 = d2.root(); const int n2 = (int)M2.num("n"); const float* I2 = (const float*)in2.data(); std::vector<float> L2(I2, I2 + n2), R2(I2 + n2, I2 + 2 * (size_t)n2);
+      FxHost H2(48000.0); { Json c = M2.arr("chain").at(0); FxEntry e; std::snprintf(e.key, kFxKey, "%s", std::string(c.str("key")).c_str()); e.t = kPumpT0 + (int)c.num("pt", -1); e.slot = 0; e.on = true; e.bi = (int)c.num("bi", -1); e.cr = c.boolean("cr");
+        Json pv = c.arr("pv"); e.npv = (int)std::min<size_t>(pv.size(), kPumpMaxParams); for (int k = 0; k < e.npv; k++) e.pv[k] = (float)pv.at((size_t)k).asNum(); FxPlan* p = H2.plan(&e, 1); H2.commit(p); delete p; }
+      Json msgs2 = M2.arr("msgs"), posted2 = M2.arr("posted"); int postB = -1; std::string want;
+      for (size_t i = 0; i < posted2.size(); i++) { Json e = posted2.at(i); Json ps = e.get("m").get("pst"); if (ps.isArr() && ps.size()) { postB = (int)e.num("b"); want = std::string(ps.at(0).at(3).asStr()); } }
+      CHECK(postB > 1150 && want.compare(0, 11, "pumpmaster1") == 0, "the worklet posted the learned text after FINISH (block %d)", postB);
+      std::string got; bool read = false;
+      for (int b = 0, f0 = 0; f0 < n2 && b <= postB; b++, f0 += 128) {
+        for (size_t i = 0; i < msgs2.size(); i++) { Json e = msgs2.at(i); if ((int)e.num("b") != b) continue; Json x = e.get("msg").get("phold"); const int h = H2.pumpHandle(0, pt); PumpGate gt(true);
+          if (h >= 0 && gt.ok) pump::hold(h, (int)x.num("kind"), (float)x.num("a"), 0, 0, 0); }
+        H2.process(L2.data() + f0, R2.data() + f0, std::min(128, n2 - f0), f0 / 48000.0);
+        if (b == postB) { struct C { FxHost* H; int pt; std::string* out; bool ok; } cx{&H2, pt, &got, false};
+          pump_ctl_gated([](void* u) { C& c = *static_cast<C*>(u); const int h = c.H->pumpHandle(0, c.pt); c.ok = h >= 0 && pump::state_get(h, "analysis", c.out); }, &cx); read = cx.ok; }
+      }
+      CHECK(read, "the native read under the control gate");
+      if (got == want) std::printf("fxhold_web: the learned text is byte-identical to the worklet's (%zu bytes)\n", got.size());
+      else { size_t i = 0; while (i < got.size() && i < want.size() && got[i] == want[i]) i++; CHECK(false, "the learned text differs from the worklet's at byte %zu: native '%.40s' worklet '%.40s'", i, got.c_str() + std::min(i, got.size()), want.c_str() + std::min(i, want.size())); }
+    } }
   std::printf("%s: %d checks, %d failed\n", g_fail ? "FAIL" : "OK", g_checks, g_fail);
   return g_fail ? 1 : 0;
 #endif

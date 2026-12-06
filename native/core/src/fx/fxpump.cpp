@@ -63,7 +63,7 @@ void pump_process(int h, int n, int sc); int pump_latency(int h); float* pump_te
 void pump_midi(int h, int frame, int status, int d1, int d2); void pump_transport(int h, double bpm, double ppq, int playing);
 void pump_hold(int h, int kind, float a, float b, float c, float d);
 int pump_rings(int h); unsigned pump_ring_pos(int h, int k); int pump_ring_cap(int h, int k); float* pump_ring_read(int h, int k, unsigned from, int count);
-char* pump_text(); void pump_state_set(int h);
+char* pump_text(); void pump_state_set(int h); int pump_state_get(int h);
 void* pump_prepare(int type, double sr, const float* values, int n); void pump_prepare_state(void* inst, const char* key, const char* value); void* pump_adopt(int h, void* inst); void pump_discard(void* inst);
 }
 namespace pump {
@@ -98,6 +98,12 @@ void state_set(int h, const std::string& k, const std::string& v) {
   for (size_t i = 0; i < v.size(); i++) b[k.size() + 1 + i] = (char)((unsigned char)v[i] & 127);
   b[k.size() + 1 + v.size()] = 0; pump_state_set(h);
 }
+bool state_get(int h, const std::string& k, std::string* out) {   // ML-3d (inside pump_ctl_gated)
+  if (!out || k.size() + 1 > 65536) return false;
+  char* b = pump_text(); std::memcpy(b, k.data(), k.size()); b[k.size()] = 0;
+  const int n = pump_state_get(h); if (n < 0) return false;
+  out->assign(pump_text(), (size_t)n); return true;
+}
 // PS: the instance-in-advance API (see prepare-pump.sh; every call is documented there). prepare_state keeps state_set's limits and its plain-ASCII rule, with the texts as arguments (pump_text is not touched).
 void* prepare(int type, double sr, const float* values, int n) { return pump_prepare(type, sr, values, n); }
 void prepare_state(void* inst, const std::string& k, const std::string& v) {
@@ -131,6 +137,7 @@ void commit(int) {}
 float* io(int) { static float b[4096]; return b; }
 void process(int, int, int) {}
 void state_set(int, const std::string&, const std::string&) {}
+bool state_get(int, const std::string&, std::string*) { return false; }
 void* prepare(int, double, const float*, int) { return nullptr; }
 void prepare_state(void*, const std::string&, const std::string&) {}
 void* adopt(int, void* inst) { return inst; }
@@ -151,6 +158,8 @@ struct CtlGate {
   std::lock_guard<std::mutex> lk;
 };
 }
+void pump_ctl_gated(void (*fn)(void*), void* user) { CtlGate g; fn(user); }   // ML-3d
+
 PumpGate::PumpGate(bool use) : ok(true), used(false) {
   if (!use) return;
   used = true; g_audio.fetch_add(1);
@@ -276,8 +285,9 @@ void FxHost::hold(const char* key, int kind, double a, double b, double c, doubl
     pump::hold(slots_[i].pu->h, kind, (float)a, (float)b, (float)c, (float)d); return; }   // (+q.a || 0: the caller hands numbers)
 }
 
-int FxHost::pumpHandle(int slot, int pt) const {   // ML: the live host's hold / telemetry (audio thread)
-  if (!pumpOk_) return -1;
+int FxHost::pumpHandle(int slot, int pt) const {   // ML: the live host's hold / telemetry / state read (audio thread, between blocks)
+  // (NOT pumpOk_: that is the gate's answer for the LAST block, false after a block the control thread's gate skipped, which made a hold or a state read right after one find "no instance" (ML-3d, seen on the macOS CI runner).
+  // The handle is the slot's own state; the caller takes its PumpGate, or holds the control gate, before any pump call, and an instance is renewed only inside this thread's process.)
   for (int i = 0; i < nSlots_; i++) if (slots_[i].slot == slot && slots_[i].pu && slots_[i].pu->h >= 0) return slots_[i].pu->pt == pt ? slots_[i].pu->h : -1;
   return -1;
 }
