@@ -26,6 +26,7 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-014 | P2 | Desktop MIDI startup can leave a partially attached engine and reader after thread creation fails | Confirmed conditional lifecycle gap |
 | NAT-015 | P2 | Desktop MIDI scan and reader workers can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
 | NAT-016 | P2 | Android MIDI input reader can terminate the process on uncaught exceptions | Confirmed source-level exception-boundary gap |
+| NAT-017 | P2 | Android MIDI attach can leak opened AMidi ports if ownership allocation fails | Confirmed source-level ownership gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -368,3 +369,27 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 **Result:** NAT-016 is the additional reportable issue from this pass. The Android AMidi input reader invokes the parser and engine sink from its direct thread entry point; the event construction path can allocate, and there is no exception boundary before returning through the thread function. The desktop bridge's per-message `std::exception` catch does not protect this independent Android worker.
 
 **Verification limit:** Source inspection only. No builds, tests, fault injection, sanitizers, emulator, or device runs were performed. The report now has 15 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-016); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit.
+
+
+## NAT-017 — Android MIDI attach can leak opened AMidi ports if ownership allocation fails
+
+**Locations:**
+- `native/android/app/src/main/cpp/midi_jni.cpp:151-155` (`nativeAttach`: `AMidiInputPort_open` followed by `std::make_shared<AmidiPort>`)
+- `native/android/app/src/main/cpp/midi_jni.cpp:174-177` (`nativeAttachIn`: `AMidiOutputPort_open` followed by `new InPort`)
+
+**Issue:** Both JNI attach paths acquire a raw AMidi port handle before establishing the RAII object that closes it. In `nativeAttach`, a successful `AMidiInputPort_open` is followed by `std::make_shared<AmidiPort>(d, p, ...)`; if the shared allocation fails, the `AmidiPort` constructor/destructor never takes responsibility for `p`, so the raw port remains open. In `nativeAttachIn`, a successful `AMidiOutputPort_open` is followed by `new InPort`; if that allocation fails, no `InPort` owns the raw handle and it is likewise leaked. These failures can occur under memory pressure. The JNI methods also have no local C++ exception boundary, so the allocation exception can escape the native entry point rather than returning a controlled attach failure. This is distinct from NAT-013, which concerns the raw sample block allocated before its shared pad holder, and NAT-016, which concerns exceptions escaping the long-lived MIDI input reader thread.
+
+**Suggested verification/fix:** Immediately wrap each successful AMidi port handle in a local RAII guard with the appropriate close function, then transfer it into `AmidiPort` / `InPort` only after owner construction succeeds. Add allocation-failure injection between open and owner construction and assert each opened port is closed exactly once. Add JNI-boundary exception translation so allocation failures produce a defined Java-visible error and do not leave partially attached tokens/ports behind.
+
+**Confidence:** Confirmed source-level ownership gap. The allocation-failure paths were not fault-injected; no Android build, test, sanitizer, emulator, or device run was performed.
+
+
+## Review pass update — Android AMidi attach ownership
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/midi_jni.cpp` (AMidi input/output port open, wrapper construction, token-table insertion, detach)
+- `native/android/app/src/main/cpp/midi_out.cpp` and `.h` (PortTable ownership transfer, shared PortIo lifetime, detach and sender references)
+
+**Result:** NAT-017 is the additional reportable issue from this pass. Both attach directions open a raw AMidi port before allocating the RAII wrapper responsible for closing it. The normal PortTable/shared-pointer path correctly keeps a port alive while the sender is using it and destroys replaced entries outside the table lock; the gap is specifically the earlier raw-handle-to-owner transition if allocation fails.
+
+**Verification limit:** Source inspection only. No allocation fault injection, Android build, tests, sanitizers, emulator, or physical MIDI-device run was performed. The report now has 16 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit.
