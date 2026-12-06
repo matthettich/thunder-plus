@@ -176,6 +176,22 @@ class BridgeTranslatorTest {
         assertEquals(280, c.v.size)
     }
 
+    @Test fun fxHoldAndWatching() {   // ML (docs/port/MASTER-LEARN-NATIVE.md)
+        assertEquals(LiveCall.FxHold(32, 0, "pmaster", 3, 1.0, 0.0, 0.0, 0.0), call("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"))
+        assertEquals(LiveCall.FxTelOn(32, 0, "pmaster", 0, 2), call("{\"t\":\"fx.telOn\",\"tr\":32,\"slot\":0,\"type\":\"pmaster\",\"back\":0,\"mask\":2}"))
+        assertEquals(LiveCall.FxTelOn(3, 1, "peq", 8192, 15), call("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":1,\"type\":\"peq\"}"))
+        assertEquals(LiveCall.FxTelOff(3, 1), call("{\"t\":\"fx.telOff\",\"tr\":3,\"slot\":1}"))
+        for ((bad, where) in listOf(
+            "{\"t\":\"fx.hold\",\"tr\":32,\"slot\":0,\"type\":\"pmaster\",\"kind\":4}" to "fx.hold",
+            "{\"t\":\"fx.hold\",\"tr\":32,\"slot\":8,\"type\":\"pmaster\",\"kind\":3}" to "fx.hold",
+            "{\"t\":\"fx.hold\",\"tr\":32,\"slot\":0,\"type\":\"tape\",\"kind\":3}" to "fx.hold",
+            "{\"t\":\"fx.hold\",\"tr\":32,\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":\"x\"}" to "fx.hold",
+            "{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"back\":40000}" to "fx.telOn",
+            "{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"mask\":16}" to "fx.telOn",
+            "{\"t\":\"fx.telOff\",\"tr\":40,\"slot\":0}" to "fx.telOff",
+        )) assertEquals(bad, where, refused(bad).where)
+    }
+
     @Test fun fxValuesAskCarriesItsId() {
         assertEquals(LiveCall.FxValues(1, 0, 1, doubleArrayOf(1.0), -1L, 17), call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}"))
         assertEquals(17, (call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}") as LiveCall.FxValues).id)
