@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=25';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=26';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -21199,7 +21199,9 @@ const PumpFX = window.PumpFX = (() => {
       for (const s of subs) if (s.node === n && s.key === fr.key && fr.rings) try { s.cb(fr); } catch(e){ console.warn('PumpFX subscriber', e); } } },
     clearLast(){ lastFr.clear(); learnOn.clear(); },
     // …PUMP MASTER: a LEARN finished: the analysis goes into the slot (saved with the song), not an undo step of its own
-    _pst(n, list){ for (let t = 0; t <= NT; t++) if (nodeOf(t) === n) for (const [slot, key, sk, text] of list){
+    _pst(n, list){ for (let t = 0; t <= NT; t++) if (nodeOf(t) === n) this._pstAt(t, list); },
+    // (build 770) the same for track t directly: the native engine's fx.state (the client names the track, not a node)
+    _pstAt(t, list){ for (const [slot, key, sk, text] of list){
       const f = slotOf(t, slot); if (!f || keyOf(slot, f) !== key || !f.pst || !(sk in f.pst) || f.pst[sk] === text) continue;
       f.pst[sk] = text; saveS(); notify(t, 'state'); try { draw(); } catch(e){}
       if (TFX[f.type].pump === 'master') toast(text ? 'pump MASTER learned the song' + (pumpAnaLufs(text) != null ? ' (' + pumpAnaLufs(text).toFixed(1) + ' LUFS)' : '') + '.' : 'pump MASTER couldn’t learn from this song.'); } },
@@ -25685,6 +25687,8 @@ const ncSongHost = () => ({
   meterHold:() => meterHold(), fxDynIn:(n, list) => fxDynIn(n, list),
   // build 769 (pump windows on the native engine): the shell's fx.tel reports as the worklet's {pump} frames, to the pop-ups watching that view
   pumpFeed:(n, frames) => PumpFX._feed(n, frames),
+  // build 770: what pump MASTER learned on the native engine (fx.state), into the slot as the worklet's {pst} does (saved with the song; the FX screen's LEARNED row)
+  pumpState:(tr, list) => PumpFX._pstAt(tr >= 32 ? NT : tr, list),
   // M5 (chains meters): the tracks the visible chains screen shows (Track In / Chain Out modules' tracks), and the shell's ch.lvl peaks for the screen's meters
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
@@ -28054,7 +28058,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 769;
+const BUILD = 770;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38865,6 +38869,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [770, '5 Dec', ['Native apps: what auto master LEARN heard is now saved with the song on the native engine too (it is read when the song stops), and the FX screen shows LEARNED with its loudness.']],
   [769, '5 Dec', ['Native apps (phone and computer): auto master works on the native engine. LEARN listens (the stop button counts the seconds), the display draws, and the song\u2019s STOP ends the learn. Every pump window\u2019s display and its listen / audition keys work there too. Not yet: what LEARN heard is not saved with the song on the native engine (it stays for this session).']],
   [768, '5 Dec', ['Native app: changing a Machine, Bass, Acid or Voice pad\u2019s preset or knobs on the Synth page while a song plays is heard on the next note, without STOP and PLAY (the page now sends the changed kit to the engine about a second after you stop moving the control; with an app build older than this one it may still need STOP and PLAY).']],
   [767, '5 Dec', ['Native app: a note you change while the song plays is heard on the next pass, not a loop or two later']],

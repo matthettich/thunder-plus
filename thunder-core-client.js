@@ -431,6 +431,7 @@
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     if (fxHoldCap()) on('fx.tel', onFxTel);   // ML: only with caps.fxHold
+    if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
@@ -1033,6 +1034,14 @@
     var t = f32Of(m.t64); if (!t) return;
     var rings = []; if (m.rings && typeof m.rings.length === 'number') for (var i = 0; i < m.rings.length; i++) { var r = m.rings[i], d = r && f32Of(r.d64); if (d) rings.push({ k: r.k | 0, pos: r.pos >>> 0, d: d }); }
     if (typeof host.pumpFeed === 'function') try { host.pumpFeed(v, [{ slot: m.slot, key: key, type: m.pt | 0, sr: +m.sr || NC.sr, lat: m.lat | 0, t: t, rings: rings }]); } catch (e) { log('native core client: pumpFeed failed', e); }
+  }
+  /* build 770 (plan 3(d)): fx.state {tr, slot, pt, key, text}: what pump MASTER learned, read by the core while stopped. Into the slot as the worklet's {pst}: host.pumpState(tr, [[slot, slot:type, key, text]]) (PumpFX._pstAt
+     saves it with the song when it differs and toasts). Only with caps.fxState; the key is built from the page's slot type now (a slot that holds another effect matches nothing). */
+  function fxStateCap() { return !!(NC.on && NC.caps && NC.caps.fxState === true); }
+  function onFxState(m) {
+    if (!fxStateCap() || !m || !(m.tr >= 0 && m.tr <= 32) || m.tr !== Math.floor(m.tr) || !(m.slot >= 0 && m.slot <= 7) || typeof m.key !== 'string' || typeof m.text !== 'string') return;
+    var S = host.S && host.S(), A = S ? (m.tr === 32 ? S.mfx : S.tfx && S.tfx[m.tr]) : null, f = A && A[m.slot]; if (!f || typeof f.type !== 'string') return;
+    if (typeof host.pumpState === 'function') try { host.pumpState(m.tr, [[m.slot, m.slot + ':' + f.type, m.key, m.text]]); } catch (e) { log('native core client: pumpState failed', e); }
   }
   NC._f32Of = f32Of;   // (tests)
   /** The page's node-like view of track tr (32 = the master's effects), or null: neither meters2 nor fxHold (the panels stay empty as today) or a track outside 0..32. */
