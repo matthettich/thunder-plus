@@ -651,6 +651,21 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - Owner: "make a double EDIT on an OFF add a note, so I can store OFFs but clear them easily."
 - Change (index.html `editTap`): EDIT once on an OFF still picks it up (build 758), but now keeps the tap (`lastTap`), so a quick second EDIT (450 ms, Enter 380 ms) on the same cell writes the CURRENT note (`last.note`, and the instrument as Shift+Enter does: the default one when an instrument is picked or the row has none) over the OFF, clears `lastOff` (the pitch is current again) and says "Note xx written over the OFF". EDIT x 2 on an empty cell is unchanged (it drops an OFF: `lastTap.empty` tells the two apart, so the second tap does not turn the OFF it just dropped into a note). Poly rows: only the cell under the cursor. Bus tracks and the keypad's `dbl` command are unchanged.
 - Tests: `tests/off-pickup.test.js` (the old "second EDIT picks it up again" test now asserts the note; new: empty-cell x 2, slow second tap, Enter, poly column, normal note).
+### 5 Dec: REC on the native engine, part (a) (build 771, branch `beta-rec-native`; native PR #623)
+- **Plan:** `docs/port/REC-NATIVE.md` (on `native` via #623): every REC mode, where it breaks on native, the design per mode, and the order: (a) tracker REC + count-in, (b) desktop PATTERN takes on the native input, (c) Android input.
+- **What the owner saw:** most likely the toast "Not using Native (beta) for this song: the REC count-in needs Classic or Tight timing". `blocked()` sent every PLAY with REC on and COUNT-IN set (default 1 BAR) to the old engine. "REC off" is only the toast for turning REC off.
+- **Found:** tracker REC during a native run dropped every note. `host.row` (the native playhead) never fed `rec.hist`, so `recStep` returned null ("counting in"). The time bases also differed (native rows are on `performance.now()`, `recLive` used `p2a`).
+- **Page fix (this build):**
+  - `recHistNat(it)` logs the native steps in time order. `recLive` / `recOff` read the press on `performance.now()` during a native run.
+  - The count-in no longer falls back when the client says `countInOk()` (hello `caps.countIn` + `caps.metro`). `begin` works out `tp.ncCi` (beats, as tStart: REC on, from stopped, not slaved).
+  - The client sends `play {ci}`. `host.played` shows COUNT on the REC button for the count.
+  - Client `?v=24` -> `25`.
+- **Native (#623, NEEDS FABLE REVIEW):**
+  - `thunder_live_play_opts.count_in` (0..8) and `THUNDER_LIVE_CAP_COUNT_IN`. The play's start frame gets the first click and the song starts n beats later. The clicks are the metronome's voice and sound with METRONOME off.
+  - `ci` on both shells' `play`; hello `countIn`.
+  - Until #623 is in a shell build the page behaves as before (falls back, says why).
+- Tests: `tests/native-rec.test.js` (7, new); source-guard counts in `native-client-inert` (NCON 27, NC 27, tp.nc 40 / 36 lines), the pc5 and sw-play fake pages given `rec`.
+- **Left:** (b) PATTERN takes on the desktop native input (page only, design in REC-NATIVE 2 (b)); (c) Android input (RECORD_AUDIO, AAudio capture into `input_capture`, `rec.*` in `BridgeTranslator.kt` / JNI: top model); native input monitoring (not planned: use the interface's direct monitoring).
 
 ### 5 Dec: live pad presets during PLAY on native (build 768, was 767 on its branch, branch `beta-live-preset-native`)
 - **Owner's report (5 Dec 16:30, Fold, signed Android beta 1204 = native cbb6d54, with #586; page 754):** "Using the Machine engine on mobile, changes to the presets aren't picking up until pressing STOP then PLAY."
@@ -1591,7 +1606,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
    - SING (it is Thunder's own Vox voice).
    Lead's call: ACID's and BREAK's built-in sequencers are not ported (the tracker is the sequencer); their sound engines are.
 
-3. **Recording on native.** Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
+3. **Recording on native.** (5 Dec evening: part (a) built, build 771 + native #623 for the count-in, plan `docs/port/REC-NATIVE.md`; (b) desktop pattern takes and (c) Android input are left; test items in the punch list.) Turning REC on shows a message (owner remembers it as "Rec off") and drops out of the native engine. The parity audit found the cause for tracker REC: the default 1-bar COUNT-IN hands PLAY to the old engine; COUNT-IN OFF should stay native. Turning REC on says recording is off and drops out of the native engine (owner, 5 Dec). Make REC work on the native engine (desktop input capture exists via `thunderCore` devices; the page's `rec.*` is refused by the shells today; Android needs input too). See the parity audit's recording section.
 4. **Web / native parity audit** (owner wants the same features on both). Started 5 Dec as `docs/port/PARITY-AUDIT.md` on `native` (PR "Docs: web vs native parity audit"). Work its recommended order. Known so far: recording; a …chains **pump module** cannot run on native ("can't run a pump module", owner 5 Dec); the pump synths' live twins and …waves live; the new pump synths (to-do 2).
 5. ~~**Debug panel: hide its on-screen target, open it from Settings.**~~ **DONE in build 756** (branch `beta-debug-panel-settings`; the shell half is open, see the 5 Dec entry). The owner wants the floating debug target hidden by an option, and a way to open the debug panel (to copy the report) from the bottom of the Settings menu.
 6. **Bugs (owner, 5 Dec):**
@@ -1633,6 +1648,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)**
 - [ ] **Fold (Android native app) and Mac (native app):** play a song, open auto master (Mixer, AUTO MASTER), press LEARN. Pass: the stop button counts the seconds, the display draws (curves, spectrum, loudness), and the song's STOP ends the learn (the window says learned). Also press LEARN with the song stopped, then PLAY: it starts counting.
 - [ ] **Build 770 (needs shells with #622):** play, LEARN, let it play, STOP. Pass: toast “pump MASTER learned the song (x LUFS)” and the FX screen row reads LEARNED x LUFS. Save, reload the song, PLAY: auto master is already learned (no LEARN needed).
+
+**REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)**
+- [ ] **Fold (Android beta with #623) and Mac / Windows native app: REC with COUNT-IN OFF.** Song playing on Native, REC on, cursor on a track: tap pads / play keys / a MIDI keyboard. The notes appear on the steps you played them on (TICKS timing: with a DEL for lateness). The song stays on Native (no "Not using Native" toast).
+- [ ] **Same devices: REC with COUNT-IN 1 BAR (and 2 BARS), from stopped.** PLAY: 4 (8) clicks, the REC button reads COUNT, then the song starts on the beat after the last click on the Native engine (no "Not using Native" toast). Notes played during the count are not written; notes after it are. Works with METRONOME OFF too.
+- [ ] **Same devices: STOP during the count-in.** No more clicks, the song never starts.
+- [ ] **Older app build (without #623), build 771 page:** REC + COUNT-IN still plays on the old engine and says why, as before.
 
 **Live pad presets during PLAY (5 Dec; build 768)**
 - [ ] **Fold (Android native app):** play a song with a Machine pad (also try Bass / Acid), open the Synth page and change that pad's preset, then a knob. Pass = heard on the pad's next note about a second after you stop moving the control, without STOP and PLAY; the song keeps playing without a gap. If not, copy the playback report (Settings > App > Diagnostics) into the chat.

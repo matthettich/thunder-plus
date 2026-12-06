@@ -8871,7 +8871,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=26';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=27';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25648,7 +25648,7 @@ const ncSongHost = () => ({
   songVer:() => songVer, vars:() => coreVars(), title:() => msTitle(), lxp:() => lxp.st | 0, pbLog:s => pbLog(s),
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
-  blocked:() => RCD.sync || RCD.starting ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave ? 'the REC count-in needs the old engine' : lk && lk.on ? 'Ableton Link needs the old engine' : midi.clkIn ? 'MIDI clock follow needs the old engine' : '',
+  blocked:() => RCD.sync || RCD.starting ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on ? 'Ableton Link needs the old engine' : midi.clkIn ? 'MIDI clock follow needs the old engine' : '',
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
   prep:() => { try { varPrefetch(); } catch(e){} for (let i = 0; i < nslots(); i++){ const v = kit.voices[i]; if (!slotAt(cache, i) && v && PW.ready && rwCan(v)) bgRender(i); else ensureLive(i); } },
   // The page's own PLAY work for a native run: the run before ends, RESUME restarts the row (owner, 25 Nov), tp says playing with the stand-in sequencer; returns the options to play.
@@ -25660,7 +25660,9 @@ const ncSongHost = () => ({
     const pz = tp.paused; tp.paused = null;
     if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && !o._adopt && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});   // (_adopt: the shell resumed by itself at this row: the page follows it, whatever RESUME says)
     seq._bpm = S.bpm || 120; seq.tks = S.ticks || TICKS;
-    Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
+    // REC-NATIVE (docs/port/REC-NATIVE.md): the count-in as tStart has it (REC on, from stopped, not slaved), in beats; the client sends it with `play` (ci) and the engine clicks it on its own clock. rec.hist: a new run's steps
+    const ncCi = rec.on && recS.cnt > 0 && !mx.slave && !wasOn && ncCountInOk() ? recS.cnt * 4 : 0; rec.hist = [];
+    Object.assign(tp, {ncCi, on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq._bpm, tks:seq.tks, st:0, nst:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:0, lenTot:null, lenPre:0, hiRow:null, core:false, nc:true, timer:0, ncA:null, ncP:0, ncT:null});   // ncA / ncP / ncT: the header countdown's anchors for a native run (ncLenTxt)
     try { pbStopCancel(); pbLog('PLAY ' + mode + ' · native · ' + pbState()); } catch(e){}
     songBtn(); if (typeof frameWake === 'function') frameWake(); wakeLock(true);
     // build 723: draw() is a whole-screen redraw that reads layout (arrRows -> getBoundingClientRect) right after songBtn() changed a class on <html>: it forced a full style + layout inside the pointerdown (about 40 of the 50 ms on a desktop, 170-270 ms on the Fold). It runs in the next task, so the PLAY message (sent from a promise after this handler) goes first.
@@ -25701,7 +25703,8 @@ const ncSongHost = () => ({
   playing:() => !!tp.on,   // (the client's adopt: a page already playing, on either engine, is not taken over)
   stopped:() => { try { if (tp.on) tStop(); } catch(e){ tpLog('native STOP', e); } },
   // The header countdown (LEFT / TO) on a native run: display only. played: the moment PLAY went to the shell (the fallback anchor); pos: the engine's `pos` event {row, step}, anchored when its row changes or its step goes back (a loop).
-  played:() => { if (tp.nc) tp.ncP = performance.now(); },
+  played:() => { if (tp.nc){ tp.ncP = performance.now(); if (tp.ncCi > 0) ncCountIn(tp.ncCi); } },
+  countIn:() => (tp.nc && tp.ncCi) | 0,   // REC-NATIVE: the beats of count-in for this PLAY's `play` message (0: none)
   pos:m => { if (!tp.nc || !m) return; const r = +m.row, st = +m.step || 0, a = tp.ncA; if (isFinite(r) && r >= 0 && (!a || a.row !== r || st < a.st)) tp.ncA = {row:r, st, at:performance.now()}; },
   // N3 (pad flashes): a note of the engine's `notes` record as the page's own note event (t on performance.now(), heard); the client asks for the records only while this screen shows pads or the INST LIST
   // NC (build 724): the metronome click is rendered by the engine on a native run; its setting as the page has it (the client sends it when it changes, and before PLAY)
@@ -25710,7 +25713,7 @@ const ncSongHost = () => ({
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 754): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
-  row:it => { if (!tp.nc || !tp.on || !it) return; const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
+  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
   // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
@@ -26623,6 +26626,17 @@ function recEndTake(){
 // The track REC writes into: the one under the cursor (the Song screen's column, else the open phrase's track).
 const recTrack = () => tv === 'song' ? (cs.song.x < MT ? cs.song.x : -1) : (cTrack < MT ? cTrack : -1);
 // The pump notes when each step of the recording track is heard, so a note can find the step it was played on.
+/* REC-NATIVE: the count-in can run on the engine (hello caps.countIn with caps.metro); the REC button reads COUNT for its length from when `play` went (display only: the clicks are the engine's).
+   recHistNat: the native playhead's steps for REC, as recHist logs the page engines' ones. it.t is seconds on performance.now(), when the step is HEARD (the client adds the output latency); recLive compares the press
+   time on the same clock during a native run. Kept in time order (a late clock map can reorder rows). */
+const ncCountInOk = () => { try { const C = NCON() && NC(); return !!(C && C.countInOk && C.countInOk()); } catch(e){ return false; } };
+function ncCountIn(n){ const d = 60 / (tp.bpm || S.bpm || 120); rec.cnt = n; recBtn(); clearTimeout(rec.cntT); rec.cntT = setTimeout(() => { rec.cnt = 0; recBtn(); }, (0.08 + n * d) * 1000 + 60); }
+function recHistNat(it){
+  const t = recTrack(); if (t < 0 || !it.pos) return; const P = it.pos[t]; if (!P) return;
+  const e = {t:it.t, ph:P.phrase, y:P.step, tr:t, tks:it.tks || TICKS, bpm:it.bpm || S.bpm}, H = rec.hist;
+  let i = H.length; while (i > 0 && H[i - 1].t > e.t) i--; if (i > 0 && H[i - 1].t === e.t && H[i - 1].tr === t) return; H.splice(i, 0, e);
+  while (H.length > 4 && H[0].t < e.t - 8) H.shift();
+}
 function recHist(r){
   const t = recTrack(); if (t < 0) return; const P = r.pos[t]; if (!P) return;
   rec.hist.push({t:r.t, ph:P.phrase, y:P.step, tr:t, tks:r.tks || TICKS, bpm:tp.seq ? tp.seq.bpm : S.bpm});
@@ -26664,7 +26678,7 @@ function recNote(note, vol, ii, h, ts){
 function recLive(note, vol, ii, h, ts){
   const tr = recTrack(); if (tr < 0) return recSay('REC: put the cursor on a track');
   if (busTrack(tr)) return recSay(`REC: track ${d2(tr + 1)} is a bus: FX commands only.`);   // BUS FX ONLY
-  const at = recStep(p2a(ts || performance.now()), tr);
+  const at = recStep(tp.nc ? (ts || performance.now()) / 1000 : p2a(ts || performance.now()), tr);   // REC-NATIVE: a native run's steps are on performance.now() (recHistNat)
   if (!at) return;   // the track hasn't started yet (counting in)
   if (at.ph < 0) return recSay(`Track ${d2(tr + 1)} has no phrase here: add a block first`);
   if (!S.phrases[at.ph]) S.phrases[at.ph] = freshPhrase();
@@ -26685,7 +26699,7 @@ function recOff(h){
   if (h.recStep){ if (!kb.held.size && !compHeld.size){ rec.chord = null; if (view === 'tracker' && tv === 'phrase'){ down1(); draw(); } } return; }
   if (!h.rec || !tp.on || !recS.offs) return;
   const r0 = h.rec, I = S.insts[r0.ii]; if (!I || (!(I.mo | 0) && !isSyn(I.pad))) return;   // a drum pad rings out
-  const at = recStep(p2a(performance.now()), r0.tr); if (!at || at.ph < 0 || (at.ph === r0.ph && at.y === r0.y)) return;   // shorter than a step
+  const at = recStep(tp.nc ? performance.now() / 1000 : p2a(performance.now()), r0.tr); if (!at || at.ph < 0 || (at.ph === r0.ph && at.y === r0.y)) return;   // shorter than a step
   const p = S.phrases[at.ph] || (S.phrases[at.ph] = freshPhrase()), row = p[at.y];
   if (row[r0.col] >= 0) return;   // a note already starts there (played legato): it ends this one
   row[r0.col] = OFF; recTake = true; saveS(); draw();
@@ -38891,6 +38905,7 @@ const CHANGES = [
   [774, '5 Dec', ['…chains and …waves on a touch screen: picking a cable up no longer rearranges a collapsed module under your finger, so two quick taps on a patched input put the cable back and never open a menu.']],
   [773, '5 Dec', ['Android: Save suggests the name of the file you opened (the app now tells the page the name the file picker showed), and a name you type in the Save dialog is remembered for the next Save.']],
   [772, '5 Dec', ['EDIT twice quickly on a note OFF writes the current note over it (EDIT once still picks the OFF up, so you can store OFFs and clear them easily).']],
+  [771, '5 Dec', ['Native app: REC works on the Native engine. Notes you play on pads, keys or a MIDI keyboard while the song plays are written on the step you heard, as on the old engine (they were dropped before). With COUNT-IN on, PLAY clicks the count-in on the Native engine and the song starts after it, with an app build that supports it; an older app build still plays a count-in song on the old engine.']],
   [770, '5 Dec', ['Native apps: what auto master LEARN heard is now saved with the song on the native engine too (it is read when the song stops), and the FX screen shows LEARNED with its loudness.']],
   [769, '5 Dec', ['Native apps (phone and computer): auto master works on the native engine. LEARN listens (the stop button counts the seconds), the display draws, and the song\u2019s STOP ends the learn. Every pump window\u2019s display and its listen / audition keys work there too. Not yet: what LEARN heard is not saved with the song on the native engine (it stays for this session).']],
   [768, '5 Dec', ['Native app: changing a Machine, Bass, Acid or Voice pad\u2019s preset or knobs on the Synth page while a song plays is heard on the next note, without STOP and PLAY (the page now sends the changed kit to the engine about a second after you stop moving the control; with an app build older than this one it may still need STOP and PLAY).']],
