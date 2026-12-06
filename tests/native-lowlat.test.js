@@ -52,7 +52,7 @@ test('the page: the row, its help text, ON by default, shown only with the engin
   assert.ok(src.includes('<div class="segrow" id="lowLatRow" hidden title="Plays what you tap sooner by skipping the master\'s look-ahead; peaks are caught by a fast safety limiter. Exports always use full look-ahead.'), 'the row and its help text');
   assert.ok(src.includes('<span>Low latency (live)</span><div class="seg" id="segLowLat"></div>'));
   assert.ok(src.includes('const lowLatOn = () => aset.lowLat !== false;'), 'ON unless switched off');
-  assert.ok(src.includes("function lowLatRow(){ const r = $('lowLatRow'); if (r) r.hidden = !ncLowLatOk(); updLowLat(); }"), 'shown only where the engine has it');
+  assert.ok(src.includes("function lowLatRow(){ const r = $('lowLatRow'); if (r) r.hidden = !(ncLowLatOk() || !NCON()); updLowLat(); }"), 'shown where the native engine has it, and (build 777) on the web engine');
   assert.ok(src.includes('updPdc(); lowLatRow();'), 'refreshed with the Sound panel');
   assert.ok(src.includes('lowLat:() => lowLatOn(),'), 'host.lowLat');
   assert.match(src, /toast\(\(v \? 'Low latency on' : 'Low latency off'\) \+ \(tp && tp\.on \? ': from the next PLAY/, 'the toast says when it applies');
