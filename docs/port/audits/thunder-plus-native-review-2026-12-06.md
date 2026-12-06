@@ -728,3 +728,15 @@ The explicit `engineReset()` path runs on the bridge executor and is serialized;
 
 **Verification limit:** Source inspection only. No builds, tests, Android heap-pressure runs, queue-saturation tests, or device runs were performed. The report now has 26 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-027); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## Review pass update — Android AMidi port registry and MIDI reader/sender lifecycle
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/midi_jni.cpp` (AMidi device/port wrapping, JNI attach/detach, input reader generation and sender-thread JVM attachment)
+- `native/android/app/src/main/cpp/midi_in.cpp/.h` (MIDI byte-stream parser, running status, real-time bytes, SysEx skipping and sink publication)
+- `native/android/app/src/main/cpp/midi_out.cpp/.h` (port-table shared ownership, sender queue, device replacement, partial writes and shutdown)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/MidiPorts.kt` and `LiveMidi.kt` (Android device scan/open callbacks, token registry, hot-plug, retry and native attach ordering)
+
+**Result:** No additional finding met the bar for this pass. The Kotlin registry serializes its mutable maps/sets under one lock; it removes tokens from the core's visible device list before closing removed ports, and closes devices only after both input/output token registries no longer reference them. The native output port table copies shared ownership under its mutex and releases replaced ports outside the lock; the sender thread is explicitly attached to the JVM for AMidi device destruction. The MIDI input reader uses a generation check, a bounded non-blocking receive pass and a bounded stop wait; port detach removes ownership under the table lock and closes handles after unlocking. The known reader-thread exception boundary and raw-port-to-RAII allocation gap remain NAT-016 and NAT-017 respectively; this pass did not establish a distinct additional MIDI lifecycle defect.
+
+**Verification limit:** Source inspection only. No Android build, tests, AMidi loopback, hot-plug stress, allocation injection, sanitizer, emulator, or physical-device run was performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-027 remain the retained findings; NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
