@@ -701,3 +701,30 @@ The explicit `engineReset()` path runs on the bridge executor and is serialized;
 
 **Verification limit:** Source inspection only. No builds, tests, emulator/device runs, concurrent reset stress, or JVM race testing were performed. The report now has 25 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-026); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-027 — Android live bridge queues page messages and binary chunks without bounds or ingress limits
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:16-17` (declares the song-size limit but constructs a single-thread executor with its default unbounded work queue)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:51-52` (`handle()` and `onBytes()` enqueue closures retaining the complete message string or byte array)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:93-96` (the 16 MiB song limit is checked only after the queued task begins, immediately before the synchronous native song load)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt:98-111` (WebMessagePort messages and ArrayBuffers are forwarded to the live bridge without a queue/backlog check)
+- Contrast: `native/desktop/shared/bridge_session.h:24-30` and `bridge_session.cpp:48-64` (desktop message-size limits plus explicit 8,192-message / 256 MiB queue bounds and immediate refusal when full)
+
+**Issue:** Android's live bridge uses `Executors.newSingleThreadExecutor`, whose default work queue is unbounded. Every page JSON message and every ArrayBuffer chunk is accepted by `handle()` / `onBytes()` and enqueued as a separate task; those tasks retain their entire `String` or `ByteArray` until the single worker reaches them. The worker performs synchronous native operations, including song/kit loads that can wait up to roughly 20 seconds, and other control calls that can wait several seconds. While one such task is blocked, a page can continue sending messages and binary chunks, growing the queue and retained payload memory without a count or byte cap. The advertised 16 MiB song limit does not protect the queue because it is checked only inside `execute()`, after the oversized message has already been retained by the executor. The binary path has no equivalent ingress size check at all. A burst or buggy page can therefore exhaust the Android process heap or cause prolonged latency for all later bridge messages. The desktop counterpart explicitly bounds both per-message sizes and aggregate queued messages/bytes.
+
+**Suggested verification/fix:** Replace the default executor with a bounded single-thread `ThreadPoolExecutor` (or an explicit bounded queue/byte-accounting dispatcher). Enforce message and ArrayBuffer size limits before enqueueing; reserve enough capacity for control/stop/reset messages, and on refusal immediately emit an error/reply rather than silently dropping an ask. Add JVM tests that block the worker, submit more than the configured message/byte budget, and verify memory accounting stays bounded, the page receives refusal, and lifecycle/control messages remain serviceable.
+
+**Confidence:** Confirmed source-level unbounded queue and post-enqueue validation. No Android heap-pressure or queue-saturation runtime test was performed.
+
+
+## Review pass update — Android bridge ingress and queue back-pressure
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt` (single-thread executor, queued task payload retention, message dispatch and song-size validation)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/Bridge.kt` (WebMessagePort JSON/ArrayBuffer forwarding to the live bridge)
+- `native/desktop/shared/bridge_session.h/.cpp` (desktop per-message and aggregate queue limits, refusal behavior)
+
+**Result:** NAT-027 is the additional reportable issue from this pass. The desktop shell already implements the intended back-pressure policy (per-message size checks and aggregate queue limits); Android's live bridge has neither before it queues page data. Its worker can be held inside a native load while additional messages and binary payloads accumulate in the executor's unbounded queue. The existing song-size guard is too late to prevent queue retention.
+
+**Verification limit:** Source inspection only. No builds, tests, Android heap-pressure runs, queue-saturation tests, or device runs were performed. The report now has 26 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-027); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
