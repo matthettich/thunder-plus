@@ -80,6 +80,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_METERS2;   /* M1 */
   c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
   c |= THUNDER_LIVE_CAP_METRO;     /* NC */
+  c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   return c;
 }
 

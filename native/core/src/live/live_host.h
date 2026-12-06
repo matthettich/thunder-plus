@@ -96,6 +96,7 @@ struct PlayPlan {
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
+  int countIn = 0;                                   // REC-NATIVE: count-in beats (0 .. 8, checked by play()): the song starts this many beats after t0, which gets the first count-in click (tryStartPlay)
   uint64_t cfgOrd = 0;                               // P3: the control side's ordinal of this play's master / PDC configuration; a pdc_set / master_config published later has a higher one and wins (one counter, `cfgOrd_`)
   const SeqSession* sess = nullptr;                  // P2: identity of the PLAY's session: applyPlay starts the runner only on a snapshot of THIS session (an adopt stalled by a full return ring leaves the old Seq current)
   ~PlayPlan();                                       // control: deletes any plan the audio side did not take; a chains plan is settled first (committed or abandoned: ChainsHost::settle) and deleted

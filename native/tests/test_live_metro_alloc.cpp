@@ -49,6 +49,10 @@ int main() {
   quanta(1500);                                   // ~4 s: about 9 clicks
   H->metro(s); quanta(10); s.mode = 0; H->metro(s); quanta(60); s.mode = 1; s.accent_every = 0; H->metro(s); quanta(300);
   H->stop(THUNDER_LIVE_NOW); quanta(40); H->play(playOpts(THUNDER_LIVE_NOW)); quanta(600);
+  // REC-NATIVE: plays with a COUNT-IN (8 beats: the cues at the play, the clicks with the metro off and on, a stop while they wait)
+  { thunder_live_play_opts po = playOpts(THUNDER_LIVE_NOW); po.count_in = 8;
+    H->stop(THUNDER_LIVE_NOW); quanta(40); s.mode = 0; H->metro(s); H->play(po); quanta(1800);
+    H->stop(THUNDER_LIVE_NOW); quanta(40); s.mode = 1; H->metro(s); H->play(po); quanta(200); H->stop(THUNDER_LIVE_NOW); quanta(40); }
   cnt = 0;
   const unsigned long n = g_cnt;
   float peak = 0; for (int i = 0; i < 128; i++) peak = std::max(peak, std::fabs(L[i]));

@@ -390,6 +390,10 @@ typedef struct thunder_live_play_opts {   /* the Seq's options (SeqOpts, seq.h) 
   int32_t spp;                  /* Song Position Pointer in 16ths for the MIDI Start: 0 .. 16383; -1: the host computes it from `row` (midi_spp_for: it STEPS A SEQ, allocates, control-side) */
   int32_t pdc_mode;             /* latency compensation: 0 off, 1 auto, 2 on (pdc_mode_of); the plan is built here from the song's effects */
   int32_t test_once, test_sim;  /* TEST ONLY (the goldens of tools/seq-golden.mjs are made with once / sim on): SeqOpts::once / sim. 0, 0: a live play's (loops; no sim). A product leaves them 0: nonzero is E_ARG unless the host was created with F_DUMP_STEPS */
+  int32_t count_in;             /* REC-NATIVE (THUNDER_LIVE_CAP_COUNT_IN): beats of COUNT-IN, 0 .. 8 (the page's COUNT-IN bars x 4). 0: none (the play exactly as before). n > 0: `t0` (or the next quantum + 0.08 s) is the FIRST
+                                   count-in click and the sequencer's first step is due n beats later (60 / the Seq's start tempo each); the n clicks are the metronome's voice (accent on beats 0, 4), at its level, sounding
+                                   whatever its mode (the page's countIn clicks with METRONOME off too). A stop drops the clicks still waiting. Above 8 or below 0: E_ARG */
+  int32_t reserved1;            /* must be 0 */
 } thunder_live_play_opts;
 
 /* CONTROL. Allocates (a fresh SeqSession for this PLAY and its starting Seq, the Players-side plans, the effects plans of the song, the master chain's configuration, the PDC plan) and uses the LAST
@@ -785,9 +789,10 @@ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spe
    `size` first (the ABI rule). mode: 0 off, 1 on (the page's metOn(): METRONOME ALWAYS, or ON WHILE RECORDING with REC on, is decided by the page). level: 0 .. 1 (the page's CLICK LEVEL / 100; the click's peak is level x 0.55 on the
    accent, x 0.35 on the other beats). accent_every: the accent period in beats counted from PLAY (the page: 4; 0 = no accent). The click is a triangle (1568 Hz accent, 1046 Hz otherwise; 2 ms attack, exponential decay to -80 dB at 60 ms,
    the same on both channels) that starts at the sample of its beat (frame = llround(t * sr) of the Seq's beat) and is ADDED to the output after the master chain and the safety limiter (never compressed, never delayed by the PDC, never
-   in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is NOT
-   built. Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
+   in the meters, never in an offline render). Off (and nothing sounding): the output is bit-identical to a build without it. The beat count runs while it is off, so switching it on mid-song stays on the beat. The count-in is
+   thunder_live_play_opts.count_in (THUNDER_LIVE_CAP_COUNT_IN). Applied at the top of the next quantum. No song needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, mode above 1, level NaN or outside 0 .. 1, accent_every above 64), E_BUSY (command ring full, nothing changed). */
 #define THUNDER_LIVE_CAP_METRO 0x2000u    /* bit 13: thunder_live_metro exists (set in every build) */
+#define THUNDER_LIVE_CAP_COUNT_IN 0x4000u /* bit 14 (REC-NATIVE): thunder_live_play_opts.count_in is read (set in every build). A build without it never reads the field (a newer caller's non-zero count_in is E_ARG there by the ABI rule) */
 typedef struct thunder_live_metro_spec {
   uint32_t size;
   uint32_t mode;                /* 0 off, 1 on */

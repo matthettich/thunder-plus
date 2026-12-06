@@ -16,6 +16,7 @@ int main() {
   { auto t = T("{\"t\":\"play\",\"mode\":\"sect\",\"row\":8,\"loop\":{\"y0\":2,\"y1\":6},\"only\":[0,3,40],\"seed\":5,\"at\":96000}");
     const Call& c = t.call; CHECK(isCall(t, Op::Play) && c.mode == 1 && c.row == 8 && c.hasLoop && c.y0 == 2 && c.y1 == 6 && c.hasOnly && c.onlyBits == 9 && c.hasSeed && c.seed == 5 && c.at == 96000 && c.pdc == 1, "play fields"); }
   { auto t = T("{\"t\":\"play\"}"); CHECK(isCall(t, Op::Play) && t.call.mode == 0 && t.call.at == kNow && !t.call.hasLoop && !t.call.hasOnly && !t.call.hasSeed, "play defaults"); }
+  { auto t = T("{\"t\":\"play\"}"), a = T("{\"t\":\"play\",\"ci\":8}"); CHECK(t.call.countIn == 0 && isCall(a, Op::Play) && a.call.countIn == 8 && refusedWith(T("{\"t\":\"play\",\"ci\":9}"), "ci") && refusedWith(T("{\"t\":\"play\",\"ci\":-1}"), "ci"), "play ci: the count-in beats 0..8 (REC-NATIVE)"); }
   CHECK(refusedWith(T("{\"t\":\"play\",\"mode\":\"weird\"}"), "unknown play mode") && refusedWith(T("{\"t\":\"play\",\"mode\":7}"), "out of range") && refusedWith(T("{\"t\":\"play\",\"pdc\":3}"), "pdc"), "play refusals");
   CHECK(isCall(T("{\"t\":\"stop\"}"), Op::Stop) && T("{\"t\":\"stop\",\"at\":null}").call.at == kNow && T("{\"t\":\"stop\",\"at\":480}").call.at == 480, "stop and its at");
   CHECK(T("{\"t\":\"bpm\",\"v\":140.5}").call.v == 140.5 && T("{\"t\":\"bpm\",\"bpm\":90}").call.v == 90 && refusedWith(T("{\"t\":\"bpm\"}"), "bpm without"), "bpm");
