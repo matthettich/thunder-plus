@@ -765,3 +765,15 @@ The explicit `engineReset()` path runs on the bridge executor and is serialized;
 
 **Verification limit:** Source inspection only. No builds, tests, malformed WebMessage execution, WebView crash reproduction, or device runs were performed. The report now has 27 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-028); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## Review pass update — Android render-ahead ring, callback concealment, and renderer pacing
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/ahead_ring.h` (SPSC writer/reader publication, capacity/wrap arithmetic, discard and quiet-state contract)
+- `native/android/app/src/main/cpp/short_read_fade.h` (callback-side gap concealment, fade-out/fade-in and tail handling)
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` (callback ring reads, renderer wake protocol, adaptive depth, floor/catch-up pacing, park/unpark and teardown)
+- `native/tests/test_android_render_ahead.cpp` (wrap/full/empty/discard, concurrent ramp integrity, direct-vs-ahead bit parity, parked renderer, short-read fade and pacing cases)
+
+**Result:** No additional issue met the bar for this pass. The ring uses the intended single-writer/single-reader release/acquire publication pattern, and its destructive operations are explicitly restricted to a quiet state. The audio callback only copies available frames, zero-fills short reads, applies preallocated fade state and wakes the renderer; the renderer owns all core process calls in render-ahead mode. The callback-size target is bounded by ring capacity, and the park/discard/reopen path stops the callback and parks the renderer before mutating ring positions. The platform-independent test source includes wrap, no-room, empty, concurrent producer/consumer ordering, bit-identical direct-vs-ahead rendering, parked-ring behavior, short-read concealment and catch-up-floor scenarios. These tests were inspected but not executed in this review.
+
+**Verification limit:** Source and test-design inspection only. No builds, tests, sanitizers, audio hardware, emulator, or physical-device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-028 remain the retained findings; NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
