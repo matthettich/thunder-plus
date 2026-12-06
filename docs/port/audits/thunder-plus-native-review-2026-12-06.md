@@ -121,3 +121,16 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 **Coverage gap:** `native/desktop/tests/test_midi_manager.cpp` tests normal MIDI input delivery, ring overflow, hot-plug and teardown, but does not assert behavior for queued input or partial parser state across stop/restart.
 
 **Suggested verification/fix:** Add a deterministic fake-backend test that queues complete and partial MIDI input, stops the engine, queues more input while stopped, then starts a new engine. Define whether input during the stopped interval is intentionally discarded or buffered; for session isolation, reset parser state and flush/watermark each ring at the stop/start boundary before the new reader can emit events. Ensure the callback/ring lifecycle and parser lifecycle use the same boundary.
+
+## Review pass update — core live-engine path
+
+**Additional files inspected on `native`:**
+- `native/core/src/engine/live_pool.cpp` and `.h`
+- `native/core/src/engine/live_shell.cpp` and `.h`
+- `native/core/src/engine/xeng_live.cpp` and `.h` (AcidCore, MachCore, renderLiveCore)
+- `native/core/src/engine/vox_core.cpp` and `.h` (reset, live note/phoneme plan, idle/idleBlocks, parameter updates)
+- `native/tests/test_live_u26.cpp`, `test_live_reset.cpp`, `test_live_pool.cpp`, and `test_live_idle.cpp`
+
+**Result:** No additional issue met the bar for a reportable finding in this pass. In particular, the inspected shell's event ordering and bounded queue behavior, reset/seek contract, live-pool wake/fast-forward path, and VoxCore's allocation-free field update path have corresponding focused test coverage. The reset tests explicitly cover reset followed by seek and latency silence; the idle tests compare fast-forward against processing silence. This is a source-review assessment, not a claim that those tests were executed in this review.
+
+**Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
