@@ -170,7 +170,7 @@ test('index.html: fxSlot gives the pump list (on a copy, pumpPv after pumpSync) 
   assert.ok(/if \(T\.pump\)\{ let v = null; try \{ const g = Object\.assign\(\{\}, f, \{pump:Object\.assign\(\{\}, f\.pump\)\}\); pumpSync\(g\); v = pumpPv\(T, g\); \} catch\(e\)\{\} return \{kind:'pump', v\}; \}/.test(src), 'pump: the song\'s slot is never written');
   assert.ok(/if \(T\.mod\)\{ let v = null; try \{ const o = T\.map\(f, sr, bpm\); v = Array\.from\(Array\.isArray\(o\) \? o : Object\.values\(o \|\| \{\}\)\); \} catch\(e\)\{\} return \{kind:'mod', v\}; \}/.test(src), 'mod: map() is an object by parameter name (build 759: tests/native-fx-live-edit.test.js)');
   assert.ok(/dirty:\(\) => projDirty, projText:\(\) => projText\(\),/.test(src));
-  assert.ok(/restore:async \(text, name\) => \{ try \{ await backupNow\(true\); \} catch\(e\)\{\} return await loadProjText\(text, name, \{dirty:true\}\); \}/.test(src));
+  assert.ok(/restore:async \(text, name\) => \{ try \{ await backupNow\(true\); \} catch\(e\)\{\} const keep = projLoose; const ok = await loadProjText\(text, name, \{dirty:true\}\);/.test(src));
   assert.ok(/Restore unsaved changes\?/.test(src));
 });
 

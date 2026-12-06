@@ -8,7 +8,7 @@ const H = require('./helpers');
 const src = H.read('index.html');
 const line = start => { const i = src.indexOf(start); assert.ok(i >= 0, 'missing: ' + start); return src.slice(i, src.indexOf('\n', i)); };
 const block = (start, end) => { const i = src.indexOf(start); assert.ok(i >= 0, 'missing: ' + start); const j = src.indexOf(end, i); assert.ok(j > i, 'missing end: ' + end); return src.slice(i, j); };
-const code = [block('function shellPickedName(f)', 'async function loadProjFile('), block('async function loadProjFile(', 'async function openProj('), line("$('projIn').addEventListener('change'")].join('\n');
+const code = [block('async function loadProjFile(', 'function shellPickedName('), block('function shellPickedName(f)', 'async function openProj('), line("$('projIn').addEventListener('change'")].join('\n');
 function rig(shell) {
   const loads = [], listeners = {};
   const ctx = vm.createContext({ JSON, String, Promise, tpLog() {}, window: shell === undefined ? {} : { ThunderDl: shell },

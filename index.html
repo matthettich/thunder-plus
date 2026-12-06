@@ -27431,6 +27431,9 @@ async function loadProjText(text, name, where){
     return true;
   } catch(err){ toast(err.message || 'Couldn’t read that project file.'); return false; }
 }
+async function loadProjFile(f, h, picked){
+  return await loadProjText(await f.text(), picked || f.name, h ? {h, file:true} : {file:true});
+}
 /* THE PICKED FILE'S NAME (Android, 5 Dec, build 773): the WebView hands the page a File whose name is whatever the browser engine made of the content:// URI, which is not always the name the picker showed
    (a document id, nothing, a name without its extension). The Android shell asks the provider for DISPLAY_NAME of the file the owner picked and gives it through ThunderDl.pickedName() (JSON {name, size},
    once per pick); it is used when its size is the file's (so a stale answer, or another file, is never taken), else the File's own name. */
@@ -27439,9 +27442,6 @@ function shellPickedName(f){
     const o = JSON.parse(T.pickedName() || 'null');
     if (o && typeof o.name === 'string' && o.name.trim() && (!(o.size >= 0) || o.size === f.size)) return o.name.trim(); } catch(e){ tpLog('the picked file name could not be read from the app', e); }
   return '';
-}
-async function loadProjFile(f, h, picked){
-  return await loadProjText(await f.text(), picked || f.name, h ? {h, file:true} : {file:true});
 }
 async function openProj(){
   if (!await okToLeave('opening another project')) return;
