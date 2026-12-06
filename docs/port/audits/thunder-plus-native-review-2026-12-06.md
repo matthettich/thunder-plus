@@ -17,7 +17,7 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-004 | P2 | Stopping a take can discard frames still queued in the capture ring | Confirmed |
 | NAT-005 | P2 | Allocation exceptions can escape the desktop capture drain thread | Confirmed source-level gap |
 | NAT-006 | P2 | Exceptions can escape Android LiveEngine worker threads | Confirmed source-level gap |
-| NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |
+| NAT-007 | P2 | Desktop output rerouting leaves cached latency/device identity stale | Confirmed source-level gap |\n| NAT-010 | P1* | Odd-sized FX blocks write one sample past the block | Confirmed conditional on odd frame count |
 
 `P1*` applies when multiple live handles using pump effects are processed on distinct audio threads. The current shell paths inspected use one live engine.
 
@@ -133,7 +133,7 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 
 **Result:** No additional issue met the bar for a reportable finding in this pass. In particular, the inspected shell's event ordering and bounded queue behavior, reset/seek contract, live-pool wake/fast-forward path, and VoxCore's allocation-free field update path have corresponding focused test coverage. The reset tests explicitly cover reset followed by seek and latency silence; the idle tests compare fast-forward against processing silence. This is a source-review assessment, not a claim that those tests were executed in this review.
 
-**Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-009 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
+**Remaining verification:** No builds, tests, sanitizers, or device runs were performed. NAT-001 through NAT-010 remain the actionable findings currently handed off. Continue with the remaining core engine/host integration and platform paths; do not treat this pass as completion of the audit.
 
 
 ### NAT-010 — Odd-sized FX blocks write one sample past the block
