@@ -111,3 +111,13 @@ Each attached `InPort` owns a persistent `MidiInParser`. `midiInStop()` stops an
 **Coverage gap:** The inspected Android MIDI tests exercise parser behavior and engine sink integration, but do not exercise the actual AMidi reader's stop/restart boundary with a partially received message or queued input.
 
 **Suggested verification/fix:** Add a testable reader/port abstraction and simulate a partial message followed by stop/start, plus queued pre-restart events. Define the desired session boundary explicitly; reset each parser and discard or deliberately timestamp/filter pre-start queued input before enabling delivery to the new engine. Ensure the sink is installed before accepting any post-start messages.
+
+### NAT-009 — Desktop MIDI input ring backlog and parser state cross engine restarts
+
+**Locations:** `native/desktop/shared/midi_manager.cpp:56-61, 190-217`; `native/desktop/shared/midi_manager.h:49-53`; `native/desktop/shared/midi_rx.h:20-50`
+
+`engineStopping()` stops and joins the reader thread, then clears only the engine pointer. It does not stop the backend's input callbacks, drain/reset the per-port `MidiRxRing`, or reset the `MidiInParser` held by each persistent `InPort`. The CoreMIDI/WinMM input callbacks therefore continue enqueueing while no engine reader is running. When `engineStarted()` starts a new reader, it reuses those same rings and parser objects and forwards their contents to the new engine. This can deliver stale pre-restart MIDI messages into a new session and can complete a partial channel message across the engine boundary. The fixed ring eventually drops packets if enough input arrives while stopped, but that does not establish a clean session boundary.
+
+**Coverage gap:** `native/desktop/tests/test_midi_manager.cpp` tests normal MIDI input delivery, ring overflow, hot-plug and teardown, but does not assert behavior for queued input or partial parser state across stop/restart.
+
+**Suggested verification/fix:** Add a deterministic fake-backend test that queues complete and partial MIDI input, stops the engine, queues more input while stopped, then starts a new engine. Define whether input during the stopped interval is intentionally discarded or buffered; for session isolation, reset parser state and flush/watermark each ring at the stop/start boundary before the new reader can emit events. Ensure the callback/ring lifecycle and parser lifecycle use the same boundary.
