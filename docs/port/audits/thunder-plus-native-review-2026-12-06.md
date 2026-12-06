@@ -557,3 +557,29 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, fault injection, fuzzing, or sanitizers were run. The report now has 20 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-021); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-022 — Android kit.load caches a kit even when its control task was dropped before execution
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_engine.cpp:410-424` (`LiveEngine::call`: `-1000` means the task did not start and nothing was applied)
+- `native/android/app/src/main/cpp/live_engine.cpp:437-462` (`controlLoop`: an abandoned task that has not started is skipped and completed with `-1000`)
+- `native/android/app/src/main/cpp/live_jni.cpp:843-886` (`nativeKitLoad`: updates `g.kitText` and `g.kitDoc` unconditionally for the same engine, regardless of `rc`)
+- `native/android/app/src/main/cpp/live_jni.cpp:890-909` (`nativeFit`: consumes the cached song and kit text rather than querying the actual published pad-kit state)
+
+**Issue:** When `LiveEngine::call()` returns `-1000` because its timeout elapsed before the queued task started, its documented contract guarantees that the task was dropped and made no changes. The control loop checks the task's `abandoned` flag before invoking its function and completes it without executing the kit publication. Despite this, `nativeKitLoad()` stores the incoming `kitText` and parsed `kitDoc` under `g_life` for every return code, including `-1000`. The JNI method then returns a failed load, but the shell's SongFit cache now describes a kit that the live host never received. A later successful `song.load` calls `nativeFit()`, which uses this cached kit and can report compatibility against the wrong kit. This is the inverse timeout-state error to NAT-021: NAT-021 misses a late successful song publication, while this path records a kit whose task was definitively never run.
+
+**Suggested verification/fix:** Only replace `g.kitText/g.kitDoc` after confirmed publication, or maintain a separately versioned pending kit and promote it from a task-completion path when the matching generation actually succeeds. Add a deterministic test that blocks the control thread, queues `nativeKitLoad`, lets its wait expire before task start, then confirms the task is skipped and `nativeFit()` continues to use the previously published kit. Also verify a late completion cannot overwrite a newer kit or engine generation.
+
+**Confidence:** Confirmed source-level state/cache inconsistency for the documented `-1000` path. No timeout was induced on an Android runtime.
+
+
+## Review pass update — Android kit-load timeout and SongFit cache consistency
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` (queued task start/abandonment semantics and control-loop skip/completion behavior)
+- `native/android/app/src/main/cpp/live_jni.cpp` (`nativeSongLoad`, `nativeKitLoad`, `nativeFit`, and `nativeLoadProject` cache publication)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt` (song/kit load handling and when SongFit is requested)
+
+**Result:** NAT-022 is the additional reportable issue from this pass. The kit wrapper replaces its SongFit cache even when the control call reports `-1000`, a state the worker contract defines as a task that never ran. Subsequent fit checks can therefore use a kit that was not published. This is related to, but distinct from, NAT-021's late-success case: NAT-021 leaves the old cache after the core may have accepted a song; NAT-022 installs the new cache when the core definitely did not receive the kit.
+
+**Verification limit:** Source inspection only. No builds, tests, emulators, physical Android devices, timeout injection, or sanitizers were run. The report now has 21 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-022); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
