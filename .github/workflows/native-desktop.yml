@@ -93,7 +93,7 @@ jobs:
           $b = [System.IO.File]::ReadAllBytes("build\desktop\app_icon.ico")
           $cnt = [BitConverter]::ToUInt16($b, 4)
           Write-Host "app_icon.ico: $($b.Length) bytes, $cnt images; first entry $($b[6])x$($b[7]), last entry (0 = 256) $($b[6 + 16 * ($cnt - 1)])"
-          if ($cnt -ne 7 -or $b[2] -ne 0 -or $b[3] -ne 0 -or $b[4] -eq 0 -or $b[6 + 16 * 6] -ne 0) { throw "app_icon.ico is malformed (expected 7 images, the last 256 px)" }
+          if ($cnt -ne 7 -or $b[0] -ne 0 -or $b[1] -ne 0 -or $b[2] -ne 1 -or $b[3] -ne 0 -or $b[6 + 16 * 6] -ne 0) { throw "app_icon.ico is malformed (expected 7 images, the last 256 px)" }
       - name: Shell selftest (every channel answers; null audio device)
         shell: pwsh
         timeout-minutes: 5
