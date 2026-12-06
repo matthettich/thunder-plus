@@ -567,7 +567,15 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 01:10: PICK UP HERE (beta = build 775; native = beta 775 + #627 + #632 (low latency), 1e2e0dd; signed Android beta 1240)
+### 6 Dec, 04:20: PICK UP HERE (beta = build 775; native = 4db8b2d: beta 775 + low latency #632 + MASTER LEARN shells #620; signed Android beta 1245)
+- **Test builds:** Android beta 1245 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1245/thunder-plus-android-beta-1245-signed.apk (sent 04:15) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on 4db8b2d refreshes it; 1e2e0dd, with low latency, passed at 02:20). Beta release tags are `native-android-beta-<N>`, and N is not the run number: list the releases to find it.
+- **Merged 04:00: #620** (MASTER LEARN shells: fx.hold / fx.telOn / fx.telOff and fx.tel events; the core was #619). Conflicts with #632 were only caps / op-list unions (fxHold 0x4000, countIn 0x8000, lowLat 0x100000). It stays NEEDS FABLE REVIEW, together with #619, #632, pump #15 and #633.
+- **In flight: #623** (REC count-in on the native clock; native merged in again at 04:05, CI running, touches desktop/shared so the Mac jobs must be green). Merge it, then dispatch `native-android.yml` release=true and send the links. NEEDS FABLE REVIEW; the audio-thread lines are in the PR comment.
+- **Next, by the owner's priority:** #622 (learned analysis into the song, stacked on #620: rebase onto native; it has the one-line `FxHost::pumpHandle` audio-thread fix); then the eight pump synths natively, …chains pump modules on native, page pump.wasm from the native pin, per-pad live update, then recording (b) and (c).
+- **Runner queue:** Android builds wait behind PR CI. To get an owner's build out fast, cancel the post-merge push `Native` run (its code already passed in the PR) and the duplicate push `Native Android` run. The n1/pump-spare PR runs have been queued since 5 Dec and weren't started by this chat.
+- Permissions for the next session: as in the 01:10 entry below.
+
+### 6 Dec, 01:10: (superseded) (beta = build 775; native = beta 775 + #627 + #632 (low latency), 1e2e0dd; signed Android beta 1240)
 - **Test builds:** Android beta 1240 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1240/thunder-plus-android-beta-1240-signed.apk (sent to the owner 01:05) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push run on 1e2e0dd refreshes it with low latency) · web https://matthettich.github.io/thunder-plus/beta/
 - **Merged 00:35:** #635 (HANDOVER) into beta; #634 (sync beta 775) and **#632** (native low latency, pump pinned to `eadd48d`) into native. The low-latency trio (pump #15, #632, #633) is in; **all three still NEED FABLE REVIEW** (audio-thread lines are in #632's comment). Punch list: "Low latency (live pads)".
 - **Re-running (01:05):** CI of #620 (n1/master-learn-shells) and #623 (n1/rec-countin). They were paused while beta 1240 built. Both NEED FABLE REVIEW; #620 also has the Mac WKWebView hang to fix first.
