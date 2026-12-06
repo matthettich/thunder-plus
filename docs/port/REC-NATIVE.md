@@ -125,4 +125,6 @@ Steps 1 and 3 are one page PR (3 is behind `caps.countIn`, harmless before step 
 
 ## 4. PRs
 
-Filled in as they open.
+- **#623** (into `native`, NEEDS FABLE REVIEW): this plan; `count_in` in the core (`tryStartPlay`, `MetroClick::cue`), `ci` on both shells, hello `countIn`. Tests: `live_countin` (26 checks), `live_metro_alloc` with count-in plays, `live_c`, `live_h`, translator / session tests.
+- **#625** (into `beta`, build 771, client `?v=27`): step 1 (notes land on the heard step during a native run) and step 3 (count-in via the engine when `caps.countIn`). Independent of #623 (without the cap: falls back as before). Tests: `tests/native-rec.test.js` (7), full `npm test` green.
+- Not started: step 4 (B2 desktop pattern takes; it touches the same `host.row` / `blocked()` lines as #625, so it waits for #625 to merge), step 5 (Android input).
