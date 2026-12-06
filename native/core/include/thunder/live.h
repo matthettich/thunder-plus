@@ -524,6 +524,22 @@ int thunder_live_fx_tel_on(thunder_live* L, int track, int slot, const char* fx_
 int thunder_live_fx_tel_off(thunder_live* L, int track, int slot);
 int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t, int t_cap, float* rings, int rings_cap);
 
+/* ML-3d (docs/port/MASTER-LEARN-NATIVE.md 3(d)). WHAT pump MASTER LEARNED, back to the song (the web worklet's {pst}: pump_state_get "analysis"). After a LEARN started with fx_hold (kind 3, a = 1) has ended (FINISH sent, or the
+   song played and stopped: the plugin finishes by itself at the stop), the CONTROL side reads the plugin's analysis text, but only while the transport is stopped and silent (state IDLE, no live voice: the rule a live-pool swap
+   follows), with the pump gate held for that one read (the audio thread passes its pump slots for a quantum or two: inaudible while stopped). A LEARN that ends while a song plays is read at the next stop. CANCEL (a = 3) drops it.
+   The reads happen inside thunder_live_collect (and the other control calls that collect). fx_state_poll (ANY thread, one record at a time; it takes a mutex, never on the audio thread): the next text read, 1 written (text
+   NUL-terminated, out->len its length), 0 none, E_LIMIT when text_cap <= out->len (the record stays; out->len says the size), E_ARG (NULL, size below 8). The text goes back into the song as the slot's `pst.analysis`;
+   a song (or plan) that carries it gives it to a FRESH instance (FxHost::plan: a slot kept by its key keeps its own state). THUNDER_LIVE_CAP_FXSTATE. */
+#define THUNDER_LIVE_CAP_FXSTATE 0x8000u   /* bit 15: thunder_live_fx_state_poll and the reads described above (set in every build) */
+typedef struct thunder_live_fx_state {
+  uint32_t size;                          /* sizeof(thunder_live_fx_state), set by the caller */
+  int32_t track, slot, pump_type;
+  char key[16];                           /* "analysis" */
+  int32_t len;                            /* the text's length (bytes, without the NUL) */
+  int32_t reserved;                       /* 0 */
+} thunder_live_fx_state;
+int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap);
+
 /* CONTROL. THE MASTER CHAIN (mastering + safety limiter: master_chain_from_song(mst, limiter), chain.h:36). `mst_json`: the song's `mst` object (NULL / n 0: freshMst); `safety`: S.limiter 0 / 1. play already sets the song's own
    configuration at its start; this call is the EDIT while playing (rtRoute): the configuration is parsed here and the audio side applies it at the top of the next quantum (MasterChain::configure keeps the processors'
    states). BUILT IN C++ by U37 P3 (LiveHost::masterConfig: MasterChain::configure at the top of a quantum; a changed latency shows in stats.latency_frames; no PDC path is needed, the PDC plan never reads the master chain): P5 sets THUNDER_LIVE_CAP_MASTER_SWAP. (The sentence below about E_UNSUPPORTED is for a build without it.) Without the cap: E_UNSUPPORTED,

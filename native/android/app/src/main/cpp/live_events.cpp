@@ -1,6 +1,7 @@
 // N2 H1b: see live_events.h.
 #include "live_events.h"
 
+#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -45,6 +46,17 @@ std::string fxTelToJson(const void* hp, const float* t, const float* rings) {
     ap(&o, "{\"k\":%d,\"pos\":%u,\"d64\":\"", k, h.ring_pos[k]); b64(&o, rings + at, h.ring_n[k]); o += "\"}"; at += h.ring_n[k];
   }
   o += "]}";
+  return o;
+}
+
+std::string fxStateToJson(const void* hp, const char* text) {
+  thunder_live_fx_state h; std::memcpy(&h, hp, sizeof h); h.key[sizeof h.key - 1] = 0;
+  std::string o; o.reserve(96 + (size_t)(h.len > 0 ? h.len : 0));
+  ap(&o, "{\"t\":\"fx.state\",\"tr\":%d,\"slot\":%d,\"pt\":%d,\"key\":\"", h.track, h.slot, h.pump_type);
+  for (const char* c = h.key; *c; c++) if (std::isalnum((unsigned char)*c)) o += *c;
+  o += "\",\"text\":\"";
+  for (int i = 0; i < h.len && text[i]; i++) { const unsigned char c = (unsigned char)text[i]; if (c == '"' || c == '\\') { o += '\\'; o += (char)c; } else if (c < 0x20 || c > 0x7e) ap(&o, "\\u%04x", c); else o += (char)c; }
+  o += "\"}";
   return o;
 }
 

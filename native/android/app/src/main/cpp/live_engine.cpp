@@ -65,7 +65,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   char e[256] = {0};
   L_ = thunder_live_create(&o, e, sizeof e);
   if (!L_) { if (err) *err = e[0] ? e : "thunder_live_create failed"; return false; }
-  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
+  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); stateTxt_.assign(65536, 0); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {
     ring_.init(c.ringFrames);
@@ -508,6 +508,14 @@ void LiveEngine::pollLoop() {
       thunder_live_fx_tel th; std::memset(&th, 0, sizeof th); th.size = sizeof th;
       if (thunder_live_fx_tel_poll(L_, &th, telT_.data(), (int)telT_.size(), telR_.data(), (int)telR_.size()) != 1) break;
       events_.push(fxTelToJson(&th, telT_.data(), telR_.data()), false); any = true;
+    }
+    // ML-3d: what pump MASTER learned (read by the control side while stopped), as fx.state events: critical (rare, and the song keeps it)
+    for (int k = 0; k < 4; k++) {
+      thunder_live_fx_state sh; std::memset(&sh, 0, sizeof sh); sh.size = sizeof sh;
+      int rc = thunder_live_fx_state_poll(L_, &sh, stateTxt_.data(), (int)stateTxt_.size());
+      if (rc == THUNDER_LIVE_E_LIMIT && sh.len > 0 && sh.len < (1 << 22)) { stateTxt_.resize((size_t)sh.len + 1); rc = thunder_live_fx_state_poll(L_, &sh, stateTxt_.data(), (int)stateTxt_.size()); }
+      if (rc != 1) break;
+      events_.push(fxStateToJson(&sh, stateTxt_.data()), true); any = true;
     }
     const int64_t now = monoNs();
     if (now - lastHs > 100000000LL) { lastHs = now; if (tickHook_) tickHook_(); thunder_live_host_stats(L_, outLat_.load(std::memory_order_relaxed), under_.load(std::memory_order_relaxed)); }

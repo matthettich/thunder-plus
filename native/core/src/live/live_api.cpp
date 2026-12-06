@@ -81,6 +81,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_NOTES;     /* N1 */
   c |= THUNDER_LIVE_CAP_METRO;     /* NC */
   c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
+  c |= THUNDER_LIVE_CAP_FXSTATE;   /* ML-3d */
   return c;
 }
 
@@ -238,6 +239,10 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* ML */ int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t, int t_cap, float* rings, int rings_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxTelPoll(out, t, t_cap, rings, rings_cap);   // (CONSUMER: allocates nothing, takes no lock)
+}
+/* ML-3d */ int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->fxStatePoll(out, text, text_cap);   // (ANY thread: the control side's mutex; never the audio thread)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {

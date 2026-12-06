@@ -16,6 +16,7 @@
 #include <cstring>
 #include <new>
 #include <string>
+#include <thread>
 
 #include "chains/cdiff.h"
 #include "fx/pumpfx.h"   // ML: pump::hold / tel / rings and PumpGate (the pump windows)
@@ -158,6 +159,7 @@ int LiveHost::collect() {
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
   if (chains_) chains_->serviceNan();   // audit W-3: a …chains module that went NaN gets its fresh state made here (the audio side keeps it silent until then)
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
+  n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
   refreshCtl();
   return n;
 }
@@ -696,7 +698,9 @@ int LiveHost::fxHold(int track, int slot, const char* type, int kind, double a, 
   LiveCmd cm; cm.type = LiveCmdType::FxHold; cm.at = -1; cm.i0 = track; cm.i1 = slot; cm.i2 = pt | (kind << 8); cm.x = a; cm.y = b;
   const float fc = (float)c, fd = (float)d; uint32_t uc, ud; std::memcpy(&uc, &fc, 4); std::memcpy(&ud, &fd, 4);
   cm.i64a = (int64_t)(((uint64_t)ud << 32) | (uint64_t)uc);
-  return push(cm);
+  const int rc = push(cm); if (rc) return rc;
+  learnNote(track, slot, pt, kind, a);   // ML-3d
+  return THUNDER_LIVE_OK;
 }
 int LiveHost::fxTelOn(int track, int slot, const char* type, int back, uint32_t mask) {
   if (!(flags_ & THUNDER_LIVE_F_EFFECTS) || !fxBank_ || !telSubs_) return THUNDER_LIVE_E_STATE;
@@ -727,6 +731,64 @@ int LiveHost::fxTelOff(int track, int slot) {
   telCtl_[idx].track = -1; telCtl_[idx].slot = -1;
   return THUNDER_LIVE_OK;
 }
+// ML-3d (docs/port/MASTER-LEARN-NATIVE.md 3(d)), CONTROL. The LEARNs started on pump MASTER, and their result read back when the transport is stopped and silent.
+static int masterPt() { static const int pt = [] { for (int i = 0; i < kPumpTypes; i++) { const char* k = fx_pump_key(i); if (k && std::strcmp(k, "master") == 0) return i; } return -1; }(); return pt; }
+static int64_t monoNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+void LiveHost::learnNote(int track, int slot, int pt, int kind, double a) {
+  if (kind != 3 || pt != masterPt()) return;
+  LearnEnt* e = nullptr; for (LearnEnt& x : learn_) if (x.track == track && x.slot == slot) e = &x;
+  if (a == 3) { if (e) *e = LearnEnt(); return; }   // CANCEL: the plugin keeps what it had; nothing to read
+  if (!e) for (LearnEnt& x : learn_) if (x.track < 0) { e = &x; break; }
+  if (!e) return;   // (eight LEARNs at once: the ninth is not read back)
+  if (a == 1) { const bool play = state_.load(std::memory_order_acquire) != THUNDER_LIVE_STATE_IDLE; *e = LearnEnt(); e->track = track; e->slot = slot; e->pt = pt; e->sawPlay = play; return; }
+  if (a == 2 && e->track >= 0) { e->armed = true; e->retries = 12; e->nextNs = monoNs() + 100000000LL; }   // FINISH: read once the transport is stopped (the plugin needs a block or two to finish)
+}
+int LiveHost::serviceLearn() {
+  if (!fxBank_) return 0;
+  bool any = false; for (const LearnEnt& e : learn_) if (e.track >= 0) any = true;
+  if (!any) return 0;
+  const int st = state_.load(std::memory_order_acquire); const int64_t now = monoNs(); int got = 0;
+  for (LearnEnt& e : learn_) {
+    if (e.track < 0) continue;
+    if (st != THUNDER_LIVE_STATE_IDLE) { e.sawPlay = true; continue; }
+    if (e.sawPlay) { e.sawPlay = false; e.armed = true; e.retries = 12; e.nextNs = now + 100000000LL; }   // the song stopped after playing: the plugin finished its LEARN by itself (it runs on for a moment after the stop)
+    if (!e.armed || now < e.nextNs) continue;
+    // One read, with the pump gate held: ask the audio side for the instance (and whether it is stopped and silent), then the plugin's own LEARN flag (pump_tel t[5]) and its analysis text (pump_state_get).
+    struct X { LiveHost* H; const LearnEnt* e; int r; std::string text; } x{this, &e, 0, std::string()};
+    pump_ctl_gated([](void* u) {
+      X& x = *static_cast<X*>(u); LiveHost& H = *x.H;
+      const uint32_t id = ++H.stAskNext_ ? H.stAskNext_ : ++H.stAskNext_;
+      LiveCmd cm; cm.type = LiveCmdType::FxStateAsk; cm.at = -1; cm.i0 = x.e->track; cm.i1 = x.e->slot; cm.i2 = x.e->pt; cm.i64a = (int64_t)id;
+      if (H.push(cm)) { x.r = -1; return; }
+      const int64_t until = monoNs() + 100000000LL;   // one quantum's answer; 100 ms at most (no audio callback running: asked again later)
+      while (H.stAskId_.load(std::memory_order_acquire) != id) { if (monoNs() > until) { x.r = -1; return; } std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+      const int h = H.stAskH_.load(std::memory_order_relaxed);
+      if (!H.stAskReady_.load(std::memory_order_relaxed)) { x.r = -2; return; }   // playing or sounding after all
+      if (h < 0) { x.r = -3; return; }                                           // the slot holds no MASTER now
+      const float* t = pump::tel(h); const int len = pump::tel_len(x.e->pt);
+      if (t && len > 5 && t[5] >= 0.5f) { x.r = -4; return; }                    // still listening (a LEARN started while stopped waits for PLAY)
+      x.r = pump::state_get(h, "analysis", &x.text) ? 1 : -3;
+    }, &x);
+    if (x.r == 1) { { std::lock_guard<std::mutex> g(stMu_); if (stOut_.size() >= 16) stOut_.pop_front(); stOut_.push_back(StateRec{e.track, e.slot, e.pt, std::move(x.text)}); } e = LearnEnt(); got++; continue; }
+    if (x.r == -3) { e = LearnEnt(); continue; }
+    if (x.r == -1) { e.nextNs = now + 500000000LL; continue; }   // no answer: the audio side is not running; keep trying
+    if (--e.retries <= 0) e.armed = false; else e.nextNs = now + 250000000LL;   // still listening / not silent: again a little later; after 12 tries, at the next stop
+  }
+  return got;
+}
+int LiveHost::fxStatePoll(thunder_live_fx_state* out, char* text, int cap) {   // ANY thread (the mutex is the control side's; the audio thread never takes it)
+  if (!out || cap < 0 || (cap > 0 && !text)) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  std::lock_guard<std::mutex> g(stMu_);
+  if (stOut_.empty()) return 0;
+  const StateRec& r = stOut_.front();
+  thunder_live_fx_state o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.track = r.track; o.slot = r.slot; o.pump_type = r.pt; std::snprintf(o.key, sizeof o.key, "%s", "analysis"); o.len = (int32_t)r.text.size();
+  const int rc = cap > o.len ? 1 : THUNDER_LIVE_E_LIMIT;
+  if (rc == 1) { std::memcpy(text, r.text.data(), r.text.size()); text[r.text.size()] = 0; stOut_.pop_front(); }
+  std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+  return rc;
+}
+
 // ML, CONSUMER (one thread). Takes the middle frame of the next subscription that has one; hands it out only if it belongs to the watching in force. The first frame of a watching moves the feeds' read counts to where it began.
 int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap) {
   if (!out || tcap < 0 || rcap < 0 || (tcap > 0 && !t) || (rcap > 0 && !rings)) return THUNDER_LIVE_E_ARG;
@@ -1203,6 +1265,11 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::MetersSet: applyMetersSet(c); break;   // M1
     case LiveCmdType::FxHold: applyFxHold(c); break;   // ML
     case LiveCmdType::FxTel: applyFxTel(c); break;     // ML
+    case LiveCmdType::FxStateAsk: {   // ML-3d: the instance's handle, and whether the engine is stopped and silent (adoptLivePool's rule). Three atomic stores; nothing else
+      const int h = fxBank_ && c.i0 >= 0 && c.i0 <= kSongNT ? fxBank_->host(c.i0).pumpHandle(c.i1, c.i2) : -1;
+      const bool ready = stateA_ == THUNDER_LIVE_STATE_IDLE && !stalledPlay_ && players_->live().active() == 0;
+      stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
+      break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
   }
 }
