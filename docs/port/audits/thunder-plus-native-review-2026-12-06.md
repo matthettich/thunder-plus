@@ -474,3 +474,31 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 
 **Verification limit:** Source inspection only. No builds, tests, fault injection, sanitizers, audio hardware, or MIDI-device runs were performed. The report now has 17 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-018); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-019 — PutStore converts untrusted JSON numbers to integers before range validation
+
+**Locations:**
+- `native/desktop/shared/put_store.cpp:18-21` (`PutStore::header`, numeric header-field conversions)
+- `native/core/src/rt/json.cpp:82-91` (`toDouble` / `parseNumber`, including out-of-range exponent handling)
+- `native/desktop/tests/test_put_store.cpp` (ordinary malformed/range cases; no oversized numeric-header regression case)
+
+**Issue:** `PutStore::header()` reads page-supplied JSON numeric fields and immediately casts them to `int` / `int64_t` (`pid`, `id`, `c`, `o`, `n`, `ch`, and `frames`) before checking whether those values are representable. The shared JSON parser accepts syntactically valid exponent-form numbers and its `toDouble()` comment explicitly states that out-of-range values are retained as the corresponding infinity/zero result. For a finite value such as `1e30`, conversion to one of these integer types is outside the representable range; under the C++ floating-to-integer conversion rules, that conversion has undefined behavior. The later checks in `chunk()` cannot make the earlier conversion safe because it has already occurred in `header()`. This is reachable through the desktop bridge's page-controlled `put.header` message.
+
+**Suggested verification/fix:** Validate each field as a finite number and check its exact target-type range before conversion; require integral values for integer fields; reject the header without replacing a valid in-flight header when any field is malformed. Add tests using large positive/negative exponents and boundary values for every integer field, and run them under UBSan.
+
+**Confidence:** Confirmed source-level input-validation/undefined-conversion gap, conditional on an out-of-range numeric header field. No malformed-exponent test, UBSan run, or runtime reproduction was performed.
+
+
+## Review pass update — desktop binary transfer, recovery, and bridge translation
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/put_store.cpp/.h` (put header parsing, transfer allocation/budget, chunk ranges, completion, replacement and expiry)
+- `native/desktop/tests/test_put_store.cpp` (mono/stereo transfer, incomplete and malformed chunks, budget, expiry, replacement, overlapping and out-of-order ranges)
+- `native/core/src/rt/json.cpp` (JSON number grammar and conversion, document allocation, node/slot/character bounds)
+- `native/desktop/shared/recovery_store.cpp/.h` (temporary-file writes, sidecar-last publication, error handling and recovery reads)
+- `native/desktop/shared/bridge_translator.cpp` (message type extraction, numeric conversion helpers, argument validation and bridge operation translation)
+- `native/desktop/shared/input_capture.cpp` (capture callback, ring drain, take state, timing and take publication; previously reported capture issues remain NAT-001 and NAT-004/005)
+
+**Result:** NAT-019 is the additional reportable issue from this pass. The bridge translator's own `toInt` / `toI64` helpers explicitly clamp out-of-range values before casting, but `PutStore::header()` does not use equivalent guarded conversions for its numeric fields. The transfer store otherwise bounds channel count, frame count, sample rate, total held bytes and chunk extents after the header values have been converted; its range-map tests cover incomplete, overlapping and out-of-order chunks. The recovery store wraps filesystem operations in catch-all boundaries and publishes its metadata sidecar last, so this pass did not identify a separate recovery-store issue.
+
+**Verification limit:** Source inspection only. No builds, tests, malformed-input execution, fuzzing, sanitizers, or device runs were performed. The report now has 18 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-019); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
