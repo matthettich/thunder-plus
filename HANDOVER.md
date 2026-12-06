@@ -573,7 +573,8 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - **In progress: the eight pump synths on native** (ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK, types 13–20). Scoped 07:40: native hosts 13 of 21 (`kPsynTypes = 13`, pumpsynth.h:17; refused() at pumpsynth.cpp:73). The pump pin eadd48d already contains 200f82e (4 ahead, 0 behind), so no re-pin is needed; docs/port/PUMP-SYNTHS-8-NOTES.md still names 200f82e.
   - **Step A (an Opus agent started 07:45, branch `n1/pump-synths-8-rendered`):** rendered pads for all 21, warm for PRISM/ZIP/BREAK run on the control thread, tests and generators updated. No audio-thread code. PR title starts "NEEDS FABLE REVIEW". The lead reviews and merges it, then builds an Android beta.
   - **Step C (top model, audio thread):** live-host kinds for all the pump twins (`…l`, today in pad_filler.cpp's dry list with a SongFit warning). Never reach the lazy warm in psyn_process.
-  - **Left out, as on the web:** ACID/BREAK built-in sequencers, File sources (ZIP, PRISM A/B, BREAK), tempo hooks. Owner questions: whether to want those natively later; whether the MOD engine targets for the new twins are needed (a web follow-up).
+  - **Left out of step A:** ACID/BREAK built-in sequencers, File sources (ZIP, PRISM A/B, BREAK), tempo hooks.
+  - **Owner (6 Dec, 07:58): yes to both, on the web first, to pick up Monday:** (1) ACID and BREAK built-in sequencers and the File sources for ZIP, PRISM A/B and BREAK in the web pump synths (then natively); (2) the MOD engine targets for the new live twins (tests/eng-targets-pump.test.js UNMAPPED).
 - After that, by the owner's priority: …chains pump modules on native; page pump.wasm from the native pin (drop the c034b67 TUNE / STUTTER overlay); per-pad live update; recording (b), (c).
 - Runner queue, release tags (find the newest `native-android-beta-*` by published_at) and permissions: as in the 04:20 and 01:10 entries below.
 
