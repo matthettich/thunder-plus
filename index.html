@@ -15472,12 +15472,12 @@ const shellSaves = () => !!(window.ThunderDl && typeof window.ThunderDl.begin ==
 // A newer Android shell also tells the page how a save really ended (window.__tpSaveDone(name, 'saved' | 'cancelled' | 'failed', reason)); older shells have no reportsResult and keep the old behaviour.
 const shellReports = () => shellSaves() && typeof window.ThunderDl.reportsResult === 'function' && (()=>{try{return window.ThunderDl.reportsResult()===true}catch(e){return false}})();
 // One-shot wait for the shell's report. Call BEFORE deliver (the report can come at once); await the result after. No timeout: the user may sit in the save dialog. A second wait resolves the first as 'failed'.
-let saveWaitEnd = null;
+let saveWaitEnd = null, saveRepName = null;   // saveRepName: the file name a shell reported for the save (a shell that sends the name picked in the dialog lets the page keep it)
 function saveReportWait(){
   if (saveWaitEnd) saveWaitEnd('failed');
   return new Promise(res => {
     const end = o => { if (saveWaitEnd === end) saveWaitEnd = null; if (window.__tpSaveDone === hook) window.__tpSaveDone = null; res(o === 'saved' || o === 'cancelled' ? o : 'failed'); };
-    const hook = (name, outcome, reason) => end(outcome);
+    const hook = (name, outcome, reason) => { if (outcome === 'saved' && name) saveRepName = String(name); end(outcome); };
     saveWaitEnd = end; window.__tpSaveDone = hook;
   });
 }
@@ -27255,7 +27255,8 @@ const DESK_APP = (window.thunderDesktop && window.thunderDesktop.app) || null;
 const PJT = [{description:'Thunder Plus project', accept:{'application/json':['.thunder', '.json']}}];
 const projText = ref => JSON.stringify({app:'thunder-project', v:1, build:BUILD, song:Object.assign({}, songOut(S), {presets:ref ? SP() : fullPresets(), irs:ref ? (S.irs || []) : irsFull()}), kit:kitToJSON(ref ? 'ref' : false)});   // ref (backups only): samples by id, not inline audio; files and exports call it with no argument
 const projBlob = () => new Blob([projText()], {type:'application/json'});
-const projName = () => `${safe(S.name || 'Song')}.thunder`;
+/* THE SUGGESTED FILE NAME (5 Dec, build 765): the file the song came from or was last saved as (projLoose, kept across a relaunch), while the song's name is unchanged; else the song's name. Only a phone has a loose name (no handle, no path), so the desktop and Chrome are unchanged. */
+const projName = () => { const b = projLoose && projLoose.s === S.name ? fileSongName(projLoose.f) : ''; return `${safe(b || S.name || 'Song')}.thunder`; };
 // Sharing the project file: the share sheet on phones (Drive, Gmail, Quick Share, Nearby…), so a song started on the
 // phone can be opened on the computer with LOAD PROJECT, and the other way round.
 const canShareProj = () => !inAI && !!(navigator.canShare && window.File) && (() => { try { return navigator.canShare({files:[new File(['{}'], 'a.json', {type:'application/json'})]}); } catch(e){ return false; } })();
@@ -27268,6 +27269,15 @@ async function shareProj(){
 }
 /* Save / Save as under a new file name: a default-named song takes that name (before the file is written, so the name inside the file matches). True when it renamed. */
 function adoptFileName(fname){ if (!songNameDefault(S.name)) return false; const n = fileSongName(fname); if (!n || n === S.name) return false; S.name = n; try { saveS(); draw(); msMeta(); } catch(e){} return true; }
+/* A project save by download (phones): the name asked for, or the one a shell reports back, becomes the file's name, so the next Save suggests it (and the notification shows it). */
+async function deliverProj(){
+  const asked = projName(); saveRepName = null;
+  if (!await deliverSaved(asked, projBlob())) return false;
+  const got = saveRepName || asked; saveRepName = null;
+  if (got !== asked) adoptFileName(got);
+  projLooseSet(got);
+  return true;
+}
 async function writeTo(h){ const w = await h.createWritable(); await w.write(projBlob()); await w.close(); }
 // The browser's file permission: asked again after a restart (a click or Ctrl/⌘+S counts as the go-ahead).
 async function fsPerm(h, write){ try { const o = {mode:write ? 'readwrite' : 'read'}; if (await h.queryPermission(o) === 'granted') return true; return await h.requestPermission(o) === 'granted'; } catch(e){ return false; } }
@@ -27285,6 +27295,9 @@ let projFile = null, projPath = null;
 // A project opened from a file the app got no handle or path for (Android's file picker, Open with, Share): its file name, kept with the song's own name at the time, so the
 // notification's title and the window title can still say "acid" and not the song's inner default "Song 1"; dropped by projSet, and not used once the song is renamed.
 let projLoose = null;
+const PLK = 'thunderplus-projloose-v1';   // build 765: kept with the stored song, so a relaunch still knows the file's name
+function projLooseSet(f, keepMeta){ projLoose = f ? {f:String(f), s:S.name} : null; try { if (projLoose) localStorage.setItem(PLK, JSON.stringify(projLoose)); else localStorage.removeItem(PLK); } catch(e){ tpLog('the file name could not be kept', e); } if (!keepMeta) try { msMeta(); dirtyShow(); } catch(e){ tpLog('the title could not be refreshed', e); } }
+try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
 if (!DESK && canFS) kvGet('cur').then(h => { if (h && !projFile){ projFile = h; try { msMeta(); } catch(e){} } });
@@ -27296,7 +27309,7 @@ const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? pr
 const songNameDefault = n => { n = String(n == null ? '' : n).trim(); return !n || /^song(\s+\d+)?$/i.test(n); };
 const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replace(/\.(thunder|json)$/i, '').trim().slice(0, 40).trim();
 function projSet(path, handle){
-  projPath = path || null; projFile = handle || null; projLoose = null;
+  projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
   if (!DESK && canFS) kvSet('cur', projFile || null);
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
@@ -27355,7 +27368,7 @@ async function defSongForget(){
 }
 function newSong(){ return guardLeave('starting a new project', () => {
   const t = defSongTxt(); let d = null; if (t) try { d = normSong(JSON.parse(t)); d.name = freshSong().name; } catch(e){ d = null; tpLog('the default song could not be read', e); }
-  setSong(d || freshSong(), d ? 'New project from your default. The kit is unchanged.' : 'New project. The kit is unchanged.'); setDirty(false); })(); }
+  setSong(d || freshSong(), d ? 'New project from your default. The kit is unchanged.' : 'New project. The kit is unchanged.'); projLooseSet(null); setDirty(false); })(); }
 let saving = false;
 // Save: back to the project's file (the desktop app writes it by path; Chrome / Edge through the file handle), else it asks
 // where. Elsewhere (phones) it downloads a copy. Save as always asks. True when it saved.
@@ -27383,10 +27396,10 @@ async function saveProj(as){
       try { const h = await window.showSaveFilePicker(Object.assign({suggestedName:projName()}, isAndroid ? {} : {types:PJT})); adoptFileName(h.name); await writeTo(h); setDirty(false); projSet(null, h); toast('Saved ' + h.name); return true; }
       // FIX (sweep, 4 Nov): when the picker itself fails (not Cancel), the song still gets saved, as a download
       catch(e){ if (e && e.name === 'AbortError') return false; toastErr('Couldn’t save there (' + ((e && e.message) || e) + '). Saved to Downloads instead.', 6000);
-        if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true; }
+        if (!await deliverProj()) return false; setDirty(false); return true; }
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); }
-    if (!await deliverSaved(projName(), projBlob())) return false; setDirty(false); return true;
+    if (!await deliverProj()) return false; setDirty(false); return true;
   } finally { saving = false; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
@@ -27403,7 +27416,7 @@ async function loadProjText(text, name, where){
     if (where && (where.file || where.path || where.h) && songNameDefault(ns.name)){ const fn = fileSongName(name); if (fn) ns.name = fn; }
     setSong(ns, 'Loaded ' + (ns.name || name));
     if (where && (where.path || where.h)){ projSet(where.path, where.h); setDirty(false); } else setDirty(!!(where && where.dirty));
-    if (where && where.file && !where.path && !where.h && name){ projLoose = {f:String(name), s:S.name}; try { msMeta(); dirtyShow(); } catch(e){} }   /* no handle: the file's name is all the app has of it */
+    if (where && where.file && !where.path && !where.h && name) projLooseSet(name);   /* no handle: the file's name is all the app has of it */
     // FIX (27 Oct, audit B2): an opened project starts a fresh undo history, as in any DAW. Undo used to bring back the
     // previous project's song while the app pointed at the new file, so the next Save wrote the old song over it. (New song
     // and Funk breaks keep their undo: the owner's choice.) After the kit's and the song's own snapshots have run.
@@ -28039,7 +28052,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 764;
+const BUILD = 765;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38850,6 +38863,7 @@ const CHANGES = [
   [761, '5 Dec', ['The playback report (Settings > Sound > Copy playback report, and the debug panel) has a new "native clock" block in the Mac, Windows and Android apps: the engine\u2019s clock figures, to find why the playheads can run behind the sound. Nothing about playback changed.']],
   [760, '5 Dec', ['LOOP SEL now stays on until you turn it off, and pressing it while the song plays works too: it loops the selected rows (or the row you are on) without stopping, and pressing it again turns it off and the song plays on. Press LP.SEL on selected rows and it loops them; STOP no longer switches it off, and while it is on every PLAY loops those rows: the pad\u2019s PLAY (also with the FX, Mixer or INST screen up), the control bar\u2019s Play, the header Play and Space. LP.SEL and LOOP SEL stay lit while stopped. Press LP.SEL (or the LOOP SEL button) again to turn it off; on the folded phone the pad\u2019s lit LOOP key shows it is on and turns it off. Opening or starting another song clears it, and if the looped rows are empty or gone it turns itself off and says so. It is not saved in the song.']],
   [763, '5 Dec', ['ALT + Left / Right keeps the cursor on its line while a song plays: with FOLLOW ON or PATTERN the open pattern had been swapped for the one playing, and the move then went to the neighbour track on the playhead\'s row instead of the row the cursor was on. Moving sideways now keeps the cursor\'s song row. LOOP then double-EDIT dropping an empty pattern at the playhead: checked on Song and Arrange (it lands on the cursor\'s cell there; the Phrase path was the ALT move above).']],
+  [765, '5 Dec', ['Android: Save suggests the song\'s own file name (the file you opened or last saved), not “Song 1”, and it is still remembered after you close and reopen the app; the lock-screen title shows it too.']],
   [759, '5 Dec', ['Native app: moving a knob on a module-based track effect while a song plays (CUT, the classic compressor, plate / spring / lite reverb and the other module effects) is heard at once with an app build that supports it (an older app build still hears it after the next PLAY); it used to wait until you stopped and pressed PLAY again everywhere. Adding, removing or bypassing an effect and the other effects\' knobs were already immediate.']],
   [758, '5 Dec', ['Pad EDIT now picks up a note OFF like it picks up a note: tap EDIT once on an OFF to pick it up, then EDIT on an empty cell drops an OFF there. Before, EDIT on an OFF replaced it with a note.']],
   [757, '5 Dec', ['The Android, Mac and Windows apps now start on the Native engine every time you open them. Picking Tight timing or Classic in Settings \u2192 Sound \u2192 Advanced \u2192 Engine inside an app lasts until you close the app; a song Native can\u2019t play still plays on the old engine for that song only.']],
