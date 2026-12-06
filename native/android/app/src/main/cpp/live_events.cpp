@@ -23,6 +23,31 @@ const char* whereName(int w) {
 template <class T> bool take(const unsigned char* r, int bytes, T* out) { if (bytes < (int)sizeof(T)) return false; std::memcpy(out, r, sizeof(T)); return true; }
 }  // namespace
 
+namespace {
+void b64(std::string* o, const float* f, int n) {   // little-endian float32 bytes (every shell's target is little-endian), RFC 4648 with padding
+  static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const unsigned char* b = reinterpret_cast<const unsigned char*>(f); const size_t len = (size_t)(n > 0 ? n : 0) * 4; o->reserve(o->size() + (len + 2) / 3 * 4);
+  size_t i = 0;
+  for (; i + 3 <= len; i += 3) { const unsigned v = (unsigned)b[i] << 16 | (unsigned)b[i + 1] << 8 | b[i + 2]; o->push_back(A[v >> 18]); o->push_back(A[(v >> 12) & 63]); o->push_back(A[(v >> 6) & 63]); o->push_back(A[v & 63]); }
+  if (len - i == 1) { const unsigned v = (unsigned)b[i] << 16; o->push_back(A[v >> 18]); o->push_back(A[(v >> 12) & 63]); o->append("=="); }
+  else if (len - i == 2) { const unsigned v = (unsigned)b[i] << 16 | (unsigned)b[i + 1] << 8; o->push_back(A[v >> 18]); o->push_back(A[(v >> 12) & 63]); o->push_back(A[(v >> 6) & 63]); o->push_back('='); }
+}
+}  // namespace
+
+std::string fxTelToJson(const void* hp, const float* t, const float* rings) {
+  thunder_live_fx_tel h; std::memcpy(&h, hp, sizeof h);
+  std::string o; o.reserve(256 + (size_t)h.n_t * 6);
+  ap(&o, "{\"t\":\"fx.tel\",\"tr\":%d,\"slot\":%d,\"pt\":%d,\"seq\":%u,\"sr\":%.17g,\"lat\":%d,\"lost\":%u,\"t64\":\"", h.track, h.slot, h.pump_type, h.seq, h.sr, h.lat, h.ring_lost);
+  b64(&o, t, h.n_t); o += "\",\"rings\":[";
+  int at = 0; bool first = true;
+  for (int k = 0; k < THUNDER_LIVE_FXTEL_RINGS && k < h.n_rings; k++) {
+    if (!first) o += ','; first = false;
+    ap(&o, "{\"k\":%d,\"pos\":%u,\"d64\":\"", k, h.ring_pos[k]); b64(&o, rings + at, h.ring_n[k]); o += "\"}"; at += h.ring_n[k];
+  }
+  o += "]}";
+  return o;
+}
+
 bool eventIsCritical(int type) {
   return type == THUNDER_LIVE_EV_STATE || type == THUNDER_LIVE_EV_HELD || type == THUNDER_LIVE_EV_SONG || type == THUNDER_LIVE_EV_PADS || type == THUNDER_LIVE_EV_ERROR;
 }

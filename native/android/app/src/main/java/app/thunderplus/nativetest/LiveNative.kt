@@ -47,6 +47,10 @@ object LiveNative {
     external fun nativeMetersSet(hz: Double, kinds: Int, fxTracks: Long, chainsTracks: Long): Int
     /** M4 (PP): thunder_live_fx_values; kind 1 = pump, 2 = mod. A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY, -9 unsupported). */
     external fun nativeFxValues(track: Int, slot: Int, kind: Int, v: DoubleArray, at: Long): Int
+    /** ML: thunder_live_fx_hold / fx_tel_on / fx_tel_off (docs/port/MASTER-LEARN-NATIVE.md). A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY). */
+    external fun nativeFxHold(track: Int, slot: Int, type: String, kind: Int, a: Double, b: Double, c: Double, d: Double): Int
+    external fun nativeFxTelOn(track: Int, slot: Int, type: String, back: Int, mask: Int): Int
+    external fun nativeFxTelOff(track: Int, slot: Int): Int
     external fun nativeFxPlan(track: Int, slotsJson: ByteArray, bpm: Double): Int
     external fun nativeFxCommit(track: Int, at: Long): Int
     external fun nativeFxParam(track: Int, slot: Int, p: DoubleArray, at: Long): Int

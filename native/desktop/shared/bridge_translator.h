@@ -17,7 +17,7 @@ constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: ab
 
 enum class Op {
   SongLoad, KitLoad, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, Metro, EngineReset,
-  BufUse, BufFree, Hello, MidiCfg, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop,
+  BufUse, BufFree, Hello, MidiCfg, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff,   // ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot   // H7
 };
 
@@ -44,6 +44,7 @@ struct Call {
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id
   std::string devOut, devIn; bool hasIn = false, devExclusive = false; int devSr = 0, devBuf = 0; std::vector<int> ins; int takeCh = -1; int64_t takeOff = -1, takeN = -1;
   // MetersSet (M4): kinds = THUNDER_LIVE_MK_* bits, fxTracks = bit t (0..31) a track's effects, bit 32 the master's. FxValues: track, slot, kind (1 pump, 2 mod), vals, id (an ask when >= 0). RecoveryPut: raw = the project text.
+  // ML: FxHold: track, slot, kind (the page's slot type, "pmaster"), n (the hold kind 0..3), vals (a, b, c, d); FxTelOn: track, slot, kind, frames (back 0..32768), kinds (the feeds' mask 0..15); FxTelOff: track, slot.
   int kinds = 0; uint64_t fxTracks = 0, chainsTracks = 0; int fxKind = 1; std::vector<double> vals;   // chainsTracks (M3): bit t (0..31) a track's chains node
 };
 

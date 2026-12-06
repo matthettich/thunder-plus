@@ -8,6 +8,8 @@
 //   SONG   -> {t:"song", rev, f}                                                (CORE-BRIDGE 6.3: the audio thread reads snapshot `rev` from frame f)
 //   ERROR  -> {t:"err", where, msg, code, fatal, value, f}                      (CORE-BRIDGE 4: err {where, msg, fatal})
 //   ADDITIONS the page may ignore (unknown types are ignored: CORE-BRIDGE 2): STATE -> {t:"state", state:"playing"|"stopped"|"ended", arg, f}; PADS -> {t:"pads", id, f}; LATE -> {t:"late", ...}; fit -> songfit.h.
+//   ML: fx.tel {t:"fx.tel", tr, slot, pt, seq, sr, lat, lost, t64, rings:[{k, pos, d64}]}: one report of a watched pump slot (thunder_live_fx_tel_poll, not a live record): t64 / d64 are the float32
+//   snapshot and the feed's new samples as base64 (little-endian float32, exact); the page decodes them (docs/port/MASTER-LEARN-NATIVE.md).
 // `f` is a HOST frame (live.h TIME); the page maps it to its clock with the CLOCK events.
 #ifndef TPA_LIVE_EVENTS_H
 #define TPA_LIVE_EVENTS_H
@@ -20,6 +22,9 @@ namespace tpa {
 
 // One record (`bytes` long, starting at its thunder_live_ev_head) as JSON; false for a record this version does not forward (an unknown type, a short record).
 bool eventToJson(const unsigned char* rec, int bytes, std::string* out);
+
+// ML: one pump-window report as the fx.tel event (`t`: h.n_t floats, `rings`: the feeds' samples one after another, h.ring_n[k] each).
+std::string fxTelToJson(const void* hdr /* thunder_live_fx_tel */, const float* t, const float* rings);
 
 class EventQueue {
  public:

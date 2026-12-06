@@ -1000,6 +1000,22 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxValues
   auto d = std::make_shared<std::vector<double>>((size_t)n); env->GetDoubleArrayRegion(v, 0, n, d->data());
   return eng->call([=](thunder_live* L) { return thunder_live_fx_values(L, track, slot, kind, d->data(), (int)d->size(), at); });
 }
+// ML (docs/port/MASTER-LEARN-NATIVE.md): a pump window's hold and its watching; the reports come back as fx.tel events from the poller (live_engine.cpp).
+static std::string jtype(JNIEnv* env, jstring s) { std::string o; if (!s) return o; const char* c = env->GetStringUTFChars(s, nullptr); if (c) { o = c; env->ReleaseStringUTFChars(s, c); } return o.size() > 15 ? std::string() : o; }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxHold(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint kind, jdouble a, jdouble b, jdouble c, jdouble d) {
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const std::string ty = jtype(env, type);
+  return eng->call([=](thunder_live* L) { return thunder_live_fx_hold(L, track, slot, ty.c_str(), kind, a, b, c, d); });
+}
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOn(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint back, jint mask) {
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const std::string ty = jtype(env, type);
+  return eng->call([=](thunder_live* L) { return thunder_live_fx_tel_on(L, track, slot, ty.c_str(), back, (uint32_t)mask); });
+}
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOff(JNIEnv*, jobject, jint track, jint slot) {
+  auto eng = g.eng.get(); if (!eng) return -2;
+  return eng->call([=](thunder_live* L) { return thunder_live_fx_tel_off(L, track, slot); });
+}
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMasterConfig(JNIEnv* env, jobject, jbyteArray mst, jint safety) {
   auto eng = g.eng.get(); if (!eng) return -2;
   auto b = bytesOf(env, mst);

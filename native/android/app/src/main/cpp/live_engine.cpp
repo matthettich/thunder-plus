@@ -65,7 +65,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   char e[256] = {0};
   L_ = thunder_live_create(&o, e, sizeof e);
   if (!L_) { if (err) *err = e[0] ? e : "thunder_live_create failed"; return false; }
-  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f);
+  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {
     ring_.init(c.ringFrames);
@@ -502,6 +502,12 @@ void LiveEngine::pollLoop() {
       }
       }
       if (hookState >= 0 && stateHook_) stateHook_(hookState);
+    }
+    // ML (docs/port/MASTER-LEARN-NATIVE.md): the pump windows' reports, as fx.tel events. Only a watched slot has any (fx.telOn); otherwise this is four atomic loads. This thread is fx_tel_poll's one consumer.
+    if (!telT_.empty()) for (int k = 0; k < 8; k++) {
+      thunder_live_fx_tel th; std::memset(&th, 0, sizeof th); th.size = sizeof th;
+      if (thunder_live_fx_tel_poll(L_, &th, telT_.data(), (int)telT_.size(), telR_.data(), (int)telR_.size()) != 1) break;
+      events_.push(fxTelToJson(&th, telT_.data(), telR_.data()), false); any = true;
     }
     const int64_t now = monoNs();
     if (now - lastHs > 100000000LL) { lastHs = now; if (tickHook_) tickHook_(); thunder_live_host_stats(L_, outLat_.load(std::memory_order_relaxed), under_.load(std::memory_order_relaxed)); }
