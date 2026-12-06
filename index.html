@@ -28058,7 +28058,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 770;
+const BUILD = 772;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30003,7 +30003,17 @@ let sectPicked = -1;   // a song block picked up with Enter on purpose (NEW, NOT
 function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the current note over a filled one
   const c = cs[tv], key = tv + c.x + ':' + c.y + ':' + cSect + ':' + cPhrase + (tv === 'mixer' && c.y === 7 ? ':m' + (c.mx || 0) : ''), now = performance.now();
   // (the pad's EDIT: 450 ms, owner 7 Nov: a slow double tap landed as two)
-  if (now - lastTap.t < (enter ? 380 : 450) && lastTap.key === key){ const e = lastTap.empty; lastTap = {t:0, key:'', empty:false}; return editDouble(e); }
+  if (now - lastTap.t < (enter ? 380 : 450) && lastTap.key === key){
+    const e = lastTap.empty; lastTap = {t:0, key:'', empty:false};
+    // EDIT TWICE ON AN OFF WRITES A NOTE (5 Dec, owner: "make a double EDIT on an OFF add a note, so I can store OFFs but clear them easily"): the first EDIT picked the OFF up
+    // (and left it), the quick second one writes the CURRENT note (and instrument, as Shift+Enter does) over it, and the pitch is current again. Not after an EDIT x 2 on an empty
+    // cell (that first EDIT dropped this OFF: its second tap is the OFF, editDouble). Poly rows: this cell only.
+    if (!e && tv === 'phrase' && c.y >= 0 && PK[c.x] === 'note' && !busTrack(cTrack) && getCell('phrase', c.x, c.y) === OFF){
+      const r = S.phrases[cPhrase][c.y]; r[c.x] = last.note; if (instPicked || r[IC] < 0) r[IC] = defInst(); lastOff = null; lastChord = null;
+      after('note', 'phrase', c.x, c.y, last.note); toast('Note ' + noteS(last.note) + ' written over the OFF'); return;
+    }
+    return editDouble(e);
+  }
   lastTap = {t:now, key, empty:false};
   if (onPset()) return toast(c.x ? 'EDIT+arrows change the lines per beat (-- = the song’s)' : 'EDIT+arrows change how many rows this phrase plays (1–32)');
   if (GRIDV.has(tv)){
@@ -30016,7 +30026,7 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
       // PICK UP, DROP (owner, 7 Nov): the pad's EDIT does what Enter does on a filled note: picks it up (note and instrument), as
       // on the instrument, volume and effect beside it; EDIT on an empty note drops it. (It stamped the current note over it.)
       // A quick second tap never turns it into a note off. An OFF is picked up the same way (5 Dec); Shift+Enter writes the current note over it.
-      if (k === 'note' && !stamp){ lastTap = {t:0, key:'', empty:false}; pickUp(c.x, c.y, true); if (v !== OFF) aud(r); return; }   // (5 Dec: an OFF too: build 758)
+      if (k === 'note' && !stamp){ if (v !== OFF) lastTap = {t:0, key:'', empty:false}; pickUp(c.x, c.y, true); if (v !== OFF) aud(r); return; }   // (an OFF keeps the tap: a quick second EDIT writes a note over it, above)   // (5 Dec: an OFF too: build 758)
       if (k === 'note'){ r[c.x] = last.note; if (instPicked || r[IC] < 0) r[IC] = defInst(); after('note', 'phrase', c.x, c.y, last.note); }
       else { last.inst = cInst = v; instPicked = true; const I = S.insts[v]; toast(`Instrument set to ${hx(v)} (pad ${hx(I.pad)} ${(kit.voices[I.pad] || {}).name || ''})`.replace(' )', ')')); draw(); }
       return;
@@ -38869,6 +38879,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [772, '5 Dec', ['EDIT twice quickly on a note OFF writes the current note over it (EDIT once still picks the OFF up, so you can store OFFs and clear them easily).']],
   [770, '5 Dec', ['Native apps: what auto master LEARN heard is now saved with the song on the native engine too (it is read when the song stops), and the FX screen shows LEARNED with its loudness.']],
   [769, '5 Dec', ['Native apps (phone and computer): auto master works on the native engine. LEARN listens (the stop button counts the seconds), the display draws, and the song\u2019s STOP ends the learn. Every pump window\u2019s display and its listen / audition keys work there too. Not yet: what LEARN heard is not saved with the song on the native engine (it stays for this session).']],
   [768, '5 Dec', ['Native app: changing a Machine, Bass, Acid or Voice pad\u2019s preset or knobs on the Synth page while a song plays is heard on the next note, without STOP and PLAY (the page now sends the changed kit to the engine about a second after you stop moving the control; with an app build older than this one it may still need STOP and PLAY).']],
