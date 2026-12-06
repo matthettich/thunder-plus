@@ -42,7 +42,7 @@ export function censusSong(file) {
   for (const v of voices) {
     if (!isObj(v)) { inc(c.raw, 'voice not an object'); continue; }
     const eng = (v.engine == null || v.engine === 'layers') ? 'layers (layer stack)' : String(v.engine);
-    if (/^p(mono|poly|coil|orbit|fold|gloss|tract|strike|boing|x0x)/.test(eng)) inc(c.pumpTypes, 'synth:' + eng);
+    if (/^p(mono|poly|coil|orbit|fold|gloss|tract|strike|boing|x0x|life|freeze|wob|acid|kit|modal|phase|prism|vector|zip|break)l?$/.test(eng)) inc(c.pumpTypes, 'synth:' + eng);   // the 21 pump synths and their live twins (pumpsynth.cpp kKinds)
     inc(c.engines, eng);
     if (/^sf/.test(eng)) add('soundfontVoices');
     const layered = v.engine == null || v.engine === 'layers';
