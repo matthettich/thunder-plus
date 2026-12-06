@@ -41,6 +41,4 @@ get airwindows https://github.com/airwindows/airwindows  143a86df3642881e0be4bf8
 # tests/data/mix.f32 is the input of pump's own wasm/compare.mjs.
 get pump https://github.com/matthettich/pump eadd48de33cfcfaff12cb473a5fb7fe25f0ea67a \
   /LICENSE /THIRD_PARTY_NOTICES.md /common/ /wasm/ /plugins/ '!/plugins/machine/' /tools/check-licence-boundary.sh /tests/data/mix.f32
-# pump-fx-old: two files of the PREVIOUS pump pin (c034b67), laid over the pin by overlay-pump.sh: the page's pump.wasm and goldens still hold the TUNE / STUTTER of that commit (see overlay-pump.sh).
-get pump-fx-old https://github.com/matthettich/pump c034b670d5732b02c9e5f3dd5fb5b10dda8e6fad /plugins/tune/TuneEngine.hpp /plugins/stutter/StutterEngine.hpp
 echo "third_party: all pins fetched into $D"

@@ -88,5 +88,5 @@ exactly, so the playheads stay right. The safety limiter keeps its old look-ahea
 ## Follow-ups
 
 - The web engine: ship a `pump/pump.wasm` built from the new pin. Then the page's row can show on the web engine too
-  (default off there), and the TUNE / STUTTER overlay (`native/core/third_party/overlay-pump.sh`) can go in the same PR.
+  (default off there), and the TUNE / STUTTER overlay (`native/core/third_party/overlay-pump.sh`) can go in the same PR. (6 Dec: the web wasm shipped in build 776 and the overlay was dropped in its own native PR; the web Low latency row is still to do.)
 - Re-pin pump to the merge commit of pump PR #15 once the owner merges it (same code).
