@@ -1212,6 +1212,10 @@ target_link_libraries(test_render_api_oom PRIVATE thunder_core)
 target_include_directories(test_render_api_oom PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(test_render_api_oom PRIVATE THUNDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 add_test(NAME render_api_oom COMMAND test_render_api_oom)
+# glibc's tcache keeps freed small chunks parked, and mallinfo2 counts them as in use: the test's heap check (D5) then sees a few KiB of "growth" after a failed
+# create that freed everything (k=1596 on ELECTRO, a failure inside pump's verb::Engine(): 0 live operator-new bytes, heap +3184 locally, +7072 on the CI runner;
+# 0 with the tcache off). With the tcache off, mallinfo2 counts only real blocks, so the 4 KiB tolerance means what it says. (Ignored on non-glibc / sanitizer builds.)
+set_tests_properties(render_api_oom PROPERTIES ENVIRONMENT "GLIBC_TUNABLES=glibc.malloc.tcache_count=0")
 # D3: render_api.cpp compiles with exceptions off (the try / catch compile away; an allocation failure aborts there, as render.h says). Not part of "all": the ctest builds it.
 if(NOT MSVC)
   add_library(render_api_noexc_obj OBJECT EXCLUDE_FROM_ALL render_api_noexc.cpp)
