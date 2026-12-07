@@ -963,3 +963,34 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** NAT-035 is an additional reportable concurrency issue. The watcher is a separate thread started after a live `hello`; the bridge worker continues to process page-originated `dev.open` messages and updates the same ordinary C++ state that the watcher reads. Existing audio-device tests cover selection and cache behavior but do not exercise concurrent watcher reads against selection changes. The inspected input-capture callback/drain ownership and device merge/selection logic did not yield another independently reportable issue in this pass.
 
 **Verification limit:** Source and test inspection only. No builds, tests, ThreadSanitizer, device-switch stress test, or physical audio-device run was performed. The report now has 34 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-035); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+
+## NAT-036 — Android live A5 reset races the active audio callback
+
+**Severity:** P2  
+**Status:** Confirmed source-level data race
+
+**Affected paths:**
+- `native/android/app/src/main/cpp/live_jni.cpp` (`dataCallback`, `nativeRtReset`, live-engine startup)
+- `native/core/include/thunder/rtlog.h` (`rtlog_reset`, `rtlog_begin`, `rtlog_end`, `rtlog_read`)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (`startGate`)
+
+**Issue:** The live audio callback calls `rtlog_begin(&g_lrt, ...)` and `rtlog_end(&g_lrt, ...)` without taking `g_dev`. The JNI entry point `nativeRtReset()` takes `g_dev` and then calls `rtlog_reset(&g_lrt, ...)`, but the callback does not participate in that lock, so this does not serialize the reset against callback access. Although the logger's counters are atomic, `rtlog.begin_ns`, `rtlog.sample_rate`, and `rtlog.settle_frames` are ordinary non-atomic fields. `rtlog_reset()` writes those fields while `rtlog_begin()` / `rtlog_end()` read or write them, producing C++ data races and undefined behavior. The live A5 gate calls `nativeRtReset()` from `LiveEngine.startGate()` while the output stream is already running, so this is not limited to initialization. `nativeRtSnapshot()` can also read the ordinary `sample_rate` field while a reset writes it.
+
+The separate N0 JNI host demonstrates a safer pattern: it sets an atomic reset request and lets the audio callback perform `rtlog_reset()` at its own callback boundary. The live JNI host currently performs the reset directly from the caller thread instead.
+
+**Suggested verification/fix:** Make the live host use a callback-consumed atomic reset request, with the callback applying `rtlog_reset()` before beginning the next measured block. Ensure the snapshot path does not race a reset of the non-atomic configuration fields (for example, publish the sample rate/configuration safely or take a coherent snapshot). Add a concurrent reset/callback test and run ThreadSanitizer on the Android host path.
+
+**Confidence:** Confirmed from source-level call paths and the logger's field declarations. No runtime race reproduction or sanitizer run was performed.
+
+## Review pass update — Android live diagnostics reset synchronization
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/live_jni.cpp` (`dataCallback`, `nativeRtReset`, `nativeRtSnapshot`, live-engine startup)
+- `native/core/include/thunder/rtlog.h` (logger field declarations and reset/begin/end/read operations)
+- `native/android/app/src/main/cpp/a5_xrun.h` (atomic xrun-run accounting)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (`startGate`)
+
+**Result:** NAT-036 is an additional reportable concurrency issue. The live host resets the shared drift logger from a JNI caller thread while the audio callback is using it; the device mutex does not protect the callback. The logger's atomic counters do not make its three ordinary configuration/timing fields safe for concurrent reset. The N0 host's callback-consumed reset-request pattern is an existing in-repository example of the safer ownership model. No additional independent issue was retained from this focused diagnostics pass.
+
+**Verification limit:** Source inspection only. No Android build, tests, concurrent gate/reset reproduction, ThreadSanitizer, emulator, or physical-device run was performed. The report now has 35 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-036); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
