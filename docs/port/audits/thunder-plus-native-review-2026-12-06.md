@@ -994,3 +994,38 @@ The separate N0 JNI host demonstrates a safer pattern: it sets an atomic reset r
 **Result:** NAT-036 is an additional reportable concurrency issue. The live host resets the shared drift logger from a JNI caller thread while the audio callback is using it; the device mutex does not protect the callback. The logger's atomic counters do not make its three ordinary configuration/timing fields safe for concurrent reset. The N0 host's callback-consumed reset-request pattern is an existing in-repository example of the safer ownership model. No additional independent issue was retained from this focused diagnostics pass.
 
 **Verification limit:** Source inspection only. No Android build, tests, concurrent gate/reset reproduction, ThreadSanitizer, emulator, or physical-device run was performed. The report now has 35 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-036); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+
+## NAT-037 — Android explicit Stop does not invalidate a queued audio-focus resume
+
+**Severity:** P2  
+**Status:** Confirmed source-level state-machine race
+
+**Affected paths:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveSession.kt` (`afterUserStop`, `onFocusChange`, session executor)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (`stop`)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LivePolicy.kt` (transient-loss / gain transitions)
+
+**Issue:** A transient audio-focus loss while playing sets `armed = true` and queues `STOP_AND_REMEMBER` work on the single-thread session executor. A later focus `GAIN` callback decides `RESUME`, clears `armed`, and queues a `nativePlay(rememberedRow)` action on that executor. The user's explicit Stop path (`LiveEngine.stop()` -> `LiveSession.afterUserStop()`) clears `armed` and abandons focus, but it does not synchronize that state change with `focusLock` (unlike `disarm()`), nor does it invalidate a `RESUME` action that has already been decided and queued. Thus an interleaving in which the focus callback decides/queues RESUME immediately before the user's Stop, but the executor runs the queued RESUME after the stop's native transport-stop call, can restart playback after an explicit user Stop. The `armed` field being volatile provides visibility, but does not cancel already queued work or make the decision-and-enqueue sequence atomic with the explicit Stop.
+
+This is distinct from the pure `FocusPolicy` quick-callback tests: those verify ordering among focus callbacks, but do not model a user Stop racing a previously queued focus-resume action.
+
+**Suggested verification/fix:** Add a focus/resume generation token protected by `focusLock`. Capture it when deciding a focus action, increment/invalidate it on explicit Stop, new page-session disarm, and detach, and have queued RESUME work re-check the token immediately before calling `nativePlay`. Consider serializing explicit Stop and focus actions through the same executor so their observable order is deterministic. Add a deterministic latch-based test that pauses a queued RESUME, issues explicit Stop, then releases the worker and asserts that playback is not restarted.
+
+**Confidence:** Confirmed source-level race between independently callable Stop and focus-callback paths. No Android runtime reproduction or test execution was performed.
+
+## Review pass update — Android service and audio-focus lifecycle
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderService.kt` (foreground-service start/stop, task removal, destruction)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/MainActivity.kt` (activity lifecycle and foreground/background transitions)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveSession.kt` (focus, media-session callbacks, ticker, detach)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (start/stop/shutdown ordering)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LivePolicy.kt` and `native/android/app/src/test/java/app/thunderplus/nativetest/LivePolicyTest.kt` (focus policy and existing callback-order tests)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/EngineCoordinator.kt` and `native/android/app/src/test/java/app/thunderplus/nativetest/EngineCoordinatorTest.kt` (generation-bound poller shutdown)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/OrderedWorker.kt` (serialized native lifecycle work)
+- `native/android/app/src/main/cpp/live_jni.cpp` (JNI engine ownership and transport calls)
+
+**Result:** NAT-037 is an additional reportable Android lifecycle/state-machine race. The service task-removal path deliberately performs recovery and engine shutdown before stopping the service, and the engine coordinator's abandoned-poller handling is generation-bound and covered by focused JVM tests; neither yielded a separate finding in this pass. The audio-focus policy tests cover back-to-back focus callbacks, but not explicit user Stop racing a queued automatic RESUME.
+
+**Verification limit:** Source and test-design inspection only. No Android build, JVM tests, emulator/device run, audio-focus event injection, or concurrent Stop/GAIN reproduction was performed. The report now has 36 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-037); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
