@@ -22469,7 +22469,7 @@ function freshSong(){
   return {app:'thunder-song', v:6, flx256:true, gat00:true, name:'Song 1', bpm:120, swing:50, swingB:2, limiter:true, renderFrom:0, master:255, mout:255, chainPatch:null,
     song:Array.from({length:256}, () => new Array(NT + 1).fill(-1)), chains:new Array(NPH).fill(null), phrases:new Array(NPH).fill(null),
     insts:Array.from({length:NI}, (_, i) => freshInst(i)), mix:Array.from({length:NT}, freshMix),
-    tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:16, plen:new Array(NPH).fill(16), plpb:new Array(NPH).fill(0),
+    tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:32, plen:new Array(NPH).fill(32), plpb:new Array(NPH).fill(0),
     ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), lfs:[], parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
 }
 const int = (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d;
@@ -28119,7 +28119,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 777;
+const BUILD = 778;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38940,6 +38940,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song gives you two bars of 16ths to begin with. Songs you saved before open exactly as they were.']],
   [777, '6 Dec', ['Web: Settings → Sound → Timing → Low latency (live) is now on the web version too (Off by default). On, pump MASTER on the master and the safety limiter skip most of their look-ahead from the next PLAY, so pads you tap while a song plays answer sooner. Exports keep the full look-ahead.']],
   [776, '6 Dec', ['pump effects: TUNE and STUTTER (and VOX) in a song now play without the clicks they could make; the pump engine is rebuilt from the same version the native apps use.']],
   [775, '5 Dec', ['Native apps: pads you tap answer sooner while a song plays. The master’s pump MASTER and safety limiter skip most of their look-ahead on the native engine (about 90 ms less on a song with pump MASTER, CALM and TONE on the master). Settings → Sound → Low latency (live), on by default; it takes effect at the next PLAY. Exports keep the full look-ahead.']],
