@@ -84,6 +84,9 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_FXSTATE;   /* ML-3d */
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
+#ifdef THUNDER_HAVE_PUMP
+  c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
+#endif
   return c;
 }
 

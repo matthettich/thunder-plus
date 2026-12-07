@@ -35,6 +35,7 @@ struct LiveEvent {
   bool leg = false, acc = false, same = false;   // NoteOn: the leg lane (>= 0.5), the acc lane (acid / mach), the same lane (vox)
   double v = 0;                    // NoteOn: the syl lane's value (vox; the shell rounds it like the page's Math.round); RateSet / RateRamp: the rate; Bpm; Wob
   double dur = 0;                  // RateRamp: samples to reach v, starting from the rate at `at`
+  uint8_t lane = 0;                // step C (a pump synth's live twin, LivePool's PsynEng): the note lane 0..3 the event is for (the worklet's r/g/t/l/v + j); the shells ignore it
 };
 
 // ---- the four cores as the shell uses them -----------------------------------------------------------------------------------------------------------------------------------------------------------

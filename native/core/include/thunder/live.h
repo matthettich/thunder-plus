@@ -463,6 +463,7 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
    fx_lat and stats.latency_frames report follows exactly. Track effects, the PDC between tracks and the song's own mastering stages are not touched. A render (thunder_render_*) never has it: exports
    keep the full look-ahead. 48 kHz, BETA-TESTING-ELECTRO: 8763 -> 4379 frames. Errors: E_ARG (on not 0 / 1). Allocates nothing; any time, also while playing (then from the next play). */
 int thunder_live_low_latency(thunder_live* L, int on);
+#define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */

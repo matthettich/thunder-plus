@@ -74,3 +74,52 @@ XEOF
 need wasm/pump_wasm.cpp 'PUMP_API void* pump_prepare(int type, double sr, const float* values, int n)'
 need wasm/pump_wasm.cpp 'PUMP_API void* pump_adopt(int h, void* inst)'
 
+
+# PL (6 Dec, step C: the pump synths' live twins in the live host; docs/port/PUMP-SYNTHS-LIVE-NOTES.md). HOST builds only, as PS above. The live host plays a pump synth instance on the AUDIO thread while the
+# control thread makes others and renders pads (xeng_psyn: psyn_new, psyn_process into the shared psyn_out, psyn_free). pump_synth.cpp's C interface is one process-global set (the handle table, a std::vector that
+# psyn_new grows; the stage; psyn_out), so the live host does not use it: an instance is made OUTSIDE the handle table and played into the caller's own buffers:
+#   psyn_prepare(type, sr, values, n)   psyn_new's body with the values handed in (NaN = the default; n <= 512), not entered in the table, the stage untouched. May allocate: control thread only. nullptr: refused
+#   psyn_discard(inst)                  frees it: control thread only
+#   psyn_i_values / psyn_i_commit / psyn_i_midi / psyn_i_tempo / psyn_i_latency   psyn_values / commit / midi / tempo / latency on the instance (allocation-free: SynthBase's own arrays)
+#   psyn_i_process(inst, L, R, n)       psyn_process into L / R (n <= 4096): SynthBase::run, no global but the warm caches below
+#   psyn_i_file(inst, data, n, sr)      FREEZE's File, copied by the instrument (allocates: control thread, before the instance is handed to the audio thread)
+# The warm caches (freezewarm / prismwarm / breakwarm) are shared: the control thread finishes the sources an instance plays (psyn_warm_type) BEFORE it reaches the audio thread, which then only READS a finished
+# source (its `done` pointer, written once). The one thing both threads write is `wanted()` (sync() on the audio thread when a value is committed, psyn_new / psyn_prepare / psyn_warm_type on the control thread):
+# made a std::atomic here (lock-free; same values, the same order of work).
+need wasm/pump_synth.cpp 'inline int& wanted() { static int w = 1; return w; }'
+[ "$(grep -cF 'inline unsigned& wanted() { static unsigned w = 0; return w; }' "$O/wasm/pump_synth.cpp")" -eq 2 ] || { echo "prepare-pump.sh: pump_synth.cpp: expected two unsigned wanted() (PRISM, BREAK)" >&2; exit 1; }
+need wasm/pump_synth.cpp '#include <limits>'
+sed -i.bak -e 's/inline int& wanted() { static int w = 1; return w; }/inline std::atomic<int>\& wanted() { static std::atomic<int> w{1}; return w; }/' \
+  -e 's/inline unsigned& wanted() { static unsigned w = 0; return w; }/inline std::atomic<unsigned>\& wanted() { static std::atomic<unsigned> w{0u}; return w; }/' \
+  -e 's/^#include <limits>$/#include <limits>\n#include <atomic>/' "$O/wasm/pump_synth.cpp"; rm -f "$O/wasm/pump_synth.cpp.bak"
+need wasm/pump_synth.cpp 'inline std::atomic<int>& wanted() { static std::atomic<int> w{1}; return w; }'
+[ "$(grep -cF 'inline std::atomic<unsigned>& wanted() { static std::atomic<unsigned> w{0u}; return w; }' "$O/wasm/pump_synth.cpp")" -eq 2 ] || { echo "prepare-pump.sh: the atomic wanted() patch did not apply" >&2; exit 1; }
+need wasm/pump_synth.cpp 'PUMP_API int psyn_new(int type, double sr)'
+cat >> "$O/wasm/pump_synth.cpp" <<'XEOF'
+
+// ---- PL (Thunder host builds only: prepare-pump.sh; the wasm build never sees this). An instance outside the handle table, played into the caller's buffers (the live host's pump synths). ----
+PUMP_API void* psyn_prepare(int type, double sr, const float* values, int n)
+{
+    if (type < 0 || type >= kNumTypes || !(sr > 1000.0 && sr <= 768000.0)) return nullptr;
+    try
+    {
+        std::unique_ptr<SynthBase> s(make(type, sr));
+        if (!s) return nullptr;
+        for (int i = 0; i < s->numParams && i < kStage && i < n; ++i) if (values && values[i] == values[i]) s->requested[(size_t)i] = values[i];
+        s->commit();
+        s->activate();
+        return s.release();
+    }
+    catch (...) { return nullptr; }
+}
+PUMP_API void psyn_discard(void* inst) { delete static_cast<SynthBase*>(inst); }
+PUMP_API float* psyn_i_values(void* inst) { return inst ? static_cast<SynthBase*>(inst)->requested.data() : nullptr; }
+PUMP_API int psyn_i_nvalues(void* inst) { return inst ? static_cast<SynthBase*>(inst)->numParams : 0; }
+PUMP_API void psyn_i_commit(void* inst) { if (inst) static_cast<SynthBase*>(inst)->commit(); }
+PUMP_API void psyn_i_midi(void* inst, int frame, int status, int d1, int d2) { if (inst) static_cast<SynthBase*>(inst)->queue(frame, status, d1, d2); }
+PUMP_API void psyn_i_process(void* inst, float* L, float* R, int n) { if (inst && L && R && n > 0) static_cast<SynthBase*>(inst)->run(L, R, n > kMaxBlock ? kMaxBlock : n); }
+PUMP_API int psyn_i_latency(void* inst) { return inst ? static_cast<SynthBase*>(inst)->latency() : 0; }
+PUMP_API void psyn_i_tempo(void* inst, double bpm) { if (inst) static_cast<SynthBase*>(inst)->tempo(bpm); }
+PUMP_API void psyn_i_file(void* inst, const float* data, int n, double sr) { if (inst) static_cast<SynthBase*>(inst)->file(data && n > 0 ? data : nullptr, n, sr, "File"); }
+XEOF
+need wasm/pump_synth.cpp 'PUMP_API void* psyn_prepare(int type, double sr, const float* values, int n)'

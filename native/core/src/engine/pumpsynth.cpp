@@ -1,9 +1,11 @@
 // U33: the …pump synths hosted natively (pumpsynth.h). The render is PsynCore.render / finish / latency of pump/synth/pump-synth-engine.js, line for line.
 #include "engine/pumpsynth.h"
 
+#include <atomic>
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 
 #include "engine/xeng_util.h"
 #include "rt/jsmath.h"
@@ -27,6 +29,17 @@ void psyn_tempo(int h, double bpm);
 float* psyn_buf(int n);
 void psyn_file(int h, int n, double sr);
 int psyn_warm_type(int type, int units);
+// PL (host builds: third_party/prepare-pump.sh): an instance outside the handle table, played into the caller's buffers
+void* psyn_prepare(int type, double sr, const float* values, int n);
+void psyn_discard(void* inst);
+float* psyn_i_values(void* inst);
+int psyn_i_nvalues(void* inst);
+void psyn_i_commit(void* inst);
+void psyn_i_midi(void* inst, int frame, int status, int d1, int d2);
+void psyn_i_process(void* inst, float* L, float* R, int n);
+int psyn_i_latency(void* inst);
+void psyn_i_tempo(void* inst, double bpm);
+void psyn_i_file(void* inst, const float* data, int n, double sr);
 }
 #else
 static int psyn_nparams(int) { return 0; }
@@ -43,6 +56,16 @@ static void psyn_tempo(int, double) {}
 static float* psyn_buf(int) { return nullptr; }
 static void psyn_file(int, int, double) {}
 static int psyn_warm_type(int, int) { return 0; }
+static void* psyn_prepare(int, double, const float*, int) { return nullptr; }
+static void psyn_discard(void*) {}
+static float* psyn_i_values(void*) { return nullptr; }
+static int psyn_i_nvalues(void*) { return 0; }
+static void psyn_i_commit(void*) {}
+static void psyn_i_midi(void*, int, int, int, int) {}
+static void psyn_i_process(void*, float*, float*, int) {}
+static int psyn_i_latency(void*) { return 0; }
+static void psyn_i_tempo(void*, double) {}
+static void psyn_i_file(void*, const float*, int, double) {}
 #endif
 
 namespace thunder {
@@ -50,7 +73,7 @@ using namespace xe;
 
 #include "engine/pumpsynthtable.inc"
 // The table is generated from the pinned pump and holds all 21 instruments (pump PR #14 added ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK as ids 13-20, appended: the first 13 keep their ids). This host runs
-// all 21 for the RENDERED path (xeng_psyn); the eight added ones' live (per-block, audio-thread) use is step C of docs/port/PUMP-SYNTHS-8-NOTES.md.
+// all 21 for the RENDERED path (xeng_psyn) and, through PsynLiveInst, in the live host (step C: the live twins, engine/live_pool.cpp).
 static_assert(kPsynDefN == kPsynTypes, "the table holds exactly the hosted instruments");
 
 namespace {
@@ -81,6 +104,14 @@ inline float fround(double d) {
   return (float)d;
 }
 inline bool refused(int type, double rate) { return type < 0 || type >= kPsynTypes || !(rate > 1000.0 && rate <= 768000.0); }   // psyn_new's own refusal
+inline bool hasSources(int type) { return type == kTypePrism || type == kTypeZip || type == kTypeBreak; }
+// psyn_warm_type until 0, at most kPsynWarmCalls calls (the review of #640: the loop had no bound). false: the bound was reached
+bool warmAll(int type) {
+  for (int k = 0; k < kPsynWarmCalls; k++) if (psyn_warm_type(type, 1 << 20) <= 0) return true;
+  return psyn_warm_type(type, 0) <= 0;   // (0 units: only asks how many are left)
+}
+// the control threads among themselves (pump's stage, handle table and warm caches are process-global); NEVER taken on the audio thread
+std::mutex& ctlMu() { static std::mutex m; return m; }
 }  // namespace
 
 const PsynKind* psyn_kind(int type) { return type >= 0 && type < kPsynTypes ? &kKinds[type] : nullptr; }
@@ -118,6 +149,7 @@ void PsynPad::setDefaults() { for (int i = 0, n = psyn_param_count(type); i < n;
 // ---- PumpSynth -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 bool PumpSynth::make(int type, double sr, const double* values, int n) {
   destroy();
+  std::lock_guard<std::mutex> lk(ctlMu());
   if (type < 0 || type >= kPsynTypes || !kTableOk || psyn_nparams(type) != kPsynDefs[type].n) return false;
   float* st = psyn_stage();
   for (int i = 0; i < kPsynDefs[type].n && i < 512; i++) {
@@ -127,10 +159,10 @@ bool PumpSynth::make(int type, double sr, const double* values, int n) {
   h_ = psyn_new(type, sr); type_ = h_ >= 0 ? type : -1;
   // PRISM / ZIP / BREAK: psyn_new's sync() has said which built-in sounds this instance plays; make them now, to the end (control thread), so psyn_process never finishes one itself
   // (pump's lazy warm: allocations and up to hundreds of ms inside the block). FREEZE needs nothing here: PUMP_FREEZE_EAGER builds its seven spectra in psyn_new.
-  if (h_ >= 0 && (type == kTypePrism || type == kTypeZip || type == kTypeBreak)) while (psyn_warm_type(type, 1 << 20) > 0) {}
+  if (h_ >= 0 && hasSources(type) && !warmAll(type)) { psyn_free(h_); h_ = -1; type_ = -1; }   // bounded (kPsynWarmCalls): refused rather than played half warm
   return h_ >= 0;
 }
-void PumpSynth::destroy() { if (h_ >= 0) psyn_free(h_); h_ = -1; }
+void PumpSynth::destroy() { if (h_ >= 0) { std::lock_guard<std::mutex> lk(ctlMu()); psyn_free(h_); } h_ = -1; }
 int PumpSynth::latency() const { return h_ >= 0 ? psyn_latency(h_) : 0; }
 void PumpSynth::tempo(double bpm) { if (h_ >= 0) psyn_tempo(h_, bpm); }
 void PumpSynth::file(const float* mono, int n, double sr) {
@@ -164,6 +196,79 @@ void PumpSynth::builtins() {
   each(kTypePrism, "source_a", 1, 7);                         // PRISM: 0 is File A (source B 2..8 are the same seven)
   { const PsynParamInfo* p = psyn_param(kTypeBreak, psyn_param_index(kTypeBreak, "source"));
     each(kTypeBreak, "source", 0, p ? (int)p->mx - 1 : -1); }   // BREAK: the last one is File
+}
+
+// ---- PL: the live host's instances (pumpsynth.h) -------------------------------------------------------------------------------------------------------------------------------------------
+namespace {
+// the plugin's values as pump stages them (float; NaN = the default; a non-finite value is the default, as the page's render)
+int stageOf(int type, const double* values, int n, float* st) {
+  const int np = kPsynDefs[type].n < 512 ? kPsynDefs[type].n : 512;
+  for (int i = 0; i < np; i++) { const double v = values && i < n ? values[i] : std::nan(""); st[i] = std::isfinite(v) ? fround(v) : std::nanf(""); }
+  return np;
+}
+bool liveTypeOk(int type) { return type >= 0 && type < kPsynTypes && kTableOk && psyn_nparams(type) == kPsynDefs[type].n; }
+}  // namespace
+
+bool psyn_live_available() {
+#if defined(THUNDER_HAVE_PUMP)
+  return true;
+#else
+  return false;
+#endif
+}
+size_t psyn_live_inst_bytes(int type, double sr) {
+  // measured 6 Dec (pump eadd48d, psyn_prepare at 48 kHz, the shared warm caches not counted): MONO 44 K, POLY 58 K, COIL 5.07 M, ORBIT 72 K, FOLD 63 K, GLOSS 472 K, TRACT 106 K, STRIKE 616 K, BOING 2.82 M,
+  // X0X 54 K, LIFE 351 K, FREEZE 620 K, WOB 94 K, ACID 43 K, KIT 50 K, MODAL 72 K, PHASE 80 K, PRISM 119 K, VECTOR 210 K, ZIP 2.94 M, BREAK 2.73 M
+  static const size_t kB[kPsynTypes] = {43792, 57712, 5069408, 71760, 63024, 472464, 105824, 615584, 2819616, 53904, 350784, 619984, 94336, 42704, 50272, 71600, 79872, 119216, 210432, 2935232, 2731296};
+  if (type < 0 || type >= kPsynTypes) return 0;
+  const double k = sr > 48000 ? sr / 48000 : 1;
+  return (size_t)((double)kB[type] * 1.25 * k);
+}
+bool PsynLiveInst::make(int type, double sr, const double* values, int n, const float* file, int fileN, double fileSr) {
+  destroy();
+  if (!liveTypeOk(type) || refused(type, sr)) return false;
+  float st[512]; const int np = stageOf(type, values, n, st);
+  std::lock_guard<std::mutex> lk(ctlMu());
+  void* p = psyn_prepare(type, sr, st, np);
+  if (!p) return false;
+  if (hasSources(type) && !warmAll(type)) { psyn_discard(p); return false; }   // every source the values ask for (psyn_prepare's sync() asked for them), finished here
+  if (type == 11 && file && fileN > 0 && fileSr > 0) psyn_i_file(p, file, fileN, fileSr);   // FREEZE's File: copied by the instrument (allocates: here, before any audio thread sees it)
+  p_ = p; type_ = type;
+  return true;
+}
+void PsynLiveInst::destroy() { if (p_) { std::lock_guard<std::mutex> lk(ctlMu()); psyn_discard(p_); } p_ = nullptr; type_ = -1; }
+int PsynLiveInst::latency() const { return p_ ? psyn_i_latency(p_) : 0; }
+float* PsynLiveInst::values() { return p_ ? psyn_i_values(p_) : nullptr; }
+int PsynLiveInst::nvalues() const { return p_ ? psyn_i_nvalues(p_) : 0; }
+void PsynLiveInst::commit() { if (p_) psyn_i_commit(p_); }
+void PsynLiveInst::midi(int frame, int status, int d1, int d2) { if (p_) psyn_i_midi(p_, frame, status, d1, d2); }
+void PsynLiveInst::tempo(double bpm) { if (p_) psyn_i_tempo(p_, bpm); }
+void PsynLiveInst::process(float* L, float* R, int n) { if (p_) psyn_i_process(p_, L, R, n); }
+
+bool psyn_warm_for(int type, double sr, const double* values, int n) {
+  if (!liveTypeOk(type) || refused(type, sr)) return false;
+  if (!hasSources(type)) return true;
+  float st[512]; const int np = stageOf(type, values, n, st);
+  std::lock_guard<std::mutex> lk(ctlMu());
+  void* p = psyn_prepare(type, sr, st, np);   // its sync() asks for the sources these values play
+  if (!p) return false;
+  const bool ok = warmAll(type);
+  psyn_discard(p);
+  return ok;
+}
+
+void psyn_live_prime(int type) {
+  static std::atomic<bool> done[kPsynTypes];
+  if (!liveTypeOk(type) || done[type].load(std::memory_order_acquire)) return;
+  PsynLiveInst s; if (!s.make(type, 48000.0, nullptr, 0)) return;
+  float L[256], R[256];
+  const PsynKind* K = psyn_kind(type); const int note = K && K->kit ? 48 : 60;
+  s.tempo(120.0);
+  s.midi(0, 0xE0, 0, 72); s.midi(1, 0x90, note, 100); s.midi(2, 0x90, note + 7, 90); s.process(L, R, 256);
+  s.midi(0, 0xE0, 127, 127); s.midi(10, 0x80, note, 0); s.midi(11, 0x80, note + 7, 0); s.midi(12, 0xB0, 123, 0); s.process(L, R, 256);
+  for (int b = 0; b < 4; b++) s.process(L, R, 256);
+  float* v = s.values(); if (v && s.nvalues() > 0) { s.commit(); s.process(L, R, 64); }
+  done[type].store(true, std::memory_order_release);
 }
 
 // ---- the rendered path -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
