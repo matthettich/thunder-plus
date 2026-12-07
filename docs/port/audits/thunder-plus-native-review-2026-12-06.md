@@ -937,3 +937,29 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** No additional issue met the reporting bar in this pass. The app-scheme resolver percent-decodes before segment checks, rejects dot-dot/backslash/colon/NUL paths, canonicalizes both root and target, and checks component-wise containment to reject symlink escapes. The launch handoff validates existing project extensions and bounds the message before accepting a path; Windows unregister removes the app's ProgID and only removes the .thunder association when it still points to this app. Window-title truncation backs off UTF-8 continuation bytes, and the bounds parser rejects out-of-range dimensions/coordinates and malformed trailing data. The corresponding platform-neutral tests cover the principal traversal, malformed-input, handoff and bounds cases.
 
 **Verification limit:** Source and test inspection only. Tests were not executed; no Windows/macOS build, symlink-race test, filesystem fault injection, or native shell runtime test was performed. The report remains at 33 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-034); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+
+## NAT-035 — Desktop device watcher races bridge-worker audio selection state
+
+**Locations:**
+- `native/desktop/shared/bridge_session.cpp`, `BridgeSession::devOpen` (writes `wantedOut_` and `inCfg_`)
+- `native/desktop/shared/bridge_session.cpp`, `BridgeSession::hello` (initializes the same selection/configuration state before starting the watcher)
+- `native/desktop/shared/bridge_session.cpp`, `BridgeSession::devWatch` (reads `inCfg_.inId` and `wantedOut_` on the watcher thread)
+
+**Issue:** The bridge worker handles `dev.open` and writes the ordinary, non-atomic `wantedOut_` string and `inCfg_` object. The separately created device-watcher thread reads `wantedOut_` to detect when a previously selected output returns and reads `inCfg_.inId` while checking whether the active input disappeared. These accesses are not protected by a common mutex, and the watcher runs concurrently with the worker after `hello` starts it. A page-driven device change can therefore overlap a watcher read, which is a C++ data race and undefined behavior; for `std::string`, concurrent assignment/read can also observe invalidated internal storage. The normal serialized bridge queue does not serialize the independent watcher thread. This is distinct from the device loss/fallback behavior itself: the finding concerns unsynchronized cross-thread access to the state used to decide when to report a returned output or close a missing input.
+
+**Suggested verification/fix:** Put watcher-visible selection/configuration state behind a dedicated mutex and take consistent snapshots before the watcher evaluates device presence, or publish immutable snapshots with an appropriate synchronization mechanism. Keep device enumeration and callbacks outside the state lock where possible. Add a deterministic test that repeatedly changes the selected input/output while the watcher scans, and run it under ThreadSanitizer.
+
+**Confidence:** Confirmed source-level unsynchronized read/write paths. No ThreadSanitizer run, concurrent device-switch reproduction, desktop build, or physical-device test was performed.
+
+## Review pass update — desktop bridge device-watcher concurrency
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/bridge_session.cpp/.h` (`hello`, `devOpen`, `devWatch`, `devFallback`, watcher startup and shutdown)
+- `native/desktop/shared/audio_devices.cpp/.h` (device identity and selection model)
+- `native/desktop/shared/input_capture.cpp/.h` (capture callback, drain worker, control operations)
+- `native/desktop/tests/test_audio_devices.cpp` (device selection, cache and exclusive-mode coverage)
+
+**Result:** NAT-035 is an additional reportable concurrency issue. The watcher is a separate thread started after a live `hello`; the bridge worker continues to process page-originated `dev.open` messages and updates the same ordinary C++ state that the watcher reads. Existing audio-device tests cover selection and cache behavior but do not exercise concurrent watcher reads against selection changes. The inspected input-capture callback/drain ownership and device merge/selection logic did not yield another independently reportable issue in this pass.
+
+**Verification limit:** Source and test inspection only. No builds, tests, ThreadSanitizer, device-switch stress test, or physical audio-device run was performed. The report now has 34 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-035); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
