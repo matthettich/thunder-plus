@@ -1385,3 +1385,20 @@ This also bypasses the desktop host's normal startup rollback. `LiveHost::start(
 **Result:** No new independently actionable finding was established in this pass. The detached updater/platform lifetime race is already documented as NAT-034, and the bridge device-watcher selection-state race is already documented as NAT-035. The native shells' message callbacks validate the app origin before dispatch; the Windows WebView2 callbacks have local exception containment, and the macOS script-message handler restricts dispatch to the main `app://thunder` frame. Both shells route ordinary close requests through the page's close handshake and call `ShellCore::shutdown()` before destroying the live host. Windows closes/releases WebView2 objects before COM uninitialization. The inspected app-scheme, file-drop, navigation and process-reload paths did not reveal another issue meeting the reporting threshold.
 
 **Verification limit:** Read-only source and test inspection. Tests were not executed; no Windows/macOS build, native shell runtime, shutdown-race reproduction, sanitizer, or physical-device test was performed. No application source, tests, or configuration were changed. The report retains 45 findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains a static-review handoff, not a claim of runtime verification.
+
+
+## Review pass update — desktop page bridge, binary transfer and recovery storage
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/desktop/js/desktop_bridge.js` — desktop IPC compatibility surface, pending ask/reply handling, put/take transport, chunked render writes, dropped-file path matching, and WebView message dispatch
+- `native/desktop/js/wk_shims.js` — feature-gated WKWebView canvas colour read-back shim
+- `native/desktop/shared/put_store.cpp/.h` — put header/chunk pairing, range coverage, held-byte accounting, stale-part cleanup and ownership transfer
+- `native/desktop/shared/recovery_store.cpp/.h` — recovery write/read/announce/drop and sidecar metadata
+- `native/desktop/shared/bridge_translator.cpp/.h` — desktop message validation and operation translation
+- Existing desktop tests for put storage, recovery/session handling, API transfers and bridge translation
+
+**Result:** No new independently actionable finding was established in this pass. The desktop put-store numeric/range validation issues are already covered by NAT-019 and NAT-043; the chunked render transfer lifecycle and page-reload cleanup were covered in the earlier binary-transfer review. The page bridge's asynchronous ask/invoke paths clean up their timers and pending entries on the normal reply, timeout, and synchronous-post-failure paths; the WK shim is feature-checked and failure-contained. Recovery storage serializes access with its mutex and treats incomplete/malformed metadata as unavailable. No additional defect met the reporting threshold.
+
+**Verification limit:** Read-only source and test inspection. Tests were not executed; no desktop build, browser/WebView runtime, large-transfer stress test, filesystem fault injection, or sanitizer run was performed. No application source, tests, or configuration were changed. The report retains 45 findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains a static-review handoff, not a claim of runtime verification.
