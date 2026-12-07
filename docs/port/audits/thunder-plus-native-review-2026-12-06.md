@@ -899,3 +899,28 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** NAT-033 is an additional reportable issue. The Windows smoke test exercises ordinary output open/close and optionally sends a short device inquiry, but it does not inject allocation failure in the sender or SysEx staging path. The existing timing, busy-port retry and bounded long-message wait behavior were inspected; no separate timing or message-ordering finding met the reporting bar in this pass.
 
 **Verification limit:** Source inspection only. No allocation fault injection, macOS/Windows build, tests, sanitizers, MIDI loopback, or physical-device run was performed. The report now has 32 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-033); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-034 — Detached update-check worker can outlive the macOS platform object used by its hooks
+
+**Locations:**
+- `native/desktop/shared/update_check.cpp`, `UpdateChecker::check` and `UpdateChecker::~UpdateChecker`
+- `native/desktop/shared/desktop_api.cpp`, updater hook lambdas created in `DesktopApi::DesktopApi` and `DesktopApi::~DesktopApi`
+- `native/desktop/mac/main_mac.mm`, `TPDApp` ownership of `_plat` and `_core`
+
+**Issue:** `UpdateChecker::check` launches a detached thread that captures a shared `Ctx`; `UpdateChecker::~UpdateChecker` only sets `Ctx::alive = false` under its mutex and does not join or otherwise wait for the worker. The context's hooks are not self-contained: `DesktopApi` constructs `httpGet`, `openUrl`, and `notify` lambdas that capture the raw `IPlatform*`. The worker can therefore still be executing `plat->httpGet` after the checker and its owning `DesktopApi` have been destroyed. There is also a smaller post-check race: after the worker tests `alive` and releases the context mutex, a concurrent checker destruction can complete before the worker calls the by-hand `notify` hook outside the lock. On macOS, `TPDApp` owns `MacPlatform` and `ShellCore` in separate `unique_ptr` members; the platform outlives the core during ordinary member destruction, but the detached updater thread is not joined before either owner can be destroyed. The Windows platform is static-duration, so the concrete platform-lifetime exposure is the macOS shell. The existing updater test destroys `DesktopApi` while the fake HTTP call is delayed but keeps the fake `Plat` alive until after the worker finishes; it does not exercise destruction of the platform object while the detached worker is still using its hooks.
+
+**Suggested verification/fix:** Give the updater worker an explicit lifetime tied to the checker/platform: use a joinable worker with bounded cancellation/shutdown, or make the hooks capture independently owned platform state rather than a raw `IPlatform*`. Ensure destruction waits until any in-flight `httpGet` and post-check `notify` callback have finished before `MacPlatform` is destroyed. Extend `test_update_check` with a platform whose lifetime ends immediately after `DesktopApi` teardown while a check is blocked, and run under AddressSanitizer/ThreadSanitizer where available.
+
+**Confidence:** Confirmed detached-thread and raw-platform-hook lifetime mismatch; the macOS destruction race is source-level and not reproduced on a running Mac. No sanitizer or platform shutdown race test was performed.
+
+## Review pass update — desktop API and updater lifecycle
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/desktop_api.cpp/.h` (file allow-list, save/transfer lifecycle, async IO worker, update-check hook construction and teardown)
+- `native/desktop/shared/shell_core.cpp/.h` (shell shutdown ordering and ownership of platform-facing services)
+- `native/desktop/shared/update_check.cpp/.h` and `native/desktop/tests/test_update_check.cpp` (detached update worker, hook lifetime, close-during-check coverage)
+- `native/desktop/mac/main_mac.mm` and `native/desktop/win/main_win.cpp` (platform object ownership and native updater callbacks)
+
+**Result:** NAT-034 is an additional reportable lifecycle issue. The normal file IO worker is explicitly stopped and joined by `DesktopApi::stopIo`, and the bridge/session shutdown ordering keeps the live host alive until its worker exits. The updater is the exception: it detaches its check thread and its test covers checker destruction but not destruction of the raw platform object captured by the hooks. The inspected path, save-transfer cleanup and ordinary close handling did not yield another finding in this pass.
+
+**Verification limit:** Source inspection only. No macOS/Windows build, shutdown race reproduction, sanitizer, or network test was performed. The report now has 33 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-034); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
