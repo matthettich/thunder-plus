@@ -1185,3 +1185,24 @@ This is distinct from NAT-033, which concerns exceptions thrown during the lifet
 **Coverage gap:** No allocation-failure injection or JNI-level test was found in this pass for failure during project-byte copying, `PadSet` construction/rendering, slot-vector growth, or response construction. The report's existing NAT-029 verification recommendations apply.
 
 **Verification limit:** Read-only source inspection. No Android build, JNI runtime fault injection, emulator, or device run was performed. No source, test, build, or configuration files were changed; the retained finding count remains 40 (NAT-001–009, NAT-011–041; NAT-010 withdrawn).
+
+
+## NAT-042 — Android live JNI array adapters allow allocation exceptions to escape into the VM
+
+**Severity:** P2  
+**Status:** Confirmed source-level JNI exception-boundary gap
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_jni.cpp`, `bytesOf()` (lines 800–805), used by `nativeFxPlan()`, `nativeMasterConfig()`, and `nativeChainEdit()`
+- `native/android/app/src/main/cpp/live_jni.cpp`, `nativeVarSet()` (lines 948–953)
+- `native/android/app/src/main/cpp/live_jni.cpp`, `nativeFxParam()` (lines 983–986)
+- `native/android/app/src/main/cpp/live_jni.cpp`, `nativeFxValues()` (lines 996–1001)
+- `native/android/app/src/main/cpp/live_jni.cpp`, `nativePadChop()` (lines 1057–1068)
+
+**Issue:** These page-facing JNI adapters allocate C++ storage before posting work to the live engine's control thread, but do not establish a JNI-level exception boundary around those allocations. The shared `bytesOf()` helper allocates a shared vector and resizes it; `nativeVarSet()` allocates a caller-sized float vector; `nativeFxParam()` allocates a shared fixed array; `nativeFxValues()` allocates a shared double vector; and `nativePadChop()` allocates and resizes a vector from the supplied Java array. The FX-plan, master-config and chain-edit entry points inherit the same `bytesOf()` failure path. A `std::bad_alloc` (or another C++ exception from the wrapper work) can therefore unwind through the JNI native method instead of returning a stable error code. The core API's exception translation cannot protect these wrapper allocations because they happen before the `eng->call()` / C API boundary.
+
+This is separate from NAT-012's caller-sized allocation and core-limit ordering, and from NAT-029's song/kit/project loading wrappers: this finding covers the ordinary live-control array adapters.
+
+**Suggested verification/fix:** Put a shared exception-translation guard around each JNI entry point (or route all live JNI calls through one guarded adapter), translating allocation failures to a documented status code while preserving any pending Java exception from JNI array access. Keep the guard around both the copy/allocation and the control call. Add allocation-failure injection for the shared byte helper, float/double vector construction and resize, and response/control preparation; verify Java receives a controlled failure and the process remains alive.
+
+**Confidence:** Confirmed source-level missing JNI exception boundary around the listed throwing allocations. No JNI fault injection, Android build, emulator, or device run was performed.
