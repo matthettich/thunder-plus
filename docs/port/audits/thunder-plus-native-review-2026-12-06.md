@@ -36,7 +36,7 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-024 | P2 | Android PutStore offset arithmetic can wrap and falsely accept an out-of-range chunk | Confirmed source-level integer-wrap path |
 | NAT-025 | P2 | Android pad-chop and tuner JNI readers bypass the device-state lock | Confirmed unsynchronized source-level reads |
 | NAT-040 | P2 | Android MIDI host startup can publish a half-started host if sender-thread creation fails | Confirmed conditional startup rollback gap |
-| NAT-041 | P2 | Android native APK CI does not run when packaged root web assets change | Confirmed workflow path-filter gap |
+| NAT-041 | P2 | Native shell CI does not run when packaged root web assets change | Confirmed workflow path-filter gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -1141,32 +1141,35 @@ This is distinct from NAT-033, which concerns exceptions thrown during the lifet
 **Verification limit:** Read-only source and test inspection. No builds, CTest, Android Gradle/NDK build, sanitizers, JNI fault injection, emulator, or physical-device run was performed. The report remains at 39 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-040); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
 
 
-## NAT-041 — Android native APK CI does not run when packaged root web assets change
+## NAT-041 — Native shell CI does not run when packaged root web assets change
 
 **Severity:** P2  
 **Status:** Confirmed CI trigger/path-filter gap
 
 **Locations:**
 - `.github/workflows/native-android.yml`, `push.paths` and `pull_request.paths`
+- `.github/workflows/native-desktop.yml`, `push.paths` and `pull_request.paths`
 - `native/android/app/build.gradle.kts`, `copyWebAssets`
+- `native/desktop/cmake/copy_web.cmake` and `native/desktop/CMakeLists.txt`, `tpd_bundle_web`
 
-**Issue:** The Android workflow builds an APK whose assets are copied from the repository root: `index.html`, `manifest.webmanifest`, root `*.js`, and the `chains/`, `waves/`, `core/`, `fonts/`, `icons/`, `sounds/`, `wavetables/`, `pump/`, and `lxr/` trees. However, `.github/workflows/native-android.yml` triggers on pushes and pull requests only when `native/**` or the workflow file itself changes. A change to a packaged root asset (for example `index.html` or `pump/synth/pump-synth-engine.js`) therefore does not schedule the Android APK build, even though that change alters the app contents and can break the native shell's WebView integration. The general `tests.yml` workflow runs on pull requests, but its push trigger is limited to `beta` and `main`; it does not replace the Android packaging/build check on direct pushes to `native`. This is a CI blind spot rather than a source-code defect.
+**Issue:** The Android workflow builds an APK from repository-root assets (`index.html`, `manifest.webmanifest`, root `*.js`, and the `chains/`, `waves/`, `core/`, `fonts/`, `icons/`, `sounds/`, `wavetables/`, `pump/`, and `lxr/` trees). The native desktop shell also bundles root assets: `index.html`, `manifest.webmanifest`, `master-worklet.js`, `thunder-core-client.js`, `core/`, `icons/`, `fonts/`, `waves/`, `chains/`, `pump/`, `sounds/`, `wavetables/`, optional `lxr/`, and `THIRD_PARTY_NOTICES.md`. But `.github/workflows/native-android.yml` triggers only for `native/**` or its own workflow file, and `.github/workflows/native-desktop.yml` likewise filters to native source/build paths and its own workflow file; neither filter includes the repository-root web assets it packages. A root-only change (for example `index.html`, `pump/synth/pump-synth-engine.js`, `master-worklet.js`, or `icons/plus-icon-512.png`) therefore does not schedule the corresponding native shell build, even though it changes the shipped app bundle and may break the WebView integration. The general `tests.yml` workflow runs on pull requests, but its push trigger is limited to `beta` and `main`; it does not replace native shell packaging/build checks on direct pushes to `native`. This is a CI blind spot rather than a source-code defect.
 
-**Suggested verification/fix:** Expand both Android workflow path filters to include every root asset path consumed by `copyWebAssets` (including `index.html`, `manifest.webmanifest`, root `*.js`, and the listed asset trees), or use a broader trigger for the native branch. Add a workflow-path test or a documented change matrix so future asset additions cannot silently fall outside the filter. Verify that a root-only asset change on `native` schedules the Android APK job, while unrelated files still do not.
+**Suggested verification/fix:** Expand both native shell workflow path filters to include every root asset path consumed by their packaging steps (including `index.html`, `manifest.webmanifest`, root JS, icons, and the listed asset trees), or use a broader trigger for the native branch. Add a workflow-path test or documented change matrix so future asset additions cannot silently fall outside the filters. Verify that root-only asset changes on `native` schedule both the Android APK and desktop shell jobs, while unrelated files still do not.
 
-**Confidence:** Confirmed by comparing the workflow's path filters with Gradle's asset-copy inputs. No workflow was dispatched and no APK was built in this review.
+**Confidence:** Confirmed by comparing both shell workflows' path filters with the Gradle asset-copy and CMake web-bundle inputs. No workflow was dispatched and no APK or desktop shell was built in this review.
 
-## Review pass update — Android packaged-asset CI triggers
+## Review pass update — native shell packaged-asset CI triggers
 
 **Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
 
 **Additional files inspected:**
 - `.github/workflows/native-android.yml` — push / pull-request path filters and Android APK build job
 - `.github/workflows/native.yml` — native core workflow triggers
-- `.github/workflows/native-desktop.yml` — native desktop shell workflow triggers
+- `.github/workflows/native-desktop.yml` — push / pull-request path filters and desktop shell build jobs
 - `.github/workflows/tests.yml` — push and pull-request triggers
-- `native/android/app/build.gradle.kts` — exact web-asset copy inputs and packaging task
+- `native/android/app/build.gradle.kts` — exact Android web-asset copy inputs
+- `native/desktop/cmake/copy_web.cmake` and `native/desktop/CMakeLists.txt` — exact desktop web-bundle inputs and packaging task
 
-**Result:** NAT-041 is an additional reportable CI coverage gap. The Android package consumes root-level web assets but the Android workflow's path filters only observe `native/**` and its own workflow file. The existing Node/browser test workflow does not run on direct pushes to `native`, and it does not build the Android APK on pull requests either. The report now has 40 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-041); NAT-010 remains withdrawn.
+**Result:** NAT-041 is an additional reportable CI coverage gap affecting both native shell packages. Android and desktop bundle root-level web assets, but their workflows' path filters observe only native source/build paths and their own workflow files. The existing Node/browser test workflow does not run on direct pushes to `native`, and on pull requests it does not build either native shell package. The report now has 40 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-041); NAT-010 remains withdrawn.
 
 **Verification limit:** Workflow and build-script inspection only. No GitHub Actions workflow was dispatched, no APK was assembled, and no source, test, or workflow file was changed.
