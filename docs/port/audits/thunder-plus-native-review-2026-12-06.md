@@ -1333,3 +1333,39 @@ The local engine pointer going out of scope does not necessarily destroy the eng
 **Result:** No additional independently actionable finding was established in this pass. The desktop manager's input reader takes shared ownership snapshots of ports before draining; removed inputs are closed outside the registry lock, and both platform backends retain callback contexts until their callback source has been disconnected/stopped. The MIDI sender's SysEx allocation/exception path is already captured by NAT-033, so it was not duplicated. Existing manager tests cover normal hot-plug, input/output delivery, shutdown and restart; parser fuzz tests compare randomized split streams against a reference model.
 
 **Verification limit:** Read-only source and test inspection; test files were inspected but not executed. No builds, CTest, sanitizers, CoreMIDI/WinMM hardware, Android device/emulator, or MIDI loopback tests were run. No application source or tests were changed. The report retains 44 findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
+
+## NAT-046 — Null audio output can publish a running host without a callback worker
+
+**Severity:** P2  
+**Status:** Confirmed source-level startup rollback gap
+
+**Locations:**
+- `native/desktop/shared/audio_null.cpp`, `NullOut::start()`
+- `native/desktop/shared/live_host.cpp`, `LiveHost::start()` (publishes engine/output state before calling `out_->start()`)
+- `native/desktop/tests/test_audio_devices.cpp` (normal null-output start/close coverage; no worker-launch failure injection)
+
+**Issue:** `NullOut::start()` sets `run_ = true` using `exchange(true)` before constructing its worker thread. If `std::thread` construction throws (for example, thread-resource exhaustion), the method exits exceptionally with `run_` still true, `open_` still true, and no joinable worker. A subsequent `start()` sees the already-true flag and returns success without creating a thread. The output therefore appears started but never calls the engine's audio callback.
+
+This also bypasses the desktop host's normal startup rollback. `LiveHost::start()` publishes `eng_`, `out_`, `audioEng_` and related callback state before invoking `out_->start()`; unlike the explicit false-return path, an exception from the null backend is not caught and does not call `teardownLocked()`. The bridge's outer exception handling may report a command failure while the host remains active with a non-producing output until a later explicit teardown. The null backend is not just an unused stub: it is the documented no-device/headless output used by CI and the `--null-audio` path.
+
+**Suggested verification/fix:** Make `NullOut::start()` transactional: construct the worker under a guarded startup path and restore `run_ = false` if construction fails; only report started after a joinable worker exists. Also make `LiveHost::start()` exception-safe around output startup so any thrown backend error follows the same teardown path as a false return. Add an injectable thread-launch failure test asserting startup returns a controlled error, `host.active()` is false, no callback worker remains, and a subsequent start after clearing the fault succeeds.
+
+**Confidence:** Confirmed from state-transition ordering and the caller's missing exception rollback; actual thread-resource exhaustion is conditional. No fault injection, build, test execution, sanitizer, or audio runtime test was performed.
+
+
+## Review pass update — desktop miniaudio and null-output lifecycle
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/desktop/shared/audio_miniaudio.cpp` — output/capture device initialization, start/close, data and notification callbacks, latency refresh
+- `native/desktop/shared/audio_null.cpp` — null-output worker start, callback loop and join
+- `native/desktop/shared/audio_in.h` and `audio_out.h` — callback and close contracts
+- `native/desktop/shared/input_capture.cpp` — capture stream lifetime and drain-worker interaction
+- `native/desktop/shared/audio_devices.cpp` and `native/desktop/tests/test_audio_devices.cpp` — device model, settings and null-output lifecycle tests
+- `native/desktop/shared/live_host.cpp` — output startup publication and rollback path
+- `native/desktop/CMakeLists.txt` — null backend usage in the headless/shared target and miniaudio shell target composition
+
+**Result:** NAT-046 is an additional null-backend startup failure mode. The miniaudio close paths uninitialize the device before callback state is released, consistent with the interface's no-callback-after-close contract. The null backend's ordinary lifecycle is covered, but its worker-construction failure is not; its run flag is set before thread construction, and the host does not catch an exception from output startup after publishing engine state. NAT-044 remains the separate input-capture drain-thread failure.
+
+**Verification limit:** Read-only source and test inspection; tests were inspected but not executed. No builds, CTest, thread-creation fault injection, sanitizers, Windows/macOS audio hardware, or physical audio-device runs were performed. No application source or tests were changed. The report now has 45 retained findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
