@@ -374,3 +374,14 @@ test('phone resync: kill switch, scope (phones only, Page sequencer, no take-ups
   assert.match(pump, /document\.hidden && !\(tp\.rsUntil > performance\.now\(\)\) \? 1\.2/, 'the hidden look-ahead stays short for a few seconds after a hold');
   assert.match(src, /held \$\{P\.rs \|\| 0\}× \(\$\{\(P\.rsS \|\| 0\)\.toFixed\(2\)\} s\)/, 'the report line counts holds');
 });
+
+/* ───────── new songs: 32-step patterns at 8 lines per beat (owner, 6 Dec); saved songs load as they were ───────── */
+test('a new empty song has 32-step patterns and LPB 8; a saved song without those fields still loads at 16 / LPB 4', () => {
+  const song = cut('index.html', /function freshSong\(\)\{[\s\S]*?\n\}\n/, 'freshSong');
+  assert.match(song, /lpb:8, ticks:TICKS, dlen:32, plen:new Array\(NPH\)\.fill\(32\)/, 'a new song: LPB 8, default pattern length 32 for the song and every pattern');
+  const c = sandbox({ NT: 16, NI: 4, NPH: 4, TICKS: 6, PERF_PARTS: 1, freshInst: () => ({}), freshMix: () => ({}), freshChainFx: () => ({}), mstPumpFresh: () => ({}), freshMst: () => ({}), freshPerf: () => ({}) });
+  vm.runInContext(song + '\nthis.S = freshSong();', c);
+  assert.equal(c.S.dlen, 32); assert.equal(c.S.lpb, 8); assert.ok(c.S.plen.length === 4 && c.S.plen.every(v => v === 32), 'every pattern is 32 steps');
+  const norm = cut('index.html', /  S\.lpb = clamp\(int\(j\.lpb, 4\), 1, 16\); S\.ticks = [^\n]*\n/, 'normSong timing line');
+  assert.match(norm, /int\(j\.lpb, 4\)/); assert.match(norm, /int\(j\.dlen, 16\)/, 'a saved song without these fields keeps the old 16 / LPB 4');
+});

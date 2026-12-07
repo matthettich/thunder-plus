@@ -8872,7 +8872,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=28';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=29';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -16242,11 +16242,16 @@ const updPdc = makeSeg($('segPdc'), [['auto', 'Auto'], ['on', 'On'], ['off', 'Of
    Shown only where the engine has it (the native apps: hello caps.lowLat); the page's own engine (pump.wasm of an older pump) does not. The engine takes it at the next PLAY (switching mid-song would jump
    the sound by the look-ahead); renders and exports always keep the full look-ahead. The client sends it (lowlat.set) before each PLAY and whenever it changes. */
 const lowLatOn = () => aset.lowLat !== false;
+/* THE WEB ENGINE (6 Dec, build 777): the same row on the page's own engine, with its OWN choice, aset.lowLatWeb, OFF unless switched on (the native one, aset.lowLat, stays ON unless switched off: two keys, so a stored native choice never
+   flips the web one). On: at the next PLAY (never mid-song) pump MASTER on the master chain gets its low-latency mode (pump.wasm: pump_hold 3, 4) and the page's safety limiter looks ahead 1 ms instead of 3 (llwLatch, below).
+   Exports and renders keep the full look-ahead. Where the native engine is on, the row is the native one. */
+const lowLatWebOn = () => aset.lowLatWeb === true;
 const ncLowLatOk = () => { try { const C = NCON() && NC(); return !!(C && C.lowLatOk && C.lowLatOk()); } catch(e){ return false; } };
-const updLowLat = makeSeg($('segLowLat'), [[1, 'On'], [0, 'Off']], () => lowLatOn() ? 1 : 0, v => {
-  aset.lowLat = !!v; asetSave(); try { if (ncLowLatOk()) NC().lowLatSync(); } catch(e){ tpLog('low latency: could not send the setting', e); }
+const updLowLat = makeSeg($('segLowLat'), [[1, 'On'], [0, 'Off']], () => (ncLowLatOk() ? lowLatOn() : lowLatWebOn()) ? 1 : 0, v => {
+  if (ncLowLatOk()){ aset.lowLat = !!v; asetSave(); try { NC().lowLatSync(); } catch(e){ tpLog('low latency: could not send the setting', e); } }
+  else { aset.lowLatWeb = !!v; asetSave(); }
   toast((v ? 'Low latency on' : 'Low latency off') + (tp && tp.on ? ': from the next PLAY (stop and play again to hear it).' : ': from the next PLAY.'), 3000); });
-function lowLatRow(){ const r = $('lowLatRow'); if (r) r.hidden = !ncLowLatOk(); updLowLat(); }
+function lowLatRow(){ const r = $('lowLatRow'); if (r) r.hidden = !(ncLowLatOk() || !NCON()); updLowLat(); }
 /* THE ONE-TIME NOTICE (owner, 14 Nov: people who had it OFF now get AUTO, so say so once): the first time on this device that AUTO
    really delays something (T > 0), as an effect is added, PLAY starts or the setting changes: one toast, never in a render. */
 function pdcWho(sr){ let w = null;
@@ -18304,7 +18309,7 @@ function msend(bytes, t, early, p){
 let moFxT = 0, moFxAt = -1e9;
 function moFxLat(){
   const now = performance.now(); if (now - moFxAt < 250) return moFxT; moFxAt = now;
-  try { const sr = ctx.sampleRate; moFxT = ((S.mst ? mstLatency(S.mst, sr) : 0) + pumpChainLatency(S.mfx, sr) + safeLatency(sr)) / sr + (pdcModeOf() === 'auto' && !(typeof tp !== 'undefined' && tp && tp.on) ? 0 : pdcPlan(sr).T); } catch(e){ moFxT = 0; }   /* (AUTO, stopped: the tracks are not delayed, so neither is what the screen shows) */
+  try { const sr = ctx.sampleRate; moFxT = ((S.mst ? mstLatency(S.mst, sr) : 0) + pumpChainLatency(S.mfx, sr, true) + safeLatency(sr)) / sr + (pdcModeOf() === 'auto' && !(typeof tp !== 'undefined' && tp && tp.on) ? 0 : pdcPlan(sr).T); } catch(e){ moFxT = 0; }   /* (AUTO, stopped: the tracks are not delayed, so neither is what the screen shows) */
   return moFxT; }
 /* OUTBOX (owner, 7 Nov: "midi notes keep playing for a couple of notes after stop"). The sequencers book notes up to 0.25 s
    ahead (more in a hidden tab), and a message handed to Web MIDI can't be taken back (Chrome / Electron have no clear()), so a
@@ -21174,7 +21179,7 @@ const PumpFX = window.PumpFX = (() => {
     },
     onChange(cb){ watchers.add(cb); return () => watchers.delete(cb); },
     latency(t, k){ const f = slotOf(t, k); if (!f) return null; const v = lats.get((t >= NT ? 'M' : t) + '/' + keyOf(k, f));
-      return v != null ? v : pumpMain ? pumpLatencyOf(f, ctx ? ctx.sampleRate : 48000) : null; },   // reported by the worklet, else worked out here
+      return v != null ? v : pumpMain ? pumpLatencyOf(f, ctx ? ctx.sampleRate : 48000, t >= NT) : null; },   // reported by the worklet, else worked out here
     format(type, sym, v){ const p = spec(type, sym); return p ? pumpFmt(p, v) : String(v); },
     toNorm(type, sym, v){ const p = spec(type, sym); return p ? pumpNorm(p, v) : 0; },
     fromNorm(type, sym, x){ const p = spec(type, sym); return p ? pumpFrom(p, x) : 0; },
@@ -21309,13 +21314,14 @@ function mstSetOn(v){
   K.forEach(k => S.mfx[k].on = !!v); fxChanged(NT); saveS(); mstLabel();
 }
 // The live list the worklet gets: on slots only, with each slot's parameters mapped for this rate and tempo.
-function tfxChain(A, sr, bpm){
+function tfxChain(A, sr, bpm, live){   // live: the master chain going to the live worklet (pump MASTER's low-latency mode, llwMode); a render's chain is always the full one
   const out = [];
   // Switched-off slots go too (on:false): the tracker's FXO can switch them on while the song plays.
   (A || []).forEach((f, k) => { if (!f || !TFX[f.type]) return;
     if (TFX[f.type].pump){ pumpSync(f); const P = TFX[f.type], fx = pumpFx(P.pump);   // …PUMP: every value, in the plugin's parameter order
       out.push({key:k + ':' + f.type, pt:P.pt, pv:fx.params.map(p => f.pump[p.s] ?? p.def), bi:pumpIdx[P.pump].bypass ?? -1, on:!!f.on, slot:k, sck:+f.sck || 0,
         cr:PUMP_CREATIVE.has(P.pump) || P.pump === 'master', clk:P.pump === 'gate' || P.pump === 'stutter' || P.pump === 'chop',
+        ...(live && llwMode(f) ? {ll:llwMode(f)} : {}),
         ...(f.pst ? {pst:Object.fromEntries(Object.entries(f.pst).filter(([key]) => !(PUMP_STATE_UI[P.pump] || []).includes(key))), pso:PUMP_STATE_OUT[P.pump] || []} : {})}); return; }   // …PUMP MASTER: its learned analysis   // …PUMP CREATIVE: the transport; clk: keep running on the clock while silent
     if (TFX[f.type].mod){ out.push({key:k + ':' + f.type, mod:TFX[f.type].mod, mp:TFX[f.type].map(f, sr, bpm), bpm, on:!!f.on, slot:k}); return; }   // a shared module (MODFX)
     const p = new Array(12).fill(0); TFX[f.type].map(f, sr, bpm).forEach((v, i) => p[i] = v); out.push({key:k + ':' + f.type, t:TFX[f.type].id, p, on:!!f.on, slot:k}); });
@@ -21412,11 +21418,14 @@ class ThunderFx extends AudioWorkletProcessor {
       if (x._initialize) x._initialize(); g.__pumpX = x; return x; } catch (e){ g.__pumpBytes = null; g.__pumpMod = null; return null; }
   }
   pumpIO(P){ if (this.pbuf !== P.memory.buffer){ this.pbuf = P.memory.buffer; this.pIO = [0, 1, 2, 3].map(c => new Float32Array(this.pbuf, P.pump_io(c), 128)); } return this.pIO; }
+  // LOW LATENCY (web, build 777): pump MASTER's mode (pump_hold kind 3, a = 4, b = on, c = RESONANCE kept): right after pump_new, or when the page latches a new one at PLAY (the player is silent then; the plugin clears its delays at once)
+  pumpLL(P, s){ try { P.pump_hold(s.pu, 3, 4, s.ll ? 1 : 0, s.ll === 2 ? 1 : 0, 0); } catch (e){} }
   pumpNew(P, s){
     const st = new Float32Array(P.memory.buffer, P.pump_stage(), 512);
     for (let j = 0; j < s.pv.length && j < 512; j++) st[j] = s.pv[j];
     if (s.bi >= 0) st[s.bi] = s.byp ? 1 : 0;
     s.pu = P.pump_new(s.pt, sampleRate); s.dirty = false;
+    if (s.ll && s.pu >= 0) this.pumpLL(P, s);
     s.pn = P.pump_nparams(s.pt);   /* the wasm's own parameter count for this plugin: pumpRun never writes more floats than it (build 635) */
     s.psIn = {}; if (s.pu >= 0 && s.pst) for (const key in s.pst){ if (s.pst[key]) this.pumpState(P, s, key, s.pst[key]); s.psIn[key] = s.pst[key]; }   // …PUMP STATE
     return s.pu >= 0;
@@ -21492,8 +21501,8 @@ class ThunderFx extends AudioWorkletProcessor {
       if (c.pt !== undefined){   // …PUMP: a pump effect. Until pump.wasm reaches this audio thread the sound passes.
         const P = this.pumpX();
         if (!P){ if (!this.pumpAsked){ this.pumpAsked = true; this.port.postMessage({needPump:true}); } continue; }
-        if (i >= 0 && old[i].pu !== undefined && old[i].pt === c.pt && old[i].pu >= 0 && !old[i].dead){ s = old[i]; old.splice(i, 1); if (s.rd && !s.pch){ const a = s.pv, b = c.pv; if (a.length !== b.length) s.pch = true; else for (let j = 0; j < a.length; j++) if (a[j] !== b[j]){ s.pch = true; break; } } s.pv = c.pv; s.dirty = true; }
-        else { s = {key:c.key, h:-2, pt:c.pt, pv:c.pv, bi:c.bi, byp:!on, pst:c.pst};
+        if (i >= 0 && old[i].pu !== undefined && old[i].pt === c.pt && old[i].pu >= 0 && !old[i].dead){ s = old[i]; old.splice(i, 1); if (s.rd && !s.pch){ const a = s.pv, b = c.pv; if (a.length !== b.length) s.pch = true; else for (let j = 0; j < a.length; j++) if (a[j] !== b[j]){ s.pch = true; break; } } s.pv = c.pv; s.dirty = true; if ((c.ll | 0) !== (s.ll | 0)){ s.ll = c.ll | 0; if (s.pu >= 0) this.pumpLL(P, s); } }
+        else { s = {key:c.key, h:-2, pt:c.pt, pv:c.pv, bi:c.bi, byp:!on, pst:c.pst, ll:c.ll | 0};
           try { if (!this.pumpNew(P, s)) continue; } catch (e){ continue; } }
         s.on = on; s.slot = slot; s.sck = c.sck | 0; s.cr = !!c.cr; s.clk = !!c.clk;
         if (c.pst){ s.pst = c.pst; s.pso = c.pso; s.psIn = s.psIn || {};   // …PUMP STATE: new text from the app (a load, undo, FORGET, the window) goes in
@@ -22176,13 +22185,13 @@ function pumpToChains(b){ try { if (typeof rt !== 'undefined' && rt && rt.pl && 
 // A copy on this thread, only to ask a slot's latency (renders line the master up by it; the FX screen says it before
 // the audio has started): the same code the worklet runs, so the same number.
 let pumpMain = null; const pumpLatCache = new Map();
-function pumpLatencyOf(f, sr){
+function pumpLatencyOf(f, sr, live){
   if (!pumpMain || !f || !isPumpT(f.type)) return 0;
-  const P = TFX[f.type], vals = pumpFx(P.pump).params.map(p => f.pump[p.s] ?? p.def), key = P.pt + '/' + sr + '/' + vals.join(',');
+  const P = TFX[f.type], vals = pumpFx(P.pump).params.map(p => f.pump[p.s] ?? p.def), ll = live ? llwMode(f) : 0, key = P.pt + '/' + sr + '/' + vals.join(',') + (ll ? '/ll' + ll : '');   // live: the master chain's pump MASTER in its low-latency mode (llwMode), what the worklet runs
   if (pumpLatCache.has(key)) return pumpLatCache.get(key);
   let lat = 0;
   try { const st = new Float32Array(pumpMain.memory.buffer, pumpMain.pump_stage(), 512); vals.forEach((v, i) => st[i] = v);
-    const h = pumpMain.pump_new(P.pt, sr); if (h >= 0){ lat = pumpMain.pump_latency(h); pumpMain.pump_free(h); } } catch(e){ lat = 0; }
+    const h = pumpMain.pump_new(P.pt, sr); if (h >= 0){ if (ll) pumpMain.pump_hold(h, 3, 4, 1, ll === 2 ? 1 : 0, 0); lat = pumpMain.pump_latency(h); pumpMain.pump_free(h); } } catch(e){ lat = 0; }
   if (pumpLatCache.size > 200) pumpLatCache.clear();
   pumpLatCache.set(key, lat); return lat;
 }
@@ -22192,8 +22201,21 @@ function pumpLatencyOf(f, sr){
 // (so switching it, by hand or with FXO, never moves the timing); counting only the slots that are ON left renders late by
 // the OFF slots' latency (owner's song: 4454 samples) and LATENCY COMP lined tracks up without them. Only a pump effect with
 // no bypass of its own (METER) is skipped whole by the worklet when OFF, so it adds nothing then.
-const pumpSlotLat = (f, sr) => f && isPumpT(f.type) && (f.on || pumpIdx[TFX[f.type].pump].bypass != null) ? pumpLatencyOf(f, sr) : 0;
-const pumpChainLatency = (A, sr) => (A || []).reduce((n, f) => n + pumpSlotLat(f, sr), 0);
+const pumpSlotLat = (f, sr, live) => f && isPumpT(f.type) && (f.on || pumpIdx[TFX[f.type].pump].bypass != null) ? pumpLatencyOf(f, sr, live) : 0;
+const pumpChainLatency = (A, sr, live) => (A || []).reduce((n, f) => n + pumpSlotLat(f, sr, live), 0);   // live (the master chain, as it plays now): pump MASTER's low-latency mode counts; renders / exports never pass it
+/* LOW LATENCY on the web engine (6 Dec, build 777; see lowLatWebOn). LLW.on is LATCHED at PLAY (llwLatch) and nowhere else: the latency never moves mid-song. llwMode(f): 0 = full (pump MASTER off the master chain, or low latency off),
+   1 = low latency, RESONANCE out of the path, 2 = low latency with RESONANCE kept in (it was ON at PLAY). Worked out once per slot per latch (LLW.res), so switching RESONANCE mid-song is heard from the next PLAY, as on native. */
+const LLW = {on:false, res:new WeakMap()};
+function llwMode(f){
+  if (!LLW.on || !f || !isPumpT(f.type) || TFX[f.type].pump !== 'master') return 0;
+  let m = LLW.res.get(f); if (m === undefined){ m = f.pump && +f.pump.resonance_on >= 0.5 ? 2 : 1; LLW.res.set(f, m); }
+  return m; }
+/* Latched at PLAY (tStart, from stopped; a PLAY that jumps mid-song keeps the song's): the setting, each master pump MASTER's mode, and the safety limiter's look-ahead (1 ms on, 3 off). The master chain is sent again so the worklet takes it
+   before the first note; a limiter whose look changes clears its delay line (the player is silent at PLAY). Never called by the Settings row. */
+function llwLatch(){
+  const was = LLW.on, on = lowLatWebOn(); LLW.on = on; LLW.res = new WeakMap();
+  const look = on ? SAFE_LOW_LOOK : SAFE_LIM.lim.look; if (look !== safeLook){ safeLook = look; for (const f of safeLims) try { f._look(look); } catch(e){} }
+  if (on || was){ moFxAt = -1e9; try { if (rt) rtFx(NT); } catch(e){ tpLog('low latency: master effects', e); } } }
 /* LATENCY COMPENSATION (owner, 1 Nov: Audio & MIDI → LATENCY COMP, off by default). The pump effects that look ahead (LIMIT,
    CALM, TONE, linear-phase EQ…) make a track or bus play late. With the option on, every path to the master is delayed to
    the latest one: pdcPlan() works out, from the song alone (no audio nodes, so renders get the same answer), each track's
@@ -22447,7 +22469,7 @@ function freshSong(){
   return {app:'thunder-song', v:6, flx256:true, gat00:true, name:'Song 1', bpm:120, swing:50, swingB:2, limiter:true, renderFrom:0, master:255, mout:255, chainPatch:null,
     song:Array.from({length:256}, () => new Array(NT + 1).fill(-1)), chains:new Array(NPH).fill(null), phrases:new Array(NPH).fill(null),
     insts:Array.from({length:NI}, (_, i) => freshInst(i)), mix:Array.from({length:NT}, freshMix),
-    tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:16, plen:new Array(NPH).fill(16), plpb:new Array(NPH).fill(0),
+    tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:32, plen:new Array(NPH).fill(32), plpb:new Array(NPH).fill(0),
     ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), lfs:[], parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
 }
 const int = (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d;
@@ -24917,8 +24939,11 @@ function mkLimiter(ac){ const c = ac.createDynamicsCompressor(); c.threshold.val
    measured, a two-note Organ chord came out of it at 1.06 and clipped, eight notes at 1.33. It stays only as the stand-in
    until the worklet has loaded (or where it can't). safeLim returns the input to connect to; ._drop() takes it apart. */
 const SAFE_LIM = {lim:{on:true, drive:0, ceil:-1, rel:120, look:3, tp:true}};
-const safeLatency = sr => Math.max(1, Math.round(sr * SAFE_LIM.lim.look / 1000));
-function safeWk(ac){ return new AudioWorkletNode(ac, 'thunder-master', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], channelCount:2, channelCountMode:'explicit', processorOptions:{set:SAFE_LIM, meters:false}}); }
+/* LOW LATENCY on the web engine (build 777): the live safety limiter looks ahead SAFE_LOW_LOOK (1 ms) instead of 3 from a PLAY that latched it (llwLatch); safeLook is that live value. A render / export (safeWk(oc, true), safeLatency(sr, true)) always keeps the 3 ms. */
+let safeLook = SAFE_LIM.lim.look; const SAFE_LOW_LOOK = 1;
+const safeSet = look => ({lim:Object.assign({}, SAFE_LIM.lim, {look})});
+const safeLatency = (sr, full) => Math.max(1, Math.round(sr * (full ? SAFE_LIM.lim.look : safeLook) / 1000));
+function safeWk(ac, full){ return new AudioWorkletNode(ac, 'thunder-master', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], channelCount:2, channelCountMode:'explicit', processorOptions:{set:full ? SAFE_LIM : safeSet(safeLook), meters:false}}); }
 // The stand-in (the first notes of a session, before the worklet loads): the compressor, then a soft clip that can't
 // pass −1 dBFS, so even those never clip at the output.
 let softCurve = null;
@@ -24941,7 +24966,7 @@ function safeLim(ac, dest){
       gs.gain.setValueAtTime(1, t); gs.gain.linearRampToValueAtTime(0, t + 0.04); gw.gain.setValueAtTime(0, t); gw.gain.linearRampToValueAtTime(1, t + 0.04);
       setTimeout(() => { if (dead) return; try { inp.disconnect(stand); stand.disconnect(); sc.disconnect(); gs.disconnect(); } catch(e){} }, 120);
     } catch(e){ wk = null; } }); };
-  inp._up = () => upgrade(true); safeLims.add(inp);
+  inp._up = () => upgrade(true); inp._look = look => { if (wk) try { wk.port.postMessage({set:safeSet(look)}); } catch(e){} }; safeLims.add(inp);
   if (!(wkLazy() && ac === ctx)) upgrade(false); else if (wkUsed(ac).size) upgrade(true);
   inp._drop = () => { dead = true; safeLims.delete(inp); try { inp.disconnect(); sc.disconnect(); } catch(e){} for (const n of extra) try { n.disconnect(); } catch(e){} if (wk){ try { wk.port.postMessage({dispose:true}); wk.disconnect(); } catch(e){} } };
   return inp;
@@ -25531,7 +25556,7 @@ function rtFx(t){
   if (wkLazy()) wkFxAsk(t);   // phones: the effects / chains modules load when something needs them
   if (t < NT) return rt.pl.setFx(t, tfxChain(S.tfx[t], ctx.sampleRate, S.bpm), rt.fxOk);
   // (setFx re-seats inp -> [chains?] -> [fx?] -> g, and retries when the chains module finishes loading.)
-  const chain = rt.fxOk ? tfxChain(S.mfx, ctx.sampleRate, S.bpm) : [];
+  const chain = rt.fxOk ? tfxChain(S.mfx, ctx.sampleRate, S.bpm, true) : [];
   if (chain.length){ if (rt.mfx){ rt.mfx.port.postMessage(chain); rt.pl.mfxKeys(); } else { try { rt.mfx = tfxNode(ctx, chain, 'fx:' + MT); } catch(e){ rt.mfx = null; } rt.pl.setMfx(rt.mfx); rtRoute(); } }
   else if (rt.mfx){ rt.mfx.port.postMessage(null); try { rt.mfx.disconnect(); } catch(e){} rt.mfx = null; rt.pl.setMfx(null); rtRoute(); }
 }
@@ -25748,6 +25773,7 @@ function tStart(mode, o){
   if (typeof varPrefetch === 'function') varPrefetch();   // MUT / GEN
   if (mode === 'song' && loopPat && !(o && o.loop)){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
   const wasOn = tp.on;   // REC: no count-in when PLAY jumps somewhere else mid-song
+  if (!wasOn) try { llwLatch(); } catch(e){ tpLog('low latency latch', e); }   // LOW LATENCY (web, build 777): taken here, from stopped, and never mid-song
   if (lk) lk.restart = true; try { tStop(true); } finally { if (lk) lk.restart = false; }   // ABLETON LINK: a restart is no STOP for the peers
   // RESUME: carry on from where the song stopped, if the cursor hasn't moved since (and not for a loop)
   // HAND-OVER (o.rz): carry on at that exact step, whatever RESUME is set to (seqHandover)
@@ -27033,7 +27059,7 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   const M = S.mst, useM = !!(masterFx && M && M.on);
   let lat = (useM ? mstLatency(M, sr) : 0) + (masterFx ? pumpChainLatency(S.mfx, sr) : 0);   // …PUMP: the master's pump effects' latency too
   lat += Math.round(pdcPlan(sr).T * sr);   // LATENCY COMPENSATION: everything plays T later, so the render trims it too
-  const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new O(2, N + lat + (lim ? safeLatency(sr) : 0), sr), out = oc.createGain();
+  const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new O(2, N + lat + (lim ? safeLatency(sr, true) : 0), sr), out = oc.createGain();
   out.gain.value = curve(S.master);
   // GAIN STAGING (27 Oct): the master OUT fader, last, as live (stems too, as MASTER is, so they still add up to the mix)
   const mo = oc.createGain(); mo.gain.value = curve(S.mout == null ? 255 : S.mout); mo.connect(oc.destination);
@@ -27049,8 +27075,8 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   let mLim = false;
   if (useM){ const wkOk = mstNeedsWk(M) ? await mwReady(oc) : true; const ch = mstChain(oc, M, false); head.connect(ch.input); head = ch.output; mLim = !!(ch.wk && M.lim.on); if (!wkOk && mstNeedsWk(M)) toastErr('Mastering effects couldn’t load for this render; EQ only.'); }
   if (lim && !mLim){
-    let wk = null; if (await mwReady(oc)) try { wk = safeWk(oc); } catch(e){ wk = null; }
-    if (wk){ head.connect(wk); wk.connect(mo); lat += safeLatency(sr); }   // its lookahead delays the mix: trimmed below
+    let wk = null; if (await mwReady(oc)) try { wk = safeWk(oc, true); } catch(e){ wk = null; }
+    if (wk){ head.connect(wk); wk.connect(mo); lat += safeLatency(sr, true); }   // its lookahead delays the mix: trimmed below
     else { const c = mkLimiter(oc); head.connect(c); c.connect(mo); }
   } else head.connect(mo);
   if (evs.some(e => e.type === 'note' && isLivePad(e.pad))) await bassReady(oc);
@@ -28093,7 +28119,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 776;
+const BUILD = 779;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38916,6 +38942,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [779, '6 Dec', ['Native apps: changing one pad’s preset or a knob on a live pad (Machine, Bass, Acid, Voice, the pump synths) now updates just that pad while a song plays, instead of rebuilding every pad (about a second on a big kit). Needs an app build that supports it; older builds work as before.']],
+  [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song begins with one bar at 32nd-note resolution. Songs you saved before open exactly as they were.']],
+  [777, '6 Dec', ['Web: Settings → Sound → Timing → Low latency (live) is now on the web version too (Off by default). On, pump MASTER on the master and the safety limiter skip most of their look-ahead from the next PLAY, so pads you tap while a song plays answer sooner. Exports keep the full look-ahead.']],
   [776, '6 Dec', ['pump effects: TUNE and STUTTER (and VOX) in a song now play without the clicks they could make; the pump engine is rebuilt from the same version the native apps use.']],
   [775, '5 Dec', ['Native apps: pads you tap answer sooner while a song plays. The master’s pump MASTER and safety limiter skip most of their look-ahead on the native engine (about 90 ms less on a song with pump MASTER, CALM and TONE on the master). Settings → Sound → Low latency (live), on by default; it takes effect at the next PLAY. Exports keep the full look-ahead.']],
   [774, '5 Dec', ['…chains and …waves on a touch screen: picking a cable up no longer rearranges a collapsed module under your finger, so two quick taps on a patched input put the cable back and never open a menu.']],

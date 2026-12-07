@@ -74,7 +74,7 @@ test('(a) the Settings value "Native (beta)" (was "Native core (test)") is liste
 // ---- (b) source guards -----------------------------------------------------------------------------------------------------------
 test('(b) branch count: PC1 + PC3 own rows 1, 2, 3, 4, 5, 6, 15, 16, 17 and 18 of N2-PAGE-CLIENT 4.3 (and the two media-session guards), PC2 adds 7, 8 (two), 9, 10 (two); a new NCON() / tp.nc use needs a row there and a change here', () => {
   const at = re => (src.split('\n').map((l, i) => re.test(l) ? i + 1 : 0).filter(Boolean));
-  assert.equal((src.match(/\bNCON\(\)/g) || []).length, 28, 'NCON() occurrences: build 775 ncLowLatOk (LOW LATENCY: Settings shows the row only where the engine has it; read only), build 771 ncCountInOk (REC-NATIVE: the client can send the count-in; read only), build 755 PumpFX.hold (a LEARN / hold has no pump slot on a native run: it returns false so the window says so, no engine call), build 724 metSync (the click setting, only through the client\'s own metroSync), ncMeters (build 722, the draw() meter feed), the hush in tStart (the page engine never starts over a native run the page lost track of); DIAG-1 nativeWhyShow and the tStart report line (both only read, both inside the `thunderCore || native` guard); PC7 natC() (the one gate of Settings > Audio, the recorder and MIDI on the desktop shell); padSR (PC1), tStart (4), saveS (6), resetAudio (17); coreBuf, coreKit, coreKitCheck, coreVar, setSong, setKit (PC2); mfSet, the OUT bar drag, pdcSet, thunderChains.param (PC4); fxDynNodeOf (M5)');
+  assert.equal((src.match(/\bNCON\(\)/g) || []).length, 29, 'NCON() occurrences: build 777 lowLatRow (the web Low latency row shows where no native client is on; read only), build 775 ncLowLatOk (LOW LATENCY: Settings shows the row only where the engine has it; read only), build 771 ncCountInOk (REC-NATIVE: the client can send the count-in; read only), build 755 PumpFX.hold (a LEARN / hold has no pump slot on a native run: it returns false so the window says so, no engine call), build 724 metSync (the click setting, only through the client\'s own metroSync), ncMeters (build 722, the draw() meter feed), the hush in tStart (the page engine never starts over a native run the page lost track of); DIAG-1 nativeWhyShow and the tStart report line (both only read, both inside the `thunderCore || native` guard); PC7 natC() (the one gate of Settings > Audio, the recorder and MIDI on the desktop shell); padSR (PC1), tStart (4), saveS (6), resetAudio (17); coreBuf, coreKit, coreKitCheck, coreVar, setSong, setKit (PC2); mfSet, the OUT bar drag, pdcSet, thunderChains.param (PC4); fxDynNodeOf (M5)');
   assert.equal((src.match(/\bNC\(\)/g) || []).length, 31, 'NC() occurrences: build 775 ncLowLatOk and the Settings row\'s lowLatSync (2), build 771 ncCountInOk (1), build 769 PumpFX.hold (2: NC().fxHoldOn, the shell takes holds with caps.fxHold); build 761 nativeClockText (1, read-only report block); build 724 metSync (2), updCore\'s getter (none since build 757: ncWantNative decides); DIAG-1 nativeDiag (2) and the tStart report line (why); PC7 natC(); padSR, tStart x3 (can, start, hush), tStop (5), saveS, resetAudio, corePost (16); coreBuf, coreKit, coreKitCheck, setSong, setKit, newKit (PC2); mfSet, the OUT bar drag, pdcSet, param (PC4)');
   assert.equal((src.match(/\btp\.nc\b/g) || []).length, 40, 'tp.nc: build 771 REC-NATIVE (host.countIn, recLive and recOff read the press on the native playhead\'s clock: 3), build 755 PumpFX.hold (same line as its NCON()), ncPeak (5 Dec, the CPU meter peak), ncMeters (build 722), N3 (pad flashes: blinkMs, heardNow, the scope line and sndFrame\'s live test, notesWant, note: 6 more), PC5 (the playhead: host.row, frame()\'s drain / hear / song-wrap guard / alive() guard, tickDots: 7 more), the header countdown (played, pos, tickLen with its comment), perfPush, perfFill (15), corePost (16), tStop x2 (5), msMeta x2 (code and comment) and bgPlay (the one media session), the ncSongHost comment, ncCpu (build 717: the CPU meter reads the engine\'s load only while a native run plays)');
   for (const [re, fn] of [[/^function perfPush\(\)/, 'perfPush'], [/^function perfFill\(/, 'perfFill'], [/^const corePost = /, 'corePost'], [/^\s*if \(tp\.nc\)\{ tp\.nc = false;/, 'tStop'], [/const ms = navigator\.mediaSession; if \(!ms \|\| !bgOn/, 'msMeta'], [/^\s*if \(on && tp\.nc\) return;/, 'bgPlay']]) assert.equal(at(re).length, 1, fn);
@@ -103,7 +103,7 @@ test('(b) __thunderClient appears only inside the loader block; thunder-core-cli
   assert.ok(start > 0 && endIdx > start);
   lines.forEach((l, i) => {
     if (l.includes('__thunderClient')) assert.ok(i >= start && i <= endIdx, 'line ' + (i + 1) + ' mentions __thunderClient outside the loader: ' + l.slice(0, 80));
-    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=28';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
+    if (l.includes('thunder-core-client.js')) assert.ok(/^\/\*/.test(l) || /^\s*s\.src = 'thunder-core-client\.js\?v=29';/.test(l) || /^\s*s\.onerror/.test(l), 'line ' + (i + 1) + ' names the client file: ' + l.slice(0, 80));
   });
   assert.equal(lines.filter(l => /^\s*s\.src = /.test(l) && l.includes('thunder-core-client.js')).length, 1);
 });
@@ -128,7 +128,7 @@ test('(c) switch off, no thunderCore: the call site does not call loadClient; no
 test('(c) with the shell or the native pick the loader makes one script for the client file, and not a second time', () => {
   for (const o of [{ thunderCore: {} }, { core: 'native' }]) {
     const sb = rig(o); run(sb, LOADER + CALL + ';'); assert.equal(sb.__log.creates.join(), 'script');
-    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=28'); assert.equal(sb.__log.appended.length, 1);
+    assert.equal(sb.__log.scripts[0].src, 'thunder-core-client.js?v=29'); assert.equal(sb.__log.appended.length, 1);
     sb.__thunderClient = {}; run(sb, 'loadClient()'); assert.equal(sb.__log.creates.length, 1, 'already loaded: nothing more');
   }
 });
@@ -163,9 +163,9 @@ test('client: defines only window.__thunderClient, and loading it twice keeps th
 test('sw.js: the client is an OPTIONAL entry (a missing file cannot fail the install), the file exists, and BUILD matches the cache', () => {
   const fs = require('fs'), path = require('path');
   const opt = (sw.match(/const OPTIONAL = \[([^\]]*)\]/) || [])[1] || '', files = (sw.match(/const FILES = \[[\s\S]*?\];/) || [])[0] || '';
-  assert.ok(opt.includes("'./thunder-core-client.js?v=28'")); assert.ok(!files.includes('thunder-core-client.js'));
+  assert.ok(opt.includes("'./thunder-core-client.js?v=29'")); assert.ok(!files.includes('thunder-core-client.js'));
   assert.ok(fs.existsSync(path.resolve(__dirname, '..', 'thunder-core-client.js')));
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=28'"), 'the page and the service worker name the same URL');
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=29'"), 'the page and the service worker name the same URL');
   const b = src.match(/const BUILD = (\d+);/)[1]; assert.ok(sw.includes("'thunderplus-v" + b + "'"));
 });
 test('build 723: the web path still reaches the native begin() only through NCON() && can(); the service worker lines are guarded by the shell test', () => {
