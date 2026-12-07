@@ -567,7 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 17:45: PICK UP HERE (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)
+### 6 Dec, 19:15: PICK UP HERE (beta = build 779; native = 2d00379 (= 337a8c0 + #649); signed Android beta 1267)
+- **Test builds:** Android beta 1267 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1267/thunder-plus-android-beta-1267-signed.apk (sent 19:15) · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test (the push `Native desktop` run on 2d00379 refreshes it) · web https://matthettich.github.io/thunder-plus/beta/
+- **Merged since 17:45:** **#649** (step C, every job green incl. sanitizers and Mac; NEEDS FABLE REVIEW), #651 / #653 (HANDOVER), **#654** (build 778: new songs 32 steps / LPB 8), **#652** (build 779: page sends `pad.set` when the shell says caps.padSet; lead-reviewed).
+- **Open: #655** (native per-pad live update, `n1/pad-set`, native merged in at 0e4bc8b, CI running; NEEDS FABLE REVIEW; lead-reviewed live_jni / desktop live_host `padSet`). Kotlin / JNI first compiled by CI: watch the Android jobs. It touches desktop/shared: Mac jobs must be green. Merge, then sync beta 779 into native (merge commit, beta's HANDOVER wins), cancel the push Native / Native Android runs, dispatch native-android.yml release=true, send the links. Also add a `pad.set` row to docs/port/CORE-BRIDGE.md §9 (outside native/: a beta PR).
+- **Then:** recording (b) desktop audio takes, (c) Android mic. **Monday:** the owner's web items (09:50 entry) and the owner's to-dos in the 17:45 entry (arrange: note on an empty slot makes a block; mixer track moves move arrange focus; LFO to 32 bars + odd divisions; …chains track-in bus bug; background stutters on beta 1261).
+- Pickup timer: Mon 7 Dec 19:01. Permissions: as in the 15:45 entry.
+
+### 6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)
 - **Test builds:** Android beta 1261 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1261/thunder-plus-android-beta-1261-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test · web https://matthettich.github.io/thunder-plus/beta/
 - **#649 render_api_oom: fixed in 22e3899, and it was NOT a leak.** k=1596 is a failure inside pump's own `verb::Engine()` (from `PumpSlot::probeLatency` → `pump_new`); pump frees all it made (0 live operator-new bytes). glibc's tcache parks the freed small chunks, and `mallinfo2().uordblks` counts them as in use: +3184 locally, +7072 on the runner, **0 with `GLIBC_TUNABLES=glibc.malloc.tcache_count=0`**. ctest now sets that for `render_api_oom` only (native/tests/CMakeLists.txt). Step C only moved the stride-11 indices onto that site. Lead-reviewed #649's audio-thread paths (allocations only in make / prepare, the control thread); still NEEDS FABLE REVIEW.
 - **To do:** when every #649 job is green (Mac too; re-run the wasm job if its `npm test` fails again: flaky), merge; cancel the push `Native` / `Native Android` runs; dispatch native-android.yml release=true on native; send the owner the newest `native-android-beta-*` APK (by published_at) + desktop link; add #649's punch-list item (in the PR body).
@@ -1779,7 +1786,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
-**pump synths' live twins (step C, #649: in the Android beta built after it merges, not yet)**
+**New songs start at 32 steps, 8 LPB (web build 778, #654; also in native after the next beta sync)**
+- [ ] **Fold or computer (web beta):** File › New project. Pass: LPB 8 in the clock and the first pattern is 32 rows; an older saved song opens unchanged. (A saved "default song" still wins.)
+
+**Per-pad live update (page build 779 #652 merged; native #655 open: in the Android beta built after #655 merges, not yet)**
+- [ ] **Fold:** PLAY ELECTRO (or a song with a Machine / Bass / Acid / Voice pad) and change that pad's preset, and a plain Layers pad's preset. Pass: the new sound on the next note, well under a second (was about 1 s); no other pad drops out or clicks; a knob drag follows smoothly; STOP then PLAY sounds as after the edit.
+
+**pump synths' live twins (step C, #649: Android beta 1267)**
 - [ ] **Fold:** a pad with each pump synth's live twin (`…l`, e.g. MONO live, PRISM live, ZIP live, BREAK live). Pass: each plays; a parameter or MOD change is heard right away; no SongFit warning about it; PRISM / ZIP / BREAK don't stall on the first note; a chord on one track plays (up to 4 notes).
 
 **…chains pump modules on the native engine (6 Dec; Android beta 1259, #642)**
