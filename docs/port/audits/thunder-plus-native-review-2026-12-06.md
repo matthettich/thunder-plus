@@ -1299,3 +1299,20 @@ The local engine pointer going out of scope does not necessarily destroy the eng
 **Result:** NAT-045 is an additional desktop startup failure mode. The engine worker threads are created sequentially after the MIDI manager has retained the engine, but a thread-construction exception bypasses the host's normal teardown and leaves the MIDI attachment in place. The existing live-host test exercises successful startup, shutdown and restart only. This finding is separate from NAT-044's input-capture drain-thread startup failure and the existing MIDI-specific startup findings.
 
 **Verification limit:** Read-only source and test inspection. No builds, CTest, thread-creation fault injection, sanitizers, or physical audio/MIDI runs were performed. No application source or tests were changed. The report now has 44 retained findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
+
+
+## Review pass update — render-ahead ring and audio-device callback lifetime
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/android/app/src/main/cpp/ahead_ring.h` — SPSC ownership, acquire/release publication, wraparound, quiet-only reset/discard contract
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` — renderer/callback handoff, park/unpark, stop/join ordering, render-ahead status readers and hook lifecycle
+- `native/tests/test_android_render_ahead.cpp` and `test_android_live_engine.cpp` — ring wrap, concurrent producer/consumer ordering, direct-vs-ahead sample parity, short reads, parked renderer, stop/destroy and callback behavior
+- `native/desktop/shared/audio_miniaudio.cpp` — miniaudio output/input callbacks, notification callbacks, device uninitialization and latency snapshots
+- `native/desktop/shared/audio_null.cpp` — null-output callback thread start/close/join
+- `native/desktop/tests/test_live_host.cpp` and `test_audio_session.cpp` — desktop output lifecycle and hand-driven callback coverage
+
+**Result:** No additional independently actionable defect was established in this pass. The render-ahead ring's single-writer/single-reader contract is explicit, and its tests exercise concurrent ordered transfer, wraparound, short reads, and quiet-only discard. Engine teardown stops the device callback before stopping/joining the renderer and freeing the core. Miniaudio's `close()` uninitializes the device, matching the `AudioOut::close()` contract that no callback runs after return. These observations do not validate behavior on physical devices or prove all backend-specific teardown semantics.
+
+**Verification limit:** Read-only source and test inspection; test files were inspected but not executed. No builds, CTest, sanitizers, Android device/emulator, physical audio device, or MIDI hardware tests were run. No application source or tests were changed. The report retains 44 findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
