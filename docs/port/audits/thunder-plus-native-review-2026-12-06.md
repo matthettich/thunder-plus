@@ -816,3 +816,28 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** This pass extends NAT-012 rather than adding a separate finding. The chop command converts the entire JSON slice array to a Kotlin `DoubleArray`, then JNI copies the entire array into a second native vector, while the core call consumes no more than 64 points. There is no preflight limit on the supplied array length. This is the same caller-sized staging/allocation-before-validation pattern already tracked for pad and variation uploads, with avoidable duplicate storage and discarded tail elements.
 
 **Verification limit:** Source inspection only. No Android build, tests, allocation fault injection, oversized WebView message, emulator, or physical-device run was performed. The report remains at 28 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-029); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-030 — Desktop capture open can leave a started input without its drain worker
+
+**Location:** `native/desktop/shared/input_capture.cpp:43-48` (`InputCapture::open` starts the device, transfers it into `in_`, sets `run_`, and then constructs the drain `std::thread`).
+
+**Issue:** The capture device is already started at line 43 and ownership is committed to the object at line 44 before the drain thread is created at line 47. `std::thread` construction can throw (for example, when the process cannot create another thread), but this operation has no exception handler or rollback. In that failure case `open()` does not return its normal `false`/error result: `in_` remains non-null and the OS capture stream remains active, `run_` remains true, but there is no drain worker to consume the SPSC rings. The bridge caller can therefore observe an exception instead of a failed-open reply while the capture device remains held in a half-open state; queued samples eventually fill the ring and are dropped. A later explicit `close()` or another `open()` will clean it up, but the failed operation itself does not restore the pre-open state.
+
+**Suggested verification/fix:** Treat worker creation as part of the open transaction. Catch `std::system_error` (and any other relevant exception) around thread construction; on failure set `run_ = false`, close and clear `in_`, free the ring and reset the published info/state, then return `false` with an error. Add an injectable thread-launch seam or equivalent failure test and assert that the input is closed, `isOpen()` is false, and a subsequent open succeeds.
+
+**Confidence:** Confirmed source-level exception-safety gap. No thread-creation fault injection, desktop build, tests, or hardware run was performed.
+
+
+## Review pass update — desktop audio device and capture lifecycle
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/audio_miniaudio.cpp` (output/capture device open, start, close, notifications, device enumeration and latency snapshots)
+- `native/desktop/shared/audio_devices.cpp` and `bridge_translator.cpp` (device selection and `dev.open` validation)
+- `native/desktop/shared/live_host.cpp` (audio callback publication, start/teardown ordering, output lifetime while the poller stops)
+- `native/desktop/shared/input_capture.cpp`, `input_ring.h`, and `tests/test_input_capture.cpp` (capture producer/consumer, ring handoff, take lifecycle and cap behavior)
+- `native/desktop/shared/bridge_session.cpp` and audio-device tests (input replacement, output rebuild and hot-plug behavior)
+
+**Result:** NAT-030 is the additional reportable issue from this pass. The desktop output teardown ordering keeps the output object alive until the engine poller has stopped, and the SPSC capture ring's producer/consumer publication uses release/acquire ordering. The previously recorded NAT-001 gap-fill cap issue remains the relevant capture-buffer growth concern; no separate ring synchronization or output teardown finding met the reporting bar in this pass. NAT-007 already covers stale output identity/latency after rerouting.
+
+**Verification limit:** Source inspection only. Existing tests were read but not executed. No desktop build, sanitizer, thread-creation fault injection, or physical audio-device run was performed. The report now has 29 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-030); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
