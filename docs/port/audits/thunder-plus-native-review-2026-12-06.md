@@ -1369,3 +1369,19 @@ This also bypasses the desktop host's normal startup rollback. `LiveHost::start(
 **Result:** NAT-046 is an additional null-backend startup failure mode. The miniaudio close paths uninitialize the device before callback state is released, consistent with the interface's no-callback-after-close contract. The null backend's ordinary lifecycle is covered, but its worker-construction failure is not; its run flag is set before thread construction, and the host does not catch an exception from output startup after publishing engine state. NAT-044 remains the separate input-capture drain-thread failure.
 
 **Verification limit:** Read-only source and test inspection; tests were inspected but not executed. No builds, CTest, thread-creation fault injection, sanitizers, Windows/macOS audio hardware, or physical audio-device runs were performed. No application source or tests were changed. The report now has 45 retained findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
+
+## Review pass update — native macOS/Windows shell callbacks and application shutdown
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/desktop/mac/main_mac.mm` — WKWebView scheme/navigation/script-message callbacks, WebContent-process termination/reload, file-drop handling, app/window close hand-off, wake/unlock notifications, updater platform hooks, and application termination
+- `native/desktop/win/main_win.cpp` — WebView2 resource/message/navigation/process-failure callbacks, dropped-file object handling, window message dispatch, close/shutdown, single-instance hand-off, COM/WebView2 release order, and updater platform hooks
+- `native/desktop/shared/shell_core.cpp/.h` — ownership and shutdown ordering for API, bridge session, input, live host, and A5 logger
+- `native/desktop/shared/bridge_session.cpp/.h` — bridge worker, event pump, device watcher startup/stop, exception boundary, and session teardown
+- `native/desktop/shared/desktop_api.cpp/.h` and `update_check.cpp/.h` — async file IO and updater lifetime
+- `native/desktop/tests/test_update_check.cpp` — close-during-update-check coverage
+
+**Result:** No new independently actionable finding was established in this pass. The detached updater/platform lifetime race is already documented as NAT-034, and the bridge device-watcher selection-state race is already documented as NAT-035. The native shells' message callbacks validate the app origin before dispatch; the Windows WebView2 callbacks have local exception containment, and the macOS script-message handler restricts dispatch to the main `app://thunder` frame. Both shells route ordinary close requests through the page's close handshake and call `ShellCore::shutdown()` before destroying the live host. Windows closes/releases WebView2 objects before COM uninitialization. The inspected app-scheme, file-drop, navigation and process-reload paths did not reveal another issue meeting the reporting threshold.
+
+**Verification limit:** Read-only source and test inspection. Tests were not executed; no Windows/macOS build, native shell runtime, shutdown-race reproduction, sanitizer, or physical-device test was performed. No application source, tests, or configuration were changed. The report retains 45 findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains a static-review handoff, not a claim of runtime verification.
