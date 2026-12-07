@@ -1206,3 +1206,20 @@ This is separate from NAT-012's caller-sized allocation and core-limit ordering,
 **Suggested verification/fix:** Put a shared exception-translation guard around each JNI entry point (or route all live JNI calls through one guarded adapter), translating allocation failures to a documented status code while preserving any pending Java exception from JNI array access. Keep the guard around both the copy/allocation and the control call. Add allocation-failure injection for the shared byte helper, float/double vector construction and resize, and response/control preparation; verify Java receives a controlled failure and the process remains alive.
 
 **Confidence:** Confirmed source-level missing JNI exception boundary around the listed throwing allocations. No JNI fault injection, Android build, emulator, or device run was performed.
+
+
+## NAT-043 — PutStore chunk-offset arithmetic can overflow and escape the bridge worker
+
+**Severity:** P2  
+**Status:** Confirmed source-level integer-overflow / malformed-input failure
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/BridgeTranslator.kt:347-349` (`o * 4 + bytes.size` range check, followed by narrowing conversions for array and BitSet offsets)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveBridge.kt:52-58` (chunk worker catches and logs exceptions but sends no `put.done` failure response)
+- `native/android/app/src/test/java/app/thunderplus/nativetest/BridgeTranslatorTest.kt` (PutStore tests cover ordinary out-of-range offsets but not Long overflow boundaries)
+
+**Issue:** The put header's `o` is read as a signed 64-bit value, but the byte-range check computes `o * 4 + bytes.size` without first bounding `o` or using overflow-safe arithmetic. For a valid in-flight transfer with a 16-byte destination, a header containing `o = 9223372036854775807` and a four-byte chunk makes the multiplication/addition wrap to zero. The range check therefore passes; the subsequent `(o * 4).toInt()` narrows to `-4`, and `System.arraycopy` throws `IndexOutOfBoundsException`. The exception reaches `LiveBridge.onBytes()`, whose catch only logs it; no `put.done {ok:false}` response is emitted, and the pending transfer remains held until a later sweep. Other overflow/narrowing combinations can also invalidate the BitSet range calculation. This is page-controlled transfer metadata, so malformed input can break the transfer protocol and strand its accounting until cleanup.
+
+**Suggested verification/fix:** Validate the offset in float units before multiplication/narrowing (for example, require `o >= 0` and `o <= p.frames - bytes.size / 4` after confirming whole-float chunk size), then compute the byte offset only after the bound is proven. Avoid unchecked `Long` to `Int` conversions for both the copy and BitSet endpoints. Ensure every rejected chunk drops its PID's pending allocation where appropriate and emits the documented failure completion. Add tests for `Long.MAX_VALUE`, values around `Long.MAX_VALUE / 4`, negative offsets, and a final chunk at the exact end; assert no exception, no retained pending bytes after rejection, and a failure completion response.
+
+**Confidence:** Confirmed by direct arithmetic and source inspection. The existing JVM test suite has no extreme-offset case. No test execution or Android runtime reproduction was performed.
