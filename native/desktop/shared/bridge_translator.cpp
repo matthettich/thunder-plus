@@ -97,6 +97,7 @@ Translation translate(const std::string& raw) {
   if (t.empty()) return ign;
   if (t == "song.load") { Call c; c.op = Op::SongLoad; c.raw = raw; return callOf(std::move(c)); }
   if (t == "kit.load") { Call c; c.op = Op::KitLoad; c.raw = raw; return callOf(std::move(c)); }
+  if (t == "pad.set") { Call c; c.op = Op::PadSet; c.raw = raw; return callOf(std::move(c)); }   // {slot, voice, rev}: one pad's voice; passed whole like kit.load (the voice is a big object; the shell cuts it out)
   thunder::JsonDoc doc;
   if (!doc.parse(raw) || !doc.root().isObj()) return refused(t, "the message is not JSON", -1);
   const Json j = doc.root();

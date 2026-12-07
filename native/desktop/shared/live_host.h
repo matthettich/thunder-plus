@@ -114,6 +114,9 @@ class LiveHost {
 
   LoadResult songLoad(const std::string& raw);            // song.load {S, vars, rev}: the whole text to thunder_live_song_publish
   LoadResult kitLoad(const std::string& raw);             // kit.load {kit}: the pads the core can render are rendered and published
+  // pad.set {slot, voice, rev}: ONE pad of the kit changed (the kit's voice list did not): renders that voice only (outside every lock), publishes it, and patches the stored kit text for the slot. The result's `empty` is
+  // the slot when the core could not render it (the page puts its own), `pads` 1 or 0. An error rc (-3: no kit yet, a slot that is not a voice of the kit) means the page must send kit.load.
+  LoadResult padSet(const std::string& raw);
   // SongFit over the last song and kit (flags: bit 0 lxp on, bit 1 clock follow). false: no song yet (json then says so).
   bool fit(int64_t rev, int flags, tpa::FitResult* out, std::string* json);
   // Test seam (review P2-2): replaces tpa::songFit so a test can hold a fit open. Default (empty) = tpa::songFit.

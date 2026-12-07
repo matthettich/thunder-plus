@@ -26,6 +26,7 @@ class BridgeTranslatorTest {
         val c = call(msg) as LiveCall.SongLoad
         assertEquals(msg, String(c.raw, Charsets.UTF_8))
         assertTrue(call("{\"t\":\"kit.load\",\"kit\":{\"voices\":[]},\"rev\":1}") is LiveCall.KitLoad)
+        assertTrue(call("{\"t\":\"pad.set\",\"slot\":3,\"voice\":{\"engine\":\"mach\"},\"rev\":2}") is LiveCall.PadSet)
     }
 
     @Test fun playFields() {

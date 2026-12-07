@@ -886,6 +886,41 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
   return jstr(env, loadJson(rc == 0, rc, "", extra));
 }
 
+// pad.set {slot, voice, rev}: ONE pad's voice changed (the kit's voice list did not). Renders that voice only (renderOnePad, outside g_life and outside the engine call), publishes it (publishOnePad: take + kit, or a pad_set with no frames
+// when the core cannot render it; pads_publish; pad_live / pad_live_clear for THAT slot), and patches the stored kit text for the slot (nativeFit / nativePadTake read it). {ok, rc, err, pads, skipped, dry, renderMs, empty:[slot if not rendered]};
+// rc -3: no kit yet / a slot that is not a voice of the kit: the page then sends kit.load.
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSet(JNIEnv* env, jobject, jbyteArray msg) {
+  std::lock_guard<std::mutex> ll(g_loadM);
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit;
+  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; oldKit = g.kitText; } }
+  if (!eng) return jstr(env, loadJson(false, -2, "engine not started"));
+  if (!oldKit) return jstr(env, loadJson(false, -3, "pad.set before any kit.load"));
+  auto m = bytesOf(env, msg);
+  const std::string_view mv((const char*)m->data(), m->size());
+  const std::string_view slotT = tpa::extractMember(mv, "slot"), voiceT = tpa::extractMember(mv, "voice");
+  if (slotT.empty() || voiceT.empty()) return jstr(env, loadJson(false, -3, "pad.set without slot or voice"));
+  const long long slot = numOf(slotT, -1);
+  if (slot < 0 || slot >= THUNDER_LIVE_PADS) return jstr(env, loadJson(false, -3, "pad.set: slot out of range"));
+  auto kitText = std::make_shared<std::string>();
+  if (!tpa::kitWithVoice(*oldKit, (size_t)slot, voiceT, kitText.get())) return jstr(env, loadJson(false, -3, "pad.set: the slot is not a voice of the kit (send kit.load)"));
+  auto kitDoc = std::make_shared<thunder::JsonDoc>();
+  if (!kitDoc->parse(*kitText)) return jstr(env, loadJson(false, -3, "the kit is unreadable"));
+  auto psP = std::make_shared<tpa::PadSet>();
+  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return jstr(env, loadJson(false, -3, "pad.set: the slot is not a voice of the kit"));
+  const bool rendered = !psP->pads.empty();
+  const int sl = (int)slot;
+  const int rc = eng->call([=](thunder_live* L) -> int { return tpa::publishOnePad(L, *psP, sl, sr); }, 20000);
+  { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this ran on
+    if (g.eng.get() == eng) {
+      g.kitText = kitText; g.kitDoc = kitDoc;
+      bool have = false; for (int t : g.lastSlots) if (t == sl) have = true;
+      if (rendered) { if (!have) g.lastSlots.push_back(sl); }   // (also after a failed call: it may have put the pad in)
+      else if (rc == 0 && have) g.lastSlots.erase(std::remove(g.lastSlots.begin(), g.lastSlots.end(), sl), g.lastSlots.end());
+    } }
+  char extra[200]; std::snprintf(extra, sizeof extra, ",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"empty\":[%s],\"padSet\":true", psP->pads.size(), psP->skipped, psP->dry, psP->ms, rendered ? "" : std::to_string(sl).c_str());
+  return jstr(env, loadJson(rc == 0, rc, "", extra));
+}
+
 // SongFit over the last song and kit: the bridge's `fit` event (songfit.h). Chains count as available only when the host was made with F_CHAINS.
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(JNIEnv* env, jobject, jlong rev, jint flags) {   // flags: bit 0 the page's live transpose is on (lxp), bit 1 it follows an external MIDI clock
   // Review P2-2: g_life only to copy the engine flag and the two texts (shared_ptrs keep the strings alive); songFit parses the whole song (up to 16 MiB) OUTSIDE it: a shutdown / start / reset never waits behind a fit (as nativePadTake, A3)

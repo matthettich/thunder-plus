@@ -464,6 +464,7 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
    keep the full look-ahead. 48 kHz, BETA-TESTING-ELECTRO: 8763 -> 4379 frames. Errors: E_ARG (on not 0 / 1). Allocates nothing; any time, also while playing (then from the next play). */
 int thunder_live_low_latency(thunder_live* L, int on);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
+#define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
 #define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */

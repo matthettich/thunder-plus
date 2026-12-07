@@ -11,6 +11,7 @@ int main() {
   CHECK(idOfTail("{\"t\":\"song.load\",\"S\":{\"id\":3},\"rev\":12,\"id\":9}") == 9 && revOfTail("{\"t\":\"song.load\",\"S\":{},\"rev\":12,\"id\":9}") == 12 && idOfTail("{\"t\":\"x\"}") == -1, "id and rev at the tail");
   { auto t = T("{\"t\":\"song.load\",\"title\":\"x\",\"S\":{\"bpm\":1},\"vars\":null,\"rev\":1,\"id\":2}"); CHECK(isCall(t, Op::SongLoad) && t.call.raw.size() > 10, "song.load goes whole"); }
   CHECK(isCall(T("{\"t\":\"kit.load\",\"kit\":{},\"rev\":1}"), Op::KitLoad), "kit.load goes whole");
+  CHECK(isCall(T("{\"t\":\"pad.set\",\"slot\":2,\"voice\":{\"engine\":\"mach\"},\"rev\":2}"), Op::PadSet), "pad.set goes whole (per-pad live update)");
   { auto t = T("{\"t\":\"hello\",\"v\":1,\"live\":true,\"app\":\"x\",\"id\":4}"); CHECK(isCall(t, Op::Hello) && t.call.live && t.call.id == 4, "hello live"); }
   CHECK(!T("{\"t\":\"hello\",\"v\":1,\"id\":4}").call.live, "hello without live");
   { auto t = T("{\"t\":\"play\",\"mode\":\"sect\",\"row\":8,\"loop\":{\"y0\":2,\"y1\":6},\"only\":[0,3,40],\"seed\":5,\"at\":96000}");
