@@ -1231,3 +1231,36 @@ This is separate from NAT-012's caller-sized allocation and core-limit ordering,
 - `BridgeSession::run()` catches `std::exception`, but this does not make an out-of-bounds `memcpy` safe; undefined behaviour is not required to throw.
 
 The same fix and regression cases must be applied to both platform implementations (and their duplicated tests) to keep the documented Android/desktop PutStore parity.
+
+
+## NAT-044 — Desktop input startup can leave a live capture device without its drain worker
+
+**Severity:** P2  
+**Status:** Confirmed source-level startup rollback gap
+
+**Locations:**
+- `native/desktop/shared/input_capture.cpp`, `InputCapture::open()` (after `AudioIn::start()`, around lines 43–48)
+- `native/desktop/shared/input_capture.cpp`, `InputCapture::close()` (cleanup path)
+- `native/desktop/tests/test_input_capture.cpp` (normal open/start/close coverage; no drain-thread creation failure injection)
+
+**Issue:** `InputCapture::open()` starts the OS capture device first, moves it into `in_`, sets `run_ = true`, and only then constructs the drain worker with `th_ = std::thread([this] { drain(); })`. If thread construction throws (for example, `std::system_error` when the process cannot create another thread), there is no rollback in `open()`. The exception propagates to the caller, but the object still owns an already-started input device, `isOpen()` reports true, and `run_` remains true while no drain thread exists. The capture callback continues pushing into the ring until it fills and begins dropping input. This violates the method's documented failure contract that a failed open leaves the previous input closed and returns false with an error; it can also leave the caller believing input setup failed while the device remains active.
+
+The bridge worker catches `std::exception` around message execution, so a thread-construction exception can become a generic shell error rather than terminating that worker. That catch does not restore `InputCapture` to a closed state. This is distinct from NAT-014's desktop MIDI worker startup gap and NAT-005's exception escaping an already-running capture drain worker: this finding is the failure to create the drain worker after the capture device has successfully started.
+
+**Suggested verification/fix:** Make input startup transactional. Prefer creating the drain worker before starting the device (with a safe startup gate), or catch thread-construction failure and synchronously stop/close the device, clear `in_`, reset `run_`, free the ring, and restore the closed state before returning false. Add an injectable thread-launch seam or deterministic failure hook; assert `open()` returns false, `isOpen()` is false, the fake device has been closed, no callbacks continue, and a subsequent open succeeds.
+
+**Confidence:** Confirmed from source initialization order and cleanup paths; thread-creation failure is conditional. No fault injection, build, test execution, or physical audio-device run was performed.
+
+## Review pass update — desktop input-capture startup and worker lifecycle
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/desktop/shared/input_capture.cpp/.h` — input device open/start/close, capture callback, ring drain worker and take lifecycle
+- `native/desktop/shared/audio_in.h` and `audio_miniaudio.cpp` — capture-device callback contract and miniaudio device lifetime
+- `native/desktop/shared/bridge_session.cpp` — bridge worker exception handling and recording command dispatch
+- `native/desktop/tests/test_input_capture.cpp` and `test_audio_session.cpp` — capture and session lifecycle coverage
+
+**Result:** NAT-044 is an additional desktop input lifecycle issue. The capture device is started and published into `in_` before the drain thread is constructed. A thread-construction exception is caught at the bridge-message boundary, but that boundary does not roll back the already-running capture stream or the `InputCapture` state. Existing tests cover ordinary device-open failure, successful capture, device loss and normal close/reopen; they do not inject drain-thread construction failure. NAT-005 remains a separate failure mode after the drain thread has started.
+
+**Verification limit:** Read-only source and test inspection. No builds, CTest, thread-creation fault injection, sanitizers, or physical audio-device runs were performed. No application source or tests were changed. The report now has 43 retained findings (NAT-001–009, NAT-011–044); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
