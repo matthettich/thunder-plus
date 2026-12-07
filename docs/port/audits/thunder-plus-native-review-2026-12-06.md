@@ -1029,3 +1029,32 @@ This is distinct from the pure `FocusPolicy` quick-callback tests: those verify 
 **Result:** NAT-037 is an additional reportable Android lifecycle/state-machine race. The service task-removal path deliberately performs recovery and engine shutdown before stopping the service, and the engine coordinator's abandoned-poller handling is generation-bound and covered by focused JVM tests; neither yielded a separate finding in this pass. The audio-focus policy tests cover back-to-back focus callbacks, but not explicit user Stop racing a queued automatic RESUME.
 
 **Verification limit:** Source and test-design inspection only. No Android build, JVM tests, emulator/device run, audio-focus event injection, or concurrent Stop/GAIN reproduction was performed. The report now has 36 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-037); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-038 — Android test-core poller startup can strand an opened native engine when thread creation fails
+
+**Severity:** P2  
+**Status:** Confirmed source-level startup rollback gap
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/EngineCoordinator.kt`, `EngineCoordinator.begin()`
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderHost.kt`, `startLocked()` and `ensureRunning()`
+- `native/android/app/src/test/java/app/thunderplus/nativetest/EngineCoordinatorTest.kt`, existing begin-failure coverage
+
+**Issue:** `EngineCoordinator.begin()` first calls `startNative()`, which opens the native test core and audio output. After that succeeds, it increments/publishes the generation and sets `running = true`, constructs a Java `Thread`, stores it in `poller`, and calls `Thread.start()`. There is no rollback if thread construction or startup throws (for example, native thread creation fails under resource pressure). In that case the native core has already started, while the coordinator remains marked running with a poller that never entered its loop. A later `shutdown()` sets `running = false` and joins the unstarted thread, but `exitedGen` can never reach this generation; it therefore marks the generation abandoned. Since no poller exists to run `onExit()`, `abandonedGen` is never cleared, `awaitSettled()` cannot succeed, and every subsequent `begin()` returns `BUSY`. The native core is also never passed to `stopNative()` on this path. In `ThunderHost.ensureRunning()`, the bounded retries then leave the N0 test engine unavailable for the remainder of the process.
+
+The existing `failedNativeStartLeavesNothingRunning` test covers only `startNative() == false`; it does not cover failure after native startup succeeds but before the poller actually starts.
+
+**Suggested verification/fix:** Make poller creation/start part of a rollback-safe startup transaction. If construction or `Thread.start()` fails, restore coordinator state for the unpublished generation and call `stopNative()` exactly once before returning a failure (while preserving the `ops` serialization). Add an injectable thread factory/start hook so a deterministic test can fail after `startNative()` succeeds, then assert the native stop occurs once, `isRunning` and `hasAbandoned()` are false, and a subsequent generation can start normally.
+
+**Confidence:** Confirmed source-level state/ownership gap conditional on thread construction or startup failure. No Android runtime thread-creation failure, build, JVM test, or device run was performed.
+
+## Review pass update — Android test-core poller startup failure
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/EngineCoordinator.kt` (`begin`, generation publication, poller start, shutdown and abandoned-generation handling)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderHost.kt` (`startLocked`, `ensureRunning`, native test-core ownership)
+- `native/android/app/src/test/java/app/thunderplus/nativetest/EngineCoordinatorTest.kt` (existing native-start failure, normal shutdown and abandoned-poller tests)
+
+**Result:** NAT-038 is an additional reportable startup rollback issue. The coordinator's abandoned-generation mechanism is correct for a poller that actually entered its loop and later exits, but it assumes that a poller exists to discharge an abandoned generation. The startup sequence publishes `running` and opens the native core before `Thread.start()`, without handling a failure between those operations. Existing tests exercise native-start failure and slow/abandoned pollers, but not thread creation/start failure after native startup.
+
+**Verification limit:** Source and test-design inspection only. No builds, JVM tests, fault injection, sanitizers, emulators, or physical Android runs were performed. The report now has 37 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-038); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
