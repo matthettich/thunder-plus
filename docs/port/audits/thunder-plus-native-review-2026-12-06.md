@@ -1402,3 +1402,34 @@ This also bypasses the desktop host's normal startup rollback. `LiveHost::start(
 **Result:** No new independently actionable finding was established in this pass. The desktop put-store numeric/range validation issues are already covered by NAT-019 and NAT-043; the chunked render transfer lifecycle and page-reload cleanup were covered in the earlier binary-transfer review. The page bridge's asynchronous ask/invoke paths clean up their timers and pending entries on the normal reply, timeout, and synchronous-post-failure paths; the WK shim is feature-checked and failure-contained. Recovery storage serializes access with its mutex and treats incomplete/malformed metadata as unavailable. No additional defect met the reporting threshold.
 
 **Verification limit:** Read-only source and test inspection. Tests were not executed; no desktop build, browser/WebView runtime, large-transfer stress test, filesystem fault injection, or sanitizer run was performed. No application source, tests, or configuration were changed. The report retains 45 findings (NAT-001–009, NAT-011–046); NAT-010 remains withdrawn. The audit remains a static-review handoff, not a claim of runtime verification.
+
+
+## Review checkpoint — first-pass static review ready for independent agent triage
+
+**Review state:** The current first-pass review queue is ready for independent validation and prioritization. This is not a claim that every possible defect in the repository has been ruled out, nor a substitute for platform builds, tests, sanitizers or device testing.
+
+- Repository: `matthettich/thunder-plus`
+- Reviewed source branch/head: `native` / `2d00379922db522f556bc7f02bbbef12cd34889d`
+- Handoff branch: `review/native-2026-12-06`
+- Handoff document: `docs/port/audits/thunder-plus-native-review-2026-12-06.md`
+- Retained findings: 45 (`NAT-001`–`NAT-009`, `NAT-011`–`NAT-046)); `NAT-010` is withdrawn and should not be reinstated without new evidence.
+- The most recent continuation passes reviewed desktop macOS/Windows shell callbacks and shutdown, the desktop page bridge, binary transfer, put/recovery storage, and cross-checked findings against the existing NAT register.
+- No application source, tests, build configuration, or workflows were modified. Only this handoff document is updated on the review branch.
+- All conclusions are static source/test inspection. Tests and builds were not executed as part of this review; no sanitizer, emulator, physical audio/MIDI device, or platform runtime validation was performed.
+
+### Prompt for the independent review agent
+
+You are the independent reviewer for the Thunder Plus native code audit. Review the findings in `docs/port/audits/thunder-plus-native-review-2026-12-06.md` on branch `review/native-2026-12-06`. Treat each NAT entry as a hypothesis to verify, not as an established bug merely because it is documented.
+
+Use source branch `native` at commit `2d00379922db522f556bc7f02bbbef12cd34889d` as the reviewed baseline. For every finding:
+1. Re-read the exact source locations and surrounding call/lifecycle paths.
+2. Independently reconstruct the failure condition and determine whether it is reachable in supported production configurations.
+3. Check whether the claimed impact follows from the code, and distinguish guaranteed behavior from resource-exhaustion, timing, platform, or adversarial-input conditions.
+4. Check for existing guards, rollback paths, ownership guarantees, platform contracts, or tests that invalidate or narrow the finding.
+5. Attempt a minimal deterministic reproduction or fault-injection test where practical. If a build or platform runtime is unavailable, say so explicitly rather than inferring a pass.
+6. Classify each item as confirmed, confirmed with narrower scope, duplicate, not reproducible, or false positive. Give source-line evidence and a concise rationale.
+7. Recommend a minimal fix and focused regression test only for findings that survive verification. Do not broaden the fix beyond the demonstrated defect.
+
+Prioritize memory safety, data races, partial-startup/shutdown failures, audio/MIDI thread lifetime, corrupted or stale state, and bridge/file-input validation. Pay particular attention to whether related findings overlap; consolidate duplicates without losing distinct failure paths. Review the withdrawn NAT-010 only to understand why it was withdrawn; do not reinstate it without fresh evidence.
+
+Do not modify application source, tests, build files, workflows, or other project files. If asked to update the audit, edit only this handoff document and preserve its history and finding IDs. Do not claim that tests, builds, sanitizers, or device checks passed unless you actually ran them. Finish with a prioritized action list and a table of finding dispositions.
