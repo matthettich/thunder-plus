@@ -38940,7 +38940,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song gives you two bars of 16ths to begin with. Songs you saved before open exactly as they were.']],
+  [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song begins with one bar at 32nd-note resolution. Songs you saved before open exactly as they were.']],
   [777, '6 Dec', ['Web: Settings → Sound → Timing → Low latency (live) is now on the web version too (Off by default). On, pump MASTER on the master and the safety limiter skip most of their look-ahead from the next PLAY, so pads you tap while a song plays answer sooner. Exports keep the full look-ahead.']],
   [776, '6 Dec', ['pump effects: TUNE and STUTTER (and VOX) in a song now play without the clicks they could make; the pump engine is rebuilt from the same version the native apps use.']],
   [775, '5 Dec', ['Native apps: pads you tap answer sooner while a song plays. The master’s pump MASTER and safety limiter skip most of their look-ahead on the native engine (about 90 ms less on a song with pump MASTER, CALM and TONE on the master). Settings → Sound → Low latency (live), on by default; it takes effect at the next PLAY. Exports keep the full look-ahead.']],
