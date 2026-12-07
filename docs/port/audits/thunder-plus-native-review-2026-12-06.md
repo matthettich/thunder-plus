@@ -218,6 +218,7 @@ This requires a module's first processed block to be shorter than a later block 
 ## Review pass update — C4 live chain pump service and patch lifecycle
 
 **Native branch reviewed:** `c9a6ded5f1b5a931e180365de9068e73266e6612` (merge of PR #642).
+
 **Additional files inspected on `native`:**
 - `native/core/src/chains/cengine.cpp` (pump/remake servicing, current-patch publication, patch swaps and retired patch lifetime)
 - `native/core/src/chains/clive.cpp` (live event queue, patch mailbox, audio-thread swap and control-thread service)
@@ -437,6 +438,7 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 - Focused coverage in `native/tests/test_voice.cpp`, `test_engine_u23.cpp`, `test_live_pool.cpp`, `test_live_pads_epoch.cpp`, `test_live_pads.cpp`, and `test_live_chains_threads.cpp`
 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The sampler pool preallocates voice slots and shaping rings; its render path does not allocate, and the pad-buffer epoch mechanism retains both sounding and booked voices' source buffers until the control-side collector can safely release them. Sample-backed engine layers use caller-owned sample storage, while the vintage layer's resampled copy is made during engine-voice construction; the layer dispatcher explicitly silences sample/grain layers without usable sample data. The engine render entry checks supported layer types and computes a capacity bound before writing output, including the inspected pitch-effect tails. Live-pool node construction/replacement is a control-side operation; the Players/live-host integration documents pool adoption between quanta only after the prior pool has no active voices. The focused tests cover sample-layer golden parity, sampler timing and ownership, pad replacement with active/booked voices, and threaded live-host plan publication. These are source and test-coverage observations only.
+
 **Verification limit:** No builds, tests, sanitizers, fuzzers, or device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017 remain the retained findings; NAT-010 remains withdrawn. The audit remains in progress; this pass does not constitute independent runtime verification of the findings or a complete audit of all engine/platform paths.
 
 ## Review pass update — remaining engine DSP and host integration
@@ -655,6 +657,7 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 **Issue:** The file documents `g_dev` as the synchronization protecting miniaudio device fields and the AAudio function pointers while start, teardown, and stream reopen change them. `nativePadChop()` obtains a shared engine reference but then reads `g.device.sampleRate` without either of the locks held by the reconfiguration paths. `nativeReopenStream()` keeps the engine published while it uninitializes and reinitializes `g.device`, so a concurrent chop call can read the device structure while miniaudio is rewriting it. `nativeTune()` has the same problem for `g.device.sampleRate` and additionally reads `g.aaSetBuf`, which start/teardown assign or clear under `g_dev`. The atomic `deviceInit` flag does not make these separate non-atomic fields safe to read concurrently. These are C++ data races during a stream rebuild; a chop can also divide its slice positions by an inconsistent or zero sample rate.
 
 **Suggested verification/fix:** Snapshot the required device fields under the documented lock. For `nativePadChop`, take `g_life` briefly to copy the engine and its sample rate together (as `nativePadTake` and `nativePadRemove` already do), or use a consistently applied `g_dev` try-lock and refuse/retry while rebuilding. For `nativeTune`, take `g_dev` while copying `sampleRate` and the AAudio capability flags/pointers, then format the line from local copies after unlocking. Add a concurrent test/fault harness that calls chop and tune while repeatedly reopening and shutting down the stream; run under ThreadSanitizer where the Android native build supports it.
+
 **Confidence:** Confirmed unsynchronized source-level reads against explicitly documented writer locks. No Android runtime or ThreadSanitizer reproduction was performed.
 
 
