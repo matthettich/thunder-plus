@@ -35,6 +35,7 @@ This report is for independent verification and prioritisation. Confidence descr
 | NAT-023 | P2 | Malformed put.header leaves the previous chunk header armed in both shells | Confirmed cross-platform protocol-state bug |
 | NAT-024 | P2 | Android PutStore offset arithmetic can wrap and falsely accept an out-of-range chunk | Confirmed source-level integer-wrap path |
 | NAT-025 | P2 | Android pad-chop and tuner JNI readers bypass the device-state lock | Confirmed unsynchronized source-level reads |
+| NAT-040 | P2 | Android MIDI host startup can publish a half-started host if sender-thread creation fails | Confirmed conditional startup rollback gap |
 
 `P1*` marks findings whose impact requires a specific execution condition: NAT-003 requires multiple live handles with pump effects on distinct audio threads. The inspected shell paths use one live engine.
 
@@ -1089,3 +1090,34 @@ Consequently, a live session that had acquired audio focus can keep that focus r
 **Result:** NAT-039 is an additional reportable Android lifecycle issue. The native live engine is shut down before the N0 core starts, but the Android session's cleanup is tied to service destruction rather than the live-to-test mode transition. The existing service instance can remain alive and switch its foreground notification to TEST without invoking `LiveSession.detach()`; the inactive-live ticker then returns before it can release idle focus. This pass did not add a duplicate of NAT-037.
 
 **Verification limit:** Source and test-design inspection only. No Android build, JVM tests, emulator/device run, audio-focus instrumentation, or service-mode transition reproduction was performed. The report now has 38 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-039); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+
+## NAT-040 — Android MIDI host startup can publish a half-started host if sender-thread creation fails
+
+**Severity:** P2  
+**Status:** Confirmed source-level startup rollback gap
+
+**Locations:**
+- `native/android/app/src/main/cpp/midi_out.cpp`, `MidiHost::engineStart()`, `engineStartExternal()`, and `startLocked()` (approximately lines 140–174)
+- `native/android/app/src/main/cpp/jni.cpp`, `NativeEngine.nativeStart()` (owned MIDI host startup)
+- `native/android/app/src/main/cpp/live_jni.cpp`, live-engine startup (external MIDI host startup)
+
+**Issue:** `MidiHost::startLocked()` creates `thunder_midiout`, publishes `h_` / `o_` and the external-ownership flag, configures the output, and clears the stop flag before constructing the sender with `sender_ = std::thread(&MidiHost::senderMain, this)`. If `std::thread` construction throws (for example, resource exhaustion), there is no rollback or local exception boundary. The host is left with non-null `h_` and `o_`, but no sender and `running_ == false`. A later `engineStart()` or `engineStartExternal()` returns true immediately because it tests only `h_`, falsely reporting a usable MIDI host. In the owned path, the exception also bypasses the caller's ordinary false-return cleanup of the newly created `thunder_midi`; in the external path, the live engine's startup caller has no MIDI host and the host retains stale partial state until a later explicit stop. The JNI startup entry points do not establish a C++ catch boundary around these calls, so the thread-creation exception can also escape the native entry point rather than becoming the documented non-fatal MIDI-start failure.
+
+This is distinct from NAT-033, which concerns exceptions thrown during the lifetime of an already-running MIDI sender thread, and NAT-014, which concerns desktop MIDI manager reader/scan worker startup.
+
+**Suggested verification/fix:** Treat sender creation as the final step of a rollback-safe transaction. Catch thread-construction failure inside `startLocked()`, restore `stop_`, free `o_`, clear the published pointers/ownership and reset startup state; ensure the owned caller frees its core exactly once. Do not let the public start methods report success solely because `h_` is non-null—require a fully started sender (or a separate explicit startup state). Add an injectable sender-thread factory and test both owned and external startup failures, checking `running() == false`, no retained output object, correct core ownership, and successful subsequent startup. Also contain unexpected C++ exceptions at JNI boundaries.
+
+**Confidence:** Confirmed from source-level initialization order and callers; the triggering thread-creation failure is conditional. No Android build, JNI fault injection, JVM test, emulator, or physical-device run was performed.
+
+## Review pass update — Android MIDI output startup rollback
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/midi_out.cpp/.h` (`engineStart`, `engineStartExternal`, `startLocked`, sender lifecycle and ownership)
+- `native/android/app/src/main/cpp/jni.cpp` (N0/test-core MIDI host startup and stop)
+- `native/android/app/src/main/cpp/live_jni.cpp` (live-core external MIDI host startup and stop)
+- `native/tests/test_android_midi_sink.cpp` (host start/stop and sender behavior tests)
+
+**Result:** NAT-040 is an additional reportable Android MIDI lifecycle issue. The sender-thread construction occurs after the host publishes its core/output pointers, but there is no exception rollback; the early `if (h_) return true` then mistakes that partial state for a successful start. Existing MIDI sink tests exercise normal start/stop, sender delivery and shutdown, but do not inject sender-thread construction failure. The already-recorded NAT-033 sender-thread runtime exception issue is separate and was not duplicated.
+
+**Verification limit:** Source and test inspection only. No builds, tests, JNI fault injection, sanitizers, emulator, or physical Android runs were performed. The report now has 39 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-040); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
