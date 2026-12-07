@@ -218,7 +218,6 @@ This requires a module's first processed block to be shorter than a later block 
 ## Review pass update — C4 live chain pump service and patch lifecycle
 
 **Native branch reviewed:** `c9a6ded5f1b5a931e180365de9068e73266e6612` (merge of PR #642).
-
 **Additional files inspected on `native`:**
 - `native/core/src/chains/cengine.cpp` (pump/remake servicing, current-patch publication, patch swaps and retired patch lifetime)
 - `native/core/src/chains/clive.cpp` (live event queue, patch mailbox, audio-thread swap and control-thread service)
@@ -438,7 +437,6 @@ This is a low-frequency resource-exhaustion path, not a normal startup failure. 
 - Focused coverage in `native/tests/test_voice.cpp`, `test_engine_u23.cpp`, `test_live_pool.cpp`, `test_live_pads_epoch.cpp`, `test_live_pads.cpp`, and `test_live_chains_threads.cpp`
 
 **Result:** No additional issue met the bar for a reportable finding in this pass. The sampler pool preallocates voice slots and shaping rings; its render path does not allocate, and the pad-buffer epoch mechanism retains both sounding and booked voices' source buffers until the control-side collector can safely release them. Sample-backed engine layers use caller-owned sample storage, while the vintage layer's resampled copy is made during engine-voice construction; the layer dispatcher explicitly silences sample/grain layers without usable sample data. The engine render entry checks supported layer types and computes a capacity bound before writing output, including the inspected pitch-effect tails. Live-pool node construction/replacement is a control-side operation; the Players/live-host integration documents pool adoption between quanta only after the prior pool has no active voices. The focused tests cover sample-layer golden parity, sampler timing and ownership, pad replacement with active/booked voices, and threaded live-host plan publication. These are source and test-coverage observations only.
-
 **Verification limit:** No builds, tests, sanitizers, fuzzers, or device runs were performed. NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-017 remain the retained findings; NAT-010 remains withdrawn. The audit remains in progress; this pass does not constitute independent runtime verification of the findings or a complete audit of all engine/platform paths.
 
 ## Review pass update — remaining engine DSP and host integration
@@ -657,7 +655,6 @@ This is distinct from NAT-015, which concerns the desktop MIDI scan and reader w
 **Issue:** The file documents `g_dev` as the synchronization protecting miniaudio device fields and the AAudio function pointers while start, teardown, and stream reopen change them. `nativePadChop()` obtains a shared engine reference but then reads `g.device.sampleRate` without either of the locks held by the reconfiguration paths. `nativeReopenStream()` keeps the engine published while it uninitializes and reinitializes `g.device`, so a concurrent chop call can read the device structure while miniaudio is rewriting it. `nativeTune()` has the same problem for `g.device.sampleRate` and additionally reads `g.aaSetBuf`, which start/teardown assign or clear under `g_dev`. The atomic `deviceInit` flag does not make these separate non-atomic fields safe to read concurrently. These are C++ data races during a stream rebuild; a chop can also divide its slice positions by an inconsistent or zero sample rate.
 
 **Suggested verification/fix:** Snapshot the required device fields under the documented lock. For `nativePadChop`, take `g_life` briefly to copy the engine and its sample rate together (as `nativePadTake` and `nativePadRemove` already do), or use a consistently applied `g_dev` try-lock and refuse/retry while rebuilding. For `nativeTune`, take `g_dev` while copying `sampleRate` and the AAudio capability flags/pointers, then format the line from local copies after unlocking. Add a concurrent test/fault harness that calls chop and tune while repeatedly reopening and shutting down the stream; run under ThreadSanitizer where the Android native build supports it.
-
 **Confidence:** Confirmed unsynchronized source-level reads against explicitly documented writer locks. No Android runtime or ThreadSanitizer reproduction was performed.
 
 
@@ -841,3 +838,36 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 
 **Verification limit:** Source inspection only. Existing tests were read but not executed. No desktop build, sanitizer, thread-creation fault injection, or physical audio-device run was performed. The report now has 29 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-030); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
 
+## NAT-031 — Desktop MIDI input callback contexts can be freed while OS callbacks remain registered
+
+**Locations:**
+- macOS CoreMIDI: `native/desktop/shared/midi_coremidi.cpp`, `CoreMidi::openInput` and `CoreMidi::closeInput`
+- Windows WinMM: `native/desktop/shared/midi_winmm.cpp`, `WinMm::openInput` and `WinMm::closeInput`
+
+**Issue:** Both backends pass a raw pointer to a heap-owned callback context into the operating system: CoreMIDI receives `ctx.get()` as the source refCon, and WinMM receives `c.get()` as the `dwInstance` passed to `midiInOpen`. The code deliberately retains disconnected contexts in `parked_` because a callback may already be in flight when disconnect/close begins. However, the ownership transitions are not exception-safe. On open, each backend activates the OS callback before inserting the owning `shared_ptr` into `conn_`; if that map insertion allocates and throws, stack unwinding destroys the local owner while the OS callback remains registered with the raw pointer. On close, each backend erases the connection and then appends the context to `parked_` before disconnecting/stopping the OS input. If that vector growth throws, the local owner is destroyed during unwinding and the OS may still call through the now-dangling context. The callback dereferences the context to reach its MIDI ring, so this is a conditional use-after-free, not merely a missed cleanup. The manager's existing scan-worker exception-boundary finding (NAT-015) is related but does not establish safe callback-context lifetime if an exception is caught by a caller or occurs during teardown.
+
+**Suggested verification/fix:** Make the callback context's lifetime independent of fallible bookkeeping after callback activation. Establish a durable owner before connecting/starting the OS input, and on any failed registration roll back by disconnecting/stopping the device before releasing that owner. For close, transfer ownership to a no-throw lifetime holder before removing the active map entry, or otherwise guarantee the context remains alive until the OS confirms callbacks have quiesced. Add allocation-failure injection at connection-map insertion and parked-context retention for both backends; assert no callback can access a destroyed context and each OS input is stopped/disconnected exactly once.
+
+**Confidence:** Confirmed source-level exception-safety and callback-lifetime gap. Allocation failures and OS callback races were not injected; no macOS/Windows build, tests, sanitizer, or hardware run was performed.
+
+## NAT-032 — WinMM output handle leaks if wrapper allocation fails after midiOutOpen
+
+**Location:** `native/desktop/shared/midi_winmm.cpp`, `WinMm::openOutput`
+
+**Issue:** `WinMm::openOutput` successfully acquires an `HMIDIOUT` with `midiOutOpen`, then passes the raw handle to `std::make_shared<WinOut>(h)`. The handle is closed only by `WinOut::~WinOut`. If allocation of the shared object/control block throws before the `WinOut` owner is constructed, no destructor owns the raw handle and `midiOutClose` is never called. The caller therefore receives an exception rather than the backend's normal null/open-failed result, and the MIDI device can remain open and unavailable to later attempts. This is the Windows output counterpart of the raw-resource-to-owner failure pattern already recorded for Android AMidi ports (NAT-017) and desktop pad storage (NAT-013), but it is a separate OS resource and code path.
+
+**Suggested verification/fix:** Keep the successful `HMIDIOUT` in a local RAII guard immediately after `midiOutOpen`; transfer it into `WinOut` only after wrapper construction succeeds. Alternatively, construct a no-handle owner first and assign the handle after allocation. Add a failure-injection test between `midiOutOpen` and wrapper ownership and assert `midiOutClose` is called exactly once.
+
+**Confidence:** Confirmed source-level ownership gap. The allocation-failure path was not fault-injected; no Windows build, tests, or physical MIDI-device run was performed.
+
+## Review pass update — desktop CoreMIDI and WinMM backend ownership
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/midi_coremidi.cpp` (CoreMIDI source connection, raw callback refCon lifetime, disconnect and parked-context ownership)
+- `native/desktop/shared/midi_winmm.cpp` (WinMM input callback instance lifetime, input/output open and close, long-message handling, device-index remapping)
+- `native/desktop/shared/midi_manager.cpp/.h` and `midi_backend.h` (manager/backend ownership contract and scan/reader interactions)
+- `native/desktop/tests/test_midi_manager.cpp` and `test_midi_slots.cpp` (fake-backend lifecycle, retries, hot-plug and stable-key coverage)
+
+**Result:** NAT-031 and NAT-032 are additional reportable source-level ownership findings. The platform-neutral fake-backend tests cover ordinary open/retry/hot-plug behavior, but they do not exercise allocation failure after OS callback activation or between WinMM handle acquisition and wrapper construction. The MIDI registry and WinMM duplicate-name slot logic otherwise preserve stable identity across the inspected reorder/count-change cases.
+
+**Verification limit:** Source inspection only. No allocation fault injection, macOS/Windows build, tests, sanitizers, MIDI loopback, or physical-device run was performed. The report now has 31 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-032); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
