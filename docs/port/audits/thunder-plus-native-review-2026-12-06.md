@@ -874,3 +874,28 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** NAT-031 and NAT-032 are additional reportable source-level ownership findings. The platform-neutral fake-backend tests cover ordinary open/retry/hot-plug behavior, but they do not exercise allocation failure after OS callback activation or between WinMM handle acquisition and wrapper construction. The MIDI registry and WinMM duplicate-name slot logic otherwise preserve stable identity across the inspected reorder/count-change cases.
 
 **Verification limit:** Source inspection only. No allocation fault injection, macOS/Windows build, tests, sanitizers, MIDI loopback, or physical-device run was performed. The report now has 31 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-032); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-033 — MIDI sender thread can terminate the process on backend SysEx allocation failure
+
+**Locations:**
+- Shared MIDI sender: `native/android/app/src/main/cpp/midi_out.cpp:424-451` (`MidiHost::senderMain`, including the pump and deferred-send calls)
+- macOS backend: `native/desktop/shared/midi_coremidi.cpp`, `CoreOut::send` (allocates a larger packet buffer for messages over 448 bytes)
+- Windows backend: `native/desktop/shared/midi_winmm.cpp`, `WinOut::sendLong` (allocates a `Long` object and grows its payload vector)
+
+**Issue:** The shared `MidiHost::senderMain` is a direct `std::thread` entry function with no exception boundary. Its calls to `thunder_midiout_pump` and `flushDeferred` can reach the platform `PortIo::send` methods. Both desktop backends perform fallible allocations for long SysEx messages: CoreMIDI resizes a `std::vector<Byte>`, while WinMM allocates `Long` and then assigns its `std::vector<char>` payload. If one of these allocations throws, the exception escapes the sender thread and invokes `std::terminate`, terminating the desktop process. In the WinMM path, if `Long` allocation succeeds but the subsequent vector assignment throws, the raw `Long*` is also leaked during unwinding. This is distinct from NAT-015 (desktop MIDI scan/reader workers) and NAT-018 (desktop bridge event-pump/device-watcher workers): this is the shared MIDI output sender, which is active while notes or SysEx are being delivered.
+
+**Suggested verification/fix:** Add a sender-thread exception boundary with an explicit terminal-send failure policy: record/report the backend failure, stop or retire the affected output safely, and ensure shutdown can still join the sender and release held references. Make the WinMM long-message staging object RAII-owned before payload allocation. Add injected allocation failures in CoreMIDI/WinMM long-message staging and assert the process remains alive, the sender enters a defined failed state, and teardown completes without leaking the staging object.
+
+**Confidence:** Confirmed source-level exception-boundary gap with concrete allocating backend call paths. Allocation failures were not injected; no macOS/Windows build, tests, sanitizer, or physical MIDI-device run was performed.
+
+## Review pass update — MIDI output sender and SysEx staging
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/cpp/midi_out.cpp` (`MidiHost::senderMain`, `sendTo`, deferred flush and sender lifecycle)
+- `native/desktop/shared/midi_coremidi.cpp` (`CoreOut::send` packet staging)
+- `native/desktop/shared/midi_winmm.cpp` (`WinOut::sendLong` staging, prepare/send/wait/unprepare)
+- `native/desktop/tests/test_midi_winmm.cpp` and `docs/port/WINMM-NOTES.md` (WinMM smoke-test scope and documented SysEx behavior)
+
+**Result:** NAT-033 is an additional reportable issue. The Windows smoke test exercises ordinary output open/close and optionally sends a short device inquiry, but it does not inject allocation failure in the sender or SysEx staging path. The existing timing, busy-port retry and bounded long-message wait behavior were inspected; no separate timing or message-ordering finding met the reporting bar in this pass.
+
+**Verification limit:** Source inspection only. No allocation fault injection, macOS/Windows build, tests, sanitizers, MIDI loopback, or physical-device run was performed. The report now has 32 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-033); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
