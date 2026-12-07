@@ -1058,3 +1058,34 @@ The existing `failedNativeStartLeavesNothingRunning` test covers only `startNati
 **Result:** NAT-038 is an additional reportable startup rollback issue. The coordinator's abandoned-generation mechanism is correct for a poller that actually entered its loop and later exits, but it assumes that a poller exists to discharge an abandoned generation. The startup sequence publishes `running` and opens the native core before `Thread.start()`, without handling a failure between those operations. Existing tests exercise native-start failure and slow/abandoned pollers, but not thread creation/start failure after native startup.
 
 **Verification limit:** Source and test-design inspection only. No builds, JVM tests, fault injection, sanitizers, emulators, or physical Android runs were performed. The report now has 37 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-038); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## NAT-039 — Switching from the live engine to the N0 test core leaves the live session attached and its audio focus held
+
+**Severity:** P2  
+**Status:** Confirmed source-level lifecycle gap
+
+**Locations:**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt`, `shutdown()` and `shutdownAndWait()`
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderHost.kt`, `ensureRunning()` and `startLocked()`
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderService.kt`, `onStartCommand()`, `onDestroy()`
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveSession.kt`, `attach()`, `detach()`, `abandonFocus()`, and `tick()`
+
+**Issue:** The N0 test-core takeover path shuts down the live native engine but does not detach the Android live session. `ThunderHost.ensureRunning()` calls `LiveEngine.shutdownAndWait()` before starting the test core. That invokes `LiveEngine.shutdown()`, which clears the live-engine state and releases the wake lock, but does not call `LiveSession.afterUserStop()`, `LiveSession.abandonFocus()`, or `LiveSession.detach()`. The test-core start then starts the same `ThunderService` with the TEST mode extra. If that service was already running for live playback, Android delivers another `onStartCommand()` to the existing service instance; the TEST branch posts the test notification but does not detach the live session. `LiveSession.detach()` is otherwise only called from the service's `onDestroy()`, and the service remains alive while the test core is running.
+
+Consequently, a live session that had acquired audio focus can keep that focus request and its active `MediaSession` registered throughout the N0 test-core run. Its 500 ms ticker also remains scheduled; it returns early when `LiveEngine.active` is false, so it does not reach the later idle-focus-release logic in `tick()`. The live media session's last published playback state/metadata can also remain stale because the test-mode service path does not refresh or deactivate it. This is a distinct lifecycle boundary from NAT-037: NAT-037 is an explicit Stop racing an already queued focus resume, while this issue is the N0 engine handover leaving the old Android session attached after the live engine is shut down.
+
+**Suggested verification/fix:** Make the live-to-test takeover explicitly end the Android live session before the TEST service mode is installed: abandon audio focus, invalidate pending focus-resume work, deactivate/release the media session and unregister device/noisy callbacks, and stop its ticker. If the service is intentionally shared, add an idempotent mode-transition method rather than relying on `onDestroy()`. Add an Android/JVM-testable lifecycle test that attaches a live session, acquires focus, performs N0 takeover without destroying the service, and verifies focus is abandoned, the media session is inactive, callbacks/ticker are detached, and the test-core service remains operational.
+
+**Confidence:** Confirmed source-level handover omission from the inspected call paths. The retained focus and stale media-session behavior were not reproduced on an Android device; no Android build or runtime test was performed.
+
+## Review pass update — Android live-to-test engine handover
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveEngine.kt` (shutdown and N0 takeover ordering)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderHost.kt` (test-core ensure/start and foreground-service mode request)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/ThunderService.kt` (LIVE/TEST command dispatch and service destruction)
+- `native/android/app/src/main/java/app/thunderplus/nativetest/LiveSession.kt` (audio focus, media session, callback registration, ticker and detach behavior)
+
+**Result:** NAT-039 is an additional reportable Android lifecycle issue. The native live engine is shut down before the N0 core starts, but the Android session's cleanup is tied to service destruction rather than the live-to-test mode transition. The existing service instance can remain alive and switch its foreground notification to TEST without invoking `LiveSession.detach()`; the inactive-live ticker then returns before it can release idle focus. This pass did not add a duplicate of NAT-037.
+
+**Verification limit:** Source and test-design inspection only. No Android build, JVM tests, emulator/device run, audio-focus instrumentation, or service-mode transition reproduction was performed. The report now has 38 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-039); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
