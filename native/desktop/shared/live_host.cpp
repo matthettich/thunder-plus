@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "live_host.h"
 
 #include "host_clock.h"
@@ -211,6 +212,38 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   const auto voices = kitDoc->root().arr("voices");
   for (size_t i = 0; i < voices.size() && i < 256; i++) { bool have = false; for (int s : slots) if (s == (int)i) have = true; if (!have && voices.at(i).isObj()) { if (!empty.empty()) empty += ","; empty += std::to_string(i); } }
   r.empty = empty;
+  return r;
+}
+
+LoadResult LiveHost::padSet(const std::string& raw) {
+  std::lock_guard<std::mutex> ll(loadM_);   // with the other loads: one at a time (the kit text this patches is the last load's)
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { bpm = bpm_; lpb = lpb_; sr = sr_.load(); oldKit = kitText_; } }
+  if (!eng) return fail(-2, "engine not started");
+  if (!oldKit) return fail(-3, "pad.set before any kit.load");
+  const std::string_view mv(raw);
+  const std::string_view slotT = tpa::extractMember(mv, "slot"), voiceT = tpa::extractMember(mv, "voice");
+  if (slotT.empty() || voiceT.empty()) return fail(-3, "pad.set without slot or voice");
+  const long long slot = numOf(slotT, -1);
+  if (slot < 0 || slot >= THUNDER_LIVE_PADS) return fail(-3, "pad.set: slot out of range");
+  auto kitText = std::make_shared<std::string>();
+  if (!tpa::kitWithVoice(*oldKit, (size_t)slot, voiceT, kitText.get())) return fail(-3, "pad.set: the slot is not a voice of the kit (send kit.load)");
+  auto kitDoc = std::make_shared<thunder::JsonDoc>();
+  if (!kitDoc->parse(*kitText)) return fail(-3, "the kit is unreadable");
+  auto psP = std::make_shared<tpa::PadSet>();
+  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return fail(-3, "pad.set: the slot is not a voice of the kit");   // (rendered outside every lock)
+  const bool rendered = !psP->pads.empty();
+  const int s = (int)slot;
+  const int rc = eng->call([=](thunder_live* L) -> int { return tpa::publishOnePad(L, *psP, s, sr); }, 20000);
+  { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
+    if (eng_.get() == eng) {
+      kitText_ = kitText; kitDoc_ = kitDoc;
+      bool have = false; for (int t : lastSlots_) if (t == s) have = true;
+      if (rendered) { if (!have) lastSlots_.push_back(s); }   // (also after a failed call: it may have put the pad in)
+      else if (rc == 0 && have) lastSlots_.erase(std::remove(lastSlots_.begin(), lastSlots_.end(), s), lastSlots_.end());
+    } }
+  LoadResult r; r.ok = rc == 0; r.rc = rc; r.pads = (int)psP->pads.size(); r.skipped = psP->skipped; r.dry = psP->dry; r.renderMs = psP->ms;
+  if (!rendered) r.empty = std::to_string(s);
   return r;
 }
 
