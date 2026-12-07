@@ -1173,3 +1173,15 @@ This is distinct from NAT-033, which concerns exceptions thrown during the lifet
 **Result:** NAT-041 is an additional reportable CI coverage gap affecting both native shell packages. Android and desktop bundle root-level web assets, but their workflows' path filters observe only native source/build paths and their own workflow files. The existing Node/browser test workflow does not run on direct pushes to `native`, and on pull requests it does not build either native shell package. The report now has 40 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-041); NAT-010 remains withdrawn.
 
 **Verification limit:** Workflow and build-script inspection only. No GitHub Actions workflow was dispatched, no APK was assembled, and no source, test, or workflow file was changed.
+
+
+## Review pass update — Android .thunder project-load JNI wrapper
+
+**Additional path inspected on the current `native` head (`2d00379922db522f556bc7f02bbbef12cd34889d`):**
+- `native/android/app/src/main/cpp/live_jni.cpp`, `LiveNative.nativeLoadProject()` (lines 653–715)
+
+**Result:** This pass found another entry point covered by the same exception-boundary defect as NAT-029, so it is recorded as an expansion of NAT-029 rather than a duplicate finding. `nativeLoadProject()` copies the complete page-supplied project into a shared string, extracts and parses song/kit members, constructs a `PadSet`, renders kit pads, builds slot/removal vectors and shared response state, then constructs the JSON response. These allocations and rendering operations occur outside any JNI-level `try/catch`; the core API's own exception translation cannot catch wrapper allocations before or after its control call. A `std::bad_alloc` or another C++ exception can therefore unwind out of this JNI method. This is the project-import counterpart to the already documented song/kit load paths in NAT-029.
+
+**Coverage gap:** No allocation-failure injection or JNI-level test was found in this pass for failure during project-byte copying, `PadSet` construction/rendering, slot-vector growth, or response construction. The report's existing NAT-029 verification recommendations apply.
+
+**Verification limit:** Read-only source inspection. No Android build, JNI runtime fault injection, emulator, or device run was performed. No source, test, build, or configuration files were changed; the retained finding count remains 40 (NAT-001–009, NAT-011–041; NAT-010 withdrawn).
