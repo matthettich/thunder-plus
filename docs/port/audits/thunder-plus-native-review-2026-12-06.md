@@ -924,3 +924,16 @@ This is separate from NAT-002's partially initialized audio-device cleanup durin
 **Result:** NAT-034 is an additional reportable lifecycle issue. The normal file IO worker is explicitly stopped and joined by `DesktopApi::stopIo`, and the bridge/session shutdown ordering keeps the live host alive until its worker exits. The updater is the exception: it detaches its check thread and its test covers checker destruction but not destruction of the raw platform object captured by the hooks. The inspected path, save-transfer cleanup and ordinary close handling did not yield another finding in this pass.
 
 **Verification limit:** Source inspection only. No macOS/Windows build, shutdown race reproduction, sanitizer, or network test was performed. The report now has 33 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-034); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+## Review pass update — desktop app scheme, launch handoff and window state
+
+**Additional files inspected on the current `native` head (`337a8c01c80c37ad3e910acfc9ae281be9093027`):**
+- `native/desktop/shared/app_scheme.cpp/.h` (URL parsing, percent-decoding, canonical-root containment, symlink rejection, MIME and CSP headers)
+- `native/desktop/shared/launch_args.cpp/.h` and `file_assoc.cpp/.h` (startup project selection, dropped/opened path validation, WM_COPYDATA handoff format and file-association entries)
+- `native/desktop/shared/window_state.cpp/.h` (title normalization, UTF-8 truncation and saved window-bounds validation)
+- `native/desktop/tests/test_app_scheme.cpp`, `test_launch_args.cpp`, and `test_window_state.cpp` (traversal, malformed escapes, symlink escape, launch-path and bounds cases)
+- Relevant native shell integration in `native/desktop/win/main_win.cpp` and `native/desktop/mac/main_mac.mm`
+
+**Result:** No additional issue met the reporting bar in this pass. The app-scheme resolver percent-decodes before segment checks, rejects dot-dot/backslash/colon/NUL paths, canonicalizes both root and target, and checks component-wise containment to reject symlink escapes. The launch handoff validates existing project extensions and bounds the message before accepting a path; Windows unregister removes the app's ProgID and only removes the .thunder association when it still points to this app. Window-title truncation backs off UTF-8 continuation bytes, and the bounds parser rejects out-of-range dimensions/coordinates and malformed trailing data. The corresponding platform-neutral tests cover the principal traversal, malformed-input, handoff and bounds cases.
+
+**Verification limit:** Source and test inspection only. Tests were not executed; no Windows/macOS build, symlink-race test, filesystem fault injection, or native shell runtime test was performed. The report remains at 33 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-034); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
