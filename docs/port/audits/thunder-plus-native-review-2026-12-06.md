@@ -1316,3 +1316,20 @@ The local engine pointer going out of scope does not necessarily destroy the eng
 **Result:** No additional independently actionable defect was established in this pass. The render-ahead ring's single-writer/single-reader contract is explicit, and its tests exercise concurrent ordered transfer, wraparound, short reads, and quiet-only discard. Engine teardown stops the device callback before stopping/joining the renderer and freeing the core. Miniaudio's `close()` uninitializes the device, matching the `AudioOut::close()` contract that no callback runs after return. These observations do not validate behavior on physical devices or prove all backend-specific teardown semantics.
 
 **Verification limit:** Read-only source and test inspection; test files were inspected but not executed. No builds, CTest, sanitizers, Android device/emulator, physical audio device, or MIDI hardware tests were run. No application source or tests were changed. The report retains 44 findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
+
+
+## Review pass update — desktop MIDI port ownership and stop/restart paths
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/desktop/shared/midi_manager.cpp/.h` — engine attach/start/stop/detach, input reader ownership, hot-plug scans, output attachment and device-list publication
+- `native/desktop/shared/midi_backend.h` and `midi_rx.h` — backend callback contract and SPSC packet-ring handoff
+- `native/desktop/shared/midi_coremidi.cpp` — CoreMIDI source connection contexts, callback packet delivery, disconnect and parked-context lifetime
+- `native/desktop/shared/midi_winmm.cpp` — WinMM input callback, input stop/close and parked-context lifetime, output send path
+- `native/android/app/src/main/cpp/midi_in.cpp/.h` and `midi_out.cpp/.h` — parser state, sender lifecycle, port table ownership and shutdown ordering
+- `native/desktop/tests/test_midi_manager.cpp` and `native/tests/test_android_midi_in_fuzz.cpp` — manager hot-plug/teardown/restart coverage and parser reference-model fuzz coverage
+
+**Result:** No additional independently actionable finding was established in this pass. The desktop manager's input reader takes shared ownership snapshots of ports before draining; removed inputs are closed outside the registry lock, and both platform backends retain callback contexts until their callback source has been disconnected/stopped. The MIDI sender's SysEx allocation/exception path is already captured by NAT-033, so it was not duplicated. Existing manager tests cover normal hot-plug, input/output delivery, shutdown and restart; parser fuzz tests compare randomized split streams against a reference model.
+
+**Verification limit:** Read-only source and test inspection; test files were inspected but not executed. No builds, CTest, sanitizers, CoreMIDI/WinMM hardware, Android device/emulator, or MIDI loopback tests were run. No application source or tests were changed. The report retains 44 findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
