@@ -1223,3 +1223,11 @@ This is separate from NAT-012's caller-sized allocation and core-limit ordering,
 **Suggested verification/fix:** Validate the offset in float units before multiplication/narrowing (for example, require `o >= 0` and `o <= p.frames - bytes.size / 4` after confirming whole-float chunk size), then compute the byte offset only after the bound is proven. Avoid unchecked `Long` to `Int` conversions for both the copy and BitSet endpoints. Ensure every rejected chunk drops its PID's pending allocation where appropriate and emits the documented failure completion. Add tests for `Long.MAX_VALUE`, values around `Long.MAX_VALUE / 4`, negative offsets, and a final chunk at the exact end; assert no exception, no retained pending bytes after rejection, and a failure completion response.
 
 **Confidence:** Confirmed by direct arithmetic and source inspection. The existing JVM test suite has no extreme-offset case. No test execution or Android runtime reproduction was performed.
+
+
+**Cross-platform scope update (desktop counterpart):**
+- `native/desktop/shared/put_store.cpp:47-48` performs the analogous check as `(uint64_t)h.o * 4 + nb > data.size()`, then uses `(size_t)h.o * 4` for pointer arithmetic and `h.o + nb/4` for range tracking. The unsigned multiplication/addition can wrap for a large positive offset just as the Kotlin `Long` expression does. Unlike the Android path's checked array copy, the desktop path can form an invalid pointer and pass it to `memcpy`, which is undefined behaviour and may corrupt memory or crash.
+- `native/desktop/tests/test_put_store.cpp` covers ordinary out-of-range offsets but does not exercise the signed/unsigned overflow boundary.
+- `BridgeSession::run()` catches `std::exception`, but this does not make an out-of-bounds `memcpy` safe; undefined behaviour is not required to throw.
+
+The same fix and regression cases must be applied to both platform implementations (and their duplicated tests) to keep the documented Android/desktop PutStore parity.
