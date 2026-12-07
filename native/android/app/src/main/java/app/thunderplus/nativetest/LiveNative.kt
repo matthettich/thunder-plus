@@ -30,6 +30,8 @@ object LiveNative {
     external fun nativeSongLoad(msg: ByteArray): String
     /** kit.load: the core renders the pads it can and publishes them. {ok, rc, err, pads, skipped, dry, renderMs, empty:[slots the page must put]}. */
     external fun nativeKitLoad(msg: ByteArray): String
+    /** pad.set {slot, voice, rev}: ONE pad's voice re-rendered and published (the kit's voice list unchanged); same answer shape as [nativeKitLoad]. rc -3: the page must send kit.load. */
+    external fun nativePadSet(msg: ByteArray): String
     /** SongFit over the last song and kit: the `fit` event JSON. */
     external fun nativeFit(rev: Long, flags: Int): String
     external fun nativeHasLxr(): Boolean

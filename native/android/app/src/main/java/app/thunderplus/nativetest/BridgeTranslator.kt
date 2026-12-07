@@ -45,6 +45,7 @@ object BridgeTranslator {
     sealed class LiveCall {
         class SongLoad(val raw: ByteArray) : LiveCall()
         class KitLoad(val raw: ByteArray) : LiveCall()
+        class PadSet(val raw: ByteArray) : LiveCall()   // pad.set {slot, voice, rev}: one pad's voice (hello caps.padSet); passed whole like kit.load
         data class Play(val mode: Int, val row: Int, val track: Int, val sect: Int, val phrase: Int, val hasLoop: Int, val y0: Int, val y1: Int, val t0: Long,
                         val hasSeed: Int, val seed: Int, val pdc: Int, val onlyBits: Long, val hasOnly: Int, val countIn: Int = 0) : LiveCall()   // countIn: play's `ci` (REC-NATIVE)
         data class Stop(val at: Long) : LiveCall()
@@ -131,6 +132,7 @@ object BridgeTranslator {
         // the two big messages are passed whole
         if (t == "song.load") return Translation.Call(LiveCall.SongLoad(raw.toByteArray(Charsets.UTF_8)))
         if (t == "kit.load") return Translation.Call(LiveCall.KitLoad(raw.toByteArray(Charsets.UTF_8)))
+        if (t == "pad.set") return Translation.Call(LiveCall.PadSet(raw.toByteArray(Charsets.UTF_8)))
         val j = try { JSONObject(raw) } catch (e: JSONException) { return Translation.Refused(t, "the message is not JSON") }
         // buf.use / buf.free carry the BUFFER's id in `id` and are sends: a refusal is an err event, never a reply (a reply with the buffer id could settle an unrelated ask; CORE-BRIDGE 9.4 item 3)
         val id = if (t == "buf.use" || t == "buf.free") -1 else if (j.has("id")) j.optInt("id", -1) else -1

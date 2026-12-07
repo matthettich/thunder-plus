@@ -133,51 +133,133 @@ int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused) 
   return n;
 }
 
-bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out) {
-  using namespace thunder;
-  const auto t0 = std::chrono::steady_clock::now();
-  JsonDoc doc; if (!doc.parse(kitJson)) return false;
-  const Json kit = doc.root(); const Json voices = kit.arr("voices");
-  if (!kit.isObj() || !voices.isArr()) return false;
-  const bool vtrk = voices.size() > 16;   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
-  const Json held = kit.arr("held");
-  eng_init();
-  auto isSyn = [&](size_t i) { if (!vtrk && held.isArr() && held.at(i).isBool()) return held.at(i).asBool(); return i >= 8; };   // index.html:4924, NPAD = 8
-  auto xv = std::make_unique<XengVoice>(); auto ev = std::make_unique<EngVoice>();   // large: on the heap
+namespace {
+
+// What one pass over a kit's voices shares: the kit's own members and the (large, heap) engine objects, reused from voice to voice.
+struct RenderCtx {
+  thunder::Json voices, held; bool vtrk = false;
+  double bpm = 120, lpb = 4, sr = 0;
+  std::unique_ptr<thunder::XengVoice> xv = std::make_unique<thunder::XengVoice>();
+  std::unique_ptr<thunder::EngVoice> ev = std::make_unique<thunder::EngVoice>();
   std::vector<float> buf;
-  const size_t cnt = voices.size() < (size_t)THUNDER_LIVE_PADS ? voices.size() : (size_t)THUNDER_LIVE_PADS;
-  for (size_t i = 0; i < cnt; i++) {
-    const Json v = voices.at(i);
-    if (!v.isObj()) continue;
-    char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
-    const bool syn = isSyn(i);
-    if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
-    EngRenderOpts o; o.sr = sr; o.bpm = bpm > 0 ? bpm : 120; o.hold = syn ? v.num("len") : 0;
-    size_t n = 0; int st = kEngUnsupported;
-    *xv = XengVoice();
-    if (xeng_voice_from_json(*xv, v, v.arr("fx"))) {
-      const size_t bound = xeng_render_bound(*xv, o);
-      if (bound) { buf.assign(bound, 0.f); st = xeng_render_voice(*xv, o, buf.data(), buf.size(), &n); }
-    } else if (xv->kind == XKind::None) {
-      *ev = EngVoice();
-      if (eng_voice_from_json(*ev, v, v.arr("layers"), v.arr("fx"))) {
-        double hold = o.hold; eng_env_lines_fit(*ev, &hold, o.bpm, lpb > 0 ? lpb : 4); o.hold = hold;
-        const size_t bound = eng_render_bound(*ev, o);
-        if (bound) { buf.assign(bound, 0.f); st = eng_render_voice(*ev, o, buf.data(), buf.size(), &n); }
-      }
+  bool isSyn(size_t i) const { if (!vtrk && held.isArr() && held.at(i).isBool()) return held.at(i).asBool(); return i >= 8; }   // index.html:4924, NPAD = 8
+};
+
+bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, double bpm, double lpb, double sr) {
+  if (!doc.parse(kitJson)) return false;
+  const thunder::Json kit = doc.root(); c->voices = kit.arr("voices");
+  if (!kit.isObj() || !c->voices.isArr()) return false;
+  c->vtrk = c->voices.size() > 16;   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
+  c->held = kit.arr("held");
+  c->bpm = bpm; c->lpb = lpb; c->sr = sr;
+  thunder::eng_init();
+  return true;
+}
+
+// Voice i of the kit: its live-engine entry (out->live) and its rendered twin (out->pads), or a note and a count in out->skipped.
+void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
+  using namespace thunder;
+  const Json v = c.voices.at(i);
+  if (!v.isObj()) return;
+  char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
+  const bool syn = c.isSyn(i);
+  if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
+  EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
+  size_t n = 0; int st = kEngUnsupported;
+  std::vector<float>& buf = c.buf;
+  *c.xv = XengVoice();
+  if (xeng_voice_from_json(*c.xv, v, v.arr("fx"))) {
+    const size_t bound = xeng_render_bound(*c.xv, o);
+    if (bound) { buf.assign(bound, 0.f); st = xeng_render_voice(*c.xv, o, buf.data(), buf.size(), &n); }
+  } else if (c.xv->kind == XKind::None) {
+    *c.ev = EngVoice();
+    if (eng_voice_from_json(*c.ev, v, v.arr("layers"), v.arr("fx"))) {
+      double hold = o.hold; eng_env_lines_fit(*c.ev, &hold, o.bpm, c.lpb > 0 ? c.lpb : 4); o.hold = hold;
+      const size_t bound = eng_render_bound(*c.ev, o);
+      if (bound) { buf.assign(bound, 0.f); st = eng_render_voice(*c.ev, o, buf.data(), buf.size(), &n); }
     }
-    if (st != kEngOk || n == 0 || n > buf.size()) { out->skipped++; out->notes.push_back(std::string(tag) + ": not rendered by the core (status " + std::to_string(st) + ")"); continue; }
-    bool finite = true; for (size_t k = 0; k < n; k++) if (!std::isfinite(buf[k])) { finite = false; break; }
-    if (!finite) { out->skipped++; out->notes.push_back(std::string(tag) + ": render has a non-finite sample, left empty"); continue; }
-    float* b = thunder_live_alloc((int64_t)n);
-    if (!b) { out->skipped++; out->notes.push_back(std::string(tag) + ": out of memory"); continue; }
-    std::memcpy(b, buf.data(), sizeof(float) * n);
-    RenderedPad p; p.slot = (int)i; p.block = b; p.frames = (int64_t)n; p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
-    out->pads.push_back(p);
-    if (padFxApplies(v.str("engine")) && dryFx(v.arr("fx")) > 0) { out->dry++; out->notes.push_back(std::string(tag) + ": rendered without a pad effect the core does not have"); }
   }
+  if (st != kEngOk || n == 0 || n > buf.size()) { out->skipped++; out->notes.push_back(std::string(tag) + ": not rendered by the core (status " + std::to_string(st) + ")"); return; }
+  bool finite = true; for (size_t k = 0; k < n; k++) if (!std::isfinite(buf[k])) { finite = false; break; }
+  if (!finite) { out->skipped++; out->notes.push_back(std::string(tag) + ": render has a non-finite sample, left empty"); return; }
+  float* b = thunder_live_alloc((int64_t)n);
+  if (!b) { out->skipped++; out->notes.push_back(std::string(tag) + ": out of memory"); return; }
+  std::memcpy(b, buf.data(), sizeof(float) * n);
+  RenderedPad p; p.slot = (int)i; p.block = b; p.frames = (int64_t)n; p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
+  out->pads.push_back(p);
+  if (padFxApplies(v.str("engine")) && dryFx(v.arr("fx")) > 0) { out->dry++; out->notes.push_back(std::string(tag) + ": rendered without a pad effect the core does not have"); }
+}
+
+void jsonKey(std::string_view k, std::string& out) {
+  out += '"';
+  for (const char ch : k) {
+    if (ch == '"' || ch == '\\') { out += '\\'; out += ch; }
+    else if ((unsigned char)ch < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", (unsigned)(unsigned char)ch); out += b; }
+    else out += ch;
+  }
+  out += '"';
+}
+
+}  // namespace
+
+bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out) {
+  const auto t0 = std::chrono::steady_clock::now();
+  thunder::JsonDoc doc; RenderCtx c;
+  if (!openKit(doc, kitJson, &c, bpm, lpb, sr)) return false;
+  const size_t cnt = c.voices.size() < (size_t)THUNDER_LIVE_PADS ? c.voices.size() : (size_t)THUNDER_LIVE_PADS;
+  for (size_t i = 0; i < cnt; i++) renderSlot(c, i, out);
   out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return true;
+}
+
+bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out) {
+  const auto t0 = std::chrono::steady_clock::now();
+  thunder::JsonDoc doc; RenderCtx c;
+  if (!openKit(doc, kitJson, &c, bpm, lpb, sr)) return false;
+  if (slot >= (size_t)THUNDER_LIVE_PADS || slot >= c.voices.size() || !c.voices.at(slot).isObj()) return false;
+  renderSlot(c, slot, out);
+  out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  return true;
+}
+
+bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJson, std::string* out) {
+  thunder::JsonDoc kd, vd;
+  if (!kd.parse(kitJson) || !vd.parse(voiceJson)) return false;
+  const thunder::Json kit = kd.root(), voices = kit.arr("voices");
+  if (!kit.isObj() || !voices.isArr() || slot >= voices.size() || !voices.at(slot).isObj() || !vd.root().isObj()) return false;
+  std::string s; s.reserve(kitJson.size() + voiceJson.size());
+  s += '{';
+  for (size_t m = 0; m < kit.size(); m++) {
+    if (m) s += ',';
+    jsonKey(kit.keyAt(m), s); s += ':';
+    const thunder::Json val = kit.valAt(m);
+    if (val == voices && kit.keyAt(m) == "voices") {   // (the last of duplicate keys is the one get() answers with; a kit from JSON.stringify has none)
+      s += '[';
+      for (size_t i = 0; i < voices.size(); i++) { if (i) s += ','; if (i == slot) s.append(voiceJson); else thunder::json_write(voices.at(i), s); }
+      s += ']';
+    } else thunder::json_write(val, s);
+  }
+  s += '}';
+  *out = std::move(s);
+  return true;
+}
+
+int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr) {
+  int r;
+  RenderedPad* rp = nullptr; for (auto& p : ps.pads) if (p.slot == slot) rp = &p;
+  if (!rp) { r = thunder_live_pad_set(L, slot, nullptr, nullptr, 0, sr); if (r) return r; }   // no render: the slot's old pad goes (its notes are silent; the page may put its own)
+  else if (!rp->kitDone) {
+    if (rp->block) { r = thunder_live_pad_take(L, slot, rp->block, 0, rp->frames, sr); if (r) return r; rp->block = nullptr; }   // an E_BUSY retry repeats the call: a taken block is never taken again
+    r = thunder_live_pad_kit(L, slot, rp->choke, rp->syn ? 1 : 0, rp->rel); if (r) return r;
+    rp->kitDone = true;
+  }
+  r = thunder_live_pads_publish(L); if (r) return r;
+  bool live = false;
+  for (const LivePad& lp : ps.live) if (lp.slot == slot) {
+    live = thunder_live_pad_live(L, slot, lp.kind, (const uint8_t*)lp.json.data(), lp.json.size(), nullptr) == 0;   // a refusal keeps the rendered twin
+  }
+  if (!live) thunder_live_pad_live_clear(L, slot);   // (0 where the slot had no live pad: nothing rebuilt)
+  return 0;
 }
 
 }  // namespace tpa

@@ -158,6 +158,14 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j);
       break;
     }
+    case Op::PadSet: {   // per-pad live update (hello caps.padSet): the answer is the same `kit` event (pads 1 or 0, empty [slot] when the core could not render it) and a new verdict
+      const LoadResult r = host_.padSet(c.raw);
+      if (!r.ok) { err("pad.set", r.err.empty() ? "rc " + std::to_string(r.rc) : r.err); return; }
+      char b[320]; std::snprintf(b, sizeof b, "{\"t\":\"kit\",\"ok\":true,\"rc\":0,\"err\":\"\",\"pads\":%d,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"empty\":[%s],\"padSet\":true}", r.pads, r.skipped, r.dry, r.renderMs, r.empty.c_str());
+      emit(b);
+      tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j);
+      break;
+    }
     case Op::PadsCommit: puts_.sweep(true); check("pads.commit", host_.padsPublish()); break;   // transfers still open at the commit never finished: released
     case Op::Lxp: { const bool on = c.st != 0; if (on != lxpActive_.load()) { lxpActive_ = on; if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } } break; }
     case Op::PadChop: check("pad.chop", host_.padChop(c.pad, c.loopSecs, c.n, c.pts)); break;
@@ -258,7 +266,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + "}";
   body += "," + audioBody();

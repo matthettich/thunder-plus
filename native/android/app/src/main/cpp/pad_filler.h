@@ -45,6 +45,16 @@ struct PadSet {
 // Renders every voice of kit `kitJson` (the `kit` member of a .thunder file) at `sr` Hz. bpm / lpb: the song's (songBpm(), songLpb()). Returns false only for an unreadable kit.
 bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out);
 
+// PER-PAD LIVE UPDATE (pad.set): renders ONLY voice `slot` of kit `kitJson` (the whole kit is the context: held / voice count decide `syn`), the same as renderPads gives that slot. At most one pad in
+// out->pads and one entry in out->live (a live engine); a voice the core cannot render is counted in out->skipped. Returns false for an unreadable kit or a slot that is not a voice object. Same thread rules as renderPads.
+bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out);
+// The kit text with voice `slot` replaced by `voiceJson` (a JSON object), every other member written back unchanged (JSON.stringify's compact form). false: unreadable kit / voice, or the slot is not an
+// existing voice object (the voice LIST changes go by kit.load).
+bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJson, std::string* out);
+// Inside an engine call (control thread), for a PadSet made by renderOnePad(slot): pad_take + pad_kit of that slot's render (or pad_set with no frames when it has none, so a failed render removes the slot), pads_publish,
+// then pad_live for that slot when it is a live engine, else pad_live_clear for THAT slot only. Idempotent (an E_BUSY retry of the caller's lambda repeats it). Returns the first error, 0 when published.
+int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr);
+
 // n1/live-engines-host: inside an engine call (control thread): every slot of `ps.live` gets thunder_live_pad_live, every other slot thunder_live_pad_live_clear (a no-op where it had none), so a reload or
 // an edited kit leaves exactly the live pads it names. Idempotent (an unchanged voice is not rebuilt), so an E_BUSY retry of the caller's lambda may repeat it. A refusal (budget, a voice the parse refuses) is NOT an
 // error of the load: that pad keeps playing its rendered twin and its slot is added to *refused (if given). Returns the number of live pads in place.
