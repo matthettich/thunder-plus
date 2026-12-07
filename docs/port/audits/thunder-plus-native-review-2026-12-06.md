@@ -1121,3 +1121,20 @@ This is distinct from NAT-033, which concerns exceptions thrown during the lifet
 **Result:** NAT-040 is an additional reportable Android MIDI lifecycle issue. The sender-thread construction occurs after the host publishes its core/output pointers, but there is no exception rollback; the early `if (h_) return true` then mistakes that partial state for a successful start. Existing MIDI sink tests exercise normal start/stop, sender delivery and shutdown, but do not inject sender-thread construction failure. The already-recorded NAT-033 sender-thread runtime exception issue is separate and was not duplicated.
 
 **Verification limit:** Source and test inspection only. No builds, tests, JNI fault injection, sanitizers, emulator, or physical Android runs were performed. The report now has 39 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-040); NAT-010 remains withdrawn. The audit remains an interim static-review handoff, not a completed audit or runtime verification.
+
+
+## Review pass update — pump-synth live twins and Android MIDI integration
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d` (the native branch advanced four commits beyond the previous pass's pinned head).
+
+**Additional files inspected:**
+- `native/core/src/engine/live_pool.cpp/.h` — pump-synth live-node creation, four-lane event merge, instance binding/release, parameter updates, modulation and output path
+- `native/core/src/engine/pumpsynth.cpp/.h` — `PsynLiveInst`, source warming, bounded warm loop, live priming and instance lifecycle
+- `native/core/src/live/live_host.cpp` — `padLive` update/rebuild decision, `psyn_warm_for` before publishing live parameter changes, audio-side application
+- `pump/synth/pump-synth-engine.js` — page-side live/fixed parameter contract
+- `native/android/app/src/main/cpp/live_jni.cpp`, `midi_jni.cpp`, `midi_in.cpp/.h`, `jni.cpp` — Android startup, MIDI reader lifecycle and JNI integration
+- `native/tests/test_live_psyn.cpp`, `test_android_live_engine.cpp`, `test_android_midi_in_fuzz.cpp`, `test_android_midi_live.cpp` — current targeted coverage
+
+**Result:** No additional distinct finding retained in this pass. In particular, the apparent risk that PRISM / ZIP / BREAK parameter changes could trigger lazy source warming on the audio thread is guarded in `LiveHost::padLive`: `psyn_warm_for` finishes the requested sources on the control thread before the parameter message is published. The Android MIDI input reader's thread-construction failure also occurs inside the already-recorded JNI startup exception/cleanup exposure (NAT-002); I have not duplicated that broad startup finding. The four commits since the previous pinned head add the pump-synth live twins and associated tests; those paths have now received a focused source-level review.
+
+**Verification limit:** Read-only source and test inspection. No builds, CTest, Android Gradle/NDK build, sanitizers, JNI fault injection, emulator, or physical-device run was performed. The report remains at 39 retained findings (NAT-001 through NAT-009, NAT-011, and NAT-012 through NAT-040); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
