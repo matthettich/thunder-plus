@@ -567,7 +567,8 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
-### 6 Dec, 20:35: PICK UP HERE (beta = build 779; native = + #655; sync PR #658 open; signed Android beta 1267)
+### 6 Dec, 21:05: PICK UP HERE: #658 merged (sync beta 779 into native; page-only, so only the `test` job ran), signed **Android beta 1271** built from it: https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1271/thunder-plus-android-beta-1271-signed.apk (sent 21:05), the first beta with per-pad live update end to end. The "Next" bullet below is DONE; the rest (CORE-BRIDGE.md pad.set row, Monday: ChatGPT review after the punch list, recording, owner to-dos) stands.
+### 6 Dec, 20:35: (superseded by 21:05) (beta = build 779; native = + #655; sync PR #658 open; signed Android beta 1267)
 - **Test builds:** Android beta 1267 https://github.com/matthettich/thunder-plus/releases/download/native-android-beta-1267/thunder-plus-android-beta-1267-signed.apk · desktop https://github.com/matthettich/thunder-plus/releases/tag/desktop-native-test · web https://matthettich.github.io/thunder-plus/beta/
 - **Merged 20:25: #655** (native per-pad live update; every job green incl. sanitizers and Mac; NEEDS FABLE REVIEW). On the way: native-desktop.yml's Windows / Mac `--target` lists now build `test_desktop_pad_set` (ctest ran it, nothing built it). **Known flake:** `tests/lpsel-persist.test.js` "in a real page: LP.SEL …" failed once, re-run passed.
 - **Open: #658** (sync beta 779 into native; merge commit; one conflict in thunder-core-client.js, native's `ntReport()` + beta's `kitFastT` clear, both kept; npm test 2410 / 0 locally). The push `Native` / `Native Android` runs for #655 were cancelled. **Next:** merge #658 when every non-Mac job is green (page-only plus HANDOVER: Mac not needed), cancel its push Native / Native Android runs, dispatch native-android.yml release=true on native, send the owner the newest `native-android-beta-*` APK (by published_at) + desktop link. That beta is the first with per-pad live update end to end (punch list). Add a `pad.set` row to docs/port/CORE-BRIDGE.md §9 (beta PR).
@@ -1797,7 +1798,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **New songs start at 32 steps, 8 LPB (web build 778, #654; also in native after the next beta sync)**
 - [ ] **Fold or computer (web beta):** File › New project. Pass: LPB 8 in the clock and the first pattern is 32 rows; an older saved song opens unchanged. (A saved "default song" still wins.)
 
-**Per-pad live update (page build 779 #652 merged; native #655 open: in the Android beta built after #655 merges, not yet)**
+**Per-pad live update (page build 779 #652, native #655: Android beta 1271)**
 - [ ] **Fold:** PLAY ELECTRO (or a song with a Machine / Bass / Acid / Voice pad) and change that pad's preset, and a plain Layers pad's preset. Pass: the new sound on the next note, well under a second (was about 1 s); no other pad drops out or clicks; a knob drag follows smoothly; STOP then PLAY sounds as after the edit.
 
 **pump synths' live twins (step C, #649: Android beta 1267)**
