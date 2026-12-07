@@ -1264,3 +1264,38 @@ The bridge worker catches `std::exception` around message execution, so a thread
 **Result:** NAT-044 is an additional desktop input lifecycle issue. The capture device is started and published into `in_` before the drain thread is constructed. A thread-construction exception is caught at the bridge-message boundary, but that boundary does not roll back the already-running capture stream or the `InputCapture` state. Existing tests cover ordinary device-open failure, successful capture, device loss and normal close/reopen; they do not inject drain-thread construction failure. NAT-005 remains a separate failure mode after the drain thread has started.
 
 **Verification limit:** Read-only source and test inspection. No builds, CTest, thread-creation fault injection, sanitizers, or physical audio-device runs were performed. No application source or tests were changed. The report now has 43 retained findings (NAT-001–009, NAT-011–044); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
+
+
+## NAT-045 — Desktop live-engine thread startup can strand the MIDI-attached engine
+
+**Severity:** P2  
+**Status:** Confirmed source-level partial-startup cleanup gap
+
+**Locations:**
+- `native/android/app/src/main/cpp/live_engine.cpp`, `LiveEngine::startThreads()` (control, poller and optional renderer thread construction)
+- `native/desktop/shared/live_host.cpp`, `LiveHost::start()` (MIDI attach before `startThreads()`; no exception rollback around the call)
+- `native/desktop/shared/midi_manager.cpp`, `MidiManager::engineAttach()`, `engineStopping()` and `engineDetached()`
+- `native/desktop/tests/test_live_host.cpp` (normal start/shutdown/restart coverage; no worker-thread creation failure injection)
+
+**Issue:** `LiveEngine::startThreads()` sets `run_` true before constructing its worker threads, then creates `control_`, `poller_`, and (when configured) `renderer_` sequentially. If a later `std::thread` construction throws, earlier workers remain running and `run_` remains true; the method has no local rollback. In the desktop startup sequence, `LiveHost::start()` first calls `midi_->engineAttach(eng, sr)`, and only then calls `eng->startThreads()`. A successful `MidiManager::engineAttach()` starts the external MIDI host, sets `on_ = true`, and stores a shared pointer to the engine in `MidiManager::eng_`. The subsequent `startThreads()` call is not caught by `LiveHost::start()`, and the host has not yet published the engine into its own `eng_` slot or installed `out_`; consequently the normal `teardownLocked()` rollback is bypassed.
+
+The local engine pointer going out of scope does not necessarily destroy the engine: the MIDI manager's retained shared pointer keeps it alive. If thread creation failed after one worker started, that worker can continue against an engine the host reports as not started; if the first thread creation failed, the retained engine can remain marked running without a control worker. The external MIDI host also remains attached/on because neither `engineStopping()` nor `engineDetached()` is called on this exceptional path. A later start can therefore encounter stale MIDI-host state, in addition to the leaked/partially running engine. This is distinct from NAT-014's desktop MIDI reader/scan startup path, NAT-040's Android MIDI sender startup, and NAT-044's capture-drain worker startup.
+
+**Suggested verification/fix:** Make `LiveEngine::startThreads()` transactional: on any thread-construction exception, clear `run_`, wake waiters, join every thread already created, and leave all thread members non-joinable before rethrowing or returning an error. Also guard the desktop host's startup sequence so a failure after `engineAttach()` calls the matching MIDI stop/detach operations and closes the opened output before returning a documented startup error. Add an injectable thread-launch seam and test failures at the control, poller and renderer construction points with MIDI enabled; assert no worker remains running, the MIDI service is detached/off, the output is closed, `host.active()` is false, and a subsequent start succeeds.
+
+**Confidence:** Confirmed from startup ordering, shared ownership and missing rollback paths; actual thread-resource exhaustion is conditional. No fault injection, build, test execution, sanitizer, or audio/MIDI runtime test was performed.
+
+
+## Review pass update — desktop live-engine worker startup rollback
+
+**Inspected current `native` head:** `2d00379922db522f556bc7f02bbbef12cd34889d`.
+
+**Additional files inspected:**
+- `native/android/app/src/main/cpp/live_engine.cpp/.h` — sequential worker creation in `startThreads()`, run flag and stop/join behavior
+- `native/desktop/shared/live_host.cpp/.h` — desktop startup ordering and teardown ownership
+- `native/desktop/shared/midi_manager.cpp` — external MIDI host attachment, retained engine ownership and detach sequence
+- `native/desktop/tests/test_live_host.cpp` — normal lifecycle coverage and absence of worker-launch failure injection
+
+**Result:** NAT-045 is an additional desktop startup failure mode. The engine worker threads are created sequentially after the MIDI manager has retained the engine, but a thread-construction exception bypasses the host's normal teardown and leaves the MIDI attachment in place. The existing live-host test exercises successful startup, shutdown and restart only. This finding is separate from NAT-044's input-capture drain-thread startup failure and the existing MIDI-specific startup findings.
+
+**Verification limit:** Read-only source and test inspection. No builds, CTest, thread-creation fault injection, sanitizers, or physical audio/MIDI runs were performed. No application source or tests were changed. The report now has 44 retained findings (NAT-001–009, NAT-011–045); NAT-010 remains withdrawn. The audit remains an interim handoff, not a completed audit or runtime verification.
