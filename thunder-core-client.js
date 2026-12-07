@@ -24,7 +24,7 @@
   var verdict = null;        // {rev, ver, sref, ok, pending, reasons[], warn[]}: the answer for the song as last published
   var waiters = [];          // resolvers waiting for a verdict (pending / in flight)
   var inflight = null;       // the song.load ask now out
-  var publishT = 0, watchT = 0, leadT = 0;
+  var publishT = 0, watchT = 0, kitFastT = 0, leadT = 0;
   var sentVer = -1, sentRef = null;   // what the last publish was made of
   var lxpSent = 0;
   var engineUp = true, lastClock = 0, songHeard = 0, quietUntil = 0;
@@ -81,7 +81,7 @@
     detach: function () {
       for (var i = 0; i < offs.length; i++) { try { offs[i](); } catch (e) { /* ignore */ } }
       offs = []; NC.on = false; NC.sr = 0; clearTimeout(D.retryT); D.asking = false;
-      clearTimeout(publishT); clearInterval(watchT); clearTimeout(leadT); publishT = 0; watchT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
+      clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
@@ -409,9 +409,10 @@
 
   // While a native PLAY runs the engine's `clock` must keep coming; a fatal `err` or a silent engine stops the transport and says so (4.6, U37 D14: stop and tell).
   function watch(on) {
-    clearInterval(watchT); watchT = 0; ntReport(); phReset();   // PC5: a stop, fall-back, engine change or new PLAY: rows waiting for the clock and the repeat list go
+    clearInterval(watchT); watchT = 0; clearInterval(kitFastT); kitFastT = 0; ntReport(); phReset();   // PC5: a stop, fall-back, engine change or new PLAY: rows waiting for the clock and the repeat list go
     lastTick = on ? nowMs() : 0;
     mtrNote(false);   // M5: every stop, fall-back, engine change and PLAY start passes here: the meter wish is looked at again (off when nothing plays natively)
+    if (on && padSetCap()) kitFastT = setInterval(NC.kitWatch, PADSET_LOOK_MS);   // per-pad live update: a preset pick is looked for every ~80 ms, not every 500 ms
     if (on) watchT = setInterval(function () {
       NC.kitWatch();   // build 767: a live pad's preset / knob edited while the engine plays
       mtrNote(false);   // M5: the page's meterHold() can change under a running PLAY (Settings > METERS)
@@ -559,7 +560,7 @@
     vars: new Map(),          // 'ii:vk:pad' -> {ii, vk, pad, data, sr, ver (the pad version it went with; 0 = not sent), bytes, sent}
     varKeep: 0, chopSig: new Map(),
     batchN: 0, commitT: 0, commitWait: 0, committed: 0, waiters: [],
-    kitSig: '', kitKv: '', kitPend: '', kitT: 0, kitRev: 0, toasted: false,
+    kitSig: '', kitKv: '', kitPend: '', kitT: 0, kitRev: 0, kitRest: '', kitVs: null, psAt: {}, toasted: false,
     idFloor: 1                // put ids below this belong to an engine that has been rebuilt since: the shell's put store was cleared with it
   };
   NC.padProblem = '';         // '' or why a pad could not go to the core ('pad memory ...'): PC3's can() turns it into a fallback reason
@@ -589,6 +590,8 @@
       // error is for an id of the earlier engine, and the pads go again on `engine up` anyway. Not a fault (Windows menus sweep: "no put with id N" after an Audio & MIDI change).
       var np = w === 'buf.use' && /no put with id (\d+)/.exec(msg);
       if (np && (+np[1]) < P.idFloor) return;
+      // pad.set the shell refused (it holds no kit, or another one than the page believes: an engine reset it missed, a slot it does not have): forget what was sent, so the next look sends the whole kit.load
+      if (w === 'pad.set') { log('native core client: pad.set refused: ' + msg + '; the whole kit goes next'); P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; P.kitRest = ''; P.kitVs = null; if (P.api) { try { NC.kit(P.api); } catch (e) { /* the next look */ } } return; }
       if (/^(buf\.use|put|pad\.chop|pads\.commit|buf\.free)$/.test(w)) { log('native core client: pads: err from ' + w + ': ' + msg); if (PADMEM.test(msg)) problem('pad memory'); }
     });
     listen('engine', function (m) {
@@ -606,7 +609,7 @@
     P.gen++; P.q.length = 0; P.running = false; P.idFloor = P.nextId;
     clearTimeout(P.commitT); clearTimeout(P.commitWait); P.commitT = P.commitWait = 0;
     P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0;
-    if (!keepKit) { P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; } P.toasted = false; NC.padProblem = '';
+    if (!keepKit) { P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; P.kitRest = ''; P.kitVs = null; P.psAt = {}; } P.toasted = false; NC.padProblem = '';
     var w = P.waiters; P.waiters = []; for (var i = 0; i < w.length; i++) { clearTimeout(w[i].t); w[i].res(false); }
   }
   function limitBytes() { return NC.maxPadBytes > 0 ? NC.maxPadBytes * BUDGET_FRAC : 0; }
@@ -747,36 +750,81 @@
   };
   // Chop data of every pad the core holds, again if an instrument's slices or sync changed (cheap: sent only when its text changed).
   NC.chopAll = function (api) { wire(api); if (!NC.on) return; P.sent.forEach(function (e, i) { enqueue({ k: 'chop', pad: i, key: 'c' + i }); }); };
+  // PER-PAD LIVE UPDATE (hello caps.padSet; native live.h THUNDER_LIVE_CAP_PADSET): a preset or a knob changes ONE pad's voice and nothing else (the voice list kv, the kit's other members and the number of voices are as they were):
+  // the page sends `pad.set {slot, voice, rev}` for the changed slots only, and the shell renders just those pads (the kit.load re-renders every pad: about a second on a big kit). A shell without the cap is never sent it.
+  var PADSET_MS = 250;      // a slot that was set less than this ago waits for its text to settle (two looks the same) or for this time: a knob drag sends the first step at once, then about four a second, then the last
+  var PADSET_LOOK_MS = 80;  // the look's pace with caps.padSet (the watch's own is 500 ms): a preset pick reaches the shell within about one look
+  function padSetCap() { return !!(NC.on && NC.caps && NC.caps.padSet === true); }
+  // What the page has now: the voice list (kv), the kit's members other than the voices, each voice's text, and the one signature of it all (the old kit.load rule: any difference).
+  function kitLook(api) {
+    var kv = api.kitV(), kit = api.kitJSON(), kvS = '', restS = '', vs = null, sig;
+    try { kvS = JSON.stringify(kv); } catch (e) { /* below */ }
+    try {
+      var rest = {}; for (var k in kit) if (k !== 'voices' && Object.prototype.hasOwnProperty.call(kit, k)) rest[k] = kit[k];
+      restS = JSON.stringify(rest); vs = Array.isArray(kit.voices) ? kit.voices.map(function (v) { return JSON.stringify(v); }) : null;
+      sig = kvS + '|' + restS + '|' + (vs ? vs.join('\u0001') : JSON.stringify(kit.voices));
+    } catch (e) { sig = String(nowMs()); vs = null; }   // unserialisable: send it (never keep a stale kit)
+    return { kv: kv, kit: kit, kvS: kvS, restS: restS, vs: vs, sig: sig };
+  }
+  // The slots whose voice text changed while EVERYTHING else is as last sent; null when the shell needs the whole kit (no kit sent yet, a member or the voice list changed, a different number of voices, a voice that is not an object).
+  function padSetSlots(L) {
+    if (!padSetCap() || !P.kitVs || !L.vs || P.kitRest !== L.restS || P.kitKv !== L.kvS || P.kitVs.length !== L.vs.length) return null;
+    var out = [];
+    for (var i = 0; i < L.vs.length; i++) {
+      if (L.vs[i] === P.kitVs[i]) continue;
+      if (i >= MAX_PAD || typeof L.vs[i] !== 'string' || L.vs[i].charAt(0) !== '{' || typeof P.kitVs[i] !== 'string' || P.kitVs[i].charAt(0) !== '{') return null;
+      out.push(i);
+    }
+    return out;
+  }
   // The kit's voice list {choke, syn, rel, live, lk, sf} per slot, then the pads. Sent only when it changed (or after a reset).
-  NC.kit = function (api) {
+  NC.kit = function (api, look) {
     wire(api); if (!NC.on || !P.api) return;
-    var kv, kit; try { kv = P.api.kitV(); kit = P.api.kitJSON(); } catch (e) { log('native core client: kit list failed', e); return; }
+    var L = look; if (!L) { try { L = kitLook(P.api); } catch (e) { log('native core client: kit list failed', e); return; } }
+    var kit = L.kit, sig = L.sig;
     // The signature is the slot list AND the voice definitions (30 Nov, the owner: "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid: the slot list alone stayed the same when a pad's
     // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
-    var kvS = ''; try { kvS = JSON.stringify(kv); } catch (e) { /* below */ }
-    var sig; try { sig = JSON.stringify(kv) + '|' + JSON.stringify(kit); } catch (e) { sig = String(nowMs()); }   // unserialisable: send it (never keep a stale kit)
     P.kitT = nowMs();
-    // kit.load {kit, rev}: the page's kit (voice definitions, no sample data) is what the shell renders pads from (pad_filler renderPads); it answers `kit {empty:[slots]}`. Sent only when the voice list (kv) changed.
     if (sig !== P.kitSig) {
-      P.kitSig = sig; P.kitKv = kvS; P.kitPend = ''; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
-      // the shell now renders every pad it can, replacing the page's: forget what the core holds (bookkeeping only, no rm), so padsAll puts every pad again and the page's render wins
-      P.sent.clear(); P.bytes = 0; P.chopSig.clear(); P.vars.forEach(function (v) { v.sent = 0; });
+      var ds = padSetSlots(L);
+      if (ds && ds.length) {
+        // pad.set per changed slot (the kit's other pads stay as they are in the shell); then forget only THOSE slots' sends, so the page's render of each goes again and wins over the shell's
+        P.kitSig = sig; P.kitPend = ''; P.kitVs = L.vs;
+        for (var d = 0; d < ds.length; d++) {
+          var i = ds[d]; P.kitRev++; P.psAt[i] = P.kitT;
+          tc.send({ t: 'pad.set', slot: i, voice: kit.voices[i], rev: P.kitRev });
+          var e = P.sent.get(i); if (e) { P.bytes -= e.bytes + e.vbytes; P.sent.delete(i); }
+          P.chopSig.delete(i); P.vars.forEach(function (v) { if (v.pad === i) v.sent = 0; });
+          for (var q = P.q.length - 1; q >= 0; q--) if (P.q[q].pad === i && (P.q[q].k === 'pad' || P.q[q].k === 'chop')) P.q.splice(q, 1);   // an older render of that pad still waiting: the shell's new one must not be overtaken by it (NC.pad queues the page's current one below)
+        }
+      } else {
+        // kit.load {kit, rev}: the page's kit (voice definitions, no sample data) is what the shell renders pads from (pad_filler renderPads); it answers `kit {empty:[slots]}`. Sent only when the voice list (kv) changed.
+        P.kitSig = sig; P.kitKv = L.kvS; P.kitRest = L.restS; P.kitVs = L.vs; P.kitPend = ''; P.kitRev++; tc.send({ t: 'kit.load', kit: kit, rev: P.kitRev });
+        // the shell now renders every pad it can, replacing the page's: forget what the core holds (bookkeeping only, no rm), so padsAll puts every pad again and the page's render wins
+        P.sent.clear(); P.bytes = 0; P.chopSig.clear(); P.vars.forEach(function (v) { v.sent = 0; });
+      }
     }
     NC.padsAll(P.api);
   };
-  // The page's 200 ms look at whether the kit changed while the core plays (coreKitCheck).
+  // The page's look at whether the kit changed while the core plays (coreKitCheck; the client's own watch while a native PLAY runs).
   // A change of the voice list (kv) goes at once. A change of the kit text alone (a live pad's preset or knob: Machine, Bass, Acid, Voice) goes when two looks, one tick apart, see the same text: a knob drag does not re-render every pad in
   // the shell on each step (kit.load = renderPads + applyLivePads: a param update of the running nodes when the pad's kind and tracks are unchanged).
+  // With caps.padSet a change of ONE pad's voice goes as pad.set at the FIRST look (no settle) when that slot was not set in the last PADSET_MS; during a drag the next steps wait for the text to settle or PADSET_MS.
   NC.kitCheck = function (api) {
     wire(api); if (!NC.on || !P.api) return;
-    var t = nowMs(); if (t - P.kitT < 200) return; P.kitT = t;
+    var t = nowMs(), fast = padSetCap(); if (t - P.kitT < (fast ? PADSET_LOOK_MS : 200)) return; P.kitT = t;
     try {
-      var kvS = JSON.stringify(P.api.kitV());
-      if (kvS !== P.kitKv) { P.kitPend = ''; return NC.kit(P.api); }
-      var sig = kvS + '|' + JSON.stringify(P.api.kitJSON());
-      if (sig === P.kitSig) { P.kitPend = ''; return; }
-      if (P.kitPend !== sig) { P.kitPend = sig; return; }
-      P.kitPend = ''; NC.kit(P.api);
+      var L = kitLook(P.api);
+      if (L.kvS !== P.kitKv) { P.kitPend = ''; return NC.kit(P.api, L); }
+      if (L.sig === P.kitSig) { P.kitPend = ''; return; }
+      var ds = fast ? padSetSlots(L) : null;
+      if (ds && ds.length) {
+        var ready = ds.every(function (i) { return t - (P.psAt[i] || 0) >= PADSET_MS; });
+        if (ready || P.kitPend === L.sig) { P.kitPend = ''; return NC.kit(P.api, L); }
+        P.kitPend = L.sig; return;
+      }
+      if (P.kitPend !== L.sig) { P.kitPend = L.sig; return; }
+      P.kitPend = ''; NC.kit(P.api, L);
     } catch (e) { log('native core client: kit check failed', e); }
   };
   // While a native PLAY runs (the 500 ms watch): the page's coreKitCheck lives in the WASM core's `rows` handler, which a native run never reaches (build 767).

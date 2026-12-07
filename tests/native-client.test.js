@@ -7,12 +7,12 @@ const H = require('./helpers');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const plain = x => JSON.parse(JSON.stringify(x));   // the client runs in a vm: its objects have another realm's prototypes
 
-function rig({ maxPadBytes = 0, sr = 48000, transfer = true, putMs = 1, putFail = null } = {}) {
+function rig({ maxPadBytes = 0, sr = 48000, transfer = true, putMs = 1, putFail = null, caps = null } = {}) {
   const log = [], handlers = {}; let inflight = 0, maxInflight = 0;
   const tc = {
     host: 'android',
     send: m => log.push(['send', m]),
-    ask: m => Promise.resolve({ t: 'reply', v: 1, core: 't', caps: { nativeAudio: true }, sr, outLat: 0, host: 'android', maxPadBytes, maxSongBytes: 16 << 20 }),
+    ask: m => Promise.resolve({ t: 'reply', v: 1, core: 't', caps: Object.assign({ nativeAudio: true }, caps), sr, outLat: 0, host: 'android', maxPadBytes, maxSongBytes: 16 << 20 }),
     put: (id, meta, arrs) => { if (ArrayBuffer.isView(meta)) { log.push(['putN0', id, Array.from(meta), arrs]); return Promise.resolve(); }   // the N0 shim's form
       inflight++; maxInflight = Math.max(maxInflight, inflight); log.push(['put', id, meta, arrs.map(a => Array.from(a)), arrs]);
       if (transfer) for (const a of arrs) { try { structuredClone(a.buffer, { transfer: [a.buffer] }); } catch (e) { /* node < 21 */ } }   // a shell that takes ownership detaches what it is given
@@ -211,3 +211,66 @@ test('live pad preset: a kit text change during a native PLAY goes out as ONE ki
   r.NC.kitCheck(r.api); await wait(210); r.NC.kitCheck(r.api); await wait(30); assert.equal(kits().length, 2, 'unchanged: nothing more');
 });
 test('the client\'s PLAY watch calls kitWatch (build 767)', () => { const src = H.read('thunder-core-client.js'); assert.match(src, /watchT = setInterval\(function \(\) \{\s*NC\.kitWatch\(\);/); });
+
+// PER-PAD LIVE UPDATE (hello caps.padSet): one pad's voice changed, nothing else: ONE `pad.set {slot, voice, rev}`, no kit.load, no other pad sent again; without the cap the old behaviour.
+function padRig(caps) {
+  return on(rig({ caps })).then(r => {
+    r.page.n = 3; r.page.kv = [{ choke: 0, syn: false, rel: 0 }, { choke: 0, syn: false, rel: 0 }, { choke: 0, syn: false, rel: 0 }];
+    r.vo = [{ name: 'a', preset: 1 }, { name: 'b', preset: 1 }, { name: 'c', preset: 1 }]; r.meta = { name: 'K', slots: 16 };
+    r.api.kitJSON = () => Object.assign({ app: 'thunder' }, r.meta, { voices: r.vo.map(v => Object.assign({}, v)) });
+    r.sends = t => r.log.filter(l => l[0] === 'send' && l[1].t === t).map(l => l[1]);
+    r.puts = () => r.log.filter(l => l[0] === 'put').length;
+    return r;
+  });
+}
+test('padSet cap: one pad changes: ONE pad.set at the first look, no kit.load, no other pad put again; the changed pad\'s render goes again', async () => {
+  const r = await padRig({ padSet: true }); for (let i = 0; i < 3; i++) r.render(i, 10 + i, 0.1 * (i + 1));
+  r.NC.kit(r.api); await wait(40); assert.equal(r.sends('kit.load').length, 1); assert.equal(r.puts(), 3); assert.equal(r.sends('pad.set').length, 0);
+  r.vo[1].preset = 2; await wait(90); r.NC.kitCheck(r.api); await wait(40);
+  assert.equal(r.sends('kit.load').length, 1, 'no new kit.load'); assert.equal(r.sends('pad.set').length, 1, 'one pad.set');
+  const m = plain(r.sends('pad.set')[0]); assert.equal(m.slot, 1); assert.deepEqual(m.voice, { name: 'b', preset: 2 }); assert.equal(m.rev, 2, 'rev follows kit.load\'s');
+  assert.equal(r.puts(), 4, 'only the changed pad\'s render goes again (the other two are still in the core)');
+  const t = r.types(); assert.ok(t.lastIndexOf('pad.set') < t.lastIndexOf('put'), 'the pad.set goes before the page\'s render of that pad');
+  await wait(90); r.NC.kitCheck(r.api); await wait(10); assert.equal(r.sends('pad.set').length, 1, 'unchanged: nothing more');
+  assert.equal(r.NC.padStats().sent, 3, 'the bookkeeping holds all three pads again');
+});
+test('padSet cap: two pads changed at once: two pad.set; a pad that has no render in the page: nothing is put for it', async () => {
+  const r = await padRig({ padSet: true }); r.render(0, 10, 0.1); r.render(1, 10, 0.2);
+  r.NC.kit(r.api); await wait(30); const p0 = r.puts();
+  r.vo[0].preset = 5; r.vo[2].preset = 5; await wait(90); r.NC.kitCheck(r.api); await wait(30);
+  assert.deepEqual(r.sends('pad.set').map(m => m.slot), [0, 2]); assert.equal(r.sends('kit.load').length, 1); assert.equal(r.puts(), p0 + 1, 'pad 0 again; pad 2 has no render');
+});
+test('padSet cap: a knob drag: the first step at once, the next ones at most every 250 ms (or when settled)', async () => {
+  const r = await padRig({ padSet: true }); r.NC.kit(r.api); await wait(20);
+  r.vo[0].preset = 2; await wait(90); r.NC.kitCheck(r.api); assert.equal(r.sends('pad.set').length, 1, 'first step: at once');
+  r.vo[0].preset = 3; await wait(90); r.NC.kitCheck(r.api); assert.equal(r.sends('pad.set').length, 1, 'a step 90 ms later: pending');
+  r.vo[0].preset = 4; await wait(90); r.NC.kitCheck(r.api); assert.equal(r.sends('pad.set').length, 1, 'moved again: still pending');
+  await wait(90); r.NC.kitCheck(r.api); assert.equal(r.sends('pad.set').length, 2, 'it stopped (two looks the same): sent'); assert.equal(plain(r.sends('pad.set')[1]).voice.preset, 4);
+  r.vo[0].preset = 9; await wait(260); r.NC.kitCheck(r.api); assert.equal(r.sends('pad.set').length, 3, '250 ms after the last one: at once'); assert.equal(r.sends('kit.load').length, 1);
+});
+test('padSet cap: a change of the voice list, of another kit member or of the number of voices is still a kit.load', async () => {
+  const r = await padRig({ padSet: true }); r.NC.kit(r.api); await wait(20); assert.equal(r.sends('kit.load').length, 1);
+  r.page.kv = [{ choke: 1, syn: false, rel: 0 }, r.page.kv[1], r.page.kv[2]]; r.vo[0].preset = 2; await wait(90); r.NC.kitCheck(r.api); await wait(10);
+  assert.equal(r.sends('kit.load').length, 2, 'kv changed: whole kit'); assert.equal(r.sends('pad.set').length, 0);
+  r.meta.name = 'K2'; r.vo[1].preset = 2; await wait(90); r.NC.kitCheck(r.api); await wait(90); r.NC.kitCheck(r.api); await wait(10);
+  assert.equal(r.sends('kit.load').length, 3, 'another member of the kit changed: whole kit (after the two looks)'); assert.equal(r.sends('pad.set').length, 0);
+  r.vo.push({ name: 'd', preset: 1 }); r.page.n = 4; r.page.kv.push({ choke: 0, syn: false, rel: 0 }); await wait(90); r.NC.kitCheck(r.api); await wait(10);
+  assert.equal(r.sends('kit.load').length, 4, 'a longer voice list: whole kit'); assert.equal(r.sends('pad.set').length, 0);
+});
+test('padSet cap: the shell refuses a pad.set (err): the next look sends the whole kit.load', async () => {
+  const r = await padRig({ padSet: true }); r.NC.kit(r.api); await wait(20);
+  r.vo[1].preset = 2; await wait(90); r.NC.kitCheck(r.api); await wait(10); assert.equal(r.sends('pad.set').length, 1);
+  r.emit('err', { where: 'pad.set', msg: 'pad.set before any kit.load' }); await wait(10);
+  assert.equal(r.sends('kit.load').length, 2, 'the whole kit follows'); assert.equal(plain(r.sends('kit.load')[1]).kit.voices[1].preset, 2);
+  assert.equal(r.NC.on, true, 'the engine stays on');
+});
+test('no padSet cap: the old behaviour (a changed voice goes as kit.load after two looks; never a pad.set)', async () => {
+  const r = await padRig(null); r.NC.kit(r.api); await wait(20);
+  r.vo[1].preset = 2; await wait(210); r.NC.kitCheck(r.api); await wait(10); assert.equal(r.sends('kit.load').length, 1, 'first look: pending');
+  await wait(210); r.NC.kitCheck(r.api); await wait(10); assert.equal(r.sends('kit.load').length, 2); assert.equal(r.sends('pad.set').length, 0);
+  const r2 = await padRig({ padSet: false }); r2.NC.kit(r2.api); await wait(20); r2.vo[1].preset = 2; r2.NC.kit(r2.api); await wait(10);
+  assert.equal(r2.sends('kit.load').length, 2, 'NC.kit with the cap false: kit.load'); assert.equal(r2.sends('pad.set').length, 0);
+});
+test('padSet cap: the client\'s PLAY watch also runs a fast look (build 778)', () => {
+  const src = H.read('thunder-core-client.js'); assert.match(src, /kitFastT = setInterval\(NC\.kitWatch, PADSET_LOOK_MS\)/); assert.match(src, /caps\.padSet === true/);
+});
