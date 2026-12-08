@@ -119,3 +119,11 @@ sealed class GateState {
         is Aborted -> String.format(java.util.Locale.US, "A5 gate ABORTED at %d:%02d: %s (not a pass)", elapsedS.toInt() / 60, elapsedS.toInt() % 60, reason)
     }
 }
+
+/** NAT-037: a stop counter. A focus RESUME captures [current] when it is decided and plays only while [valid]; every explicit Stop calls [invalidate]. Callers hold LiveSession.focusLock; no state of its own is shared. */
+class ResumeGen {
+    private var gen = 0
+    fun current(): Int = gen
+    fun invalidate() { gen++ }
+    fun valid(g: Int): Boolean = g == gen
+}
