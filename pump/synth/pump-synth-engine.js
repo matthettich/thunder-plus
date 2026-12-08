@@ -106,6 +106,12 @@ const LIVE_ROWS = {pmonol:[['Glide & legato', ['glide', 'glide_mode', 'legato', 
 const LIVE_FIXED = {pmonol:{bend_range:24}, ppolyl:{bend_range:24}, pcoill:{bend:12}, pglossl:{bend_range:24}, pacidl:{bend_range:24}, pphasel:{bend:24}};   // (PHASE's and ACID's own bend range: a slide is one bend)
 /* Held whatever the pad says, rendered and live: X0X's own sequencer off (the tracker plays it). */
 const FIXED = {px0x:{seq_mode:0}, plife:{mode:0}, pacid:{seq_mode:0}, pbreak:{seq_mode:0}};   // (ACID's and BREAK's step sequencers off)
+/* BUILT-IN SEQUENCERS (build 788, web): ACID's and BREAK's own step sequencers on the live twins only (a rendered note is one note). The wasm has
+   no host transport (psyn_tempo only sets a stopped one at the song's tempo), so the plugin's SONG mode, which follows the DAW's transport, can't
+   run here; its FREE mode (a free-running clock at that tempo, from the instance's start) can. The live node restarts the instance at PLAY (the
+   worklet's sq / sqAt parameters), so FREE starts on the song's first beat, and stops with it. `free` is the plugin's seq_mode for FREE (ACID: 3, BREAK: 2); the
+   pad's own `seqon` (0 / 1, not a plugin parameter) is Off / Free. The 16 steps (s01_… s16_…) are the pad's values like any other. */
+const LIVE_SEQ = {pacidl:{free:3, rows:['seq_length', 'seq_rate', 'swing', 'gate_len', 'transpose']}, pbreakl:{free:2, rows:['seq_length', 'seq_rate', 'swing']}};
 /* A kit's drums: the parameters named <drum>_… (in the plugin's order), the rest are the kit's. X0X's step patterns and
    its sequencer's settings are left out (the tracker is the sequencer). */
 const KIT_SKIP = /(_steps|^seq_|^swing$|^ac_steps$|^(mode|rate|length|offset|sensitivity|x_wrap|y_wrap|colour|cols|rows|rule|trigger|pattern|reseed)$)/;
@@ -264,9 +270,13 @@ for (const key in LIVE){
   const T = ENG[LIVE[key].twin], m = META.synth[KINDS[LIVE[key].twin].k], rows = Object.assign({}, T.rows);
   for (const p of m.params) if (HIDE.has(p.s) && LIVE_ROWS[key].some(([, ks]) => ks.includes(al(p.s)))) rows[al(p.s)] = rowOf(p);
   rows.vel = Object.assign({}, rows.vel, {l:'Velocity'});   // live: the VOL column is the velocity; this is a note's without one
-  const secs = T.secs.slice(), at = secs.findIndex(([t]) => t === 'Play' || t === 'Kit');
-  secs.splice(at < 0 ? secs.length : at, 0, ...LIVE_ROWS[key]);
-  ENG[key] = Object.assign({}, T, {rows, secs});
+  const secs = T.secs.slice(), at = secs.findIndex(([t]) => t === 'Play' || t === 'Kit'), defs = Object.assign({}, T.defs), live = LIVE_ROWS[key].slice();
+  if (LIVE_SEQ[key]){   // the step sequencer: On (Free) or Off, and its length, rate, swing (ACID: gate length, transpose); the steps are the page's grid (index.html seqPanel)
+    rows.seqon = {l:'Sequencer', min:0, max:1, c:'int', d:0, f:v => Math.round(v) ? 'On' : 'Off', noRnd:true}; defs.seqon = 0;
+    for (const p of m.params) if (LIVE_SEQ[key].rows.includes(p.s)){ rows[al(p.s)] = rowOf(p); rows[al(p.s)].noRnd = true; }
+    live.push(['Sequencer', ['seqon'].concat(LIVE_SEQ[key].rows)]); }
+  secs.splice(at < 0 ? secs.length : at, 0, ...live);
+  ENG[key] = Object.assign({}, T, {rows, secs, defs});
 }
 const twinOf = k => LIVE[k] ? LIVE[k].twin : k;
 
@@ -302,7 +312,7 @@ const PsynCore = {
   isLive: k => !!LIVE[k],
   twin: k => LIVE[k] ? LIVE[k].twin : Object.keys(LIVE).find(q => LIVE[q].twin === k) || null,
   // what a live node is made with: the instrument, its parameter symbols in order, the values held fixed, the level trim
-  liveSpec: k => { if (!LIVE[k]) return null; const tw = twinOf(k), K = KINDS[tw]; return {type:K.t, syms:ENG[k].specs.map(p => al(p.s)), fixed:Object.assign({}, FIXED[tw], LIVE_FIXED[k]), trim:K.trim || 1,
+  liveSpec: k => { if (!LIVE[k]) return null; const tw = twinOf(k), K = KINDS[tw], fx = Object.assign({}, FIXED[tw], LIVE_FIXED[k]); if (LIVE_SEQ[k]) delete fx.seq_mode; return {type:K.t, syms:ENG[k].specs.map(p => al(p.s)), fixed:fx, seqFree:LIVE_SEQ[k] ? LIVE_SEQ[k].free : 0, trim:K.trim || 1,
     range:tw === 'pcoil' ? 12 : LIVE_FIXED[k] && LIVE_FIXED[k].bend_range ? 24 : K.kit ? 24 : 2, nb:K.kit ? 48 : 60}; },   // range: the bend range (ORBIT, FOLD, TRACT ±2, fixed in the plugin); nb: the MIDI note C-4 plays (a kit: its first drum)   // range: the bend range (ORBIT's is fixed at ±2)
   /* XENG entries. Rendered (live:false) and live; both render with r (a live engine's render is its safety net, and what
      the Synth page plays), and rel is the amp's release in ms (how a held rendered note fades when let go). */
@@ -318,10 +328,10 @@ const PsynCore = {
         note:ENG[k].about + ' The …pump plugin’s own engine and values: C-4 plays its MIDI note 60. ' + (LIVE[k]
           ? 'Played live in the tracker, like the plugin in a DAW: the VOL column is each note’s velocity (Velocity here when a note has none), a note sounds for as long as it is held, and slides, bends and vibrato bend its pitch. '
             + 'The Synth page and pad effects use its render, and so does the tracker on a device that can’t keep up (it says so). It shares its values with ' + KINDS[tw].title + ': switch between them and the sound stays.'
-          : tw === 'pbreak' ? 'A pad plays one slice of the break (Slice, 1 to 16), Hit is how hard; Tune speeds it up or slows it down, and FIT plays the break at the song’s tempo. An effect switched on (Effects) is held through the slice. ' + KINDS[tw].title + ' kit live plays the 16 slices from one track: C-4 D-4 E-4… up the white keys, and the white keys from C-2 hold the eight effects while they sound. The step sequencer is not here (the tracker is the sequencer), nor is the File source.'
+          : tw === 'pbreak' ? 'A pad plays one slice of the break (Slice, 1 to 16), Hit is how hard; Tune speeds it up or slows it down, and FIT plays the break at the song’s tempo. An effect switched on (Effects) is held through the slice. ' + KINDS[tw].title + ' kit live plays the 16 slices from one track: C-4 D-4 E-4… up the white keys, and the white keys from C-2 hold the eight effects while they sound. The step sequencer is on the live twin (SEQUENCER); the File source is not here.'
           : KINDS[tw].kit ? 'A pad plays one of the kit’s drums (Drum: its page shows); Hit is how hard. Tune speeds it up or slows it down. ' + KINDS[tw].title + ' kit live plays the whole kit from one track: ' + Array.from({length:KINDS[tw].drums || 8}, (_, i) => noteName(whiteKey(i) + 12)).join(' ') + '.' + (tw === 'px0x' ? ' Accent is for hits at or above Accent velocity.' : '')
           : 'Hit is how hard the note is played when the pad renders; ' + (tw === 'pcoil' ? 'the springs ring for their Decay and fade over Release when the note is let go.' : 'a held note fades over the Amp release when it is let go.'))
-          + (tw === 'pacid' ? ' A note at or above ACCENT VELOCITY is accented' + (LIVE[k] ? ' and a note that overlaps the one before slides into it.' : ' (a rendered note has no neighbour to slide from).') + ' The plugin’s step sequencer is not here: the tracker is the sequencer.' : '')
+          + (tw === 'pacid' ? ' A note at or above ACCENT VELOCITY is accented' + (LIVE[k] ? ' and a note that overlaps the one before slides into it.' : ' (a rendered note has no neighbour to slide from).') + (LIVE[k] ? ' SEQUENCER plays the plugin’s own 16-step pattern (its FREE mode), from the song’s first beat at the song’s tempo: put a note at the start of the track to bring the pad in, and edit the steps under the rows.' : ' The plugin’s step sequencer is on the live twin; a rendered note is one note.') : '')
           + (tw === 'pprism' || tw === 'pzip' ? ' The built-in sounds only: the File source is not here.' : '')
           + (tw === 'pzip' ? ' REFRESH on Sync needs the song’s tempo: the pad is rendered again when it changes.' : '')
           + (tw === 'porbit' ? ' CHAOS and SYNC are the two to learn: low Chaos and high Sync is a clean, pitched tone; raise Chaos for period doubling and noise, lower Sync to let it drift. Slides and bends reach ±2 semitones (the plugin’s bend range).' : '')}; }

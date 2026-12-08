@@ -76,7 +76,8 @@ test('eight pump synths: BREAK\'s pad plays one slice (Slice 1 to 16), ends with
   let diff = 0; for (let i = 0; i < 9600; i++) diff += Math.abs(a[i] - b[i]); assert.ok(diff > 1, 'two slices are two sounds');
   assert.ok(a.length < 48000 * 0.9, 'a slice goes on through the break until another takes over: the hold ends it (' + (a.length / 48000).toFixed(2) + ' s for a 0.4 s hold)');
   assert.ok(pk(P.render('pbreak', pad('pbreak', { kd: 0, fx1_hold: 1 }), 48000, 0.4, null, 96)) > 0.02, 'with STUTTER held');
-  assert.equal(P.liveSpec('pbreakl').fixed.seq_mode, 0); assert.equal(P.liveSpec('pacidl').fixed.seq_mode, 0, 'the step sequencers are off, rendered and live');
+  assert.equal(P.liveSpec('pbreakl').fixed.seq_mode, undefined); assert.equal(P.liveSpec('pacidl').fixed.seq_mode, undefined, 'the live twins\' step sequencers are the pad\'s (build 788: Off or FREE), not held');
+  assert.equal(P.liveSpec('pbreakl').seqFree, 2); assert.equal(P.liveSpec('pacidl').seqFree, 3); assert.equal(P.liveSpec('pkitl').seqFree, 0);
   // live: a gate that drops fades the slice (all notes off), as the hold does
   const { c, node } = liveNode('pbreakl'); block(node, {}); const log = []; spy(c, 'psyn_midi', log);
   block(node, { t0: [1], g0: [1] }); log.length = 0;
@@ -87,8 +88,9 @@ test('eight pump synths: BREAK\'s pad plays one slice (Slice 1 to 16), ends with
   let d2 = 0; for (let i = 0; i < 9600; i++) d2 += Math.abs(slow[i] - fast[i]); assert.ok(d2 > 1, 'FIT: the break at another tempo is another sound');
 });
 
-test('eight pump synths: the sequencers and the File sources are left out of the cards, and the rows say so', () => {
+test('eight pump synths: the rendered cards leave the sequencers and the File sources out (the live twins of ACID and BREAK have a Sequencer section), and the rows say so', () => {
   for (const k of ['pacid', 'pbreak']) for (const key of Object.keys(UI[k].rows)) assert.ok(!/^(seq_mode|seq_length|seq_rate|swing|gate_len|rnd_|s\d\d_)/.test(key), k + ': a sequencer row (' + key + ')');
+  for (const k of ['pacidl', 'pbreakl']) for (const key of Object.keys(UI[k].rows)) assert.ok(!/^(seq_mode|rnd_|s\d\d_)/.test(key), k + ': the card has no raw plugin mode, random or step row (' + key + '; the page draws the steps)');
   assert.ok(!('seq_mode' in UI.pacid.rows) && 'cutoff' in UI.pacid.rows && 'accent' in UI.pacid.rows && 'slide' in UI.pacid.rows);
   assert.equal(UI.pzip.rows.source.min, 1, 'ZIP: no File'); assert.equal(UI.pprism.rows.source_a.min, 1, 'PRISM: no File A'); assert.equal(UI.pprism.rows.source_b.f(1), 'Off'); assert.equal(UI.pprism.rows.source_b.f(2), 'Sung vowels');
   assert.equal(UI.pbreak.rows.source.max, 13, 'BREAK: the 14 breaks, no File'); assert.ok(!('root' in UI.pzip.rows) && !('file_bars' in UI.pbreak.rows));
@@ -147,4 +149,55 @@ test('eight pump synths: the engine list has them (group pump, then each in its 
   }
   assert.equal(src.match(/const BUILD = (\d+);/)[1], sw.match(/thunderplus-v(\d+)/)[1], 'BUILD and the cache');
   for (const k of keys) assert.ok(new RegExp("\\b" + k + "\\b").test(fs.readFileSync(path.join(H.ROOT, 'pump/synth/pump-synth-engine.js'), 'utf8')), k + ' in the glue');
+});
+
+/* BUILT-IN SEQUENCERS (build 788): ACID's and BREAK's own step sequencers on the live twins, in the plugin's FREE mode (the wasm has no host transport). */
+test('built-in sequencers: the live twins of ACID and BREAK have a Sequencer section; the rendered twins do not, and a render is still one note', () => {
+  for (const k of ['pacidl', 'pbreakl']) {
+    assert.ok(UI[k].secs.some(([t]) => t === 'Sequencer'), k + ': the section');
+    const sec = UI[k].secs.find(([t]) => t === 'Sequencer')[1];
+    assert.deepEqual(Array.from(sec.slice(0, 4)), ['seqon', 'seq_length', 'seq_rate', 'swing'], k);
+    assert.equal(UI[k].rows.seqon.f(0), 'Off'); assert.equal(UI[k].rows.seqon.f(1), 'On'); assert.equal(XE[k].d().seqon, 0, k + ': off by default');
+    assert.ok('s01_note' in XE.pacidl.d() && 's16_slice' in XE.pbreakl.d(), 'the steps are in the pad\'s values, so they save with it');
+    const tw = P.twin(k); assert.ok(!('seqon' in UI[tw].rows) && !UI[tw].secs.some(([t]) => t === 'Sequencer'), tw + ': none on the rendered twin'); assert.ok(!('seqon' in XE[tw].d()));
+  }
+  assert.ok(UI.pacidl.secs.find(([t]) => t === 'Sequencer')[1].includes('gate_len') && UI.pacidl.secs.find(([t]) => t === 'Sequencer')[1].includes('transpose'));
+  const a = P.render('pacid', pad('pacid', { seq_mode: 3 }), 48000, 0.4), b = P.render('pacid', pad('pacid'), 48000, 0.4);
+  assert.equal(a.length, b.length, 'a rendered note is one note: its sequencer is held off'); let dd = 0; for (let i = 0; i < a.length; i++) dd += Math.abs(a[i] - b[i]); assert.equal(dd, 0);
+});
+
+// a block with the clock moving (the worklet warms BREAK's break a slice per block, once per currentFrame)
+const tick = (c, node, p) => { c.currentFrame += 128; c.currentTime = c.currentFrame / 48000; return block(node, p); };
+test('built-in sequencers: ACID live plays its pattern only while the song plays (sq) and the pad\'s Sequencer is On; stop silences it', () => {
+  const run = (over, sq, secs) => { const { c, node } = liveNode('pacidl', over); let m = 0; for (let b = 0; b < secs * 375; b++) m = Math.max(m, pk(tick(c, node, { sq: [sq], sqAt: [0] })[0])); return m; };
+  assert.ok(run({ seqon: 1 }, 1, 1) > 0.02, 'playing, On: the pattern sounds with no note at all');
+  assert.ok(run({ seqon: 1 }, 0, 1) < 1e-6, 'the song stopped: silent');
+  assert.ok(run({ seqon: 0 }, 1, 1) < 1e-6, 'Off: silent');
+  const { c, node } = liveNode('pacidl', { seqon: 1 }); for (let b = 0; b < 375; b++) tick(c, node, { sq: [1], sqAt: [0] });
+  let late = 0; for (let b = 0; b < 750; b++) { const m = pk(tick(c, node, { sq: [0] })[0]); if (b > 375) late = Math.max(late, m); } assert.ok(late < 1e-3, 'after STOP the pattern is gone (' + late + ')');
+});
+
+test('built-in sequencers: BREAK live plays its pattern in FREE mode, ACID live restarts at PLAY, follows the tempo and plays the time it is late', () => {
+  const { c: cb, node } = liveNode('pbreakl', { seqon: 1 }); let m = 0; for (let b = 0; b < 4 * 375; b++) m = Math.max(m, pk(tick(cb, node, { sq: [1], sqAt: [0] })[0])); assert.ok(m > 0.02, 'BREAK: the pattern sounds (' + m + ')');
+  const off = liveNode('pbreakl', { seqon: 0 }); let m0 = 0; for (let b = 0; b < 4 * 375; b++) m0 = Math.max(m0, pk(tick(off.c, off.node, { sq: [1], sqAt: [0] })[0])); assert.ok(m0 < 1e-6, 'BREAK: Off is silent');
+  // restart: sq 0 then 1 makes a fresh instance (psyn_new again), the tempo is sent to it
+  const { c, node: n2 } = liveNode('pacidl', { seqon: 1 }); tick(c, n2, { sq: [0], bpm: [90] }); const log = []; spy(c, 'psyn_new', log); spy(c, 'psyn_tempo', log);
+  tick(c, n2, { sq: [1], sqAt: [0], bpm: [90] }); assert.ok(log.some(a => a.length === 2 && a[1] === 90), 'the tempo goes to the instance');
+  const made = () => log.filter(a => a.length === 2 && a[0] === 13).length, made0 = made();
+  tick(c, n2, { sq: [1], sqAt: [0], bpm: [90] }); assert.equal(made(), made0, 'no new instance while it plays');
+  tick(c, n2, { sq: [0], bpm: [90] }); tick(c, n2, { sq: [1], sqAt: [0], bpm: [90] });
+  assert.equal(made(), made0 + 1, 'PLAY again: a fresh instance, so the pattern starts at its first step');
+  assert.ok(log.filter(a => a.length === 2 && a[1] === 90).length >= 2, 'and it gets the tempo too');
+  // late: the node began 0.25 s after the song did
+  const { c: c3, node: n3 } = liveNode('pacidl', { seqon: 1 }); c3.currentFrame = 12000 - 128; tick(c3, n3, { sq: [0] }); const pr = []; spy(c3, 'psyn_process', pr); c3.currentFrame = 12000 - 128;
+  tick(c3, n3, { sq: [1], sqAt: [0] }); const total = pr.reduce((t, a) => t + a[1], 0); assert.equal(total, 128 + 12000, 'the 0.25 s it is late are played into nowhere first (' + total + ' frames)');
+});
+
+test('built-in sequencers: the page wires them (Steps grid, sq / sqAt on PLAY and STOP, build 788)', () => {
+  const html = H.read('index.html'), sw = H.read('sw.js');
+  assert.match(html, /const SEQ_STEPS = \{\s*pacidl:/); assert.match(html, /function seqPanel\(\)/); assert.ok(/if \(isFrzV\(v\)\) frzPanel\(\); seqPanel\(\); \}/.test(html), 'bassUI builds the grid');
+  assert.match(html, /clk\.at = at; try \{ sqGoAll\(true, at\)/, 'the first beat starts it'); assert.ok((html.match(/sqGoAll\(false, at\)/g) || []).length === 2, 'resetSeq and clkReset stop it');
+  assert.match(html, /if \(sp\.seqFree\)\{ b\.sq = P\('sq'\)|if \(sp\.seqFree\)\{ b\.sq = P\('sq'\);/);
+  assert.match(html, /const BUILD = 788;/); assert.match(sw, /thunderplus-v788/); assert.match(html, /\[788, '7 Dec'/);
+  assert.match(html, /pump-synth-engine\.js\?v=12/); assert.match(html, /pump-synth-worklet\.js\?v=19/); assert.ok(sw.includes('pump-synth-worklet.js?v=19') && sw.includes('pump-synth-engine.js?v=12'));
 });

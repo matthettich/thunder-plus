@@ -3970,7 +3970,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
 <script src="pump/synth/pump-synth-meta.js?v=7"></script>
-<script src="pump/synth/pump-synth-engine.js?v=11"></script>
+<script src="pump/synth/pump-synth-engine.js?v=12"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
 <script src="pump/pump-meta.js?v=9"></script>
@@ -8979,7 +8979,7 @@ const PW = {w:null, ready:false, wv:false, lx:false, ps:false, id:0, jobs:new Ma
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=2';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
-const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=11'];
+const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=12'];
 function rwStart(plMod, txMod, lxMod, psMod){
   try {
     const sc = [...document.scripts].find(x => x.textContent.includes('===ENGINE ' + 'START==='));
@@ -14354,6 +14354,46 @@ function frzPanel(){
   $('frzInfo').textContent = sm ? (sm.name || 'Sound') + ' · ' + (sm.data.length / sm.sr).toFixed(1) + ' s' + (Math.round(XEV().source || 0) === 0 ? ' · playing (SOURCE File)' : ' · set SOURCE to File to play it')
     : 'No sound of your own yet: SOURCE plays the built-in ones. Load sound… freezes any audio file (its first 20 s).';
 }
+/* BUILT-IN SEQUENCERS (owner, 6 Dec; build 788): ACID's and BREAK's own 16-step pattern, edited here and kept in the pad as its s01_… s16_… values
+   (so it saves, loads and travels with the kit like every other value). The Sequencer section's rows set On / Off, length, rate and swing; the live twin
+   plays the pattern from the song's first beat at the song's tempo (pump-synth-worklet.js, the plugin's FREE mode). */
+const SEQ_STEPS = {
+  pacidl:[{k:'note', l:'Note', min:-12, max:24, d:0, t:'num'}, {k:'gate', l:'Gate', min:0, max:2, d:1, t:'cyc', ch:['–', 'Note', 'Tie']}, {k:'acc', l:'Acc', min:0, max:1, d:0, t:'tog'}, {k:'slide', l:'Slide', min:0, max:1, d:0, t:'tog'}],
+  pbreakl:[{k:'slice', l:'Slice', min:0, max:16, d:1, t:'num'}, {k:'pitch', l:'Pitch', min:-24, max:24, d:0, t:'num'}, {k:'bend', l:'Bend', min:-24, max:24, d:0, t:'num'}, {k:'level', l:'Level', min:0, max:100, d:100, t:'num'}, {k:'decay', l:'Decay', min:0, max:100, d:100, t:'num'}, {k:'rev', l:'Rev', min:0, max:1, d:0, t:'tog'}],
+};
+const seqKey = (i, k) => 's' + String(i).padStart(2, '0') + '_' + k;
+function seqPanel(){
+  const host = $('xSecs'); if (!host) return;
+  const v = V(), spec = v && SEQ_STEPS[v.engine]; let box = $('seqBox');
+  if (!spec){ if (box) box.remove(); return; }
+  if (box && box.dataset.kind !== v.engine){ box.remove(); box = null; }
+  const X = XEV(), len = Math.max(1, Math.min(16, Math.round(X.seq_length == null ? 16 : X.seq_length)));
+  if (!box){
+    box = el('div', 'sec'); box.id = 'seqBox'; box.dataset.kind = v.engine; box.append(el('h3', null, 'Steps'));
+    const grid = el('div'); grid.id = 'seqGrid'; grid.style.cssText = 'display:grid;grid-template-columns:3.2em repeat(16,minmax(2.6em,1fr));gap:2px;overflow-x:auto;align-items:center;font-size:11px';
+    grid.append(el('span'));
+    for (let i = 1; i <= 16; i++){ const h = el('span', null, String(i)); h.style.textAlign = 'center'; grid.append(h); }
+    for (const c of spec){
+      grid.append(el('span', null, c.l));
+      for (let i = 1; i <= 16; i++){
+        const key = seqKey(i, c.k); let w;
+        if (c.t === 'num'){ w = document.createElement('input'); w.type = 'number'; w.min = c.min; w.max = c.max; w.step = 1; w.style.cssText = 'width:100%;box-sizing:border-box;padding:2px;text-align:center';
+          w.addEventListener('change', () => { const n = Math.max(c.min, Math.min(c.max, Math.round(+w.value) || 0)); XEV()[key] = n; w.value = n; changed(cur, true); }); }
+        else { w = el('button', 'sm'); w.type = 'button'; w.style.cssText = 'width:100%;padding:2px 0';
+          w.addEventListener('click', () => { const x = XEV(), n = Math.round(x[key] == null ? c.d : x[key]) + 1; x[key] = n > c.max ? c.min : n; changed(cur, true); seqPanel(); }); }
+        w.dataset.k = key; w.id = 'seq_' + key; grid.append(w);
+      }
+    }
+    box.append(grid);
+    const sec = [...host.querySelectorAll('.sec')].find(q => { const h = q.querySelector('h3'); return h && h.textContent === 'Sequencer'; });
+    if (sec) sec.after(box); else host.append(box);
+  }
+  for (const c of spec) for (let i = 1; i <= 16; i++){
+    const key = seqKey(i, c.k), w = $('seq_' + key), val = Math.round(X[key] == null ? c.d : X[key]);
+    if (c.t === 'num') w.value = val; else { w.textContent = c.t === 'cyc' ? c.ch[val] || '?' : val ? '●' : '·'; w.setAttribute('aria-pressed', c.t === 'tog' ? String(!!val) : 'false'); }
+    w.style.opacity = i > len ? '0.35' : '1';
+  }
+}
 /* KIT TO SLOTS (owner, 1 Nov): a drum machine's drums each on a slot of their own, without touching any sound that's there:
    only slots that are still as they were made ("Pad 3", "Synth 18", layers) and that no phrase plays; when there aren't
    enough, new slots are added. It asks first, naming each slot, and one undo puts the whole kit back (slots too). Each
@@ -14429,7 +14469,7 @@ function bassUI(){
   // Effects: Layers, and the engines whose render is what plays (engFx); live engines stay dry.
   const fxe = (bl || xe) && engFx(v); $('fxWrap').hidden = on || vx || ((bl || xe) && !fxe);
   $('fxAfter').textContent = fxe ? 'run top to bottom, after the engine' : 'run top to bottom, after the layers';
-  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); }
+  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); seqPanel(); }
   if (on){ for (const r of bassRows) r.refresh(); for (const f of bassSegs) f(); bassVizKick(); }
   if (vx){ for (const r of voxRows) r.refresh(); const ta = $('voxTxt'); if (document.activeElement !== ta) ta.value = XV().txt; voxSylShow(); }
   if (bl) for (const r of blipRows) r.refresh();
@@ -24154,6 +24194,10 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     bassN.set(key, b); if (live) bassLive.add(b);
     return b;
   }
+  /* BUILT-IN SEQUENCER (ACID, BREAK; build 788): the song's start and stop go to every live pump node that has one, as its sq parameter (1 from the
+     song's first beat, 0 at the stop) with sqAt, the time it started; the worklet restarts its instance there (pump-synth-worklet.js). */
+  function sqGo(b, on, at){ if (!b.sq) return; try { b.sq.cancelScheduledValues(Math.max(0, ac.currentTime)); if (on){ b.sqAt.setValueAtTime(at, 0); b.sq.setValueAtTime(1, Math.max(at, 0)); } else b.sq.setValueAtTime(0, Math.max(at, 0)); } catch(e){ tpLog('built-in sequencer start / stop', e); } }
+  function sqGoAll(on, at){ for (const b of bassN.values()) if (b.sq) sqGo(b, on, at); }
   /* …PUMP SYNTHS live: one node per track and pad with four note lanes (a mono track uses the first). Returns the first
      lane (lanes: all four), or null when it can't play live: no worklet or wasm here, or this device couldn't keep up
      (psLive.off), and the tracker then plays the pad's render, its twin's sound with the same values (the safety net).
@@ -24172,6 +24216,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
         else if (d && d.nan && !node.psNan){ node.psNan = true; tpLog('pump synth live node', new Error('its output was not finite: the engine was reset')); } };
       const lanes = [0, 1, 2, 3].map(j => ({node, g, pn, pad, kind, ps:true, lane:j, rate:P('r' + j), gate:P('g' + j), trig:P('t' + j), leg:P('l' + j), vel:P('v' + j), n:0, lastOn:-1, cur:null}));
       const b = lanes[0]; b.lanes = lanes; b.fileRef = frzSample(V); b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;   // the song's tempo (WOB's wobble; tempoTo moves it)
+      if (sp.seqFree){ b.sq = P('sq'); b.sqAt = P('sqAt'); if (clk.on) sqGo(b, true, clk.at); }   // BUILT-IN SEQUENCER: a node made after PLAY starts its pattern where the song is (the worklet plays the time it is late)
       bassN.set(key, b); if (live) bassLive.add(b);
       return b;
     } catch(e){ tpLog('pump synth live node', e); return null; }
@@ -24374,7 +24419,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     if (ev.type === 'tempo'){ tempoTo(ev); return; }
     if (ev.type === 'beat'){
       const o = clock.offset, at = Math.max(ev.t, ac.currentTime);
-      if (!clk.on){ clk.on = true; try { pdcSync(true); } catch(e){}   /* (AUTO: the delays come in as the song starts) */
+      if (!clk.on){ clk.on = true; clk.at = at; try { sqGoAll(true, at); pdcSync(true); } catch(e){}   /* (AUTO: the delays come in as the song starts) */
         clk.base = Math.floor(ev.b / 16) * 16; o.setValueAtTime(ev.b - clk.base, at); clk.lt = at; clk.lv = ev.b - clk.base; PB.rsGap = 0; return; }
       const v = ev.b - clk.base;
       // HOLD KEEPS THE TEMPO (10 Nov, HOLD_CLK_FLAT): rsHold moved this beat on by d, so the ramp from the last beat took d longer, the clock's slope
@@ -24595,7 +24640,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     engReset(at);   // ENGINE TARGETS: the live engines' twelve params back to their defaults
     seqGen++;   // 10 Nov: timers booked ahead by atTime / tempoTo are void from here (the restore below books its own after this)
     fxcPend.clear();
-    clk.on = false; try { clock.offset.cancelScheduledValues(at); clock.offset.setValueAtTime(-1, at); } catch(e){}
+    clk.on = false; try { clock.offset.cancelScheduledValues(at); clock.offset.setValueAtTime(-1, at); sqGoAll(false, at); } catch(e){}
     try { pdcSync(); } catch(e){}   /* (LATENCY COMP AUTO: the song has stopped here, with the page's own sequencer after tStop's call: the delays go) */
     for (const n of [...buses.map(b => b && b.fx), mfx]) if (n && n.parameters) for (const k of FXP){ const q = n.parameters.get(k); if (q) try { q.cancelScheduledValues(at); q.setValueAtTime(-1, at); } catch(e){} }
     for (const b of buses) if (b && b.chn && b.chn.parameters) for (const k of CHN_RESET){ const q = b.chn.parameters.get(k); if (q) try { q.cancelScheduledValues(at); q.setValueAtTime(-1, at); } catch(e){} }   // BYP and KN1–KN8 back to the patch
@@ -24735,7 +24780,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   // dropping them (the safety net: the next notes play the renders)
   const psLoad = () => { let l = 0, n = 0; for (const b of bassN.values()) if (b.ps){ l += b.node.load || 0; n++; } return {load:l, nodes:n}; };
   const psDrop = () => { for (const [k, b] of [...bassN]) if (b.ps) bassDrop(k, b); };
-  const clkReset = at => { clk.on = false; try { clock.offset.cancelScheduledValues(at); clock.offset.setValueAtTime(-1, at); } catch(e){} };
+  const clkReset = at => { clk.on = false; try { clock.offset.cancelScheduledValues(at); clock.offset.setValueAtTime(-1, at); sqGoAll(false, at); } catch(e){} };
   // LIVE WARM-UP: make the live engine nodes these notes will need, ahead of them ([track, pad, poly] each)
   function warm(list){ let made = 0; const n0 = bassN.size;
     for (const [t, pad, poly] of list){ const V = kit.voices[pad]; if (!V || !isLivePad(pad) || !buses[t]) continue;
@@ -25434,7 +25479,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=18', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=19', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -28171,7 +28216,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 787;
+const BUILD = 788;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39030,6 +39075,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [788, '7 Dec', ['…pump ACID and BREAK: their own step sequencers are on the Synth page now. On ACID live and BREAK live, SEQUENCER (Sequencer section) turns the plugin’s 16-step pattern on; Steps under it edit each step (ACID: note, gate, accent, slide; BREAK: slice, pitch, bend, level, decay, reverse), with Length, Rate and Swing above. The pattern starts on the song’s first beat when you press PLAY, follows the song’s tempo, stops with the song, and is saved with the pad like every other value. Put one note at the start of the track to bring the pad in. The plugin’s SONG mode (which follows a host transport) is not here; this is its FREE mode. The File sources for ZIP, PRISM and BREAK are not here yet: they need a newer pump synth engine.']],
   [787, '7 Dec', ['MOD engine targets and the CUT / RES / ATK / DEC / REL commands now reach more of the live pump synths: ACID live (cutoff, resonance, envelope amount), VECTOR live and ZIP live (the full set), PRISM live (attack, decay, sustain, release) and MODAL live (decay, release). A target a synth has no parameter for does nothing there; CUT and RES on PRISM live, MODAL live, PHASE live and the drum kits still use the filter added after the sound.']],
   [786, '7 Dec', ['Recording a PATTERN take on the desktop app’s own audio input now cuts at pattern edges. Before, the app said a take ran from Record to Stop; now Record, the song’s pattern edges and Stop work as on the web: the take starts at the next pattern, ends after LENGTH patterns (or at Stop, held to the pattern’s end), and the song stays on the Native engine. EXTRA LATENCY still fine-tunes the cut. Needs the desktop app with an audio input (Mac / Windows); the web, Electron and the phone are unchanged.']],
   [785, '7 Dec', ['New skin: Fold 8 pistachio, a light, warm pistachio-green paper with soft One UI corners, built to sit with the Galaxy Z Fold 8 in Pistachio. It reads on the cover screen and unfolded.']],
