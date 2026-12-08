@@ -568,7 +568,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   g_bgShortAt.store(0);   // a new engine counts its short reads from 0: the floor's own count starts there too
   { tpa::RendererHooks rh; rh.start = &rendStart; rh.work = &rendWork; rh.stop = &rendStop; rh.pace = &rendPace; eng->setRendererHooks(rh); }   // F4d step 3: used only with renderAhead; the renderer starts in startThreads and fills the ring before the stream runs
   eng->setStateHook([](int st) { if (g.midiOn && st == THUNDER_LIVE_STATE_ENDED) tpa::host().setPlaying(false); });   // a song that ends by itself: the clock box goes quiet (the play and stop calls set it themselves)
-  eng->startThreads();
+  if (!eng->startThreads()) return -2;   // NAT-040: a thread failed to start: StartRollback (armed) rolls the device and engine back
   if (g.midiOn) {
     tpa::host().setControlRunner([eng](std::function<int()> fn) {
       const int rc = eng->call([fn](thunder_live*) { return fn(); }, 1500);
