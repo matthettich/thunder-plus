@@ -50,6 +50,10 @@ struct LiveTEv { int64_t T = 0; LiveEvType type = LiveEvType::NoteOn; bool leg =
 // A read-only view of a node, for tests (the decision-log gate, LIVE-ROUTE L10(f)).
 struct LiveDebugNode { const Auto* eng[12] = {}; bool engBound = false, engOn = false; const LiveTEv* tl = nullptr; int ntl = 0; const Auto* rate = nullptr; const Auto* g = nullptr; const Auto* pn = nullptr; double sylN = 0, lastOn = -1; bool inT = false, curLive = false, curStop = false; double stopAt = 0; int curCol = 0; };
 
+// BUILT-IN SEQUENCERS (web build 788, pump-synth-worklet.js sq / sqAt): the song's transport as ACID live's and BREAK live's own step sequencers see it. on: the song plays (from its first beat); at: the time of that
+// beat (seconds, engine time: the worklet's sqAt); gen: counts the starts (a PsynEng that has not seen this one restarts its pattern). Written by LivePool::render from what seqGo booked; read by the Psyn engines.
+struct PsSeqClk { bool on = false; double at = 0; uint32_t gen = 0; };
+
 struct LiveStats { uint32_t played = 0, noNode = 0, late = 0, queueDropped = 0, forcedOff = 0, failed = 0, refused = 0; };   // queueDropped / forcedOff include the nodes' shells' own queues (L5)
 
 class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the four cores behind a small interface)
@@ -113,6 +117,10 @@ class LivePool {
   void stopTrack(int track, double t);   // reset track (the core message 'stp'): held live voices of the track let go at max(now, t); a note booked at or after it is taken back
   void tempo(double t, double bpm);
   void stopAll(double at);
+  // BUILT-IN SEQUENCERS (web build 788; the page's sqGo / sqGoAll): the song started (its first beat, at `at`) or stopped (at `at`). Taken at the first quantum that starts at or after `at` (the worklet's k-rate sq);
+  // ACID live / BREAK live with their Sequencer On run the plugin's FREE mode from then (restarted at a start, caught up when a pad's instance is bound later), and Off at the stop. Audio thread, allocation-free.
+  void seqGo(bool on, double at);
+  const PsSeqClk& seqClock() const { return sclk_; }
   // ENGINE TARGETS (the sequencer's `eng` event: change-only, up to 4 points a step): the track's state is kept here (the JS's engSt) so a node started later takes it at its note; every started node of the track gets the twelve lanes (engPut).
   void eng(const SeqEvent& e);
   // For tests: the value of a node's rate lane at time t (seconds); NaN when there is no such node.
@@ -194,6 +202,9 @@ class LivePool {
   bool idleSkip_ = true; int64_t qEnd_ = 0, lastQ0_ = 0; uint32_t skipped_ = 0;
   void deliver(Node& n, uint32_t count, LiveEvent* out, uint32_t* nout);
 
+  struct SqT { int64_t T = 0; double at = 0; bool on = false; };
+  SqT sq_[8]; int nsq_ = 0; PsSeqClk sclk_;   // seqGo's bookings (by sample) and the clock they made (render applies the due ones before the nodes run)
+  void sqApply(const SqT& x) { if (x.on) { sclk_.on = true; sclk_.at = x.at; if (++sclk_.gen == 0) sclk_.gen = 1; } else sclk_.on = false; }
   Tap tap_ = nullptr; void* tapUser_ = nullptr;
   double sr_; double now_ = 0; uint64_t nextSerial_ = 0;
   PadSlot pads_[kLivePads];

@@ -1204,6 +1204,7 @@ static int run_live_psyn() {
   for (int k = 0; k < kPsynTypes; k++) {
     cfg[k].kind = LiveKind::Psyn; cfg[k].trackMask = 0xFFu; cfg[k].psyn = PsynPad(); cfg[k].psyn.type = k; cfg2[k] = cfg[k];
     cfg2[k].psyn.level = -3; cfg2[k].psyn.drive = 0.3; cfg2[k].psyn.tune = 0.5;   // another level, drive, tune (and the instrument's parameters at their defaults: committed again)
+    if (k == 13 || k == 20) { cfg[k].psyn.seqon = 1; cfg2[k].psyn.seqon = (k == 13) ? 0 : 1; cfg2[k].psyn.v[psyn_param_index(k, "seq_length")] = 7; }   // web 788: ACID / BREAK live with the built-in sequencer On (ACID's switched Off and On by the updates)
     if (!lp.addPad(k, cfg[k])) return fail("addPad failed (live psyn)");
   }
   const int NT = 8; static std::vector<float> bufL((size_t)kVoiceTracks * 128), bufR((size_t)kVoiceTracks * 128); float* inL[kVoiceTracks]; float* inR[kVoiceTracks];
@@ -1225,7 +1226,8 @@ static int run_live_psyn() {
         }
         if (rnd() < 0.1) lp.tempo(now + 0.05, 60 + rnd() * 140);
         if (rnd() < 0.15) { const int k = (int)(rnd() * kPsynTypes); lp.setParams(k, (sets++ & 1) ? cfg[k] : cfg2[k]); }
-        if (rnd() < 0.03 || (now >= 5 && now < 5.05)) lp.stopAll(now + 0.05);
+        if (rnd() < 0.03 || (now >= 5 && now < 5.05)) { lp.stopAll(now + 0.05); lp.seqGo(false, now + 0.05); }
+        if (q0 == 0 || rnd() < 0.04) lp.seqGo(true, now + 0.05 + rnd() * 0.01);   // the song's first beat (again: PLAY on PLAY, a restart with its catch-up for the instances bound late)
       }
       for (int t = 0; t < NT; t++) { std::fill(inL[t], inL[t] + 128, 0.f); std::fill(inR[t], inR[t] + 128, 0.f); }
       lp.render(inL, inR, 128, q0); maxIdle = std::max(maxIdle, lp.idleNodes());
@@ -1237,7 +1239,7 @@ static int run_live_psyn() {
   if (notes < 200 || peak < 1e-3) return fail("the live psyn pool played (almost) nothing");
   if (maxIdle == 0) return fail("the idle skip never engaged in the live psyn pool");
   if (lp.failedNodes()) return fail("a live psyn node failed");
-  std::printf("rt_harness: live psyn pool: 21 live twins, %u notes (mono and poly lanes, %u without an instance), %u parameter updates, ENGINE TARGETS, tempo, stopAll, %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
+  std::printf("rt_harness: live psyn pool: 21 live twins, %u notes (mono and poly lanes, %u without an instance), %u parameter updates, ENGINE TARGETS, tempo, stopAll, ACID / BREAK built-in sequencers started and stopped, %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
   return 0;
 #endif
 }
