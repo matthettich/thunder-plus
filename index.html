@@ -2787,7 +2787,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="fold8pistachio"] :is(#tPad .k:not(#zz),.pad){border-radius:0}
 /* Pressed states (8 Dec): the generic term rule below sets them to ink with !important, so these double :root for the extra specificity. */
 :root:root[data-skin="fold8pistachio"] :is(button.on,#bFile.on,.top #bSet.on){background:#4F6B2E!important; color:#FFFFFF!important}
-:root:root[data-skin="fold8pistachio"] :is(.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on){background:#A4532E!important; color:#FFFFFF!important}
+:root:root[data-skin="fold8pistachio"] :is(.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on):not(#zz){background:#A4532E!important; color:#FFFFFF!important; box-shadow:none!important}   /* :not(#zz): the term skins' underline tab rule carries an id */
 :root:root[data-skin="fold8pistachio"] .seg button.on{background:#2F5FB0!important; color:#FFFFFF!important}
 :root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard){box-shadow:0 1px 0 rgba(255,255,255,.55) inset, 0 8px 18px -14px rgba(38,51,27,.45)}
 :root[data-skin="fold8pistachio"] .brand{font-weight:600; letter-spacing:.01em}
