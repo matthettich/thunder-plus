@@ -88,17 +88,17 @@ test('eight pump synths: BREAK\'s pad plays one slice (Slice 1 to 16), ends with
   let d2 = 0; for (let i = 0; i < 9600; i++) d2 += Math.abs(slow[i] - fast[i]); assert.ok(d2 > 1, 'FIT: the break at another tempo is another sound');
 });
 
-test('eight pump synths: the rendered cards leave the sequencers and the File sources out (the live twins of ACID and BREAK have a Sequencer section), and the rows say so', () => {
+test('eight pump synths: the rendered cards leave the sequencers out (the live twins of ACID and BREAK have a Sequencer section); the File sources are choices (build 791)', () => {
   for (const k of ['pacid', 'pbreak']) for (const key of Object.keys(UI[k].rows)) assert.ok(!/^(seq_mode|seq_length|seq_rate|swing|gate_len|rnd_|s\d\d_)/.test(key), k + ': a sequencer row (' + key + ')');
   for (const k of ['pacidl', 'pbreakl']) for (const key of Object.keys(UI[k].rows)) assert.ok(!/^(seq_mode|rnd_|s\d\d_)/.test(key), k + ': the card has no raw plugin mode, random or step row (' + key + '; the page draws the steps)');
   assert.ok(!('seq_mode' in UI.pacid.rows) && 'cutoff' in UI.pacid.rows && 'accent' in UI.pacid.rows && 'slide' in UI.pacid.rows);
-  assert.equal(UI.pzip.rows.source.min, 1, 'ZIP: no File'); assert.equal(UI.pprism.rows.source_a.min, 1, 'PRISM: no File A'); assert.equal(UI.pprism.rows.source_b.f(1), 'Off'); assert.equal(UI.pprism.rows.source_b.f(2), 'Sung vowels');
-  assert.equal(UI.pbreak.rows.source.max, 13, 'BREAK: the 14 breaks, no File'); assert.ok(!('root' in UI.pzip.rows) && !('file_bars' in UI.pbreak.rows));
+  assert.equal(UI.pzip.rows.source.min, 0, 'ZIP: File'); assert.equal(UI.pprism.rows.source_a.min, 0, 'PRISM: File A'); assert.equal(UI.pprism.rows.source_b.f(1), 'File B'); assert.equal(UI.pprism.rows.source_b.f(2), 'Sung vowels');
+  assert.equal(UI.pbreak.rows.source.max, 14, 'BREAK: the 14 breaks and File'); assert.ok('root' in UI.pzip.rows && 'file_bars' in UI.pbreak.rows);
   assert.ok('mode' in UI.pprism.rows && 'follow' in UI.pprism.rows, 'PRISM\'s Mode and Follow are shown (the drum machines\' and GLOSS\'s are not)');
   // the pad still carries every value of the plugin (a preset sets them all), and a preset that differs only in the pattern is not offered twice
   assert.ok('s01_note' in XE.pacid.d() && 's16_slice' in XE.pbreak.d(), 'the pattern values are kept');
   for (const k of ['pacid', 'pbreak']) { const sigs = UI[k].pre.map(([, v]) => JSON.stringify(Object.entries(v).sort())); assert.equal(new Set(sigs).size, sigs.length, k + ': presets are all different'); assert.ok(UI[k].pre.length > 8, k + ': presets'); }
-  // a File source reads as no sound, as the plugin does with no file loaded (the cards don't offer it)
+  // a File source with no file loaded reads as no sound, as the plugin does
   assert.ok(pk(P.render('pzip', pad('pzip', { source: 0 }), 48000, 0.5)) < 1e-6 && pk(P.render('pprism', pad('pprism', { source_a: 0 }), 48000, 0.5)) < 1e-6);
 });
 
@@ -205,5 +205,5 @@ test('built-in sequencers: the page wires them (Steps grid, sq / sqAt on PLAY an
   assert.match(html, /clk\.at = at; try \{ sqGoAll\(true, at\)/, 'the first beat starts it'); assert.ok((html.match(/sqGoAll\(false, at\)/g) || []).length === 2, 'resetSeq and clkReset stop it');
   assert.match(html, /if \(sp\.seqFree\)\{ b\.sq = P\('sq'\)|if \(sp\.seqFree\)\{ b\.sq = P\('sq'\);/);
   assert.match(html, /const BUILD = \d+;/); assert.match(sw, /thunderplus-v\d+/); assert.match(html, /\[788, '7 Dec'/);   // (the build moves on; this build's changelog entry stays)
-  assert.match(html, /pump-synth-engine\.js\?v=12/); assert.match(html, /pump-synth-worklet\.js\?v=19/); assert.ok(sw.includes('pump-synth-worklet.js?v=19') && sw.includes('pump-synth-engine.js?v=12'));
+  assert.match(html, /pump-synth-engine\.js\?v=13/); assert.match(html, /pump-synth-worklet\.js\?v=20/); assert.ok(sw.includes('pump-synth-worklet.js?v=20') && sw.includes('pump-synth-engine.js?v=13'));
 });
