@@ -2768,6 +2768,24 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
   --meter-ok:var(--mx); --meter-hot:var(--mxsoft); --meter-clip:var(--mxred); --mxglow:0 0 6px var(--mxglowc)}
 :root[data-skin="matrixlight"]{--line:#2b2b2b}
 :root[data-skin="vice"]{--line:#5a468f} :root[data-skin="opuntia"]{--line:#3f6b47} :root[data-skin="koss"]{--line:#7a5c45} :root[data-skin="mpc"]{--line:#8f897d} :root[data-skin="nord"]{--line:#3a3a3a} :root[data-skin="tr808"]{--line:#4a4740} :root[data-skin="tr909"]{--line:#8e9397} :root[data-skin="sp202"]{--line:#4c5157} :root[data-skin="wes"]{--line:#c98f9c} :root[data-skin="m8"]{--line:#2a2a2a} :root[data-skin="calcwatch"]{--line:#5c6150} :root[data-skin="bauhaus"]{--line:#111111} :root[data-skin="swiss"]{--line:#000000} :root[data-skin="destijl"]{--line:#0d0d0d} :root[data-skin="memphis"]{--line:#1a1a1a} :root[data-skin="valentine"]{--line:#8f1414} :root[data-skin="eames"]{--line:#6b4a33} :root[data-skin="vignelli"]{--line:#333333} :root[data-skin="bondi"]{--line:#9cc9d2} :root[data-skin="dx7"]{--line:#514a43} :root[data-skin="lcdgreen"]{--line:#306230}
+/* FOLD 8 PISTACHIO (7 Dec, owner's Galaxy Z Fold 8 in Pistachio): a light, warm green "matte frosted glass" paper (#DDE6CF, panels #E6EDDA / #CCD9B7),
+   dark olive-graphite ink (#26331B, 10.4:1 on the paper; the second ink #4A5C38 5.7:1), satin-metal-frame green (#A7B98E) for borders and dividers, and
+   One UI's soft, generous corners. One accent: deep pistachio #4F6B2E under the tracker cursor and selection (white text on it 6.0:1). Mono = ink, poly = clay
+   #8A4B2A (5.2:1), bus = blue #2F5FB0 (4.8:1), master = warm cream-gold #E3C772 (dark text 8.1:1), mute = red #A83A28, solo = the gold. Flat (no glow or
+   scanlines), rounded sans for the controls and the bundled mono for the grid. To remove: this block, the SKINS entry. */
+:root[data-skin="fold8pistachio"]{--mx:#26331B; --mx2:#4A5C38; --mxdim:#A7B98E; --mxbg:#DDE6CF; --mxpanel:#E6EDDA; --mxpanel2:#CCD9B7; --mxon:#F4F7EA;
+  --mxsoft:#E3C772; --mxpoly:#8A4B2A; --mxbus:#2F5FB0; --mxmst:#E3C772; --mxmston:#26331B; --mxcur:#4F6B2E; --mxcuron:#FFFFFF; --mxline:#A7B98E; --line:#A7B98E; --mxred:#A83A28;
+  --mxglowc:transparent; --mxscan:transparent;
+  --font:"Samsung One","SamsungOne","Google Sans","Roboto Flex",Roboto,"Segoe UI",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace; color-scheme:light}
+:root[data-skin="fold8pistachio"] *{text-shadow:none!important}
+:root[data-skin="fold8pistachio"] :is(button,select,input[type=text],input[type=number],textarea,.setmenu){border-radius:12px}
+:root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard,.pad){border-radius:16px}
+:root[data-skin="fold8pistachio"] .seg{overflow:hidden; border-radius:12px} :root[data-skin="fold8pistachio"] :is(.seg button,.ttabs button){border-radius:0}
+:root[data-skin="fold8pistachio"] #tPad .k:not(#zz){border-radius:16px}
+:root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard){box-shadow:0 1px 0 rgba(255,255,255,.55) inset, 0 8px 18px -14px rgba(38,51,27,.45)}
+:root[data-skin="fold8pistachio"] .brand{font-weight:600; letter-spacing:.01em}
+:root[data-skin="fold8pistachio"] .tscr{--ts-sel:color-mix(in srgb, #4F6B2E 22%, #DDE6CF)}
+:root[data-skin="fold8pistachio"] .tscr .sel{outline:1px solid #4F6B2E; outline-offset:-1px}
 :root[data-skinbase="term"] body{background:var(--mxbg); color:var(--mx); font-family:var(--font); text-shadow:var(--mxglow)}
 :root[data-skinbase="term"] :is(button,select,input,textarea){font-family:var(--font)}
 :root[data-skinbase="term"] :is(kbd,code,.tscr,.fxpick){font-family:var(--mono)}
@@ -16383,6 +16401,7 @@ const SKINS = [
   {id:'lowpowermustard', name:'Low power (mustard)', base:'term', dots:['#000000', '#D4A017', '#FF2D78', '#FF8C1A']},
   {id:'bwlight', name:'Simple white', base:'term', dots:['#ffffff', '#000000', '#a6a6a6', '#6b6b6b']},
   {id:'mustard', name:'Simple mustard', base:'term', dots:['#e3d9f6', '#a37800', '#f2cf63', '#6f55bf']},
+  {id:'fold8pistachio', name:'Fold 8 pistachio', base:'term', dots:['#DDE6CF', '#26331B', '#4F6B2E', '#E3C772']},
   {id:'sage', name:'Simple sage', base:'term', dots:['#e2ecdc', '#2f5d3a', '#8fb88f', '#a3612c']},
   {id:'navy', name:'Simple navy', base:'term', dots:['#f6f0e1', '#1f3a68', '#e2b75a', '#a3442f']},
   {id:'tomato', name:'Simple tomato', base:'term', dots:['#f9e6df', '#b8392a', '#f08f78', '#2f6f73']},
@@ -28132,7 +28151,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 784;
+const BUILD = 785;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38991,6 +39010,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [785, '7 Dec', ['New skin: Fold 8 pistachio, a light, warm pistachio-green paper with soft One UI corners, built to sit with the Galaxy Z Fold 8 in Pistachio. It reads on the cover screen and unfolded.']],
   [784, '7 Dec', ['…chains: a track whose Track In was already in the patch (the starter pair) now switches on in the Mixer (CHN) when an edit makes it feed a bus, as a new Track In does. Before, it stayed off and did not send to the bus until you deleted its Track In and added it again.']],
   [783, '7 Dec', ['Arrange follows the track you move to: on the Mixer, FX, MOD, Inst, Sect and Pattern screens, moving to another track (arrows or ALT + Left / Right) now puts Arrange\u2019s cursor on that track too, and scrolls Arrange to it. Its row stays where it was.']],
   [782, '7 Dec', ['MOD LFOs: more synced rates. Triplets (1/32T … 1 bar T), dotted (1/32D … 1 bar D) and 3, 5, 6, 7, 12, 16, 24 and 32 bars, on top of 1/32 … 8 bars. The arrows, a drag and the phone’s RATE list step through them shortest first; right-click RATE → Type a value takes a name such as 1/8T or 12 bars. Songs keep their old rates.']],
