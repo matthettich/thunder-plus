@@ -138,6 +138,9 @@ if(NOT IS_WASM)
   # FX1 (owner: "build with exceptions"): host builds compile pump's C++ WITH exceptions. A std::bad_alloc thrown inside a plugin constructor (pumpfx_new_* -> Engine::Engine / prepare)
   # then runs the destructors of the members already made (render_api_oom, ELECTRO). The wasm build keeps build.sh's flags. No pump source is changed.
   set(OPT_CXX ${OPT} -fexceptions -fno-rtti)
+  if(APPLE)   # MAC-EH (8 Dec, core/CMakeLists.txt): RTTI on Apple, so pump refers to libc++'s exception typeinfo instead of emitting its own copy (which broke every catch in the binary on arm64)
+    set(OPT_CXX ${OPT} -fexceptions -frtti)
+  endif()
 endif()
 
 # W-PUMP: the GNU spellings above in clang-cl's (same translation as dsp_group in core/dsp/CMakeLists.txt; an unknown flag is a configure error, nothing is dropped silently).

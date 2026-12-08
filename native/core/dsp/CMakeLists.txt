@@ -118,6 +118,9 @@ if(NOT IS_WASM)
   # Nothing throws on the audio path; the flag only adds the cleanup. It goes last so that it wins over -fno-exceptions in OPT_COMMON (GCC and clang: the last one wins).
   if(NOT MSVC)
     list(APPEND OPT_TFX -fexceptions)
+    if(APPLE)   # MAC-EH (8 Dec, core/CMakeLists.txt): with exceptions, RTTI on Apple, so this library refers to libc++'s exception typeinfo instead of emitting its own
+      list(APPEND OPT_TFX -frtti)
+    endif()
   endif()
 endif()
 set(OPT_MOD -O2 -ffast-math -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti -w)  # mods/build.sh
