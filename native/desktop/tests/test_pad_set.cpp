@@ -4,7 +4,12 @@
 //   3. pad.set against a full kit.load of the changed kit: after the same play the audio is the same (the changed pad equals a full-kit render, the other pads were not touched), for a plain pad and for live-engine pads
 //      turned into plain ones (the per-slot live clear: the live node of THAT slot goes, the others keep playing).
 //   4. The pads' memory: a pad.set moves the held bytes by exactly the one pad's change; a failed render removes the slot (and says so in `empty`); a following kit.load puts it back.
+//   6. NAT-020 / 021 / 022: the cached song / kit move only after a CONFIRMED publish: a kit that is valid JSON but no kit (no voices array) is refused and leaves the pads and the cached kit alone; a load dropped
+//      at its timeout before it started (-1000: kit.load and pad.set) leaves the cache and the pads alone; a song / kit that timed out while RUNNING (-1001) reaches the cache once it has published.
 //   5. The refusals the page answers with kit.load: no kit yet, a slot out of range, a slot beyond the voice list, a voice that is not an object, no engine.
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -151,6 +156,69 @@ int main() {
     CHECK(h.host->padSet("{\"t\":\"pad.set\",\"slot\":1,\"rev\":1}").rc == -3 && h.host->padSet("{\"t\":\"pad.set\",\"voice\":{},\"rev\":1}").rc == -3, "no voice / no slot: rc -3");
     CHECK(h.host->padSet(padMsg((int)plainSlot, "[1]", 7)).rc == -3 && h.host->padSet(padMsg((int)plainSlot, "7", 7)).rc == -3, "a voice that is not an object: rc -3");
     CHECK(statsOf(h).pad_bytes_held == s0.pad_bytes_held, "the refusals changed nothing");
+  }
+
+  // ---- 6. NAT-020 / 021 / 022
+  {
+    H h; const std::string S2 = S;   // the song text the host holds
+    CHECK(h.host->songLoad("{\"t\":\"song.load\",\"S\":" + S + ",\"vars\":null,\"rev\":1}").ok, "song.load");
+    CHECK(h.host->kitLoad(kitMsg(K, 1)).ok, "kit.load"); collect(h);
+    std::mutex fm; std::string seenSong, seenKit;
+    h.host->setFitHook([&](std::string_view song, std::string_view kit, uint32_t caps, uint64_t mx, bool lxr, const tpa::FitContext& ctx) {
+      { std::lock_guard<std::mutex> g(fm); seenSong.assign(song); seenKit.assign(kit); }
+      return tpa::songFit(song, kit, caps, mx, lxr, ctx); });
+    auto cached = [&](std::string* song, std::string* kit) { h.host->fit(1, 0, nullptr, nullptr); std::lock_guard<std::mutex> g(fm); *song = seenSong; *kit = seenKit; };
+    auto sameState = [&](const thunder_live_stats& a, const thunder_live_stats& b) { return a.pad_buffers == b.pad_buffers && a.pad_bytes_held == b.pad_bytes_held; };
+    std::string cs, ck; cached(&cs, &ck);
+    CHECK(ck == K && cs == S, "the host caches the song and the kit it was given");
+    const thunder_live_stats s0 = statsOf(h);
+    // NAT-020: valid JSON that is no kit: refused, nothing removed, nothing cached
+    const char* notKits[] = { "{\"x\":1}", "{\"voices\":5}", "{\"voices\":{}}", "[1,2]", "7" };
+    for (const char* nk : notKits) {
+      const tpd::LoadResult r = h.host->kitLoad(kitMsg(nk, 2)); collect(h);
+      CHECK(!r.ok && r.rc == -3, "kit.load of %s is refused (rc %d)", nk, r.rc);
+      cached(&cs, &ck);
+      CHECK(ck == K && sameState(statsOf(h), s0), "a refused kit.load (%s) leaves the cached kit and the pads as they were", nk);
+    }
+    { const tpd::LoadResult r = h.host->kitLoad(kitMsg("{\"voices\":[", 2)); CHECK(!r.ok && r.rc == -3, "an unparsable kit is refused"); cached(&cs, &ck); CHECK(ck == K && sameState(statsOf(h), s0), "an unparsable kit leaves the cache and the pads as they were"); }
+    // -1000 / -1001: hold the control thread
+    std::string kitB; CHECK(tpa::kitWithVoice(K, plainSlot, plainV, &kitB), "the changed kit");
+    std::mutex gm; std::condition_variable gcv; bool open = true; std::atomic<int> entered{0};
+    auto gate = [&] { entered++; std::unique_lock<std::mutex> lk(gm); gcv.wait(lk, [&] { return open; }); };
+    auto close = [&] { std::lock_guard<std::mutex> lk(gm); open = false; entered = 0; };
+    auto release = [&] { { std::lock_guard<std::mutex> lk(gm); open = true; } gcv.notify_all(); };
+    auto waitEntered = [&] { for (int i = 0; i < 500 && entered.load() == 0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); return entered.load() > 0; };
+    h.host->setLoadTimeoutMs(300);
+    // -1000: the control thread is busy with another task, the load's wait ends before its task starts: dropped, nothing changed
+    close();
+    std::thread blocker([&] { h.host->call([&](thunder_live*) { gate(); return 0; }, 60000); });
+    CHECK(waitEntered(), "the control thread is held");
+    const tpd::LoadResult dk = h.host->kitLoad(kitMsg(kitB, 3));
+    CHECK(!dk.ok && dk.rc == -1000, "a kit.load that never started: -1000 (got %d)", dk.rc);
+    const tpd::LoadResult dp = h.host->padSet(padMsg((int)plainSlot, plainV, 4));
+    CHECK(!dp.ok && dp.rc == -1000, "a pad.set that never started: -1000 (got %d)", dp.rc);
+    release(); blocker.join(); collect(h);
+    cached(&cs, &ck);
+    CHECK(ck == K && sameState(statsOf(h), s0), "-1000: the cached kit is still the published one, the pads did not move");
+    // -1001: the task is RUNNING when the wait ends; it publishes afterwards: the cache follows
+    h.host->setLoadTaskHook([&] { gate(); });
+    close();
+    const tpd::LoadResult lp = h.host->padSet(padMsg((int)plainSlot, plainV, 6));
+    CHECK(!lp.ok && lp.rc == -1001, "a pad.set that was running at the timeout: -1001 (got %d)", lp.rc);
+    cached(&cs, &ck);
+    CHECK(ck == K, "while it runs the cached kit is still the old one");
+    release();
+    bool follows = false; for (int i = 0; i < 300 && !follows; i++) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); cached(&cs, &ck); follows = ck == kitB; }
+    CHECK(follows, "-1001 then published: the cached kit becomes the patched kit");
+    close();
+    std::string S3 = S; { const size_t at = S3.find("\"bpm\":131"); CHECK(at != std::string::npos, "the song has bpm 131"); S3.replace(at, 9, "\"bpm\":97 "); }
+    const tpd::LoadResult ls = h.host->songLoad("{\"t\":\"song.load\",\"S\":" + S3 + ",\"vars\":null,\"rev\":9}");
+    CHECK(!ls.ok && ls.rc == -1001, "a song.load that was running at the timeout: -1001 (got %d)", ls.rc);
+    cached(&cs, &ck); CHECK(cs == S, "while it runs the cached song is still the old one");
+    release(); h.host->setLoadTaskHook(nullptr);
+    CHECK(h.host->call([](thunder_live*) { return 0; }, 20000) == 0, "the control thread is free again (the held song publish is done)");
+    cached(&cs, &ck);
+    CHECK(cs == S3 && ck == kitB, "-1001 then published: the cached song is the new one, the kit the patched one");
   }
   DONE("pad_set");
 }
