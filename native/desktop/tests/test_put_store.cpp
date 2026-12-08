@@ -68,5 +68,25 @@ int main() {
     s2.header(hdr(32, 8, 0, 45, 100, false)); s2.chunk((const uint8_t*)r.data(), 40);
     s2.header(hdr(32, 8, 0, 0, 100, true)); CHECK(s2.chunk((const uint8_t*)p.data(), 200).second == 8, "out-of-order ranges that tile [0,100) complete");
   }
+  { // NAT-043 / NAT-024: a page-supplied offset must never wrap, write outside the buffer or complete a transfer
+    auto rawHdr = [](int pid, const char* o, bool last) { char b[256]; std::snprintf(b, sizeof b, "{\"t\":\"put.header\",\"pid\":%d,\"id\":1,\"c\":0,\"o\":%s,\"n\":4,\"last\":%s,\"sr\":48000,\"ch\":1,\"frames\":4}", pid, o, last ? "true" : "false"); return std::string(b); };
+    std::vector<uint8_t> big(4100, 0xAB); auto one = ramp(1, 7);
+    const char* bad[] = {"9223372036854774784", "9223372036854775807", "4611686018427387904", "4611686018427387905", "1e30", "-1", "-4", "1.5", "5", "1e400", "-1e400"};
+    int pid = 100;
+    for (const char* o : bad) {
+      PutStore s; s.header(rawHdr(pid++, "0", false)); s.chunk((const uint8_t*)one.data(), 4);   // start the transfer (4 frames, 16 bytes) with a valid chunk
+      s.header(rawHdr(pid - 1, o, false)); auto x = s.chunk(big.data(), 4100); CHECK(!x.first.empty() && x.second == -1 && s.inFlight() == 0 && s.held() == 0, "offset %s refused, its memory released", o);
+      PutStore t; t.header(rawHdr(pid++, o, true)); auto y = t.chunk((const uint8_t*)one.data(), 4); CHECK(!y.first.empty() && y.second == -1 && !t.take(1) && t.held() == 0, "first chunk with offset %s refused", o);
+    }
+    { PutStore s; auto a = ramp(4, 0);   // offset + length: 3 + 2 floats runs one past the end; 4 + 0 bytes at exactly the end is fine; 3 + 1 completes
+      s.header(rawHdr(200, "0", false)); s.chunk((const uint8_t*)a.data(), 12);
+      s.header(rawHdr(200, "3", true)); CHECK(!s.chunk((const uint8_t*)a.data(), 8).first.empty(), "3 + 2 floats past the end");
+      PutStore e; e.header(rawHdr(201, "0", false)); e.chunk((const uint8_t*)a.data(), 12);
+      e.header(rawHdr(201, "4", false)); CHECK(e.chunk((const uint8_t*)a.data(), 0).first.empty(), "offset exactly at the end with no bytes is not an error");
+      e.header(rawHdr(201, "4", false)); CHECK(!e.chunk((const uint8_t*)a.data(), 4).first.empty(), "offset at the end with a float is past the end");
+      PutStore f; f.header(rawHdr(202, "0", false)); f.chunk((const uint8_t*)a.data(), 12);
+      f.header(rawHdr(202, "3", true)); CHECK(f.chunk((const uint8_t*)a.data(), 4).second == 1, "the largest valid offset (3 + 1 float) completes");
+    }
+  }
   DONE("test_desktop_put_store");
 }

@@ -328,7 +328,7 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
         sweep()
         val pid = h.optInt("pid", -1); val id = h.optInt("id", -1)
         lastPid = pid
-        val c = h.optInt("c", 0); val o = h.optLong("o", 0); val n = h.optLong("n", 0)
+        val c = h.optInt("c", 0); val oRaw = h.opt("o"); val n = h.optLong("n", 0)
         if (id < 0 || pid < 0) return Pair("put.header without id / pid", -1)
         fun fail(msg: String): Pair<String?, Int> { dropPid(pid); return Pair(msg, -1) }
         if ((bytes.size and 3) != 0) return fail("put chunk is not whole floats")
@@ -346,9 +346,12 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
             parts[pid] = p; held += need
         } else if (p.id != id) return fail("put: pid $pid was started for id ${p.id}, not $id")
         if (c !in 0 until p.ch) return fail("put: channel $c out of range")
-        if (o < 0 || o * 4 + bytes.size > p.data[c].size) return fail("put: chunk past the end of the buffer")
-        System.arraycopy(bytes, 0, p.data[c], (o * 4).toInt(), bytes.size)
-        if (bytes.isNotEmpty()) p.got[c].set(o.toInt(), (o + bytes.size / 4).toInt())
+        // NAT-043/024: validate the page-supplied offset in float units BEFORE any multiply or narrowing (nothing can wrap); NaN / inf / negative / fractional values are refused
+        val o = floatOffset(oRaw) ?: return fail("put: chunk offset out of range")
+        val nf = bytes.size / 4
+        if (o > p.frames || nf > p.frames - o) return fail("put: chunk past the end of the buffer")
+        System.arraycopy(bytes, 0, p.data[c], o * 4, bytes.size)
+        if (bytes.isNotEmpty()) p.got[c].set(o, o + nf)
         if (h.optBoolean("last", false)) {
             // every float of every channel must have arrived: a lost chunk, or a stereo put whose right channel never came, is an error, never a silent stretch
             for (k in 0 until p.ch) if (p.got[k].cardinality() != p.frames) return fail("put: incomplete (channel $k has ${p.got[k].cardinality()} of ${p.frames} floats)")
@@ -358,6 +361,19 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
             return Pair(null, p.id)
         }
         return Pair(null, -1)
+    }
+
+    /** The chunk offset as an Int, or null when it is not a non-negative whole number that fits (absent means 0). Never wraps. */
+    private fun floatOffset(v: Any?): Int? {
+        val l: Long = when (v) {
+            null, JSONObject.NULL -> 0L
+            is Int -> v.toLong()
+            is Long -> v
+            is Double -> if (v.isNaN() || v.isInfinite() || v != Math.floor(v) || Math.abs(v) >= 9.007199254740992E15) return null else v.toLong()
+            is Float -> return floatOffset(v.toDouble())
+            else -> return null
+        }
+        return if (l < 0 || l > Int.MAX_VALUE) null else l.toInt()
     }
 
     private fun dropPid(pid: Int) { parts.remove(pid)?.let { held -= it.bytes } }
