@@ -568,6 +568,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
 ### 7 Dec, 21:59: Fable review of the NEEDS FABLE REVIEW native PRs: DONE (the 21:10 PICK UP HERE below still stands for everything else)
+- **8 Dec, 01:50: all merged into native, every job green incl. Mac:** #666, #672, **#677** (F1 to F3) and **#679** (F4). Nothing from this review is open. No Android beta or desktop test build was dispatched from these merges (the next beta from native picks them up); after one, check on the Fold: pump MASTER LEARN still finishes and comes back into the song, and a pump window re-opened quickly still draws.
 - **Reviewed (Fable 5.2, source reading; nothing run locally):** pump #15, #619, #620, #622, #623, #632, #633, #640, #642, #644, #649, #655 (merged) and #666, #672 (open). **No blocker: nothing allocates, locks or logs on the audio callback; no memory-safety defect in the merged PRs.** The doc is `docs/port/audits/thunder-plus-native-fable-review-2026-12-07.md` on `native` (PR #676, merged). These PRs no longer need a Fable review. #640's unbounded warm loop was already bounded in #649.
 - **#666 and #672: approved and MERGED into native** (#666 by the other session, #672 at 22:30 by this one, every job green).
 - **Fix PRs from the review (made by Sonnet agents, diffs reviewed by Fable: approved):**
