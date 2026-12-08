@@ -1,6 +1,7 @@
 // NAT-040 / 014 / 045 / 046 / 030: startup that cannot create a thread must roll back. thread_fault.h makes the n-th std::thread creation from now on throw std::system_error. For each start path:
 // the object is back in its stopped state (no worker, no open device, no MIDI attach), reports the failure, can start again, and destructs cleanly.
 #include <atomic>
+#include <cstdio>
 #include <chrono>
 #include <mutex>
 #include <thread>
@@ -27,6 +28,7 @@ static void nullOut() {
   CHECK(calls.load() > 0 && o->state() == 3, "NAT-046: the callback runs after the retry (%d)", calls.load());
   o->close();
   tpa::threadFaultArm(1); CHECK(!o->open([](void*, float*, int, int64_t) {}, nullptr, &sr, &er) || !o->start(&er), "second object start fails");
+  tpa::threadFaultArm(0);   // (open may refuse first, leaving the fault armed for a later, unrelated thread)
   o.reset();   // destructs cleanly after a failed start
 }
 
@@ -111,10 +113,11 @@ static void host() {
 }
 
 int main() {
-  nullOut();
-  capture();
-  engineThreads();
-  host();
+  std::setvbuf(stdout, nullptr, _IONBF, 0);   // (each section is named before it runs: an abort on one platform says where)
+  std::printf("section: null output\n"); nullOut();
+  std::printf("section: capture\n"); capture();
+  std::printf("section: engine threads\n"); engineThreads();
+  std::printf("section: host\n"); host();
   std::printf("%d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }
