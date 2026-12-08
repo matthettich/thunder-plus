@@ -213,7 +213,7 @@ const flxCap = v => S && S.flxOld ? Math.min(16, v) : Math.min(255, v);
 var PERF_SCENES = 16;
 var PERF_MACROS = 8;
 var PLFO_LN_DEF = 16;
-var PLFO_RATES = [1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32];
+var PLFO_RATES = [1/8, 1/4, 1/2, 1, 2, 4, 8, 16, 32, 1/12, 1/6, 1/3, 2/3, 4/3, 8/3, 3/16, 3/8, 3/4, 3/2, 3, 6, 12, 20, 24, 28, 48, 64, 96, 128];
 const niOf = Sx => clamp((Sx && Sx.ni) | 0 || 16, 16, NI);
 const plpbOf = (Sx, id) => (id >= 0 && Sx.plpb && Sx.plpb[id]) || Sx.lpb || 4;
 const blockMuted = (Sx, y, t) => {
