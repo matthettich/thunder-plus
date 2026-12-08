@@ -1,6 +1,7 @@
 // N2 H1a: LiveEngine (live_engine.h). Read the header first.
 #include "live_engine.h"
 #include "load_meter.h"
+#include "thread_fault.h"
 
 #include <time.h>
 
@@ -88,11 +89,19 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   return true;
 }
 
-void LiveEngine::startThreads() {
-  if (!L_ || run_.exchange(true)) return;
-  control_ = std::thread([this] { if (!guardedRun("live control", &fault_, [this] { controlLoop(); })) { { std::lock_guard<std::mutex> g(qm_); controlDead_ = true; } drainQueue(); } });   // NAT-006: waiters are let go, call() answers -1000
-  poller_ = std::thread([this] { guardedRun("live poller", &fault_, [this] { pollLoop(); }); });
-  if (cfg_.renderAhead) renderer_ = std::thread([this] { if (!guardedRun("live renderer", &fault_, [this] { renderLoop(); })) guardedRun("live renderer stop hook", &fault_, [this] { if (hooks_.stop) hooks_.stop(hooks_.user); }); });
+bool LiveEngine::startThreads() {
+  if (!L_) return false;
+  if (run_.exchange(true)) return true;   // already running
+  try {   // NAT-045: all or nothing. A thread that cannot be created takes back the ones already made, so the engine is stopped (run_ false, nothing joinable) and can be started again
+    // NAT-006: each body runs through guardedRun (thread_guard.h): an exception ends that thread and is recorded, never std::terminate
+    threadFaultPoint(); control_ = std::thread([this] { if (!guardedRun("live control", &fault_, [this] { controlLoop(); })) { { std::lock_guard<std::mutex> g(qm_); controlDead_ = true; } drainQueue(); } });   // waiters are let go, call() answers -1000
+    threadFaultPoint(); poller_ = std::thread([this] { guardedRun("live poller", &fault_, [this] { pollLoop(); }); });
+    if (cfg_.renderAhead) { threadFaultPoint(); renderer_ = std::thread([this] { if (!guardedRun("live renderer", &fault_, [this] { renderLoop(); })) guardedRun("live renderer stop hook", &fault_, [this] { if (hooks_.stop) hooks_.stop(hooks_.user); }); }); }
+  } catch (...) {
+    stopThreads();   // run_ is true: wakes and joins whatever was started (every join is guarded by joinable())
+    return false;
+  }
+  return true;
 }
 
 void LiveEngine::stopThreads() {

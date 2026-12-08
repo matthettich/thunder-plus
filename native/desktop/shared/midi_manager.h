@@ -37,7 +37,7 @@ class MidiManager : public MidiService, public MidiControl {
 
   // ---- MidiService (LiveHost) ----
   bool engineAttach(const std::shared_ptr<tpa::LiveEngine>& eng, double sampleRate) override;
-  void engineStarted() override;
+  bool engineStarted() override;
   void engineStopping() override;
   void engineDetached() override;
   void streamRemap() override;
