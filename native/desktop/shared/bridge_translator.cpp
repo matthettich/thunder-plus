@@ -8,6 +8,7 @@
 #include <map>
 
 #include "rt/json.h"
+#include "text_util.h"
 
 namespace tpd {
 
@@ -81,8 +82,9 @@ static bool tailNumber(const std::string& raw, const char* key, double* out) {
   }
   return at != std::string::npos;
 }
-int idOfTail(const std::string& raw) { double v; return tailNumber(raw, "id", &v) && v >= 0 ? (int)v : -1; }
-int64_t revOfTail(const std::string& raw) { double v; return tailNumber(raw, "rev", &v) ? (int64_t)v : 0; }
+// NAT-019: strtod also reads inf / nan / 1e30: range-checked before the cast
+int idOfTail(const std::string& raw) { double v; int64_t i; return tailNumber(raw, "id", &v) && safeInt(v, &i) && i >= 0 && i <= INT32_MAX ? (int)i : -1; }
+int64_t revOfTail(const std::string& raw) { double v; int64_t i; return tailNumber(raw, "rev", &v) && safeInt(v, &i) ? i : 0; }
 
 std::vector<std::string> engineList(bool hasLxr) {
   std::vector<std::string> v = {"layers", "tone", "modal", "swarm", "drift", "piano", "ep", "organ", "breath", "strings", "fmdrum", "wind", "phase", "partials", "skin", "chip", "table", "vector",

@@ -18,13 +18,14 @@ option(THUNDER_BUILD_DESKTOP_TESTS "Build and register the desktop shell library
 option(THUNDER_WITH_LXR "Build the optional LXR module (GPL-3.0-only; ON for the owner's own builds, OFF for a closed build)" ON)
 
 # Sanitizer run (CI's second Linux build): every target, tests included, under AddressSanitizer + UBSan, with UB fatal.
-option(THUNDER_SANITIZE "Build with -fsanitize=address,undefined (GCC / clang only; off by default)" OFF)
+option(THUNDER_SANITIZE "Build with -fsanitize=address,undefined,float-cast-overflow (GCC / clang only; off by default)" OFF)
 if(THUNDER_SANITIZE)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # shift-base is off: a left shift of a NEGATIVE value is undefined in C++17 only (defined in C++20, and arithmetic on GCC / clang); the
     # vendored DaisySP decimator does it. The shift-EXPONENT check (a shift by the type's width: review C1) stays on.
-    add_compile_options(-fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined)
+    # float-cast-overflow is listed on its own: GCC's `undefined` group does not include it (review NAT-019: a JSON 1e30 cast to int went unreported).
+    add_compile_options(-fsanitize=address,undefined,float-cast-overflow -fno-sanitize=shift-base -fno-sanitize-recover=undefined,float-cast-overflow -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=undefined,float-cast-overflow)
   else()
     message(FATAL_ERROR "THUNDER_SANITIZE needs GCC or clang")
   endif()
