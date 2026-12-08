@@ -21480,8 +21480,10 @@ class ThunderFx extends AudioWorkletProcessor {
     this.mctx = {sr:sampleRate, block:128, transport:{tempo:120, playing:false, startN:0, lpb:4, ticks:6}, quality:'full', scL:this.scL, scR:this.scR, scOn:() => false,
       key:v => { v = Math.round(v) || 0; if (v <= 0) return null; if (v <= 8) return (this.sends && this.sends[v - 1]) || this.zero;
         const c = this.tapIdx[v - 9]; return (c >= 0 && this.taps && this.taps[c]) || this.zero; }};
+    this.live = !op.shareX; this.awake = false; this.ghosts = []; this.gran = new Uint8Array(16); this.gpg = new Array(16).fill(null);   // SWAP FADE (see mixRun): live nodes only, a render swaps at once
+    this.xL = new Float32Array(128); this.xR = new Float32Array(128); this.aL = new Float32Array(128); this.aR = new Float32Array(128);
     this.set(op.chain || []);
-    this.port.onmessage = e => { if (e.data === null){ this.dead = true; for (const s of this.slots) this.drop(s); this.slots = []; } else if (e.data && e.data.irs !== undefined) globalThis.__thunderIR = e.data.irs; else if (e.data && e.data.tapmap) this.setTap(e.data.tapmap); else if (e.data && e.data.tel !== undefined) this.tel = !!e.data.tel; else if (e.data && e.data.lvl !== undefined){ this.lvl = !!e.data.lvl; this.lvlN = 0; this.lvlP = new Float32Array(8); }
+    this.port.onmessage = e => { if (e.data === null){ this.dead = true; for (const s of this.slots) this.drop(s); this.slots = []; this.dropGhosts(); } else if (e.data && e.data.irs !== undefined) globalThis.__thunderIR = e.data.irs; else if (e.data && e.data.tapmap) this.setTap(e.data.tapmap); else if (e.data && e.data.tel !== undefined) this.tel = !!e.data.tel; else if (e.data && e.data.lvl !== undefined){ this.lvl = !!e.data.lvl; this.lvlN = 0; this.lvlP = new Float32Array(8); }
       else if (e.data && (e.data.pumpBytes || e.data.pumpModule)){ if (e.data.pumpModule && !globalThis.__pumpMod) globalThis.__pumpMod = e.data.pumpModule; if (e.data.pumpBytes && !globalThis.__pumpBytes) globalThis.__pumpBytes = e.data.pumpBytes; this.pumpAsked = false; this.set(this.chain || []); }
       else if (e.data && e.data.rest !== undefined){ this.restAt = e.data.rest ? currentTime + 0.1 : -1; }   /* MUTED TRACKS REST: a tenth of a second on, so the mute's own fade is over first */
       else if (e.data && e.data.ptel){ const q = e.data.ptel; if (q.on) this.ptel.set(q.key, {back:Math.max(0, Math.min(32768, q.back | 0)), rp:[]}); else this.ptel.delete(q.key); }
@@ -21576,7 +21578,7 @@ class ThunderFx extends AudioWorkletProcessor {
   }
   drop(s){ try { if (s.pu !== undefined){ if (s.pu >= 0 && globalThis.__pumpX) globalThis.__pumpX.pump_free(s.pu); s.pu = -1; return; } if (s.def){ if (s.def.destroy) s.def.destroy(s.st); } else if (!s.js && s.h >= 0) this.x.tfx_free(s.h); } catch (e){} }
   set(chain){
-    const x = this.x, old = this.slots.slice(), next = [];
+    const x = this.x, old = this.slots.slice(), next = [], had = new Set(old), fade = this.live && this.awake;   // SWAP FADE: only a node that is sounding now
     this.chain = chain;
     for (const c of chain){
       let i = old.findIndex(s => s.key === c.key), s;
@@ -21641,11 +21643,86 @@ class ThunderFx extends AudioWorkletProcessor {
       new Float32Array(x.memory.buffer, x.tfx_params(s.h), 12).set(s.p);
       s.on = on; s.slot = slot; next.push(s);
     }
-    for (const s of old) this.drop(s);
+    { const P = globalThis.__pumpX;   // SWAP FADE: new numbered slots fade in (a pump slot after its latency); retired ones become ghosts while there is room
+      if (this.live) for (const s of next) if (had.has(s)) { if (!fade) { s.xg = 1; s.xw = 0; } } else if (fade && s.slot >= 0){ s.xg = 0; s.xw = 0; if (s.pu !== undefined && s.pu >= 0 && P) try { s.xw = Math.max(0, Math.min(sampleRate | 0, P.pump_latency(s.pu) | 0)); } catch (e){} } else { s.xg = 1; s.xw = 0; }
+      for (const s of old){
+        if (fade && s.slot >= 0 && !s.dead && (s.xg === undefined || s.xg > 0) && this.ghosts.length < 16 && (s.pu !== undefined ? s.pu >= 0 : s.def || s.js || s.h >= 0)){
+          let wait = 0; for (const q of next) if (q.slot === s.slot && q.xg < 1 && q.xw > wait) wait = q.xw;
+          this.ghosts.push({s, w:s.xg === undefined ? 1 : s.xg, wait, done:false}); continue; }
+        this.drop(s); } }
     { const P = globalThis.__pumpX; let acc = 0; if (P) for (const s of next) if (s.pu !== undefined && s.pu >= 0){ s.up = acc; if (!(s.bi < 0 && s.byp)){ try { acc += P.pump_latency(s.pu); } catch (e){} } } }   /* (build 616) s.up at once, not only with the half-second latency report: a clocked pump effect after CALM ran early for the first half second */
     this.slots = next; this.idle = 0; this.clocked = next.some(s => (s.js && ((s.jt >= 93 && s.jt <= 95) || (s.jt >= 100 && s.jt <= 102))) || s.clk);
     this.chard = next.some(s => s.clk || (s.js && (s.jt === 93 || (s.jt >= 100 && s.jt <= 102))));   // clocked by more than Flex / Step gate (Retrigger, Grains, Scramble, Glitch, a clocked module): those keep running while stopped
   }
+  /* One slot's part of p1 (the loop body that was inline), on this.L / this.R in place. meter: it feeds the FX BAR (a SWAP FADE ghost does not). */
+  runOne(s, n, swv, tr, pqOn, meter){
+      // On or off: the slot's own setting, unless an FXO switch is holding it. Changes fade over 5 ms.
+      const sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1, tg = (sv < -0.5 ? s.on : sv > 0.5) ? 1 : 0;
+      // …PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
+      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
+      if (s.g === undefined) s.g = tg;
+      if (!tg && s.g <= 0){ if (s.js && s.js.feed){ tr.sw = sv; s.js.feed(this.L, this.R, n, tr); } return; }
+      const fade = s.g !== tg; if (fade){ this.dL.set(this.L); this.dR.set(this.R); }
+      // FX DYNAMICS: Pressure, Multiband squash and the Transient shaper (wasm) have no reduction to report: their levels in and out
+      const lvm = this.tel && !s.def && !s.js && (s.t === 7 || s.t === 26 || s.t === 28);
+      if (lvm){ const a = this.pk(n); if (!(s.lip > a)) s.lip = a; }
+      if (fade){ s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep (review, #130)
+      tr.sw = sv; if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr);   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+      if (lvm){ const a = this.pk(n); if (!(s.lop > a)) s.lop = a; }
+      if (fade){ const L = this.L, R = this.R, d = 1 / (sampleRate * 0.005); let g = s.g;
+        for (let k = 0; k < n; k++){ g = tg ? Math.min(1, g + d) : Math.max(0, g - d); L[k] = this.dL[k] + (L[k] - this.dL[k]) * g; R[k] = this.dR[k] + (R[k] - this.dR[k]) * g; }
+        s.g = g; }
+      if (meter && this.lvl && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; }   // FX BAR: each slot's level out
+  }
+  /* SWAP FADE (7 Dec; port of the native engine's #680, native/core/src/fx/fxhost.cpp): an effect slot whose TYPE changes while the chain
+     is sounding used to be dropped and its successor started at full level in one block: a click (the owner's case: a track's reverb
+     changed to pump BOUNCE). Now, for a node that is live (not a render: processorOptions.shareX, an OfflineAudioContext, swaps at once
+     as before, so exports stay bit for bit) and awake (not asleep: a silent chain and the first commit of a play swap at once too),
+     set() keeps each retired slot running as a GHOST beside its successor (the slot with the same number), on the same input: this
+     block's output is x + sum of w * (unit's out - x), the new slot's weight s.xg ramped 0 -> 1 and each ghost's w 1 -> 0, per sample,
+     over 5 ms. A slot only added fades in from its dry input, one only removed (a ghost with no successor) fades out to it. A new pump
+     slot (and its ghost) hold their weights for the new slot's latency first (s.xw samples: it outputs silence until its delay fills).
+     A ghost is dropped (drop(), as a retired slot always was) once its fade is over. At most 16 ghosts; with none free, the hard swap.
+     Slots without a number (slot < 0) are never faded. The scratch is allocated once, so a block with no fade in it allocates nothing. */
+  mixRun(s, pg, npg, n, swv, tr, pqOn){
+    const xL = this.xL, xR = this.xR, aL = this.aL, aR = this.aR, d = 1 / (sampleRate * 0.005);
+    { const L = this.L, R = this.R; for (let k = 0; k < n; k++){ xL[k] = aL[k] = L[k]; xR[k] = aR[k] = R[k]; } }
+    let first = true;
+    if (s){
+      this.runOne(s, n, swv, tr, pqOn, true); first = false;
+      const L = this.L, R = this.R; let w = s.xg, hold = s.xw;
+      for (let k = 0; k < n; k++){ if (hold > 0) hold--; else w = w + d < 1 ? w + d : 1; aL[k] += (L[k] - xL[k]) * w; aR[k] += (R[k] - xR[k]) * w; }
+      s.xg = w; s.xw = hold;
+    }
+    for (let i = 0; i < npg; i++){
+      const h = pg[i];
+      if (!first){ const L = this.L, R = this.R; for (let k = 0; k < n; k++){ L[k] = xL[k]; R[k] = xR[k]; } }
+      first = false;
+      this.runOne(h.s, n, swv, tr, pqOn, false);
+      const L = this.L, R = this.R; let w = h.w, hold = h.wait;
+      for (let k = 0; k < n; k++){ if (hold > 0) hold--; else w = w - d > 0 ? w - d : 0; aL[k] += (L[k] - xL[k]) * w; aR[k] += (R[k] - xR[k]) * w; }
+      h.w = w; h.wait = hold; if (w <= 0) h.done = true;
+    }
+    const L = this.L, R = this.R; for (let k = 0; k < n; k++){ L[k] = aL[k]; R[k] = aR[k]; }
+  }
+  hasNumber(num){ for (const s of this.slots) if (s.slot === num) return true; return false; }
+  /* The slots in order, a ghost at its slot number's place: beside the slot of the same number (a type change: a crossfade), else before
+     the first slot of a higher number (a slot removed). */
+  runGhosted(n, swv, tr, pqOn){
+    const gh = this.ghosts, ran = this.gran, pg = this.gpg, S = this.slots; ran.fill(0);
+    for (let si = 0; si <= S.length; si++){
+      const s = si < S.length ? S[si] : null;
+      for (let i = 0; i < gh.length; i++){
+        const g = gh[i]; if (ran[i] || g.done) continue;
+        if (s ? (g.s.slot < s.slot && !this.hasNumber(g.s.slot)) : true){ ran[i] = 1; pg[0] = g; this.mixRun(null, pg, 1, n, swv, tr, pqOn); }
+      }
+      if (!s) break;
+      let npg = 0; for (let i = 0; i < gh.length; i++){ const g = gh[i]; if (!ran[i] && !g.done && g.s.slot === s.slot){ ran[i] = 1; pg[npg++] = g; } }
+      if ((s.xg === undefined || s.xg >= 1) && !npg) this.runOne(s, n, swv, tr, pqOn, true); else this.mixRun(s, pg, npg, n, swv, tr, pqOn);
+    }
+  }
+  reapGhosts(){ const gh = this.ghosts; for (let i = gh.length - 1; i >= 0; i--) if (gh[i].done){ this.drop(gh[i].s); gh.splice(i, 1); } }
+  dropGhosts(){ for (const g of this.ghosts) this.drop(g.s); this.ghosts.length = 0; }
   modRun(s, n){
     if (s.dead) return;
     const io = s.io, L = this.L, R = this.R;
@@ -21795,7 +21872,8 @@ class ThunderFx extends AudioWorkletProcessor {
       const w = live ? c : s.js && s.js.feed ? 1 : 0; if (w > ck) ck = w; }
     /* (MUTED TRACKS REST) ten seconds unheard and it sleeps whatever its slots are doing: an effect that never falls silent by itself
        (Spring and BBD on the owner's track 13 kept running) has had its echoes' time, and nobody can hear what is left. */
-    if ((rest && currentTime - this.restAt >= 10) || (ip < 1e-7 && this.idle >= sampleRate && (ck === 0 || (ck < 3 && this.idle >= sampleRate * 14 && (ck === 1 || !(bp[0] >= 0 && bp[bp.length - 1] >= 0)))))){ o[0].fill(0); if (o[1]) o[1].fill(0); this.fr += n; if (this.fr >= sampleRate / 2){ this.port.postMessage({load:this.ms / (this.fr / sampleRate * 1000)}); this.ms = 0; this.fr = 0; } return true; }
+    if ((rest && currentTime - this.restAt >= 10) || (ip < 1e-7 && this.idle >= sampleRate && (ck === 0 || (ck < 3 && this.idle >= sampleRate * 14 && (ck === 1 || !(bp[0] >= 0 && bp[bp.length - 1] >= 0)))))){ o[0].fill(0); if (o[1]) o[1].fill(0); this.awake = false; if (this.ghosts.length) this.dropGhosts(); this.fr += n; if (this.fr >= sampleRate / 2){ this.port.postMessage({load:this.ms / (this.fr / sampleRate * 1000)}); this.ms = 0; this.fr = 0; } return true; }
+    this.awake = true;
     if (!rest && i && i.length){ L.set(i[0]); R.set(i[1] || i[0]); } else { L.fill(0); R.fill(0); }
     // A NaN or infinity reaching the wasm hangs the tape delay for good and leaves many effects silent: zero those samples.
     // (sweep, 4 Nov) a loud but real sample (8 to 64, up to +36 dB) is clipped to ±8 rather than silenced: it was heard as a dropout
@@ -21813,26 +21891,13 @@ class ThunderFx extends AudioWorkletProcessor {
     /* CPU PANEL NAMES THE EFFECT (build 607): each slot's own share of the time. Date.now() is in whole milliseconds, far coarser than
        a slot's cost, but where its ticks fall is chance, so over half a second the ticks counted against a slot add up to its time. */
     let tp = Date.now(), ps = null;
-    for (const s of this.slots){
-      { const now = Date.now(); if (ps) ps.ms = (ps.ms || 0) + now - tp; tp = now; ps = s; }
-      // On or off: the slot's own setting, unless an FXO switch is holding it. Changes fade over 5 ms.
-      const sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1, tg = (sv < -0.5 ? s.on : sv > 0.5) ? 1 : 0;
-      // …PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
-      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); } } if (this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } continue; }
-      if (s.g === undefined) s.g = tg;
-      if (!tg && s.g <= 0){ if (s.js && s.js.feed){ tr.sw = sv; s.js.feed(this.L, this.R, n, tr); } continue; }
-      const fade = s.g !== tg; if (fade){ this.dL.set(this.L); this.dR.set(this.R); }
-      // FX DYNAMICS: Pressure, Multiband squash and the Transient shaper (wasm) have no reduction to report: their levels in and out
-      const lvm = this.tel && !s.def && !s.js && (s.t === 7 || s.t === 26 || s.t === 28);
-      if (lvm){ const a = this.pk(n); if (!(s.lip > a)) s.lip = a; }
-      if (fade){ s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep (review, #130)
-      tr.sw = sv; if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr);   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
-      if (lvm){ const a = this.pk(n); if (!(s.lop > a)) s.lop = a; }
-      if (fade){ const L = this.L, R = this.R, d = 1 / (sampleRate * 0.005); let g = s.g;
-        for (let k = 0; k < n; k++){ g = tg ? Math.min(1, g + d) : Math.max(0, g - d); L[k] = this.dL[k] + (L[k] - this.dL[k]) * g; R[k] = this.dR[k] + (R[k] - this.dR[k]) * g; }
-        s.g = g; }
-      if (this.lvl && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; }   // FX BAR: each slot's level out
-    }
+    if (!this.ghosts.length){
+      for (const s of this.slots){
+        { const now = Date.now(); if (ps) ps.ms = (ps.ms || 0) + now - tp; tp = now; ps = s; }
+        if (s.xg === undefined || s.xg >= 1) this.runOne(s, n, swv, tr, pqOn, true); else this.mixRun(s, null, 0, n, swv, tr, pqOn);
+      }
+    } else this.runGhosted(n, swv, tr, pqOn);
+    if (this.ghosts.length) this.reapGhosts();
     if (ps) ps.ms = (ps.ms || 0) + Date.now() - tp;
     if (this.lvl && ++this.lvlN >= 12){ this.lvlN = 0; this.port.postMessage({lvl:Array.from(this.lvlP)}); this.lvlP.fill(0); }
     // FX DYNAMICS: [slot, key, [reduction dB, level in dB, peak out dB]] for each dynamics slot (the shared modules' own show())
@@ -28216,7 +28281,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 788;
+const BUILD = 790;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39075,6 +39140,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [790, '7 Dec', ['Effects no longer click when a slot changes type while a song plays (a track’s reverb changed to …pump BOUNCE, say). The old effect keeps running for 5 ms while the new one comes in, crossfaded to the sample (a new …pump effect waits out its own latency first), as the native engine does since #680. Exports and renders are unchanged, bit for bit.']],
   [788, '7 Dec', ['…pump ACID and BREAK: their own step sequencers are on the Synth page now. On ACID live and BREAK live, SEQUENCER (Sequencer section) turns the plugin’s 16-step pattern on; Steps under it edit each step (ACID: note, gate, accent, slide; BREAK: slice, pitch, bend, level, decay, reverse), with Length, Rate and Swing above. The pattern starts on the song’s first beat when you press PLAY, follows the song’s tempo, stops with the song, and is saved with the pad like every other value. Put one note at the start of the track to bring the pad in. The plugin’s SONG mode (which follows a host transport) is not here; this is its FREE mode. The File sources for ZIP, PRISM and BREAK are not here yet: they need a newer pump synth engine.']],
   [787, '7 Dec', ['MOD engine targets and the CUT / RES / ATK / DEC / REL commands now reach more of the live pump synths: ACID live (cutoff, resonance, envelope amount), VECTOR live and ZIP live (the full set), PRISM live (attack, decay, sustain, release) and MODAL live (decay, release). A target a synth has no parameter for does nothing there; CUT and RES on PRISM live, MODAL live, PHASE live and the drum kits still use the filter added after the sound.']],
   [786, '7 Dec', ['Recording a PATTERN take on the desktop app’s own audio input now cuts at pattern edges. Before, the app said a take ran from Record to Stop; now Record, the song’s pattern edges and Stop work as on the web: the take starts at the next pattern, ends after LENGTH patterns (or at Stop, held to the pattern’s end), and the song stays on the Native engine. EXTRA LATENCY still fine-tunes the cut. Needs the desktop app with an audio input (Mac / Windows); the web, Electron and the phone are unchanged.']],
