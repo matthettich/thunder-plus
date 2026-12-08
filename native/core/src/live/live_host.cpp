@@ -701,12 +701,14 @@ static int pumpTypeOfName(const char* type) {
   for (int pt = 0; pt < kPumpTypes; pt++) { const char* k = fx_pump_key(pt); if (k && std::strcmp(type + 1, k) == 0) return pt; }
   return -1;
 }
+static int masterPt() { static const int pt = [] { for (int i = 0; i < kPumpTypes; i++) { const char* k = fx_pump_key(i); if (k && std::strcmp(k, "master") == 0) return i; } return -1; }(); return pt; }
 int LiveHost::fxHold(int track, int slot, const char* type, int kind, double a, double b, double c, double d) {
   if (!(flags_ & THUNDER_LIVE_F_EFFECTS) || !fxBank_) return THUNDER_LIVE_E_STATE;
   if (track < 0 || track > THUNDER_LIVE_MASTER || slot < 0 || slot >= kFxSlots || kind < 0 || kind > 3) return THUNDER_LIVE_E_ARG;
   const int pt = pumpTypeOfName(type); if (pt < 0) return THUNDER_LIVE_E_ARG;
   const double v[4] = {a, b, c, d};
   for (double x : v) if (!finite(x) || !std::isfinite((float)x)) return THUNDER_LIVE_E_ARG;
+  if (kind == 3 && pt == masterPt() && a != 1 && a != 2 && a != 3) return THUNDER_LIVE_E_ARG;   // pump MASTER's commands the page may send: 1 LEARN, 2 FINISH, 3 CANCEL. Command 4 (LOW LATENCY) is the host's own (PumpSlot::giveLowLat), never the page's
   LiveCmd cm; cm.type = LiveCmdType::FxHold; cm.at = -1; cm.i0 = track; cm.i1 = slot; cm.i2 = pt | (kind << 8); cm.x = a; cm.y = b;
   const float fc = (float)c, fd = (float)d; uint32_t uc, ud; std::memcpy(&uc, &fc, 4); std::memcpy(&ud, &fd, 4);
   cm.i64a = (int64_t)(((uint64_t)ud << 32) | (uint64_t)uc);
@@ -744,7 +746,6 @@ int LiveHost::fxTelOff(int track, int slot) {
   return THUNDER_LIVE_OK;
 }
 // ML-3d (docs/port/MASTER-LEARN-NATIVE.md 3(d)), CONTROL. The LEARNs started on pump MASTER, and their result read back when the transport is stopped and silent.
-static int masterPt() { static const int pt = [] { for (int i = 0; i < kPumpTypes; i++) { const char* k = fx_pump_key(i); if (k && std::strcmp(k, "master") == 0) return i; } return -1; }(); return pt; }
 static int64_t monoNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 void LiveHost::learnNote(int track, int slot, int pt, int kind, double a) {
   if (kind != 3 || pt != masterPt()) return;
@@ -754,6 +755,18 @@ void LiveHost::learnNote(int track, int slot, int pt, int kind, double a) {
   if (!e) return;   // (eight LEARNs at once: the ninth is not read back)
   if (a == 1) { const bool play = state_.load(std::memory_order_acquire) != THUNDER_LIVE_STATE_IDLE; *e = LearnEnt(); e->track = track; e->slot = slot; e->pt = pt; e->sawPlay = play; return; }
   if (a == 2 && e->track >= 0) { e->armed = true; e->retries = 12; e->nextNs = monoNs() + 100000000LL; }   // FINISH: read once the transport is stopped (the plugin needs a block or two to finish)
+}
+// ML-3d, CONTROL: asks the audio side about the slot's MASTER (FxStateAsk, a fresh id, 100 ms at most). 0 with the handle in h; -1 no answer (push failed / no audio callback running); -2 not stopped and silent; -3 the slot holds no MASTER now.
+int LiveHost::stAsk(const LearnEnt& e, int& h) {
+  const uint32_t id = ++stAskNext_ ? stAskNext_ : ++stAskNext_;
+  LiveCmd cm; cm.type = LiveCmdType::FxStateAsk; cm.at = -1; cm.i0 = e.track; cm.i1 = e.slot; cm.i2 = e.pt; cm.i64a = (int64_t)id;
+  if (push(cm)) return -1;
+  const int64_t until = monoNs() + 100000000LL;   // one quantum's answer; 100 ms at most (no audio callback running: asked again later)
+  while (stAskId_.load(std::memory_order_acquire) != id) { if (monoNs() > until) return -1; std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+  h = stAskH_.load(std::memory_order_relaxed);
+  if (!stAskReady_.load(std::memory_order_relaxed)) return -2;   // playing or sounding after all
+  if (h < 0) return -3;
+  return 0;
 }
 int LiveHost::serviceLearn() {
   if (!fxBank_) return 0;
@@ -765,26 +778,21 @@ int LiveHost::serviceLearn() {
     if (st != THUNDER_LIVE_STATE_IDLE) { e.sawPlay = true; continue; }
     if (e.sawPlay) { e.sawPlay = false; e.armed = true; e.retries = 12; e.nextNs = now + 100000000LL; }   // the song stopped after playing: the plugin finished its LEARN by itself (it runs on for a moment after the stop)
     if (!e.armed || now < e.nextNs) continue;
-    // One read, with the pump gate held: ask the audio side for the instance (and whether it is stopped and silent), then the plugin's own LEARN flag (pump_tel t[5]) and its analysis text (pump_state_get).
+    // One read. First ask the audio side WITHOUT the pump gate (it is stopped and silent, and the instance exists?); the gate (which parks the audio thread) is taken only when that answer is yes, and the ask is repeated inside it: the handle is read, and readiness re-checked, with the gate held. Then the plugin's own LEARN flag (pump_tel t[5]) and its analysis text (pump_state_get).
     struct X { LiveHost* H; const LearnEnt* e; int r; std::string text; } x{this, &e, 0, std::string()};
-    pump_ctl_gated([](void* u) {
+    int h0 = -1; x.r = stAsk(e, h0);
+    if (x.r == 0) pump_ctl_gated([](void* u) {
       X& x = *static_cast<X*>(u); LiveHost& H = *x.H;
-      const uint32_t id = ++H.stAskNext_ ? H.stAskNext_ : ++H.stAskNext_;
-      LiveCmd cm; cm.type = LiveCmdType::FxStateAsk; cm.at = -1; cm.i0 = x.e->track; cm.i1 = x.e->slot; cm.i2 = x.e->pt; cm.i64a = (int64_t)id;
-      if (H.push(cm)) { x.r = -1; return; }
-      const int64_t until = monoNs() + 100000000LL;   // one quantum's answer; 100 ms at most (no audio callback running: asked again later)
-      while (H.stAskId_.load(std::memory_order_acquire) != id) { if (monoNs() > until) { x.r = -1; return; } std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
-      const int h = H.stAskH_.load(std::memory_order_relaxed);
-      if (!H.stAskReady_.load(std::memory_order_relaxed)) { x.r = -2; return; }   // playing or sounding after all
-      if (h < 0) { x.r = -3; return; }                                           // the slot holds no MASTER now
+      int h = -1; const int r = H.stAsk(*x.e, h); if (r) { x.r = r; return; }
       const float* t = pump::tel(h); const int len = pump::tel_len(x.e->pt);
       if (t && len > 5 && t[5] >= 0.5f) { x.r = -4; return; }                    // still listening (a LEARN started while stopped waits for PLAY)
       x.r = pump::state_get(h, "analysis", &x.text) ? 1 : -3;
     }, &x);
     learnR_[x.r == 1 ? 0 : -x.r]++;
+    if (x.r != -1) e.noAns = 0;   // any answer ends the back-off
     if (x.r == 1) { { std::lock_guard<std::mutex> g(stMu_); if (stOut_.size() >= 16) stOut_.pop_front(); stOut_.push_back(StateRec{e.track, e.slot, e.pt, std::move(x.text)}); } e = LearnEnt(); got++; continue; }
     if (x.r == -3) { e = LearnEnt(); continue; }
-    if (x.r == -1) { e.nextNs = now + 500000000LL; continue; }   // no answer: the audio side is not running; keep trying
+    if (x.r == -1) { e.nextNs = now + std::min<int64_t>(500000000LL << std::min(e.noAns, 3), 4000000000LL); if (e.noAns < 30) e.noAns++; continue; }   // no answer: the audio side is not running; keep trying, 0.5 s, 1 s, 2 s, then every 4 s
     if (--e.retries <= 0) e.armed = false; else e.nextNs = now + 250000000LL;   // still listening / not silent: again a little later; after 12 tries, at the next stop
   }
   return got;
@@ -828,6 +836,7 @@ int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rin
       used += (int)take; o.ring_n[k] = (int32_t)take;
       if (n) S.fr[k].store(w, std::memory_order_release);
     }
+    if (S.gen.load(std::memory_order_acquire) != g) continue;   // re-watched while the rings were copied: the new watching's first report may have overwritten those samples (its first frame resets the read counts anyway); drop this one (only t / rings scratch was written)
     std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); if (sz >= 4) std::memcpy(out, &o.size, 4);
     telCursor_ = (uint32_t)(i + 1);
     return 1;
