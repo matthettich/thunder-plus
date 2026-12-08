@@ -26,6 +26,7 @@ namespace tpd {
 
 struct Take {
   int id = 0; double sr = 0; int channels = 0; int64_t frames = 0; int64_t hostNs0 = 0; int latencyFrames = 0; int64_t gaps = 0; bool full = false;
+  bool failed = false; std::string error;   // the drain thread failed (an allocation) during the take: it holds what was kept up to then
   int64_t lost = 0;   // frames that arrived after the take hit the size cap (full) and were not kept; 0 for a take that fit
   std::vector<std::vector<float>> data;   // one vector per recorded channel
 };
@@ -50,6 +51,10 @@ class InputCapture {
   uint32_t availableFrames() const;      // frames waiting in the ring (tests)
   void setMaxTakeBytes(int64_t b) { std::lock_guard<std::mutex> g(m_); maxTakeBytes_ = b; }   // tests: the cap without a gigabyte of audio; the default is kMaxTakeBytes
 
+  bool drainFailed() const { std::lock_guard<std::mutex> g(m_); return drainFailed_; }   // the drain thread ended on an error
+  std::string drainError() const { std::lock_guard<std::mutex> g(m_); return drainError_; }
+  void setDrainFaultForTest(std::function<void()> f) { std::lock_guard<std::mutex> g(m_); drainFault_ = std::move(f); }   // tests: called before a take grows; may throw
+
   // The channels (0-based) the page records and meters. false: no input open, or a channel number the device does not have.
   bool arm(const std::vector<int>& chans, std::string* err);
   bool armed() const;
@@ -65,6 +70,8 @@ class InputCapture {
  private:
   static void onCapture(void* user, const float* data, int frames, int channels, int64_t hostNs);
   void drain();
+  uint32_t drainLocked(std::vector<float>& buf, size_t maxFrames);
+  void failLocked(const char* what) noexcept;
   void emitRec();
 
   AudioInFactory factory_;
@@ -81,7 +88,9 @@ class InputCapture {
   std::thread th_; std::atomic<bool> run_{false};
   std::vector<int> chans_;
   std::vector<float> peaks_;              // drain thread writes, readPeaks reads: under m_
-  bool recording_ = false, takeFull_ = false;
+  bool recording_ = false, takeFull_ = false, drainFailed_ = false;
+  std::string drainError_;
+  std::function<void()> drainFault_;      // m_
   std::shared_ptr<Take> cur_;
   uint64_t curFrame0_ = 0;                // device frame of the take's first frame
   int nextId_ = 1;
