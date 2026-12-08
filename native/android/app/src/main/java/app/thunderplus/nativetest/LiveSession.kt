@@ -55,6 +55,8 @@ object LiveSession {
     @Volatile private var rememberedRow = 0
     @Volatile private var lastPlayReqMs = 0L
     private val focusLock = Any()
+    /** NAT-037: bumped (under [focusLock]) by every explicit Stop, disarm and detach; a queued focus RESUME re-checks it right before it plays, so a Stop that came after the decision wins. */
+    private val resumeGen = ResumeGen()
     @Volatile var lastEvent = ""
         private set
 
@@ -105,7 +107,8 @@ object LiveSession {
         try { noisy?.let { svc.unregisterReceiver(it) } } catch (e: Exception) { }
         abandonFocus()
         try { mediaSession?.isActive = false; mediaSession?.release() } catch (e: Exception) { }
-        mediaSession = null; devCb = null; noisy = null; am = null; armed = false; ducked = false
+        mediaSession = null; devCb = null; noisy = null; am = null; ducked = false
+        noteStop()   // NAT-037: armed = false and a queued RESUME is void
     }
 
     // ---- the wake lock (1 Dec) ------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -189,21 +192,26 @@ object LiveSession {
     }
 
     /** A new page session (hello) knows nothing of a wish to resume: the transient-loss memory is dropped. */
-    fun disarm() { synchronized(focusLock) { armed = false } }
+    fun disarm() { synchronized(focusLock) { armed = false; resumeGen.invalidate() } }
+
+    /** NAT-037: call BEFORE the transport-stop call of a user Stop, so a RESUME already queued sees the stop even if it runs between the two. Any thread; control side only. */
+    fun noteStop() { synchronized(focusLock) { armed = false; resumeGen.invalidate() } }
 
     /** The user pressed Stop (anywhere) or a song ended for good: no remembered resume, focus given up, the A5 gate cancelled. */
-    fun afterUserStop() { armed = false; LiveEngine.gateAbort("stopped"); abandonFocus(); refresh() }
+    fun afterUserStop() { noteStop(); LiveEngine.gateAbort("stopped"); abandonFocus(); refresh() }
 
     /** Main thread (the listener's handler). The DECISION and the new `armed` / `ducked` happen here, at once, in order; only the engine calls go to the worker (verify-n2 F4). */
     private fun onFocusChange(change: Int) {
         val st = LiveEngine.status()
         val playing = st.state == LiveState.PLAYING || st.state == LiveState.HELD
         val act: FocusPolicy.Act
+        val gen: Int
         synchronized(focusLock) {
             act = FocusPolicy.decide(change, playing, armed, ducked)
             val n = FocusPolicy.next(act, FocusPolicy.State(armed, ducked))
             if (act == FocusPolicy.Act.STOP_AND_REMEMBER) rememberedRow = st.row
             armed = n.armed; ducked = n.ducked
+            gen = resumeGen.current()
         }
         lastEvent = "focus $change -> $act"
         Log.i(TAG, lastEvent)
@@ -216,6 +224,7 @@ object LiveSession {
                 FocusPolicy.Act.UNDUCK -> LiveNative.nativeSetDuck(1f)
                 FocusPolicy.Act.RESUME -> {
                     LiveNative.nativeSetDuck(1f)
+                    if (!synchronized(focusLock) { resumeGen.valid(gen) }) { Log.i(TAG, "resume skipped: a Stop came after the focus decision"); refresh(); return@execute }   // NAT-037
                     // 1 Dec (owner: resume and show it): the shell plays again by itself, so the page is told, with the row, and adopts the run (no second `play`)
                     if (LiveEngine.active && LiveNative.nativePlay(rememberedRow) == 0) LiveBridge.send(resumedJson("focus", rememberedRow))
                 }

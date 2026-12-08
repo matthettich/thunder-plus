@@ -114,7 +114,7 @@ object LiveEngine {
         return LiveNative.nativePlay(0)
     }
     /** The USER's stop (button, notification, media session): ends a remembered resume, gives the focus up, cancels the A5 gate. */
-    fun stop(): Int { if (!active) return -2; val rc = LiveNative.nativeTransportStop(-1L); LiveSession.afterUserStop(); return rc }
+    fun stop(): Int { if (!active) return -2; LiveSession.noteStop(); val rc = LiveNative.nativeTransportStop(-1L); LiveSession.afterUserStop(); return rc }
 
     // ---- H1c: the A5 timing gate on the LIVE callback (WORKPLAN H1: 1.00 +- 0.1 % for 10 minutes) ----
     /** Resets the logger and plays the song (it is replayed when it ends, so the 10 minutes are not silence); [gateTick] (the service's 500 ms ticker) ends it after 600 s of audio frames. */
@@ -135,7 +135,7 @@ object LiveEngine {
         if (!active) { gateAbort("the engine ended"); return }
         val rt = Rt(try { org.json.JSONObject(LiveNative.nativeRtSnapshot()) } catch (e: Exception) { return })
         if (GateRule.done(rt)) {
-            if (gateMove(g0, GateState.Finished(rt.pass, rt.numbers()))) { LiveNative.nativeTransportStop(-1L); LiveSession.afterUserStop() }
+            if (gateMove(g0, GateState.Finished(rt.pass, rt.numbers()))) { LiveSession.noteStop(); LiveNative.nativeTransportStop(-1L); LiveSession.afterUserStop() }
             return
         }
         if (!gateMove(g0, GateState.Running(GateRule.elapsed(rt), rt.pass || rt.elapsedS < 2))) return

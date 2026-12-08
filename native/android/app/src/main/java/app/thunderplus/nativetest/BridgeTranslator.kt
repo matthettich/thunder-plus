@@ -114,6 +114,9 @@ object BridgeTranslator {
 
     /** The message's type without parsing the whole text (a song.load is a megabyte): the "t" member near the front, which JSON.stringify of {t: ..} writes first. */
     private val TYPE_RE = Regex("\"t\"\\s*:\\s*\"([^\"]*)\"")   // P3-1: compiled once
+    private val ID_RE = Regex("\"id\"\\s*:\\s*(\\d{1,9})\\b")
+    /** The request id of a page message (for a refusal's reply), or null. Looks at the first 256 chars only. */
+    fun idOf(raw: String): Int? = ID_RE.find(raw.take(256))?.groupValues?.get(1)?.toIntOrNull()
     fun typeOf(raw: String): String? = TYPE_RE.find(raw.take(256))?.groupValues?.get(1)
 
     /** The reply body to an fx.values ASK (PC6): {ok:true}; {ok:false, busy:true, error:'busy'} for E_BUSY (-8); {ok:false, error:'rc N ...'} for anything else. */
@@ -389,4 +392,6 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
     fun take(id: Int): Buf? = done[id]
     fun free(id: Int) { done.remove(id)?.let { held -= it.data.sumOf { d -> d.size.toLong() } } }
     fun clear() { cur = null; parts.clear(); done.clear(); held = 0 }
+    /** NAT-027: the chunk that header was waiting for was refused. Drops the header and its transfer; returns the pid (or -1). */
+    fun abandonCurrent(): Int { val pid = cur?.optInt("pid", -1) ?: -1; cur = null; if (pid >= 0) dropPid(pid); return pid }
 }

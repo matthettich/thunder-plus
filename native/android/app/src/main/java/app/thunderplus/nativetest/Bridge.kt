@@ -138,14 +138,15 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
 
     // ---- path (b): "pid|id|offsetBytes|totalBytes|last|base64" strings through addWebMessageListener -----------------
     private fun onFileMessage(msg: String, reply: JavaScriptReplyProxy) {
-        val parts = msg.split('|', limit = 6)
-        if (parts.size < 6) return
-        val pid = parts[0].toInt(); val id = parts[1].toInt(); val off = parts[2].toLong(); val total = parts[3].toLong()
-        val last = parts[4] == "1"
+        val parts = FilePutMsg.split(msg) ?: return
+        val m = FilePutMsg.parse(parts)   // NAT-028: never throws; a bad number is refused below, not thrown out of the main-thread listener
+        val pid = m?.pid ?: FilePutMsg.pidOf(parts); val id = m?.id ?: -1; val off = m?.off ?: 0L; val total = m?.total ?: 0L
+        val last = m?.last ?: false
         fun fail(why: String) {   // P2-4: any failure ends the transfer: the handle is closed and the cache file is gone
             dropFile()
             reply.postMessage(JSONObject().put("t", "file.done").put("pid", pid).put("ok", false).put("info", why).toString())
         }
+        if (m == null) { fail("put message has a bad number"); return }
         try {
             val data = Base64.decode(parts[5], Base64.DEFAULT)
             if ((data.size and 3) != 0) { fail("put chunk is not whole floats"); return }   // a short chunk is refused, never truncated
