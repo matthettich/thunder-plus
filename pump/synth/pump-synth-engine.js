@@ -91,8 +91,7 @@ const HIDE = new Set(['wheel_vib', 'glide', 'glide_mode', 'priority', 'legato', 
    sources; what a File needs), and the ones a shared name above hides that this instrument needs (PRISM's Mode and Follow). */
 const HIDE_OF = {
   pacid:/^(seq_mode|seq_length|seq_rate|swing|gate_len|transpose|rnd_.*|s\d\d_.*)$/,   // ACID's pattern and its random generator
-  pbreak:/^(seq_mode|seq_length|seq_rate|swing|file_bars|s\d\d_.*)$/,   // BREAK's pattern, and FILE LENGTH (for a file)
-  pzip:/^root$/,   // ZIP's ROOT is the note a File was cut at
+  pbreak:/^(seq_mode|seq_length|seq_rate|swing|s\d\d_.*)$/,   // BREAK's pattern (FILE LENGTH is shown: the bars a file is sliced in)
 };
 const UNHIDE = {pprism:new Set(['mode', 'follow'])};
 /* ...which a live twin shows (bend range and the mod wheel stay hidden: the tracker's pitch commands are sent as bend
@@ -169,7 +168,7 @@ const SECS = {
     ['Wave sequence', ['seq_rate', 'seq_steps', 'seq_stride', 'seq_xfade', 'seq_loop', 'seq_transpose']], ['Scanned string', ['scan_tension', 'scan_damping', 'scan_centre', 'scan_hammer', 'scan_speed']],
     ['Filter', ['cutoff', 'reso', 'env_cut', 'keytrack']], ['Filter envelope', ['f_attack', 'f_decay', 'f_sustain', 'f_release']], ['Amp', ['attack', 'decay', 'sustain', 'release']],
     ['LFO', ['lfo_rate', 'lfo_pitch', 'lfo_x', 'lfo_y', 'lfo_cut']], ['Play', ['vel', 'velocity', 'spread', 'octave', 'volume']]],
-  pzip:[['Sound', ['source', 'track']], ['Frame', ['position', 'speed', 'spray', 'grains', 'blur']],
+  pzip:[['Sound', ['source', 'root', 'track']], ['Frame', ['position', 'speed', 'spray', 'grains', 'blur']],
     ['Loop', ['loop', 'loop_start', 'pitch_mode', 'ratio', 'refresh', 'refresh_hops', 'refresh_note', 'xfade', 'edge', 'grit', 'spread']],
     ['Spectrum', ['tilt', 'shimmer', 'low', 'high', 'phase', 'width']], ['Filter', ['cutoff', 'reso', 'env_amt']],
     ['Amp', ['attack', 'decay', 'sustain', 'release', 'velocity']], ['Play', ['vel', 'octave', 'o_tune', 'volume']]],
@@ -210,18 +209,10 @@ function rowOf(p){
   else f = v => isInt ? String(Math.round(v)) : v.toFixed(2);
   return {l, min:p.min, max:p.max, c, d:p.def, f};
 }
-/* The rows the instruments' own tables get wrong for Thunder Plus: a File source is not here (the pad's sound is FREEZE's only), the
+/* The rows the instruments' own tables get wrong for Thunder Plus (build 791: the File sources are kept, the pad's own sound plays them), the
    effects of BREAK are named by what they do, and the labels the plugin's short names don't give. */
 function fixRows(key, m, rows){
-  const by = s => m.params.find(p => p.s === s);
-  const noFile = (s, lo) => { const r = rows[s], p = by(s); if (r && p) r.min = lo; };
-  if (key === 'pzip') noFile('source', 1);   // 0 is File
-  if (key === 'pprism'){
-    noFile('source_a', 1);   // 0 is File A
-    const r = rows.source_b, p = by('source_b'); if (r) r.f = v => Math.round(v) <= 1 ? 'Off' : p.ch[Math.round(v)];   // 1 is File B: no sound, as Off
-  }
   if (key === 'pbreak'){
-    if (rows.source) rows.source.max = by('source').max - 1;   // the last is File
     const names = ['Stutter', 'Repeat', 'Reverse', 'Tape stop', 'Filter', 'High-pass', 'Crush', 'Echo'];
     names.forEach((n, i) => { const a = rows['fx' + (i + 1) + '_amount'], h = rows['fx' + (i + 1) + '_hold']; if (a) a.l = n + ' amount'; if (h) h.l = n + ' on'; });
     if (rows.fit) rows.fit.l = 'Fit to tempo'; if (rows.transpose) rows.transpose.l = 'Pitch (semitones)';
@@ -241,7 +232,7 @@ for (const key in KINDS){
     rows.kd = {l:'Slice', min:0, max:K.slices - 1, c:'int', d:0, f:v => 'Slice ' + (Math.round(v) + 1), noRnd:true}; defs.kd = 0;
     K.drums = K.slices; K.drumNames = Array.from({length:K.slices}, (_, i) => 'Slice ' + (i + 1));
     const fx = []; for (let i = 1; i <= 8; i++) fx.push('fx' + i + '_hold', 'fx' + i + '_amount');
-    secs = [['Slice', ['kd', 'vel']], ['Break', ['source', 'fit', 'transpose', 'tone', 'o_drive', 'volume']], ['Effects', fx]].map(([t, ks]) => [t, ks.filter(q => rows[q])]);
+    secs = [['Slice', ['kd', 'vel']], ['Break', ['source', 'file_bars', 'fit', 'transpose', 'tone', 'o_drive', 'volume']], ['Effects', fx]].map(([t, ks]) => [t, ks.filter(q => rows[q])]);
   } else if (K.kit){   // the drums' pages (one shows at a time: the pad's Drum), then the kit's
     const drums = [], kitKeys = [];
     for (const p of m.params){ const s = al(p.s); if (KIT_SKIP.test(p.s)){ delete rows[s]; continue; } if (!rows[s]) continue;
@@ -279,6 +270,15 @@ for (const key in LIVE){
   ENG[key] = Object.assign({}, T, {rows, secs, defs});
 }
 const twinOf = k => LIVE[k] ? LIVE[k].twin : k;
+/* FILE SOURCES (build 791): the pad's own sounds, kept as samples on layers that never play (the layers engine's, off): FREEZE's on the last (7, V.frzL, as
+   since 1 Nov), ZIP's on 6, PRISM's A and B on 5 and 4, BREAK's on 3 (V.fileL[engine] lists them), so one pad can hold a file for each and switching its
+   engine between them loses none. sec: the seconds the wasm takes (the plugin's own limits). */
+const FILE_SPEC = {pfreeze:{layers:[7], src:[['source', 0]], sec:20, names:['Your sound']}, pzip:{layers:[6], src:[['source', 0]], sec:20, names:['Your sound']}, pprism:{layers:[5, 4], src:[['source_a', 0], ['source_b', 1]], sec:20, names:['File A', 'File B']}, pbreak:{layers:[3], src:[['source', 14]], sec:30, names:['Your break']}};
+const fileOf = (k, V) => {   // the pad's samples for an engine, one per file slot: {data, sr, name} or null
+  const b = twinOf(k), S = FILE_SPEC[b]; if (!S || !V || !V.layers) return [];
+  const li = b === 'pfreeze' ? [V.frzL] : (V.fileL && V.fileL[b]) || [];
+  return S.layers.map((_, i) => { const L = li[i] != null && V.layers[li[i]], sm = L && L.sample; return sm && sm.data && sm.data.length ? sm : null; });
+};
 
 /* ---------- WebAssembly ---------- */
 const z = () => 0, IMP = {wasi_snapshot_preview1:{fd_close:z, fd_seek:z, fd_write:z, proc_exit:z}};
@@ -310,6 +310,8 @@ const PsynCore = {
   attachModule(m){ mod = m; attach(new WebAssembly.Instance(m, IMP)); },
   isKind: k => !!(KINDS[k] || LIVE[k]),
   isLive: k => !!LIVE[k],
+  fileSpec: k => FILE_SPEC[twinOf(k)] || null,
+  fileOf,
   twin: k => LIVE[k] ? LIVE[k].twin : Object.keys(LIVE).find(q => LIVE[q].twin === k) || null,
   // what a live node is made with: the instrument, its parameter symbols in order, the values held fixed, the level trim
   liveSpec: k => { if (!LIVE[k]) return null; const tw = twinOf(k), K = KINDS[tw], fx = Object.assign({}, FIXED[tw], LIVE_FIXED[k]); if (LIVE_SEQ[k]) delete fx.seq_mode; return {type:K.t, syms:ENG[k].specs.map(p => al(p.s)), fixed:fx, seqFree:LIVE_SEQ[k] ? LIVE_SEQ[k].free : 0, trim:K.trim || 1,
@@ -332,7 +334,7 @@ const PsynCore = {
           : KINDS[tw].kit ? 'A pad plays one of the kit’s drums (Drum: its page shows); Hit is how hard. Tune speeds it up or slows it down. ' + KINDS[tw].title + ' kit live plays the whole kit from one track: ' + Array.from({length:KINDS[tw].drums || 8}, (_, i) => noteName(whiteKey(i) + 12)).join(' ') + '.' + (tw === 'px0x' ? ' Accent is for hits at or above Accent velocity.' : '')
           : 'Hit is how hard the note is played when the pad renders; ' + (tw === 'pcoil' ? 'the springs ring for their Decay and fade over Release when the note is let go.' : 'a held note fades over the Amp release when it is let go.'))
           + (tw === 'pacid' ? ' A note at or above ACCENT VELOCITY is accented' + (LIVE[k] ? ' and a note that overlaps the one before slides into it.' : ' (a rendered note has no neighbour to slide from).') + (LIVE[k] ? ' SEQUENCER plays the plugin’s own 16-step pattern (its FREE mode), from the song’s first beat at the song’s tempo: put a note at the start of the track to bring the pad in, and edit the steps under the rows.' : ' The plugin’s step sequencer is on the live twin; a rendered note is one note.') : '')
-          + (tw === 'pprism' || tw === 'pzip' ? ' The built-in sounds only: the File source is not here.' : '')
+          + (FILE_SPEC[tw] ? ' Load sound… (on its card) takes your own audio file as the File source' + (tw === 'pprism' ? 's (A and B)' : '') + ' (its first ' + FILE_SPEC[tw].sec + ' s), kept in the pad.' : '')
           + (tw === 'pzip' ? ' REFRESH on Sync needs the song’s tempo: the pad is rendered again when it changes.' : '')
           + (tw === 'porbit' ? ' CHAOS and SYNC are the two to learn: low Chaos and high Sync is a clean, pitched tone; raise Chaos for period doubling and noise, lower Sync to let it drift. Slides and bends reach ±2 semitones (the plugin’s bend range).' : '')}; }
     return o;
@@ -355,9 +357,10 @@ const PsynCore = {
     const h = X.psyn_new(K.t, rate);
     if (h < 0) return new Float32Array(1);
     if (X.psyn_tempo && bpm > 0) X.psyn_tempo(h, bpm);   // WOB's wobble: the song's tempo
-    // FREEZE's File source: the pad's own sound (kept on its last layer, index.html's frzSample)
-    if (k === 'pfreeze' && X.psyn_file && V && V.frzL != null){ const L = V.layers && V.layers[V.frzL], sm = L && L.sample; if (sm && sm.data && sm.data.length){
-      const n = Math.min(sm.data.length, Math.round(sm.sr * 20)), p = X.psyn_buf(n); if (p){ f32(p, n).set(sm.data.subarray(0, n)); X.psyn_file(h, n, sm.sr); } } }
+    // the File sources: the pad's own sounds (kept on layers that never play: FILE_SPEC; fileOf)
+    if (X.psyn_file && V){ const fs = fileOf(k, V), sec = FILE_SPEC[k] ? FILE_SPEC[k].sec : 20;
+      fs.forEach((sm, slot) => { if (!sm) return; const n = Math.min(sm.data.length, Math.round(sm.sr * sec)), p = X.psyn_buf(n);
+        if (p){ f32(p, n).set(sm.data.subarray(0, n)); if (k === 'pfreeze') X.psyn_file(h, n, sm.sr); else if (X.psyn_file_slot) X.psyn_file_slot(h, slot, n, sm.sr); } }); }
     try {
       const note = K.kit ? whiteKey(Math.max(0, Math.min((K.drums || 8) - 1, Math.round(P.kd || 0)))) : Math.max(0, Math.min(127, 60 + semis)), vel = Math.max(1, Math.min(127, Math.round(P.vel || 100)));
       const holdS = Math.min(12, Math.max(0.02, hold || (V && V.len) || K.len)), offAt = Math.round(holdS * rate);
