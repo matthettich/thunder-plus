@@ -190,7 +190,13 @@ test('built-in sequencers: BREAK live plays its pattern in FREE mode, ACID live 
   assert.ok(log.filter(a => a.length === 2 && a[1] === 90).length >= 2, 'and it gets the tempo too');
   // late: the node began 0.25 s after the song did
   const { c: c3, node: n3 } = liveNode('pacidl', { seqon: 1 }); c3.currentFrame = 12000 - 128; tick(c3, n3, { sq: [0] }); const pr = []; spy(c3, 'psyn_process', pr); c3.currentFrame = 12000 - 128;
-  tick(c3, n3, { sq: [1], sqAt: [0] }); const total = pr.reduce((t, a) => t + a[1], 0); assert.equal(total, 128 + 12000, 'the 0.25 s it is late are played into nowhere first (' + total + ' frames)');
+  tick(c3, n3, { sq: [1], sqAt: [0] }); let total = pr.reduce((t, a) => t + a[1], 0); assert.ok(total <= 128 + 2048, 'at most 2048 catch-up frames in one block (' + total + ')');
+  let blocks = 1, quiet = 0; for (; blocks < 12; blocks++){ const o = tick(c3, n3, { sq: [1], sqAt: [0] }); if (pk(o[0]) === 0) quiet++; }
+  total = pr.reduce((t, a) => t + a[1], 0); assert.equal(total, 128 * blocks + 12000, 'the 0.25 s it is late are played into nowhere over the first blocks (' + total + ' frames)');
+  assert.ok(quiet >= 4, 'silent while catching up (' + quiet + ')');
+  // a node made long after PLAY catches up only its place in the loop (ACID default 16 x 1/16 at 120 = 2 s), not the whole song
+  const { c: c4, node: n4 } = liveNode('pacidl', { seqon: 1 }); c4.currentFrame = 48000 * 61 - 128; tick(c4, n4, { sq: [0] }); const pr4 = []; spy(c4, 'psyn_process', pr4); c4.currentFrame = 48000 * 61 - 128;
+  for (let b = 0; b < 60; b++) tick(c4, n4, { sq: [1], sqAt: [0], bpm: [120] }); const t4 = pr4.reduce((t, a) => t + a[1], 0); assert.equal(t4, 60 * 128 + 48000, '61 s in, 1 s into a 2 s loop: 1 s caught up (' + t4 + ')');
 });
 
 test('built-in sequencers: the page wires them (Steps grid, sq / sqAt on PLAY and STOP, build 788)', () => {
