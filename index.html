@@ -28122,7 +28122,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 782;
+const BUILD = 783;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32796,6 +32796,19 @@ function litRows(prLit){
     if (prLit) for (const y of prLit){ const e = grid.querySelector(`span.rn[data-r="${y}"]`); if (e){ e.classList.add('pl'); gridLit.push(e);
       const ln = e.closest('.ln'); if (ln && !grid.classList.contains('pvon')){ ln.classList.add('plr'); gridLit.push(ln); } } } }   // Pattern view: no whole-line bar (17 Nov), each track has its own (pvPlayMark)
 }
+/* TRACK MOVE FOLLOWS IN ARRANGE (7 Dec, owner: "moving tracks in the mixer (and similar views) moves the arrange view's focus too").
+   Tracks can't be reordered (only copied), so "moving a track" is moving the track selection on the Mixer, FX, MOD, Inst, Sect
+   or Phrase screen. When that selection (focusT()) changes to another track, Arrange's cursor column (cs.song.x) goes to it;
+   the cursor row is untouched, and arrFollowX scrolls a zoomed Arrange to it. Only a change is acted on (the first draw on a
+   screen just notes the track), so a screen that opens on a different track than Arrange's cursor leaves Arrange alone.
+   Not while Arrange has the keys (apFollow moves the other way) or on the Song screen itself. */
+let arrHostSeen = null;
+function arrHostSync(){
+  if (tv === 'song' || apHold || (apReady && apF)){ arrHostSeen = null; return; }
+  const t = focusT(), prev = arrHostSeen; arrHostSeen = {v:tv, t};
+  if (!prev || prev.v !== tv || prev.t === t || cs.song.x === t) return;
+  cs.song.x = t; arrSig = '';
+}
 function draw(){
   if (arrSoon && !arrFast){ cancelAnimationFrame(arrSoon); arrSoon = 0; }   // a full draw this frame already shows the cursor's move
   if (!busPlan.m.on){ busPlan.m.on = true; busPlan.m.v = null; const t0 = performance.now(); try { return draw(); } finally { busPlan.m.on = false; busPlan.m.v = null; scrAdd('draw', performance.now() - t0); } }   // (13 Nov) the bus plan is worked out once for the whole redraw, not per cell (busPlan, above)
@@ -32813,6 +32826,7 @@ function draw(){
   if (selA && selA.v !== tv) selA = null;
   // The FX target follows the track being edited: moving to another phrase (or block) moves the FX panel and the FX
   // screen with it. The master column's phrases point it at the master (MT is the FX screen's master, NT).
+  arrHostSync();   // TRACK MOVE FOLLOWS IN ARRANGE (7 Dec, owner)
   if (tv === 'phrase' || tv === 'sect' || tv === 'song'){ const t = focusT(); cFxT = t === MT ? NT : t; }   // FOCUS TRACK: Arrange's cursor while it has the keys
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
   const c = cs[tv], dm = dims(tv);
@@ -38967,6 +38981,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [783, '7 Dec', ['Arrange follows the track you move to: on the Mixer, FX, MOD, Inst, Sect and Pattern screens, moving to another track (arrows or ALT + Left / Right) now puts Arrange\u2019s cursor on that track too, and scrolls Arrange to it. Its row stays where it was.']],
   [782, '7 Dec', ['MOD LFOs: more synced rates. Triplets (1/32T … 1 bar T), dotted (1/32D … 1 bar D) and 3, 5, 6, 7, 12, 16, 24 and 32 bars, on top of 1/32 … 8 bars. The arrows, a drag and the phone’s RATE list step through them shortest first; right-click RATE → Type a value takes a name such as 1/8T or 12 bars. Songs keep their old rates.']],
   [781, '7 Dec', ['Arrange: typing a note (or an OFF) into the Phrase editor while the Arrange cursor sits over an empty slot on that track now makes a new pattern in that slot, as EDIT twice or GEN on an empty cell does (UNIQUE PER TRACK as there), and the note goes into it. Undo takes the note and the new pattern away together. Works from the computer keyboard and the pad\u2019s EDIT. Nothing changes when the slot already has a block.']],
   [780, '7 Dec', ['Low power display: turning it on now switches to the Low power (mustard) skin by default. If you already use one of the Low power skins, it stays.']],
