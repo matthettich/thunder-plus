@@ -65,6 +65,8 @@ function tcChunks(self, ins, outs, P, B, one){
   if (ok && ov && globalThis.__tcPost) globalThis.__tcPost(self, outs[0]);
   return ok;
 }
+// BUILT-IN SEQUENCER: beats per step for seq_rate 0..4 (1/32, 1/16T, 1/16, 1/8T, 1/8), and the most catch-up frames played per audio block
+const SEQ_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.5], CATCH_MAX = 2048;
 class PsynProc extends AudioWorkletProcessor {
   static get parameterDescriptors(){
     const d = [];
@@ -171,7 +173,12 @@ class PsynProc extends AudioWorkletProcessor {
        began after it) into nowhere, so the pattern is where the song is. Stopping puts the sequencer Off (the wasm's notes ring out). */
     if (this.seqFree){ const sq = (P.sq ? P.sq[0] : 0) >= 0.5;
       if (sq !== this.run){ this.run = sq;
-        if (sq){ const at = P.sqAt ? P.sqAt[0] : -1; this.catchN = at >= 0 ? Math.max(0, Math.min(sampleRate * 8, Math.round((currentTime - at) * sampleRate))) : 0;
+        if (sq){ const at = P.sqAt ? P.sqAt[0] : -1; let late = at >= 0 ? Math.max(0, Math.round((currentTime - at) * sampleRate)) : 0;
+          // only the time into the pattern's loop matters (length x step rate at the song's tempo; twice that when swing meets an odd length), so a node made
+          // minutes into the song catches up at most one loop, and that over several blocks (CATCH_MAX a block, muted until it is there), never in one block
+          const pv = this.p, len = Math.max(1, Math.min(16, Math.round(pv.seq_length == null ? 16 : +pv.seq_length))), ri = Math.max(0, Math.min(4, Math.round(pv.seq_rate == null ? 2 : +pv.seq_rate)));
+          const bpm0 = P.bpm ? P.bpm[0] : 120, loop = Math.round(len * SEQ_BEATS[ri] * (+pv.swing && len % 2 ? 2 : 1) * 60 / Math.max(1, bpm0) * sampleRate);
+          if (loop > 0) late %= loop; this.catchN = Math.min(sampleRate * 8, late);
           if (this.h >= 0){ X.psyn_free(this.h); this.h = -1; this.modOn = false; this.bpm = undefined; this.sent = 8192; for (const ln of this.lane){ ln.note = -1; ln.lg = false; } } }
         else this.dirty = true; } }
     if (this.h < 0){ this.open(X); if (this.h < 0){ L.fill(0); if (R !== L) R.fill(0); return true; } }
@@ -194,7 +201,7 @@ class PsynProc extends AudioWorkletProcessor {
         X.psyn_commit(this.h); this.dirty = false; this.mq = 0; this.last.set(this.ef); }
       this.modOn = mo;
     } else if (this.dirty){ const v = this.vv(X); this.values(v); X.psyn_commit(this.h); this.dirty = false; }
-    while (this.catchN > 0){ const m = Math.min(128, this.catchN); X.psyn_process(this.h, m); this.catchN -= m; }   // (the late start, above; the pattern's notes ring into the block's own output when they overlap it)
+    for (let cap = CATCH_MAX; this.catchN > 0 && cap > 0;){ const m = Math.min(128, this.catchN, cap); X.psyn_process(this.h, m); this.catchN -= m; cap -= m; }   // (the late start, above: at most CATCH_MAX frames a block)
     let any = false, bfrom = 0;   // bfrom: where the bend lane's note started in this block (bend before it is the old note's)
     for (let j = 0; j < LANES; j++){
       const ln = this.lane[j], T = P[LN_T[j]], G = P[LN_G[j]];
@@ -238,6 +245,7 @@ class PsynProc extends AudioWorkletProcessor {
       let a = oL[i] * tr, b = oR[i] * tr; if (dr){ a = Math.tanh(a * dr) * dn; b = Math.tanh(b * dr) * dn; }
       L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; sm += m; }
     if (!(sm - sm === 0)) return this.badBlock(X, outs, L, R);   // (a NaN or Infinity anywhere makes the sum one)
+    if (this.catchN > 0){ L.fill(0); if (R !== L) R.fill(0); }   // (still catching up with the song: silent until the pattern is where the song is)
     this.quiet = held || pk > 2e-5 ? 0 : this.quiet + n;
     this.ms += Date.now() - t0; this.fr += n;
     if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, outs[0]);
