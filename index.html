@@ -15221,12 +15221,26 @@ function smpToJSON(S){
   const o = {sr:S.sr, name:S.name || 'Sample', id:S.id, b64:smpB64(S.data)}; if (S.data2) o.b64r = smpB64(S.data2);   // STEREO SAMPLES: the right channel
   return o;
 }
+let smpB64Mode = null;   // SAVE WHILE PLAYING (build 789): null (normal), a Map (encoded ahead by projPrep: smpB64 takes the text from it) or an array (projPrep's first pass: collects the arrays, returns '')
 function smpB64(d){
+  if (smpB64Mode){ if (Array.isArray(smpB64Mode)){ smpB64Mode.push(d); return ''; } const c = smpB64Mode.get(d); if (c != null && c.n === d.length) return c.s; }
   const i16 = new Int16Array(d.length);
   for (let i = 0; i < d.length; i++) i16[i] = Math.max(-32768, Math.min(32767, Math.round(d[i] * 32767)));
   const u8 = new Uint8Array(i16.buffer); let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(s);
+}
+// The same text as smpB64, in slices with a yield (setTimeout 0) between them, so a song that plays is not starved while a big sample is encoded. Slices are a multiple of 3 bytes: the pieces join to exactly btoa of the whole.
+async function smpB64Async(d){
+  const n = d.length, i16 = new Int16Array(n), yieldNow = () => new Promise(r => setTimeout(r, 0));
+  for (let i = 0; i < n; i++){ i16[i] = Math.max(-32768, Math.min(32767, Math.round(d[i] * 32767))); if ((i & 0xFFFF) === 0xFFFF) await yieldNow(); }
+  const u8 = new Uint8Array(i16.buffer); let out = '';
+  for (let i = 0; i < u8.length; i += 0xFFFC){
+    let s = ''; const e = Math.min(u8.length, i + 0xFFFC);
+    for (let k = i; k < e; k += 0x8000 - 4) s += String.fromCharCode.apply(null, u8.subarray(k, Math.min(e, k + 0x8000 - 4)));
+    out += btoa(s); await yieldNow();
+  }
+  return out;
 }
 // Samples get an id when they arrive; the kit kept in localStorage refers to them by id, and the sound itself
 // lives in IndexedDB (see "samples in IndexedDB"). A {ref} sample starts with no data and is filled in when it loads.
@@ -27473,7 +27487,17 @@ const isAndroid = /Android/i.test(navigator.userAgent);
 const DESK = (window.thunderDesktop && window.thunderDesktop.files) || null;   // the desktop app's file bridge (by path)
 const DESK_APP = (window.thunderDesktop && window.thunderDesktop.app) || null;
 const PJT = [{description:'Thunder Plus project', accept:{'application/json':['.thunder', '.json']}}];
-const projText = ref => JSON.stringify({app:'thunder-project', v:1, build:BUILD, song:Object.assign({}, songOut(S), {presets:ref ? SP() : fullPresets(), irs:ref ? (S.irs || []) : irsFull()}), kit:kitToJSON(ref ? 'ref' : false)});   // ref (backups only): samples by id, not inline audio; files and exports call it with no argument
+const projObj = ref => ({app:'thunder-project', v:1, build:BUILD, song:Object.assign({}, songOut(S), {presets:ref ? SP() : fullPresets(), irs:ref ? (S.irs || []) : irsFull()}), kit:kitToJSON(ref ? 'ref' : false)});
+const projText = ref => JSON.stringify(projObj(ref));   // ref (backups only): samples by id, not inline audio; files and exports call it with no argument
+/* SAVE WHILE PLAYING (build 789, the Fold: a small stutter when a song with many samples is saved during play). Pass 1 builds the project object with smpB64 only collecting the sample arrays (no encoding); each array is then
+   encoded in slices with yields into a Map; projText finds them there, so its one big JSON.stringify is mostly copying. Same text as before (the encoder is the same). Only while the song plays; otherwise projText works as ever. */
+async function projPrep(){
+  if (!(typeof tp !== 'undefined' && tp && tp.on)) return null;
+  const list = []; smpB64Mode = list; try { projObj(false); } finally { smpB64Mode = null; }
+  const m = new Map();
+  for (const d of list){ if (!d || m.has(d)) continue; m.set(d, {n:d.length, s:await smpB64Async(d)}); }
+  smpB64Mode = m; return m;
+}
 const projBlob = () => new Blob([projText()], {type:'application/json'});
 /* THE SUGGESTED FILE NAME (5 Dec, build 765): the file the song came from or was last saved as (projLoose, kept across a relaunch), while the song's name is unchanged; else the song's name. Only a phone has a loose name (no handle, no path), so the desktop and Chrome are unchanged. */
 const projName = () => { const b = projLoose && projLoose.s === S.name ? fileSongName(projLoose.f) : ''; return `${safe(b || S.name || 'Song')}.thunder`; };
@@ -27594,9 +27618,11 @@ let saving = false;
 // where. Elsewhere (phones) it downloads a copy. Save as always asks. True when it saved.
 async function saveProj(as){
   if (saving) return false; saving = true;
+  try { window.ThunderDl && window.ThunderDl.saveStarting && window.ThunderDl.saveStarting(); } catch(e){ tpLog('the app was not told a save is starting', e); }   // the Android shell raises its render-ahead floor now (before the work below), not when the dialog opens
   try {
     flushS(); await presetSmpFill();
     if (!await smpSaveGate()) return false;
+    try { await projPrep(); } catch(e){ smpB64Mode = null; tpLog('could not encode the samples ahead for the save', e); }
     if (DESK){
       if (!as && projPath){ const r = await DESK.save(projPath, projText()); if (r && r.ok){ setDirty(false); projSet(projPath, null); toast('Saved ' + projLabel()); return true; }
         toastErr('Couldn’t save to ' + projLabel() + (r && r.error ? ': ' + r.error : '') + '. Choose where to save it.', 5000); }
@@ -27620,7 +27646,7 @@ async function saveProj(as){
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); }
     if (!await deliverProj()) return false; setDirty(false); return true;
-  } finally { saving = false; }
+  } finally { saving = false; smpB64Mode = null; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
 // the app can't write back to). True when it loaded.
@@ -39141,6 +39167,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [790, '7 Dec', ['Effects no longer click when a slot changes type while a song plays (a track’s reverb changed to …pump BOUNCE, say). The old effect keeps running for 5 ms while the new one comes in, crossfaded to the sample (a new …pump effect waits out its own latency first), as the native engine does since #680. Exports and renders are unchanged, bit for bit.']],
+  [789, '7 Dec', ['Saving a song while it plays no longer stutters (Android app): the app raises its audio safety margin the moment you press Save, the samples are encoded in small slices with pauses so the music keeps running, and the file is handed to the app in smaller pieces. The saved file is the same as before.']],
   [788, '7 Dec', ['…pump ACID and BREAK: their own step sequencers are on the Synth page now. On ACID live and BREAK live, SEQUENCER (Sequencer section) turns the plugin’s 16-step pattern on; Steps under it edit each step (ACID: note, gate, accent, slide; BREAK: slice, pitch, bend, level, decay, reverse), with Length, Rate and Swing above. The pattern starts on the song’s first beat when you press PLAY, follows the song’s tempo, stops with the song, and is saved with the pad like every other value. Put one note at the start of the track to bring the pad in. The plugin’s SONG mode (which follows a host transport) is not here; this is its FREE mode. The File sources for ZIP, PRISM and BREAK are not here yet: they need a newer pump synth engine.']],
   [787, '7 Dec', ['MOD engine targets and the CUT / RES / ATK / DEC / REL commands now reach more of the live pump synths: ACID live (cutoff, resonance, envelope amount), VECTOR live and ZIP live (the full set), PRISM live (attack, decay, sustain, release) and MODAL live (decay, release). A target a synth has no parameter for does nothing there; CUT and RES on PRISM live, MODAL live, PHASE live and the drum kits still use the filter added after the sound.']],
   [786, '7 Dec', ['Recording a PATTERN take on the desktop app’s own audio input now cuts at pattern edges. Before, the app said a take ran from Record to Stop; now Record, the song’s pattern edges and Stop work as on the web: the take starts at the next pattern, ends after LENGTH patterns (or at Stop, held to the pattern’s end), and the song stays on the Native engine. EXTRA LATENCY still fine-tunes the cut. Needs the desktop app with an audio input (Mac / Windows); the web, Electron and the phone are unchanged.']],
