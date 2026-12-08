@@ -88,5 +88,44 @@ int main() {
       f.header(rawHdr(202, "3", true)); CHECK(f.chunk((const uint8_t*)a.data(), 4).second == 1, "the largest valid offset (3 + 1 float) completes");
     }
   }
+  { // NAT-019 / NAT-023 (F4): a header number that is not a whole number in range is refused before any cast, and a refused header arms nothing.
+    const char* fields[] = {"pid", "id", "c", "n", "ch", "frames"};
+    auto mk = [](const char* field, const char* val) {
+      std::string o = "{\"t\":\"put.header\",\"pid\":1,\"id\":1,\"c\":0,\"o\":0,\"n\":4,\"last\":true,\"sr\":48000,\"ch\":1,\"frames\":4}";
+      const std::string key = std::string("\"") + field + "\":";
+      size_t p = o.find(key) + key.size(), e = o.find_first_of(",}", p);
+      return o.substr(0, p) + val + o.substr(e);
+    };
+    std::vector<float> one = ramp(4, 0);
+    for (const char* f : fields) {
+      const bool isInt = std::strcmp(f, "n") != 0 && std::strcmp(f, "frames") != 0;
+      std::vector<const char*> vals = {"1e30", "-1e30", "1.5"};
+      if (isInt) vals.push_back("3000000000");
+      for (const char* v : vals) {
+        PutStore s;
+        std::string err = s.header(mk(f, v));
+        CHECK(!err.empty() && err.find(f) != std::string::npos, "%s=%s refused: '%s'", f, v, err.c_str());
+        auto x = s.chunk((const uint8_t*)one.data(), 16);
+        CHECK(x.first == "an ArrayBuffer without a put.header" && x.second == -1 && s.inFlight() == 0 && s.held() == 0, "%s=%s arms nothing", f, v);
+      }
+    }
+    { PutStore s;   // NAT-023: a valid header, then a malformed one, then bytes: the bytes are refused
+      CHECK(s.header(mk("pid", "1")).empty(), "valid header");
+      CHECK(!s.header("{").empty(), "malformed header refused");
+      auto x = s.chunk((const uint8_t*)one.data(), 16);
+      CHECK(x.first == "an ArrayBuffer without a put.header" && s.inFlight() == 0 && s.held() == 0, "the earlier header was disarmed");
+      CHECK(s.header(mk("pid", "1")).empty(), "valid header again");
+      CHECK(!s.header("[1]").empty(), "non-object header refused");
+      CHECK(s.chunk((const uint8_t*)one.data(), 16).first == "an ArrayBuffer without a put.header", "disarmed by a non-object header too");
+      CHECK(s.header(mk("pid", "1")).empty(), "valid header");
+      CHECK(!s.header(mk("id", "1e30")).empty(), "bad number refused");
+      CHECK(s.chunk((const uint8_t*)one.data(), 16).first == "an ArrayBuffer without a put.header", "disarmed by a bad number too");
+    }
+    { PutStore s;   // an ordinary transfer still completes
+      CHECK(s.header(mk("pid", "1")).empty(), "ordinary header");
+      auto x = s.chunk((const uint8_t*)one.data(), 16);
+      CHECK(x.first.empty() && x.second == 1 && s.take(1) && s.take(1)->frames == 4, "ordinary transfer completes");
+    }
+  }
   DONE("test_desktop_put_store");
 }

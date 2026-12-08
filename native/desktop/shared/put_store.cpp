@@ -2,10 +2,12 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <iterator>
 
 #include "rt/json.h"
+#include "text_util.h"
 
 namespace tpd {
 
@@ -14,15 +16,33 @@ PutStore::PutStore(int64_t maxBytes, int64_t staleMs, std::function<int64_t()> c
 }
 
 std::string PutStore::header(const std::string& text) {
+  // NAT-023: a header that is refused for any reason arms nothing, so an earlier armed header cannot take the next ArrayBuffer.
   thunder::JsonDoc d;
-  if (!d.parse(text) || !d.root().isObj()) return "put.header is not JSON";
+  if (!d.parse(text) || !d.root().isObj()) { cur_ = Hdr(); return "put.header is not JSON"; }
   sweep();
   const bool stale = cur_.valid;
   Hdr h; h.valid = true;
   thunder::Json j = d.root();
-  h.pid = (int)j.num("pid", -1); h.id = (int)j.num("id", -1); h.c = (int)j.num("c", 0); h.o = j.num("o", 0); h.n = (int64_t)j.num("n", 0);
-  h.last = j.boolean("last", false); h.ch = (int)j.num("ch", 1); h.sr = j.num("sr", -1);
-  h.hasFrames = j.get("frames").isNum(); h.frames = (int64_t)j.num("frames", (double)h.n);
+  // NAT-019: every integer field is range-checked as a double BEFORE any cast (1e30 would be undefined behaviour). An absent key keeps its default; a present one must be whole and in range.
+  auto bad = [&](const char* field) { cur_ = Hdr(); return std::string("put.header: ") + field + " is not a whole number in range"; };
+  auto readInt = [&](const char* key, int64_t def, int64_t lo, int64_t hi, int64_t* out) {
+    thunder::Json v = j.get(key);
+    if (!v.isNum()) { *out = def; return true; }
+    int64_t x;
+    if (!safeInt(v.asNum(), &x) || x < lo || x > hi) return false;
+    *out = x; return true;
+  };
+  int64_t pid, id, c, n, ch, frames;
+  if (!readInt("pid", -1, INT32_MIN, INT32_MAX, &pid)) return bad("pid");
+  if (!readInt("id", -1, INT32_MIN, INT32_MAX, &id)) return bad("id");
+  if (!readInt("c", 0, INT32_MIN, INT32_MAX, &c)) return bad("c");
+  if (!readInt("n", 0, -9007199254740991LL, 9007199254740991LL, &n)) return bad("n");
+  if (!readInt("ch", 1, INT32_MIN, INT32_MAX, &ch)) return bad("ch");
+  h.hasFrames = j.get("frames").isNum();
+  if (!readInt("frames", n, -9007199254740991LL, 9007199254740991LL, &frames)) return bad("frames");
+  h.pid = (int)pid; h.id = (int)id; h.c = (int)c; h.n = n; h.ch = (int)ch; h.frames = frames;
+  h.o = j.num("o", 0);
+  h.last = j.boolean("last", false); h.sr = j.num("sr", -1);
   cur_ = h;
   return stale ? "put.header while a chunk is still expected (the earlier header is dropped)" : "";
 }

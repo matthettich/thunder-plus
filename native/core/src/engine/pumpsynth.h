@@ -115,6 +115,7 @@ struct PsynPad {                        // `P` of PsynCore.render: the pad's val
   double tune = 0, drive = 0, level = 0;   // P.tune (+P.tune || 0), P.drive, P.level (the pad's, not the plugin's o_*)
   double vel = 100;                     // P.vel (Hit): `P.vel || 100`, rounded, 1..127
   double kd = 0;                        // P.kd (a kit's Drum): `P.kd || 0`, rounded, clamped to the kit
+  double seqon = 0;                     // the pad's `seqon` (web build 788): ACID live's / BREAK live's built-in step sequencer On (>= 0.5) or Off; not a plugin parameter (the live pool turns it into seq_mode FREE while the song plays). The rendered path ignores it
   PsynPad();                            // every parameter NaN (its default)
   void setDefaults();                   // every parameter at the table's default (the page's `d()`)
 };

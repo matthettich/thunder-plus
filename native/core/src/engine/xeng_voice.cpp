@@ -216,7 +216,7 @@ bool xeng_voice_from_json(XengVoice& V, Json v, Json fx) {
     const Json o = v.get(en);   // normX: a number that is finite replaces the default; every other value is the plugin's default (NaN)
     auto fin = [&](const char* k, double& d) { const Json x = o.get(k); if (x.isNum() && std::isfinite(x.asNum())) d = x.asNum(); };
     for (int i = 0, n = psyn_param_count(K->type); i < n; i++) fin(psyn_pad_key(psyn_param(K->type, i)->sym), V.psyn.v[i]);
-    fin("vel", V.psyn.vel); fin("kd", V.psyn.kd);   // defs.vel = 100, defs.kd = 0 (kits only, but the page keeps both in every pump pad)
+    fin("vel", V.psyn.vel); fin("kd", V.psyn.kd);   fin("seqon", V.psyn.seqon);   // (build 788: the live twins' Sequencer On / Off; the steps s01_… are plugin parameters, read above)   // defs.vel = 100, defs.kd = 0 (kits only, but the page keeps both in every pump pad)
     if (K->type == 11) {   // FREEZE's File: frzSample(V) = V.layers[V.frzL].sample when it has .data (index.html:14215; PsynCore.render: `sm.data.length`, sm.sr)
       const Json fl = v.get("frzL"), L = v.arr("layers");
       if (fl.isNum() && fl.asNum() >= 0 && fl.asNum() == std::floor(fl.asNum()) && fl.asNum() < (double)L.size()) {

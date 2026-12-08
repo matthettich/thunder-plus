@@ -25,4 +25,11 @@ The 21 live twins (`pmonol` ... `pbreakl`) used to sit in the dry list of `pad_f
 - `android_live_engine`: all 21 twins fit with the warning without CAP_PSYN and with none with it; `liveKindOf`.
 
 ## Left out (Monday, web first)
-ACID / BREAK built-in sequencers, the File sources of ZIP / PRISM / BREAK, and the MOD engine targets of the eight new twins.
+The File sources of ZIP / PRISM / BREAK (need a matthettich/pump change: `psyn_file` only feeds FREEZE). Done since: the MOD engine targets of the new twins (web 787, native #682) and the built-in sequencers (below).
+
+## Built-in sequencers (web build 788 #686, native #690, 8 Dec)
+- ACID live and BREAK live: the pad's `seqon` (0 / 1, not a plugin parameter) plus the plugin's 16 steps (`s01_…`, pad values). seq_mode is FREE (ACID 3, BREAK 2) only while the song plays and `seqon` is On, else 0. The plugin's SONG mode (host transport) is not used. Rendered twins stay one note.
+- Web: the worklet's `sq` / `sqAt` parameters; PLAY frees and reopens the instance so FREE's clock starts at the first beat. Native: `LivePool::seqGo` from the first beat, STOP, a new PLAY and the song's end (live host and offline render); the restart commits seq_mode 0, runs one frame (discarded), then FREE: pump resets its pattern clock on a mode change, so no new instance.
+- Late start, both: catch up the place within ONE loop (length x step beats (1/32 0.125, 1/16T 1/6, 1/16 0.25, 1/8T 1/3, 1/8 0.5) at the song tempo, x2 when swing meets an odd length), capped at 8 s, 2048 frames a block, muted until caught up. A running sequencer never sleeps.
+- Difference: on the web the node exists from PLAY, so the pattern sounds from beat 1 on every track the pad is on; natively a pad's instance is bound by its track's first note, so it is silent until then (in phase after).
+- Audio-thread paths (native): `LivePool::render` / `seqGo`, the bind rule in `runPsyn`, `PsynEng::chunk` / `seqRestart` / `values` / `idle` / `bind`. Test: ctest `live_psyn_seq`; `rt_core` runs them under the allocation guard.

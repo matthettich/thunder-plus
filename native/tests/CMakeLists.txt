@@ -1389,6 +1389,8 @@ thunder_live_test(test_live_engines test_live_engines.cpp)   # n1/live-engines-h
 add_test(NAME live_engines COMMAND test_live_engines)
 thunder_live_test(test_live_psyn test_live_psyn.cpp)   # step C: the pump synths' live twins (21 sound, tempo, parameters, poly lanes, shared instances, live host, no allocation)
 add_test(NAME live_psyn COMMAND test_live_psyn)
+thunder_live_test(test_live_psyn_seq test_live_psyn_seq.cpp)   # web build 788: ACID / BREAK live built-in step sequencers (transport start / stop, restart at play, late-bind catch-up, no allocation)
+add_test(NAME live_psyn_seq COMMAND test_live_psyn_seq)
 add_test(NAME live_equals_render COMMAND test_live_equals_render)
 thunder_live_test(test_live_late_track test_live_late_track.cpp)
 add_test(NAME live_late_track COMMAND test_live_late_track)

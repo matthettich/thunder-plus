@@ -280,6 +280,16 @@ class BridgeTranslatorTest {
         assertTrue(PutStore().header("not json")!!.contains("not JSON"))
     }
 
+    /** NAT-023: a header that does not parse arms nothing, so an earlier armed header cannot take the next ArrayBuffer. */
+    @Test fun putRejectedHeaderDisarmsTheEarlierOne() {
+        val s = PutStore()
+        assertNull(s.header("{\"pid\":1,\"id\":1,\"o\":0,\"n\":4,\"last\":true,\"sr\":48000}"))
+        assertTrue(s.header("{")!!.contains("not JSON"))
+        assertTrue(s.chunk(floats(1f)).first!!.contains("without a put.header"))
+        assertEquals(0, s.inFlight)
+        assertEquals(0L, s.held)
+    }
+
     /** NAT-043 / NAT-024: a page-supplied offset never wraps, never throws, and a rejected chunk releases its memory. */
     @Test fun putOffsetsAreBoundsCheckedBeforeAnyMultiply() {
         for (o in listOf("9223372036854775807", "9223372036854774784", "2305843009213693952", "4611686018427387904", "-1", "-4", "1.5", "5", "1e30", "\"x\"")) {
