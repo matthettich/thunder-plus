@@ -63,6 +63,11 @@ if(NOT MSVC)
   target_compile_options(test_seq PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq COMMAND test_seq)
+# build 782: the MOD LFO synced-rate table (29 entries) and lfoBpc.
+add_executable(test_seq_lfo_rates test_seq_lfo_rates.cpp)
+target_link_libraries(test_seq_lfo_rates PRIVATE thunder_core)
+target_include_directories(test_seq_lfo_rates PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME seq_lfo_rates COMMAND test_seq_lfo_rates)
 # SEQ-LIVE-DESIGN Part A: the clock setters, the SeqRunner and their hostile values against the JS's live-clock goldens (native/tests/golden/seq-*-live*.json).
 add_executable(test_seq_live test_seq_live.cpp)
 target_link_libraries(test_seq_live PRIVATE thunder_core)

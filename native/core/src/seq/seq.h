@@ -277,8 +277,8 @@ class Seq {
   int lfShIdx(double id) const { for (int k = 0; k < lfShapes_.n; k++) if (lfShapes_.id[k] == id) return k; return -1; }   // MOD build 4: lfShape(A, id) for an LSn command (the first entry with that id; <= 64, no allocation)
   void lfoFold(LfSt& st, double b);
   void lfoPut(LfSt& st, double b, int k, double v);
-  static double lfoBpc(const Lfo& M, double lpbL) { return M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 8 && M.rt == std::floor(M.rt) ? PLFO_RATES_[(int)M.rt] : 1; }
-  static constexpr double PLFO_RATES_[9] = {1.0 / 8, 1.0 / 4, 1.0 / 2, 1, 2, 4, 8, 16, 32};
+  static double lfoBpc(const Lfo& M, double lpbL) { return M.rm ? (M.ln >= 1 ? M.ln : 16.0) / (lpbL >= 1 ? lpbL : 4.0) : M.rt >= 0 && M.rt <= 28 && M.rt == std::floor(M.rt) ? PLFO_RATES_[(int)M.rt] : 1; }
+  static constexpr double PLFO_RATES_[29] = {1.0 / 8, 1.0 / 4, 1.0 / 2, 1, 2, 4, 8, 16, 32, 1.0 / 12, 1.0 / 6, 1.0 / 3, 2.0 / 3, 4.0 / 3, 8.0 / 3, 3.0 / 16, 3.0 / 8, 3.0 / 4, 3.0 / 2, 3, 6, 12, 20, 24, 28, 48, 64, 96, 128};   // build 782
   void lfNote(int t, double at, double t0, double lpbL);
   void lfCmd(int t, const Fx& fx, double at, double t0);
   const PInst& instOf(int ii) const;
