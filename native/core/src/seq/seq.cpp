@@ -65,7 +65,7 @@ const double BASS_DIV[13] = {16, 8, 4, 2, 4.0 / 3, 1, 2.0 / 3, 0.75, 0.5, 1.0 / 
 inline double wobOf(int v) { return v ? BASS_DIV[std::min(13, v) - 1] : 0; }
 inline double curve(double v) { return js_pow(std::max(0.0, std::min(255.0, v)) / 255, 2); }   // (NaN: Math.max / Math.min give NaN; std::max(0, NaN) gives 0: a part's instrument without `vol`, see the top)
 inline double decSec(double v) { return 0.008 * js_pow(4 / 0.008, cd(v, 0, 254) / 254); }
-const double PLFO_RATES[9] = {1.0 / 8, 1.0 / 4, 1.0 / 2, 1, 2, 4, 8, 16, 32};
+const double PLFO_RATES[29] = {1.0 / 8, 1.0 / 4, 1.0 / 2, 1, 2, 4, 8, 16, 32, 1.0 / 12, 1.0 / 6, 1.0 / 3, 2.0 / 3, 4.0 / 3, 8.0 / 3, 3.0 / 16, 3.0 / 8, 3.0 / 4, 3.0 / 2, 3, 6, 12, 20, 24, 28, 48, 64, 96, 128};   // build 782: indices 9-28 appended (long and odd rates)
 
 // SCALES[i][1]
 const int8_t SCALE_N[15] = {0, 7, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6, 8};

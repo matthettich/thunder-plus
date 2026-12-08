@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <new>
 #include <thread>
 #include "check.h"
 #include "input_capture.h"
@@ -72,6 +73,53 @@ int main() {
           "at the cap the take is full, stops growing and counts the rest: kept %lld lost %lld", tc ? (long long)tc->frames : -1, tc ? (long long)tc->lost : -1);
     ic.setMaxTakeBytes(kMaxTakeBytes);
     CHECK(ic.start(&e), "a new take starts clean"); const int idn = ic.stop(&e); auto tn = ic.take(idn); CHECK(tn && !tn->full && tn->lost == 0, "a take under the cap is not full"); }
+
+  // NAT-001: a gap that crosses the take cap is NOT filled with silence. The drain is held (inside the hook, with the ring's owner lock) while the capture side overfills the 1 s ring, so a known gap of
+  // roughly 180000 frames follows; the cap leaves room for the queued ring (~75000 frames) but not for the gap. The take must stay under the cap, say full, and count the gap.
+  { ic.setMaxTakeBytes(12 * 100000);   // 3 armed channels: 100000 frames
+    std::atomic<bool> block{false}, inHook{false}, release{false};
+    ic.setDrainFaultForTest([&] { if (block.load()) { inHook = true; while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+    const uint64_t dr0 = ic.dropped();
+    CHECK(ic.start(&e), "NAT-001: take");
+    fi->feed(128, 0); waitFor(ic, 0); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    block = true; fi->feed(128, 0);
+    for (int i = 0; i < 2000 && !inHook.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(inHook.load(), "NAT-001: the drain is held");
+    for (int k = 0; k < 2000; k++) fi->feed(128, 0);   // 256000 frames into a ring (about 75000 frames) the drain cannot empty
+    const uint64_t dropped = ic.dropped() - dr0;
+    block = false; release = true;
+    waitFor(ic, 0); std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    fi->feed(128, 0); waitFor(ic, 0); std::this_thread::sleep_for(std::chrono::milliseconds(30));   // the first frames after the gap
+    const int idg = ic.stop(&e); auto tg = ic.take(idg);
+    CHECK(dropped > 100000, "NAT-001: a known gap was made (%llu dropped)", (unsigned long long)dropped);
+    CHECK(tg && tg->full && tg->gaps == 1 && tg->frames * 12 <= 12 * 100000 && (int64_t)tg->data[0].size() == tg->frames && (int64_t)tg->data[2].size() == tg->frames && !tg->failed,
+          "NAT-001: the gap is not filled past the cap: frames %lld gaps %lld full %d", tg ? (long long)tg->frames : -1, tg ? (long long)tg->gaps : -1, tg ? (int)tg->full : -1);
+    ic.setDrainFaultForTest(nullptr); ic.setMaxTakeBytes(kMaxTakeBytes); }
+
+  // NAT-004: frames queued when stop() comes are part of the take. The capture side feeds one callback and stop follows at once, while the drain thread is (almost always) asleep between its 4 ms polls.
+  { int bad = 0;
+    for (int k = 0; k < 20; k++) {
+      CHECK(ic.start(&e), "NAT-004: take"); fi->feed(128, 0);
+      const int idq = ic.stop(&e); auto tq = ic.take(idq);
+      if (!(tq && tq->frames == 128 && tq->data[0].size() == 128 && tq->data[0][0] == 0.f)) bad++;
+      std::this_thread::sleep_for(std::chrono::milliseconds(6));
+    }
+    CHECK(bad == 0, "NAT-004: stop keeps the frames still queued in the ring (%d of 20 takes short)", bad); }
+
+  // NAT-005: an exception in the drain (a failed allocation) does not end the process: the take is marked failed, stays stoppable with what it holds, the error is recorded.
+  { ic.setDrainFaultForTest([] { throw std::bad_alloc(); });
+    CHECK(ic.start(&e), "NAT-005: take"); fi->feed(128, 0);
+    for (int i = 0; i < 500 && !ic.drainFailed(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    CHECK(ic.drainFailed() && !ic.drainError().empty() && ic.isOpen(), "NAT-005: the drain failure is recorded (%s)", ic.drainError().c_str());
+    const int idf = ic.stop(&e); auto tf = ic.take(idf);
+    CHECK(idf > 0 && tf && tf->failed && tf->full && !tf->error.empty() && tf->frames == 0, "NAT-005: the take stops cleanly, marked failed");
+    ic.close(); CHECK(ic.open({"in:500r8", 48000, 0}, &e) && ic.arm({0, 17, 27}, &e), "NAT-005: reopen clears the failure"); CHECK(!ic.drainFailed(), "NAT-005: failure state reset");
+    ic.setDrainFaultForTest([] { throw 7; });   // a non-std exception too
+    CHECK(ic.start(&e), "NAT-005: second take"); fi->feed(128, 0);
+    for (int i = 0; i < 500 && !ic.drainFailed(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const int idf2 = ic.stop(&e); auto tf2 = ic.take(idf2);
+    CHECK(idf2 > 0 && tf2 && tf2->failed, "NAT-005: a non-std exception is caught too");
+    ic.setDrainFaultForTest(nullptr); }
 
   fi->lostFlag = true; CHECK(ic.lost(), "a device that stops by itself is reported lost");
   fi->lostFlag = false;
