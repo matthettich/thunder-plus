@@ -204,6 +204,6 @@ test('built-in sequencers: the page wires them (Steps grid, sq / sqAt on PLAY an
   assert.match(html, /const SEQ_STEPS = \{\s*pacidl:/); assert.match(html, /function seqPanel\(\)/); assert.ok(/if \(isFrzV\(v\)\) frzPanel\(\); seqPanel\(\); \}/.test(html), 'bassUI builds the grid');
   assert.match(html, /clk\.at = at; try \{ sqGoAll\(true, at\)/, 'the first beat starts it'); assert.ok((html.match(/sqGoAll\(false, at\)/g) || []).length === 2, 'resetSeq and clkReset stop it');
   assert.match(html, /if \(sp\.seqFree\)\{ b\.sq = P\('sq'\)|if \(sp\.seqFree\)\{ b\.sq = P\('sq'\);/);
-  assert.match(html, /const BUILD = 788;/); assert.match(sw, /thunderplus-v788/); assert.match(html, /\[788, '7 Dec'/);
+  assert.match(html, /const BUILD = 789;/); assert.match(sw, /thunderplus-v789/); assert.match(html, /\[788, '7 Dec'/);
   assert.match(html, /pump-synth-engine\.js\?v=12/); assert.match(html, /pump-synth-worklet\.js\?v=19/); assert.ok(sw.includes('pump-synth-worklet.js?v=19') && sw.includes('pump-synth-engine.js?v=12'));
 });
