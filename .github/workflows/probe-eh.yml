@@ -1,0 +1,30 @@
+name: PROBE mac EH (temporary)
+on:
+  push:
+    branches: [probe/mac-rollback]
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install gnu-sed ccache
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-arm64-${{ github.run_id }}
+          restore-keys: ccache-macos-arm64-
+      - name: Configure
+        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=OFF
+      - name: Build
+        run: cmake --build build -j3 --target probe_eh_none probe_eh_core probe_eh_shared probe_eh_lxr test_desktop_start_rollback
+      - name: Run
+        run: |
+          for p in none core lxr shared; do echo "== $p"; ./build/desktop/probe_eh_$p; echo "exit $?"; done
+          ./build/desktop/test_desktop_start_rollback | head -5 || true
+      - name: Link and compile lines
+        if: ${{ always() }}
+        run: |
+          rm -f build/desktop/probe_eh_shared build/desktop/test_desktop_start_rollback
+          cmake --build build --target probe_eh_shared test_desktop_start_rollback -- VERBOSE=1 2>&1 | grep -E "clang|ld" | tail -8
+          for p in none shared; do echo "== $p"; otool -l build/desktop/probe_eh_$p | grep -A3 "sectname __unwind_info\|sectname __eh_frame"; nm -m build/desktop/probe_eh_$p | grep -i "personality\|cxa_throw\|Unwind_Raise\|cxa_begin_catch\|terminate" ; done
