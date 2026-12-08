@@ -3970,7 +3970,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
 <script src="pump/synth/pump-synth-meta.js?v=7"></script>
-<script src="pump/synth/pump-synth-engine.js?v=12"></script>
+<script src="pump/synth/pump-synth-engine.js?v=13"></script>
 <!-- …PUMP (23 Oct 2026): the pump mastering plugins' parameter tables and presets (generated in matthettich/pump by
      wasm/build.sh); pump/pump.wasm is their DSP, fetched by the wasm loader. -->
 <script src="pump/pump-meta.js?v=9"></script>
@@ -8979,7 +8979,7 @@ const PW = {w:null, ready:false, wv:false, lx:false, ps:false, id:0, jobs:new Ma
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=2';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
-const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=12'];
+const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=13'];
 function rwStart(plMod, txMod, lxMod, psMod){
   try {
     const sc = [...document.scripts].find(x => x.textContent.includes('===ENGINE ' + 'START==='));
@@ -14323,37 +14323,49 @@ function wtPanel(){
   $('wtInfo').textContent = v.wtData ? wtLabel(v.wtData) + (v.table && Math.round(v.table.table) === 4 ? '' : '. Set Table to Loaded to play it.')
     : 'Pick a starter table, or load your own: a Serum or WaveEdit table, single-cycle waves (pick several to stack them, one frame each), or any sound cut into cycles. It becomes the Loaded table and is saved with the kit.';
 }
-/* FREEZE FILE (owner, 1 Nov): Freeze's own sound (SOURCE File) is kept as a sample on the pad's last layer (off, so the
-   layers never play it; v.frzL is its index), so it saves, loads and travels with the kit as any sample does. Load sound…
-   takes an audio file (mono, its first 20 s, as the plugin does), and SOURCE goes to File. */
-const isFrzV = v => !!v && (v.engine === 'pfreeze' || v.engine === 'pfreezel');
-const frzSample = v => { const L = v && v.frzL != null && v.layers[v.frzL]; return L && L.sample && L.sample.data ? L.sample : null; };
+/* FREEZE FILE (owner, 1 Nov) and the File sources of ZIP, PRISM (A and B) and BREAK (build 791): the pad's own sounds (SOURCE File) are kept as samples
+   on layers that are off (the layers never play them), so they save, load and travel with the kit as any sample does. Which layer is in pump-synth-engine.js
+   (FILE_SPEC): FREEZE's on the last, 7 (v.frzL, as since 1 Nov); ZIP's on 6, PRISM's A and B on 5 and 4, BREAK's on 3 (v.fileL[engine] lists them), so a pad that
+   has been each of them keeps every file. Load sound… takes an audio file (mono, its first 20 s, 30 s for BREAK, as the plugin does) and sets that SOURCE to File.
+   (isFrzV: an engine that has a file source; the name is from when only FREEZE had one.) */
+const fileSpecOf = v => typeof PsynCore !== 'undefined' && v ? PsynCore.fileSpec(v.engine) : null;
+const isFrzV = v => !!fileSpecOf(v);
+const fileSamples = v => typeof PsynCore !== 'undefined' && v ? PsynCore.fileOf(v.engine, v) : [];
+const frzSample = v => fileSamples(v)[0] || null;
+const fileMsgs = v => fileSamples(v).map((f, i) => f && {d:f.data, sr:f.sr, slot:i}).filter(Boolean);   // for a node's processorOptions.files
 function frzPanel(){
   const host = $('xSecs'); if (!host) return;
-  const v = V(); if (!isFrzV(v)) return;
+  const v = V(), S = fileSpecOf(v); if (!S) return;
   let box = $('frzBox');
+  if (box && box.dataset.kind !== v.engine){ box.remove(); box = null; }
   if (!box){
-    box = el('div', 'sec'); box.id = 'frzBox'; box.append(el('h3', null, 'Your sound'));
-    const info = el('p', 'note'); info.id = 'frzInfo';
-    const ld = el('button', 'sm', 'Load sound…'); ld.type = 'button';
-    ld.addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'audio/*,.wav,.mp3,.ogg,.m4a,.flac';
-      inp.addEventListener('change', async () => { const file = inp.files && inp.files[0]; if (!file) return;
-        try {
-          const ac = new OfflineAudioContext(1, 1, 48000), buf = await ac.decodeAudioData(await file.arrayBuffer());
-          const n = Math.min(buf.length, Math.round(buf.sampleRate * 20)), mono = new Float32Array(n);
-          for (let c = 0; c < buf.numberOfChannels; c++){ const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
-          const w = V(), li = 7; w.frzL = li;
-          const L = freshLayer({on:false, type:'sample'}); L.sample = {data:mono, sr:buf.sampleRate, name:file.name.replace(/\.[^.]+$/, '').slice(0, 40)}; w.layers[li] = L;
-          XEV().source = 0; changed(cur); for (const r of xRows) r.refresh(); frzPanel();
-          toast('Freeze: ' + file.name + (buf.length > n ? ' (first 20 s)' : '') + '. SOURCE is File; ROOT is the note it plays at.');
-        } catch(e){ toastErr('Couldn’t read that file as audio', 5000); } });
-      inp.click(); });
-    const row = el('div', 'btnrow'); row.append(ld); box.append(row, info); host.prepend(box);
+    box = el('div', 'sec'); box.id = 'frzBox'; box.dataset.kind = v.engine; box.append(el('h3', null, S.layers.length > 1 ? 'Your sounds' : 'Your sound'));
+    S.layers.forEach((li, slot) => {
+      const info = el('p', 'note'); info.id = 'frzInfo' + slot;
+      const ld = el('button', 'sm', 'Load ' + (S.layers.length > 1 ? S.names[slot].toLowerCase() : 'sound') + '…'); ld.type = 'button';
+      ld.addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'audio/*,.wav,.mp3,.ogg,.m4a,.flac';
+        inp.addEventListener('change', async () => { const file = inp.files && inp.files[0]; if (!file) return;
+          try {
+            const ac = new OfflineAudioContext(1, 1, 48000), buf = await ac.decodeAudioData(await file.arrayBuffer());
+            const n = Math.min(buf.length, Math.round(buf.sampleRate * S.sec)), mono = new Float32Array(n);
+            for (let c = 0; c < buf.numberOfChannels; c++){ const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+            const w = V(), k = PsynCore.twin(w.engine) && PsynCore.isLive(w.engine) ? PsynCore.twin(w.engine) : w.engine;
+            if (k === 'pfreeze') w.frzL = li; else { const o = Object.assign({}, w.fileL), a = (o[k] || []).slice(); a[slot] = li; o[k] = a; w.fileL = o; }
+            const L = freshLayer({on:false, type:'sample'}); L.sample = {data:mono, sr:buf.sampleRate, name:file.name.replace(/\.[^.]+$/, '').slice(0, 40)}; w.layers[li] = L;
+            const sr = S.src[slot]; XEV()[sr[0]] = sr[1]; changed(cur); for (const r of xRows) r.refresh(); frzPanel();
+            toast(k === 'pfreeze' ? 'Freeze: ' + file.name + (buf.length > n ? ' (first 20 s)' : '') + '. SOURCE is File; ROOT is the note it plays at.'
+              : U_TITLE(w) + ': ' + file.name + (buf.length > n ? ' (first ' + S.sec + ' s)' : '') + '. ' + (S.src.length > 1 ? 'SOURCE ' + (slot ? 'B' : 'A') : 'SOURCE') + ' is File' + (k === 'pzip' ? '; ROOT is the note it plays at.' : k === 'pbreak' ? '; FILE LENGTH is the bars it is cut in.' : '.'));
+          } catch(e){ toastErr('Couldn’t read that file as audio', 5000); } });
+        inp.click(); });
+      const row = el('div', 'btnrow'); row.append(ld); box.append(row, info);
+    });
+    host.prepend(box);
   }
-  const sm = frzSample(v);
-  $('frzInfo').textContent = sm ? (sm.name || 'Sound') + ' · ' + (sm.data.length / sm.sr).toFixed(1) + ' s' + (Math.round(XEV().source || 0) === 0 ? ' · playing (SOURCE File)' : ' · set SOURCE to File to play it')
-    : 'No sound of your own yet: SOURCE plays the built-in ones. Load sound… freezes any audio file (its first 20 s).';
+  S.layers.forEach((li, slot) => { const sm = fileSamples(v)[slot], sr = S.src[slot], on = Math.round(XEV()[sr[0]] || 0) === sr[1], nm = S.layers.length > 1 ? S.names[slot] + ': ' : '';
+    $('frzInfo' + slot).textContent = sm ? nm + (sm.name || 'Sound') + ' · ' + (sm.data.length / sm.sr).toFixed(1) + ' s' + (on ? ' · playing (SOURCE File)' : ' · set SOURCE to File to play it')
+      : nm + 'No sound of your own yet: SOURCE plays the built-in ones. Load sound… takes any audio file (its first ' + S.sec + ' s).'; });
 }
+const U_TITLE = v => (XUI[v.engine] && XUI[v.engine].title || 'pump').replace(/^pump /i, '').replace(/ live$/i, '');
 /* BUILT-IN SEQUENCERS (owner, 6 Dec; build 788): ACID's and BREAK's own 16-step pattern, edited here and kept in the pad as its s01_… s16_… values
    (so it saves, loads and travels with the kit like every other value). The Sequencer section's rows set On / Off, length, rate and swing; the live twin
    plays the pattern from the song's first beat at the song's tempo (pump-synth-worklet.js, the plugin's FREE mode). */
@@ -19428,7 +19440,7 @@ let plFailed = false;
   // LXR ENGINES: lxr/lxr.wasm, compiled here (and handed to the render Worker) when the engine file loaded
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
-  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=12').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=13').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -24286,7 +24298,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     if (!sp || !by || !psOK.has(ac) || (ac === ctx && (psLive.off || aset.psLive === 'render'))) return null;   // (Settings → Audio → Live engines)
     try {
       const node = new AudioWorkletNode(ac, 'thunder-psyn', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null}, sp, psSent.has(ac) ? {} : (WASM_PRECOMPILE && PsynCore.module() ? {module:PsynCore.module()} : {bytes:by}), frzSample(V) ? {file:{d:frzSample(V).data, sr:frzSample(V).sr}} : {})});
+        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null}, sp, psSent.has(ac) ? {} : (WASM_PRECOMPILE && PsynCore.module() ? {module:PsynCore.module()} : {bytes:by}), {files:fileMsgs(V)})});
       psSent.add(ac);
       const g = ac.createGain(), pn = ac.createStereoPanner(), P = k => node.parameters.get(k);
       node.connect(g); g.connect(pn); pn.connect(buses[t].inp);
@@ -24294,7 +24306,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
         else if (d && d.failed && !node.psFailed){ node.psFailed = true; tpLog('pump synth live node', new Error(d.failed)); toastErr('A …pump synth stopped working and is silent until the app is reloaded.'); }   // (a wasm trap: the node is silent from now on)
         else if (d && d.nan && !node.psNan){ node.psNan = true; tpLog('pump synth live node', new Error('its output was not finite: the engine was reset')); } };
       const lanes = [0, 1, 2, 3].map(j => ({node, g, pn, pad, kind, ps:true, lane:j, rate:P('r' + j), gate:P('g' + j), trig:P('t' + j), leg:P('l' + j), vel:P('v' + j), n:0, lastOn:-1, cur:null}));
-      const b = lanes[0]; b.lanes = lanes; b.fileRef = frzSample(V); b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;   // the song's tempo (WOB's wobble; tempoTo moves it)
+      const b = lanes[0]; b.lanes = lanes; b.fileRef = fileSamples(V); b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;   // the song's tempo (WOB's wobble; tempoTo moves it)
       if (sp.seqFree){ b.sq = P('sq'); b.sqAt = P('sqAt'); if (clk.on) sqGo(b, true, clk.at); }   // BUILT-IN SEQUENCER: a node made after PLAY starts its pattern where the song is (the worklet plays the time it is late)
       bassN.set(key, b); if (live) bassLive.add(b);
       return b;
@@ -25558,7 +25570,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=19', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -25642,7 +25654,9 @@ const isBassPad = i => isSyn(i) && isBassV(kit.voices[i]);
 const isLivePad = i => isSyn(i) && (isBassV(kit.voices[i]) || isVoxV(kit.voices[i]) || liveX(kit.voices[i]));
 const liveX = v => !!(v && XENG[v.engine] && XENG[v.engine].live);
 // A bass voice was edited: the live nodes playing it hear the change at once.
-function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? frzSample(v) : null; if (b.lanes && fs !== (b.fileRef || null)){ b.fileRef = fs; b.node.port.postMessage({set:p, file:fs ? {d:fs.data, sr:fs.sr} : {d:null}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // FREEZE FILE: the sound only when it changed
+function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
+      if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
+      if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
 const MW_URL = 'master-worklet.js?v=8', mwLoad = new WeakMap();
 function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? ac.audioWorklet.addModule(MW_URL).then(() => true, () => false) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
@@ -28307,7 +28321,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 790;
+const BUILD = 791;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39168,6 +39182,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [791, '8 Dec', ['…pump ZIP, PRISM and BREAK take your own sounds, as FREEZE does: Load sound… on their cards (two buttons on PRISM, for File A and File B) takes any audio file (its first 20 s; 30 s for BREAK, which cuts it in 16 slices by FILE LENGTH, now a row) and sets SOURCE to File; ZIP\'s ROOT row is shown (the note the file plays at). The sounds are kept in the pad (on layers that never play: FREEZE 7, ZIP 6, PRISM A 5 and B 4, BREAK 3), so they save and load with the kit, and the live twins and the renders play the same file. The sound is analysed on the audio thread when a file is newly loaded (tens to hundreds of ms for ZIP and PRISM), never per block, so loading one while that pad plays can glitch it once. Needs the rebuilt pump-synth.wasm (pump #16).']],
   [790, '7 Dec', ['Effects no longer click when a slot changes type while a song plays (a track’s reverb changed to …pump BOUNCE, say). The old effect keeps running for 5 ms while the new one comes in, crossfaded to the sample (a new …pump effect waits out its own latency first), as the native engine does since #680. Exports and renders are unchanged, bit for bit.']],
   [789, '7 Dec', ['Saving a song while it plays no longer stutters (Android app): the app raises its audio safety margin the moment you press Save, the samples are encoded in small slices with pauses so the music keeps running, and the file is handed to the app in smaller pieces. The saved file is the same as before.']],
   [788, '7 Dec', ['…pump ACID and BREAK: their own step sequencers are on the Synth page now. On ACID live and BREAK live, SEQUENCER (Sequencer section) turns the plugin’s 16-step pattern on; Steps under it edit each step (ACID: note, gate, accent, slide; BREAK: slice, pitch, bend, level, decay, reverse), with Length, Rate and Swing above. The pattern starts on the song’s first beat when you press PLAY, follows the song’s tempo, stops with the song, and is saved with the pad like every other value. Put one note at the start of the track to bring the pad in. The plugin’s SONG mode (which follows a host transport) is not here; this is its FREE mode. The File sources for ZIP, PRISM and BREAK are not here yet: they need a newer pump synth engine.']],

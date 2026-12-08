@@ -111,7 +111,10 @@ class PsynEng final : public LiveEng {
   // Control thread: one of the pad's instances (PsynLiveInst::make: allocates; PRISM / ZIP / BREAK sources finished, bounded), with this node's values (open(): the fixed values over the pad's; NaN: the default)
   bool makeInst(PsynLiveInst& in, const LivePadConfig& c) const {
     double v[kPsynMaxParams]; for (int i = 0; i < np_; i++) { const double f = fixed_[i]; v[i] = f == f ? f : own_[i]; }
-    return in.make(type_, sr_, v, np_, c.psynFile.empty() ? nullptr : c.psynFile.data(), (int)c.psynFile.size(), c.psynFileSr);
+    PsynFile F;   // the File sources: copied and analysed by PsynLiveInst::make (here, on the control thread)
+    if (!c.psynFile.empty()) { F.data = c.psynFile.data(); F.len = (double)c.psynFile.size(); F.sr = c.psynFileSr; }
+    if (!c.psynFileB.empty()) { F.b.data = c.psynFileB.data(); F.b.len = (double)c.psynFileB.size(); F.b.sr = c.psynFileBSr; }
+    return in.make(type_, sr_, v, np_, &F);
   }
   // Audio thread, allocation-free. bind(): the node plays `p` from now (its lanes start empty; the values are committed and the tempo given at the next block; the first bend is always sent). unbind(): given back.
   bool bound() const { return inst_ != nullptr; }

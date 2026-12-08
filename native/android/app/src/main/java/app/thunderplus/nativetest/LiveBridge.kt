@@ -14,9 +14,11 @@ import java.util.concurrent.TimeUnit
 object LiveBridge {
     private const val TAG = "ThunderLiveBridge"
     private const val MAX_SONG_BYTES = 16 * 1048576   // = hello's maxSongBytes and the desktop's kMaxSongBytes
-    private val exec = Executors.newSingleThreadExecutor { Thread(it, "thunder-live-bridge") }
+    @Volatile private var worker: Thread? = null
+    private val exec = Executors.newSingleThreadExecutor { Thread(it, "thunder-live-bridge").also { t -> worker = t } }
     private val timers = Executors.newSingleThreadScheduledExecutor { Thread(it, "thunder-live-timers").also { t -> t.isDaemon = true } }
     private val puts = PutStore()
+    private val ingress = IngressBudget()
     @Volatile private var flag = false
     /** True from the page's hello {live:true} until a hello without live (verify-n2 F16): it survives engine.reset and a failed stream reopen, so a page that talks to the live host never falls through to the N0 test core while the engine is down. */
     @Volatile private var session = false
@@ -48,8 +50,27 @@ object LiveBridge {
     private fun reply(id: Int, body: JSONObject) { if (id >= 0) emit(body.put("t", "reply").put("id", id).toString()) }
 
     /** A page message (JSON text) or put header. Returns at once; the work runs on the worker thread in order. */
-    fun handle(ctx: Context, raw: String) { exec.execute { try { runMessage(ctx, raw) } catch (e: Exception) { Log.i(TAG, "handle: $e"); err(BridgeTranslator.typeOf(raw) ?: "?", "shell error: $e") } } }
-    fun onBytes(bytes: ByteArray) { exec.execute { try { onChunk(bytes) } catch (e: Exception) { Log.i(TAG, "bytes: $e") } } }
+    fun handle(ctx: Context, raw: String) {
+        // NAT-027: a bounded queue. A small non-put message (stop, reset, hello...) may use the reserve; anything refused is answered at once, never dropped silently.
+        val control = raw.length < 4096 && BridgeTranslator.typeOf(raw) != "put.header"
+        val n = raw.length.toLong() * 2   // a Java String holds up to 2 bytes a char
+        if (!ingress.tryAcquire(n, control)) {
+            val type = BridgeTranslator.typeOf(raw) ?: "?"
+            err(type, "bridge busy: the queue is full, message refused")
+            BridgeTranslator.idOf(raw)?.let { reply(it, JSONObject().put("err", "bridge busy").put("ok", false).put("error", "bridge busy")) }
+            return
+        }
+        exec.execute { try { runMessage(ctx, raw) } catch (e: Exception) { Log.i(TAG, "handle: $e"); err(BridgeTranslator.typeOf(raw) ?: "?", "shell error: $e") } finally { ingress.release(n) } }
+    }
+    fun onBytes(bytes: ByteArray) {
+        val n = bytes.size.toLong()
+        if (!ingress.tryAcquire(n)) {
+            // the chunk is gone, so the header waiting for it must not take the next one: a reserved task drops it and tells the page
+            if (ingress.tryAcquire(0, control = true)) exec.execute { try { val pid = puts.abandonCurrent(); err("put", "bridge busy: chunk refused, transfer dropped"); if (pid >= 0) emit(JSONObject().put("t", "put.done").put("pid", pid).put("ok", false).put("info", "bridge busy").toString()) } finally { ingress.release(0) } }
+            return
+        }
+        exec.execute { try { onChunk(bytes) } catch (e: Exception) { Log.i(TAG, "bytes: $e") } finally { ingress.release(n) } }
+    }
 
     private fun onChunk(bytes: ByteArray) {
         val (e, done) = puts.chunk(bytes)
@@ -125,7 +146,7 @@ object LiveBridge {
                 emit(LiveNative.nativeFit(lastRev, fitFlags()))
             }
             is BridgeTranslator.LiveCall.Play -> if (!LiveSession.beforePlay()) err(type, "audio focus refused (a call or another app holds the audio)") else { stopIfSounding(); check(type, LiveNative.nativePlayEx(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, c.t0, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly, c.countIn)) }
-            is BridgeTranslator.LiveCall.Stop -> { check(type, LiveNative.nativeTransportStop(c.at)); LiveSession.afterUserStop() }
+            is BridgeTranslator.LiveCall.Stop -> { LiveSession.noteStop(); check(type, LiveNative.nativeTransportStop(c.at)); LiveSession.afterUserStop() }
             is BridgeTranslator.LiveCall.Hold -> check(type, LiveNative.nativeHold(c.at))
             is BridgeTranslator.LiveCall.Bpm -> check(type, LiveNative.nativeBpm(c.bpm, c.at))
             is BridgeTranslator.LiveCall.Loop -> check(type, LiveNative.nativeLoop(c.has, c.y0, c.y1, c.at))
@@ -248,5 +269,9 @@ object LiveBridge {
     }
 
     /** Forgets what the page put (the engine was shut down or rebuilt). */
-    fun reset() { flag = false; puts.clear(); pump.stop() }
+    fun reset() {
+        flag = false; pump.stop()
+        // NAT-026: PutStore is touched ONLY on the bridge worker. Called from the worker (engine.reset) the clear is inline; from any other thread (service shutdown) it is queued, so it runs after the work already queued and before anything the page sends next.
+        if (Thread.currentThread() === worker) puts.clear() else exec.execute { try { puts.clear() } catch (e: Exception) { Log.i(TAG, "reset clear: $e") } }
+    }
 }

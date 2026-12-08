@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "live_engine.h"
+#include "load_commit.h"
 #include "thunder/rtlog.h"
 #include "rt/json.h"
 #include "songfit.h"
@@ -117,6 +118,10 @@ class LiveHost {
   // pad.set {slot, voice, rev}: ONE pad of the kit changed (the kit's voice list did not): renders that voice only (outside every lock), publishes it, and patches the stored kit text for the slot. The result's `empty` is
   // the slot when the core could not render it (the page puts its own), `pads` 1 or 0. An error rc (-3: no kit yet, a slot that is not a voice of the kit) means the page must send kit.load.
   LoadResult padSet(const std::string& raw);
+  // Test seam (NAT-021 / 022): the wait of the song / kit / pad loads on the control thread (default 20000 ms), so a test can make one time out.
+  void setLoadTimeoutMs(int ms) { loadTimeoutMs_.store(ms); }
+  // Test seam: called on the CONTROL thread at the start of every song / kit / pad.set load task, so a test can hold one running past its wait (-1001). Default (empty): nothing.
+  void setLoadTaskHook(std::function<void()> f) { std::lock_guard<std::mutex> g(life_); taskHook_ = f ? std::make_shared<std::function<void()>>(std::move(f)) : nullptr; }
   // SongFit over the last song and kit (flags: bit 0 lxp on, bit 1 clock follow). false: no song yet (json then says so).
   bool fit(int64_t rev, int flags, tpa::FitResult* out, std::string* json);
   // Test seam (review P2-2): replaces tpa::songFit so a test can hold a fit open. Default (empty) = tpa::songFit.
@@ -177,6 +182,11 @@ class LiveHost {
   std::shared_ptr<thunder::JsonDoc> kitDoc_;
   FitFn fitFn_;   // guarded by life_
   double bpm_ = 120, lpb_ = 4;
+  std::atomic<int> loadTimeoutMs_{20000};
+  std::shared_ptr<std::function<void()>> taskHook_;   // guarded by life_
+  // NAT-021: a song / kit load whose wait timed out with the task running (-1001): promoted into the caches above once the task has said it published. life_ held.
+  std::shared_ptr<tpa::PendingLoad> pendSong_, pendKit_;
+  void resolvePendingLocked();
 };
 
 }  // namespace tpd

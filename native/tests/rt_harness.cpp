@@ -1205,6 +1205,14 @@ static int run_live_psyn() {
     cfg[k].kind = LiveKind::Psyn; cfg[k].trackMask = 0xFFu; cfg[k].psyn = PsynPad(); cfg[k].psyn.type = k; cfg2[k] = cfg[k];
     cfg2[k].psyn.level = -3; cfg2[k].psyn.drive = 0.3; cfg2[k].psyn.tune = 0.5;   // another level, drive, tune (and the instrument's parameters at their defaults: committed again)
     if (k == 13 || k == 20) { cfg[k].psyn.seqon = 1; cfg2[k].psyn.seqon = (k == 13) ? 0 : 1; cfg2[k].psyn.v[psyn_param_index(k, "seq_length")] = 7; }   // web 788: ACID / BREAK live with the built-in sequencer On (ACID's switched Off and On by the updates)
+    if (k == 11 || k == 17 || k == 19 || k == 20) {   // web 791 / pump 8e5e452: the File sources (FREEZE, PRISM A / B, ZIP, BREAK) loaded at make (control thread); the updates move SOURCE onto File and back
+      static std::vector<float> fa, fb;
+      if (fa.empty()) { fa.resize(22050); fb.resize(22050); for (size_t i = 0; i < fa.size(); i++) { fa[i] = (float)(0.5 * std::sin(0.06 * (double)i) * std::exp(-2.0 * (double)i / 22050)); fb[i] = (float)(0.4 * std::sin(0.013 * (double)i + 0.5 * std::sin(0.002 * (double)i))); } }
+      cfg[k].psynFile = fa; cfg[k].psynFileSr = 22050; if (k == 17) { cfg[k].psynFileB = fb; cfg[k].psynFileBSr = 22050; }
+      cfg2[k].psynFile = cfg[k].psynFile; cfg2[k].psynFileSr = 22050; cfg2[k].psynFileB = cfg[k].psynFileB; cfg2[k].psynFileBSr = cfg[k].psynFileBSr;
+      if (k == 17) { cfg2[k].psyn.v[psyn_param_index(k, "source_a")] = 0; cfg2[k].psyn.v[psyn_param_index(k, "source_b")] = 1; }
+      else cfg2[k].psyn.v[psyn_param_index(k, "source")] = k == 20 ? 14 : 0;
+    }
     if (!lp.addPad(k, cfg[k])) return fail("addPad failed (live psyn)");
   }
   const int NT = 8; static std::vector<float> bufL((size_t)kVoiceTracks * 128), bufR((size_t)kVoiceTracks * 128); float* inL[kVoiceTracks]; float* inR[kVoiceTracks];
@@ -1239,7 +1247,7 @@ static int run_live_psyn() {
   if (notes < 200 || peak < 1e-3) return fail("the live psyn pool played (almost) nothing");
   if (maxIdle == 0) return fail("the idle skip never engaged in the live psyn pool");
   if (lp.failedNodes()) return fail("a live psyn node failed");
-  std::printf("rt_harness: live psyn pool: 21 live twins, %u notes (mono and poly lanes, %u without an instance), %u parameter updates, ENGINE TARGETS, tempo, stopAll, ACID / BREAK built-in sequencers started and stopped, %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
+  std::printf("rt_harness: live psyn pool: 21 live twins, %u notes (mono and poly lanes, %u without an instance), %u parameter updates, ENGINE TARGETS, tempo, stopAll, ACID / BREAK built-in sequencers started and stopped, File sources (FREEZE, ZIP, PRISM A / B, BREAK), %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
   return 0;
 #endif
 }

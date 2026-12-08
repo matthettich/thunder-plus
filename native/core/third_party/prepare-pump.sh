@@ -82,7 +82,9 @@ need wasm/pump_wasm.cpp 'PUMP_API void* pump_adopt(int h, void* inst)'
 #   psyn_discard(inst)                  frees it: control thread only
 #   psyn_i_values / psyn_i_commit / psyn_i_midi / psyn_i_tempo / psyn_i_latency   psyn_values / commit / midi / tempo / latency on the instance (allocation-free: SynthBase's own arrays)
 #   psyn_i_process(inst, L, R, n)       psyn_process into L / R (n <= 4096): SynthBase::run, no global but the warm caches below
-#   psyn_i_file(inst, data, n, sr)      FREEZE's File, copied by the instrument (allocates: control thread, before the instance is handed to the audio thread)
+#   psyn_i_file_slot(inst, slot, data, n, sr)  the File source `slot` (pump 8e5e452's psyn_file_slot on the instance: FREEZE / ZIP slot 0, PRISM File A 0 / File B 1, BREAK 0), copied and
+#                                       analysed by the instrument (allocates, tens to hundreds of ms: control thread, before the instance is handed to the audio thread). n <= 0 / data nullptr: cleared
+#   psyn_i_file(inst, data, n, sr)      psyn_i_file_slot(inst, 0, ...) (FREEZE's File, the first interface)
 # The warm caches (freezewarm / prismwarm / breakwarm) are shared: the control thread finishes the sources an instance plays (psyn_warm_type) BEFORE it reaches the audio thread, which then only READS a finished
 # source (its `done` pointer, written once). The one thing both threads write is `wanted()` (sync() on the audio thread when a value is committed, psyn_new / psyn_prepare / psyn_warm_type on the control thread):
 # made a std::atomic here (lock-free; same values, the same order of work).
@@ -95,6 +97,7 @@ sed -i.bak -e 's/inline int& wanted() { static int w = 1; return w; }/inline std
 need wasm/pump_synth.cpp 'inline std::atomic<int>& wanted() { static std::atomic<int> w{1}; return w; }'
 [ "$(grep -cF 'inline std::atomic<unsigned>& wanted() { static std::atomic<unsigned> w{0u}; return w; }' "$O/wasm/pump_synth.cpp")" -eq 2 ] || { echo "prepare-pump.sh: the atomic wanted() patch did not apply" >&2; exit 1; }
 need wasm/pump_synth.cpp 'PUMP_API int psyn_new(int type, double sr)'
+need wasm/pump_synth.cpp 'virtual void file(int, const float*, int, double, const char*) {}'   # pump 8e5e452: the File sources take a slot (psyn_file_slot)
 cat >> "$O/wasm/pump_synth.cpp" <<'XEOF'
 
 // ---- PL (Thunder host builds only: prepare-pump.sh; the wasm build never sees this). An instance outside the handle table, played into the caller's buffers (the live host's pump synths). ----
@@ -120,6 +123,7 @@ PUMP_API void psyn_i_midi(void* inst, int frame, int status, int d1, int d2) { i
 PUMP_API void psyn_i_process(void* inst, float* L, float* R, int n) { if (inst && L && R && n > 0) static_cast<SynthBase*>(inst)->run(L, R, n > kMaxBlock ? kMaxBlock : n); }
 PUMP_API int psyn_i_latency(void* inst) { return inst ? static_cast<SynthBase*>(inst)->latency() : 0; }
 PUMP_API void psyn_i_tempo(void* inst, double bpm) { if (inst) static_cast<SynthBase*>(inst)->tempo(bpm); }
-PUMP_API void psyn_i_file(void* inst, const float* data, int n, double sr) { if (inst) static_cast<SynthBase*>(inst)->file(data && n > 0 ? data : nullptr, n, sr, "File"); }
+PUMP_API void psyn_i_file_slot(void* inst, int slot, const float* data, int n, double sr) { if (inst) static_cast<SynthBase*>(inst)->file(slot, data && n > 0 ? data : nullptr, n, sr, nullptr); }
+PUMP_API void psyn_i_file(void* inst, const float* data, int n, double sr) { psyn_i_file_slot(inst, 0, data, n, sr); }
 XEOF
 need wasm/pump_synth.cpp 'PUMP_API void* psyn_prepare(int type, double sr, const float* values, int n)'

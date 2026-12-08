@@ -142,6 +142,7 @@ void LiveHost::teardownLocked() {
   if (eng) eng->destroy();
   eng.reset();
   lastSlots_.clear();
+  pendSong_.reset(); pendKit_.reset();
   songText_.reset(); kitText_.reset(); kitDoc_.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
   sr_.store(0); load_.store(0); loadAvg_.store(0);
 }
@@ -155,10 +156,20 @@ int LiveHost::call(std::function<int(thunder_live*)> fn, int timeoutMs) {
   return eng->call(std::move(fn), timeoutMs);
 }
 
+// NAT-021: promote a load that timed out running (-1001) and then published. life_ held. Cheap: two pointer tests.
+void LiveHost::resolvePendingLocked() {
+  if (pendSong_ && pendSong_->published.load()) { songText_ = pendSong_->songText; bpm_ = pendSong_->bpm; lpb_ = pendSong_->lpb; pendSong_.reset(); }
+  if (pendKit_ && pendKit_->published.load()) {
+    kitText_ = pendKit_->kitText; kitDoc_ = pendKit_->kitDoc;
+    if (pendKit_->padSlot < 0) lastSlots_ = pendKit_->slots; else tpa::padSlotUpdate(lastSlots_, pendKit_->padSlot, pendKit_->rendered, true);
+    pendKit_.reset();
+  }
+}
+
 LoadResult LiveHost::songLoad(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);
-  std::shared_ptr<tpa::LiveEngine> eng; long long nextRev = 0;
-  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) nextRev = ++rev_; }
+  std::shared_ptr<tpa::LiveEngine> eng; long long nextRev = 0; std::shared_ptr<std::function<void()>> hook;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); nextRev = ++rev_; hook = taskHook_; } }
   if (!eng) return fail(-2, "engine not started");
   const std::string_view mv(raw);
   std::string_view S = tpa::extractMember(mv, "S"), V = tpa::extractMember(mv, "vars");
@@ -168,12 +179,16 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
   auto text = std::make_shared<std::string>(S);
   auto vars = std::make_shared<std::string>(V);
   auto serr = std::make_shared<std::array<char, 256>>(); serr->fill(0);
-  const int rc = eng->call([=](thunder_live* L) { return thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); }, 20000);
-  if (rc == 0) {
-    double bpm = 120, lpb = 4;
-    thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
+  double bpm = 120, lpb = 4;
+  thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
+  auto pend = std::make_shared<tpa::PendingLoad>(); pend->songText = text; pend->bpm = bpm; pend->lpb = lpb;
+  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  {
     std::lock_guard<std::mutex> lk(life_);
-    if (eng_.get() == eng) { songText_ = text; bpm_ = bpm; lpb_ = lpb; }   // only to the engine the song went to
+    if (eng_.get() == eng) {   // only to the engine the song went to
+      if (rc == 0) { songText_ = text; bpm_ = bpm; lpb_ = lpb; pendSong_.reset(); }   // confirmed
+      else if (rc == -1001) { resolvePendingLocked(); pendSong_ = pend; resolvePendingLocked(); }              // running when the wait ended: the task promotes it when it publishes (NAT-021)
+    }   // -1000 / any other failure: nothing was published, the cache keeps the song the core has
   }
   LoadResult r; r.ok = rc == 0; r.rc = rc; r.err = serr->data();
   return r;
@@ -181,23 +196,21 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
 
 LoadResult LiveHost::kitLoad(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots;
-  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { bpm = bpm_; lpb = lpb_; sr = sr_.load(); prevSlots = lastSlots_; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots; std::shared_ptr<std::function<void()>> hook;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); prevSlots = lastSlots_; hook = taskHook_; } }
   if (!eng) return fail(-2, "engine not started");
   const std::string_view kitT = tpa::extractMember(std::string_view(raw), "kit");
   if (kitT.empty()) return fail(-3, "kit.load without kit");
   auto kitText = std::make_shared<std::string>(kitT);
   auto kitDoc = std::make_shared<thunder::JsonDoc>();
-  if (!kitDoc->parse(*kitText)) {
-    std::lock_guard<std::mutex> lk(life_);
-    if (eng_.get() == eng) { kitDoc_.reset(); kitText_.reset(); }
-    return fail(-3, "the kit is unreadable");
-  }
+  if (!kitDoc->parse(*kitText)) return fail(-3, "the kit is unreadable");   // NAT-020: a refusal changes nothing: the published pads and the cached kit stay as they are
   auto psP = std::make_shared<tpa::PadSet>();
-  tpa::renderPads(*kitText, bpm, lpb, sr, psP.get());
+  if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get())) return fail(-3, "the kit is unreadable");   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
+  auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
   const int rc = eng->call([=](thunder_live* L) -> int {
+    if (hook) (*hook)();
     int r;
     for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; }
     for (auto& p : psP->pads) {
@@ -211,13 +224,15 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
     }
     r = thunder_live_pads_publish(L); if (r) return r;
     tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
+    pend->published.store(true);            // NAT-021: a wait that timed out while this ran learns of the success from here (an atomic: no lock on the control thread)
     return 0;
-  }, 20000);
+  }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this load ran on
     if (eng_.get() == eng) {
-      kitText_ = kitText; kitDoc_ = kitDoc;
-      if (rc == 0) lastSlots_ = slots;
-      else { for (int t : slots) { bool have = false; for (int s : lastSlots_) if (s == t) have = true; if (!have) lastSlots_.push_back(t); } }   // a failed load may have put some pads in: the next load removes the union
+      if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; lastSlots_ = slots; pendKit_.reset(); }   // NAT-022: the cached kit follows a CONFIRMED publish only (a dropped task, -1000, never ran)
+      else {
+        if (rc == -1001) { resolvePendingLocked(); pendKit_ = pend; resolvePendingLocked(); }   // may still publish: promoted when it does
+        if (rc != -1000) for (int t : slots) { bool have = false; for (int s : lastSlots_) if (s == t) have = true; if (!have) lastSlots_.push_back(t); } }   // a failed load may have put some pads in: the next load removes the union
     } }
   LoadResult r; r.ok = rc == 0; r.rc = rc; r.pads = (int)psP->pads.size(); r.skipped = psP->skipped; r.dry = psP->dry; r.renderMs = psP->ms;
   std::string empty;
@@ -229,8 +244,8 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
 
 LoadResult LiveHost::padSet(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);   // with the other loads: one at a time (the kit text this patches is the last load's)
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit;
-  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { bpm = bpm_; lpb = lpb_; sr = sr_.load(); oldKit = kitText_; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit; std::shared_ptr<std::function<void()>> hook;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); oldKit = kitText_; hook = taskHook_; } }
   if (!eng) return fail(-2, "engine not started");
   if (!oldKit) return fail(-3, "pad.set before any kit.load");
   const std::string_view mv(raw);
@@ -246,13 +261,13 @@ LoadResult LiveHost::padSet(const std::string& raw) {
   if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return fail(-3, "pad.set: the slot is not a voice of the kit");   // (rendered outside every lock)
   const bool rendered = !psP->pads.empty();
   const int s = (int)slot;
-  const int rc = eng->call([=](thunder_live* L) -> int { return tpa::publishOnePad(L, *psP, s, sr); }, 20000);
+  auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = s; pend->rendered = rendered;
+  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
     if (eng_.get() == eng) {
-      kitText_ = kitText; kitDoc_ = kitDoc;
-      bool have = false; for (int t : lastSlots_) if (t == s) have = true;
-      if (rendered) { if (!have) lastSlots_.push_back(s); }   // (also after a failed call: it may have put the pad in)
-      else if (rc == 0 && have) lastSlots_.erase(std::remove(lastSlots_.begin(), lastSlots_.end(), s), lastSlots_.end());
+      if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; pendKit_.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
+      else if (rc == -1001) { resolvePendingLocked(); pendKit_ = pend; resolvePendingLocked(); }
+      if (rc != -1000) tpa::padSlotUpdate(lastSlots_, s, rendered, rc == 0);   // (a failed or unknown call may have put the pad in; a dropped task -1000 changed nothing)
     } }
   LoadResult r; r.ok = rc == 0; r.rc = rc; r.pads = (int)psP->pads.size(); r.skipped = psP->skipped; r.dry = psP->dry; r.renderMs = psP->ms;
   if (!rendered) r.empty = std::to_string(s);
@@ -265,6 +280,7 @@ bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* jso
   uint32_t caps = thunder_live_caps();
   { std::lock_guard<std::mutex> lk(life_);
     auto eng = eng_.get();
+    if (eng) resolvePendingLocked();   // NAT-021: a load that timed out running and then published
     if (!eng || !songText_) { if (json) *json = "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}"; return false; }
 #ifdef THUNDER_LIVE_F_CHAINS
     if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
