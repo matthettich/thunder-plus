@@ -2770,7 +2770,10 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="vice"]{--line:#5a468f} :root[data-skin="opuntia"]{--line:#3f6b47} :root[data-skin="koss"]{--line:#7a5c45} :root[data-skin="mpc"]{--line:#8f897d} :root[data-skin="nord"]{--line:#3a3a3a} :root[data-skin="tr808"]{--line:#4a4740} :root[data-skin="tr909"]{--line:#8e9397} :root[data-skin="sp202"]{--line:#4c5157} :root[data-skin="wes"]{--line:#c98f9c} :root[data-skin="m8"]{--line:#2a2a2a} :root[data-skin="calcwatch"]{--line:#5c6150} :root[data-skin="bauhaus"]{--line:#111111} :root[data-skin="swiss"]{--line:#000000} :root[data-skin="destijl"]{--line:#0d0d0d} :root[data-skin="memphis"]{--line:#1a1a1a} :root[data-skin="valentine"]{--line:#8f1414} :root[data-skin="eames"]{--line:#6b4a33} :root[data-skin="vignelli"]{--line:#333333} :root[data-skin="bondi"]{--line:#9cc9d2} :root[data-skin="dx7"]{--line:#514a43} :root[data-skin="lcdgreen"]{--line:#306230}
 /* FOLD 8 PISTACHIO (7 Dec, owner's Galaxy Z Fold 8 in Pistachio): a light, warm green "matte frosted glass" paper (#DDE6CF, panels #E6EDDA / #CCD9B7),
    dark olive-graphite ink (#26331B, 10.4:1 on the paper; the second ink #4A5C38 5.7:1), satin-metal-frame green (#A7B98E) for borders and dividers, and
-   One UI's soft, generous corners. One accent: deep pistachio #4F6B2E under the tracker cursor and selection (white text on it 6.0:1). Mono = ink, poly = clay
+   One UI's soft, generous corners on the cards. 8 Dec (owner asked for square buttons and a few accents): buttons, selects, inputs, the segmented
+   wrapper, the menus and the pads are square (radius 0), the cards keep 16px; and the pressed states take three accents, each with white text:
+   pistachio #4F6B2E (6.0:1) for pressed buttons and the tracker cursor and selection, clay #A4532E (5.4:1) for the tab bars, blue #2F5FB0 (6.2:1)
+   for the segmented controls. Mono = ink, poly = clay
    #8A4B2A (5.2:1), bus = blue #2F5FB0 (4.8:1), master = warm cream-gold #E3C772 (dark text 8.1:1), mute = red #A83A28, solo = the gold. Flat (no glow or
    scanlines), rounded sans for the controls and the bundled mono for the grid. To remove: this block, the SKINS entry. */
 :root[data-skin="fold8pistachio"]{--mx:#26331B; --mx2:#4A5C38; --mxdim:#A7B98E; --mxbg:#DDE6CF; --mxpanel:#E6EDDA; --mxpanel2:#CCD9B7; --mxon:#F4F7EA;
@@ -2778,10 +2781,14 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
   --mxglowc:transparent; --mxscan:transparent;
   --font:"Samsung One","SamsungOne","Google Sans","Roboto Flex",Roboto,"Segoe UI",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace; color-scheme:light}
 :root[data-skin="fold8pistachio"] *{text-shadow:none!important}
-:root[data-skin="fold8pistachio"] :is(button,select,input[type=text],input[type=number],textarea,.setmenu){border-radius:12px}
-:root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard,.pad){border-radius:16px}
-:root[data-skin="fold8pistachio"] .seg{overflow:hidden; border-radius:12px} :root[data-skin="fold8pistachio"] :is(.seg button,.ttabs button){border-radius:0}
-:root[data-skin="fold8pistachio"] #tPad .k:not(#zz){border-radius:16px}
+:root[data-skin="fold8pistachio"] :is(button,select,input[type=text],input[type=number],textarea,.setmenu){border-radius:0}
+:root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard){border-radius:16px}
+:root[data-skin="fold8pistachio"] .seg{overflow:hidden; border-radius:0} :root[data-skin="fold8pistachio"] :is(.seg button,.ttabs button){border-radius:0}
+:root[data-skin="fold8pistachio"] :is(#tPad .k:not(#zz),.pad){border-radius:0}
+/* Pressed states (8 Dec): the generic term rule below sets them to ink with !important, so these double :root for the extra specificity. */
+:root:root[data-skin="fold8pistachio"] :is(button.on,#bFile.on,.top #bSet.on){background:#4F6B2E!important; color:#FFFFFF!important}
+:root:root[data-skin="fold8pistachio"] :is(.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on):not(#zz){background:#A4532E!important; color:#FFFFFF!important; box-shadow:none!important}   /* :not(#zz): the term skins' underline tab rule carries an id */
+:root:root[data-skin="fold8pistachio"] .seg button.on{background:#2F5FB0!important; color:#FFFFFF!important}
 :root[data-skin="fold8pistachio"] :is(.lcell,.layercard,.fxcard,.voicecard){box-shadow:0 1px 0 rgba(255,255,255,.55) inset, 0 8px 18px -14px rgba(38,51,27,.45)}
 :root[data-skin="fold8pistachio"] .brand{font-weight:600; letter-spacing:.01em}
 :root[data-skin="fold8pistachio"] .tscr{--ts-sel:color-mix(in srgb, #4F6B2E 22%, #DDE6CF)}
@@ -28321,7 +28328,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 791;
+const BUILD = 792;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39180,6 +39187,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [792, '8 Dec', ['Fold 8 pistachio skin: buttons, menus and pads are square (cards keep their soft corners), and pressed buttons are green, tab bars clay and segmented controls blue, all with white text.']],
   [791, '8 Dec', ['…pump ZIP, PRISM and BREAK take your own sounds, as FREEZE does: Load sound… on their cards (two buttons on PRISM, for File A and File B) takes any audio file (its first 20 s; 30 s for BREAK, which cuts it in 16 slices by FILE LENGTH, now a row) and sets SOURCE to File; ZIP\'s ROOT row is shown (the note the file plays at). The sounds are kept in the pad (on layers that never play: FREEZE 7, ZIP 6, PRISM A 5 and B 4, BREAK 3), so they save and load with the kit, and the live twins and the renders play the same file. The sound is analysed on the audio thread when a file is newly loaded (tens to hundreds of ms for ZIP and PRISM), never per block, so loading one while that pad plays can glitch it once. Needs the rebuilt pump-synth.wasm (pump #16).']],
   [790, '7 Dec', ['Effects no longer click when a slot changes type while a song plays (a track’s reverb changed to …pump BOUNCE, say). The old effect keeps running for 5 ms while the new one comes in, crossfaded to the sample (a new …pump effect waits out its own latency first), as the native engine does since #680. Exports and renders are unchanged, bit for bit.']],
   [789, '7 Dec', ['Saving a song while it plays no longer stutters (Android app): the app raises its audio safety margin the moment you press Save, the samples are encoded in small slices with pauses so the music keeps running, and the file is handed to the app in smaller pieces. The saved file is the same as before.']],
