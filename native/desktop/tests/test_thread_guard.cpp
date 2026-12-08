@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <thread>
 #include <chrono>
+#include <cstdio>
 #include "audio_devices.h"
 #include "bridge_session.h"
 #include "check.h"
@@ -43,6 +44,8 @@ struct ThrowEnum : AudioEnumerator {
   std::vector<AudioDevice> list() override { if (mode == 1) throw std::runtime_error("device enumeration failed"); if (mode == 2) throw 11; return {}; }
 };
 
+#define STAGE(n) do { std::printf("[thread_guard] %s\n", n); std::fflush(stdout); } while (0)
+
 int main() {
   // ---- the helper ----
   { tpa::ThreadFault f; int ran = 0;
@@ -57,6 +60,7 @@ int main() {
     CHECK(!tpa::guardedRun("t null", nullptr, [] { throw 1; }), "no fault object: still caught");
   }
 
+  STAGE("LiveEngine");
   // ---- LiveEngine (NAT-006): a throwing control task, a throwing poller, a throwing renderer ----
   { tpa::LiveEngine eng; tpa::LiveEngine::Config c; std::string err;
     CHECK(eng.create(c, &err), "engine create: %s", err.c_str());
@@ -95,6 +99,7 @@ int main() {
     CHECK(!eng.threadFailed(), "no failure on a clean run");
   }
 
+  STAGE("MidiManager scan");
   // ---- the desktop MIDI manager (NAT-015) ----
   for (int kind = 1; kind <= 2; kind++) {   // the scan thread: the backend's enumeration throws, then recovers
     auto be = std::make_shared<ThrowBackend>(); be->outs = {{11, "Synth A"}}; be->listThrow = kind;
@@ -112,6 +117,7 @@ int main() {
     host.stop(0);   // engine teardown, reader joined
     CHECK(true, "stopped after a scan failure (the manager destructs at the end of this block and joins the scan thread)");
   }
+  STAGE("MidiManager reader");
   { // the reader thread: the backend's clock conversion throws on the first packet
     auto be = std::make_shared<ThrowBackend>(); be->outs = {{11, "Synth A"}}; be->ins = {{21, "Keys"}};
     MidiManager mm(be, [](const std::string&) {});
@@ -128,6 +134,7 @@ int main() {
     CHECK(mm.readerFailed(), "a stopped engine leaves the failure readable");
   }
 
+  STAGE("MIDI sender");
   // ---- the MIDI host's sender (NAT-033): the debug song goes through the real pump to a port whose send throws ----
   for (int mode = 1; mode <= 2; mode++) {
     auto be = std::make_shared<ThrowBackend>(); be->outs = {{11, "Synth A"}};
@@ -141,14 +148,15 @@ int main() {
     CHECK(waitFor([&] { return mm.running() && mm.portsEvent().find("Synth A") != std::string::npos; }), "the MIDI host runs and sees the port");
     const bool clk[4] = {false, false, false, false}; const double gear[4] = {0, 0, 0, 0};
     CHECK(mm.applyCfg({"n:Synth A", "", "", ""}, clk, gear).empty(), "port A assigned");
-    be->port->mode = mode;
+    STAGE("sender: port throws"); be->port->mode = mode;
     int rc = -5; for (int i = 0; i < 200 && rc == -5; i++) { rc = tpa::host().debugTest(); if (rc == -5) ms(10); }
     CHECK(rc == 0, "the debug song started (%d)", rc);
     CHECK(waitFor([&] { return tpa::host().senderFailed(); }, 5000), "a sender whose port throws (mode %d) is reported", mode);
-    run = false; pace.join();
+    STAGE("sender: stopping"); run = false; pace.join();
     host.stop(0);   // engineStop joins the finished sender and frees the core: returns
     CHECK(true, "stopped and destructed after a sender failure (mode %d)", mode);
   }
+  STAGE("bridge watcher/pump");
   // ---- the bridge's device watcher and event pump (NAT-018) ----
   for (int which = 0; which < 2; which++) {   // 0: the watcher's enumeration throws (std), 1: the pump's emit callback throws (non-std)
     ManualOut* mo = nullptr; std::mutex om;

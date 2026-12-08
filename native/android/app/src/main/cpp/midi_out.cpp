@@ -57,8 +57,19 @@ size_t PortTable::size() const { std::lock_guard<std::mutex> g(mu_); return v_.s
 // ---- the sink ---------------------------------------------------------------------------------------------------------------------------
 struct SinkGlue {
   static int64_t now(void* u) { return static_cast<MidiHost*>(u)->nowFn_(); }
-  static int send(void* u, uint64_t dev, const uint8_t* b, int len, int64_t at) { return static_cast<MidiHost*>(u)->sendTo(dev, b, len, at); }
-  static int64_t clear(void* u, uint64_t dev) { return static_cast<MidiHost*>(u)->clearDev(dev); }
+  // NAT-033: these are called from INSIDE thunder_midiout_pump (core frames, extern "C"). An exception must never cross them: on MSVC an exception leaving an extern "C" frame is a fail-fast
+  // (0xc0000409), and a -fno-exceptions core has no unwind path either. So a failing send is caught HERE, recorded (senderFailed()), and answered as a failed send (-1: the core counts it dropped);
+  // the sender thread goes on. flushDeferred / flushAllHeld run outside the core and are covered by senderMain's own guard.
+  static int send(void* u, uint64_t dev, const uint8_t* b, int len, int64_t at) {
+    MidiHost* h = static_cast<MidiHost*>(u); int rc = -1;
+    guardedRun("midi send", &h->fault_, [&] { rc = h->sendTo(dev, b, len, at); });
+    return rc;
+  }
+  static int64_t clear(void* u, uint64_t dev) {
+    MidiHost* h = static_cast<MidiHost*>(u); int64_t rc = INT64_MAX;   // on a failure: nothing recalled
+    guardedRun("midi clear", &h->fault_, [&] { rc = h->clearDev(dev); });
+    return rc;
+  }
 };
 
 // ---- the debug song -------------------------------------------------------------------------------------------------------------------------
