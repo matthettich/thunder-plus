@@ -4,7 +4,11 @@ on:
     branches: [probe/mac-rollback]
 jobs:
   probe:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +19,7 @@ jobs:
           key: ccache-macos-arm64-${{ github.run_id }}
           restore-keys: ccache-macos-arm64-
       - name: Configure
-        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=OFF
+        run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=OFF
       - name: Build
         run: cmake --build build -j3 --target probe_eh_all 2>&1 | tee build.log | tail -3; grep -A3 -i "why_load\|forced load\|referenced" build.log | head -60 || true
       - name: Run
