@@ -112,8 +112,24 @@ static void host() {
   }
 }
 
+static void probe() {   // PROBE (temporary): where does the throw get lost on macOS?
+  std::printf("probe 1: plain throw in the test\n");
+  try { throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again), "p1"); } catch (const std::exception& e) { std::printf("  caught: %s\n", e.what()); }
+  std::printf("probe 2: threadFaultPoint in the test\n");
+  tpa::threadFaultArm(1);
+  try { tpa::threadFaultPoint(); std::printf("  no throw\n"); } catch (const std::exception& e) { std::printf("  caught: %s\n", e.what()); }
+  tpa::threadFaultArm(0);
+  std::printf("probe 3: NullOut start, outer catch(...)\n");
+  auto o = makeNullAudioOut(48000, 128); double sr = 0; std::string er;
+  o->open([](void*, float*, int, int64_t) {}, nullptr, &sr, &er);
+  tpa::threadFaultArm(1);
+  try { const bool ok = o->start(&er); std::printf("  start returned %d: %s\n", (int)ok, er.c_str()); } catch (...) { std::printf("  ESCAPED start()\n"); }
+  tpa::threadFaultArm(0); o.reset();
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);   // (each section is named before it runs: an abort on one platform says where)
+  probe();
   std::printf("section: null output\n"); nullOut();
   std::printf("section: capture\n"); capture();
   std::printf("section: engine threads\n"); engineThreads();
