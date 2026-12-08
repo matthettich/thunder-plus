@@ -314,7 +314,7 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
 
     /** A header message (JSON text). Returns an error text, or null. A second header before the bytes of the first REPLACES it (the stale one would take the next ArrayBuffer): the old one is reported. */
     fun header(text: String): String? {
-        val j = try { JSONObject(text) } catch (e: JSONException) { return "put.header is not JSON" }
+        val j = try { JSONObject(text) } catch (e: JSONException) { cur = null; return "put.header is not JSON" }   // NAT-023: a refused header arms nothing
         sweep()
         val stale = cur != null
         cur = j
