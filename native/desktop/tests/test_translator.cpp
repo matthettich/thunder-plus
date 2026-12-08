@@ -9,6 +9,7 @@ static bool refusedWith(const Translation& t, const char* part) { return t.kind 
 int main() {
   CHECK(typeOf("{\"t\":\"song.load\",\"S\":{}}") == "song.load" && typeOf("{ \"t\" : \"play\" }") == "play" && typeOf("{\"x\":1}") == "" && typeOf("not json") == "", "typeOf");
   CHECK(idOfTail("{\"t\":\"song.load\",\"S\":{\"id\":3},\"rev\":12,\"id\":9}") == 9 && revOfTail("{\"t\":\"song.load\",\"S\":{},\"rev\":12,\"id\":9}") == 12 && idOfTail("{\"t\":\"x\"}") == -1, "id and rev at the tail");
+  CHECK(idOfTail("{\"t\":\"x\",\"id\":1e30}") == -1 && idOfTail("{\"t\":\"x\",\"id\":inf}") == -1 && idOfTail("{\"t\":\"x\",\"id\":3000000000}") == -1 && idOfTail("{\"t\":\"x\",\"id\":1.5}") == -1 && revOfTail("{\"t\":\"x\",\"rev\":-1e30}") == 0 && revOfTail("{\"t\":\"x\",\"rev\":nan}") == 0, "NAT-019: an id / rev that is not a safe integer is refused, never cast");
   { auto t = T("{\"t\":\"song.load\",\"title\":\"x\",\"S\":{\"bpm\":1},\"vars\":null,\"rev\":1,\"id\":2}"); CHECK(isCall(t, Op::SongLoad) && t.call.raw.size() > 10, "song.load goes whole"); }
   CHECK(isCall(T("{\"t\":\"kit.load\",\"kit\":{},\"rev\":1}"), Op::KitLoad), "kit.load goes whole");
   CHECK(isCall(T("{\"t\":\"pad.set\",\"slot\":2,\"voice\":{\"engine\":\"mach\"},\"rev\":2}"), Op::PadSet), "pad.set goes whole (per-pad live update)");

@@ -2,6 +2,7 @@
 #ifndef TPD_TEXT_UTIL_H
 #define TPD_TEXT_UTIL_H
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -20,6 +21,12 @@ std::string textAsWebReads(const std::string& bytes);
 // The other direction: the page's text reaches the shell as JSON, whose parser writes a lone surrogate (\ud800 with no partner) as WTF-8 (ED A0..BF xx). A browser writing the same string to a file (Blob) writes
 // U+FFFD for it. utf8AsWebWrites replaces each such 3-byte group with EF BF BD; everything else is copied as it is.
 std::string utf8AsWebWrites(const std::string& wtf8);
+// NAT-019: a JSON / page number as an integer only when it is finite, integral and a safe JS integer (|d| <= 2^53 - 1), so the cast
+// can never be undefined behaviour (NaN, inf and 1e30 are refused, not cast). Callers check their own narrower range after it.
+inline bool safeInt(double d, int64_t* out) {
+  if (!std::isfinite(d) || d != std::trunc(d) || d < -9007199254740991.0 || d > 9007199254740991.0) return false;
+  *out = (int64_t)d; return true;
+}
 
 }  // namespace tpd
 #endif

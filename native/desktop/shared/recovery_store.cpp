@@ -31,7 +31,7 @@ int64_t readMeta(const fs::path& dir) {
   std::string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   thunder::JsonDoc d;
   if (!d.parse(s) || !d.root().isObj()) return -1;
-  return (int64_t)d.root().num("time", 0);
+  int64_t t; return safeInt(d.root().num("time", 0), &t) ? t : -1;   // NAT-019: a damaged sidecar is unavailable, never an undefined cast
 }
 }  // namespace
 

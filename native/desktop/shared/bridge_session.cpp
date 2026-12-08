@@ -250,14 +250,14 @@ void BridgeSession::hello(const Call& h) {
   }
   std::string e;
   if (!host_.active()) {   // H7: the saved choice (audio.json) is the first output; the page's own dev.open follows after hello and rebuilds only when it differs
-    if (io_.settings) { const AudioSettings sv = io_.settings->load(); AudioConfig c; c.outId = sv.out; c.sampleRate = sv.sr; c.bufferFrames = sv.buf; c.exclusive = sv.exclusive; host_.setAudioConfig(c); wantedOut_ = sv.out; wantedIn_ = sv.in; }
-    else wantedOut_ = host_.audioConfig().outId;
+    if (io_.settings) { const AudioSettings sv = io_.settings->load(); AudioConfig c; c.outId = sv.out; c.sampleRate = sv.sr; c.bufferFrames = sv.buf; c.exclusive = sv.exclusive; host_.setAudioConfig(c); setWantedOut(sv.out); wantedIn_ = sv.in; }
+    else setWantedOut(host_.audioConfig().outId);
   }
   lifeGen_.fetch_add(1);
   if (host_.start(true, &e) < 0) { err("hello", "the live engine did not start: " + e); reply(h.id, "\"err\":" + jsonQuote("live engine did not start: " + e)); return; }
   flag_ = true; lifeGen_.fetch_add(1);
   startPump();
-  if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) inCfg_ = ic; }
+  if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) setInCfg(ic); }
   const uint32_t caps = host_.liveCaps();
   int outLat = 0; long long padBudget = (long long)128 << 20;
   { thunder::JsonDoc d; const std::string st = host_.statusJson(); if (d.parse(st)) outLat = (int)d.root().num("outLat", 0); }
@@ -393,16 +393,16 @@ void BridgeSession::devOpen(const Call& c) {
     if (!rebuild(want, &e)) { reply(c.id, "\"ok\":false,\"error\":" + jsonQuote(e) + ",\"err\":" + jsonQuote(e)); return; }
     rebuilt = true;
   }
-  wantedOut_ = r.out;
+  setWantedOut(r.out);
   const LiveHost::OpenNote note = host_.openNote();
   std::string inErr;
   if (io_.input && c.hasIn) {
     wantedIn_ = r.in;
-    if (r.in.empty()) { closeInputKeepTake("the input was closed"); inCfg_ = AudioInConfig(); }
+    if (r.in.empty()) { closeInputKeepTake("the input was closed"); setInCfg(AudioInConfig()); }
     else {
       AudioInConfig ic; ic.inId = r.in; ic.sampleRate = (int)host_.sampleRate(); ic.bufferFrames = r.buf;
       const bool same = io_.input->isOpen() && inCfg_.inId == ic.inId && inCfg_.sampleRate == ic.sampleRate && inCfg_.bufferFrames == ic.bufferFrames && !io_.input->lost();
-      if (!same) { closeInputKeepTake("the input changed"); if (io_.input->open(ic, &inErr)) inCfg_ = ic; else { inCfg_ = AudioInConfig(); err("dev.open", "the input did not open: " + inErr); } }
+      if (!same) { closeInputKeepTake("the input changed"); if (io_.input->open(ic, &inErr)) setInCfg(ic); else { setInCfg(AudioInConfig()); err("dev.open", "the input did not open: " + inErr); } }
     }
   }   // an input is only opened when the page names one
   if (io_.settings) { AudioSettings sv; sv.out = r.out; sv.in = wantedIn_; sv.sr = r.sr; sv.buf = r.buf; sv.exclusive = r.exclusive; io_.settings->save(sv); }
@@ -508,11 +508,13 @@ void BridgeSession::devWatch() {
     auto hasOut = [&](const std::string& id) { for (const auto& d : devs) if (d.outId == id && d.outputs > 0) return true; return false; };
     auto hasIn = [&](const std::string& id) { for (const auto& d : devs) if (d.inId == id && d.inputs > 0) return true; return false; };
     if (flag_.load() && a.open && (a.lost || (!a.id.empty() && !hasOut(a.id)))) gone = true;
-    if (io_.input && io_.input->isOpen() && (io_.input->lost() || (!inCfg_.inId.empty() && !hasIn(inCfg_.inId)))) gone = true;
+    std::string wantOut, inId;   // NAT-035: one snapshot of the worker-owned selection per round
+    { std::lock_guard<std::mutex> g(selM_); wantOut = wantedOut_; inId = inCfg_.inId; }
+    if (io_.input && io_.input->isOpen() && (io_.input->lost() || (!inId.empty() && !hasIn(inId)))) gone = true;
     if (gone) { std::string m = "{\"t\":\"dev.fallback\"}"; post(m); }
     // the wanted output came back while another plays: said once, never switched (a switch would stop the music)
-    const bool backNow = a.open && !wantedOut_.empty() && a.id != wantedOut_ && hasOut(wantedOut_);
-    if (backNow && !wantedBackSent) { emit("{\"t\":\"dev\",\"kind\":\"changed\",\"wantedBack\":\"out\",\"id\":" + jsonQuote(wantedOut_) + "}"); wantedBackSent = true; }
+    const bool backNow = a.open && !wantOut.empty() && a.id != wantOut && hasOut(wantOut);
+    if (backNow && !wantedBackSent) { emit("{\"t\":\"dev\",\"kind\":\"changed\",\"wantedBack\":\"out\",\"id\":" + jsonQuote(wantOut) + "}"); wantedBackSent = true; }
     if (!backNow) wantedBackSent = false;
   }
 }
