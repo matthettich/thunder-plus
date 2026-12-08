@@ -1852,6 +1852,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
 **Tonight's web builds (7 Dec; web beta)**
+- [ ] **792, Fold (cover and unfolded):** Settings → Skin → Fold 8 pistachio: buttons and pads are square; on-buttons green, tabs clay, segmented controls blue; text reads on all three.
 - [ ] **787, computer:** ACID live, ZIP live, VECTOR live pads; hold a note and sweep a MOD LFO on CUT / RES / ENV → the sound moves; ATK / REL commands work on ZIP / VECTOR, do nothing on ACID.
 - [ ] **780, any device:** from IDM turn Low power on → Low power (mustard); off → back to IDM; with Low power (pink) chosen, turning it on keeps pink.
 - [ ] **781, computer, Phrase screen:** with a phrase open on track 1, put the Arrange cursor on an empty row of track 1 and type a note / OFF / pad EDIT → a new pattern there holding it; one Ctrl+Z removes both; a filled slot as before.
