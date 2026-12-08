@@ -197,14 +197,14 @@ test('(f) page player: eng sets cX with setValueAtTime and oX with a ramp from t
 
 test('(f) liveCut is skipped for an engine with its own cutoff (and cCut present); other kinds keep it exactly', () => {
   const ctx = pageCtx(), run = c => vm.runInContext(c, ctx), tw = { cut: 0x40, res: 0x20 };
-  for (const kind of ['bass', 'acid', 'mach', 'vox', 'pmonol', 'ppolyl', 'porbitl', 'pglossl', 'pwobl']){
+  for (const kind of ['bass', 'acid', 'mach', 'vox', 'pmonol', 'ppolyl', 'porbitl', 'pglossl', 'pwobl', 'pacidl', 'pvectorl', 'pzipl']){
     const n = fakeNode(['cCut']); n.connect = n.disconnect = () => {}; ctx.__b = { node: n, kind, g: {} }; run(`liveCut(__b, 1, ${JSON.stringify(tw)})`);
     assert.equal(n.__lp, undefined, kind + ': no post-engine filter'); }
   assert.equal(ctx.__made.length, 0);
-  for (const [kind, has] of [['pfoldl', ['cCut']], ['pstrikel', []], ['pcoill', []], ['bass', []]]){   // (bass without cCut: a processor that has not got it yet keeps today's behaviour)
+  for (const [kind, has] of [['pfoldl', ['cCut']], ['pstrikel', []], ['pcoill', []], ['pprisml', ['cCut']], ['pmodall', ['cCut']], ['pphasel', ['cCut']], ['bass', []]]){   // (bass without cCut: a processor that has not got it yet keeps today's behaviour)
     const n = fakeNode(has); n.connect = n.disconnect = () => {}; ctx.__b = { node: n, kind, g: {} }; run(`liveCut(__b, 1, ${JSON.stringify(tw)})`);
     assert.ok(n.__lp, kind + ': liveCut as today'); }
-  assert.equal(ctx.__made.length, 4);
+  assert.equal(ctx.__made.length, 7);
 });
 
 // ---------- the core ----------

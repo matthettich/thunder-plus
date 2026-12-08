@@ -17,7 +17,7 @@ const LANES = 4;
 const WASI = {wasi_snapshot_preview1:{fd_close:() => 0, fd_seek:() => 0, fd_write:() => 0, proc_exit:() => 0}};
 /* ENGINE TARGETS (docs/mod/ENGINE-TARGETS-DESIGN.md sections 2-4): per instrument type (the wasm's type id), the plugin's own
  * symbols for the seven targets, as [symbol, min, max] from pump-synth-meta.js (cutoff in Hz, res / sustain in %, the amp
- * times in ms, filter_env in % (WOB: octaves)). A type that is not here (the kits, FOLD: no cutoff or
+ * times in ms, filter_env in % (WOB: octaves)). A type that is not here (the kits, FOLD, PHASE: no cutoff or
  * envelope of their own) ignores the twelve parameters. tests/eng-targets-pump.test.js checks this table against the meta. */
 const TARGETS = ['cut', 'res', 'env', 'atk', 'dec', 'sus', 'rel'];
 const TMAP = {
@@ -29,6 +29,11 @@ const TMAP = {
   6:{atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // TRACT: the amp envelope only
   11:{atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // FREEZE: the amp envelope only
   12:{cut:['cutoff', 20, 16000], res:['res', 0, 100], env:['filter_env', -4, 8], atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // WOB
+  13:{cut:['cutoff', 40, 12000], res:['res', 0, 100], env:['env_mod', 0, 100]},   // ACID: cutoff, resonance, envelope amount. No DEC (its Decay is the filter envelope's), and its attack / sustain / release do nothing in the plugin's played-live sound (checked 7 Dec: the output is bit-identical across their whole range), so they are not targets
+  15:{dec:['decay', 0.05, 20, 1], rel:['damp', 0.02, 10, 1]},   // MODAL: the modes' ring time and the key-up damping, in seconds (as COIL); no cutoff, resonance, attack or sustain
+  17:{atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // PRISM: the amp envelope only
+  18:{cut:['cutoff', 30, 18000], res:['reso', 0, 100], env:['env_cut', -100, 100], atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // VECTOR: the amp envelope (the filter's own f_* stay the pad's)
+  19:{cut:['cutoff', 20, 20000], res:['reso', 0, 100], env:['env_amt', -100, 100], atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // ZIP
 };
 const WARM_TYPE = {17:1, 19:1, 20:1};   // PRISM, ZIP, BREAK: instruments with built-in sounds made a slice at a time (FREEZE, 11, has its own line below)
 const CUT_K = 18000 / 30, ENV_D = 4 / 0.008, COMMIT_EVERY = 1;   // COMMIT_EVERY: a modulated value is committed at most every Nth quantum
@@ -60,6 +65,8 @@ function tcChunks(self, ins, outs, P, B, one){
   if (ok && ov && globalThis.__tcPost) globalThis.__tcPost(self, outs[0]);
   return ok;
 }
+// BUILT-IN SEQUENCER: beats per step for seq_rate 0..4 (1/32, 1/16T, 1/16, 1/8T, 1/8), and the most catch-up frames played per audio block
+const SEQ_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.5], CATCH_MAX = 2048;
 class PsynProc extends AudioWorkletProcessor {
   static get parameterDescriptors(){
     const d = [];
@@ -70,6 +77,7 @@ class PsynProc extends AudioWorkletProcessor {
       {name:'l' + j, defaultValue:0, minValue:0, maxValue:1, automationRate:'a-rate'},
       {name:'v' + j, defaultValue:100, minValue:1, maxValue:127, automationRate:'a-rate'});
     d.push({name:'bpm', defaultValue:120, minValue:10, maxValue:999, automationRate:'k-rate'});   // the song's tempo (WOB's wobble)
+    d.push({name:'sq', defaultValue:0, minValue:0, maxValue:1, automationRate:'k-rate'}, {name:'sqAt', defaultValue:-1, minValue:-1, maxValue:1e9, automationRate:'k-rate'});   // BUILT-IN SEQUENCER (ACID, BREAK): 1 while the song plays, and the time it started (see below)
     for (const n of ['cCut', 'cRes', 'cDec', 'cAtk', 'cRel']) d.push({name:n, defaultValue:-1, minValue:-1, maxValue:255, automationRate:'k-rate'});   // a commanded value (tracker byte), -1 = the pad's own
     for (const n of ['oCut', 'oRes', 'oEnv', 'oAtk', 'oDec', 'oSus', 'oRel']) d.push({name:n, defaultValue:0, minValue:-255, maxValue:255, automationRate:'k-rate'});   // a modulation offset (signed byte units)
     return d;
@@ -89,11 +97,14 @@ class PsynProc extends AudioWorkletProcessor {
     if (tm){ TARGETS.forEach((k, i) => { this.ix[i] = tm[k] ? this.syms.indexOf(tm[k][0]) : -1; }); if (this.ix.some(i => i >= 0)) this.tm = tm; }
     this.lane = Array.from({length:LANES}, () => ({note:-1, lt:0, lg:false}));
     this.bl = 0; this.sent = 8192; this.quiet = 1e9; this.ms = 0; this.fr = 0;
+    this.seqFree = op.seqFree | 0; this.run = false; this.catchN = 0;   // seqFree: the plugin's seq_mode for FREE (0: this instrument has no built-in sequencer here); run: the song is playing
     this.file = op.file || null; this.fileDirty = !!this.file;   // FREEZE FILE: the pad's own sound
     this.port.onmessage = e => { const d = e.data || {}; if (d.set){ this.p = d.set; this.dirty = true; } if (d.file){ this.file = d.file.d ? d.file : null; this.fileDirty = true; } if (d.dispose){ if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); } if (d.dispose) this.dead = true; };
   }
   values(arr){
     for (let i = 0; i < this.syms.length; i++){ const s = this.syms[i], f = this.fixed[s], v = f != null ? f : this.p[s]; if (typeof v === 'number' && isFinite(v)) arr[i] = v; }
+    // BUILT-IN SEQUENCER: the plugin's FREE mode while the pad's Sequencer is On and the song plays, else Off (its SONG mode needs a host transport, which the wasm doesn't have)
+    if (this.seqFree){ const q = this.syms.indexOf('seq_mode'); if (q >= 0) arr[q] = this.run && this.p.seqon >= 0.5 ? this.seqFree : 0; }
   }
   // the pad's own value of target i (the fixed value first, as values() does), NaN when there is none
   own(i){ const sy = this.tm[TARGETS[i]][0], f = this.fixed[sy], v = f != null ? f : this.p[sy]; return typeof v === 'number' && isFinite(v) ? v : NaN; }
@@ -157,6 +168,19 @@ class PsynProc extends AudioWorkletProcessor {
     if (this.dead){ if (X && this.h >= 0) X.psyn_free(this.h); this.h = -1; return false; }
     if (!X){ L.fill(0); if (R !== L) R.fill(0); return true; }
     const t0 = Date.now();
+    /* BUILT-IN SEQUENCER: sq goes 1 when the song starts (the page sets it at the first beat) and 0 when it stops. Starting makes the instance afresh
+       (its FREE clock begins at 0, as the song does), then plays the time it is late by (currentTime against sqAt: a node made after PLAY, a block that
+       began after it) into nowhere, so the pattern is where the song is. Stopping puts the sequencer Off (the wasm's notes ring out). */
+    if (this.seqFree){ const sq = (P.sq ? P.sq[0] : 0) >= 0.5;
+      if (sq !== this.run){ this.run = sq;
+        if (sq){ const at = P.sqAt ? P.sqAt[0] : -1; let late = at >= 0 ? Math.max(0, Math.round((currentTime - at) * sampleRate)) : 0;
+          // only the time into the pattern's loop matters (length x step rate at the song's tempo; twice that when swing meets an odd length), so a node made
+          // minutes into the song catches up at most one loop, and that over several blocks (CATCH_MAX a block, muted until it is there), never in one block
+          const pv = this.p, len = Math.max(1, Math.min(16, Math.round(pv.seq_length == null ? 16 : +pv.seq_length))), ri = Math.max(0, Math.min(4, Math.round(pv.seq_rate == null ? 2 : +pv.seq_rate)));
+          const bpm0 = P.bpm ? P.bpm[0] : 120, loop = Math.round(len * SEQ_BEATS[ri] * (+pv.swing && len % 2 ? 2 : 1) * 60 / Math.max(1, bpm0) * sampleRate);
+          if (loop > 0) late %= loop; this.catchN = Math.min(sampleRate * 8, late);
+          if (this.h >= 0){ X.psyn_free(this.h); this.h = -1; this.modOn = false; this.bpm = undefined; this.sent = 8192; for (const ln of this.lane){ ln.note = -1; ln.lg = false; } } }
+        else this.dirty = true; } }
     if (this.h < 0){ this.open(X); if (this.h < 0){ L.fill(0); if (R !== L) R.fill(0); return true; } }
     // FREEZE's built-in spectra (pump 26 Nov, psyn_warm): made a slice at a time, about 2 x 0.17 ms once per audio block on this thread
     // (whichever FREEZE node runs first in the block), until all seven are ready; a note before then finishes its own source at once
@@ -177,6 +201,7 @@ class PsynProc extends AudioWorkletProcessor {
         X.psyn_commit(this.h); this.dirty = false; this.mq = 0; this.last.set(this.ef); }
       this.modOn = mo;
     } else if (this.dirty){ const v = this.vv(X); this.values(v); X.psyn_commit(this.h); this.dirty = false; }
+    for (let cap = CATCH_MAX; this.catchN > 0 && cap > 0;){ const m = Math.min(128, this.catchN, cap); X.psyn_process(this.h, m); this.catchN -= m; cap -= m; }   // (the late start, above: at most CATCH_MAX frames a block)
     let any = false, bfrom = 0;   // bfrom: where the bend lane's note started in this block (bend before it is the old note's)
     for (let j = 0; j < LANES; j++){
       const ln = this.lane[j], T = P[LN_T[j]], G = P[LN_G[j]];
@@ -208,7 +233,7 @@ class PsynProc extends AudioWorkletProcessor {
     }
     // asleep: no note held and the output silent for a second (a phone's battery): skip the engine until a note comes
     let held = false; for (let j = 0; j < LANES; j++) if (this.lane[j].note >= 0){ held = true; break; }   // (a loop: .some(closure) made a function every block)
-    if (!held && !any && this.quiet > sampleRate){ L.fill(0); if (R !== L) R.fill(0); return true; }
+    if (!held && !any && this.quiet > sampleRate && !(this.seqFree && this.run && this.p.seqon >= 0.5)){ /* (a running built-in sequencer plays on its own) */ L.fill(0); if (R !== L) R.fill(0); return true; }
     X.psyn_process(this.h, n);
     // (the two output views are kept, remade when the memory grew or the block length changed: two new typed arrays every block otherwise)
     let oL = this.oL, oR = this.oR; { const b = X.memory.buffer, q0 = X.psyn_out(0), q1 = X.psyn_out(1);
@@ -220,6 +245,7 @@ class PsynProc extends AudioWorkletProcessor {
       let a = oL[i] * tr, b = oR[i] * tr; if (dr){ a = Math.tanh(a * dr) * dn; b = Math.tanh(b * dr) * dn; }
       L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; sm += m; }
     if (!(sm - sm === 0)) return this.badBlock(X, outs, L, R);   // (a NaN or Infinity anywhere makes the sum one)
+    if (this.catchN > 0){ L.fill(0); if (R !== L) R.fill(0); }   // (still catching up with the song: silent until the pattern is where the song is)
     this.quiet = held || pk > 2e-5 ? 0 : this.quiet + n;
     this.ms += Date.now() - t0; this.fr += n;
     if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, outs[0]);

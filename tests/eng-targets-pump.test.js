@@ -6,11 +6,11 @@
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs'), path = require('path'), cp = require('child_process');
 const H = require('./helpers');
 
-const MAPPED = { pmonol: 'mono', ppolyl: 'poly', porbitl: 'orbit', pglossl: 'gloss', pwobl: 'wob' };
-// (the eight of 5 Dec, build 751, are unmapped too: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP and BREAK keep the post-engine liveCut for CUT / RES; a map for ACID, VECTOR and ZIP is a follow-up)
-const UNMAPPED = ['pfoldl', 'pstrikel', 'pboingl', 'px0xl', 'plifel', 'pacidl', 'pkitl', 'pmodall', 'pphasel', 'pprisml', 'pvectorl', 'pzipl', 'pbreakl'];
+const MAPPED = { pmonol: 'mono', ppolyl: 'poly', porbitl: 'orbit', pglossl: 'gloss', pwobl: 'wob', pvectorl: 'vector', pzipl: 'zip' };
+// (7 Dec, build 787: VECTOR and ZIP are mapped in full, ACID without DEC (own block below), PRISM and MODAL by the envelope only; KIT, PHASE and BREAK are unmapped and keep the post-engine liveCut for CUT / RES)
+const UNMAPPED = ['pfoldl', 'pstrikel', 'pboingl', 'px0xl', 'plifel', 'pkitl', 'pphasel', 'pbreakl'];
 // the amp envelope only (no cutoff, resonance or filter envelope: they keep the post-engine liveCut): the symbols each really has
-const ENV_ONLY = { pcoill: { meta: 'coil', id: 2, n: 2 }, ptractl: { meta: 'tract', id: 6, n: 4 }, pfreezel: { meta: 'freeze', id: 11, n: 4 } };
+const ENV_ONLY = { pcoill: { meta: 'coil', id: 2, n: 2 }, ptractl: { meta: 'tract', id: 6, n: 4 }, pfreezel: { meta: 'freeze', id: 11, n: 4 }, pprisml: { meta: 'prism', id: 17, n: 4 }, pmodall: { meta: 'modal', id: 15, n: 2 } };
 const CUR = H.read('pump/synth/pump-synth-worklet.js');
 // the worklet before this feature: the commit the work started from (7307828); if git can't show it (a shallow copy), the
 // identity tests fall back to a node with the twelve params left out, which takes the same path
@@ -63,7 +63,7 @@ const BRIGHT = k => Object.assign({ cutoff: 12000, res: 10, reso: 10, filter_env
 const KEYS = Object.keys(MAPPED);
 
 test('eng-targets pump: the target table matches the plugin metadata (symbols, limits) and the staged order', () => {
-  const ids = { pmonol: 0, ppolyl: 1, porbitl: 3, pglossl: 5, pwobl: 12, pcoill: 2, ptractl: 6, pfreezel: 11 };
+  const ids = { pmonol: 0, ppolyl: 1, porbitl: 3, pglossl: 5, pwobl: 12, pcoill: 2, ptractl: 6, pfreezel: 11, pvectorl: 18, pzipl: 19, pprisml: 17, pmodall: 15 };
   for (const k of KEYS.concat(Object.keys(ENV_ONLY))) {
     const h = mk(k), tm = META.synth[MAPPED[k] || ENV_ONLY[k].meta], src = CUR.match(new RegExp('\\n  ' + ids[k] + ':\\{[^\\n]*'))[0];
     const spec = CORE.liveSpec(k); assert.equal(spec.type, ids[k], k + ': the wasm type id');
@@ -190,7 +190,7 @@ test('eng-targets pump: cost of a commit while modulating (printed)', () => {
 test('eng-targets pump: coil / tract / freeze: defaults bit-identical to before; cut / res / env ignored; the envelope reacts, held and new note; this.p untouched; extremes finite', () => {
   const ks = Object.keys(ENV_ONLY), ign = { cCut: 20, cRes: 200, oCut: -255, oRes: 255, oEnv: 255 };
   for (const k of ks) {
-    const own = k === 'pcoill' ? {} : { sustain: 40, attack: 5 }, o = { offAt: 100 };
+    const own = ENV_ONLY[k].n === 2 ? {} : { sustain: 40, attack: 5 }, o = { offAt: 100 };
     const a = run(mk(k, own), 160, o), b = run(mk(k, own), 160, Object.assign({ omit: true }, o));
     assert.ok(same(a, b), k + ': defaults differ from the twelve left out');
     assert.ok(a.some(v => Math.abs(v) > 1e-4), k + ': the note sounds (peak ' + a.reduce((m, v) => Math.max(m, Math.abs(v)), 0) + ')');
@@ -202,7 +202,7 @@ test('eng-targets pump: coil / tract / freeze: defaults bit-identical to before;
     const r1 = run(mk(k, own), 300, Object.assign({ mod: () => ({ cRel: 230 }) }, rel)), r2 = run(mk(k, own), 300, Object.assign({ mod: () => ({ oRel: 254 }) }, rel));
     assert.ok(tail(r1) > 3 * tail(plain) + 1e-12 && tail(r2) > 3 * tail(plain) + 1e-12, k + ': a longer release lengthens the tail (' + tail(plain) + ' / ' + tail(r1) + ' / ' + tail(r2) + ')');
     const reach = {};
-    for (const m of [{ oDec: -254 }, { oDec: 254 }, { cDec: 5 }, ...(k === 'pcoill' ? [] : [{ oAtk: 254 }, { cAtk: 230 }, { oSus: -255 }])]) {
+    for (const m of [{ oDec: -254 }, { oDec: 254 }, { cDec: 5 }, ...(ENV_ONLY[k].n === 2 ? [] : [{ oAtk: 254 }, { cAtk: 230 }, { oSus: -255 }])]) {
       const e = JSON.stringify(m); const pl = run(mk(k, own), 140, { offAt: 100 }), nw = run(mk(k, own), 140, { offAt: 100, mod: () => m }), st = run(mk(k, own), 140, { offAt: 100, mod: q => q >= 40 ? m : {} });
       reach[e] = { newNote: !same(pl, nw), heldNote: !same(pl.subarray(40 * 128), st.subarray(40 * 128)) };
       assert.ok(reach[e].newNote, k + ': ' + e + ' changes nothing');
@@ -214,4 +214,24 @@ test('eng-targets pump: coil / tract / freeze: defaults bit-identical to before;
       for (const v of run(mk(k, own), 100, { offAt: 60, mod: () => e })) assert.ok(Number.isFinite(v) && Math.abs(v) < 20, k + ': ' + JSON.stringify(e) + ' gives ' + v);
     }
   }
+});
+
+// ACID live (7 Dec, build 787): cutoff, resonance, envelope amount (env_mod, 0-100). DEC does nothing (its Decay is the filter envelope's), and
+// its attack / sustain / release leave the plugin's played-live sound bit-identical, so ATK / SUS / REL are not mapped (they would move nothing)
+test('eng-targets pump: acid live: three targets mapped from the meta, the rest ignored, defaults bit-identical, cut / res / env react, this.p untouched, extremes finite', () => {
+  const k = 'pacidl', h0 = mk(k), tm = META.synth.acid, src = CUR.match(/\n  13:\{[^\n]*/)[0], spec = CORE.liveSpec(k);
+  assert.equal(spec.type, 13); assert.ok(h0.node.tm, 'mapped'); assert.equal((src.match(/\['/g) || []).length, 3);
+  for (const m of src.matchAll(/(\w+):\['(\w+)', ([-\d.]+), ([-\d.]+)\]/g)) {
+    const p = tm.params.find(q => q.s === m[2]); assert.ok(p && spec.syms.includes(m[2]), m[2] + ' is a staged symbol');
+    assert.ok(Math.abs(+m[3] - p.min) <= 1e-6 * Math.abs(p.min) && Math.abs(+m[4] - p.max) <= 1e-6 * Math.abs(p.max), m[2] + ' limits');
+  }
+  for (const t of ['atk', 'dec', 'sus', 'rel']) assert.ok(!new RegExp('\\b' + t + ':').test(src), 'no ' + t);
+  const own = { cutoff: 6000, res: 30, env_mod: 40 }, o = { offAt: 60 };
+  const a = run(mk(k, own), 200, o), b = run(mk(k, own), 200, Object.assign({ omit: true }, o));
+  assert.ok(same(a, b) && a.some(v => Math.abs(v) > 1e-4), 'defaults identical and the note sounds');
+  assert.ok(same(a, run(mk(k, own), 200, Object.assign({ mod: () => ({ cDec: 5, oDec: 254, cAtk: 200, oAtk: 254, oSus: 255, cRel: 230, oRel: 254 }) }, o))), 'DEC / ATK / SUS / REL change something');
+  for (const m of [{ cCut: 20 }, { oCut: -200 }, { oRes: 200 }, { cRes: 250 }, { oEnv: 255 }, { oEnv: -255 }]) assert.ok(!same(run(mk(k, own), 120, { offAt: 90, mod: () => m }), run(mk(k, own), 120, { offAt: 90 })), JSON.stringify(m) + ' changes nothing');
+  const h = mk(k, own), before = JSON.stringify(h.node.p); run(h, 60, { mod: q => ({ cCut: 30, oCut: 40, oEnv: 80, oRes: 70 }) }); assert.equal(JSON.stringify(h.node.p), before);
+  for (const e of [{ cCut: 255, oCut: 255, cRes: 255, oRes: 255, oEnv: 255 }, { cCut: 0, oCut: -255, cRes: 0, oRes: -255, oEnv: -255 }, { oCut: 1e6, oRes: NaN, cRes: -50 }])
+    for (const v of run(mk(k, own), 100, { offAt: 60, mod: () => e })) assert.ok(Number.isFinite(v) && Math.abs(v) < 20, JSON.stringify(e) + ' gives ' + v);
 });
