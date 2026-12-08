@@ -88,3 +88,55 @@ test('recHistNat: other tracks and rows out of order', () => {
   for (let s = 4; s < 200; s++) c.recHistNat(item(10 + s * 0.125, 2, s % 16));
   assert.ok(c.rec.hist[0].t >= 10 + 199 * 0.125 - 8 - 1e-9, 'older than 8 s: dropped');
 });
+
+// ---- part (b): PATTERN takes on the desktop shell's own input (REC-NATIVE 2 (b)) ----
+test('(b) NC.nsOfPage: the shell clock of a page time, null before the first clock pair', async () => {
+  const r = rig({ caps: { metro: true } }); await r.NC.attach(r.host);
+  assert.equal(r.NC.nsOfPage(5000), null);
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480 }); await flush();
+  assert.equal(r.NC.nsOfPage(5000), 100e9);
+  assert.equal(r.NC.nsOfPage(5250), 100.25e9, 'a page ms is 1e6 ns');
+  assert.equal(r.NC.nsOfPage(NaN), null);
+});
+test('(b) the page wiring: armed with R.nat, the native playhead feeds rcdStep, blocked() lets it stay native', () => {
+  assert.match(SRC, /if \(rcdSet\.mode === 'free'\)\{ RCD\.on = true;/);
+  assert.doesNotMatch(SRC, /not cut at pattern edges yet/);
+  assert.match(SRC, /nat:!!\(RCD\.io && RCD\.io\.nat\), nc:playing \? !!tp\.nc : null\}/);
+  assert.match(SRC, /if \(rec\.on\) recHistNat\(it\); if \(RCD\.sync\) rcdStep\(it\);/);
+  assert.match(SRC, /blocked:\(\) => \(RCD\.sync \|\| RCD\.starting\) && !\(RCD\.sync && RCD\.sync\.nat\) \? 'a pattern recording take needs the old engine'/);
+  assert.match(SRC, /RCD\.natMap = \{hostNs:nat\.startNs \|\| got\.hostNs0 \|\| 0, latS:nat\.opened\.latencyMs \/ 1000\}/);
+  assert.match(SRC, /if \(R\.nc == null\) R\.nc = !!tp\.nc;/);
+});
+function pageCut({ off = 100, nc = true } = {}) {
+  const ctx = { RCD: { natMap: { hostNs: 200e9, latS: 0.01 }, natSr: 48000, io: { sr: 48000 } }, NC: () => ({ nsOfPage: ms => (ms - off) * 1e6 }), rcdLat: () => 0.002, a2p: t => t * 1000 + 7 };
+  vm.createContext(ctx); vm.runInContext(SRC.slice(SRC.indexOf('const rcdPerfS'), SRC.indexOf('function rcdEndAt')) , ctx);
+  return ctx;
+}
+test('(b) rcdNatCut: heard page seconds -> frames of the take (shell clock, input latency, EXTRA LATENCY)', () => {
+  const c = pageCut();
+  // page time 300.5 s -> ns (300500-100)*1e6 = 300.4e9; frame 0 at 200e9: 100.4 s after; +12 ms
+  const r = c.rcdNatCut({ nc: true }, 300.5, 301.5);
+  assert.equal(r.fa, Math.round((100.4 + 0.012) * 48000));
+  assert.equal(r.fb - r.fa, 48000, 'one second of page time is one second of frames');
+  const p = c.rcdNatCut({ nc: false }, 300.493, 301.493);   // a page-engine run: audio time t -> a2p (+7 ms here) -> same page ms 300.5
+  assert.equal(p.fa, r.fa);
+  c.RCD.natMap = null; assert.equal(c.rcdNatCut({ nc: true }, 1, 2), null, 'no map: null');
+  c.RCD.natMap = { hostNs: 0, latS: 0 }; assert.equal(c.rcdNatCut({ nc: true }, 1, 2), null, 'no host time: null');
+});
+test('(b) rcdStep on native heard times arms at the first edge, ends the take after LENGTH patterns; rcdEndAt cuts by frames', async () => {
+  const calls = [], tm = [];
+  const ctx = { RCD: { sync: null, natMap: { hostNs: 1e9, latS: 0 }, natSr: 48000, io: { opened: { latencyMs: 10 }, sr: 48000 }, onDone: null, on: true }, tp: { nc: true, bpm: 120 }, S: { bpm: 120 }, performance: { now: () => 1e6 }, ctx: { currentTime: 1, sampleRate: 48000 },
+    rcdUi() {}, rcdLat: () => 0, rcdGo: m => { calls.push(m); if (m === 'stop') setImmediate(() => ctx.RCD.onDone && ctx.RCD.onDone()); }, rcdCollect: (a, b) => { calls.push(['collect', a, b]); return { data: new Float32Array(4) }; }, rcdTake: (t, how, beats, n) => calls.push(['take', how, beats, n]), toast() {}, setTimeout: (f) => { tm.push(f); f(); },
+    NC: () => ({ nsOfPage: ms => ms * 1e6 }), a2p: t => t * 1000, Math };
+  vm.createContext(ctx); vm.runInContext(fnSrc('rcdStep') + SRC.slice(SRC.indexOf('const rcdNowR'), SRC.indexOf('async function rcdStart')), ctx);
+  const R = ctx.RCD.sync = { phase: 'armed', pats: 1, n: 0, row: null, st: null, stopReq: false, nat: true, nc: null };
+  const it = (t, row, step) => ({ t, bpm: 120, pos: [{ row, step }] });
+  ctx.rcdStep(it(500, 0, 0)); assert.equal(R.phase, 'rec'); assert.equal(R.t0, 500); assert.equal(R.nc, true);
+  ctx.rcdStep(it(500.5, 0, 4)); assert.equal(R.phase, 'rec', 'same row, later step: no edge');
+  ctx.rcdStep(it(502, 1, 0));   // the next row: the edge after one pattern
+  assert.equal(R.phase, 'closing'); assert.equal(R.t1, 502);
+  await flush();
+  const col = calls.find(c => Array.isArray(c) && c[0] === 'collect'); assert.ok(col, 'the take was cut'); assert.equal(col[1], Math.round(499 * 48000)); assert.equal(col[2], Math.round(501 * 48000));
+  assert.deepEqual(calls.find(c => Array.isArray(c) && c[0] === 'take'), ['take', 'sync', 4, 1]);
+  assert.equal(ctx.RCD.sync, null);
+});

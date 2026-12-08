@@ -171,11 +171,11 @@ test('index.html: every PC7 entry point is behind natDev() / natIn() / natMidi()
   assert.ok(/keys:midi\.keys, names:midi\.names\}\)\); \} catch\(e\)\{\} try \{ midiCfgPush\(\); \} catch\(e\)\{\} \};/.test(src), 'saveMidi pushes midi.cfg');
   assert.ok(/\n  if \(natIn\(\) && !E\)\{ ?/.test(src) || /if \(natIn\(\) && !E\)\{/.test(src), 'the Record window\'s input list');
   assert.ok(/h7Ready:\(\) => natAudInit\(\)/.test(src) && /midiCfg:\(\) => \(\{outs:midi\.outIds\.slice\(\)/.test(src), 'the host gives the client its two hooks');
-  assert.ok(/if \(rcdSet\.mode === 'free' \|\| \(RCD\.io && RCD\.io\.nat\)\)/.test(src), 'pattern mode records free on the native input');
+  assert.ok(/if \(rcdSet\.mode === 'free'\)\{ RCD\.on = true;/.test(src) && /nat:!!\(RCD\.io && RCD\.io\.nat\)/.test(src), 'REC-NATIVE (b): a pattern take on the native input is armed (R.nat), not turned into a free one');
   // the page never writes a PC7 message itself: only the client does
   for (const t of ['dev.open', 'dev.list', 'rec.arm', 'rec.start', 'rec.stop', 'midi.cfg']) assert.ok(!new RegExp("t:\\s*'" + t.replace('.', '\\.') + "'").test(src), t + ' is sent by the client only');
 });
 test('the client file and the service worker name the same ?v=', () => {
-  const sw = H.read('sw.js'); assert.ok(sw.includes("'./thunder-core-client.js?v=29'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=29'"));
+  const sw = H.read('sw.js'); assert.ok(sw.includes("'./thunder-core-client.js?v=30'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=30'"));
   const b = (src.match(/const BUILD = (\d+);/) || [])[1]; assert.ok(+b >= 688); assert.ok(sw.includes("'thunderplus-v" + b + "'"), 'sw.js cache names BUILD');   // (any later build: the cache follows BUILD)
 });
