@@ -4,6 +4,7 @@ import app.thunderplus.nativetest.BridgeTranslator.LiveCall
 import app.thunderplus.nativetest.BridgeTranslator.Translation
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -277,6 +278,24 @@ class BridgeTranslatorTest {
         assertNull(s.header("{\"pid\":5,\"id\":5,\"o\":0,\"n\":1,\"sr\":48000}"))
         assertTrue(s.header("{\"pid\":5}")!!.contains("still expected"))
         assertTrue(PutStore().header("not json")!!.contains("not JSON"))
+    }
+
+    /** NAT-043 / NAT-024: a page-supplied offset never wraps, never throws, and a rejected chunk releases its memory. */
+    @Test fun putOffsetsAreBoundsCheckedBeforeAnyMultiply() {
+        for (o in listOf("9223372036854775807", "9223372036854774784", "2305843009213693952", "4611686018427387904", "-1", "-4", "1.5", "5", "1e30", "\"x\"")) {
+            val s = PutStore(maxBytes = 1024)
+            assertNull(s.header("{\"pid\":1,\"id\":1,\"o\":0,\"n\":4,\"last\":false,\"sr\":48000}")); assertNull(s.chunk(floats(1f)).first)
+            assertNull(s.header("{\"pid\":1,\"id\":1,\"o\":$o,\"n\":4,\"last\":false}"))
+            val r = s.chunk(floats(1f)); assertNotNull("offset $o", r.first); assertEquals(-1, r.second); assertEquals(0, s.inFlight); assertEquals(0L, s.held)
+            val t = PutStore(maxBytes = 1024)   // the one-frame false completion from the review
+            assertNull(t.header("{\"pid\":2,\"id\":2,\"o\":$o,\"n\":1,\"last\":true,\"sr\":48000}"))
+            val q = t.chunk(floats(1f)); assertNotNull("offset $o", q.first); assertNull(t.take(2)); assertEquals(0L, t.held)
+        }
+        val e = PutStore(maxBytes = 1024)   // exactly at the end: the last float completes, one more is past the end
+        assertNull(e.header("{\"pid\":3,\"id\":3,\"o\":0,\"n\":4,\"last\":false,\"sr\":48000}")); assertNull(e.chunk(floats(1f, 2f, 3f)).first)
+        assertNull(e.header("{\"pid\":3,\"id\":3,\"o\":3,\"n\":4,\"last\":true}")); assertEquals(3, e.chunk(floats(4f)).second)
+        val f = PutStore(maxBytes = 1024)
+        assertNull(f.header("{\"pid\":4,\"id\":4,\"o\":4,\"n\":4,\"last\":false,\"sr\":48000}")); assertNotNull(f.chunk(floats(1f)).first)
     }
 
     @Test fun aNewPutUnderTheSameIdReplacesTheOld() {

@@ -1,6 +1,7 @@
 #include "put_store.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 
@@ -19,7 +20,7 @@ std::string PutStore::header(const std::string& text) {
   const bool stale = cur_.valid;
   Hdr h; h.valid = true;
   thunder::Json j = d.root();
-  h.pid = (int)j.num("pid", -1); h.id = (int)j.num("id", -1); h.c = (int)j.num("c", 0); h.o = (int64_t)j.num("o", 0); h.n = (int64_t)j.num("n", 0);
+  h.pid = (int)j.num("pid", -1); h.id = (int)j.num("id", -1); h.c = (int)j.num("c", 0); h.o = j.num("o", 0); h.n = (int64_t)j.num("n", 0);
   h.last = j.boolean("last", false); h.ch = (int)j.num("ch", 1); h.sr = j.num("sr", -1);
   h.hasFrames = j.get("frames").isNum(); h.frames = (int64_t)j.num("frames", (double)h.n);
   cur_ = h;
@@ -49,9 +50,13 @@ std::pair<std::string, int> PutStore::chunk(const uint8_t* bytes, size_t nb) {
   } else if (it->second.id != h.id) return fail("put: pid was started for another id");
   Pending& p = it->second;
   if (h.c < 0 || h.c >= p.ch) return fail("put: channel out of range");
-  if (h.o < 0 || (uint64_t)h.o * 4 + nb > p.data[(size_t)h.c].size()) return fail("put: chunk past the end of the buffer");
-  if (nb) std::memcpy(p.data[(size_t)h.c].data() + (size_t)h.o * 4, bytes, nb);
-  if (nb) addRange(p.got[(size_t)h.c], h.o, h.o + (int64_t)(nb / 4));
+  // NAT-043/024: the offset is page-supplied. Validate it as a double (NaN, inf, negative and fractional values are refused) and compare in FLOAT units
+  // against the frame count BEFORE any multiply, so nothing can wrap; the byte offset is computed only once the range is proven.
+  if (!(h.o >= 0 && h.o <= (double)p.frames && h.o == std::floor(h.o))) return fail("put: chunk offset out of range");
+  const int64_t off = (int64_t)h.o, nf = (int64_t)(nb / 4);
+  if (off > (int64_t)p.frames || nf > (int64_t)p.frames - off) return fail("put: chunk past the end of the buffer");
+  if (nb) std::memcpy(p.data[(size_t)h.c].data() + (size_t)off * 4, bytes, nb);
+  if (nb) addRange(p.got[(size_t)h.c], off, off + nf);
   if (h.last) {
     for (int k = 0; k < p.ch; k++) if (!(p.got[(size_t)k].size() == 1 && p.got[(size_t)k].begin()->first == 0 && p.got[(size_t)k].begin()->second == p.frames)) return fail("put: incomplete (a channel has missing floats)");
     Buf b; b.id = p.id; b.sr = p.sr; b.ch = p.ch; b.frames = p.frames; b.data = std::move(p.data);
