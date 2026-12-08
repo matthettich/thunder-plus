@@ -98,8 +98,9 @@ class PsynProc extends AudioWorkletProcessor {
     this.lane = Array.from({length:LANES}, () => ({note:-1, lt:0, lg:false}));
     this.bl = 0; this.sent = 8192; this.quiet = 1e9; this.ms = 0; this.fr = 0;
     this.seqFree = op.seqFree | 0; this.run = false; this.catchN = 0;   // seqFree: the plugin's seq_mode for FREE (0: this instrument has no built-in sequencer here); run: the song is playing
-    this.file = op.file || null; this.fileDirty = !!this.file;   // FREEZE FILE: the pad's own sound
-    this.port.onmessage = e => { const d = e.data || {}; if (d.set){ this.p = d.set; this.dirty = true; } if (d.file){ this.file = d.file.d ? d.file : null; this.fileDirty = true; } if (d.dispose){ if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); } if (d.dispose) this.dead = true; };
+    this.files = [null, null]; this.fileDirty = 0;   // the pad's own sounds (FREEZE, ZIP, PRISM A and B, BREAK): slot 0 and 1, a bit each in fileDirty
+    for (const f of (op.files || []).concat(op.file ? [op.file] : [])) if (f && f.d){ this.files[f.slot | 0] = f; this.fileDirty |= 1 << (f.slot | 0); }
+    this.port.onmessage = e => { const d = e.data || {}; if (d.set){ this.p = d.set; this.dirty = true; } if (d.file){ const sl = d.file.slot | 0; this.files[sl] = d.file.d ? d.file : null; this.fileDirty |= 1 << sl; } if (d.dispose){ if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); } if (d.dispose) this.dead = true; };
   }
   values(arr){
     for (let i = 0; i < this.syms.length; i++){ const s = this.syms[i], f = this.fixed[s], v = f != null ? f : this.p[s]; if (typeof v === 'number' && isFinite(v)) arr[i] = v; }
@@ -137,7 +138,7 @@ class PsynProc extends AudioWorkletProcessor {
     const st = new Float32Array(X.memory.buffer, X.psyn_stage(), 512);
     for (let i = 0; i < this.syms.length; i++) st[i] = 0;
     this.values(st);
-    this.h = X.psyn_new(this.type, sampleRate); this.dirty = false; this.fileDirty = !!this.file;
+    this.h = X.psyn_new(this.type, sampleRate); this.dirty = false; this.fileDirty = (this.files[0] ? 1 : 0) | (this.files[1] ? 2 : 0);
   }
   semis(r){ return (+this.p.tune || 0) + 12 * Math.log2(r > 1e-6 ? r : 1e-6); }
   bendOf(r, note){ const b = this.nb + this.semis(r) - note, k = Math.max(-1, Math.min(1, b / this.range)); return Math.max(0, Math.min(16383, Math.round(8192 + k * 8191))); }
@@ -190,8 +191,11 @@ class PsynProc extends AudioWorkletProcessor {
     if (WARM_TYPE[this.type] && X.psyn_warm_type){ const g = globalThis, at = g.__psynWarmTy || (g.__psynWarmTy = {});
       if (at[this.type] !== currentFrame){ at[this.type] = currentFrame; try { X.psyn_warm_type(this.type, 2); } catch (e){ at[this.type] = Infinity; } } }
     const bpm = P.bpm ? P.bpm[0] : 120; if (bpm !== this.bpm && X.psyn_tempo){ X.psyn_tempo(this.h, bpm); this.bpm = bpm; }
-    if (this.fileDirty && X.psyn_file){ this.fileDirty = false; const F = this.file, n = F ? Math.min(F.d.length, Math.round(F.sr * 20)) : 0, p = n ? X.psyn_buf(n) : 0;
-      if (p){ new Float32Array(X.memory.buffer, p, n).set(F.d.subarray(0, n)); X.psyn_file(this.h, n, F.sr); } else X.psyn_file(this.h, 0, 0); }
+    /* the pad's own sounds (build 791), only when one is newly loaded (never per block): FREEZE's through psyn_file, ZIP / PRISM A and B / BREAK through psyn_file_slot,
+       the first 20 s (30 s for BREAK). The wasm analyses it here, on the audio thread: tens to hundreds of ms for ZIP and PRISM, so a file loaded while the pad plays can glitch it once. */
+    if (this.fileDirty && X.psyn_file){ const fd = this.fileDirty; this.fileDirty = 0;
+      for (let sl = 0; sl < 2; sl++) if (fd & (1 << sl)){ const F = this.files[sl], n = F ? Math.min(F.d.length, Math.round(F.sr * (this.type === 20 ? 30 : 20))) : 0, p = n ? X.psyn_buf(n) : 0, go = (m, r) => this.type === 11 ? X.psyn_file(this.h, m, r) : X.psyn_file_slot && X.psyn_file_slot(this.h, sl, m, r);
+        if (p){ new Float32Array(X.memory.buffer, p, n).set(F.d.subarray(0, n)); go(n, F.sr); } else go(0, 0); } }
     const mo = this.tm ? this.modRead(P) : false;   // engine targets: any of the twelve off its default?
     if (mo || this.modOn){
       // the effective values go over the pad's own in the staged array (this.p stays the source); one commit when they change, one more with the plain values when the modulation ends
