@@ -36,19 +36,20 @@ void* memalign(size_t a, size_t n) { const int on = g_on; g_on = 0; static void*
 #include "engine/pumpsynth.h"
 #include "engine/xeng.h"
 #include "rt/json.h"
+static constexpr double kPi = 3.14159265358979323846;   // (MSVC has no M_PI without _USE_MATH_DEFINES)
 using namespace lt;
 
 namespace {
 constexpr double kFileSr = 22050;
 // two made-up sounds: A a bright decaying chord (for ZIP's spectra / PRISM's analysis), B a lower one; BREAK's a 1 s drum loop of noise bursts and thumps
-std::vector<float> soundA() { std::vector<float> s(22050); for (size_t i = 0; i < s.size(); i++) { const double t = (double)i / kFileSr; s[i] = (float)(0.6 * std::exp(-1.5 * t) * (std::sin(2 * M_PI * 330 * t) + 0.5 * std::sin(2 * M_PI * 495 * t) + 0.3 * std::sin(2 * M_PI * 1320 * t)) / 1.8); } return s; }
-std::vector<float> soundB() { std::vector<float> s(22050); for (size_t i = 0; i < s.size(); i++) { const double t = (double)i / kFileSr; s[i] = (float)(0.5 * std::exp(-0.8 * t) * (std::sin(2 * M_PI * 98 * t) + 0.7 * std::sin(2 * M_PI * 147 * t + 0.3 * std::sin(2 * M_PI * 3 * t)))); } return s; }
+std::vector<float> soundA() { std::vector<float> s(22050); for (size_t i = 0; i < s.size(); i++) { const double t = (double)i / kFileSr; s[i] = (float)(0.6 * std::exp(-1.5 * t) * (std::sin(2 * kPi * 330 * t) + 0.5 * std::sin(2 * kPi * 495 * t) + 0.3 * std::sin(2 * kPi * 1320 * t)) / 1.8); } return s; }
+std::vector<float> soundB() { std::vector<float> s(22050); for (size_t i = 0; i < s.size(); i++) { const double t = (double)i / kFileSr; s[i] = (float)(0.5 * std::exp(-0.8 * t) * (std::sin(2 * kPi * 98 * t) + 0.7 * std::sin(2 * kPi * 147 * t + 0.3 * std::sin(2 * kPi * 3 * t)))); } return s; }
 std::vector<float> soundBreak() {
   std::vector<float> s(22050); uint32_t r = 7;
   for (size_t i = 0; i < s.size(); i++) {
     const double t = (double)i / kFileSr, b = std::fmod(t, 0.125), k = std::fmod(t, 0.5);
     r = r * 1664525u + 1013904223u; const double nz = ((r >> 8) / 8388608.0 - 1.0);
-    s[i] = (float)(0.5 * nz * std::exp(-60 * b) + 0.7 * std::sin(2 * M_PI * (60 + 200 * std::exp(-30 * k)) * k) * std::exp(-12 * k));
+    s[i] = (float)(0.5 * nz * std::exp(-60 * b) + 0.7 * std::sin(2 * kPi * (60 + 200 * std::exp(-30 * k)) * k) * std::exp(-12 * k));
   }
   return s;
 }
