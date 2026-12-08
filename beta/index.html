@@ -28119,7 +28119,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 780;
+const BUILD = 781;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30117,7 +30117,7 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
     // 00's notes: the "current" block was placed, and UNIQUE PER TRACK copied it). An empty block gets a new empty pattern,
     // unless a pattern was picked up with Enter on purpose (keyboard arranging, 3 Nov): then that one is placed.
     if (tv === 'song' && !sectsOn && k !== 'tsp' && v < 0 && !(sectPicked >= 0 && sectPicked === last.sect && S.chains[sectPicked])){ lastTap = {t:0, key:'', empty:false}; return c.x === MT ? masterDrop(c.y) : newBlock(c, -1); }
-    if (k !== 'tsp' && v < 0){ lastTap.empty = true; insertAt(c.x, c.y, k, true); }
+    if (k !== 'tsp' && v < 0){ lastTap.empty = true; if (k === 'note' && tv === 'phrase' && typeof slotBlock === 'function') slotBlock(); insertAt(c.x, c.y, k, true); }
     else if (tv === 'phrase'){ const p = S.phrases[cPhrase]; if (p) aud(p[c.y]); }
     return;
   }
@@ -30158,6 +30158,24 @@ const busHinted = new Set();
 // The note joins whatever the key says next (New phrase 03 …), or shows alone once the key is done.
 function busHint(t){ if (busHinted.has(t) || !isBusT(t)) return; busHinted.add(t);
   busNote = `Track ${d2(t + 1)} is a ${busOf(t)}: FX commands only`; queueMicrotask(() => { if (busNote) toast(''); }); }
+/* TYPE INTO AN EMPTY ARRANGE SLOT (build 781; owner, 6 Dec: "typing a note, or an OFF, into a phrase where the playhead / cursor sits over an empty arrange slot should make a new pattern in that slot").
+   The Phrase editor edits cPhrase, whichever block it sits on; the song cursor (cs.song, on the track cTrack) can sit over an EMPTY slot while cPhrase is a phrase placed elsewhere on the song
+   (the cursor was moved in Arrange, or Arrange's FOLLOW moved it). A note or an OFF typed then went into that other block. Now it first makes a new empty pattern in the cursor's slot, by newBlock (the
+   one EDIT x2 and GEN on an empty cell use: a fresh sect and phrase, the next free numbers, so UNIQUE PER TRACK has nothing to copy), opens its phrase and the note lands there. The block and the
+   note are one undo step (both saves settle in the same event, see snap). Not when the slot has a block, on the Pattern view (its own pendPlace path), on a bus or the master, or when the open phrase is on no
+   block (a phrase waiting in pendPlace, or one off the song, goes where it did). Called by typeNote, typeOff and editTap (EDIT / Enter on an empty note); no free sect or phrase: a toast and the note goes where it did.
+   To undo: delete slotBlock() and its three calls. */
+function slotBlock(){
+  if (tv !== 'phrase' || pvActive()) return false;
+  const x = cTrack, y = cs.song.y;
+  if (x >= MT || x !== cs.song.x || isBusT(x) || !S.song[y] || S.song[y][x] >= 0) return false;
+  if (pendPlace && pendPlace.p === cPhrase) return false;
+  if (!S.song.some(r => r && r.some(v => v >= 0 && S.chains[v] && S.chains[v].some(q => q[0] === cPhrase)))) return false;
+  newBlock({x, y}, -1);
+  const cid = S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (p < 0) return false;
+  cSect = cid; cPhrase = p; cs.phrase.y = clamp(cs.phrase.y, 0, plen(p) - 1);
+  return true;
+}
 function newBlock(c, src){
   if (src >= 0 && c && c.x < NT && busNo(c.x, src)) return;   // NO NOTES INTO A BUS (12 Nov, owner): a copy of a pattern with notes
   if (c && c.x < NT) busHint(c.x);
@@ -38154,6 +38172,7 @@ function typeNote(semi){
   if (tv === 'phrase' && busTrack(cTrack) && !(rec.on && tp.on)) return busSay();   // BUS FX ONLY
   if (rec.on && tp.on){ recKey(clamp(kOct * 12 + semi, 0, 119), audKey); return; }   // REC while playing: at the playhead, not the cursor
   const c = cs[tv]; if (tv !== 'phrase' || PK[c.x] !== 'note' || c.y < 0) return;
+  slotBlock();
   const n = clamp(kOct * 12 + semi, 0, 119), x = c.x;
   setCell('phrase', x, c.y, n); const y = c.y; down1(); after('note', 'phrase', x, y, n);
 }
@@ -38190,7 +38209,7 @@ async function keyType(){
   const x = fbParse(a.trim(), {min:r.min, max:r.max}, show); if (x == null) { toast('Not a value for ' + r.l.trim()); return true; }
   r.set(clamp(x, r.min, r.max)); if (r.after) r.after(); saveS(); draw(); return true;
 }
-function typeOff(){ if (edBlock()) return; const c = cs[tv]; if (tv !== 'phrase' || PK[c.x] !== 'note' || c.y < 0) return; if (busTrack(cTrack)) return busSay(); const x = c.x; setCell('phrase', x, c.y, OFF); const y = c.y; down1(); after('note', 'phrase', x, y, OFF); }
+function typeOff(){ if (edBlock()) return; const c = cs[tv]; if (tv !== 'phrase' || PK[c.x] !== 'note' || c.y < 0) return; if (busTrack(cTrack)) return busSay(); slotBlock(); const x = c.x; setCell('phrase', x, c.y, OFF); const y = c.y; down1(); after('note', 'phrase', x, y, OFF); }
 function typeHex(d){
   if (edBlock()) return;
   const c = cs[tv], k = curKind(), now = performance.now(), key = tv + c.x + ':' + c.y + ':' + cSect + ':' + cPhrase + (tv === 'mixer' && c.y === 7 ? ':m' + (c.mx || 0) : '') + (tv === 'mixer' && mixFv() ? ':v' : '');   // (MASTER, MASTERING, OUT share x and y)
@@ -38941,6 +38960,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [781, '7 Dec', ['Arrange: typing a note (or an OFF) into the Phrase editor while the Arrange cursor sits over an empty slot on that track now makes a new pattern in that slot, as EDIT twice or GEN on an empty cell does (UNIQUE PER TRACK as there), and the note goes into it. Undo takes the note and the new pattern away together. Works from the computer keyboard and the pad\u2019s EDIT. Nothing changes when the slot already has a block.']],
   [780, '7 Dec', ['Low power display: turning it on now switches to the Low power (mustard) skin by default. If you already use one of the Low power skins, it stays.']],
   [779, '6 Dec', ['Native apps: changing one pad’s preset or a knob on a live pad (Machine, Bass, Acid, Voice, the pump synths) now updates just that pad while a song plays, instead of rebuilding every pad (about a second on a big kit). Needs an app build that supports it; older builds work as before.']],
   [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song begins with one bar at 32nd-note resolution. Songs you saved before open exactly as they were.']],
