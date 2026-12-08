@@ -80,6 +80,11 @@ int psRange(int type, const PsynKind* K) {
 }
 inline float toF32(double v) { return v >= 3.4028235677973366e38 ? INFINITY : v <= -3.4028235677973366e38 ? -INFINITY : (float)v; }   // a Float32Array store
 inline double psClamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+// BUILT-IN SEQUENCERS (web build 788, pump-synth-engine.js LIVE_SEQ / pump-synth-worklet.js): the plugin's seq_mode for FREE (ACID 3, BREAK 2; 0: no built-in sequencer on this twin), the beats per step of
+// seq_rate 0..4 (1/32, 1/16T, 1/16, 1/8T, 1/8: SEQ_BEATS), the most catch-up frames played a quantum (CATCH_MAX)
+inline int psSeqFree(int type) { return type == 13 ? 3 : type == 20 ? 2 : 0; }
+const double kSeqBeats[5] = {0.125, 1.0 / 6, 0.25, 1.0 / 3, 0.5};
+constexpr int64_t kCatchMax = 2048;
 
 class PsynEng final : public LiveEng {
  public:
@@ -90,9 +95,11 @@ class PsynEng final : public LiveEng {
     std::memset(oL_, 0, sizeof oL_); std::memset(oR_, 0, sizeof oR_);
   }
   // Control thread: the node's settings (no instance: the pad's instances are bound at a note, see LivePool::runPsyn) and the type's one-time prime. false: not a type.
-  bool make(const LivePadConfig& c) {
+  bool make(const LivePadConfig& c, const PsSeqClk* clk) {
     type_ = c.psyn.type; const PsynKind* K = psyn_kind(type_); if (!K) return false;
     np_ = psyn_param_count(type_); if (np_ <= 0) return false;
+    clk_ = clk; seqFree_ = psSeqFree(type_);   // BUILT-IN SEQUENCER: seq_mode is held 0 by kPsFix (the instances are made so) and set by values() from the song's transport and the pad's seqon
+    if (seqFree_) { seqIx_ = psyn_param_index(type_, "seq_mode"); lenIx_ = psyn_param_index(type_, "seq_length"); rateIx_ = psyn_param_index(type_, "seq_rate"); swingIx_ = psyn_param_index(type_, "swing"); if (seqIx_ < 0) seqFree_ = 0; }
     nb_ = K->kit ? 48 : 60; range_ = psRange(type_, K); trim_ = K->trim;
     for (const PsFix& f : kPsFix) if (f.type == type_) { const int i = psyn_param_index(type_, f.sym); if (i >= 0) fixed_[i] = f.v; }
     for (const PsTmap& m : kPsTmap) if (m.type == type_) { tm_ = &m; for (int k = 0; k < 7; k++) ix_[k] = m.t[k].sym ? psyn_param_index(type_, m.t[k].sym) : -1; }
@@ -108,8 +115,9 @@ class PsynEng final : public LiveEng {
   }
   // Audio thread, allocation-free. bind(): the node plays `p` from now (its lanes start empty; the values are committed and the tempo given at the next block; the first bend is always sent). unbind(): given back.
   bool bound() const { return inst_ != nullptr; }
-  void bind(PsynLiveInst* p) { inst_ = p; for (Lane& l : ln_) l.note = -1; sent_ = -1; dirty_ = true; modOn_ = false; for (double& x : last_) x = std::nan(""); quiet_ = 1e9; if (p && bpm_ > 0) p->tempo(bpm_); }
+  void bind(PsynLiveInst* p) { inst_ = p; for (Lane& l : ln_) l.note = -1; sent_ = -1; dirty_ = true; modOn_ = false; for (double& x : last_) x = std::nan(""); quiet_ = 1e9; if (p && bpm_ > 0) p->tempo(bpm_); gen_ = 0; catchN_ = 0; modeNow_ = -1; }   // (a sequencer that runs: the instance catches up where the song is, chunk())
   PsynLiveInst* unbind() { PsynLiveInst* p = inst_; inst_ = nullptr; return p; }
+  bool armed() const { return seqFree_ && seqon_ >= 0.5; }   // BUILT-IN SEQUENCER: this.p.seqon >= 0.5 on a twin that has one (ACID / BREAK live)
   void process(float* L, float* R, uint32_t n, const LiveEvent* ev, uint32_t nev) override {
     for (uint32_t i = 0; i < nev; i++) if (ev[i].at >= n) dropped_++;
     for (uint32_t base = 0; base < n; base += kQ) { const uint32_t m = n - base < kQ ? n - base : kQ; chunk(L + base, R + base, m, ev, nev, base); }
@@ -124,7 +132,7 @@ class PsynEng final : public LiveEng {
   size_t bytes() const override { return sizeof(*this); }   // (the pad's instances are counted by the pool)
   uint32_t shellDropped() const override { return dropped_; }
   uint32_t shellForced() const override { return 0; }
-  bool idle() const override { return failed_ || (!held() && quiet_ > sr_); }   // the worklet's sleep: no note held and a second of silence
+  bool idle() const override { return failed_ || (!held() && quiet_ > sr_ && !(armed() && inst_)); }   // the worklet's sleep: no note held and a second of silence. A bound instance whose Sequencer is On stays (the web's node, kept: the next PLAY restarts its pattern)
   void fastForward(uint64_t H) override { if (H > clock_) clock_ = H; }       // (asleep, the worklet runs nothing: the instance does not move)
   void setParams(const LivePadConfig& c) override { if (c.kind != LiveKind::Psyn || c.psyn.type != type_) return; apply(c); dirty_ = true; }   // port {set}: applied at the next block (values(), commit)
  private:
@@ -132,12 +140,32 @@ class PsynEng final : public LiveEng {
   struct Lane { int note = -1; const Auto* rate = nullptr; const double* first = nullptr; };
   void apply(const LivePadConfig& c) {   // this.p: the pad's values, Tune / Level / Drive
     for (int i = 0; i < np_ && i < kPsynMaxParams; i++) own_[i] = c.psyn.v[i];
+    seqon_ = std::isfinite(c.psyn.seqon) ? c.psyn.seqon : 0;   // this.p.seqon (build 788)
     tune_ = std::isfinite(c.psyn.tune) ? c.psyn.tune : 0;   // +this.p.tune || 0
     const double lv = std::isfinite(c.psyn.level) ? c.psyn.level : 0, dv = std::isfinite(c.psyn.drive) ? c.psyn.drive : 0;
     tr_ = trim_ * js_pow(10, lv / 20); dr_ = dv > 0.001 ? 1 + dv * dv * 10 : 0; dn_ = dr_ ? 1 / js_tanh(dr_) : 1;
   }
   bool held() const { for (const Lane& l : ln_) if (l.note >= 0) return true; return false; }
-  void values(float* a) const { if (!a) return; for (int i = 0; i < np_; i++) { const double f = fixed_[i], v = f == f ? f : own_[i]; if (std::isfinite(v)) a[i] = toF32(v); } }
+  // the worklet's values(): the fixed values over the pad's, then (ACID / BREAK live) seq_mode = `mode` (FREE while the song plays and the pad's Sequencer is On, else 0)
+  void values(float* a, int mode) const { if (!a) return; for (int i = 0; i < np_; i++) { const double f = fixed_[i], v = f == f ? f : own_[i]; if (std::isfinite(v)) a[i] = toF32(v); } if (seqFree_) a[seqIx_] = (float)mode; }
+  int seqMode() const { return armed() && clk_ && clk_->on ? seqFree_ : 0; }                   // this.run && this.p.seqon >= 0.5 ? this.seqFree : 0
+  // the pattern's loop in frames (068ca7c): length x the step's beats at the song's tempo, twice that when swing meets an odd length
+  int64_t seqLoop() const {
+    auto pv = [&](int ix, double d) { if (ix < 0) return d; const double v = own_[ix]; return v == v ? v : d; };
+    const double len = psClamp(js_round(pv(lenIx_, 16)), 1, 16), ri = psClamp(js_round(pv(rateIx_, 2)), 0, 4), sw = pv(swingIx_, 0);
+    const double bpm0 = bpm_ > 0 ? bpm_ : 120;
+    return (int64_t)js_round(len * kSeqBeats[(int)ri] * (sw != 0 && (int)len % 2 ? 2 : 1) * 60 / std::fmax(1, bpm0) * sr_);
+  }
+  // A start of the song the instance has not seen (the worklet frees it and opens a fresh one, whose FREE clock starts at 0, then plays the time it is late into nowhere). Here, without an allocation: pump's engines
+  // reset their pattern (seqReset: step, clock freePos = 0) when seq_mode changes, so the instance is committed with seq_mode 0 and run for ONE frame (thrown away) when its mode was not already 0, and FREE is committed
+  // in this chunk (dirty_): its clock starts at 0 at this quantum. Then catchN_ = the time since the start (mod one loop, at most 8 s), played a kCatchMax at a time, the output muted until it is done.
+  void seqRestart(uint64_t c0) {
+    int64_t late = (int64_t)js_round((double)c0 - clk_->at * sr_); if (late < 0) late = 0;
+    const int64_t loop = seqLoop(); if (loop > 0) late %= loop;
+    catchN_ = std::min<int64_t>(late, (int64_t)(sr_ * 8));
+    if (modeNow_ != 0) { values(inst_->values(), 0); inst_->commit(); inst_->process(oL_, oR_, 1); modeNow_ = 0; }
+    dirty_ = true;
+  }
   double ownT(int k) const { const int i = ix_[k]; if (i < 0) return std::nan(""); const double f = fixed_[i], v = f == f ? f : own_[i]; return std::isfinite(v) ? v : std::nan(""); }
   double rateAt(int j, uint64_t s) const {
     const Lane& l = ln_[j]; if (!l.rate) return 1;
@@ -174,14 +202,21 @@ class PsynEng final : public LiveEng {
     if (pendBpm_ == pendBpm_) { setBpm(pendBpm_); pendBpm_ = std::nan(""); }
     for (uint32_t k = 0; k < nev; k++) if (ev[k].type == LiveEvType::Bpm && ev[k].at >= base && ev[k].at < base + m && std::isfinite(ev[k].v)) { if (ev[k].at == base) setBpm(ev[k].v); else pendBpm_ = ev[k].v; }
     if (failed_ || !inst_) { std::memset(L, 0, m * sizeof(float)); std::memset(R, 0, m * sizeof(float)); clock_ += m; return; }
+    // BUILT-IN SEQUENCER (ACID / BREAK live): a start not seen yet restarts the pattern (with the catch-up); a change of mode (the stop, the pad's Sequencer switched) is committed in this chunk
+    const int md = seqFree_ ? seqMode() : 0;
+    if (seqFree_) {
+      if (clk_ && clk_->on && clk_->gen != gen_) { gen_ = clk_->gen; if (md) seqRestart(c0); }
+      if (md != modeNow_) dirty_ = true;
+    }
     bool mo = false;
     if (tm_) { if (eng_ && eng_->on) { double v[12]; engRead(*eng_, sample_time((int64_t)c0, sr_), v); mo = modRead(v); } else for (double& x : ef_) x = std::nan(""); }
     if (mo || modOn_) {   // the effective values over the pad's own in the staged array; one commit when they change, one more with the plain values when the modulation ends
       const bool ch = dirty_ || modOn_ != mo || modDiff();
-      if (ch) { float* a = inst_->values(); values(a); if (a) for (int i = 0; i < 7; i++) if (ix_[i] >= 0 && ef_[i] == ef_[i]) a[ix_[i]] = toF32(ef_[i]);
+      if (ch) { float* a = inst_->values(); values(a, md); modeNow_ = md; if (a) for (int i = 0; i < 7; i++) if (ix_[i] >= 0 && ef_[i] == ef_[i]) a[ix_[i]] = toF32(ef_[i]);
         inst_->commit(); dirty_ = false; std::memcpy(last_, ef_, sizeof last_); }
       modOn_ = mo;
-    } else if (dirty_) { values(inst_->values()); inst_->commit(); dirty_ = false; }
+    } else if (dirty_) { values(inst_->values(), md); modeNow_ = md; inst_->commit(); dirty_ = false; }
+    for (int64_t cap = kCatchMax; catchN_ > 0 && cap > 0;) { const int k = (int)std::min<int64_t>(std::min<int64_t>((int64_t)kQ, catchN_), cap); inst_->process(oL_, oR_, k); catchN_ -= k; cap -= k; }   // (the late start: at most kCatchMax frames a quantum)
     // the lanes' notes as MIDI at their frames (the events come sorted by sample, then lane: the worklet's lanes in order at one sample)
     bool any = false; uint32_t bfrom = 0;
     for (uint32_t k = 0; k < nev; k++) {
@@ -209,7 +244,7 @@ class PsynEng final : public LiveEng {
       else for (uint32_t i = bfrom; i < m; i += 32) bend(i, rateAt(bl_, c0 + i), B.note);
     }
     // asleep: no note held and the output silent for a second: the engine is skipped until a note comes
-    if (!held() && !any && quiet_ > sr_) { std::memset(L, 0, m * sizeof(float)); std::memset(R, 0, m * sizeof(float)); clock_ += m; return; }
+    if (!held() && !any && quiet_ > sr_ && md == 0) { std::memset(L, 0, m * sizeof(float)); std::memset(R, 0, m * sizeof(float)); clock_ += m; return; }   // (a running built-in sequencer plays on its own: never asleep)
     inst_->process(oL_, oR_, (int)m);
     double pk = 0, sm = 0;
     for (uint32_t i = 0; i < m; i++) {   // the pad's Level and Drive as the render applies them, and the trim
@@ -217,6 +252,7 @@ class PsynEng final : public LiveEng {
       L[i] = (float)a; R[i] = (float)b; const double q = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (q > pk) pk = q; sm += q;
     }
     if (!(sm - sm == 0)) { std::memset(L, 0, m * sizeof(float)); std::memset(R, 0, m * sizeof(float)); failed_ = true; clock_ += m; return; }   // a NaN / Infinity: silent from here (see the top)
+    if (catchN_ > 0) { std::memset(L, 0, m * sizeof(float)); std::memset(R, 0, m * sizeof(float)); }   // (still catching up with the song: silent until the pattern is where the song is)
     quiet_ = held() || pk > 2e-5 ? 0 : quiet_ + m;
     clock_ += m;
   }
@@ -232,6 +268,9 @@ class PsynEng final : public LiveEng {
   uint64_t clock_ = 0; uint32_t dropped_ = 0;
   const EngFeed* eng_ = nullptr;
   float oL_[kQ], oR_[kQ];
+  // BUILT-IN SEQUENCER (ACID / BREAK live): the pool's transport clock, FREE's seq_mode (0: none), the parameters' indices, the pad's seqon, the start last seen, the catch-up left, the seq_mode last committed (-1: unknown)
+  const PsSeqClk* clk_ = nullptr; int seqFree_ = 0, seqIx_ = -1, lenIx_ = -1, rateIx_ = -1, swingIx_ = -1; double seqon_ = 0;
+  uint32_t gen_ = 0; int64_t catchN_ = 0; int modeNow_ = -1;
 };
 }  // namespace
 
@@ -261,7 +300,7 @@ bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
       case LiveKind::Bass: { auto* e = new LiveEngT<LiveBass>(sr_); n->eng.reset(e); e->shell().core().set(cfg.bass); break; }
       case LiveKind::Vox: { auto* e = new LiveEngT<LiveVox>(sr_); n->eng.reset(e); ok = e->shell().core().set(cfg.vox); break; }   // (false: the lyrics could not be parsed)
       case LiveKind::Acid: { auto* e = new LiveEngT<LiveAcid>(sr_); n->eng.reset(e); e->shell().core().set(cfg.acid); break; }
-      case LiveKind::Psyn: if (j == 0) { auto* e = new PsynEng(sr_); n->eng.reset(e); ok = e->make(cfg); } break;   // step C: the lead (lane 0) holds the instance; lanes 1..3 none (false: pump refused it)
+      case LiveKind::Psyn: if (j == 0) { auto* e = new PsynEng(sr_); n->eng.reset(e); ok = e->make(cfg, &sclk_); } break;   // step C: the lead (lane 0) holds the instance; lanes 1..3 none (false: pump refused it)
       default: { auto* e = new LiveEngT<LiveMach>(sr_); n->eng.reset(e); e->shell().core().set(cfg.mach); break; }
     }
     if (!ok) return nullptr;
@@ -687,6 +726,9 @@ void LivePool::runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float
   if (!n.started && idleSkip_ && booked == 0) { n.skip = true; skipped_++; silentTap(); return; }
   if (!n.started) { eng.seek((uint64_t)q0); n.started = true; }   // (latency 0: no pre-roll)
   PsynEng& pe = static_cast<PsynEng&>(eng); PadSlot& ps = pads_[n.pad];
+  // BUILT-IN SEQUENCER: a pad whose Sequencer is On keeps the instance it binds (its pattern plays on that track), so it binds for a NOTE only: the tempo (booked on every lead at PLAY) or an off must not bind it
+  // to a track the pad does not play on. (Other pads bind for anything booked, as before: nothing is heard from an instance with no note, and it goes back after a second.)
+  if (!pe.bound() && booked > 0 && pe.armed()) { booked = 0; for (Node* l : n.grp) if (l) for (int i = 0; i < l->ntl; i++) if (l->tl[i].type == LiveEvType::NoteOn) booked++; }
   if (!pe.bound() && booked > 0) {   // a note (or an off) for a track with no instance: a free one of the pad's (none free: the node stays silent, counted noNode)
     bool got = false;
     for (size_t i = 0; i < ps.psi.size() && !got; i++) if (!ps.psiOwner[i]) { ps.psiOwner[i] = &n; pe.bind(ps.psi[i].get()); got = true; }
@@ -728,8 +770,17 @@ void LivePool::runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float
   }
 }
 
+void LivePool::seqGo(bool on, double at) {
+  if (!std::isfinite(at)) { st_.refused++; return; }
+  SqT x; x.T = sample_at_or_after(at, sr_); x.at = at; x.on = on;
+  if (nsq_ == 8) { sqApply(sq_[0]); for (int i = 1; i < nsq_; i++) sq_[i - 1] = sq_[i]; nsq_--; }   // (eight waiting: the oldest is taken now)
+  int pos = nsq_; while (pos > 0 && sq_[pos - 1].T > x.T) { sq_[pos] = sq_[pos - 1]; pos--; }
+  sq_[pos] = x; nsq_++;
+}
+
 void LivePool::render(float* const* inL, float* const* inR, int frames, int64_t frame0) {
   if (frames <= 0 || frames > kQuantum) return;
+  { int k = 0; while (k < nsq_ && sq_[k].T <= frame0) sqApply(sq_[k++]); if (k) { for (int i = k; i < nsq_; i++) sq_[i - k] = sq_[i]; nsq_ -= k; } }   // BUILT-IN SEQUENCERS: the starts / stops due at this quantum
   for (Node* n : active_) runNode(*n, frame0, frames, inL, inR);
   qEnd_ = frame0 + frames; lastQ0_ = frame0;
 }

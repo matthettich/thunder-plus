@@ -32,7 +32,7 @@ void SongRenderer::dispatch(const SeqEvent& e) {
   st_.events++;
   switch (e.type) {
     case SEV_TVL: case SEV_TVA: case SEV_TPN: case SEV_MVOL: case SEV_MOUT: if (mix_.event(e)) st_.mixEvents++; return;
-    case SEV_BEAT: if (mix_.event(e)) st_.beats++; return;   // the beat clock (U10)
+    case SEV_BEAT: { const bool was = mix_.clock().on(); if (mix_.event(e)) st_.beats++; if (!was && mix_.clock().on()) players_->live().seqGo(true, std::max(e.t, mix_.now())); return; }   // the beat clock (U10); its first beat starts the built-in sequencers (web 788, sqGoAll)
     case SEV_FXC: case SEV_FXP: if (fx_) fx_->event(e, mix_.now(), mix_); return;
     case SEV_CHC: if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: counted as ignored below when there is no chains host
     case SEV_TEMPO: if (chains_) chains_->event(e); break;               // the chains' transport; the Players still see it (the live bass nodes follow the tempo)
@@ -147,7 +147,7 @@ void SongRenderer::quantum() {
     for (int i = 0; i < k; i++) { dispatch(evs_[i]); players_->samplePeak(); }
   }
   if (midi) { [[maybe_unused]] const bool ok = midi_end(midi_, t0, seq_->time(), seq_->bpm(), seq_->alive()); assert(ok); }   // C. book the outbox, the clock, the LFOs and publish
-  if (!liveReleased_ && !seq_->alive()) { liveReleased_ = true; players_->songOver(seq_->time()); }   // C4: live voices are held until the song's end (the page cuts there; an unknown-length render must be able to end)
+  if (!liveReleased_ && !seq_->alive()) { liveReleased_ = true; players_->songOver(seq_->time()); players_->live().seqGo(false, seq_->time()); }   // (the built-in sequencers stop with the song: the page cuts the render there)   // C4: live voices are held until the song's end (the page cuts there; an unknown-length render must be able to end)
   // 2. the voices into their tracks' inputs, then the mixer
   players_->render(mix_.inputsL(), mix_.inputsR(), N, t0, qFrame_);
   if (tap_) tap_(tapUser_, mix_.inputsL(), mix_.inputsR(), N, qFrame_);
