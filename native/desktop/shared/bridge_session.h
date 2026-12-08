@@ -100,6 +100,12 @@ class BridgeSession {
   // H7
   std::string wantedOut_, wantedIn_;            // what the page chose (kept when a device is gone and the default plays: it is reported, not forgotten)
   AudioInConfig inCfg_;
+  // NAT-035: the watcher thread reads wantedOut_ and inCfg_.inId while the worker writes them. The worker writes them
+  // only under selM_; the watcher copies them under selM_ once per round. (The worker's own reads need no lock: it is
+  // the only writer.) Never taken on an audio thread.
+  std::mutex selM_;
+  void setWantedOut(const std::string& v) { std::lock_guard<std::mutex> g(selM_); wantedOut_ = v; }
+  void setInCfg(const AudioInConfig& v) { std::lock_guard<std::mutex> g(selM_); inCfg_ = v; }
   std::string lastDevList_;
   std::atomic<int64_t> wakeSecondNs_{0};         // steady ns at which the second wake rebuild is due (0: none)
   std::atomic<uint32_t> lifeGen_{0};             // bumped around every open / rebuild of the output (the watcher's stall rule skips a round that saw one)
