@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <exception>
 
 #include "host_clock.h"
 #include "text_util.h"
@@ -42,9 +43,9 @@ bool InputCapture::open(const AudioInConfig& cfg, std::string* err) {
   std::string se;
   if (!in->start(&se)) { in->close(); ring_.free_(); if (err) *err = se.empty() ? "the input did not start" : se; return false; }
   info_ = inf; in_ = std::move(in);
-  chans_.clear(); peaks_.clear(); recording_ = false; cur_.reset();
+  chans_.clear(); peaks_.clear(); recording_ = false; cur_.reset(); drainFailed_ = false; drainError_.clear();
   run_ = true;
-  th_ = std::thread([this] { drain(); });
+  th_ = std::thread([this] { try { drain(); } catch (...) { std::lock_guard<std::mutex> g(m_); failLocked("capture drain failed"); } });
   return true;
 }
 
@@ -89,12 +90,20 @@ bool InputCapture::start(std::string* err) {
 int InputCapture::stop(std::string* err) {
   std::lock_guard<std::mutex> g(m_);
   if (!recording_ || !cur_) { if (err) *err = "rec.stop: no take is running"; return -1; }
+  // frames the capture thread had already queued when the stop came belong to the take: take them here, under m_ (the drain thread cannot be taking meanwhile), up to the count queued now
+  // (NAT-004). A failure in that drain marks the take failed; it is still published.
+  if (!drainFailed_) {
+    try { std::vector<float> buf; size_t left = ring_.framesWaiting(); while (left > 0) { const uint32_t n = drainLocked(buf, left); if (n == 0) break; left -= std::min<size_t>(left, n); } }
+    catch (const std::exception& ex) { failLocked(ex.what()); }
+    catch (...) { failLocked("capture drain failed"); }
+  }
   recording_ = false;
   const int64_t startNs = curFrame0_ == UINT64_MAX ? startNs_.load(std::memory_order_acquire) : curStartNs_;   // the stream's frame-0 time as it stood when the take began
   const double lat = (double)cur_->latencyFrames;
   const uint64_t f0 = curFrame0_ == UINT64_MAX ? 0 : curFrame0_;
   cur_->hostNs0 = startNs + (int64_t)(((double)f0 - lat) * 1e9 / (info_.sampleRate > 0 ? info_.sampleRate : 48000.0));
   cur_->full = takeFull_;
+  if (drainFailed_ && !cur_->failed) { cur_->failed = true; cur_->error = drainError_; }
   takes_[cur_->id] = cur_;
   const int id = cur_->id;
   cur_.reset();
@@ -106,50 +115,75 @@ void InputCapture::freeTake(int id) { std::lock_guard<std::mutex> g(m_); takes_.
 
 std::vector<float> InputCapture::readPeaks() { std::lock_guard<std::mutex> g(m_); std::vector<float> p = peaks_; std::fill(peaks_.begin(), peaks_.end(), 0.f); return p; }
 
+// One pass over what the ring holds now (m_ held by the caller): up to `maxFrames` frames, peaks, and the take. Returns the frames consumed. May throw (allocation): the callers catch.
+uint32_t InputCapture::drainLocked(std::vector<float>& buf, size_t maxFrames) {
+  const int ch = (int)ring_.channels();
+  const size_t waiting = ring_.framesWaiting();
+  if (waiting == 0 || maxFrames == 0) return 0;
+  const uint32_t want = (uint32_t)std::min<size_t>(std::min<size_t>(waiting, maxFrames), 48000);
+  buf.resize((size_t)want * (size_t)ch);
+  uint64_t f0 = 0;
+  const uint32_t got = ring_.take(buf.data(), want, &f0);
+  if (got == 0) return 0;
+  // a gap: the capture thread dropped callbacks between the last frame we saw and this one. A take is filled with silence for it, in place, but only if the silence fits under the take cap:
+  // the cap is checked BEFORE anything grows (NAT-001), so a long stall cannot allocate past it. Omitted gap frames are already counted by dropped(), not again in `lost`.
+  if (f0 > nextFrame_ && recording_ && cur_ && !takeFull_ && curFrame0_ != UINT64_MAX) {
+    const uint64_t gap = f0 - nextFrame_;
+    const uint64_t perFrame = (uint64_t)chans_.size() * 4u;
+    const uint64_t used = (uint64_t)cur_->frames * perFrame;
+    const uint64_t room = maxTakeBytes_ > 0 && (uint64_t)maxTakeBytes_ > used ? ((uint64_t)maxTakeBytes_ - used) / (perFrame ? perFrame : 1) : 0;
+    cur_->gaps++;
+    if (gap > room) { takeFull_ = true; cur_->full = true; }
+    else {
+      if (drainFault_) drainFault_();
+      for (auto& d : cur_->data) d.insert(d.end(), (size_t)gap, 0.f);
+      cur_->frames += (int64_t)gap;
+    }
+  }
+  nextFrame_ = f0 + got;
+  for (size_t k = 0; k < chans_.size(); k++) {
+    const int c = chans_[k]; float pk = peaks_[k];
+    for (uint32_t i = 0; i < got; i++) { const float v = std::fabs(buf[(size_t)i * (size_t)ch + (size_t)c]); if (v > pk) pk = v; }
+    peaks_[k] = pk;
+  }
+  if (recording_ && cur_ && takeFull_) { cur_->lost += (int64_t)got; }   // a full take stops growing; the frames that no longer fit are counted
+  else if (recording_ && cur_) {
+    if (curFrame0_ == UINT64_MAX) { curFrame0_ = f0; curStartNs_ = startNs_.load(std::memory_order_acquire); }
+    const int64_t bytes = (cur_->frames + (int64_t)got) * (int64_t)chans_.size() * 4;
+    if (bytes > maxTakeBytes_) { takeFull_ = true; cur_->full = true; cur_->lost += (int64_t)got; }
+    else {
+      if (drainFault_) drainFault_();
+      for (size_t k = 0; k < chans_.size(); k++) {
+        auto& d = cur_->data[k]; const size_t o = d.size(); d.resize(o + got);
+        const int c = chans_[k];
+        for (uint32_t i = 0; i < got; i++) d[o + i] = buf[(size_t)i * (size_t)ch + (size_t)c];
+      }
+      cur_->frames += (int64_t)got;
+    }
+  }
+  return got;
+}
+
+// A failure in the drain (an allocation, in practice): the take stops growing and is marked failed (it stays stop()-able with what it holds), the error is kept, the thread ends. m_ held.
+void InputCapture::failLocked(const char* what) noexcept {
+  drainFailed_ = true; takeFull_ = true;
+  try { drainError_ = what ? what : "capture drain failed"; } catch (...) {}
+  if (cur_) { cur_->full = true; cur_->failed = true; try { cur_->error = drainError_; } catch (...) {} }
+}
+
 void InputCapture::drain() {
   std::vector<float> buf;
   while (run_.load()) {
-    uint32_t got = 0; uint64_t f0 = 0; int ch = 0;
+    uint32_t got = 0;
     {
       std::lock_guard<std::mutex> g(m_);
       if (!in_) break;
-      ch = (int)ring_.channels();
-      const size_t waiting = ring_.framesWaiting();
-      if (waiting > 0) {
-        const uint32_t want = (uint32_t)std::min<size_t>(waiting, 48000);
-        buf.resize((size_t)want * (size_t)ch);
-        got = ring_.take(buf.data(), want, &f0);
-      }
-      if (got > 0) {
-        // a gap: the capture thread dropped callbacks between the last frame we saw and this one. A take is filled with silence for it, in place.
-        if (f0 > nextFrame_ && recording_ && cur_ && !takeFull_) {
-          const uint64_t gap = f0 - nextFrame_;
-          if (curFrame0_ != UINT64_MAX) { for (auto& d : cur_->data) d.insert(d.end(), (size_t)gap, 0.f); cur_->frames += (int64_t)gap; cur_->gaps++; }
-        }
-        nextFrame_ = f0 + got;
-        for (size_t k = 0; k < chans_.size(); k++) {
-          const int c = chans_[k]; float pk = peaks_[k];
-          for (uint32_t i = 0; i < got; i++) { const float v = std::fabs(buf[(size_t)i * (size_t)ch + (size_t)c]); if (v > pk) pk = v; }
-          peaks_[k] = pk;
-        }
-        if (recording_ && cur_ && takeFull_) { cur_->lost += (int64_t)got; }   // a full take stops growing; the frames that no longer fit are counted
-        else if (recording_ && cur_) {
-          if (curFrame0_ == UINT64_MAX) { curFrame0_ = f0; curStartNs_ = startNs_.load(std::memory_order_acquire); }
-          const int64_t bytes = (cur_->frames + (int64_t)got) * (int64_t)chans_.size() * 4;
-          if (bytes > maxTakeBytes_) { takeFull_ = true; cur_->full = true; cur_->lost += (int64_t)got; }
-          else {
-            for (size_t k = 0; k < chans_.size(); k++) {
-              auto& d = cur_->data[k]; const size_t o = d.size(); d.resize(o + got);
-              const int c = chans_[k];
-              for (uint32_t i = 0; i < got; i++) d[o + i] = buf[(size_t)i * (size_t)ch + (size_t)c];
-            }
-            cur_->frames += (int64_t)got;
-          }
-        }
-      }
+      try { got = drainLocked(buf, 48000); }
+      catch (const std::exception& ex) { failLocked(ex.what()); return; }
+      catch (...) { failLocked("capture drain failed"); return; }
     }
     if (got == 0) std::this_thread::sleep_for(std::chrono::milliseconds(4));
-    emitRec();
+    try { emitRec(); } catch (...) {}   // a throwing host callback must not end the process either
   }
 }
 
@@ -164,7 +198,7 @@ void InputCapture::emitRec() {
     lastEmitNs_ = now;
     js = "{\"t\":\"rec\",\"pk\":[";
     for (size_t k = 0; k < peaks_.size(); k++) { char b[32]; std::snprintf(b, sizeof b, "%s%.4f", k ? "," : "", (double)peaks_[k]); js += b; peaks_[k] = 0.f; }
-    js += std::string("],\"frames\":") + std::to_string(cur_ ? (long long)cur_->frames : 0LL) + ",\"rec\":" + (recording_ ? "true" : "false") + ",\"full\":" + (takeFull_ ? "true" : "false") + ",\"dropped\":" + std::to_string((unsigned long long)dropped_.load()) + "}";
+    js += std::string("],\"frames\":") + std::to_string(cur_ ? (long long)cur_->frames : 0LL) + ",\"rec\":" + (recording_ ? "true" : "false") + (drainFailed_ ? ",\"error\":true" : "") + ",\"full\":" + (takeFull_ ? "true" : "false") + ",\"dropped\":" + std::to_string((unsigned long long)dropped_.load()) + "}";
   }
   emit_(js);
 }
