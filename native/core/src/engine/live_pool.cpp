@@ -62,6 +62,11 @@ const PsTmap kPsTmap[] = {
   {6, {{nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {"attack", 1, 8000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 12000, 0}}},   // TRACT
   {11, {{nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {"attack", 1, 8000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 12000, 0}}},   // FREEZE
   {12, {{"cutoff", 20, 16000, 0}, {"res", 0, 100, 0}, {"filter_env", -4, 8, 0}, {"attack", 0.5, 5000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 10000, 0}}},   // WOB
+  {13, {{"cutoff", 40, 12000, 0}, {"res", 0, 100, 0}, {"env_mod", 0, 100, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}}},   // ACID: cutoff, resonance, envelope amount; no DEC (its Decay is the filter envelope's), atk / sus / rel do nothing in the live sound
+  {15, {{nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {"decay", 0.05, 20, 1}, {nullptr, 0, 0, 0}, {"damp", 0.02, 10, 1}}},   // MODAL (seconds, as COIL): ring time and key-up damping
+  {17, {{nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {nullptr, 0, 0, 0}, {"attack", 0.5, 5000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 10000, 0}}},   // PRISM: amp envelope only
+  {18, {{"cutoff", 30, 18000, 0}, {"reso", 0, 100, 0}, {"env_cut", -100, 100, 0}, {"attack", 0.5, 5000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 10000, 0}}},   // VECTOR
+  {19, {{"cutoff", 20, 20000, 0}, {"reso", 0, 100, 0}, {"env_amt", -100, 100, 0}, {"attack", 1, 8000, 0}, {"decay", 1, 10000, 0}, {"sustain", 0, 100, 0}, {"release", 1, 12000, 0}}},   // ZIP
 };
 // FIXED (rendered and live: the plugins' own sequencers off) and LIVE_FIXED (pump-synth-engine.js: the widest bend, so a slide is one bend): {type, symbol, value}
 struct PsFix { int type; const char* sym; double v; };

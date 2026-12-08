@@ -131,6 +131,24 @@ int main() {
       if (q0 == at) { SeqEvent g; g.type = SEV_ENG; g.t = (double)q0 / SR; g.track = 0; for (double& v : g.engC) v = -1; for (double& v : g.engO) v = 0; g.engC[0] = 20; le.eng(g); } });
     CHECK(differ(a, e1, (size_t)at) > 1000 && differ(a, e1) == differ(a, e1, (size_t)at), "a CUT command (engine target) on a held MONO note is heard from its quantum (%zu differ)", differ(a, e1, (size_t)at)); }
 
+  // ---- (3b) the engine targets of ACID / MODAL / PRISM / VECTOR / ZIP live (build 787 TMAP rows): the command, sent before the note, changes the sound; ACID's DEC (no row) does nothing
+  { struct Row { int type; int lane; double v; const char* what; const char* own; };   // own: the pad's own values (a time target needs one to scale from, as in the worklet)   // lane: engC index (0 cut, 1 res, 2 dec, 3 atk, 4 rel)
+    const Row rows[] = {{13, 0, 20, "ACID CUT", ""}, {13, 1, 200, "ACID RES", ""}, {15, 2, 200, "MODAL DEC", "\"decay\":1"}, {15, 4, 200, "MODAL REL", "\"damp\":0.5"},
+                        {17, 3, 250, "PRISM ATK", "\"attack\":10"}, {17, 2, 20, "PRISM DEC", "\"decay\":500,\"sustain\":30"},
+                        {18, 0, 20, "VECTOR CUT", ""}, {18, 3, 250, "VECTOR ATK", "\"attack\":10"}, {19, 0, 20, "ZIP CUT", ""}, {19, 1, 200, "ZIP RES", ""}};
+    for (const Row& r : rows) {
+      LivePool lp(SR), lq(SR); LivePadConfig c; if (!cfgOf(r.type, &c, 1, std::string(r.type == 19 ? "\"refresh\":2" : "") + (r.type == 19 && *r.own ? "," : "") + r.own)) { CHECK(false, "%s: config", r.what); continue; }
+      lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y;
+      renderPool(lp, 1.5, a, b, [&](int64_t q0) { if (q0 == 0) { lp.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lp.off(offEv(1.0, 0)); } });
+      renderPool(lq, 1.5, x, y, [&](int64_t q0) { if (q0 == 0) { SeqEvent g; g.type = SEV_ENG; g.t = 0; g.track = 0; for (double& v : g.engC) v = -1; for (double& v : g.engO) v = 0; g.engC[r.lane] = r.v; lq.eng(g);
+        lq.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lq.off(offEv(1.0, 0)); } });
+      CHECK(peak(x) > 1e-4 && peak(x) < 100 && differ(a, x) > 500, "%s reaches the live engine (%zu samples differ)", r.what, differ(a, x)); }
+    LivePool lp(SR), lq(SR); LivePadConfig c; cfgOf(13, &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y;
+    renderPool(lp, 1.0, a, b, [&](int64_t q0) { if (q0 == 0) { lp.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lp.off(offEv(0.5, 0)); } });
+    renderPool(lq, 1.0, x, y, [&](int64_t q0) { if (q0 == 0) { SeqEvent g; g.type = SEV_ENG; g.t = 0; g.track = 0; for (double& v : g.engC) v = -1; for (double& v : g.engO) v = 0; g.engC[2] = 200; lq.eng(g);
+      lq.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lq.off(offEv(0.5, 0)); } });
+    CHECK(differ(a, x) == 0, "ACID has no DEC target: the command changes nothing (%zu differ)", differ(a, x)); }
+
   // ---- (4) poly lanes and the shared instances
   { LivePool lp(SR), lq(SR); LivePadConfig c; cfgOf(1, &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y;
     const double r[3] = {1, std::pow(2.0, 4.0 / 12), std::pow(2.0, 7.0 / 12)};
