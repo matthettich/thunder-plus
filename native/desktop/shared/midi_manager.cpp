@@ -50,8 +50,9 @@ void MidiManager::engineStarted() {
     return (rc == -1000 && eng->running()) ? THUNDER_LIVE_E_BUSY : rc;   // a timeout BEFORE fn started is BUSY (fn never runs on this thread; nothing changed: a retry is safe); -1001 passes through
   });
   readerRun_ = true;
-  reader_ = std::thread([this] { readerMain(); });
-  { std::lock_guard<std::mutex> g(wakeMu_); if (!scanStarted_) { scanStarted_ = true; stop_ = false; scan_ = std::thread([this] { scanMain(); }); } wake_ = true; }
+  readerFault_.clear();
+  reader_ = std::thread([this] { tpa::guardedRun("midi reader", &readerFault_, [this] { readerMain(); }); });   // NAT-015: a failure ends the reader (nothing more is forwarded); readerFailed() says so
+  { std::lock_guard<std::mutex> g(wakeMu_); if (!scanStarted_) { scanStarted_ = true; stop_ = false; scan_ = std::thread([this] { tpa::guardedRun("midi scan", &scanFault_, [this] { scanMain(); }); }); } wake_ = true; }
   wakeCv_.notify_all();
 }
 
@@ -180,8 +181,11 @@ void MidiManager::scanMain() {
       wakeCv_.wait_for(lk, std::chrono::seconds(3), [&] { return wake_ || stop_; });
       if (stop_) return;
       wake_ = false; }
-    rescan();
-    publish();   // on every change and every 3 s: the counters (late, sent) move too
+    // NAT-015: one pass is guarded, so a failing backend / allocation leaves the last-known port tables as they were and the next pass (3 s, or a hot-plug) tries again; scanFailed() records that it happened
+    tpa::guardedRun("midi scan pass", &scanFault_, [this] {
+      rescan();
+      publish();   // on every change and every 3 s: the counters (late, sent) move too
+    });
   }
 }
 

@@ -23,6 +23,7 @@
 
 #include "ahead_ring.h"
 #include "short_read_fade.h"
+#include "thread_guard.h"
 #include "live_events.h"
 #include "thunder/live.h"
 
@@ -188,6 +189,9 @@ class LiveEngine {
   // Returns -1000 when the control thread is not running, or the wait timed out BEFORE the control thread started `fn` (the task is dropped: it never runs, nothing changed).
   // Returns -1001 when the wait timed out while `fn` was already RUNNING (or its E_BUSY retries were): UNKNOWN, the work may still be applied (a load may be half or fully in). The caller must not assume "nothing changed".
   int call(std::function<int(thunder_live*)> fn, int timeoutMs = 5000);
+  bool threadFailed() const { return fault_.failed(); }              // NAT-006: a worker (control, poller, renderer) threw and ended; or a control task threw (it completed with E_INTERNAL)
+  const char* threadFaultText() const { return fault_.what(); }      // the first failure's text; threadFaultWhere() names the thread
+  const char* threadFaultWhere() const { return fault_.where(); }
   bool running() const { return run_.load(); }   // the control thread is up: a -1000 from call() with running() true was a TIMEOUT, not "no control thread"
 
   // The host's output latency (frames) and xrun count as the stream knows them; the poller passes them to thunder_live_host_stats.
@@ -242,6 +246,8 @@ class LiveEngine {
   std::condition_variable qcv_;
   std::deque<std::shared_ptr<Task>> q_;
   std::atomic<bool> run_{false};
+  bool controlDead_ = false;                  // qm_: the control thread ended by an exception: call() answers -1000
+  ThreadFault fault_;
   std::thread control_, poller_;
 
   // F4d step 3

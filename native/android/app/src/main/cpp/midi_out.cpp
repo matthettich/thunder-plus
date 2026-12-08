@@ -164,6 +164,7 @@ bool MidiHost::startLocked(thunder_midi* core, bool external, double sr, TsFn ts
   for (int p = 0; p < 4; p++) { applyAssignLocked(p); thunder_midiout_set_clock(o_, p, clock_[p] ? 1 : 0); thunder_midiout_set_gear(o_, p, gear_[p]); }
   if (outLatNs_.load(std::memory_order_relaxed) > 0) thunder_midiout_set_out_latency(o_, outLatNs_.load(std::memory_order_relaxed));
   stop_.store(false, std::memory_order_release);
+  fault_.clear();
   sender_ = std::thread(&MidiHost::senderMain, this);
   running_.store(true, std::memory_order_release);
   return true;
@@ -429,6 +430,9 @@ void MidiHost::senderMain() {
   tid_.store((int)syscall(SYS_gettid), std::memory_order_release);
 #endif
   if (g_enter) g_enter();
+  // NAT-033: a backend send (a long SysEx: CoreMIDI's packet vector, WinMM's Long) can throw bad_alloc. The pump loop and the final hand-over are each guarded: a failure ends the loop (the failure is
+  // recorded: senderFailed()), the hand-over still runs so the held messages are released, and g_leave always runs (the JVM detach), so engineStop() joins a sender that has already finished.
+  guardedRun("midi sender", &fault_, [this] {
   const int64_t kMaxSleep = 2000000, kEarly = 300000;
   while (!stop_.load(std::memory_order_acquire)) {
     int64_t next = INT64_MAX;
@@ -444,9 +448,9 @@ void MidiHost::senderMain() {
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
     } else sched_yield();
   }
+  });
   // told to stop: hand over whatever the core has due, then send every held message at once, in order (a Stop or a note-off must not be lost with the array)
-  { int64_t next = INT64_MAX; thunder_midiout_pump(o_, &next); }
-  flushAllHeld();
+  guardedRun("midi sender stop", &fault_, [this] { { int64_t next = INT64_MAX; thunder_midiout_pump(o_, &next); } flushAllHeld(); });
   if (g_leave) g_leave();
 }
 

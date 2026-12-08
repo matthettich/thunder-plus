@@ -23,6 +23,7 @@
 #include "live_host.h"
 #include "midi_backend.h"
 #include "midi_in.h"
+#include "thread_guard.h"
 
 namespace tpd {
 
@@ -56,6 +57,10 @@ class MidiManager : public MidiService, public MidiControl {
   bool rescan();
   uint64_t inDropped() const;                 // packets the OS callbacks had to drop (ring full)
   uint64_t inMessages() const { return inMsgs_.load(); }
+  // NAT-015: a scan pass or the reader threw (logged; see thread_guard.h). A scan failure is retried at the next pass; a reader failure ends the reader until the next engineStarted().
+  bool scanFailed() const { return scanFault_.failed(); }
+  bool readerFailed() const { return readerFault_.failed(); }
+  const char* workerFaultText() const { return readerFault_.failed() ? readerFault_.what() : scanFault_.what(); }
 
  private:
   struct InPort { MidiEntry e; std::shared_ptr<MidiRxRing> ring; tpa::MidiInParser parser; };
@@ -65,6 +70,7 @@ class MidiManager : public MidiService, public MidiControl {
   static int64_t nowFn();
 
   std::shared_ptr<MidiBackend> be_;
+  tpa::ThreadFault scanFault_, readerFault_;   // NAT-015
   Emit emit_;
 
   std::mutex mu_;                             // the registries and port tables (control + scan)

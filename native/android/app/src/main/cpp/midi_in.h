@@ -45,6 +45,7 @@ MidiInSink midiInSink();
 // Android only (midi_jni.cpp): the shared reader thread of the attached MIDI-in ports runs between these two (the live engine's start and teardown). Stop joins with a 200 ms bound.
 void midiInStart();
 void midiInStop();
+bool midiInFailed();   // NAT-016: the reader thread threw and ended its generation (midi_jni.cpp; Android only)
 
 }  // namespace tpa
 #endif

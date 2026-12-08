@@ -90,9 +90,9 @@ bool LiveEngine::create(const Config& c, std::string* err) {
 
 void LiveEngine::startThreads() {
   if (!L_ || run_.exchange(true)) return;
-  control_ = std::thread([this] { controlLoop(); });
-  poller_ = std::thread([this] { pollLoop(); });
-  if (cfg_.renderAhead) renderer_ = std::thread([this] { renderLoop(); });
+  control_ = std::thread([this] { if (!guardedRun("live control", &fault_, [this] { controlLoop(); })) { { std::lock_guard<std::mutex> g(qm_); controlDead_ = true; } drainQueue(); } });   // NAT-006: waiters are let go, call() answers -1000
+  poller_ = std::thread([this] { guardedRun("live poller", &fault_, [this] { pollLoop(); }); });
+  if (cfg_.renderAhead) renderer_ = std::thread([this] { if (!guardedRun("live renderer", &fault_, [this] { renderLoop(); })) guardedRun("live renderer stop hook", &fault_, [this] { if (hooks_.stop) hooks_.stop(hooks_.user); }); });
 }
 
 void LiveEngine::stopThreads() {
@@ -100,6 +100,7 @@ void LiveEngine::stopThreads() {
   { std::lock_guard<std::mutex> g(qm_); }
   qcv_.notify_all();
   if (control_.joinable()) control_.join();
+  { std::lock_guard<std::mutex> g(qm_); controlDead_ = false; }   // a restart may start a new control thread
   drainQueue();   // B4: BEFORE the poller join: the poller's state / tick hook may be waiting in call() on a task the control thread never popped
   if (poller_.joinable()) poller_.join();
   drainQueue();
@@ -426,7 +427,7 @@ int LiveEngine::call(std::function<int(thunder_live*)> fn, int timeoutMs) {
   t->fn = std::move(fn);
   t->deadlineNs = monoNs() + (int64_t)timeoutMs * 1000000LL;
   { std::lock_guard<std::mutex> g(qm_);
-    if (!run_.load()) return -1000;   // A5 (verifier): stopThreads may have drained q_ since the check above: a task pushed now would never be run or completed
+    if (!run_.load() || controlDead_) return -1000;   // (NAT-006: the control thread died) A5 (verifier): stopThreads may have drained q_ since the check above: a task pushed now would never be run or completed
     q_.push_back(t); }
   qcv_.notify_all();
   std::unique_lock<std::mutex> lk(t->m);
@@ -447,7 +448,8 @@ void LiveEngine::controlLoop() {
     bool skip; { std::lock_guard<std::mutex> g(t->m); skip = t->abandoned; if (!skip) t->started = true; }
     if (!skip) {
       for (;;) {
-        rc = t->fn(L_);
+        rc = THUNDER_LIVE_E_INTERNAL;   // NAT-006: a task that throws completes with an error (its caller is told at once, not at the timeout); the control thread goes on
+        guardedRun("live control task", &fault_, [&] { rc = t->fn(L_); });
         if (rc != THUNDER_LIVE_E_BUSY || !run_.load() || monoNs() > t->deadlineNs) break;
         // E_BUSY: nothing changed, the caller owns the retry, and only a process call empties a ring: wait for the next one (at most 20 ms), collect, retry.
         const int64_t c0 = procCalls_.load(std::memory_order_acquire);   // (F4d step 3: the process call, whoever makes it: the callback, or the renderer thread)

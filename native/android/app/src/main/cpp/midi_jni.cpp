@@ -18,6 +18,7 @@
 
 #include "midi_in.h"
 #include "midi_out.h"
+#include "thread_guard.h"
 
 #define LOG_TAG "ThunderMidi"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -93,7 +94,7 @@ InTable& inTable() { static InTable* t = new InTable; return *t; }   // never de
 struct InCtx { uint64_t token; int64_t ts; };
 void inEmit(void* user, const tpa::MidiInMsg& m) { const InCtx* c = static_cast<const InCtx*>(user); if (tpa::MidiInSink s = tpa::midiInSink()) s(c->token, c->ts, m); }
 
-void inLoop(uint64_t myGen) {
+void inLoop(uint64_t myGen) {   // the reader body; inReader() below is the thread entry
   InTable& t = inTable();
   uint8_t buf[1024];
   for (;;) {
@@ -116,6 +117,17 @@ void inLoop(uint64_t myGen) {
   }
 }
 
+// NAT-016: the thread entry. An exception from the parser or the engine sink (event JSON) ends THIS reader generation instead of the process: the table says it is stopped and gone (run = false,
+// exitedGen = myGen), so midiInStart() can start a clean generation and midiInStop() does not wait for it. The ports and their parsers stay attached; the failure is logged and midiInFailed() is true
+// until the next midiInStart().
+tpa::ThreadFault g_inFault;
+void inReader(uint64_t myGen) {
+  if (tpa::guardedRun("midi in reader", &g_inFault, [myGen] { inLoop(myGen); })) return;
+  InTable& t = inTable();
+  { std::lock_guard<std::mutex> lk(t.mu); if (t.gen == myGen) t.run = false; t.exitedGen = myGen; }
+  t.cv.notify_all();
+}
+
 JavaVM* g_vm = nullptr;
 }  // namespace
 
@@ -128,10 +140,11 @@ void midiInStart() {
   { std::lock_guard<std::mutex> lk(t.mu);
     if (t.run) return;
     t.run = true; t.gen++; old = std::move(t.th);
-    t.th = std::thread(inLoop, t.gen); }
+    g_inFault.clear(); t.th = std::thread(inReader, t.gen); }
   if (old.joinable()) old.detach();
   t.cv.notify_all();
 }
+bool midiInFailed() { return g_inFault.failed(); }   // NAT-016
 void midiInStop() {
   InTable& t = inTable();
   std::thread th; uint64_t g;

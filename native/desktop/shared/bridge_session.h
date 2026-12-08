@@ -19,6 +19,7 @@
 #include "live_host.h"
 #include "put_store.h"
 #include "recovery_store.h"
+#include "thread_guard.h"
 
 namespace tpd {
 
@@ -42,6 +43,9 @@ struct SessionIo {
 
 class BridgeSession {
  public:
+  // NAT-018: the event pump or the device watcher threw and ended (logged; the page was told with an `err` event where it could be). Any thread.
+  bool threadFailed() const { return fault_.failed(); }
+  const char* threadFaultText() const { return fault_.what(); }
   using Emit = std::function<void(const std::string& lines)>;
   // `recovery`: the recovery copy (null or not enabled: caps.recoveryPut is false and recovery.* answer "no recovery copy").
   BridgeSession(LiveHost& host, Emit emit, RecoveryStore* recovery = nullptr, SessionIo io = SessionIo());
@@ -110,6 +114,7 @@ class BridgeSession {
   std::atomic<int64_t> wakeSecondNs_{0};         // steady ns at which the second wake rebuild is due (0: none)
   std::atomic<uint32_t> lifeGen_{0};             // bumped around every open / rebuild of the output (the watcher's stall rule skips a round that saw one)
   std::atomic<uint64_t> stallCb_{0}; std::atomic<uint32_t> stallGen_{0};   // what the watcher saw when it asked for a stall rebuild
+  tpa::ThreadFault fault_;                       // NAT-018: the pump or the device watcher threw (both threads end; the live audio stream and the worker go on)
   std::thread watch_; std::mutex wm_; std::condition_variable wcv_; bool watchStop_ = false;
 };
 
