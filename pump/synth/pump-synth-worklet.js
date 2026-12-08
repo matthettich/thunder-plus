@@ -17,7 +17,7 @@ const LANES = 4;
 const WASI = {wasi_snapshot_preview1:{fd_close:() => 0, fd_seek:() => 0, fd_write:() => 0, proc_exit:() => 0}};
 /* ENGINE TARGETS (docs/mod/ENGINE-TARGETS-DESIGN.md sections 2-4): per instrument type (the wasm's type id), the plugin's own
  * symbols for the seven targets, as [symbol, min, max] from pump-synth-meta.js (cutoff in Hz, res / sustain in %, the amp
- * times in ms, filter_env in % (WOB: octaves)). A type that is not here (the kits, FOLD: no cutoff or
+ * times in ms, filter_env in % (WOB: octaves)). A type that is not here (the kits, FOLD, PHASE: no cutoff or
  * envelope of their own) ignores the twelve parameters. tests/eng-targets-pump.test.js checks this table against the meta. */
 const TARGETS = ['cut', 'res', 'env', 'atk', 'dec', 'sus', 'rel'];
 const TMAP = {
@@ -29,6 +29,11 @@ const TMAP = {
   6:{atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // TRACT: the amp envelope only
   11:{atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // FREEZE: the amp envelope only
   12:{cut:['cutoff', 20, 16000], res:['res', 0, 100], env:['filter_env', -4, 8], atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // WOB
+  13:{cut:['cutoff', 40, 12000], res:['res', 0, 100], env:['env_mod', 0, 100]},   // ACID: cutoff, resonance, envelope amount. No DEC (its Decay is the filter envelope's), and its attack / sustain / release do nothing in the plugin's played-live sound (checked 7 Dec: the output is bit-identical across their whole range), so they are not targets
+  15:{dec:['decay', 0.05, 20, 1], rel:['damp', 0.02, 10, 1]},   // MODAL: the modes' ring time and the key-up damping, in seconds (as COIL); no cutoff, resonance, attack or sustain
+  17:{atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // PRISM: the amp envelope only
+  18:{cut:['cutoff', 30, 18000], res:['reso', 0, 100], env:['env_cut', -100, 100], atk:['attack', 0.5, 5000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 10000]},   // VECTOR: the amp envelope (the filter's own f_* stay the pad's)
+  19:{cut:['cutoff', 20, 20000], res:['reso', 0, 100], env:['env_amt', -100, 100], atk:['attack', 1, 8000], dec:['decay', 1, 10000], sus:['sustain', 0, 100], rel:['release', 1, 12000]},   // ZIP
 };
 const WARM_TYPE = {17:1, 19:1, 20:1};   // PRISM, ZIP, BREAK: instruments with built-in sounds made a slice at a time (FREEZE, 11, has its own line below)
 const CUT_K = 18000 / 30, ENV_D = 4 / 0.008, COMMIT_EVERY = 1;   // COMMIT_EVERY: a modulated value is committed at most every Nth quantum

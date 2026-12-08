@@ -18284,8 +18284,8 @@ setTimeout(() => { try { songBeatsSoon(1); } catch(e){} }, 4000);   // song posi
 const MO_NAMES = ['PAD', 'MIDI', 'PAD+MIDI'];
 // Sequencer events that only mean something to MIDI gear (the player never sounds them): CC and program change.
 const MIDI_ONLY_EV = new Set(['mcc', 'mpg', 'mpb', 'mat']);
-// The live engines that have a cutoff of their own (ENGINE-TARGETS-DESIGN §4): CUT / RES reach it, and the post-engine low-pass (liveCut) is not used for them. Pump kit types, fold, coil, tract, freeze and …waves keep liveCut.
-const ENG_CUT = new Set(['bass', 'acid', 'mach', 'vox', 'pmonol', 'ppolyl', 'porbitl', 'pglossl', 'pwobl']);
+// The live engines that have a cutoff of their own (ENGINE-TARGETS-DESIGN §4): CUT / RES reach it, and the post-engine low-pass (liveCut) is not used for them. Pump kit types, fold, phase, coil, modal, tract, freeze, prism and …waves keep liveCut.
+const ENG_CUT = new Set(['bass', 'acid', 'mach', 'vox', 'pmonol', 'ppolyl', 'porbitl', 'pglossl', 'pwobl', 'pacidl', 'pvectorl', 'pzipl']);
 // held[track]: the MIDI notes a track has sounding ({p, ch, n, base, vel, rng, fine, t, end}). pend[track]: ARP
 // notes waiting to come back to their pitch (see arpBack). used: port*16+channel pairs that got anything (All Notes
 // Off goes to these at STOP). bend: port*16+channel → the 14-bit bend last sent.
@@ -25434,7 +25434,7 @@ class XP_${name} extends AudioWorkletProcessor {
 registerProcessor('thunder-${name}', XP_${name});`;
 let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
-const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=17', psOK = new WeakSet(), psSent = new WeakSet();
+const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=18', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -28171,7 +28171,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 786;
+const BUILD = 787;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39030,6 +39030,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [787, '7 Dec', ['MOD engine targets and the CUT / RES / ATK / DEC / REL commands now reach more of the live pump synths: ACID live (cutoff, resonance, envelope amount), VECTOR live and ZIP live (the full set), PRISM live (attack, decay, sustain, release) and MODAL live (decay, release). A target a synth has no parameter for does nothing there; CUT and RES on PRISM live, MODAL live, PHASE live and the drum kits still use the filter added after the sound.']],
   [786, '7 Dec', ['Recording a PATTERN take on the desktop app’s own audio input now cuts at pattern edges. Before, the app said a take ran from Record to Stop; now Record, the song’s pattern edges and Stop work as on the web: the take starts at the next pattern, ends after LENGTH patterns (or at Stop, held to the pattern’s end), and the song stays on the Native engine. EXTRA LATENCY still fine-tunes the cut. Needs the desktop app with an audio input (Mac / Windows); the web, Electron and the phone are unchanged.']],
   [785, '7 Dec', ['New skin: Fold 8 pistachio, a light, warm pistachio-green paper with soft One UI corners, built to sit with the Galaxy Z Fold 8 in Pistachio. It reads on the cover screen and unfolded.']],
   [784, '7 Dec', ['…chains: a track whose Track In was already in the patch (the starter pair) now switches on in the Mixer (CHN) when an edit makes it feed a bus, as a new Track In does. Before, it stayed off and did not send to the bus until you deleted its Track In and added it again.']],
