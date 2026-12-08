@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "audio_out.h"
+#include "thread_fault.h"
 
 namespace tpd {
 namespace {
@@ -15,8 +16,10 @@ class NullOut : public AudioOut {
     if (open_) { if (err) *err = "the output is already open (one open per object: close it first)"; return false; }
     open_ = true; cb_ = cb; user_ = user; *sampleRate = sr_; return true;
   }
-  bool start(std::string*) override {
+  bool start(std::string* err) override {
     if (run_.exchange(true)) return true;
+    try {   // NAT-046: run_ is only left true when a worker exists; a failed start is a clean "not started", and a later start() tries again
+    tpa::threadFaultPoint();
     th_ = std::thread([this] {
       std::vector<float> buf((size_t)block_ * 2);
       auto next = std::chrono::steady_clock::now();
@@ -27,6 +30,7 @@ class NullOut : public AudioOut {
         std::this_thread::sleep_until(next);
       }
     });
+    } catch (const std::exception& ex) { run_ = false; if (err) *err = std::string("the null output could not start its worker: ") + ex.what(); return false; }
     return true;
   }
   void close() override { run_ = false; if (th_.joinable()) th_.join(); open_ = false; }

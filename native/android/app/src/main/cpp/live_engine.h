@@ -115,7 +115,7 @@ class LiveEngine {
   // CONTROL (once). F_EFFECTS | F_MASTER | F_METERS | F_MIDI, plus F_CHAINS when built against a header that has it. false: `err` says why.
   bool create(const Config& c, std::string* err);
   // Starts / stops the control and poller threads (create first; stopThreads before destroy).
-  void startThreads();
+  bool startThreads();   // false: a worker thread could not be created; the ones already started are joined and the engine is stopped (NAT-045)
   void stopThreads();
   // After the audio callback has stopped and the threads are joined.
   void destroy();

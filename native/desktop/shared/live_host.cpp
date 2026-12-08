@@ -88,8 +88,19 @@ int LiveHost::start(bool chains, std::string* err) {
     if (lat > 0 && r > 0) if (MidiService* m = audioMidi_.load(std::memory_order_acquire)) m->setOutLatencyNs((int64_t)((double)lat * 1e9 / r));
   });
   if (midiOn_) eng->setStateHook([this](int st) { if (st == THUNDER_LIVE_STATE_ENDED) if (MidiService* m = audioMidi_.load(std::memory_order_acquire)) m->songEnded(); });   // a song that ends by itself: the clock boxes go quiet (play and stop set the flag themselves)
-  eng->startThreads();
-  if (midiOn_) midi_->engineStarted();
+  // NAT-045 / NAT-014: a worker thread that cannot be created must not leave the MIDI attach, the engine or the open output behind (teardownLocked cannot do it: nothing is published yet).
+  // Nothing here is on an audio thread: the output's stream is closed first, so no callback runs while the engine is taken apart.
+  if (!eng->startThreads() || (midiOn_ && !midi_->engineStarted())) {
+    out->close();
+    if (midiOn_) midi_->engineStopping();   // joins the MIDI-in reader if it started, drops the manager's engine reference
+    eng->stopThreads();
+    if (midiOn_) midi_->engineDetached();   // the sender is joined, thunder_midiout freed: BEFORE thunder_live_destroy
+    midiOn_ = false;
+    eng->destroy();
+    sr_.store(0);
+    if (err) *err = "a worker thread could not be created";
+    return -4;
+  }
   rtlog_reset(&rt_, (int)sr);
   lastReroutes_.store(0);
   eng_.set(eng);
@@ -97,8 +108,9 @@ int LiveHost::start(bool chains, std::string* err) {
   outRaw_.store(out_.get(), std::memory_order_release);
   audioEng_.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
   audioMidi_.store(midiOn_ ? midi_ : nullptr, std::memory_order_release);
-  std::string se;
-  if (!out_->start(&se)) {
+  std::string se; bool started = false;
+  try { started = out_->start(&se); } catch (const std::exception& ex) { se = ex.what(); }   // NAT-046: a backend that throws (a worker thread it could not create) takes the same way back as one that returns false
+  if (!started) {
     audioEng_.store(nullptr, std::memory_order_release);
     teardownLocked();
     if (err) *err = se.empty() ? "the audio output did not start" : se;

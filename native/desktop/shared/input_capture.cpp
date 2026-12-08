@@ -7,6 +7,7 @@
 #include <exception>
 
 #include "host_clock.h"
+#include "thread_fault.h"
 #include "text_util.h"
 
 namespace tpd {
@@ -45,7 +46,17 @@ bool InputCapture::open(const AudioInConfig& cfg, std::string* err) {
   info_ = inf; in_ = std::move(in);
   chans_.clear(); peaks_.clear(); recording_ = false; cur_.reset(); drainFailed_ = false; drainError_.clear();
   run_ = true;
-  th_ = std::thread([this] { try { drain(); } catch (...) { std::lock_guard<std::mutex> g(m_); failLocked("capture drain failed"); } });
+  try {   // NAT-030: the drain worker is part of the open; without it the stream is closed again and open() answers false, as for any other failure
+    tpa::threadFaultPoint();
+    th_ = std::thread([this] { try { drain(); } catch (...) { std::lock_guard<std::mutex> g(m_); failLocked("capture drain failed"); } });
+  } catch (const std::exception& ex) {
+    run_ = false;
+    std::unique_ptr<AudioIn> dead = std::move(in_);
+    if (dead) dead->close();   // no capture callback after this (the callback never takes m_)
+    ring_.free_(); info_ = AudioInInfo(); chans_.clear(); peaks_.clear();
+    if (err) *err = std::string("the input's drain worker could not start: ") + ex.what();
+    return false;
+  }
   return true;
 }
 

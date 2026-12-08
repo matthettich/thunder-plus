@@ -38,7 +38,7 @@ class MidiService {
  public:
   virtual ~MidiService() = default;
   virtual bool engineAttach(const std::shared_ptr<tpa::LiveEngine>& eng, double sampleRate) = 0;   // after create, BEFORE the engine's threads start. false: MIDI stays off for this engine
-  virtual void engineStarted() = 0;                                                                // after the engine's threads started (control runner, MIDI-in reader)
+  virtual bool engineStarted() = 0;                                                                // after the engine's threads started (control runner, MIDI-in reader). false: a thread could not be created; nothing of it is left running (NAT-014)
   virtual void engineStopping() = 0;                                                               // the stream is closed, the engine's threads still run: MIDI in off
   virtual void engineDetached() = 0;                                                               // the engine's threads have stopped, the engine is not destroyed yet: the sender is joined, thunder_midiout freed
   virtual void streamRemap() = 0;                                                                  // ANY thread: a new output stream (the clock map is published again at the next block)
