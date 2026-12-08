@@ -39,6 +39,6 @@ get airwindows https://github.com/airwindows/airwindows  143a86df3642881e0be4bf8
   /plugins/LinuxVST/src/Cabs /plugins/LinuxVST/src/Tube2
 # pump: the owner's own repo (U03). Sparse checkout WITHOUT plugins/machine (GPL-3.0-only LXR firmware): it is never even on disk.
 # tests/data/mix.f32 is the input of pump's own wasm/compare.mjs.
-get pump https://github.com/matthettich/pump eadd48de33cfcfaff12cb473a5fb7fe25f0ea67a \
+get pump https://github.com/matthettich/pump 8e5e4527822fcdd95e6f2208595ba839d0c43c32 \
   /LICENSE /THIRD_PARTY_NOTICES.md /common/ /wasm/ /plugins/ '!/plugins/machine/' /tools/check-licence-boundary.sh /tests/data/mix.f32
 echo "third_party: all pins fetched into $D"

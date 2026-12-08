@@ -130,8 +130,9 @@ struct XengVoice {
   TableP table; VectorP vector; ScannedP scanned; ResynthP resynth; BytebeatP bytebeat; XWtData wt; XRsData rs; std::string bbExpr; bool hasBb = false;   // U29
   ThunderLxrRequest lxr;                  // U04: an LXR voice's pad (kind 0..3 = lxdrum, lxsnare, lxcym, lxhat), filled from the module's defaults; the voice's tune / drive / level / len are the fields below
   // U33 (XKind::Psyn: the 13 …pump synths, "pmono" ... and their live twins "pmonol" ...): the pad's values as PsynCore.render reads them (`psyn.v` by the plugin's parameter order, vel, kd; tune / drive / level are the voice's, set at render),
-  // `psynLive` the key is a live twin (it renders as its rendered twin, but the page gives a live engine no pad effects: engFx), `psynFile` FREEZE's File (V.layers[V.frzL].sample.data, `psynFileSr` its rate; empty = none).
-  PsynPad psyn; bool psynLive = false; std::vector<float> psynFile; double psynFileSr = 0;
+  // `psynLive` the key is a live twin (it renders as its rendered twin, but the page gives a live engine no pad effects: engFx), `psynFile` the File source's sound (slot 0: FREEZE's V.layers[V.frzL].sample, ZIP's / PRISM's A / BREAK's V.layers[V.fileL[twin][0]].sample; `psynFileSr` its rate; empty = none)
+  // and `psynFileB` / `psynFileBSr` PRISM's File B (V.layers[V.fileL.pprism[1]].sample). Web build 791: pump-synth-engine.js FILE_SPEC / PsynCore.fileOf.
+  PsynPad psyn; bool psynLive = false; std::vector<float> psynFile; double psynFileSr = 0; std::vector<float> psynFileB; double psynFileBSr = 0;
   double level = 0, tune = 0, drive = 0, len = 4, tail = 2, gate = 200;
   EngFx fx[kEngFx]; int nFx = 0;
 };

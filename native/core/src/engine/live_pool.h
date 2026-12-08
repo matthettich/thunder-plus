@@ -38,8 +38,8 @@ constexpr int kLivePads = 256;
 struct LivePadConfig {
   LiveKind kind = LiveKind::None;
   BassP bass; VoxP vox; AcidP acid; MachP mach;
-  // Psyn (step C): the pad's values (PsynPad: the plugin's parameters by index, NaN = none; tune / drive / level the VOICE's, vel the pad's Velocity = the worklet's `hit`), FREEZE's File (empty: none)
-  PsynPad psyn; std::vector<float> psynFile; double psynFileSr = 0;
+  // Psyn (step C): the pad's values (PsynPad: the plugin's parameters by index, NaN = none; tune / drive / level the VOICE's, vel the pad's Velocity = the worklet's `hit`), the File sources (FREEZE's, ZIP's, PRISM's A, BREAK's; psynFileB PRISM's B; empty: none)
+  PsynPad psyn; std::vector<float> psynFile; double psynFileSr = 0; std::vector<float> psynFileB; double psynFileBSr = 0;
   uint64_t trackMask = 0;   // bit t: the pad may play on track t (0 .. 32); 0 = all 33
 };
 

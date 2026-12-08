@@ -911,5 +911,12 @@ static const char* const kPsynCaseNames[] = {
   "hit0_pacid",
   "hit0_pkit",
   "hit0_pbreak",
+  "file_pzip",
+  "file_pzip_root",
+  "file_pprism_a",
+  "file_pprism_ab",
+  "file_pprism_b",
+  "file_pbreak",
+  "file_pbreak_kd5",
 };
-static const int kPsynCaseN = 911;
+static const int kPsynCaseN = 918;

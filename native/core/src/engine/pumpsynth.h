@@ -54,7 +54,7 @@ class PumpSynth {
   bool ok() const { return h_ >= 0; }
   int latency() const;                 // what the plugin reports (MONO's oversampler, GLOSS): the output is this many samples late
   void tempo(double bpm);              // the host's tempo (WOB's wobble)
-  void file(const float* mono, int n, double sr);   // FREEZE's File source (control thread: copies)
+  void file(const float* mono, int n, double sr, int slot = 0);   // a File source (pump's psyn_file_slot: FREEZE / ZIP / BREAK slot 0, PRISM File A 0 / File B 1); control thread: copies and analyses it HERE
   void set(int i, double v);           // a value of the running instance: written now, applied at the next process()
   // Audio thread: no allocation after make() for every instrument but FREEZE's first note of a built-in source (builtins() warms them) and the event sort of pump's SynthBase::run (see the notes).
   // (This class goes through pump's handle table and psyn_out: offline / one thread only. The live host's audio thread uses PsynLiveInst below, step C.)
@@ -75,13 +75,20 @@ constexpr int kPsynWarmCalls = 256;
 // Made and freed on a CONTROL thread, played on the AUDIO thread. It lives OUTSIDE pump's handle table and plays into the caller's own buffers (host builds: third_party/prepare-pump.sh "PL": psyn_prepare /
 // psyn_i_*), so the audio thread touches no pump global (handle table, stage, psyn_out) but the warm caches' FINISHED sources (read only) and the atomic `wanted` set. The control-thread calls of this file (make /
 // destroy of both classes, psyn_warm_for, psyn_live_prime, builtins) are serialised by one mutex among control threads; the audio thread never takes it.
+// The pad's own sounds for the File sources (web build 791, pump-synth-engine.js FILE_SPEC / PsynCore.fileOf): slot 0 = FREEZE's File (V.layers[V.frzL].sample), ZIP's File, PRISM's File A, BREAK's File;
+// slot 1 (`b`) = PRISM's File B. data == nullptr: none. Only the first psyn_file_secs(type) seconds are handed over (len is cut there, as the page does).
+struct PsynFileSlot { const float* data = nullptr; double len = 0, sr = 0; };
+struct PsynFile : PsynFileSlot { PsynFileSlot b; };
+int psyn_file_slots(int type);          // FILE_SPEC[k].layers.length: FREEZE, ZIP, BREAK 1; PRISM 2 (A, B); any other type 0
+double psyn_file_secs(int type);        // FILE_SPEC[k].sec: BREAK 30, the others 20
 class PsynLiveInst {
  public:
   PsynLiveInst() = default; ~PsynLiveInst() { destroy(); }
   PsynLiveInst(const PsynLiveInst&) = delete; PsynLiveInst& operator=(const PsynLiveInst&) = delete;
-  // Control thread (allocates). values: the plugin's values in its order, n of them (NaN = the default). file / fileN / fileSr: FREEZE's File (copied; nullptr: none). PRISM / ZIP / BREAK: every built-in source the
+  // Control thread (allocates). values: the plugin's values in its order, n of them (NaN = the default). file: the File sources of FREEZE, ZIP, PRISM (A, B) and BREAK (copied and analysed HERE, psyn_i_file_slot;
+  // nullptr: none). PRISM / ZIP / BREAK: every built-in source the
   // values ask for is finished HERE (bounded by kPsynWarmCalls: false and nothing made when the bound is reached), so no process() of the instance reaches pump's lazy warm.
-  bool make(int type, double sr, const double* values, int n, const float* file = nullptr, int fileN = 0, double fileSr = 0);
+  bool make(int type, double sr, const double* values, int n, const PsynFile* file = nullptr);
   void destroy();                      // control thread
   bool ok() const { return p_ != nullptr; }
   int type() const { return type_; }
@@ -119,8 +126,7 @@ struct PsynPad {                        // `P` of PsynCore.render: the pad's val
   PsynPad();                            // every parameter NaN (its default)
   void setDefaults();                   // every parameter at the table's default (the page's `d()`)
 };
-struct PsynFile { const float* data = nullptr; double len = 0, sr = 0; };   // FREEZE's File (the only File source the page hands over: ZIP's, PRISM's and BREAK's are left out there too, "no sound"): V.layers[V.frzL].sample (.data, .sr); data == nullptr: none
-// One note rendered: `hold` (`hold || V.len || K.len`: pass V.len as `vlen`, 0 for none), `bpm` (> 0: the song's tempo, psyn_tempo: WOB's wobble, ZIP's and BREAK's clocks), `file` (FREEZE only). out == nullptr: only the size the caller's buffer must have (an upper bound
+// One note rendered: `hold` (`hold || V.len || K.len`: pass V.len as `vlen`, 0 for none), `bpm` (> 0: the song's tempo, psyn_tempo: WOB's wobble, ZIP's and BREAK's clocks), `file` (the File sources: FREEZE, ZIP, PRISM A / B, BREAK). out == nullptr: only the size the caller's buffer must have (an upper bound
 // of the work area, at least 1). Otherwise the finished sound goes into out and its length is returned; 0 if `cap` is too small, 1 (a zero sample) where the JS returns Float32Array(1): an unknown type, or a
 // rate pump refuses. No allocation except what PumpSynth::make does (control thread, offline).
 size_t xeng_psyn(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap);

@@ -43,7 +43,7 @@ function fileSample(n, sr, f1) { const d = new Float32Array(n); for (let i = 0; 
 
 // ---- the case list ---------------------------------------------------------------------------------------------------------------------------------------------------
 const cases = [];
-const add = (name, k, pad, sr, hold, o = {}) => cases.push({ name, k, pad, sr, hold, vlen: o.vlen, bpm: o.bpm, file: o.file, golden: o.golden });
+const add = (name, k, pad, sr, hold, o = {}) => cases.push({ name, k, pad, sr, hold, vlen: o.vlen, bpm: o.bpm, file: o.file, fileB: o.fileB, golden: o.golden });
 const G = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/golden/pump-synth.json'), 'utf8'));
 for (const k of KEYS) add('g_' + k, k, base(k), 48000, 0.5, { golden: G[k] });            // the golden's 21 rows: tests/pump-synth.test.js 'a pad renders the same every time, and the output is golden'
 for (const k of KEYS) ui[k].pre.forEach(([n, o], i) => { if (i > 0) add('pre_' + k + '_' + i, k, Object.assign(xe[k].d(), o, { tune: 0, level: 0, drive: 0 }), 48000, 0.3); });   // every factory preset (not Init: g_)
@@ -97,6 +97,14 @@ add('nofile_pzip', 'pzip', Object.assign(base('pzip'), { source: 0 }), 48000, 0.
 add('nofile_pbreak', 'pbreak', Object.assign(base('pbreak'), { source: 14 }), 48000, 0.4);
 for (const [k, d] of [['pkit', 3.5], ['pkit', 40], ['pbreak', 7.5], ['pbreak', 99], ['pbreak', -3]]) add('kdf_' + k + '_' + d, k, Object.assign(base(k), { kd: d }), 48000, 0.3);
 for (const k of ['pacid', 'pkit', 'pbreak']) add('hit0_' + k, k, Object.assign(base(k), { vel: 0 }), 48000, 0.3);
+// Web build 791 / pump 8e5e452 (appended): the File sources of ZIP, PRISM (A, B, both) and BREAK, handed over as the page does (V.fileL[k] lists the layers; psyn_file_slot); BREAK's longer than its 30 s cap.
+add('file_pzip', 'pzip', Object.assign(base('pzip'), { source: 0 }), 48000, 0.6, { file: { n: 44100, sr: 44100, f: 220 } });
+add('file_pzip_root', 'pzip', Object.assign(base('pzip'), { source: 0, root: 48 }), 44100, 0.6, { file: { n: 30000, sr: 22050, f: 110 } });
+add('file_pprism_a', 'pprism', Object.assign(base('pprism'), { source_a: 0, source_b: 0 }), 48000, 0.5, { file: { n: 44100, sr: 44100, f: 220 } });
+add('file_pprism_ab', 'pprism', Object.assign(base('pprism'), { source_a: 0, source_b: 1, morph: 60 }), 48000, 0.5, { file: { n: 44100, sr: 44100, f: 220 }, fileB: { n: 30000, sr: 22050, f: 110 } });
+add('file_pprism_b', 'pprism', Object.assign(base('pprism'), { source_a: 1, source_b: 1, morph: 60 }), 48000, 0.5, { fileB: { n: 30000, sr: 22050, f: 110 } });   // File B only (fileL [null, 1])
+add('file_pbreak', 'pbreak', Object.assign(base('pbreak'), { source: 14 }), 48000, 0.5, { file: { n: 88200, sr: 44100, f: 110 }, bpm: 120 });
+add('file_pbreak_kd5', 'pbreak', Object.assign(base('pbreak'), { source: 14, kd: 5 }), 48000, 0.5, { file: { n: 22050 * 31, sr: 22050, f: 70 }, bpm: 100 });   // 31 s: the cap is 30 s
 
 if (opt['write-cases'] || opt.check) {
   const inc = path.join(ROOT, 'native/tests/golden/psyn_cases.inc');
@@ -113,13 +121,16 @@ KEYS.forEach(k => { const m = metaOf(k); meta[k] = { name: P.engines[k].k, param
   const E = P.engines[k]; engines[k] = { type: E.t, len: E.len, trim: E.trim || 1, kit: !!E.kit, drums: E.drums || 0, bpm: !!E.bpm, key: E.k }; });
 const rows = []; let goldenBad = 0, bad = 0;
 for (const c of cases) {
-  const V = c.file ? { frzL: 0, layers: [{ sample: { data: fileSample(c.file.n, c.file.sr, c.file.f), sr: c.file.sr } }] } : (c.vlen ? { len: c.vlen } : undefined);
+  const smp = f => f ? { sample: { data: fileSample(f.n, f.sr, f.f), sr: f.sr } } : {};
+  const V = c.k === 'pfreeze' && c.file ? { frzL: 0, layers: [smp(c.file)] }
+    : (c.file || c.fileB) ? { layers: [smp(c.file), smp(c.fileB)], fileL: { [c.k]: c.fileB ? [c.file ? 0 : null, 1] : [0] } } : (c.vlen ? { len: c.vlen } : undefined);
   if (c.file) fs.writeFileSync(path.join(out, c.name + '.file.f32'), Buffer.from(V.layers[0].sample.data.buffer));
+  if (c.fileB) fs.writeFileSync(path.join(out, c.name + '.fileB.f32'), Buffer.from(V.layers[1].sample.data.buffer));
   const d = P.render(c.k, c.pad, c.sr, c.hold, V, c.bpm);
   fs.writeFileSync(path.join(out, c.name + '.f32'), Buffer.from(d.buffer, d.byteOffset, d.byteLength));
   const finite = d.every(Number.isFinite); if (!finite) bad++;
   const hash = H.hashFloats(d); let gold = null; if (c.golden) { gold = c.golden === hash; if (!gold) goldenBad++; }
-  rows.push({ name: c.name, k: c.k, type: P.engines[c.k].t, pad: c.pad, sr: c.sr, hold: c.hold, vlen: c.vlen || 0, bpm: c.bpm || 0, file: c.file || null, n: d.length, hash, goldenOk: gold, finite });
+  rows.push({ name: c.name, k: c.k, type: P.engines[c.k].t, pad: c.pad, sr: c.sr, hold: c.hold, vlen: c.vlen || 0, bpm: c.bpm || 0, file: c.file || null, fileB: c.fileB || null, n: d.length, hash, goldenOk: gold, finite });
 }
 const latency = []; for (const k of KEYS) for (const sr of [8000, 22050, 44100, 48000, 96000]) latency.push({ k, sr, lat: P.latency(k, sr) });
 fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ wasm: path.basename(WASM), cases: rows, latency, engines, meta, goldenRows: KEYS.filter(k => G[k]).length, goldenBad }));
