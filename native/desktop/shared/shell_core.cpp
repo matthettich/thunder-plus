@@ -123,6 +123,9 @@ const char* ShellCore::selfTestCall() {
          "catch(e){post('S:'+JSON.stringify({ok:false,failed:['selftest threw: '+e],answered:[]}));}})();";
 }
 
+// NAT-019: the page's numbers in its self-test report, printed only when they are safe integers (no cast of NaN / inf / 1e30)
+static std::string intText(double d) { int64_t i; return safeInt(d, &i) ? std::to_string((long long)i) : std::string("?"); }
+
 bool judgeSelfTest(const std::string& json, std::string* report) {
   thunder::JsonDoc d; std::string rep;
   if (!d.parse(json) || !d.root().isObj()) { if (report) *report = "the selftest result is not JSON"; return false; }
@@ -137,17 +140,17 @@ bool judgeSelfTest(const std::string& json, std::string* report) {
   rep += "answered " + std::to_string(ans.size()) + " channel checks; page errors: " + std::to_string(r.arr("pageErrors").size()) + "\n";
   for (size_t i = 0; i < r.arr("pageErrors").size(); i++) rep += "  page error: " + std::string(r.arr("pageErrors").at(i).asStr()) + "\n";
   const thunder::Json h = r.obj("hello");
-  if (!h.missing()) rep += "hello: v " + std::to_string((int)h.num("v")) + ", sr " + std::to_string((int)h.num("sr")) + ", host " + std::string(h.str("host")) + ", nativeAudio " + (h.boolean("nativeAudio") ? "yes" : "no") + (h.str("err").empty() ? "" : ", err " + std::string(h.str("err"))) + "\n";
+  if (!h.missing()) rep += "hello: v " + intText(h.num("v")) + ", sr " + intText(h.num("sr")) + ", host " + std::string(h.str("host")) + ", nativeAudio " + (h.boolean("nativeAudio") ? "yes" : "no") + (h.str("err").empty() ? "" : ", err " + std::string(h.str("err"))) + "\n";
   // the song-file round trip (overnight 1 Dec): each file's line; a selftest page that ran none fails (the gate must not pass silently when the page side is missing)
   const thunder::Json rt = r.arr("roundTrip");
   if (rt.size() == 0) { rep += "ROUND TRIP: none run\n"; ok = false; }
   for (size_t i = 0; i < rt.size(); i++) {
     const thunder::Json e = rt.at(i);
-    rep += std::string("round trip ") + (e.boolean("ok") ? "ok  " : "FAIL") + ": " + std::string(e.str("name")) + " (" + std::to_string((long long)e.num("chars")) + " chars)" + (e.str("why").empty() ? "" : ": " + std::string(e.str("why"))) + "\n";
+    rep += std::string("round trip ") + (e.boolean("ok") ? "ok  " : "FAIL") + ": " + std::string(e.str("name")) + " (" + intText(e.num("chars")) + " chars)" + (e.str("why").empty() ? "" : ": " + std::string(e.str("why"))) + "\n";
     if (!e.boolean("ok")) ok = false;
   }
   const thunder::Json pg = r.obj("page");
-  if (!pg.missing()) rep += "page: readyState " + std::string(pg.str("state")) + ", title '" + std::string(pg.str("title")) + "', body children " + std::to_string((int)pg.num("bodyChildren")) + "\n";
+  if (!pg.missing()) rep += "page: readyState " + std::string(pg.str("state")) + ", title '" + std::string(pg.str("title")) + "', body children " + intText(pg.num("bodyChildren")) + "\n";
   if (report) *report = rep;
   return ok;
 }

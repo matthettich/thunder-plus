@@ -196,6 +196,20 @@ int main() {
     { std::lock_guard<std::mutex> g(ctl.m); CHECK(ctl.opened.size() == 2 && ctl.opened[0].outId == "out:500r8" && ctl.opened[1].outId.empty(), "hello: the saved device is tried first, then the default"); }
     CHECK(host.active() && !s2.find({"\"kind\":\"lost\"", "\"which\":\"out\"", "\"fellBack\":true", "out:500r8"}).empty(), "the page is told the saved output was not there");
     s.shutdown(); }
+  // NAT-035: the watcher (here every 1 ms) reads the page's output / input choice while dev.open changes it on the worker. A data race before the fix; run under TSan to see it.
+  host.shutdown(); { std::lock_guard<std::mutex> g(ctl.m); ctl.missing.clear(); }
+  { Sink s3; SessionIo io3 = io; io3.devWatchMs = 1; io3.stallMs = 0;
+    BridgeSession s(host, [&](const std::string& l) { s3.add(l); }, nullptr, io3);
+    s.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"app\":\"x\",\"id\":1}"); s.drain();
+    int okN = 0;
+    for (int i = 0; i < 40; i++) {
+      const int id = 100 + i; const bool odd = i & 1;
+      s.post("{\"t\":\"dev.open\",\"id\":" + std::to_string(id) + ",\"out\":\"" + (odd ? "out:hp" : "out:spk") + "\",\"sr\":48000,\"buf\":128,\"in\":\"" + (odd ? "in:500r8" : "") + "\"}"); s.drain();
+      const std::string idk = "\"id\":" + std::to_string(id); thunder::JsonDoc d;
+      if (d.parse(s3.find({"\"t\":\"reply\"", idk.c_str()})) && d.root().boolean("ok")) okN++;
+    }
+    CHECK(okN == 40, "NAT-035: 40 dev.open calls alternating output and input while the watcher scans every 1 ms all succeed (%d)", okN);
+    s.shutdown(); }
   run = false; dev.join(); host.shutdown();
   fs::remove_all(dir);
   DONE("audio_session");

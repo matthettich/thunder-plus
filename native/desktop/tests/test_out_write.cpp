@@ -98,6 +98,13 @@ int main() {
   { const std::string p = (dir / "r.wav").u8string(); api.allowPath(p); thunder::JsonDoc d; thunder::Json v = call(p, "{\"b64\":\"" + small + "\"}", d);
     CHECK(v.boolean("ok") && fs::file_size(p) == 8 && filesIn(dir) == 1, "{b64}: written, no temp left"); fs::remove(p); }
 
+  // ---- NAT-019: a transfer id or offset that is not a safe integer is refused before any cast (1e30, -1e30, 1.5) ----
+  { const std::string p = (dir / "nat019.wav").u8string();   // (chunk / end / abort name a transfer, not a path)
+    for (const char* tid : {"1e30", "-1e30", "1.5"}) { thunder::JsonDoc d; thunder::Json v = call(p, std::string("{\"op\":\"chunk\",\"tid\":") + tid + ",\"o\":0,\"b64\":\"" + small + "\"}", d);
+      CHECK(!v.boolean("ok") && std::string(v.str("error")).find("transfer id") != std::string::npos, "NAT-019: chunk with tid %s refused (%s)", tid, out.empty() ? "" : out.back().c_str()); }
+    { thunder::JsonDoc d; thunder::Json v = call(p, "{\"op\":\"chunk\",\"tid\":1,\"o\":1e30,\"b64\":\"" + small + "\"}", d); CHECK(!v.boolean("ok") && std::string(v.str("error")).find("offset") != std::string::npos, "NAT-019: chunk at offset 1e30 refused"); }
+    out.clear(); api.handle("{\"ch\":\"thunder:out-write\",\"id\":1e30,\"a\":[\"x\",{\"op\":\"abort\",\"tid\":1}]}");
+    CHECK(out.size() <= 1 && (out.empty() || out.back().find("1e30") == std::string::npos), "NAT-019: a request id of 1e30 is not cast (%s)", out.empty() ? "no reply" : out.back().c_str()); }
   // ---- refusals leave no file ----
   { const std::string p = (dir / "bad.wav").u8string(); api.allowPath(p); std::string e;
     int64_t t = begin(p, 16); CHECK(t > 0, "begin");

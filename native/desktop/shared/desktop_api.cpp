@@ -264,7 +264,7 @@ std::string DesktopApi::initJson() const {
 bool DesktopApi::handle(const std::string& json) {
   try { return handleImpl(json); }
   catch (...) {   // R-2: nothing escapes to the shell's callback; the page's call still gets an answer
-    try { thunder::JsonDoc d; if (d.parse(json) && d.root().isObj()) { thunder::Json idj = d.root().get("id"); if (idj.isNum()) reply(std::to_string((long long)idj.asNum()), err("the shell could not handle that call")); } } catch (...) {}
+    try { thunder::JsonDoc d; if (d.parse(json) && d.root().isObj()) { thunder::Json idj = d.root().get("id"); int64_t idv; if (idj.isNum() && safeInt(idj.asNum(), &idv)) reply(std::to_string((long long)idv), err("the shell could not handle that call")); } } catch (...) {}
     return false;
   }
 }
@@ -275,7 +275,8 @@ bool DesktopApi::handleImpl(const std::string& json) {
   const thunder::Json j = d.root();
   const std::string ch(j.str("ch"));
   thunder::Json idj = j.get("id");
-  const std::string id = idj.isNum() ? std::to_string((long long)idj.asNum()) : "";
+  int64_t idv = 0;   // NAT-019: an id that is not a safe integer is no id (no cast of NaN / inf / 1e30)
+  const std::string id = idj.isNum() && safeInt(idj.asNum(), &idv) ? std::to_string((long long)idv) : "";
   const thunder::Json a = j.arr("a");
   const Channel* known = nullptr;
   for (int i = 0; i < kChannelCount; i++) if (ch == kChannels[i].name) known = &kChannels[i];
@@ -338,10 +339,10 @@ bool DesktopApi::handleImpl(const std::string& json) {
     if (!data.isObj()) return done(err("no data"));
     const std::string op(data.str("op"));
     if (op == "chunk" || op == "end" || op == "abort") {
-      const int64_t tid = (int64_t)data.num("tid");
+      int64_t tid = 0; if (!safeInt(data.num("tid"), &tid)) return done(err("bad transfer id"));   // NAT-019: range-checked before the cast
       if (op == "abort") { runIo([this, id, tid] { xferAbort(tid); reply(id, "{\"ok\":true}"); }); return true; }
       if (op == "end") { runIo([this, id, tid] { reply(id, xferEnd(tid)); }); return true; }
-      const double o = data.num("o"); if (!(o >= 0)) return done(err("bad offset"));
+      const double o = data.num("o"); if (!(o >= 0 && o <= 9007199254740991.0)) return done(err("bad offset"));
       runIo([this, id, tid, off = (uint64_t)o, b64 = std::string(data.str("b64"))] { reply(id, xferChunk(tid, off, b64)); });
       return true;
     }
