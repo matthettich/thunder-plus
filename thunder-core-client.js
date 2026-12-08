@@ -1373,6 +1373,8 @@
   NC.midiOn = function () { return capOn('midi') && capOn('devices'); };   // the Android live shell also says caps.midi (its own MIDI path): the desktop shell is the one that says caps.devices
   NC.rtOn = function () { return capOn('rt'); };
   NC.devState = function () { return DV; };
+  /** REC-NATIVE (b): the shell's monotonic ns (the clock rec.start's hostNs and the clock events' wallNs are on) of a page time in ms (performance.now()); null until the first clock pair. */
+  NC.nsOfPage = function (ms) { return PH.have && PH.off != null && isFinite(ms) ? (ms - PH.off) * 1e6 : null; };
   NC.devList = devList; NC.devOpen = devOpen; NC.devRates = devRates; NC.devExcl = devExcl; NC.bufSizes = function () { return BUFS.slice(); };
   NC.recArm = function (chs) { return recAsk({ t: 'rec.arm', ins: chs }); };
   NC.recStart = function () { return recAsk({ t: 'rec.start' }); };

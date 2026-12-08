@@ -13,7 +13,7 @@ const i0 = src.indexOf('    while (tp.q.length && tp.q[0].t <= hear){'), i1 = sr
 assert.ok(i0 > 0 && i1 > i0, 'the drain loop not found');
 const DRAIN = src.slice(i0, i1);
 function page() {   // a fake page: tp, the row hook as shipped, the drain as shipped (hear given by the test)
-  const sb = { performance: { now: () => 0 }, document: { hidden: false }, view: 'tracker', NT: 32, MT: 32, Array, rec: { on: false }, recHistNat() { throw new Error('REC is off: not called'); }, tp: { on: true, nc: true, q: [], pos: null, mode: 'song', hiRow: null, loopV: '', row0: 0, t0: 0, lenTot: null }, sndKeep() {}, hear: 0 };
+  const sb = { performance: { now: () => 0 }, document: { hidden: false }, view: 'tracker', NT: 32, MT: 32, Array, rec: { on: false }, RCD: { sync: null }, rcdStep() { throw new Error('rcdStep with no PATTERN take') }, recHistNat() { throw new Error('REC is off: not called'); }, tp: { on: true, nc: true, q: [], pos: null, mode: 'song', hiRow: null, loopV: '', row0: 0, t0: 0, lenTot: null }, sndKeep() {}, hear: 0 };
   vm.createContext(sb);
   vm.runInContext('const host = {' + ROW.replace(/,\s*$/, '') + '};\nfunction drain(){ let ch = false;\n' + DRAIN + '\nreturn ch; }', sb);
   return sb;

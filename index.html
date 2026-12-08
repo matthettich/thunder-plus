@@ -8890,7 +8890,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=29';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=30';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -17150,6 +17150,7 @@ function rcdStep(e){
   if (row < 0) return;
   const edge = R.row == null || row !== R.row || st < R.st; R.row = row; R.st = st;
   if (!edge) return;
+  if (R.nc == null) R.nc = !!tp.nc;
   if (R.phase === 'armed'){ R.t0 = e.t; R.phase = 'rec'; R.n = 0; R.bpm = e.bpm || tp.bpm || S.bpm; rcdUi(); return; }
   if (R.phase === 'rec'){ R.edgeT = e.t; R.n++; if (R.stopReq || (R.pats > 0 && R.n >= R.pats)){ rcdEndAt(e.t); if (R.songStop) rcdCutAt(e.t); } else rcdUi(); }
 }
@@ -17172,7 +17173,7 @@ function rcdHoldStop(){
 // BOOKED, so a Stop pressed just before the downbeat (the usual moment) came after the edge was counted and recorded a whole
 // extra pattern. When the last edge is still ahead of what's heard, the take ends there (and the song with it, if held).
 function rcdEdgeAhead(R){
-  if (R.edgeT == null || R.edgeT <= ctx.currentTime) return false;   // (R.n already counts that edge: it ends pattern R.n)
+  if (R.edgeT == null || R.edgeT <= rcdNowR(R)) return false;   // (R.n already counts that edge: it ends pattern R.n)
   R.stopReq = true; rcdEndAt(R.edgeT); if (R.songStop) rcdCutAt(R.edgeT, true); return true; }
 /* EXACT STOP (owner, 6 Nov: the review's pick): a held STOP no longer leans on a page timer to stop the song (a background tab
    runs those up to a second late, so the next pattern started playing). The sequencers stop booking at the pattern's edge:
@@ -17181,7 +17182,7 @@ function rcdEdgeAhead(R){
    past it). tp.stopAt: nothing is booked from then; pump / corePump call tStop() once it has passed; rcdSongStopAt is only
    the tidy-up for the screen. */
 function rcdCutAt(t, booked){
-  tp.stopAt = t; try { if (rt) rt.pl.stopAll(t); } catch(e){}
+  tp.stopAt = t; if (!tp.nc) try { if (rt) rt.pl.stopAll(t); } catch(e){}   // (a native run has no page voices: rcdSongStopAt stops the run)
   // the core stops there too, whichever way the edge came (CodeRabbit, 7 Nov): a 'hold' that reached it after it had booked the
   // edge would only stop it at the NEXT edge, and its own samples / live notes past t aren't the page's to take back. (After a
   // 'held' it has stopped already: one more stop at t changes nothing.)
@@ -17197,13 +17198,31 @@ function rcdHeldAt(t, pos){ const R = RCD.sync; if (!R || R.phase !== 'rec'){ rc
   tp.stopAt = t; R.stopReq = true; rcdStep({t, pos}); }   // rcdStep ends the take at t and, held, calls rcdCutAt
 function rcdSongStopAt(t){ const seq = tp.seq;   // REVIEW (6 Nov): only the run it was set for (a PLAY in between started another)
   const go = () => { if (tp.on && tp.seq === seq) apRun(() => tStop(), []); try { songBtn(); } catch(e){} rcdUi(); };
-  const ms = (t - ctx.currentTime) * 1000 - 12; ms > 0 ? setTimeout(go, ms) : go(); }   // (just before the next pattern's first notes)
+  // REC-NATIVE (b): t is the HEARD edge on performance.now(); the engine's stop is heard its output latency later, so it is sent that much earlier (the shell has no EXACT STOP `hold` yet: approximate to a few ms, the TAKE is cut exactly)
+  let ms; if (tp.nc){ let ol = 0; try { const ci = NC().clockInfo(); ol = ci && ci.outLatMs > 0 ? ci.outLatMs : 0; } catch(e){ tpLog('REC exact stop: clock info', e); } ms = t * 1000 - performance.now() - ol - 10; }
+  else ms = (t - ctx.currentTime) * 1000 - 12;
+  ms > 0 ? setTimeout(go, ms) : go(); }   // (just before the next pattern's first notes)
 // The song stopped while armed or recording
-function rcdSongStopped(){ const R = RCD.sync; if (!R) return; if (R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R.phase === 'armed'){ rcdAbort(); rcdUi(); } }
+function rcdSongStopped(){ const R = RCD.sync; if (!R) return; if (R.phase === 'rec') rcdEndAt(rcdNowR(R)); else if (R.phase === 'armed'){ rcdAbort(); rcdUi(); } }
+/* REC-NATIVE (b), PATTERN takes on the desktop shell's own input (docs/port/REC-NATIVE.md 2 (b)). The native take starts at Record and runs to the end; the pattern edges (rcdStep, fed by the native playhead) are HEARD times on
+   performance.now(); the take is cut afterwards at the frames those moments have in it: frame = ((ns of the page time - the take's hostNs) / 1e9 + input latency + EXTRA LATENCY) * rate. R.nat: the input is the shell's; R.nc: the run
+   is the native engine (edges on performance.now(); else the page engine's on the audio clock, mapped with a2p). To remove: this block's nat branches, rcdStep's `R.nc`, host.row's rcdStep call, blocked()'s R.nat. */
+const rcdNowR = R => R && R.nat && R.nc ? performance.now() / 1000 : ctx.currentTime;
+const rcdPerfS = (R, t) => R.nc ? t : a2p(t) / 1000;
+function rcdNatCut(R, t0, t1){   // {fa, fb} (frames of the take) or null when the clocks cannot be related
+  const m = RCD.natMap, sr = RCD.natSr || (RCD.io && RCD.io.sr) || 0; if (!m || !(m.hostNs > 0) || !(sr > 0)) return null;
+  let C = null; try { C = NC(); } catch(e){ tpLog('REC native cut: no client', e); } if (!C || typeof C.nsOfPage !== 'function') return null;
+  const off = m.latS + rcdLat(), fr = t => { const ns = C.nsOfPage(rcdPerfS(R, t) * 1000); return ns == null ? null : Math.round(((ns - m.hostNs) / 1e9 + off) * sr); };
+  const fa = fr(t0), fb = fr(t1); return fa == null || fb == null ? null : {fa, fb};
+}
 function rcdEndAt(t1){
   const R = RCD.sync; if (!R || R.phase !== 'rec') return; R.phase = 'closing'; R.t1 = t1; rcdUi();
-  const lat = rcdLat(), wait = () => { if (!RCD.sync) return; if (ctx.currentTime < t1 + lat + 0.06) return void setTimeout(wait, 40);
-    RCD.onDone = () => { const sr = ctx.sampleRate, t = rcdCollect(Math.round((R.t0 + lat) * sr), Math.round((t1 + lat) * sr)); RCD.on = false; RCD.sync = null; RCD.clkF = t1 - R.t0;
+  const nat = !!R.nat, lat = nat ? Math.max(0, (RCD.io && RCD.io.opened ? RCD.io.opened.latencyMs / 1000 : 0) + rcdLat()) : rcdLat();
+  const wait = () => { if (!RCD.sync) return; if ((nat ? performance.now() / 1000 - rcdPerfS(R, t1) : ctx.currentTime - t1) < lat + 0.06) return void setTimeout(wait, 40);
+    RCD.onDone = () => { const sr = RCD.natSr || ctx.sampleRate; let t;
+      if (nat){ const c = rcdNatCut(R, R.t0, t1); if (c) t = rcdCollect(c.fa, c.fb); else { t = rcdCollect(); if (t) toast('The take could not be placed on the song (no clock): it is kept whole.', 5000); } }
+      else t = rcdCollect(Math.round((R.t0 + lat) * sr), Math.round((t1 + lat) * sr));
+      RCD.on = false; RCD.sync = null; RCD.clkF = t1 - R.t0;
       const beats = Math.max(0.25, Math.round((t1 - R.t0) * (R.bpm || S.bpm) / 60 * 4) / 4);
       rcdTake(t, 'sync', beats, R.n); };
     rcdGo('stop'); };
@@ -17212,11 +17231,11 @@ function rcdEndAt(t1){
 async function rcdStart(){
   if (RCD.on || RCD.sync) return;
   if (!(await rcdOpen())) return;
-  RCD.chunks = []; RCD.take = null; RCD.undo = [];
-  if (rcdSet.mode === 'free' || (RCD.io && RCD.io.nat)){ if (rcdSet.mode !== 'free') toastOnce('nat-pat', 'On the desktop app’s native input a take runs from Record to Stop; it is not cut at pattern edges yet.', 6000); RCD.on = true; RCD.t0w = ctx.currentTime; rcdGo('go'); RCD.clkF = null; rcdUi(); return; }
+  RCD.chunks = []; RCD.take = null; RCD.undo = []; RCD.natMap = null;
+  if (rcdSet.mode === 'free'){ RCD.on = true; RCD.t0w = ctx.currentTime; rcdGo('go'); RCD.clkF = null; rcdUi(); return; }
   // PATTERN: armed; the next pattern edge starts it. Stopped: play from the cursor's song row (its top is the edge).
   const playing = tp.on && tp.mode === 'song'; if (tp.on && !playing) tStop(true);   // (before arming: tStop ends an armed take)
-  const R = RCD.sync = {phase:'armed', pats:rcdSet.pats | 0, n:0, row:null, st:null, stopReq:false};
+  const R = RCD.sync = {phase:'armed', pats:rcdSet.pats | 0, n:0, row:null, st:null, stopReq:false, nat:!!(RCD.io && RCD.io.nat), nc:playing ? !!tp.nc : null};   // nat: the shell's input (the native take starts at once, as FREE does; the edges cut it afterwards, rcdEndAt)
   RCD.on = true; RCD.clkF = null; rcdGo('go');
   if (playing){ const last = tp.q.length ? tp.q[tp.q.length - 1] : (tp.pos ? {pos:tp.pos} : null);
     if (last && last.pos){ let row = -1, st = -1; for (const p of last.pos) if (p){ if (p.row > row) row = p.row; if (p.step > st) st = p.step; } if (row >= 0){ R.row = row; R.st = st; } } }
@@ -17224,7 +17243,7 @@ async function rcdStart(){
   rcdUi();
 }
 function rcdStop(){
-  if (RCD.sync){ const R = RCD.sync; if (R.phase === 'armed'){ rcdAbort(); rcdUi(); } else if (R.phase === 'rec' && !R.stopReq){ if (R.pats < 0) rcdEndAt(ctx.currentTime); else if (!rcdEdgeAhead(R)){ R.stopReq = true; rcdUi(); } } return; }   // PATTERN: at the next edge (CUT RIGHT THERE: now)
+  if (RCD.sync){ const R = RCD.sync; if (R.phase === 'armed'){ rcdAbort(); rcdUi(); } else if (R.phase === 'rec' && !R.stopReq){ if (R.pats < 0) rcdEndAt(rcdNowR(R)); else if (!rcdEdgeAhead(R)){ R.stopReq = true; rcdUi(); } } return; }   // PATTERN: at the next edge (CUT RIGHT THERE: now)
   if (!RCD.on) return; RCD.clkF = rcdFreeSecs(); RCD.on = false;   // (the length is left up after Stop until the next take)
   RCD.onDone = () => rcdTake(rcdCollect(), 'free', 0, 0); rcdGo('stop'); rcdUi();
 }
@@ -19243,6 +19262,7 @@ async function natFinish(nat, id, info){   // the take, from rec.stop (id null) 
   if (!got.ok){ toastErr('The take could not be read: ' + (got.error || ''), 6000); done(); return; }
   const idx = c => (nat.chs || [0]).indexOf(c), L = got.data[idx(nat.sel[0])] || got.data[0], R = got.data[idx(nat.sel[1])] || L;
   RCD.natSr = got.sr || (r && r.sr) | 0 || nat.sr; RCD.firstF = 0;
+  RCD.natMap = {hostNs:nat.startNs || got.hostNs0 || 0, latS:nat.opened.latencyMs / 1000};   // REC-NATIVE (b): the take's frame 0 on the shell's clock, and the input's latency, for a PATTERN take's cut (rcdNatCut)
   rcdMsg({f0:0, ch:[L, R], done:true});
 }
 async function rcdOpenNat(){
@@ -19270,7 +19290,7 @@ async function rcdOpenNat(){
   // THE INPUT WENT AWAY: the shell ended a running take itself (rec.done, partial): it is kept, then the input is closed
   nat.off.push(C.listen('rec.done', m => { if (RCD.io !== nat || !m || m.take == null) return;
     if (!(RCD.on || RCD.sync)){ natIn() && natIn().recFree(m.take); return; }
-    RCD.clkF = rcdFreeSecs(); RCD.on = false; RCD.onDone = () => rcdTake(rcdCollect(), 'free', 0, 0);
+    RCD.sync = null; RCD.clkF = rcdFreeSecs(); RCD.on = false; RCD.onDone = () => rcdTake(rcdCollect(), 'free', 0, 0);   // (a PATTERN take too: kept whole, as a FREE one)
     nat.q = nat.q.then(() => natFinish(nat, m.take, m));
     toast('Audio input lost' + (m.why ? ' (' + m.why + ')' : '') + ': the take so far is kept', 6000);
     rcdCloseIo(); const fin = () => { if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); if (!RCD.io) rcdClose(); rcdUi(); }; fin(); }));
@@ -25716,7 +25736,7 @@ const ncSongHost = () => ({
   songVer:() => songVer, vars:() => coreVars(), title:() => msTitle(), lxp:() => lxp.st | 0, pbLog:s => pbLog(s),
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
-  blocked:() => RCD.sync || RCD.starting ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on ? 'Ableton Link needs the old engine' : midi.clkIn ? 'MIDI clock follow needs the old engine' : '',
+  blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on ? 'Ableton Link needs the old engine' : midi.clkIn ? 'MIDI clock follow needs the old engine' : '',
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
   prep:() => { try { varPrefetch(); } catch(e){} for (let i = 0; i < nslots(); i++){ const v = kit.voices[i]; if (!slotAt(cache, i) && v && PW.ready && rwCan(v)) bgRender(i); else ensureLive(i); } },
   // The page's own PLAY work for a native run: the run before ends, RESUME restarts the row (owner, 25 Nov), tp says playing with the stand-in sequencer; returns the options to play.
@@ -25782,7 +25802,7 @@ const ncSongHost = () => ({
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 754): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
-  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
+  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); if (RCD.sync) rcdStep(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
 });
 function tStart(mode, o){
   // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
@@ -28151,7 +28171,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 785;
+const BUILD = 786;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39010,6 +39030,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [786, '7 Dec', ['Recording a PATTERN take on the desktop app’s own audio input now cuts at pattern edges. Before, the app said a take ran from Record to Stop; now Record, the song’s pattern edges and Stop work as on the web: the take starts at the next pattern, ends after LENGTH patterns (or at Stop, held to the pattern’s end), and the song stays on the Native engine. EXTRA LATENCY still fine-tunes the cut. Needs the desktop app with an audio input (Mac / Windows); the web, Electron and the phone are unchanged.']],
   [785, '7 Dec', ['New skin: Fold 8 pistachio, a light, warm pistachio-green paper with soft One UI corners, built to sit with the Galaxy Z Fold 8 in Pistachio. It reads on the cover screen and unfolded.']],
   [784, '7 Dec', ['…chains: a track whose Track In was already in the patch (the starter pair) now switches on in the Mixer (CHN) when an edit makes it feed a bus, as a new Track In does. Before, it stayed off and did not send to the bus until you deleted its Track In and added it again.']],
   [783, '7 Dec', ['Arrange follows the track you move to: on the Mixer, FX, MOD, Inst, Sect and Pattern screens, moving to another track (arrows or ALT + Left / Right) now puts Arrange\u2019s cursor on that track too, and scrolls Arrange to it. Its row stays where it was.']],
