@@ -31,4 +31,4 @@ static const PumpDef kPumpDefs[] = {
   {"warble", 22, 21, true, false},
 };
 static const int kPumpDefN = 27;
-static const unsigned long long kPumpChainHash = 0x6a75b803b8333c0aull;   // fnv1a of tfxChain's pump branch
+static const unsigned long long kPumpChainHash = 0x0cde60a9bebc04b6ull;   // fnv1a of tfxChain's pump branch
