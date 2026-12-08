@@ -28119,7 +28119,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 779;
+const BUILD = 780;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -28222,8 +28222,9 @@ function mtrWake(){ try { sndWake(); bassVizKick(); if (!vuRaf && typeof vuEls !
 const LP_SKIN_K = 'thunderplus-lowpower-skin-v1';
 var lpPrev = '';
 const LP_SKINS = ['lowpower', 'lowpowerpink', 'lowpowermustard'];   // (11 Nov, owner) the pink and mustard colour variants count as Low power skins too
+const LP_DEFAULT = 'lowpowermustard';   // (6 Dec, owner) Low power ON picks Low power (mustard) by default; a Low power skin already chosen is kept
 function lpSkin(on){
-  if (on){ if (!LP_SKINS.includes(skin)){ lpPrev = skin; try { localStorage.setItem(LP_SKIN_K, skin); } catch(e){} applySkin('lowpower'); } else { lpPrev = ''; try { localStorage.removeItem(LP_SKIN_K); } catch(e){} } return; }
+  if (on){ if (!LP_SKINS.includes(skin)){ lpPrev = skin; try { localStorage.setItem(LP_SKIN_K, skin); } catch(e){} applySkin(LP_DEFAULT); } else { lpPrev = ''; try { localStorage.removeItem(LP_SKIN_K); } catch(e){} } return; }
   if (!LP_SKINS.includes(skin)) return;
   let w = lpPrev; if (!w) try { w = localStorage.getItem(LP_SKIN_K) || ''; } catch(e){} if (w) applySkin(w);
 }
@@ -38940,6 +38941,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [780, '7 Dec', ['Low power display: turning it on now switches to the Low power (mustard) skin by default. If you already use one of the Low power skins, it stays.']],
   [779, '6 Dec', ['Native apps: changing one pad’s preset or a knob on a live pad (Machine, Bass, Acid, Voice, the pump synths) now updates just that pad while a song plays, instead of rebuilding every pad (about a second on a big kit). Needs an app build that supports it; older builds work as before.']],
   [778, '6 Dec', ['New songs now start with patterns 32 steps long at 8 lines per beat (LPB 8), so a new empty song begins with one bar at 32nd-note resolution. Songs you saved before open exactly as they were.']],
   [777, '6 Dec', ['Web: Settings → Sound → Timing → Low latency (live) is now on the web version too (Off by default). On, pump MASTER on the master and the safety limiter skip most of their look-ahead from the next PLAY, so pads you tap while a song plays answer sooner. Exports keep the full look-ahead.']],
