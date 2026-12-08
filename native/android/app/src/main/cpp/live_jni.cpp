@@ -1093,7 +1093,9 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
   auto eng = g.eng.get(); if (!eng) return -2;
   auto v = std::make_shared<std::vector<double>>();
   if (pts) { const jsize n = env->GetArrayLength(pts); v->resize((size_t)n); if (n > 0) env->GetDoubleArrayRegion(pts, 0, n, v->data()); }
-  const double sr = (double)g.device.sampleRate;
+  // NAT-025: the engine's own rate (fixed for its life), not g.device's, which a stream reopen zeroes and rewrites with no lock held here
+  const double sr = eng->config().sampleRate;
+  if (!(sr > 0)) return -2;   // never send inf / NaN chop points to the core
   for (auto& x : *v) x /= sr;
   return eng->call([=](thunder_live* L) {
     int r = thunder_live_pad_chop(L, pad, loopSecs > 0 ? loopSecs : 0.0); if (r) return r;
@@ -1104,7 +1106,11 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
 }
 // F4: the tuner's line for the dark panel / COPY RESULTS: buffer now, its start size, the cap AAudio allows, burst, how often it grew, the stream's xruns, the callback load (peak-held).
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
-  const int sr = (int)(g.deviceInit ? g.device.sampleRate : 0);
+  // NAT-025: g.device / g.aaSetBuf are copied under a TRY of g_dev, as the other any-thread readers do; while a stream is rebuilt the engine's rate stands in
+  int sr = 0; bool hasSetBuf = false, rebuilding = false;
+  { std::unique_lock<std::mutex> dl(g_dev, std::try_to_lock);
+    if (dl.owns_lock()) { if (g.deviceInit) sr = (int)g.device.sampleRate; hasSetBuf = g.aaSetBuf != nullptr; }
+    else { rebuilding = true; if (auto e0 = g.eng.get()) sr = (int)e0->config().sampleRate; } }
   auto ms = [sr](int f) { return sr > 0 ? 1000.0 * f / sr : 0.0; };
   char b[3072];   // (30 Nov: the catch-up figures made the ahead line longer; 1 Dec: the screen-off line)
   const int cbMax = g_cbMax.load(std::memory_order_relaxed);
@@ -1112,7 +1118,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
   tpa::AheadStats ah; if (eng) ah = eng->aheadStats(true);   // (the reader of the line resets the two windows: lowest fill, slowest quantum)
   std::snprintf(b, sizeof b, "buffer %d fr (%.1f ms; start %d, max %d of cap %d, burst %d%s) grew %d  xruns %d  load peak %.0f%% avg %.0f%% of the callback period  callback %d fr, largest %d  (%s)%s%s", g_tune.buf.load(), ms(g_tune.buf.load()), g_tune.startBuf.load(), g_tune.ceil.load(), g_tune.cap.load(),
                 g_tune.burst.load(), g_tune.stuckPub.load() > 0 ? ", device refused more" : "", g_tune.grows.load(), g_tune.lastXr.load(), 100.0 * g_load.load(std::memory_order_relaxed), 100.0 * g_loadAvg.load(std::memory_order_relaxed), g_cbFrames.load(std::memory_order_relaxed), cbMax, kForceCallback ? "forced 16 ms callbacks" : "device callbacks",
-                tpa::tuneHoldsTwo(g_tune.buf.load(), cbMax) ? "" : "  BUFFER UNDER 2 CALLBACKS", g.aaSetBuf ? "" : "  (no setBufferSize: tuner off)");
+                tpa::tuneHoldsTwo(g_tune.buf.load(), cbMax) ? "" : "  BUFFER UNDER 2 CALLBACKS", rebuilding ? "  (stream rebuilding)" : (hasSetBuf ? "" : "  (no setBufferSize: tuner off)"));
   static const char* const kHint[] = {"not yet", "no API on this phone", "on", "createSession failed"};
   const int hs = g_hint.state.load();
   const size_t n = std::strlen(b);
