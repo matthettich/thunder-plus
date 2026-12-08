@@ -210,7 +210,7 @@ if(IS_WASM)
     pump_tel pump_tel_len pump_rings pump_ring_pos pump_ring_cap pump_ring_read pump_hold pump_midi pump_transport pump_text
     pump_state_get pump_state_set)
   set(PSYN_EXPORTS psyn_types psyn_nparams psyn_stage psyn_new psyn_free psyn_values psyn_commit psyn_midi psyn_out psyn_process
-    psyn_latency psyn_tempo psyn_buf psyn_file psyn_warm psyn_warm_type)
+    psyn_latency psyn_tempo psyn_buf psyn_file psyn_file_slot psyn_warm psyn_warm_type)
   pump_wasm(thunder_wasm_pump pump "${PUMP_EXPORTS}" OBJS $<TARGET_OBJECTS:pump_o_effects> ${FX_OBJS} $<TARGET_OBJECTS:pump_o_pffft>)
   pump_wasm(thunder_wasm_pump_synth pump-synth "${PSYN_EXPORTS}" OBJS $<TARGET_OBJECTS:pump_o_synth> $<TARGET_OBJECTS:pump_o_pffft>)
 endif()

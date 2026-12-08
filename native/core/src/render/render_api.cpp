@@ -547,10 +547,10 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
   if (kind == THUNDER_RENDER_LIVE_BASS) { if (V->kind != XKind::Bass) return LiveCfgErr::Arg; cfg.kind = LiveKind::Bass; cfg.bass = V->bass; cfg.bass.tune = V->tune; cfg.bass.drive = V->drive; cfg.bass.level = V->level; }   // (tune, drive and level come from the voice, as the page's node params do)
   else if (kind == THUNDER_RENDER_LIVE_VOX) { if (V->kind != XKind::Vox) return LiveCfgErr::Arg; cfg.kind = LiveKind::Vox; cfg.vox = V->vox; cfg.vox.tune = V->tune; cfg.vox.drive = V->drive; cfg.vox.level = V->level; }
   else if (kind == THUNDER_RENDER_LIVE_ACID) { if (V->kind != XKind::Acid) return LiveCfgErr::Arg; cfg.kind = LiveKind::Acid; cfg.acid = V->acid; cfg.acid.tune = V->tune; cfg.acid.drive = V->drive; cfg.acid.level = V->level; }
-  else if (kind == THUNDER_RENDER_LIVE_PSYN) {   // step C: a live twin only (pmonol ...: the rendered keys are not live engines); the pad's values, its tune / drive / level, FREEZE's File
+  else if (kind == THUNDER_RENDER_LIVE_PSYN) {   // step C: a live twin only (pmonol ...: the rendered keys are not live engines); the pad's values, its tune / drive / level, the File sources
     if (V->kind != XKind::Psyn || !V->psynLive) return LiveCfgErr::Arg;
     cfg.kind = LiveKind::Psyn; cfg.psyn = V->psyn; cfg.psyn.tune = V->tune; cfg.psyn.drive = V->drive; cfg.psyn.level = V->level;
-    if (V->psyn.type == 11) { cfg.psynFile = V->psynFile; cfg.psynFileSr = V->psynFileSr; }
+    cfg.psynFile = V->psynFile; cfg.psynFileSr = V->psynFileSr; cfg.psynFileB = V->psynFileB; cfg.psynFileBSr = V->psynFileBSr;   // the File sources (FREEZE, ZIP, PRISM A / B, BREAK; empty for the other types)
   }
   else { if (V->kind != XKind::Mach) return LiveCfgErr::Arg; cfg.kind = LiveKind::Mach; cfg.mach = V->mach; cfg.mach.tune = V->tune; cfg.mach.drive = V->drive; cfg.mach.level = V->level; }
   *out = cfg;
