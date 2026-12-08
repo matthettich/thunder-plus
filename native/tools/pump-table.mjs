@@ -30,7 +30,7 @@ export function pinMeta() {   // {types, fx: {type: {params: [{s, def, min, max,
 // what the page's tfxChain does for a pump slot: the object it pushes (its source text is hashed), and the two flags
 export function pageFlags() {
   const h = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
-  const a = h.indexOf('function tfxChain(A, sr, bpm){'), b = h.indexOf('const fxCount = ', a), body = h.slice(a, b);
+  const a = h.indexOf('function tfxChain(A, sr, bpm'), b = h.indexOf('const fxCount = ', a), body = h.slice(a, b);
   const i = body.indexOf('if (TFX[f.type].pump){'), j = body.indexOf('return; }', i) + 'return; }'.length, branch = body.slice(i, j);
   if (i < 0 || j < i) die('tfxChain has no pump branch of the known shape');
   const cr = /cr:(PUMP_CREATIVE\.has\(P\.pump\) \|\| P\.pump === 'master'),/.exec(branch), clk = /clk:(P\.pump === 'gate' \|\| P\.pump === 'stutter' \|\| P\.pump === 'chop'),/.exec(branch);
