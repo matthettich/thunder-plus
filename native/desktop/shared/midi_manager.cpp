@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "host_clock.h"
+#include "thread_fault.h"
 #include "rt/json.h"
 #include "text_util.h"
 
@@ -41,18 +42,30 @@ bool MidiManager::engineAttach(const std::shared_ptr<tpa::LiveEngine>& eng, doub
   return true;
 }
 
-void MidiManager::engineStarted() {
+bool MidiManager::engineStarted() {
   std::shared_ptr<tpa::LiveEngine> eng;
   { std::lock_guard<std::mutex> g(engMu_); eng = eng_; }
-  if (!eng) return;
+  if (!eng) return true;
   tpa::host().setControlRunner([eng](std::function<int()> fn) {
     const int rc = eng->call([fn](thunder_live*) { return fn(); }, 1500);
     return (rc == -1000 && eng->running()) ? THUNDER_LIVE_E_BUSY : rc;   // a timeout BEFORE fn started is BUSY (fn never runs on this thread; nothing changed: a retry is safe); -1001 passes through
   });
-  readerRun_ = true;
-  reader_ = std::thread([this] { readerMain(); });
-  { std::lock_guard<std::mutex> g(wakeMu_); if (!scanStarted_) { scanStarted_ = true; stop_ = false; scan_ = std::thread([this] { scanMain(); }); } wake_ = true; }
-  wakeCv_.notify_all();
+  // NAT-014: the reader and the scan worker are one step. When either cannot be created, the reader (if it started) is joined, the control runner is dropped and the scan flag is back, so the
+  // caller (LiveHost::start) can take the attach back with engineStopping / engineDetached and a later start finds the manager as it was before.
+  try {
+    readerRun_ = true;
+    tpa::threadFaultPoint(); reader_ = std::thread([this] { readerMain(); });
+    { std::lock_guard<std::mutex> g(wakeMu_);
+      if (!scanStarted_) { tpa::threadFaultPoint(); stop_ = false; scan_ = std::thread([this] { scanMain(); }); scanStarted_ = true; }   // the flag only after the thread exists
+      wake_ = true; }
+    wakeCv_.notify_all();
+  } catch (...) {
+    readerRun_ = false;
+    if (reader_.joinable()) reader_.join();
+    tpa::host().setControlRunner(nullptr);
+    return false;
+  }
+  return true;
 }
 
 void MidiManager::engineStopping() {

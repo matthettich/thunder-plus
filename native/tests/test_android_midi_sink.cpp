@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "midi_out.h"
+#include "thread_fault.h"
 #include "midi/midi_host.h"
 #include "thunder/midi.h"
 #include "thunder/midiport.h"
@@ -399,9 +400,31 @@ void testJniUtf8() {
   CHECK(tpa::toJniUtf8("a\xFF" "b\xC3") == "a?b?", "invalid bytes and a cut sequence become ?");
   CHECK(tpa::toJniUtf8("\xED\xA0\x80") == "???", "an encoded surrogate in UTF-8 is invalid");
 }
+
+// NAT-040: the sender thread cannot be created. The host must be back in its stopped state (nothing published, nothing running), report false, start again, and destruct. Owned core and the live host's external core.
+static void testStartRollback() {
+  for (int pass = 0; pass < 2; pass++) {
+    const bool external = pass == 1;
+    tpa::MidiHost h;
+    thunder_midi* ext = nullptr; char err[128];
+    if (external) { ext = thunder_midi_create(48000, err, sizeof err); CHECK(ext != nullptr, "external core"); if (!ext) return; }
+    tpa::threadFaultArm(1);
+    const bool ok = external ? h.engineStartExternal(ext, 48000, nullptr, nullptr) : h.engineStart(48000, nullptr, nullptr);
+    CHECK(!ok, "NAT-040 (%s): a failed sender start returns false", external ? "external" : "owned");
+    CHECK(!h.running() && h.coreMidi() == nullptr && h.coreOut() == nullptr, "NAT-040 (%s): nothing published after the failure", external ? "external" : "owned");
+    h.engineStop();   // safe on a host that is not started
+    const bool ok2 = external ? h.engineStartExternal(ext, 48000, nullptr, nullptr) : h.engineStart(48000, nullptr, nullptr);
+    CHECK(ok2 && h.running() && h.coreOut() != nullptr, "NAT-040 (%s): a later start is a real start", external ? "external" : "owned");
+    h.engineStop();
+    CHECK(!h.running() && h.coreMidi() == nullptr, "NAT-040 (%s): stopped again", external ? "external" : "owned");
+    if (ext) thunder_midi_free(ext);   // the live host's core is the live host's: engineStop did not free it
+  }
+  { tpa::MidiHost h; tpa::threadFaultArm(1); CHECK(!h.engineStart(48000, nullptr, nullptr), "failed start"); }   // destructs after a failed start
+}
 }  // namespace
 
 int main() {
+  testStartRollback();
   testTable();
   testNoDevice();
   testRunnerBusy();

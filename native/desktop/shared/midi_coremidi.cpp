@@ -109,14 +109,15 @@ class CoreMidi : public MidiBackend {
     MIDIObjectRef ref = 0; MIDIObjectType type = kMIDIObjectType_Other;
     if (MIDIObjectFindByUniqueID((MIDIUniqueID)key, &ref, &type) != noErr || (type != kMIDIObjectType_Source && type != kMIDIObjectType_ExternalSource)) return false;
     auto ctx = std::make_shared<SrcCtx>(); ctx->ring = std::move(ring);
-    if (MIDIPortConnectSource(inPort_, (MIDIEndpointRef)ref, ctx.get()) != noErr) return false;
+    // NAT-031: the owning map entry is made BEFORE the source is connected, so the only allocation that can throw happens while CoreMIDI holds no pointer to ctx. read() never takes m_.
     std::lock_guard<std::mutex> g(m_);
     conn_[key] = {(MIDIEndpointRef)ref, ctx};
+    if (MIDIPortConnectSource(inPort_, (MIDIEndpointRef)ref, ctx.get()) != noErr) { conn_.erase(key); return false; }
     return true;
   }
   void closeInput(int64_t key) override {
     Conn c;
-    { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; conn_.erase(it); parked_.push_back(c.ctx); }
+    { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; parked_.push_back(c.ctx); conn_.erase(it); }   // NAT-031: park first (can throw), then erase (noexcept)
     MIDIPortDisconnectSource(inPort_, c.src);
   }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(m_); onChange_ = std::move(f); }

@@ -5,13 +5,22 @@ target_include_directories(thunder_core PUBLIC include)
 # (the Song, the sequencer, the voices, the mixer's delay lines, the effects, the master chain) is freed on the way out, the files that make those objects are built WITH
 # exceptions (their constructors get the cleanup an exception needs); nothing throws on the audio path and the audio code is the same. The rest of the core, and the wasm
 # build (which has its own script and keeps -fno-exceptions), are not changed. MSVC has exceptions on already. RENDER-SF: the SoundFont pool (its constructor) and the font parser / decoder (add_font, set_pad_sf) too.
+# MAC-EH (8 Dec): on Apple, a file built -fexceptions -fno-rtti emits its own copy of the typeinfo of every exception type it names (typeinfo for std::exception, std::bad_alloc...),
+# and the linker binds the WHOLE executable to that copy instead of libc++'s. On arm64 libc++abi compares such a copy by address with the one the library's exceptions point to, so no
+# catch (const std::exception&) anywhere in a binary that links the core matched (desktop_start_rollback aborted on macOS only; a plain throw / catch in main aborted once json.cpp.o was linked).
+# Those files are built with RTTI on Apple, so they refer to libc++'s typeinfo. RTTI only adds read-only type data; no dynamic_cast / typeid is used and the audio code is the same.
+if(APPLE)
+  set(THUNDER_EXC_OPTS "-fexceptions;-frtti")
+else()
+  set(THUNDER_EXC_OPTS "-fexceptions")
+endif()
 if(NOT MSVC)
   set_source_files_properties(
     src/render/render_api.cpp src/render/render.cpp src/render/players.cpp src/render/pads_snap.cpp src/live/live_host.cpp src/live/live_api.cpp src/engine/live_pool.cpp src/rt/json.cpp src/song/song.cpp src/seq/seq.cpp src/seq/session.cpp src/voice/voice.cpp src/mix/mix.cpp src/mix/pdc.cpp src/mix/delay.cpp src/mix/beat.cpp
     src/master/master.cpp src/master/eq.cpp src/master/chain.cpp src/fx/fxhost.cpp src/fx/clkcores.cpp src/fx/idmcores.cpp src/fx/u17cores.cpp src/fx/fxmap.cpp src/fx/fxbank.cpp src/fx/fxpump.cpp src/fx/fxsong.cpp src/chains/chost.cpp
     src/sf/sf_live.cpp src/sf/sf_parse.cpp src/sf/sf_decode.cpp src/midi/midisched.cpp src/midi/midi_api.cpp src/midi/midi_spp.cpp src/chains/cdiff.cpp
     src/modfx/modfx.cpp src/modfx/mod_stereo.cpp src/modfx/mod_reverbs.cpp src/modfx/mod_cv.cpp src/modfx/mod_filters.cpp src/modfx/mod_delays.cpp src/modfx/mod_misc.cpp src/modfx/mod_clk.cpp src/modfx/mod_basic.cpp src/modfx/mod_voice.cpp src/modfx/mod_gen.cpp src/modfx/mod_spectral.cpp src/modfx/mod_convolve.cpp src/modfx/fftr.cpp   # FX1: the MODFX modules' constructors make several arrays: a failed one frees the ones it made (render_api_oom, ELECTRO)
-    PROPERTIES COMPILE_OPTIONS "-fexceptions")
+    PROPERTIES COMPILE_OPTIONS "${THUNDER_EXC_OPTS}")
 endif()
 target_sources(thunder_core PRIVATE src/modfx/fftr.cpp src/modfx/mod_spectral.cpp src/modfx/mod_convolve.cpp)   # U20
 target_sources(thunder_core PRIVATE src/engine/layer_u23.cpp src/engine/layer_click.cpp src/engine/layer_wavetable.cpp src/engine/layer_pd.cpp src/engine/layer_chip.cpp src/engine/layer_supersaw.cpp src/engine/layer_pwm.cpp src/engine/layer_sample.cpp src/engine/layer_vint.cpp src/engine/layer_grains.cpp)   # U23
@@ -38,9 +47,9 @@ else()
   target_compile_options(thunder_core PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti)
   # U31: the patch-preparation boundary of the …chains engine catches std::bad_alloc (a patch that cannot be built is refused, the process goes on): this one file has exceptions. The throw comes from operator new
   # in the other (-fno-exceptions) code, which has unwind tables; a half-made patch is simply dropped (its memory leaks on that path, which is already the failure path).
-  set_source_files_properties(src/chains/cengine.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+  set_source_files_properties(src/chains/cengine.cpp PROPERTIES COMPILE_OPTIONS "${THUNDER_EXC_OPTS}")
   # PFX: the pad effects allocate (whole-pad vectors, Rings / Clouds objects) and a std::bad_alloc is caught in padfx.cpp and in the two pad render loops (kEngNoMemory)
-  set_source_files_properties(src/engine/padfx.cpp src/engine/engine.cpp src/engine/xeng_voice.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+  set_source_files_properties(src/engine/padfx.cpp src/engine/engine.cpp src/engine/xeng_voice.cpp PROPERTIES COMPILE_OPTIONS "${THUNDER_EXC_OPTS}")
 endif()
 
 # U02: the existing C++ DSP as static libraries (see dsp/CMakeLists.txt, third_party/PINS.md)

@@ -1,5 +1,6 @@
 // U36 T9: see midi_out.h (threads, locking, shutdown). No Android includes: built on Linux by the ctest `android_midi_sink`.
 #include "midi_out.h"
+#include "thread_fault.h"
 
 #include <time.h>
 #include <sched.h>
@@ -164,7 +165,14 @@ bool MidiHost::startLocked(thunder_midi* core, bool external, double sr, TsFn ts
   for (int p = 0; p < 4; p++) { applyAssignLocked(p); thunder_midiout_set_clock(o_, p, clock_[p] ? 1 : 0); thunder_midiout_set_gear(o_, p, gear_[p]); }
   if (outLatNs_.load(std::memory_order_relaxed) > 0) thunder_midiout_set_out_latency(o_, outLatNs_.load(std::memory_order_relaxed));
   stop_.store(false, std::memory_order_release);
-  sender_ = std::thread(&MidiHost::senderMain, this);
+  try {   // NAT-040: the sender is the last step; when it cannot be created everything published above is taken back, so a later start is a fresh start (h_ stays null: engineStart / engineStartExternal test it)
+    threadFaultPoint();
+    sender_ = std::thread(&MidiHost::senderMain, this);
+  } catch (...) {
+    thunder_midiout_free(o_); o_ = nullptr; h_ = nullptr; external_ = false;
+    mapReady_.store(false, std::memory_order_release); nHeld_ = 0; heldCount_.store(0, std::memory_order_relaxed);
+    return false;   // the caller of engineStart frees its own core (owned path); the live host's core is the live host's
+  }
   running_.store(true, std::memory_order_release);
   return true;
 }
