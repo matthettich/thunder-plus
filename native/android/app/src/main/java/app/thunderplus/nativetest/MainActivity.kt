@@ -86,6 +86,7 @@ class MainActivity : Activity() {
         bridge.install()
         WebFiles.installDocumentStart(webView)
         WebFiles.attach(this)
+        WebFiles.floorHook = { on -> saveHold = on; applyFloor() }   // main thread (WebFiles posts it)
         WebFiles.attachWeb(webView)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
         SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND)
@@ -133,7 +134,8 @@ class MainActivity : Activity() {
     private fun setFloor(on: Boolean) { try { LiveNative.nativeSetBackground(on) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "background flag: n/a ($e)") } }
     /** 1 Dec: onStop / onStart only (the REAL background): a ring floor of 384 ms there (LiveNative.nativeSetHidden); the busy / focus / Bluetooth floors stay at 128 ms. */
     private fun setHidden(on: Boolean) { try { LiveNative.nativeSetHidden(on) } catch (e: Throwable) { android.util.Log.i("ThunderLive", "hidden flag: n/a ($e)") } }
-    private fun applyFloor() { setFloor(OutputRoute.floorOn(shown, liftPending, OutputRoute.bluetooth)) }
+    private var saveHold = false        // a save is starting (WebFiles.saveStarting): the deep ring is held until it ends or 10 s pass
+    private fun applyFloor() { setFloor(saveHold || OutputRoute.floorOn(shown, liftPending, OutputRoute.bluetooth)) }
     private val routeListener: () -> Unit = { applyFloor() }
     private var shown = false   // between onStart and onStop
     override fun onStart() { super.onStart(); shown = true; setHidden(false); LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; scheduleLift(kFrontGraceMs); if (OutputRoute.bluetooth) applyFloor() }
@@ -158,7 +160,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
-        try { WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
+        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
     /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */

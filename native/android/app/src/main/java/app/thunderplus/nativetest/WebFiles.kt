@@ -45,6 +45,21 @@ object WebFiles {
     private var act: WeakReference<Activity>? = null
     private var webRef: WeakReference<WebView>? = null
 
+    /**
+     * The render-ahead floor while a save starts (the owner, beta 1271: a small stutter when saving while a song plays). The page's own work before the save dialog (the song to JSON, the chunks) runs
+     * BEFORE the dialog takes the focus, which is what raises the floor; so the page (`ThunderDl.saveStarting()`) or [Receiver.begin] raises it at once. MainActivity sets [floorHook] (true = hold the deep ring).
+     * Lifted when the save is reported ([postResult]) or [SAVE_FLOOR_MS] after the last start. Main thread only (posted).
+     */
+    @Volatile var floorHook: ((Boolean) -> Unit)? = null
+    const val SAVE_FLOOR_MS = 10_000L
+    private val liftSaveFloor = Runnable { try { floorHook?.invoke(false) } catch (t: Throwable) { Log.i(TAG, "save floor lift: $t") } }
+    fun saveStarting() {
+        main.post {
+            try { floorHook?.invoke(true) } catch (t: Throwable) { Log.i(TAG, "save floor: $t") }
+            main.removeCallbacks(liftSaveFloor); main.postDelayed(liftSaveFloor, SAVE_FLOOR_MS)
+        }
+    }
+
     /** The WebView the outcome of every save is reported to (see [postResult]); MainActivity calls it next to [attach]. */
     fun attachWeb(web: WebView) { webRef = WeakReference(web) }
 
@@ -54,6 +69,7 @@ object WebFiles {
      */
     private fun postResult(name: String, outcome: SaveOutcome, reason: String) {
         main.post {
+            main.removeCallbacks(liftSaveFloor); liftSaveFloor.run()   // the save is over: the floor goes back to what the focus / app state wants
             try {
                 val w = webRef?.get() ?: return@post
                 w.evaluateJavascript("try{window.__tpSaveDone&&window.__tpSaveDone(${JSONObject.quote(name)},${JSONObject.quote(outcome.wire)},${JSONObject.quote(reason)})}catch(e){}", null)
@@ -186,7 +202,7 @@ object WebFiles {
     /**
      * The page's save path (WebView 158 on the Fold: the DownloadListener does NOT fire for the page's programmatic `a.click()` on a blob link). A capture-phase click listener: on an `a[download]` with a `blob:` href it
      * asks the shell for a transfer (`ThunderDl.begin(name, mime, url)`), cancels the click (preventDefault + stopImmediatePropagation: the WebView does nothing else with it) and at once (the page revokes the URL after 5 s)
-     * fetches the blob and sends it in 768 KiB chunks. No `ThunderDl` (or no `begin`): the click is left alone. Every `a[download]` click is remembered by name (fallback names for the listener path).
+     * fetches the blob and sends it in 192 KiB chunks (a multiple of 3, so only the last base64 piece is padded) (FileReader.readAsDataURL, a yield between chunks). No `ThunderDl` (or no `begin`): the click is left alone. Every `a[download]` click is remembered by name (fallback names for the listener path).
      */
     /**
      * The File System Access pickers are hidden from the page (1002 on the Fold: Save did nothing). The page prefers `showSaveFilePicker` when it exists (it never checks for Android there), but this app targets
@@ -216,20 +232,18 @@ object WebFiles {
         "if(!(u in m))k.push(u);m[u]=n;while(k.length>20)delete m[k.shift()];" +
         "var T=window.ThunderDl;if(!T||!T.begin)return;var id='';try{id=T.begin(n,'',u);}catch(x){id='';}" +
         "e.preventDefault();e.stopImmediatePropagation();if(!id)return;" +
-        "(async function(){try{var b=await (await fetch(u)).blob();var CH=786432,c=Math.max(1,Math.ceil(b.size/CH));" +
-        "for(var i=0;i<c;i++){var u8=new Uint8Array(await b.slice(i*CH,Math.min(b.size,(i+1)*CH)).arrayBuffer()),s='';" +
-        "for(var q=0;q<u8.length;q+=8192)s+=String.fromCharCode.apply(null,u8.subarray(q,q+8192));" +
-        "if(T.chunk(id,i,i===c-1,n,b.type||'',btoa(s))!=='ok')return;}}" +
-        "catch(err){try{T.abort(id,String((err&&err.message)||err));}catch(x){}}})();},true);})();"
+        "(async function(){try{var b=await (await fetch(u)).blob();var CH=196608,c=Math.max(1,Math.ceil(b.size/CH));" +
+        "for(var i=0;i<c;i++){var d=await new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result));};r.onerror=function(){no(r.error||new Error('read failed'));};r.readAsDataURL(b.slice(i*CH,Math.min(b.size,(i+1)*CH)));});" +
+        "d=d.slice(d.indexOf(',')+1);if(T.chunk(id,i,i===c-1,n,b.type||'',d)!=='ok')return;await new Promise(function(r){setTimeout(r,0);});}}" +
+"catch(err){try{T.abort(id,String((err&&err.message)||err));}catch(x){}}})();},true);})();"
 
     /** The script run in the page. [url] and the names are JSON strings (valid JavaScript literals). A refused chunk (the reply is not "ok") ends it: the shell has already failed the transfer. */
     private fun script(url: String, id: String, cdName: String?): String =
         "(async function(u,id,cn){var T=window.ThunderDl;if(!T)return;try{" +
-        "var nm=cn||((window.__tpDlNames||{})[u])||'';var b=await (await fetch(u)).blob();var CH=786432,n=Math.max(1,Math.ceil(b.size/CH));" +
-        "for(var i=0;i<n;i++){var u8=new Uint8Array(await b.slice(i*CH,Math.min(b.size,(i+1)*CH)).arrayBuffer()),s='';" +
-        "for(var k=0;k<u8.length;k+=8192)s+=String.fromCharCode.apply(null,u8.subarray(k,k+8192));" +
-        "if(T.chunk(id,i,i===n-1,nm,b.type||'',btoa(s))!=='ok')return;}" +
-        "}catch(e){try{T.abort(id,String((e&&e.message)||e));}catch(x){}}})(${JSONObject.quote(url)},${JSONObject.quote(id)},${if (cdName == null) "null" else JSONObject.quote(cdName)})"
+        "var nm=cn||((window.__tpDlNames||{})[u])||'';var b=await (await fetch(u)).blob();var CH=196608,n=Math.max(1,Math.ceil(b.size/CH));" +
+        "for(var i=0;i<n;i++){var d=await new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(String(r.result));};r.onerror=function(){no(r.error||new Error('read failed'));};r.readAsDataURL(b.slice(i*CH,Math.min(b.size,(i+1)*CH)));});" +
+        "d=d.slice(d.indexOf(',')+1);if(T.chunk(id,i,i===n-1,nm,b.type||'',d)!=='ok')return;await new Promise(function(r){setTimeout(r,0);});}" +
+"}catch(e){try{T.abort(id,String((e&&e.message)||e));}catch(x){}}})(${JSONObject.quote(url)},${JSONObject.quote(id)},${if (cdName == null) "null" else JSONObject.quote(cdName)})"
 
     /** The only object the page can call (addJavascriptInterface "ThunderDl"): it accepts chunks and an abort, nothing else. Called on a WebView binder thread. */
     class Receiver(private val ctx: Context) {
@@ -241,12 +255,16 @@ object WebFiles {
             return try { val f = pickedLookup ?: return ""; pickedLookup = null; f.get(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Throwable) { Log.i(TAG, "pickedName: $e"); "" }
         }
 
+        /** The page's Save was pressed (before it builds the file): raise the render-ahead floor now. Fire-and-forget; the shell lifts it when the save ends or after 10 s. */
+        @JavascriptInterface fun saveStarting() { try { WebFiles.saveStarting() } catch (e: Throwable) { Log.i(TAG, "saveStarting: $e") } }
+
         /** The tracker says once per page load that it is installed (for logcat). */
         @JavascriptInterface fun ping() { Stats.pings++; Log.i(TAG, "save intercept installed in the page") }
 
         /** The page's click on a blob download link: a transfer id to send chunks to, or "" when refused (the owner has been told). [url] is remembered so the DownloadListener never saves it again. */
         @JavascriptInterface fun begin(name: String?, mime: String?, url: String?): String {
             return try {
+                saveStarting()   // fallback for a page that does not call saveStarting() itself (idempotent)
                 if (url != null && url.startsWith("blob:")) taken.take(url)
                 Stats.intercepted++; Stats.last = "started ${(name ?: "").take(60)}"
                 Log.i(TAG, "save intercepted: ${(name ?: "").take(60)}")
