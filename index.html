@@ -19493,6 +19493,10 @@ function chainsAutoOn(before){
   setTimeout(() => { const b = chainAutoBefore; chainAutoBefore = null; let any = false;
     const now = chainsAutoTracks();
     for (const t of now) if (!b.has(t) && !S.chainOn[t]){ S.chainOn[t] = true; any = true; toast('Track ' + (t + 1) + ' now runs through chains (Mixer → CHN is on).'); }
+    // A TRACK THAT NEWLY FEEDS A BUS (7 Dec, owner: "track 1's input didn't send to a bus until I deleted it and put it back"): the editor's starter patch
+    // (Track In 1 → Chain Out 1) is saved without CHN on, so track 1 was already "in" the patch and was never new. When an edit sends a track into another
+    // track's Chain Out (a bus) for the first time, that track's CHN goes on, as a new pair's would; CHN switched off later still sticks.
+    for (const k of now.pairs || []) if (!(b.pairs && b.pairs.has(k))){ const t = +k.split('>')[0]; if (!S.chainOn[t]){ S.chainOn[t] = true; any = true; toast('Track ' + (t + 1) + ' now runs through chains: it feeds a bus (Mixer → CHN is on).'); } }
     // AND OFF AGAIN (owner, 3 Nov: "if a track is added to chains and then the input is changed to a different track, the
     // track still says MISS in the mixer"): an edit that takes a track out of the patch (its Track In / Chain Out moved to
     // another track, or deleted) switches its CHN off, so it plays as before instead of showing MISS.
@@ -19539,7 +19543,7 @@ window.thunderChains = {
      the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded. */
   mod(op){
     if (CH.dropping || !S.chainPatch || !op) return;
-    const before = chainsTracks();
+    const before = chainsAutoPairs(chainsTracks());
     patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveS();
     if (rt && rt.pl){
       const msg = Object.assign({ target:'chains-host' }, op);
@@ -22160,6 +22164,12 @@ function chnSay(t){
 function chainsAutoTracks(){
   const ids = chainsTracks();
   for (const m of ((S.chainPatch && S.chainPatch.modules) || [])) if (m && m.type === 'trackIn'){ const k = int(m.params && m.params.track, 1); if (k >= 1 && k <= NT) ids.add(k - 1); }
+  return chainsAutoPairs(ids);
+}
+// `ids` with .pairs: 'source>bus' for every Track In track whose sound reaches a Chain Out on ANOTHER track (chainsAutoOn compares them before and after an edit).
+function chainsAutoPairs(ids){
+  ids.pairs = new Set();
+  for (const m of ((S.chainPatch && S.chainPatch.modules) || [])) if (m && m.type === 'trackIn'){ const t = int(m.params && m.params.track, 1) - 1; if (t >= 0 && t < NT) for (const b of chainOutTargetsOf(t)) if (b !== t) ids.pairs.add(t + '>' + b); }
   return ids;
 }
 function tfxBin(){ return tfxBytes || null; }   // the effects wasm, once the loader has fetched it (false when it couldn't)
@@ -28122,7 +28132,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 783;
+const BUILD = 784;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38981,6 +38991,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [784, '7 Dec', ['…chains: a track whose Track In was already in the patch (the starter pair) now switches on in the Mixer (CHN) when an edit makes it feed a bus, as a new Track In does. Before, it stayed off and did not send to the bus until you deleted its Track In and added it again.']],
   [783, '7 Dec', ['Arrange follows the track you move to: on the Mixer, FX, MOD, Inst, Sect and Pattern screens, moving to another track (arrows or ALT + Left / Right) now puts Arrange\u2019s cursor on that track too, and scrolls Arrange to it. Its row stays where it was.']],
   [782, '7 Dec', ['MOD LFOs: more synced rates. Triplets (1/32T … 1 bar T), dotted (1/32D … 1 bar D) and 3, 5, 6, 7, 12, 16, 24 and 32 bars, on top of 1/32 … 8 bars. The arrows, a drag and the phone’s RATE list step through them shortest first; right-click RATE → Type a value takes a name such as 1/8T or 12 bars. Songs keep their old rates.']],
   [781, '7 Dec', ['Arrange: typing a note (or an OFF) into the Phrase editor while the Arrange cursor sits over an empty slot on that track now makes a new pattern in that slot, as EDIT twice or GEN on an empty cell does (UNIQUE PER TRACK as there), and the note goes into it. Undo takes the note and the new pattern away together. Works from the computer keyboard and the pad\u2019s EDIT. Nothing changes when the slot already has a block.']],
