@@ -17,14 +17,10 @@ jobs:
       - name: Configure
         run: cmake -S native -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DTHUNDER_BUILD_TESTS=OFF -DTHUNDER_BUILD_DESKTOP_TESTS=ON -DTHUNDER_DESKTOP_SHELL=OFF
       - name: Build
-        run: cmake --build build -j3 --target probe_eh_none probe_eh_core probe_eh_shared probe_eh_lxr test_desktop_start_rollback
+        run: cmake --build build -j3 --target probe_eh_all 2>&1 | tee build.log | tail -3; grep -A3 -i "why_load\|forced load\|referenced" build.log | head -60 || true
       - name: Run
-        run: |
-          for p in none core lxr shared; do echo "== $p"; ./build/desktop/probe_eh_$p; echo "exit $?"; done
-          ./build/desktop/test_desktop_start_rollback | head -5 || true
-      - name: Link and compile lines
         if: ${{ always() }}
         run: |
-          rm -f build/desktop/probe_eh_shared build/desktop/test_desktop_start_rollback
-          cmake --build build --target probe_eh_shared test_desktop_start_rollback -- VERBOSE=1 2>&1 | grep -E "clang|ld" | tail -8
-          for p in none shared; do echo "== $p"; otool -l build/desktop/probe_eh_$p | grep -A3 "sectname __unwind_info\|sectname __eh_frame"; nm -m build/desktop/probe_eh_$p | grep -i "personality\|cxa_throw\|Unwind_Raise\|cxa_begin_catch\|terminate" ; done
+          for p in build/desktop/probe_eh_*; do case $p in *.map) continue;; esac; echo "== $p"; $p 2>&1 | tail -1 || true; done
+          echo "== objects in probe_eh_core"; sed -n '/# Object files:/,/# Sections:/p' build/desktop/probe_eh_core.map | head -40
+          echo "== core symbols that main needs"; nm -gU build/core/libthunder_core.a 2>/dev/null | grep -i "cxa\|personality\|Unwind\|printf\|setvbuf\|runtime_error\|terminate" | head
