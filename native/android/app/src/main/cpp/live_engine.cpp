@@ -1,6 +1,7 @@
 // N2 H1a: LiveEngine (live_engine.h). Read the header first.
 #include "live_engine.h"
 #include "load_meter.h"
+#include "thread_fault.h"
 
 #include <time.h>
 
@@ -88,11 +89,18 @@ bool LiveEngine::create(const Config& c, std::string* err) {
   return true;
 }
 
-void LiveEngine::startThreads() {
-  if (!L_ || run_.exchange(true)) return;
-  control_ = std::thread([this] { controlLoop(); });
-  poller_ = std::thread([this] { pollLoop(); });
-  if (cfg_.renderAhead) renderer_ = std::thread([this] { renderLoop(); });
+bool LiveEngine::startThreads() {
+  if (!L_) return false;
+  if (run_.exchange(true)) return true;   // already running
+  try {   // NAT-045: all or nothing. A thread that cannot be created takes back the ones already made, so the engine is stopped (run_ false, nothing joinable) and can be started again
+    threadFaultPoint(); control_ = std::thread([this] { controlLoop(); });
+    threadFaultPoint(); poller_ = std::thread([this] { pollLoop(); });
+    if (cfg_.renderAhead) { threadFaultPoint(); renderer_ = std::thread([this] { renderLoop(); }); }
+  } catch (...) {
+    stopThreads();   // run_ is true: wakes and joins whatever was started (every join is guarded by joinable())
+    return false;
+  }
+  return true;
 }
 
 void LiveEngine::stopThreads() {
