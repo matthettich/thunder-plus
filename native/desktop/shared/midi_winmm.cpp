@@ -164,17 +164,19 @@ class WinMm : public MidiBackend {
     if (idx < 0) return false;
     auto c = std::make_shared<InCtx>();
     c->ring = std::move(ring); c->r = c->ring.get();
-    HMIDIIN h = nullptr;
-    if (midiInOpen(&h, (UINT)idx, (DWORD_PTR)&inProc, (DWORD_PTR)c.get(), CALLBACK_FUNCTION) != MMSYSERR_NOERROR || !h) return false;
-    c->h = h;
-    if (midiInStart(h) != MMSYSERR_NOERROR) { midiInClose(h); return false; }
+    // NAT-031: the owning map entry is made BEFORE the OS callback is registered, so the only allocation that can throw happens while no callback holds c.get(). Nothing after midiInOpen can throw.
+    // m_ is held across the WinMM calls: inProc never takes it, so this cannot deadlock.
     std::lock_guard<std::mutex> g(m_);
     conn_[key] = c;
+    HMIDIIN h = nullptr;
+    if (midiInOpen(&h, (UINT)idx, (DWORD_PTR)&inProc, (DWORD_PTR)c.get(), CALLBACK_FUNCTION) != MMSYSERR_NOERROR || !h) { conn_.erase(key); return false; }
+    c->h = h;
+    if (midiInStart(h) != MMSYSERR_NOERROR) { midiInClose(h); c->h = nullptr; conn_.erase(key); return false; }
     return true;
   }
   void closeInput(int64_t key) override {
     std::shared_ptr<InCtx> c;
-    { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; conn_.erase(it); parked_.push_back(c); }
+    { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; parked_.push_back(c); conn_.erase(it); }   // NAT-031: park first (the only call that can throw), then erase (noexcept): a throw leaves the entry connected and owned
     stopClose(*c);   // outside the lock: midiInReset / midiInClose wait for a callback in flight
   }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(handlerMutex()); handlerFn() = std::move(f); }
