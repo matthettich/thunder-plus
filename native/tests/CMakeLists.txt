@@ -1628,3 +1628,13 @@ add_executable(test_render_chase_fx test_render_chase_fx.cpp)
 target_link_libraries(test_render_chase_fx PRIVATE thunder_core)
 target_include_directories(test_render_chase_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_chase_fx COMMAND test_render_chase_fx)
+
+# SWAP FADE (beta 1271 click): a slot's type changed while sounding crossfades (FxHost::setSwapFade); the same switch without it jumps
+add_executable(test_fx_swapfade test_fx_swapfade.cpp)
+target_link_libraries(test_fx_swapfade PRIVATE thunder_core)
+target_include_directories(test_fx_swapfade PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_fx_swapfade PRIVATE -Wall -Wextra)
+  target_link_libraries(test_fx_swapfade PRIVATE ${CMAKE_DL_LIBS})
+endif()
+add_test(NAME fx_swapfade COMMAND test_fx_swapfade)
