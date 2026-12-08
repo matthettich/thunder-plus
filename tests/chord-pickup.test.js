@@ -96,7 +96,7 @@ test('EDIT+arrows on an empty note cell (bump) does not drop the chord: insertAt
 
 test('source: Enter / EDIT reach pickUp and the chord drop (the pad and the keyboard share editTap); the song document only', () => {
   assert.match(src, /if \(k === 'note' && !stamp\)\{ if \(v !== OFF\) lastTap = \{t:0, key:'', empty:false\}; pickUp\(c\.x, c\.y, true\); if \(v !== OFF\) aud\(r\); return; \}/, 'a filled note: pickUp');
-  assert.match(src, /if \(k !== 'tsp' && v < 0\)\{ lastTap\.empty = true; insertAt\(c\.x, c\.y, k, true\); \}/, 'an empty note: the drop');
+  assert.match(src, /if \(k !== 'tsp' && v < 0\)\{ lastTap\.empty = true; (?:if \(k === 'note' && tv === 'phrase' && typeof slotBlock === 'function'\) slotBlock\(\); )?insertAt\(c\.x, c\.y, k, true\); \}/, 'an empty note: the drop');
   assert.match(src, /if \(k === 'note'\) lastChord = null;   \/\/ CHORD PICK-UP/, 'typing a note drops the chord');
   const code = chordCode + insertAtSrc;
   assert.doesNotMatch(code, /seq|worklet|rt\.|ctx\./i, 'no audio or sequencer code in the chord code');
