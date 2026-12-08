@@ -366,9 +366,9 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     if (w && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
     // n1/live-params: same kind and mask (vox: same lyrics) = a parameter update of the running nodes, heard at once (no rebuild).
     // Not while a node of the pool in use has FAILED (its core hit a bad value and latched): the setter does not clear that, a rebuild makes fresh nodes (review, 5 Dec).
-    // Step C (pump synths): same instrument and the same FREEZE File, else the rebuild path. PRISM / ZIP / BREAK: the sources the new values play are finished HERE, before the message is published (the audio side's
+    // Step C (pump synths): same instrument and the same File sources (FREEZE, ZIP, PRISM A / B, BREAK), else the rebuild path. PRISM / ZIP / BREAK: the sources the new values play are finished HERE, before the message is published (the audio side's
     // commit then finds them made; never pump's lazy warm on the audio thread); the bound reached: E_MEMORY, nothing changed.
-    const bool psynSame = kind != THUNDER_RENDER_LIVE_PSYN || (w && w->cfg.psyn.type == cfg.psyn.type && w->cfg.psynFile == cfg.psynFile && w->cfg.psynFileSr == cfg.psynFileSr);
+    const bool psynSame = kind != THUNDER_RENDER_LIVE_PSYN || (w && w->cfg.psyn.type == cfg.psyn.type && w->cfg.psynFile == cfg.psynFile && w->cfg.psynFileSr == cfg.psynFileSr && w->cfg.psynFileB == cfg.psynFileB && w->cfg.psynFileBSr == cfg.psynFileBSr);
     if (w && w->kind == kind && w->mask == cfg.trackMask && psynSame && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
       if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_warm_for(cfg.psyn.type, sr_, cfg.psyn.v, psyn_param_count(cfg.psyn.type))) return THUNDER_LIVE_E_MEMORY;
       // Review (5 Dec). Everything that can fail happens BEFORE the message is published, so an error changes nothing:

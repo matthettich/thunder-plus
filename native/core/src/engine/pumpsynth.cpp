@@ -28,6 +28,7 @@ int psyn_latency(int h);
 void psyn_tempo(int h, double bpm);
 float* psyn_buf(int n);
 void psyn_file(int h, int n, double sr);
+void psyn_file_slot(int h, int slot, int n, double sr);
 int psyn_warm_type(int type, int units);
 // PL (host builds: third_party/prepare-pump.sh): an instance outside the handle table, played into the caller's buffers
 void* psyn_prepare(int type, double sr, const float* values, int n);
@@ -40,6 +41,7 @@ void psyn_i_process(void* inst, float* L, float* R, int n);
 int psyn_i_latency(void* inst);
 void psyn_i_tempo(void* inst, double bpm);
 void psyn_i_file(void* inst, const float* data, int n, double sr);
+void psyn_i_file_slot(void* inst, int slot, const float* data, int n, double sr);
 }
 #else
 static int psyn_nparams(int) { return 0; }
@@ -54,7 +56,7 @@ static void psyn_process(int, int) {}
 static int psyn_latency(int) { return 0; }
 static void psyn_tempo(int, double) {}
 static float* psyn_buf(int) { return nullptr; }
-static void psyn_file(int, int, double) {}
+static void psyn_file_slot(int, int, int, double) {}
 static int psyn_warm_type(int, int) { return 0; }
 static void* psyn_prepare(int, double, const float*, int) { return nullptr; }
 static void psyn_discard(void*) {}
@@ -65,7 +67,7 @@ static void psyn_i_midi(void*, int, int, int, int) {}
 static void psyn_i_process(void*, float*, float*, int) {}
 static int psyn_i_latency(void*) { return 0; }
 static void psyn_i_tempo(void*, double) {}
-static void psyn_i_file(void*, const float*, int, double) {}
+static void psyn_i_file_slot(void*, int, const float*, int, double) {}
 #endif
 
 namespace thunder {
@@ -105,6 +107,13 @@ inline float fround(double d) {
 }
 inline bool refused(int type, double rate) { return type < 0 || type >= kPsynTypes || !(rate > 1000.0 && rate <= 768000.0); }   // psyn_new's own refusal
 inline bool hasSources(int type) { return type == kTypePrism || type == kTypeZip || type == kTypeBreak; }
+// A File slot's sound as the page hands it over (PsynCore.render / the worklet: n = min(length, round(sr * sec)), psyn_buf refuses n < 1 or > 192000 * 40): its length, 0 for none
+int fileLen(int type, const PsynFileSlot& f) {
+  if (!f.data || !(f.len > 0)) return 0;
+  const double nn = mn(f.len, js_round(f.sr * psyn_file_secs(type)));
+  return nn == nn && nn >= 1 && nn <= 192000.0 * 40 ? (int)nn : 0;
+}
+const PsynFileSlot* fileSlot(const PsynFile& F, int slot) { return slot == 0 ? &F : slot == 1 ? &F.b : nullptr; }
 // psyn_warm_type until 0, at most kPsynWarmCalls calls (the review of #640: the loop had no bound). false: the bound was reached
 bool warmAll(int type) {
   for (int k = 0; k < kPsynWarmCalls; k++) if (psyn_warm_type(type, 1 << 20) <= 0) return true;
@@ -114,6 +123,8 @@ bool warmAll(int type) {
 std::mutex& ctlMu() { static std::mutex m; return m; }
 }  // namespace
 
+int psyn_file_slots(int type) { return type == 11 || type == kTypeZip || type == kTypeBreak ? 1 : type == kTypePrism ? 2 : 0; }
+double psyn_file_secs(int type) { return type == kTypeBreak ? 30 : 20; }
 const PsynKind* psyn_kind(int type) { return type >= 0 && type < kPsynTypes ? &kKinds[type] : nullptr; }
 const PsynKind* psyn_kind_by_key(const char* key) { for (const PsynKind& k : kKinds) if (std::strcmp(k.key, key) == 0) return &k; return nullptr; }
 int psyn_param_count(int type) { return type >= 0 && type < kPsynDefN && kTableOk ? kPsynDefs[type].n : 0; }
@@ -165,11 +176,11 @@ bool PumpSynth::make(int type, double sr, const double* values, int n) {
 void PumpSynth::destroy() { if (h_ >= 0) { std::lock_guard<std::mutex> lk(ctlMu()); psyn_free(h_); } h_ = -1; }
 int PumpSynth::latency() const { return h_ >= 0 ? psyn_latency(h_) : 0; }
 void PumpSynth::tempo(double bpm) { if (h_ >= 0) psyn_tempo(h_, bpm); }
-void PumpSynth::file(const float* mono, int n, double sr) {
-  if (h_ < 0 || !mono || n < 1) return;
+void PumpSynth::file(const float* mono, int n, double sr, int slot) {
+  if (h_ < 0 || !mono || n < 1 || slot < 0 || slot >= psyn_file_slots(type_)) return;
   float* p = psyn_buf(n); if (!p) return;
   std::memcpy(p, mono, (size_t)n * sizeof(float));
-  psyn_file(h_, n, sr);
+  psyn_file_slot(h_, slot, n, sr);   // the analysis (FREEZE / ZIP spectra, PRISM's analyse, BREAK's copy) runs here, on this (control) thread
 }
 void PumpSynth::set(int i, double v) {
   if (h_ < 0) return;
@@ -217,14 +228,14 @@ bool psyn_live_available() {
 #endif
 }
 size_t psyn_live_inst_bytes(int type, double sr) {
-  // measured 6 Dec (pump eadd48d, psyn_prepare at 48 kHz, the shared warm caches not counted): MONO 44 K, POLY 58 K, COIL 5.07 M, ORBIT 72 K, FOLD 63 K, GLOSS 472 K, TRACT 106 K, STRIKE 616 K, BOING 2.82 M,
+  // measured 6 Dec (pump eadd48d, psyn_prepare at 48 kHz, the shared warm caches and a File source's analysis (FREEZE, ZIP, PRISM, BREAK; web 791) not counted): MONO 44 K, POLY 58 K, COIL 5.07 M, ORBIT 72 K, FOLD 63 K, GLOSS 472 K, TRACT 106 K, STRIKE 616 K, BOING 2.82 M,
   // X0X 54 K, LIFE 351 K, FREEZE 620 K, WOB 94 K, ACID 43 K, KIT 50 K, MODAL 72 K, PHASE 80 K, PRISM 119 K, VECTOR 210 K, ZIP 2.94 M, BREAK 2.73 M
   static const size_t kB[kPsynTypes] = {43792, 57712, 5069408, 71760, 63024, 472464, 105824, 615584, 2819616, 53904, 350784, 619984, 94336, 42704, 50272, 71600, 79872, 119216, 210432, 2935232, 2731296};
   if (type < 0 || type >= kPsynTypes) return 0;
   const double k = sr > 48000 ? sr / 48000 : 1;
   return (size_t)((double)kB[type] * 1.25 * k);
 }
-bool PsynLiveInst::make(int type, double sr, const double* values, int n, const float* file, int fileN, double fileSr) {
+bool PsynLiveInst::make(int type, double sr, const double* values, int n, const PsynFile* file) {
   destroy();
   if (!liveTypeOk(type) || refused(type, sr)) return false;
   float st[512]; const int np = stageOf(type, values, n, st);
@@ -232,7 +243,8 @@ bool PsynLiveInst::make(int type, double sr, const double* values, int n, const 
   void* p = psyn_prepare(type, sr, st, np);
   if (!p) return false;
   if (hasSources(type) && !warmAll(type)) { psyn_discard(p); return false; }   // every source the values ask for (psyn_prepare's sync() asked for them), finished here
-  if (type == 11 && file && fileN > 0 && fileSr > 0) psyn_i_file(p, file, fileN, fileSr);   // FREEZE's File: copied by the instrument (allocates: here, before any audio thread sees it)
+  // the File sources (FREEZE, ZIP, PRISM A / B, BREAK): copied and analysed by the instrument (allocates, tens to hundreds of ms: here, before any audio thread sees the instance)
+  if (file) for (int sl = 0, ns = psyn_file_slots(type); sl < ns; sl++) { const PsynFileSlot* f = fileSlot(*file, sl); const int fn = fileLen(type, *f); if (fn > 0) psyn_i_file_slot(p, sl, f->data, fn, f->sr); }
   p_ = p; type_ = type;
   return true;
 }
@@ -325,9 +337,9 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
   PumpSynth s;
   if (!s.make(q.K->type, q.rate, v, np)) { out[0] = 0; return 1; }   // h < 0: Float32Array(1)
   if (bpm > 0) s.tempo(bpm);                                          // the song's tempo (WOB's wobble; ZIP's / BREAK's clocks), for any instrument as the JS does
-  if (q.K->type == 11 && file && file->data && file->len > 0) {      // FREEZE's File source: the pad's own sound
-    const double nn = mn(file->len, js_round(file->sr * 20));
-    if (nn == nn && nn >= 1 && nn <= 192000.0 * 40) s.file(file->data, (int)nn, file->sr);
+  if (file) for (int sl = 0, ns = psyn_file_slots(q.K->type); sl < ns; sl++) {   // the File sources: the pad's own sounds (PsynCore.render: fileOf, FILE_SPEC[k].sec; FREEZE psyn_file, the rest psyn_file_slot)
+    const PsynFileSlot* f = fileSlot(*file, sl); const int fn = fileLen(q.K->type, *f);
+    if (fn > 0) s.file(f->data, fn, f->sr, sl);
   }
   const int lat = s.latency();
   s.midi(0, 0x90, q.note, q.vel);

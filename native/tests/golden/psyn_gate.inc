@@ -6,6 +6,8 @@ static const char* const kPsynGateExact[] = {
   "bpm_pwobT_60",
   "bpm_pwob_200",
   "bpm_pwob_60",
+  "file_pbreak",
+  "file_pbreak_kd5",
   "file_pfreeze_none",
   "g_pboing",
   "g_pbreak",
@@ -588,4 +590,4 @@ static const char* const kPsynGateExact[] = {
   "vel_px0x_127",
   ""
 };
-static const int kPsynGateExactN = 585;
+static const int kPsynGateExactN = 587;

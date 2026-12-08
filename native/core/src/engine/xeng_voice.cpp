@@ -166,8 +166,9 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
     case XKind::Psyn: {   // U33: PsynCore.render(twin, P, sr, hold, V, songBpm()) through xeng_psyn; a refused instance (pump not built, a rate pump refuses) is refused here, not a zero sample
       PsynPad P = V.psyn; P.tune = tu; P.drive = dr; P.level = lv;
       if (!xeng_psyn_accepts(P, sr)) return kRefuse;
-      PsynFile F; const PsynFile* fp = nullptr;
-      if (P.type == 11 && !V.psynFile.empty()) { F.data = V.psynFile.data(); F.len = (double)V.psynFile.size(); F.sr = V.psynFileSr; fp = &F; }
+      PsynFile F; const PsynFile* fp = nullptr;   // the File sources (FREEZE, ZIP, PRISM A / B, BREAK): fileOf(k, V)
+      if (!V.psynFile.empty()) { F.data = V.psynFile.data(); F.len = (double)V.psynFile.size(); F.sr = V.psynFileSr; fp = &F; }
+      if (!V.psynFileB.empty()) { F.b.data = V.psynFileB.data(); F.b.len = (double)V.psynFileB.size(); F.b.sr = V.psynFileBSr; fp = &F; }
       return xeng_psyn(P, sr, hold, V.len, bpm, fp, out, cap);   // `hold || V.len || K.len` is inside
     }
     default: return 0;
@@ -217,11 +218,20 @@ bool xeng_voice_from_json(XengVoice& V, Json v, Json fx) {
     auto fin = [&](const char* k, double& d) { const Json x = o.get(k); if (x.isNum() && std::isfinite(x.asNum())) d = x.asNum(); };
     for (int i = 0, n = psyn_param_count(K->type); i < n; i++) fin(psyn_pad_key(psyn_param(K->type, i)->sym), V.psyn.v[i]);
     fin("vel", V.psyn.vel); fin("kd", V.psyn.kd);   fin("seqon", V.psyn.seqon);   // (build 788: the live twins' Sequencer On / Off; the steps s01_… are plugin parameters, read above)   // defs.vel = 100, defs.kd = 0 (kits only, but the page keeps both in every pump pad)
-    if (K->type == 11) {   // FREEZE's File: frzSample(V) = V.layers[V.frzL].sample when it has .data (index.html:14215; PsynCore.render: `sm.data.length`, sm.sr)
-      const Json fl = v.get("frzL"), L = v.arr("layers");
-      if (fl.isNum() && fl.asNum() >= 0 && fl.asNum() == std::floor(fl.asNum()) && fl.asNum() < (double)L.size()) {
-        const Json sm = L.at((size_t)fl.asNum()).get("sample"), d = sm.arr("data");
-        if (sm.isObj() && d.size() > 0) { V.psynFile.resize(d.size()); for (size_t i = 0; i < d.size(); i++) V.psynFile[i] = (float)d.at(i).asNum(); V.psynFileSr = sm.num("sr", 0); }
+    // The File sources (web build 791, PsynCore.fileOf): the pad's own sounds, kept as samples on layers that never play. FREEZE's layer is V.frzL (since 1 Nov); ZIP's, PRISM's A / B and BREAK's are listed
+    // in V.fileL[twin] (the rendered key: {"pzip":[6], "pprism":[5, 4], "pbreak":[3]}, a slot not loaded is null). A slot's sound is V.layers[li].sample when it has .data (`sm.data.length`), .sr its rate.
+    if (psyn_file_slots(K->type) > 0) {
+      const Json L = v.arr("layers");
+      auto take = [&](const Json& li, std::vector<float>& out, double& osr) {
+        if (!(li.isNum() && li.asNum() >= 0 && li.asNum() == std::floor(li.asNum()) && li.asNum() < (double)L.size())) return;
+        const Json sm = L.at((size_t)li.asNum()).get("sample"), d = sm.arr("data");
+        if (sm.isObj() && d.size() > 0) { out.resize(d.size()); for (size_t i = 0; i < d.size(); i++) out[i] = (float)d.at(i).asNum(); osr = sm.num("sr", 0); }
+      };
+      if (K->type == 11) take(v.get("frzL"), V.psynFile, V.psynFileSr);
+      else {
+        const Json li = v.get("fileL").arr(K->key);
+        if (li.size() > 0) take(li.at(0), V.psynFile, V.psynFileSr);
+        if (li.size() > 1 && psyn_file_slots(K->type) > 1) take(li.at(1), V.psynFileB, V.psynFileBSr);
       }
     }
   }

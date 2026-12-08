@@ -65,6 +65,8 @@ static Res runCase(const std::string& dir, const char* name, std::vector<float>*
   PsynPad P; padOf(c, &P);
   std::string fileData; PsynFile F; const PsynFile* pf = nullptr;
   if (c.obj("file").isObj()) { if (!readFile(dir + "/" + name + ".file.f32", &fileData)) { R.why = "file source missing"; return R; } F.data = (const float*)fileData.data(); F.len = (double)(fileData.size() / 4); F.sr = c.obj("file").num("sr"); pf = &F; }
+  std::string fileBData;   // PRISM's File B (web 791: psyn_file_slot slot 1)
+  if (c.obj("fileB").isObj()) { if (!readFile(dir + "/" + name + ".fileB.f32", &fileBData)) { R.why = "file B source missing"; return R; } F.b.data = (const float*)fileBData.data(); F.b.len = (double)(fileBData.size() / 4); F.b.sr = c.obj("fileB").num("sr"); pf = &F; }
   const double sr = c.num("sr"), hold = c.num("hold"), vlen = c.num("vlen"), bpm = c.num("bpm");
   const size_t need = xeng_psyn(P, sr, hold, vlen, bpm, pf, nullptr, 0);
   std::vector<float> out(need ? need : 1, -777.f);
