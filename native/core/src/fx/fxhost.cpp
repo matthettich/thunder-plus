@@ -133,16 +133,23 @@ FxHost::FxHost(double sr) : sr_(sr), node_(sr) {
   try { for (int i = 0; i < 11; i++) lanes_[i] = new AutoN<96>(-1); }
   catch (...) { for (int i = 0; i < 11; i++) delete lanes_[i]; throw; }   // (U34a: a constructor that throws does not run the destructor: what it had made is freed here)
   std::memset(Lb_, 0, sizeof Lb_); std::memset(Rb_, 0, sizeof Rb_); std::memset(cL_, 0, sizeof cL_); std::memset(cR_, 0, sizeof cR_); std::memset(dL_, 0, sizeof dL_); std::memset(dR_, 0, sizeof dR_);
+  std::memset(xL_, 0, sizeof xL_); std::memset(xR_, 0, sizeof xR_); std::memset(aL_, 0, sizeof aL_); std::memset(aR_, 0, sizeof aR_);
 }
 FxHost::~FxHost() {
   for (int i = 0; i < nSlots_; i++) delete slots_[i].fx;
   for (int i = 0; i < nDead_; i++) delete dead_[i];
+  for (int i = 0; i < kGhosts; i++) if (gh_[i].st.load(std::memory_order_acquire) != 0) delete gh_[i].s.fx;   // SWAP FADE: ghosts still fading or not reaped (no audio thread runs now)
   if (sp_) {   // PS: what the rings still hold (hand-backs: instances to free; requests: the references they keep on boxes)
     SpareCtl& c = *sp_;
     for (uint32_t t = c.bt.load(); t != c.bh.load(); t++) { SpareBack& b = c.back[t & (SpareCtl::kBack - 1)]; pump::discard(b.inst); delete b.rec; }
     for (uint32_t t = c.rt.load(); t != c.rh.load(); t++) c.req[t & (SpareCtl::kReq - 1)].box.reset();
   }
   for (int i = 0; i < 11; i++) delete lanes_[i];
+}
+int FxHost::reapGhosts() {   // SWAP FADE (control thread): a cell in state 2 is no longer touched by the audio thread (release there, acquire here)
+  int n = 0;
+  for (int i = 0; i < kGhosts; i++) { Ghost& g = gh_[i]; if (g.st.load(std::memory_order_acquire) != 2) continue; delete g.s.fx; g.s = Slot(); g.w = 0; g.st.store(0, std::memory_order_release); n++; }
+  return n;
 }
 uint32_t FxHost::laneDropped() const { uint32_t n = 0; for (int i = 0; i < 11; i++) n += lanes_[i]->dropped; return n; }
 
@@ -236,18 +243,28 @@ void FxHost::applyEntry(Slot& s, const FxEntry& c, bool fresh) {
 }
 void FxHost::commit(FxPlan* pl) {
   if (!pl || pl->committed_) return;
+  // SWAP FADE: only on a host that is sounding now (a silent or sleeping one, the first commit of a PLAY, and every offline render swap at once, as before)
+  const bool fade = swapFade_ && ran_ && !asleep_ && !dead_flag_ && idle_ == 0;
   Slot next[kFxSlots]; FxEntry nc[kFxSlots]; int nn = 0; bool used[kFxSlots] = {false};
   for (int i = 0; i < pl->n_; i++) {
     const FxEntry& c = pl->e_[i]; Slot s;
     if (pl->reuse_[i]) { int j = -1; for (int k = 0; k < nSlots_; k++) if (!used[k] && std::strcmp(slots_[k].key, c.key) == 0) { j = k; break; } if (j < 0) continue; used[j] = true; s = slots_[j]; }
-    else { s.fx = pl->fx_[i]; pl->fx_[i] = nullptr; s.slot = c.slot; if (fx_is_pump(c.t)) s.pu = static_cast<PumpHold*>(s.fx)->ps; }
+    else { s.fx = pl->fx_[i]; pl->fx_[i] = nullptr; s.slot = c.slot; if (fx_is_pump(c.t)) s.pu = static_cast<PumpHold*>(s.fx)->ps; if (fade) { s.xg = 0; s.xw = fx_is_pump(c.t) ? (int)std::min(c.lat, sr_) : 0; } }
     applyEntry(s, c, !pl->reuse_[i]); nc[nn] = c; next[nn++] = s;
   }
-  pl->nRetired_ = 0; for (int k = 0; k < nSlots_; k++) if (!used[k]) pl->retired_[pl->nRetired_++] = slots_[k].fx;
+  pl->nRetired_ = 0;
+  for (int k = 0; k < nSlots_; k++) if (!used[k]) {
+    if (fade && slots_[k].fx && slots_[k].xg > 0) {   // SWAP FADE: kept running as a ghost from its current weight down to 0; deleted by reapGhosts() once over
+      int c = -1; for (int i = 0; i < kGhosts; i++) if (gh_[i].st.load(std::memory_order_acquire) == 0) { c = i; break; }
+      if (c >= 0) { Ghost& g = gh_[c]; g.s = slots_[k]; g.w = slots_[k].xg; g.wait = 0; for (int i = 0; i < nn; i++) if (next[i].slot == g.s.slot && next[i].xg < 1) g.wait = std::max(g.wait, next[i].xw); g.st.store(1, std::memory_order_relaxed); nGhost_++; if (g.s.pu) nGhostPump_++; continue; }
+    }
+    pl->retired_[pl->nRetired_++] = slots_[k].fx;
+  }
   for (int i = 0; i < nn; i++) { slots_[i] = next[i]; chain_[i] = nc[i]; }
   nSlots_ = nn; nChain_ = nn; idle_ = 0; pl->committed_ = true;
   if (pl->rsUsed_) { rand_ = pl->rs_.rand; stmRng_ = pl->rs_.stm; daisySeed_ = pl->rs_.daisy; }   // P3b: the audio side continues from the plan's state (a plan that made no such effect leaves its own)
   nPump_ = 0; for (int i = 0; i < nn; i++) if (slots_[i].pu) nPump_++;
+  if (!fade) for (int i = 0; i < nn; i++) { slots_[i].xg = 1; slots_[i].xw = 0; }   // (a slot still fading in when a silent commit comes is simply in)
   if (nPump_) { pumpSeen_ = true; PumpGate g(true); pumpOk_ = g.ok; pumpUp(); pumpOk_ = false; }   // set(): s.up of every pump slot at once
 }
 void FxHost::kill() { dead_flag_ = true; }
@@ -373,9 +390,64 @@ int FxHost::clockedNeed() const {
   return ck;
 }
 
+// One slot's part of p1 (the worklet's loop body), on Lb_ / Rb_ in place. meter: it feeds the FX BAR (a SWAP FADE ghost does not).
+void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
+  float* L = Lb_; float* R = Rb_; const float* swv = swv_;
+  const float sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1.f;
+  const int tg = (sv < -0.5f ? s.on : sv > 0.5f) ? 1 : 0;
+  if (s.pu) {   // PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
+    if (!pumpOk_) return;
+    PumpSlot& u = *s.pu; if (sv >= -0.5f) u.fxo = true;
+    if (!pumpRest(s, n, tg != 0, pqOn)) {
+      if (u.byp != !tg) { u.byp = !tg; u.dirty = true; s.zq = 0; s.zz = false; }
+      if (!(u.bi < 0 && u.byp)) { if (u.clk || pqOn) slotRun(s, n); else slotNap(s, n); }
+    }
+    if (meter && lvl_ && tg && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }
+    return;
+  }
+  if (!s.gset) { s.g = tg; s.gset = true; }
+  tr_.sw = (double)sv;
+  if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); return; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
+  const bool fade = s.g != (double)tg;
+  if (fade) { std::memcpy(dL_, L, sizeof(float) * (size_t)n); std::memcpy(dR_, R, sizeof(float) * (size_t)n); }
+  const bool lvm = tel_ && (s.t == 7 || s.t == 26 || s.t == 28);
+  if (lvm) { const float a = pk(n); if (!(s.lip > a)) s.lip = a; }
+  if (fade) { s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep
+  if (fade || (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98))) slotRun(s, n); else slotNap(s, n);   // (the JS cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+  if (lvm) { const float a = pk(n); if (!(s.lop > a)) s.lop = a; }
+  if (fade) { const double d = 1 / (sr_ * 0.005); double g = s.g;
+    for (int k = 0; k < n; k++) { g = tg ? std::min(1.0, g + d) : std::max(0.0, g - d); L[k] = (float)((double)dL_[k] + ((double)L[k] - (double)dL_[k]) * g); R[k] = (float)((double)dR_[k] + ((double)R[k] - (double)dR_[k]) * g); }
+    s.g = g; }
+  if (meter && lvl_ && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }   // FX BAR: each slot's level out
+}
+// SWAP FADE: s (may be null) and the ghosts g[0..ng) each run on this block's input x; out = x + sum of w * (unit's out - x), s's weight ramped up to 1 and each ghost's down to 0, per sample, over kSwapFadeS.
+void FxHost::mixRun(Slot* s, Ghost** g, int ng, int n, bool pqOn) {
+  const double d = 1 / (sr_ * kSwapFadeS);
+  std::memcpy(xL_, Lb_, sizeof(float) * (size_t)n); std::memcpy(xR_, Rb_, sizeof(float) * (size_t)n);
+  std::memcpy(aL_, Lb_, sizeof(float) * (size_t)n); std::memcpy(aR_, Rb_, sizeof(float) * (size_t)n);
+  bool first = true;
+  if (s) {
+    runSlot(*s, n, pqOn, true); first = false; double w = s->xg; int hold = s->xw;
+    for (int k = 0; k < n; k++) { if (hold > 0) hold--; else w = std::min(1.0, w + d); aL_[k] = (float)((double)aL_[k] + ((double)Lb_[k] - (double)xL_[k]) * w); aR_[k] = (float)((double)aR_[k] + ((double)Rb_[k] - (double)xR_[k]) * w); }
+    s->xg = w; s->xw = hold;
+  }
+  for (int i = 0; i < ng; i++) {
+    Ghost& h = *g[i];
+    if (!first) { std::memcpy(Lb_, xL_, sizeof(float) * (size_t)n); std::memcpy(Rb_, xR_, sizeof(float) * (size_t)n); }
+    first = false;
+    runSlot(h.s, n, pqOn, false); double w = h.w; int hold = h.wait;
+    for (int k = 0; k < n; k++) { if (hold > 0) hold--; else w = std::max(0.0, w - d); aL_[k] = (float)((double)aL_[k] + ((double)Lb_[k] - (double)xL_[k]) * w); aR_[k] = (float)((double)aR_[k] + ((double)Rb_[k] - (double)xR_[k]) * w); }
+    h.w = w; h.wait = hold; if (w <= 0) ghostDone(h);
+  }
+  std::memcpy(Lb_, aL_, sizeof(float) * (size_t)n); std::memcpy(Rb_, aR_, sizeof(float) * (size_t)n);
+}
+void FxHost::ghostDone(Ghost& g) { if (g.s.pu) nGhostPump_--; nGhost_--; g.st.store(2, std::memory_order_release); }
+
 bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn) {
   // U18: this block's pump work happens inside the gate (fxpump.cpp, REAL-TIME RULES); while the control thread is making an instance the pump slots pass the sound
-  PumpGate gate(nPump_ > 0); pumpOk_ = nPump_ > 0 && gate.ok; if (nPump_ > 0 && !gate.ok) gated_++;
+  const int nPumpRun = nPump_ + nGhostPump_;   // SWAP FADE: a pump ghost runs in the gate too
+  PumpGate gate(nPumpRun > 0); pumpOk_ = nPumpRun > 0 && gate.ok; if (nPumpRun > 0 && !gate.ok) gated_++;
+  ran_ = true;
   t0_ = t0; nPtelTmp_ = 0;
   if (nqp_ > 0) { const double due = t0 + 64 / sr_; while (nqp_ > 0 && qp_[0].at <= due) { Qp q = qp_[0]; for (int i = 1; i < nqp_; i++) qp_[i - 1] = qp_[i]; nqp_--; if (q.rt) applyPumpRt(q.slot, q.pv, q.n); else applyPumpPset(q.slot, q.pv, q.n); } }   // FXV of a pump slot at its time
   if (nq_ > 0) { const double due = t0 + 64 / sr_; while (nq_ > 0 && q_[0].at <= due) { Q q = q_[0]; for (int i = 1; i < nq_; i++) q_[i - 1] = q_[i]; nq_--; if (q.rt) applyModRt(q.slot, q.p, q.n); else applyPset(q.slot, q.p, q.n); } }   // THUNDER CORE: FXV at its time
@@ -383,11 +455,14 @@ bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn
   const bool rest = restAt_ > 0 && t0 >= restAt_;
   float ip = 0; bool bad = false;
   if (!rest) for (int k = 0; k < n; k++) { const float a = oL[k], b = oR[k], v = a < 0 ? -a : a, w = b < 0 ? -b : b; if (v > ip) ip = v; if (w > ip) ip = w; if (!(v < 8 && w < 8)) bad = true; }
-  const float* swv = swv_;
+  // (swv_: read by runSlot)
   if (pqn_) { const double old = t0 - 1; int k = 0; while (k < pqn_ && pq_[k].at < old) k++; if (k) { for (int i = k; i < pqn_; i++) pq_[i - k] = pq_[i]; pqn_ -= k; } if (pqn_) idle_ = 0; }   // CREATIVE: notes due wake it (stale ones are dropped)
   // the sleep. ck: see clockedNeed; a stopped clock is bp[0] < 0 or bp[last] < 0
   const int ck = clockedNeed();
-  if ((rest && t0 - restAt_ >= 10) || (ip < 1e-7 && (double)idle_ >= sr_ && (ck == 0 || (ck < 3 && (double)idle_ >= sr_ * 14 && (ck == 1 || !(bp[0] >= 0 && bp[bpn - 1] >= 0)))))) { std::memset(oL, 0, sizeof(float) * (size_t)n); std::memset(oR, 0, sizeof(float) * (size_t)n); asleep_ = true; fr_ += n; if (fr_ >= sr_ / 2) fr_ = 0; return true; }
+  if ((rest && t0 - restAt_ >= 10) || (ip < 1e-7 && (double)idle_ >= sr_ && (ck == 0 || (ck < 3 && (double)idle_ >= sr_ * 14 && (ck == 1 || !(bp[0] >= 0 && bp[bpn - 1] >= 0)))))) { std::memset(oL, 0, sizeof(float) * (size_t)n); std::memset(oR, 0, sizeof(float) * (size_t)n); asleep_ = true; fr_ += n;
+    if (nGhost_) for (int i = 0; i < kGhosts; i++) if (gh_[i].st.load(std::memory_order_relaxed) == 1) ghostDone(gh_[i]);   // SWAP FADE: silence out: nothing left to fade
+    if (fr_ >= sr_ / 2) fr_ = 0;
+    return true; }
   asleep_ = false;
   if (!rest) { std::memcpy(L, oL, sizeof(float) * (size_t)n); std::memcpy(R, oR, sizeof(float) * (size_t)n); } else { std::memset(L, 0, sizeof(float) * (size_t)(n + 1)); std::memset(R, 0, sizeof(float) * (size_t)(n + 1)); }
   // A NaN or infinity reaching the effects hangs the tape delay for good: a loud but real sample (8 to 64) is clipped to +-8, the rest zeroed
@@ -396,34 +471,20 @@ bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn
   tr_.bp = bp; tr_.bpn = bpn; tr_.flx = (double)swv_[8]; tr_.gat = (double)swv_[9]; tr_.rtg = (double)swv_[10];   // tr: the clock and the FLX / GAT / RTG params
   pumpClock(bp, bpn, n);   // the modules' / pump's transport: playing while the beat clock runs, at its tempo, and the song position of this block's start
   const bool pqOn = pqn_ > 0;   // notes on their way to a pump effect: none of them naps
-  for (int si = 0; si < nSlots_; si++) {
-    Slot& s = slots_[si];
-    const float sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1.f;
-    const int tg = (sv < -0.5f ? s.on : sv > 0.5f) ? 1 : 0;
-    if (s.pu) {   // PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
-      if (!pumpOk_) continue;
-      PumpSlot& u = *s.pu; if (sv >= -0.5f) u.fxo = true;
-      if (!pumpRest(s, n, tg != 0, pqOn)) {
-        if (u.byp != !tg) { u.byp = !tg; u.dirty = true; s.zq = 0; s.zz = false; }
-        if (!(u.bi < 0 && u.byp)) { if (u.clk || pqOn) slotRun(s, n); else slotNap(s, n); }
+  if (!nGhost_) { for (int si = 0; si < nSlots_; si++) { Slot& s = slots_[si]; if (s.xg >= 1) runSlot(s, n, pqOn, true); else mixRun(&s, nullptr, 0, n, pqOn); } }
+  else {   // SWAP FADE: ghosts run at their slot number's place: beside the slot of the same number (a type change: crossfade), else before the first slot of a higher number (a slot removed)
+    bool ran[kGhosts] = {false}; Ghost* pg[kGhosts];
+    auto hasNumber = [&](int num) { for (int k = 0; k < nSlots_; k++) if (slots_[k].slot == num) return true; return false; };
+    for (int si = 0; si <= nSlots_; si++) {
+      Slot* s = si < nSlots_ ? &slots_[si] : nullptr;
+      for (int i = 0; i < kGhosts; i++) {   // unpaired ghosts that come before this slot (all that are left, after the last)
+        Ghost& g = gh_[i]; if (ran[i] || g.st.load(std::memory_order_relaxed) != 1) continue;
+        if (s ? (g.s.slot < s->slot && !hasNumber(g.s.slot)) : true) { ran[i] = true; Ghost* one = &g; mixRun(nullptr, &one, 1, n, pqOn); }
       }
-      if (lvl_ && tg && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }
-      continue;
+      if (!s) break;
+      int npg = 0; for (int i = 0; i < kGhosts; i++) { Ghost& g = gh_[i]; if (!ran[i] && g.st.load(std::memory_order_relaxed) == 1 && g.s.slot == s->slot) { ran[i] = true; pg[npg++] = &g; } }
+      if (s->xg >= 1 && !npg) runSlot(*s, n, pqOn, true); else mixRun(s, pg, npg, n, pqOn);
     }
-    if (!s.gset) { s.g = tg; s.gset = true; }
-    tr_.sw = (double)sv;
-    if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); continue; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
-    const bool fade = s.g != (double)tg;
-    if (fade) { std::memcpy(dL_, L, sizeof(float) * (size_t)n); std::memcpy(dR_, R, sizeof(float) * (size_t)n); }
-    const bool lvm = tel_ && (s.t == 7 || s.t == 26 || s.t == 28);
-    if (lvm) { const float a = pk(n); if (!(s.lip > a)) s.lip = a; }
-    if (fade) { s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep
-    if (fade || (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98))) slotRun(s, n); else slotNap(s, n);   // (the JS cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
-    if (lvm) { const float a = pk(n); if (!(s.lop > a)) s.lop = a; }
-    if (fade) { const double d = 1 / (sr_ * 0.005); double g = s.g;
-      for (int k = 0; k < n; k++) { g = tg ? std::min(1.0, g + d) : std::max(0.0, g - d); L[k] = (float)((double)dL_[k] + ((double)L[k] - (double)dL_[k]) * g); R[k] = (float)((double)dR_[k] + ((double)R[k] - (double)dR_[k]) * g); }
-      s.g = g; }
-    if (lvl_ && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }   // FX BAR: each slot's level out
   }
   if (lvl_ && ++lvlN_ >= 12) { lvlN_ = 0; std::memcpy(lvlOut_, lvlP_, sizeof lvlP_); lvlReady_ = true; std::memset(lvlP_, 0, sizeof lvlP_); }
   if (tel_ && ++telN_ >= 12) { telN_ = 0; int no = 0;

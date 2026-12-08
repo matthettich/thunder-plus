@@ -30,7 +30,7 @@ void FxBank::commitLive(int track, FxPlan* p, Mixer& m, double now) {
   if (track < 0 || track > kSongNT || !p) return;
   mix_ = &m;
   h_[track]->commit(p);
-  if (track < kSongNT) m.setFx(track, h_[track]->slotCount() > 0 ? &FxBank::hook : nullptr, this);
+  if (track < kSongNT) m.setFx(track, h_[track]->running() ? &FxBank::hook : nullptr, this);   // SWAP FADE: on while slots retired by this commit still fade out
   if (h_[track]->slotCount() > 0) flush(track, now);
 }
 void FxBank::hook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed*, int) {

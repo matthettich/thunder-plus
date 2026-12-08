@@ -43,6 +43,9 @@ class FxBank {
   uint32_t fxvRefused() const { return fxvRefused_; }
   // PS (1 Dec, the pump spare: fxpump.cpp): the live host switches the spares on for its hosts and services them from its control side (collect()); an offline render never does
   void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSpares(on); }
+  // SWAP FADE (fxhost.h): the live host's hosts crossfade a slot swapped while sounding; the ghosts are deleted by reapGhosts (control thread, collect())
+  void setSwapFade(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSwapFade(on); }
+  int reapGhosts() { int n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->reapGhosts(); return n; }
   // PS (2 Dec, the lead's review): AT MOST ONE instance per call over all hosts (a prepare is milliseconds and megabytes; a song stopping rests every pump slot at once, and the burst of prepares used to run inside one collect(), so a control
   // task that arrived meanwhile waited for all of them). Every host is still called (budget 1, then 0 once an instance is made) so their hand-backs are freed. The scan starts at a rotating host (spareFrom_: control thread only), advanced
   // one per call, so host 0 cannot starve host 32. Returns the number made (0 or 1); the rest is served by the following collect() calls.

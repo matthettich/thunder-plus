@@ -29,6 +29,7 @@
 // JS does (pump_new allocates); audioRemakes() counts them. Nothing else of pump allocates in process(); pump's tables are shared by every host of the process.
 #ifndef THUNDER_FX_FXHOST_H
 #define THUNDER_FX_FXHOST_H
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -194,6 +195,16 @@ class FxHost {
   // need none (dead, old gen, woken, same hash already there) are consumed and do not count; maxMake 0 prepares nothing.
   void setSpares(bool on);
   int serviceSpares(int maxMake = 0x7fffffff, int* prepared = nullptr);   // `prepared` (optional): the prepares run, which can exceed the return value by an instance dropped at once (the slot woke meanwhile)
+  /* SWAP FADE (owner, native Android beta 1271: a track slot changed from a reverb to pump BOUNCE while playing clicked). commit() used to drop a retired slot's output and start a new slot at full level in one
+     block. With setSwapFade(true) (control thread, before the audio thread runs: the LIVE host does; an offline render never does, so renders and every golden stay bit-identical), a commit made while the host is
+     sounding (not asleep, last block not silent) keeps each slot it retires as a GHOST that still runs, at its old place in the chain, on the same input as its successor, its weight ramped 1 -> 0 over
+     kSwapFadeS, while each slot the commit made fresh ramps 0 -> 1 (a fresh pump slot and its ghost hold their weights for the new slot's latency first: its output is silence until then): a sample-accurate crossfade at the slot (a slot only added fades in from its dry input, one only removed fades out to it). The dry path is
+     never cut. The new objects were made by plan() (control thread); the ghost's object stays alive in the host (a fixed table of kGhosts cells, no allocation, no lock: an atomic state per cell) and is
+     deleted by reapGhosts() on the control thread (the live host's collect()) once its fade is over. No free cell: the old hard swap (the object retired with the plan). */
+  void setSwapFade(bool on) { swapFade_ = on; }
+  int reapGhosts();                             // control thread: deletes the ghosts whose fade is over; returns how many
+  bool running() const { return nSlots_ > 0 || nGhost_ > 0; }   // AUDIO thread: the host has slots or ghosts still fading (its mixer hook must stay on)
+  int ghostsFading() const { return nGhost_; }  // audio thread / tests
   void kill();                                  // the `null` message: dead, the objects are retired by the next commit (or the destructor)
   // ---- pump effects (U18; audio thread, between blocks) ----
   void psetPump(double at, int slot, const float* pv, int n);   // FXV for a pump slot, the core's `{pset:{slot, pv}}` at a time (the slot's whole value list)
@@ -257,8 +268,20 @@ class FxHost {
     int t = -1, slot = -1, wi = -1;       // wi: the REVERB MIX parameter index (8: 4, 20: 7, 24: 3), else -1
     bool on = true, gset = false, zz = false, nn = false;
     double g = 0, zq = 0, rvDry = 1, rvWet = 0;
+    double xg = 1;                        // SWAP FADE: the slot's weight against its dry input (0 -> 1 after a commit made it fresh while sounding)
+    int xw = 0;                           // SWAP FADE: samples the ramp waits first: a fresh pump slot's latency (its output is silence until its own delay line has filled)
     float lip = 0, lop = 0;
   };
+  // SWAP FADE: a retired slot still fading out. st: 0 free (control may not touch s), 1 the audio thread's (fading), 2 over (control deletes s.fx, then 0)
+  static constexpr int kGhosts = 16;
+  static constexpr double kSwapFadeS = 0.005;
+  struct Ghost { Slot s; double w = 0; int wait = 0; std::atomic<int> st{0}; };   // wait: samples it stays at w first (its successor's latency)
+  Ghost gh_[kGhosts];
+  int nGhost_ = 0, nGhostPump_ = 0;               // audio thread: cells in state 1, and how many of those are pump slots (they need the gate)
+  bool swapFade_ = false, ran_ = false;           // ran_: a block was processed (audio thread)
+  void runSlot(Slot& s, int n, bool pqOn, bool meter);   // one slot's part of p1 (the worklet's loop body), on Lb_ / Rb_ in place
+  void mixRun(Slot* s, Ghost** g, int ng, int n, bool pqOn);   // SWAP FADE: s (fading in, may be null) and ghosts on the same input, weighted
+  void ghostDone(Ghost& g);
   struct Q { double at; int slot; int n; double p[kModMaxParams]; bool rt; };   // rt (PP): from psetModRt
   void seedPlan(FxPlan* pl);                      // P3b (control thread)
   void applyEntry(Slot& s, const FxEntry& c, bool fresh = false);   // fresh: a slot made by this commit (the JS's new slot: not `dirty`)
@@ -293,6 +316,7 @@ class FxHost {
   Fx* dead_[kFxSlots * 2] = {nullptr}; int nDead_ = 0;
   AutoN<96>* lanes_[11];
   Q q_[kFxQueue]; int nq_ = 0; uint32_t qDropped_ = 0;
+  float xL_[kFxBlock + 2], xR_[kFxBlock + 2], aL_[kFxBlock + 2], aR_[kFxBlock + 2];   // SWAP FADE: the input of a crossfaded slot and the sum
   float Lb_[kFxBlock + 2], Rb_[kFxBlock + 2], cL_[kFxBlock + 2], cR_[kFxBlock + 2], dL_[kFxBlock + 2], dR_[kFxBlock + 2], rL_[kFxBlock + 2], rR_[kFxBlock + 2];
   double restAt_ = -1;
   int idle_ = 0; bool dead_flag_ = false, asleep_ = false;
