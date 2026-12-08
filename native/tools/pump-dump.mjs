@@ -37,6 +37,7 @@ export function mkNode(chain, tapMap) {
   const fn = new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '__clk', 'let currentTime = 0; __clk.set = v => { currentTime = v; };\n' + F.workletSrc);
   fn(class { constructor() { this.port = { postMessage: m => posts.push(m), onmessage: null }; } }, (n, c) => { reg[n] = c; }, SR, clk);
   const node = new reg['thunder-tfx']({ processorOptions: { bytes: new Uint8Array(F.tfxWasm), pumpModule: pumpMod, tapMap, chain } });
+  node.live = false;   // web build 790's SWAP FADE crossfades a slot swapped while a LIVE node sounds; the native FxHost under test has setSwapFade(false) (renders, these references): the hard swap, as before
   return { node, clk, posts };
 }
 
