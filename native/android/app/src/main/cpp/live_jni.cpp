@@ -31,6 +31,7 @@
 #include "engine_slot.h"
 #include "core_mask.h"
 #include "floor_policy.h"
+#include "jni_guard.h"
 #include "live_engine.h"
 #include "load_meter.h"
 #include "midi_in.h"
@@ -494,11 +495,36 @@ extern "C" {
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeCaps(JNIEnv*, jobject) { return (jint)thunder_live_caps(); }
 
 // H2: the MIDI host runs on this engine (its start, MIDI out and MIDI in).
-JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMidiOn(JNIEnv*, jobject) { return (g.deviceInit && g.eng.get() && g.midiOn) ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMidiOn(JNIEnv*, jobject) { TPA_JNI_TRY return (g.deviceInit && g.eng.get() && g.midiOn) ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativeMidiOn", JNI_FALSE) }
+
+// Undoes a start that got past ma_device_init: everything nativeStart may have made by then, in the order the failed-stream path always used. g_life held. Safe on a partly made start (the engine
+// may not be created or its threads not started: create / stopThreads / destroy are all no-ops then; midiInStop returns at once when the reader never started). Used when ma_device_start fails
+// and (NAT-002) when anything between the device init and the stream start throws. Must not throw: the caller is a destructor.
+static void rollbackStartLocked(const std::shared_ptr<tpa::LiveEngine>& eng) noexcept {
+  try {
+    g.audioEng.store(nullptr, std::memory_order_release);
+    g.eng.take();
+    tpa::setMidiInSink(nullptr); tpa::midiInStop(); { std::lock_guard<std::mutex> lk(g_inMu); g_inEng.reset(); }
+    if (eng) eng->stopThreads();
+    if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }
+    if (eng) eng->destroy();
+    { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; } hintCloseLocked();
+      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaTs = nullptr; g.aaWritten = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
+  } catch (...) { LOGI("start rollback threw: ignored"); }
+}
+// NAT-002: armed when the device is open; an exception on the way out of nativeStart (std::bad_alloc, std::system_error from a thread) rolls the whole start back, so g.deviceInit is not left true over a
+// half-made engine and the next start begins clean. Disarmed on every return that does its own cleanup, and on success.
+struct StartRollback {
+  const std::shared_ptr<tpa::LiveEngine>& eng; bool armed = false;
+  explicit StartRollback(const std::shared_ptr<tpa::LiveEngine>& e) : eng(e) {}
+  ~StartRollback() { if (armed) rollbackStartLocked(eng); }
+};
 
 // Opens the output, creates the live host at the stream's rate, starts the control and poller threads, then the stream. Returns the sample rate, or a negative code.
+// An exception anywhere in it (NAT-002) is caught at the end: the start is rolled back by StartRollback and the call returns -2.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JNIEnv*, jobject, jboolean chains) {
   std::lock_guard<std::mutex> lk(g_life);
+  TPA_JNI_TRY
   if (g.deviceInit) return (jint)g.device.sampleRate;
 #ifdef THUNDER_HAVE_LXR
   thunder_lxr_module_register();   // idempotent registry of one pointer (lxr_seam.h); pads of the LXR engines are rendered through it
@@ -513,14 +539,16 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
   auto eng = std::make_shared<tpa::LiveEngine>();
+  StartRollback rb(eng);   // destroyed before `lk` (declared after it): the rollback runs under g_life
   { std::lock_guard<std::mutex> dl(g_dev);
     if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { LOGI("ma_device_init failed"); return -1; }
     g.deviceInit = true;
+    rb.armed = true;
     hintResolveLocked(); }   // (F4d step 3) before the renderer thread exists: it makes its own session with these calls
   tpa::LiveEngine::Config ec; ec.sampleRate = (double)g.device.sampleRate; ec.maxBlock = 4096; ec.chains = chains == JNI_TRUE;
   ec.renderAhead = g_renderAhead.load(); ec.aheadQuanta = g_aheadQ.load(); ec.adaptive = g_adaptive.load(); ec.adaptCapQuanta = kAdaptCapQuanta;   // F4d step 3: the mode is fixed for this engine's life; the depth can still be changed (nativeSetAhead)
   std::string err;
-  if (!eng->create(ec, &err)) { LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked(); } return -2; }
+  if (!eng->create(ec, &err)) { rb.armed = false; LOGI("live create failed: %s", err.c_str()); { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked(); } return -2; }
   // H2: the MIDI host on the live handle's thunder_midi (U37-P5-NOTES call order: create, thunder_midiout_create + devices / ports on the control thread, then the audio callback). Before the control
   // thread starts, this thread IS the control thread; afterwards every MIDI control call goes through the control thread's queue (the runner).
   g.midiOn = false;
@@ -563,17 +591,14 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   int started;
   { std::lock_guard<std::mutex> dl(g_dev); started = ma_device_start(&g.device); }
   if (started != MA_SUCCESS) {
-    g.audioEng.store(nullptr, std::memory_order_release);
-    g.eng.take();
-    tpa::setMidiInSink(nullptr); tpa::midiInStop(); { std::lock_guard<std::mutex> lk(g_inMu); g_inEng.reset(); }
-    eng->stopThreads(); if (g.midiOn) { g.midiOn = false; tpa::host().engineStop(); }
-    eng->destroy();
-    { std::lock_guard<std::mutex> dl(g_dev); ma_device_uninit(&g.device); g.deviceInit = false; hintCloseLocked();
-      if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
+    rb.armed = false;
+    rollbackStartLocked(eng);
     return -3;
   }
+  rb.armed = false;   // started: from here the engine is up, and the log call below cannot undo it
   LOGI("live engine started at %u Hz (%s)", g.device.sampleRate, eng->renderAhead() ? "render-ahead" : "direct render");
   return (jint)g.device.sampleRate;
+  TPA_JNI_CATCH("nativeStart", -2)
 }
 
 // The destroy order (live.h destroy, N0's nativeStop): stop the transport, let two callbacks run it, stop the stream (no more process), join the threads, destroy. g_life held.
@@ -604,17 +629,27 @@ void teardownLocked() {
     g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeShutdown(JNIEnv*, jobject) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeShutdown(JNIEnv*, jobject) { TPA_JNI_TRY
   std::lock_guard<std::mutex> lk(g_life);
   teardownLocked();
+TPA_JNI_CATCH("nativeShutdown", (void)0)
+}
+
+// Before nativeReopenStream. An exception inside it left the stream in an unknown state (g_life is still held by the caller's lock_guard, g_dev was released by the unwinding): end the host as a failed
+// reopen does, so the shell reports "engine down" and the page re-sends everything.
+static int reopenThrew() noexcept {
+  try { teardownLocked(); } catch (...) { LOGI("reopen: teardown after an exception threw too: ignored"); }
+  return -1;
 }
 
 // H1c: the output changed under the host (a device was unplugged, a Bluetooth sink came or went, the stream died). The HOST stays: its sample rate, song and pads are kept. Only the stream is rebuilt, and at the
 // ENGINE's rate (the new device may run at another rate: Android's mixer converts, miniaudio converts if it does not; no new create, no pad re-render, no song re-publish). The transport is stopped first
 // and is NOT restarted (a defined state: stopped; the owner presses Play). process() takes the new frame0 count as a re-anchor (live.h TIME), so no seam is possible.
 // Returns the stream's rate (the engine's), or -1 when no stream could be opened (the host is then ended too: the shell reports "engine down" and the page re-sends everything).
+// An exception in it (NAT-002 family) leaves the stream in an unknown state: the host is ended like any other failed reopen (teardownLocked) and the call returns -1.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenStream(JNIEnv*, jobject) {
   std::lock_guard<std::mutex> lk(g_life);
+  TPA_JNI_TRY
   auto eng = g.eng.get();
   if (!g.deviceInit || !eng) return -2;
   eng->call([](thunder_live* L) { return thunder_live_stop(L, THUNDER_LIVE_NOW); }, 500);
@@ -645,24 +680,26 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   if (g.midiOn) tpa::host().remap();   // a new stream is a new AAudio timestamp pair: the clock map is published again at the next callback
   LOGI("stream reopened at the engine's %u Hz", g.device.sampleRate);
   return (jint)g.device.sampleRate;
+  TPA_JNI_CATCH("nativeReopenStream", reopenThrew())
 }
 
 // The stream as the watchdog sees it: {"calls": audio callbacks since create, "state": ma_device state (3 = started), "sr", "duck"}. "{}" when no host or while the stream is being rebuilt.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStreamState(JNIEnv* env, jobject) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStreamState(JNIEnv* env, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return env->NewStringUTF("{}");
   std::unique_lock<std::mutex> dl(g_dev, std::try_to_lock);
   if (!dl.owns_lock() || !g.deviceInit) return env->NewStringUTF("{}");
   char b[160];
   std::snprintf(b, sizeof b, "{\"calls\":%lld,\"state\":%d,\"sr\":%u,\"duck\":%.3f}", (long long)eng->audioCalls(), (int)ma_device_get_state(&g.device), g.device.sampleRate, (double)eng->duck());
   return env->NewStringUTF(b);
+TPA_JNI_CATCH("nativeStreamState", env->NewStringUTF("{}"))
 }
 
 // The shell's output gain (audio-focus ducking): 0..1, ramped by the audio thread.
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetDuck(JNIEnv*, jobject, jfloat gain) { auto eng = g.eng.get(); if (eng) eng->setDuck(gain); }
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetDuck(JNIEnv*, jobject, jfloat gain) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->setDuck(gain);  TPA_JNI_CATCH("nativeSetDuck", (void)0) }
 
 // A .thunder project's bytes (UTF-8): the song and the kit. The pads are rendered HERE (the caller's thread, not the control thread, not the audio thread), then ONE control call publishes the
 // song and the pads. Returns a JSON object {ok, rc, err, pads, skipped, dry, renderMs, notes[]}.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadProject(JNIEnv* env, jobject, jbyteArray bytes) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadProject(JNIEnv* env, jobject, jbyteArray bytes) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
   auto fail = [&](const char* why, int rc) { char b[300]; std::snprintf(b, sizeof b, "{\"ok\":false,\"rc\":%d,\"err\":\"%s\"}", rc, why); return env->NewStringUTF(b); };
   // g_life only to copy what the load needs; it is NOT held across renderPads or the engine call (a shutdown meanwhile returns at once, and the call comes back -1000 / -1001)
@@ -716,6 +753,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   char head[360];
   std::snprintf(head, sizeof head, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, jsonEscape(serrP->data()).c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
   return env->NewStringUTF((std::string(head) + notes + "]}").c_str());
+TPA_JNI_CATCH("nativeLoadProject", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 
 // Before a play command is posted (see kPlayQuanta). The caller's thread sleeps here, at most kPlayFillWaitMs.
@@ -726,7 +764,7 @@ static void playBoost(tpa::LiveEngine* eng) {
   g_playCount.fetch_add(1); g_playShortAt.store(eng->shortReads());
 }
 
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlay(JNIEnv*, jobject, jint row) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlay(JNIEnv*, jobject, jint row) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   playBoost(eng.get());
   const uint32_t seed = (uint32_t)(monoNs() & 0x7fffffff) | 1u;
@@ -737,27 +775,32 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlay(JNI
     if (g.midiOn) tpa::host().setPlayingDirect(true);   // before play: a port set after play() is in force for its Start (live.h), the transport flag first
     return thunder_live_play(L, &po);
   });
+TPA_JNI_CATCH("nativePlay", THUNDER_LIVE_E_MEMORY)
 }
 
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTransportStop(JNIEnv*, jobject, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTransportStop(JNIEnv*, jobject, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([=](thunder_live* L) { const int r = thunder_live_stop(L, at); if (r == 0 && g.midiOn) tpa::host().setPlayingDirect(false); return r; });
+TPA_JNI_CATCH("nativeTransportStop", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeBpm(JNIEnv*, jobject, jdouble bpm, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeBpm(JNIEnv*, jobject, jdouble bpm, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([=](thunder_live* L) { return thunder_live_bpm(L, bpm, at); });
+TPA_JNI_CATCH("nativeBpm", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoop(JNIEnv*, jobject, jint has, jint y0, jint y1, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoop(JNIEnv*, jobject, jint has, jint y0, jint y1, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([=](thunder_live* L) { return thunder_live_loop(L, has, y0, y1, at); });
+TPA_JNI_CATCH("nativeLoop", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMixSet(JNIEnv*, jobject, jint track, jint key, jdouble value, jdouble ramp, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMixSet(JNIEnv*, jobject, jint track, jint key, jdouble value, jdouble ramp, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([=](thunder_live* L) { return thunder_live_mix_set(L, track, key, value, ramp, at); });
+TPA_JNI_CATCH("nativeMixSet", THUNDER_LIVE_E_MEMORY)
 }
 
 // The poller's latest state as JSON. Also hands AAudio's xrun count and buffer size to the host (the poller thread passes them to thunder_live_host_stats every 100 ms).
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatus(JNIEnv* env, jobject) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatus(JNIEnv* env, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return env->NewStringUTF("{}");
   int64_t newLatNs = -1;
   { std::unique_lock<std::mutex> dl(g_dev, std::try_to_lock);   // the stream pointer and the two AAudio calls on it: start / teardown / reopen change them only under g_dev; a busy lock skips this round
@@ -791,17 +834,20 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStatu
     } }
   if (newLatNs >= 0) g.pendLatNs.store(newLatNs);   // B1: posted, not called
   return env->NewStringUTF(eng->statusJson().c_str());
+TPA_JNI_CATCH("nativeStatus", env->NewStringUTF("{}"))
 }
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStats(JNIEnv* env, jobject) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStats(JNIEnv* env, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return env->NewStringUTF("{}");
   return env->NewStringUTF(eng->statsJson().c_str());
+TPA_JNI_CATCH("nativeStats", env->NewStringUTF("{}"))
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.beginRun(); } }
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtSnapshot(JNIEnv* env, jobject) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { TPA_JNI_TRY std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.beginRun(); }  TPA_JNI_CATCH("nativeRtReset", (void)0) }
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtSnapshot(JNIEnv* env, jobject) { TPA_JNI_TRY
   char b[600];
   tpa::formatRtSnapshot(b, sizeof b, g_lrt.sample_rate, rtlog_read(&g_lrt), g_outLat.ms());
   return env->NewStringUTF(b);
+TPA_JNI_CATCH("nativeRtSnapshot", env->NewStringUTF("{}"))
 }
 
 
@@ -827,7 +873,7 @@ std::string loadJson(bool ok, int rc, const std::string& err, const char* extra 
 }  // namespace
 
 // song.load {S, vars, rev}: the whole song text to thunder_live_song_publish (ruling D3: no patches). Remembers the song's bpm and lpb for the pad render of the next kit.load.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSongLoad(JNIEnv* env, jobject, jbyteArray msg) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSongLoad(JNIEnv* env, jobject, jbyteArray msg) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
   std::shared_ptr<tpa::LiveEngine> eng; long long nextRev = 0;
   { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); nextRev = ++g.rev; } }
@@ -853,10 +899,11 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSongL
     }   // -1000 / any other failure: nothing was published, the cache keeps the song the core has
   }
   return jstr(env, loadJson(rc == 0, rc, serr->data()));
+TPA_JNI_CATCH("nativeSongLoad", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 
 // kit.load {kit, rev}: the core renders every pad it can (PadFiller) and publishes them with the kit entries; a pad it cannot render stays empty for the page to `put`. The answer says which.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLoad(JNIEnv* env, jobject, jbyteArray msg) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLoad(JNIEnv* env, jobject, jbyteArray msg) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
   std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots;
   { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; prevSlots = g.lastSlots; } }
@@ -899,12 +946,13 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
   std::string empty; for (size_t i = 0; i < kitDoc->root().arr("voices").size() && i < 256; i++) { bool have = false; for (int s : slots) if (s == (int)i) have = true; if (!have && kitDoc->root().arr("voices").at(i).isObj()) { if (!empty.empty()) empty += ","; empty += std::to_string(i); } }
   char extra[200]; std::snprintf(extra, sizeof extra, ",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"empty\":[%s]", psP->pads.size(), psP->skipped, psP->dry, psP->ms, empty.c_str());
   return jstr(env, loadJson(rc == 0, rc, "", extra));
+TPA_JNI_CATCH("nativeKitLoad", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 
 // pad.set {slot, voice, rev}: ONE pad's voice changed (the kit's voice list did not). Renders that voice only (renderOnePad, outside g_life and outside the engine call), publishes it (publishOnePad: take + kit, or a pad_set with no frames
 // when the core cannot render it; pads_publish; pad_live / pad_live_clear for THAT slot), and patches the stored kit text for the slot (nativeFit / nativePadTake read it). {ok, rc, err, pads, skipped, dry, renderMs, empty:[slot if not rendered]};
 // rc -3: no kit yet / a slot that is not a voice of the kit: the page then sends kit.load.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSet(JNIEnv* env, jobject, jbyteArray msg) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSet(JNIEnv* env, jobject, jbyteArray msg) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
   std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit;
   { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; oldKit = g.kitText; } }
@@ -934,10 +982,11 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSe
     } }
   char extra[200]; std::snprintf(extra, sizeof extra, ",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"empty\":[%s],\"padSet\":true", psP->pads.size(), psP->skipped, psP->dry, psP->ms, rendered ? "" : std::to_string(sl).c_str());
   return jstr(env, loadJson(rc == 0, rc, "", extra));
+TPA_JNI_CATCH("nativePadSet", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 
 // SongFit over the last song and kit: the bridge's `fit` event (songfit.h). Chains count as available only when the host was made with F_CHAINS.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(JNIEnv* env, jobject, jlong rev, jint flags) {   // flags: bit 0 the page's live transpose is on (lxp), bit 1 it follows an external MIDI clock
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(JNIEnv* env, jobject, jlong rev, jint flags) { TPA_JNI_TRY   // flags: bit 0 the page's live transpose is on (lxp), bit 1 it follows an external MIDI clock
   // Review P2-2: g_life only to copy the engine flag and the two texts (shared_ptrs keep the strings alive); songFit parses the whole song (up to 16 MiB) OUTSIDE it: a shutdown / start / reset never waits behind a fit (as nativePadTake, A3)
   std::shared_ptr<std::string> song, kit;
   uint32_t caps = thunder_live_caps();
@@ -953,11 +1002,12 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(J
 #endif
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
   return jstr(env, tpa::songFit(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, lxr, ctx).json(rev));
+TPA_JNI_CATCH("nativeFit", env->NewStringUTF("{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"out of memory\"}]}"))
 }
 
 // put + buf.use kind 'pad': `l` (and `r` for a stereo pad) are little-endian float32 as the page sent them. The block comes from thunder_live_alloc, all of L then all of R (pad_take's layout).
 // The kit entry (choke, syn, rel) is the one of the last kit.load for that slot (0, 0, 0 without one). The caller publishes with nativePadsPublish.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(JNIEnv* env, jobject, jint pad, jbyteArray l, jbyteArray r, jint frames, jdouble rate) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(JNIEnv* env, jobject, jint pad, jbyteArray l, jbyteArray r, jint frames, jdouble rate) { TPA_JNI_TRY
   // A3 (verifier): g_life only to copy the engine and the kit entry; it is NOT held across the alloc, the copy or the control call (up to 10 s): a shutdown / start / reopen must not wait behind a pad take
   std::shared_ptr<tpa::LiveEngine> eng; int choke = 0; bool syn = false; double rel = 0;
   { std::lock_guard<std::mutex> lk(g_life);
@@ -969,7 +1019,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(
   if ((jlong)nl < (jlong)frames * 4 || (r && (jlong)nr < (jlong)frames * 4)) return -1;
   float* b = thunder_live_alloc((int64_t)frames * ch);
   if (!b) return THUNDER_LIVE_E_MEMORY;
-  auto blk = std::make_shared<tpa::PadBlock>(b);   // freed by the holder on every failure, including a task dropped at the timeout (verify-n2 F9)
+  auto blk = tpa::adoptPadBlock(b);   // NAT-013: the raw block is freed by a guard if the holder's allocation throws, then by the holder on every failure, including a task dropped at the timeout (verify-n2 F9)
   env->GetByteArrayRegion(l, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(b));
   if (r) env->GetByteArrayRegion(r, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(b + frames));
   if (env->ExceptionCheck()) { env->ExceptionClear(); return -1; }
@@ -982,29 +1032,33 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(
     return thunder_live_pad_kit(L, pad, choke, syn ? 1 : 0, rel);
   }, 10000);
   return rc;
+TPA_JNI_CATCH("nativePadTake", THUNDER_LIVE_E_MEMORY)
 }
 // buf.use kind 'pad' with frames 0: the page took the pad out (live.h pad_set: frames == 0 removes; its variations and chop data go with it). Audible at the page's pads.commit.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadRemove(JNIEnv*, jobject, jint pad) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadRemove(JNIEnv*, jobject, jint pad) { TPA_JNI_TRY
   std::shared_ptr<tpa::LiveEngine> eng; double sr = 0;
   { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (!eng) return -2; sr = (double)g.device.sampleRate; }
   if (pad < 0 || pad >= THUNDER_LIVE_PADS) return -1;
   return eng->call([=](thunder_live* L) { return thunder_live_pad_set(L, pad, nullptr, nullptr, 0, sr); }, 10000);
+TPA_JNI_CATCH("nativePadRemove", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadsPublish(JNIEnv*, jobject) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadsPublish(JNIEnv*, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([](thunder_live* L) { return thunder_live_pads_publish(L); }, 10000);
+TPA_JNI_CATCH("nativePadsPublish", THUNDER_LIVE_E_MEMORY)
 }
 // A MUT / GEN variation (buf.use kind 'var'): mono float32 in `l`.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeVarSet(JNIEnv* env, jobject, jint ii, jint kind, jint num, jint pad, jbyteArray l, jint frames, jdouble rate) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeVarSet(JNIEnv* env, jobject, jint ii, jint kind, jint num, jint pad, jbyteArray l, jint frames, jdouble rate) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng || !l || frames <= 0) return -2;
   if ((jlong)env->GetArrayLength(l) < (jlong)frames * 4) return -1;
   auto v = std::make_shared<std::vector<float>>((size_t)frames);
   env->GetByteArrayRegion(l, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(v->data()));
   return eng->call([=](thunder_live* L) { return thunder_live_var_set(L, ii, kind, num, pad, v->data(), frames, rate); }, 10000);
+TPA_JNI_CATCH("nativeVarSet", THUNDER_LIVE_E_MEMORY)
 }
 
 // play {mode,row,at?,...}: every field of thunder_live_play_opts the page can send. t0 < 0: the next quantum + 0.08 s.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(JNIEnv*, jobject, jint mode, jint row, jint track, jint sect, jint phrase, jint hasLoop, jint y0, jint y1, jlong t0, jint hasSeed, jint seed, jint pdc, jlong onlyBits, jint hasOnly, jint countIn) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(JNIEnv*, jobject, jint mode, jint row, jint track, jint sect, jint phrase, jint hasLoop, jint y0, jint y1, jlong t0, jint hasSeed, jint seed, jint pdc, jlong onlyBits, jint hasOnly, jint countIn) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   playBoost(eng.get());
   const uint32_t rs = (uint32_t)(monoNs() & 0x7fffffff) | 1u;
@@ -1017,62 +1071,71 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayEx(J
     if (g.midiOn) tpa::host().setPlayingDirect(true);
     return thunder_live_play(L, &po);
   });
+TPA_JNI_CATCH("nativePlayEx", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeHold(JNIEnv*, jobject, jlong at) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_hold(L, at); }); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLead(JNIEnv*, jobject, jdouble s, jlong at) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lead(L, s, at); }); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePerf(JNIEnv*, jobject, jint what, jint index, jdouble v, jlong at) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_perf(L, what, index, v, at); }); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); }); }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeHold(JNIEnv*, jobject, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_hold(L, at); });  TPA_JNI_CATCH("nativeHold", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLead(JNIEnv*, jobject, jdouble s, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lead(L, s, at); });  TPA_JNI_CATCH("nativeLead", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePerf(JNIEnv*, jobject, jint what, jint index, jdouble v, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_perf(L, what, index, v, at); });  TPA_JNI_CATCH("nativePerf", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }
 
 // fx.plan / fx.commit / fx.param / master.config (live.h section 5): the page's own JSON as bytes, passed through.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxPlan(JNIEnv* env, jobject, jint track, jbyteArray slots, jdouble bpm) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxPlan(JNIEnv* env, jobject, jint track, jbyteArray slots, jdouble bpm) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   auto b = bytesOf(env, slots);
   return eng->call([=](thunder_live* L) { return thunder_live_fx_plan(L, track, b->empty() ? nullptr : b->data(), b->size(), bpm); }, 10000);
+TPA_JNI_CATCH("nativeFxPlan", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxCommit(JNIEnv*, jobject, jint track, jlong at) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_fx_commit(L, track, at); }); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxParam(JNIEnv* env, jobject, jint track, jint slot, jdoubleArray p, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxCommit(JNIEnv*, jobject, jint track, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_fx_commit(L, track, at); });  TPA_JNI_CATCH("nativeFxCommit", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxParam(JNIEnv* env, jobject, jint track, jint slot, jdoubleArray p, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng || !p || env->GetArrayLength(p) < 12) return -1;
   auto v = std::make_shared<std::array<double, 12>>(); env->GetDoubleArrayRegion(p, 0, 12, v->data());
   return eng->call([=](thunder_live* L) { return thunder_live_fx_param(L, track, slot, v->data(), at); });
+TPA_JNI_CATCH("nativeFxParam", THUNDER_LIVE_E_MEMORY)
 }
 // M4: meters.want with the effect lists -> thunder_live_meters_set (a REPLACEMENT state; live.h M1). kinds = THUNDER_LIVE_MK_* bits, fxTracks: bit t (0..31) a track's effects, bit 32 the master's.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersSet(JNIEnv*, jobject, jdouble hz, jint kinds, jlong fxTracks, jlong chainsTracks) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersSet(JNIEnv*, jobject, jdouble hz, jint kinds, jlong fxTracks, jlong chainsTracks) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   thunder_live_meters_spec sp; std::memset(&sp, 0, sizeof sp);
   sp.size = sizeof sp; sp.kinds = (uint32_t)kinds; sp.rate_hz = hz; sp.fx_tracks = (uint64_t)fxTracks; sp.chains_hz = 0; sp.chains_tracks = (uint64_t)chainsTracks;   // M3: chains_hz 0 = the core's 16 a second
   return eng->call([=](thunder_live* L) { return thunder_live_meters_set(L, &sp); });
+TPA_JNI_CATCH("nativeMetersSet", THUNDER_LIVE_E_MEMORY)
 }
 // PP: fx.values {tr, slot, kind: 1 pump | 2 mod, v:[..]} -> thunder_live_fx_values (instant knob values of a pump or a modular slot). Refusals (E_ARG: the EQ's phase / lin_quality, a linear-phase EQ, a wrong count; E_STATE; E_BUSY) are returned as codes, never thrown.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxValues(JNIEnv* env, jobject, jint track, jint slot, jint kind, jdoubleArray v, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxValues(JNIEnv* env, jobject, jint track, jint slot, jint kind, jdoubleArray v, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   if (!v) return -1;
   jsize n = env->GetArrayLength(v); if (n <= 0 || n > 4096) return -1;
   auto d = std::make_shared<std::vector<double>>((size_t)n); env->GetDoubleArrayRegion(v, 0, n, d->data());
   return eng->call([=](thunder_live* L) { return thunder_live_fx_values(L, track, slot, kind, d->data(), (int)d->size(), at); });
+TPA_JNI_CATCH("nativeFxValues", THUNDER_LIVE_E_MEMORY)
 }
 // ML (docs/port/MASTER-LEARN-NATIVE.md): a pump window's hold and its watching; the reports come back as fx.tel events from the poller (live_engine.cpp).
 static std::string jtype(JNIEnv* env, jstring s) { std::string o; if (!s) return o; const char* c = env->GetStringUTFChars(s, nullptr); if (c) { o = c; env->ReleaseStringUTFChars(s, c); } return o.size() > 15 ? std::string() : o; }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxHold(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint kind, jdouble a, jdouble b, jdouble c, jdouble d) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxHold(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint kind, jdouble a, jdouble b, jdouble c, jdouble d) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   const std::string ty = jtype(env, type);
   return eng->call([=](thunder_live* L) { return thunder_live_fx_hold(L, track, slot, ty.c_str(), kind, a, b, c, d); });
+TPA_JNI_CATCH("nativeFxHold", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOn(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint back, jint mask) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOn(JNIEnv* env, jobject, jint track, jint slot, jstring type, jint back, jint mask) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   const std::string ty = jtype(env, type);
   return eng->call([=](thunder_live* L) { return thunder_live_fx_tel_on(L, track, slot, ty.c_str(), back, (uint32_t)mask); });
+TPA_JNI_CATCH("nativeFxTelOn", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOff(JNIEnv*, jobject, jint track, jint slot) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOff(JNIEnv*, jobject, jint track, jint slot) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   return eng->call([=](thunder_live* L) { return thunder_live_fx_tel_off(L, track, slot); });
+TPA_JNI_CATCH("nativeFxTelOff", THUNDER_LIVE_E_MEMORY)
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMasterConfig(JNIEnv* env, jobject, jbyteArray mst, jint safety) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMasterConfig(JNIEnv* env, jobject, jbyteArray mst, jint safety) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   auto b = bytesOf(env, mst);
   return eng->call([=](thunder_live* L) { return thunder_live_master_config(L, b->empty() ? nullptr : b->data(), b->size(), safety); }, 10000);
+TPA_JNI_CATCH("nativeMasterConfig", THUNDER_LIVE_E_MEMORY)
 }
 // chain.edit {ops, at?}: needs the chains host (n1/c2-live, #311); without it E_UNSUPPORTED (-9).
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainEdit(JNIEnv* env, jobject, jbyteArray ops, jlong at) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainEdit(JNIEnv* env, jobject, jbyteArray ops, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
 #ifdef THUNDER_LIVE_F_CHAINS
   auto b = bytesOf(env, ops);
@@ -1080,6 +1143,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainEdi
 #else
   (void)env; (void)ops; (void)at; return THUNDER_LIVE_E_UNSUPPORTED;
 #endif
+TPA_JNI_CATCH("nativeChainEdit", THUNDER_LIVE_E_MEMORY)
 }
 // Whether the optional drum module is linked AND registered in this build: the page's engine list must not claim lx* engines the core cannot render (verify-n2 F13).
 JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeHasLxr(JNIEnv*, jobject) {
@@ -1089,22 +1153,23 @@ JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeHasL
   return JNI_FALSE;
 #endif
 }
-JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainsOn(JNIEnv*, jobject) { auto eng = g.eng.get(); return eng && eng->chainsOn() ? JNI_TRUE : JNI_FALSE; }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainsOn(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return eng && eng->chainsOn() ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativeChainsOn", JNI_FALSE) }
 // The poller's events since the last call, one JSON object per line ("" when none).
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDrainEvents(JNIEnv* env, jobject) { auto eng = g.eng.get(); if (!eng) return jstr(env, ""); return jstr(env, eng->drainEvents()); }
-JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineOffset(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jlong)(eng ? eng->engineOffset() : 0); }
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDrainEvents(JNIEnv* env, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return jstr(env, ""); return jstr(env, eng->drainEvents());  TPA_JNI_CATCH("nativeDrainEvents", env->NewStringUTF("")) }
+JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineOffset(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return (jlong)(eng ? eng->engineOffset() : 0);  TPA_JNI_CATCH("nativeEngineOffset", 0) }
 
 
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLowLat(JNIEnv*, jobject, jint on) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000); }   // LOW LATENCY (live pads), taken at the next play
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) {   // NC
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLowLat(JNIEnv*, jobject, jint on) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000);  TPA_JNI_CATCH("nativeLowLat", THUNDER_LIVE_E_MEMORY) }   // LOW LATENCY (live pads), taken at the next play
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000);  TPA_JNI_CATCH("nativePdcSet", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) { TPA_JNI_TRY   // NC
   auto eng = g.eng.get(); if (!eng) return -2;
   thunder_live_metro_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.mode = (uint32_t)on; sp.level = level; sp.accent_every = (uint32_t)every;
   return eng->call([=](thunder_live* L) { return thunder_live_metro(L, &sp); }, 10000);
+TPA_JNI_CATCH("nativeMetro", THUNDER_LIVE_E_MEMORY)
 }
 // pad.chop {pad, loopSecs, slices}: the chop data of a pad (live.h pad_chop / pad_hits). `pts` are SECONDS (render.h CHOP DATA); the page sends frames, the shell divides by the engine's rate.
 // loopSecs <= 0 removes the loop; nSlices < 2 or an empty `pts` removes the hits.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(JNIEnv* env, jobject, jint pad, jdouble loopSecs, jint nSlices, jdoubleArray pts) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(JNIEnv* env, jobject, jint pad, jdouble loopSecs, jint nSlices, jdoubleArray pts) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   auto v = std::make_shared<std::vector<double>>();
   if (pts) { const jsize n = env->GetArrayLength(pts); v->resize((size_t)n); if (n > 0) env->GetDoubleArrayRegion(pts, 0, n, v->data()); }
@@ -1118,9 +1183,10 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(
     if (cnt == 0 || nSlices < 2) return thunder_live_pad_hits(L, pad, 2, nullptr, 0);
     return thunder_live_pad_hits(L, pad, nSlices > 64 ? 64 : nSlices, v->data(), cnt > nSlices ? nSlices : cnt);
   }, 10000);
+TPA_JNI_CATCH("nativePadChop", THUNDER_LIVE_E_MEMORY)
 }
 // F4: the tuner's line for the dark panel / COPY RESULTS: buffer now, its start size, the cap AAudio allows, burst, how often it grew, the stream's xruns, the callback load (peak-held).
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) {
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(JNIEnv* env, jobject) { TPA_JNI_TRY
   // NAT-025: g.device / g.aaSetBuf are copied under a TRY of g_dev, as the other any-thread readers do; while a stream is rebuilt the engine's rate stands in
   int sr = 0; bool hasSetBuf = false, rebuilding = false;
   { std::unique_lock<std::mutex> dl(g_dev, std::try_to_lock);
@@ -1189,48 +1255,54 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTune(
     }
   } else std::snprintf(b + m, sizeof b - m, "\nahead OFF (direct render: the callback runs the engine)");
   return env->NewStringUTF(b);
+TPA_JNI_CATCH("nativeTune", env->NewStringUTF(""))
 }
 // The page's CPU meter: the time the ENGINE takes over the time it has. Direct: the callback's. Render-ahead: the renderer's quantum over a quantum's length (the callback is a copy).
-JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) {
+JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoad(JNIEnv*, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get();
   if (eng && eng->renderAhead()) return (jdouble)eng->rendererLoad();
   return (jdouble)g_load.load(std::memory_order_relaxed);
+TPA_JNI_CATCH("nativeLoad", 0.0)
 }
 // The same, as the ~1 s AVERAGE (the page's header meter shows this; nativeLoad stays the peak hold).
-JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadAvg(JNIEnv*, jobject) {
+JNIEXPORT jdouble JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadAvg(JNIEnv*, jobject) { TPA_JNI_TRY
   auto eng = g.eng.get();
   if (eng && eng->renderAhead()) return (jdouble)eng->rendererLoadAvg();
   return (jdouble)g_loadAvg.load(std::memory_order_relaxed);
+TPA_JNI_CATCH("nativeLoadAvg", 0.0)
 }
 
 // F4d step 3: the switch (for the NEXT engine start; a running engine keeps its mode) and the ring depth in quanta (2 .. 64; a running engine takes it at once). Any thread.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetRenderAhead(JNIEnv*, jobject, jboolean on) { g_renderAhead.store(on == JNI_TRUE); }
 JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderAhead(JNIEnv*, jobject) { return g_renderAhead.load() ? JNI_TRUE : JNI_FALSE; }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead(JNIEnv*, jobject, jint quanta) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAhead(JNIEnv*, jobject, jint quanta) { TPA_JNI_TRY
   const int q = std::min(std::max((int)quanta, tpa::LiveEngine::kAheadMin), tpa::LiveEngine::kAheadMax);
   g_aheadQ.store(q);
   auto eng = g.eng.get(); if (eng) eng->setAhead(q);
   return (jint)q;
+TPA_JNI_CATCH("nativeSetAhead", THUNDER_LIVE_E_MEMORY)
 }
 // The shell: the app left the front (true) or came back (false). In the background the ring runs at least kBgQuanta deep (nobody plays pads then; the user's depth is kept for the return).
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetBackground(JNIEnv*, jobject, jboolean on) { TPA_JNI_TRY
   const bool was = g_background.exchange(on == JNI_TRUE);
   auto eng = g.eng.get(); if (eng) eng->setAheadFloor(floorWanted());   // (hidden stays deeper: floorWanted)
   if (eng && on == JNI_TRUE && !was) { g_bgCount.fetch_add(1); g_bgShortAt.store(eng->shortReads()); }
   if (eng && on != JNI_TRUE && was) { const uint64_t s = eng->shortReads(), a = g_bgShortAt.load(); if (s > a) g_bgShorts.fetch_add(s - a); }
+TPA_JNI_CATCH("nativeSetBackground", (void)0)
 }
 // 1 Dec: the app is REALLY hidden (MainActivity.onStop: true) or shown again (onStart: false). The floor becomes kHiddenQuanta while hidden (floorWanted); on return it falls to what the on-screen floors say (the
 // grace's kBgQuanta, set by nativeSetBackground) and the ring drains to it by reads alone. Also starts the hidden diagnostics (the CPU histogram, the affinity read about a second later).
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetHidden(JNIEnv*, jobject, jboolean on) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetHidden(JNIEnv*, jobject, jboolean on) { TPA_JNI_TRY
   const bool was = g_hidden.exchange(on == JNI_TRUE);
   if (was != (on == JNI_TRUE)) g_affAtNs.store(monoNs() + kAffDelayNs, std::memory_order_relaxed);
   auto eng = g.eng.get(); if (eng) { eng->setHidden(on == JNI_TRUE); eng->setAheadFloor(floorWanted()); }
+TPA_JNI_CATCH("nativeSetHidden", (void)0)
 }
 // 1 Dec: the shell holds (true) or has released (false) its partial wake lock while a song plays (LiveSession.updateWake); only for the status line.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetWakeLock(JNIEnv*, jobject, jboolean held) {
   const bool was = g_wakeHeld.exchange(held == JNI_TRUE);
   if (held == JNI_TRUE && !was) g_wakeAcquires.fetch_add(1, std::memory_order_relaxed);
 }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load()); }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load());  TPA_JNI_CATCH("nativeAhead", THUNDER_LIVE_E_MEMORY) }
 
 }  // extern "C"

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "midi_in.h"
+#include "jni_guard.h"
 #include "midi_out.h"
 
 #define LOG_TAG "ThunderMidi"
@@ -29,6 +30,8 @@ struct AmidiDevice {
   AMidiDevice* dev = nullptr;
   ~AmidiDevice() { if (dev) AMidiDevice_release(dev); }
 };
+
+struct AmidiInClose { void operator()(AMidiInputPort* p) const { if (p) AMidiInputPort_close(p); } };   // NAT-017: closes an input port that has no AmidiPort yet
 
 class AmidiPort : public tpa::PortIo {
  public:
@@ -165,11 +168,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
 // Opens the listed input ports of an open MidiDevice and puts them in the token table. tokens[i] / ports[i] / ts[i] describe one port (ports = the PortInfo port numbers of the
 // device's INPUT ports). Returns the tokens that were opened. Does NOT change the device list the core sees: Kotlin calls nativeSetDevices after this.
 JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAttach(JNIEnv* env, jobject, jobject midiDevice, jlongArray tokens, jintArray ports, jbooleanArray ts) {
-  std::vector<jlong> okTokens;
+  std::vector<jlong> okTokens;   // (outside the try: after an exception the catch still reports the ports that DID attach)
   auto result = [&]() { jlongArray r = env->NewLongArray((jsize)okTokens.size()); if (r && !okTokens.empty()) env->SetLongArrayRegion(r, 0, (jsize)okTokens.size(), okTokens.data()); return r; };
+  TPA_JNI_TRY
   if (!midiDevice || !tokens || !ports || !ts) return result();
   const jsize n = env->GetArrayLength(tokens);
   if (env->GetArrayLength(ports) != n || env->GetArrayLength(ts) != n || n <= 0) return result();
+  okTokens.reserve((size_t)n);
   std::vector<jlong> tk((size_t)n); std::vector<jint> pn((size_t)n); std::vector<jboolean> tsv((size_t)n);
   env->GetLongArrayRegion(tokens, 0, n, tk.data()); env->GetIntArrayRegion(ports, 0, n, pn.data()); env->GetBooleanArrayRegion(ts, 0, n, tsv.data());
   auto d = std::make_shared<AmidiDevice>();
@@ -179,14 +184,19 @@ JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAt
     if (pn[(size_t)i] < 0 || pn[(size_t)i] >= nIn) { LOGI("port %d of %d: no such input port", (int)pn[(size_t)i], (int)nIn); continue; }
     AMidiInputPort* p = nullptr;
     if (AMidiInputPort_open(d->dev, pn[(size_t)i], &p) != AMEDIA_OK || !p) { LOGI("AMidiInputPort_open(%d) failed", (int)pn[(size_t)i]); continue; }
-    tpa::host().attach((uint64_t)tk[(size_t)i], std::make_shared<AmidiPort>(d, p, tsv[(size_t)i] != JNI_FALSE), tsv[(size_t)i] != JNI_FALSE);
-    okTokens.push_back(tk[(size_t)i]);
+    // NAT-017: the opened port is closed by `raw` until the AmidiPort that owns it exists (make_shared may throw std::bad_alloc); the AmidiPort's destructor closes it from then on
+    std::unique_ptr<AMidiInputPort, AmidiInClose> raw(p);
+    auto port = std::make_shared<AmidiPort>(d, p, tsv[(size_t)i] != JNI_FALSE);
+    raw.release();
+    tpa::host().attach((uint64_t)tk[(size_t)i], std::move(port), tsv[(size_t)i] != JNI_FALSE);
+    okTokens.push_back(tk[(size_t)i]);   // (reserved above: cannot throw, so an attached port is never missing from the answer)
   }
   return result();   // the tokens that opened (a count could not say WHICH). `d` lives on in the ports; if none opened it is released here
+TPA_JNI_CATCH("nativeAttach", result())
 }
 
 // N2 H2: opens the listed OUTPUT ports of an open MidiDevice (PortInfo TYPE_OUTPUT port numbers) for reading, under the given tokens. Returns the tokens that opened.
-JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAttachIn(JNIEnv* env, jobject, jobject midiDevice, jlongArray tokens, jintArray ports) {
+JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAttachIn(JNIEnv* env, jobject, jobject midiDevice, jlongArray tokens, jintArray ports) { TPA_JNI_TRY
   std::vector<jlong> okTokens;
   auto result = [&]() { jlongArray r = env->NewLongArray((jsize)okTokens.size()); if (r && !okTokens.empty()) env->SetLongArrayRegion(r, 0, (jsize)okTokens.size(), okTokens.data()); return r; };
   if (!midiDevice || !tokens || !ports) return result();
@@ -197,13 +207,15 @@ JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAt
   auto d = std::make_shared<AmidiDevice>();
   if (AMidiDevice_fromJava(env, midiDevice, &d->dev) != AMEDIA_OK) { d->dev = nullptr; LOGI("AMidiDevice_fromJava (in) failed"); return result(); }
   const int32_t nOut = (int32_t)AMidiDevice_getNumOutputPorts(d->dev);
-  std::vector<std::unique_ptr<InPort>> add;
+  std::vector<std::unique_ptr<InPort>> add; add.reserve((size_t)n); okTokens.reserve((size_t)n);
   for (jsize i = 0; i < n; i++) {
     if (pn[(size_t)i] < 0 || pn[(size_t)i] >= nOut) { LOGI("in port %d of %d: no such output port", (int)pn[(size_t)i], (int)nOut); continue; }
+    // NAT-017: the owner (InPort, whose destructor closes the port) is allocated BEFORE the port is opened, so no allocation can throw between the open and the hand-over
+    std::unique_ptr<InPort> ip(new InPort);
     AMidiOutputPort* p = nullptr;
     if (AMidiOutputPort_open(d->dev, pn[(size_t)i], &p) != AMEDIA_OK || !p) { LOGI("AMidiOutputPort_open(%d) failed", (int)pn[(size_t)i]); continue; }
-    std::unique_ptr<InPort> ip(new InPort); ip->token = (uint64_t)tk[(size_t)i]; ip->dev = d; ip->port = p;
-    add.push_back(std::move(ip)); okTokens.push_back(tk[(size_t)i]);
+    ip->token = (uint64_t)tk[(size_t)i]; ip->dev = d; ip->port = p;
+    add.push_back(std::move(ip)); okTokens.push_back(tk[(size_t)i]);   // (both reserved above: an opened port is owned by `ip`, then by `add`, and never leaves okTokens short)
   }
   InTable& t = inTable();
   {
@@ -212,9 +224,10 @@ JNIEXPORT jlongArray JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAt
   }
   t.cv.notify_all();
   return result();
+TPA_JNI_CATCH("nativeAttachIn", env->NewLongArray(0))
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeDetachIn(JNIEnv* env, jobject, jlongArray tokens) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeDetachIn(JNIEnv* env, jobject, jlongArray tokens) { TPA_JNI_TRY
   if (!tokens) return;
   const jsize n = env->GetArrayLength(tokens);
   if (n <= 0) return;
@@ -230,18 +243,20 @@ JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeDetachIn
     }
   }
   gone.clear();   // closed here, outside the lock
+TPA_JNI_CATCH("nativeDetachIn", (void)0)
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeDetach(JNIEnv* env, jobject, jlongArray tokens) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeDetach(JNIEnv* env, jobject, jlongArray tokens) { TPA_JNI_TRY
   if (!tokens) return;
   const jsize n = env->GetArrayLength(tokens);
   if (n <= 0) return;
   std::vector<jlong> tk((size_t)n);
   env->GetLongArrayRegion(tokens, 0, n, tk.data());
   for (jlong t : tk) tpa::host().detach((uint64_t)t);
+TPA_JNI_CATCH("nativeDetach", (void)0)
 }
 
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetDevices(JNIEnv* env, jobject, jobjectArray ids, jobjectArray names, jlongArray tokens, jbooleanArray ts) {
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetDevices(JNIEnv* env, jobject, jobjectArray ids, jobjectArray names, jlongArray tokens, jbooleanArray ts) { TPA_JNI_TRY
   std::vector<tpa::DevInfo> v;
   const jsize n = ids ? env->GetArrayLength(ids) : 0;
   if (n > 0) {
@@ -257,18 +272,19 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetDevic
     }
   }
   return tpa::host().setDevices(v);
+TPA_JNI_CATCH("nativeSetDevices", THUNDER_MIDIOUT_E_ARG)
 }
 
 // N2 H2: the four letters' clock boxes and Gear delays (midi.cfg), and the ports as JSON for the `midi.ports` event.
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetClock(JNIEnv*, jobject, jint port, jboolean on) { return tpa::host().setClock(port, on != JNI_FALSE); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetGear(JNIEnv*, jobject, jint port, jdouble ms) { return tpa::host().setGear(port, ms); }
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativePortsJson(JNIEnv* env, jobject) { return env->NewStringUTF(tpa::toJniUtf8(tpa::host().portsJson()).c_str()); }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetClock(JNIEnv*, jobject, jint port, jboolean on) { TPA_JNI_TRY return tpa::host().setClock(port, on != JNI_FALSE);  TPA_JNI_CATCH("nativeSetClock", THUNDER_MIDIOUT_E_ARG) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSetGear(JNIEnv*, jobject, jint port, jdouble ms) { TPA_JNI_TRY return tpa::host().setGear(port, ms);  TPA_JNI_CATCH("nativeSetGear", THUNDER_MIDIOUT_E_ARG) }
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativePortsJson(JNIEnv* env, jobject) { TPA_JNI_TRY return env->NewStringUTF(tpa::toJniUtf8(tpa::host().portsJson()).c_str());  TPA_JNI_CATCH("nativePortsJson", env->NewStringUTF("{}")) }
 
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAssign(JNIEnv* env, jobject, jint port, jbyteArray id) { return tpa::host().assign(port, utf8(env, id)); }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeTest(JNIEnv*, jobject) { return tpa::host().debugTest(); }
-JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativePoll(JNIEnv*, jobject) { return tpa::host().debugPoll() ? JNI_TRUE : JNI_FALSE; }
-JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSenderTid(JNIEnv*, jobject) { return tpa::host().senderTid(); }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeAssign(JNIEnv* env, jobject, jint port, jbyteArray id) { TPA_JNI_TRY return tpa::host().assign(port, utf8(env, id));  TPA_JNI_CATCH("nativeAssign", THUNDER_MIDIOUT_E_ARG) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeTest(JNIEnv*, jobject) { TPA_JNI_TRY return tpa::host().debugTest();  TPA_JNI_CATCH("nativeTest", THUNDER_MIDIOUT_E_ARG) }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativePoll(JNIEnv*, jobject) { TPA_JNI_TRY return tpa::host().debugPoll() ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativePoll", JNI_FALSE) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeSenderTid(JNIEnv*, jobject) { TPA_JNI_TRY return tpa::host().senderTid();  TPA_JNI_CATCH("nativeSenderTid", THUNDER_MIDIOUT_E_ARG) }
 // NewStringUTF wants MODIFIED UTF-8: a device name with an emoji (4 bytes) would abort under CheckJNI.
-JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeStatus(JNIEnv* env, jobject) { return env->NewStringUTF(tpa::toJniUtf8(tpa::host().status()).c_str()); }
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeMidi_nativeStatus(JNIEnv* env, jobject) { TPA_JNI_TRY return env->NewStringUTF(tpa::toJniUtf8(tpa::host().status()).c_str());  TPA_JNI_CATCH("nativeStatus", env->NewStringUTF("")) }
 
 }  // extern "C"
