@@ -265,7 +265,7 @@ class LiveHost {
   int fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap);
   /* ML-3d: what MASTER learned (docs/port/MASTER-LEARN-NATIVE.md 3(d)). learnNote: fxHold's bookkeeping (CONTROL); serviceLearn: called by collect() (CONTROL; may hold the pump gate for a few quanta while stopped); fxStatePoll: ANY thread. */
   void learnNote(int track, int slot, int pt, int kind, double a);
-  int serviceLearn();
+  int serviceLearn();   // per armed LEARN (stopped): stAsk WITHOUT the pump gate; only when it says stopped, silent and the instance exists is the gate taken (the ask repeated inside it, then pump::tel / state_get). No answer (-1): retried after 0.5 s, 1 s, 2 s, then every 4 s (noAns).
   int fxStatePoll(thunder_live_fx_state* out, char* text, int cap);
   const uint32_t* learnReads() const { return learnR_; }   // ML-3d (tests, CONTROL): the reads by outcome: [0] got the text, [1] no answer, [2] not stopped / silent, [3] no MASTER, [4] still listening
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
@@ -454,7 +454,8 @@ class LiveHost {
   /* ML */ struct TelCtl { int track = -1, slot = -1; } telCtl_[kFxTelSubs]; uint32_t telGenNext_ = 0;   // CONTROL ONLY: which slot each subscription watches
   /* ML */ FxHoldWait holdWait_[8]; int nHoldWait_ = 0; uint32_t fxHoldMiss_ = 0, fxHoldDrop_ = 0;   // AUDIO ONLY
   /* ML */ uint32_t telCursor_ = 0;
-  /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0; int64_t nextNs = 0; };
+  /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0, noAns = 0; int64_t nextNs = 0; };   // noAns: consecutive asks the audio side did not answer (back-off)
+  /* ML-3d */ int stAsk(const LearnEnt& e, int& h);   // CONTROL: FxStateAsk round trip, no gate
   /* ML-3d */ LearnEnt learn_[8];                                  // CONTROL ONLY: the LEARNs started (fx_hold kind 3 a 1) whose result is not read yet
   /* ML-3d */ uint32_t stAskNext_ = 0, learnR_[5] = {0, 0, 0, 0, 0};                             // CONTROL ONLY: request numbers
   /* ML-3d */ std::atomic<uint32_t> stAskId_{0}; std::atomic<int32_t> stAskH_{-1}; std::atomic<int32_t> stAskReady_{0};   // AUDIO writes (H and READY relaxed, then ID release), CONTROL reads (ID acquire)
