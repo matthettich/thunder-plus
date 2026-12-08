@@ -36,7 +36,7 @@ static int jintLike(int mode) { TPA_JNI_TRY
   if (mode == 1) throw std::bad_alloc();
   if (mode == 2) throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
   if (mode == 3) throw 42;   // not even a std::exception
-  if (mode == 4) { std::vector<char> v; v.resize(std::size_t(1) << 62); }   // a real std::length_error / bad_alloc from a container
+  if (mode == 4) { std::vector<char> v; volatile std::size_t n = v.max_size(); v.resize(n + 1); return v[0]; }   // a real std::length_error from a container (past max_size: thrown by contract; a huge-but-legal size could be elided by the optimiser, as GCC did)
   return 7;
   TPA_JNI_CATCH("jintLike", -5)
 }
