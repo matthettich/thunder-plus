@@ -29,7 +29,9 @@ import org.json.JSONObject
 //   * put (header + ArrayBuffer messages, see PutStore) then buf.use {id, pad, layer, kind:'pad'|'var', ii, vk: 'm3' | 'g1' (kind letter + number: the page's key, G4)} -> thunder_live_pad_take / thunder_live_var_set; pads become audible at pads.commit (no automatic publish). buf.free {id}.
 //     kinds 'sample', 'ir', 'wt', 'sf': err event (they are inputs of the core's pad render, which the page does not ask for here; 'sf' is E_UNSUPPORTED).
 //   * hello (ask) {live:true} -> the live engine starts (if it did not) and the reply carries caps; without `live` the N0 test core answers as before (Bridge.kt).
-//   * not on the live host (live.h NOT IN THIS API / later stages): note.on, note.off, dev.list, dev.open, rec.*, render.*, link.set, lxp, song.patch, kit.patch, fx.set: an err event (`ask`: an error reply).
+//   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the INPUT only: `out` must be missing / null / ""; the output stays the shell's own), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
+//     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
+//   * not on the live host (live.h NOT IN THIS API / later stages): note.on, note.off, render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
     const val NOW = -1L
     const val MK_FXLVL = 1
@@ -82,6 +84,17 @@ object BridgeTranslator {
         data class BufUse(val id: Int, val pad: Int, val layer: Int, val kind: String, val ii: Int, val vk: Int, val num: Int, val frames: Int = -1) : LiveCall()
         data class BufFree(val id: Int) : LiveCall()
         data class Hello(val id: Int, val live: Boolean) : LiveCall()
+        /** REC (c): dev.list (an ask). */
+        data class DevList(val id: Int) : LiveCall()
+        /** REC (c): dev.open. [hasIn]: the message named an input (`in`, "" = close it); [sr] 0 = the device's own, else 8000..384000; [buf] 0 or 16..8192; [exclusive] is read and answered `shared` (Android has no exclusive mode). The output is never named (refused otherwise). */
+        data class DevOpen(val id: Int, val hasIn: Boolean, val inId: String, val sr: Int, val buf: Int, val exclusive: Boolean) : LiveCall()
+        /** REC (c): rec.arm {ins: [0-based channels]}. */
+        class RecArm(val id: Int, val ins: IntArray) : LiveCall()
+        data class RecStart(val id: Int) : LiveCall()
+        data class RecStop(val id: Int) : LiveCall()
+        /** REC (c): take {take, ch?, off?, n?}: -1 = not given (all channels / from 0 / to the end), as the desktop. */
+        data class Take(val id: Int, val take: Int, val ch: Int, val off: Long, val n: Long) : LiveCall()
+        data class TakeFree(val take: Int) : LiveCall()
         /** H2: midi.cfg {outs:[id x4], clockOut:[bool x4], gearDelay:[ms x4], clockIn}: the four letters (A..D), their clock boxes and Gear delays (-50..200 ms, whole ms). clockIn is read and ignored (clock follow is a fallback condition). */
         data class MidiCfg(val outs: List<String>, val clockOut: List<Boolean>, val gear: List<Double>, val clockIn: Boolean) : LiveCall()
         /** The page's live transpose (the drum module's `lxp`): no live call exists (G11), so it only changes the SongFit verdict (a key-follow song then falls back). st = 0 is off. */
@@ -101,8 +114,6 @@ object BridgeTranslator {
         "song.patch" to "the live host takes the whole song: send song.load",
         "kit.patch" to "the live host takes the whole kit: send kit.load",
         "note.on" to "notes from the host are not in the live API (live.h NOT IN THIS API)", "note.off" to "notes from the host are not in the live API (live.h NOT IN THIS API)",
-        "dev.list" to "audio devices are the shell's own (H1c)", "dev.open" to "audio devices are the shell's own (H1c)",
-        "rec.arm" to "recording is not on the live host", "rec.start" to "recording is not on the live host", "rec.stop" to "recording is not on the live host",
         "render.start" to "renders do not go through the live host", "render.cancel" to "renders do not go through the live host", "link.set" to "Link is not on the live host")
 
     /** The engines the core's pad renderer has (xeng.h and the layer stack; GUESS: kept by hand, a mismatch costs a fit reason, never a wrong sound) and the effect families (GUESS).
@@ -128,6 +139,7 @@ object BridgeTranslator {
 
     private fun at(j: JSONObject): Long = if (j.has("at") && !j.isNull("at")) j.optDouble("at", -1.0).toLong() else NOW
     private fun num(j: JSONObject, vararg keys: String): Double? { for (k in keys) if (j.has(k) && !j.isNull(k)) { val v = j.optDouble(k, Double.NaN); if (!v.isNaN()) return v } ; return null }
+    private fun intOf(j: JSONObject, k: String): Int? = if (j.has(k) && !j.isNull(k)) (j.opt(k) as? Number)?.toDouble()?.toInt() else null   // Double.toInt() saturates and maps NaN to 0, as the desktop's toInt
     private fun track(v: Any?): Int? = when (v) { is Number -> v.toInt().takeIf { it in 0..32 }; is String -> if (v == "m") 32 else null; else -> null }
 
     fun translate(raw: String): Translation {
@@ -157,6 +169,38 @@ object BridgeTranslator {
                 call(LiveCall.Play(mode, j.optInt("row", 0), j.optInt("track", 0), j.optInt("sect", -1), j.optInt("phrase", -1),
                     if (loop != null) 1 else 0, loop?.optInt("y0", 0) ?: 0, loop?.optInt("y1", 0) ?: 0, at(j),
                     if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly, ci))
+            }
+            "dev.list" -> call(LiveCall.DevList(id))
+            "dev.open" -> {   // REC (c): the input only; the checks are the desktop's (bridge_translator.cpp dev.open, audio_devices.cpp validateDevOpen)
+                val o = j.opt("out"); val inV = j.opt("in")
+                val hasOut = j.has("out") && !j.isNull("out")
+                if (hasOut && o !is String) return refuse("dev.open: out must be a device id string (\"\" = the system default)")
+                if (j.has("in") && !j.isNull("in") && inV !is String) return refuse("dev.open: in must be a device id string")
+                val srV = j.opt("sr"); val bufV = j.opt("buf")
+                if ((j.has("sr") && !j.isNull("sr") && srV !is Number) || (j.has("buf") && !j.isNull("buf") && bufV !is Number)) return refuse("dev.open: sr and buf must be numbers")
+                val exV = j.opt("exclusive")
+                if (j.has("exclusive") && !j.isNull("exclusive") && exV !is Boolean) return refuse("dev.open: exclusive must be true or false")
+                val sr = (srV as? Number)?.toDouble()?.toInt() ?: 0
+                val buf = (bufV as? Number)?.toDouble()?.toInt() ?: 0
+                if (sr != 0 && (sr < 8000 || sr > 384000)) return refuse("dev.open: sr must be 0 (the device's own) or 8000..384000")
+                if (buf != 0 && (buf < 16 || buf > 8192)) return refuse("dev.open: buf must be 0 (leave the device as it is) or 16..8192 frames")
+                if (((o as? String)?.length ?: 0) > 512 || ((inV as? String)?.length ?: 0) > 512) return refuse("dev.open: an id is too long")
+                if (o is String && o.isNotEmpty()) return refuse("dev.open: the output is the app's own on Android (leave out out, or send \"\"): only the input can be chosen")
+                call(LiveCall.DevOpen(id, inV is String, (inV as? String) ?: "", sr, buf, exV == true))
+            }
+            "rec.arm" -> {
+                val ins = j.optJSONArray("ins")
+                if (ins == null || ins.length() == 0) return refuse("rec.arm: ins must list the input channels (0-based)")
+                val chs = IntArray(ins.length()) { val e = ins.opt(it); if (e !is Number) return refuse("rec.arm: a channel is not a number"); e.toDouble().toInt() }
+                call(LiveCall.RecArm(id, chs))
+            }
+            "rec.start" -> call(LiveCall.RecStart(id))
+            "rec.stop" -> call(LiveCall.RecStop(id))
+            "take", "take.free" -> {
+                val tk = intOf(j, "take") ?: intOf(j, "tid") ?: -1
+                if (t == "take.free") return call(LiveCall.TakeFree(tk))
+                if (tk < 0) return refuse("take: needs the take id as `take`")
+                call(LiveCall.Take(id, tk, intOf(j, "ch") ?: -1, if (j.has("off")) (num(j, "off") ?: 0.0).toLong() else -1L, if (j.has("n")) (num(j, "n") ?: 0.0).toLong() else -1L))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
             "stop" -> call(LiveCall.Stop(at(j)))

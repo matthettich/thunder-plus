@@ -14,6 +14,9 @@
     <!-- The page is served from the APK.
          INTERNET (N2 H4): used by ONE thing, the "Check for new build" menu button (UpdateCheck.kt: a single GET of the public GitHub releases list, only when the owner presses it or has switched "Check at start" on; default off). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- REC (c): the recorder's audio input (RecInput.kt). A runtime permission: asked the first time the page opens an input (dev.open with `in`, or rec.arm), never at start. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:allowBackup="false"

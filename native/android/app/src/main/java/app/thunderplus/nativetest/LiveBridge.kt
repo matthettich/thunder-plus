@@ -102,6 +102,14 @@ object LiveBridge {
         }
         when (c) {
             is BridgeTranslator.LiveCall.Hello -> hello(ctx, c)
+            // REC (c): the audio input (RecInput.kt). Each is an ask: the reply carries the desktop's fields; a refusal is {ok:false, error, err}.
+            is BridgeTranslator.LiveCall.DevList -> reply(c.id, RecInput.devList(ctx))
+            is BridgeTranslator.LiveCall.DevOpen -> reply(c.id, RecInput.devOpen(ctx, c, ::emit, ::err))
+            is BridgeTranslator.LiveCall.RecArm -> reply(c.id, RecInput.recArm(ctx, c))
+            is BridgeTranslator.LiveCall.RecStart -> reply(c.id, RecInput.recStart())
+            is BridgeTranslator.LiveCall.RecStop -> reply(c.id, RecInput.recStop())
+            is BridgeTranslator.LiveCall.Take -> reply(c.id, RecInput.take(c, ::emit))
+            is BridgeTranslator.LiveCall.TakeFree -> RecInput.takeFree(c.take)
             is BridgeTranslator.LiveCall.MidiCfg -> {
                 LiveMidi.apply(ctx, c).let { if (it.isNotEmpty()) err("midi.cfg", it) }
                 if (c.clockIn != clockFollow) { clockFollow = c.clockIn; refit() }   // clock follow is a fallback condition (SongFit clock-follow, F6)
@@ -206,13 +214,15 @@ object LiveBridge {
         }
         // 1 Dec: a NEW page knows nothing of a run the engine still plays (the screen was closed and opened again while a song played): its PLAY would layer over it. The run ends and a remembered resume is dropped.
         LiveSession.disarm(); stopIfSounding()
+        RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
         val caps = LiveNative.nativeCaps()
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
         val body = JSONObject().put("v", 1).put("core", "n2-live").put("sampleRate", LiveEngine.sampleRate)
             .put("sr", LiveEngine.sampleRate).put("outLat", (FlatJson.num(LiveNative.nativeStatus(), "outLat") ?: 0.0).toInt()).put("host", "android")   // CORE-BRIDGE 7 G1
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
-            .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", false).put("render", false).put("files", true)
+            // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
+            .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("render", false).put("files", true)
                 .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps))
         reply(h.id, body)
@@ -249,6 +259,8 @@ object LiveBridge {
     private fun startPump() = pump.start {
         try {
             if (!LiveEngine.active) return@start false
+            val rec = RecInput.drainEvents()   // REC (c): the capture's `rec` meters, drained beside the engine's events
+            if (rec.isNotEmpty()) for (line in rec.split('\n')) if (line.isNotEmpty()) emit(line)
             val ev = LiveNative.nativeDrainEvents()
             if (ev.isNotEmpty()) {
                 val load = "%.3f".format(java.util.Locale.US, LiveNative.nativeLoad()) + ",\"loadAvg\":" + "%.3f".format(java.util.Locale.US, LiveNative.nativeLoadAvg())

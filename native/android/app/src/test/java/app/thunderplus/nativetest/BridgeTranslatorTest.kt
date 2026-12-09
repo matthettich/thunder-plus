@@ -238,13 +238,58 @@ class BridgeTranslatorTest {
 
     @Test fun helloAndNotOnTheLiveHost() {
         assertEquals(LiveCall.Hello(3, true), call("{\"t\":\"hello\",\"id\":3,\"v\":1,\"app\":\"thunder\",\"live\":true}"))
-        for (t in listOf("song.patch", "kit.patch", "note.on", "note.off", "dev.list", "dev.open", "rec.arm", "render.start", "link.set")) {
+        for (t in listOf("song.patch", "kit.patch", "note.on", "note.off", "render.start", "link.set")) {
             val r = refused("{\"t\":\"$t\",\"id\":1}")
             assertEquals(t, r.where); assertEquals(1, r.replyId)
         }
         assertTrue(BridgeTranslator.translate("{\"t\":\"something.new\"}") is Translation.Ignored)
         assertTrue(BridgeTranslator.translate("{\"t\":\"play\",") is Translation.Refused)
         assertTrue(BridgeTranslator.translate("garbage") is Translation.Ignored)
+    }
+
+    // ---- REC (c): the audio input routes instead of refusing; the arguments are checked as the desktop's bridge_translator.cpp does ----
+    @Test fun recMessagesRouteInsteadOfRefusing() {
+        assertEquals(LiveCall.DevList(4), call("{\"t\":\"dev.list\",\"id\":4}"))
+        assertEquals(LiveCall.RecStart(6), call("{\"t\":\"rec.start\",\"id\":6}"))
+        assertEquals(LiveCall.RecStop(7), call("{\"t\":\"rec.stop\",\"id\":7}"))
+        val a = call("{\"t\":\"rec.arm\",\"id\":5,\"ins\":[0,2,3]}") as LiveCall.RecArm
+        assertEquals(5, a.id); assertArrayEquals(intArrayOf(0, 2, 3), a.ins)
+        assertEquals(LiveCall.TakeFree(9), call("{\"t\":\"take.free\",\"take\":9}"))
+        assertEquals(LiveCall.TakeFree(9), call("{\"t\":\"take.free\",\"tid\":9}"))
+        assertEquals(LiveCall.Take(8, 3, -1, -1L, -1L), call("{\"t\":\"take\",\"id\":8,\"take\":3}"))
+        assertEquals(LiveCall.Take(8, 3, 1, 100L, 5000L), call("{\"t\":\"take\",\"id\":8,\"take\":3,\"ch\":1,\"off\":100,\"n\":5000}"))
+    }
+
+    @Test fun recBadArgumentsAreRefusedLikeTheDesktop() {
+        assertEquals("rec.arm: ins must list the input channels (0-based)", refused("{\"t\":\"rec.arm\",\"id\":1}").msg)
+        assertEquals("rec.arm: ins must list the input channels (0-based)", refused("{\"t\":\"rec.arm\",\"id\":1,\"ins\":[]}").msg)
+        assertEquals("rec.arm: a channel is not a number", refused("{\"t\":\"rec.arm\",\"id\":1,\"ins\":[0,\"x\"]}").msg)
+        val r = refused("{\"t\":\"take\",\"id\":2}")
+        assertEquals("take: needs the take id as `take`", r.msg); assertEquals(2, r.replyId)
+    }
+
+    @Test fun devOpenIsTheInputOnly() {
+        // no out, null out and "" out are the shell's own output; `in` "" closes the input; sr / buf / exclusive are read
+        assertEquals(LiveCall.DevOpen(1, true, "in:25", 48000, 128, false), call("{\"t\":\"dev.open\",\"id\":1,\"in\":\"in:25\",\"sr\":48000,\"buf\":128}"))
+        assertEquals(LiveCall.DevOpen(1, true, "in:25", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":null,\"in\":\"in:25\"}"))
+        assertEquals(LiveCall.DevOpen(1, true, "", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":\"\",\"in\":\"\"}"))
+        assertEquals(LiveCall.DevOpen(1, false, "", 0, 0, true), call("{\"t\":\"dev.open\",\"id\":1,\"exclusive\":true}"))
+        // a different output is refused with a clear text, as an ask (the page's reply carries the id)
+        val r = refused("{\"t\":\"dev.open\",\"id\":7,\"out\":\"out:0a\",\"in\":\"in:25\"}")
+        assertEquals("dev.open", r.where); assertEquals(7, r.replyId); assertTrue(r.msg, r.msg.contains("output is the app's own on Android"))
+    }
+
+    @Test fun devOpenValidatesLikeTheDesktop() {
+        assertEquals("dev.open: out must be a device id string (\"\" = the system default)", refused("{\"t\":\"dev.open\",\"id\":1,\"out\":5}").msg)
+        assertEquals("dev.open: in must be a device id string", refused("{\"t\":\"dev.open\",\"id\":1,\"in\":5}").msg)
+        assertEquals("dev.open: sr and buf must be numbers", refused("{\"t\":\"dev.open\",\"id\":1,\"sr\":\"48000\"}").msg)
+        assertEquals("dev.open: exclusive must be true or false", refused("{\"t\":\"dev.open\",\"id\":1,\"exclusive\":1}").msg)
+        assertTrue(refused("{\"t\":\"dev.open\",\"id\":1,\"sr\":7999}").msg.startsWith("dev.open: sr must be"))
+        assertTrue(refused("{\"t\":\"dev.open\",\"id\":1,\"sr\":384001}").msg.startsWith("dev.open: sr must be"))
+        assertTrue(refused("{\"t\":\"dev.open\",\"id\":1,\"buf\":8}").msg.startsWith("dev.open: buf must be"))
+        assertTrue(refused("{\"t\":\"dev.open\",\"id\":1,\"buf\":9000}").msg.startsWith("dev.open: buf must be"))
+        assertEquals("dev.open: an id is too long", refused("{\"t\":\"dev.open\",\"id\":1,\"in\":\"" + "a".repeat(513) + "\"}").msg)
+        assertTrue(call("{\"t\":\"dev.open\",\"id\":1,\"sr\":0,\"buf\":0}") is LiveCall.DevOpen)
     }
 
     // ---- PutStore ----

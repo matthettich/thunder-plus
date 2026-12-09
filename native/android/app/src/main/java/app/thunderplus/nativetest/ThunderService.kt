@@ -91,6 +91,7 @@ class ThunderService : Service() {
 
     override fun onDestroy() {
         LiveSession.detach()
+        RecInput.closeAll()   // REC (c): the service ends: no microphone stream stays open behind it (an engine rebuild alone does not close the input: the page still holds it)
         LiveEngine.shutdown("service destroyed", own = true)   // only counts when the engine was still running: after Quit / task removal / N0 it is already down
         ThunderHost.shutdown()
         super.onDestroy()
