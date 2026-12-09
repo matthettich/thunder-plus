@@ -53,11 +53,21 @@ class EngineCoordinator(private val stopNative: (gen: Long) -> Unit, private val
         synchronized(state) { if (abandonedGen != 0L) return Begin.BUSY }   // the old stop has not happened yet: never two pollers on one core
         if (!startNative()) return Begin.FAILED
         val gen = current + 1
-        current = gen
-        running = true
-        val t = Thread({ try { loop(gen) } finally { onExit(gen) } }, name)
-        poller = t
-        t.start()
+        val t: Thread
+        try {
+            t = Thread({ try { loop(gen) } finally { onExit(gen) } }, name)
+            current = gen
+            running = true
+            poller = t
+            t.start()   // NAT-038: an OutOfMemoryError ("unable to create native thread") lands below
+        } catch (e: Throwable) {
+            // the poller never ran: undo the publication, close the core this call opened, and report a plain failure (never a half-started coordinator)
+            running = false
+            poller = null
+            current = gen - 1
+            try { stopNative(gen) } catch (e2: Throwable) { }
+            return Begin.FAILED
+        }
         Begin.STARTED
     }
 

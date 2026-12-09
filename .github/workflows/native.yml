@@ -1,14 +1,16 @@
 # NATIVE PORT (branch `native` only; WORKPLAN docs/port/WORKPLAN.md). Builds the C++ core and the shells.
-# Runs only for pushes to `native` and PRs into it, and only when native/** (or this file) changed.
+# Runs only for pushes to `native` and PRs into it, and not for changes no job here reads (see the deny-list below).
 name: Native
 
 on:
   push:
     branches: [native]
-    paths: ['native/**', '.github/workflows/native.yml']
+    # NAT-041: a deny-list, as native-android.yml / native-desktop.yml. The core jobs read files OUTSIDE native/ too (root dsp/, lxr/, io/, pump/, index.html for the fx reference tool, tests/), so an allow-list kept going stale.
+    # Later patterns win: this workflow file is re-included after the .github/ exclusion.
+    paths: ['**', '!docs/**', '!HANDOVER.md', '!README.md', '!CLAUDE.md', '!.github/**', '.github/workflows/native.yml']
   pull_request:
     branches: [native]
-    paths: ['native/**', '.github/workflows/native.yml']
+    paths: ['**', '!docs/**', '!HANDOVER.md', '!README.md', '!CLAUDE.md', '!.github/**', '.github/workflows/native.yml']
   workflow_dispatch:   # (the Android jobs and their `release` switch are in native-android.yml since 30 Nov)
 
 permissions:

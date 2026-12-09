@@ -197,6 +197,9 @@ object LiveSession {
     /** NAT-037: call BEFORE the transport-stop call of a user Stop, so a RESUME already queued sees the stop even if it runs between the two. Any thread; control side only. */
     fun noteStop() { synchronized(focusLock) { armed = false; resumeGen.invalidate() } }
 
+    /** NAT-039: the N0 test core takes over from the live engine (the service stays up in TEST mode, so detach() does not run): no remembered resume, no queued RESUME, audio focus given up. Any thread. */
+    fun releaseForHandover() { noteStop(); abandonFocus() }
+
     /** The user pressed Stop (anywhere) or a song ended for good: no remembered resume, focus given up, the A5 gate cancelled. */
     fun afterUserStop() { noteStop(); LiveEngine.gateAbort("stopped"); abandonFocus(); refresh() }
 

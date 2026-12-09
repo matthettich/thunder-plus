@@ -198,7 +198,7 @@ object LiveEngine {
     }
 
     /** [shutdown], then waits until nativeShutdown has finished (the N0 test core is about to open the output). NOT on the main thread, and not while holding a lock the worker needs (ThunderHost's). */
-    fun shutdownAndWait() { shutdown("N0 test core took over"); worker.drain() }
+    fun shutdownAndWait() { shutdown("N0 test core took over"); worker.drain(); LiveSession.releaseForHandover() }   // NAT-039: the wake lock goes in shutdown(); the focus request and a queued RESUME go here
 
     /** Stops the service (whose onDestroy ends the engine). */
     fun quit(ctx: Context) { shutdown("Quit native (button)"); ctx.stopService(Intent(ctx, ThunderService::class.java)) }
