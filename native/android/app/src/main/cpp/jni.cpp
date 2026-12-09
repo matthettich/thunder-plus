@@ -281,17 +281,17 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePut
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeRtReset(JNIEnv*, jobject) {
   g.xrunBase = g.xrunLast.load();
   if (g.deviceInit) g.resetReq.store(true, std::memory_order_release);   // the callback does it; a stopped engine is reset at its next start
-  else { rtlog_reset(&g_rt, g_rt.sample_rate ? g_rt.sample_rate : 48000); }
+  else { rtlog_reset(&g_rt, rtlog_sr(&g_rt) ? rtlog_sr(&g_rt) : 48000); }
 }
 
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeRtSnapshot(JNIEnv* env, jobject) {
   char b[400];
   if (g.resetReq.load(std::memory_order_acquire)) {
-    std::snprintf(b, sizeof b, "{\"pending\":1,\"sr\":%d}", g_rt.sample_rate);
+    std::snprintf(b, sizeof b, "{\"pending\":1,\"sr\":%d}", rtlog_sr(&g_rt));
     return env->NewStringUTF(b);
   }
   rtlog_snapshot sn = rtlog_read(&g_rt);
-  const int sr = g_rt.sample_rate;
+  const int sr = rtlog_sr(&g_rt);
   std::snprintf(b, sizeof b,
     "{\"pending\":0,\"sr\":%d,\"frames\":%lld,\"calls\":%lld,\"late\":%lld,\"under\":%lld,\"audioS\":%.6f,\"wallS\":%.6f,"
     "\"ratioPpm\":%.2f,\"maxGapMs\":%.3f,\"maxWorkMs\":%.3f,\"pass\":%d,\"outLatMs\":%.2f}",

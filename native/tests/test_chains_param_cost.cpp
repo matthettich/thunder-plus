@@ -15,7 +15,7 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__)
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
 #define ALLOC_COUNT 1
 static thread_local int g_on = 0; static thread_local unsigned long g_cnt = 0;
 extern "C" { void* __libc_malloc(size_t); void* __libc_calloc(size_t, size_t); void* __libc_realloc(void*, size_t); void __libc_free(void*);

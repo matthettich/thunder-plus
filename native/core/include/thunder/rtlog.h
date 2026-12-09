@@ -15,9 +15,13 @@
 #ifdef __cplusplus
 #include <atomic>
 #define RT_ATOMIC(T) std::atomic<T>
+#define RT_LD(x) (x).load(std::memory_order_relaxed)
+#define RT_ST(x, v) (x).store((v), std::memory_order_relaxed)
 #else
 #include <stdatomic.h>
 #define RT_ATOMIC(T) _Atomic(T)
+#define RT_LD(x) atomic_load_explicit(&(x), memory_order_relaxed)
+#define RT_ST(x, v) atomic_store_explicit(&(x), (v), memory_order_relaxed)
 #endif
 
 typedef struct rtlog {
@@ -26,9 +30,9 @@ typedef struct rtlog {
   RT_ATOMIC(int64_t) first_frames;/* frames rendered before that callback */
   RT_ATOMIC(int64_t) last_ns;     /* wall time of the last callback's start */
   RT_ATOMIC(int64_t) max_gap_ns, max_work_ns, late, calls, underruns;
-  int64_t begin_ns;               /* audio thread only */
-  int sample_rate;
-  int64_t settle_frames;          /* callbacks before this many frames are not counted in ratio / max_gap (start-up) */
+  RT_ATOMIC(int64_t) begin_ns;    /* audio thread (relaxed; atomic only so that a reset from another thread is not a data race: TSan triage) */
+  RT_ATOMIC(int) sample_rate;     /* relaxed, as begin_ns */
+  RT_ATOMIC(int64_t) settle_frames;/* callbacks before this many frames are not counted in ratio / max_gap (start-up) */
 } rtlog;
 
 typedef struct rtlog_snapshot {
@@ -41,23 +45,25 @@ typedef struct rtlog_snapshot {
 
 static inline void rtlog_reset(rtlog* g, int sample_rate) {
   g->frames = 0; g->first_ns = 0; g->first_frames = 0; g->last_ns = 0; g->max_gap_ns = 0; g->max_work_ns = 0; g->late = 0; g->calls = 0; g->underruns = 0;
-  g->begin_ns = 0; g->sample_rate = sample_rate; g->settle_frames = sample_rate;   /* the first second is start-up */
+  RT_ST(g->begin_ns, 0); RT_ST(g->sample_rate, sample_rate); RT_ST(g->settle_frames, sample_rate);   /* the first second is start-up */
 }
+/* Any thread: the sample rate the logger was reset with (an atomic field: a varargs / ternary use needs the plain int). */
+static inline int rtlog_sr(rtlog* g) { return RT_LD(g->sample_rate); }
 /* AUDIO THREAD, at the top of the callback. now_ns: a monotonic clock. */
 static inline void rtlog_begin(rtlog* g, int64_t now_ns) {
   const int64_t f = g->frames;
-  if (f >= g->settle_frames) {
+  if (f >= RT_LD(g->settle_frames)) {
     if (g->first_ns == 0) { g->first_ns = now_ns; g->first_frames = f; }
     else { const int64_t gap = now_ns - g->last_ns; if (gap > g->max_gap_ns) g->max_gap_ns = gap; }
   }
-  g->last_ns = now_ns; g->begin_ns = now_ns;
+  g->last_ns = now_ns; RT_ST(g->begin_ns, now_ns);
 }
 /* AUDIO THREAD, at the bottom of the callback, with the frames it rendered. */
 static inline void rtlog_end(rtlog* g, int64_t now_ns, int frames) {
-  const int64_t work = now_ns - g->begin_ns;
-  if (g->frames >= g->settle_frames) {
+  const int64_t work = now_ns - RT_LD(g->begin_ns);
+  if (g->frames >= RT_LD(g->settle_frames)) {
     if (work > g->max_work_ns) g->max_work_ns = work;
-    if (work * (int64_t)g->sample_rate > (int64_t)frames * 1000000000LL) g->late = g->late + 1;
+    if (work * (int64_t)RT_LD(g->sample_rate) > (int64_t)frames * 1000000000LL) g->late = g->late + 1;
   }
   g->frames = g->frames + frames; g->calls = g->calls + 1;
 }
@@ -70,7 +76,7 @@ static inline rtlog_snapshot rtlog_read(rtlog* g) {
   s.frames = f; s.calls = g->calls; s.late = g->late; s.underruns = g->underruns;
   s.max_gap_ms = (double)g->max_gap_ns / 1e6; s.max_work_ms = (double)g->max_work_ns / 1e6;
   s.audio_s = 0; s.wall_s = 0; s.ratio_ppm = 0; s.pass = 0;
-  if (first && last > first && g->sample_rate > 0) {
+  if (first && last > first && RT_LD(g->sample_rate) > 0) {
     /* frames rendered before the LAST callback began = f minus that callback's own frames; the caller cannot know those,
        so the last callback is counted on both sides instead: wall to "now" is not used, only callback starts. */
     s.wall_s = (double)(last - first) / 1e9;
