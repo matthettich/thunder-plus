@@ -1272,7 +1272,7 @@
   }
   function h7Reset() { DV.devices = []; DV.listed = false; DV.audio = DV.input = null; MI.ins = []; MI.devs = []; MI.ports = []; MI.sig = ''; MI.cfg = ''; MI.off = null; MI.heard = false; LS = {}; }
   function h7Subscribe(on) {
-    if (capOn('devices')) {
+    if (capOn('devices') || capOn('inDevs')) {   // inDevs (the Android shell, REC (c)): dev.list / dev.open for the INPUT only; it is not the desktop shell (no MIDI path, no output list)
       on('dev', onDev);
       devList();   // the list for Settings > Audio (the hello reply carries the open device only)
     }
@@ -1290,7 +1290,7 @@
     if (r.input && typeof r.input === 'object') DV.input = r.input;
   }
   function devList() {
-    if (!capOn('devices')) return Promise.resolve(null);
+    if (!capOn('devices') && !capOn('inDevs')) return Promise.resolve(null);
     return tc.ask({ t: 'dev.list' }, ASK_MS).then(function (r) { if (r && r.ok) { takeList(r); emit7('dev', { kind: 'list' }); } return r; }, function (e) { log('native core client: dev.list failed', e); return null; });
   }
   function onDev(m) {
@@ -1317,7 +1317,7 @@
    *  An sr that is not in the output device's own rates is sent as 0 (the shell's miniaudio would resample it, with bursty callbacks and MIDI jitter: the F-review's rule). Never rejects. */
   function devOpen(cfg) {
     cfg = cfg || {};
-    if (!capOn('devices')) return Promise.resolve({ ok: false, error: 'this shell has no audio devices' });
+    if (!capOn('devices') && !capOn('inDevs')) return Promise.resolve({ ok: false, error: 'this shell has no audio devices' });
     var a = host.aset || {}, out = cfg.out != null ? String(cfg.out) : DV.wantOut;
     var sr = cfg.sr != null ? +cfg.sr : +a.natSr, buf = cfg.buf != null ? +cfg.buf : +a.natBuf;
     if (!(sr > 0) || devRates(out).indexOf(sr) < 0) sr = 0;
@@ -1340,16 +1340,38 @@
   }
   /** The take's channels as Float32Arrays (c = the take's channel numbers, in order), at most 8M frames (32 MiB) a call: the shell refuses more than 64 MiB. Resolves {ok, sr, frames, data[], hostNs0, latencyFrames} or {ok:false, error}. */
   function recTake(id, chans, frames) {
-    if (!capOn('inputs') || !tc || typeof tc.take !== 'function') return Promise.resolve({ ok: false, error: 'the page cannot fetch takes here' });
+    if (!capOn('inputs') || !tc || (typeof tc.take !== 'function' && typeof tc.ask !== 'function')) return Promise.resolve({ ok: false, error: 'the page cannot fetch takes here' });
     var STEP = 8 * 1024 * 1024, out = { ok: true, sr: 0, frames: frames, data: [], hostNs0: 0, latencyFrames: 0 }, jobs = [];
     chans.forEach(function (c, k) { out.data[k] = new Float32Array(frames); });
     var seq = Promise.resolve();
     chans.forEach(function (c, k) {
       for (var off = 0; off < frames; off += STEP) (function (off) {
-        seq = seq.then(function () { var n = Math.min(STEP, frames - off); return tc.take(id, { ch: c, off: off, n: n }).then(function (r) { if (r && r.data && r.data[0]) out.data[k].set(r.data[0].subarray(0, n), off); if (r) { out.sr = r.sr || out.sr; out.hostNs0 = r.hostNs0 || out.hostNs0; out.latencyFrames = r.latencyFrames || out.latencyFrames; } }); });
+        seq = seq.then(function () { var n = Math.min(STEP, frames - off); return takeOne(id, { ch: c, off: off, n: n }).then(function (r) { if (r && r.data && r.data[0]) out.data[k].set(r.data[0].subarray(0, n), off); if (r) { out.sr = r.sr || out.sr; out.hostNs0 = r.hostNs0 || out.hostNs0; out.latencyFrames = r.latencyFrames || out.latencyFrames; } }); });
       })(off);
     });
     return seq.then(function () { return out; }, function (e) { return { ok: false, error: String(e && e.message ? e.message : e) }; });
+  }
+  // REC step 4: the Android shim (res/raw/thunder_bridge.js) has no take(): the same wire the desktop shim decodes (desktop_bridge.js take) is read here, `take.chunk` {rid, c, off, b} (base64 LE float32, off from the asked range's start) then the reply
+  function takeOne(id, o) {
+    if (typeof tc.take === 'function') return tc.take(id, o);
+    return new Promise(function (res, rej) {
+      var msg = { t: 'take', take: id, ch: o.ch, off: o.off, n: o.n }, parts = [];
+      var onChunk = function (m) { if (m && msg.id != null && m.rid === msg.id) parts.push(m); };   // (ask sets msg.id before any port message can arrive)
+      tc.on('take.chunk', onChunk);
+      tc.ask(msg, 120000).then(function (r) {
+        if (typeof tc.off === 'function') tc.off('take.chunk', onChunk);
+        if (!r || !r.ok) { rej(new Error((r && (r.error || r.err)) || 'take refused')); return; }
+        var nch = r.nch | 0, n = r.frames | 0, data = [], c, i, k;
+        for (c = 0; c < nch; c++) data.push(new Float32Array(n));
+        for (i = 0; i < parts.length; i++) {
+          var p = parts[i], bin = atob(p.b), u = new Uint8Array(bin.length);
+          for (k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+          var f = new Float32Array(u.buffer, 0, u.length >> 2);
+          if (p.c >= 0 && p.c < nch && p.off >= 0 && p.off + f.length <= n) data[p.c].set(f, p.off);
+        }
+        res({ sr: r.sr, ch: nch, frames: n, data: data, hostNs0: r.hostNs0, latencyFrames: r.latencyFrames });
+      }, function (e) { if (typeof tc.off === 'function') tc.off('take.chunk', onChunk); rej(e); });
+    });
   }
 
   // MIDI
@@ -1378,7 +1400,7 @@
   /** PC8: the PEAK readout's reset. No shell has a message for it yet (CORE-BRIDGE 7.2 "Known gaps"): sent only when hello says caps.masterResetPeak === true, else nothing. Returns true when sent. */
   NC.mstResetPeak = function () { if (!capOn('masterResetPeak') || !playSent) return false; send({ t: 'master.resetPeak' }); return true; };
   NC.devOn = function () { return capOn('devices'); };
-  NC.inOn = function () { return capOn('devices') && capOn('inputs'); };
+  NC.inOn = function () { return (capOn('devices') || capOn('inDevs')) && capOn('inputs'); };   // inDevs: the Android shell's input (REC (c)); NC.devOn / NC.midiOn stay desktop-only
   NC.midiOn = function () { return capOn('midi') && capOn('devices'); };   // the Android live shell also says caps.midi (its own MIDI path): the desktop shell is the one that says caps.devices
   NC.rtOn = function () { return capOn('rt'); };
   NC.devState = function () { return DV; };

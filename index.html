@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=30';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=32';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -19304,7 +19304,7 @@ async function rcdOpenIo(rec, mon){
 /* ===== NATIVE DESKTOP SHELL INPUT, recorder side (PC7; docs/plans/PC7-NOTES.md) =====
    The shell records on its own (rec.arm the channels, rec.start, rec.stop, then `take` fetches them) and sends no live audio, so the recorder gets the take whole after Stop, as the browser worklet would have handed it: RCD.io is a stand-in
    with the fields the recorder reads (dev, opened, D, node.port for the pick), RCD.node a stand-in for the recorder worklet ('go' / 'stop'). Meters come from the shell's `rec` events (peaks of the armed channels).
-   FREE takes only: no song position comes with a native PLAY yet (PC5), so PATTERN mode records like FREE. The take's rate is the engine's (RCD.natSr). No monitor (the shell has no input monitor). */
+   PATTERN takes are cut at the edges afterwards (REC-NATIVE (b), rcdNatCut), on any shell with NC.inOn (desktop caps.devices, Android caps.inDevs). The take's rate is the take's own (RCD.natSr). No monitor (the shell has no input monitor). */
 function natInDev(){
   const C = natIn(); if (!C) return null; const st = C.devState(), D = (st.devices || []).filter(devHasIn); if (!D.length) return null;
   return D.find(d => rcdSet.ioDev && d.inId === rcdSet.ioDev) || D.find(d => d.inId === st.wantIn) || D.find(d => d.isDefaultIn) || D.reduce((a, b) => (b.inputs > a.inputs ? b : a));
@@ -19335,7 +19335,8 @@ async function natFinish(nat, id, info){   // the take, from rec.stop (id null) 
   if (!got.ok){ toastErr('The take could not be read: ' + (got.error || ''), 6000); done(); return; }
   const idx = c => (nat.chs || [0]).indexOf(c), L = got.data[idx(nat.sel[0])] || got.data[0], R = got.data[idx(nat.sel[1])] || L;
   RCD.natSr = got.sr || (r && r.sr) | 0 || nat.sr; RCD.firstF = 0;
-  RCD.natMap = {hostNs:nat.startNs || got.hostNs0 || 0, latS:nat.opened.latencyMs / 1000};   // REC-NATIVE (b): the take's frame 0 on the shell's clock, and the input's latency, for a PATTERN take's cut (rcdNatCut)
+  const h0 = +got.hostNs0 || +(r && r.hostNs0) || 0;   // REC step 4: the take's hostNs0 is when its frame 0 was AT THE INPUT (input_capture.cpp: frame-0 time minus latencyFrames); rec.start's hostNs is only when the shell got rec.start, and the take begins with whatever the ring held then (up to a drain pass + a callback earlier: a few ms on the desktop, more on the phone's AAudio)
+  RCD.natMap = h0 > 0 ? {hostNs:h0, latS:0} : {hostNs:nat.startNs || 0, latS:nat.opened.latencyMs / 1000};   // REC-NATIVE (b): for a PATTERN take's cut (rcdNatCut); latency already inside hostNs0 (latS 0), else added (a shell without hostNs0)
   rcdMsg({f0:0, ch:[L, R], done:true});
 }
 async function rcdOpenNat(){
@@ -19344,7 +19345,7 @@ async function rcdOpenNat(){
   let st = C.devState();
   if (!(st.input && st.input.open && st.wantIn === dev.inId)){
     // OPENING WAITS FOR macOS (the helper's lesson): the first open of an input can sit on the microphone prompt
-    const slow = setTimeout(() => toast('Opening ' + dev.name + '… if macOS asks for the microphone, allow it.', 6000), 2500);
+    const slow = setTimeout(() => toast('Opening ' + dev.name + '… if the system asks for the microphone, allow it.', 6000), 2500);   // (macOS or Android's RECORD_AUDIO prompt)
     const r = await C.devOpen({in:dev.inId}); clearTimeout(slow); st = C.devState();
     if (!r.ok || !(st.input && st.input.open)){ RCD.ioWhy = dev.name + ' wouldn’t open: ' + (r.inError || r.error || r.err || 'no answer'); return false; }
   }
@@ -28328,7 +28329,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 792;
+const BUILD = 794;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39189,6 +39190,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [794, '8 Dec', ['Android app (native engine): Record a sample... can fetch the take from the phone’s input (the app had no way to read it back), and PATTERN takes are cut at the pattern edges on the phone as on the desktop app. Native takes (phone and computer) are placed by when their first frame reached the input, not by when Record was handled: a few ms closer to the grid, the same every take.']],
+  [793, '8 Dec', ['Android app (native engine): the recorder can use the phone’s microphone or a USB audio input once the Android app has it (it asks for the microphone the first time).']],
   [792, '8 Dec', ['Fold 8 pistachio skin: buttons, menus and pads are square (cards keep their soft corners), and pressed buttons are green, tab bars clay and segmented controls blue, all with white text.']],
   [791, '8 Dec', ['…pump ZIP, PRISM and BREAK take your own sounds, as FREEZE does: Load sound… on their cards (two buttons on PRISM, for File A and File B) takes any audio file (its first 20 s; 30 s for BREAK, which cuts it in 16 slices by FILE LENGTH, now a row) and sets SOURCE to File; ZIP\'s ROOT row is shown (the note the file plays at). The sounds are kept in the pad (on layers that never play: FREEZE 7, ZIP 6, PRISM A 5 and B 4, BREAK 3), so they save and load with the kit, and the live twins and the renders play the same file. The sound is analysed on the audio thread when a file is newly loaded (tens to hundreds of ms for ZIP and PRISM), never per block, so loading one while that pad plays can glitch it once. Needs the rebuilt pump-synth.wasm (pump #16).']],
   [790, '7 Dec', ['Effects no longer click when a slot changes type while a song plays (a track’s reverb changed to …pump BOUNCE, say). The old effect keeps running for 5 ms while the new one comes in, crossfaded to the sample (a new …pump effect waits out its own latency first), as the native engine does since #680. Exports and renders are unchanged, bit for bit.']],
