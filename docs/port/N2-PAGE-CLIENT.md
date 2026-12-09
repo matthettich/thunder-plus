@@ -247,6 +247,7 @@ Shape rule: **one line at the top of the function, `if (NCON()) return NC().xxx(
 | 20 | `bgPlay(true)` / `wakeLock(true)` calls in `tStart` | inside branch 4: not reached |
 | 21 | hand-played sound: `play`, `playNote`, `holdNote` (W:9120, 9080, 9096) | **no branch in N2** (G10); one comment marks them. When `note.on` lands: a line each |
 | 22 | `rtInit` call at start-up (W:24409 `if (coreWanted()) coreLoad()` inside `rtInit`) | no edit: `rtInit` only runs from paths that already needed `audio()` |
+| 23 | `dropNote` (build 796, beta #725) | `if (!tp \|\| !tp.on \|\| tp.nc \|\| ...) return;`: the "Set Audio buffer to Safest" tip stays quiet on a native run (the page's buffer is not what is heard) |
 
 About 22 sites, 15 of them one line. Nothing inside `ENGINE START .. END` (the Worker's code), nothing `makeSeq` reads (the `core/seq-core.js` freshness test, `beta:tests/core.test.js:10`, stays green), and none of `songStore`, `songOut`, `projText`.
 
