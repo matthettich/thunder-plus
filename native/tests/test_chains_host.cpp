@@ -13,7 +13,7 @@
 #if !defined(_WIN32)
 #include <unistd.h>
 #endif
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__)
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
 #define ALLOC_AUDIT 1
 #endif
 #ifdef ALLOC_AUDIT

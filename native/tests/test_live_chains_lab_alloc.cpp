@@ -8,7 +8,7 @@
 #include <new>
 #include <string>
 #include <vector>
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__)
+#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
 #define ALLOC_AUDIT 1
 #include <execinfo.h>
 #include <dlfcn.h>

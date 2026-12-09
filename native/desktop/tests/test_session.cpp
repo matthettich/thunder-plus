@@ -26,13 +26,13 @@ struct Sink {
 };
 
 int main() {
-  ManualOut* mo = nullptr;
+  std::atomic<ManualOut*> mo{nullptr};   // written by the session worker (the factory), read by the device thread
   tpd::LiveHost host([&] { auto o = std::unique_ptr<ManualOut>(new ManualOut(48000)); mo = o.get(); return std::unique_ptr<tpd::AudioOut>(std::move(o)); });
   Sink sink;
   tpd::BridgeSession s(host, [&](const std::string& l) { sink.add(l); });
   // a device thread: ticks the output while the test runs
   std::atomic<bool> run{true}; std::atomic<double> peak{0};
-  std::thread dev([&] { while (run) { if (mo && host.active()) { auto b = mo->tick(480); double p = 0; for (float f : b) p = std::fmax(p, std::fabs(f)); if (p > peak) peak = p; } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
+  std::thread dev([&] { while (run) { ManualOut* m = mo; if (m && host.active()) { auto b = m->tick(480); double p = 0; for (float f : b) p = std::fmax(p, std::fabs(f)); if (p > peak) peak = p; } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
 
   // before hello: nothing is on, a command is answered with an error, never a crash
   s.post("{\"t\":\"bpm\",\"v\":100}"); s.drain();
