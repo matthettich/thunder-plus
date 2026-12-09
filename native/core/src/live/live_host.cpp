@@ -98,7 +98,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) h->telSubs_.reset(new FxTelSub[kFxTelSubs]);   // ML: the pump windows' feeds (~570 KB), made here, before the audio thread exists  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
-    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->setMasterHook(); }   // (master sleep: the silence floor is NOT set here. With it the live output is not bit for bit the no-sleep engine's (master.h THE DITHER FLOOR); `h->mchain_->mastering().setSilenceFloor(1e-15);` before setMasterHook() turns it on: the owner's decision)
+    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->mastering().setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
       // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
