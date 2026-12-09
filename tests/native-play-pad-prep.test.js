@@ -11,9 +11,11 @@ assert.ok(m, 'could not find ncPrepPads(): the code moved, this test needs updat
 function rig(opt) {
   const timers = [], log = { bg: [], main: [] }; let id = 0;
   const n = opt.n, c = { cache: opt.cache.slice(), PW: { ready: !!opt.worker }, pend: [], tpLog() {},
-    kit: { voices: Array.from({ length: n }, () => ({})) }, nslots: () => n, slotAt: (a, i) => a[i], rwCan: () => !!opt.can,
-    stale: i => !!opt.stale.has(i), padSR: () => 48000,
-    bgRender: i => log.bg.push(i), ensureLive: i => { log.main.push(i); opt.stale.delete(i); },
+    kit: { voices: Array.from({ length: n }, () => ({})) }, nslots: () => n, slotAt: (a, i) => a[i], rwCan: () => !!opt.worker && !!opt.can,
+    stale: i => !c.cache[i] || !!opt.stale.has(i), padSR: () => 48000,
+    // bgRender as the page's: a pad the Worker cannot take is rendered at once on this thread
+    bgRender: i => { if (c.rwCan(c.kit.voices[i])) log.bg.push(i); else { log.main.push(i); opt.stale.delete(i); c.cache[i] = c.cache[i] || { sr: 48000 }; } },
+    ensureLive: i => { const x = c.cache[i]; if (x && c.PW.ready) { if (c.stale(i)) c.bgRender(i); return; } log.main.push(i); opt.stale.delete(i); c.cache[i] = x || { sr: 48000 }; },
     setTimeout: (f, ms) => { timers.push({ f, ms, id: ++id }); return id; }, clearTimeout: t => { const k = timers.findIndex(x => x.id === t); if (k >= 0) timers.splice(k, 1); } };
   c.cache.forEach((x, i) => { if (x) x.sr = 48000; });
   vm.createContext(c);
@@ -38,6 +40,17 @@ test('Worker up: every pad goes to the Worker in one cheap task, none on this th
   const r = mk({ n: 6, cache, stale: new Set([2]), worker: true, can: true });
   r.c.ncPrepPads(); r.runAll();
   assert.deepEqual(r.log.main, []); assert.deepEqual(r.log.bg.sort(), [0, 1, 2, 4, 5]);
+});
+test('Worker up, pads it cannot take (SoundFont), all stale with an old render: still one render per task', () => {
+  const r = mk({ n: 24, cache: Array.from({ length: 24 }, () => ({})), stale: new Set(Array.from({ length: 24 }, (_, i) => i)), worker: true, can: false });
+  r.c.ncPrepPads(); let maxPer = 0;
+  while (r.timers.length) { const before = r.log.main.length; r.timers.shift().f(); maxPer = Math.max(maxPer, r.log.main.length - before); }
+  assert.equal(r.log.main.length, 24); assert.equal(maxPer, 1); assert.deepEqual(r.log.bg, []);
+});
+test('pads with no render at all go before pads whose render is only stale (those already sound right in the shell)', () => {
+  const cache = [{}, null, {}, null, {}];
+  const r = mk({ n: 5, cache, stale: new Set([0, 1, 2, 3, 4]), worker: false });
+  r.c.ncPrepPads(); r.runAll(); assert.deepEqual(r.log.main, [1, 3, 0, 2, 4]);
 });
 test('a pad that is up to date costs nothing (ensure() would return at once)', () => {
   const r = mk({ n: 4, cache: [{}, {}, {}, {}], stale: new Set(), worker: false });

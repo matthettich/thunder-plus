@@ -25881,21 +25881,26 @@ let warmTok = null;   // 10 Nov: the booked first-PLAY warm-up (tStart); STOP cl
    Trace: PLAY -> tStart -> the client's start() -> host.prep, which ran `ensureLive(i)` for every slot in ONE synchronous loop. For a pad the Worker does not take (no Worker, SoundFont, waves without the Worker's copy, a pad stale at another
    rate) ensureLive() ends in ensure() = renderVoice() on this thread. The renders are not for the page's own sound (the native engine plays): install() -> coreBuf() -> NC.pad() PUTs each one to the shell, where the page's render
    replaces the shell's own (kit.load). So they are needed, but not before PLAY: NC.start waits only for the queued puts (whenPads) and the shell plays its own render of a pad until the page's arrives. The loop now hands the cheap
-   work (Worker jobs, pads that are up to date) out at once and renders ON THIS THREAD one pad per task, with a pause between, so PLAY's message goes first and no task is longer than one pad. A newer PLAY or a stop drops the rest. */
+   work (Worker jobs, pads that are up to date) out at once and renders ON THIS THREAD one pad per task, with a pause between, so PLAY's message goes first and no task is longer than one pad. A newer PLAY starts the walk again (each pad still once); a STOP does not end it: the renders are wanted for the next PLAY anyway. */
 let ncPrepGen = 0, ncPrepT = 0;
 function ncPrepPads(){
   const gen = ++ncPrepGen; clearTimeout(ncPrepT); ncPrepT = 0; let i = 0;
+  // The order (Fable review, 9 Dec): pads with NO render on the page first. Only those play the shell's own render meanwhile (dry where the core lacks a pad effect, silent for a SoundFont or sample pad it cannot render);
+  // a pad whose render is merely stale (another rate, a tempo change) already has the page's sound in the shell, so it can wait.
+  const order = [], n0 = nslots(); for (let k = 0; k < n0; k++) if (!slotAt(cache, k)) order.push(k); for (let k = 0; k < n0; k++) if (slotAt(cache, k)) order.push(k);
   const step = () => { ncPrepT = 0; if (gen !== ncPrepGen) return;
-    while (i < nslots()){
-      const k = i++, v = kit.voices[k]; if (!v) continue;
-      if (!slotAt(cache, k) && PW.ready && rwCan(v)){ bgRender(k); continue; }   // the Worker's job: no cost here
+    while (i < order.length){
+      const k = order[i++], v = k < nslots() ? kit.voices[k] : null; if (!v) continue;
       const c = slotAt(cache, k);
-      if (c && PW.ready){ if (stale(k) || c.sr !== padSR()) bgRender(k); continue; }   // ensureLive's Worker branch
-      if (!stale(k) && !slotAt(pend, k)) continue;   // up to date: ensure() would return at once
+      if (rwCan(v)){ if (stale(k)) bgRender(k); continue; }   // the Worker's job (no render yet, or a stale one): no cost here. (stale() covers "no render" and "another rate".)
+      // From here the Worker does not take this pad (no Worker, SoundFont, waves without the Worker's copy): whatever renders, renders on this thread.
+      if (c && PW.ready){ if (!stale(k)) continue; }   // ensureLive() would return the render as it is
+      else if (!stale(k) && !slotAt(pend, k)) continue;   // up to date: ensure() would return at once
+      // (Fable review, 9 Dec: with the Worker up, a STALE pad the Worker cannot take went through bgRender(), which renders at once on this thread, and the loop went on: a kit of SoundFont pads at another rate was still one long task.)
       try { ensureLive(k); } catch(e){ tpLog('native PLAY: pad render ' + k, e); }   // the one render on this thread this task
       break;
     }
-    if (i < nslots()) ncPrepT = setTimeout(step, 20); };
+    if (i < order.length) ncPrepT = setTimeout(step, 20); };
   ncPrepT = setTimeout(step, 0);
 }
 const ncSongHost = () => ({
