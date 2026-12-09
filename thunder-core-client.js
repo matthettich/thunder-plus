@@ -1263,7 +1263,7 @@
   }
   function h7Reset() { DV.devices = []; DV.listed = false; DV.audio = DV.input = null; MI.ins = []; MI.devs = []; MI.ports = []; MI.sig = ''; MI.cfg = ''; MI.off = null; MI.heard = false; LS = {}; }
   function h7Subscribe(on) {
-    if (capOn('devices')) {
+    if (capOn('devices') || capOn('inDevs')) {   // inDevs (the Android shell, REC (c)): dev.list / dev.open for the INPUT only; it is not the desktop shell (no MIDI path, no output list)
       on('dev', onDev);
       devList();   // the list for Settings > Audio (the hello reply carries the open device only)
     }
@@ -1281,7 +1281,7 @@
     if (r.input && typeof r.input === 'object') DV.input = r.input;
   }
   function devList() {
-    if (!capOn('devices')) return Promise.resolve(null);
+    if (!capOn('devices') && !capOn('inDevs')) return Promise.resolve(null);
     return tc.ask({ t: 'dev.list' }, ASK_MS).then(function (r) { if (r && r.ok) { takeList(r); emit7('dev', { kind: 'list' }); } return r; }, function (e) { log('native core client: dev.list failed', e); return null; });
   }
   function onDev(m) {
@@ -1308,7 +1308,7 @@
    *  An sr that is not in the output device's own rates is sent as 0 (the shell's miniaudio would resample it, with bursty callbacks and MIDI jitter: the F-review's rule). Never rejects. */
   function devOpen(cfg) {
     cfg = cfg || {};
-    if (!capOn('devices')) return Promise.resolve({ ok: false, error: 'this shell has no audio devices' });
+    if (!capOn('devices') && !capOn('inDevs')) return Promise.resolve({ ok: false, error: 'this shell has no audio devices' });
     var a = host.aset || {}, out = cfg.out != null ? String(cfg.out) : DV.wantOut;
     var sr = cfg.sr != null ? +cfg.sr : +a.natSr, buf = cfg.buf != null ? +cfg.buf : +a.natBuf;
     if (!(sr > 0) || devRates(out).indexOf(sr) < 0) sr = 0;
@@ -1369,7 +1369,7 @@
   /** PC8: the PEAK readout's reset. No shell has a message for it yet (CORE-BRIDGE 7.2 "Known gaps"): sent only when hello says caps.masterResetPeak === true, else nothing. Returns true when sent. */
   NC.mstResetPeak = function () { if (!capOn('masterResetPeak') || !playSent) return false; send({ t: 'master.resetPeak' }); return true; };
   NC.devOn = function () { return capOn('devices'); };
-  NC.inOn = function () { return capOn('devices') && capOn('inputs'); };
+  NC.inOn = function () { return (capOn('devices') || capOn('inDevs')) && capOn('inputs'); };   // inDevs: the Android shell's input (REC (c)); NC.devOn / NC.midiOn stay desktop-only
   NC.midiOn = function () { return capOn('midi') && capOn('devices'); };   // the Android live shell also says caps.midi (its own MIDI path): the desktop shell is the one that says caps.devices
   NC.rtOn = function () { return capOn('rt'); };
   NC.devState = function () { return DV; };
