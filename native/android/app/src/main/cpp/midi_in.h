@@ -31,6 +31,17 @@ class MidiInParser {
   bool inSysex_ = false, skipping_ = false;   // skipping_: a system common message the page does not use: its data bytes are dropped
 };
 
+// NAT-008: the session boundary of one port. A new engine must not see the half message the parser held when the last one stopped, nor what the device queued while no reader ran: resets the parser, then
+// calls `recv()` (one non-blocking read; true = it took something off the device's queue, so it is thrown away) until it says nothing is waiting. Bounded (a chatty device cannot hold the caller).
+// Returns the number of reads discarded. Control thread only (midiInStart), never the audio thread.
+template <class Recv> int midiInSessionReset(MidiInParser& p, Recv recv) {
+  p.reset();
+  int n = 0;
+  while (n < 4096 && recv()) n++;
+  p.reset();
+  return n;
+}
+
 // True for a message the page's notes / pads depend on (a note-on or note-off): the shell's queue keeps these when it must drop something.
 bool midiInIsNote(const MidiInMsg& m);
 

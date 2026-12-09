@@ -45,6 +45,8 @@ class MidiRxRing {
     r_.store(r + 12 + len, std::memory_order_release);
     return (int)n;
   }
+  // CONSUMER (NAT-009): drops everything queued; the reader thread must not be running (the caller owns the consumer side). The producer keeps pushing; what arrives after this call is kept.
+  void discard() { r_.store(w_.load(std::memory_order_acquire), std::memory_order_release); }
   uint64_t dropped() const { return dropped_.load(std::memory_order_relaxed); }
  private:
   void put(uint64_t pos, const uint8_t* s, size_t n) { const size_t a = (size_t)(pos & mask_), f = n < cap_ - a ? n : cap_ - a; std::memcpy(buf_.get() + a, s, f); if (n > f) std::memcpy(buf_.get(), s + f, n - f); }

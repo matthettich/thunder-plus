@@ -61,7 +61,7 @@ double flex_tup_slot(double j) { return j >= 0 && j <= 4 && j == std::floor(j) ?
 // ---- clkSpb ----------------------------------------------------------------------------------------------------------------------------
 double clk_spb(ClkSpb& o, const float* bp, int bpn, int n) {
   if (!bp || bpn < 2 || n < 2) return o.spb;
-  const double a = bp[0], b = bp[n - 1];
+  const double a = bp[0], b = n - 1 < bpn ? (double)bp[n - 1] : std::nan("");   // NAT-011: past the published length the JS reads `undefined` (every compare false, so no slope: the block ends in the s-check below), not the zero padding
   if (a < 0 || b < 0) { o.cn = 0; return o.spb; }
   if (!(o.cn > 0)) { o.cu = 0; o.cl = a; }
   if (a < o.cl - 8) o.cu += 16;                                          // the clock wrapped (every 16 beats) since the last block...
@@ -320,7 +320,8 @@ void StepGateCore::process(float* L, float* R, int n, const SgDp& dp, const ClkT
   const int di = i32(dp.div);
   const double sb = di >= 0 && di < 5 ? kSgSb[di] : 0.25, len = dp.len, lo = 1 - dp.depth, tc = 1 - js_exp(-1 / (sr_ * js_max(0.0003, dp.smooth / 1000)));
   for (int i = 0; i < n; i++) {
-    const double q = bp ? (live ? (double)bp[i] : (double)bp[0]) : -1; double tg = 1;
+    const double q = bp ? (live ? (i < tr.bpn ? (double)bp[i] : -1) : (double)bp[0]) : -1; double tg = 1;   // NAT-011: i >= bpn is `undefined` in the JS: `q >= 0` is false, the gate stays open
+
     if (live && q >= 0) { const double sp = q / sb, st = std::floor(sp + 1e-6), fr = sp - st, idx = mod(mod(st, 16) + 16, 16); tg = ((mask >> ((15 - (int)idx) & 31)) & 1) && fr < len ? 1 : lo; }
     g_ += (tg - g_) * tc; L[i] = (float)((double)L[i] * g_); R[i] = (float)((double)R[i] * g_);
   }

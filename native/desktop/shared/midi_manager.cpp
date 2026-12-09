@@ -53,6 +53,10 @@ bool MidiManager::engineStarted() {
   // NAT-014: the reader and the scan worker are one step. When either cannot be created, the reader (if it started) is joined, the control runner is dropped and the scan flag is back, so the
   // caller (LiveHost::start) can take the attach back with engineStopping / engineDetached and a later start finds the manager as it was before.
   try {
+    // NAT-009: a new engine is a new MIDI session. The OS callbacks kept filling the rings while no reader ran, and a port's parser may hold half a message from before the stop: drop both here, while no
+    // reader exists (this thread is the rings' only consumer until the reader starts below). Bytes that arrive from now on are the new session's.
+    { std::vector<std::shared_ptr<InPort>> ports; { std::lock_guard<std::mutex> g(rxMu_); ports = rx_; }
+      for (auto& p : ports) { p->ring->discard(); p->parser.reset(); } }
     readerRun_ = true;
     readerFault_.clear();
     // NAT-015: the bodies run through guardedRun: a reader failure ends the reader (readerFailed()); a scan pass failure is retried by scanMain's own guard
