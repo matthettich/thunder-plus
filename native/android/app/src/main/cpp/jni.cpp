@@ -13,6 +13,7 @@
 #include "miniaudio.h"
 #include "thunder/core.h"
 #include "thunder/rtlog.h"
+#include "jni_guard.h"
 #include "midi_out.h"   // U36 T9: the MIDI out (the AMidi ports and the JNI entry points are in midi_jni.cpp)
 #if defined(__x86_64__)
 #include <xmmintrin.h>
@@ -179,6 +180,17 @@ void probeLoop() {
 
 extern "C" {
 
+// Undoes a start that got past ma_device_init (the probe thread joined first, then the stream, MIDI, the lib, the core). Used when ma_device_start fails and when an exception (the probe's std::thread,
+// the MIDI host) leaves nativeStart; safe on a partly made start. Must not throw.
+static void abortStart() noexcept {
+  try {
+    g.probeRun = false; if (g.probe.joinable()) g.probe.join();
+    if (g.deviceInit) { ma_device_uninit(&g.device); g.deviceInit = false; }
+    g.midi = nullptr; tpa::host().engineStop(); if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; }
+    if (g.core) { thunder_destroy(g.core); g.core = nullptr; }
+  } catch (...) { LOGI("start rollback threw: ignored"); }
+}
+
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStart(JNIEnv*, jobject) {
   if (g.deviceInit) return (jint)g.device.sampleRate;
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
@@ -191,6 +203,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStart(
   cfg.aaudio.usage = ma_aaudio_usage_media;
   if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { LOGI("ma_device_init failed"); return -1; }
   g.deviceInit = true;
+  try {   // NAT-002 (same family, N0 spike glue): a throw after the device is open (the probe's std::thread, the MIDI host) rolls the start back and returns -1 instead of aborting the process
   g.core = thunder_create((int)g.device.sampleRate, kMaxBlock);
   if (!g.core) { ma_device_uninit(&g.device); g.deviceInit = false; return -1; }
   g.infoReady = false;
@@ -203,16 +216,14 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStart(
   g.resetReq = false; g.xrunBase = 0; g.xrunLast = 0; g.latFrames = 0;
   g.probeRun = true;
   g.probe = std::thread(probeLoop);
-  if (ma_device_start(&g.device) != MA_SUCCESS) {
-    g.probeRun = false; g.probe.join();
-    ma_device_uninit(&g.device); g.deviceInit = false; g.midi = nullptr; tpa::host().engineStop(); if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; }
-    thunder_destroy(g.core); g.core = nullptr; return -1;
-  }
+  if (ma_device_start(&g.device) != MA_SUCCESS) { abortStart(); return -1; }
   LOGI("audio started at %u Hz", g.device.sampleRate);
   return (jint)g.device.sampleRate;
+  } catch (const std::exception& e) { tpa::jniCaught("nativeStart", e.what()); abortStart(); return -1; }
+  catch (...) { tpa::jniCaught("nativeStart", "unknown exception"); abortStart(); return -1; }
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStop(JNIEnv*, jobject) {
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStop(JNIEnv*, jobject) { TPA_JNI_TRY
   if (!g.deviceInit) return;
   // N1 review A4 (UNVERIFIED at run time: no Android here): the probe thread reads the AAudio stream, so it is stopped and joined
   // BEFORE ma_device_uninit closes that stream (the old order let it call into a closed stream for up to 10 ms). Then the
@@ -226,13 +237,14 @@ JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativeStop(J
   if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; g.aaTs = nullptr; g.aaWritten = nullptr; }
   thunder_destroy(g.core);
   g.core = nullptr;
+TPA_JNI_CATCH("nativeStop", (void)0)
 }
 
 // N1 review B2 (UNVERIFIED at run time: no Android here). The command arrives as a UTF-8 BYTE ARRAY (Kotlin: String.toByteArray(UTF_8)),
 // not a jstring: GetStringUTFChars gives MODIFIED UTF-8 (a character above U+FFFF as two 3-byte surrogates, U+0000 as C0 80), which the
 // core's strict reader refuses, so a song with an emoji in a name did not load. Bytes also carry their own length (no strlen, no int cast
 // of a size_t). Copied out (not pinned): a song.load parses for a while and a pinned array stops the Java GC.
-JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePostBytes(JNIEnv* env, jobject, jbyteArray bytes) {
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePostBytes(JNIEnv* env, jobject, jbyteArray bytes) { TPA_JNI_TRY
   if (!g.core || !bytes) return JNI_FALSE;
   const jsize n = env->GetArrayLength(bytes);
   if (n <= 0) return JNI_FALSE;
@@ -240,9 +252,10 @@ JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePo
   env->GetByteArrayRegion(bytes, 0, n, reinterpret_cast<jbyte*>(buf.data()));
   if (env->ExceptionCheck()) { env->ExceptionClear(); return JNI_FALSE; }
   return thunder_post(g.core, buf.data(), (int)n) ? JNI_TRUE : JNI_FALSE;
+TPA_JNI_CATCH("nativePostBytes", JNI_FALSE)
 }
 
-JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePutBytes(JNIEnv* env, jobject, jint id, jstring meta, jbyteArray bytes, jint off, jint len) {
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePutBytes(JNIEnv* env, jobject, jint id, jstring meta, jbyteArray bytes, jint off, jint len) { TPA_JNI_TRY
   // N1 review A2: the range is checked against the Java array here (off + len in 64 bits), and a null meta or a failed
   // GetStringUTFChars is refused instead of dereferenced. UNVERIFIED at run time: no Android here.
   if (!g.core || !bytes || !meta || off < 0 || len < 0 || (len & 3) || (off & 3)) return JNI_FALSE;
@@ -254,6 +267,7 @@ JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePu
   if (p) env->ReleasePrimitiveArrayCritical(bytes, p, JNI_ABORT);
   env->ReleaseStringUTFChars(meta, m);
   return ok ? JNI_TRUE : JNI_FALSE;
+TPA_JNI_CATCH("nativePutBytes", JNI_FALSE)
 }
 
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePutInfo(JNIEnv* env, jobject, jint id) {
