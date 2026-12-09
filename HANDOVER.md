@@ -578,7 +578,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - **Unchanged:** the rest of the 6 Dec audit's action list (NAT-001/004/005, 020/021/022, G1 to G3, 031, 037, 026 to 028, 008/009, 011, 034, 036, 041).
 - Permissions used and for whoever finishes the merges: merge PRs when every non-Mac job is green (Mac too for desktop/shared or core), push, branch, open PRs, cancel / dispatch workflows, REST via gh.
 
-### 9 Dec, 00:25: PICK UP HERE (beta = build 794; native = 6cee161 (#708 + beta 794 synced + #710); Android beta 1338; open: #711, #713)
+### 9 Dec, 02:00: PICK UP HERE (beta = build 794; native = 7b49a7a (#711 + #713 merged); Android beta 1343; no native PR open)
+- **Test builds:** Android https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1343 (native 7b49a7a; sent to the owner) · desktop https://github.com/matthettich/thunder-plus/releases/tag/native-desktop-0.0.0-native.412 (not re-dispatched since c6b3115: 794's PATTERN cut change, #710 and #711 are not in it) · web https://matthettich.github.io/thunder-plus/beta/ (794)
+- **Merged since 00:25:** native **#711** (NAT-008/009/011; all green incl. Mac after re-running the hung Mac layout sweep and the 60-min clang job) and **#713** (R1 to R3 + NAT-036; Android jobs compiled it; Linux GCC hit the 60-min limit in the Closed build step after 319 / 319 tests passed). Details of both in the 00:25 entry below. The push `Native` run on 7b49a7a was left running; push `Native Android` / `Native desktop` were cancelled and the release dispatch built 7b49a7a green.
+- **P3 list is done** (008/009/011/034/036/041). **Still left:** as the 00:25 entry's "Still left" minus P3; a desktop test build when the owner wants one.
+- **Punch list (added below):** Android 1343.
+- Permissions: as in the 00:25 entry.
+
+### 9 Dec, 00:25: (superseded by 02:00) (beta = build 794; native = 6cee161 (#708 + beta 794 synced + #710); Android beta 1338; open: #711, #713)
 - **Test builds:** Android https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1338 (native 93bf487 = #708 + beta 794; sent to the owner 00:22 with the checks) · desktop https://github.com/matthettich/thunder-plus/releases/tag/native-desktop-0.0.0-native.412 (not re-dispatched: 794 changes the desktop PATTERN cut, see below) · web https://matthettich.github.io/thunder-plus/beta/ (794)
 - **#708 (REC (c) Android input): Fable review posted on the PR, MERGED** (a4416f4; every job green incl. Mac; Linux GCC and clang hit the 60-min limit after 319 / 319 tests passed). Verdict: no blocker; capture thread clean (one clock read, one ring push), clock = CLOCK_MONOTONIC = the `clock` events' clock, JNI guarded, the bridge passes the Activity so the RECORD_AUDIO prompt shows. Findings R1 to R3 went to #713.
 - **Push `Native` run on c6b3115 (#705 + #707 together): green** (Linux GCC cancelled by the time limit after every test passed; the rest success).
@@ -1897,6 +1904,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Android beta 1343 (9 Dec; native #711 + #713)**
+- [ ] **1343, Fold + USB interface:** open the interface as the recorder's input, unplug it, press Record → the app says the input stopped / asks to open it again; it does not record the phone mic under the interface's name.
+- [ ] **1343, Fold + MIDI controller:** stop the native engine, play a few notes on the controller, start the engine → none of those notes sound; notes played after the start do.
+- [ ] **1343, Fold:** the 1338 recording checks below still pass.
 
 **Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)**
 - [ ] **1338, Fold:** Record a sample... asks for the microphone once (not at app start); after Allow, the input opens.
