@@ -98,6 +98,8 @@ class Suppressor {
   // spectra, a zero gain and a zero overlap-add, so those steps are skipped when the window is provably zero (zrun_ >= N: the last N input samples were all +0 bits) and the analysis
   // (analyse(true)) runs with m = 0, the same arithmetic as before. Once the analysis state itself has stopped moving (pw_ and redS_ unchanged by a zero-fed analysis) and every ring
   // holds only +0, the whole call is replayed as counter arithmetic (skipZero). Every skip is an identity on the state, so the output is bit for bit the unskipped one (test master_sleep).
+  // (One state bit can differ and never reaches the output: an overlap entry that is -0 (a negative sum that underflowed) is made +0 by the unskipped overlap-add of a zero window and stays -0 when that is skipped. A zero
+  // window only covers frames whose dry sample is +0, and with a +0 dry sample both mixes give +0 for either sign; the entry is set to +0 when it is read. The ring scan counts a -0 as not zero, so the deep sleep waits for it.)
   void setSleep(bool on) { sleepOn_ = on; if (!on) { rz_ = false; fixedA_ = false; } }
   bool sleeping() const { return rz_ && fixedA_ && scr0_ && sleepOn_; }   // the last call (or the next) is pure counter arithmetic
   uint32_t lightHops() const { return lightHops_; }     // hops whose window was all zero (FFTs skipped)
@@ -105,7 +107,7 @@ class Suppressor {
   static bool bitsZero(const float* a, int n) { uint32_t o = 0; for (int i = 0; i < n; i++) { uint32_t u; std::memcpy(&u, a + i, 4); o |= u; } return o == 0; }
   void process(float* L, float* R, int n) {
     const bool allz = sleepOn_ && bitsZero(L, n) && bitsZero(R, n);
-    if (!allz) rz_ = false;   // a non-zero sample wakes it: this whole call runs normally (state is exactly what the unskipped run has)
+    if (!allz) { rz_ = false; nextTry_ = 0; }   // a non-zero sample wakes it: this whole call runs normally (state is exactly what the unskipped run has). (nextTry_: zrun_ starts again from 0, so a retry mark left by a failed ring scan must not outlive the silence it was set in: it held the next deep sleep back until the new silence was as long as the old one)
     if (allz && rz_ && fixedA_ && scr0_) { skipZero(n); sleptCalls_++; return; }
     if (stage_) step();
     for (int i = 0; i < n; i++) {

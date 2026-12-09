@@ -88,7 +88,8 @@ class MasterProcessor {
   // (Retrigger, Grains, Scramble, Glitch: ELECTRO has one) keeps its host awake for good, so the master's input is never exactly zero and could never sleep. With a floor > 0 a block whose largest
   // sample is at or under it (1e-15, -300 dBFS: a million times below one float32 step of anything audible) is replaced by exact zeros before the chain, as the NaN / +-64 guard already replaces junk.
   // That is the one approximation in this change: the output differs from the unfloored run by about 1e-18 absolute while the dither lasts, and by far less than a float32 step after. The sleep itself
-  // stays exact: tests compare it with the sleep switched off AT THE SAME FLOOR. LiveHost sets it on its master chain; renders and every golden test leave it 0.
+  // stays exact: tests compare it with the sleep switched off AT THE SAME FLOOR. NOT SET ANYWHERE in the product (Fable review, 9 Dec: with it the live output is no longer bit for bit the no-sleep engine's, which the owner asked for; without it the sleep engages only when the master's input is exactly zero, so not on a
+  // song with a clocked effect such as ELECTRO). Turning it on is one line in LiveHost::create and the owner's decision; the tests run with and without it.
   void setSilenceFloor(double f) { flo_ = f > 0 ? f : 0; }
   bool sleeping() const;                  // the suppressor is on and replaying calls as counter arithmetic (the last call was, or the next silent one will be)
   uint32_t supLightHops() const;          // hops whose window was all zero (the FFTs skipped)
