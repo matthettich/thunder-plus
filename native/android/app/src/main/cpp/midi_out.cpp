@@ -57,8 +57,19 @@ size_t PortTable::size() const { std::lock_guard<std::mutex> g(mu_); return v_.s
 // ---- the sink ---------------------------------------------------------------------------------------------------------------------------
 struct SinkGlue {
   static int64_t now(void* u) { return static_cast<MidiHost*>(u)->nowFn_(); }
-  static int send(void* u, uint64_t dev, const uint8_t* b, int len, int64_t at) { return static_cast<MidiHost*>(u)->sendTo(dev, b, len, at); }
-  static int64_t clear(void* u, uint64_t dev) { return static_cast<MidiHost*>(u)->clearDev(dev); }
+  // NAT-033: these are called from INSIDE thunder_midiout_pump (core frames, extern "C"). An exception must never cross them: on MSVC an exception leaving an extern "C" frame is a fail-fast
+  // (0xc0000409), and a -fno-exceptions core has no unwind path either. So a failing send is caught HERE, recorded (senderFailed()), and answered as a failed send (-1: the core counts it dropped);
+  // the sender thread goes on. flushDeferred / flushAllHeld run outside the core and are covered by senderMain's own guard.
+  static int send(void* u, uint64_t dev, const uint8_t* b, int len, int64_t at) {
+    MidiHost* h = static_cast<MidiHost*>(u); int rc = -1;
+    guardedRun("midi send", &h->fault_, [&] { rc = h->sendTo(dev, b, len, at); });
+    return rc;
+  }
+  static int64_t clear(void* u, uint64_t dev) {
+    MidiHost* h = static_cast<MidiHost*>(u); int64_t rc = INT64_MAX;   // on a failure: nothing recalled
+    guardedRun("midi clear", &h->fault_, [&] { rc = h->clearDev(dev); });
+    return rc;
+  }
 };
 
 // ---- the debug song -------------------------------------------------------------------------------------------------------------------------
@@ -165,6 +176,7 @@ bool MidiHost::startLocked(thunder_midi* core, bool external, double sr, TsFn ts
   for (int p = 0; p < 4; p++) { applyAssignLocked(p); thunder_midiout_set_clock(o_, p, clock_[p] ? 1 : 0); thunder_midiout_set_gear(o_, p, gear_[p]); }
   if (outLatNs_.load(std::memory_order_relaxed) > 0) thunder_midiout_set_out_latency(o_, outLatNs_.load(std::memory_order_relaxed));
   stop_.store(false, std::memory_order_release);
+  fault_.clear();
   try {   // NAT-040: the sender is the last step; when it cannot be created everything published above is taken back, so a later start is a fresh start (h_ stays null: engineStart / engineStartExternal test it)
     threadFaultPoint();
     sender_ = std::thread(&MidiHost::senderMain, this);
@@ -437,6 +449,9 @@ void MidiHost::senderMain() {
   tid_.store((int)syscall(SYS_gettid), std::memory_order_release);
 #endif
   if (g_enter) g_enter();
+  // NAT-033: a backend send (a long SysEx: CoreMIDI's packet vector, WinMM's Long) can throw bad_alloc. The pump loop and the final hand-over are each guarded: a failure ends the loop (the failure is
+  // recorded: senderFailed()), the hand-over still runs so the held messages are released, and g_leave always runs (the JVM detach), so engineStop() joins a sender that has already finished.
+  guardedRun("midi sender", &fault_, [this] {
   const int64_t kMaxSleep = 2000000, kEarly = 300000;
   while (!stop_.load(std::memory_order_acquire)) {
     int64_t next = INT64_MAX;
@@ -452,9 +467,9 @@ void MidiHost::senderMain() {
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr);
     } else sched_yield();
   }
+  });
   // told to stop: hand over whatever the core has due, then send every held message at once, in order (a Stop or a note-off must not be lost with the array)
-  { int64_t next = INT64_MAX; thunder_midiout_pump(o_, &next); }
-  flushAllHeld();
+  guardedRun("midi sender stop", &fault_, [this] { { int64_t next = INT64_MAX; thunder_midiout_pump(o_, &next); } flushAllHeld(); });
   if (g_leave) g_leave();
 }
 

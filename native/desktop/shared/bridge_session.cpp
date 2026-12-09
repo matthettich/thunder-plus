@@ -274,7 +274,10 @@ void BridgeSession::hello(const Call& h) {
   announce();
   if (io_.midi) io_.midi->publish();   // the page learns the MIDI ports right after the hello (the Android shell does the same)
   devEvents(true);
-  if (io_.devices && io_.devWatchMs > 0) { std::lock_guard<std::mutex> g(wm_); if (!watch_.joinable() && !watchStop_) watch_ = std::thread([this] { devWatch(); }); }
+  if (io_.devices && io_.devWatchMs > 0) { std::lock_guard<std::mutex> g(wm_); if (!watch_.joinable() && !watchStop_) watch_ = std::thread([this] {
+    // NAT-018: a watcher that throws stops watching (the stream keeps playing); the page is told once, best effort (emit is the host's callback and may throw too)
+    if (!tpa::guardedRun("device watcher", &fault_, [this] { devWatch(); })) tpa::guardedRun("device watcher report", nullptr, [this] { err("device watch", fault_.what(), false); });
+  }); }
 }
 
 // after hello: a recovery copy from last time is announced once (the page asks "Restore unsaved changes?")
@@ -284,7 +287,10 @@ void BridgeSession::startPump() {
   std::lock_guard<std::mutex> g(pm_);
   if (pumpRun_ || closing_) return;
   pumpRun_ = true; pumpStop_ = false;
-  pump_ = std::thread([this] { pump(); });
+  pump_ = std::thread([this] {
+    // NAT-018: a pump that throws ends event delivery: said to the page as a fatal `err` (best effort), not left looking connected
+    if (!tpa::guardedRun("event pump", &fault_, [this] { pump(); })) tpa::guardedRun("event pump report", nullptr, [this] { err("event pump", fault_.what(), true); });
+  });
 }
 
 void BridgeSession::pump() {

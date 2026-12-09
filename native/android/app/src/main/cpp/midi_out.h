@@ -37,6 +37,7 @@
 #include <thread>
 #include <vector>
 
+#include "thread_guard.h"
 #include "thunder/midi.h"
 #include "thunder/midiport.h"
 
@@ -155,6 +156,10 @@ class MidiHost {
   std::atomic<uint64_t> heldCleared{0}; // held messages dropped by a CLEAR
   std::atomic<int64_t> lastOffsetFrames{0};   // written - F_cb at the last exact map: the owner's report says whether it is 0 (UNVERIFIED on a device)
 
+ // NAT-033: the sender thread ended on an exception (a backend send threw). Any thread.
+  bool senderFailed() const { return fault_.failed(); }
+  const char* senderFaultText() const { return fault_.what(); }
+
  private:
   friend struct SinkGlue;
   int sendTo(uint64_t dev, const uint8_t* b, int len, int64_t at);   // SENDER
@@ -190,6 +195,7 @@ class MidiHost {
   std::string assign_[4];                   // saved (control)
   std::atomic<int64_t> outLatNs_{0};        // saved (control writes; the audio thread reads it for the fallback map)
   std::thread sender_;
+  ThreadFault fault_;                       // NAT-033: the sender thread threw (its loop ended; held messages were still handed over)
   std::atomic<bool> stop_{false};
   std::atomic<int> tid_{0};
   std::atomic<int> prio_{-1};               // the sender's setpriority result: 0 ok, 1 refused, -1 not tried

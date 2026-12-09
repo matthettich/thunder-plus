@@ -54,9 +54,11 @@ bool MidiManager::engineStarted() {
   // caller (LiveHost::start) can take the attach back with engineStopping / engineDetached and a later start finds the manager as it was before.
   try {
     readerRun_ = true;
-    tpa::threadFaultPoint(); reader_ = std::thread([this] { readerMain(); });
+    readerFault_.clear();
+    // NAT-015: the bodies run through guardedRun: a reader failure ends the reader (readerFailed()); a scan pass failure is retried by scanMain's own guard
+    tpa::threadFaultPoint(); reader_ = std::thread([this] { tpa::guardedRun("midi reader", &readerFault_, [this] { readerMain(); }); });
     { std::lock_guard<std::mutex> g(wakeMu_);
-      if (!scanStarted_) { tpa::threadFaultPoint(); stop_ = false; scan_ = std::thread([this] { scanMain(); }); scanStarted_ = true; }   // the flag only after the thread exists
+      if (!scanStarted_) { tpa::threadFaultPoint(); stop_ = false; scan_ = std::thread([this] { tpa::guardedRun("midi scan", &scanFault_, [this] { scanMain(); }); }); scanStarted_ = true; }   // the flag only after the thread exists
       wake_ = true; }
     wakeCv_.notify_all();
   } catch (...) {
@@ -193,8 +195,11 @@ void MidiManager::scanMain() {
       wakeCv_.wait_for(lk, std::chrono::seconds(3), [&] { return wake_ || stop_; });
       if (stop_) return;
       wake_ = false; }
-    rescan();
-    publish();   // on every change and every 3 s: the counters (late, sent) move too
+    // NAT-015: one pass is guarded, so a failing backend / allocation leaves the last-known port tables as they were and the next pass (3 s, or a hot-plug) tries again; scanFailed() records that it happened
+    tpa::guardedRun("midi scan pass", &scanFault_, [this] {
+      rescan();
+      publish();   // on every change and every 3 s: the counters (late, sent) move too
+    });
   }
 }
 
