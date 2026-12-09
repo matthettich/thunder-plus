@@ -138,6 +138,12 @@ class MainActivity : Activity() {
     private fun applyFloor() { setFloor(saveHold || OutputRoute.floorOn(shown, liftPending, OutputRoute.bluetooth)) }
     private val routeListener: () -> Unit = { applyFloor() }
     private var shown = false   // between onStart and onStop
+    /** REC (c): the answer to the microphone prompt RecInput put up (the page retries on its own; this only clears "a request is on screen"). */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        RecInput.onPermissionResult(requestCode)
+    }
+
     override fun onStart() { super.onStart(); shown = true; setHidden(false); LiveBridge.tryResume(applicationContext, "app visible"); holdUntil = SystemClock.uptimeMillis() + kFrontGraceMs; scheduleLift(kFrontGraceMs); if (OutputRoute.bluetooth) applyFloor() }
     // 30 Nov (build 1010, ELECTRO: a click switching apps even with the floor raised at onPause: at 70 % renderer load the ring could not reach the floor before the busiest moment). Raise it EARLIER:
     // the window loses focus as soon as the recents / app-switch gesture or the shade takes over, and onUserLeaveHint comes just before onPause when the user leaves on purpose; both usually come
