@@ -104,7 +104,7 @@ test('(b) the page wiring: armed with R.nat, the native playhead feeds rcdStep, 
   assert.match(SRC, /nat:!!\(RCD\.io && RCD\.io\.nat\), nc:playing \? !!tp\.nc : null\}/);
   assert.match(SRC, /if \(rec\.on\) recHistNat\(it\); if \(RCD\.sync\) rcdStep\(it\);/);
   assert.match(SRC, /blocked:\(\) => \(RCD\.sync \|\| RCD\.starting\) && !\(RCD\.sync && RCD\.sync\.nat\) \? 'a pattern recording take needs the old engine'/);
-  assert.match(SRC, /RCD\.natMap = \{hostNs:nat\.startNs \|\| got\.hostNs0 \|\| 0, latS:nat\.opened\.latencyMs \/ 1000\}/);
+  assert.match(SRC, /RCD\.natMap = h0 > 0 \? \{hostNs:h0, latS:0\} : \{hostNs:nat\.startNs \|\| 0, latS:nat\.opened\.latencyMs \/ 1000\}/);   // build 794: the take's hostNs0 (latency inside it) first
   assert.match(SRC, /if \(R\.nc == null\) R\.nc = !!tp\.nc;/);
 });
 function pageCut({ off = 100, nc = true } = {}) {
