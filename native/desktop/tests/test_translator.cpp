@@ -35,6 +35,8 @@ int main() {
   CHECK(isCall(T("{\"t\":\"chain.edit\",\"ops\":[{\"op\":\"param\"}]}"), Op::ChainEdit) && refusedWith(T("{\"t\":\"chain.edit\"}"), "without ops"), "chain.edit");
   CHECK(T("{\"t\":\"meters.want\",\"rate\":100}").call.hz == 30 && T("{\"t\":\"meters.want\",\"rate\":-1}").call.hz == 0, "meters.want clamps");
   { auto t = T("{\"t\":\"pad.chop\",\"pad\":3,\"loopSecs\":2.5,\"slices\":[0,100,200,300]}"); CHECK(isCall(t, Op::PadChop) && t.call.pad == 3 && t.call.n == 4 && t.call.pts.size() == 4 && t.call.loopSecs == 2.5, "pad.chop"); }
+  { std::string a; for (int i = 0; i < 5000; i++) { if (i) a += ","; a += std::to_string(i * 10); }   // NAT-012: the core reads at most 64 points: a long array is cut to 64, n stays 64
+    auto t = T(("{\"t\":\"pad.chop\",\"pad\":1,\"slices\":[" + a + "]}").c_str()); CHECK(isCall(t, Op::PadChop) && t.call.pts.size() == 64 && t.call.n == 64 && t.call.pts[63] == 630, "pad.chop: only the first 64 points are kept"); }
   CHECK(refusedWith(T("{\"t\":\"pad.chop\",\"pad\":3,\"slices\":[0,-1]}"), "slice point") && refusedWith(T("{\"t\":\"pad.chop\",\"slices\":[]}"), "needs pad"), "pad.chop refusals");
   CHECK(T("{\"t\":\"lowlat.set\",\"on\":1}").call.op == Op::LowLat && T("{\"t\":\"lowlat.set\",\"on\":0}").call.mode == 0 && refusedWith(T("{\"t\":\"lowlat.set\",\"on\":2}"), "lowlat") && refusedWith(T("{\"t\":\"lowlat.set\",\"on\":1.5}"), "lowlat") && refusedWith(T("{\"t\":\"lowlat.set\"}"), "lowlat"), "lowlat.set");
   CHECK(T("{\"t\":\"pdc.set\",\"mode\":2}").call.mode == 2 && refusedWith(T("{\"t\":\"pdc.set\",\"mode\":5}"), "mode"), "pdc.set");

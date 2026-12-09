@@ -158,6 +158,16 @@ int main() {
     const size_t m4 = sink.size(); ctl.lost = true;
     for (int i = 0; i < 150 && sink.find({"\"kind\":\"reopened\""}, m4).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     CHECK(!sink.find({"\"kind\":\"reopened\""}, m4).empty() && !ctl.lost.load(), "a stream that stopped by itself is reopened");
+    // NAT-007: the OS moves the stream to another endpoint by itself (miniaudio's rerouted notification bumps the counter): the tick thread, not the audio callback, asks the output to re-read its name and latency, once,
+    // and the new latency reaches the engine's stats
+    { const int before = ctl.rerouteCalls.load(); const int lat0 = host.audioInfo().latencyFrames;
+      ctl.extraLat = 500; ctl.reroutes++;
+      for (int i = 0; i < 150 && ctl.rerouteCalls.load() == before; i++) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      CHECK(ctl.rerouteCalls.load() == before + 1, "one reroute: the output is asked to refresh once (%d calls)", ctl.rerouteCalls.load() - before);
+      CHECK(ctl.rerouteTid.load() != 0 && ctl.rerouteTid.load() != ctl.audioTid.load(), "the refresh runs on the tick thread, not the audio thread");
+      CHECK(host.audioInfo().latencyFrames == lat0 + 500, "the refreshed latency is what the host reports (%d -> %d)", lat0, host.audioInfo().latencyFrames);
+      ctl.extraLat = 0; }
     // the system default output changes while the app follows it: the output is rebuilt on the new one; and a wake rebuilds too
     { const size_t m5 = sink.size();
       { std::lock_guard<std::mutex> g(en->m); for (auto& d : en->devs) d.isDefaultOut = (d.outId == "out:hp"); }

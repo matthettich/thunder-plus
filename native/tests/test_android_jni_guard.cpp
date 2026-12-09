@@ -88,6 +88,16 @@ int main() {
       TPA_JNI_CATCH("padTakeLike", -5) };
     CHECK(padTakeLike(false) == 0 && g_blocks.load() == 0);
     CHECK(padTakeLike(true) == -5 && g_blocks.load() == 0); }
+  // NAT-012: the bridge's size preflight (pad_block.h): refused before any staging buffer exists
+  { const int64_t maxF = THUNDER_LIVE_MAX_PAD_FRAMES;
+    CHECK(tpa::padUploadCheck(1000, 1, 0) == 0 && tpa::padUploadCheck(1000, 2, 128u << 20) == 0);
+    CHECK(tpa::padUploadCheck(maxF + 1, 1, 0) == THUNDER_LIVE_E_LIMIT);            // over the frame limit
+    CHECK(tpa::padUploadCheck(maxF, 1, 0) == THUNDER_LIVE_E_LIMIT);                // 2^28 mono frames = 1 GiB: over the one-pad byte ceiling
+    CHECK(tpa::padUploadCheck((1 << 27) + 1, 1, 0) == THUNDER_LIVE_E_LIMIT && tpa::padUploadCheck(1 << 27, 1, 0) == 0);   // the ceiling is 512 MiB
+    CHECK(tpa::padUploadCheck(1 << 27, 2, 0) == THUNDER_LIVE_E_LIMIT);             // stereo doubles it
+    CHECK(tpa::padUploadCheck(33u << 20, 1, (uint64_t)128 << 20) == THUNDER_LIVE_E_LIMIT && tpa::padUploadCheck(32u << 20, 1, (uint64_t)128 << 20) == 0);   // the host's whole budget (a phone: 128 MiB)
+    CHECK(tpa::padUploadCheck(0, 1, 0) == THUNDER_LIVE_E_LIMIT && tpa::padUploadCheck(10, 0, 0) == THUNDER_LIVE_E_LIMIT);
+    CHECK(tpa::kMaxChopPoints == 64); }
   if (fails) { std::printf("test_android_jni_guard: %d FAILED\n", fails); return 1; }
   std::printf("test_android_jni_guard: ok\n");
   return 0;

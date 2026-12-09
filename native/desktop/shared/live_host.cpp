@@ -22,6 +22,7 @@
 namespace tpd {
 
 namespace {
+constexpr uint64_t kPadBudgetBytes = (uint64_t)512 << 20;   // the engine's pad budget (opts.max_pad_bytes) and the bridge's size preflight (NAT-012)
 int64_t steadyNs() { return hostNowNs(); }   // H7: the shell's one clock (host_clock.h)
 long long numOf(std::string_view s, long long def) { if (s.empty()) return def; return std::strtoll(std::string(s).c_str(), nullptr, 10); }
 LoadResult fail(int rc, const std::string& err) { LoadResult r; r.ok = false; r.rc = rc; r.err = err; return r; }
@@ -71,7 +72,7 @@ int LiveHost::start(bool chains, std::string* err) {
   sr_.store(sr);
   auto eng = std::make_shared<tpa::LiveEngine>();
   tpa::LiveEngine::Config ec; ec.sampleRate = sr; ec.maxBlock = 4096; ec.chains = chains;
-  ec.padBytes = (uint64_t)512 << 20; ec.chainsBytes = (uint64_t)512 << 20;   // a desktop has the memory a phone has not (decision for the lead, H6-NOTES)
+  ec.padBytes = kPadBudgetBytes; ec.chainsBytes = (uint64_t)512 << 20;   // a desktop has the memory a phone has not (decision for the lead, H6-NOTES)
   if (!eng->create(ec, &e)) { out->close(); if (err) *err = e; return -2; }
   // H7, the Android shell's order (live_jni.cpp): the MIDI host on the live handle's thunder_midi BEFORE the control thread starts (this thread is the control thread until then), then the threads,
   // then the control runner and the MIDI-in reader.
@@ -80,10 +81,13 @@ int LiveHost::start(bool chains, std::string* err) {
   eng->setTickHook([this, rawEng] {   // the poller thread, every ~100 ms: the output's latency for the core's stats and the MIDI clock map's floor (atomics only: it never takes life_)
     AudioOut* o = outRaw_.load(std::memory_order_acquire);
     if (!o) return;
+    const int rr = o->reroutes();
+    if (rr != lastReroutes_.exchange(rr, std::memory_order_relaxed)) {
+      o->onReroute();   // NAT-007: the OS moved the stream: the output re-reads its name and latency HERE (this thread, never the audio callback) before the figures below are used
+      if (MidiService* m = audioMidi_.load(std::memory_order_acquire)) m->streamRemap();
+    }
     const int lat = o->latencyFrames();
     rawEng->setHostStats(lat > 0 ? lat : 0, 0);
-    const int rr = o->reroutes();
-    if (rr != lastReroutes_.exchange(rr, std::memory_order_relaxed)) if (MidiService* m = audioMidi_.load(std::memory_order_acquire)) m->streamRemap();
     const double r = sr_.load(std::memory_order_relaxed);
     if (lat > 0 && r > 0) if (MidiService* m = audioMidi_.load(std::memory_order_acquire)) m->setOutLatencyNs((int64_t)((double)lat * 1e9 / r));
   });
@@ -300,9 +304,10 @@ int LiveHost::padTake(int pad, const uint8_t* l, const uint8_t* r, int frames, d
     if (frames > 0 && pad >= 0 && pad < THUNDER_LIVE_PADS && kitDoc_) tpa::kitEntryOf(kitDoc_->root(), (size_t)pad, &choke, &syn, &rel); }
   if (frames <= 0 || pad < 0 || pad >= THUNDER_LIVE_PADS || !l) return -1;
   const int ch = r ? 2 : 1;
+  if (const int lim = tpa::padUploadCheck(frames, ch, kPadBudgetBytes)) return lim;   // NAT-012: judged BEFORE the staging block is allocated and copied
   float* b = thunder_live_alloc((int64_t)frames * ch);
   if (!b) return THUNDER_LIVE_E_MEMORY;
-  auto blk = std::make_shared<tpa::PadBlock>(b);   // freed by the holder on every failure, including a task dropped at the timeout
+  auto blk = tpa::adoptPadBlock(b);   // NAT-013: the raw block is freed by a guard if the holder's allocation throws, then by the holder on every failure, including a task dropped at the timeout
   std::memcpy(b, l, (size_t)frames * 4);
   if (r) std::memcpy(b + frames, r, (size_t)frames * 4);
   return eng->call([=](thunder_live* L) {
@@ -326,6 +331,7 @@ int LiveHost::padsPublish() { return call([](thunder_live* L) { return thunder_l
 int LiveHost::varSet(int ii, int kind, int num, int pad, const uint8_t* l, int frames, double rate) {
   if (!eng_.get()) return -2;
   if (!l || frames <= 0) return -1;
+  if (const int lim = tpa::padUploadCheck(frames, 1, kPadBudgetBytes)) return lim;   // NAT-012: the staging vector is made only for a size the core could accept
   auto v = std::make_shared<std::vector<float>>((size_t)frames);
   std::memcpy(v->data(), l, (size_t)frames * 4);
   return call([=](thunder_live* L) { return thunder_live_var_set(L, ii, kind, num, pad, v->data(), frames, rate); }, 10000);
@@ -334,7 +340,8 @@ int LiveHost::varSet(int ii, int kind, int num, int pad, const uint8_t* l, int f
 int LiveHost::padChop(int pad, double loopSecs, int nSlices, const std::vector<double>& framePts) {
   const double sr = sr_.load();
   if (sr <= 0) return -2;
-  auto v = std::make_shared<std::vector<double>>(framePts);
+  // NAT-012: the core reads at most 64 points: only those are copied (the caller's array may be as long as its message)
+  auto v = std::make_shared<std::vector<double>>(framePts.begin(), framePts.begin() + (std::ptrdiff_t)(framePts.size() < tpa::kMaxChopPoints ? framePts.size() : tpa::kMaxChopPoints));
   for (auto& x : *v) x /= sr;   // the page sends frames at the engine rate; the core takes seconds (render.h CHOP DATA)
   return call([=](thunder_live* L) {
     int r = thunder_live_pad_chop(L, pad, loopSecs > 0 ? loopSecs : 0.0); if (r) return r;

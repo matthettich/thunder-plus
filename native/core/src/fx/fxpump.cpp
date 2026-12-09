@@ -14,7 +14,7 @@
 //    Cost: while a pump effect is being made, every pump slot of every host in the process is left out of that block (a click on a running song when an effect is
 //    added; none when none is being made).
 //  - ONE AUDIO THREAD ONLY: pump_io is shared, so two threads running pump slots at once would overwrite each other's block. All the hosts of a process must run on the
-//    same thread (the mixer renders every track on its one callback thread). Not enforced here.
+//    same thread (the mixer renders every track on its one callback thread). Not enforced in release builds; debug builds count and assert an overlap (pump_gate_overlaps, NAT-003).
 //  - THE JS ITSELF MAKES A FRESH INSTANCE IN THE AUDIO THREAD in two places: a resting slot that wakes ("the plugin is started afresh", build 607 / 609: and when an FXO
 //    switch wakes it, within the block, so its switch is on the beat), and a plugin whose output went past +-64 or to NaN ("start it afresh with its settings"). Both are
 //    pump_free + pump_new in the audio thread: an allocation, a lock inside malloc, possibly milliseconds. They are kept as the JS has them (the output depends on the
@@ -28,6 +28,7 @@
 #include "fx/pumpfx.h"
 
 #include <atomic>
+#include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -160,12 +161,45 @@ struct CtlGate {
 }
 void pump_ctl_gated(void (*fn)(void*), void* user) { CtlGate g; fn(user); }   // ML-3d
 
-PumpGate::PumpGate(bool use) : ok(true), used(false) {
+#ifndef NDEBUG
+// NAT-003: DEBUG BUILDS ONLY (no code, no atomics in a release build). The contract above says every pump host of the process runs on ONE audio thread: pump_io is shared. This checks the part a gate can see:
+// two threads inside a PumpGate at the same moment. The same thread may nest gates (a renew inside a block's gate). An overlap is counted and asserts (a test can turn the abort off).
+namespace {
+std::atomic<int> g_gateIn{0};               // threads inside a per-block gate now (outermost entries only). A count, not an owner: with an owner, the first thread leaving while the second was still inside cleared the record
+thread_local int t_gateDepth = 0;
+std::atomic<unsigned> g_gateOverlaps{0};
+std::atomic<bool> g_gateAbort{true};
+}
+unsigned pump_gate_overlaps() { return g_gateOverlaps.load(); }
+void pump_gate_abort_on_overlap(bool on) { g_gateAbort.store(on); }
+static void gateEnter() {
+  if (t_gateDepth++ > 0) return;
+  if (g_gateIn.fetch_add(1) != 0) {
+    g_gateOverlaps.fetch_add(1);
+    assert(!g_gateAbort.load() && "pump: two audio threads inside PumpGate at once (fxpump.cpp: ONE AUDIO THREAD ONLY)");
+  }
+}
+static void gateLeave() {
+  if (--t_gateDepth > 0) return;
+  g_gateIn.fetch_sub(1);
+}
+#define TPUMP_GATE_ENTER() gateEnter()
+#define TPUMP_GATE_LEAVE() gateLeave()
+#else
+#define TPUMP_GATE_ENTER() ((void)0)
+#define TPUMP_GATE_LEAVE() ((void)0)
+#endif
+
+PumpGate::PumpGate(bool use, bool audioBlock) : ok(true), used(false), guarded(false) {
+#ifdef NDEBUG
+  (void)audioBlock;
+#endif
   if (!use) return;
   used = true; g_audio.fetch_add(1);
-  if (g_ctl.load() != 0) { g_audio.fetch_sub(1); used = false; ok = false; }
+  if (g_ctl.load() != 0) { g_audio.fetch_sub(1); used = false; ok = false; return; }
+  if (audioBlock) { guarded = true; TPUMP_GATE_ENTER(); }
 }
-PumpGate::~PumpGate() { if (used) g_audio.fetch_sub(1); }
+PumpGate::~PumpGate() { if (used) { if (guarded) { TPUMP_GATE_LEAVE(); } g_audio.fetch_sub(1); } }
 
 // ---- PumpSlot ----------------------------------------------------------------------------------------------------------------------------------
 // PS: FNV-1a (64 bit) over bytes: the identity of what a wake would stage. Not a security hash: the spare is adopted only if the hash the audio thread computes from the slot NOW equals the one the control thread made the spare for.

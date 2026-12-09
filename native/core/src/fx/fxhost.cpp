@@ -265,7 +265,7 @@ void FxHost::commit(FxPlan* pl) {
   if (pl->rsUsed_) { rand_ = pl->rs_.rand; stmRng_ = pl->rs_.stm; daisySeed_ = pl->rs_.daisy; }   // P3b: the audio side continues from the plan's state (a plan that made no such effect leaves its own)
   nPump_ = 0; for (int i = 0; i < nn; i++) if (slots_[i].pu) nPump_++;
   if (!fade) for (int i = 0; i < nn; i++) { slots_[i].xg = 1; slots_[i].xw = 0; }   // (a slot still fading in when a silent commit comes is simply in)
-  if (nPump_) { pumpSeen_ = true; PumpGate g(true); pumpOk_ = g.ok; pumpUp(); pumpOk_ = false; }   // set(): s.up of every pump slot at once
+  if (nPump_) { pumpSeen_ = true; PumpGate g(true, false); pumpOk_ = g.ok; pumpUp(); pumpOk_ = false; }   // set(): s.up of every pump slot at once
 }
 void FxHost::kill() { dead_flag_ = true; }
 

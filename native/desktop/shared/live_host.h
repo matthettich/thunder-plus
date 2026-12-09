@@ -74,6 +74,7 @@ class AudioOut {
   virtual int latencyFrames() const { return 0; }                                        // what the output adds between the callback and the speaker (0: not known)
   virtual bool lost() const { return false; }                                            // the stream stopped by itself (the device went away)
   virtual int reroutes() const { return 0; }                                             // how many times the OS moved the stream to another device by itself (the default output changed); the clock map is republished
+  virtual void onReroute() {}                                                            // NAT-007: reroutes() changed. Called on the engine's tick (poller) thread, never the audio callback: re-read the device name and latency
   virtual std::string deviceId() const { return std::string(); }                         // the id the output opened ("" = not known)
   // N4. Valid after open() succeeded (constants until close()).
   virtual bool exclusive() const { return false; }                                       // the device runs in WASAPI exclusive mode

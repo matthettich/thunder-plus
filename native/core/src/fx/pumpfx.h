@@ -62,7 +62,13 @@ struct PumpSlot {
 
 // The audio thread's entry into pump's shared tables (the handle table, pump_io, the stage): the whole of a block's pump work happens inside one. `ok` is false
 // while the control thread is making or freeing an instance: the audio thread then leaves its pump slots alone for that block (they pass the sound) and does not wait.
-struct PumpGate { explicit PumpGate(bool use); ~PumpGate(); bool ok, used; PumpGate(const PumpGate&) = delete; PumpGate& operator=(const PumpGate&) = delete; };
+struct PumpGate { explicit PumpGate(bool use, bool audioBlock = true); ~PumpGate(); bool ok, used, guarded; PumpGate(const PumpGate&) = delete; PumpGate& operator=(const PumpGate&) = delete; };
+
+#ifndef NDEBUG
+// NAT-003 (debug builds only): how many times a second thread entered a PumpGate (audioBlock: the per-block audio entries; FxHost::set passes false, tests call it from a control thread) while another was inside one; and whether that asserts (default yes; a test turns it off to count).
+unsigned pump_gate_overlaps();
+void pump_gate_abort_on_overlap(bool on);
+#endif
 
 // U31: the …chains pump modules make and free their instances here (control thread, inside the gate)
 int pump_make_staged(int pt, const float* pv, int npv, double sr);

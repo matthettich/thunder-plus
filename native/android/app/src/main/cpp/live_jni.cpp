@@ -1021,6 +1021,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(
   const jsize nl = env->GetArrayLength(l), nr = r ? env->GetArrayLength(r) : 0;
   const int ch = r ? 2 : 1;
   if ((jlong)nl < (jlong)frames * 4 || (r && (jlong)nr < (jlong)frames * 4)) return -1;
+  if (const int lim = tpa::padUploadCheck(frames, ch, eng->config().padBytes)) return lim;   // NAT-012: judged BEFORE the staging block is allocated and copied
   float* b = thunder_live_alloc((int64_t)frames * ch);
   if (!b) return THUNDER_LIVE_E_MEMORY;
   auto blk = tpa::adoptPadBlock(b);   // NAT-013: the raw block is freed by a guard if the holder's allocation throws, then by the holder on every failure, including a task dropped at the timeout (verify-n2 F9)
@@ -1055,6 +1056,7 @@ TPA_JNI_CATCH("nativePadsPublish", THUNDER_LIVE_E_MEMORY)
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeVarSet(JNIEnv* env, jobject, jint ii, jint kind, jint num, jint pad, jbyteArray l, jint frames, jdouble rate) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng || !l || frames <= 0) return -2;
   if ((jlong)env->GetArrayLength(l) < (jlong)frames * 4) return -1;
+  if (const int lim = tpa::padUploadCheck(frames, 1, eng->config().padBytes)) return lim;   // NAT-012: the staging vector is made only for a size the core could accept
   auto v = std::make_shared<std::vector<float>>((size_t)frames);
   env->GetByteArrayRegion(l, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(v->data()));
   return eng->call([=](thunder_live* L) { return thunder_live_var_set(L, ii, kind, num, pad, v->data(), frames, rate); }, 10000);
@@ -1176,7 +1178,8 @@ TPA_JNI_CATCH("nativeMetro", THUNDER_LIVE_E_MEMORY)
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadChop(JNIEnv* env, jobject, jint pad, jdouble loopSecs, jint nSlices, jdoubleArray pts) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   auto v = std::make_shared<std::vector<double>>();
-  if (pts) { const jsize n = env->GetArrayLength(pts); v->resize((size_t)n); if (n > 0) env->GetDoubleArrayRegion(pts, 0, n, v->data()); }
+  if (pts) { jsize n = env->GetArrayLength(pts); if ((size_t)n > tpa::kMaxChopPoints) n = (jsize)tpa::kMaxChopPoints;   // NAT-012: the core reads at most 64 points: only those are copied
+    v->resize((size_t)n); if (n > 0) env->GetDoubleArrayRegion(pts, 0, n, v->data()); }
   // NAT-025: the engine's own rate (fixed for its life), not g.device's, which a stream reopen zeroes and rewrites with no lock held here
   const double sr = eng->config().sampleRate;
   if (!(sr > 0)) return -2;   // never send inf / NaN chop points to the core

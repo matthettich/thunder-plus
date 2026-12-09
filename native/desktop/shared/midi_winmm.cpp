@@ -16,6 +16,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <memory>
 #include <windows.h>
 #include <mmsystem.h>
 #include <avrt.h>
@@ -85,11 +86,12 @@ class WinOut : public tpa::PortIo {
  private:
   struct Long { MIDIHDR hdr; std::vector<char> data; };
   int sendLong(const uint8_t* b, int len) {
-    Long* l = new Long();
+    std::unique_ptr<Long> own(new Long());   // NAT-033: owned before anything below can throw (the payload assign may std::bad_alloc)
+    Long* l = own.get();
     std::memset(&l->hdr, 0, sizeof l->hdr);
     l->data.assign((const char*)b, (const char*)b + len);
     l->hdr.lpData = l->data.data(); l->hdr.dwBufferLength = (DWORD)len; l->hdr.dwBytesRecorded = (DWORD)len;
-    if (midiOutPrepareHeader(h_, &l->hdr, sizeof l->hdr) != MMSYSERR_NOERROR) { delete l; return -1; }
+    if (midiOutPrepareHeader(h_, &l->hdr, sizeof l->hdr) != MMSYSERR_NOERROR) { return -1; }
     int rc = -1;
     MMRESULT lr = midiOutLongMsg(h_, &l->hdr, sizeof l->hdr);
     if (lr == MIDIERR_NOTREADY) {   // busy, not gone (see the short message): retry about 5 ms, then drop this message and count it
@@ -106,7 +108,7 @@ class WinOut : public tpa::PortIo {
     }
     MMRESULT u = MIDIERR_STILLPLAYING;
     for (int i = 0; i < 200 && u == MIDIERR_STILLPLAYING; i++) { u = midiOutUnprepareHeader(h_, &l->hdr, sizeof l->hdr); if (u == MIDIERR_STILLPLAYING) Sleep(1); }
-    if (u == MMSYSERR_NOERROR) delete l;   // else the driver may still touch it: leaked on purpose (a stuck driver; a few bytes)
+    if (u != MMSYSERR_NOERROR) own.release();   // the driver may still touch it: leaked on purpose (a stuck driver; a few bytes); otherwise `own` frees it here
     return rc;
   }
   HMIDIOUT h_;
@@ -156,7 +158,8 @@ class WinMm : public MidiBackend {
     if (idx < 0) return nullptr;
     HMIDIOUT h = nullptr;
     if (midiOutOpen(&h, (UINT)idx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR || !h) return nullptr;   // e.g. MMSYSERR_ALLOCATED: another program has the device (WinMM drivers are mostly exclusive)
-    return std::make_shared<WinOut>(h);
+    // NAT-032: the handle has no owner until the wrapper exists; if its allocation throws, close the handle here and report the ordinary open-failed result (null).
+    try { return std::make_shared<WinOut>(h); } catch (...) { midiOutClose(h); return nullptr; }
   }
   bool openInput(int64_t key, std::shared_ptr<MidiRxRing> ring) override {
     int idx;
