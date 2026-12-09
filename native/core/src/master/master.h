@@ -80,6 +80,19 @@ class MasterProcessor {
   bool metersOn() const { return meters_; }
   uint32_t meterDropped() const { return mdrop_; }   // messages lost because the host did not pop (the queue is kMeterQueue deep: the oldest goes)
   uint32_t silentBlocks() const { return sk_; }      // quanta the SILENCE SHORTCUT skipped (for tests)
+  // SLEEP (native only, exact): while the input is silent the suppressor skips work that is an identity on its state, so the output and the state are bit for bit those of a run that never skipped.
+  // Windows that are all +0 skip the FFTs (about 0.1 s after the sound stops); once the analysis has settled (about 45 s) and every ring is +0 the whole call is counter arithmetic. A non-zero sample, or a
+  // changed suppressor setting, wakes it at once. setSleep(false) is the off switch the tests compare against (default on; -DTHUNDER_MASTER_NO_SLEEP builds it off).
+  void setSleep(bool on);
+  // THE DITHER FLOOR (off = 0, the default: the processor is then exactly the worklet). The effects hosts add +-1e-18 of anti-denormal dither to everything they output while awake, and a clocked effect
+  // (Retrigger, Grains, Scramble, Glitch: ELECTRO has one) keeps its host awake for good, so the master's input is never exactly zero and could never sleep. With a floor > 0 a block whose largest
+  // sample is at or under it (1e-15, -300 dBFS: a million times below one float32 step of anything audible) is replaced by exact zeros before the chain, as the NaN / +-64 guard already replaces junk.
+  // That is the one approximation in this change: the output differs from the unfloored run by about 1e-18 absolute while the dither lasts, and by far less than a float32 step after. The sleep itself
+  // stays exact: tests compare it with the sleep switched off AT THE SAME FLOOR. LiveHost sets it on its master chain; renders and every golden test leave it 0.
+  void setSilenceFloor(double f) { flo_ = f > 0 ? f : 0; }
+  bool sleeping() const;                  // the suppressor is on and replaying calls as counter arithmetic (the last call was, or the next silent one will be)
+  uint32_t supLightHops() const;          // hops whose window was all zero (the FFTs skipped)
+  uint32_t supSleptCalls() const;         // quanta replayed as counter arithmetic
 
  private:
   bool quantum(float* L, float* R, int n);
@@ -88,7 +101,7 @@ class MasterProcessor {
   std::unique_ptr<Loudness> inLu_, outLu_;
   bool on_sup_ = false, on_comp_ = false, on_lim_ = false, dead_ = false;
   double inPk_ = 0, outPk_ = 0, tpMax_ = 0, compGr_ = 0, nq_ = 0, ms_ = 0, fr_ = 0, load_ = 0;
-  double zr_ = 0; uint32_t sk_ = 0;
+  double zr_ = 0, flo_ = 0; uint32_t sk_ = 0;
   MasterMeter q_[kMeterQueue]; int qh_ = 0, qn_ = 0; uint32_t mdrop_ = 0;
 };
 

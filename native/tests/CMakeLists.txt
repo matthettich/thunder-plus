@@ -367,6 +367,15 @@ add_executable(test_delay_zero test_delay_zero.cpp)
 target_link_libraries(test_delay_zero PRIVATE thunder_core)
 target_include_directories(test_delay_zero PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
 add_test(NAME delay_zero COMMAND test_delay_zero)
+# N1 master sleep: the suppressor's sleep on silence is bit for bit the run that never sleeps (suppressor on / off, meters, rates, block sizes), and it really sleeps after the tail
+add_executable(test_master_sleep test_master_sleep.cpp)
+target_link_libraries(test_master_sleep PRIVATE thunder_core)
+target_include_directories(test_master_sleep PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+if(NOT MSVC)
+  target_compile_options(test_master_sleep PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME master_sleep COMMAND test_master_sleep)
+set_tests_properties(master_sleep PROPERTIES TIMEOUT 900)
 
 # U10: the beat clock against the core processor's own clock output (tools/beat-dump.mjs, a Node vm) and the effects nodes' delayed readers.
 add_executable(test_beat test_beat.cpp)

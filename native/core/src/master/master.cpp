@@ -11,6 +11,11 @@
 namespace thunder {
 namespace {
 
+#ifdef THUNDER_MASTER_NO_SLEEP
+constexpr bool kSleepDefault = false;
+#else
+constexpr bool kSleepDefault = true;
+#endif
 const double TAU = 3.141592653589793 * 2;   // Math.PI * 2
 inline double dbToLin(double d) { return js_pow(10, d / 20); }
 inline double linToDb(double x) { return 20 * std::log10(std::max(x, 1e-12)); }   // (std::log10: V8's is its own fdlibm port)
@@ -76,7 +81,11 @@ class Suppressor {
     for (int i = 0; i < N; i++) win_[(size_t)i] = f32(std::sqrt(0.5 - 0.5 * std::cos(TAU * i / N)));
     setFocus();
   }
-  void set(const P& np) { p = np; setFocus(); }
+  void set(const P& np) {
+    const bool same = np.depth == p.depth && np.sharp == p.sharp && np.sel == p.sel && np.atk == p.atk && np.rel == p.rel && np.lo == p.lo && np.hi == p.hi && np.mix == p.mix && np.delta == p.delta;
+    p = np; setFocus();
+    if (!same) { fixedA_ = false; rz_ = false; }   // (SLEEP: a changed setting wakes it; the analysis has to settle again under it)
+  }
   void setFocus() {
     const double lo = p.lo, hi = p.hi, binHz = sr_ / N;
     for (int k = 0; k < K; k++) {
@@ -85,34 +94,76 @@ class Suppressor {
     }
   }
   int latency() const { return N + D; }
+  // SLEEP (exact, N1 master sleep): the heavy work of a hop (the loads, the four FFTs, the gain, the overlap) is arithmetic on the window; a window that is all +0 gives all-zero
+  // spectra, a zero gain and a zero overlap-add, so those steps are skipped when the window is provably zero (zrun_ >= N: the last N input samples were all +0 bits) and the analysis
+  // (analyse(true)) runs with m = 0, the same arithmetic as before. Once the analysis state itself has stopped moving (pw_ and redS_ unchanged by a zero-fed analysis) and every ring
+  // holds only +0, the whole call is replayed as counter arithmetic (skipZero). Every skip is an identity on the state, so the output is bit for bit the unskipped one (test master_sleep).
+  void setSleep(bool on) { sleepOn_ = on; if (!on) { rz_ = false; fixedA_ = false; } }
+  bool sleeping() const { return rz_ && fixedA_ && scr0_ && sleepOn_; }   // the last call (or the next) is pure counter arithmetic
+  uint32_t lightHops() const { return lightHops_; }     // hops whose window was all zero (FFTs skipped)
+  uint32_t sleptCalls() const { return sleptCalls_; }   // process() calls replayed by skipZero
+  static bool bitsZero(const float* a, int n) { uint32_t o = 0; for (int i = 0; i < n; i++) { uint32_t u; std::memcpy(&u, a + i, 4); o |= u; } return o == 0; }
   void process(float* L, float* R, int n) {
+    const bool allz = sleepOn_ && bitsZero(L, n) && bitsZero(R, n);
+    if (!allz) rz_ = false;   // a non-zero sample wakes it: this whole call runs normally (state is exactly what the unskipped run has)
+    if (allz && rz_ && fixedA_ && scr0_) { skipZero(n); sleptCalls_++; return; }
     if (stage_) step();
     for (int i = 0; i < n; i++) {
       inL_[(size_t)w_] = L[i]; inR_[(size_t)w_] = R[i];
+      { uint32_t a, b; std::memcpy(&a, L + i, 4); std::memcpy(&b, R + i, 4); zrun_ = (a | b) == 0 ? (zrun_ < kZSat ? zrun_ + 1 : zrun_) : 0; }
       const double dl = dryL_[(size_t)dw_], dr = dryR_[(size_t)dw_]; dryL_[(size_t)dw_] = L[i]; dryR_[(size_t)dw_] = R[i]; if (++dw_ == M) dw_ = 0;   // (x + 1) % M, without the division
       if (++w_ == N) w_ = 0;
       const double wl = olaL_[(size_t)rd_], wr = olaR_[(size_t)rd_]; olaL_[(size_t)rd_] = 0; olaR_[(size_t)rd_] = 0; if (++rd_ == M) rd_ = 0;
       if (p.delta) { L[i] = f32(dl - wl); R[i] = f32(dr - wr); }
       else { L[i] = f32(dl + (wl - dl) * p.mix); R[i] = f32(dr + (wr - dr) * p.mix); }
-      if (++cnt_ >= H) { cnt_ = 0; if (stage_) finish(); stage_ = 1; rdSnap_ = rd_; step(); }
+      if (++cnt_ >= H) { cnt_ = 0; if (stage_) finish(); stage_ = 1; rdSnap_ = rd_; zwin_ = sleepOn_ && zrun_ >= N; step(); }
     }
+    if (allz && !rz_ && fixedA_ && scr0_ && zrun_ >= kDeepZ && zrun_ >= nextTry_) {   // the rings are zero by the arithmetic of the run lengths; scan once to be sure (rare: only once the analysis has settled)
+      rz_ = ringsZero(); if (!rz_) nextTry_ = zrun_ + 1024;
+    }
+  }
+  bool ringsZero() const {
+    return bitsZero(inL_.data(), N) && bitsZero(inR_.data(), N) && bitsZero(dryL_.data(), M) && bitsZero(dryR_.data(), M) && bitsZero(olaL_.data(), M) && bitsZero(olaR_.data(), M);
+  }
+  // The call process() would make on n all-zero samples with the rings all +0, the analysis settled (fixedA_) and the scratch zero (scr0_): every step() is then an identity on the state, so only the counters move:
+  // the stage machine (one step at the top of the call, a hop's finish + step 1 at each hop edge), the hop count, the three ring positions and rdSnap_. The output block is already +0 bits (= what the rings give).
+  void skipZero(int n) {
+    if (stage_) stage_ = stage_ == 4 ? 0 : stage_ + 1;
+    zrun_ = zrun_ + n < kZSat ? zrun_ + n : kZSat;
+    int done = 0;
+    while (done < n) {
+      const int t = std::min(n - done, H - cnt_);
+      cnt_ += t; done += t;
+      if (cnt_ >= H) { cnt_ = 0; rdSnap_ = (rd_ + done) % M; stage_ = 2; }   // finish() of the last hop (an identity), then step 1 (an identity): stage 2 waits
+    }
+    w_ = (w_ + n) % N; dw_ = (dw_ + n) % M; rd_ = (rd_ + n) % M;
   }
   void finish() { while (stage_) step(); }
   void step() {
     const int st = stage_; double *reL = reL_.data(), *imL = imL_.data(), *reR = reR_.data(), *imR = imR_.data();
-    if (st == 1) { for (int i = 0; i < N; i++) { const int j = (w_ + i) & (N - 1); reL[i] = inL_[(size_t)j] * (double)win_[(size_t)i]; imL[i] = 0; reR[i] = inR_[(size_t)j] * (double)win_[(size_t)i]; imR[i] = 0; } fft_.run(reL, imL, false); }
-    else if (st == 2) { fft_.run(reR, imR, false); analyse(); }
-    else if (st == 3) { gain(); fft_.run(reL, imL, true); }
-    else { fft_.run(reR, imR, true); overlap(); stage_ = 0; return; }
+    if (st == 1) {
+      if (zwin_) {   // the window is all +0: its spectra are all zero (a zero window times the Hann, then the FFT of zeros), so the loads and the first FFT are skipped; the scratch is made zero once
+        if (!scr0_) { std::fill(reL_.begin(), reL_.end(), 0.0); std::fill(imL_.begin(), imL_.end(), 0.0); std::fill(reR_.begin(), reR_.end(), 0.0); std::fill(imR_.begin(), imR_.end(), 0.0); scr0_ = true; }
+        lightHops_++;
+      } else {
+        fixedA_ = false; scr0_ = false;
+        for (int i = 0; i < N; i++) { const int j = (w_ + i) & (N - 1); reL[i] = inL_[(size_t)j] * (double)win_[(size_t)i]; imL[i] = 0; reR[i] = inR_[(size_t)j] * (double)win_[(size_t)i]; imR[i] = 0; } fft_.run(reL, imL, false);
+      }
+    }
+    else if (st == 2) { if (scr0_) analyse(true); else { fft_.run(reR, imR, false); analyse(false); } }
+    else if (st == 3) { if (!scr0_) { gain(); fft_.run(reL, imL, true); } }
+    else { if (!scr0_) { fft_.run(reR, imR, true); overlap(); } stage_ = 0; return; }
     stage_ = st + 1;
   }
-  void analyse() {
+  void analyse(bool zeroIn) {
     const double *reL = reL_.data(), *imL = imL_.data(), *reR = reR_.data(), *imR = imR_.data();
     float* db = db_.data();
     const double av = 1 - js_exp(-((double)H / sr_) / 0.06);
+    uint64_t chg = 0;   // SLEEP: any pw_ / redS_ value that this analysis changed (bit pattern)
     for (int k = 0; k < K; k++) {
-      const double m = (reL[k] * reL[k] + imL[k] * imL[k] + reR[k] * reR[k] + imR[k] * imR[k]) * 0.5;
-      pw_[(size_t)k] += (m - pw_[(size_t)k]) * av; db[k] = f32(10 * std::log10(pw_[(size_t)k] + 1e-20));
+      const double m = zeroIn ? 0.0 : (reL[k] * reL[k] + imL[k] * imL[k] + reR[k] * reR[k] + imR[k] * imR[k]) * 0.5;   // (zeroIn: the scratch is all zero, the sum is +0)
+      const double o = pw_[(size_t)k]; pw_[(size_t)k] += (m - pw_[(size_t)k]) * av; db[k] = f32(10 * std::log10(pw_[(size_t)k] + 1e-20));
+      uint64_t a, b; std::memcpy(&a, &o, 8); std::memcpy(&b, &pw_[(size_t)k], 8); chg |= a ^ b;
     }
     const double sharp = clampd(p.sharp, 0, 1);   // safe on its own: sharp > 1 would index pre[] past K (chain.cpp clamps too); in 0..1 this is the identity
     const double oct = 0.25 + (1 - sharp) * 1.25, half = js_pow(2, oct / 2); double* pre = pre_.data();
@@ -136,7 +187,11 @@ class Suppressor {
       red_[(size_t)k] = f32(m);
     }
     const double fr = (double)H / sr_, ca = js_exp(-fr / std::max(0.001, p.atk / 1000)), cr = js_exp(-fr / std::max(0.005, p.rel / 1000));
-    for (int k = 0; k < K; k++) { const double t = red_[(size_t)k], c = t > redS_[(size_t)k] ? ca : cr; redS_[(size_t)k] = f32(t + ((double)redS_[(size_t)k] - t) * c); }
+    for (int k = 0; k < K; k++) {
+      const double t = red_[(size_t)k], c = t > redS_[(size_t)k] ? ca : cr; const float o = redS_[(size_t)k]; redS_[(size_t)k] = f32(t + ((double)redS_[(size_t)k] - t) * c);
+      uint32_t a, b; std::memcpy(&a, &o, 4); std::memcpy(&b, &redS_[(size_t)k], 4); chg |= (uint64_t)(a ^ b);
+    }
+    fixedA_ = sleepOn_ && zeroIn && chg == 0;   // a zero-fed analysis that moved nothing: the next one (same parameters, same zero input) moves nothing either
   }
   void gain() {
     double *reL = reL_.data(), *imL = imL_.data(), *reR = reR_.data(), *imR = imR_.data();
@@ -172,6 +227,10 @@ class Suppressor {
   std::vector<float> db_, env_; std::vector<double> pre_, pw_;
   std::vector<float> red_, redS_, tmp_, fw_, dryL_, dryR_;
   int stage_ = 0, rdSnap_ = 0, w_ = 0, cnt_ = 0, rd_ = 0, dw_ = 0;
+  // SLEEP bookkeeping (not audio state): zrun_ the trailing run of all-+0 input frames (saturating), zwin_ this hop's window is all zero, scr0_ the four scratch arrays are all zero, fixedA_ the analysis
+  // state is at its fixed point under zero input, rz_ every ring was scanned and holds only +0 (valid while the input stays +0).
+  static constexpr int kZSat = 1 << 30, kDeepZ = 2 * N + D + H + 4 * 128;   // (the last window with a sample in it ends N after it; its overlap-add is read out D + N later; plus the stage steps' delay)
+  int zrun_ = 0, nextTry_ = 0; bool sleepOn_ = kSleepDefault, zwin_ = false, scr0_ = true, fixedA_ = false, rz_ = false; uint32_t lightHops_ = 0, sleptCalls_ = 0;
 };
 
 // ---- Compressor --------------------------------------------------------------------------------------------------------------------
@@ -349,6 +408,11 @@ void MasterProcessor::set(const MasterSet& s) {
   }
 }
 
+void MasterProcessor::setSleep(bool on) { sup_->setSleep(on); }
+bool MasterProcessor::sleeping() const { return on_sup_ ? sup_->sleeping() : false; }
+uint32_t MasterProcessor::supLightHops() const { return sup_->lightHops(); }
+uint32_t MasterProcessor::supSleptCalls() const { return sup_->sleptCalls(); }
+
 int MasterProcessor::latencySup() const { return on_sup_ ? Suppressor::N + Suppressor::D : 0; }
 int MasterProcessor::latencyLim() const { return on_lim_ ? lim_->latency() : 0; }
 int MasterProcessor::latency() const { return latencySup() + latencyLim(); }
@@ -374,6 +438,10 @@ bool MasterProcessor::process(float* L, float* R, int frames) {
 bool MasterProcessor::quantum(float* L, float* R, int n) {
   using clock = std::chrono::steady_clock;
   const auto t0 = clock::now();
+  if (flo_ > 0) {   // SLEEP: a block that is nothing but the anti-denormal dither is silence (see setSilenceFloor); a NaN fails the test and goes the normal way
+    bool low = true; for (int i = 0; i < n; i++) if (!(std::fabs((double)L[i]) <= flo_ && std::fabs((double)R[i]) <= flo_)) { low = false; break; }
+    if (low) { std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n); }
+  }
   bool sil = false;
   if (zr_ >= lim_->L + 8 && !on_sup_ && (!on_lim_ || lim_->env > 1 - 1e-9) && (!on_comp_ || comp_->quiet()) && (!meters_ || (inLu_->quiet() && outLu_->quiet()))) {
     sil = true; for (int i = 0; i < n; i++) if (L[i] != 0 || R[i] != 0) { sil = false; break; }
