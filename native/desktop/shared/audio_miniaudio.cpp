@@ -240,7 +240,7 @@ class MaOut : public AudioOut {
     refreshLatency();   // control thread: WASAPI's figures are settled once the stream runs
     return true;
   }
-  void close() override { if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }   // stops the callback
+  void close() override { std::lock_guard<std::mutex> g(nameM_); if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }   // stops the callback. nameM_: onReroute (poller thread, still running during LiveHost::stop) never reads dev_ while it is uninitialised
   int state() const override { return init_ ? (int)ma_device_get_state(&dev_) : 0; }
   std::string name() const override { std::lock_guard<std::mutex> g(nameM_); return name_; }
   int periodFrames() const override { return period_; }
@@ -253,8 +253,9 @@ class MaOut : public AudioOut {
   std::string deviceId() const override { return id_; }
   // NAT-007: the tick thread, once per reroute the notification counted (never the audio callback, never miniaudio's notify thread): the new endpoint's name and latency figures.
   void onReroute() override {
+    std::lock_guard<std::mutex> g(nameM_);   // held across the refresh: close() takes it too, so dev_ stays initialised while it is read
     if (!init_ || closing_.load()) return;
-    { std::lock_guard<std::mutex> g(nameM_); name_ = dev_.playback.name; }
+    name_ = dev_.playback.name;
     refreshLatency();
   }
  private:
@@ -290,7 +291,7 @@ class MaOut : public AudioOut {
   std::atomic<int> latency_{0}, hw_{0};
   std::atomic<bool> lost_{false}, closing_{false};
   std::atomic<int> reroutes_{0};
-  mutable std::mutex nameM_;   // name_: written by open() and onReroute() (control / tick threads), read by name() from any non-audio thread
+  mutable std::mutex nameM_;   // name_ (open / onReroute write, name() reads) and dev_ between close() and onReroute(); never taken by the audio callback
 };
 
 // ---- the input ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
