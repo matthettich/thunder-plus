@@ -91,7 +91,9 @@ void resolvePendingLocked() {
   }
 }
 std::mutex g_loadM;  // the three loads (project / song / kit) run one at a time, as g_life made them before; shutdown never takes it
-rtlog g_lrt;         // A5's clock-drift logger on the live callback
+rtlog g_lrt;         // A5's clock-drift logger on the live callback. Written by the AUDIO CALLBACK only while a stream runs (NAT-036): another thread asks for a reset with g_lrtReset and the callback does it
+std::atomic<bool> g_lrtReset{false};   // NAT-036: a reset is wanted; the callback performs it at its next start, then clears this (reset first, clear after: a snapshot reads `pending` until the logger is whole again)
+std::atomic<int> g_lrtSr{0};           // the logger's sample rate for the snapshot text (g_lrt.sample_rate itself is the callback's)
 tpa::XrunGate g_xrun;   // the stream's xrun count since the A5 run began: fed to g_lrt by the status poll (verify-n2 F2)
 std::atomic<double> g_loadAvg{0.0}; std::atomic<int> g_cbFrames{0};   // F4b: the AVERAGE load (no peak hold) and the last callback's size, for the tuner line
 std::atomic<int> g_cbMax{0};   // F4d: the largest callback of this stream (the callback raises it, the tuner zeroes it on a new stream): the buffer must hold two of THESE, whatever the burst is
@@ -434,6 +436,7 @@ void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frames) {
   Live* lv = static_cast<Live*>(dev->pUserData);
   tpa::LiveEngine* e = lv->audioEng.load(std::memory_order_acquire);
   if (frames == 0) return;   // (noFixedSizedCallback: the size is the device's; nothing to render, and no period to measure against)
+  if (g_lrtReset.load(std::memory_order_acquire)) { rtlog_reset(&g_lrt, (int)dev->sampleRate); g_lrtReset.store(false, std::memory_order_release); }   // NAT-036: one atomic read a callback; the reset is a dozen stores
   if (!e) { std::memset(out, 0, sizeof(float) * 2 * (size_t)frames); return; }
   rtlog_begin(&g_lrt, t0);
   const int64_t hostF = e->hostFrameNow();
@@ -585,7 +588,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
                    g.aaSetBuf = (int32_t(*)(void*, int32_t))dlsym(g.aaLib, "AAudioStream_setBufferSizeInFrames"); g.aaCap = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getBufferCapacityInFrames");
                    g.aaBurst = (int32_t(*)(void*))dlsym(g.aaLib, "AAudioStream_getFramesPerBurst"); } }
   g_tune.stream = nullptr; g_tune.lastX = 0; g_tune.grows = 0; g_tune.buf = 0; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; g_cbMax.store(0, std::memory_order_relaxed);
-  rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.restart();
+  rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_lrtSr.store((int)g.device.sampleRate, std::memory_order_relaxed); g_lrtReset.store(false, std::memory_order_release); g_xrun.restart();   // the stream is not started yet (ma_device_start is below): no callback
   g.eng.set(eng);
   g.audioEng.store(eng.get(), std::memory_order_release);   // before the stream starts: the callback never sees a half-made engine
   int started;
@@ -842,10 +845,11 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStats
 TPA_JNI_CATCH("nativeStats", env->NewStringUTF("{}"))
 }
 
-JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { TPA_JNI_TRY std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { rtlog_reset(&g_lrt, (int)g.device.sampleRate); g_xrun.beginRun(); }  TPA_JNI_CATCH("nativeRtReset", (void)0) }
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtReset(JNIEnv*, jobject) { TPA_JNI_TRY std::lock_guard<std::mutex> dl(g_dev); if (g.deviceInit) { g_lrtSr.store((int)g.device.sampleRate, std::memory_order_relaxed); g_lrtReset.store(true, std::memory_order_release); g_xrun.beginRun(); }  TPA_JNI_CATCH("nativeRtReset", (void)0) }   // NAT-036: the callback resets the logger (it was reset here, under g_dev, which the callback never takes)
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRtSnapshot(JNIEnv* env, jobject) { TPA_JNI_TRY
   char b[600];
-  tpa::formatRtSnapshot(b, sizeof b, g_lrt.sample_rate, rtlog_read(&g_lrt), g_outLat.ms());
+  if (g_lrtReset.load(std::memory_order_acquire)) { std::snprintf(b, sizeof b, "{\"pending\":1,\"sr\":%d}", g_lrtSr.load(std::memory_order_relaxed)); return env->NewStringUTF(b); }   // NAT-036: a reset the callback has not done yet (Rt.kt reads `pending`, as for the N0 host)
+  tpa::formatRtSnapshot(b, sizeof b, g_lrtSr.load(std::memory_order_relaxed), rtlog_read(&g_lrt), g_outLat.ms());
   return env->NewStringUTF(b);
 TPA_JNI_CATCH("nativeRtSnapshot", env->NewStringUTF("{}"))
 }
