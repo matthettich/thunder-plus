@@ -132,6 +132,17 @@ int main() {
   { auto n = be->port(11)->copy().size(); ms(100); CHECK(be->port(11)->copy().size() == n, "nothing is sent after the engine is gone"); }
   // and the engine comes back up with the same manager
   mo = nullptr; CHECK(host.start(true, &err) == 48000 && mm.running(), "a second start: MIDI runs again");
+  // NAT-009: input that arrived while no engine ran (a whole note) and half a CC in the parser must not reach the next session; the half message must not be completed by the new session's first byte
+  { auto ring = be->ring(21); CHECK(ring != nullptr, "the input ring survives the engine");
+    const uint8_t stale[3] = {0x90, 0x40, 0x64}, half[2] = {0xB0, 0x07}; ring->push(hostNowNs(), half, 2); ms(150); host.drainEvents();   // the running reader parses the half: the port's parser now holds B0 07
+    host.shutdown();
+    ring->push(hostNowNs(), stale, 3);   // no reader runs: it waits in the ring
+    mo = nullptr; CHECK(host.start(true, &err) == 48000 && mm.running(), "a third start");
+    const uint8_t tail[1] = {0x55}, fresh[3] = {0x90, 0x41, 0x50}; ring->push(hostNowNs(), tail, 1); ring->push(hostNowNs(), fresh, 3);
+    std::string evs; for (int i = 0; i < 100 && evs.find("[144,65,80]") == std::string::npos; i++) { ms(20); evs += host.drainEvents(); }
+    CHECK(evs.find("[144,65,80]") != std::string::npos, "the new session's own note arrives: %s", evs.substr(0, 300).c_str());
+    CHECK(evs.find("[144,64,100]") == std::string::npos, "a note queued before the restart is not delivered: %s", evs.substr(0, 300).c_str());
+    CHECK(evs.find("[176,7,85]") == std::string::npos, "a half message from before the restart is not completed by the new session: %s", evs.substr(0, 300).c_str()); }
   host.shutdown();
 
   // a port whose open FAILED is retried on later scans; a port that opened is not reopened

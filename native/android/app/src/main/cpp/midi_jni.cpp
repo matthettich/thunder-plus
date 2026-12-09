@@ -136,12 +136,15 @@ JavaVM* g_vm = nullptr;
 
 namespace tpa {
 // B3: the reader runs only while a live engine has the MIDI-in sink. Start: a new generation. Stop: the reader leaves at its next pass (a pass is bounded: 64 non-blocking receives per port); joined with a
-// bound of 200 ms, detached after that (its generation is stale, so it exits by itself and a later start cannot meet two readers). The ports stay attached: the next start reads them again.
+// bound of 200 ms, detached after that (its generation is stale, so it exits by itself and a later start cannot meet two readers). The ports stay attached: the next start reads them again (after clearing their parsers and queued input: NAT-008).
 void midiInStart() {
   InTable& t = inTable();
   std::thread old;
   { std::lock_guard<std::mutex> lk(t.mu);
     if (t.run) return;
+    // NAT-008: a new engine is a new MIDI session: each port's parser and the device-side queue are cleared before the reader exists (the old reader, if one lingers, is stale and needs this lock for a pass).
+    // An AMidi port keeps queuing while nobody reads; without this a half message and the stopped interval's events would reach the new engine.
+    for (auto& p : t.v) { uint8_t junk[1024]; tpa::midiInSessionReset(p->parser, [&] { int32_t op = 0; size_t n = 0; int64_t ts = 0; return AMidiOutputPort_receive(p->port, &op, junk, sizeof junk, &n, &ts) > 0; }); }
     t.run = true; t.gen++; old = std::move(t.th);
     g_inFault.clear(); t.th = std::thread(inReader, t.gen); }
   if (old.joinable()) old.detach();
