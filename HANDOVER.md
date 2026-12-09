@@ -1877,7 +1877,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
-**Master sleep, the silence floor (9 Dec, native #719):** decide whether the live engine may zero a master input block whose peak is at or under 1e-15 (-300 dBFS). ON: the master's suppressor sleeps on ELECTRO too (about 25 us a quantum less while stopped), and the output differs from today's by up to 3.5e-18. OFF (as merged): bit for bit today's output, and the sleep only engages on songs with no clocked effect (Retrigger, Grains, Scramble, Glitch). Say "floor on" or "floor off".
+~~**Master sleep, the silence floor (9 Dec, native #719)**~~ **Owner said "floor on" (9 Dec, 14:55): set to 1e-15 in `LiveHost::create` (native PR, branch `n1/master-floor-on`).** The master's suppressor now sleeps on ELECTRO too; the output differs from the unfloored engine by up to 3.5e-18.
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
