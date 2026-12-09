@@ -10,7 +10,15 @@
 #include <new>
 #include <string>
 #include <vector>
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+// Clang before 22 does not define __SANITIZE_THREAD__ (nor, before 15, __SANITIZE_ADDRESS__): ask __has_feature too
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#  define LIVE_TEST_SANITIZED 1
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#    define LIVE_TEST_SANITIZED 1
+#  endif
+#endif
+#if defined(__GLIBC__) && !defined(LIVE_TEST_SANITIZED)
 #define ALLOC_AUDIT 1
 #include <execinfo.h>
 #include <dlfcn.h>
