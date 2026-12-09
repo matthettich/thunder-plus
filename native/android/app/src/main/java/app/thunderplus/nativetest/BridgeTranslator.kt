@@ -243,7 +243,7 @@ object BridgeTranslator {
             "pad.chop" -> {
                 if (!j.has("pad")) return refuse("pad.chop needs pad")
                 val s = j.optJSONArray("slices")
-                val pts = DoubleArray(s?.length() ?: 0) { s!!.optDouble(it, Double.NaN) }
+                val pts = DoubleArray(minOf(s?.length() ?: 0, 64)) { s!!.optDouble(it, Double.NaN) }   // NAT-012: the core reads at most 64 points: a longer array is not even materialized
                 if (pts.any { it.isNaN() || it < 0 }) return refuse("pad.chop: a slice point is not a number")
                 val n = j.optInt("n", pts.size).coerceIn(2, 64)
                 call(LiveCall.PadChop(j.optInt("pad"), num(j, "loopSecs") ?: 0.0, n, pts))

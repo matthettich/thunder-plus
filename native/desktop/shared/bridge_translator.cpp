@@ -186,8 +186,9 @@ Translation translate(const std::string& raw) {
     c.op = Op::PadChop;
     if (j.get("pad").missing()) return refuse("pad.chop needs pad");
     Json s = j.arr("slices");
-    for (size_t i = 0; i < s.size(); i++) { Json e = s.at(i); const double d = e.isNum() ? e.asNum() : NAN; if (std::isnan(d) || d < 0) return refuse("pad.chop: a slice point is not a number"); c.pts.push_back(d); }
-    int n = ival(j, "n", (int)c.pts.size()); n = n < 2 ? 2 : n > 64 ? 64 : n;
+    for (size_t i = 0; i < s.size() && i < 64; i++) { Json e = s.at(i);   // NAT-012: the core reads at most 64 points: the rest of a long array is not even copied
+      const double d = e.isNum() ? e.asNum() : NAN; if (std::isnan(d) || d < 0) return refuse("pad.chop: a slice point is not a number"); c.pts.push_back(d); }
+    int n = ival(j, "n", (int)(s.size() < 64 ? s.size() : 64)); n = n < 2 ? 2 : n > 64 ? 64 : n;
     c.n = n; c.pad = ival(j, "pad", 0); double ls; c.loopSecs = numOf(j, &ls, "loopSecs") ? ls : 0.0;
     return callOf(std::move(c));
   }

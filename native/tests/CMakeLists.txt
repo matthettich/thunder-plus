@@ -636,6 +636,16 @@ else()
   add_test(NAME pump COMMAND test_pump)   # no directory: prints FAIL and exits 1
 endif()
 
+# NAT-003: the debug-only guard against two audio threads inside PumpGate (fxpump.cpp contract); no pump library needed.
+add_executable(test_pump_gate test_pump_gate.cpp)
+target_link_libraries(test_pump_gate PRIVATE thunder_core)
+target_include_directories(test_pump_gate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+if(NOT MSVC)
+  find_package(Threads REQUIRED)
+  target_link_libraries(test_pump_gate PRIVATE Threads::Threads)
+endif()
+add_test(NAME pump_gate COMMAND test_pump_gate)
+
 # PS (1 Dec): the pump spare: every pump type rests and wakes with and without the spare path, bit-identical; stale / missing spares fall back; threads (the TSan target).
 add_executable(test_pump_spare test_pump_spare.cpp)
 target_link_libraries(test_pump_spare PRIVATE thunder_core)

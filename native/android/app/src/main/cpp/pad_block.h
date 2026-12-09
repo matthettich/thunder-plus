@@ -30,5 +30,17 @@ std::shared_ptr<PadBlock> adoptPadBlock(float* b, Make make) {
 inline std::shared_ptr<PadBlock> adoptPadBlock(float* b) {
   return adoptPadBlock(b, [](float* q) { return std::make_shared<PadBlock>(q); });
 }
+
+// NAT-012: the bridge's size preflight, run BEFORE anything is allocated or copied from the caller's payload. THUNDER_LIVE_E_LIMIT (the core's own answer) when `frames` frames of `ch` float channels
+// are beyond the core's one-pad frame limit, its one-pad byte ceiling, or the host's whole pad budget (`budget`, bytes; 0 = no host budget known): such an upload could never be adopted, so its
+// staging buffer is never made. 0 = go on (the core still judges the exact remaining budget). Pure: no allocation, no lock.
+inline int padUploadCheck(int64_t frames, int ch, uint64_t budget) {
+  if (frames < 1 || ch < 1 || frames > THUNDER_LIVE_MAX_PAD_FRAMES) return THUNDER_LIVE_E_LIMIT;
+  const uint64_t bytes = (uint64_t)frames * (uint64_t)ch * 4u;
+  if (bytes > (uint64_t)THUNDER_RENDER_MAX_PAD_BYTES || (budget != 0 && bytes > budget)) return THUNDER_LIVE_E_LIMIT;
+  return 0;
+}
+// NAT-012: the chop's slice points: the core reads at most 64 (live.h pad_hits), so a longer array is cut to its first 64 before it is copied.
+constexpr size_t kMaxChopPoints = 64;
 }  // namespace tpa
 #endif

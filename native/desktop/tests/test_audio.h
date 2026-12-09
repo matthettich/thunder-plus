@@ -25,10 +25,12 @@ class ManualOut : public tpd::AudioOut {
 // H7: a hand-driven output that records its configuration, can refuse a device id, report latency / period and be "lost" (as the OS does when a device is unplugged).
 #include <atomic>
 #include <mutex>
+#include <thread>
 #include <set>
 struct ConfigCtl {
   std::mutex m; std::vector<tpd::AudioConfig> opened; std::set<std::string> missing;   // `missing`: out ids that will not open
   std::atomic<bool> lost{false}; std::atomic<int> reroutes{0};
+  std::atomic<int> rerouteCalls{0}; std::atomic<size_t> audioTid{0}, rerouteTid{0}; std::atomic<int> extraLat{0};   // NAT-007: onReroute() calls, the threads of tick() / onReroute(), a latency the "new device" has
   double rate = 48000;
   bool canExclusive = false, exclusiveFails = false;   // N4: a Windows-like output (exclusive possible) / a device that refuses exclusive mode
   std::vector<bool> attempts;                          // N4: every open attempt's mode, in order (true = exclusive)
@@ -53,14 +55,16 @@ class ConfigOut : public tpd::AudioOut {
   int state() const override { return started_ ? 3 : 0; }
   std::string name() const override { return cfg_.outId.empty() ? "Default Out" : "Out " + cfg_.outId; }
   int periodFrames() const override { return cfg_.bufferFrames ? cfg_.bufferFrames : 256; }
-  int latencyFrames() const override { return periodFrames() + 64; }
+  int latencyFrames() const override { return periodFrames() + 64 + ctl_->extraLat.load(); }
   int hwLatencyFrames() const override { return 64; }
   bool exclusive() const override { return exc_; }
   std::string sharedWhy() const override { return why_; }
   bool lost() const override { return ctl_->lost.load(); }
   int reroutes() const override { return ctl_->reroutes.load(); }
+  void onReroute() override { ctl_->rerouteTid = std::hash<std::thread::id>()(std::this_thread::get_id()); ctl_->rerouteCalls++; }
   std::string deviceId() const override { return cfg_.outId; }
   std::vector<float> tick(int frames) {
+    ctl_->audioTid = std::hash<std::thread::id>()(std::this_thread::get_id());
     std::vector<float> b((size_t)frames * 2, 0.f);
     if (cb_ && started_) { const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); cb_(user_, b.data(), frames, ns); }
     return b;

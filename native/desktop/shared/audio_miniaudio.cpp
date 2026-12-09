@@ -228,7 +228,7 @@ class MaOut : public AudioOut {
     });
     if (!eo.ok) { if (err) *err = eo.err; return false; }
     exclusive_ = eo.exclusive; why_ = eo.why;
-    init_ = true; id_ = want_.outId; *sampleRate = (double)dev_.sampleRate; name_ = dev_.playback.name;
+    init_ = true; id_ = want_.outId; *sampleRate = (double)dev_.sampleRate; { std::lock_guard<std::mutex> g(nameM_); name_ = dev_.playback.name; }
     period_ = (int)dev_.playback.internalPeriodSizeInFrames;
     haveId_ = haveId; if (haveId) id_ma_ = id;
     refreshLatency();
@@ -242,7 +242,7 @@ class MaOut : public AudioOut {
   }
   void close() override { if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }   // stops the callback
   int state() const override { return init_ ? (int)ma_device_get_state(&dev_) : 0; }
-  std::string name() const override { return name_; }
+  std::string name() const override { std::lock_guard<std::mutex> g(nameM_); return name_; }
   int periodFrames() const override { return period_; }
   int latencyFrames() const override { return latency_.load(std::memory_order_relaxed); }
   int hwLatencyFrames() const override { return hw_.load(std::memory_order_relaxed); }
@@ -251,6 +251,12 @@ class MaOut : public AudioOut {
   bool lost() const override { return lost_.load(std::memory_order_relaxed); }
   int reroutes() const override { return reroutes_.load(std::memory_order_relaxed); }
   std::string deviceId() const override { return id_; }
+  // NAT-007: the tick thread, once per reroute the notification counted (never the audio callback, never miniaudio's notify thread): the new endpoint's name and latency figures.
+  void onReroute() override {
+    if (!init_ || closing_.load()) return;
+    { std::lock_guard<std::mutex> g(nameM_); name_ = dev_.playback.name; }
+    refreshLatency();
+  }
  private:
   // CONTROL THREAD (open, start): what sits between the callback and the speaker, in the ENGINE's frames = the callback's buffer (as many periods as miniaudio keeps queued: UNVERIFIED on CoreAudio, where it is one;
   // on WASAPI the larger of period x periods and the endpoint buffer granted) plus the device's own delay (CoreAudio: the device / safety-offset / stream properties; WASAPI: GetStreamLatency). Stored in atomics the poller reads.
@@ -284,6 +290,7 @@ class MaOut : public AudioOut {
   std::atomic<int> latency_{0}, hw_{0};
   std::atomic<bool> lost_{false}, closing_{false};
   std::atomic<int> reroutes_{0};
+  mutable std::mutex nameM_;   // name_: written by open() and onReroute() (control / tick threads), read by name() from any non-audio thread
 };
 
 // ---- the input ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

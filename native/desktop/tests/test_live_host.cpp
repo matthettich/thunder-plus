@@ -34,6 +34,13 @@ int main() {
   auto k = host.kitLoad("{\"t\":\"kit.load\",\"kit\":" + std::string(K) + ",\"rev\":1}");
   CHECK(k.ok && k.pads > 0, "kit.load: rc %d, %d pads rendered, %d skipped", k.rc, k.pads, k.skipped);
   CHECK(host.fit(3, 0, &fr, &fj) && !fr.pending, "after the kit there is a verdict: %s", fj.substr(0, 160).c_str());
+  { // NAT-012: a pad / variation upload larger than the core's limits is refused BEFORE anything is allocated or copied (the buffers below are tiny: a bridge that copied `frames` floats would read far past them)
+    const uint8_t tiny[16] = {0};
+    CHECK(host.padTake(0, tiny, nullptr, (int)THUNDER_LIVE_MAX_PAD_FRAMES + 1, 48000) == THUNDER_LIVE_E_LIMIT, "padTake: more frames than the core's limit");
+    CHECK(host.padTake(0, tiny, nullptr, (1 << 27) + 1, 48000) == THUNDER_LIVE_E_LIMIT, "padTake: a mono pad above the 512 MiB ceiling");
+    CHECK(host.padTake(0, tiny, tiny, 1 << 27, 48000) == THUNDER_LIVE_E_LIMIT, "padTake: a stereo pad of 1 GiB");
+    CHECK(host.varSet(0, 'g', 1, 0, tiny, (1 << 27) + 1, 48000) == THUNDER_LIVE_E_LIMIT, "varSet: a variation above the ceiling");
+    CHECK(host.padTake(0, tiny, nullptr, 0, 48000) == -1 && host.varSet(0, 'g', 1, 0, tiny, 0, 48000) == -1, "zero frames keep their old answer"); }
   CHECK(host.play(0, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 1, 0, 0) == 0, "play");
   // drive the callback in 480-frame blocks the way a device does, a little faster than real time
   double peak = 0; bool finite = true; std::string events;
