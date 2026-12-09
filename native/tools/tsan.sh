@@ -5,8 +5,8 @@
 # Prints the number of UNIQUE reports (by the pair of top frames) and the per-test exit codes (66 = TSan reported). Reports are in BUILD_DIR/logs.
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd)
-B=${1:-/tmp/thunder-tsan}
-T=${TSAN_TARGETS:-"test_desktop_live_host test_desktop_audio_session test_desktop_session test_desktop_start_rollback test_desktop_desktop_api test_desktop_thread_guard test_desktop_input_capture test_desktop_midi_manager test_desktop_pump test_chains_host test_chains_threads test_live_threads test_live_chains_threads test_live_capi_dead test_live_free test_live_pool test_live_reset test_live_idle test_live_midi test_live_transport test_midi_api test_midiport"}
+B=$(realpath -m "${1:-/tmp/thunder-tsan}")
+T=${TSAN_TARGETS:-"test_desktop_live_host test_desktop_audio_session test_desktop_session test_desktop_start_rollback test_desktop_desktop_api test_desktop_thread_guard test_desktop_input_capture test_desktop_midi_manager test_desktop_pump test_chains_host test_chains_threads test_live_threads test_live_chains_threads test_live_capi test_live_capi_dead test_live_free test_live_pool test_live_reset test_live_events test_live_idle test_live_midi test_live_transport test_midi_api test_midiport"}
 F="-fsanitize=thread -g -O1 -fno-omit-frame-pointer"
 cmake -G Ninja -S "$H" -B "$B" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="${CC:-gcc}" -DCMAKE_CXX_COMPILER="${CXX:-g++}" \
   -DCMAKE_C_FLAGS="$F" -DCMAKE_CXX_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_CXX_FLAGS_RELEASE="-O1 -g" -DCMAKE_C_FLAGS_RELEASE="-O1 -g" >/dev/null
