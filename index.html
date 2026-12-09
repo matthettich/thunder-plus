@@ -28355,7 +28355,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 795;
+const BUILD = 796;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37387,7 +37387,7 @@ idleTick(glitchScan, 100, () => !!ctx && ctx.state === 'running' && !document.hi
    the app (the song and kit are saved first). */
 const dropTip = {ts:[]};
 function dropNote(){
-  if (!tp || !tp.on || latOf() === 'playback') return;
+  if (!tp || !tp.on || tp.nc || latOf() === 'playback') return;   // (build 796: not while the native engine plays: the page's buffer is not what is heard; N2-PAGE-CLIENT 4.3 row 23)
   const now = performance.now(); dropTip.ts = dropTip.ts.filter(t => now - t < 60000); dropTip.ts.push(now);
   if (dropTip.ts.length < 4) return; dropTip.ts = [];
   try { if (localStorage.getItem('thunderplus-seen-droptip')) return; localStorage.setItem('thunderplus-seen-droptip', '1'); } catch(e){ return; }
@@ -39214,6 +39214,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [796, '9 Dec', ['Native app: the “Playback keeps dropping out, set Audio buffer to Safest?” tip no longer shows while the native engine plays (that setting is the page’s own buffer, not what you hear there).']],
   [795, '9 Dec', ['Native app (Android, Mac, Windows): pressing PLAY no longer freezes the page for seconds while the song starts (the Fold 8 showed a 2.3 s stall and a “dropouts” warning). The page still prepares your pads for the native engine, but one at a time after the song has started instead of all before it.']],
   [794, '8 Dec', ['Android app (native engine): Record a sample... can fetch the take from the phone’s input (the app had no way to read it back), and PATTERN takes are cut at the pattern edges on the phone as on the desktop app. Native takes (phone and computer) are placed by when their first frame reached the input, not by when Record was handled: a few ms closer to the grid, the same every take.']],
   [793, '8 Dec', ['Android app (native engine): the recorder can use the phone’s microphone or a USB audio input once the Android app has it (it asks for the microphone the first time).']],
