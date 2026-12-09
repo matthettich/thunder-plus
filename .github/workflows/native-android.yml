@@ -6,10 +6,12 @@ name: Native Android
 on:
   push:
     branches: [native]
-    paths: ['native/**', '.github/workflows/native-android.yml']
+    # NAT-041: everything triggers except what no job here reads. These jobs also build from files OUTSIDE native/ (index.html and the other root web assets that copyWebAssets / copy_web.cmake bundle, dsp/, io/vendor/miniaudio,
+    # lxr/, electron/icons-beta, THIRD_PARTY_NOTICES.md), so an allow-list of paths kept going stale; a deny-list cannot skip a relevant change. Later patterns win: this workflow file is re-included after the .github/ exclusion.
+    paths: ['**', '!docs/**', '!HANDOVER.md', '!README.md', '!CLAUDE.md', '!.github/**', '.github/workflows/native-android.yml']
   pull_request:
     branches: [native]
-    paths: ['native/**', '.github/workflows/native-android.yml']
+    paths: ['**', '!docs/**', '!HANDOVER.md', '!README.md', '!CLAUDE.md', '!.github/**', '.github/workflows/native-android.yml']
   workflow_dispatch:
     inputs:
       release:

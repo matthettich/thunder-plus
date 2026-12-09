@@ -1,6 +1,8 @@
 #include "update_check.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cctype>
 #include <mutex>
 #include <thread>
@@ -66,6 +68,13 @@ ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffi
   return best;
 }
 
+namespace { std::atomic<int> g_workers{0}; }   // NAT-034: detached check threads still running (constant-initialised, trivial destructor: safe to read during static destruction)
+bool updateWorkersIdle(int timeoutMs) {
+  const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+  while (g_workers.load() > 0) { if (std::chrono::steady_clock::now() >= end) return false; std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+  return true;
+}
+
 struct UpdateChecker::Ctx {
   std::string version; Hooks h;
   std::mutex m; bool alive = true, busy = false; std::string avail, availUrl;
@@ -80,7 +89,9 @@ std::string UpdateChecker::stateJson() const { std::lock_guard<std::mutex> g(c_-
 void UpdateChecker::check(bool byHand, std::function<void(bool)> done) {
   { std::lock_guard<std::mutex> g(c_->m); if (c_->busy) { if (done) done(true); return; } c_->busy = true; }
   std::shared_ptr<Ctx> c = c_;
+  g_workers++;   // before the thread exists, so a shell that checks right after check() cannot miss it
   std::thread([c, byHand, done = std::move(done)] {
+    struct Leave { ~Leave() { g_workers--; } } leave;   // the LAST thing the worker does (after every hook call, early return included)
     std::string body; bool ok = false; ReleaseInfo r;
     try { ok = c->h.httpGet && c->h.httpGet(kReleasesFeed, &body); if (ok) { bool readable = false; r = newestRelease(body, kNativeAssetSuffix, &readable); ok = readable; } } catch (...) { ok = false; }
     const bool newer = ok && r.found && versionNewer(r.version, c->version);

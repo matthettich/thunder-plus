@@ -502,5 +502,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   CoUninitialize();
   UnregisterClassW(wc.lpszClassName, inst);
   if (bgBrush) DeleteObject(bgBrush);   // P3-10: the class is gone, the brush is ours to free
-  return gm == -1 ? 1 : (int)msg.wParam;   // P3-10: GetMessageW == -1 is an error, not success
+  const int rc = gm == -1 ? 1 : (int)msg.wParam;   // P3-10: GetMessageW == -1 is an error, not success
+  // NAT-034: a detached update check may still be inside WinHTTP (httpGet) or a message box; returning from here would run the static destructors (g_plat ...) under it. Leave without them instead.
+  if (!tpd::updateWorkersIdle(1500)) ExitProcess((UINT)rc);
+  return rc;   // P3-10: GetMessageW == -1 is an error, not success
 }
