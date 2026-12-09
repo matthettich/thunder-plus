@@ -29,7 +29,6 @@
 
 #include <atomic>
 #include <cassert>
-#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -166,8 +165,7 @@ void pump_ctl_gated(void (*fn)(void*), void* user) { CtlGate g; fn(user); }   //
 // NAT-003: DEBUG BUILDS ONLY (no code, no atomics in a release build). The contract above says every pump host of the process runs on ONE audio thread: pump_io is shared. This checks the part a gate can see:
 // two threads inside a PumpGate at the same moment. The same thread may nest gates (a renew inside a block's gate). An overlap is counted and asserts (a test can turn the abort off).
 namespace {
-std::atomic<uintptr_t> g_gateOwner{0};      // the thread inside a gate now (the address of its t_gateTag), 0 = none
-thread_local char t_gateTag;
+std::atomic<int> g_gateIn{0};               // threads inside a per-block gate now (outermost entries only). A count, not an owner: with an owner, the first thread leaving while the second was still inside cleared the record
 thread_local int t_gateDepth = 0;
 std::atomic<unsigned> g_gateOverlaps{0};
 std::atomic<bool> g_gateAbort{true};
@@ -176,16 +174,14 @@ unsigned pump_gate_overlaps() { return g_gateOverlaps.load(); }
 void pump_gate_abort_on_overlap(bool on) { g_gateAbort.store(on); }
 static void gateEnter() {
   if (t_gateDepth++ > 0) return;
-  uintptr_t none = 0;
-  if (!g_gateOwner.compare_exchange_strong(none, (uintptr_t)&t_gateTag)) {
+  if (g_gateIn.fetch_add(1) != 0) {
     g_gateOverlaps.fetch_add(1);
     assert(!g_gateAbort.load() && "pump: two audio threads inside PumpGate at once (fxpump.cpp: ONE AUDIO THREAD ONLY)");
   }
 }
 static void gateLeave() {
   if (--t_gateDepth > 0) return;
-  uintptr_t me = (uintptr_t)&t_gateTag;
-  g_gateOwner.compare_exchange_strong(me, 0);   // (after an overlap the owner is the other thread: leave it)
+  g_gateIn.fetch_sub(1);
 }
 #define TPUMP_GATE_ENTER() gateEnter()
 #define TPUMP_GATE_LEAVE() gateLeave()

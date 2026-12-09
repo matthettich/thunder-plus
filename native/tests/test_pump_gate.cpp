@@ -28,6 +28,18 @@ int main() {
   go = true; t.join();
   { PumpGate f(true); }
   CHECK(pump_gate_overlaps() == base + 1, "a solo entry after the overlap is clean");
+  // the FIRST thread in leaves first and comes back while the second is still inside: still an overlap (an owner record cleared by the first leaver missed this one)
+  { std::atomic<int> st{0};
+    auto* a = new PumpGate(true);                                   // this thread is in first
+    std::thread u([&] { PumpGate b(true); st = 1; while (st.load() != 2) std::this_thread::yield(); });
+    while (st.load() == 0) std::this_thread::yield();
+    CHECK(pump_gate_overlaps() == base + 2, "the second thread's entry is counted");
+    delete a;                                                       // the first one leaves, the second stays inside
+    { PumpGate c(true); }                                           // and the first comes back
+    CHECK(pump_gate_overlaps() == base + 3, "re-entering while the other thread is still inside is counted");
+    st = 2; u.join(); }
+  { PumpGate g(true); }
+  CHECK(pump_gate_overlaps() == base + 3, "and a solo entry after it is clean");
   std::printf("pump_gate (debug guard): %s\n", fails ? "FAIL" : "ok");
 #else
   { PumpGate a(true); PumpGate b(true); CHECK(a.ok && b.ok, "release: the gate admits"); }

@@ -125,7 +125,8 @@ unsigned currentBufferFrames(const ma_device_id*, bool) { return 0; }
 unsigned hardwareLatencyFrames(const ma_device_id*, bool) { return 0; }
 #endif
 
-// N4: the output's delay on Windows. CONTROL THREAD only (open / start): it makes COM calls.
+// N4: the output's delay on Windows. CONTROL THREAD (open / start) or the POLLER (onReroute); never the audio callback: it makes a COM call (a direct call on miniaudio's IAudioClient: no thread here initialises COM for it,
+// as open / start never did).
 // WASAPI says it in IAudioClient::GetStreamLatency (the pipeline's delay beyond the frames the client has handed over: in shared mode the audio engine's period plus the endpoint's, in exclusive mode the device's own buffering);
 // miniaudio keeps the client in ma_device::wasapi.pAudioClientPlayback. Returns DEVICE frames; 0 when it cannot tell (not WASAPI, the call failed, a figure over one second is nonsense).
 #if defined(_WIN32) && defined(MA_SUPPORT_WASAPI)
@@ -229,7 +230,7 @@ class MaOut : public AudioOut {
     if (!eo.ok) { if (err) *err = eo.err; return false; }
     exclusive_ = eo.exclusive; why_ = eo.why;
     init_ = true; id_ = want_.outId; *sampleRate = (double)dev_.sampleRate; { std::lock_guard<std::mutex> g(nameM_); name_ = dev_.playback.name; }
-    period_ = (int)dev_.playback.internalPeriodSizeInFrames;
+    period_.store((int)dev_.playback.internalPeriodSizeInFrames, std::memory_order_relaxed);
     haveId_ = haveId; if (haveId) id_ma_ = id;
     refreshLatency();
     return true;
@@ -243,7 +244,7 @@ class MaOut : public AudioOut {
   void close() override { std::lock_guard<std::mutex> g(nameM_); if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }   // stops the callback. nameM_: onReroute (poller thread, still running during LiveHost::stop) never reads dev_ while it is uninitialised
   int state() const override { return init_ ? (int)ma_device_get_state(&dev_) : 0; }
   std::string name() const override { std::lock_guard<std::mutex> g(nameM_); return name_; }
-  int periodFrames() const override { return period_; }
+  int periodFrames() const override { return period_.load(std::memory_order_relaxed); }
   int latencyFrames() const override { return latency_.load(std::memory_order_relaxed); }
   int hwLatencyFrames() const override { return hw_.load(std::memory_order_relaxed); }
   bool exclusive() const override { return exclusive_; }
@@ -255,15 +256,25 @@ class MaOut : public AudioOut {
   void onReroute() override {
     std::lock_guard<std::mutex> g(nameM_);   // held across the refresh: close() takes it too, so dev_ stays initialised while it is read
     if (!init_ || closing_.load()) return;
+    // WHAT A REROUTE REWRITES (miniaudio 0.11, read 9 Dec): WASAPI's reinit rewrites playback.name, the internal rate / period / periods, the endpoint buffer size and the IAudioClient pointer, all BEFORE it sends the
+    // notification that counted this reroute, so they are settled for THIS reroute when the tick gets here. A SECOND reroute may be rewriting them while this reads: the worst case is a figure mixed from two devices
+    // (and a name cut between two), put right by the refresh that second reroute's own notification causes; the old IAudioClient is never released by miniaudio's reinit (its known leak), so a pointer read a moment
+    // early is still a live object. CoreAudio's reinit rewrites the rate / period / periods but NOT playback.name: the name is asked for (the device the default-following stream is on now).
+    period_.store((int)dev_.playback.internalPeriodSizeInFrames, std::memory_order_relaxed);   // the new device's period: periodFrames(), and the CoreAudio latency sum below
+#if defined(__APPLE__)
+    char nm[MA_MAX_DEVICE_NAME_LENGTH + 1] = {0};
+    if (!haveId_ && ma_device_get_name(&dev_, ma_device_type_playback, nm, sizeof nm, nullptr) == MA_SUCCESS && nm[0]) name_ = nm;   // (only a stream opened on the default follows it; property reads, no g_ctx state)
+#else
     name_ = dev_.playback.name;
+#endif
     refreshLatency();
   }
  private:
-  // CONTROL THREAD (open, start): what sits between the callback and the speaker, in the ENGINE's frames = the callback's buffer (as many periods as miniaudio keeps queued: UNVERIFIED on CoreAudio, where it is one;
+  // CONTROL THREAD (open, start) and the POLLER (onReroute, under nameM_): what sits between the callback and the speaker, in the ENGINE's frames = the callback's buffer (as many periods as miniaudio keeps queued: UNVERIFIED on CoreAudio, where it is one;
   // on WASAPI the larger of period x periods and the endpoint buffer granted) plus the device's own delay (CoreAudio: the device / safety-offset / stream properties; WASAPI: GetStreamLatency). Stored in atomics the poller reads.
   void refreshLatency() {
     const double devRate = dev_.playback.internalSampleRate > 0 ? (double)dev_.playback.internalSampleRate : (double)dev_.sampleRate;
-    double queued = (double)period_ * (double)(dev_.playback.internalPeriods ? dev_.playback.internalPeriods : 1);
+    double queued = (double)period_.load(std::memory_order_relaxed) * (double)(dev_.playback.internalPeriods ? dev_.playback.internalPeriods : 1);
     unsigned hw = 0;
 #if defined(_WIN32) && defined(MA_SUPPORT_WASAPI)
     queued = (double)wasapiQueuedFrames(&dev_);
@@ -287,7 +298,8 @@ class MaOut : public AudioOut {
     else if (n->type == ma_device_notification_type_rerouted) s->reroutes_.fetch_add(1);
   }
   ma_device dev_{}; bool init_ = false; Callback cb_ = nullptr; void* user_ = nullptr; std::string name_, id_; AudioConfig want_;
-  int period_ = 0; bool exclusive_ = false, haveId_ = false; std::string why_; ma_device_id id_ma_{};
+  std::atomic<int> period_{0};   // written by open and onReroute (the poller), read by audioInfo: atomic
+  bool exclusive_ = false, haveId_ = false; std::string why_; ma_device_id id_ma_{};
   std::atomic<int> latency_{0}, hw_{0};
   std::atomic<bool> lost_{false}, closing_{false};
   std::atomic<int> reroutes_{0};
