@@ -108,5 +108,13 @@ int main() {
   { Plat p; p.delayMs = 300; p.feed = "[" + rel("v9.9.9") + "]"; std::atomic<int> got{0};
     { DesktopApi::Config c; c.version = "1.0.0"; DesktopApi api(&p, [&](const std::string&) { got++; }, c); api.handle("{\"ch\":\"thunder:upd-check\",\"id\":1,\"a\":[]}"); }
     std::this_thread::sleep_for(std::chrono::milliseconds(600)); CHECK(got == 0 && p.notes.empty(), "a check that ends after the app is gone says nothing"); }
+  // NAT-034: after the app is gone a shell asks updateWorkersIdle(): false while a detached check is still inside the platform, true once it has left; only then may the platform object die
+  { auto* p = new Plat; p->delayMs = 300; p->feed = "[" + rel("v9.9.9") + "]";
+    CHECK(updateWorkersIdle(0), "no check ever started: idle");
+    { DesktopApi::Config c; c.version = "1.0.0"; DesktopApi api(p, [&](const std::string&) {}, c); api.handle("{\"ch\":\"thunder:upd-check\",\"id\":1,\"a\":[]}"); }
+    CHECK(!updateWorkersIdle(20), "a check still in httpGet after DesktopApi is gone: not idle");
+    CHECK(updateWorkersIdle(3000), "idle once the check has finished");
+    delete p;   // the platform dies only now: the detached worker never touches it afterwards (ASan/TSan would flag it)
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
   DONE("test_update_check");
 }

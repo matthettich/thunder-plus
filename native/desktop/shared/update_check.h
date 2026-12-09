@@ -37,6 +37,10 @@ struct ReleaseInfo { bool found = false; std::string version, tag, url; };   // 
 // `*readable` (optional) is false when the text is not a JSON array / object at all (an unreadable feed is a failed check, not "you have the newest"); true for a readable feed with nothing eligible.
 ReleaseInfo newestRelease(const std::string& json, const std::string& assetSuffix = kNativeAssetSuffix, bool* readable = nullptr);
 
+// NAT-034: the check threads are detached and call the platform's hooks (httpGet can sit in WinHTTP for ~8 s). A shell whose platform object has static duration (Windows: g_plat) asks this after tearing the app down:
+// true = no check thread is running; false = one still is after `timeoutMs`, so the shell must leave with ExitProcess (no static destructors) instead of returning from main.
+bool updateWorkersIdle(int timeoutMs);
+
 class UpdateChecker {
  public:
   struct Hooks {
