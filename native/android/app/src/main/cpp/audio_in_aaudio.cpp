@@ -49,6 +49,8 @@ class AAudioIn : public AudioIn {
       cfg.performanceProfile = ma_performance_profile_low_latency;
       cfg.noFixedSizedCallback = MA_TRUE;            // the callback gets what AAudio hands over (as the output does, live_jni.cpp): no intermediary buffer; the ring takes any size
       cfg.aaudio.inputPreset = attempt == 0 ? ma_aaudio_input_preset_unprocessed : ma_aaudio_input_preset_default;
+      cfg.aaudio.noAutoStartAfterReroute = MA_TRUE;   // R1 (Fable review of #708): miniaudio answers an AAudio stream error by reopening on the SYSTEM DEFAULT (also for a stream opened on a named device) and starting it again.
+                                                       // That would record another device under the old name, and the frame counter would run on across the reroute's gap, so every later take's hostNs0 would be early by the gap. Not restarted: `lost` instead (notify), and the page opens the input again.
       cfg.dataCallback = &AAudioIn::data;
       cfg.notificationCallback = &AAudioIn::notify;
       cfg.pUserData = this;
@@ -79,10 +81,11 @@ class AAudioIn : public AudioIn {
     AAudioIn* s = static_cast<AAudioIn*>(d->pUserData);
     if (in && frames) s->cb_(s->user_, static_cast<const float*>(in), (int)frames, s->channels_, hostNowNs());
   }
-  // miniaudio's own thread: atomics only. `stopped` while we did not ask for it = the device went away (unplugged).
+  // miniaudio's own threads (the reroute job thread, or the caller of stop): atomics only. `stopped` while we did not ask for it, or `rerouted` (the stream was reopened on the system default after an
+  // error: unplugged, or the default input changed) = this input is gone as it was opened. lost_ stays set until the next open().
   static void notify(const ma_device_notification* n) {
     AAudioIn* s = static_cast<AAudioIn*>(n->pDevice->pUserData);
-    if (n->type == ma_device_notification_type_stopped && !s->closing_.load()) s->lost_.store(true);
+    if ((n->type == ma_device_notification_type_stopped || n->type == ma_device_notification_type_rerouted) && !s->closing_.load()) s->lost_.store(true);
   }
   ma_device dev_{}; bool init_ = false; Callback cb_ = nullptr; void* user_ = nullptr; int channels_ = 0;
   std::atomic<bool> lost_{false}, closing_{false};

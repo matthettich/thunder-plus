@@ -147,7 +147,7 @@ object RecInput {
         if (c0 >= nch) return failBody("take: the take has $nch channels")
         val off = if (c.off < 0) 0L else c.off
         if (off > total) return failBody("take: off is past the end")
-        val n = if (c.n < 0 || off + c.n > total) total - off else c.n
+        val n = if (c.n < 0 || c.n > total - off) total - off else c.n   // R3: not `off + c.n > total` (a huge n overflows)
         if ((c1 - c0).toLong() * n * 4 > MAX_TAKE_CALL_BYTES) return failBody("take: at most 64 MiB per call: ask one channel (ch) or a range (off, n)")
         for (ch in c0 until c1) {
             var o = 0L
