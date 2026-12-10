@@ -127,6 +127,9 @@ int main() {
     FitResult h = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u, 0, false);
     std::string codes; for (auto& r : h.reasons) codes += r.code + " ";
     CHECK(codes.find("stretch") != std::string::npos && codes.find("sidechain") != std::string::npos && codes.find("font") != std::string::npos && codes.find("no-lxr") != std::string::npos && codes.find("no-chains") == std::string::npos, "synthetic fit codes: %s", codes.c_str());
+    { FitResult hs = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u | THUNDER_LIVE_CAP_CHAINS_SC, 0, false); std::string c2; for (auto& r : hs.reasons) c2 += r.code + " ";   // C3: a build with the chains sidechain plays scin / scout
+      CHECK(c2.find("sidechain") == std::string::npos && c2.find("stretch") != std::string::npos, "with CAP_CHAINS_SC no sidechain reason: %s", c2.c_str()); }
+    CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_CHAINS_SC) != 0, "C3: every build reports CAP_CHAINS_SC");
     const std::string emptyKit = R"({"voices":[]})";
     CHECK(songFit(R"({"insts":[],"chainOn":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "an empty song fits");
 #ifdef THUNDER_HAVE_PUMP
