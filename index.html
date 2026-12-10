@@ -26573,7 +26573,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) PB.v
    tp.nc, the context's advance is compared with performance.now(); the first window that is more than 2% off is kept (once per run, not a toast) as PB.ctxClk, a line of the playback report. */
 const ncCk = {w0:0, c0:0, stop:null, done:false};
 function ncCtxClk(){
-  if (!tp.nc){ ncCk.w0 = 0; return; }
+  if (!tp.nc || !ctx){ ncCk.w0 = 0; return; }   // (no page context at all: nothing to compare)
   const w = performance.now() / 1000, c = ctx.currentTime;
   if (!ncCk.w0 || ncCk.stop !== PB.stopT){ ncCk.w0 = w; ncCk.c0 = c; ncCk.stop = PB.stopT; ncCk.done = false; PB.ctxClk = ''; return; }
   if (w - ncCk.w0 < 5) return;
