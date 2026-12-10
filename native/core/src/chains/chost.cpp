@@ -185,7 +185,7 @@ bool ChainsHost::put(const Ev& e) {
   ev_[i] = e; nEv_++; return true;
 }
 bool ChainsHost::event(const SeqEvent& e) {
-  if (!ev_) { st_.droppedEvents++; return false; }   // not valid(): nothing can be queued
+  if (!valid()) { st_.droppedEvents++; return false; }   // not valid() (the event array or C3's send buffers failed): nothing can be queued
   Ev v; v.track = 0; v.p = 0; v.v = e.v; v.tks = e.tks;
   if (e.type == SEV_CHC) {
     if (!(e.t == e.t) || e.track < 0 || e.track >= kSongNT || e.p < 1 || e.p > chains::kBypSwitches + chains::kKnobs || !std::isfinite(e.v)) { st_.badEvents++; return false; }
