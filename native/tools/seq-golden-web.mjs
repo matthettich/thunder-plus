@@ -42,11 +42,20 @@ const LIVE_SONGS = [
   { id: 'electro-live-shift', file: 'sounds/ELECTRO.thunder', mode: 'song', live: { ops: [{ after: 25, shift: 0.37 }, { after: 60, shift: -0.011 }] } },
   { id: 'electro-cmds-live-all', file: 'sounds/ELECTRO.thunder', mode: 'song', edit: withCommands,
     live: { time0: 1234.5678, ops: [{ after: 25, shift: 0.37 }, { after: 40, bpm: 97.3 }, { after: 60, shift: -0.011 }, { after: 120, bpm: 'song' }] } },
+  // LIVE TRANSPOSE (n1/live-lxp; read by ctest `seq_live` and `live_lxp`). The page's `lxp.st` (core/seq-core.js's top-level `lxp`) is set as its worklet sets it
+  // (`case 'lxp': lxp.st = d.st | 0`): `lx0` before the first step (a transpose chosen while stopped: "the next PLAY"), `{after: N, lxp: st}` after the N-th step.
+  // These cases run makeSeq with o.live true (the JS reads lxp.st only then: index.html:23998); with once and sim on, `live` changes nothing else in seq-core.js
+  // (PL = live && !sim; wakeOk = once || live; the chop and MUT / GEN paths need !sim). `set` changes song fields before the run (a scale, so the snap after the transpose is exercised).
+  { id: 'electro-live-lxp', file: 'sounds/ELECTRO.thunder', mode: 'song', live: { ops: [{ after: 30, lxp: 5 }, { after: 90, lxp: -7 }, { after: 200, lxp: 12 }, { after: 400, lxp: 0 }, { after: 600, lxp: -60 }, { after: 700, lxp: 67 }] } },
+  { id: 'electro-live-lxp0', file: 'sounds/ELECTRO.thunder', mode: 'song', live: { lx0: 3, ops: [{ after: 150, lxp: -2 }] } },
+  { id: 'electro-cmds-live-lxp-scale', file: 'sounds/ELECTRO.thunder', mode: 'song', edit: withCommands, set: { scale: 2, sroot: 9 },
+    live: { lx0: -5, ops: [{ after: 64, lxp: 1 }, { after: 256, lxp: 4 }, { after: 512, lxp: -11 }] } },
 ];
 const LIVE_DIR = path.join(ROOT, 'native/tests/golden');
 function liveHarness() {
   const sctx = vm.createContext({ console, registerProcessor() {}, AudioWorkletProcessor: class { constructor() { this.port = { postMessage() {}, onmessage: null }; } }, sampleRate: 48000, currentTime: 0, currentFrame: 0 });
   vm.runInContext(seqCoreText() + '\n;globalThis.__u = { makeSeq, coreSeeded, corePlain, coreNum, FXC,' +
+    ' setLx(v){ lxp.st = v | 0; },' +
     ' load(s, v){ S = s; if (v){ if ("vtrk" in v) vtrk = v.vtrk; if ("NSLOT" in v) NSLOT = v.NSLOT; if (v.TFX) TFX = v.TFX; } busPlanH = null; busPlanVal = null; } };', sctx, { filename: 'seq-core.js' });
   return { ctx: sctx, U: sctx.__u };
 }
@@ -55,17 +64,20 @@ function runVm(H, text, mode, max, opt, live) {
   const j = JSON.parse(text), bpm = j.song.bpm;
   const Sv = vm.runInContext('(' + JSON.stringify(j.song) + ')', H.ctx), vars = vm.runInContext('({vtrk:false,NSLOT:16,TFX:{}})', H.ctx);
   H.U.load(Sv, vars);
-  H.ctx.__c = { mode, max, o: opt || {}, live: live ? JSON.parse(JSON.stringify({ time0: live.time0 ?? null, ops: live.ops.map(o => ({ ...o, ...(o.bpm === 'song' ? { bpm } : {}) })) })) : null };
+  const lxCase = !!(live && (live.lx0 != null || live.ops.some(o => o.lxp != null)));   // LXP cases only: o.live, lxp.st (the other goldens run exactly as before)
+  H.ctx.__c = { mode, max, o: opt || {}, lxCase, live: live ? JSON.parse(JSON.stringify({ time0: live.time0 ?? null, lx0: live.lx0 ?? 0, ops: live.ops.map(o => ({ ...o, ...(o.bpm === 'song' ? { bpm } : {}) })) })) : null };
   const rows = vm.runInContext(`(() => { const d = __c, o = d.o, L = d.live; return __u.coreSeeded(() => { const out = [];
-    const sq = __u.makeSeq(S, d.mode || 'song', {row:o.row || 0, loop:o.loop || null, once:!o.loop, sim:true});
+    if (d.lxCase) __u.setLx(L.lx0);
+    const sq = __u.makeSeq(S, d.mode || 'song', {row:o.row || 0, loop:o.loop || null, once:!o.loop, sim:true, ...(d.lxCase ? {live:true} : {})});
     if (L && L.time0 != null) sq.time = L.time0;
     for (let n = 0; sq.alive() && n < (d.max || 20000); n++){ const r = sq.step(); const row = {t:__u.coreNum(r.t), evs:r.evs.map(__u.corePlain)};
       if (L){ row.clk = {time:__u.coreNum(sq.time), base:__u.coreNum(sq.base), bt:__u.coreNum(sq.bt), btT:__u.coreNum(sq.btT), bpm:__u.coreNum(sq.bpm)};
-        for (const p of L.ops) if (p.after === n + 1){ if (p.bpm != null) sq.bpm = p.bpm; if (p.shift != null){ sq.base += p.shift; sq.time += p.shift; if (sq.btT != null) sq.btT += p.shift; } } }
+        for (const p of L.ops) if (p.after === n + 1){ if (p.lxp != null) __u.setLx(p.lxp); if (p.bpm != null) sq.bpm = p.bpm; if (p.shift != null){ sq.base += p.shift; sq.time += p.shift; if (sq.btT != null) sq.btT += p.shift; } } }
       out.push(row); }
     return out; }); })()`, H.ctx);
+  H.U.setLx(0);   // lxp.st is the context's global: back to 0 for the next case
   return { rows, bpm: j.song.bpm, live: L2(live, bpm) };
-  function L2(l, b) { return l ? { time0: l.time0 ?? null, ops: l.ops.map(o => ({ ...o, ...(o.bpm === 'song' ? { bpm: b } : {}) })) } : null; }
+  function L2(l, b) { return l ? { time0: l.time0 ?? null, ...(l.lx0 != null ? { lx0: l.lx0 } : {}), ops: l.ops.map(o => ({ ...o, ...(o.bpm === 'song' ? { bpm: b } : {}) })) } : null; }
 }
 function liveCases() {
   if (process.argv.includes('--no-live')) return true;
@@ -83,9 +95,10 @@ function liveCases() {
   fs.mkdirSync(LIVE_DIR, { recursive: true });
   for (const S of LIVE_SONGS) {
     let t0 = fs.readFileSync(path.join(ROOT, S.file), 'utf8'); if (S.edit) { const j = JSON.parse(t0); S.edit(j); t0 = JSON.stringify(j); }
+    if (S.set) { const j = JSON.parse(t0); Object.assign(j.song, S.set); t0 = JSON.stringify(j); }
     const { rows, bpm, live } = runVm(H, t0, S.mode, S.max || 0, S.opt || null, S.live), text = rows.map(r => JSON.stringify(r)).join('\n') + '\n';
     const counts = {}; for (const r of rows) for (const e of r.evs) counts[e.type] = (counts[e.type] || 0) + 1;
-    const now = { song: S.file, mode: S.mode, live, bpm, rows: rows.length, events: Object.values(counts).reduce((a, b) => a + b, 0), counts, sha256: sha(text),
+    const now = { song: S.file, mode: S.mode, live, ...(S.set ? { set: S.set } : {}), bpm, rows: rows.length, events: Object.values(counts).reduce((a, b) => a + b, 0), counts, sha256: sha(text),
       rowHashes: rows.map(r => crypto.createHash('sha256').update(JSON.stringify(r)).digest('hex').slice(0, 12)) };
     const gf = path.join(LIVE_DIR, `seq-${S.id}.json`);
     if (!UPDATE && !fs.existsSync(gf)) { console.log(`FAIL missing golden ${path.relative(ROOT, gf)} (compare mode never writes: use --update)`); bad = true; continue; }

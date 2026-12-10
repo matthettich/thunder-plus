@@ -445,16 +445,8 @@ int thunder_render_set_pad_sf(thunder_render* r, int pad, int font_id, int bank,
   if (r->dead || r->started) return THUNDER_RENDER_E_STATE;
   if (!padOk(pad) || font_id < 0 || font_id >= THUNDER_RENDER_MAX_FONTS || !r->fonts[font_id] || bank < 0 || bank > 16383 || prog < 0 || prog > 127) return THUNDER_RENDER_E_ARG;
   if ((!keys && nkeys) || (keys && (nkeys == 0 || nkeys > THUNDER_RENDER_MAX_SF_KEYS))) return THUNDER_RENDER_E_ARG;
-  sf::PadParams P; P.bank = bank; P.prog = prog;   // defaults: trans 0, velo 0.7, atk 1, rel 1, level 0, len 0
-  if (params) {
-    if (params->size < offsetof(thunder_render_sf_params, trans)) return THUNDER_RENDER_E_ARG;
-    thunder_render_sf_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q; q.velo = P.velo; q.atk = P.atk; q.rel = P.rel;
-    const size_t k = std::min<size_t>(params->size, sizeof q); std::memcpy(&q, params, k); q.size = (uint32_t)sizeof q;
-    if (q.reserved0 != 0) return THUNDER_RENDER_E_ARG;
-    if (!fin(q.trans) || q.trans < -128 || q.trans > 128 || !fin(q.velo) || q.velo < 0 || q.velo > 1 || !fin(q.atk) || q.atk < 0 || q.atk > 100 || !fin(q.rel) || q.rel < 0 || q.rel > 100 ||
-        !fin(q.level) || q.level < -200 || q.level > 200 || !fin(q.len) || q.len < 0 || q.len > 3600) return THUNDER_RENDER_E_ARG;
-    P.trans = q.trans; P.velo = q.velo; P.atk = q.atk; P.rel = q.rel; P.level = q.level; P.len = q.len;
-  }
+  sf::PadParams P;   // (render/live_cfg.h: the check the live host shares; bank / prog were checked above)
+  if (!sf_pad_params(params, bank, prog, &P)) return THUNDER_RENDER_E_ARG;
   uint8_t flags[128]; std::memset(flags, 0, sizeof flags);
   if (keys) for (size_t i = 0; i < nkeys; i++) { if (keys[i] > 127) return THUNDER_RENDER_E_ARG; flags[keys[i]] = 1; }
   TR_TRY {
@@ -555,6 +547,22 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
   else { if (V->kind != XKind::Mach) return LiveCfgErr::Arg; cfg.kind = LiveKind::Mach; cfg.mach = V->mach; cfg.mach.tune = V->tune; cfg.mach.drive = V->drive; cfg.mach.level = V->level; }
   *out = cfg;
   return LiveCfgErr::Ok;
+}
+
+bool sf_pad_params(const thunder_render_sf_params* params, int bank, int prog, sf::PadParams* out) {
+  if (!out || bank < 0 || bank > 16383 || prog < 0 || prog > 127) return false;
+  sf::PadParams P; P.bank = bank; P.prog = prog;   // defaults: trans 0, velo 0.7, atk 1, rel 1, level 0, len 0
+  if (params) {
+    if (params->size < offsetof(thunder_render_sf_params, trans)) return false;
+    thunder_render_sf_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q; q.velo = P.velo; q.atk = P.atk; q.rel = P.rel;
+    const size_t k = std::min<size_t>(params->size, sizeof q); std::memcpy(&q, params, k); q.size = (uint32_t)sizeof q;
+    if (q.reserved0 != 0) return false;
+    if (!fin(q.trans) || q.trans < -128 || q.trans > 128 || !fin(q.velo) || q.velo < 0 || q.velo > 1 || !fin(q.atk) || q.atk < 0 || q.atk > 100 || !fin(q.rel) || q.rel < 0 || q.rel > 100 ||
+        !fin(q.level) || q.level < -200 || q.level > 200 || !fin(q.len) || q.len < 0 || q.len > 3600) return false;
+    P.trans = q.trans; P.velo = q.velo; P.atk = q.atk; P.rel = q.rel; P.level = q.level; P.len = q.len;
+  }
+  *out = P;
+  return true;
 }
 
 size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType, double sr) {

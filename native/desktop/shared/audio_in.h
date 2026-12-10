@@ -22,6 +22,9 @@ class AudioIn {
   virtual bool start(std::string* err) = 0;
   virtual void close() = 0;                                  // stops; no callback runs after it returns
   virtual bool lost() const { return false; }                // the device stopped by itself (unplugged)
+  // REC (c): the OS's own capture timestamp, for the input latency (input_latency.h): device frame `framePos` (counted from the stream's start, at the DEVICE's rate) entered the ADC at `timeNs` on host_clock.h's clock.
+  // CONTROL side only (the drain thread, about once a second); never from the capture callback. false: not known (default; the desktop's miniaudio path keeps it, so nothing changes there).
+  virtual bool captureTimestamp(int64_t* framePos, int64_t* timeNs) { (void)framePos; (void)timeNs; return false; }
 };
 using AudioInFactory = std::function<std::unique_ptr<AudioIn>()>;
 

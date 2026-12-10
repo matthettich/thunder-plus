@@ -8,8 +8,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <thread>
 
+#include "app_scheme.h"   // readWholeFile (n1/live-soundfont)
 #include "pad_block.h"
 #include "pad_filler.h"
 #include "load_meter.h"
@@ -198,6 +200,18 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
   return r;
 }
 
+// n1/live-soundfont: the GM font's bytes from the page's files (nullptr when there is no web folder or no such file). The caller's thread (a load), never the control or the audio thread.
+static std::shared_ptr<std::vector<uint8_t>> gmFontBytes(const std::string& webDir) {
+  if (webDir.empty()) return nullptr;
+  std::string text;
+  if (!readWholeFile(webDir + "/" + tpa::kGmFontPath, &text) || text.empty()) return nullptr;
+  return std::make_shared<std::vector<uint8_t>>(text.begin(), text.end());
+}
+static bool haveGmFont(const std::string& webDir) {
+  if (webDir.empty()) return false;
+  std::error_code ec; return std::filesystem::is_regular_file(std::filesystem::u8path(webDir + "/" + tpa::kGmFontPath), ec);
+}
+
 LoadResult LiveHost::kitLoad(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);
   std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots; std::shared_ptr<std::function<void()>> hook;
@@ -210,6 +224,9 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   if (!kitDoc->parse(*kitText)) return fail(-3, "the kit is unreadable");   // NAT-020: a refusal changes nothing: the published pads and the cached kit stay as they are
   auto psP = std::make_shared<tpa::PadSet>();
   if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get())) return fail(-3, "the kit is unreadable");   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
+  tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont (the control thread exists only while the engine does: a raw pointer, no cycle through the task)
+  std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
+  std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs) ? gmFontBytes(web) : nullptr;
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
@@ -226,6 +243,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
     }
+    tpa::applySfPads(L, *psP, *sfs, gmP.get());   // n1/live-soundfont: the SoundFont pads (a refused one is silent and marked for SongFit)
     r = thunder_live_pads_publish(L); if (r) return r;
     tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
     pend->published.store(true);            // NAT-021: a wait that timed out while this ran learns of the success from here (an atomic: no lock on the control thread)
@@ -265,8 +283,11 @@ LoadResult LiveHost::padSet(const std::string& raw) {
   if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return fail(-3, "pad.set: the slot is not a voice of the kit");   // (rendered outside every lock)
   const bool rendered = !psP->pads.empty();
   const int s = (int)slot;
+  tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
+  std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
+  std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, s) ? gmFontBytes(web) : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = s; pend->rendered = rendered;
-  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
     if (eng_.get() == eng) {
       if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; pendKit_.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -282,8 +303,9 @@ bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* jso
   // Review P2-2: life_ only to copy the engine and the two texts (shared_ptrs: they keep the strings alive); songFit parses the whole song (up to 16 MiB) and runs OUTSIDE it, so a shutdown / start / reset never waits behind a fit (the nativePadTake rule, A3).
   std::shared_ptr<std::string> song, kit; FitFn fitFn;
   uint32_t caps = thunder_live_caps();
+  std::shared_ptr<tpa::LiveEngine> fitEng; std::string web;   // n1/live-soundfont: the engine kept alive while songFit reads its SoundFont state
   { std::lock_guard<std::mutex> lk(life_);
-    auto eng = eng_.get();
+    auto eng = eng_.get(); fitEng = eng; web = webDir_;
     if (eng) resolvePendingLocked();   // NAT-021: a load that timed out running and then published
     if (!eng || !songText_) { if (json) *json = "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}"; return false; }
 #ifdef THUNDER_LIVE_F_CHAINS
@@ -291,6 +313,7 @@ bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* jso
 #endif
     song = songText_; kit = kitText_; fitFn = fitFn_; }
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
+  ctx.sfGmFont = haveGmFont(web); ctx.sf = fitEng ? &fitEng->sfState() : nullptr;   // n1/live-soundfont
   tpa::FitResult r = (fitFn ? fitFn : FitFn(tpa::songFit))(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, hasLxr(), ctx);
   if (json) *json = r.json(rev);
   if (out) *out = std::move(r);

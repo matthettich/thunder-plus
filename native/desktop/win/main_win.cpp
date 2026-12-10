@@ -473,6 +473,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Thunder Plus", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1400, 900, nullptr, nullptr, inst, nullptr);
 
   tpd::ShellCore::Options o; o.nullAudio = g_nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
+  o.webDir = g_webDir;   // n1/live-soundfont: the GM font (sounds/FluidR3Mono_GM.sf3) for SoundFont pads
   o.devices = tpd::makeMiniaudioEnumerator(); o.input = [] { return tpd::makeMiniaudioIn(); };   // N4 (as the Mac): the OS device list and every input channel, over miniaudio's WASAPI backend (Settings > Audio)
   o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };

@@ -217,6 +217,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
   o.selfTest = _selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest
   o.onSelfTest = [me](bool ok, const std::string& rep) { std::printf("SELFTEST %s\n%s", ok ? "PASS" : "FAIL", rep.c_str()); std::fflush(stdout); _exit(ok ? 0 : 1); };   // _exit: the worker and audio threads are not unwound (L-9)
   { NSArray* sup = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES); if (sup.count) o.dataDir = S([sup[0] stringByAppendingPathComponent:@"Thunder Plus Native"]); }   // recovery copy, picked-paths list (its own folder: the Electron app uses "Thunder Plus")
+  o.webDir = _webDir;   // n1/live-soundfont: the GM font (sounds/FluidR3Mono_GM.sf3) for SoundFont pads
   _core.reset(new tpd::ShellCore(_plat.get(), o));
   if (!_pendingOpen.empty()) { logOpen(_pendingOpen); _core->api().openPath(_pendingOpen); _pendingOpen.clear(); }   // into DesktopApi's one pending slot now: a newer open request replaces it there (newest wins), a late drain cannot overwrite it
 
