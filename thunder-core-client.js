@@ -288,7 +288,7 @@
   function current() { return verdict && !verdict.pending && !noVerdict(verdict) && verdict.sref === host.S() && verdict.ver === host.songVer() && !stale(); }
   function stale() { return sentRef !== host.S() || sentVer !== host.songVer() || (host.lxp ? host.lxp() | 0 : 0) !== lxpSent; }
 
-  var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet' };
+  var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet', 'notes-from': 'a pump effect takes its notes from a track' };
   function reasonText(v) { var r = v && v.reasons && v.reasons[0]; return r ? (TEXT[r] || String(r)) : 'the native engine cannot play this song'; }
 
   // The reason as the toasts word it (B2 #12-#17): the playback report keeps the technical text above.
@@ -452,7 +452,7 @@
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset();
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false;   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
@@ -460,7 +460,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; LL.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
@@ -1037,8 +1037,25 @@
     var v = w ? 1 : 0; if (!force && LL.sent === v) return;
     LL.sent = v; send({ t: 'lowlat.set', on: v });
   }
+  /* MIDI CLOCK FOLLOW (hello caps.clockFollow; native live.h section 10, docs/port/CLOCK-FOLLOW-NOTES.md "`clock.follow {on}`" on `native`): `clock.follow {on:true}` goes only while the native engine plays the song AND the page's
+     MIDI clock in setting is on (host.clkIn()); `{on:false}` when either stops being true (STOP, fall-back, a stopped / lost / rebuilt engine). While it is on the shell stops sending the clock bytes to the page (the core follows them).
+     A shell without caps.clockFollow is never sent it (and the page keeps handing a PLAY with MIDI clock in on to the old engine). It is looked at from watch() / mtrNote(), where every PLAY start and stop passes.
+     TODO (CLOCK-FOLLOW-NOTES "Not built" / "What the page side will need" item 2): `clock.plan` (the play options of playCtx() and the block's {row, beat} list) is NOT sent: no shell carries it yet. Until then a clock Start
+     plays the last PLAY's options and a Continue with a position plays from that row of the core's own table. Tempo display: the core has no `clock.state` event yet (status only), so the page's tempo display is not changed here. */
+  var CK = { sent: false };
+  function clockFollowCap() { return !!(NC.on && NC.caps && NC.caps.clockFollow === true); }
+  function ckWish() {
+    if (!clockFollowCap() || !tc || down() || !playSent) return false;
+    try { return !!(host && typeof host.clkIn === 'function' && host.clkIn()); } catch (e) { return false; }
+  }
+  function ckNote() {
+    if (!tc || !NC.on) return;
+    var w = ckWish(); if (w === CK.sent) return;
+    if (!w && !clockFollowCap()) { CK.sent = false; return; }
+    CK.sent = w; send({ t: 'clock.follow', on: w });   // (off to an engine that is down is best effort: the shell sets it off again at the next hello)
+  }
   function mtrNote(force) {
-    metNote(false); llNote(false);
+    ckNote(); metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -1053,7 +1070,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { MET.sent = null; LL.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { MET.sent = null; LL.sent = null; CK.sent = false; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -1161,6 +1178,9 @@
   NC.lowLatOk = function () { return lowLatCap(); };
   NC.lowLatSync = function () { llNote(false); };
   /** REC-NATIVE: the engine can play the REC count-in (`play` {ci}: hello caps.countIn, which needs the engine's click, caps.metro). False: the page keeps handing a count-in PLAY to the old engine. */
+  /** MIDI CLOCK FOLLOW: the shell can follow the external clock on the native engine (hello caps.clockFollow): the page lifts its "MIDI clock follow needs the old engine" block. clockFollowSync sends a changed state at once (the setting toggled while a native PLAY runs). */
+  NC.clockFollowOk = function () { return clockFollowCap() && !!tc; };
+  NC.clockFollowSync = function () { ckNote(); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
