@@ -1,10 +1,13 @@
 // C1: see chost.h.
 #include "chains/chost.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
 
 namespace thunder {
 
@@ -17,9 +20,34 @@ ChainsPlan::~ChainsPlan() {
   for (int i = 0; i < nOldPatch_; i++) if (oldPatch_[i]) chains::chains_free_patch(oldPatch_[i]);
 }
 
-ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]) {}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
+ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]) {
+  if (live_) takes_.reserve(kChainsHostTakes);   // C4 (control thread, before any audio)
+}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
 void ChainsHost::serviceNan() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().serviceNanRemakes(); }
-void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h)
+void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.drainTakes(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h); the Resample takes first (RESAMPLE TAKES)
+
+// ---- C4: Resample takes (control thread; chost.h RESAMPLE TAKES) ----------------------------------------------------------------------------------------------
+// index.html resampleIn: peak = a => { let p = 0; for (let i = 0; i < a.length; i += 7){ const x = Math.abs(a[i]); if (x > p) p = x; } return p; }, v.peak = Math.max(peak(v.L), peak(v.R))
+static float pagePeak(const float* a, int n) { float p = 0; for (int i = 0; i < n; i += 7) { const float x = std::fabs(a[i]); if (x > p) p = x; } return p; }
+void ChainsHost::takeSink(void* user, int focus, const chains::ResampleTake& t) {
+  ChainsHost& H = *static_cast<ChainsHost*>(user);
+  if (!H.live_ || t.n <= 0 || !t.L || !t.R) return;   // offline: released unread (chost.h)
+  const float pk = std::max(pagePeak(t.L, t.n), pagePeak(t.R, t.n));
+  ChainsTake* into = nullptr;
+  for (ChainsTake& k : H.takes_) if (std::strncmp(k.id, t.id, sizeof k.id) == 0) { if (!(pk > k.peak)) return; into = &k; break; }   // the page's rule: only a strictly louder take of the same id replaces the kept one
+  if (!into && (int)H.takes_.size() >= kChainsHostTakes) { H.takesDropped_++; return; }
+  std::unique_ptr<float[]> L(new (std::nothrow) float[(size_t)t.n]), R(new (std::nothrow) float[(size_t)t.n]);
+  if (!L || !R) { H.takesDropped_++; return; }
+  std::memcpy(L.get(), t.L, sizeof(float) * (size_t)t.n); std::memcpy(R.get(), t.R, sizeof(float) * (size_t)t.n);
+  if (!into) { H.takes_.emplace_back(); into = &H.takes_.back(); }   // (the vector's room was reserved when the host was made: no reallocation below kChainsHostTakes)
+  into->track = focus; std::snprintf(into->id, sizeof into->id, "%s", t.id); into->n = t.n; into->sr = t.sr; into->tempo = t.tempo; into->bars = t.bars; into->pad = t.pad; into->slices = t.slices; into->peak = pk;
+  into->L = std::move(L); into->R = std::move(R);
+}
+bool ChainsHost::popTake(ChainsTake* out) {
+  if (takes_.empty() || !out) return false;
+  *out = std::move(takes_.front()); takes_.erase(takes_.begin());
+  return true;
+}
 ChainsHost::~ChainsHost() { for (int t = 0; t < kSongNT; t++) delete node_[t]; }
 
 // pass() (index.html:25909-25913, busStemPlan :25816-25820, busClosure :25823-25827)
@@ -76,6 +104,7 @@ ChainsPlan* ChainsHost::planImpl(Json chainPatch, const bool* chainOn, uint32_t 
         } else {
           chains::EngineOptions o; o.transport.tempo = song.tempo; o.transport.lpb = song.lpb; o.transport.ticks = song.ticks; o.transport.playing = false;   // processorOptions.transport (index.html:21137)
           std::unique_ptr<ChainsNode> n(new ChainsNode(sr_, t, o));
+          n->engine().setTakeSink(this, &ChainsHost::takeSink);   // C4: where this node's Resample takes go when the control thread drains them (RESAMPLE TAKES)
           if (live_) n->engine().setInlineService(false);   // a spare pump instance is never built on the audio thread (R12): the control thread makes them (serviceSpares, C4: LiveHost::collect)
           if (!n->engine().valid() || !n->engine().loadPatch(chainPatch)) { refused = true; break; }
           k = &P.trk_[P.nTrk_++]; k->track = t; k->node = n.get(); k->fresh = n.release();
@@ -97,6 +126,10 @@ void ChainsHost::settle(ChainsPlan* p) {
   if (!p || p->noop_ || p->settled_) return;
   p->settled_ = true; inFlight_ = false;
   if (!p->committed_) return;   // abandoned: the control view stays what it was
+  // C4: the takes first. The plan is about to be deleted, and with it the patches commit() swapped out and the nodes it removed: a take one of them recorded is still in a queue (a swapped node's own queue, or the
+  // removed node's) and points into it. Everything the audio side pushed before the commit is visible here (the plan came back through a release / acquire ring before settle), so draining now leaves nothing behind.
+  for (int i = 0; i < p->nTrk_; i++) drainNode(p->trk_[i].node);
+  for (int i = 0; i < p->nOldNode_; i++) drainNode(p->oldNode_[i]);
   for (int i = 0; i < p->nTrk_; i++) { const ChainsPlan::Trk& k = p->trk_[i]; ctlNode_[k.track] = k.remove ? nullptr : k.node; }
   lastSong_ = p->song_; haveLast_ = true;
 }

@@ -159,6 +159,11 @@ int LiveHost::collect() {
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
   if (chains_) chains_->serviceSpares();   // audit W-3: a …chains module that went NaN gets its fresh state made here (the audio side keeps it silent until then). C4: and the …chains pump modules' spares: the dead instances the audio side handed back are freed HERE and the next spare is made HERE (PumpMod::service; at most one make per pump module per collect, and only after a block of that module went bad)
+  if (chains_) {   // C4 (live.h 6c): the Resample takes serviceSpares / the settles above collected, to the poll queue (at most 8: the oldest goes, counted). Copies made and moved on the control thread only.
+    ChainsTake tk; std::lock_guard<std::mutex> g(rsMu_);
+    while (chains_->popTake(&tk)) { if (rsOut_.size() >= 8) { rsOut_.pop_front(); rsDropped_++; } rsOut_.push_back(std::move(tk)); n++; }
+    rsHostDropped_ = (uint32_t)chains_->takesDropped();   // (the host's own count, copied under the lock: the poll may run on another thread)
+  }
   if (fxBank_) fxBank_->reapGhosts();   // SWAP FADE: the slots that faded out after a swap are freed HERE (never on the audio thread)
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
@@ -807,6 +812,20 @@ int LiveHost::fxStatePoll(thunder_live_fx_state* out, char* text, int cap) {   /
   thunder_live_fx_state o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.track = r.track; o.slot = r.slot; o.pump_type = r.pt; std::snprintf(o.key, sizeof o.key, "%s", "analysis"); o.len = (int32_t)r.text.size();
   const int rc = cap > o.len ? 1 : THUNDER_LIVE_E_LIMIT;
   if (rc == 1) { std::memcpy(text, r.text.data(), r.text.size()); text[r.text.size()] = 0; stOut_.pop_front(); }
+  std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+  return rc;
+}
+
+int LiveHost::resamplePoll(thunder_live_resample* out, float* left, float* right, int cap) {   // C4: ANY thread (the mutex is the control side's; the audio thread never takes it)
+  if (!out || cap < 0 || (cap > 0 && (!left || !right))) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  std::lock_guard<std::mutex> g(rsMu_);
+  if (rsOut_.empty()) return 0;
+  const ChainsTake& r = rsOut_.front();
+  thunder_live_resample o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.track = r.track; std::snprintf(o.id, sizeof o.id, "%s", r.id); o.frames = r.n; o.bars = r.bars; o.pad = r.pad; o.slices = r.slices;
+  o.sr = r.sr; o.tempo = r.tempo; o.dropped = rsDropped_ + rsHostDropped_;
+  const int rc = cap >= r.n ? 1 : THUNDER_LIVE_E_LIMIT;
+  if (rc == 1) { std::memcpy(left, r.L.get(), sizeof(float) * (size_t)r.n); std::memcpy(right, r.R.get(), sizeof(float) * (size_t)r.n); rsOut_.pop_front(); }
   std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
   return rc;
 }

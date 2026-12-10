@@ -531,6 +531,17 @@ void LiveEngine::pollLoop() {
       if (rc != 1) break;
       events_.push(fxStateToJson(&sh, stateTxt_.data()), true); any = true;
     }
+    // C4 (live.h 6c): Resample takes (copied by the control side's collect), as chains.resample.chunk events and a closing chains.resample (live_events.h). Critical: a take is rare and the page loads it into a pad.
+    // At most 2 a pass (a take is up to 12 MiB of floats at 48 kHz). The scratch grows to the take's length here, on the poller thread (never an audio thread); a take is at most 32 s, so 2^25 frames bounds it at 384 kHz.
+    for (int k = 0; k < 2; k++) {
+      thunder_live_resample rh; std::memset(&rh, 0, sizeof rh); rh.size = sizeof rh;
+      int rc = thunder_live_resample_poll(L_, &rh, rsL_.data(), rsR_.data(), (int)rsL_.size());
+      if (rc == THUNDER_LIVE_E_LIMIT && rh.frames > 0 && rh.frames <= (1 << 25)) { rsL_.resize((size_t)rh.frames); rsR_.resize((size_t)rh.frames); rc = thunder_live_resample_poll(L_, &rh, rsL_.data(), rsR_.data(), (int)rsL_.size()); }
+      if (rc != 1) break;
+      std::vector<std::string> evs; resampleToJson(&rh, rsL_.data(), rsR_.data(), ++rsRid_, &evs);
+      for (std::string& e : evs) events_.push(std::move(e), true);
+      any = true;
+    }
     const int64_t now = monoNs();
     if (now - lastHs > 100000000LL) { lastHs = now; if (tickHook_) tickHook_(); thunder_live_host_stats(L_, outLat_.load(std::memory_order_relaxed), under_.load(std::memory_order_relaxed)); }
     if (!any) std::this_thread::sleep_for(std::chrono::milliseconds(10));

@@ -73,6 +73,7 @@ uint32_t thunder_live_caps(void) {
   // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
+  c |= THUNDER_LIVE_CAP_RESAMPLE;   // C4: Resample takes (live.h 6c)
   c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
@@ -250,6 +251,10 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* ML-3d */ int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxStatePoll(out, text, text_cap);   // (ANY thread: the control side's mutex; never the audio thread)
+}
+/* C4 */ int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->resamplePoll(out, left, right, cap_frames);   // (ANY thread: the control side's mutex; never the audio thread)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {

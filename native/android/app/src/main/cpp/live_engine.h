@@ -288,6 +288,7 @@ class LiveEngine {
 
   EventQueue events_;
   std::vector<float> telT_, telR_;
+  std::vector<float> rsL_, rsR_; int64_t rsRid_ = 0;   // C4: the poller's scratch for thunder_live_resample_poll (grown to the take's length on E_LIMIT) and the take numbers of chains.resample events
   std::vector<char> stateTxt_;                // ML-3d: the poller's scratch for thunder_live_fx_state_poll            // ML: the poller's scratch for thunder_live_fx_tel_poll (made at create)
   std::mutex sm_;                             // the status (poller writes, anyone reads)
   struct Status {

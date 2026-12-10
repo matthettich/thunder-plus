@@ -11,7 +11,7 @@
 //   pad-effect      a voice with a pad effect the core does not host (engine.h EngFx::Kind::Other, switched on): the pad would sound dry. One reason per pad, at most 8 listed.
 //   no-lxr          a voice of the optional drum engines (lxdrum, lxsnare, lxcym, lxhat) while the module is not registered (a closed build): the pad would be empty.
 //   too-big         the song text is over the host's limit (opts.max_song_bytes, 16 MiB by default).
-//   resample        the chain patch has a Resample module (type "resample": live.h NOT IN THIS API, C3 / C4).
+//   resample        the chain patch has a Resample module (type "resample") AND the core lacks THUNDER_LIVE_CAP_RESAMPLE (C4: the takes are built, live.h 6c; every build of this core sets it).
 //   pump-in-chain   the chain patch has a pump module (ptube psnap pgate pecho pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang) while kPumpInChainServiced is false. Since C4 (LiveHost::collect services the spares,
 //                   ChainsHost::serviceSpares) it is true and this reason is never given; the code is kept for a build that turns it off. A build WITHOUT the pump library (pump::available() false: the closed MSVC build,
 //                   THUNDER_WITH_PUMP=OFF) is not refused either: its pump modules pass the sound unchanged (PumpMod::process, as the worklet does before pump.wasm arrives), so the song plays and gets a WARNING

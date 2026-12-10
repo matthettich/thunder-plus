@@ -159,7 +159,9 @@ int main() {
     // the song-level reasons the verifier found missing: Resample, a pump module in a chain, an unknown module, lxp with key follow, MIDI clock follow
     { const uint32_t caps = THUNDER_LIVE_CAP_EFFECTS | 0x200u;
       auto codesOf = [&](const std::string& song, FitContext ctx = FitContext()) { std::string c; for (auto& r : songFit(song, emptyKit, caps, 0, true, ctx).reasons) c += r.code + " "; return c; };
-      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})").find("resample") != std::string::npos, "resample");
+      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})").find("resample") != std::string::npos, "resample (a core without THUNDER_LIVE_CAP_RESAMPLE)");
+      { std::string c; for (auto& r : songFit(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})", emptyKit, caps | THUNDER_LIVE_CAP_RESAMPLE, 0, true).reasons) c += r.code + " ";
+        CHECK(c.find("resample") == std::string::npos && (thunder_live_caps() & THUNDER_LIVE_CAP_RESAMPLE), "C4: with the takes built (this core's caps) a Resample module is no reason: '%s'", c.c_str()); }
       // C4: a pump module in a chain is serviced (LiveHost::collect -> ChainsHost::serviceSpares): no longer a reason; without the pump library it plays dry, with a warning (songfit.h)
       CHECK(kPumpInChainServiced, "C4: chain pump modules are serviced");
       CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").find("pump-in-chain") == std::string::npos, "a pump module in a chain is no reason: '%s'", codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").c_str());
