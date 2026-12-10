@@ -122,8 +122,14 @@ class Mixer {
   // commit). render() then TRIMs those tracks first, before any track runs, and keeps the down-mix in a buffer of its own: tap(t) is that
   // buffer during render() (a chain hook may read it), nullptr for a track that is not tapped. AUDIO THREAD, between blocks; nothing
   // allocates (the buffers are made with the mixer).
-  void setTaps(uint32_t mask) { tapMask_ = mask; }
+  void setTaps(uint32_t mask) { chTaps_ = mask; tapMask_ = chTaps_ | fxTaps_; }
   uint32_t taps() const { return tapMask_; }
+  // FX SIDECHAIN SOURCES (n1/fx-sidechain-sources): the tracks a track / master EFFECT slot picks as its Source (FxBank sets it at every commit). The page has ONE merger
+  // for both kinds of user (keyTrackList, index.html:22026, takes the chains modules' picks and the effect slots' picks): the tapped set is the union of the two masks, and
+  // a track tapped for one kind of user is tapped for both. Tapping a track changes nothing in its own sound (render() TRIMs it there instead of in track(): the same
+  // multiplies). AUDIO THREAD, between blocks.
+  void setFxTaps(uint32_t mask) { fxTaps_ = mask; tapMask_ = chTaps_ | fxTaps_; }
+  uint32_t fxTaps() const { return fxTaps_; }
   const float* tap(int t) const { return t >= 0 && t < kNT && (tapMask_ >> t & 1u) ? tap_.get() + (size_t)t * (size_t)maxBlock_ : nullptr; }
   // C3: called once at the very start of every render(), before any track (the chains host turns its sends around here: what every node
   // sent in the block before becomes what every node hears in this one, index.html:24157-24169). null: none. AUDIO THREAD, between blocks.
@@ -230,7 +236,7 @@ class Mixer {
   int peakEv_ = 0;
   // C3 (setTaps / setBlockHook): the tapped tracks, their mono down-mix (kNT x maxBlock), the tracks render() already TRIMmed this block
   static constexpr int kNT = kSongNT;
-  uint32_t tapMask_ = 0, trimmed_ = 0;
+  uint32_t tapMask_ = 0, trimmed_ = 0, chTaps_ = 0, fxTaps_ = 0;   // tapMask_ = chTaps_ (setTaps: the chains host) | fxTaps_ (setFxTaps: the effects bank)
   std::unique_ptr<float[]> tap_;
   struct BlockHook { MixBlockFn fn = nullptr; void* user = nullptr; } blk_;
   void trim(int t, int N, double t0);   // inp (TRIM) in place on the track's input pair (what track() does first)

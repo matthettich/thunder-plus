@@ -7,15 +7,20 @@
 #include "engine/engine.h"
 #include "engine/engine_json.h"
 #include "engine/xeng.h"
+#include "fx/fxhost.h"
 #include "fx/pumpfx.h"
 #include "pad_filler.h"
 #include "rt/json.h"
+#include "song/song.h"
 #include "thunder/live.h"
 #ifndef THUNDER_LIVE_CAP_PSYN
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* live.h (step C); a header without it never reports the bit, so the twins keep their warning */
 #endif
 #ifndef THUNDER_LIVE_CAP_CHAINS_SC
 #define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* live.h (C3, n1/chains-sidechain); a header without it never reports the bit, so a sidechain song keeps falling back */
+#endif
+#ifndef THUNDER_LIVE_CAP_FX_SC
+#define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* live.h (n1/fx-sidechain-sources); a header without it never reports the bit, so a song whose track / master effect has a Source keeps falling back */
 #endif
 #ifndef THUNDER_LIVE_CAP_CHAINS
 #define THUNDER_LIVE_CAP_CHAINS 0x200u   /* live.h of n1/c2-live (#311); a header without it never reports the bit, so a chains song falls back until #311 is merged */
@@ -67,6 +72,17 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
     if (pm) add(r, "pump-in-chain", "the song's chains use a pump effect module, which the new engine's chains cannot run yet");
     if (!pm && pumpN > 0 && chainOn && !thunder::pump::available()) r.warns.push_back(std::to_string(pumpN) + (pumpN == 1 ? " chain pump module passes" : " chain pump modules pass") + " the sound dry in this build (no pump library)");   // C4: not a refusal (songfit.h)
     if (!unknown.empty()) add(r, "module", "the song's chains use a module this build does not have (" + unknown + ")");
+  }
+  // FX SIDECHAIN SOURCES (n1/fx-sidechain-sources): a track or master effect slot whose Source / SC FROM is a track's own sound or a chains send (fxhost.h
+  // fx_slot_sidechain: a pump COMP / VOX, a MODFX Compressor / Sidechain Comp / gate ...). Where the build lacks THUNDER_LIVE_CAP_FX_SC the host cannot feed that key,
+  // so the song falls back rather than play the effect keyed by nothing. One reason for the song, naming the first slot found (tracks 0..NT-1, then the master).
+  if (!(caps & THUNDER_LIVE_CAP_FX_SC)) {
+    std::string where; int n = 0;
+    auto scan = [&](Json A, const std::string& who) { for (size_t k = 0; k < A.size(); k++) if (fx_slot_sidechain(A.at(k))) { if (!n++) where = who + " effect " + std::to_string(k + 1); } };
+    const Json tfx = S.arr("tfx");
+    for (size_t t = 0; t < tfx.size() && t < (size_t)kSongNT; t++) scan(tfx.at(t).isArr() ? tfx.at(t) : Json(), "track " + std::to_string(t + 1));
+    scan(S.arr("mfx"), "master");
+    if (n) add(r, "fx-sidechain", "an effect is keyed by another track or a send (" + where + (n > 1 ? " and " + std::to_string(n - 1) + " more" : "") + "), which this build of the new engine cannot feed");
   }
   // instruments: stretch; KEY FOLLOW with a live transpose on
   { const Json ins = S.arr("insts"); bool stretch = false, kf = false;

@@ -201,6 +201,7 @@ class SongRenderer {
   PdcPlan plan_; int64_t extra_ = 0;
   std::unique_ptr<float[]> scratch_;
   std::unique_ptr<MasterChain> mchain_;
+  void linkFxSends();   // FX SIDECHAIN SOURCES: fx_->setSends from chains_ (render.cpp)
   std::unique_ptr<FxBank> fx_;
   std::unique_ptr<ChainsHost> chains_;
   static void masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds);
