@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "engine/live_pool.h"
+#include "sf/sf.h"
 #include "thunder/render.h"
 
 namespace thunder {
@@ -17,6 +18,11 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
 // (kLivePsynTrackBytes) and its instances (min(tracks, kPsynInsts) x psyn_live_inst_bytes).
 constexpr size_t kLivePsynTrackBytes = 4 * 30000 + 8000;
 size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType = -1, double sr = 48000);
+
+// n1/live-soundfont: the C parameters of a SoundFont pad (thunder_render_sf_params, `size` first; NULL: the defaults trans 0, velo 0.7, atk 1, rel 1, level 0, len 0) to the player's sf::PadParams, with every
+// range check of render.h SOUNDFONT PADS (bank 0 .. 16383, prog 0 .. 127, trans +-128, velo 0 .. 1, atk / rel 0 .. 100, level +-200 dB, len 0 .. 3600 s, reserved0 0, a `size` that reaches `trans`). ONE check
+// shared by thunder_render_set_pad_sf and thunder_live_pad_sf, so the offline renderer and the live host can never read a pad's numbers differently. false: E_ARG (nothing written). Allocates nothing.
+bool sf_pad_params(const thunder_render_sf_params* params, int bank, int prog, sf::PadParams* out);
 
 }  // namespace thunder
 #endif

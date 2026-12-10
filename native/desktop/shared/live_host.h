@@ -125,6 +125,9 @@ class LiveHost {
   void setLoadTaskHook(std::function<void()> f) { std::lock_guard<std::mutex> g(life_); taskHook_ = f ? std::make_shared<std::function<void()>>(std::move(f)) : nullptr; }
   // SongFit over the last song and kit (flags: bit 0 lxp on, bit 1 clock follow). false: no song yet (json then says so).
   bool fit(int64_t rev, int flags, tpa::FitResult* out, std::string* json);
+  // n1/live-soundfont: the page's files (ShellCore::Options::webDir). A kit with a SoundFont pad on the General MIDI font reads <webDir>/sounds/FluidR3Mono_GM.sf3 (24 MB) on the LOAD's thread, only when the
+  // engine does not hold the font yet (pad_filler.h sfNeedsGmFont); "" = no font file (such pads are refused, SongFit `font`). Any thread.
+  void setWebDir(std::string d) { std::lock_guard<std::mutex> g(life_); webDir_ = std::move(d); }
   // Test seam (review P2-2): replaces tpa::songFit so a test can hold a fit open. Default (empty) = tpa::songFit.
   using FitFn = std::function<tpa::FitResult(std::string_view, std::string_view, uint32_t, uint64_t, bool, const tpa::FitContext&)>;
   void setFitHook(FitFn f) { std::lock_guard<std::mutex> g(life_); fitFn_ = std::move(f); }
@@ -176,6 +179,7 @@ class LiveHost {
   std::atomic<double> load_{0}, loadAvg_{0};
   std::atomic<uint64_t> cbCount_{0};
   mutable std::mutex life_;
+  std::string webDir_;                               // n1/live-soundfont: setWebDir (under life_)
   std::mutex loadM_;
   int64_t rev_ = 0;
   std::vector<int> lastSlots_;

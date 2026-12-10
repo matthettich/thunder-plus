@@ -163,6 +163,7 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   if (!v.isObj()) return;
   char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
   const bool syn = c.isSyn(i);
+  { SfPadSpec sp; if (sfSpecOf(v, (int)i, &sp)) { sp.choke = (int)v.num("choke"); sp.syn = syn; sp.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0; out->sf.push_back(std::move(sp)); return; } }   // n1/live-soundfont: played live from the font (applySfPads), no twin
   if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
   size_t n = 0; int st = kEngUnsupported;
@@ -244,7 +245,80 @@ bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJ
   return true;
 }
 
-int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr) {
+// ---- n1/live-soundfont ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+bool sfSpecOf(thunder::Json v, int slot, SfPadSpec* out) {
+  if (!v.isObj() || v.str("engine") != "sf") return false;
+  // normX('sf', v.sf): a finite number, else the row's default (index.html XENG.sf.rows: bank 0, prog 0, trans 0, velo 0.7, atk 1, rel 1)
+  const thunder::Json o = v.obj("sf");
+  auto num = [&](const char* k, double d) { const thunder::Json x = o.get(k); return x.isNum() && std::isfinite(x.asNum()) ? x.asNum() : d; };
+  auto jsRound = [](double x) { return std::floor(x + 0.5); };   // Math.round
+  auto clampD = [](double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; };
+  SfPadSpec sp; sp.slot = slot;
+  const std::string_view fid = v.str("sfFont");
+  sp.font = fid.empty() ? std::string(kGmFontId) : std::string(fid);
+  sp.builtIn = sp.font == kGmFontId;
+  // (the API's ranges: render.h SOUNDFONT PADS; the page's own rows are narrower: bank 0..128, prog 0..127, trans +-36, atk / rel 0.01..10. A value outside the API's range is clamped, never refused.)
+  sp.bank = (int)clampD(jsRound(num("bank", 0)), 0, 16383); sp.prog = (int)clampD(jsRound(num("prog", 0)), 0, 127);
+  std::memset(&sp.P, 0, sizeof sp.P); sp.P.size = (uint32_t)sizeof sp.P;
+  sp.P.trans = clampD(num("trans", 0), -128, 128); sp.P.velo = clampD(num("velo", 0.7), 0, 1); sp.P.atk = clampD(num("atk", 1), 0, 100); sp.P.rel = clampD(num("rel", 1), 0, 100);
+  const thunder::Json lv = v.get("level"), ln = v.get("len");   // PP.level = P.level || 0 (xParams: V.level || 0), PP.len = v.len || 0
+  sp.P.level = lv.isNum() && std::isfinite(lv.asNum()) ? clampD(lv.asNum(), -200, 200) : 0;
+  sp.P.len = ln.isNum() && std::isfinite(ln.asNum()) ? clampD(ln.asNum(), 0, 3600) : 0;
+  *out = std::move(sp);
+  return true;
+}
+
+bool sfNeedsGmFont(const PadSet& ps, const SfHostState& st, int onlySlot) {
+  if (st.gmId.load(std::memory_order_relaxed) >= 0) return false;
+  for (const SfPadSpec& sp : ps.sf) if (sp.builtIn && (onlySlot < 0 || sp.slot == onlySlot)) return true;
+  return false;
+}
+
+namespace {
+void setRefused(SfHostState& st, int s, bool on) {
+  const uint64_t bit = (uint64_t)1 << (s & 63);
+  if (on) st.refused[s >> 6].fetch_or(bit, std::memory_order_relaxed); else st.refused[s >> 6].fetch_and(~bit, std::memory_order_relaxed);
+}
+}  // namespace
+
+int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::vector<uint8_t>* gmFont, std::vector<int>* refusedOut, int onlySlot) {
+  if (st.owner != (const void*)L) {   // a new handle: nothing of the old state is in it
+    st.owner = L; st.gmId.store(-1, std::memory_order_relaxed);
+    for (bool& b : st.slot) b = false;
+    for (auto& r : st.refused) r.store(0, std::memory_order_relaxed);
+  }
+  bool want[THUNDER_LIVE_PADS] = {}; int n = 0;
+  auto refuse = [&](int s) { setRefused(st, s, true); if (refusedOut) refusedOut->push_back(s); if (st.slot[s]) { thunder_live_pad_sf_clear(L, s); thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SAMPLER); st.slot[s] = false; } };
+  for (const SfPadSpec& sp : ps.sf) {
+    const int s = sp.slot;
+    if (s < 0 || s >= THUNDER_LIVE_PADS || (onlySlot >= 0 && s != onlySlot)) continue;
+    want[s] = true;
+    if (!sp.builtIn) { refuse(s); continue; }   // a font of the page's IndexedDB: the shell cannot read it
+    int r = THUNDER_LIVE_E_ARG;
+    for (int attempt = 0; attempt < 2 && r == THUNDER_LIVE_E_ARG; attempt++) {
+      if (st.gmId.load(std::memory_order_relaxed) < 0) {
+        if (!gmFont || gmFont->empty()) { r = THUNDER_LIVE_E_UNSUPPORTED; break; }   // the shell could not read sounds/FluidR3Mono_GM.sf3
+        const int id = thunder_live_font_add(L, gmFont->data(), gmFont->size());
+        if (id < 0) { r = id; break; }
+        st.gmId.store(id, std::memory_order_relaxed);
+      }
+      r = thunder_live_pad_sf(L, s, st.gmId.load(std::memory_order_relaxed), sp.bank, sp.prog, &sp.P, nullptr, 0);
+      if (r == THUNDER_LIVE_E_ARG && attempt == 0) st.gmId.store(-1, std::memory_order_relaxed);   // an id this handle does not know (never expected: the owner check above): add the font again, once
+    }
+    if (r != 0) { refuse(s); continue; }
+    if (thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SF) != 0 || thunder_live_pad_kit(L, s, sp.choke, sp.syn ? 1 : 0, sp.rel) != 0) { refuse(s); continue; }
+    st.slot[s] = true; setRefused(st, s, false); n++;
+  }
+  for (int s = 0; s < THUNDER_LIVE_PADS; s++) {   // slots this state set up that are no SoundFont any more: cleared, back to the sampler route
+    if (onlySlot >= 0 && s != onlySlot) continue;
+    if (!want[s]) { setRefused(st, s, false); if (st.slot[s]) { thunder_live_pad_sf_clear(L, s); thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SAMPLER); st.slot[s] = false; } }
+  }
+  bool any = false; for (bool b : st.slot) any = any || b;
+  if (!any && st.gmId.load(std::memory_order_relaxed) >= 0) { if (thunder_live_font_remove(L, st.gmId.load(std::memory_order_relaxed)) == 0) st.gmId.store(-1, std::memory_order_relaxed); }   // (the presets retired by the clears hold it until their voices end: live_host.cpp fontRemove)
+  return n;
+}
+
+int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState* sf, const std::vector<uint8_t>* gmFont) {
   int r;
   RenderedPad* rp = nullptr; for (auto& p : ps.pads) if (p.slot == slot) rp = &p;
   if (!rp) { r = thunder_live_pad_set(L, slot, nullptr, nullptr, 0, sr); if (r) return r; }   // no render: the slot's old pad goes (its notes are silent; the page may put its own)
@@ -253,6 +327,7 @@ int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr) {
     r = thunder_live_pad_kit(L, slot, rp->choke, rp->syn ? 1 : 0, rp->rel); if (r) return r;
     rp->kitDone = true;
   }
+  if (sf) applySfPads(L, ps, *sf, gmFont, nullptr, slot);   // n1/live-soundfont: that slot's preset (or its clear), before the publish
   r = thunder_live_pads_publish(L); if (r) return r;
   bool live = false;
   for (const LivePad& lp : ps.live) if (lp.slot == slot) {

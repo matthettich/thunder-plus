@@ -136,7 +136,7 @@ extern "C" {
 #define THUNDER_LIVE_CAP_EFFECTS 1u       /* tfx effects can be made (the effects library is linked); fx_plan does not answer E_UNSUPPORTED. Set by P5 when the core is built with THUNDER_HAVE_TFX */
 #define THUNDER_LIVE_CAP_MASTER_SWAP 2u   /* thunder_live_master_config works while a song plays (built in C++ by U37 P3, set by P5 in every build) */
 #define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (the live pool is swapped with the pads snapshot). NOT BUILT, and not set: pad_live during a play is accepted and takes effect after the stop (the live pool is swapped only while IDLE and silent) */
-#define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work. NOT SET by P5: LiveHost does not wire SoundFonts yet, font_add / font_remove / pad_sf answer E_UNSUPPORTED whatever their arguments (pad_sf_clear: 0 for a pad in range) */
+#define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work (n1/live-soundfont: set in every build; the SoundFont pool's voices are the offline renderer's, so an sf pad sounds the same bits as thunder_render_set_pad_sf). A build without it answers E_UNSUPPORTED */
 #define THUNDER_LIVE_CAP_TAKE 16u         /* thunder_live_pad_take is available (PadsHost::setPadTake, built in P2; set by P5 in every build) */
 #define THUNDER_LIVE_CAP_CHAINS 0x200u    /* F_CHAINS exists and thunder_live_chain_edit works (bit 9: set by P5 / C2 in every build; bits 5..8 are CAP_ENGINES) */
 #define THUNDER_LIVE_CAP_ENGINES 0x1E0u   /* bits 5..8: live engines built: bass 1<<5, vox 1<<6, acid 1<<7, mach 1<<8 (THUNDER_RENDER_LIVE_x kind k: bit 4 + k). all four set (n1/live-engines-host): a pad given pad_live plays its engine whatever its route; its buffer stays the sound when it has no node */
@@ -342,7 +342,11 @@ int thunder_live_pad_hits(thunder_live* L, int pad, int n_slices, const double* 
    parsed: returns the font id 0 .. 15 or a negative code (E_ARG, E_LIMIT, E_FONT, E_MEMORY). font_remove: E_ARG for an unknown id or a font a pad still uses. pad_sf: pad plays font_id preset
    (bank, prog) with `params` (NULL: defaults) and the `keys` list (NULL: every zone); the preset's samples are decoded here, off the audio path, into float32: ON THE WEB THIS IS A LONG STALL
    OF THE AUDIO THREAD (ruling D9: the first release falls back to the JS core for SoundFont songs; the API exists so that the shells and the later Worker route have it). pad_sf does not
-   change the route: set THUNDER_RENDER_ROUTE_SF too. pad_sf_clear frees the pad's preset (0 if none). Staged; audible after pads_publish. The decoded PCM and the font count against the budget. */
+   change the route: set THUNDER_RENDER_ROUTE_SF too. pad_sf_clear frees the pad's preset (0 if none). Staged; audible after pads_publish. The decoded PCM and the font count against the budget.
+   n1/live-soundfont (the native shells): the preset travels in the pads snapshot like a pad's audio (pads_snap.h: a replaced or cleared preset, and a removed font one of them holds, are freed by collect
+   only once no voice reads them). The same font, preset and key list again only stages the new params (no decode: a kit reload is cheap). COST, measured on FluidR3Mono_GM.sf3 (test_live_sf): the font
+   25.4 MB once (23.7 MB copy + 1.7 MB tables); a preset its decoded PCM + one 64-byte entry per sample header of the font: the organ (prog 19, every key) 6.3 MB, the piano (prog 0) 15.3 MB for three keys
+   and about 191 MB for the whole keyboard, which does not fit a phone's 128 MiB budget (E_LIMIT, nothing changed) unless `keys` limits it. */
 int thunder_live_font_add(thunder_live* L, const uint8_t* bytes, size_t n);
 int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
