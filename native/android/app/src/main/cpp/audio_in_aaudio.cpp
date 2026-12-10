@@ -99,12 +99,12 @@ class AAudioIn : public AudioIn {
     if (!init_ || closing_.load() || lost_.load()) return false;
     GetTimestampFn fn = getTimestampFn();
     if (!fn) return false;
-    if (ma_atomic_load_32(&dev_.aaudio.pendingReroutes) != 0) return false;
+    if (__atomic_load_n(&dev_.aaudio.pendingReroutes, __ATOMIC_ACQUIRE) != 0) return false;
     pthread_mutex_t* rl = &dev_.aaudio.rerouteLock;
     if (pthread_mutex_trylock(rl) != 0) return false;
     bool ok = false; int64_t p = 0, t = 0;
     void* stream = dev_.aaudio.pStreamCapture;
-    if (stream && !lost_.load() && ma_atomic_load_32(&dev_.aaudio.pendingReroutes) == 0) ok = fn(stream, CLOCK_MONOTONIC, &p, &t) == 0;   // AAUDIO_OK = 0; AAUDIO_ERROR_INVALID_STATE and the others: no figure this time
+    if (stream && !lost_.load() && __atomic_load_n(&dev_.aaudio.pendingReroutes, __ATOMIC_ACQUIRE) == 0) ok = fn(stream, CLOCK_MONOTONIC, &p, &t) == 0;   // AAUDIO_OK = 0; AAUDIO_ERROR_INVALID_STATE and the others: no figure this time
     pthread_mutex_unlock(rl);
     if (!ok) return false;
     *framePos = p; *timeNs = t;
