@@ -35,6 +35,14 @@ class MasterEq {
   int nodes() const { return n_; }
   void process(float* L, float* R, int frames);   // in place, both channels (each node keeps one state per channel)
   void reset();                                   // states to zero
+  // SLEEP (native only, exact; N1 master EQ sleep): a block whose samples are all +0 (bit pattern 0) through filters whose every state is +0 is returned as it is: with a +0 input and +0 states each
+  // node's recurrence gives +0 again and leaves all four states +0, which configure() checks once per node (zeroFixed_), so the skip is an identity on the output and on the state, bit for bit.
+  // The states reach +0 by themselves after the sound stops (they decay; with the engine's flush-to-zero they get there exactly), and a state that has not (a tail, a limit cycle) keeps it awake.
+  // A non-zero or -0 sample, or a node whose state is not zero, runs the whole block as before. setSleep(false) is the switch the tests compare against (default on; -DTHUNDER_MASTER_NO_SLEEP builds it off).
+  void setSleep(bool on) { sleepOn_ = on; }
+  bool sleeping() const { return slept_; }        // the last process() call was skipped
+  uint32_t sleptBlocks() const { return sleptN_; }
+  bool atRest() const;                            // every state is +0 and the zero input is a fixed point (a block of +0 would be skipped)
   // the node list as built (for tests): type, the float32 parameter values
   BqType nodeType(int i) const { return node_[i].type; }
   float nodeF(int i) const { return node_[i].f; }
@@ -44,6 +52,12 @@ class MasterEq {
  private:
   struct Node { BqType type = BqType::Peaking; float f = 0, q = 0, g = 0; BqCoef c; double x1[2] = {0, 0}, x2[2] = {0, 0}, y1[2] = {0, 0}, y2[2] = {0, 0}; };
   Node node_[kEqMaxNodes]; int n_ = 0;
+#ifdef THUNDER_MASTER_NO_SLEEP
+  bool sleepOn_ = false;
+#else
+  bool sleepOn_ = true;
+#endif
+  bool zeroFixed_ = false, slept_ = false; uint32_t sleptN_ = 0;
 };
 
 }  // namespace thunder
