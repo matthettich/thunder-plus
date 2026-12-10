@@ -72,8 +72,8 @@
                 have fixed sizes, the same on wasm32 and 64-bit (no pointer, no size_t, no long): see EVENTS. A function a build does not have is not exported; the
                 caps word says which optional parts the build has.
 
-   NOT IN THIS API  the 20 ms CHN switch ramp, and Resample takes (a song that uses them is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
-                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares); the stretch (sync 2 / 3, sx: D10); the U04 drum module (U04's
+   NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
+                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the stretch (sync 2 / 3, sx: D10); the U04 drum module (U04's
                 seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
                 the host (keys, previews and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
@@ -590,7 +590,7 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    and the next publish or play tries again. TRANSPORT (the page's chainsTempo): a play sends {tempo = the Seq's, playing true} to every node (startN + 1; a host that was already playing goes through not playing first,
    as the page's tStart does), a stop (and the 0.3 s timer after ENDED, as the page's tStop) {playing false}; HELD keeps playing until the stop; a tempo change reaches the nodes as the sequencer's tempo event. A play and a stop
    clear the events waiting for their quantum. The host starts not playing. EVENTS: the tracker's BYP (chc) and tempo events reach the nodes at the quantum the page's rules give (chost.h EVENTS). SIDECHAIN (C3, THUNDER_LIVE_CAP_CHAINS_SC): taps and sends
-   as the page wires them (chost.h SIDECHAIN). NOT IN THIS VERSION: the 20 ms CHN switch ramp, Resample takes, and the pump spare service (nobody makes a pump module's spare: a bad pump block is silent for good). */
+   as the page wires them (chost.h SIDECHAIN). NOT IN THIS VERSION: the 20 ms CHN switch ramp. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
 
 /* CONTROL. Moves parameters of the playing chains NOW, before the shell's next song_publish (the page's `chnDiff` ops `param`: {"op":"param","id":"vcf1","name":"cutoff","value":0.4}): `ops_json` is a JSON ARRAY of
    such ops (the page's own shape: id, name, value; other fields are ignored), ALL OR NOTHING. Every node gets every op (each holds the whole patch). The shell still publishes the song afterwards: that publish then finds
@@ -600,6 +600,32 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    more ops than the ring can ever hold, THUNDER_LIVE_CHAIN_RING), E_MEMORY, E_BUSY (more ops than the ring has room for right now: retry after the next callback). */
 #define THUNDER_LIVE_CHAIN_RING 256
 int thunder_live_chain_edit(thunder_live* L, const uint8_t* ops_json, size_t n, int64_t at);
+
+/* ---- 6c. RESAMPLE TAKES (F_CHAINS; THUNDER_LIVE_CAP_RESAMPLE) --------------------------------------------------------------------------------------------- */
+/* C4. A …chains Resample module records Bars bars of what reaches it, from the next bar line of the playing song, and hands the take over (the page's worklet: {target:'chains-host', op:'resample', value:{id, L, R, sr,
+   bars, tempo, pad, slices, track}}, which index.html resampleIn / resampleApply load into a pad). Here: the audio side records into two buffer pairs made with the module (32 s at most each; nothing is allocated while
+   it plays); thunder_live_collect (CONTROL) takes the finished takes out of the nodes and COPIES them (the module's buffers go straight back), keeping, of the takes of one module id still waiting, only the loudest by the
+   page's own rule (resampleIn: max |x| over every 7th sample of L and R; strictly louder replaces), so the page's choice is unchanged. At most 8 takes wait in the host and 8 for this call; a take beyond that, or one
+   whose copy cannot be allocated, is dropped and counted (`dropped`, cumulative). The page still owns everything after: the 350 ms gather, the pad, the slices, BEATS, Record back to Off (it publishes the song or
+   calls chain_edit with rec 0, as for any parameter); until Record goes back to Off the module makes no second take (the web's rule).
+   POLL: ANY thread, one take at a time (it takes a mutex, never on the audio thread). 1: the oldest take written: *out filled, `left` / `right` get out->frames floats each (float32, the worklet's Float32Array bits);
+   0: none waiting; E_LIMIT: cap_frames < out->frames (*out says the size; the take stays: call again with room); E_ARG: NULL out, size below 8, cap_frames < 0, or cap_frames > 0 with NULL left / right.
+   A take is at most 32 s at the engine rate (1 536 000 frames at 48 kHz). */
+#define THUNDER_LIVE_CAP_RESAMPLE 0x800000u   /* bit 23 (renumbered on merge: 21 is CHAINS_SC, 22 FX_SC): thunder_live_resample_poll exists and a song whose chains hold a Resample module plays its takes (set in every build) */
+typedef struct thunder_live_resample {
+  uint32_t size;                /* sizeof(thunder_live_resample), set by the caller */
+  int32_t track;                /* the chains node (track 0..31) that recorded it (the page's value.track) */
+  char id[48];                  /* the module id, NUL-terminated (value.id) */
+  int32_t frames;               /* value.L.length */
+  int32_t bars;                 /* 1, 2, 4 or 8 (value.bars) */
+  int32_t pad;                  /* io.p.pad | 0 (value.pad) */
+  int32_t slices;               /* 0, 4, 8, 16 or 32 (value.slices) */
+  double sr;                    /* value.sr: the engine rate */
+  double tempo;                 /* value.tempo: the transport tempo when the take ENDED */
+  uint32_t dropped;             /* takes dropped so far (cumulative) */
+  int32_t reserved;             /* 0 */
+} thunder_live_resample;
+int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames);
 
 /* ---- 7. MIDI ---------------------------------------------------------------------------------------------------------------------------------------------- */
 /* THE HOST OWNS ITS thunder_midi (F_MIDI): made at create, freed at destroy, NEVER given to the page (a raw pointer the audio side reads is not safe to swap: PICKUP duty D-8 (e)). What the host does itself, in this order:

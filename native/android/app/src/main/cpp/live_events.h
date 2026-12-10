@@ -11,13 +11,16 @@
 //   ML: fx.tel {t:"fx.tel", tr, slot, pt, seq, sr, lat, lost, t64, rings:[{k, pos, d64}]}: one report of a watched pump slot (thunder_live_fx_tel_poll, not a live record): t64 / d64 are the float32
 //   ML-3d: fx.state {t:"fx.state", tr, slot, pt, key:"analysis", text}: what pump MASTER learned (thunder_live_fx_state_poll), for the song's pst.
 //   snapshot and the feed's new samples as base64 (little-endian float32, exact); the page decodes them (docs/port/MASTER-LEARN-NATIVE.md).
+//   C4: chains.resample.chunk {t, rid, c, off, n, b} then chains.resample {t, rid, tr, id, n, sr, bars, tempo, pad, slices, dropped}: one Resample take (thunder_live_resample_poll; see resampleToJson).
 // `f` is a HOST frame (live.h TIME); the page maps it to its clock with the CLOCK events.
 #ifndef TPA_LIVE_EVENTS_H
 #define TPA_LIVE_EVENTS_H
 
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace tpa {
 
@@ -28,6 +31,11 @@ bool eventToJson(const unsigned char* rec, int bytes, std::string* out);
 std::string fxTelToJson(const void* hdr /* thunder_live_fx_tel */, const float* t, const float* rings);
 // ML-3d: what pump MASTER learned, as {t:"fx.state", tr, slot, pt, key, text} (thunder_live_fx_state_poll; the text JSON-escaped).
 std::string fxStateToJson(const void* hdr /* thunder_live_fx_state */, const char* text);
+// C4 (live.h 6c): one Resample take (thunder_live_resample_poll) as the events the page needs to rebuild the worklet's {op:'resample', value}: first the audio, `chains.resample.chunk`
+// {rid, c (0 Left, 1 Right), off, n, b (base64 of little-endian float32, exact)} in pieces of kResampleChunk frames (as take.chunk: 1 MiB of floats), Left's then Right's; then `chains.resample`
+// {rid, tr, id, n, sr, bars, tempo, pad, slices, dropped}, which closes the take: the page builds value = {id, L, R, sr, bars, tempo, pad, slices, track: tr} and calls resampleIn(value). All of them critical.
+constexpr int kResampleChunk = 262144;
+void resampleToJson(const void* hdr /* thunder_live_resample */, const float* L, const float* R, int64_t rid, std::vector<std::string>* out);
 
 class EventQueue {
  public:

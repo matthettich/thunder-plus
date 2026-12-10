@@ -68,7 +68,7 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
       else if (unknown.empty() && !t.empty() && !chains::cdef(t)) unknown = std::string(t);
     }
     if (sc && !(caps & THUNDER_LIVE_CAP_CHAINS_SC)) add(r, "sidechain", "the song uses a sidechain in its chains");   // C3: built where the caps say so (chost.h SIDECHAIN)
-    if (rs) add(r, "resample", "the song's chains use a Resample module");
+    if (rs && !(caps & THUNDER_LIVE_CAP_RESAMPLE)) add(r, "resample", "the song's chains use a Resample module");   // C4: built (live.h 6c); still a reason for a core without the takes
     if (pm) add(r, "pump-in-chain", "the song's chains use a pump effect module, which the new engine's chains cannot run yet");
     if (!pm && pumpN > 0 && chainOn && !thunder::pump::available()) r.warns.push_back(std::to_string(pumpN) + (pumpN == 1 ? " chain pump module passes" : " chain pump modules pass") + " the sound dry in this build (no pump library)");   // C4: not a refusal (songfit.h)
     if (!unknown.empty()) add(r, "module", "the song's chains use a module this build does not have (" + unknown + ")");

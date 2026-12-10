@@ -77,6 +77,25 @@ constexpr int kChainsHostEvents = 4096;   // events waiting for their block: 32 
 constexpr size_t kChainsHostDefaultBudget = (size_t)1536 << 20;   // 1.5 GiB for all the nodes of a host (D7); a phone host passes less
 constexpr size_t kChainsNodeOverhead = 300 << 10;                 // what a node holds besides its patch: 128 tracks of input and bus buffers, the sends (about 280 KB), rounded up
 
+// C4 (RESAMPLE TAKES, live). A Resample module in a node records Bars bars of what reaches it and hands the take to its engine's queue (audio thread: two buffer pairs made with the module, nothing allocated;
+// chains.h). The page's worklet posts the same take to the page ({op:'resample', value:{id, L, R, sr, bars, tempo, pad, slices, track}}), which loads it into a pad (index.html resampleIn / resampleApply).
+// Here the CONTROL thread takes the takes out of the nodes' queues (drainTakes: in serviceSpares, the steady path, and in settle(), before a plan that swapped a patch out or removed a node is deleted: a queued take
+// points into the patch it was recorded by, chains.h THE LIFETIME RULE) and COPIES each into a ChainsTake the host keeps until popTake(). The module's buffers go back to it at once.
+// ONE MODULE, MANY NODES: every node holds the whole patch, so one Resample module records on every node that runs it, and the page keeps the LOUDEST take of a module id (resampleIn: peak = max |x| over every 7th sample of
+// L and R; a later take replaces the kept one only if its peak is strictly greater; the others are dropped). The host applies the same rule to the takes of one id still waiting here, so it never keeps two of the same id
+// (the page's choice is unchanged: it would have dropped the quieter one; and the memory and the bridge carry one take, not one per node). At most kChainsHostTakes distinct takes wait; a new one beyond that, or one whose copy
+// cannot be allocated, is dropped and counted (takesDropped()). An offline host (live = false) keeps nothing: the takes are released unread.
+constexpr int kChainsHostTakes = 8;
+struct ChainsTake {
+  int track = -1;                // the node (track 0..31) whose take this is (the page's value.track)
+  char id[48] = {};              // the module id (value.id)
+  int n = 0;                     // frames (value.L.length)
+  double sr = 0, tempo = 0;      // value.sr, value.tempo
+  int bars = 0, pad = 0, slices = 0;   // value.bars (1, 2, 4, 8), value.pad (io.p.pad | 0), value.slices (0, 4, 8, 16, 32)
+  float peak = 0;                // the page's peak (above)
+  std::unique_ptr<float[]> L, R; // n floats each (float32, as the worklet's Float32Array)
+};
+
 // The song's transport the nodes get (tempo, lpb, ticks); `playing` is true from sample 0 in an offline render (index.html:25862).
 struct ChainsSongTransport { double tempo = 120, lpb = 4, ticks = 6; bool operator==(const ChainsSongTransport& o) const { return tempo == o.tempo && lpb == o.lpb && ticks == o.ticks; } };
 
@@ -136,6 +155,10 @@ class ChainsHost {
   // currentPatch() (the patch its audio side runs now; a patch swapped out by a commit not yet settled is freed by this same thread, with its plan, so it is never serviced while freed). One control thread; call it from the
   // control loop (LiveHost::collect) after the settles. Supersedes serviceNan (it runs the W-3 remakes too).
   void serviceSpares();
+  // C4 (RESAMPLE TAKES, above). CONTROL THREAD. serviceSpares() and settle() collect the takes; popTake() hands out the oldest waiting one (false: none). takesDropped(): takes dropped (store full, or no memory for the copy).
+  bool popTake(ChainsTake* out);
+  uint64_t takesDropped() const { return takesDropped_; }
+  int takesWaiting() const { return (int)takes_.size(); }
 
   // The heard set of an offline mix (pass(): index.html:25909-25913 keepT = audible tracks that have notes, busStemPlan adds the buses a kept track feeds, busClosure (:25823) the audible sources of every kept bus).
   // audible: Mixer::audibleMask(); noteTracks: bit t = the song plays a note on track t. (A stem's heard set is the stem's own: SongRenderer::setStem.)
@@ -213,6 +236,10 @@ class ChainsHost {
   std::unique_ptr<Ev[]> ev_; int nEv_ = 0;   // on the heap (made with the host, control side): a host on a 1 MB stack (MSVC) must not hold 160 KB of events
   uint32_t pkWatch_ = 0; float pk_[kSongNT][4] = {};   // M3, AUDIO: the tapped tracks and their running peaks {inL, inR, outL, outR}
   ChainsHostStats st_;
+  // C4: the takes collected from the nodes (CONTROL THREAD only: filled by drainNode's sink, emptied by popTake)
+  static void takeSink(void* user, int focus, const chains::ResampleTake& t);
+  void drainNode(chains::ChainsNode* n) { if (n) n->engine().drainTakes(); }
+  std::vector<ChainsTake> takes_; uint64_t takesDropped_ = 0;
   // C3 (SIDECHAIN above), AUDIO side. sendBuf_: (1 + kSongNT) x kSends x kBlock floats, made with the host: [0] the sum every node hears this block, [1 + t] what node t
   // sent this block. sendW_: bit t = node t wrote its sends this block (summed by the next block hook); inZero_: the sum is all zeros (nothing to clear again).
   static void blockHook(void* user, int frames, double t0);

@@ -72,7 +72,7 @@ bool ChainsLive::preparePatch(Json doc, int64_t at) {
 }
 void ChainsLive::service() {
   ctlCheck();
-  for (auto& p : retired_) chains_free_patch(p.exchange(nullptr));
+  for (auto& p : retired_) { waves::PatchImpl* q = p.exchange(nullptr); if (q) { node_.engine().drainTakes(); chains_free_patch(q); } }   // C4: a take of the retired patch's Resample is taken out of the queue before the patch is freed (chains.h, THE LIFETIME RULE)
   node_.engine().serviceSparesOf(node_.engine().currentPatch());   // (the engine sets it whenever the patch changes: no fallback to its unique_ptr, which the audio thread may be replacing)
 }
 

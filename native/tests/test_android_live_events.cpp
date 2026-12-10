@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "live_events.h"
 #include "load_meter.h"
@@ -128,6 +129,18 @@ int main() {
     thunder_live_fx_state h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 32; h.slot = 1; h.pump_type = 23; std::snprintf(h.key, sizeof h.key, "analysis"); const char* t = "pumpmaster1;sec=1.0\"\\\n"; h.len = (int)std::strlen(t);
     const std::string o = fxStateToJson(&h, t);
     CHECK(o == "{\"t\":\"fx.state\",\"tr\":32,\"slot\":1,\"pt\":23,\"key\":\"analysis\",\"text\":\"pumpmaster1;sec=1.0\\\"\\\\\\u000a\"}", "fx.state json: %s", o.c_str());
+  }
+  {   // C4: a Resample take as chains.resample.chunk events (Left's pieces, then Right's) and the closing chains.resample (the id escaped)
+    thunder_live_resample h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 3; std::snprintf(h.id, sizeof h.id, "rs\"1"); h.frames = 2; h.bars = 4; h.pad = 7; h.slices = 16; h.sr = 48000; h.tempo = 133.5; h.dropped = 1;
+    const float L[2] = {1.0f, -2.5f}, R[2] = {0.5f, 0.f}; std::vector<std::string> ev; resampleToJson(&h, L, R, 9, &ev);
+    CHECK(ev.size() == 3, "two chunks and the closing event (%zu)", ev.size());
+    if (ev.size() == 3) {
+      CHECK(ev[0] == "{\"t\":\"chains.resample.chunk\",\"rid\":9,\"c\":0,\"off\":0,\"n\":2,\"b\":\"AACAPwAAIMA=\"}", "left chunk: %s", ev[0].c_str());
+      CHECK(ev[1] == "{\"t\":\"chains.resample.chunk\",\"rid\":9,\"c\":1,\"off\":0,\"n\":2,\"b\":\"AAAAPwAAAAA=\"}", "right chunk: %s", ev[1].c_str());
+      CHECK(ev[2] == "{\"t\":\"chains.resample\",\"rid\":9,\"tr\":3,\"id\":\"rs\\\"1\",\"n\":2,\"sr\":48000,\"bars\":4,\"tempo\":133.5,\"pad\":7,\"slices\":16,\"dropped\":1}", "closing event: %s", ev[2].c_str());
+    }
+    h.frames = kResampleChunk + 1; std::vector<float> big((size_t)h.frames, 0.25f); ev.clear(); resampleToJson(&h, big.data(), big.data(), 10, &ev);
+    CHECK(ev.size() == 5 && ev[1].find("\"off\":262144,\"n\":1,") != std::string::npos && ev[3].find("\"c\":1,\"off\":262144,\"n\":1,") != std::string::npos, "a take one frame over a chunk: two pieces a side (%zu events)", ev.size());
   }
   std::printf(g_fail ? "FAILED: %d\n" : "ok\n", g_fail);
   return g_fail ? 1 : 0;

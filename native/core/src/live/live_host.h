@@ -278,6 +278,7 @@ class LiveHost {
   void learnNote(int track, int slot, int pt, int kind, double a);
   int serviceLearn();   // per armed LEARN (stopped): stAsk WITHOUT the pump gate; only when it says stopped, silent and the instance exists is the gate taken (the ask repeated inside it, then pump::tel / state_get). No answer (-1): retried after 0.5 s, 1 s, 2 s, then every 4 s (noAns).
   int fxStatePoll(thunder_live_fx_state* out, char* text, int cap);
+  int resamplePoll(thunder_live_resample* out, float* left, float* right, int cap);   // C4 (live.h 6c): ANY thread (rsMu_; never the audio thread)
   const uint32_t* learnReads() const { return learnR_; }   // ML-3d (tests, CONTROL): the reads by outcome: [0] got the text, [1] no answer, [2] not stopped / silent, [3] no MASTER, [4] still listening
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
   // but SongRenderer only calls it before the first block (render.h:128), a latency change has no PDC / output-delay path, and the quantum buffer's latency report would jump. Returns E_UNSUPPORTED until P3 builds it.
@@ -480,6 +481,7 @@ class LiveHost {
   /* ML-3d */ std::atomic<uint32_t> stAskId_{0}; std::atomic<int32_t> stAskH_{-1}; std::atomic<int32_t> stAskReady_{0};   // AUDIO writes (H and READY relaxed, then ID release), CONTROL reads (ID acquire)
   /* ML-3d */ struct StateRec { int track, slot, pt; std::string text; };
   /* ML-3d */ std::mutex stMu_; std::deque<StateRec> stOut_;     // CONTROL pushes, any thread pops (fxStatePoll); never the audio thread
+  /* C4 */ std::mutex rsMu_; std::deque<ChainsTake> rsOut_; uint32_t rsDropped_ = 0, rsHostDropped_ = 0;   // Resample takes: collect() (CONTROL) moves them here from ChainsHost::popTake, resamplePoll (any thread) hands them out; never the audio thread
                      // CONSUMER ONLY: fx_tel_poll's round robin
   SnapSlot<SongSnap> songSlot_;                      // control: SeqSession::publish; audio: seq_adopt; control: collect()
   SnapSlot<LiveBusMsg> busSlot_;                     // plain adopt()
