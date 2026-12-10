@@ -12,17 +12,20 @@ namespace thunder {
 FxBank::FxBank(double sr) : sr_(sr) {
   for (int t = 0; t <= kSongNT; t++) h_[t].reset(new FxHost(sr));
   for (int t = 0; t <= kSongNT; t++) for (int k = 0; k < kFxSlots; k++) ov_[t][k].mask = 0;
+  int id[kSongNT]; for (int t = 0; t < kSongNT; t++) id[t] = t;
+  for (int t = 0; t <= kSongNT; t++) h_[t]->setTapMap(id, kSongNT);   // FX SIDECHAIN SOURCES: channel t of the taps is track t (sources())
 }
 void FxBank::load(const Song& S, double bpm, double restartN) {
   bpm_ = bpm; restartN_ = restartN;
   // the MODFX modules draw their seeds from ONE counter, as the page's audio thread has one (chains-worklet.js nextSeed): the master's node is made first (pass()), then the tracks in order
   modfx::SeedCounter seeds;
-  { std::unique_ptr<FxPlan> p(h_[kSongNT]->planFromSong(S.mfx, bpm, restartN, &seeds)); if (p) h_[kSongNT]->commit(p.get()); }
-  for (int t = 0; t < kSongNT; t++) { std::unique_ptr<FxPlan> p(h_[t]->planFromSong(S.tfx.at((size_t)t), bpm, restartN, &seeds)); if (p) h_[t]->commit(p.get()); }
+  { std::unique_ptr<FxPlan> p(h_[kSongNT]->planFromSong(S.mfx, bpm, restartN, &seeds)); if (p) { h_[kSongNT]->commit(p.get()); keys_[kSongNT] = p->keyTracks(); } }
+  for (int t = 0; t < kSongNT; t++) { std::unique_ptr<FxPlan> p(h_[t]->planFromSong(S.tfx.at((size_t)t), bpm, restartN, &seeds)); if (p) { h_[t]->commit(p.get()); keys_[t] = p->keyTracks(); } }
   for (int t = 0; t <= kSongNT; t++) if (h_[t]->slotCount() > 0) flush(t, 0);
 }
 void FxBank::attach(Mixer& m, bool master) {
   mix_ = &m;
+  m.setFxTaps(keyMask());   // FX SIDECHAIN SOURCES: the tracks the slots pick are tapped by the mixer (the master's picks too, whether or not the caller lets this bank hook the master)
   for (int t = 0; t < kSongNT; t++) m.setFx(t, h_[t]->slotCount() > 0 ? &FxBank::hook : nullptr, this);
   if (master && h_[kSongNT]->slotCount() > 0) m.setMasterFx(&FxBank::hook, this);
 }
@@ -30,13 +33,25 @@ void FxBank::commitLive(int track, FxPlan* p, Mixer& m, double now) {
   if (track < 0 || track > kSongNT || !p) return;
   mix_ = &m;
   h_[track]->commit(p);
+  keys_[track] = p->keyTracks(); m.setFxTaps(keyMask());   // FX SIDECHAIN SOURCES: this host's picks from now on
   if (track < kSongNT) m.setFx(track, h_[track]->running() ? &FxBank::hook : nullptr, this);   // SWAP FADE: on while slots retired by this commit still fade out
   if (h_[track]->slotCount() > 0) flush(track, now);
 }
 void FxBank::hook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed*, int) {
   FxBank* b = (FxBank*)user; if (track < 0 || track > kSongNT) return;
+  b->sources(track, frames);   // FX SIDECHAIN SOURCES: this quantum's taps and sends (fxbank.h)
   // the clock this node hears (clkBus through the node's own delay), valid during the mixer's render: the node's `bp` param, `frames` long
   b->h_[track]->process(L, R, frames, t0, b->mix_ ? b->mix_->beat(track) : nullptr, b->mix_ ? frames : 0);
+}
+// FX SIDECHAIN SOURCES (fxbank.h). AUDIO THREAD, inside Mixer::render (a track's hook, or the master hook through its caller): the taps are this render()'s (Mixer::render made them
+// before any track ran: the same quantum, as the page's DAG), the sends are what ChainsHost::blockHook summed at the start of this render() (the chains nodes' sends of the
+// quantum before: the page's DelayNode of 128 / sr). Pointer copies only: 32 + 8 stores, no allocation, no lock. The host reads them only inside the process() call that follows.
+void FxBank::sources(int t, int frames) {
+  if (t < 0 || t > kSongNT) return;
+  for (int k = 0; k < kSongNT; k++) tapP_[k] = mix_ ? mix_->tap(k) : nullptr;
+  const bool snd = nSend_ > 0 && frames <= 128;   // (the send sums hold one quantum: FxHost::srcKey adds the chunk offset of a longer call, which would read past them)
+  if (nSend_ > 0 && !snd) sendLong_++;
+  h_[t]->setSources(tapP_, kSongNT, snd ? sendP_ : nullptr, snd ? nSend_ : 0);
 }
 void FxBank::flush(int track, double now) {   // fxcFlush: booked at max(t, now), no clock-delay shift
   int w = 0;

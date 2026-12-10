@@ -12,6 +12,7 @@
 #include <cstdlib>
 
 #include "rt/jsmath.h"
+#include "song/song.h"   // kSongNT (FxPlan::keyTracks)
 
 #ifdef THUNDER_HAVE_TFX
 #include "tfx.h"
@@ -165,6 +166,7 @@ FxPlan* FxHost::plan(const FxEntry* e, int n, modfx::Seeds* seeds) {
   std::unique_ptr<FxPlan> plp(new FxPlan); FxPlan* pl = plp.get();   // (U34a: an allocation failure part way frees the plan and the effects it has made)
   bool used[kFxSlots] = {false}; Fx* nf[kFxSlots] = {nullptr};
   modfx::SeedCounter ownSeeds; modfx::Seeds& sd = seeds ? *seeds : ownSeeds;   // (the JS's counter is one per audio thread: the caller shares it among the hosts of a render)
+  for (int i = 0; i < n; i++) { const int v = fx_entry_sck(e[i]); if (v > 8 && v - 9 < kSongNT) pl->keys_ |= 1u << (v - 9); }   // FX SIDECHAIN SOURCES: FxPlan::keyTracks (every entry given, hosted or not)
   for (int i = 0; i < n && pl->n_ < kFxSlots; i++) {
     const bool pmp = fx_is_pump(e[i].t), mdf = fx_is_mod(e[i].t) && fx_mod_key(e[i].t) != nullptr;
     if (e[i].t < 0 || (e[i].t > 33 && !fx_is_core(e[i].t) && !pmp && !mdf)) { refused_[kRefUnknown]++; continue; }   // not an effect hosted here: left out (the sound passes), counted
