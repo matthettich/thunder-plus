@@ -8,6 +8,8 @@ object LiveNative {
     external fun nativeCaps(): Int
     /** Opens the output, creates the live host (F_EFFECTS | F_MASTER | F_METERS | F_MIDI, plus F_CHAINS when the build has it and [chains] is true) and starts its threads and the stream. The sample rate, or a negative code. */
     external fun nativeStart(chains: Boolean): Int
+    /** n1/live-soundfont: the app's AssetManager, once, before [nativeStart]: the native side reads sounds/FluidR3Mono_GM.sf3 from it when a kit has a SoundFont pad. */
+    external fun nativeSetAssets(am: android.content.res.AssetManager)
     /** stop, two callbacks, stream off, threads joined, destroy. Safe when not started. */
     external fun nativeShutdown()
     /** A .thunder project's bytes: renders the pads with the core, publishes the song and the pads. Blocks (seconds): call it from a worker thread. A JSON object, see [LoadResult.parse]. */

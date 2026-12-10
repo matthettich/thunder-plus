@@ -25,6 +25,7 @@ ShellCore::ShellCore(IPlatform* plat, Options opt)
         return c; }()) {
   AudioOutFactory f = opt_.nullAudio || !opt_.audio ? AudioOutFactory([] { return makeNullAudioOut(); }) : opt_.audio;
   host_.reset(new LiveHost(std::move(f)));
+  host_->setWebDir(opt_.webDir);   // n1/live-soundfont
   SessionIo io;
   const bool real = !opt_.nullAudio && opt_.audio;   // the null output has no device list, no input and no MIDI
   io.devices = real && opt_.devices ? opt_.devices : makeNullEnumerator();

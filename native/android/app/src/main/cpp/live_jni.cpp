@@ -4,6 +4,8 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE   // 1 Dec: cpu_set_t / CPU_ISSET for sched_getaffinity (the screen-off diagnostics)
 #endif
+#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -523,6 +525,36 @@ struct StartRollback {
   ~StartRollback() { if (armed) rollbackStartLocked(eng); }
 };
 
+// n1/live-soundfont: the app's AssetManager (the page's files, sounds/ among them), handed over once by LiveEngine.kt before nativeStart. A global reference keeps the Java object (and so the native
+// AAssetManager) alive for the process. gmFontBytes() reads sounds/FluidR3Mono_GM.sf3 (24 MB, stored uncompressed: build.gradle.kts noCompress "sf3") on the CALLER's thread (a load, never the control or the
+// audio thread), only when a load needs it (pad_filler.h sfNeedsGmFont): the live host copies it in font_add and the shell's copy is freed when the load returns.
+static std::mutex g_assetsM; static jobject g_assetsRef = nullptr; static AAssetManager* g_assets = nullptr;
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetAssets(JNIEnv* env, jobject, jobject am) { TPA_JNI_TRY
+  if (!am) return;
+  std::lock_guard<std::mutex> lk(g_assetsM);
+  if (g_assets) return;   // once per process (the application's AssetManager does not change)
+  g_assetsRef = env->NewGlobalRef(am);
+  g_assets = g_assetsRef ? AAssetManager_fromJava(env, g_assetsRef) : nullptr;
+TPA_JNI_CATCH("nativeSetAssets", (void)0) }
+static bool haveAssets() { std::lock_guard<std::mutex> lk(g_assetsM); return g_assets != nullptr; }
+static std::shared_ptr<std::vector<uint8_t>> gmFontBytes() {
+  AAssetManager* am; { std::lock_guard<std::mutex> lk(g_assetsM); am = g_assets; }
+  if (!am) return nullptr;
+  AAsset* a = AAssetManager_open(am, tpa::kGmFontPath, AASSET_MODE_BUFFER);
+  if (!a) { LOGI("SoundFont: %s is not among the assets", tpa::kGmFontPath); return nullptr; }
+  auto v = std::make_shared<std::vector<uint8_t>>();
+  const off64_t n = AAsset_getLength64(a);
+  if (n > 0 && n < ((off64_t)256 << 20)) {
+    v->resize((size_t)n);
+    const void* buf = AAsset_getBuffer(a);
+    if (buf) std::memcpy(v->data(), buf, (size_t)n);
+    else { size_t got = 0; while (got < (size_t)n) { const int k = AAsset_read(a, v->data() + got, (size_t)n - got); if (k <= 0) break; got += (size_t)k; } if (got != (size_t)n) v->clear(); }
+  }
+  AAsset_close(a);
+  if (v->empty()) return nullptr;
+  return v;
+}
+
 // Opens the output, creates the live host at the stream's rate, starts the control and poller threads, then the stream. Returns the sample rate, or a negative code.
 // An exception anywhere in it (NAT-002) is caught at the end: the start is rolled back by StartRollback and the call returns -2.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JNIEnv*, jobject, jboolean chains) {
@@ -724,6 +756,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   auto psP = std::make_shared<tpa::PadSet>();
   tpa::PadSet& ps = *psP;
   if (!kitT.empty() && !tpa::renderPads(kitT, bpm, lpb, sr, &ps)) return fail("the kit is unreadable", -3);
+  tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont (the control thread exists only while the engine does: a raw pointer, no cycle through the task)
+  std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(ps, *sfs) ? gmFontBytes() : nullptr;
   auto serrP = std::make_shared<std::array<char, 256>>(); serrP->fill(0);
   std::vector<int> slots; for (auto& p : ps.pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); std::vector<int>& gone = *goneP; for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) gone.push_back(s); }
@@ -742,6 +776,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
     }
+    tpa::applySfPads(L, *psP, *sfs, gmP.get());   // n1/live-soundfont: the SoundFont pads (a refused one is silent and marked for SongFit)
     r = thunder_live_pads_publish(L); if (r) return r;
     tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
     return 0;
@@ -920,6 +955,8 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
   if (!kitDoc->parse(*kitText)) return jstr(env, loadJson(false, -3, "the kit is unreadable"));   // NAT-020: a refusal changes nothing: the published pads and the cached kit stay as they are
   auto psP = std::make_shared<tpa::PadSet>();
   if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get())) return jstr(env, loadJson(false, -3, "the kit is unreadable"));   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
+  tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
+  std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs) ? gmFontBytes() : nullptr;
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
@@ -935,6 +972,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
     }
+    tpa::applySfPads(L, *psP, *sfs, gmP.get());   // n1/live-soundfont: the SoundFont pads (a refused one is silent and marked for SongFit)
     r = thunder_live_pads_publish(L); if (r) return r;
     tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
     pend->published.store(true);            // NAT-021: a wait that timed out while this ran learns of the success from here (an atomic: no lock on the control thread)
@@ -976,8 +1014,10 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSe
   if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return jstr(env, loadJson(false, -3, "pad.set: the slot is not a voice of the kit"));
   const bool rendered = !psP->pads.empty();
   const int sl = (int)slot;
+  tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
+  std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, sl) ? gmFontBytes() : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = sl; pend->rendered = rendered;
-  const int rc = eng->call([=](thunder_live* L) -> int { const int x = tpa::publishOnePad(L, *psP, sl, sr); if (x == 0) pend->published.store(true); return x; }, 20000);
+  const int rc = eng->call([=](thunder_live* L) -> int { const int x = tpa::publishOnePad(L, *psP, sl, sr, sfs, gmP.get()); if (x == 0) pend->published.store(true); return x; }, 20000);
   { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this ran on
     if (g.eng.get() == eng) {
       if (rc == 0) { g.kitText = kitText; g.kitDoc = kitDoc; g.pendKit.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -995,8 +1035,9 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(J
   std::shared_ptr<std::string> song, kit;
   uint32_t caps = thunder_live_caps();
   bool lxr = false;
+  std::shared_ptr<tpa::LiveEngine> fitEng;   // n1/live-soundfont: kept alive while songFit reads its SoundFont state
   { std::lock_guard<std::mutex> lk(g_life);
-    auto eng = g.eng.get(); if (eng) resolvePendingLocked(); if (!eng || !g.songText) return jstr(env, "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}");
+    auto eng = g.eng.get(); fitEng = eng; if (eng) resolvePendingLocked(); if (!eng || !g.songText) return jstr(env, "{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"no song loaded\"}]}");
 #ifdef THUNDER_LIVE_F_CHAINS
     if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
 #endif
@@ -1005,6 +1046,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(J
   lxr = thunder_lxr_api() != nullptr;
 #endif
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
+  ctx.sfGmFont = haveAssets(); ctx.sf = fitEng ? &fitEng->sfState() : nullptr;   // n1/live-soundfont
   return jstr(env, tpa::songFit(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, lxr, ctx).json(rev));
 TPA_JNI_CATCH("nativeFit", env->NewStringUTF("{\"t\":\"fit\",\"ok\":false,\"reasons\":[{\"code\":\"none\",\"text\":\"out of memory\"}]}"))
 }

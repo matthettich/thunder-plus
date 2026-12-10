@@ -1,5 +1,5 @@
 // THE LIVE HOST (U37 P2): see live_host.h (the declaration, one comment per method) and include/thunder/live.h (the contract). This file is the core of it: life, song, pads, transport, the quantum, the events and the
-// step dump, and (P3) the track and master effects, the master chain, PDC and the meters. NOT here (later units): MIDI (P4), the C API functions (P5), SoundFont and live-engine pads (answered E_UNSUPPORTED, see below).
+// step dump, and (P3) the track and master effects, the master chain, PDC and the meters. NOT here (later units): MIDI (P4), the C API functions (P5). SoundFont pads: n1/live-soundfont (fontAdd .. padSfClear, below).
 //
 // BUILT WITH EXCEPTIONS (core/CMakeLists.txt, like render.cpp and pads_snap.cpp): the CONTROL side calls Song::load, Seq / SeqSession construction and std::vector code that throw std::bad_alloc, which is caught
 // here and returned as E_MEMORY (live.h, OUT OF MEMORY). The AUDIO side (process() and everything it calls) throws nothing, allocates nothing, takes no lock, frees nothing and does no I/O.
@@ -115,6 +115,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       if (!h->dumpEvs_ || !h->dumpHeads_) return fail("out of memory (step dump)");
     }
     for (int i = 0; i < 64; i++) h->pub_[i].store(0, std::memory_order_relaxed);
+    for (int p = 0; p < kRenderPads; p++) h->sfFont_[p] = -1;   // n1/live-soundfont: no pad has a preset
     h->refreshCtl();
   } catch (...) { return fail("out of memory"); }
   return h.release();
@@ -141,7 +142,7 @@ LiveHost::~LiveHost() {
 }
 
 void LiveHost::refreshCtl() {
-  ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_, std::memory_order_relaxed);
+  ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_, std::memory_order_relaxed);   // (fonts: n1/live-soundfont; the live nodes are not in this figure, as before)
   ctlPadRetired_.store((uint64_t)padsHost_->bytesRetired(), std::memory_order_relaxed);
   ctlPadBuffers_.store((int32_t)padsHost_->buffers(), std::memory_order_relaxed);
   ctlPadRetiredN_.store((int32_t)padsHost_->retired(), std::memory_order_relaxed);
@@ -153,6 +154,7 @@ int LiveHost::collect() {
   int n = 0;
   n += (int)songSlot_.collect(); n += (int)busSlot_.collect(); n += (int)pdcSlot_.collect(); n += (int)masterSlot_.collect();
   n += (int)padsHost_->collect();
+  reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
@@ -269,7 +271,7 @@ int LiveHost::padSet(int pad, const float* l, const float* r, int64_t frames, do
   if (!same) {
     // THE BUDGET, judged before anything is allocated: what is held (current, in snapshots, retired and not yet freed, staged variations) plus what this call would add.
     const uint64_t add = (uint64_t)frames * (r ? 8u : 4u);
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;
+    if (budgetHeld() + add > budget_) return kBudgetErr;
   }
   int rc = padsHost_->setPad(pad, l, r, (int)frames, rate, nullptr, 0);
   if (rc == PadsHost::kOk && !same) { dropStagedVars(pad); padsDirty_ = true; }   // a pad whose audio changes loses its variations (staged ones too)
@@ -282,7 +284,7 @@ int LiveHost::padTake(int pad, float* block, bool stereo, int64_t frames, double
   if (frames > THUNDER_LIVE_MAX_PAD_FRAMES) return THUNDER_LIVE_E_LIMIT;
   collect();
   const uint64_t add = (uint64_t)frames * (stereo ? 8u : 4u);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
+  if (budgetHeld() + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
   const int rc = padsHost_->setPadTake(pad, block, stereo, (int)frames, rate);   // on any error the block is still the caller's
   if (rc == PadsHost::kOk) { dropStagedVars(pad); padsDirty_ = true; }
   refreshCtl();
@@ -323,7 +325,7 @@ int LiveHost::varSet(int ii, int kind, int num, int pad, const float* l, int64_t
     total += (size_t)frames * sizeof(float);
     if (total > (size_t)THUNDER_RENDER_MAX_PAD_BYTES || (pv.v.size() + (at == pv.v.size() ? 1 : 0)) > (size_t)THUNDER_RENDER_MAX_VARIATIONS) return THUNDER_LIVE_E_LIMIT;
     const size_t replaced = at < pv.v.size() ? pv.v[at].own.size() * sizeof(float) : 0;
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
+    if (budgetHeld() - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
     for (int64_t i = 0; i < frames; i++) if (!finite(l[i])) return THUNDER_LIVE_E_ARG;
     VarStage s; s.ii = ii; s.kind = (char)kind; s.num = num; s.frames = (int)frames; s.sr = rate; s.own.assign(l, l + frames); s.data = s.own.data();
     stagedVarBytes_ = stagedVarBytes_ - replaced + (size_t)frames * sizeof(float);
@@ -346,12 +348,113 @@ int LiveHost::padHits(int pad, int nSlices, const double* pts, int count) {
   padsDirty_ = true; return THUNDER_LIVE_OK;
 }
 
-// SoundFonts and live-engine pads are NOT in P2 (the task's scope C): PadsHost::setSf and Players' SfPool / LivePool exist and are tested by their own units, but the host's font table, the budget's PCM accounting and the
-// voice-JSON parse are not wired here. A host that never calls these behaves as the contract says.
-int LiveHost::fontAdd(const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::fontRemove(int) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::padSf(int, int, int, int, const thunder_render_sf_params*, const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::padSfClear(int pad) { return pad < 0 || pad >= kRenderPads ? THUNDER_LIVE_E_ARG : 0; }   // (no preset can exist)
+// =========================================================================================================================================================================================================
+// CONTROL: SOUNDFONT PADS (n1/live-soundfont; NEEDS THE AUDIO LEAD'S REVIEW). live_host.h has the design paragraph. NOTHING IN THIS BLOCK RUNS ON THE AUDIO THREAD: the parse, the decode, the tables and the
+// budget are all here; the audio side only ever sees a finished PadBuf through the next pads snapshot (padsPublish -> PadsHost::publish -> beginQuantum adopts it), the same road the sampler pads take.
+// The model is the offline renderer's C API (render_api.cpp, thunder_render_add_font / set_pad_sf / clear_pad_sf / remove_font): the same parse, the same decoder options (sf::DecodeOpts defaults: no resample,
+// no page tail), the same parameter check (sf_pad_params), so a pad prepared here holds the very PCM the renderer would hold and the shared SfPool plays it to the same bits.
+// =========================================================================================================================================================================================================
+uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_; }
+
+void LiveHost::reapFonts() {
+  // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
+  // dropped on THIS thread (PadsHost::setSf, freeBuf in collect / the destructor), so use_count() is exact here. erase() does not allocate.
+  for (size_t i = 0; i < fontZombies_.size();) {
+    if (fontZombies_[i].use_count() == 1) { fontBytes_ -= std::min<size_t>(fontBytes_, fontZombies_[i]->held); fontZombies_.erase(fontZombies_.begin() + (std::ptrdiff_t)i); }
+    else i++;
+  }
+}
+
+int LiveHost::fontAdd(const uint8_t* bytes, size_t n) {
+  if (!bytes || n == 0) return THUNDER_LIVE_E_ARG;
+  collect();
+  int id = -1; for (int i = 0; i < THUNDER_LIVE_MAX_FONTS; i++) if (!fonts_[i]) { id = i; break; }
+  if (id < 0) return THUNDER_LIVE_E_LIMIT;                                        // 16 fonts
+  if ((uint64_t)n > budget_ || budgetHeld() + n > budget_) return kBudgetErr;   // the copy, judged before it is made
+  try {
+    std::shared_ptr<LiveFont> f = std::make_shared<LiveFont>();
+    f->bytes.assign(bytes, bytes + n);
+    const sf::ParseStatus st = sf::parse(f->bytes.data(), f->bytes.size(), f->font, false);   // `font` keeps a VIEW of f->bytes: one object holds both (live_host.h LiveFont)
+    if (st == sf::kParseTooBig) return THUNDER_LIVE_E_LIMIT;
+    if (st != sf::kParseOk) return THUNDER_LIVE_E_FONT;
+    f->held = n + (size_t)f->font.bytesUsed();                                   // the copy + the parse tables (what thunder_render_add_font counts)
+    if (budgetHeld() + f->held > budget_) return kBudgetErr;                    // (the tables are known only now: freed on return, nothing changed)
+    fontBytes_ += f->held; fonts_[id] = std::move(f);
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  refreshCtl();
+  return id;
+}
+
+int LiveHost::fontRemove(int fontId) {
+  if (fontId < 0 || fontId >= THUNDER_LIVE_MAX_FONTS || !fonts_[fontId]) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < kRenderPads; p++) if (sfFont_[p] == fontId) return THUNDER_LIVE_E_ARG;   // a pad's current preset comes from it (clear the pad first)
+  collect();   // frees what can be freed first, so a font whose retired presets are already gone is freed at once
+  try { fontZombies_.reserve(fontZombies_.size() + 1); } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }   // the push_back below cannot fail after this
+  std::shared_ptr<LiveFont> f = std::move(fonts_[fontId]);
+  if (f.use_count() > 1) fontZombies_.push_back(std::move(f));                  // a retired preset still holds it: freed by a later collect(), its bytes counted until then
+  else { fontBytes_ -= std::min<size_t>(fontBytes_, f->held); f.reset(); }
+  refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
+// Gives the per-font decode counters back for pad `pad`'s current preset (render_api.cpp dropPadSf does the same). The PCM itself stays alive in its PadBuf until PadsHost frees it; its bytes stay in
+// PadsHost::bytesHeld() until then. Allocates nothing.
+void LiveHost::sfForget(int pad) {
+  const int fi = sfFont_[pad];
+  if (sfPcm_[pad] && fi >= 0 && fonts_[fi]) { LiveFont& f = *fonts_[fi]; f.used -= std::min<uint64_t>(f.used, sfPcm_[pad]->bytes); f.workUsed -= std::min<uint64_t>(f.workUsed, sfPcm_[pad]->work); }
+  sfPcm_[pad].reset(); sfFont_[pad] = -1; sfKeysAll_[pad] = false; std::memset(sfKeys_[pad], 0, sizeof sfKeys_[pad]);
+}
+
+int LiveHost::padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys) {
+  if (pad < 0 || pad >= kRenderPads || fontId < 0 || fontId >= THUNDER_LIVE_MAX_FONTS || !fonts_[fontId]) return THUNDER_LIVE_E_ARG;
+  if ((!keys && nkeys) || (keys && (nkeys == 0 || nkeys > THUNDER_RENDER_MAX_SF_KEYS))) return THUNDER_LIVE_E_ARG;
+  sf::PadParams P;
+  if (!sf_pad_params(params, bank, prog, &P)) return THUNDER_LIVE_E_ARG;       // (render/live_cfg.h: the renderer's own check)
+  uint8_t flags[128]; std::memset(flags, 0, sizeof flags);
+  if (keys) for (size_t i = 0; i < nkeys; i++) { if (keys[i] > 127) return THUNDER_LIVE_E_ARG; flags[keys[i]] = 1; }
+  collect();
+  LiveFont& f = *fonts_[fontId];
+  const sf::Preset* pr = sf::sf_preset(f.font, bank, prog);
+  if (!pr) return THUNDER_LIVE_E_ARG;   // a font with no preset at all (sf_preset falls back to the font's first preset otherwise, as the JS's sfPreset)
+  // THE SAME PRESET AGAIN (a kit.load re-sends every pad): same font, same preset, same key list. Only the parameters are staged (PadsHost::setSfParams: no new buffer, no decode); new notes read them from
+  // the next snapshot, sounding voices keep what they started with (SfPool reads P at note()).
+  const PadBuf* cur = padsHost_->padBuf(pad, 1);
+  if (cur && sfFont_[pad] == fontId && cur->pr == pr && sfKeysAll_[pad] == (keys == nullptr) && std::memcmp(sfKeys_[pad], flags, sizeof flags) == 0) {
+    const int rc = padsHost_->setSfParams(pad, P); padsDirty_ = true; return padErr(rc);
+  }
+  try {
+    // Built first, beside the pad's old preset (still counted): a refusal or a failure changes nothing. The room is what the budget leaves now.
+    std::shared_ptr<sf::PresetPcm> pcm = std::make_shared<sf::PresetPcm>();
+    sf::DecodeOpts o; const uint64_t held = budgetHeld(); const uint64_t room = budget_ > held ? budget_ - held : 0;
+    o.presetBytes = std::min<uint64_t>(o.presetBytes, room);
+    uint64_t used = f.used, wused = f.workUsed; o.fontUsed = &used; o.fontWorkUsed = &wused;   // the font's decode counters (a pad that already holds a preset of this font still has its share counted)
+    const sf::PrepareStatus st = sf::prepare_preset(f.font, pr, o, *pcm, keys ? flags : nullptr);
+    if (st == sf::kPrepNoPreset) return THUNDER_LIVE_E_ARG;
+    if (st != sf::kPrepOk) return THUNDER_LIVE_E_LIMIT;                       // over the room the budget leaves, or the decoder's own budgets (sf.h DecodeOpts)
+    const size_t newBytes = (size_t)pcm->bytes + (size_t)pcm->tableBytes;      // the PCM and the per-sample-header table (verify-242 F2): what the pad costs besides the font
+    if (budgetHeld() + newBytes > budget_) return kBudgetErr;                  // (cannot happen: presetBytes was bounded by the room; kept as the renderer keeps it)
+    std::shared_ptr<const sf::Font> fp(fonts_[fontId], &fonts_[fontId]->font);   // aliasing: keeps the LiveFont (bytes + tables) alive as long as any PadBuf names it
+    std::shared_ptr<const sf::PresetPcm> keep = pcm;
+    const int rc = padsHost_->setSf(pad, std::move(fp), pr, pcm, P, newBytes);   // the old preset's PadBuf is released (retired, not freed: pads_snap.h THE FREE RULE)
+    if (rc != PadsHost::kOk) return padErr(rc);                                 // kNoMem: nothing changed
+    // committed: nothing below allocates or fails
+    sfForget(pad);
+    f.used += keep->bytes; f.workUsed += keep->work;
+    sfPcm_[pad] = std::move(keep); sfFont_[pad] = fontId; sfKeysAll_[pad] = keys == nullptr; std::memcpy(sfKeys_[pad], flags, sizeof flags);
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  padsDirty_ = true; refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::padSfClear(int pad) {
+  if (pad < 0 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
+  if (!padsHost_->padBuf(pad, 1)) return THUNDER_LIVE_OK;   // (nothing to clear: nothing staged, no publish needed)
+  padsHost_->clearSf(pad);                                  // retires the PadBuf (freed by collect once no voice reads it)
+  sfForget(pad);
+  padsDirty_ = true; refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
 // LIVE ENGINES (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW: live_host.h padLive). Control thread.
 int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params) {
   static_assert(kRenderPads <= kLivePads, "a render pad must fit the live pool");
@@ -410,7 +513,7 @@ int LiveHost::padLiveClear(int pad) {
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
   std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
   size_t tot = 0, each[kRenderPads] = {};
