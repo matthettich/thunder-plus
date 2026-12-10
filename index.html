@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=32';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=33';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -18205,7 +18205,8 @@ const kbActive = () => midi.keys === 1 && view === 'tracker' && !midi.learn;
 const LXK = 'thunderplus-livexp-v1';
 const lxp = {mode:(() => { try { return Math.min(2, Math.max(0, Math.round(+localStorage.getItem(LXK) || 0))); } catch(e){ return 0; } })(), st:0};   // (clamp isn't declared yet here)
 const LX_NAMES = ['OFF', 'WHOLE KEYBOARD', 'KEYS BELOW C-4'];
-function setLxp(m){ lxp.mode = clamp(m | 0, 0, 2); lxp.st = 0; try { localStorage.setItem(LXK, String(lxp.mode)); } catch(e){} }
+function setLxp(m){ lxp.mode = clamp(m | 0, 0, 2); lxp.st = 0; try { if (tp.nc) corePost({op:'lxp', st:0}); } catch(e){ tpLog('live transpose: native engine', e); }   // (build 798: the native engine keeps its own transpose: tell it the reset, as lxpKey does; the web engine is not told here, as before)
+  try { localStorage.setItem(LXK, String(lxp.mode)); } catch(e){} }
 const lxpIs = n => lxp.mode === 1 || (lxp.mode === 2 && n < 60);
 function lxpKey(n){ const st = lxp.mode === 1 ? n - 60 : n - 48; if (st !== lxp.st){ lxp.st = st; try { if (core.ready) corePost({op:'lxp', st}); } catch(e){} toast('Live transpose ' + sgn(st) + (tp.on ? '' : ' (the next PLAY)')); } }
 const SCALES = [['OFF', null], ['MAJOR', [0, 2, 4, 5, 7, 9, 11]], ['MINOR', [0, 2, 3, 5, 7, 8, 10]], ['HARMONIC MINOR', [0, 2, 3, 5, 7, 8, 11]],
@@ -25952,6 +25953,8 @@ const ncSongHost = () => ({
   pumpFeed:(n, frames) => PumpFX._feed(n, frames),
   // build 770: what pump MASTER learned on the native engine (fx.state), into the slot as the worklet's {pst} does (saved with the song; the FX screen's LEARNED row)
   pumpState:(tr, list) => PumpFX._pstAt(tr >= 32 ? NT : tr, list),
+  // build 798: a …chains Resample take the native engine recorded (rebuilt by the client from chains.resample.chunk / chains.resample): the web worklet's take message goes the same way
+  resampleIn:v => resampleIn(v),
   // M5 (chains meters): the tracks the visible chains screen shows (Track In / Chain Out modules' tracks), and the shell's ch.lvl peaks for the screen's meters
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
@@ -28371,7 +28374,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 797;
+const BUILD = 798;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39233,6 +39236,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [798, '10 Dec', ['Native app: a \u2026chains Resample take recorded by the native engine now reaches its pad, as it does on the web. Changing LIVE TRANSPOSE in Settings while a song plays natively now resets the transpose on the engine too.']],
   [797, '9 Dec', ['Native app: the page\u2019s own audio clock and dropout counter are no longer read while the native engine plays (the CPU tooltip\u2019s \u201cDropouts since the sound started\u201d and the \u201ccouldn\u2019t keep up\u201d fallback ignore them; the FX beat dot and pad displays follow the heard clock). If the page\u2019s clock disagrees with real time, Copy playback report says so.']],
   [796, '9 Dec', ['Native app: the “Playback keeps dropping out, set Audio buffer to Safest?” tip no longer shows while the native engine plays (that setting is the page’s own buffer, not what you hear there).']],
   [795, '9 Dec', ['Native app (Android, Mac, Windows): pressing PLAY no longer freezes the page for seconds while the song starts (the Fold 8 showed a 2.3 s stall and a “dropouts” warning). The page still prepares your pads for the native engine, but one at a time after the song has started instead of all before it.']],
