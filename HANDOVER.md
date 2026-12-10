@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 9 Dec, 17:30: PICK UP HERE (beta = build 796; native = 5d46c9b (beta 795 synced + #718 + #719 + #720 + #723 floor on + #724); Android beta 1364; desktop native.440)
+- **Test builds:** Android https://github.com/matthettich/thunder-plus/releases/tag/native-android-beta-1364 (native 5d46c9b, floor ON) · desktop https://github.com/matthettich/thunder-plus/releases/tag/native-desktop-0.0.0-native.440 (native 676592b: no floor, reroute fix in) · web https://matthettich.github.io/thunder-plus/beta/ (796). Android 1357 (676592b) also exists; 1364 replaces it.
+- **First full CI of #718 + #719 + #720 together:** push `Native` on 774aaa7 green (sanitizers included); push `Native desktop` on 676592b green incl. Mac (774aaa7's Mac desktop job was a runner-capacity cancel, not a failure); `Native Android` release dispatch green. Nothing to fix. Push `Native` on 676592b: every job green (sanitizers included).
+- **Merged:** native **#723** (owner: "floor on": `setSilenceFloor(1e-15)` before `setMasterHook()` in `LiveHost::create`, master.h comment; every job green incl. Mac; the floor code path itself was Fable-reviewed in #719, so no new review), native **#724** (tsan.sh: absolute BUILD_DIR, + test_live_capi / test_live_events; test_live_engines alloc-audit guard asks `__has_feature` for Clang < 22; N2-PAGE-CLIENT 4.3 row 23; agent-written, lead-reviewed), beta **#725** (build 796: `dropNote()` returns on `tp.nc`, so no "Set Audio buffer to Safest" tip on a native run; inert-test counts 45 / 41 lines; full `npm test` 0 fail).
+- **Next:** the queue as before: REC (c) gaps (take.chunk back-pressure, latIn from AAudio timestamps, hot-plug dev events, FGS microphone, Android shim take()), Fold 8 WebView AudioContext 1.25x clock, clocked track hosts (Retrigger / Grains / Scramble / Glitch) never sleeping, master EQ not slept. beta 796 is NOT yet synced into native (page-only).
+- **Note for the next session:** a local `cmake` configure of `native/` fetches the deps into `native/core/third_party/_deps`; don't `git add -A` after one.
+- Permissions used: push, branch, PRs, cancel / dispatch workflows (release=true), merge after review with every job finished (REST via gh).
+
 ### 7 Dec, 21:59: Fable review of the NEEDS FABLE REVIEW native PRs: DONE (the 21:10 PICK UP HERE below still stands for everything else)
 - **8 Dec, 01:50: all merged into native, every job green incl. Mac:** #666, #672, **#677** (F1 to F3) and **#679** (F4). Nothing from this review is open. No Android beta or desktop test build was dispatched from these merges (the next beta from native picks them up); after one, check on the Fold: pump MASTER LEARN still finishes and comes back into the song, and a pump window re-opened quickly still draws.
 - **Reviewed (Fable 5.2, source reading; nothing run locally):** pump #15, #619, #620, #622, #623, #632, #633, #640, #642, #644, #649, #655 (merged) and #666, #672 (open). **No blocker: nothing allocates, locks or logs on the audio callback; no memory-safety defect in the merged PRs.** The doc is `docs/port/audits/thunder-plus-native-fable-review-2026-12-07.md` on `native` (PR #676, merged). These PRs no longer need a Fable review. #640's unbounded warm loop was already bounded in #649.
@@ -1877,7 +1885,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
-**Master sleep, the silence floor (9 Dec, native #719):** decide whether the live engine may zero a master input block whose peak is at or under 1e-15 (-300 dBFS). ON: the master's suppressor sleeps on ELECTRO too (about 25 us a quantum less while stopped), and the output differs from today's by up to 3.5e-18. OFF (as merged): bit for bit today's output, and the sleep only engages on songs with no clocked effect (Retrigger, Grains, Scramble, Glitch). Say "floor on" or "floor off".
+~~**Master sleep, the silence floor (9 Dec, native #719)**~~ **DONE: owner said "floor on" (9 Dec); native #723 sets 1e-15 in `LiveHost::create`.** The master's suppressor now sleeps on ELECTRO too; the output differs from the unfloored engine by up to 3.5e-18.
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
@@ -1921,6 +1929,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Android beta 1364 + desktop native.440 (9 Dec, 17:30)**
+- [ ] **1364, Fold 8, ears (build 795 on native):** Play on ELECTRO with the native engine starts at once, no "dropouts" warning.
+- [ ] **1364, Fold 8, master sleep (floor on, #723):** play ELECTRO, Stop, wait about 45 s: the CPU meter reads lower than before (1357 or older), and nothing sounds different while playing.
+- [ ] **native.440, Mac and Windows: output reroute (#718):** switch the output device while playing: the sound carries on (details in the #718 items below).
+- [ ] **Build 796, Fold or desktop native app:** with the native engine playing through dropouts, the "Set Audio buffer to Safest" tip never shows.
 
 **Native #718 (9 Dec; needs a desktop test build from native 774aaa7 or later)**
 - [ ] **Mac, native desktop app, default output:** play a song, switch the system output (for example speakers to headphones) → the sound moves with no crash, Settings → Audio shows the NEW device's name and buffer, and the playhead still matches the sound.
