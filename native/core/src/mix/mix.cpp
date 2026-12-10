@@ -250,6 +250,7 @@ Mixer::Mixer(double sampleRate, int maxBlock, double maxDelaySec) : sr_(sampleRa
   for (int t = 0; t < kMixTracks; t++) { const float* p = post_.get() + (size_t)(t * 2) * mb; const float* e = preb_.get() + (size_t)(t * 2) * mb; fpL_[t] = p; fpR_[t] = p + mb; feL_[t] = e; feR_[t] = e + mb; }
   rd_.reset(new Rd[kMixTracks]); for (int t = 0; t < kMixTracks; t++) { rd_[t].ring.init(cap, maxBlock, 1); clkRd_[t] = nullptr; }
   clkLane_.reset(new float[mb]()); clkBus_.reset(new float[mb]()); clkOut_.reset(new float[(size_t)kMixTracks * mb]());
+  tap_.reset(new float[(size_t)kNT * mb]());   // C3: the sidechain taps (setTaps)
   reset();
 }
 Mixer::~Mixer() = default;
@@ -376,11 +377,20 @@ bool Mixer::lane(float* C, Auto& A, int N, double t0) {
   return false;
 }
 
+// C3: track()'s TRIM, alone (render() runs it first for a tapped track; track() then skips its own). The same lines and the same lane read.
+void Mixer::trim(int t, int N, double t0) {
+  float* cI = c_.get(); float *L = inPL_[t], *R = inPR_[t];
+  lane(cI, S_[t].inp, N, t0);
+  for (int i = 0; i < N; i++) L[i] = L[i] * cI[i];
+  if (mono_[t]) std::memcpy(R, L, sizeof(float) * (size_t)N); else for (int i = 0; i < N; i++) R[i] = R[i] * cI[i];
+}
+
 void Mixer::track(int t, int N, double t0) {
   Strip& s = S_[t]; const size_t mb = (size_t)maxBlock_;
   float *cI = c_.get(), *cG = cI + mb, *cP = cG + mb, *cPan = cP + mb, *cMg = cPan + mb, *cMp = cMg + mb;
   float *L = inPL_[t], *R = inPR_[t], *pL = post_.get() + (size_t)(t * 2) * mb, *pR = pL + mb, *eL = preb_.get() + (size_t)(t * 2) * mb, *eR = eL + mb;
-  lane(cI, s.inp, N, t0); lane(cG, s.g, N, t0); lane(cP, s.pre, N, t0); lane(cPan, s.pan, N, t0);
+  if (!bit32(trimmed_, t)) lane(cI, s.inp, N, t0);   // (a track render() TRIMmed already read its inp lane there: a lane is read once per block)
+  lane(cG, s.g, N, t0); lane(cP, s.pre, N, t0); lane(cPan, s.pan, N, t0);
   if (s.hasMg) lane(cMg, s.mg, N, t0);
   if (s.hasMp) { lane(cMp, s.mp, N, t0); for (int i = 0; i < N; i++) cPan[i] = cPan[i] + cMp[i]; }   // the pan param: its own value + the core's offset
   const bool hasChn = t < kNT && chn_[t].fn, isBus = t < kNT && (busOn_ >> t & 1u), mono = mono_[t] && !hasChn;
@@ -388,9 +398,9 @@ void Mixer::track(int t, int N, double t0) {
     bool any = false; for (int i = 0; i < N && !any; i++) any = L[i] != 0 || (!mono_[t] && R[i] != 0);
     if (!any) { std::memset(pL, 0, sizeof(float) * (size_t)N); std::memset(pR, 0, sizeof(float) * (size_t)N); if (bit32(preSrc_, t)) { std::memset(eL, 0, sizeof(float) * (size_t)N); std::memset(eR, 0, sizeof(float) * (size_t)N); } return; }
   }
-  // inp (TRIM)
-  for (int i = 0; i < N; i++) L[i] = L[i] * cI[i];
-  if (mono_[t]) std::memcpy(R, L, sizeof(float) * (size_t)N); else for (int i = 0; i < N; i++) R[i] = R[i] * cI[i];
+  // inp (TRIM): already done by render() for a tapped track (C3: setTaps), else here
+  if (!bit32(trimmed_, t)) { for (int i = 0; i < N; i++) L[i] = L[i] * cI[i];
+    if (mono_[t]) std::memcpy(R, L, sizeof(float) * (size_t)N); else for (int i = 0; i < N; i++) R[i] = R[i] * cI[i]; }
   // chains (dry 0, wet 1: the 20 ms crossfade of a live CHN switch belongs to the chains host), with the bus's sources; then the track's effects
   if (hasChn) {
     MixFeed fd[kMixFeedMax]; int nf = 0;
@@ -451,6 +461,19 @@ void Mixer::render(float* outL, float* outR, int N, double t0) {
   if (N > maxBlock_) N = maxBlock_;
   const size_t mb = (size_t)maxBlock_;
   clockBlock(N, t0);
+  // C3: the block hook first (the chains host turns its sends around: mix.h setBlockHook), then the sidechain taps (mix.h setTaps): every
+  // tapped track is TRIMmed here, before ANY track runs, so that a chains node of any track (whatever its place in order_) hears this
+  // quantum's tap, as the page's DAG gives it. The down-mix is Chrome's for a merger input: a mono inp is copied, a stereo one becomes
+  // 0 + 0.5 L, then + 0.5 R (float32; 0.5 x is exact, so this is one rounding of (L + R) / 2). A track whose input is all zeros gives zeros.
+  if (blk_.fn) blk_.fn(blk_.user, N, t0);
+  trimmed_ = 0;
+  if (tapMask_) for (int t = 0; t < kNT; t++) {
+    if (!bit32(tapMask_, t)) continue;
+    trim(t, N, t0); trimmed_ |= 1u << t;
+    float* o = tap_.get() + (size_t)t * mb; const float *L = inPL_[t], *R = inPR_[t];
+    if (mono_[t]) std::memcpy(o, L, sizeof(float) * (size_t)N);
+    else for (int i = 0; i < N; i++) { float x = 0.5f * L[i]; x = x + 0.5f * R[i]; o[i] = x; }
+  }
   for (int k = 0; k < kMixTracks; k++) {
     const int t = order_[k]; track(t, N, t0);
     // the delay points' histories take this block (always: a delay that starts later reads what played before it), and the feeds a bus will hear

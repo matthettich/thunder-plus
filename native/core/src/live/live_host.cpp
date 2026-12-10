@@ -97,8 +97,9 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       h->chains_->stop();
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
+    if (h->fxBank_ && h->chains_) { const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = h->chains_->sendIn(k); h->fxBank_->setSends(s, chains::kSends); }   // FX SIDECHAIN SOURCES: the effects hear the chains sends (both live as long as the host)
     if (o.flags & THUNDER_LIVE_F_EFFECTS) h->telSubs_.reset(new FxTelSub[kFxTelSubs]);   // ML: the pump windows' feeds (~570 KB), made here, before the audio thread exists  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
-    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->mastering().setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
+    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
       // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
@@ -1361,6 +1362,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
 void LiveHost::masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds) {
   LiveHost* h = static_cast<LiveHost*>(user);   // MASTER VOL -> master effects -> [mastering -> safety limiter] -> OUT
   // The master node hears the beat clock like a track node (page: setMfx calls clockTo(mfx)); without it master Flex / Step gate / Retrigger see a stopped clock.
+  if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->sources(kSongNT, frames);   // FX SIDECHAIN SOURCES (fxbank.h): the master's Sources hear this quantum's taps and the chains sends
   if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->host(kSongNT).process(L, R, frames, t0, h->mix_->beat(kSongNT), frames);
   if (h->mchain_) MasterChain::hook(h->mchain_.get(), track, L, R, frames, t0, feeds, nFeeds);
 }

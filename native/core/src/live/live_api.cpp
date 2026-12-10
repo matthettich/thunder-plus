@@ -73,6 +73,7 @@ uint32_t thunder_live_caps(void) {
   // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
+  c |= THUNDER_LIVE_CAP_FX_SC;      // n1/fx-sidechain-sources: track / master effect Sources (FxBank::sources)
   c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
@@ -86,6 +87,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
   c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
+  c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif

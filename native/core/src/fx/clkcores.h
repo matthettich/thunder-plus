@@ -29,6 +29,9 @@ struct ClkSpb {
   explicit ClkSpb(double sr) : spb(sr / 2) {}
 };
 double clk_spb(ClkSpb& o, const float* bp, int bpn, int n);
+// SLEEP: the clock the cores see is stopped for the whole block when both ends of it are below zero (every core locks to bp[0]; clk_spb then takes its `a < 0` exit, or its length exit before it, and
+// beatLock sets ph to -1). A NaN at either end is NOT stopped: clk_spb would go on past that exit and change its state. A missing clock is stopped too (no core reads one).
+inline bool clk_stopped(const ClkTr& tr) { return !tr.bp || tr.bpn < 1 || (tr.bp[0] < 0 && tr.bp[tr.bpn - 1] < 0); }
 // FlexCore's 5-tuplet slot table read: `o.q === 5 ? FlexCore.K.tup[j] : j`'s `K.tup[j]` for q == 5. K.tup is [0, 0, 1, 2, 3]; an index outside it (j = -1 when the position is a hair below a
 // beat boundary, or NaN) reads `undefined` in the JS and the sum that follows is NaN for that sample: the same here, never a read outside the table (hardening, 17 Nov; HARDENING-NOTES.md).
 double flex_tup_slot(double j);
@@ -98,6 +101,13 @@ class RetrigCore {
   RetrigCore(const RetrigCore&) = delete; RetrigCore& operator=(const RetrigCore&) = delete;
   void process(float* L, float* R, int n, const RtDp& dp, const ClkTr& tr);
   void setSpb(double v) { c_.spb = v; }   // the module (chains' Retrigger) sets the core's `spb` from the tempo each block, as the JS does (`st.c.spb = ...`)
+  // SLEEP (native only, exact; FxHost::clkChainRest): true when process(), with this dp and clock, would leave the block as it is and change nothing of the core but its ring: the clock is stopped,
+  // the repeat is off and has faded out (g_ == 0), the clock tracker is idle (cn == 0). All such a block does is write its input into the ring: skip(). A repeat that is on (a frozen loop of sound)
+  // is NOT at rest. Reads state only: audio thread, allocation-free.
+  bool atRest(const RtDp& dp, const ClkTr& tr) const;
+  // SLEEP: what process() does to a core at rest, and no more: the block goes into the ring and the write head moves on. (The ring is written, not just stepped over: a repeat started later reads one
+  // sample past what it wrote itself when its pitch is not a whole ratio, and the head's absolute position enters the read position's rounding.)
+  void skip(const float* L, const float* R, int n) { float* bL = bL_.get(); float* bR = bR_.get(); for (int i = 0; i < n; i++) { bL[w_] = L[i]; bR[w_] = R[i]; w_ = w_ + 1 >= N_ ? 0 : w_ + 1; } }
  private:
   double sr_;
   int N_;

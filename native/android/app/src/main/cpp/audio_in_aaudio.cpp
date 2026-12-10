@@ -1,11 +1,16 @@
 // REC (c): see audio_in_aaudio.h.
-// THE CAPTURE THREAD: AAudio's own callback thread calls AAudioIn::data: one clock read (hostNowNs, CLOCK_MONOTONIC), then the forward to InputCapture::onCapture (ONE ring push). Nothing else runs there:
+// THE CAPTURE THREAD (unchanged by the latency work: captureTimestamp below is control side): AAudio's own callback thread calls AAudioIn::data: one clock read (hostNowNs, CLOCK_MONOTONIC), then the forward to InputCapture::onCapture (ONE ring push). Nothing else runs there:
 // no allocation, no lock, no log, no JNI, no system call beyond the clock.
 #include "audio_in_aaudio.h"
 
 #include <atomic>
 #include <cstring>
 #include <mutex>
+
+#include <dlfcn.h>
+#include <pthread.h>
+#include <time.h>
+#include <type_traits>
 
 #include "host_clock.h"
 #include "miniaudio.h"
@@ -24,6 +29,16 @@ ma_result sharedContext() {   // g_ctxM held
   const ma_result r = ma_context_init(nullptr, 0, nullptr, &g_ctx);
   if (r == MA_SUCCESS) g_ctxUp = true;
   return r;
+}
+
+// AAudioStream_getTimestamp (API 26) through dlsym on libaaudio.so, as miniaudio itself loads AAudio: no link-time dependency, and a device without it just reports no timestamp. Looked up once (control side).
+using GetTimestampFn = int32_t (*)(void* stream, clockid_t clockId, int64_t* framePosition, int64_t* timeNanoseconds);
+GetTimestampFn getTimestampFn() {
+  static GetTimestampFn fn = [] {
+    void* h = dlopen("libaaudio.so", RTLD_NOW);
+    return h ? reinterpret_cast<GetTimestampFn>(dlsym(h, "AAudioStream_getTimestamp")) : nullptr;
+  }();
+  return fn;
 }
 
 class AAudioIn : public AudioIn {
@@ -62,8 +77,8 @@ class AAudioIn : public AudioIn {
     info->channels = channels_; info->sampleRate = (double)dev_.sampleRate;
     info->deviceRate = dev_.capture.internalSampleRate > 0 ? (double)dev_.capture.internalSampleRate : (double)dev_.sampleRate;
     info->periodFrames = (int)dev_.capture.internalPeriodSizeInFrames;
-    // latencyFrames: 0. miniaudio does not expose AAudio's input latency (AAudioStream_getTimestamp is not wrapped), so the take's start time carries no input-path correction here; the page's EXTRA
-    // LATENCY (rcdSet.lat) takes up the rest. The callback's own buffer is not part of it anyway (the frames' times are taken at the callback).
+    // latencyFrames: 0 until the first good timestamp. miniaudio does not wrap AAudio's timestamps, so InputCapture's drain thread polls captureTimestamp() below about once a second and works the latency out
+    // (input_latency.h); 0 stays when the device gives none (AAUDIO_ERROR_INVALID_STATE early in a stream, or a path without timestamps), and the page's EXTRA LATENCY (rcdSet.lat) takes up the rest.
     info->latencyFrames = 0;
     info->name = dev_.capture.name; info->id = c.inId;
     return true;
@@ -75,6 +90,26 @@ class AAudioIn : public AudioIn {
   }
   void close() override { if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }
   bool lost() const override { return lost_.load(std::memory_order_relaxed); }
+  // CONTROL side (InputCapture's drain thread, under its mutex: close() takes the object out under that mutex before it uninitialises the device, so the device is alive here). NOT the capture callback.
+  // THE REROUTE (lead review, 9 Dec): on a stream error (unplug) miniaudio's job thread CLOSES pStreamCapture and opens a new one inside `aaudio.rerouteLock`, and only after that sends the notification
+  // that sets lost_, so lost_ alone does not keep us off a closed stream (a use-after-free in AAudioStream_getTimestamp). The stream is read and asked only while we hold that same lock, taken with
+  // trylock (a reroute in progress: no figure this time; the drain thread never waits on miniaudio's job thread), and not while a reroute job is pending. CLOCK_MONOTONIC = host_clock.h's clock on Android.
+  bool captureTimestamp(int64_t* framePos, int64_t* timeNs) override {
+    static_assert(std::is_same<ma_mutex, pthread_mutex_t>::value, "miniaudio's ma_mutex is a pthread mutex on Android (trylock below)");
+    if (!init_ || closing_.load() || lost_.load()) return false;
+    GetTimestampFn fn = getTimestampFn();
+    if (!fn) return false;
+    if (__atomic_load_n(&dev_.aaudio.pendingReroutes, __ATOMIC_ACQUIRE) != 0) return false;
+    pthread_mutex_t* rl = &dev_.aaudio.rerouteLock;
+    if (pthread_mutex_trylock(rl) != 0) return false;
+    bool ok = false; int64_t p = 0, t = 0;
+    void* stream = dev_.aaudio.pStreamCapture;
+    if (stream && !lost_.load() && __atomic_load_n(&dev_.aaudio.pendingReroutes, __ATOMIC_ACQUIRE) == 0) ok = fn(stream, CLOCK_MONOTONIC, &p, &t) == 0;   // AAUDIO_OK = 0; AAUDIO_ERROR_INVALID_STATE and the others: no figure this time
+    pthread_mutex_unlock(rl);
+    if (!ok) return false;
+    *framePos = p; *timeNs = t;
+    return true;
+  }
 
  private:
   static void data(ma_device* d, void*, const void* in, ma_uint32 frames) {

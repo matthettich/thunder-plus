@@ -60,7 +60,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     /** A new page load begins: the next attach counts as the first of this load. */
     fun pageStarted() { dropFile(); HelloDiag.port.onPageStarted(); EngineResume.state.onPageStarted() }
 
-    fun close() { dropFile(); ThunderHost.listeners.remove(forward); port?.close(); port = null }
+    fun close() { dropFile(); ThunderHost.listeners.remove(forward); PageOutbox.shared.reachable = false; port?.close(); port = null }
 
     /** A fresh channel; port 1 goes to the page. At most once per page load (the shim's ask or onPageFinished, whichever is first): a port the page already uses is never closed and replaced. [via]: "ask" or "pageFinished". Main thread. */
     fun attach(via: String) {
@@ -81,6 +81,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         })
         WebViewCompat.postWebMessage(webView, WebMessageCompat("thunder-port", arrayOf(ports[1])), origin)
         port = ports[0]
+        PageOutbox.shared.reachable = true
         val wv = WebViewCompat.getCurrentWebViewPackage(activity)
         val caps = JSONObject().put("t", "caps").put("arrayBuffer", arrayBufferSupported)
             .put("model", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
@@ -92,7 +93,9 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     private val n0Cmds = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "thunder-n0-cmd").also { it.isDaemon = true } }
 
     private fun sendToPage(s: String) {
-        main.post { try { port?.postMessage(WebMessageCompat(s)) } catch (e: Exception) { /* page gone */ } }
+        val n = s.length   // REC (c): bytes in flight (PageOutbox): a take fetch waits on it between its pieces (the desktop's waitDrained). An ASCII line: chars = bytes.
+        PageOutbox.shared.queued(n)
+        main.post { try { port?.postMessage(WebMessageCompat(s)) } catch (e: Exception) { PageOutbox.shared.reachable = false /* page gone: a take fetch gives up */ } finally { PageOutbox.shared.delivered(n) } }
     }
 
     private fun onPageMessage(m: WebMessageCompat) {

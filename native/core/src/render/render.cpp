@@ -76,7 +76,7 @@ static uint32_t noteTracksOf(const Song& S, const BusPlan& bp) {
   return m;
 }
 int SongRenderer::setChains(bool on, size_t budgetBytes) {
-  if (!on) { if (chains_) { for (int t = 0; t < kSongNT; t++) mix_.setChain(t, nullptr, nullptr); mix_.setPlan(bus_plan(S_.chainPatch, S_.chainOn)); chains_.reset(); } return 0; }
+  if (!on) { if (chains_) { chains_->detach(mix_); mix_.setPlan(bus_plan(S_.chainPatch, S_.chainOn)); chains_.reset(); } linkFxSends(); return 0; }
   if (chains_) return 0;
   if (qFrame_ != 0) return kChainsLate;
   std::unique_ptr<ChainsHost> h(new (std::nothrow) ChainsHost(sr_, budgetBytes ? budgetBytes : kChainsHostDefaultBudget)); if (!h || !h->valid()) return kChainsNoMemory;
@@ -89,6 +89,7 @@ int SongRenderer::setChains(bool on, size_t budgetBytes) {
   h->commit(p.get(), mix_); h->settle(p.get());
   p.reset();   // (the nodes the plan replaced: none, the host is new)
   chains_ = std::move(h);
+  linkFxSends();
   return 0;
 }
 void SongRenderer::setMasterChain(const MasterChainConfig& cfg) {
@@ -99,13 +100,22 @@ void SongRenderer::setMasterChain(const MasterChainConfig& cfg) {
 void SongRenderer::masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds) {
   SongRenderer* r = (SongRenderer*)user;   // MASTER VOL -> master effects -> [mastering -> safety limiter] -> OUT
   // The master node hears the beat clock like a track node (page: setMfx calls clockTo(mfx)); without it master Flex / Step gate / Retrigger see a stopped clock.
+  if (r->fx_ && r->fx_->host(kSongNT).slotCount() > 0) r->fx_->sources(kSongNT, frames);   // FX SIDECHAIN SOURCES (fxbank.h): the master's Sources hear this quantum's taps and the chains sends
   if (r->fx_ && r->fx_->host(kSongNT).slotCount() > 0) r->fx_->host(kSongNT).process(L, R, frames, t0, r->mix_.beat(kSongNT), frames);
   if (r->mchain_) MasterChain::hook(r->mchain_.get(), track, L, R, frames, t0, feeds, nFeeds);
 }
+// FX SIDECHAIN SOURCES (fxbank.h setSends): the effects bank hears the chains host's send sums while both exist, nothing otherwise (the page's sendBus with no chains node: zeros).
+// Called whenever either is made or dropped (control thread, before the first block or between blocks of an offline render).
+void SongRenderer::linkFxSends() {
+  if (!fx_) return;
+  if (!chains_) { fx_->setSends(nullptr, 0); return; }
+  const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = chains_->sendIn(k);
+  fx_->setSends(s, chains::kSends);
+}
 void SongRenderer::setEffects(bool on) {
-  if (!on) { fx_.reset(); for (int t = 0; t < kSongNT; t++) mix_.setFx(t, nullptr, nullptr); mix_.setMasterFx(mchain_ ? &SongRenderer::masterHook : nullptr, mchain_ ? this : nullptr); return; }
+  if (!on) { fx_.reset(); mix_.setFxTaps(0); for (int t = 0; t < kSongNT; t++) mix_.setFx(t, nullptr, nullptr); mix_.setMasterFx(mchain_ ? &SongRenderer::masterHook : nullptr, mchain_ ? this : nullptr); return; }
   fx_.reset(new FxBank(sr_)); fx_->load(S_, S_.bpm);
-  fx_->attach(mix_, false);
+  fx_->attach(mix_, false); linkFxSends();
   if (stem_ >= 0) {   // a stem: no master effects (the master hook stays off); effects only on the tracks that are heard (pass(): `for (const t of keep) pl.setFx(...)`, index.html:24256)
     const uint32_t heard = (uint32_t)mix_.audibleMask(); for (int t = 0; t < kSongNT; t++) if (!(heard >> t & 1u)) mix_.setFx(t, nullptr, nullptr);
     return;
