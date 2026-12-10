@@ -71,10 +71,11 @@ double corr(const std::vector<float>& out, int at, const std::vector<float>& ref
   return xx > 0 && yy > 0 ? xy / std::sqrt(xx * yy) : 0;
 }
 // `quanta` process calls of 128 frames (counted by the audit), a collect() after each (as a shell's control thread would, often): output appended
-void run(Host& H, int quanta, int64_t& fr, std::vector<float>* L = nullptr, std::vector<float>* R = nullptr) {
+// count = false: a warm-up, not counted (the first process() of a thread makes its thread_local workspace once: __cxa_thread_atexit, as the other *_alloc tests' warm-up quanta skip)
+void run(Host& H, int quanta, int64_t& fr, std::vector<float>* L = nullptr, std::vector<float>* R = nullptr, bool count = true) {
   static float l[128], r[128];
   for (int i = 0; i < quanta; i++) {
-    g_on = 1; const int rc = H->process(l, r, 128, fr, 0); g_on = 0;
+    g_on = count ? 1 : 0; const int rc = H->process(l, r, 128, fr, 0); g_on = 0;
     if (rc) { std::printf("process failed %d\n", rc); std::exit(1); }
     fr += 128; if (L) L->insert(L->end(), l, l + 128); if (R) R->insert(R->end(), r, r + 128);
     H->collect(); for (auto& e : H.poll()) (void)e;
@@ -95,7 +96,7 @@ int main() {
     CHECK(H->padSet(0, pad.data(), stereo ? padR.data() : nullptr, (int64_t)pad.size(), SR) == 0 && H->padChop(0, loop) == 0 && H->padsPublish() == 0);
     thunder_live_stats s = stats(H.h);
     CHECK(s.stretch_renders == 1 && s.stretch_buffers == 1 && s.stretch_refused == 0, "plan: renders %u buffers %u refused %u", s.stretch_renders, s.stretch_buffers, s.stretch_refused);
-    int64_t fr = 0; run(H, 4, fr);
+    int64_t fr = 0; run(H, 4, fr, nullptr, nullptr, false);
     CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0);
     std::vector<float> L, R; run(H, (int)(2.5 * SR / 128), fr, &L, &R);   // the 32 rows at 100 BPM last 4.8 s: both notes (rows 0 and 16, 2.4 s apart)
     s = stats(H.h);
@@ -111,7 +112,7 @@ int main() {
     Host H(opts()); if (!H.h) return 1;
     CHECK(H.song(songJson(gran, 100, kRows, 8)) == 0);
     CHECK(H->padSet(0, pad.data(), nullptr, (int64_t)pad.size(), SR) == 0 && H->padChop(0, loop) == 0 && H->padsPublish() == 0);
-    int64_t fr = 0; run(H, 4, fr);
+    int64_t fr = 0; run(H, 4, fr, nullptr, nullptr, false);
     CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0); run(H, 100, fr);
     const uint32_t r0 = stats(H.h).stretch_renders;
     CHECK(H->bpm(137.5, THUNDER_LIVE_NOW) == 0);
@@ -129,7 +130,7 @@ int main() {
     CHECK(H->padSet(0, pad.data(), nullptr, (int64_t)pad.size(), SR) == 0 && H->padChop(0, loop) == 0 && H->padsPublish() == 0);
     thunder_live_stats s = stats(H.h);
     CHECK(s.stretch_buffers == kRenderStretch * 3 / 4, "3: the plan stops at 3/4 of the table (%u buffers)", s.stretch_buffers);
-    int64_t fr = 0; run(H, 4, fr);
+    int64_t fr = 0; run(H, 4, fr, nullptr, nullptr, false);
     CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0);
     run(H, (int)(64 * 60.0 / 150 / 4 * SR / 128) + 40, fr);   // one pass (about 6.4 s at ~150 BPM)
     s = stats(H.h);
@@ -149,7 +150,7 @@ int main() {
     Host H(o); if (!H.h) return 1;
     CHECK(H.song(songJson(gran, 100)) == 0);
     CHECK(H->padSet(0, pad.data(), nullptr, (int64_t)pad.size(), SR) == 0 && H->padChop(0, loop) == 0 && H->padsPublish() == 0);
-    int64_t fr = 0; run(H, 4, fr);
+    int64_t fr = 0; run(H, 4, fr, nullptr, nullptr, false);
     CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0); run(H, (int)(2.5 * SR / 128), fr);
     const thunder_live_stats s = stats(H.h);
     CHECK(s.stretch_buffers == 0 && s.stretch_refused >= 1 && s.notes_stretched == 2 && s.notes_played == 2, "4: buffers %u refused %u unstretched %d played %d", s.stretch_buffers, s.stretch_refused, s.notes_stretched, s.notes_played);
