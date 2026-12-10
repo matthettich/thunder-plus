@@ -1,2 +1,0 @@
-# Empty dependencies file for test_desktop_put_store.
-# This may be replaced when dependencies are built.

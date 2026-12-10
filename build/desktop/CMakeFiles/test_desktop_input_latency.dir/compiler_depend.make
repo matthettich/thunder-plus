@@ -1,2 +1,0 @@
-# Empty compiler generated dependencies file for test_desktop_input_latency.
-# This may be replaced when dependencies are built.
