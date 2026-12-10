@@ -72,6 +72,20 @@ void fx_mod_map(int id, const double* bytes, double* mp) {   // conv[p][1](f[q])
 }
 
 // ---- the song reader ----------------------------------------------------------------------------------------------------------------------
+// fxhost.h FX SIDECHAIN SOURCES: the same reads as fx_entry_pump / fx_entry_mod below make for `sck` (and in the same order as entryFromSlot picks the reader: a tfx type
+// first, then a pump type, then a MODFX one), without building the entry.
+static bool pumpHasSck(int pt) { const char* k = fx_pump_key(pt); return k && (!std::strcmp(k, "comp") || !std::strcmp(k, "vox")); }
+bool fx_slot_sidechain(Json o) {
+  if (!o.isObj()) return false;
+  const std::string_view type = o.str("type");
+  if (fx_type_of(type) >= 0) return false;   // a tfx / JS-core effect: no Source
+  if (type.size() > 1 && type[0] == 'p') for (int pt = 0; pt < kPumpTypes; pt++) if (type.substr(1) == fx_pump_key(pt)) return pumpHasSck(pt) && jsInt(o.get("sck"), 0) > 0;
+  const int m = fx_mod_index(type); if (m < 0) return false;
+  const ModDef& d = kModDefs[m - kModT0];
+  for (int i = 0; i < d.n; i++) { const ModParam& q = d.ps[i]; if (std::strcmp(q.p, "sck")) continue;
+    double b = jsInt(o.get(q.q), q.d); b = b < q.bmin ? q.bmin : b > q.bmax ? q.bmax : b; if (b > 0) return true; }
+  return false;
+}
 bool fx_entry_pump(Json o, int slot, int pt, FxEntry* out, FxSlotText* txt, int* why) {
   FxEntry& c = *out; c = FxEntry();
   const char* type = fx_pump_key(pt); Json pump = o.obj("pump");
