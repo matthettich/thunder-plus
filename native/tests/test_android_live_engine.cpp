@@ -175,6 +175,9 @@ int main() {
       FitContext lx; lx.lxpActive = true; FitContext ck; ck.clockIn = true;
       CHECK(codesOf(R"({"insts":[{"kf":true}]})", lx).find("lxp") != std::string::npos, "lxp with a key-follow instrument");
       CHECK(codesOf(R"({"insts":[{"kf":false}]})", lx).empty() && codesOf(R"({"insts":[{"kf":true}]})").empty(), "lxp alone, or kf alone, is no reason");
+      { std::string c; for (auto& r : songFit(R"({"insts":[{"kf":true}]})", emptyKit, caps | THUNDER_LIVE_CAP_LXP, 0, true, lx).reasons) c += r.code + " ";   // n1/live-lxp: the engine transposes (thunder_live_lxp)
+        CHECK(c.find("lxp") == std::string::npos, "lxp with key follow is no reason with THUNDER_LIVE_CAP_LXP: '%s'", c.c_str());
+        CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_LXP) != 0, "every build sets THUNDER_LIVE_CAP_LXP"); }
       CHECK(codesOf(R"({"insts":[]})", ck).find("clock-follow") != std::string::npos, "clock follow"); }
     const std::string js = h.json(7);
     CHECK(js.find("\"t\":\"fit\"") != std::string::npos && js.find("\"rev\":7") != std::string::npos && js.find("\"ok\":false") != std::string::npos, "fit json: %s", js.c_str());

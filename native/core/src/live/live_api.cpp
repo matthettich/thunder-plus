@@ -86,6 +86,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
+  c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
   c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
@@ -191,6 +192,7 @@ int thunder_live_loop(thunder_live* L, int has, int y0, int y1, int64_t at) { re
 int thunder_live_bpm(thunder_live* L, double bpm, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.bpm(bpm, at); }); }
 int thunder_live_lead(thunder_live* L, double seconds, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.lead(seconds, at); }); }
 int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.perf(what, index, v, at); }); }
+int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHost& h) { return h.lxp(semitones); }); }
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.stopTrack(track, at); }); }
 
 // ---- 5. MIXER ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

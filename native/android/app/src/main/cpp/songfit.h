@@ -18,7 +18,7 @@
 //                   THUNDER_WITH_PUMP=OFF) is not refused either: its pump modules pass the sound unchanged (PumpMod::process, as the worklet does before pump.wasm arrives), so the song plays and gets a WARNING
 //                   ("N chain pump modules pass the sound dry in this build") in `warns`.
 //   module          the chain patch has a module type this build does not know (chains::cdef is null).
-//   lxp             the page has a live transpose on (FitContext::lxpActive) and the song has a KEY FOLLOW instrument (kf): live.h has no `lxp` call (G11).
+//   lxp             the page has a live transpose on (FitContext::lxpActive), the song has a KEY FOLLOW instrument (kf) and caps lack THUNDER_LIVE_CAP_LXP (n1/live-lxp: thunder_live_lxp; every build sets it, so the reason is kept only for a build without it).
 //   clock-follow    the page follows an external MIDI clock (FitContext::clockIn: midi.cfg): the live host has no MIDI clock in (live.h NOT IN THIS API; N2-PAGE-CLIENT 4.6).
 //   no-kit          NOT a verdict: no kit.load has reached the shell yet, so the voices cannot be judged. `pending` is true, `ok` false; the verdict follows in the `fit` event after kit.load (verify-n2 F6).
 // WHAT IT DOES NOT CHECK (GUESS, listed so nobody believes it does): pump slots in a track's effects (FX1 hosts them), MIDI-only features (the page keeps them), tracker commands the sequencer ignores (the

@@ -39,7 +39,7 @@ struct Call {
   int bufId = -1, pad = 0, layer = 0, ii = 0, vk = 'g', vkNum = 0, frames = -1; std::string kind;
   // MidiCfg
   std::vector<std::string> outs; bool clockOut[4] = {false, false, false, false}; double gear[4] = {0, 0, 0, 0}; bool clockIn = false;
-  // Lxp
+  // Lxp: the page's live transpose in semitones (lxp.st; 0 off): thunder_live_lxp, and the SongFit flag
   int st = 0;
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id
   std::string devOut, devIn; bool hasIn = false, devExclusive = false; int devSr = 0, devBuf = 0; std::vector<int> ins; int takeCh = -1; int64_t takeOff = -1, takeN = -1;

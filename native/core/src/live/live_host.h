@@ -64,6 +64,7 @@ enum class LiveCmdType : uint8_t {
   /* ML */ FxHold,       // i0 = track, i1 = slot, i2 = pump type | kind << 8, x = a, y = b, i64a = float bits of c (low 32) and d (high 32); at = NOW always (docs/port/MASTER-LEARN-NATIVE.md)
   /* ML */ FxTel,        // i0 = track, i1 = slot, i2 = subscription index, i64a = gen << 32 | ring_mask << 16 | (pump type + 1) (0: off), x = back; at = NOW always
   /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
+  Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -237,6 +238,7 @@ class LiveHost {
   int lead(double seconds, int64_t at);              // LiveCmd::Lead: lead_ = seconds (the runner's `lead` argument; render.h:173 `lead`)
   int perf(int what, int index, double v, int64_t at);   // LiveCmd::Perf: Seq::setXf / setMac / setFill (seq.h:170-172)
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
+  int lxp(int semitones);                            // LiveCmd::Lxp (at NOW): lxA_ = semitones and the running Seq's setLx (seq.h); live.h thunder_live_lxp
 
   // ======================================================================================================================================================================================================
   // CONTROL: mixer, effects, master
@@ -520,6 +522,7 @@ class LiveHost {
   LiveCmd pend_[kLiveCmdWait]; int nPend_ = 0;       // timed commands waiting for their frame, in RING order (live.h TIME: commands apply in the order sent; `at` is a HOST frame); a stop or a started play clears the list (clearPend_); a 65th is applied at once and counted (cmdLate_)
   double lead_ = 0.25;                               // the runner's look-ahead (render.h:173)
   int stateA_ = THUNDER_LIVE_STATE_IDLE;             // the audio side's own copy of state_
+  int lxA_ = 0;                                       // AUDIO: LIVE TRANSPOSE (the page's lxp.st) as the last LiveCmd::Lxp left it; a host state (kept over stop / play), given to every Seq the runner starts or adopts
   bool clearPend_ = false; uint32_t cmdsCleared_ = 0, cmdsNoSeq_ = 0; int64_t reanchorRecAt_ = -1;   // AUDIO: a stop / a started play asks applyCommands to clear pend_; counters; the quantum of the last REANCHOR record
   // MOD PHASE FREE (build 736): the free clock, in beats, kept across plays (AUDIO THREAD only): it advances only while a song plays; a stop, a song's end and a new PLAY add the beats played, the next play's Seq starts from it (setFreeBt). Renders never see it (0).
   double freeBt_ = 0;

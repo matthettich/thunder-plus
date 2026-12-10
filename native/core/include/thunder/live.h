@@ -74,7 +74,7 @@
 
    NOT IN THIS API  the 20 ms CHN switch ramp, and Resample takes (a song that uses them is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares); the stretch (sync 2 / 3, sx: D10); the U04 drum module (U04's
-                seam is not wired; `lxp` has no function); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
+                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
                 the host (keys, previews and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below).
@@ -429,6 +429,16 @@ int thunder_live_lead(thunder_live* L, double seconds, int64_t at);
 #define THUNDER_LIVE_PERF_MACRO 1
 #define THUNDER_LIVE_PERF_FILL 2
 int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at);
+
+/* CONTROL. LIVE TRANSPOSE (LXP; THUNDER_LIVE_CAP_LXP). The page's `lxp.st`: semitones added to every note of a KEY FOLLOW instrument (the song's insts[i].kf) before the song's scale snap
+   (seq.cpp, the note's nOf; index.html:23998 `lx = kf && o.live ? lxp.st : 0`). Instruments without KEY FOLLOW never move. The page's rule for WHEN (its worklet's `case 'lxp': lxp.st = d.st | 0`,
+   core-processor.js:358) is kept: the value is taken at the top of the next quantum (NO `at`: the page's message has none) and read by every note the sequencer BOOKS from then on (steps up to `lead`
+   ahead); notes already booked, and voices already sounding, keep the transpose they were booked with. It is a HOST state, not a play's: it is kept while no song plays (the next PLAY starts with it:
+   the page's "Live transpose +n (the next PLAY)"), over stop / play / song_publish, and it is never in the waiting list, so a STOP or a PLAY does not clear it. A new handle starts at 0 (the page re-sends
+   its value after {t:'engine', up:true}). The page sends whole semitones from -60 to +67 (a key minus 60 or 48); the range here is -128 .. 127, beyond it E_ARG (the JS takes any int; a value the page
+   cannot send would only make inaudible pitches). E_BUSY: ring full, nothing changed. Renders (render.h) never transpose: as the page's renders and MIDI files, they use the song as written. */
+int thunder_live_lxp(thunder_live* L, int semitones);
+#define THUNDER_LIVE_CAP_LXP 0x80000u     /* bit 19 (n1/live-lxp; the next free bit on 9 Dec: the lead renumbers on merge if another branch took it): thunder_live_lxp exists and the live sequencer applies it (set in every build) */
 
 /* CONTROL. RESET TRACK (Players::stopTrack, players.h:47: the track's voices in the sampler, SoundFont and live pools let go over 4 ms at max(now, at); a voice booked later never sounds). The page
    republishes the song FIRST (a song_publish), then calls this. track 0 .. 31. */
