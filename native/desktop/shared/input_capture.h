@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "audio_in.h"
+#include "input_latency.h"
 #include "input_ring.h"
 
 namespace tpd {
@@ -73,6 +74,7 @@ class InputCapture {
   uint32_t drainLocked(std::vector<float>& buf, size_t maxFrames);
   void failLocked(const char* what) noexcept;
   void emitRec();
+  void pollLatencyLocked(int64_t nowNs);   // m_ held; drain thread and start()
 
   AudioInFactory factory_;
   Emit emit_;
@@ -97,6 +99,8 @@ class InputCapture {
   std::map<int, std::shared_ptr<Take>> takes_;
   uint64_t nextFrame_ = 0;                // the device frame the drain expects next (a jump is a gap)
   int64_t lastEmitNs_ = 0;
+  int64_t lastLatPollNs_ = 0;             // m_: host time of the last latency poll
+  LatencySmoother latSmooth_;             // m_
   int64_t maxTakeBytes_ = kMaxTakeBytes;   // m_
 };
 
