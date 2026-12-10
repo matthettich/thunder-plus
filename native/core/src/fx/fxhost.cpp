@@ -378,44 +378,75 @@ bool FxHost::process(float* L, float* R, int n, double t0, const float* bp, int 
 // The worklet's `ck`: what its tempo-locked slots ask of the node's sleep, by whether each is ON now (its own switch, or an FXO holding it; or still fading out):
 // 0 nothing clocked is on (sleep after 1 s of silence); 1 only switched-off Flex (it keeps a ring of the input for when it comes on): sleep once the silence is
 // longer than the 13 s ring, clock running or not; 2 Flex / Step gate on: as 1, and only while the clock is stopped; 3 Retrigger, Grains, Scramble or Glitch on: never (they keep running while stopped).
-// CLOCKED SLEEP (native only): a Retrigger, Scramble or Glitch slot that is on but whose core is at rest (clkRest; the input is exact zeros: zin) asks 2 instead of 3, and sets *needZ: the host then also
-// needs the input to have been exact zeros for 14 s (the 13 s ring is all dither by then), see p1. Grains and the pump clocked effects always ask 3.
-int FxHost::clockedNeed(const ClkTr& pr, bool zin, bool* needZ) const {
+// CLOCKED SLEEP (native only): when the whole chain is at rest (crest: p1, clkChainRest), a Retrigger, Scramble or Glitch slot that is on asks 2 instead of 3, and sets *needZ: the host then also
+// needs the input to have been exact zeros for 14 s, see p1. Grains and the pump clocked effects always ask 3 (a chain that has one live is never at rest).
+int FxHost::clockedNeed(bool crest, bool* needZ) const {
   int ck = 0;
   for (int si = 0; si < nSlots_; si++) {
     const Slot& s = slots_[si]; if (!fx_is_clocked(s.t) && !(s.t >= 100 && s.t <= 102) && !(s.pu && s.pu->clk)) continue;   // (the Vintage sampler, 103, asks nothing: the worklet's `c` is 0 for it; a clocked pump effect: GATE, STUTTER, CHOP)
     int c = s.t == 93 || (s.t >= 100 && s.t <= 102) || s.pu ? 3 : 2;
     const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
     const bool live = (sv < -0.5f ? s.on : sv > 0.5f) || (s.pu ? !s.pu->byp : s.g > 0);
-    if (live && c == 3 && zin && csleep_ && !nGhost_ && clkRest(s, pr)) { c = 2; if (needZ) *needZ = true; }
+    if (live && c == 3 && crest) { c = 2; if (needZ) *needZ = true; }   // (crest: every live ck 3 slot is a Retrigger / Scramble / Glitch whose core is at rest)
     const int w = live ? c : s.t == 95 ? 1 : 0; if (w > ck) ck = w;
   }
   return ck;
 }
 
-// CLOCKED SLEEP: the slept block's only effect on a live Retrigger / Scramble / Glitch core (the same set clockedNeed demoted: live, at rest): its ring's write head moves on by n.
-void FxHost::clkSkip(Slot& s, int n) {
-  if (!s.fx || s.pu || (s.t != 93 && s.t != 101 && s.t != 102)) return;
-  const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
-  if (!((sv < -0.5f ? s.on : sv > 0.5f) || s.g > 0)) return;   // (a slot that is off is not run by a block either)
-  switch (s.t) {
-    case 93: static_cast<RetrigFx*>(s.fx)->core.skip(n); break;
-    case 101: static_cast<ScrambleFx*>(s.fx)->core.skip(n); break;
-    default: static_cast<GlitchFx*>(s.fx)->core.skip(n); break;
-  }
-}
-
-// CLOCKED SLEEP: may this slot's core be skipped over a block of exact zeros without a bit of difference later? Only Retrigger (93), Beat scramble (101) and Glitch (102), and only when the core says it is
-// at rest (see their atRest) and the slot's own switch has no 5 ms fade pending (a fade is state that sleeping would leave half done). Beat grains (100) is never at rest: it free-runs while stopped.
+// CLOCKED SLEEP: may this slot's core be skipped over a block without a bit of difference later? Only Retrigger (93), Beat scramble (101) and Glitch (102), and only when the core says it is
+// at rest (see their atRest) and the slot's own switch has been taken and has no 5 ms fade pending (a fade is state that sleeping would leave half done). Beat grains (100) is never at rest: it free-runs while stopped.
 bool FxHost::clkRest(const Slot& s, const ClkTr& pr) const {
   if (!s.fx || s.pu || (s.t != 93 && s.t != 101 && s.t != 102)) return false;
   const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
   const bool tg = sv < -0.5f ? s.on : sv > 0.5f;
-  if (s.gset && s.g != (tg ? 1.0 : 0.0)) return false;
+  if (!s.gset || s.g != (tg ? 1.0 : 0.0)) return false;
   switch (s.t) {
     case 93: { const RetrigFx* f = static_cast<const RetrigFx*>(s.fx); return f->core.atRest(f->dp, pr); }
     case 101: { const ScrambleFx* f = static_cast<const ScrambleFx*>(s.fx); return f->core.atRest(f->dp, pr); }
     default: { const GlitchFx* f = static_cast<const GlitchFx*>(s.fx); return f->core.atRest(f->dp, pr); }
+  }
+}
+
+// CLOCKED SLEEP: is the WHOLE chain at rest, so that a block of exact-zero input (the host's dither on it) run in full would change nothing but the rings of its clocked cores? The sleep stops every
+// slot, not only the clocked ones, and the run it must equal bit for bit is one that never sleeps, so every slot has to be one of (Fable review, 9 Dec):
+//   - off and faded out (runSlot returns at once), and not a Flex (an off Flex is fed);
+//   - a live Retrigger / Beat scramble / Glitch whose core is at rest (clkRest): it passes the block bit for bit and only writes its ring (clkSleepBlock does that);
+//   - a live slot of any other kind that is in its own nap (slotNap's zz: not run, zeros out), which the dither-level input cannot wake.
+// Anything else keeps the host awake: a pump slot (its rest / bypass has state of its own), a slot not yet napping (its tail and its nap count would be frozen: a delay's tail is under the host's
+// 1e-6 long before it is over), a slot that never naps (nn), Flex, Step gate, Grains, Degrade, the Vintage sampler, a switch not yet taken or a fade (the switch's 5 ms, a SWAP FADE weight).
+bool FxHost::clkChainRest(const ClkTr& pr) const {
+  for (int si = 0; si < nSlots_; si++) {
+    const Slot& s = slots_[si];
+    if (s.pu || !s.gset || !(s.xg >= 1)) return false;
+    const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
+    const bool tg = sv < -0.5f ? s.on : sv > 0.5f;
+    if (s.g != (tg ? 1.0 : 0.0)) return false;
+    if (!tg) { if (s.t == 95) return false; continue; }
+    if (s.t == 93 || s.t == 101 || s.t == 102) { if (!clkRest(s, pr)) return false; continue; }
+    if (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98)) return false;   // (runSlot runs these every block)
+    if (s.nn || !s.zz) return false;
+  }
+  return true;
+}
+
+// CLOCKED SLEEP: a slept block of a chain at rest (clkChainRest held for this block), in place of the run: exactly what the run would have left behind, and no more. The block the slots would
+// have seen is the host's dither on zeros (the same statement as p1's); a core at rest passes it on and writes it into its ring, a napping slot turns it into zeros. The modules' transport takes
+// the stopped clock as the run would (pumpClock: scalars only). Audio thread: two small buffers written, nothing else.
+void FxHost::clkSleepBlock(const float* bp, int bpn, int n) {
+  float* L = Lb_; float* R = Rb_;
+  std::memset(L, 0, sizeof(float) * (size_t)(n + 1)); std::memset(R, 0, sizeof(float) * (size_t)(n + 1));
+  for (int k = 0; k < n; k += 2) { L[k] = (float)((double)L[k] + 1e-18); L[k + 1] = (float)((double)L[k + 1] - 1e-18); R[k] = (float)((double)R[k] + 1e-18); R[k + 1] = (float)((double)R[k + 1] - 1e-18); }   // anti-denormal, as p1
+  pumpClock(bp, bpn, n);
+  for (int si = 0; si < nSlots_; si++) {
+    Slot& s = slots_[si];
+    const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
+    if (!(sv < -0.5f ? s.on : sv > 0.5f)) continue;   // off: not run
+    switch (s.t) {
+      case 93: static_cast<RetrigFx*>(s.fx)->core.skip(L, R, n); break;
+      case 101: static_cast<ScrambleFx*>(s.fx)->core.skip(L, R, n); break;
+      case 102: static_cast<GlitchFx*>(s.fx)->core.skip(L, R, n); break;
+      default: std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n); break;   // a napping slot (slotNap: zz)
+    }
   }
 }
 
@@ -490,9 +521,10 @@ bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn
   // CLOCKED SLEEP: zin = this block's input is exact zeros (not a NaN: `bad`); pr = the clock and lanes the cores will see (what tr_ is set to below)
   const bool zin = !rest && ip == 0 && !bad;
   ClkTr pr; pr.bp = bp; pr.bpn = bpn; pr.flx = (double)swv_[8]; pr.gat = (double)swv_[9]; pr.rtg = (double)swv_[10]; bool needZ = false;
-  const int ck = clockedNeed(pr, zin, &needZ);
+  const bool crest = zin && csleep_ && !nGhost_ && clkChainRest(pr);   // the whole chain is at rest (every slot, not only the clocked ones)
+  const int ck = clockedNeed(crest, &needZ);
   if ((rest && t0 - restAt_ >= 10) || (ip < 1e-7 && (double)idle_ >= sr_ && (ck == 0 || (ck < 3 && (double)idle_ >= sr_ * 14 && (ck == 1 || !(bp[0] >= 0 && bp[bpn - 1] >= 0)) && (!needZ || (double)zrun_ >= sr_ * 14))))) { std::memset(oL, 0, sizeof(float) * (size_t)n); std::memset(oR, 0, sizeof(float) * (size_t)n); asleep_ = true; fr_ += n; if (!zin) zrun_ = 0;
-    if (needZ) for (int si = 0; si < nSlots_; si++) clkSkip(slots_[si], n);   // CLOCKED SLEEP: the write heads of the cores a run would have moved
+    if (needZ) clkSleepBlock(bp, bpn, n);   // CLOCKED SLEEP: what a run of this block would have left in the cores' rings (needZ: the chain is at rest, so that is all of it)
     if (nGhost_) for (int i = 0; i < kGhosts; i++) if (gh_[i].st.load(std::memory_order_relaxed) == 1) ghostDone(gh_[i]);   // SWAP FADE: silence out: nothing left to fade
     if (fr_ >= sr_ / 2) fr_ = 0;
     return true; }

@@ -253,8 +253,9 @@ class FxHost {
   double slotLatency(int i) const { return fx_is_pump(slots_[i].t) ? chain_[i].lat : 0; }   // samples (PdcSlot::latency): pumpLatencyOf, taken when the plan was made
   bool slotBypass(int i) const { return fx_is_pump(slots_[i].t) && chain_[i].bi >= 0; }       // PdcSlot::bypass: the effect has a bypass of its own (every pump effect but METER)
   bool asleep() const { return asleep_; }       // the last block was the node's sleep (silence out)
-  // CLOCKED SLEEP (native only, exact): a host whose only `ck` 3 slots are Retrigger, Beat scramble or Glitch may sleep while the clock is stopped, the input has been EXACTLY +-0 for 14 s and each such
-  // core says atRest() (a repeat that is on, a frozen loop, a running crossfade never does; Beat grains and the pump clocked effects never do). The sleep is silence out, as the node's sleep always was;
+  // CLOCKED SLEEP (native only, exact): a host whose only `ck` 3 slots are Retrigger, Beat scramble or Glitch may sleep while the clock is stopped, the input has been EXACTLY +-0 for 14 s, each such
+  // core says atRest() (a repeat that is on, a frozen loop, a running crossfade never does; Beat grains and the pump clocked effects never do) and every OTHER slot is off or in its own nap
+  // (clkChainRest: the sleep stops the whole chain, so a slot with a tail still running, or one that never naps, keeps the host awake). The sleep is silence out, as the node's sleep always was;
   // a block with a sound, a running clock, or a parameter / lane / plan change that makes a core not at rest runs in full. setClockedSleep(false) is the switch the tests compare against
   // (default on; -DTHUNDER_FX_NO_CLOCKED_SLEEP builds it off): that run is then the worklet's rule, `ck` 3 never sleeps. Audio thread safe: a flag read.
   void setClockedSleep(bool on) { csleep_ = on; }
@@ -308,9 +309,10 @@ class FxHost {
   void slotRun(Slot& s, int n);
   void modRun(Slot& s, int n);                     // FX1 (fxsong.cpp): the worklet's modRun for a MODFX slot
   void runClk(Slot& s, bool feed, int n);        // a tempo-locked core: process() (or feed()) on Lb_ / Rb_ with tr_
-  int clockedNeed(const ClkTr& pr, bool zin, bool* needZ) const;   // the worklet's `ck`: what the tempo-locked slots ask of the node's sleep (0..3). pr: this block's clock and lanes; zin: its input is exact zeros; needZ: a ck 3 core was found at rest (the sleep then needs a long exact-zero run)
-  void clkSkip(Slot& s, int n);   // CLOCKED SLEEP: a slept block advances the write head of a live Retrigger / Scramble / Glitch core
+  int clockedNeed(bool crest, bool* needZ) const;   // the worklet's `ck`: what the tempo-locked slots ask of the node's sleep (0..3). crest: the whole chain is at rest (clkChainRest) and this block's input is exact zeros; needZ: a ck 3 slot was let down to 2 (the sleep then needs a long exact-zero run)
   bool clkRest(const Slot& s, const ClkTr& pr) const;   // CLOCKED SLEEP: a live Retrigger / Beat scramble / Glitch slot whose core is at rest (and whose switch has no fade pending)
+  bool clkChainRest(const ClkTr& pr) const;       // CLOCKED SLEEP: every slot is off, a clocked core at rest, or napping: a block of zeros run in full would only write the cores' rings
+  void clkSleepBlock(const float* bp, int bpn, int n);   // CLOCKED SLEEP: a slept block of such a chain: the rings written and the stopped clock taken, as the run would
   void slotNap(Slot& s, int n);
   float pk(int n) const;
   void finalizeTel();

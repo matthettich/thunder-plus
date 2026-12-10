@@ -24,7 +24,7 @@ static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { fails++; std::printf("FAIL %s:%d: ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
 static constexpr double kSr = 48000.0;
-static constexpr int kBlk = 128;
+static int kBlk = 128;   // (127 in the odd-block runs: the dither's sign then no longer follows the ring position)
 
 struct Gen {   // the same sound for both hosts: a chord and noise that is never exactly zero
   uint64_t s = 0x9e3779b97f4a7c15ull; double ph[3] = {1.5707963267948966, 0, 0};
@@ -41,6 +41,8 @@ struct Entry { int t; double p[12]; };
 static Entry retrig(double mode = 0, double mix = 1) { Entry e{93, {}}; const double p[6] = {mode, 2, 0.1, 0, 0.8, mix}; for (int i = 0; i < 6; i++) e.p[i] = p[i]; return e; }
 static Entry scramble(double mix = 1) { Entry e{101, {}}; const double p[8] = {1, 0.7, 0.3, 0, 0, 3, 5, mix}; for (int i = 0; i < 8; i++) e.p[i] = p[i]; return e; }
 static Entry glitch(double mix = 1) { Entry e{102, {}}; const double p[11] = {1, 0.8, 0.5, 0.3, 0.3, 0.3, 0.3, 0.3, 0, 7, mix}; for (int i = 0; i < 11; i++) e.p[i] = p[i]; return e; }
+// Pitch delay (97) {kind, mode, time ms, fb, pitch, pitch2, tone, size, wow, mix}: a slot that is NOT a clocked core, with a tail and a nap of its own (slotNap)
+static Entry pdelay(double fb) { Entry e{97, {}}; const double p[10] = {0, 0, 400, fb, 0, -12, 0.5, 0.6, 0, 0.5}; for (int i = 0; i < 10; i++) e.p[i] = p[i]; return e; }
 static Entry grains(double freeze = 0) { Entry e{100, {}}; const double p[12] = {1, 0.5, 0.4, 0.2, 0.1, 0, 0, 0.1, 0.3, 0.3, freeze, 1}; for (int i = 0; i < 12; i++) e.p[i] = p[i]; return e; }
 
 static void setChain(FxHost& H, const std::vector<Entry>& es) {
@@ -58,7 +60,7 @@ static inline float flo(float x, bool low) { return low ? 0.f : x; }
 static Verdict play(const std::vector<Entry>& chain, const std::vector<Seg>& segs, const char* tag, bool wantSleep) {
   Verdict V; ScopedFtz ftz;
   FxHost A(kSr), B(kSr); B.setClockedSleep(false); setChain(A, chain); setChain(B, chain);
-  Gen gen; std::vector<float> aL(kBlk), aR(kBlk), bL(kBlk), bR(kBlk), bp(kBlk);
+  Gen gen; std::vector<float> aL((size_t)kBlk), aR((size_t)kBlk), bL((size_t)kBlk), bR((size_t)kBlk), bp((size_t)kBlk);
   long pos = 0; double beat = 0; double silSince = -1; bool wasAsleep = false;
   for (const Seg& sg : segs) {
     const double t0 = (double)pos / kSr;
@@ -156,6 +158,28 @@ int main() {
     const std::vector<Seg> r = {{2.0, true, true, 0}, {20.0, false, true, 0}};
     play({scramble()}, r, "Beat scramble, clock running", false);
     play({glitch()}, r, "Glitch, clock running", false);
+  }
+  { // ANOTHER EFFECT IN THE HOST (Fable review, 9 Dec): the clocked sleep stops every slot, so it is only taken when every other slot is off or in its own nap (FxHost::clkChainRest).
+    // A pitch delay in front of (and behind) a Glitch: its tail is under the host's 1e-6 for 14 s while it is still running (the delay naps only 30 s after it is under 1e-9). Sleeping then
+    // would cut the tail (the never-sleeping run still has about 1e-12 there) and freeze the delay line, which comes back under the next sound (measured on the first version: 3000 blocks
+    // differ in the silence, and the sound after it by an ulp). So the host sleeps only once the delay naps: later than 14 s, and bit for bit.
+    const std::vector<Seg> tail = {{2.0, true, true, 0}, {1.0, true, false, 0}, {100.0, false, false, 0}, {1.5, true, false, 0}, {3.0, true, true, 0}};
+    Verdict v = play({pdelay(0.9), glitch()}, tail, "Pitch delay (long tail) + glitch", true);
+    CHECK(v.firstSleepAfterSilence >= 30.0, "slept %.1f s into the silence: before the pitch delay's own nap (30 s)", v.firstSleepAfterSilence);
+    v = play({glitch(), pdelay(0.9)}, tail, "Glitch + pitch delay (long tail)", true);
+    CHECK(v.firstSleepAfterSilence >= 30.0, "slept %.1f s into the silence: before the pitch delay's own nap (30 s)", v.firstSleepAfterSilence);
+    // a short tail; sound, a clock start and a parameter change out of that sleep
+    const std::vector<Seg> nap = {{2.0, true, true, 0}, {1.0, true, false, 0}, {60.0, false, false, 0}, {1.5, true, false, 0}, {60.0, false, false, 0}, {3.0, true, true, 0}, {1.0, true, false, 0}, {60.0, false, false, 0}, {1.5, true, false, 1}};
+    play({pdelay(0.3), glitch()}, nap, "Pitch delay (napping) + glitch", true);
+    play({scramble(), pdelay(0.3), retrig()}, nap, "Scramble + pitch delay (napping) + retrigger", true);
+  }
+  { // ODD BLOCKS (Fable review): the dither's sign goes by the index in the block, so with 127-frame blocks what a run writes into a ring is not what was there a lap before: a slept block
+    // must write the ring, not step over it (the cores' skip()). Start from sleep reads the ring a bar back.
+    kBlk = 127;
+    play({scramble()}, startFromSleep, "Beat scramble, 127-frame blocks", true);
+    play({glitch()}, startFromSleep, "Glitch, 127-frame blocks", true);
+    play({retrig(), scramble(), glitch()}, script, "Retrigger + scramble + glitch, 127-frame blocks", true);
+    kBlk = 128;
   }
   { // a Retrigger that was engaged and then released sleeps once its repeat has faded out
     const std::vector<Seg> rel = {{2.0, true, true, 0}, {1.0, true, false, 2}, {1.0, true, false, 3}, {20.0, false, false, 0}, {1.0, true, false, 0}, {20.0, false, false, 0}};
