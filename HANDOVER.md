@@ -576,6 +576,7 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 - Permissions used: push, branches, PRs, merge when checks pass, this docs PR (REST via gh).
 
 ### 10 Dec, 14:15: PICK UP HERE (beta = build 798; native = 21ebea3 (#742 sync of beta 798) with #737 #738 #735 #736 #734 #740 merged; Android beta 1413 dispatched; desktop rolling `desktop-native-test` re-dispatched on native)
+- **10 Dec, 16:25: #744 merged into native (owner asked for both).** `native.yml`: Linux GCC and clang limit is now 90 minutes (both finished green under it on #744). `native-desktop.yml`: the rolling `desktop-native-test` link is published only by pushes to `native` and manual runs; a PR's CI no longer overwrites it (its builds stay in the run's artifacts). The two items below that say "to do" / "owner's decision" for these are DONE. The link was confirmed on branch native, head 21ebea3, at 15:54 MT.
 - **Fable reviewed and squash-merged all six native draft PRs, in the owner's order.** Reviews are on each PR.
   1. **#737 …chains sidechain** (ba59fcc). One fix: `ChainsHost::detach()` now forgets the sends the nodes wrote and clears the sum (a host re-committed after a detach would have summed one stale block).
   2. **#738 track / master effect sidechain Sources** (8b4679d). No code change. Sleep stays the worklet's rule (own input only).
