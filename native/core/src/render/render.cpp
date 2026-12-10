@@ -76,7 +76,7 @@ static uint32_t noteTracksOf(const Song& S, const BusPlan& bp) {
   return m;
 }
 int SongRenderer::setChains(bool on, size_t budgetBytes) {
-  if (!on) { if (chains_) { for (int t = 0; t < kSongNT; t++) mix_.setChain(t, nullptr, nullptr); mix_.setPlan(bus_plan(S_.chainPatch, S_.chainOn)); chains_.reset(); } return 0; }
+  if (!on) { if (chains_) { chains_->detach(mix_); mix_.setPlan(bus_plan(S_.chainPatch, S_.chainOn)); chains_.reset(); } return 0; }
   if (chains_) return 0;
   if (qFrame_ != 0) return kChainsLate;
   std::unique_ptr<ChainsHost> h(new (std::nothrow) ChainsHost(sr_, budgetBytes ? budgetBytes : kChainsHostDefaultBudget)); if (!h || !h->valid()) return kChainsNoMemory;

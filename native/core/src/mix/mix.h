@@ -113,6 +113,23 @@ class Mixer {
   void setMasterFx(MixInsertFn fn, void* user);            // between MASTER VOL and OUT: master effects, mastering, the limiter
   void setMono(int t, bool mono) { if (t >= 0 && t < kMixTracks) mono_[t] = mono; }   // a one-channel input (the panner's mono law): inL only is read. The sampler's voices are stereo.
 
+  // C3, THE SIDECHAIN TAPS (the page's tapNode, index.html:24125-24139). Every track a Source (sck) picks sends its OWN sound, mono, to
+  // input 2 of the chains nodes: `buses[t].inp` (the TRIM gain's output, before the chain, the effects and the fader, so a muted "ghost"
+  // kick still drives it) into one input of a ChannelMergerNode. A merger input is one channel, `speakers`: a stereo inp is down-mixed
+  // there to 0.5 L + 0.5 R (Chrome's AudioBus down-mix, two float32 multiply-adds into a zeroed channel), a mono inp passes as it is.
+  // It is a DAG (inp is upstream of every chains node), so a node hears the tap of the SAME quantum, whatever order the tracks run in.
+  // setTaps(mask): bit t (t < NT) = track t is tapped from the next render() on (0: none, the default; the chains host sets it at
+  // commit). render() then TRIMs those tracks first, before any track runs, and keeps the down-mix in a buffer of its own: tap(t) is that
+  // buffer during render() (a chain hook may read it), nullptr for a track that is not tapped. AUDIO THREAD, between blocks; nothing
+  // allocates (the buffers are made with the mixer).
+  void setTaps(uint32_t mask) { tapMask_ = mask; }
+  uint32_t taps() const { return tapMask_; }
+  const float* tap(int t) const { return t >= 0 && t < kNT && (tapMask_ >> t & 1u) ? tap_.get() + (size_t)t * (size_t)maxBlock_ : nullptr; }
+  // C3: called once at the very start of every render(), before any track (the chains host turns its sends around here: what every node
+  // sent in the block before becomes what every node hears in this one, index.html:24157-24169). null: none. AUDIO THREAD, between blocks.
+  typedef void (*MixBlockFn)(void* user, int frames, double t0);
+  void setBlockHook(MixBlockFn fn, void* user) { blk_.fn = fn; blk_.user = user; }
+
   // U10: pdcSync's `set` on every delay point at time now (setTime): d[t] / f[t] seconds for t in 0..kMixTracks-1 (a PdcPlan's d and f; f is
   // both fdl and fdlP). glide (live): each point ramps linearly from its value now over `ramp` s, else it takes the value at once (a render).
   // idle: every delay is 0 (LATENCY COMP AUTO while no song plays). A delay already at the target is left alone. Allocates nothing.
@@ -211,6 +228,12 @@ class Mixer {
   uint32_t fdlSrc_ = 0;                            // sources some existing bus hears POST (preSrc_ are heard PRE)
   float* inPL_[kMixTracks]; float* inPR_[kMixTracks];
   int peakEv_ = 0;
+  // C3 (setTaps / setBlockHook): the tapped tracks, their mono down-mix (kNT x maxBlock), the tracks render() already TRIMmed this block
+  static constexpr int kNT = kSongNT;
+  uint32_t tapMask_ = 0, trimmed_ = 0;
+  std::unique_ptr<float[]> tap_;
+  struct BlockHook { MixBlockFn fn = nullptr; void* user = nullptr; } blk_;
+  void trim(int t, int N, double t0);   // inp (TRIM) in place on the track's input pair (what track() does first)
 };
 
 }  // namespace thunder
