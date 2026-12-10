@@ -39,6 +39,9 @@ class GrainsCore {
   double fill_ = 0;
 };
 
+// GRAINS is deliberately given no atRest(): while the clock is stopped it free-runs (fph_ walks the steps, every step draws from the xorshift seed_, and a grain started in the silence is still
+// alive when sound returns), so skipping blocks would shift the seed and the voices relative to a run that never slept, and a frozen buffer (freeze) keeps playing. It stays awake.
+
 // ---- Beat scramble ---------------------------------------------------------------------------------------------------------------------
 struct ScDp { double div = 0, chance = 0, rev = 0, keep = 0, vary = 0, seed = 0, xf = 0, mix = 0; };
 
@@ -47,6 +50,13 @@ class ScrambleCore {
   explicit ScrambleCore(double sr);
   ScrambleCore(const ScrambleCore&) = delete; ScrambleCore& operator=(const ScrambleCore&) = delete;
   void process(float* L, float* R, int n, const ScDp& dp, const ClkTr& tr);
+  // SLEEP (see RetrigCore::atRest): with the clock stopped D is 0 and the output is the input bit for bit (a finite mix), so a block changes nothing but the ring and its write head: skip().
+  // At rest: clock stopped and already seen stopped (ph_ < 0), no crossfade running, D_ == 0, the clock tracker idle, and the beat-length smoother settled (sp_ a fixed point of its own
+  // recurrence, so skipping it changes nothing).
+  bool atRest(const ScDp& dp, const ClkTr& tr) const;
+  // SLEEP: what process() does to a core at rest, and no more: the block goes into the ring (the clock starting later reads up to a bar back, so the ring must hold what a run would have written)
+  // and the write head moves on.
+  void skip(const float* L, const float* R, int n) { float* bL = bL_.get(); float* bR = bR_.get(); for (int i = 0; i < n; i++) { bL[w_] = L[i]; bR[w_] = R[i]; w_ = w_ + 1 >= N_ ? 0 : w_ + 1; } }
  private:
   double rd(const float* b, double D) const;
   double sr_;
@@ -67,6 +77,8 @@ class GlitchCore {
   explicit GlitchCore(double sr);
   GlitchCore(const GlitchCore&) = delete; GlitchCore& operator=(const GlitchCore&) = delete;
   void process(float* L, float* R, int n, const GlDp& dp, const ClkTr& tr);
+  bool atRest(const GlDp& dp, const ClkTr& tr) const;   // as ScrambleCore::atRest, and the gate g_ has settled at 1 (a fixed point of its recurrence)
+  void skip(const float* L, const float* R, int n) { float* bL = bL_.get(); float* bR = bR_.get(); for (int i = 0; i < n; i++) { bL[w_] = L[i]; bR[w_] = R[i]; w_ = w_ + 1 >= N_ ? 0 : w_ + 1; } }   // SLEEP: as ScrambleCore::skip
  private:
   double rd(const float* b, double D) const;
   double pick(double key, double s, const GlDp& dp) const;

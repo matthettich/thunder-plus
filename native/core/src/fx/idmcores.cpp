@@ -118,6 +118,13 @@ double ScrambleCore::rd(const float* b, double D) const {
   const double bi = rdf(b, N, i); return bi + (rdf(b, N, j) - bi) * f;
 }
 
+bool ScrambleCore::atRest(const ScDp& dp, const ClkTr& tr) const {
+  if (!clk_stopped(tr) || !(ph_ < 0) || xc_ > 0 || D_ != 0 || c_.cn != 0 || !std::isfinite(dp.mix)) return false;
+  const double spb = c_.spb, sk = 1 - js_exp(-1 / (sr_ * 0.1));
+  if (!(sp_ > 0) || std::fabs(spb / sp_ - 1) > 0.02) return false;   // (beatLock would reset it)
+  return sp_ + (spb - sp_) * sk == sp_;
+}
+
 void ScrambleCore::process(float* L, float* R, int n, const ScDp& dp, const ClkTr& tr) {
   const int N = N_; float* bL = bL_.get(); float* bR = bR_.get();
   const double spb = beatLock(c_, ph_, sp_, tr, n), sk = 1 - js_exp(-1 / (sr_ * 0.1));
@@ -168,6 +175,13 @@ double GlitchCore::pick(double key, double s, const GlDp& dp) const {
   double u = bkHash(key, s + 131, dp.seed) * tot;
   for (int k = 0; k < 7; k++) { u -= W[k]; if (u < 0) return k + 1; }
   return 0;
+}
+
+bool GlitchCore::atRest(const GlDp& dp, const ClkTr& tr) const {
+  if (!clk_stopped(tr) || !(ph_ < 0) || xc_ > 0 || D_ != 0 || c_.cn != 0 || !std::isfinite(dp.mix)) return false;
+  const double spb = c_.spb, sk = 1 - js_exp(-1 / (sr_ * 0.1)), gk = 1 - js_exp(-1 / (sr_ * 0.002));
+  if (!(sp_ > 0) || std::fabs(spb / sp_ - 1) > 0.02 || !(sp_ + (spb - sp_) * sk == sp_)) return false;
+  return g_ + (1 - g_) * gk == g_;
 }
 
 void GlitchCore::process(float* L, float* R, int n, const GlDp& dp, const ClkTr& tr) {

@@ -199,8 +199,10 @@ object RecInput {
     }
 
     // ---- take / take.free ------------------------------------------------------------------------------------------------------------------------------------------------------------
-    /** `take {take, ch?, off?, n?}`: chunks of base64 float32 as `take.chunk` events {rid, c, off, b}, then the reply {ok, sr, nch, frames, hostNs0, latencyFrames}. At most 64 MiB per call. As the desktop's takeFetch. */
-    fun take(c: BridgeTranslator.LiveCall.Take, emit: (String) -> Unit): JSONObject {
+    /** `take {take, ch?, off?, n?}`: chunks of base64 float32 as `take.chunk` events {rid, c, off, b}, then the reply {ok, sr, nch, frames, hostNs0, latencyFrames}. At most 64 MiB per call. As the desktop's takeFetch,
+     *  including its back-pressure (P2-6): before each piece [waitDrained] (PageOutbox) waits up to 5 s for the page's queue to drain; when it does not (the page is not listening, or is gone) the fetch is ABANDONED with the
+     *  desktop's text and no further piece is read or sent (nothing is dropped silently: the page gets the refusal, and the take stays for a retry; the pieces already sent are the page's to discard, it keys them by rid). Bridge worker only. */
+    fun take(c: BridgeTranslator.LiveCall.Take, emit: (String) -> Unit, waitDrained: (Int) -> Boolean = { true }): JSONObject {
         val m = parse(RecNative.nativeTakeMeta(c.take))
         if (!m.optBoolean("ok", false)) return failBody("no take with id ${c.take}")
         val nch = m.optInt("nch"); val total = m.optLong("frames")
@@ -213,6 +215,7 @@ object RecInput {
         for (ch in c0 until c1) {
             var o = 0L
             while (o < n) {
+                if (!waitDrained(5000)) return failBody("take: the page is not listening (the shell's outbound queue is full)")
                 val k = minOf(CHUNK_FRAMES.toLong(), n - o).toInt()
                 val f = RecNative.nativeTakeData(c.take, ch, off + o, k) ?: return failBody("take: the take is gone")
                 val bb = ByteBuffer.allocate(k * 4).order(ByteOrder.LITTLE_ENDIAN); bb.asFloatBuffer().put(f, 0, k)

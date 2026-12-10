@@ -30,6 +30,20 @@ class FxBank {
   // here: the caller's master hook decides (it also carries the master chain). Allocates nothing, takes no lock. The plan stays its owner's: the objects it retired go with it (deleted on the control thread).
   void commitLive(int track, FxPlan* p, Mixer& m, double now);
   static void hook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds);
+  /* FX SIDECHAIN SOURCES (n1/fx-sidechain-sources). The page connects every effects node (a track's or the master's) to the Sources its slots pick (fxKeySync, index.html
+     24140-24149): input 1 = the one ChannelMerger of the tracks' own sounds (tapNode: `buses[t].inp`, the TRIM output, mono down-mix, the SAME quantum: Mixer::tap), told which
+     channel is which track (`tapmap` = keyTrackList); input 2 = the chains sends after the page's 128-sample DelayNode (the sum every chains node's Sidechain Outs made in the
+     quantum before: ChainsHost::sendIn). The worklet's mctx.key reads them (21514-21516, FxHost::srcKey).
+     HERE: every host is given the identity tap map once (channel t = track t, as the chains hook does), and before each process() call `sources(t, frames)` hands it one
+     pointer per track (Mixer::tap: null for a track that is not tapped, which the host reads as zeros, as the page's tapIdx -1) and the 8 send sums (setSends; none: zeros).
+     The tracks tapped for the effects are the union of what the committed plans of all hosts pick (FxPlan::keyTracks), set on the mixer at every commit (Mixer::setFxTaps).
+     sources(): AUDIO THREAD, nothing allocated, no lock; the arrays live in the bank (FxHost keeps the pointer to them until the next call). */
+  void sources(int t, int frames);
+  // CONTROL thread or between blocks, before the hooks read them: the chains host's 8 send sums (ChainsHost::sendIn(k), stable for the host's life), or nullptr / 0 when there is no chains host
+  // (the page's sendBus then has no input: zeros). The buffers hold one 128-frame quantum: a hook call longer than that passes no sends (counted: sendLong()).
+  void setSends(const float* const* sends, int n) { nSend_ = 0; for (int k = 0; k < kSendMax; k++) sendP_[k] = nullptr; if (sends) for (int k = 0; k < n && k < kSendMax; k++) sendP_[k] = sends[k]; nSend_ = sends && n > 0 ? (n < kSendMax ? n : kSendMax) : 0; }
+  uint32_t keyMask() const { uint32_t m = 0; for (int t = 0; t <= kSongNT; t++) m |= keys_[t]; return m; }   // the tracks the committed plans pick as a Source (audio side; tests)
+  uint64_t sendLong() const { return sendLong_; }
   // The sequencer's events. now: the block's start time. true: taken.
   bool event(const SeqEvent& e, double now, const Mixer& m);
   void reset(int track, double t, double now);      // fxreset
@@ -72,6 +86,11 @@ class FxBank {
   static constexpr int kPend = 256;
   Pend pend_[kPend]; int nPend_ = 0; uint32_t pendDropped_ = 0, fxvRefused_ = 0;
   Ov ov_[kSongNT + 1][kFxSlots];
+  // FX SIDECHAIN SOURCES (sources() above). keys_: per host, the committed plan's FxPlan::keyTracks (written where the plan is committed: load(), commitLive()).
+  static constexpr int kSendMax = 8;
+  uint32_t keys_[kSongNT + 1] = {0};
+  const float* tapP_[kSongNT] = {nullptr};
+  const float* sendP_[kSendMax] = {nullptr}; int nSend_ = 0; uint64_t sendLong_ = 0;
 };
 
 }  // namespace thunder

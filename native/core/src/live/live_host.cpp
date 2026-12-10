@@ -97,8 +97,9 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       h->chains_->stop();
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
+    if (h->fxBank_ && h->chains_) { const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = h->chains_->sendIn(k); h->fxBank_->setSends(s, chains::kSends); }   // FX SIDECHAIN SOURCES: the effects hear the chains sends (both live as long as the host)
     if (o.flags & THUNDER_LIVE_F_EFFECTS) h->telSubs_.reset(new FxTelSub[kFxTelSubs]);   // ML: the pump windows' feeds (~570 KB), made here, before the audio thread exists  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
-    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->mastering().setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
+    if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
       // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
@@ -692,6 +693,12 @@ int LiveHost::perf(int what, int index, double v, int64_t at) {
   if (what == THUNDER_LIVE_PERF_MACRO && (index < 0 || index >= kSeqMacros)) return THUNDER_LIVE_E_ARG;
   if (what == THUNDER_LIVE_PERF_FILL && v != 0 && v != 1) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::Perf; c.at = at; c.i0 = what; c.i1 = index; c.x = v; return push(c);
+}
+// LIVE TRANSPOSE (live.h thunder_live_lxp). Control side: bounds only; the value travels in the command ring like every other call. at = NOW (-1) always: the page's {op:'lxp'} has no
+// time, its worklet takes it when the message arrives; here that is the top of the next quantum. A command at NOW is applied in the ring loop (applyCommands (b)) and never enters pend_.
+int LiveHost::lxp(int semitones) {
+  if (semitones < -128 || semitones > 127) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::Lxp; c.at = -1; c.i0 = semitones; return push(c);
 }
 int LiveHost::stopTrack(int track, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
@@ -1397,6 +1404,8 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
+    // LXP: two int stores (no allocation, no lock). With no Seq it is NOT dropped (not counted in cmdsNoSeq_): it is the host's state, and tryStartPlay / adopt give it to the next Seq.
+    case LiveCmdType::Lxp: lxA_ = c.i0; if (runner_.seq()) runner_.seq()->setLx(lxA_); break;
   }
 }
 
@@ -1419,6 +1428,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   if (!sn || sn->sess.get() != p->sess) { freeBt_ = freeOld; return false; }   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
+  runner_.seq()->setLx(lxA_);   // LXP: the play's Seq was built on the control side with lx 0 (play() does not read lxA_, an audio-side member); the transpose in force now is the one its first step books with
   const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
   // REC-NATIVE COUNT-IN: t0 is the first count-in click; the song's first step comes p->countIn beats later, at the Seq's start tempo (the page: countIn(t0start - ci, cnt, seq.bpm)). 0: exactly as before.
   const double sbpm = runner_.seq()->bpm(), ciBeat = (p->countIn > 0) ? ((std::isfinite(sbpm) && sbpm > 0) ? 60.0 / sbpm : 0.5) : 0.0;
@@ -1455,6 +1465,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
 void LiveHost::masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds) {
   LiveHost* h = static_cast<LiveHost*>(user);   // MASTER VOL -> master effects -> [mastering -> safety limiter] -> OUT
   // The master node hears the beat clock like a track node (page: setMfx calls clockTo(mfx)); without it master Flex / Step gate / Retrigger see a stopped clock.
+  if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->sources(kSongNT, frames);   // FX SIDECHAIN SOURCES (fxbank.h): the master's Sources hear this quantum's taps and the chains sends
   if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->host(kSongNT).process(L, R, frames, t0, h->mix_->beat(kSongNT), frames);
   if (h->mchain_) MasterChain::hook(h->mchain_.get(), track, L, R, frames, t0, feeds, nFeeds);
 }
@@ -1730,6 +1741,7 @@ void LiveHost::noteSongAdopted(int64_t qStart) {
 // Step 2.
 void LiveHost::adopt(int64_t qStart) {
   if (!stalledPlay_ && seq_adopt(songSlot_, runner_)) noteSongAdopted(qStart);   // the newest snapshot; the Seq that was running hands its state to it (takeOver). Not while a play is stalled: only tryStartPlay adopts then (F9)
+  if (runner_.seq()) runner_.seq()->setLx(lxA_);   // LXP: a song_publish's successor Seq (takeOver copies lx_ too; this makes it not depend on that). One int store a quantum
   // seqGone() BEFORE beginQuantum when the Seq was dropped (stop, held, song ended and timed out): then a pads snapshot may be adopted with a null Seq (pads_snap.h)
   if (hadSeq_ && !runner_.seq()) { padsHost_->seqGone(); hadSeq_ = false; }
   const bool padsNew = padsHost_->beginQuantum(*players_, runner_.seq());   // EVERY quantum: the scan of the voices' epochs, the adopt, the chop table

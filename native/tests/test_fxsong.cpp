@@ -52,7 +52,7 @@ int main() {
     FxEntry e; int why = -1; const bool ok = FxHost::entryFromSlot(c.obj("slot"), 3, 48000, 120, 0, &e, nullptr, &why);
     Json bytes = c.arr("bytes"), mp = c.arr("mp"), names = c.arr("names"); bool sck = false;
     for (size_t k = 0; k < names.size(); k++) if (names.at(k).asStr() == "sck" && bytes.at(k).asNum() > 0) sck = true;
-    if (sck) { check(!ok && why == kRefSidechain, tag + ": a Source other than Self is refused as a sidechain"); nModRefused++; continue; }
+    if (sck) { check(ok && why == -1 && fx_entry_sck(e) > 0, tag + ": a Source other than Self is hosted (n1/fx-sidechain-sources: FxBank::sources feeds it)"); nModRefused++; }
     check(ok, tag + ": entry made"); if (!ok) continue;
     check(e.t == fx_mod_index(type) && e.slot == 3 && e.on == c.boolean("on", true) && e.nmp == (int)mp.size(), tag + ": kind / slot / on / count");
     for (size_t k = 0; k < mp.size() && (int)k < e.nmp; k++) { check(sameBits(e.mb[k], bytes.at(k).asNum()), tag + ": byte " + std::to_string(k)); check(sameBits(e.mp[k], mp.at(k).asNum()), tag + ": value " + names.at(k).asStr().data()); }
@@ -70,7 +70,7 @@ int main() {
     for (size_t k = 0; k < pv.size() && (int)k < e.npv; k++) if (!sameBitsF(e.pv[k], (float)pv.at(k).asNum())) { check(false, tag + ": pv " + std::to_string(k) + " (" + fx_pump_param_name(pt, (int)k) + ")"); break; }
     nPumpOk++;
   }
-  std::printf("reader: %d MODFX entries equal the page's (%d sidechain ones refused), %d pump entries\n", nModOk, nModRefused, nPumpOk);
+  std::printf("reader: %d MODFX entries equal the page's (%d of them keyed by a Source), %d pump entries\n", nModOk, nModRefused, nPumpOk);
   check(nModOk > 100 && nPumpOk == kPumpTypes * 4, "all cases read");   // four value sets per pump type (108 with WARBLE, the 27th)
 
   // ---- 2. a MODFX slot through the host, against the module driven directly
@@ -135,8 +135,10 @@ int main() {
   // ---- 4. slots the host does not play are counted
   { JsonDoc d; d.parse("[{\"type\":\"glue\",\"on\":true,\"sck\":2},{\"type\":\"pcomp\",\"on\":true,\"sck\":3},{\"type\":\"pvox\",\"on\":true,\"nin\":2},{\"type\":\"zzz\"},null,{\"type\":\"plate\",\"on\":true}]");
     FxHost H(48000); std::unique_ptr<FxPlan> p(H.planFromSong(d.root(), 120, 0)); H.commit(p.get());
-    check(H.slotCount() == 1, "only the plate is played of the six");
-    check(H.refused(kRefSidechain) == 2 && H.refused(kRefNotesFrom) == 1 && H.refused(kRefUnknown) == 1 && H.refused(kRefNoEngine) == 0, "refusals counted by reason (an empty slot is not one)");
+    // n1/fx-sidechain-sources: the glue keyed by send 2 and the pump COMP keyed by send 3 are hosted now (the COMP only where the pump library is: else it is refused for want of an engine)
+    check(H.slotCount() == (havePump ? 3 : 2), "the plate, the keyed glue (and the keyed pump COMP with the pump library) are played");
+    check(H.refused(kRefSidechain) == 0 && H.refused(kRefNotesFrom) == 1 && H.refused(kRefUnknown) == 1 && H.refused(kRefNoEngine) == (havePump ? 0u : 1u), "refusals counted by reason (an empty slot is not one; a Source is no reason any more)");
+    check(p && p->keyTracks() == 0, "Sources that are sends tap no track");
     FxEntry e; int why = -1; FxSlotText t; JsonDoc d2; d2.parse("{\"type\":\"pmaster\",\"on\":true,\"pst\":{\"analysis\":\"abc;lufs=-10\"}}");
     check(FxHost::entryFromSlot(d2.root(), 0, 48000, 120, 0, &e, &t, &why) && e.pst && t.n == 1 && t.key[0] == "analysis" && t.val[0] == "abc;lufs=-10", "MASTER's analysis text is handed on");
     JsonDoc d3; d3.parse("{\"type\":\"ptune\",\"on\":true,\"pst\":{\"notes\":\"n\",\"curve\":\"c\"}}");

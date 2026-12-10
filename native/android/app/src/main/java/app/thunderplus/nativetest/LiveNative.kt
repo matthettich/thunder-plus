@@ -46,6 +46,8 @@ object LiveNative {
     external fun nativeHold(at: Long): Int
     external fun nativeLead(seconds: Double, at: Long): Int
     external fun nativePerf(what: Int, index: Int, v: Double, at: Long): Int
+    /** n1/live-lxp: thunder_live_lxp (live transpose, semitones -128..127; applied at the next quantum, no `at`). -2: no engine. */
+    external fun nativeLxp(st: Int): Int
     external fun nativeMetersWant(hz: Double): Int
     /** M4: thunder_live_meters_set. kinds: THUNDER_LIVE_MK_* (1 FXLVL, 2 FXDYN, 4 CHLVL); fxTracks: bit t (0..31) a track's effects, bit 32 the master's; M3 chainsTracks: bit t (0..31) a track's chains in / out peaks. A replacement state. */
     external fun nativeMetersSet(hz: Double, kinds: Int, fxTracks: Long, chainsTracks: Long): Int

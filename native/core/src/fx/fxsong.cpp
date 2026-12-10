@@ -72,6 +72,27 @@ void fx_mod_map(int id, const double* bytes, double* mp) {   // conv[p][1](f[q])
 }
 
 // ---- the song reader ----------------------------------------------------------------------------------------------------------------------
+// fxhost.h FX SIDECHAIN SOURCES: the same reads as fx_entry_pump / fx_entry_mod below make for `sck` (and in the same order as entryFromSlot picks the reader: a tfx type
+// first, then a pump type, then a MODFX one), without building the entry.
+static bool pumpHasSck(int pt) { const char* k = fx_pump_key(pt); return k && (!std::strcmp(k, "comp") || !std::strcmp(k, "vox")); }
+bool fx_slot_sidechain(Json o) {
+  if (!o.isObj()) return false;
+  const std::string_view type = o.str("type");
+  if (fx_type_of(type) >= 0) return false;   // a tfx / JS-core effect: no Source
+  if (type.size() > 1 && type[0] == 'p') for (int pt = 0; pt < kPumpTypes; pt++) if (type.substr(1) == fx_pump_key(pt)) return pumpHasSck(pt) && jsInt(o.get("sck"), 0) > 0;
+  const int m = fx_mod_index(type); if (m < 0) return false;
+  const ModDef& d = kModDefs[m - kModT0];
+  for (int i = 0; i < d.n; i++) { const ModParam& q = d.ps[i]; if (std::strcmp(q.p, "sck")) continue;
+    double b = jsInt(o.get(q.q), q.d); b = b < q.bmin ? q.bmin : b > q.bmax ? q.bmax : b; if (b > 0) return true; }
+  return false;
+}
+int fx_entry_sck(const FxEntry& e) {
+  if (fx_is_pump(e.t)) return e.sck;
+  if (!fx_is_mod(e.t) || e.t - kModT0 >= kModDefN) return 0;
+  const ModDef& d = kModDefs[e.t - kModT0];
+  for (int i = 0; i < d.n && i < e.nmp; i++) if (!std::strcmp(d.ps[i].p, "sck")) return (int)e.mb[i];
+  return 0;
+}
 bool fx_entry_pump(Json o, int slot, int pt, FxEntry* out, FxSlotText* txt, int* why) {
   FxEntry& c = *out; c = FxEntry();
   const char* type = fx_pump_key(pt); Json pump = o.obj("pump");
@@ -86,7 +107,7 @@ bool fx_entry_pump(Json o, int slot, int pt, FxEntry* out, FxSlotText* txt, int*
   c.bi = fx_pump_bypass(pt); c.cr = fx_pump_creative(pt); c.clk = fx_pump_clocked(pt);
   const bool hasSck = !std::strcmp(type, "comp") || !std::strcmp(type, "vox"), hasNin = !std::strcmp(type, "vox") || !std::strcmp(type, "tune") || !std::strcmp(type, "twang") || !std::strcmp(type, "stutter") || !std::strcmp(type, "chop");
   if (hasSck) { double s = jsInt(o.get("sck"), 0); c.sck = (int)(s < 0 ? 0 : s > 8 + kSongNT ? 8 + kSongNT : s); }
-  if (c.sck > 0) { if (why) *why = kRefSidechain; return false; }   // COMP's External sidechain / VOX's source: the track taps and sends are not wired yet (C3)
+  // (n1/fx-sidechain-sources: a Source other than none is hosted now: FxBank::sources hands the host the taps and the sends; kRefSidechain is no longer given)
   if (hasNin && jsInt(o.get("nin"), 0) > 0) { if (why) *why = kRefNotesFrom; return false; }
   if (txt) {   // pst: master's analysis, tune's notes (tune's curve is the window's own: PUMP_STATE_UI); an empty text is not given (pumpNew: `if (s.pst[key])`)
     Json pst = o.obj("pst"); txt->n = 0;
@@ -104,7 +125,7 @@ bool fx_entry_mod(Json o, int slot, int id, double bpm, FxEntry* out, int* why) 
   c.nmp = d.n;
   for (int i = 0; i < d.n; i++) { const ModParam& q = d.ps[i];   // normTfx: clamp(int(o[q], d), min, max)
     double b = jsInt(o.get(q.q), q.d); b = b < q.bmin ? q.bmin : b > q.bmax ? q.bmax : b; c.mb[i] = b;
-    if (!std::strcmp(q.p, "sck") && b > 0) { if (why) *why = kRefSidechain; return false; } }
+  }   // (n1/fx-sidechain-sources: a MODFX Source other than Self is hosted now; kRefSidechain is no longer given)
   fx_mod_map(id, c.mb, c.mp);
   c.on = !(o.get("on").isBool() && !o.get("on").asBool());
   c.t = id; c.slot = slot; c.bpm = bpm; std::snprintf(c.key, kFxKey, "%d:%s", slot, d.key);

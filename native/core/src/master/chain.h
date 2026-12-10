@@ -57,6 +57,13 @@ class MasterChain {
   int latencyMastering() const;
   int latencySafety() const;
   MasterEq& eq() { return eq_; }
+  // SLEEP (N1): the one switch for the whole chain (the EQ, mastering's suppressor, the safety limiter), what the tests compare against; default on (-DTHUNDER_MASTER_NO_SLEEP builds it off).
+  void setSleep(bool on) { eq_.setSleep(on); mst_->setSleep(on); safe_->setSleep(on); }
+  // THE DITHER FLOOR, chain-wide (see MasterProcessor::setSilenceFloor, which this also sets for mastering): a block that reaches the EQ with every sample at or under `f` is replaced by exact zeros before
+  // it, so a bus that carries nothing but the effects hosts' 1e-18 anti-denormal dither lets the EQ run down to +0 and sleep. The same one approximation as mastering's (the output differs by about
+  // 1e-18 absolute while the dither lasts); the sleep itself stays exact, compared with the sleep off at the same floor. 0 (default): none, the chain is exactly the worklet's.
+  void setSilenceFloor(double f) { floor_ = f > 0 ? f : 0; mst_->setSilenceFloor(f); }
+  bool eqSleeping() const { return eq_.sleeping(); }
   MasterProcessor& mastering() { return *mst_; }
   MasterProcessor& safety() { return *safe_; }
   // the Mixer's master hook (Mixer::setMasterFx(&MasterChain::hook, chain))
@@ -65,6 +72,7 @@ class MasterChain {
   double sr_;
   MasterEq eq_; std::unique_ptr<MasterProcessor> mst_, safe_;
   bool mstOn_ = false, wkOn_ = false, safeOn_ = false, lowLat_ = false;
+  double floor_ = 0;
   MasterSet safeSet() const;   // SAFE_LIM, with the low-latency look-ahead when lowLat_
 };
 
