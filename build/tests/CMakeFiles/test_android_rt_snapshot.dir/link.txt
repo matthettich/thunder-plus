@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/test_android_rt_snapshot.dir/test_android_rt_snapshot.cpp.o -o test_android_rt_snapshot 

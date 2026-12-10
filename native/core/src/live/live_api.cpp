@@ -88,6 +88,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
+  c |= THUNDER_LIVE_CAP_CLOCK_FOLLOW;   /* n1/clock-follow: thunder_live_clock_* (LiveHost::clockBlock / clockService) */
   c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
   c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
@@ -287,6 +288,25 @@ const char* thunder_fx_type_name(int type_id) {
   }
   if (fx_is_mod(type_id)) return fx_mod_key(type_id);
   return fx_key_of(type_id);
+}
+
+// ---- 10. MIDI CLOCK IN (n1/clock-follow) --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+int thunder_live_clock_enable(thunder_live* L, int on) { return ctl(L, [&](LiveHost& h) { return h.clockEnable(on != 0); }); }
+int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  thunder_live_play_opts p;
+  if (o) { uint32_t callerSize = 0; std::memcpy(&callerSize, o, sizeof callerSize); if (abiCopyIn(o, &p, sizeof p) != 0) return THUNDER_LIVE_E_ARG; if (callerSize < offsetof(thunder_live_play_opts, t0) + sizeof(int64_t)) p.t0 = THUNDER_LIVE_NOW; }
+  return ctl(L, [&](LiveHost& h) { return h.clockPlan(o ? &p : nullptr, rows, n); });
+}
+int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  if (L->dead.load(std::memory_order_relaxed)) return THUNDER_LIVE_E_STATE;
+  return L->h->clockIn(src, bytes, n, ns, host_frame);   // (CLOCK-IN: no allocation, no lock, no exception)
+}
+int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out) {
+  if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  return L->h->clockStatus(out);
 }
 
 // ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

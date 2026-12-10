@@ -183,7 +183,10 @@ int main() {
       { std::string c; for (auto& r : songFit(R"({"insts":[{"kf":true}]})", emptyKit, caps | THUNDER_LIVE_CAP_LXP, 0, true, lx).reasons) c += r.code + " ";   // n1/live-lxp: the engine transposes (thunder_live_lxp)
         CHECK(c.find("lxp") == std::string::npos, "lxp with key follow is no reason with THUNDER_LIVE_CAP_LXP: '%s'", c.c_str());
         CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_LXP) != 0, "every build sets THUNDER_LIVE_CAP_LXP"); }
-      CHECK(codesOf(R"({"insts":[]})", ck).find("clock-follow") != std::string::npos, "clock follow"); }
+      CHECK(codesOf(R"({"insts":[]})", ck).find("clock-follow") != std::string::npos, "clock follow (a core without THUNDER_LIVE_CAP_CLOCK_FOLLOW)");
+      { std::string c; for (auto& r : songFit(R"({"insts":[]})", emptyKit, caps | THUNDER_LIVE_CAP_CLOCK_FOLLOW, 0, true, ck).reasons) c += r.code + " ";   // n1/clock-follow: the core follows the clock
+        CHECK(c.find("clock-follow") == std::string::npos, "clock follow is no reason with THUNDER_LIVE_CAP_CLOCK_FOLLOW: '%s'", c.c_str());
+        CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW) == 0x2000000u, "every build sets THUNDER_LIVE_CAP_CLOCK_FOLLOW (bit 25)"); } }
     const std::string js = h.json(7);
     CHECK(js.find("\"t\":\"fit\"") != std::string::npos && js.find("\"rev\":7") != std::string::npos && js.find("\"ok\":false") != std::string::npos, "fit json: %s", js.c_str());
   }

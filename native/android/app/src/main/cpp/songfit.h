@@ -21,7 +21,7 @@
 //                   ("N chain pump modules pass the sound dry in this build") in `warns`.
 //   module          the chain patch has a module type this build does not know (chains::cdef is null).
 //   lxp             the page has a live transpose on (FitContext::lxpActive), the song has a KEY FOLLOW instrument (kf) and caps lack THUNDER_LIVE_CAP_LXP (n1/live-lxp: thunder_live_lxp; every build sets it, so the reason is kept only for a build without it).
-//   clock-follow    the page follows an external MIDI clock (FitContext::clockIn: midi.cfg): the live host has no MIDI clock in (live.h NOT IN THIS API; N2-PAGE-CLIENT 4.6).
+//   clock-follow    the page follows an external MIDI clock (FitContext::clockIn: midi.cfg): given only by a core WITHOUT THUNDER_LIVE_CAP_CLOCK_FOLLOW (n1/clock-follow built the follow: live.h section 10; N2-PAGE-CLIENT 4.6).
 //   no-kit          NOT a verdict: no kit.load has reached the shell yet, so the voices cannot be judged. `pending` is true, `ok` false; the verdict follows in the `fit` event after kit.load (verify-n2 F6).
 // WHAT IT DOES NOT CHECK (GUESS, listed so nobody believes it does): pump slots in a track's effects (FX1 hosts them), MIDI-only features (the page keeps them), tracker commands the sequencer ignores (the
 // sequencer is the golden-tested port of the page's), the page-only conditions of N2-PAGE-CLIENT 4.6 other than lxp and clock follow (recording, count-in, Link: the page's own can()). A song that passes can still be

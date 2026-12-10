@@ -34,6 +34,7 @@
 #include "rt/json.h"
 #include "rt/snap.h"
 #include "rt/spsc.h"
+#include "live/clock_follow.h"
 #include "seq/runner.h"
 #include "seq/seq.h"
 #include "seq/session.h"
@@ -64,6 +65,8 @@ enum class LiveCmdType : uint8_t {
   /* ML */ FxHold,       // i0 = track, i1 = slot, i2 = pump type | kind << 8, x = a, y = b, i64a = float bits of c (low 32) and d (high 32); at = NOW always (docs/port/MASTER-LEARN-NATIVE.md)
   /* ML */ FxTel,        // i0 = track, i1 = slot, i2 = subscription index, i64a = gen << 32 | ring_mask << 16 | (pump type + 1) (0: off), x = back; at = NOW always
   /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
+  ClockCfg,     // CLOCK FOLLOW: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
+  ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
@@ -247,6 +250,11 @@ class LiveHost {
   int lead(double seconds, int64_t at);              // LiveCmd::Lead: lead_ = seconds (the runner's `lead` argument; render.h:173 `lead`)
   int perf(int what, int index, double v, int64_t at);   // LiveCmd::Perf: Seq::setXf / setMac / setFill (seq.h:170-172)
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
+  // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
+  int clockEnable(bool on);                          // CONTROL: LiveCmd::ClockCfg; the ring of clockIn() opens / closes at once
+  int clockPlan(const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);   // CONTROL
+  int clockIn(uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t hostFrame);       // CLOCK-IN thread (one at a time): wait-free, no allocation
+  int clockStatus(thunder_live_clock_status* out) const;   // ANY thread
   int lxp(int semitones);                            // LiveCmd::Lxp (at NOW): lxA_ = semitones and the running Seq's setLx (seq.h); live.h thunder_live_lxp
 
   // ======================================================================================================================================================================================================
@@ -553,6 +561,20 @@ class LiveHost {
   LiveCmd pend_[kLiveCmdWait]; int nPend_ = 0;       // timed commands waiting for their frame, in RING order (live.h TIME: commands apply in the order sent; `at` is a HOST frame); a stop or a started play clears the list (clearPend_); a 65th is applied at once and counted (cmdLate_)
   double lead_ = 0.25;                               // the runner's look-ahead (render.h:173)
   int stateA_ = THUNDER_LIVE_STATE_IDLE;             // the audio side's own copy of state_
+  // CLOCK FOLLOW, AUDIO side (clockBlock): only the audio thread touches these
+  struct ClockAudio { ClockEstimator est; ClockSource src; bool on = false, run = false, slave = false; uint32_t inK = 0; double inOff = 0; int inSpp = 0; double ext = 0; } ca_;
+  void clockBlock(int64_t qStart);                   // step 1b: drain clk_ (the shell's records), apply the tempo / the stop at this block boundary, latch Start / Continue for the control side
+  void clockTick(const ClockRec& r, int64_t qStart);
+  void clockPost(int kind, double P);
+  void clockService();                               // CONTROL (collect): the latched Start / Continue / Stop requests become play() / stop()
+  Spsc<ClockRec, 1024> clk_;                         // the shell's reader thread pushes, audio pops
+  Spsc<ClockReq, 16> clkReq_;                        // audio pushes, control pops
+  std::atomic<bool> clkOn_{false};                   // control writes, the reader thread reads (the ring is closed while off)
+  std::atomic<uint64_t> clkTicks_{0}, clkDropped_{0}, clkStarts_{0}, clkConts_{0}, clkStops_{0}, clkReqDrop_{0}, clkNoPlan_{0}, clkPlayErr_{0}, clkIgnored_{0};
+  std::atomic<double> clkExt_{0};                    // the estimate (audio writes, any thread reads)
+  std::atomic<int> clkRun_{0}, clkSlave_{0};
+  // CONTROL only: what a Start plays, and the page's block table
+  bool clkHasPlan_ = false, clkHasLast_ = false, clkInService_ = false, clkViaService_ = false; thunder_live_play_opts clkPlan_{}, clkLast_{}; std::vector<ClockRow> clkRows_; ClockReq clkPend_{0, 0, 0}; int clkPendTries_ = 0;
   int lxA_ = 0;                                       // AUDIO: LIVE TRANSPOSE (the page's lxp.st) as the last LiveCmd::Lxp left it; a host state (kept over stop / play), given to every Seq the runner starts or adopts
   bool clearPend_ = false; uint32_t cmdsCleared_ = 0, cmdsNoSeq_ = 0; int64_t reanchorRecAt_ = -1;   // AUDIO: a stop / a started play asks applyCommands to clear pend_; counters; the quantum of the last REANCHOR record
   // MOD PHASE FREE (build 736): the free clock, in beats, kept across plays (AUDIO THREAD only): it advances only while a song plays; a stop, a song's end and a new PLAY add the beats played, the next play's Seq starts from it (setFreeBt). Renders never see it (0).
