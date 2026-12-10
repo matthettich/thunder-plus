@@ -39,6 +39,9 @@ class GrainsCore {
   double fill_ = 0;
 };
 
+// GRAINS is deliberately given no atRest(): while the clock is stopped it free-runs (fph_ walks the steps, every step draws from the xorshift seed_, and a grain started in the silence is still
+// alive when sound returns), so skipping blocks would shift the seed and the voices relative to a run that never slept, and a frozen buffer (freeze) keeps playing. It stays awake.
+
 // ---- Beat scramble ---------------------------------------------------------------------------------------------------------------------
 struct ScDp { double div = 0, chance = 0, rev = 0, keep = 0, vary = 0, seed = 0, xf = 0, mix = 0; };
 
@@ -47,6 +50,11 @@ class ScrambleCore {
   explicit ScrambleCore(double sr);
   ScrambleCore(const ScrambleCore&) = delete; ScrambleCore& operator=(const ScrambleCore&) = delete;
   void process(float* L, float* R, int n, const ScDp& dp, const ClkTr& tr);
+  // SLEEP (see RetrigCore::atRest): with the clock stopped D is 0 and the output is the input, so a block of zeros changes nothing but the ring (all dither after the 13 s of silence the host
+  // waits for) and its write head, which a stopped core never reads away from. At rest: clock stopped and already seen stopped (ph_ < 0), no crossfade running, D_ == 0, the clock tracker idle,
+  // and the beat-length smoother settled (sp_ a fixed point of its own recurrence, so skipping it changes nothing).
+  bool atRest(const ScDp& dp, const ClkTr& tr) const;
+  void skip(int n) { w_ = (int)(((int64_t)w_ + n) % N_); }   // SLEEP: n frames of exact zeros that were not run: only the write head moves on (its absolute position enters the read position's rounding, so it must be where a run would have left it)
  private:
   double rd(const float* b, double D) const;
   double sr_;
@@ -67,6 +75,8 @@ class GlitchCore {
   explicit GlitchCore(double sr);
   GlitchCore(const GlitchCore&) = delete; GlitchCore& operator=(const GlitchCore&) = delete;
   void process(float* L, float* R, int n, const GlDp& dp, const ClkTr& tr);
+  bool atRest(const GlDp& dp, const ClkTr& tr) const;   // as ScrambleCore::atRest, and the gate g_ has settled at 1 (a fixed point of its recurrence)
+  void skip(int n) { w_ = (int)(((int64_t)w_ + n) % N_); }   // SLEEP: n frames of exact zeros that were not run: only the write head moves on (its absolute position enters the read position's rounding, so it must be where a run would have left it)
  private:
   double rd(const float* b, double D) const;
   double pick(double key, double s, const GlDp& dp) const;

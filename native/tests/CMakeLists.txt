@@ -377,6 +377,22 @@ endif()
 add_test(NAME master_sleep COMMAND test_master_sleep)
 set_tests_properties(master_sleep PROPERTIES TIMEOUT 900)
 
+# N1 clocked sleep: Retrigger / Beat scramble / Glitch hosts sleep when stopped, silent and at rest; bit for bit the never-sleeping host. N1 master EQ sleep: the same for the EQ.
+add_executable(test_fx_clocked_sleep test_fx_clocked_sleep.cpp)
+target_link_libraries(test_fx_clocked_sleep PRIVATE thunder_core)
+target_include_directories(test_fx_clocked_sleep PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+add_executable(test_master_eq_sleep test_master_eq_sleep.cpp)
+target_link_libraries(test_master_eq_sleep PRIVATE thunder_core)
+target_include_directories(test_master_eq_sleep PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+if(NOT MSVC)
+  target_compile_options(test_fx_clocked_sleep PRIVATE -Wall -Wextra)
+  target_compile_options(test_master_eq_sleep PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME fx_clocked_sleep COMMAND test_fx_clocked_sleep)
+set_tests_properties(fx_clocked_sleep PROPERTIES TIMEOUT 900)
+add_test(NAME master_eq_sleep COMMAND test_master_eq_sleep)
+set_tests_properties(master_eq_sleep PROPERTIES TIMEOUT 900)
+
 # U10: the beat clock against the core processor's own clock output (tools/beat-dump.mjs, a Node vm) and the effects nodes' delayed readers.
 add_executable(test_beat test_beat.cpp)
 target_link_libraries(test_beat PRIVATE thunder_core)

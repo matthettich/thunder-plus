@@ -378,16 +378,45 @@ bool FxHost::process(float* L, float* R, int n, double t0, const float* bp, int 
 // The worklet's `ck`: what its tempo-locked slots ask of the node's sleep, by whether each is ON now (its own switch, or an FXO holding it; or still fading out):
 // 0 nothing clocked is on (sleep after 1 s of silence); 1 only switched-off Flex (it keeps a ring of the input for when it comes on): sleep once the silence is
 // longer than the 13 s ring, clock running or not; 2 Flex / Step gate on: as 1, and only while the clock is stopped; 3 Retrigger, Grains, Scramble or Glitch on: never (they keep running while stopped).
-int FxHost::clockedNeed() const {
+// CLOCKED SLEEP (native only): a Retrigger, Scramble or Glitch slot that is on but whose core is at rest (clkRest; the input is exact zeros: zin) asks 2 instead of 3, and sets *needZ: the host then also
+// needs the input to have been exact zeros for 14 s (the 13 s ring is all dither by then), see p1. Grains and the pump clocked effects always ask 3.
+int FxHost::clockedNeed(const ClkTr& pr, bool zin, bool* needZ) const {
   int ck = 0;
   for (int si = 0; si < nSlots_; si++) {
     const Slot& s = slots_[si]; if (!fx_is_clocked(s.t) && !(s.t >= 100 && s.t <= 102) && !(s.pu && s.pu->clk)) continue;   // (the Vintage sampler, 103, asks nothing: the worklet's `c` is 0 for it; a clocked pump effect: GATE, STUTTER, CHOP)
-    const int c = s.t == 93 || (s.t >= 100 && s.t <= 102) || s.pu ? 3 : 2;
+    int c = s.t == 93 || (s.t >= 100 && s.t <= 102) || s.pu ? 3 : 2;
     const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
     const bool live = (sv < -0.5f ? s.on : sv > 0.5f) || (s.pu ? !s.pu->byp : s.g > 0);
+    if (live && c == 3 && zin && csleep_ && !nGhost_ && clkRest(s, pr)) { c = 2; if (needZ) *needZ = true; }
     const int w = live ? c : s.t == 95 ? 1 : 0; if (w > ck) ck = w;
   }
   return ck;
+}
+
+// CLOCKED SLEEP: the slept block's only effect on a live Retrigger / Scramble / Glitch core (the same set clockedNeed demoted: live, at rest): its ring's write head moves on by n.
+void FxHost::clkSkip(Slot& s, int n) {
+  if (!s.fx || s.pu || (s.t != 93 && s.t != 101 && s.t != 102)) return;
+  const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
+  if (!((sv < -0.5f ? s.on : sv > 0.5f) || s.g > 0)) return;   // (a slot that is off is not run by a block either)
+  switch (s.t) {
+    case 93: static_cast<RetrigFx*>(s.fx)->core.skip(n); break;
+    case 101: static_cast<ScrambleFx*>(s.fx)->core.skip(n); break;
+    default: static_cast<GlitchFx*>(s.fx)->core.skip(n); break;
+  }
+}
+
+// CLOCKED SLEEP: may this slot's core be skipped over a block of exact zeros without a bit of difference later? Only Retrigger (93), Beat scramble (101) and Glitch (102), and only when the core says it is
+// at rest (see their atRest) and the slot's own switch has no 5 ms fade pending (a fade is state that sleeping would leave half done). Beat grains (100) is never at rest: it free-runs while stopped.
+bool FxHost::clkRest(const Slot& s, const ClkTr& pr) const {
+  if (!s.fx || s.pu || (s.t != 93 && s.t != 101 && s.t != 102)) return false;
+  const float sv = s.slot >= 0 && s.slot < 8 ? swv_[s.slot] : -1.f;
+  const bool tg = sv < -0.5f ? s.on : sv > 0.5f;
+  if (s.gset && s.g != (tg ? 1.0 : 0.0)) return false;
+  switch (s.t) {
+    case 93: { const RetrigFx* f = static_cast<const RetrigFx*>(s.fx); return f->core.atRest(f->dp, pr); }
+    case 101: { const ScrambleFx* f = static_cast<const ScrambleFx*>(s.fx); return f->core.atRest(f->dp, pr); }
+    default: { const GlitchFx* f = static_cast<const GlitchFx*>(s.fx); return f->core.atRest(f->dp, pr); }
+  }
 }
 
 // One slot's part of p1 (the worklet's loop body), on Lb_ / Rb_ in place. meter: it feeds the FX BAR (a SWAP FADE ghost does not).
@@ -458,12 +487,17 @@ bool FxHost::p1(float* oL, float* oR, int n, double t0, const float* bp, int bpn
   // (swv_: read by runSlot)
   if (pqn_) { const double old = t0 - 1; int k = 0; while (k < pqn_ && pq_[k].at < old) k++; if (k) { for (int i = k; i < pqn_; i++) pq_[i - k] = pq_[i]; pqn_ -= k; } if (pqn_) idle_ = 0; }   // CREATIVE: notes due wake it (stale ones are dropped)
   // the sleep. ck: see clockedNeed; a stopped clock is bp[0] < 0 or bp[last] < 0
-  const int ck = clockedNeed();
-  if ((rest && t0 - restAt_ >= 10) || (ip < 1e-7 && (double)idle_ >= sr_ && (ck == 0 || (ck < 3 && (double)idle_ >= sr_ * 14 && (ck == 1 || !(bp[0] >= 0 && bp[bpn - 1] >= 0)))))) { std::memset(oL, 0, sizeof(float) * (size_t)n); std::memset(oR, 0, sizeof(float) * (size_t)n); asleep_ = true; fr_ += n;
+  // CLOCKED SLEEP: zin = this block's input is exact zeros (not a NaN: `bad`); pr = the clock and lanes the cores will see (what tr_ is set to below)
+  const bool zin = !rest && ip == 0 && !bad;
+  ClkTr pr; pr.bp = bp; pr.bpn = bpn; pr.flx = (double)swv_[8]; pr.gat = (double)swv_[9]; pr.rtg = (double)swv_[10]; bool needZ = false;
+  const int ck = clockedNeed(pr, zin, &needZ);
+  if ((rest && t0 - restAt_ >= 10) || (ip < 1e-7 && (double)idle_ >= sr_ && (ck == 0 || (ck < 3 && (double)idle_ >= sr_ * 14 && (ck == 1 || !(bp[0] >= 0 && bp[bpn - 1] >= 0)) && (!needZ || (double)zrun_ >= sr_ * 14))))) { std::memset(oL, 0, sizeof(float) * (size_t)n); std::memset(oR, 0, sizeof(float) * (size_t)n); asleep_ = true; fr_ += n; if (!zin) zrun_ = 0;
+    if (needZ) for (int si = 0; si < nSlots_; si++) clkSkip(slots_[si], n);   // CLOCKED SLEEP: the write heads of the cores a run would have moved
     if (nGhost_) for (int i = 0; i < kGhosts; i++) if (gh_[i].st.load(std::memory_order_relaxed) == 1) ghostDone(gh_[i]);   // SWAP FADE: silence out: nothing left to fade
     if (fr_ >= sr_ / 2) fr_ = 0;
     return true; }
   asleep_ = false;
+  zrun_ = zin ? (zrun_ < (1 << 30) ? zrun_ + n : zrun_) : 0;   // (a slept block returned above and leaves it standing: the input of a sleeping host is exact zeros by the rule above)
   if (!rest) { std::memcpy(L, oL, sizeof(float) * (size_t)n); std::memcpy(R, oR, sizeof(float) * (size_t)n); } else { std::memset(L, 0, sizeof(float) * (size_t)(n + 1)); std::memset(R, 0, sizeof(float) * (size_t)(n + 1)); }
   // A NaN or infinity reaching the effects hangs the tape delay for good: a loud but real sample (8 to 64) is clipped to +-8, the rest zeroed
   if (bad) for (int k = 0; k < n; k++) { const float a = L[k], b = R[k]; if (!(a > -8 && a < 8)) L[k] = a > -64 && a < 64 ? (a < 0 ? -8.f : 8.f) : 0.f; if (!(b > -8 && b < 8)) R[k] = b > -64 && b < 64 ? (b < 0 ? -8.f : 8.f) : 0.f; }

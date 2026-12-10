@@ -29,6 +29,8 @@ struct ClkSpb {
   explicit ClkSpb(double sr) : spb(sr / 2) {}
 };
 double clk_spb(ClkSpb& o, const float* bp, int bpn, int n);
+// SLEEP: the clock the cores see is stopped for the whole block when no end of it is a running position (every core locks to bp[0]; clk_spb reads bp[0] and bp[n-1]). A missing clock is stopped too.
+inline bool clk_stopped(const ClkTr& tr) { return !tr.bp || tr.bpn < 1 || !(tr.bp[0] >= 0 || tr.bp[tr.bpn - 1] >= 0); }
 // FlexCore's 5-tuplet slot table read: `o.q === 5 ? FlexCore.K.tup[j] : j`'s `K.tup[j]` for q == 5. K.tup is [0, 0, 1, 2, 3]; an index outside it (j = -1 when the position is a hair below a
 // beat boundary, or NaN) reads `undefined` in the JS and the sum that follows is NaN for that sample: the same here, never a read outside the table (hardening, 17 Nov; HARDENING-NOTES.md).
 double flex_tup_slot(double j);
@@ -98,6 +100,11 @@ class RetrigCore {
   RetrigCore(const RetrigCore&) = delete; RetrigCore& operator=(const RetrigCore&) = delete;
   void process(float* L, float* R, int n, const RtDp& dp, const ClkTr& tr);
   void setSpb(double v) { c_.spb = v; }   // the module (chains' Retrigger) sets the core's `spb` from the tempo each block, as the JS does (`st.c.spb = ...`)
+  // SLEEP (native only, exact; FxHost::clockedNeed): true when process() on a block of exact zeros, with this dp and clock, would change nothing that can ever be heard: the clock is stopped, the
+  // repeat is off and has faded out (g_ == 0), the clock tracker is idle (cn == 0). The ring is not read again until a repeat starts, and a repeat only reads what it wrote since it started, so
+  // the ring's contents and write head do not matter. A repeat that is on (a frozen loop of sound) is NOT at rest. Reads state only: audio thread, allocation-free.
+  bool atRest(const RtDp& dp, const ClkTr& tr) const;
+  void skip(int n) { w_ = (int)(((int64_t)w_ + n) % N_); }   // SLEEP: n frames of exact zeros that were not run: only the write head moves on (its absolute position enters the read position's rounding, so it must be where a run would have left it)
  private:
   double sr_;
   int N_;
