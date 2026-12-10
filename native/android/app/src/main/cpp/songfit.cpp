@@ -92,6 +92,13 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
   { const Json ins = S.arr("insts"); bool stretch = false, kf = false;
     for (size_t i = 0; i < ins.size(); i++) { const Json v = ins.at(i); const int sy = (int)v.num("sync"); if (!stretch && !(caps & THUNDER_LIVE_CAP_STRETCH) && (sy == 2 || sy == 3 || truthy(v.get("sx")))) { add(r, "stretch", "an instrument uses time-stretch (instrument " + std::to_string(i) + ")"); stretch = true; } if (truthy(v.get("kf"))) kf = true; }
     if (ctx.lxpActive && kf && !(caps & THUNDER_LIVE_CAP_LXP)) add(r, "lxp", "live transpose (LXP) is on and the song has key-follow instruments"); }
+  // NOTES FROM (nin > 0 on a pump vox / tune / twang / stutter / chop): fx_entry_pump refuses it (kRefNotesFrom), so the slot would be left out and the song play without it. No cap: no build hosts it.
+  { std::string where; int n = 0;
+    auto scan = [&](Json A, const std::string& who) { for (size_t k = 0; k < A.size(); k++) if (fx_slot_notesfrom(A.at(k))) { if (!n++) where = who + " effect " + std::to_string(k + 1); } };
+    const Json tfx = S.arr("tfx");
+    for (size_t t = 0; t < tfx.size() && t < (size_t)kSongNT; t++) scan(tfx.at(t).isArr() ? tfx.at(t) : Json(), "track " + std::to_string(t + 1));
+    scan(S.arr("mfx"), "master");
+    if (n) add(r, "notes-from", "a pump effect takes its notes from a track (" + where + (n > 1 ? " and " + std::to_string(n - 1) + " more" : "") + "), which the new engine does not host"); }
   if (ctx.clockIn) add(r, "clock-follow", "the page follows an external MIDI clock, which the new engine does not");
   // kit voices. No kit: no verdict (pending) however clean the song looks (verify-n2 F6); the shell asks again after kit.load.
   if (kitJson.empty()) { r.pending = true; r.ok = false; r.reasons.push_back({"no-kit", "the kit has not been loaded yet, so the pads cannot be judged"}); return r; }
