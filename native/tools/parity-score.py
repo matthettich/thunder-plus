@@ -10,7 +10,7 @@ complete numbers"):
   FALLS BACK, MISSING, IN REVIEW 0
   N/A and rows with no status word are left out.
 "Proven" counts only DONE (checked on the owner's hardware); DONE-CI is built and passed CI only.
-A gap is a row, so one gap is counted once. Update the audit rows, then run this; do not estimate by hand.
+A gap is a row, so one gap is counted once (a row whose "missing" cell only points to another section is skipped). Update the audit rows, then run this; do not estimate by hand.
 
 Usage: python3 native/tools/parity-score.py [path/to/PARITY-AUDIT.md]
 """
@@ -46,6 +46,8 @@ def rows(path):
             continue
         c = [x.strip() for x in line.strip().strip('|').split('|')]
         if len(c) >= 4 and c[0] not in ('Feature', 'Item'):
+            if len(c) > 4 and re.fullmatch(r'(see )?sections? \d+\.?', c[4], re.I):
+                continue  # the same gap as a row in that section: count it once, there
             yield sec, c
 
 
