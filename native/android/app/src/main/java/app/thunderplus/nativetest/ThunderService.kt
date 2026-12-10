@@ -37,7 +37,7 @@ class ThunderService : Service() {
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop", stop).build())
             .setOngoing(true)
             .build()
-        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); heldType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK   // (the live path compares with it)
         return START_NOT_STICKY
     }
 
