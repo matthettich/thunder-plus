@@ -8,7 +8,9 @@
 #include <mutex>
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <time.h>
+#include <type_traits>
 
 #include "host_clock.h"
 #include "miniaudio.h"
@@ -88,15 +90,23 @@ class AAudioIn : public AudioIn {
   }
   void close() override { if (init_) { closing_ = true; ma_device_uninit(&dev_); init_ = false; } }
   bool lost() const override { return lost_.load(std::memory_order_relaxed); }
-  // CONTROL side (InputCapture's drain thread, under its mutex: close() takes the object out under that mutex before it uninitialises the device, so the stream is alive here). NOT the capture callback.
-  // A stream lost to a reroute is not asked (miniaudio may be replacing it on its job thread). CLOCK_MONOTONIC = host_clock.h's clock on Android.
+  // CONTROL side (InputCapture's drain thread, under its mutex: close() takes the object out under that mutex before it uninitialises the device, so the device is alive here). NOT the capture callback.
+  // THE REROUTE (lead review, 9 Dec): on a stream error (unplug) miniaudio's job thread CLOSES pStreamCapture and opens a new one inside `aaudio.rerouteLock`, and only after that sends the notification
+  // that sets lost_, so lost_ alone does not keep us off a closed stream (a use-after-free in AAudioStream_getTimestamp). The stream is read and asked only while we hold that same lock, taken with
+  // trylock (a reroute in progress: no figure this time; the drain thread never waits on miniaudio's job thread), and not while a reroute job is pending. CLOCK_MONOTONIC = host_clock.h's clock on Android.
   bool captureTimestamp(int64_t* framePos, int64_t* timeNs) override {
+    static_assert(std::is_same<ma_mutex, pthread_mutex_t>::value, "miniaudio's ma_mutex is a pthread mutex on Android (trylock below)");
     if (!init_ || closing_.load() || lost_.load()) return false;
     GetTimestampFn fn = getTimestampFn();
+    if (!fn) return false;
+    if (ma_atomic_load_32(&dev_.aaudio.pendingReroutes) != 0) return false;
+    pthread_mutex_t* rl = &dev_.aaudio.rerouteLock;
+    if (pthread_mutex_trylock(rl) != 0) return false;
+    bool ok = false; int64_t p = 0, t = 0;
     void* stream = dev_.aaudio.pStreamCapture;
-    if (!fn || !stream) return false;
-    int64_t p = 0, t = 0;
-    if (fn(stream, CLOCK_MONOTONIC, &p, &t) != 0) return false;   // AAUDIO_OK = 0; AAUDIO_ERROR_INVALID_STATE and the others: no figure this time
+    if (stream && !lost_.load() && ma_atomic_load_32(&dev_.aaudio.pendingReroutes) == 0) ok = fn(stream, CLOCK_MONOTONIC, &p, &t) == 0;   // AAUDIO_OK = 0; AAUDIO_ERROR_INVALID_STATE and the others: no figure this time
+    pthread_mutex_unlock(rl);
+    if (!ok) return false;
     *framePos = p; *timeNs = t;
     return true;
   }
