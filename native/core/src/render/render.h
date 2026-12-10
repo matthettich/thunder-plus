@@ -9,6 +9,7 @@
 // runs it under the allocation guard). The Song, the vars and the pad buffers must outlive the renderer.
 #ifndef THUNDER_RENDER_RENDER_H
 #define THUNDER_RENDER_RENDER_H
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "seq/seq.h"
 #include "sf/sf_live.h"
 #include "fx/fxbank.h"
+#include "render/stretch.h"
 #include "song/song.h"
 #include "voice/voice.h"
 
@@ -45,6 +47,12 @@ struct RenderVar {
   std::vector<float> data; VoiceBuf buf;   // buf.data points into data
 };
 
+// STRETCH (n1/live-stretch): one pre-rendered stretched pad (render/stretch.h): the page's rtBuf cache entry for (pad, stKey(st)), both channels (a reversed note reads it back to
+// front, as the voice reads any reversed pad: the page's reversed copy of the stretched buffer is the same samples). buf.epoch is the PadBuf that owns the samples (a live host's
+// snapshot), 0 when the owner is not epoch-tracked (the offline renderer's own vectors).
+constexpr int kRenderStretch = 64;     // stretched buffers a snapshot can name (the page's rtB cache holds 96 entries of any kind)
+struct RenderStretch { int pad = -1; StKey key; VoiceBuf buf; };
+
 struct RenderPads {
   VoiceBuf buf[kRenderPads];           // data == nullptr: the kit has no buffer for the pad (its notes are silent, as `kit.voices[pad]` missing)
   VoiceKit kit[kRenderPads];
@@ -52,6 +60,16 @@ struct RenderPads {
   sf::SfPad sf[kRenderPads];           // the prepared SoundFont of a pad (font == nullptr: none): borrowed, the host (the C API) keeps the font, the preset and the PCM alive for the renderer's life
   SeqChop chop;                        // per pad: the loop length and slice points applyChop reads (seq/chop.h); the renderer hands &chop to its Seq
   std::vector<RenderVar> var;          // sorted by (ii, kind, num, pad); read-only while a renderer runs
+  // STRETCH: the stretched buffers there are (a fixed array: copying a RenderPads allocates nothing for them). AUDIO-SAFE lookups: a linear scan of at most kRenderStretch entries.
+  RenderStretch st[kRenderStretch]; int nSt = 0;
+  // the entry for exactly this pad and key (the page's rtB.get(pad + 'f' + stKey(st))), or null
+  const RenderStretch* findStretch(int pad, const StKey& k) const { for (int i = 0; i < nSt; i++) if (st[i].pad == pad && st[i].key == k) return &st[i]; return nullptr; }
+  // NOT THE WEB (the page always has the exact one: it renders it on the spot): while the exact key is being rendered on the control thread, the entry of the same pad and the same
+  // algorithm and settings whose tempo is nearest (ties: the first), or null. Then the length differs from the note's: the voice still starts at ofsSec and is cut at the note's cut.
+  const RenderStretch* nearStretch(int pad, const StKey& k) const {
+    const RenderStretch* best = nullptr; double bd = 0;
+    for (int i = 0; i < nSt; i++) { if (st[i].pad != pad || !st[i].key.sameKind(k)) continue; const double d = std::fabs(st[i].key.bpm - k.bpm) + std::fabs(st[i].key.beats - k.beats); if (!best || d < bd) { best = &st[i]; bd = d; } }
+    return best; }
   static bool varLess(const RenderVar& a, int ii, char kind, int num, int pad) {
     if (a.ii != ii) return a.ii < ii;
     if (a.kind != kind) return a.kind < kind;
@@ -95,9 +113,12 @@ struct RenderStats {
   uint64_t seqDropped = 0;
   // appended with the SoundFont route's review (verify-242 F6): the SfPool's own counters (voiceDropped / voiceOverflow / voiceAutoDropped are the SAMPLER pool's) and the peak of both pools' voices together
   uint32_t sfVoiceDropped = 0, sfVoiceOverflow = 0, sfVoiceAutoDropped = 0; int peakVoicesAll = 0;
-  // chop (CHOP-NOTES.md): notesStretched = notes with ev.st (sync 2 / 3) played UNSTRETCHED at `rate` (the stretch port does not exist yet); seqChopped = notes chopped; seqChopSkipped = a sliced / synced
+  // chop (CHOP-NOTES.md): notesStretched = notes with ev.st (sync 2 / 3) played UNSTRETCHED at `rate` (no stretched buffer of that pad and kind exists: n1/live-stretch); seqChopped = notes chopped; seqChopSkipped = a sliced / synced
   // instrument's note whose pad had no chop data handed in (unchopped); seqChopNoHits = SMODE on without handed-in hits (grid used)
   int notesStretched = 0; uint64_t seqChopped = 0, seqChopSkipped = 0, seqChopNoHits = 0;
+  // STRETCH (n1/live-stretch): notesStretchExact = notes with ev.st that played their own stretched buffer (as the page); notesStretchStale = played the nearest-tempo buffer of the
+  // same settings while theirs was not rendered yet (live host only; see RenderPads::nearStretch). notesStretched (above) is now only the notes with NO stretched buffer at all.
+  int notesStretchExact = 0, notesStretchStale = 0;
   // LIVE ROUTE (L8): notesLive stays every note of a live pad; notesLivePlayed those a live node sounded; liveNoNode: no node for the track (silent); liveLate: events that arrived inside the look-ahead (applied at the node's clock);
   // liveQueueDropped: events a full node timeline dropped; liveForcedOff: note-offs that had to discard queued events (L5); liveFailed: nodes whose core refused (bad() / failed_)
   int notesLivePlayed = 0; uint32_t liveNoNode = 0, liveLate = 0, liveQueueDropped = 0, liveForcedOff = 0, liveFailed = 0, liveRefused = 0;

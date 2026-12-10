@@ -5,7 +5,7 @@
 //   no-effects      caps lack THUNDER_LIVE_CAP_EFFECTS: this build has no effects library (live.h CAP_EFFECTS).
 //   no-chains       the song has a chain on (song.chainOn) and the chain patch has modules, and caps lack THUNDER_LIVE_CAP_CHAINS (the host was built or created without F_CHAINS).
 //   sidechain       the chain patch has a Sidechain In / Out module (type scin / scout): "silent in this version" (live.h CHAINS paragraph: sidechain taps and sends are C3).
-//   stretch         an instrument with sync 2 or 3, or with sx set (live.h NOT IN THIS API: the stretch, D10).
+//   stretch         an instrument with sync 2 or 3, or with sx set, and the engine lacks THUNDER_LIVE_CAP_STRETCH (n1/live-stretch: every build has it).
 //   font            a voice whose engine is `sf` (live.h CAP_SF is not set: font_add / pad_sf are E_UNSUPPORTED).
 //   engine          a voice whose engine or layer type the core's pad renderer does not render (EngRender bound 0 / not ported: the wasm-backed engines, `wavesl`, the pump synths until U33's render is wired).
 //   pad-effect      a voice with a pad effect the core does not host (engine.h EngFx::Kind::Other, switched on): the pad would sound dry. One reason per pad, at most 8 listed.

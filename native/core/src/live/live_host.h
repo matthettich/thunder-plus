@@ -442,6 +442,18 @@ class LiveHost {
   struct PadVars { bool active = false; std::vector<VarStage> v; };
   std::unique_ptr<PadVars[]> padVars_;               // kRenderPads
   size_t stagedVarBytes_ = 0;                        // bytes of the `own` copies: counted against the budget at once
+  // STRETCH (n1/live-stretch; render/stretch.h, PadsHost::addStretch). The stretched pads are rendered HERE, on the control thread, and published with the pads; the audio thread only
+  // looks them up (Players::note). Which ones: stretchPlan() (every stretched instrument of songCur_ at the tempos it can reach by itself: S.bpm, the literal TPO tempos, and the last
+  // thunder_live_bpm tempo), run by songPublish, padsPublish and bpm(); and every key a note asked for through stAsk_ (a tempo nobody foresaw), served by collect().
+  // A render publishes the pads at once ONLY when nothing is staged (padsDirty_ false): a staged pad change is the page's to publish (pads_publish), and the new buffers go with it.
+  StretchAskRing stAsk_;                             // audio pushes (Players::setStretchAsk), control pops (collect)
+  double stTempo_ = 0;                               // control: the last bpm() tempo (0: none yet)
+  bool stUnpublished_ = false;                       // control: buffers were rendered and not published yet (a publish was not allowed or the ring was full): collect() tries again
+  std::atomic<uint32_t> stRenders_{0}, stRefused_{0}, stBuffers_{0};   // stats.stretch_renders / stretch_refused / stretch_buffers (control writes, any thread reads)
+  bool stretchPlan();                                // control: true when it rendered something
+  int stretchAdd(int pad, const StKey& k, uint64_t pin);   // control: 1 rendered, 0 there already, < 0 refused (budget / table / memory: counted)
+  void stretchServe();                               // control (collect): the asks, then the publish they need
+  void stretchPublish();                             // control: publish the pads now if nothing is staged, else leave it to the page's pads_publish
   int64_t songRev_ = 0;                              // the rev of songCur_
   int playOut_ = 0;                                  // PlayPlans issued and not yet collected (play() allows 8: the ring that brings them back holds 8)
   std::atomic<bool> noteSessionFull_{false};         // control writes (relaxed), audio reads once a quantum: post the SESSION_FULL record

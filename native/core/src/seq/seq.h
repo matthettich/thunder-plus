@@ -27,6 +27,7 @@
 #include "rt/json.h"
 #include "rt/rng.h"
 #include "seq/chop.h"
+#include "render/stretch.h"
 #include "song/song.h"
 
 namespace thunder {
@@ -185,6 +186,11 @@ class Seq {
   // `o_.chop` afresh on every chopped note (and the only other place that names it is the opts copy), so no cache has to be refreshed. What is NOT redone: events the Seq already stepped (up to `lead`
   // ahead) were cut with the old table. A Seq made by SeqSession::make starts with the session's opts.chop: the host calls setChop on it at adopt, before its first step (never step it before).
   void setChop(const SeqChop* c) { o_.chop = c; }
+  // STRETCH (n1/live-stretch): the (pad, ev.st key) pairs every stretched instrument of song S (the song's and the PERFORM parts') gives at each tempo of bpms[0 .. nBpm), with the
+  // song's LPB: exactly the keys applyChop will put on their notes at those tempos (it uses the same stKeyOf). Appended to `out`, without duplicates. Control thread (allocates).
+  static void stretchKeys(const Song& S, const double* bpms, int nBpm, std::vector<std::pair<int, StKey>>& out);
+  // STRETCH: S.bpm and every literal TPO tempo (>= 40) in S's phrases, each once (the tempos stretchKeys should be asked for before a play). Control thread (allocates).
+  static void songTempos(const Song& S, std::vector<double>& out);
 
   // applyChop counters (ever): chopped = notes chopped; chopSkipped = slc > 1 || sync held but the pad had no handed-in loop (the note is left unchopped);
   // chopNoHits = SMODE on and no hits handed in for (pad, slc): the grid was used; chopStretched = notes with ev.st (sync 2 / 3)
@@ -332,6 +338,9 @@ class Seq {
   uint64_t badSets_ = 0;
   uint64_t chopped_ = 0, chopSkipped_ = 0, chopNoHits_ = 0, chopStretched_ = 0;
   void applyChop(SeqEvent& ev, const PInst& I, int n, double semis, double bpm);
+  static PInst partInst(Json I);                       // a PERFORM part's instrument as buildParts reads it
+  static PInst songInst(const Song& S, int i);         // a song instrument as buildParts reads it
+  static StKey stKeyOf(const PInst& I, double bpm, double beatsI, int lpbS);   // ev.st of applyChop (n1/live-stretch: shared with stretchKeys)
   double instBeats(const PInst& I) const;   // index.html:23793 instBeats: lines > 0 ? lines / (S.lpb || 4) : (I.beats || 4)
   uint64_t dropped_ = 0; int maxEvs_ = 0, maxArp_ = 0;
 };

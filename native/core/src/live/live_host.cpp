@@ -41,7 +41,7 @@ namespace {
 // stats.* of the audio side, in pub_[]: the audio thread stores each once a quantum (relaxed), any thread loads (relaxed)
 enum Pub { P_FRAMES, P_ORIGIN, P_QUANTA, P_CALLS, P_STEPS, P_EVENTS, P_SEQDROP, P_SKIPS, P_CMDS, P_DUMPDROP, P_VOICES, P_PEAKV, P_NOTES, P_NPLAYED, P_NLATE, P_NNOPAD, P_NLIVE, P_NSF, P_NVARMISS,
   P_NSTRETCH, P_EVIGN, P_CMDLATE, P_EVTDROP, P_EVTCRIT, P_REANCH, P_PREP, P_LIVEFAIL, P_LIVELATE, P_SONGADOPT, P_CLEARED, P_NOSEQ, P_LATENCY, P_FXREMAKE, P_FXFAIL, P_FXADOPT, P_FXSPDROP, P_MIDIFAIL, P_MIDIHANG,
-  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_COUNT };   // C2: the chains host's audio-side counters
+  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_NSTEXACT, P_NSTSTALE, P_STASKDROP, P_COUNT };   // C2: the chains host's audio-side counters
 constexpr double kEndStopSec = 0.3;          // the web's frame() rule: the MIDI stop 0.3 s after the song's end (live.h, THE STATE MACHINE)
 constexpr int64_t kMaxHostFrame = (int64_t)1 << 62;   // frame0, t0 and `at` above this are E_ARG: engine + offset arithmetic cannot overflow
 constexpr double kPlayDelaySec = 0.08;       // t0 < 0: the next quantum's start + 0.08 s (live.h, thunder_live_play_opts::t0)
@@ -84,6 +84,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     h->players_.reset(new Players(nullptr, sr, maxVoices));        // no pads until the first snapshot: PadsHost::create publishes an EMPTY one, the first quantum adopts it
     h->players_->setLiveOverridesRoute(true);                      // live engines (padLive): a pad the live pool has plays its engine; its buffer (the rendered twin) is the sampler route's sound otherwise
     h->players_->setDropLate(true);                                // ruling D-4: a note more than 0.15 s late is not played (stats.notes_late)
+    h->players_->setStretchAsk(&h->stAsk_);                        // STRETCH: a note whose stretched buffer is missing asks the control side for it (collect)
     if (o.flags & THUNDER_LIVE_F_PAGE_TIMING) h->players_->pool().setPageTiming(true);
     // (set below, once the mixer exists: FX1: page timing also means the page player's beat clock, as render_api.cpp sets it)
     h->padsHost_ = PadsHost::create(*h->players_);                 // after Players: the board covers exactly its pools
@@ -145,6 +146,7 @@ void LiveHost::refreshCtl() {
   ctlPadRetired_.store((uint64_t)padsHost_->bytesRetired(), std::memory_order_relaxed);
   ctlPadBuffers_.store((int32_t)padsHost_->buffers(), std::memory_order_relaxed);
   ctlPadRetiredN_.store((int32_t)padsHost_->retired(), std::memory_order_relaxed);
+  stBuffers_.store((uint32_t)padsHost_->stretchCount(), std::memory_order_relaxed);
   ctlSessionBytes_.store(sess_ ? (uint64_t)sess_->bytes() : 0, std::memory_order_relaxed);
   if (chains_) { const ChainsHostStats cs = chains_->ctlStats(); chRefused_.store((uint32_t)cs.refused, std::memory_order_relaxed); chOver_.store((uint32_t)cs.overBudget, std::memory_order_relaxed); chBusy_.store((uint32_t)cs.busyRefused, std::memory_order_relaxed); }   // (the host's own control-thread fields: ChainsHost::stats() is never called here)
 }
@@ -162,6 +164,7 @@ int LiveHost::collect() {
   if (fxBank_) fxBank_->reapGhosts();   // SWAP FADE: the slots that faded out after a swap are freed HERE (never on the audio thread)
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
+  stretchServe();        // STRETCH: the stretched pads notes asked for (rendered here, never on the audio thread)
   refreshCtl();
   return n;
 }
@@ -228,6 +231,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
     if (chains_) chainsFinish(cw, true);   // R7: the ChainsCommit goes right AFTER the snapshot (at = NOW: it never waits); then the param records; chainsSong_ / chainsBus_ / chainsFeed_ move forward (the call is OK from here)
     if (!busSlot_.publish(bm)) delete bm;   // (the plan only gives solo its chains-aware mask in this build: a full bus ring keeps the last plan)
     songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+    if (stretchPlan()) stretchPublish();   // STRETCH: the stretched pads of the new song (tempo, sync settings) before its notes come
     if (sess_->sessionFull() && !sessionFullSeen_) { sessionFullSeen_ = true; sessionFullFlag_.store(1, std::memory_order_relaxed); noteSessionFull_.store(true, std::memory_order_release); }
     refreshCtl();
     return THUNDER_LIVE_OK;
@@ -238,6 +242,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
   { const int mr = postMidi(); if (mr != THUNDER_LIVE_OK) return mr; }   // the last thing that can fail
   { const bool ok = cmds_.push(c); assert(ok); (void)ok; }
   songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+  if (stretchPlan()) stretchPublish();   // STRETCH: ready before PLAY
   return THUNDER_LIVE_OK;
 }
 
@@ -466,10 +471,62 @@ int LiveHost::padsPublish() {
       if (rc != PadsHost::kOk) return THUNDER_LIVE_E_ARG;
     } catch (...) { return THUNDER_LIVE_E_MEMORY; }
   }
+  stretchPlan();   // STRETCH: the new pads' stretched buffers go out with them (an entry whose pad changed is dropped by publish())
   const int rc = padsHost_->publish();
-  if (rc == PadsHost::kOk) padsDirty_ = false;
+  if (rc == PadsHost::kOk) { padsDirty_ = false; stUnpublished_ = false; }
   refreshCtl();
   return padErr(rc);   // kFull -> E_BUSY (collect and retry), kNoMem -> E_MEMORY (nothing published, the staging is kept)
+}
+
+// =========================================================================================================================================================================================================
+// CONTROL: the stretched pads (n1/live-stretch; render/stretch.h). Nothing here runs on the audio thread.
+// =========================================================================================================================================================================================================
+// One stretched pad into the table, within the budget: max_pad_bytes less everything already held (pads, variations, retired buffers, live nodes). Over it, the least recently used
+// entry not wanted by this plan (used before `pin`) is dropped to make room for a LATER call (its bytes are only freed once no snapshot names it and no voice plays it), and this one is
+// refused, counted. A key already in the table only gets marked used.
+int LiveHost::stretchAdd(int pad, const StKey& k, uint64_t pin) {
+  if (padsHost_->hasStretch(pad, k)) { padsHost_->addStretch(pad, k, 0, pin); return 0; }
+  const uint64_t used = (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_;
+  const size_t room = used < budget_ ? (size_t)(budget_ - used) : 0;
+  const int rc = padsHost_->addStretch(pad, k, room, pin);
+  if (rc == PadsHost::kOk) { stRenders_.fetch_add(1, std::memory_order_relaxed); stUnpublished_ = true; return 1; }
+  if (rc == PadsHost::kOver) padsHost_->dropOldestStretch(pin);
+  stRefused_.fetch_add(1, std::memory_order_relaxed);
+  return -1;
+}
+
+// The plan: every stretched instrument of the current song, at the tempos it can reach by itself (the last bpm() tempo first, then S.bpm and the literal TPO tempos in phrase order),
+// at most 3/4 of the table (the rest is left to what notes ask for). Pads with no samples or no chop loop staged are skipped (applyChop skips their notes too: no loop).
+bool LiveHost::stretchPlan() {
+  if (!songCur_) return false;
+  try {
+    std::vector<double> bpms; if (stTempo_ > 0) bpms.push_back(stTempo_);
+    { std::vector<double> t; Seq::songTempos(*songCur_, t); for (double b : t) if (std::find(bpms.begin(), bpms.end(), b) == bpms.end()) bpms.push_back(b); }
+    std::vector<std::pair<int, StKey>> keys; Seq::stretchKeys(*songCur_, bpms.data(), (int)bpms.size(), keys);
+    const uint64_t pin = padsHost_->stretchClock(); bool added = false; int n = 0;
+    for (const auto& e : keys) {
+      if (n >= kRenderStretch * 3 / 4) break;
+      if (!padsHost_->padBuf(e.first) || !padsHost_->chop().has(e.first)) continue;
+      n++; if (stretchAdd(e.first, e.second, pin) > 0) added = true;
+    }
+    return added;
+  } catch (...) { stRefused_.fetch_add(1, std::memory_order_relaxed); return false; }   // (the vectors: out of memory; nothing rendered is lost, the table is as it was)
+}
+
+// collect(): the keys notes asked for (a ring of 64; the same key asked by many notes is rendered once), then a publish if anything is waiting.
+void LiveHost::stretchServe() {
+  StretchAsk a; const uint64_t pin = padsHost_->stretchClock(); int n = 0;
+  while (stAsk_.pop(a)) {
+    if (n >= 8) continue;   // at most 8 renders per collect (each is O(its length)); the rest of the ring is drained and those notes ask again
+    if (a.pad < 0 || a.pad >= kRenderPads || !padsHost_->padBuf(a.pad) || !padsHost_->chop().has(a.pad) || padsHost_->hasStretch(a.pad, a.key)) continue;
+    n++; stretchAdd(a.pad, a.key, pin);
+  }
+  if (stUnpublished_) stretchPublish();
+}
+
+void LiveHost::stretchPublish() {
+  if (padsDirty_) return;   // staged pad changes are the page's to publish: the buffers go out with them (padsPublish)
+  if (padsHost_->publish() == PadsHost::kOk) stUnpublished_ = false;   // kFull / kNoMem: collect() tries again
 }
 
 // =========================================================================================================================================================================================================
@@ -578,6 +635,10 @@ int LiveHost::loop(bool has, int y0, int y1, int64_t at) {
 }
 int LiveHost::bpm(double v, int64_t at) {
   if (!finite(v) || !(v > 0)) return THUNDER_LIVE_E_ARG;
+  // STRETCH: the page's tempo (TEMPO dragged, TAP, Link): the stretched pads at the new tempo are rendered and published BEFORE the command is queued, so the notes the Seq makes at that
+  // tempo find them (the audio side adopts the pads at the top of a quantum, before it applies the commands). The page renders them at the note (rtBuf; OLDSCHOOL waits for a settled tempo).
+  stTempo_ = v;
+  if (stretchPlan()) stretchPublish();
   LiveCmd c; c.type = LiveCmdType::Bpm; c.at = at; c.x = v; return push(c);
 }
 int LiveHost::lead(double seconds, int64_t at) {
@@ -1084,6 +1145,8 @@ bool LiveHost::statsGet(thunder_live_stats* out) const {
   s.chains_blocks = P(P_CHBLOCKS); s.chains_failed_blocks = P(P_CHFAILED); s.chains_events = P(P_CHEVENTS); s.chains_events_dropped = P(P_CHDROPPED); s.chains_events_bad = P(P_CHBAD); s.chains_chc_no_node = P(P_CHNONODE); s.chains_feed_mismatch = P(P_CHMISMATCH);
   s.chains_nodes = (uint32_t)P(P_CHNODES); s.chains_plans = chPlans_.load(std::memory_order_relaxed); s.chains_refused = chRefused_.load(std::memory_order_relaxed); s.chains_over_budget = chOver_.load(std::memory_order_relaxed); s.chains_busy = chBusy_.load(std::memory_order_relaxed); s.chains_params_stale = (uint32_t)P(P_CHSTALE);
   s.fx_spare_adopts = (uint32_t)P(P_FXADOPT); s.fx_spare_dropped = (uint32_t)P(P_FXSPDROP);   // PS: appended (the size rule)
+  s.notes_stretch_exact = (int32_t)P(P_NSTEXACT); s.notes_stretch_stale = (int32_t)P(P_NSTSTALE); s.stretch_ask_dropped = (uint32_t)P(P_STASKDROP);   // STRETCH: appended (the size rule)
+  s.stretch_renders = stRenders_.load(std::memory_order_relaxed); s.stretch_refused = stRefused_.load(std::memory_order_relaxed); s.stretch_buffers = stBuffers_.load(std::memory_order_relaxed);
   const uint32_t n = std::min<uint32_t>(out->size, (uint32_t)sizeof s);
   const uint32_t keep = out->size; std::memcpy(out, &s, n); out->size = keep;
   return true;
@@ -1876,6 +1939,7 @@ void LiveHost::publish() {
   S(P_VOICES, (uint64_t)players_->voices()); S(P_PEAKV, (uint64_t)ps.peakAll);
   S(P_NOTES, (uint64_t)ps.notes); S(P_NPLAYED, (uint64_t)ps.notesPlayed); S(P_NLATE, (uint64_t)ps.notesLate); S(P_NNOPAD, (uint64_t)ps.notesNoPad); S(P_NLIVE, (uint64_t)ps.notesLive); S(P_NSF, (uint64_t)ps.notesSf);
   S(P_NVARMISS, (uint64_t)ps.notesVarMissing); S(P_NSTRETCH, (uint64_t)ps.notesStretched); S(P_EVIGN, (uint64_t)st_.eventsIgnored);
+  S(P_NSTEXACT, (uint64_t)ps.notesStretchExact); S(P_NSTSTALE, (uint64_t)ps.notesStretchStale); S(P_STASKDROP, (uint64_t)ps.stretchAskDropped);
   S(P_CMDLATE, cmdLate_); S(P_CLEARED, cmdsCleared_); S(P_NOSEQ, cmdsNoSeq_); S(P_EVTDROP, evtDropped_); S(P_EVTCRIT, evtCritDropped_); S(P_REANCH, reanchors_); S(P_PREP, (uint64_t)thread_prepares_);
   S(P_LATENCY, (uint64_t)(int64_t)latencyFrames());
   S(P_MIDIFAIL, midiBeginFailed_); S(P_MIDIHANG, midi_ ? midi_sched(midi_).stats().mayHang : 0);

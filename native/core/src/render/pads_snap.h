@@ -86,13 +86,14 @@ struct PadsSnap {
   uint64_t id = 0;                                   // the publish counter (informational)
   RenderPads pads;                                   // buf / kit / route / sf / chop / var, all pointing into the PadBufs held below (var entries carry no data of their own)
   PadBuf* hold[2][kRenderPads] = {};                 // [0] audio, [1] SoundFont, per pad: one reference each
+  PadBuf* holdSt[kRenderStretch] = {};               // STRETCH: one reference per pads.st entry (the stretched buffers are PadBufs too: same epoch rule)
   PadsHost* owner = nullptr;
   ~PadsSnap();                                       // control thread (SnapSlot deletes it on collect / destruction): drops the references
 };
 
 class PadsHost {
  public:
-  enum Err { kOk = 0, kArg = -1, kNoMem = -2, kFull = -3 };
+  enum Err { kOk = 0, kArg = -1, kNoMem = -2, kFull = -3, kOver = -4 };
   // Control thread; nullptr: out of memory, or the pools of `pl` have more voice slots than kBoardMax. Publishes an EMPTY snapshot: the first beginQuantum() adopts it, so `pl` has pads (none) from then on.
   static PadsHost* create(const Players& pl);
   static constexpr int kBoardMax = 512;
@@ -116,6 +117,21 @@ class PadsHost {
   int clearSf(int pad);
   int setSfParams(int pad, const sf::PadParams& P);
   SeqChop& chop() { return stage_.chop; }            // the staged chop table: edit it with setLoop / setHits, then publish() (the audio side never sees this object)
+  // ---- STRETCH (n1/live-stretch; render/stretch.h) -----------------------------------------------------------------------------------------------------------
+  // The pre-rendered stretched pads: up to kRenderStretch PadBufs, each made from the pad's CURRENT samples and its staged chop loop for one key, and named by every snapshot published
+  // while it is in the table (RenderPads::st). A stretched buffer is a PadBuf like any other: voices record its epoch, it is retired when no snapshot names it and freed by collect()
+  // when no voice is on it. An entry whose pad has changed since (another buffer, another loop, no pad) is dropped at the next publish() (the page's rtBuf: `e.d !== c.data` renders
+  // again). CONTROL thread, like the rest.
+  //   addStretch: renders (pad, k) unless it is there already (then it only marks it used: kOk). `maxBytes`: what it may add (the host's budget left); more: kOver, nothing made.
+  //   The table full: the least recently used entry goes first (never one used at `pin` or later: then kFull). kArg: no samples or no chop loop staged for the pad, or a key that
+  //   makes no buffer; kNoMem: an allocation failed (nothing changed). The bytes count in bytesHeld() like the pads'.
+  int addStretch(int pad, const StKey& k, size_t maxBytes, uint64_t pin = 0);
+  bool hasStretch(int pad, const StKey& k) const;
+  size_t stretchBytesFor(int pad, const StKey& k) const;   // what addStretch would allocate (0: it cannot make one)
+  bool dropOldestStretch(uint64_t pin);              // drops the least recently used entry used before `pin` (true), or none (false); its buffer retires as usual
+  int stretchCount() const { return nSt_; }
+  size_t stretchBytes() const { size_t n = 0; for (int i = 0; i < nSt_; i++) n += st_[i].b->held; return n; }
+  uint64_t stretchClock() const { return stClock_; }  // the use counter: an entry used at or after the value read before a plan is that plan's (addStretch's `pin`)
   // Builds the snapshot from what is staged and hands it to the audio side. kFull: the ring is full (nothing published; collect() and retry). kNoMem: nothing published.
   int publish();
   // Frees the snapshots the audio side gave back and every retired buffer the rule above allows. Call it often (every post, every few ms). Returns the buffers freed.
@@ -166,6 +182,10 @@ class PadsHost {
   PadBuf* retired_ = nullptr;                        // control: refs == 0, waiting for their voices
   uint64_t nextEpoch_ = 1, nextId_ = 1, made_ = 0, freed_ = 0; size_t bytes_ = 0;   // bytes_: the sum of `held` of every PadBuf alive
   FreeHook hook_ = nullptr; void* hookUser_ = nullptr;
+  struct StEnt { int pad = -1; StKey key; PadBuf* b = nullptr; uint64_t srcEpoch = 0; double loop = 0; uint64_t used = 0; };
+  StEnt st_[kRenderStretch]; int nSt_ = 0; uint64_t stClock_ = 1;   // control: the stretched buffers (one reference each), their source (epoch, loop) and last use
+  void dropStretchAt(int i);
+  void pruneStretch();                               // publish(): entries whose pad changed go
   Seam seam_ = nullptr; void* seamUser_ = nullptr;
   bool seqSeen_ = false; uint64_t orphan_ = 0;       // audio only (orphan_: quanta in which a pending snapshot was held back because the host passed no Seq after having had one)
   // The board and the audio-only scratch each start on their own cache line, apart from the control-written fields above and from each other (verify-276 F8).

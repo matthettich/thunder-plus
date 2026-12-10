@@ -127,6 +127,9 @@ int main() {
     FitResult h = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u, 0, false);
     std::string codes; for (auto& r : h.reasons) codes += r.code + " ";
     CHECK(codes.find("stretch") != std::string::npos && codes.find("sidechain") != std::string::npos && codes.find("font") != std::string::npos && codes.find("no-lxr") != std::string::npos && codes.find("no-chains") == std::string::npos, "synthetic fit codes: %s", codes.c_str());
+    { FitResult hs = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u | THUNDER_LIVE_CAP_STRETCH, 0, false); bool st = false; for (auto& r : hs.reasons) if (r.code == "stretch") st = true;
+      CHECK(!st, "with THUNDER_LIVE_CAP_STRETCH (n1/live-stretch) a sync 2 instrument is no reason to fall back"); }
+    { bool st = false; for (auto& r : songFit(synthSong, synthKit, thunder_live_caps(), 0, false).reasons) if (r.code == "stretch") st = true; CHECK(!st, "this build's caps carry STRETCH: no `stretch` reason"); }
     const std::string emptyKit = R"({"voices":[]})";
     CHECK(songFit(R"({"insts":[],"chainOn":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "an empty song fits");
 #ifdef THUNDER_HAVE_PUMP

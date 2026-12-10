@@ -334,29 +334,77 @@ void Seq::partEvsOf(Json mix, Json fx, bool own, std::vector<PEv>& out) const {
   else eachKey(fx, [&](std::string_view key, Json o) { const size_t c = key.find(':'); if (c == std::string_view::npos) return; const size_t c2 = key.find(':', c + 1);
     const double t = strNum(key.substr(0, c)), s = strNum(key.substr(c + 1, c2 == std::string_view::npos ? std::string_view::npos : c2 - c - 1)); if (!(t >= 0) || !(s >= 0) || t != std::floor(t) || s != std::floor(s) || t > 1e6 || s > 1e6) return; slotFx(t, s, o); });
 }
+// One instrument of a PERFORM part as makeSeq reads it (the page does not normalise a part's instrument, except normParts' sync / sxLoad for one with OLDSCHOOL keys). Shared by
+// buildParts and stretchInsts (n1/live-stretch: the same parse, so the stretch planner sees the parts' instruments exactly as applyChop will).
+Seq::PInst Seq::partInst(Json I) {
+  PInst x; x.present = truthy(I); if (!x.present) return x;
+  x.pad = I.get("pad").missing() ? kNaN : jnum(I.get("pad")); x.tsp = I.get("tsp").missing() ? kNaN : jnum(I.get("tsp"));
+  x.vol = I.get("vol").missing() ? kNaN : jnum(I.get("vol")); x.pan = I.get("pan").missing() ? kNaN : jnum(I.get("pan")); x.ofs = I.get("ofs").missing() ? kNaN : jnum(I.get("ofs"));
+  x.hut = js_to_int32(jnum(I.get("hut"))); x.huv = js_to_int32(jnum(I.get("huv"))); x.kf = truthy(I.get("kf")); x.rev = truthy(I.get("rev"));
+  // verify-chop F4: clamp only BEYOND what the page defines (applyChop, index.html:22333): slc = I.slc | 0 and sy = I.sync | 0 (truncation; slc < 2 = no chop), beats = I.beats || 4 (falsy or NaN -> 4),
+  // grain = I.grain == null ? 1 : I.grain | 0. Beyond the page's own range (slc > 64, beats outside 1..64, grain outside 0..4; sync only below 0) the song loader's limits apply (song.cpp).
+  x.slc = to_int_sat(js_to_int32(jnum(I.get("slc"))), 0, 64); x.smode = truthy(I.get("smode")); x.sy = std::max(0, js_to_int32(jnum(I.get("sync")))); x.sync = x.sy != 0;   /* no upper clamp: 3 is LOOP and 4.. is the page's normal stretch (index.html:22313), so a clamp to 3 would change the mode */
+  x.grain = nullish(I.get("grain")) ? 1 : to_int_sat(js_to_int32(jnum(I.get("grain"))), 0, 4);
+  { const double b = jnum(I.get("beats")); x.beats = truthy(I.get("beats")) && b == b ? std::min(64.0, std::max(1.0, b)) : 4;   /* raw, as the page uses it: 1.7 stays 1.7 */ }
+  // WEB-FOLLOW: `I.lines | 0` (raw, no clamp: a part's instrument is not normalised, index.html:23793); an instrument with sx or an OLDSCHOOL key is normalised by normParts (index.html:22161): sync
+  // truncated and clamped 0..3, then sxLoad. Without them the raw sync stays (the line above).
+  x.lines = js_to_int32(jnum(I.get("lines"))); x.linesRaw = jnum(I.get("lines"));   // the test is `lines | 0 > 0`, the divided value the raw number
+  { static const char* const kOs[] = {"sx", "og", "ou", "orp", "ox", "opt"}; bool any = false; for (const char* k : kOs) if (!I.get(k).missing()) any = true;
+    if (any) { const double sv = std::trunc(jnum(I.get("sync"))); x.sy = sv == sv ? (int)std::min(3.0, std::max(0.0, sv)) : 0; x.sync = x.sy != 0;
+      const SongSx sx = song_sx_load(I, x.sy); x.sx = sx.sx; x.og = sx.og; x.ou = sx.ou; x.orp = sx.orp; x.ox = sx.ox; x.opt = sx.opt; } }
+  return x;
+}
+// A song instrument as makeSeq reads it (S.insts[i], already normalised by the loader). Shared by buildParts and stretchInsts.
+Seq::PInst Seq::songInst(const Song& S, int i) {
+  const SongInst& I = S.insts[i]; PInst p; p.present = !S.instMissing[i]; p.pad = I.pad; p.tsp = I.tsp; p.vol = I.vol; p.pan = I.pan; p.ofs = I.ofs; p.hut = I.hut; p.huv = I.huv; p.kf = I.kf != 0; p.rev = I.rev != 0;
+  p.slc = I.slc; p.smode = I.smode != 0; p.sync = I.sync != 0; p.sy = I.sync; p.grain = I.grain; p.beats = I.beats ? I.beats : 4;
+  p.lines = I.lines; p.linesRaw = I.lines; p.sx = I.sx; p.og = I.og; p.ou = I.ou; p.orp = I.orp; p.ox = I.ox; p.opt = I.opt;
+  return p;
+}
+// STRETCH (n1/live-stretch): the key applyChop gives a note of instrument I at tempo `bpm` (ev.st, index.html applyChop), for a SYNC length of `beatsI` beats (instBeats(I)) and
+// the song's LPB `lpbS` (osGrainSecs' line). The same statements applyChop always ran (moved here so that the stretch planner computes exactly the key a note will carry):
+//   ev.st = {mode:sy, bpm:Math.round(sb * 100) / 100, beats:Math.round(beatsS * 1e6) / 1e6, grain:I.grain == null ? 1 : I.grain | 0}
+//   OLDSCHOOL: {sx:1, gs:Math.round(osGrainSecs(I, sb, lpbS) * 1e6) / 1e6, rp:I.orp | 0, x:I.ox | 0, pt:I.opt | 0}
+StKey Seq::stKeyOf(const PInst& I, double bpm, double beatsI, int lpbS) {
+  StKey k; k.mode = (uint8_t)std::min(I.sy, 255); k.bpm = js_round(bpm * 100) / 100; k.beats = js_round(beatsI * 1e6) / 1e6; k.grain = (uint8_t)std::max(0, std::min(255, I.grain));
+  if (I.sy == 3 && I.sx == 1) {   // index.html:23777
+    static const double kDiv[7] = {0, 1, 0.5, 0.25, 0.125, 0.0625, 0.03125};   // OS_DIVS
+    double og = I.og; if (!(og == og) || og == 0) og = 12;   // +I.og || 12
+    const double gs = I.ou > 0 ? kDiv[std::min(6, I.ou)] * 60 / bpm / lpbS : std::min(250.0, std::max(0.5, og)) / 1000;
+    k.sx = 1; k.gs = js_round(gs * 1e6) / 1e6; k.rp = (uint8_t)std::max(0, std::min(255, I.orp)); k.x = (uint8_t)std::max(0, std::min(255, I.ox)); k.pt = (int8_t)std::max(-128, std::min(127, I.opt)); }
+  return k;
+}
+// STRETCH: every stretched instrument a play of song S can reach (the song's and every PERFORM part's: instOf picks among them) as (pad, key) at each tempo of `bpms`, appended to
+// `out` without duplicates. A pad that is not a whole number 0..255 is skipped (applyChop skips it too). CONTROL thread (allocates).
+void Seq::stretchKeys(const Song& S, const double* bpms, int nBpm, std::vector<std::pair<int, StKey>>& out) {
+  const int lpbS = S.lpb ? S.lpb : 4;
+  std::vector<PInst> ins;   // the stretched instruments, the song's first
+  auto keep = [&](const PInst& I) { if (I.present && I.sy >= 2) ins.push_back(I); };
+  for (int i = 0; i < kNI; i++) keep(songInst(S, i));
+  const Json P = S.parts;
+  for (size_t k = 0; k < P.size(); k++) { const Json p = P.isArr() ? P.at(k) : Json(); if (!truthy(p)) continue; const Json in = p.get("insts"); for (size_t i = 0; i < in.size(); i++) keep(partInst(in.at(i))); }
+  for (int b = 0; b < nBpm; b++) for (const PInst& I : ins) {   // tempo by tempo (the caller's first tempos are its most wanted: a caller that stops early has them all)
+    const int pad = (I.pad == I.pad && I.pad >= 0 && I.pad < kSeqChopPads && I.pad == (double)(int)I.pad) ? (int)I.pad : -1; if (pad < 0) continue;
+    const double beatsI = I.lines > 0 ? I.linesRaw / (double)lpbS : I.beats;   // instBeats (index.html:23793)
+    const StKey k = stKeyOf(I, bpms[b], beatsI, lpbS); bool dup = false; for (const auto& e : out) if (e.first == pad && e.second == k) { dup = true; break; } if (!dup) out.emplace_back(pad, k); }
+}
+// STRETCH: the tempos a play of S can step to by itself: S.bpm, then every TPO value >= 40 written in a phrase (step(): `if (fx.H(TPO) && fx[TPO] >= 40) nb = fx[TPO]`), each once,
+// in phrase order. A TPO reached through RND / RNL on its value, or a song with the old command list (legacyFx), is not foreseen here (the live host asks for it at the note).
+void Seq::songTempos(const Song& S, std::vector<double>& out) {
+  out.push_back((double)S.bpm);
+  if (S.legacyFx) return;
+  for (int id = 0; id < kNPH; id++) { const int16_t* ph = S.phrase(id); if (!ph) continue;
+    for (int y = 0; y < kPhraseRows; y++) for (int c = 0; c < 3; c++) { const int16_t* r = ph + y * kRW; if (r[kFX0 + 2 * c] != TPO || r[kFX0 + 2 * c + 1] < 40) continue;
+      const double v = r[kFX0 + 2 * c + 1]; if (std::find(out.begin(), out.end(), v) == out.end()) out.push_back(v); } }
+}
 void Seq::buildParts() {
   sInsts_.resize(NI);
-  for (int i = 0; i < NI; i++) { const SongInst& I = S_.insts[i]; PInst& p = sInsts_[(size_t)i]; p.present = !S_.instMissing[i]; p.pad = I.pad; p.tsp = I.tsp; p.vol = I.vol; p.pan = I.pan; p.ofs = I.ofs; p.hut = I.hut; p.huv = I.huv; p.kf = I.kf != 0; p.rev = I.rev != 0;
-    p.slc = I.slc; p.smode = I.smode != 0; p.sync = I.sync != 0; p.sy = I.sync; p.grain = I.grain; p.beats = I.beats ? I.beats : 4;
-    p.lines = I.lines; p.linesRaw = I.lines; p.sx = I.sx; p.og = I.og; p.ou = I.ou; p.orp = I.orp; p.ox = I.ox; p.opt = I.opt; }
+  for (int i = 0; i < NI; i++) sInsts_[(size_t)i] = songInst(S_, i);
   partEvsOf(Json(), Json(), true, own_.evs);
   const Json P = S_.parts;
   for (size_t k = 0; k < P.size(); k++) { Part part; const Json p = P.isArr() ? P.at(k) : Json(); part.present = truthy(p);
     if (part.present) { partEvsOf(p.get("mix"), p.get("fx"), false, part.evs); const Json in = p.get("insts");
-      for (size_t i = 0; i < in.size(); i++) { const Json I = in.at(i); PInst x; x.present = truthy(I); if (x.present) { x.pad = I.get("pad").missing() ? kNaN : jnum(I.get("pad")); x.tsp = I.get("tsp").missing() ? kNaN : jnum(I.get("tsp"));
-          x.vol = I.get("vol").missing() ? kNaN : jnum(I.get("vol")); x.pan = I.get("pan").missing() ? kNaN : jnum(I.get("pan")); x.ofs = I.get("ofs").missing() ? kNaN : jnum(I.get("ofs"));
-          x.hut = js_to_int32(jnum(I.get("hut"))); x.huv = js_to_int32(jnum(I.get("huv"))); x.kf = truthy(I.get("kf")); x.rev = truthy(I.get("rev"));
-          // verify-chop F4: clamp only BEYOND what the page defines (applyChop, index.html:22333): slc = I.slc | 0 and sy = I.sync | 0 (truncation; slc < 2 = no chop), beats = I.beats || 4 (falsy or NaN -> 4),
-          // grain = I.grain == null ? 1 : I.grain | 0. Beyond the page's own range (slc > 64, beats outside 1..64, grain outside 0..4; sync only below 0) the song loader's limits apply (song.cpp).
-          x.slc = to_int_sat(js_to_int32(jnum(I.get("slc"))), 0, 64); x.smode = truthy(I.get("smode")); x.sy = std::max(0, js_to_int32(jnum(I.get("sync")))); x.sync = x.sy != 0;   /* no upper clamp: 3 is LOOP and 4.. is the page's normal stretch (index.html:22313), so a clamp to 3 would change the mode */
-          x.grain = nullish(I.get("grain")) ? 1 : to_int_sat(js_to_int32(jnum(I.get("grain"))), 0, 4);
-          { const double b = jnum(I.get("beats")); x.beats = truthy(I.get("beats")) && b == b ? std::min(64.0, std::max(1.0, b)) : 4;   /* raw, as the page uses it: 1.7 stays 1.7 */ }
-          // WEB-FOLLOW: `I.lines | 0` (raw, no clamp: a part's instrument is not normalised, index.html:23793); an instrument with sx or an OLDSCHOOL key is normalised by normParts (index.html:22161): sync
-          // truncated and clamped 0..3, then sxLoad. Without them the raw sync stays (the line above).
-          x.lines = js_to_int32(jnum(I.get("lines"))); x.linesRaw = jnum(I.get("lines"));   // the test is `lines | 0 > 0`, the divided value the raw number
-          { static const char* const kOs[] = {"sx", "og", "ou", "orp", "ox", "opt"}; bool any = false; for (const char* k : kOs) if (!I.get(k).missing()) any = true;
-            if (any) { const double sv = std::trunc(jnum(I.get("sync"))); x.sy = sv == sv ? (int)std::min(3.0, std::max(0.0, sv)) : 0; x.sync = x.sy != 0;
-              const SongSx sx = song_sx_load(I, x.sy); x.sx = sx.sx; x.og = sx.og; x.ou = sx.ou; x.orp = sx.orp; x.ox = sx.ox; x.opt = sx.opt; } } }
+      for (size_t i = 0; i < in.size(); i++) { const Json I = in.at(i); PInst x = partInst(I);
         part.insts.push_back(x); } }
     parts_.push_back(std::move(part)); }
 }
@@ -624,14 +672,9 @@ void Seq::applyChop(SeqEvent& ev, const PInst& I, int n, double semis, double bp
   const double ofsSec = s0 * scale, durSec = std::max(0.005, (s1 - s0) * scale), end = ev.t + durSec / (slc >= 2 || sy ? rate : ev.rate);
   // a value that is not finite (a hostile table, an extreme tempo) leaves the note as the sequencer made it: counted
   if (!(std::isfinite(rate) && std::isfinite(ofsSec) && std::isfinite(durSec) && std::isfinite(end) && ofsSec >= 0)) { chopSkipped_++; return; }
-  if (sy >= 2) { ev.has |= SH_ST; ev.stMode = (uint8_t)std::min(sy, 255); ev.stBpm = js_round(bpm * 100) / 100; ev.stBeats = js_round(beatsI * 1e6) / 1e6; ev.stGrain = (uint8_t)std::max(0, std::min(255, I.grain)); chopStretched_++;
-    ev.stSx = 0; ev.stGs = 0; ev.stRp = ev.stX = 0; ev.stPt = 0;
-    if (osy) {   // index.html:23777: {sx:1, gs: round(osGrainSecs(I, sb, lpbS) * 1e6) / 1e6, rp: I.orp | 0, x: I.ox | 0, pt: I.opt | 0}
-      static const double kDiv[7] = {0, 1, 0.5, 0.25, 0.125, 0.0625, 0.03125};   // OS_DIVS
-      const int lpbS = S_.lpb ? S_.lpb : 4;
-      double og = I.og; if (!(og == og) || og == 0) og = 12;   // +I.og || 12
-      const double gs = I.ou > 0 ? kDiv[std::min(6, I.ou)] * 60 / bpm / lpbS : std::min(250.0, std::max(0.5, og)) / 1000;
-      ev.stSx = 1; ev.stGs = js_round(gs * 1e6) / 1e6; ev.stRp = (uint8_t)std::max(0, std::min(255, I.orp)); ev.stX = (uint8_t)std::max(0, std::min(255, I.ox)); ev.stPt = (int8_t)std::max(-128, std::min(127, I.opt)); } }
+  if (sy >= 2) { const StKey k = stKeyOf(I, bpm, beatsI, S_.lpb ? S_.lpb : 4);   // (the statements applyChop always ran, shared with the stretch planner: stKeyOf above)
+    ev.has |= SH_ST; ev.stMode = k.mode; ev.stBpm = k.bpm; ev.stBeats = k.beats; ev.stGrain = k.grain; chopStretched_++;
+    ev.stSx = k.sx; ev.stGs = k.gs; ev.stRp = k.rp; ev.stX = k.x; ev.stPt = k.pt; }
   if (slc >= 2 || sy) ev.rate = rate;
   ev.has |= SH_CHOP; ev.ofsSec = ofsSec; ev.durSec = durSec;
   if (!(ev.has & SH_CUT)) { ev.has |= SH_CUT; ev.cut = end; } else ev.cut = std::min(ev.cut, end);

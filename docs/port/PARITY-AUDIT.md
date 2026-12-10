@@ -17,7 +17,7 @@ Written 5 Dec 2026 (Opus, for the owner). Web app = `beta` (build 750). Native =
 | `resample` (SongFit) | a chains patch has a Resample module | FALLS BACK (C4, not built) | M | yes |
 | `pump-in-chain` (SongFit, `kPumpInChainServiced`) | a chains patch has a pump module (ptube psnap pgate pecho pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang) | DONE-CI (6 Dec, n1/chains-pump-service): `thunder_live_collect` drives the pump `service()` (`ChainsHost::serviceSpares`), `kPumpInChainServiced = true`, the reason is no longer given. A build without the pump library plays the song with the modules passing the sound dry and a SongFit warning. Test: ctest `live_chains_pump`. Owner punch-list item pending (Fold) | none | no |
 | `module` (SongFit) | a chains module type `chains::cdef` does not know | tables are generated from `chains-worklet.js` and drift-checked, so only a new web module can trip it | S per module | no |
-| `stretch` (SongFit) | an instrument with `sync` 2 or 3, or `sx` (time-stretch) | FALLS BACK (live.h: "the stretch ... D10"; WEB-FOLLOW-20NOV-NOTES says what a port needs) | L | yes |
+| `stretch` (SongFit) | an instrument with `sync` 2 or 3, or `sx` (time-stretch) | IN REVIEW (n1/live-stretch, THUNDER_LIVE_CAP_STRETCH bit 22): the stretched pads are rendered on the control thread (stretchData / oldschoolData bit for bit) and played as pads; SongFit no longer gives the reason with the cap. Tests: ctest `stretch_web`, `stretch`, `live_stretch`. Needs Fable's review | none once merged | yes |
 | `lxp` (SongFit) | live transpose (LXP) on and the song has key-follow instruments | FALLS BACK; `lxp` has no function in the live API | M | yes |
 | `clock-follow` (SongFit; page `midi.clkIn`) | the page follows an external MIDI clock | FALLS BACK | M | yes |
 | `font` (SongFit) | a pad uses a SoundFont | FALLS BACK. CAP_SF is not set; the live host answers E_UNSUPPORTED for font_add / pad_sf (the offline renderer does play fonts: RENDER-SF-NOTES) | M | yes |
@@ -47,7 +47,7 @@ Not in the code, as asked: the owner reported on 5 Dec that turning REC on says 
 | Playhead follows the song (PC5, build 708 / 731) | DONE | DONE | DONE-CI | none | none | no |
 | Screen off, background, fold / unfold | N/A on desktop | PARTIAL: Android hidden-core work (SCREENOFF-NOTES): fold while hidden still gives a little stutter the owner accepted | N/A | the stutter, if it can be solved | M | yes |
 | Auto-resume of a run the shell restarts (build 718) | DONE | DONE | DONE-CI | none | none | no |
-| Time-stretch (instrument `sync` 2 / 3, `sx`, OLDSCHOOL) | DONE | FALLS BACK | FALLS BACK | the stretch engine (parsed and carried only) | L | yes |
+| Time-stretch (instrument `sync` 2 / 3, `sx`, OLDSCHOOL) | DONE | IN REVIEW (n1/live-stretch) | IN REVIEW (n1/live-stretch; the offline renderer too) | Fable's review; the owner's ear on the Fold and a computer | S | yes |
 | External MIDI clock follow, song position pointer in | DONE | FALLS BACK | FALLS BACK | clock-in driving the core's tempo (live.h: "MIDI clock in" not in the API) | M | yes |
 | MIDI clock out and start / stop / SPP out | DONE | DONE (U35 MidiHost, midi.cfg A..D) | DONE-CI (CoreMIDI Mac; WinMM Windows, UNVERIFIED on hardware) | hardware loopback jitter test on both | S | no |
 | Ableton Link | desktop only (Electron) | N/A (the web app has none on a phone) | MISSING (`link.available:false`; native Link calls refused with `link.set`) | Link session in the shell and a live-host tempo / start hook | M | yes |
@@ -236,7 +236,7 @@ The owner makes music on the desktop mostly, every song uses …chains, he plays
 6. **MIDI clock follow, song position in (M, yes).** Needed for a song that follows hardware.
 7. **Ableton Link in the desktop shells (M, yes).** Desktop only; the shell says `available:false`.
 8. **Live pool swap during a play, CAP_LIVE_SWAP, and a live pump-effect swap (M each, yes).** So an edit is heard at once, not after STOP.
-9. **Time-stretch (L, yes).** Largest single engine item; only songs using `sync` 2 / 3 or `sx`.
+9. **Time-stretch (L, yes).** Built on n1/live-stretch (in review): pre-rendered stretched pads, as the page does; only songs using `sync` 2 / 3 or `sx`.
 10. **Check-and-close list (S each, mostly no): analysers and scopes during a native run (section 10), step components RST..HLD and master-column commands (section 2), Drive sign-in in the three shells (section 11), the Windows installer and Android / Windows hardware passes (sections 7, 11, 13), pad-effect types still Other (section 0), Android device choice and multi-output opening on desktop (section 6).** Each is an UNKNOWN above: a check before any code.
 
 Everything marked UNKNOWN is a check, not a guess; a later session should answer each by running the named test or reading the named file, and replace the word with DONE / MISSING and a date.

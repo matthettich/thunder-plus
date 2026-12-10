@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "render/stretch.h"
 #include "thunder/render.h"
 
 static int g_fail = 0;
@@ -71,8 +72,8 @@ int main() {
   { Cfg c; c.hitsN = 4; c.hits = {0.0, 0.25, 0.5, 1.5}; Out o; render(songJson("{\"pad\":0,\"slc\":4,\"smode\":1}"), c, 4096, o);
     CHECKF(o.st.seq_chop_no_hits == 0, "hits used"); const double l1 = mean(o.L, SR + 2000, SR + 10000); CHECKF(std::fabs(l1 - c0 * 0.1) <= 1e-4 * c0 + 1e-7, "SMODE slice 1 starts at 0.25 s of the pad (level %g, want %g)", l1, c0 * 0.1);
     CHECKF(peak(o.L, SR + 12000 + 2400, 2 * SR) == 0.0, "and it is 0.25 s long, then silent"); Cfg d = c; d.hits.clear(); Out q; render(songJson("{\"pad\":0,\"slc\":4,\"smode\":1}"), d, 4096, q); CHECKF(q.st.seq_chop_no_hits == 4, "no hits: the grid, counted"); }
-  // sync 2 (stretched): counted, played unstretched at rate from ofsSec until the cut; sync 1: the rate follows the tempo
-  { Cfg c; c.loop = 1.0; Out o; render(songJson("{\"pad\":0,\"sync\":2,\"beats\":4}"), c, 4096, o); CHECKF(o.st.notes_stretched == 4 && o.st.notes_played == 4, "sync 2: counted (%d) and played", o.st.notes_stretched); CHECKF(o.L.size() == (size_t)kOut && mean(o.L, 2000, 20000) > 1e-4, "sync 2 plays"); }
+  // sync 2 (stretched; n1/live-stretch): the stretched pad plays (made at the first read), none unstretched; sync 1: the rate follows the tempo
+  { Cfg c; c.loop = 1.0; Out o; render(songJson("{\"pad\":0,\"sync\":2,\"beats\":4}"), c, 4096, o); CHECKF(o.st.notes_stretch_exact == 4 && o.st.notes_stretched == 0 && o.st.notes_played == 4 && o.st.stretch_buffers == 1, "sync 2: stretched (%d exact, %d unstretched) and played", o.st.notes_stretch_exact, o.st.notes_stretched); CHECKF(o.L.size() == (size_t)kOut && mean(o.L, 2000, 20000) > 1e-4, "sync 2 plays"); }
   // REVERSED chop (verify-chop F1): instrument rev 1, slc 4, a RAMP pad (value = frame / length). The page reads slice k back to front from its END: sample at output frame i of a note is
   // ramp((ofsSec + durSec) * SR - i) (voice.cpp: off = max(0, dur - ofsSec - durSec) is the distance from the pad's end). A voice that took off = dur - ofsSec (a mutation) starts a slice early and fails.
   { std::vector<float> ramp((size_t)kPad); for (int i = 0; i < kPad; i++) ramp[(size_t)i] = (float)i / (float)kPad;
@@ -89,13 +90,16 @@ int main() {
       const int e0 = kPad / 4 - 2400, e1 = kPad / 4 - 400; double w2 = 0; for (int i = e0; i < e1; i++) w2 += (double)((k + 1) * (kPad / 4) - i) / kPad; w2 = g * w2 / (e1 - e0);
       const double g2 = mean(o.L, t0 + e0, t0 + e1); CHECKF(std::fabs(g2 - w2) <= 0.01 * w2 + 1e-6, "reversed note %d: near the slice's start at its end (mean %g, want %g)", k, g2, w2);
     } }
-  // reversed, a slice that runs PAST the pad's end (verify-247): sync 2, beats 8 at 120 bpm: target 4 s on a 2 s loop, scale 2: ofsSec 0, durSec 4 > the pad's 2 s, so dur - ofsSec - durSec is -2 and the
-  // voice's max(0, ...) puts the reader at the pad's END (ramp near 1, running down). Without the max the start is negative and the output is not that.
+  // reversed and stretched (verify-247, revised by n1/live-stretch): sync 2, beats 8 at 120 bpm: target 4 s on a 2 s loop, scale 2: ofsSec 0, durSec 4. Before the stretch port the 2 s pad itself
+  // played, so dur - ofsSec - durSec was -2 and the voice's max(0, ...) put the reader at the pad's END. Now the page's buffer plays: the 4 s stretched ramp, reversed (off = 4 - 0 - 4 = 0: its end).
   { std::vector<float> ramp((size_t)kPad); for (int i = 0; i < kPad; i++) ramp[(size_t)i] = (float)i / (float)kPad;
     Cfg c; c.pad = ramp; Out o; render(songJson("{\"pad\":0,\"sync\":2,\"beats\":8,\"rev\":1}"), c, 4096, o, 2 * SR);
     Cfg d; Out dc; render(songJson("{\"pad\":0,\"slc\":4}"), d, 4096, dc); const double g = mean(dc.L, 2000, 22000) / 0.1;
-    const int a0 = 2000, b0 = 8000; double want = 0; for (int i = a0; i < b0; i++) want += (double)(kPad - i) / kPad; want = g * want / (b0 - a0);
-    const double got = mean(o.L, a0, b0); CHECKF(g > 1e-3 && o.st.notes_stretched >= 1 && std::fabs(got - want) <= 0.01 * want, "reversed slice past the pad's end starts at the pad's end (mean %g, want %g)", got, want); }
+    thunder::StKey k; k.mode = 2; k.bpm = 120; k.beats = 8; k.grain = 1;
+    const int64_t N = thunder::stretch_frames(k, SR, (int64_t)1 << 30); std::vector<float> st((size_t)N, 0.0f); int32_t sc[1];
+    CHECK(N == 4 * SR && thunder::stretch_render(ramp.data(), kPad, SR, 2.0, k, st.data(), N, sc));
+    const int a0 = 2000, b0 = 8000; double want = 0; for (int i = a0; i < b0; i++) want += st[(size_t)(N - 1 - i)]; want = g * want / (b0 - a0);
+    const double got = mean(o.L, a0, b0); CHECKF(g > 1e-3 && o.st.notes_stretch_exact >= 1 && std::fabs(got - want) <= 0.01 * want, "reversed stretched note reads the stretched buffer from its end (mean %g, want %g)", got, want); }
   // a changed pad loses its chop data
   { thunder_render_opts op; std::memset(&op, 0, sizeof op); op.size = sizeof op; op.use_frames = 1; op.frames = SR; char err[100]; const std::string sg = slc4;
     thunder_render* r = thunder_render_create((const uint8_t*)sg.data(), sg.size(), &op, err, sizeof err); const std::vector<float> p = levels();

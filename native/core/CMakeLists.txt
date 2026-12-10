@@ -29,6 +29,7 @@ target_sources(thunder_core PRIVATE src/engine/xeng_table.cpp src/engine/xeng_ve
 target_sources(thunder_core PRIVATE src/engine/xeng_live.cpp src/engine/xeng_blip.cpp)   # U27
 target_sources(thunder_core PRIVATE src/engine/bass_core.cpp src/engine/vox_core.cpp src/engine/live_shell.cpp src/engine/live_pool.cpp)   # U26 / LIVE ROUTE
 target_sources(thunder_core PRIVATE src/render/pads_snap.cpp)   # U37 P1: the pads-and-chop snapshot with deferred free
+target_sources(thunder_core PRIVATE src/render/stretch.cpp)     # n1/live-stretch: the synced stretch (stretchData / oldschoolData), rendered on the control side
 target_sources(thunder_core PRIVATE src/live/live_host.cpp src/live/live_api.cpp)    # U37 P2: the real-time song host (built WITH exceptions: the control side catches std::bad_alloc, see below); P5: its C API (thunder_live_*, include/thunder/live.h)
 target_sources(thunder_core PRIVATE src/engine/layer_u24.cpp src/engine/layer_fm.cpp src/engine/layer_add.cpp src/engine/layer_karplus.cpp src/engine/layer_formant.cpp)   # U24: FM / additive / karplus / vosim / formant layers
 # U32: the SoundFont / GM player (SF2 / SF3 parse, Vorbis decode through the pinned stb_vorbis, zones and modulators, the pad render and the live note)

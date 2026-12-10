@@ -73,7 +73,7 @@
                 caps word says which optional parts the build has.
 
    NOT IN THIS API  the chains host's sidechain taps and sends, the 20 ms CHN switch ramp, and Resample takes (C3: a song that uses them is not yet played by this host; the pump service() driver, C4, IS built:
-                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares); the stretch (sync 2 / 3, sx: D10); the U04 drum module (U04's
+                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares); the U04 drum module (U04's
                 seam is not wired; `lxp` has no function); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
                 the host (keys, previews and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
@@ -261,6 +261,13 @@ typedef struct thunder_live_stats {
      so the wake allocates nothing in the audio thread; fx_remakes counts only the instances still made in the audio thread (a wake with no matching spare, a plugin that went bad). */
   uint32_t fx_spare_adopts;     /* wakes that took a spare instance (no allocation in the audio thread) */
   uint32_t fx_spare_dropped;    /* spare requests the ring had no room for (the slot asks again at its next block) */
+  /* APPENDED by n1/live-stretch (the size rule; THUNDER_LIVE_CAP_STRETCH). notes_stretched (above) is now only the stretched notes that found NO stretched buffer of their pad and kind. */
+  int32_t notes_stretch_exact;  /* audio: stretched notes that played their own stretched buffer (as the page) */
+  int32_t notes_stretch_stale;  /* audio: stretched notes that played the nearest tempo's buffer while theirs was being rendered */
+  uint32_t stretch_ask_dropped; /* audio: requests for a missing buffer the ring (64) had no room for (the next note asks again) */
+  uint32_t stretch_renders;     /* control: stretched buffers rendered */
+  uint32_t stretch_refused;     /* control: stretched buffers NOT rendered: over max_pad_bytes, the table (64) full of buffers the plan wants, out of memory */
+  uint32_t stretch_buffers;     /* control: stretched buffers in the table now */
 } thunder_live_stats;
 int thunder_live_stats_get(const thunder_live* L, thunder_live_stats* out);
 
@@ -466,6 +473,14 @@ int thunder_live_low_latency(thunder_live* L, int on);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
 #define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
+/* STRETCH (n1/live-stretch; render/stretch.h). A note of a SYNC GRANULAR / LOOP / OLDSCHOOL instrument (sync 2 / 3, sx) plays its pad STRETCHED, as the page's startNote (rtBuf): the
+   stretched buffer is rendered on the CONTROL thread (index.html stretchData / oldschoolData, bit for bit) from the pad's samples and its pad_chop loop, kept with the pads (it counts
+   against max_pad_bytes like a pad) and published with them. Which buffers: every stretched instrument of the published song at the tempos the song reaches by itself (its BPM and
+   its literal TPO tempos) and at the last thunder_live_bpm tempo, made by song_publish, pads_publish and bpm (bpm renders BEFORE it queues the tempo, so the first note at the new
+   tempo finds its buffer); a note whose buffer is still missing (a tempo nobody foresaw: RND on a TPO, ...) asks for it and thunder_live_collect renders it, and meanwhile plays the
+   buffer of the nearest tempo with the same settings (stats.notes_stretch_stale), or the pad unstretched when there is none (stats.notes_stretched). A pad with no pad_chop loop
+   has no stretch (its notes are not chopped either). Set in every build; no new call. */
+#define THUNDER_LIVE_CAP_STRETCH 0x400000u   /* bit 22 (bit 19 is LXP #735, bit 21 sidechain #737 / resample #734; the lead may renumber on merge) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */
 /* Need F_EFFECTS (else E_STATE). tfx effects only (ids 0 .. 33 and the JS cores 93 .. 103: fxhost.h); a pump effect (kind 200 and up) is hosted too (FX1: PumpSlot), but a pump slot has no FXV / fx_param yet (a slot whose
