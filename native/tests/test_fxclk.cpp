@@ -45,7 +45,7 @@ static Res runCase(const std::string& dir, const FxClkGolden& G, bool shadow = f
   const float* I = (const float*)in.data(); const float* J = (const float*)ref.data(); const float* BP = (const float*)bpf.data();
   const std::string_view mode = M.str("bpMode");   // full: one value per frame; const: one value for the block; none: the param at its default
   std::vector<float> oL(I, I + n), oR(I + n, I + 2 * (size_t)n), sL, sR;
-  FxHost H(48000.0), H2(48000.0);
+  FxHost H(48000.0), H2(48000.0); H.setClockedSleep(false); H2.setClockedSleep(false);   // worklet parity: the worklet never sleeps a ck 3 host (the live default sleeps it, test_fx_clocked_sleep)
   if (shadow) { setChain(H2, M.arr("chain")); sL.assign(oL.begin(), oL.end()); sR.assign(oR.begin(), oR.end()); }
   setChain(H, M.arr("chain"));
   Json ops = M.arr("ops"), q = M.arr("q"), msgs = M.arr("msgs"), sz = M.arr("sizes");

@@ -330,6 +330,13 @@ void StepGateCore::process(float* L, float* R, int n, const SgDp& dp, const ClkT
 // ---- Retrigger -------------------------------------------------------------------------------------------------------------------------
 RetrigCore::RetrigCore(double sr) : sr_(sr), N_((int)std::ceil(sr * 3)), c_(sr) { bL_.reset(new float[(size_t)N_]()); bR_.reset(new float[(size_t)N_]()); }
 
+bool RetrigCore::atRest(const RtDp& dp, const ClkTr& tr) const {
+  if (!clk_stopped(tr) || on_ || g_ != 0 || c_.cn != 0) return false;
+  const double o = tr.rtg;
+  const bool eng = o > 0.5 ? true : o > -0.5 ? false : i32(dp.mode) == 1;   // (as process(): would this block start a repeat?)
+  return !eng && std::isfinite(dp.mix);
+}
+
 void RetrigCore::process(float* L, float* R, int n, const RtDp& dp, const ClkTr& tr) {
   static const double kDivs[8] = {1, 0.5, 0.25, 0.125, 0.0625, 1.0 / 3, 1.0 / 6, 1.0 / 12};   // RetrigCore.DIVS
   const int N = N_; float* bL = bL_.get(); float* bR = bR_.get();

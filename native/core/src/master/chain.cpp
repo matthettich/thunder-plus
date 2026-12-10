@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <string>
 
@@ -96,7 +97,13 @@ int MasterChain::latencySafety() const { return safeOn_ ? safe_->latencyLim() : 
 int MasterChain::latency() const { return latencyMastering() + latencySafety(); }
 
 void MasterChain::process(float* L, float* R, int frames) {
-  if (eq_.nodes() > 0) eq_.process(L, R, frames);
+  if (eq_.nodes() > 0) {
+    if (floor_ > 0) {   // SLEEP: nothing but dither: exact zeros (a NaN fails the test and goes the normal way)
+      bool low = true; for (int i = 0; i < frames; i++) if (!(std::fabs((double)L[i]) <= floor_ && std::fabs((double)R[i]) <= floor_)) { low = false; break; }
+      if (low) { std::memset(L, 0, sizeof(float) * (size_t)frames); std::memset(R, 0, sizeof(float) * (size_t)frames); }
+    }
+    eq_.process(L, R, frames);
+  }
   if (wkOn_) mst_->process(L, R, frames);
   if (safeOn_) safe_->process(L, R, frames);
 }

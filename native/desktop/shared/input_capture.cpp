@@ -40,7 +40,7 @@ bool InputCapture::open(const AudioInConfig& cfg, std::string* err) {
   std::string e;
   if (!in->open(cfg, &InputCapture::onCapture, this, &inf, &e)) { if (err) *err = e.empty() ? "the input did not open" : e; return false; }
   if (inf.channels <= 0 || inf.sampleRate <= 0 || !ring_.init((uint32_t)inf.channels, (size_t)inf.sampleRate)) { in->close(); if (err) *err = "could not set up the input buffer"; return false; }
-  rate_ = inf.sampleRate; stamped_ = false; lastNs_ = 0;   // read by the capture thread only, which starts below
+  rate_ = inf.sampleRate; stamped_ = false; lastNs_ = 0; lastLatPollNs_ = 0; latSmooth_.reset();   // read by the capture thread only, which starts below
   std::string se;
   if (!in->start(&se)) { in->close(); ring_.free_(); if (err) *err = se.empty() ? "the input did not start" : se; return false; }
   info_ = inf; in_ = std::move(in);
@@ -94,6 +94,8 @@ bool InputCapture::start(std::string* err) {
   auto t = std::make_shared<Take>();
   t->id = nextId_++; t->sr = info_.sampleRate; t->channels = (int)chans_.size(); t->latencyFrames = info_.latencyFrames; t->data.assign(chans_.size(), std::vector<float>());
   cur_ = t; recording_ = true; takeFull_ = false;
+  pollLatencyLocked(hostNowNs());   // REC (c): a fresh figure for this take (when the OS gives timestamps; otherwise the latency stays what open() said)
+  t->latencyFrames = info_.latencyFrames;
   curFrame0_ = UINT64_MAX;   // the drain sets it at the first frame it sees
   return true;
 }
@@ -194,8 +196,22 @@ void InputCapture::drain() {
       catch (...) { failLocked("capture drain failed"); return; }
     }
     if (got == 0) std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    try { std::lock_guard<std::mutex> g(m_); if (in_) { const int64_t now = hostNowNs(); if (now - lastLatPollNs_ >= 1000000000LL) pollLatencyLocked(now); } } catch (...) {}   // REC (c): about once a second, here on the drain thread, never on the capture callback
     try { emitRec(); } catch (...) {}   // a throwing host callback must not end the process either
   }
+}
+
+// REC (c): the input latency from the OS's capture timestamp (input_latency.h), smoothed (median of the last 5 polls) into info_.latencyFrames, which the dev / rec.arm replies and the next take read. m_ held.
+// A device that gives no timestamp (AudioIn::captureTimestamp false, the default) or one the figures of which do not add up leaves the value as open() set it (0 on Android, the interface's own delay on the desktop).
+void InputCapture::pollLatencyLocked(int64_t nowNs) {
+  lastLatPollNs_ = nowNs;
+  if (!in_) return;
+  int64_t pos = 0, tns = 0;
+  if (!in_->captureTimestamp(&pos, &tns)) return;
+  const int v = inputLatencyFrames(startNs_.load(std::memory_order_acquire), nowNs, pos, tns, info_.deviceRate > 0 ? info_.deviceRate : info_.sampleRate, info_.sampleRate);
+  if (v < 0) return;
+  latSmooth_.push(v);
+  info_.latencyFrames = latSmooth_.value();
 }
 
 // ~15 a second while armed: {t:'rec', pk:[per armed channel], frames:N (of the take so far), rec:bool, full:bool, dropped:N}

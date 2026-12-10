@@ -159,6 +159,8 @@ void ChainsHost::detach(Mixer& mix) {
   mix.setTaps(0); mix.setBlockHook(nullptr, nullptr);
   if (mix_ == &mix) mix_ = nullptr;
   tapMask_ = 0; sendOn_ = false;
+  // (review) with the block hook gone nothing turns the sends around: forget what the nodes wrote and clear the sum, so a later commit() on this host does not hear a stale block
+  sendW_ = 0; if (sendBuf_ && !inZero_) { std::memset(sendBuf_.get(), 0, sizeof(float) * (size_t)chains::kBlock * chains::kSends); inZero_ = true; }
 }
 
 void ChainsHost::applyAll() { for (int t = 0; t < kSongNT; t++) if (node_[t]) applyTransport(*node_[t]); }
