@@ -46,4 +46,13 @@ class RecInputTest {
         val l = RecDevices.list(dflt, listOf(RecDevices.Row(0, "dup of the default", 1, emptyList(), false), RecDevices.Row(37, "usb", 2, emptyList(), false), RecDevices.Row(37, "usb again", 2, emptyList(), false)))
         assertEquals(2, l.length()); assertEquals("in:00", l.getJSONObject(0).getString("id")); assertEquals("in:25", l.getJSONObject(1).getString("id"))
     }
+
+    @Test fun hotPlugRuleAndServiceType() {
+        val ids = setOf("in:00", "in:25")
+        assertFalse(RecDevices.gone("in:00", setOf("in:25")))   // the system default is never "gone"
+        assertFalse(RecDevices.gone("", ids)); assertFalse(RecDevices.gone("junk", ids))
+        assertFalse(RecDevices.gone("in:25", ids)); assertTrue(RecDevices.gone("in:26", ids))
+        assertEquals(setOf("in:00", "in:25"), RecDevices.idsOf(JSONArray().put(JSONObject().put("id", "in:00")).put(JSONObject().put("id", "in:25")).put(JSONObject())))
+        assertTrue(MicPolicy.fgsMic(true, true, 34)); assertFalse(MicPolicy.fgsMic(false, true, 34)); assertFalse(MicPolicy.fgsMic(true, false, 34)); assertFalse(MicPolicy.fgsMic(true, true, 29))
+    }
 }

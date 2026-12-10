@@ -14,6 +14,8 @@ import android.os.IBinder
 class ThunderService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() { super.onCreate(); instance = this }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // P3-3: the intent names its mode; without the extra the live engine's state decides, as before
         if (ServiceMode.resolve(intent?.getStringExtra(ServiceMode.EXTRA), LiveEngine.active) == ServiceMode.LIVE) return onLiveCommand(intent?.action)
@@ -72,8 +74,20 @@ class ThunderService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         LiveSession.largeIcon()?.let { b.setLargeIcon(it) }
         LiveSession.session?.let { b.setStyle(Notification.MediaStyle().setMediaSession(it.sessionToken).setShowActionsInCompactView(0, 1)) }
-        startForeground(NOTIF_ID, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        lastLive = b.build()
+        startLive(lastLive!!)
     }
+
+    /** startForeground for the live notification: mediaPlayback, plus microphone while an input is open with RECORD_AUDIO granted (REC (c)). The microphone type is refused when the app is not in the foreground (Android 14): then mediaPlayback alone. */
+    private fun startLive(n: Notification) {
+        if (RecInput.serviceWantsMic(this)) {
+            try { startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); return }
+            catch (e: Exception) { android.util.Log.i("ThunderService", "microphone type refused: $e") }
+        }
+        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+    }
+
+    @Volatile private var lastLive: Notification? = null
 
     /**
      * H5-1 (owner decision 3, 25 Nov): the owner swiped the app away from recents. The page is gone and Android shows no dialog, so nothing is asked of it: the shell writes the last song the page sent as a recovery copy
@@ -90,7 +104,9 @@ class ThunderService : Service() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         LiveSession.detach()
+        RecInput.unwatch(this)
         RecInput.closeAll()   // REC (c): the service ends: no microphone stream stays open behind it (an engine rebuild alone does not close the input: the page still holds it)
         LiveEngine.shutdown("service destroyed", own = true)   // only counts when the engine was still running: after Quit / task removal / N0 it is already down
         ThunderHost.shutdown()
@@ -103,6 +119,14 @@ class ThunderService : Service() {
         const val CHANNEL = "playback"
         const val NOTIF_ID = 1
         const val ACTION_STOP = "app.thunderplus.nativetest.STOP"
+        @Volatile private var instance: ThunderService? = null
+        /** RecInput opened or closed the input: the live service re-posts its notification with the right foreground type (main thread). No service, or not the live mode (no notification yet): nothing to do. */
+        fun refreshType() {
+            val s = instance ?: return
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try { if (instance === s && LiveEngine.active) { val n = s.lastLive; if (n != null) s.startLive(n) } } catch (e: Exception) { android.util.Log.i("ThunderService", "refreshType: $e") }
+            }
+        }
         const val ACTION_PLAY = "app.thunderplus.nativetest.PLAY"
     }
 }

@@ -49,6 +49,12 @@ object RecDevices {
         return out
     }
 
+    /** True when the open input [openId] has gone from the device list [listedIds]: the system default ("in:00", AAUDIO_UNSPECIFIED) and an unparsable id never count as gone (the desktop's hasIn rule). */
+    fun gone(openId: String, listedIds: Set<String>): Boolean = openId.isNotEmpty() && parseId(openId).let { it != null && it != 0 } && !listedIds.contains(openId)
+
+    /** The ids of a dev.list rows array. */
+    fun idsOf(rows: JSONArray): Set<String> { val s = HashSet<String>(); for (i in 0 until rows.length()) rows.optJSONObject(i)?.optString("id")?.let { if (it.isNotEmpty()) s.add(it) }; return s }
+
     /** The input devices AudioManager knows (the phone's mic, a USB interface, a headset). Needs no permission. */
     fun fromAudioManager(ctx: android.content.Context): List<Row> {
         val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return emptyList()
