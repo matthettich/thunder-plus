@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # One job per pass (GCC, clang, sanitizers) so each has its own time limit (60 minutes; 120 for the sanitizers, whose ctest alone takes about 55 minutes on the runner: PRs #246 / #247 were CANCELLED at 60) and they run in parallel. fail-fast is off: one push
+  # One job per pass (GCC, clang, sanitizers) so each has its own time limit (90 minutes since 10 Dec: GCC and clang were being cut at 60 a few tests from the end; 120 for the sanitizers, whose ctest alone takes about 55 minutes on the runner: PRs #246 / #247 were CANCELLED at 60) and they run in parallel. fail-fast is off: one push
   # shows which compiler or sanitizer a failure belongs to.
   linux:
     name: Core (Linux, ${{ matrix.name }})
@@ -32,8 +32,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { pass: gcc, name: GCC, timeout: 60 }
-          - { pass: clang, name: clang, timeout: 60 }
+          - { pass: gcc, name: GCC, timeout: 90 }
+          - { pass: clang, name: clang, timeout: 90 }
           - { pass: san, name: sanitizers, timeout: 120 }
     steps:
       - uses: actions/checkout@v4
