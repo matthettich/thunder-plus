@@ -433,6 +433,7 @@
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     if (fxHoldCap()) on('fx.tel', onFxTel);   // ML: only with caps.fxHold
+    on('chains.resample.chunk', onRsChunk); on('chains.resample', onResample);   // build 798: only the native engine sends these
     if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
@@ -856,7 +857,7 @@
   function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
   var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
-  function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; }
+  function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; rsPend = {}; rsOrder = []; }
   function liveSoon() { if (L.t || !playSent || !L.sent) return; L.t = setTimeout(liveFlush, LIVE_MS); }
   function fin(x) { return typeof x === 'number' && isFinite(x); }
   function lvl(x) { x = +x; return isFinite(x) ? Math.max(0, Math.min(255, x)) : null; }
@@ -1103,6 +1104,36 @@
     if (!fxStateCap() || !m || !(m.tr >= 0 && m.tr <= 32) || m.tr !== Math.floor(m.tr) || !(m.slot >= 0 && m.slot <= 7) || typeof m.key !== 'string' || typeof m.text !== 'string') return;
     var S = host.S && host.S(), A = S ? (m.tr === 32 ? S.mfx : S.tfx && S.tfx[m.tr]) : null, f = A && A[m.slot]; if (!f || typeof f.type !== 'string') return;
     if (typeof host.pumpState === 'function') try { host.pumpState(m.tr, [[m.slot, m.slot + ':' + f.type, m.key, m.text]]); } catch (e) { log('native core client: pumpState failed', e); }
+  }
+  /* build 798: the native chains host's Resample takes. `chains.resample.chunk` {rid, c, off, n, b} (base64 LE float32; c 0 = Left first, then 1 = Right; pieces of up to 262144 frames) then the closing
+     `chains.resample` {rid, tr, id, n, sr, bars, tempo, pad, slices, dropped}. Rebuilt into the take the web worklet's {op:'resample'} message gives, {id, L, R, sr, bars, tempo, pad, slices, track}, for host.resampleIn.
+     Only the native engine sends these (the web path never reaches here). A closing event without all of its pieces is dropped; the pieces are freed after use; at most RS_MAX takes wait (the oldest goes) and a take is at most 32 s. */
+  var RS_MAX = 4, RS_SRMAX = 384000, RS_FRMAX = 32 * RS_SRMAX, RS_PIECE = 262144, rsPend = {}, rsOrder = [];
+  function rsDrop(rid) { delete rsPend[rid]; var i = rsOrder.indexOf(rid); if (i >= 0) rsOrder.splice(i, 1); }
+  function onRsChunk(m) {
+    if (!m || typeof m.rid !== 'number' || (m.c !== 0 && m.c !== 1) || !(m.off >= 0) || m.off !== Math.floor(m.off) || !(m.n > 0 && m.n <= RS_PIECE) || m.off + m.n > RS_FRMAX) return;
+    var f = f32Of(m.b); if (!f || f.length !== m.n) return;
+    var e = rsPend[m.rid];
+    if (!e) { e = rsPend[m.rid] = { p: [{}, {}], fr: 0 }; rsOrder.push(m.rid); while (rsOrder.length > RS_MAX) rsDrop(rsOrder[0]); }
+    if (e.p[m.c][m.off]) return;   // a repeated piece
+    e.p[m.c][m.off] = f; e.fr += f.length;
+    if (e.fr > 2 * RS_FRMAX) rsDrop(m.rid);
+  }
+  function onResample(m) {
+    if (!m || typeof m.rid !== 'number') return;
+    var e = rsPend[m.rid]; rsDrop(m.rid);   // (the pieces are freed whatever follows)
+    if (!e) return;
+    var n = m.n | 0, sr = +m.sr;
+    if (!(n > 0) || !(sr >= 8000 && sr <= RS_SRMAX) || n > Math.ceil(32 * sr) + 1 || typeof m.id !== 'string') return;
+    var ch = [];
+    for (var c = 0; c < 2; c++) {
+      var a = new Float32Array(n), got = 0, offs = Object.keys(e.p[c]).map(Number).sort(function (x, y) { return x - y; });
+      for (var i = 0; i < offs.length; i++) { var off = offs[i], f = e.p[c][off]; if (off !== got || off + f.length > n) break; a.set(f, off); got += f.length; }
+      if (got !== n) { log('native core client: resample take ' + m.id + ' dropped: channel ' + c + ' has ' + got + ' of ' + n + ' frames'); return; }   // (a gap or an overlap stops the copy short)
+      ch.push(a);
+    }
+    e = null;
+    if (typeof host.resampleIn === 'function') try { host.resampleIn({ id: m.id, L: ch[0], R: ch[1], sr: sr, bars: m.bars | 0, tempo: +m.tempo, pad: m.pad | 0, slices: m.slices | 0, track: m.tr | 0 }); } catch (err) { log('native core client: resampleIn failed', err); }
   }
   NC._f32Of = f32Of;   // (tests)
   /** The page's node-like view of track tr (32 = the master's effects), or null: neither meters2 nor fxHold (the panels stay empty as today) or a track outside 0..32. */
