@@ -25600,7 +25600,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) idle
    switch to their renders for the rest of this visit (psLive.off): their nodes go, and the next notes play the pads'
    renders, the same values' sound. Said once; a reload tries live again. An export always plays them live. */
 idleTick(() => {
-  if (psLive.off || aset.psLive === 'render' || !rt || !rt.pl || !tp.on || !ctx || document.hidden) { psLive.strikes = 0; return; }
+  if (psLive.off || aset.psLive === 'render' || !rt || !rt.pl || !tp.on || tp.nc || !ctx || document.hidden) {   // (build 797: tp.nc: the page's pump / waves nodes and its dropout count are not what is heard on a native run; row 26)
+   psLive.strikes = 0; return; }
   const {load, nodes} = rt.pl.psLoad(); if (!nodes){ psLive.strikes = 0; return; }
   const now = performance.now(), cap = cpu.cap && now - cpu.cap.t < 3000 ? cpu.cap : null, pr = cpu.probe && now - cpu.probe.t < 1500 ? cpu.probe : null;
   const whole = cap ? cap.avg : pr ? pr.load : null, drop = now - glitch.t < 1100 || (cap && cap.under > 0.01);
@@ -26568,8 +26569,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) PB.v
       pbLog(`long frame ${e.duration | 0} ms (blocked ${e.blockingDuration | 0}) · row ${tp.hiRow}${sc ? ' · ' + sc : ''}`); } }).observe({type:'long-animation-frame'}); } catch(e){} }
 // CLOCK DETAIL (8 Nov): on the Fold the audio clock runs ahead of real time while playing. Once a second, while playing and for 5 s after STOP, a line goes in the
 // report if the clock moved more than 0.1 s away from real time (and every 10 s anyway): what the browser says about the output, to tell which side is racing.
+/* PAGE CLOCK VS WALL (build 797): on a native run the page's own AudioContext is not what is heard, but its clock was seen at 1.25x wall time on the Fold 8. Over 5 s windows, while
+   tp.nc, the context's advance is compared with performance.now(); the first window that is more than 2% off is kept (once per run, not a toast) as PB.ctxClk, a line of the playback report. */
+const ncCk = {w0:0, c0:0, stop:null, done:false};
+function ncCtxClk(){
+  if (!tp.nc || !ctx){ ncCk.w0 = 0; return; }   // (no page context at all: nothing to compare)
+  const w = performance.now() / 1000, c = ctx.currentTime;
+  if (!ncCk.w0 || ncCk.stop !== PB.stopT){ ncCk.w0 = w; ncCk.c0 = c; ncCk.stop = PB.stopT; ncCk.done = false; PB.ctxClk = ''; return; }
+  if (w - ncCk.w0 < 5) return;
+  const r = (c - ncCk.c0) / (w - ncCk.w0); ncCk.w0 = w; ncCk.c0 = c;
+  if (ncCk.done || ctx.state !== 'running' || Math.abs(r - 1) <= 0.02) return;
+  ncCk.done = true; let nsr = '-'; try { const i = NC().clockInfo(); if (i && i.sr) nsr = i.sr; } catch(e){}
+  PB.ctxClk = `page ctx clock ${r.toFixed(2)}x wall (sr ${ctx.sampleRate}; native sr ${nsr})`; pbLog(PB.ctxClk);
+}
 { let w0 = 0, c0 = 0, n = 0; idleTick(() => { try {
-  if (!pbCkOn()){ w0 = 0; return; }
+  if (!pbCkOn()){ w0 = 0; ncCk.w0 = 0; return; }
+  ncCtxClk();
   const w = Date.now() / 1000, c = ctx.currentTime; if (!w0){ w0 = w; c0 = c; return; }
   const dw = w - w0, dc = c - c0; w0 = w; c0 = c; n++; if (Math.abs(dc - dw) < 0.1 && n % 10) return;
   const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : {}, st = ctx.playbackStats, b = typeof bgEl !== 'undefined' && bgEl;
@@ -26693,7 +26708,8 @@ function nativeClockText(){
       + (i.have ? `clock map: w0 ${f1(i.w0)} ms · f0 ${i.f0} · off ${f1(i.off)} ms\n` : 'clock map: no clock event yet\n')
       + `outLat ${fr(i.outLat, i.outLatMs)} · fxLat ${fr(i.fxLat, i.fxLatMs)}\n`
       + `latest clock event: nowNs ${i.hasNowNs == null ? '-' : i.hasNowNs ? 'present' : 'ABSENT (wallNs used)'} · nowNs - wallNs ${f1(i.nowMinusWallMs)} ms · age when handled ${f1(i.ageMs)} ms\n`
-      + `newest queued position item: due ${f1(i.aheadMs)} ms ahead of now (${f1(i.aheadAtSendMs)} ms when queued)\n`;
+      + `newest queued position item: due ${f1(i.aheadMs)} ms ahead of now (${f1(i.aheadAtSendMs)} ms when queued)\n`
+      + (typeof PB !== 'undefined' && PB.ctxClk ? PB.ctxClk + '\n' : '');   // (build 797: the page context's clock against wall time, if it disagreed: ncCtxClk)
   } catch(e){ return ''; }
 }
 function pbReportText(){
@@ -28355,7 +28371,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 796;
+const BUILD = 797;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29709,7 +29725,7 @@ function modScGroups(){
 }
 var modSc = {el:null, pool:[], geo:'', on:false, t:0, moves:0, draws:0, col:'', n:0};
 function modScOff(){ if (modSc.el) modSc.el.style.display = 'none'; modSc.on = false; }
-function modScBeat(){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }
+function modScBeat(){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(tp.nc ? heardNow() : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }   // (build 797: tp.nc: the heard clock on performance.now, not the page context, row 27)
 function modScDraw(e, bt){
   const dpr = e.dpr, w = Math.round(e.ww * dpr), h = Math.round(e.wh * dpr); if (w < 4 || h < 4) return;
   const key = modScKey(e.items, e.ww, e.wh, dpr, modSc.col, bt); if (key === e.key) return; e.key = key; modSc.draws++;
@@ -35245,7 +35261,7 @@ function dkAnim(col, f, now, lv){
     return; }
   if (A.kind === 'beats'){   // rhythmic: 16 steps of the bar, the one playing now lit
     const N = 16, cw = (W - 12) / N, y = H / 2 - 5, bpm = S.bpm || 120;
-    const step = tp.on && ctx ? Math.floor(ctx.currentTime * bpm / 60 * 4) % N : -1;
+    const step = tp.on && ctx ? Math.floor((tp.nc ? heardNow() : ctx.currentTime) * bpm / 60 * 4) % N : -1;
     for (let i = 0; i < N; i++){ const on = i === step; g.fillStyle = on ? AC : ink(i % 4 ? .1 : .2); g.globalAlpha = on ? .35 + .6 * Math.max(e, .3) : 1; g.fillRect(6 + i * cw + 1, y, Math.max(1, cw - 2), 10); g.globalAlpha = 1; }
     return; }
   if (A.kind === 'pitch'){   // pitch: the semitones as faint lines, the note in and where the effect moves it (every voice: the Harmonizer's two)
@@ -35673,7 +35689,7 @@ function dkFxPatState(f, k, t, at){
 }
 function dkFxPat(col, cv, g, W, H, f, k, font){
   if (!f || (f.type !== 'flex' && f.type !== 'sgate' && f.type !== 'retrig') || W < 60 || H < 34){ col._pk = ''; return false; }
-  const t = dkMst() ? NT : dkTrack(), lat = ctx ? heardLat() + moFxLat() : 0, at = ctx ? ctx.currentTime - lat : 0;
+  const t = dkMst() ? NT : dkTrack(), lat = ctx ? heardLat() + moFxLat() : 0, at = tp.nc ? heardNow() : ctx ? ctx.currentTime - lat : 0;   // (build 797: tp.nc: the heard clock, row 29)
   const st = dkFxPatState(f, k, t, at); if (!st) return false;
   const beat = tp.on ? fxcBeat(at) : null, bar = beat == null ? 0 : Math.floor(beat / 4);
   const C = fxDynPal(), dpr = devicePixelRatio || 1, vals = TFX[f.type].ps.map(q => f[q.k]).join(',');
@@ -37364,6 +37380,7 @@ function glitchAdd(k){ const now = performance.now(); for (let i = 0; i < Math.m
 // stretch of PLAYBACK (a song playing with the screen off still has its dropouts counted when the screen comes back).
 const glitchBusy = () => tp.on || performance.now() - audioWake < 8000 || HM.lv[0] >= 0.004 || HM.lv[1] >= 0.004;
 function glitchScan(){
+  if (tp.nc){ glitch.off = null; glitch.rb = true; return; }   // (build 797: a native run: the page's own context is not what is heard, so its underruns are not counted; glitch.rb rebases the count when the page's engine plays again; N2-PAGE-CLIENT 4.3 row 24)
   if (!ctx || ctx.state !== 'running' || document.hidden || !glitchBusy()){ glitch.off = null; if (!tp.on) glitch.rb = true; return; }
   const ps = ctx.playbackStats, rb = glitch.rb; glitch.rb = false;
   if (ps && typeof ps.underrunEvents === 'number'){
@@ -37404,7 +37421,7 @@ function cpuMeter(){
   const drop = now - glitch.t < 3000;   // a dropout in the last 3 s turns the meter red
   const warn = v != null && v > 0.5, hot = v != null && (v > 0.8 || (nv == null && ((cap && cap.under > 0) || drop)));   // (native: the browser's own dropout counters say nothing about the native engine)
   const ttl = nv != null ? (ncPeak() != null ? 'Native (beta)’s average cost over about a second: how much of real time it uses for every sound, effect and voice. Short peaks over 100% are absorbed by the buffer; it can’t keep up when this stays near or over 100%. Tap for the peak.' : 'Native (beta)’s whole cost: how much of real time it uses for every sound, effect and voice. Over 100% means it can’t keep up.') : (cap ? 'Whole audio engine (Chrome’s render capacity), not just the effects.' : pr ? 'Whole audio engine: how much of the available time it uses for every sound, effect and voice. Over 100% means it can’t keep up.' : 'The time the audio engine’s own processing takes: track and master effects, chains and bass voices (this browser doesn’t report the total audio load).')
-    + (glitch.n ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
+    + (glitch.n && !tp.nc ? ' Dropouts since the sound started: ' + glitch.n + '.' : '');
   // BATTERY: touch the DOM only when something shown changed (a rewrite every 500 ms kept the page restyling while idle)
   const key = txt + '|' + wid + '|' + warn + '|' + hot + '|' + ttl; if (b._cpuKey === key) return; b._cpuKey = key;
   const sp = b.querySelector('span'); let w = sp.querySelector('.cpuw'); if (!w){ w = document.createElement('em'); w.className = 'cpuw'; w.textContent = 'CPU '; }
@@ -39214,6 +39231,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [797, '9 Dec', ['Native app: the page\u2019s own audio clock and dropout counter are no longer read while the native engine plays (the CPU tooltip\u2019s \u201cDropouts since the sound started\u201d and the \u201ccouldn\u2019t keep up\u201d fallback ignore them; the FX beat dot and pad displays follow the heard clock). If the page\u2019s clock disagrees with real time, Copy playback report says so.']],
   [796, '9 Dec', ['Native app: the “Playback keeps dropping out, set Audio buffer to Safest?” tip no longer shows while the native engine plays (that setting is the page’s own buffer, not what you hear there).']],
   [795, '9 Dec', ['Native app (Android, Mac, Windows): pressing PLAY no longer freezes the page for seconds while the song starts (the Fold 8 showed a 2.3 s stall and a “dropouts” warning). The page still prepares your pads for the native engine, but one at a time after the song has started instead of all before it.']],
   [794, '8 Dec', ['Android app (native engine): Record a sample... can fetch the take from the phone’s input (the app had no way to read it back), and PATTERN takes are cut at the pattern edges on the phone as on the desktop app. Native takes (phone and computer) are placed by when their first frame reached the input, not by when Record was handled: a few ms closer to the grid, the same every take.']],
