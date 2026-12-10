@@ -108,7 +108,7 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.RecArm -> reply(c.id, RecInput.recArm(ctx, c))
             is BridgeTranslator.LiveCall.RecStart -> reply(c.id, RecInput.recStart())
             is BridgeTranslator.LiveCall.RecStop -> reply(c.id, RecInput.recStop())
-            is BridgeTranslator.LiveCall.Take -> reply(c.id, RecInput.take(c, ::emit))
+            is BridgeTranslator.LiveCall.Take -> reply(c.id, RecInput.take(c, ::emit, PageOutbox.shared::waitDrained))
             is BridgeTranslator.LiveCall.TakeFree -> RecInput.takeFree(c.take)
             is BridgeTranslator.LiveCall.MidiCfg -> {
                 LiveMidi.apply(ctx, c).let { if (it.isNotEmpty()) err("midi.cfg", it) }

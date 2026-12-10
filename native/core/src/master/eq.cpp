@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "rt/jsmath.h"
 
@@ -66,8 +67,13 @@ BqCoef bq_coef(BqType type, double sr, float fHz, float qv, float gainDb) {
   return BqCoef();
 }
 
+namespace {
+inline bool bitsZero32(const float* p, int n) { uint32_t u; for (int i = 0; i < n; i++) { std::memcpy(&u, p + i, 4); if (u) return false; } return true; }
+inline bool bitsZero64(double d) { uint64_t u; std::memcpy(&u, &d, 8); return u == 0; }
+}  // namespace
+
 void MasterEq::configure(double sr, bool eqOn, const EqBand* bands, int n) {
-  n_ = 0; if (!eqOn) return;
+  n_ = 0; slept_ = false; zeroFixed_ = false; if (!eqOn) return;
   for (int i = 0; i < n && i < kEqMaxBands; i++) {
     const EqBand& b = bands[i]; if (!b.on) continue;
     if (b.type == EqType::LowCut || b.type == EqType::HighCut) {
@@ -83,11 +89,25 @@ void MasterEq::configure(double sr, bool eqOn, const EqBand* bands, int n) {
       nd.f = (float)b.f; nd.g = (float)b.g; nd.q = (float)b.q; nd.c = bq_coef(nd.type, sr, nd.f, nd.q, nd.g);
     }
   }
+  // SLEEP: one frame of process()'s recurrence from all-+0 state and a +0 input must give a +0 float (then the next state is all +0 again: x = +0, y = +0): checked on the coefficients, per node
+  zeroFixed_ = true;
+  for (int i = 0; i < n_ && zeroFixed_; i++) {
+    const BqCoef c = node_[i].c; const double x = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0, y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+    const float f = (float)y; uint32_t u; std::memcpy(&u, &f, 4); if (u != 0) zeroFixed_ = false;
+  }
+}
+
+bool MasterEq::atRest() const {
+  if (!zeroFixed_) return false;
+  for (int i = 0; i < n_; i++) { const Node& nd = node_[i]; for (int c = 0; c < 2; c++) if (!(bitsZero64(nd.x1[c]) && bitsZero64(nd.x2[c]) && bitsZero64(nd.y1[c]) && bitsZero64(nd.y2[c]))) return false; }
+  return true;
 }
 
 void MasterEq::reset() { for (int i = 0; i < n_; i++) { Node& nd = node_[i]; for (int c = 0; c < 2; c++) nd.x1[c] = nd.x2[c] = nd.y1[c] = nd.y2[c] = 0; } }
 
 void MasterEq::process(float* L, float* R, int frames) {
+  slept_ = false;
+  if (sleepOn_ && n_ > 0 && zeroFixed_ && bitsZero32(L, frames) && bitsZero32(R, frames) && atRest()) { slept_ = true; sleptN_++; return; }   // the block is +0 and stays +0 (see setSleep)
   for (int i = 0; i < n_; i++) {
     Node& nd = node_[i]; const BqCoef c = nd.c;
     for (int ch = 0; ch < 2; ch++) {
