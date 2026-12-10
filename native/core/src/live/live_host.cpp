@@ -590,6 +590,12 @@ int LiveHost::perf(int what, int index, double v, int64_t at) {
   if (what == THUNDER_LIVE_PERF_FILL && v != 0 && v != 1) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::Perf; c.at = at; c.i0 = what; c.i1 = index; c.x = v; return push(c);
 }
+// LIVE TRANSPOSE (live.h thunder_live_lxp). Control side: bounds only; the value travels in the command ring like every other call. at = NOW (-1) always: the page's {op:'lxp'} has no
+// time, its worklet takes it when the message arrives; here that is the top of the next quantum. A command at NOW is applied in the ring loop (applyCommands (b)) and never enters pend_.
+int LiveHost::lxp(int semitones) {
+  if (semitones < -128 || semitones > 127) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::Lxp; c.at = -1; c.i0 = semitones; return push(c);
+}
 int LiveHost::stopTrack(int track, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::StopTrack; c.at = at; c.i0 = track; return push(c);
@@ -1294,6 +1300,8 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
+    // LXP: two int stores (no allocation, no lock). With no Seq it is NOT dropped (not counted in cmdsNoSeq_): it is the host's state, and tryStartPlay / adopt give it to the next Seq.
+    case LiveCmdType::Lxp: lxA_ = c.i0; if (runner_.seq()) runner_.seq()->setLx(lxA_); break;
   }
 }
 
@@ -1316,6 +1324,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   if (!sn || sn->sess.get() != p->sess) { freeBt_ = freeOld; return false; }   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
+  runner_.seq()->setLx(lxA_);   // LXP: the play's Seq was built on the control side with lx 0 (play() does not read lxA_, an audio-side member); the transpose in force now is the one its first step books with
   const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
   // REC-NATIVE COUNT-IN: t0 is the first count-in click; the song's first step comes p->countIn beats later, at the Seq's start tempo (the page: countIn(t0start - ci, cnt, seq.bpm)). 0: exactly as before.
   const double sbpm = runner_.seq()->bpm(), ciBeat = (p->countIn > 0) ? ((std::isfinite(sbpm) && sbpm > 0) ? 60.0 / sbpm : 0.5) : 0.0;
@@ -1627,6 +1636,7 @@ void LiveHost::noteSongAdopted(int64_t qStart) {
 // Step 2.
 void LiveHost::adopt(int64_t qStart) {
   if (!stalledPlay_ && seq_adopt(songSlot_, runner_)) noteSongAdopted(qStart);   // the newest snapshot; the Seq that was running hands its state to it (takeOver). Not while a play is stalled: only tryStartPlay adopts then (F9)
+  if (runner_.seq()) runner_.seq()->setLx(lxA_);   // LXP: a song_publish's successor Seq (takeOver copies lx_ too; this makes it not depend on that). One int store a quantum
   // seqGone() BEFORE beginQuantum when the Seq was dropped (stop, held, song ended and timed out): then a pads snapshot may be adopted with a null Seq (pads_snap.h)
   if (hadSeq_ && !runner_.seq()) { padsHost_->seqGone(); hadSeq_ = false; }
   const bool padsNew = padsHost_->beginQuantum(*players_, runner_.seq());   // EVERY quantum: the scan of the voices' epochs, the adopt, the chop table

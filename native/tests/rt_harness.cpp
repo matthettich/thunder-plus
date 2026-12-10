@@ -609,6 +609,7 @@ static int run_live_c_api() {
     if (k == 5) thunder_live_bpm(L, 80 + (int)(rnd() * 80), THUNDER_LIVE_NOW);
     else if (k == 11) thunder_live_mix_set(L, (int)(rnd() * 8), THUNDER_LIVE_MIX_MUTE, (double)(int)(rnd() * 2), -1, frame + 5000);
     else if (k == 23) thunder_live_perf(L, (int)(rnd() * 3), 0, (double)(int)(rnd() * 2), THUNDER_LIVE_NOW);
+    else if (k == 29) thunder_live_lxp(L, (calls / 97) % 25 - 12);   // n1/live-lxp: the live transpose moves now and then (no rnd(): the other commands' random values stay as they were)
     else if (k == 41) thunder_live_song_publish(L, (const uint8_t*)text.data(), text.size(), nullptr, 0, 10 + calls, err, sizeof err);
     else if (k == 47) { float* b = thunder_live_alloc(NS); if (b) { for (int i = 0; i < NS; i++) b[i] = (float)std::sin(0.02 * i + calls) * 0.2f; if (thunder_live_pad_take(L, (int)(rnd() * PN), b, 0, NS, 48000)) thunder_live_free(b); else thunder_live_pads_publish(L); } }
     else if (k == 53) thunder_live_collect(L);

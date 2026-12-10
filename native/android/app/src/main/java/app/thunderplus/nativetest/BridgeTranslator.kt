@@ -97,7 +97,7 @@ object BridgeTranslator {
         data class TakeFree(val take: Int) : LiveCall()
         /** H2: midi.cfg {outs:[id x4], clockOut:[bool x4], gearDelay:[ms x4], clockIn}: the four letters (A..D), their clock boxes and Gear delays (-50..200 ms, whole ms). clockIn is read and ignored (clock follow is a fallback condition). */
         data class MidiCfg(val outs: List<String>, val clockOut: List<Boolean>, val gear: List<Double>, val clockIn: Boolean) : LiveCall()
-        /** The page's live transpose (the drum module's `lxp`): no live call exists (G11), so it only changes the SongFit verdict (a key-follow song then falls back). st = 0 is off. */
+        /** The page's live transpose (`lxp.st`, semitones; 0 is off): LiveBridge gives it to the engine (thunder_live_lxp, live.h THUNDER_LIVE_CAP_LXP: KEY FOLLOW instruments move from the next booked note) and to the SongFit flag (no `lxp` reason with the cap). */
         data class Lxp(val st: Int) : LiveCall()
     }
 

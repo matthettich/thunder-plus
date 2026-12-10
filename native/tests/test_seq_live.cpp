@@ -3,6 +3,10 @@
 //      bpm changed mid-song, shift (the catch-up skip and RESUME's), all together on electro-cmds. Every row {t, evs, clk} and the sha256, exactly.
 //   2. the setters' own rules (no base yet, refusals, clamp), the SeqRunner on a hand-built song, block sizes 1 / 128 / 4096.
 //   3. hostile values to each setter (run it under ASan + UBSan: -DTHUNDER_SANITIZE=ON): finite and bounded, nothing hangs.
+//   4. LIVE TRANSPOSE (n1/live-lxp): the three LXP goldens (seq-electro-live-lxp*, seq-electro-cmds-live-lxp-scale: the JS's lxp.st set before PLAY (`lx0`) and after
+//      step N (`lxp` ops), with o.live) played here with o.wake (the live host's PLAY: live false, wake true) and Seq::setLx at the same steps, every row exact; and the
+//      rule itself on ELECTRO without the JS: a KEY FOLLOW instrument's notes move by exactly the transpose (scale off), every other event is unchanged, and a Seq
+//      with neither live nor wake (a render) ignores setLx.
 // The allocation guard around pump / setTime / setBpm / shift is in rt_harness (run_seq_runner).
 #include <cfloat>
 #include <cmath>
@@ -60,7 +64,11 @@ static bool goldenCase(const std::string& root, const std::string& id, const std
   JsonDoc gd; if (!gd.parse(gtext)) { CHECK(false, "%s: the golden is not JSON", id.c_str()); return false; }
   const Json G = gd.root(), RH = G.arr("rowHashes"), L = G.obj("live"), ops = L.arr("ops");
   Song song; if (!loadSong(song, id.rfind("electro-cmds", 0) == 0 ? cmds : electro)) { CHECK(false, "%s: the song does not load", id.c_str()); return false; }
-  SeqVars vars; SeqOpts o; o.once = true; o.sim = true; Seq sq(song, vars, SeqMode::Song, o);
+  const Json SET = G.obj("set"); if (SET.get("scale").isNum()) song.scale = (int)SET.num("scale"); if (SET.get("sroot").isNum()) song.sroot = (int)SET.num("sroot");   // the golden's `set` (Song::load already ran)
+  bool lxCase = L.get("lx0").isNum(); for (size_t i = 0; i < ops.size(); i++) if (ops.at(i).get("lxp").isNum()) lxCase = true;
+  SeqVars vars; SeqOpts o; o.once = true; o.sim = true; o.wake = lxCase;   // LXP: the live host's options (wake, not live); the JS ran with live (the only difference live makes with once + sim is lx)
+  Seq sq(song, vars, SeqMode::Song, o);
+  if (L.get("lx0").isNum()) sq.setLx((int)L.num("lx0"));   // before the first step: a transpose set while stopped (the live host's tryStartPlay does the same)
   if (L.get("time0").isNum()) sq.setTime(L.get("time0").asNum());
   const int CAP = 4096; std::vector<SeqEvent> evs((size_t)CAP); SeqStep st; Sha256 all; int n = 0, firstBad = -1; std::string badMine;
   for (; sq.alive() && n < 20000; n++) {
@@ -72,6 +80,7 @@ static bool goldenCase(const std::string& root, const std::string& id, const std
     if (firstBad < 0 && (n >= (int)RH.size() || h != RH.at((size_t)n).asStr())) { firstBad = n; badMine = row; }
     row += '\n'; all.add(row);
     for (size_t i = 0; i < ops.size(); i++) { const Json op = ops.at(i); if ((int)op.num("after") != n + 1) continue;
+      if (op.get("lxp").isNum()) sq.setLx((int)op.num("lxp"));
       if (op.get("bpm").isNum()) sq.setBpm(op.get("bpm").asNum());
       if (op.get("shift").isNum()) sq.shift(op.get("shift").asNum()); }
   }
@@ -221,13 +230,34 @@ static void testHostile(const std::string& electro) {
   std::printf("hostile: %d setter x value x moment cases\n", cases);
 }
 
+// ---- 4. live transpose without the JS --------------------------------------------------------------------------------------
+// Two Seqs over ELECTRO (scale off, which ELECTRO has), one with setLx(st) before the first step, one without; every event of every row compared. A note of a
+// KEY FOLLOW instrument (Song insts[ii].kf) must have mn + st and rate x 2^(st/12) (the song's tune table is empty in ELECTRO), everything else must be equal.
+static void testLxRule(const std::string& electro) {
+  Song song; if (!loadSong(song, electro)) { CHECK(false, "ELECTRO does not load"); return; }
+  for (const int st : {5, -7, 12, -60, 67}) for (int path = 0; path < 3; path++) {   // path 0: wake (the live host), 1: live, 2: neither (a render: setLx is ignored)
+    SeqVars vars; SeqOpts o; o.once = true; o.sim = true; o.wake = path == 0; o.live = path == 1;
+    Seq a(song, vars, SeqMode::Song, o), b(song, vars, SeqMode::Song, o); b.setLx(st);
+    std::vector<SeqEvent> ea(12288), eb(12288); SeqStep sa, sb; int kfNotes = 0, otherNotes = 0, bad = 0, rows = 0;
+    while (a.alive() && rows < 20000) { const int na = a.step(ea.data(), 12288, &sa), nb = b.step(eb.data(), 12288, &sb); rows++;
+      if (na != nb) { bad++; break; }
+      for (int i = 0; i < na; i++) { SeqEvent x = ea[(size_t)i]; const SeqEvent& y = eb[(size_t)i];
+        if (x.type == SEV_NOTE) { const int ii = (int)x.ii; const bool kf = ii >= 0 && ii < kNI && song.insts[ii].kf != 0;
+          if (kf && path != 2) { kfNotes++; if (std::fabs(y.mn - (x.mn + st)) > 1e-9 || std::fabs(y.rate - x.rate * std::pow(2.0, st / 12.0)) > 1e-9 * std::max(1.0, y.rate)) bad++; x.mn = y.mn; x.rate = y.rate; }
+          else otherNotes++; }
+        std::string px, py; seqplain::event(px, x); seqplain::event(py, y); if (px != py) bad++; } }
+    CHECK(bad == 0 && (path == 2 || kfNotes > 0) && otherNotes > 0, "LXP %+d on %s: %d differences, %d KEY FOLLOW notes moved, %d other notes unchanged", st, path == 0 ? "wake" : path == 1 ? "live" : "a render", bad, kfNotes, otherNotes);
+    if (path == 0) std::printf("lxp %+3d: %d KEY FOLLOW notes moved by exactly %+d, %d other notes and every other event unchanged; a render ignores it\n", st, kfNotes, st, otherNotes);
+    CHECK(b.lx() == st, "lx() reads back"); }
+}
+
 int main() {
   const std::string root = THUNDER_ROOT;
   std::string electro; if (!readFile(root + "/sounds/ELECTRO.thunder", electro)) { std::printf("FAIL: cannot read sounds/ELECTRO.thunder\n"); return 1; }
   const std::string cmds = withCommands(electro);
-  int good = 0; for (const char* id : {"electro-live-time", "electro-live-bpm", "electro-live-shift", "electro-cmds-live-all"}) good += goldenCase(root, id, electro, cmds) ? 1 : 0;
-  std::printf("%d of 4 live-clock goldens equal\n", good);
-  testSetters(); testRunner(); testHostile(electro);
+  int good = 0; for (const char* id : {"electro-live-time", "electro-live-bpm", "electro-live-shift", "electro-cmds-live-all", "electro-live-lxp", "electro-live-lxp0", "electro-cmds-live-lxp-scale"}) good += goldenCase(root, id, electro, cmds) ? 1 : 0;
+  std::printf("%d of 7 live-clock goldens equal (4 clock, 3 live transpose)\n", good);
+  testSetters(); testRunner(); testHostile(electro); testLxRule(electro);
   std::printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);
   return fails ? 1 : 0;
 }
