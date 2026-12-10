@@ -110,6 +110,17 @@ int main() {
     std::string evs; for (int i = 0; i < 50 && evs.find("\"v\":77") == std::string::npos && evs.find("77") == std::string::npos; i++) { ms(20); evs += host.drainEvents(); }
     CHECK(evs.find("\"t\":\"midi.in\"") != std::string::npos, "midi.in events reach the page: %s", evs.substr(0, 200).c_str());
     CHECK(mm.inMessages() >= 2 && mm.inDropped() == 0, "two messages in, none dropped"); }
+  // n1/clock-follow: with clockIn on, the reader hands F8 / FA / FC to the CORE (thunder_live_clock_in) and the page gets no midi.in event for them; with it off they go to the page as before
+  { auto ring = be->ring(21); const uint8_t f8[1] = {0xF8}, fa[1] = {0xFA}, fc[1] = {0xFC};
+    std::string evs0; ring->push(hostNowNs(), f8, 1); for (int i = 0; i < 25 && evs0.find("[248]") == std::string::npos; i++) { ms(20); evs0 += host.drainEvents(); }
+    CHECK(evs0.find("[248]") != std::string::npos, "follow off: a clock byte reaches the page as midi.in: %s", evs0.substr(0, 200).c_str());
+    CHECK(host.call([](thunder_live* L) { return thunder_live_clock_enable(L, 1); }) == 0, "clock_enable"); mm.setClockIn(true);
+    for (int i = 0; i < 30; i++) { ring->push(hostNowNs(), f8, 1); ms(21); } ring->push(hostNowNs(), fa, 1); ring->push(hostNowNs(), fc, 1);
+    std::string evs; thunder_live_clock_status st; std::memset(&st, 0, sizeof st); st.size = sizeof st;
+    for (int i = 0; i < 50; i++) { ms(20); evs += host.drainEvents(); host.call([&](thunder_live* L) { thunder_live_clock_status_get(L, &st); return 0; }); if (st.stops >= 1) break; }
+    CHECK(st.ticks >= 25 && st.starts == 1 && st.stops == 1 && st.ext_bpm > 100 && st.ext_bpm < 140, "the core followed the clock bytes: %llu ticks, %llu starts, %llu stops, %.1f bpm", (unsigned long long)st.ticks, (unsigned long long)st.starts, (unsigned long long)st.stops, st.ext_bpm);
+    CHECK(evs.find("[248]") == std::string::npos && evs.find("[250]") == std::string::npos && evs.find("[252]") == std::string::npos, "follow on: the page gets no midi.in for clock / start / stop: %s", evs.substr(0, 200).c_str());
+    mm.setClockIn(false); host.call([](thunder_live* L) { return thunder_live_clock_enable(L, 0); }); }
   // the ring never blocks the OS thread: a flood is dropped and counted
   { auto ring = be->ring(21); const uint8_t m[3] = {0xB0, 2, 1}; for (int i = 0; i < 200000; i++) ring->push(hostNowNs(), m, 3); ms(200); host.drainEvents(); CHECK(mm.inDropped() == ring->dropped(), "drops are counted (%llu)", (unsigned long long)mm.inDropped()); }
 
