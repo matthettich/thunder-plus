@@ -121,6 +121,14 @@ class ChainsEngine {
   // Resample's takes (control thread): the take the audio thread finished, and giving its buffers back
   bool popTake(ResampleTake* t);
   void releaseTake(const ResampleTake& t);
+  // C4 (Resample in the live host). THE LIFETIME RULE OF A TAKE: a take's L / R point INTO the Resample module object that recorded it, and that object lives in a patch. Whoever frees a patch or a module object on the
+  // control thread must first take every take out of the queue (a take still queued would point into freed memory). So the engine drains its queue itself, on the control thread, right before each place that frees
+  // what a take may point into: loadPatch (the old patch), serviceRemakes (the old object of a W-3 remake, after its hand-back is seen), and the hosts do the same before they free a patch the audio side gave back
+  // (ChainsHost::settle, ChainsLive::service). drainTakes() pops every queued take, hands it to the sink (which COPIES what it keeps: the buffers go back to the module right after) and releases it; with no sink
+  // the takes are released unread. The sink runs on the control thread and may allocate. setTakeSink: control thread, before the audio thread runs this engine (the pointers are read only by drainTakes).
+  typedef void (*TakeSink)(void* user, int focus, const ResampleTake& t);   // focus: this engine's focus (a ChainsNode's track)
+  void setTakeSink(void* user, TakeSink fn) { sinkUser_ = user; sink_ = fn; }
+  int drainTakes();   // control thread: the number of takes handed out (or dropped, with no sink)
   // ---- inspection (tests) ----
   std::vector<std::string> order() const;
   std::vector<waves::Cable> cables() const;
@@ -172,6 +180,8 @@ class ChainsEngine {
   CCtx ctx_; Stats stats_; bool lastFailed_ = false; size_t memBudget_ = kDefaultMemoryBudget; mutable std::string lastError_;
   std::atomic<uint64_t> spareSwaps_{0}, audioRemakes_{0}; bool inlineService_ = true, carryFade_ = false;
   std::unique_ptr<TakeQ> takes_;
+  void* sinkUser_ = nullptr; TakeSink sink_ = nullptr;   // C4: where drainTakes() hands the takes (control thread only)
+  void dropTakesInline();   // offline only (inlineService_: one thread): the takes released unread before the render thread itself destroys a module object (W-3 remake in place)
   // Audit W-3 (chains-worklet.js _scrub / _state): a module whose output goes non-finite is zeroed and its state remade before its next run.
   // Offline (inlineService_) the audio thread remakes it itself at its next turn, as the JS's _state() does. Live, the audio thread asks
   // (st 1), the control thread's serviceSpares makes a fresh object (st 2), the audio thread swaps it in at the module's turn (st 3, the old

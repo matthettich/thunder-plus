@@ -1,5 +1,5 @@
 // THE LIVE HOST (U37 P2): see live_host.h (the declaration, one comment per method) and include/thunder/live.h (the contract). This file is the core of it: life, song, pads, transport, the quantum, the events and the
-// step dump, and (P3) the track and master effects, the master chain, PDC and the meters. NOT here (later units): MIDI (P4), the C API functions (P5), SoundFont and live-engine pads (answered E_UNSUPPORTED, see below).
+// step dump, and (P3) the track and master effects, the master chain, PDC and the meters. NOT here (later units): MIDI (P4), the C API functions (P5). SoundFont pads: n1/live-soundfont (fontAdd .. padSfClear, below).
 //
 // BUILT WITH EXCEPTIONS (core/CMakeLists.txt, like render.cpp and pads_snap.cpp): the CONTROL side calls Song::load, Seq / SeqSession construction and std::vector code that throw std::bad_alloc, which is caught
 // here and returned as E_MEMORY (live.h, OUT OF MEMORY). The AUDIO side (process() and everything it calls) throws nothing, allocates nothing, takes no lock, frees nothing and does no I/O.
@@ -98,6 +98,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       h->chains_->stop();
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
+    if (h->fxBank_ && h->chains_) { const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = h->chains_->sendIn(k); h->fxBank_->setSends(s, chains::kSends); }   // FX SIDECHAIN SOURCES: the effects hear the chains sends (both live as long as the host)
     if (o.flags & THUNDER_LIVE_F_EFFECTS) h->telSubs_.reset(new FxTelSub[kFxTelSubs]);   // ML: the pump windows' feeds (~570 KB), made here, before the audio thread exists  // PS: pump slots keep a spare instance made here, on the control side, while they rest (collect() makes them)          // (33 hosts; their hooks are set by the commits)
     if (o.flags & THUNDER_LIVE_F_MASTER) { h->mchain_.reset(new MasterChain(sr, kLiveQuantum)); h->mchain_->setSilenceFloor(1e-15); h->setMasterHook(); }   // master sleep: the silence floor is ON (owner, 9 Dec: "floor on"; master.h THE DITHER FLOOR). Set before the hook, so the audio thread never sees it change
       // SongRenderer::setMasterChain: the hook is on from the start, the chain configured by the first play
@@ -116,6 +117,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       if (!h->dumpEvs_ || !h->dumpHeads_) return fail("out of memory (step dump)");
     }
     for (int i = 0; i < 64; i++) h->pub_[i].store(0, std::memory_order_relaxed);
+    for (int p = 0; p < kRenderPads; p++) h->sfFont_[p] = -1;   // n1/live-soundfont: no pad has a preset
     h->refreshCtl();
   } catch (...) { return fail("out of memory"); }
   return h.release();
@@ -142,7 +144,7 @@ LiveHost::~LiveHost() {
 }
 
 void LiveHost::refreshCtl() {
-  ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_, std::memory_order_relaxed);
+  ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_, std::memory_order_relaxed);   // (fonts: n1/live-soundfont; the live nodes are not in this figure, as before)
   ctlPadRetired_.store((uint64_t)padsHost_->bytesRetired(), std::memory_order_relaxed);
   ctlPadBuffers_.store((int32_t)padsHost_->buffers(), std::memory_order_relaxed);
   ctlPadRetiredN_.store((int32_t)padsHost_->retired(), std::memory_order_relaxed);
@@ -155,12 +157,18 @@ int LiveHost::collect() {
   int n = 0;
   n += (int)songSlot_.collect(); n += (int)busSlot_.collect(); n += (int)pdcSlot_.collect(); n += (int)masterSlot_.collect();
   n += (int)padsHost_->collect();
+  reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
   if (chains_) chains_->serviceSpares();   // audit W-3: a …chains module that went NaN gets its fresh state made here (the audio side keeps it silent until then). C4: and the …chains pump modules' spares: the dead instances the audio side handed back are freed HERE and the next spare is made HERE (PumpMod::service; at most one make per pump module per collect, and only after a block of that module went bad)
+  if (chains_) {   // C4 (live.h 6c): the Resample takes serviceSpares / the settles above collected, to the poll queue (at most 8: the oldest goes, counted). Copies made and moved on the control thread only.
+    ChainsTake tk; std::lock_guard<std::mutex> g(rsMu_);
+    while (chains_->popTake(&tk)) { if (rsOut_.size() >= 8) { rsOut_.pop_front(); rsDropped_++; } rsOut_.push_back(std::move(tk)); n++; }
+    rsHostDropped_ = (uint32_t)chains_->takesDropped();   // (the host's own count, copied under the lock: the poll may run on another thread)
+  }
   if (fxBank_) fxBank_->reapGhosts();   // SWAP FADE: the slots that faded out after a swap are freed HERE (never on the audio thread)
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
@@ -274,7 +282,7 @@ int LiveHost::padSet(int pad, const float* l, const float* r, int64_t frames, do
   if (!same) {
     // THE BUDGET, judged before anything is allocated: what is held (current, in snapshots, retired and not yet freed, staged variations) plus what this call would add.
     const uint64_t add = (uint64_t)frames * (r ? 8u : 4u);
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;
+    if (budgetHeld() + add > budget_) return kBudgetErr;
   }
   int rc = padsHost_->setPad(pad, l, r, (int)frames, rate, nullptr, 0);
   if (rc == PadsHost::kOk && !same) { dropStagedVars(pad); padsDirty_ = true; }   // a pad whose audio changes loses its variations (staged ones too)
@@ -287,7 +295,7 @@ int LiveHost::padTake(int pad, float* block, bool stereo, int64_t frames, double
   if (frames > THUNDER_LIVE_MAX_PAD_FRAMES) return THUNDER_LIVE_E_LIMIT;
   collect();
   const uint64_t add = (uint64_t)frames * (stereo ? 8u : 4u);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
+  if (budgetHeld() + add > budget_) return kBudgetErr;   // before the pad is touched: the block stays the caller's
   const int rc = padsHost_->setPadTake(pad, block, stereo, (int)frames, rate);   // on any error the block is still the caller's
   if (rc == PadsHost::kOk) { dropStagedVars(pad); padsDirty_ = true; }
   refreshCtl();
@@ -328,7 +336,7 @@ int LiveHost::varSet(int ii, int kind, int num, int pad, const float* l, int64_t
     total += (size_t)frames * sizeof(float);
     if (total > (size_t)THUNDER_RENDER_MAX_PAD_BYTES || (pv.v.size() + (at == pv.v.size() ? 1 : 0)) > (size_t)THUNDER_RENDER_MAX_VARIATIONS) return THUNDER_LIVE_E_LIMIT;
     const size_t replaced = at < pv.v.size() ? pv.v[at].own.size() * sizeof(float) : 0;
-    if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
+    if (budgetHeld() - replaced + (uint64_t)frames * 4u > budget_) return kBudgetErr;   // the staged copy counts at once
     for (int64_t i = 0; i < frames; i++) if (!finite(l[i])) return THUNDER_LIVE_E_ARG;
     VarStage s; s.ii = ii; s.kind = (char)kind; s.num = num; s.frames = (int)frames; s.sr = rate; s.own.assign(l, l + frames); s.data = s.own.data();
     stagedVarBytes_ = stagedVarBytes_ - replaced + (size_t)frames * sizeof(float);
@@ -351,12 +359,113 @@ int LiveHost::padHits(int pad, int nSlices, const double* pts, int count) {
   padsDirty_ = true; return THUNDER_LIVE_OK;
 }
 
-// SoundFonts and live-engine pads are NOT in P2 (the task's scope C): PadsHost::setSf and Players' SfPool / LivePool exist and are tested by their own units, but the host's font table, the budget's PCM accounting and the
-// voice-JSON parse are not wired here. A host that never calls these behaves as the contract says.
-int LiveHost::fontAdd(const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::fontRemove(int) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::padSf(int, int, int, int, const thunder_render_sf_params*, const uint8_t*, size_t) { return THUNDER_LIVE_E_UNSUPPORTED; }
-int LiveHost::padSfClear(int pad) { return pad < 0 || pad >= kRenderPads ? THUNDER_LIVE_E_ARG : 0; }   // (no preset can exist)
+// =========================================================================================================================================================================================================
+// CONTROL: SOUNDFONT PADS (n1/live-soundfont; NEEDS THE AUDIO LEAD'S REVIEW). live_host.h has the design paragraph. NOTHING IN THIS BLOCK RUNS ON THE AUDIO THREAD: the parse, the decode, the tables and the
+// budget are all here; the audio side only ever sees a finished PadBuf through the next pads snapshot (padsPublish -> PadsHost::publish -> beginQuantum adopts it), the same road the sampler pads take.
+// The model is the offline renderer's C API (render_api.cpp, thunder_render_add_font / set_pad_sf / clear_pad_sf / remove_font): the same parse, the same decoder options (sf::DecodeOpts defaults: no resample,
+// no page tail), the same parameter check (sf_pad_params), so a pad prepared here holds the very PCM the renderer would hold and the shared SfPool plays it to the same bits.
+// =========================================================================================================================================================================================================
+uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_; }
+
+void LiveHost::reapFonts() {
+  // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
+  // dropped on THIS thread (PadsHost::setSf, freeBuf in collect / the destructor), so use_count() is exact here. erase() does not allocate.
+  for (size_t i = 0; i < fontZombies_.size();) {
+    if (fontZombies_[i].use_count() == 1) { fontBytes_ -= std::min<size_t>(fontBytes_, fontZombies_[i]->held); fontZombies_.erase(fontZombies_.begin() + (std::ptrdiff_t)i); }
+    else i++;
+  }
+}
+
+int LiveHost::fontAdd(const uint8_t* bytes, size_t n) {
+  if (!bytes || n == 0) return THUNDER_LIVE_E_ARG;
+  collect();
+  int id = -1; for (int i = 0; i < THUNDER_LIVE_MAX_FONTS; i++) if (!fonts_[i]) { id = i; break; }
+  if (id < 0) return THUNDER_LIVE_E_LIMIT;                                        // 16 fonts
+  if ((uint64_t)n > budget_ || budgetHeld() + n > budget_) return kBudgetErr;   // the copy, judged before it is made
+  try {
+    std::shared_ptr<LiveFont> f = std::make_shared<LiveFont>();
+    f->bytes.assign(bytes, bytes + n);
+    const sf::ParseStatus st = sf::parse(f->bytes.data(), f->bytes.size(), f->font, false);   // `font` keeps a VIEW of f->bytes: one object holds both (live_host.h LiveFont)
+    if (st == sf::kParseTooBig) return THUNDER_LIVE_E_LIMIT;
+    if (st != sf::kParseOk) return THUNDER_LIVE_E_FONT;
+    f->held = n + (size_t)f->font.bytesUsed();                                   // the copy + the parse tables (what thunder_render_add_font counts)
+    if (budgetHeld() + f->held > budget_) return kBudgetErr;                    // (the tables are known only now: freed on return, nothing changed)
+    fontBytes_ += f->held; fonts_[id] = std::move(f);
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  refreshCtl();
+  return id;
+}
+
+int LiveHost::fontRemove(int fontId) {
+  if (fontId < 0 || fontId >= THUNDER_LIVE_MAX_FONTS || !fonts_[fontId]) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < kRenderPads; p++) if (sfFont_[p] == fontId) return THUNDER_LIVE_E_ARG;   // a pad's current preset comes from it (clear the pad first)
+  collect();   // frees what can be freed first, so a font whose retired presets are already gone is freed at once
+  try { fontZombies_.reserve(fontZombies_.size() + 1); } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }   // the push_back below cannot fail after this
+  std::shared_ptr<LiveFont> f = std::move(fonts_[fontId]);
+  if (f.use_count() > 1) fontZombies_.push_back(std::move(f));                  // a retired preset still holds it: freed by a later collect(), its bytes counted until then
+  else { fontBytes_ -= std::min<size_t>(fontBytes_, f->held); f.reset(); }
+  refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
+// Gives the per-font decode counters back for pad `pad`'s current preset (render_api.cpp dropPadSf does the same). The PCM itself stays alive in its PadBuf until PadsHost frees it; its bytes stay in
+// PadsHost::bytesHeld() until then. Allocates nothing.
+void LiveHost::sfForget(int pad) {
+  const int fi = sfFont_[pad];
+  if (sfPcm_[pad] && fi >= 0 && fonts_[fi]) { LiveFont& f = *fonts_[fi]; f.used -= std::min<uint64_t>(f.used, sfPcm_[pad]->bytes); f.workUsed -= std::min<uint64_t>(f.workUsed, sfPcm_[pad]->work); }
+  sfPcm_[pad].reset(); sfFont_[pad] = -1; sfKeysAll_[pad] = false; std::memset(sfKeys_[pad], 0, sizeof sfKeys_[pad]);
+}
+
+int LiveHost::padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys) {
+  if (pad < 0 || pad >= kRenderPads || fontId < 0 || fontId >= THUNDER_LIVE_MAX_FONTS || !fonts_[fontId]) return THUNDER_LIVE_E_ARG;
+  if ((!keys && nkeys) || (keys && (nkeys == 0 || nkeys > THUNDER_RENDER_MAX_SF_KEYS))) return THUNDER_LIVE_E_ARG;
+  sf::PadParams P;
+  if (!sf_pad_params(params, bank, prog, &P)) return THUNDER_LIVE_E_ARG;       // (render/live_cfg.h: the renderer's own check)
+  uint8_t flags[128]; std::memset(flags, 0, sizeof flags);
+  if (keys) for (size_t i = 0; i < nkeys; i++) { if (keys[i] > 127) return THUNDER_LIVE_E_ARG; flags[keys[i]] = 1; }
+  collect();
+  LiveFont& f = *fonts_[fontId];
+  const sf::Preset* pr = sf::sf_preset(f.font, bank, prog);
+  if (!pr) return THUNDER_LIVE_E_ARG;   // a font with no preset at all (sf_preset falls back to the font's first preset otherwise, as the JS's sfPreset)
+  // THE SAME PRESET AGAIN (a kit.load re-sends every pad): same font, same preset, same key list. Only the parameters are staged (PadsHost::setSfParams: no new buffer, no decode); new notes read them from
+  // the next snapshot, sounding voices keep what they started with (SfPool reads P at note()).
+  const PadBuf* cur = padsHost_->padBuf(pad, 1);
+  if (cur && sfFont_[pad] == fontId && cur->pr == pr && sfKeysAll_[pad] == (keys == nullptr) && std::memcmp(sfKeys_[pad], flags, sizeof flags) == 0) {
+    const int rc = padsHost_->setSfParams(pad, P); padsDirty_ = true; return padErr(rc);
+  }
+  try {
+    // Built first, beside the pad's old preset (still counted): a refusal or a failure changes nothing. The room is what the budget leaves now.
+    std::shared_ptr<sf::PresetPcm> pcm = std::make_shared<sf::PresetPcm>();
+    sf::DecodeOpts o; const uint64_t held = budgetHeld(); const uint64_t room = budget_ > held ? budget_ - held : 0;
+    o.presetBytes = std::min<uint64_t>(o.presetBytes, room);
+    uint64_t used = f.used, wused = f.workUsed; o.fontUsed = &used; o.fontWorkUsed = &wused;   // the font's decode counters (a pad that already holds a preset of this font still has its share counted)
+    const sf::PrepareStatus st = sf::prepare_preset(f.font, pr, o, *pcm, keys ? flags : nullptr);
+    if (st == sf::kPrepNoPreset) return THUNDER_LIVE_E_ARG;
+    if (st != sf::kPrepOk) return THUNDER_LIVE_E_LIMIT;                       // over the room the budget leaves, or the decoder's own budgets (sf.h DecodeOpts)
+    const size_t newBytes = (size_t)pcm->bytes + (size_t)pcm->tableBytes;      // the PCM and the per-sample-header table (verify-242 F2): what the pad costs besides the font
+    if (budgetHeld() + newBytes > budget_) return kBudgetErr;                  // (cannot happen: presetBytes was bounded by the room; kept as the renderer keeps it)
+    std::shared_ptr<const sf::Font> fp(fonts_[fontId], &fonts_[fontId]->font);   // aliasing: keeps the LiveFont (bytes + tables) alive as long as any PadBuf names it
+    std::shared_ptr<const sf::PresetPcm> keep = pcm;
+    const int rc = padsHost_->setSf(pad, std::move(fp), pr, pcm, P, newBytes);   // the old preset's PadBuf is released (retired, not freed: pads_snap.h THE FREE RULE)
+    if (rc != PadsHost::kOk) return padErr(rc);                                 // kNoMem: nothing changed
+    // committed: nothing below allocates or fails
+    sfForget(pad);
+    f.used += keep->bytes; f.workUsed += keep->work;
+    sfPcm_[pad] = std::move(keep); sfFont_[pad] = fontId; sfKeysAll_[pad] = keys == nullptr; std::memcpy(sfKeys_[pad], flags, sizeof flags);
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  padsDirty_ = true; refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::padSfClear(int pad) {
+  if (pad < 0 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
+  if (!padsHost_->padBuf(pad, 1)) return THUNDER_LIVE_OK;   // (nothing to clear: nothing staged, no publish needed)
+  padsHost_->clearSf(pad);                                  // retires the PadBuf (freed by collect once no voice reads it)
+  sfForget(pad);
+  padsDirty_ = true; refreshCtl();
+  return THUNDER_LIVE_OK;
+}
+
 // LIVE ENGINES (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW: live_host.h padLive). Control thread.
 int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params) {
   static_assert(kRenderPads <= kLivePads, "a render pad must fit the live pool");
@@ -415,7 +524,7 @@ int LiveHost::padLiveClear(int pad) {
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
   std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
   size_t tot = 0, each[kRenderPads] = {};
@@ -486,7 +595,7 @@ int LiveHost::padsPublish() {
 // refused, counted. A key already in the table only gets marked used.
 int LiveHost::stretchAdd(int pad, const StKey& k, uint64_t pin) {
   if (padsHost_->hasStretch(pad, k)) { padsHost_->addStretch(pad, k, 0, pin); return 0; }
-  const uint64_t used = (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_;
+  const uint64_t used = budgetHeld();   // (review: the fonts of n1/live-soundfont count too)
   const size_t room = used < budget_ ? (size_t)(budget_ - used) : 0;
   const int rc = padsHost_->addStretch(pad, k, room, pin);
   if (rc == PadsHost::kOk) { stRenders_.fetch_add(1, std::memory_order_relaxed); stUnpublished_ = true; return 1; }
@@ -650,6 +759,12 @@ int LiveHost::perf(int what, int index, double v, int64_t at) {
   if (what == THUNDER_LIVE_PERF_MACRO && (index < 0 || index >= kSeqMacros)) return THUNDER_LIVE_E_ARG;
   if (what == THUNDER_LIVE_PERF_FILL && v != 0 && v != 1) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::Perf; c.at = at; c.i0 = what; c.i1 = index; c.x = v; return push(c);
+}
+// LIVE TRANSPOSE (live.h thunder_live_lxp). Control side: bounds only; the value travels in the command ring like every other call. at = NOW (-1) always: the page's {op:'lxp'} has no
+// time, its worklet takes it when the message arrives; here that is the top of the next quantum. A command at NOW is applied in the ring loop (applyCommands (b)) and never enters pend_.
+int LiveHost::lxp(int semitones) {
+  if (semitones < -128 || semitones > 127) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::Lxp; c.at = -1; c.i0 = semitones; return push(c);
 }
 int LiveHost::stopTrack(int track, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
@@ -868,6 +983,20 @@ int LiveHost::fxStatePoll(thunder_live_fx_state* out, char* text, int cap) {   /
   thunder_live_fx_state o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.track = r.track; o.slot = r.slot; o.pump_type = r.pt; std::snprintf(o.key, sizeof o.key, "%s", "analysis"); o.len = (int32_t)r.text.size();
   const int rc = cap > o.len ? 1 : THUNDER_LIVE_E_LIMIT;
   if (rc == 1) { std::memcpy(text, r.text.data(), r.text.size()); text[r.text.size()] = 0; stOut_.pop_front(); }
+  std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+  return rc;
+}
+
+int LiveHost::resamplePoll(thunder_live_resample* out, float* left, float* right, int cap) {   // C4: ANY thread (the mutex is the control side's; the audio thread never takes it)
+  if (!out || cap < 0 || (cap > 0 && (!left || !right))) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  std::lock_guard<std::mutex> g(rsMu_);
+  if (rsOut_.empty()) return 0;
+  const ChainsTake& r = rsOut_.front();
+  thunder_live_resample o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.track = r.track; std::snprintf(o.id, sizeof o.id, "%s", r.id); o.frames = r.n; o.bars = r.bars; o.pad = r.pad; o.slices = r.slices;
+  o.sr = r.sr; o.tempo = r.tempo; o.dropped = rsDropped_ + rsHostDropped_;
+  const int rc = cap >= r.n ? 1 : THUNDER_LIVE_E_LIMIT;
+  if (rc == 1) { std::memcpy(left, r.L.get(), sizeof(float) * (size_t)r.n); std::memcpy(right, r.R.get(), sizeof(float) * (size_t)r.n); rsOut_.pop_front(); }
   std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
   return rc;
 }
@@ -1357,6 +1486,8 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
+    // LXP: two int stores (no allocation, no lock). With no Seq it is NOT dropped (not counted in cmdsNoSeq_): it is the host's state, and tryStartPlay / adopt give it to the next Seq.
+    case LiveCmdType::Lxp: lxA_ = c.i0; if (runner_.seq()) runner_.seq()->setLx(lxA_); break;
   }
 }
 
@@ -1379,6 +1510,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   if (!sn || sn->sess.get() != p->sess) { freeBt_ = freeOld; return false; }   // the adopt was held back (the return ring is full: the control side has not collected): try again next quantum; the old Seq is never started
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
+  runner_.seq()->setLx(lxA_);   // LXP: the play's Seq was built on the control side with lx 0 (play() does not read lxA_, an audio-side member); the transpose in force now is the one its first step books with
   const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
   // REC-NATIVE COUNT-IN: t0 is the first count-in click; the song's first step comes p->countIn beats later, at the Seq's start tempo (the page: countIn(t0start - ci, cnt, seq.bpm)). 0: exactly as before.
   const double sbpm = runner_.seq()->bpm(), ciBeat = (p->countIn > 0) ? ((std::isfinite(sbpm) && sbpm > 0) ? 60.0 / sbpm : 0.5) : 0.0;
@@ -1415,6 +1547,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
 void LiveHost::masterHook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds) {
   LiveHost* h = static_cast<LiveHost*>(user);   // MASTER VOL -> master effects -> [mastering -> safety limiter] -> OUT
   // The master node hears the beat clock like a track node (page: setMfx calls clockTo(mfx)); without it master Flex / Step gate / Retrigger see a stopped clock.
+  if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->sources(kSongNT, frames);   // FX SIDECHAIN SOURCES (fxbank.h): the master's Sources hear this quantum's taps and the chains sends
   if (h->fxBank_ && h->fxBank_->host(kSongNT).running()) h->fxBank_->host(kSongNT).process(L, R, frames, t0, h->mix_->beat(kSongNT), frames);
   if (h->mchain_) MasterChain::hook(h->mchain_.get(), track, L, R, frames, t0, feeds, nFeeds);
 }
@@ -1690,6 +1823,7 @@ void LiveHost::noteSongAdopted(int64_t qStart) {
 // Step 2.
 void LiveHost::adopt(int64_t qStart) {
   if (!stalledPlay_ && seq_adopt(songSlot_, runner_)) noteSongAdopted(qStart);   // the newest snapshot; the Seq that was running hands its state to it (takeOver). Not while a play is stalled: only tryStartPlay adopts then (F9)
+  if (runner_.seq()) runner_.seq()->setLx(lxA_);   // LXP: a song_publish's successor Seq (takeOver copies lx_ too; this makes it not depend on that). One int store a quantum
   // seqGone() BEFORE beginQuantum when the Seq was dropped (stop, held, song ended and timed out): then a pads snapshot may be adopted with a null Seq (pads_snap.h)
   if (hadSeq_ && !runner_.seq()) { padsHost_->seqGone(); hadSeq_ = false; }
   const bool padsNew = padsHost_->beginQuantum(*players_, runner_.seq());   // EVERY quantum: the scan of the voices' epochs, the adopt, the chop table

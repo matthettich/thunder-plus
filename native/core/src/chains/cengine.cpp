@@ -55,7 +55,7 @@ void ChainsEngine::bindCtx() {
   c.zero = zero_; c.takeUser = this; c.knobs = knobs_;
   c.onTake = [](void* user, const ResampleTake& t) { ChainsEngine* e = static_cast<ChainsEngine*>(user); if (!e->takes_->push(t)) { e->stats_.droppedTakes++; resample_release(t); } };   /* queue full: the buffers are marked free in place (Resample::release only clears a flag): nothing is freed here */
 }
-void ChainsEngine::dispose() { p_.reset(newPatch(valid_ ? sr_ : 48000, host_)); curA_.store(p_.get(), std::memory_order_release); }
+void ChainsEngine::dispose() { drainTakes(); /* C4: no take may outlive the patch freed here */ p_.reset(newPatch(valid_ ? sr_ : 48000, host_)); curA_.store(p_.get(), std::memory_order_release); }
 
 // ctx.key (SOURCE): 0 Self -> none; 1 to 8 a send; 9 and up a track's own sound (input 2, through tapMap)
 const float* ChainsEngine::keyCb(void* user, double sck) {
@@ -240,7 +240,9 @@ PatchImpl* ChainsEngine::swapPatch(PatchImpl* n) {
 bool ChainsEngine::loadPatch(Json doc) {
   PatchImpl* n = preparePatch(doc);
   if (!n) { stats_.refusedPatches++; return false; }
-  chains_free_patch(swapPatch(n));
+  PatchImpl* old = swapPatch(n);
+  drainTakes();   // C4: a take of the old patch's Resample points into it: out of the queue before the patch is freed
+  chains_free_patch(old);
   return true;
 }
 int ChainsEngine::patchModules() const { return p_->nMods; }
@@ -252,7 +254,7 @@ void ChainsEngine::serviceSparesOf(PatchImpl* p) { serviceRemakes(p); if (!p) re
 void ChainsEngine::serviceRemakes(PatchImpl* p) {
   for (Remake& r : remakes_) {
     const int st = r.st.load(std::memory_order_acquire);
-    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (st == 3) { drainTakes(); delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }   // C4: the old object may be a Resample whose take is still queued (pushed before the hand-back, so visible after the acquire above): drained before it is freed
     if (st == 2 && r.p != p) { int e = 2; if (r.st.compare_exchange_strong(e, 4, std::memory_order_acq_rel)) { delete r.fresh; r.fresh = nullptr; r.st.store(0, std::memory_order_release); } continue; }
     if (st != 1) continue;
     if (r.p != p || !p) { r.st.store(0, std::memory_order_release); continue; }
@@ -270,6 +272,7 @@ bool ChainsEngine::remakeNow(ModNode& m) {
   if (!m.nanDead) return true;
   Slot& s = m.slots[0]; PatchImpl& G = *p_;
   if (inlineService_) {
+    dropTakesInline();   // C4: the object about to be destroyed may hold a queued take's buffers (offline: one thread, see chains.h)
     G.destroySlot(m, s);
     G.seeds.armed = false; const uint32_t d0 = G.seeds.drawn; s.mod = m.def->make(G.sr, G.seeds); s.drawn = G.seeds.drawn - d0; G.seeds.armed = true;
     if (s.mod) { s.mod->prepare(s.p); if (m.wi->flags & waves::kWF_Text) s.mod->prepareText(m.text.data(), m.textLen); }
@@ -356,6 +359,14 @@ bool ChainsEngine::process(int frames) {
 }
 bool ChainsEngine::popTake(ResampleTake* t) { return takes_->pop(t); }
 void ChainsEngine::releaseTake(const ResampleTake& t) { resample_release(t); }
+// C4: see chains.h (THE LIFETIME RULE OF A TAKE). Control thread (the queue's one consumer). The sink copies; the buffers go back to their module at once (Resample::release clears its lent flag).
+int ChainsEngine::drainTakes() {
+  int n = 0; ResampleTake t;
+  while (takes_->pop(&t)) { if (sink_) sink_(sinkUser_, focus_, t); resample_release(t); n++; }
+  return n;
+}
+// Offline only: the render thread is the one thread (inlineService_), so it may consume the queue itself. The takes are released unread (an offline render has no consumer of takes: SongRenderer never reads them).
+void ChainsEngine::dropTakesInline() { ResampleTake t; while (takes_->pop(&t)) resample_release(t); }
 
 // ---- inspection -----------------------------------------------------------------------------------------------------------------------------------------------
 std::vector<std::string> ChainsEngine::order() const { std::vector<std::string> r; for (ModNode* m : p_->order) r.push_back(m->id); return r; }

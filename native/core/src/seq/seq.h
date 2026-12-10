@@ -68,7 +68,7 @@ struct SeqOpts {
   int track = 0, sect = -1, phrase = -1;     // sect / phrase mode
   bool hasSeed = false; uint32_t seed = 0;   // o.seed: this PLAY's chance seed (else drawn from the random stream)
   uint32_t randomSeed = 0x2545F491u;         // stands for Math.random (see above)
-  int lx = 0;                                // lxp.st: the live transpose (used when live)
+  int lx = 0;                                // lxp.st: the live transpose (used when live or wake); the Seq's starting lx_ (setLx changes it later: the live host's thunder_live_lxp)
   bool hasAt = false; int atRef = 0; SeqAt at[kSeqTracks];   // o.at / o.atRef: each track where it was (a hand-over)
   double freeBt = 0;                         // MOD PHASE FREE (build 736): the free clock's beats at bt 0 (o.freeBt: the live host's persistent clock; 0 for every render and sim run; junk is 0)
   const SeqChop* chop = nullptr;             // the pads' loop lengths and slice points (chop.h); borrowed, must outlive every Seq built from these opts. null: no pad has chop data
@@ -181,6 +181,12 @@ class Seq {
   void setXf(double v) { pfXf_ = v; }
   void setMac(int i, double v) { if (i >= 0 && i < (int)pfMac_.size()) { pfMac_[(size_t)i] = v; pfMacSet_[(size_t)i] = 1; } }
   void setFill(bool on) { pfFill_ = on; }
+  // LIVE TRANSPOSE (LXP; the page's `lxp.st`, set by its worklet's {op:'lxp', st}: `lxp.st = d.st | 0`, core-processor.js:358). Semitones added to every note of a KEY FOLLOW
+  // instrument (I.kf) before the scale snap, in a live play only (o_.live or o_.wake; seq.cpp, the note's nOf). Heard from the next step(): notes already stepped keep theirs.
+  // AUDIO THREAD (the live host's command loop and adopt): one int store; no allocation, no lock. Any int is taken as the JS takes it (the host's API bounds it first).
+  // Starts as o_.lx; takeOver copies it.
+  void setLx(int st) { lx_ = st; }
+  int lx() const { return lx_; }
   // U37 P1 (prewire F3). Re-points the chop table the notes are cut with. AUDIO THREAD, between steps (the host's adopt, before the quantum's steps); a pointer store: no allocation, no lock. The table
   // must stay valid until the next setChop (a PadsSnap's, kept by the snapshot slot until the one after it is adopted). The Seq derives NOTHING from the table at construction or takeOver: applyChop reads
   // `o_.chop` afresh on every chopped note (and the only other place that names it is the opts copy), so no cache has to be refreshed. What is NOT redone: events the Seq already stepped (up to `lead`
@@ -311,6 +317,7 @@ class Seq {
   std::unique_ptr<Tr[]> tr_;
   // api
   double fb0_ = 0;
+  int lx_ = 0;                               // LXP: the live transpose in semitones (setLx); read only by step()'s nOf
   double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random

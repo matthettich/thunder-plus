@@ -167,7 +167,10 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       break;
     }
     case Op::PadsCommit: puts_.sweep(true); check("pads.commit", host_.padsPublish()); break;   // transfers still open at the commit never finished: released
-    case Op::Lxp: { const bool on = c.st != 0; if (on != lxpActive_.load()) { lxpActive_ = on; if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } } break; }
+    case Op::Lxp: {   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (thunder_live_lxp, live.h CAP_LXP); the flag still goes to SongFit (with the cap it gives no `lxp` reason).
+      // While the engine is down the value cannot reach it: the page re-sends it after {t:'engine', up:true} (thunder-core-client.js resets lxpSent there), so nothing is kept here for a rebuilt host.
+      const int st = c.st; if (host_.active()) check(type, host_.call([=](thunder_live* L) { return thunder_live_lxp(L, st); }));
+      const bool on = st != 0; if (on != lxpActive_.load()) { lxpActive_ = on; if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } } break; }
     case Op::PadChop: check("pad.chop", host_.padChop(c.pad, c.loopSecs, c.n, c.pts)); break;
     case Op::LowLat: { const int on = c.mode; check("lowlat.set", host_.call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000)); break; }
     case Op::PdcSet: { const int m = c.mode; check("pdc.set", host_.call([=](thunder_live* L) { return thunder_live_pdc_set(L, m); }, 10000)); break; }

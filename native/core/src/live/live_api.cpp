@@ -69,11 +69,14 @@ extern "C" {
 uint32_t thunder_live_abi(void) { return THUNDER_LIVE_ABI; }
 
 uint32_t thunder_live_caps(void) {
-  // What THIS build has. The live host does not build SoundFonts or a live-engine swap DURING a play yet (fontAdd / padSf answer E_UNSUPPORTED; padLive takes effect at the next stop): CAP_SF and CAP_LIVE_SWAP stay 0.
+  // What THIS build has. The live host does not build a live-engine swap DURING a play yet (padLive takes effect at the next stop): CAP_LIVE_SWAP stays 0. CAP_SF: n1/live-soundfont (LiveHost::fontAdd .. padSfClear).
   // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
+  c |= THUNDER_LIVE_CAP_RESAMPLE;   // C4: Resample takes (live.h 6c)
+  c |= THUNDER_LIVE_CAP_FX_SC;      // n1/fx-sidechain-sources: track / master effect Sources (FxBank::sources)
   c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
+  c |= THUNDER_LIVE_CAP_SF;         // SoundFont pads (n1/live-soundfont): font_add / font_remove / pad_sf / pad_sf_clear, in every build (the decoder is part of the core)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
 #endif
@@ -85,6 +88,8 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
+  c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
+  c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
@@ -160,8 +165,8 @@ int thunder_live_pad_route(thunder_live* L, int pad, int route) { return ctl(L, 
 int thunder_live_var_set(thunder_live* L, int ii, int kind, int num, int pad, const float* l, int64_t frames, double rate) { return ctl(L, [&](LiveHost& h) { return h.varSet(ii, kind, num, pad, l, frames, rate); }); }
 int thunder_live_pad_chop(thunder_live* L, int pad, double loop_secs) { return ctl(L, [&](LiveHost& h) { return h.padChop(pad, loop_secs); }); }
 int thunder_live_pad_hits(thunder_live* L, int pad, int n_slices, const double* pts, int count) { return ctl(L, [&](LiveHost& h) { return h.padHits(pad, n_slices, pts, count); }); }
-// SoundFonts and live-engine pads: not in the live host yet (LiveHost answers E_UNSUPPORTED to every one of them; thunder_live_caps has no CAP_SF / CAP_ENGINES / CAP_LIVE_SWAP). The two `_clear` calls answer 0 for a pad
-// in range (there is nothing to clear), E_ARG for a bad pad.
+// SoundFonts (n1/live-soundfont, CAP_SF) and live-engine pads (CAP_ENGINES): LiveHost::fontAdd .. padSfClear, padLive / padLiveClear. The two `_clear` calls answer 0 for a pad in range that has nothing
+// to clear, E_ARG for a bad pad.
 int thunder_live_font_add(thunder_live* L, const uint8_t* bytes, size_t n) { return ctl(L, [&](LiveHost& h) { return h.fontAdd(bytes, n); }); }
 int thunder_live_font_remove(thunder_live* L, int font_id) { return ctl(L, [&](LiveHost& h) { return h.fontRemove(font_id); }); }
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys) {
@@ -190,6 +195,7 @@ int thunder_live_loop(thunder_live* L, int has, int y0, int y1, int64_t at) { re
 int thunder_live_bpm(thunder_live* L, double bpm, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.bpm(bpm, at); }); }
 int thunder_live_lead(thunder_live* L, double seconds, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.lead(seconds, at); }); }
 int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.perf(what, index, v, at); }); }
+int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHost& h) { return h.lxp(semitones); }); }
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.stopTrack(track, at); }); }
 
 // ---- 5. MIXER ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -251,6 +257,10 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* ML-3d */ int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxStatePoll(out, text, text_cap);   // (ANY thread: the control side's mutex; never the audio thread)
+}
+/* C4 */ int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->resamplePoll(out, left, right, cap_frames);   // (ANY thread: the control side's mutex; never the audio thread)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {

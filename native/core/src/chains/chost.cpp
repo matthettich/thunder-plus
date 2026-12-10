@@ -1,10 +1,14 @@
 // C1: see chost.h.
 #include "chains/chost.h"
+#include "rt/jsmath.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
 
 namespace thunder {
 
@@ -17,9 +21,35 @@ ChainsPlan::~ChainsPlan() {
   for (int i = 0; i < nOldPatch_; i++) if (oldPatch_[i]) chains::chains_free_patch(oldPatch_[i]);
 }
 
-ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]) {}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
+ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]),
+      sendBuf_(new (std::nothrow) float[(size_t)(1 + kSongNT) * chains::kSends * chains::kBlock]()) {   // C3: the sends (about 135 KB), zeroed
+  if (live_) takes_.reserve(kChainsHostTakes);   // C4 (control thread, before any audio)
+}   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
 void ChainsHost::serviceNan() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().serviceNanRemakes(); }
-void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h)
+void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.drainTakes(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h); the Resample takes first (RESAMPLE TAKES)
+
+// ---- C4: Resample takes (control thread; chost.h RESAMPLE TAKES) ----------------------------------------------------------------------------------------------
+// index.html resampleIn: peak = a => { let p = 0; for (let i = 0; i < a.length; i += 7){ const x = Math.abs(a[i]); if (x > p) p = x; } return p; }, v.peak = Math.max(peak(v.L), peak(v.R))
+static float pagePeak(const float* a, int n) { float p = 0; for (int i = 0; i < n; i += 7) { const float x = std::fabs(a[i]); if (x > p) p = x; } return p; }
+void ChainsHost::takeSink(void* user, int focus, const chains::ResampleTake& t) {
+  ChainsHost& H = *static_cast<ChainsHost*>(user);
+  if (!H.live_ || t.n <= 0 || !t.L || !t.R) return;   // offline: released unread (chost.h)
+  const float pk = std::max(pagePeak(t.L, t.n), pagePeak(t.R, t.n));
+  ChainsTake* into = nullptr;
+  for (ChainsTake& k : H.takes_) if (std::strncmp(k.id, t.id, sizeof k.id) == 0) { if (!(pk > k.peak)) return; into = &k; break; }   // the page's rule: only a strictly louder take of the same id replaces the kept one
+  if (!into && (int)H.takes_.size() >= kChainsHostTakes) { H.takesDropped_++; return; }
+  std::unique_ptr<float[]> L(new (std::nothrow) float[(size_t)t.n]), R(new (std::nothrow) float[(size_t)t.n]);
+  if (!L || !R) { H.takesDropped_++; return; }
+  std::memcpy(L.get(), t.L, sizeof(float) * (size_t)t.n); std::memcpy(R.get(), t.R, sizeof(float) * (size_t)t.n);
+  if (!into) { H.takes_.emplace_back(); into = &H.takes_.back(); }   // (the vector's room was reserved when the host was made: no reallocation below kChainsHostTakes)
+  into->track = focus; std::snprintf(into->id, sizeof into->id, "%s", t.id); into->n = t.n; into->sr = t.sr; into->tempo = t.tempo; into->bars = t.bars; into->pad = t.pad; into->slices = t.slices; into->peak = pk;
+  into->L = std::move(L); into->R = std::move(R);
+}
+bool ChainsHost::popTake(ChainsTake* out) {
+  if (takes_.empty() || !out) return false;
+  *out = std::move(takes_.front()); takes_.erase(takes_.begin());
+  return true;
+}
 ChainsHost::~ChainsHost() { for (int t = 0; t < kSongNT; t++) delete node_[t]; }
 
 // pass() (index.html:25909-25913, busStemPlan :25816-25820, busClosure :25823-25827)
@@ -39,6 +69,30 @@ static double docBytes(Json patch, double sr) {
 }
 
 // ---- control thread --------------------------------------------------------------------------------------------------------------------
+// C3: index.html:22011-22049 (beta d4ce0aa), the patch's half of it:
+//   SCK_TYPES = scin sccomp compressor ngate buscomp glue envfilt;  patchScks(d) = d.modules.filter(m => m && SCK_TYPES.has(m.type) && m.params).map(m => +m.params.sck || 0)
+//   sckTrack(v) = (v = Math.round(+v) || 0) > 8 ? v - 9 : -1;  chnTaps = patchScks.some(v => sckTrack(v) >= 0);  chnSends = some module m.type === 'scout' || patchScks.some(v => v >= 1 && v <= 8)
+//   keyTrackList() = the tracks sckTrack gives, t < NT, sorted, the first 32 (NT is 32: all of them).
+// keyTrackList also takes the tracks the track / master EFFECT slots pick; those only widen the merger, and a chains module can hear one of them only through an
+// sck the engine converted from an old patch (sckFrom) that the saved params do not show. Thunder Plus converts songs on load, so the patch alone decides here.
+// `+v` of a saved value: a number is itself; anything else (a patch saves numbers) counts 0 here (the JS's Number() of a string is not ported).
+void ChainsHost::sidechainOf(Json patch, uint32_t* taps, bool* sends) {
+  uint32_t tk = 0; bool anyTrack = false, snd = false;
+  Json mods = patch.isObj() ? patch.get("modules") : Json();
+  if (mods.isArr()) for (size_t i = 0; i < mods.size(); i++) {
+    Json m = mods.at(i); if (!m.isObj()) continue;
+    const std::string_view ty = m.str("type");
+    if (ty == "scout") snd = true;
+    if (!(ty == "scin" || ty == "sccomp" || ty == "compressor" || ty == "ngate" || ty == "buscomp" || ty == "glue" || ty == "envfilt")) continue;
+    Json p = m.get("params"); if (!p.isObj() && !p.isArr()) continue;   // `m.params` truthy: an object (an array is truthy too; its .sck is undefined: 0)
+    Json sj = p.isObj() ? p.get("sck") : Json(); double v = sj.isNum() ? sj.asNum() : 0; if (v != v) v = 0;   // +m.params.sck || 0
+    if (v >= 1 && v <= 8) snd = true;                                                                         // sckHasSend: the RAW value
+    double r = js_round(v); if (r != r) r = 0;
+    if (r > 8) { anyTrack = true; const double t = r - 9; if (t < kSongNT) tk |= 1u << (int)t; }              // sckTrack, then keyTrackList's t < NT
+  }
+  *taps = anyTrack ? tk : 0; *sends = snd;
+}
+
 ChainsPlan* ChainsHost::plan(Json chainPatch, const bool* chainOn, uint32_t heard, const ChainsSongTransport& song, bool keepPatch) {
 #if defined(__cpp_exceptions)
   try { return planImpl(chainPatch, chainOn, heard, song, keepPatch); } catch (const std::bad_alloc&) { return nullptr; }   // everything planImpl made is freed by its unique_ptr; the control view and inFlight_ are touched only at its very end
@@ -47,13 +101,14 @@ ChainsPlan* ChainsHost::plan(Json chainPatch, const bool* chainOn, uint32_t hear
 #endif
 }
 ChainsPlan* ChainsHost::planImpl(Json chainPatch, const bool* chainOn, uint32_t heard, const ChainsSongTransport& song, bool keepPatch) {
-  if (!ev_) { st_.refused++; return nullptr; }
+  if (!valid()) { st_.refused++; return nullptr; }
   if (inFlight_) { st_.busyRefused++; return nullptr; }
   // the first call of the module tables makes static data (cdef / cinfo / the registry): do it here, so the audio thread never meets a first call
   (void)chains::cinfo_count(); (void)chains::chainsTable(); (void)chains::cdef("trackIn"); (void)chains::cdef("chainOut"); (void)chains::cdef("smixer");
   std::unique_ptr<ChainsPlan> pl(new (std::nothrow) ChainsPlan); if (!pl) return nullptr;
   ChainsPlan& P = *pl; P.song_ = song; P.full_ = !keepPatch; P.newSong_ = haveLast_ && !(song == lastSong_);
   P.bus_ = bus_plan(chainPatch, chainOn);
+  sidechainOf(chainPatch, &P.taps_, &P.sends_);   // C3: what commit() wires (the page's tapsSync / sendSync for this patch)
   const uint32_t feedMask = chains_feed(chainPatch, chainOn);
   const bool okPatch = chainPatch.isObj() && chainPatch.str("format") == "chains.patch";   // routeTrack: wantChn = chainsFeed(t) && patch format
   uint32_t want = 0; for (int t = 0; t < kSongNT; t++) if (okPatch && (feedMask >> t & 1u) && (heard >> t & 1u)) want |= 1u << t;
@@ -76,6 +131,7 @@ ChainsPlan* ChainsHost::planImpl(Json chainPatch, const bool* chainOn, uint32_t 
         } else {
           chains::EngineOptions o; o.transport.tempo = song.tempo; o.transport.lpb = song.lpb; o.transport.ticks = song.ticks; o.transport.playing = false;   // processorOptions.transport (index.html:21137)
           std::unique_ptr<ChainsNode> n(new ChainsNode(sr_, t, o));
+          n->engine().setTakeSink(this, &ChainsHost::takeSink);   // C4: where this node's Resample takes go when the control thread drains them (RESAMPLE TAKES)
           if (live_) n->engine().setInlineService(false);   // a spare pump instance is never built on the audio thread (R12): the control thread makes them (serviceSpares, C4: LiveHost::collect)
           if (!n->engine().valid() || !n->engine().loadPatch(chainPatch)) { refused = true; break; }
           k = &P.trk_[P.nTrk_++]; k->track = t; k->node = n.get(); k->fresh = n.release();
@@ -97,6 +153,10 @@ void ChainsHost::settle(ChainsPlan* p) {
   if (!p || p->noop_ || p->settled_) return;
   p->settled_ = true; inFlight_ = false;
   if (!p->committed_) return;   // abandoned: the control view stays what it was
+  // C4: the takes first. The plan is about to be deleted, and with it the patches commit() swapped out and the nodes it removed: a take one of them recorded is still in a queue (a swapped node's own queue, or the
+  // removed node's) and points into it. Everything the audio side pushed before the commit is visible here (the plan came back through a release / acquire ring before settle), so draining now leaves nothing behind.
+  for (int i = 0; i < p->nTrk_; i++) drainNode(p->trk_[i].node);
+  for (int i = 0; i < p->nOldNode_; i++) drainNode(p->oldNode_[i]);
   for (int i = 0; i < p->nTrk_; i++) { const ChainsPlan::Trk& k = p->trk_[i]; ctlNode_[k.track] = k.remove ? nullptr : k.node; }
   lastSong_ = p->song_; haveLast_ = true;
 }
@@ -121,7 +181,19 @@ void ChainsHost::commit(ChainsPlan* p, Mixer& mix) {
   }
   nNodes_ = 0; for (int t = 0; t < kSongNT; t++) if (node_[t]) { nNodes_++; if (moved) applyTransport(*node_[t]); }
   for (int t = 0; t < kSongNT; t++) mix.setChain(t, node_[t] ? &ChainsHost::hook : nullptr, node_[t] ? this : nullptr);
+  // C3: the taps and the sends of this patch (a plan that keeps the patch carries them too: a Source edited by `param` makes a keep-patch plan with the new patch)
+  mix_ = &mix; tapMask_ = nNodes_ ? p->taps_ : 0; sendOn_ = nNodes_ > 0 && p->sends_;
+  mix.setTaps(tapMask_); mix.setBlockHook(&ChainsHost::blockHook, this);
   mix.setPlan(p->bus_);   // last: a bus never exists before its node
+}
+
+void ChainsHost::detach(Mixer& mix) {
+  for (int t = 0; t < kSongNT; t++) mix.setChain(t, nullptr, nullptr);
+  mix.setTaps(0); mix.setBlockHook(nullptr, nullptr);
+  if (mix_ == &mix) mix_ = nullptr;
+  tapMask_ = 0; sendOn_ = false;
+  // (review) with the block hook gone nothing turns the sends around: forget what the nodes wrote and clear the sum, so a later commit() on this host does not hear a stale block
+  sendW_ = 0; if (sendBuf_ && !inZero_) { std::memset(sendBuf_.get(), 0, sizeof(float) * (size_t)chains::kBlock * chains::kSends); inZero_ = true; }
 }
 
 void ChainsHost::applyAll() { for (int t = 0; t < kSongNT; t++) if (node_[t]) applyTransport(*node_[t]); }
@@ -132,7 +204,7 @@ void ChainsHost::play(double tempo, double lpb, double ticks) {
 void ChainsHost::stop() { nEv_ = 0; playing_ = false; applyAll(); }
 void ChainsHost::param(std::string_view id, std::string_view name, double v) { for (int t = 0; t < kSongNT; t++) if (node_[t]) node_[t]->engine().setParam(id, name, v); }
 ChainsHostStats ChainsHost::audioStats() const {
-  ChainsHostStats s; s.blocks = st_.blocks; s.failedBlocks = st_.failedBlocks; s.droppedEvents = st_.droppedEvents; s.badEvents = st_.badEvents; s.eventsApplied = st_.eventsApplied; s.feedMismatch = st_.feedMismatch; s.chcNoNode = st_.chcNoNode;
+  ChainsHostStats s; s.blocks = st_.blocks; s.failedBlocks = st_.failedBlocks; s.droppedEvents = st_.droppedEvents; s.badEvents = st_.badEvents; s.eventsApplied = st_.eventsApplied; s.feedMismatch = st_.feedMismatch; s.chcNoNode = st_.chcNoNode; s.sendLong = st_.sendLong;
   return s;
 }
 ChainsHostStats ChainsHost::ctlStats() const { ChainsHostStats s; s.refused = st_.refused; s.overBudget = st_.overBudget; s.busyRefused = st_.busyRefused; return s; }
@@ -148,7 +220,7 @@ bool ChainsHost::put(const Ev& e) {
   ev_[i] = e; nEv_++; return true;
 }
 bool ChainsHost::event(const SeqEvent& e) {
-  if (!ev_) { st_.droppedEvents++; return false; }   // not valid(): nothing can be queued
+  if (!valid()) { st_.droppedEvents++; return false; }   // not valid() (the event array or C3's send buffers failed): nothing can be queued
   Ev v; v.track = 0; v.p = 0; v.v = e.v; v.tks = e.tks;
   if (e.type == SEV_CHC) {
     if (!(e.t == e.t) || e.track < 0 || e.track >= kSongNT || e.p < 1 || e.p > chains::kBypSwitches + chains::kKnobs || !std::isfinite(e.v)) { st_.badEvents++; return false; }
@@ -193,12 +265,43 @@ void ChainsHost::hook(void* user, int track, float* L, float* R, int frames, dou
   if (tap) peakMax(L, R, frames, h->pk_[track][0], h->pk_[track][1]);
   chains::NodeIn in; in.inL = L; in.inR = R; in.feeds = nf ? fp : nullptr; in.nFeeds = nf;
   chains::NodeOut out; out.L = L; out.R = R;   // in place: p1 copies the input into its own buffers first and writes the output last
+  // C3 TAPS: input 2, one pointer per track (channel k = track k: the engine has no tapMap), the mixer's down-mix of this quantum or null (the engine reads zeros)
+  const float* tp[kSongNT];
+  if (h->tapMask_ && h->mix_) { for (int t = 0; t < kSongNT; t++) tp[t] = h->mix_->tap(t); in.taps = tp; in.nTaps = kSongNT; }
+  // C3 SENDS: input 3 = the sum of last block's sends (blockHook); output 1 = this node's own buffer, summed by the next blockHook. One quantum at most (sendLong).
+  float* so[chains::kSends]; const float* si[chains::kSends];
+  if (h->sendOn_) {
+    if (frames <= chains::kBlock) {
+      for (int k = 0; k < chains::kSends; k++) { si[k] = h->sendBuf_.get() + (size_t)k * chains::kBlock; so[k] = h->sendBuf_.get() + ((size_t)(1 + track) * chains::kSends + (size_t)k) * chains::kBlock; }
+      in.sends = si; in.nSends = chains::kSends; out.sends = so; out.nSends = chains::kSends; h->sendW_ |= 1u << track;
+    } else h->st_.sendLong++;
+  }
   const uint64_t f0 = nd->engine().stats().failedBlocks;
   nd->process(in, out, frames);
   h->st_.blocks++;
   if (nd->engine().stats().failedBlocks != f0) h->st_.failedBlocks++;   // the engine cleared its buses: the output above is silence
   if (tap) peakMax(L, R, frames, h->pk_[track][2], h->pk_[track][3]);   // M3: the pair after the node (in place)
 }
+// C3: the start of every Mixer::render (mix.h setBlockHook). The page's sendBus sums every node's output 1 and its DelayNode hands the sum to every node one quantum
+// later: what the nodes wrote in the block before (sendW_) becomes the sum every node reads in this one. In ascending track order: the first written copied, the
+// others added (float32, as a summing input: a copy, then adds). Nothing written: zeros (cleared once, then left: inZero_). A node writes only the frames of its call
+// (<= 128); the frames past them in its buffer are stale but no node reads past its own call's length. AUDIO THREAD: no allocation, no lock.
+void ChainsHost::blockHook(void* user, int frames, double) {
+  ChainsHost* h = static_cast<ChainsHost*>(user);
+  float* in = h->sendBuf_.get(); const size_t B = chains::kBlock, n = (size_t)(frames < chains::kBlock ? (frames > 0 ? frames : 0) : chains::kBlock);
+  const uint32_t w = h->sendW_; h->sendW_ = 0;
+  if (!w) { if (!h->inZero_) { std::memset(in, 0, sizeof(float) * B * chains::kSends); h->inZero_ = true; } return; }
+  bool first = true;
+  for (int t = 0; t < kSongNT; t++) {
+    if (!(w >> t & 1u)) continue;
+    const float* src = in + (size_t)(1 + t) * chains::kSends * B;
+    for (int k = 0; k < chains::kSends; k++) { float* d = in + (size_t)k * B; const float* s = src + (size_t)k * B;
+      if (first) std::memcpy(d, s, sizeof(float) * n); else for (size_t i = 0; i < n; i++) d[i] = d[i] + s[i]; }
+    first = false;
+  }
+  h->inZero_ = false;
+}
+
 void ChainsHost::setPeakWatch(uint32_t mask) {
   for (int t = 0; t < kSongNT; t++) if (((mask ^ pkWatch_) >> t) & 1u) for (int k = 0; k < 4; k++) pk_[t][k] = 0.f;   // an edge starts (or ends) from silence
   pkWatch_ = mask;

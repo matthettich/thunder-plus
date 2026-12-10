@@ -140,7 +140,7 @@ int main() {
     CHECK(h.host->padSet(padMsg((int)plainSlot, plainV, 3)).ok, "the same voice again"); collect(h);
     CHECK(statsOf(h).pad_bytes_held == s1.pad_bytes_held, "the same voice again: no change in the held bytes");
     // a voice the core cannot render: the slot's pad is removed, `empty` says so
-    const std::string bad = "{\"name\":\"zz\",\"engine\":\"sf\"}";
+    const std::string bad = "{\"name\":\"zz\",\"engine\":\"wavesl\"}";   // (n1/live-soundfont: "sf" was used here; an sf voice now plays live from the font instead of being skipped)
     const tpd::LoadResult r = h.host->padSet(padMsg((int)plainSlot, bad, 4));
     CHECK(r.ok && r.pads == 0 && r.skipped == 1 && r.empty == std::to_string(plainSlot), "a failed render: ok, 0 pads, empty [%s] (got '%s', %d skipped, rc %d)", std::to_string(plainSlot).c_str(), r.empty.c_str(), r.skipped, r.rc); collect(h);
     const thunder_live_stats s2 = statsOf(h);

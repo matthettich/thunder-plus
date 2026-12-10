@@ -135,7 +135,7 @@ object LiveBridge {
                 reply(id, JSONObject().put("ok", fitOk).put("pending", FlatJson.bool(fit, "pending") ?: false).put("rev", lastRev).put("reasons", org.json.JSONArray(reasons)).put("warn", org.json.JSONArray(warn)))
             }
             is BridgeTranslator.LiveCall.PadsCommit -> { puts.sweep(force = true); check("pads.commit", LiveNative.nativePadsPublish()) }   // transfers still open at the commit never finished: released (F5)
-            is BridgeTranslator.LiveCall.Lxp -> { val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }
+            is BridgeTranslator.LiveCall.Lxp -> { check(type, LiveNative.nativeLxp(c.st)); val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (live.h thunder_live_lxp); the flag is SongFit's (no `lxp` reason with CAP_LXP)
             is BridgeTranslator.LiveCall.PadChop -> check("pad.chop", LiveNative.nativePadChop(c.pad, c.loopSecs, c.nSlices, c.slices))
             is BridgeTranslator.LiveCall.PdcSet -> check("pdc.set", LiveNative.nativePdcSet(c.mode))
             is BridgeTranslator.LiveCall.LowLat -> check("lowlat.set", LiveNative.nativeLowLat(c.on))

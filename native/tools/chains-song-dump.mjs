@@ -27,8 +27,8 @@
 //   G3 ChainModel.block      mix-dump.mjs Model.block (lines 225-250), with its 1:1 stand-in chain replaced by the real node: the strip is the same arithmetic (TRIM -> node -> wet 1 -> pre / fader / cg / pan -> master).
 //                            index.html:23523-23529 (chnIn: inp -> node -> wet -> mid; offline dry 0, wet 1 at once: 23513-23520 ramp() sets the value), 22947-22952 (feed pairs: source j on channels 2*(j&15), +1 of merger j>>4, which
 //                            goes to input 4 + (j>>4); PRE feeds from `pre`, the others from `p`), 22929 / 22961 (a pure source of a bus that has a node leaves the master).
-//   G4 node call             the AudioWorkletNode's process(inputs, outputs, parameters): inputs [track pair, [], [], [], merger 0, merger 1], outputs [pair, 8 sends], parameters b1..b15 as 1-sample arrays (k-rate).
-//   G5 processorOptions      index.html:21137-21160 (chainsNode): {track, patch, quality 'full', transport {tempo S.bpm, lpb S.lpb||4, ticks S.ticks||6, playing false (tp.on after tStop)}, busMap, tapMap [], bytes}.
+//   G4 node call             the AudioWorkletNode's process(inputs, outputs, parameters): inputs [track pair, [], taps (G10), sends (G11), merger 0, merger 1], outputs [pair, 8 sends], parameters b1..b15 as 1-sample arrays (k-rate).
+//   G5 processorOptions      index.html:21137-21160 (chainsNode): {track, patch, quality 'full', transport {tempo S.bpm, lpb S.lpb||4, ticks S.ticks||6, playing false (tp.on after tStop)}, busMap, tapMap (G10's list), bytes}.
 //                            (cid null, irs and pump bytes are left out: no module of any case reads them.)
 //   G6 initial transport     index.html:25862 (pass()): after every node is made, {tempo S.bpm, lpb S.lpb||4, ticks S.ticks||6, playing true} is posted to every node, BEFORE the first quantum. loadPatch has already
 //                            applied the PATCH's saved transport (chains-worklet.js:5986), so the song's wins (case j).
@@ -37,9 +37,13 @@
 //                            Chrome's measured rule (chains-krate-check.mjs, 2400 measurements per rate, 48000 and 44100 Hz, no exception) is quantum = ceil(ceil(t * sr) / 128), t * sr in double; NOT the page's ceil(t / q) (that differs when t is exactly a quantum start, e.g. k = 5 at 48 kHz).
 //   G8 keep rule             `noteTracks` (explicit in every case and in `expect`) is the page's `notes.some(e => e.track === t)`: a track with no notes is not kept, so it gets no node and no sound from a patch alone (case l). index.html:25909-25913 (renderOut: keepT = audible tracks that have notes, busStemPlan adds buses) and 25946-25952 (a stem: Set([t])); pass() then busClosure (25829).
 //   G9 the inputs            the synthetic generator below (not the page's voices).
+//   G10 taps (C3)            index.html:22011-22049 (keyTrackList / chnTaps for a song with no effect-slot Sources) and 24125-24139 (tapNode): the listed tracks' TRIM outputs, one merger channel each (stereo down-mixed
+//                            0 + 0.5 L + 0.5 R, mono as is), on input 2 of every node while chnTaps; the same quantum. Control noTaps: input 2 not connected.
+//   G11 sends (C3)           index.html:24157-24169: every node's output 1 summed (ascending track: copy, then float32 adds) and given to every node's input 3 ONE quantum later, while chnSends. Controls noSends (input 3
+//                            not connected) and sendNoDelay (the sum of the nodes already run in the SAME quantum). Chrome's DelayNode (127.9999986 frames, linear) and its cycle pull order are NOT modelled (chost.h SIDECHAIN).
 // WHAT IT DOES NOT PROVE: it is not Chrome. (1) The event timing is MEASURED (chc and tempo, see G7) but only with a tiny worklet, not the page's whole graph; port-message delivery of the initial transport (G6) is not measured. (2) The mixer strip is the model of mix-dump.mjs (Chrome-checked there for the chains-off strip; with a node in it the node's output is taken as exact and gain 1 / pre / fader are the model's).
 // (3) The sum of the wet path and the dry path (dry gain 0) is taken as the wet path alone (a signed zero of -0 + +0 could differ). (4) No track effects, no master effects, no mastering, no limiter, no PDC: the output is the master
-// strip's sum x MASTER x OUT, which is what the C++ `Mixer` renders without them. (5) Its inputs are synthetic. (6) Taps, sends, sidechains, Resample, quality shedding and patch edits are not exercised.
+// strip's sum x MASTER x OUT, which is what the C++ `Mixer` renders without them. (5) Its inputs are synthetic. (6) Resample, quality shedding and patch edits are not exercised (taps and sends are: G10, G11, the s/ cases).
 //
 // THE INPUT GENERATOR (also in the golden's header; this is what C++ must reproduce bit for bit). For track t (0-based) and sample index i (from 0 at the first sample of the render), per channel c in {L, R}:
 //   state:   a 32-bit xorshift per channel, seeded  sL = ((uint32)(t + 1) * 2654435761u) ^ 0x2545F491u,  sR = sL ^ 0xA5A5A5A5u  (a seed of 0 becomes 1; neither can be 0 for t < 32).
@@ -180,8 +184,56 @@ addCase({ name: 'l/chain-out-no-notes', note: 'track 9 has CHN on, a Chain Out a
   song: () => { const s = electroFrag(); s.chainOn = s.chainOn.map(() => false); s.chainOn[8] = true; s.chainPatch = PATCH([mod('osc1', 'osc', { wave: 1, freq: 330, fm: 0, level: 0.5 }), CO('co9', 9)], [{ from: ['osc1', 'out'], to: ['co9', 'in'] }, { from: ['osc1', 'out'], to: ['co9', 'inR'] }]); return s; },
   inputs: [st(4)], noteTracks: [4], controls: ['treatAsNotes'], controlNote: 8 });
 
+// ---- C3: SIDECHAIN (taps: a module's Source picks a track, its TRIM output this quantum; sends: Sidechain Out -> Send n -> every node one quantum later) ----
+// A plain song: CHN and mixer as given, everything else ELECTRO's defaults with its chain replaced. scSong(chainOn tracks, patch, mix overrides)
+const scSong = (on, patch, mix = {}) => () => { const s = electroFrag(); s.chainOn = s.chainOn.map(() => false); for (const t of on) s.chainOn[t] = true; s.chainPatch = patch;
+  for (const [t, p] of Object.entries(mix)) Object.assign(s.mix[t], p); return s; };
+const SCC = (id, sck, extra) => mod(id, 'sccomp', Object.assign({ threshold: 0.55, ratio: 8, attack: 2, release: 90, makeup: 1.2, mix: 1, sck }, extra || {}));
+const SCIN = (id, sck, extra) => mod(id, 'scin', Object.assign({ send: 0.7, sens: 9, release: 120, sck }, extra || {}));
+const SCOUT = (id, snd, level) => mod(id, 'scout', { snd, level: level == null ? 1 : level });
+const TRK = t => 9 + t;   // Source = track t (0-based): sck 9 + t
+// a ducking compressor on track 1's chain keyed by track 2's own sound (track 2 plays straight); track 3 plain
+const duckPatch = (key, extra) => PATCH([TI('i1', 1), SCC('c1', key, extra), CO('o1', 1)], cabs(wire('i1', 'c1'), wire('c1', 'o1')));
+const SC_IN = [st(0), st(1), mo(2), st(3)];
+addCase({ name: 's/duck-by-track', note: 'Sidechain Comp on track 1 keyed by track 2 (Source = track 2, its TRIM output, stereo: down-mixed 0.5 L + 0.5 R); control noTaps: input 2 not connected (no ducking)',
+  song: scSong([0], duckPatch(TRK(1)), { 1: { trim: 150, pan: 90 } }), inputs: SC_IN, controls: ['noTaps'] });
+addCase({ name: 's/duck-by-mono-track', note: 'the key is the MONO track 3 (its inp passes the merger as it is); track 3 also trimmed down', song: scSong([0], duckPatch(TRK(2)), { 2: { trim: 100 } }), inputs: SC_IN, controls: ['noTaps'] });
+addCase({ name: 's/duck-by-muted-ghost', note: 'the key track 2 is MUTED (not heard, no node, gain 0): its inp still feeds the tap (the ghost kick), so the duck is the same as unmuted', song: scSong([0], duckPatch(TRK(1)), { 1: { mute: true, trim: 150 } }), inputs: SC_IN, controls: ['noTaps'] });
+addCase({ name: 's/duck-key-silent', note: 'the key track 5 has no input at all (no voice): the tap is zeros, the comp never ducks; track 1 passes at makeup', song: scSong([0], duckPatch(TRK(4))), inputs: SC_IN });
+addCase({ name: 's/key-has-chain', note: 'the key track 2 has its own chain (a VCA at 0.3): the tap is BEFORE its chain (its TRIM output), and both nodes run; track 1 keyed by track 2 through the shared Compressor (modfx compressor, Source track 2)',
+  song: scSong([0, 1], PATCH([TI('i1', 1), mod('k1', 'compressor', { thresh: -30, ratio: 10, attack: 0.002, release: 0.08, knee: 3, makeup: 2, sck: TRK(1), mix: 1 }), CO('o1', 1), TI('i2', 2), mod('v2', 'vca', { gain: 0.3 }), CO('o2', 2)],
+    cabs(wire('i1', 'k1'), wire('k1', 'o1'), wire('i2', 'v2'), wire('v2', 'o2'))), { 1: { trim: 170 } }), inputs: SC_IN, controls: ['noTaps'] });
+addCase({ name: 's/scin-env-vca', note: 'Sidechain In (Source track 4) drives a VCA by its Duck output on track 1 and its audio Out is mixed in on track 3 (one patch, two nodes, both read the same tap)',
+  song: scSong([0, 2], PATCH([TI('i1', 1), SCIN('s1', TRK(3)), mod('v1', 'vca', { gain: 1 }), CO('o1', 1), TI('i3', 3), SMX('m3', [0.6, 0.8]), CO('o3', 3)],
+    cabs(wire('i1', 'v1'), [{ from: ['s1', 'duck'], to: ['v1', 'cv'] }], wire('v1', 'o1'), wire('i3', 'm3', 'in1'), [{ from: ['s1', 'out'], to: ['m3', 'in2'] }, { from: ['s1', 'out'], to: ['m3', 'in2R'] }], wire('m3', 'o3')))),
+  inputs: SC_IN, controls: ['noTaps'] });
+// sends: one patch (within one node) and across tracks
+addCase({ name: 's/send-within-patch', note: 'track 1: Track In -> Sidechain Out (Send 2) and a VCA ducked by a Sidechain In on Send 2: the node hears its own send one quantum late; control sendNoDelay',
+  song: scSong([0], PATCH([TI('i1', 1), SCOUT('so', 2, 1.5), SCIN('s1', 2), mod('v1', 'vca', { gain: 1 }), CO('o1', 1)],
+    cabs(wire('i1', 'so'), wire('i1', 'v1'), [{ from: ['s1', 'duck'], to: ['v1', 'cv'] }], wire('v1', 'o1')))), inputs: SC_IN, controls: ['sendNoDelay', 'noSends'] });
+addCase({ name: 's/send-across-tracks', note: 'track 1 sends its sound to Send 1 (its own component: Track In 1 -> Chain Out 1 and Sidechain Out); track 3\'s Sidechain Comp keys on Send 1 (its node runs first in no order: one quantum late either way)',
+  song: scSong([0, 2], PATCH([TI('i1', 1), CO('o1', 1), SCOUT('so', 1), TI('i3', 3), SCC('c3', 1), CO('o3', 3)], cabs(wire('i1', 'o1'), wire('i1', 'so'), wire('i3', 'c3'), wire('c3', 'o3')))),
+  inputs: SC_IN, controls: ['sendNoDelay', 'noSends'] });
+addCase({ name: 's/send-sum-two-nodes', note: 'tracks 1 and 2 both send to Send 3 (two components, two nodes: the sum, ascending track), track 4 ducks on Send 3; track 2\'s send at level 0.5',
+  song: scSong([0, 1, 3], PATCH([TI('i1', 1), CO('o1', 1), SCOUT('s1', 3), TI('i2', 2), CO('o2', 2), SCOUT('s2', 3, 0.5), TI('i4', 4), SCC('c4', 3, { threshold: 0.4 }), CO('o4', 4)],
+    cabs(wire('i1', 'o1'), wire('i1', 's1'), wire('i2', 'o2'), wire('i2', 's2'), wire('i4', 'c4'), wire('c4', 'o4')))), inputs: SC_IN, controls: ['noSends'] });
+addCase({ name: 's/send-and-tap-bus', note: 'a bus with a sidechain: tracks 1, 2 -> mixer -> Sidechain Comp keyed by track 4 (tap) -> Chain Out 3, and the bus also sends to Send 4, which a Sidechain In on track 4\'s chain follows into a VCA',
+  song: scSong([0, 1, 2, 3], PATCH([TI('i1', 1), TI('i2', 2), SMX('mx', [0.7, 0.7]), SCC('cb', TRK(3)), CO('o3', 3), SCOUT('sb', 4), TI('i4', 4), SCIN('s4', 4), mod('v4', 'vca', { gain: 1 }), CO('o4', 4)],
+    cabs(wire('i1', 'mx', 'in1'), wire('i2', 'mx', 'in2'), wire('mx', 'cb'), wire('cb', 'o3'), wire('cb', 'sb'), wire('i4', 'v4'), [{ from: ['s4', 'env'], to: ['v4', 'cv'] }], wire('v4', 'o4')))),
+  inputs: SC_IN, controls: ['noTaps', 'noSends'] });
+
 // ---- the library-effect rule: a case may not use one of the module types chains_cases.json leaves out as "within a recorded dB" ----
 const LIB = (() => { const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'native/tests/golden/chains_cases.json'), 'utf8')); return new Set(c.filter(x => x.kind === 'mod' && x.lib).map(x => x.type)); })();
+
+// ---- G10 / G11 (C3): the page's keyTrackList / chnTaps / chnSends (index.html:22011-22049), for a song whose effect slots pick no Source (no case has track effects) ----
+const SCK_TYPES = new Set(['scin', 'sccomp', 'compressor', 'ngate', 'buscomp', 'glue', 'envfilt']);
+const sckTrack = v => { v = Math.round(+v) || 0; return v > 8 ? v - 8 - 1 : -1; };
+export function sidechainOf(d) {
+  const scks = d && Array.isArray(d.modules) ? d.modules.filter(m => m && SCK_TYPES.has(m.type) && m.params).map(m => +m.params.sck || 0) : [];
+  const set = new Set(); for (const v of scks) { const t = sckTrack(v); if (t >= 0 && t < NT) set.add(t); }
+  return { list: [...set].sort((a, b) => a - b).slice(0, 32), taps: scks.some(v => sckTrack(v) >= 0),
+    sends: !!(d && Array.isArray(d.modules) && (d.modules.some(m => m && m.type === 'scout') || scks.some(v => v >= 1 && v <= 8))) };
+}
 
 // ---- the model with the real node in it (G1, G2, G3) ----
 class ChainModel extends Model {
@@ -204,6 +256,13 @@ class ChainModel extends Model {
     this.proc.mixOut(this.outs, n, 1 / SR);
     this.fill(this.cOut, this.out, cur); this.fill(this.cMo, this.mo, cur);
     const o = [0, 0];
+    // G10 TAPS (C3): index.html:24125-24139 tapNode: `buses[t].inp` (TRIM out) of each listed track into one ChannelMerger input (one channel, speakers: a stereo inp is
+    // down-mixed as Chrome's AudioBus does it, a zeroed channel + 0.5 L, then + 0.5 R, float32; a mono inp passes); a DAG, so every node hears this quantum's.
+    const sc = this.sc;
+    if (sc && sc.list.length) for (const t of sc.list) {
+      const T = this.tr[t], c = T.c, iL = this.inL[t], iR = this.inR[t], tb = sc.tap[t]; this.fill(c.inp, T.inp, cur);
+      for (let i = 0; i < n; i++) { const l = f(iL[i] * c.inp[i]); if (T.mono) { tb[i] = l; continue; } const r = f(iR[i] * c.inp[i]); let x = f(0 + f(0.5 * l)); x = f(x + f(0.5 * r)); tb[i] = x; }
+    }
     for (const t of this.order) {
       const T = this.tr[t], c = T.c; this.fill(c.inp, T.inp, cur); this.fill(c.g, T.g, cur); this.fill(c.pre, T.pre, cur); this.fill(c.pan, T.pan, cur);
       const iL = this.inL[t], iR = this.inR[t], hasChn = this.chn.has(t), mono = T.mono && !hasChn, fd = this.feeds.get(t) || [];
@@ -213,7 +272,9 @@ class ChainModel extends Model {
         const nd = this.nodes.get(t);
         for (let i = 0; i < n; i++) { nd.in0[0][i] = f(iL[i] * c.inp[i]); nd.in0[1][i] = f((T.mono ? iL[i] : iR[i]) * c.inp[i]); }   // inp (TRIM) -> input 0 (a mono track up-mixed)
         fd.forEach((s, j) => { const q = this.tr[s.t], m = nd.mergers[j >> 4], ch = (j & 15) * 2; m[ch].set(s.pre ? q.L : q.pL); m[ch + 1].set(s.pre ? q.R : q.pR); });   // the sources' pairs (after pan, or PRE)
+        if (sc && sc.sends && sc.noDelay) { for (const v of sc.sendIn) v.fill(0); for (const u of sc.wrote) { const so = this.nodes.get(u).outs[1]; for (let k = 0; k < 8; k++) for (let i = 0; i < n; i++) sc.sendIn[k][i] = f(sc.sendIn[k][i] + so[k][i]); } }   // (the control only)
         nd.node.process(nd.ins, nd.outs, nd.params); nL = nd.outs[0][0]; nR = nd.outs[0][1];   // wet gain 1, dry 0
+        if (sc && sc.sends) sc.wrote.push(t);   // G11: this node's output 1 went into sendBus this quantum
       }
       for (let i = 0; i < n; i++) {
         let l, r;
@@ -228,6 +289,14 @@ class ChainModel extends Model {
         T.pL[i] = o[0]; T.pR[i] = o[1];
       }
     }
+    // G11 SENDS (C3): index.html:24157-24169: every node's output 1 -> sendBus (a GainNode: the sum) -> DelayNode(128 / sr) -> every node's input 3. Modelled as exactly ONE
+    // quantum (the JS's rule, chains-worklet.js:527-531; Chrome's DelayNode reads 127.9999986 frames, see chost.h): the sum of this quantum's outputs, in ascending track
+    // order (first copied, then added, float32), is what every node reads in the next. Control sendNoDelay: the sum of the SAME quantum (each node hears the nodes before it).
+    if (sc && sc.sends && !sc.noDelay) {
+      const w = sc.wrote.slice().sort((a, b) => a - b); for (const v of sc.sendIn) v.fill(0);
+      w.forEach((t, j) => { const so = this.nodes.get(t).outs[1]; for (let k = 0; k < 8; k++) { const d = sc.sendIn[k], s0 = so[k]; for (let i = 0; i < n; i++) d[i] = j === 0 ? s0[i] : f(d[i] + s0[i]); } });
+    }
+    if (sc) sc.wrote.length = 0;
     for (let i = 0; i < n; i++) {
       let l = 0, r = 0; for (let t = 0; t <= NT; t++) if (!this.routed.has(t)) { l = f(l + this.tr[t].pL[i]); r = f(r + this.tr[t].pR[i]); }
       const gm = f(this.cOut[i] + this.M[i]), go = f(this.cMo[i] + this.O[i]);
@@ -260,12 +329,16 @@ function run(c, opt = {}) {
   const ins = c.inputs.map(q => makeInput(q.t, q.mono, n));
   // the nodes (G5, G6)
   const ctx = chainsScope(), Cls = ctx.__registered['thunder-chains'], nodes = new Map();
+  // G10 / G11 (C3): the merger of the listed tracks' taps on input 2 (while chnTaps) and the send sum on input 3 (while chnSends); tapMap = the list (chainsNode, index.html:22207)
+  const SC = sidechainOf(S.chainPatch);
+  M.sc = { list: SC.list, sends: SC.sends && !opt.noSends, noDelay: !!opt.sendNoDelay, wrote: [], tap: Array.from({ length: NT }, () => new Float32Array(N)), sendIn: Array.from({ length: 8 }, () => new Float32Array(N)) };
+  const tapIns = SC.taps && !opt.noTaps ? SC.list.map(t => M.sc.tap[t]) : [];
   for (const t of M.nodeOrder) {
-    const node = new Cls({ processorOptions: { cid: null, track: t, patch: clone(S.chainPatch), quality: 'full', transport: { tempo: S.bpm || 120, lpb: S.lpb || 4, ticks: S.ticks || 6, playing: false }, busMap: (M.busMaps[t] || []).slice(), tapMap: [], bytes: BYTES } });
+    const node = new Cls({ processorOptions: { cid: null, track: t, patch: clone(S.chainPatch), quality: 'full', transport: { tempo: S.bpm || 120, lpb: S.lpb || 4, ticks: S.ticks || 6, playing: false }, busMap: (M.busMaps[t] || []).slice(), tapMap: SC.list.slice(), bytes: BYTES } });
     const nm = Math.ceil((M.busMaps[t] || []).length / 16), params = {}; for (let k = 1; k <= 15; k++) params['b' + k] = new Float32Array([-1]);
     const mergers = Array.from({ length: nm }, () => Array.from({ length: 32 }, () => new Float32Array(N)));
     const in0 = [new Float32Array(N), new Float32Array(N)];
-    nodes.set(t, { node, params, mergers, in0, ins: [in0, [], [], [], mergers[0] || [], mergers[1] || []], outs: [[new Float32Array(N), new Float32Array(N)], Array.from({ length: 8 }, () => new Float32Array(N))] });
+    nodes.set(t, { node, params, mergers, in0, ins: [in0, [], tapIns, M.sc.sends ? M.sc.sendIn : [], mergers[0] || [], mergers[1] || []], outs: [[new Float32Array(N), new Float32Array(N)], Array.from({ length: 8 }, () => new Float32Array(N))] });
   }
   const send = m => { for (const t of M.nodeOrder) nodes.get(t).node.port.onmessage({ data: m }); };
   if (!opt.noInitialTransport) send({ target: 'chains-host', op: 'transport', value: { tempo: S.bpm, lpb: S.lpb || 4, ticks: S.ticks || 6, playing: true } });   // G6
@@ -301,7 +374,7 @@ const HEADER = {
     'burst = (((i >> 11) + t) & 3) == 0;  X = 0.25 * wave(p) + (burst ? 0.2 * (2.0 * u - 1.0) : 0.0)  (the addend 0.0 is always added); L uses (ph, uL), R uses (phR, uR); a MONO track has only L',
   ],
   song: 'each case embeds the song fragment it plays: bpm, lpb, ticks, master, mout, mix[32] {vol, trim, pan, mute, solo}, chainOn[32], chainPatch (as saved). The keep rule: heard = audible tracks that have an input, plus buses busStemPlan adds (index.html:25816-25820), then busClosure (25823-25827); a stem: heard = {stem} then busClosure.',
-  nodes: 'one thunder-chains node per heard track with chainsFeed(t) (CHN on and the patch has a Chain Out for it), made in the order of `expect.nodes`: processorOptions {track, patch, quality full, transport {tempo bpm, lpb, ticks, playing false}, busMap = the plan feeds of that track (<= 32, ascending), tapMap []}; then every node gets the transport message {tempo bpm, lpb, ticks, playing true} before quantum 0 (it overrides the patch\'s saved transport).',
+  nodes: 'one thunder-chains node per heard track with chainsFeed(t) (CHN on and the patch has a Chain Out for it), made in the order of `expect.nodes`: processorOptions {track, patch, quality full, transport {tempo bpm, lpb, ticks, playing false}, busMap = the plan feeds of that track (<= 32, ascending), tapMap = the tracks a module Source picks (sorted, t < 32)}; input 2 = those tracks\' TRIM outputs this quantum (stereo: 0 + 0.5 L + 0.5 R, float32; mono as is) while a Source picks a track; input 3 = the sum of every node\'s output 1 (ascending track) of the PREVIOUS quantum while the patch has a Sidechain Out or a Source on a send; then every node gets the transport message {tempo bpm, lpb, ticks, playing true} before quantum 0 (it overrides the patch\'s saved transport).',
   events: 'ev.t in seconds (double). An event is applied at the START of quantum k (t <= 0: quantum 0). chc: k = ceil(ceil(t * 48000.0) / 128) in double (the Chrome-measured k-rate rule). tempo: k = ceil(t / q) with q = 128.0 / 48000.0 in double, and quantum 0 when ceil(t / q) * q is not inside (0, quanta * q). chc: node of ev.track (if it has one) parameter p = v (-1 own, 0 in, 1 bypassed, 2 flipped), held until changed. tempo: transport message {tempo: bpm, ticks: tks} to every node. expect.eventQuanta lists k per event.',
 };
 function build() {

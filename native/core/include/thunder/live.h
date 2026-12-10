@@ -72,9 +72,9 @@
                 have fixed sizes, the same on wasm32 and 64-bit (no pointer, no size_t, no long): see EVENTS. A function a build does not have is not exported; the
                 caps word says which optional parts the build has.
 
-   NOT IN THIS API  the chains host's sidechain taps and sends, the 20 ms CHN switch ramp, and Resample takes (C3: a song that uses them is not yet played by this host; the pump service() driver, C4, IS built:
-                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares); the U04 drum module (U04's
-                seam is not wired; `lxp` has no function); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
+   NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
+                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
+                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
                 the host (keys, previews and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below).
@@ -136,7 +136,7 @@ extern "C" {
 #define THUNDER_LIVE_CAP_EFFECTS 1u       /* tfx effects can be made (the effects library is linked); fx_plan does not answer E_UNSUPPORTED. Set by P5 when the core is built with THUNDER_HAVE_TFX */
 #define THUNDER_LIVE_CAP_MASTER_SWAP 2u   /* thunder_live_master_config works while a song plays (built in C++ by U37 P3, set by P5 in every build) */
 #define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (the live pool is swapped with the pads snapshot). NOT BUILT, and not set: pad_live during a play is accepted and takes effect after the stop (the live pool is swapped only while IDLE and silent) */
-#define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work. NOT SET by P5: LiveHost does not wire SoundFonts yet, font_add / font_remove / pad_sf answer E_UNSUPPORTED whatever their arguments (pad_sf_clear: 0 for a pad in range) */
+#define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work (n1/live-soundfont: set in every build; the SoundFont pool's voices are the offline renderer's, so an sf pad sounds the same bits as thunder_render_set_pad_sf). A build without it answers E_UNSUPPORTED */
 #define THUNDER_LIVE_CAP_TAKE 16u         /* thunder_live_pad_take is available (PadsHost::setPadTake, built in P2; set by P5 in every build) */
 #define THUNDER_LIVE_CAP_CHAINS 0x200u    /* F_CHAINS exists and thunder_live_chain_edit works (bit 9: set by P5 / C2 in every build; bits 5..8 are CAP_ENGINES) */
 #define THUNDER_LIVE_CAP_ENGINES 0x1E0u   /* bits 5..8: live engines built: bass 1<<5, vox 1<<6, acid 1<<7, mach 1<<8 (THUNDER_RENDER_LIVE_x kind k: bit 4 + k). all four set (n1/live-engines-host): a pad given pad_live plays its engine whatever its route; its buffer stays the sound when it has no node */
@@ -349,7 +349,11 @@ int thunder_live_pad_hits(thunder_live* L, int pad, int n_slices, const double* 
    parsed: returns the font id 0 .. 15 or a negative code (E_ARG, E_LIMIT, E_FONT, E_MEMORY). font_remove: E_ARG for an unknown id or a font a pad still uses. pad_sf: pad plays font_id preset
    (bank, prog) with `params` (NULL: defaults) and the `keys` list (NULL: every zone); the preset's samples are decoded here, off the audio path, into float32: ON THE WEB THIS IS A LONG STALL
    OF THE AUDIO THREAD (ruling D9: the first release falls back to the JS core for SoundFont songs; the API exists so that the shells and the later Worker route have it). pad_sf does not
-   change the route: set THUNDER_RENDER_ROUTE_SF too. pad_sf_clear frees the pad's preset (0 if none). Staged; audible after pads_publish. The decoded PCM and the font count against the budget. */
+   change the route: set THUNDER_RENDER_ROUTE_SF too. pad_sf_clear frees the pad's preset (0 if none). Staged; audible after pads_publish. The decoded PCM and the font count against the budget.
+   n1/live-soundfont (the native shells): the preset travels in the pads snapshot like a pad's audio (pads_snap.h: a replaced or cleared preset, and a removed font one of them holds, are freed by collect
+   only once no voice reads them). The same font, preset and key list again only stages the new params (no decode: a kit reload is cheap). COST, measured on FluidR3Mono_GM.sf3 (test_live_sf): the font
+   25.4 MB once (23.7 MB copy + 1.7 MB tables); a preset its decoded PCM + one 64-byte entry per sample header of the font: the organ (prog 19, every key) 6.3 MB, the piano (prog 0) 15.3 MB for three keys
+   and about 191 MB for the whole keyboard, which does not fit a phone's 128 MiB budget (E_LIMIT, nothing changed) unless `keys` limits it. */
 int thunder_live_font_add(thunder_live* L, const uint8_t* bytes, size_t n);
 int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
@@ -437,6 +441,16 @@ int thunder_live_lead(thunder_live* L, double seconds, int64_t at);
 #define THUNDER_LIVE_PERF_FILL 2
 int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at);
 
+/* CONTROL. LIVE TRANSPOSE (LXP; THUNDER_LIVE_CAP_LXP). The page's `lxp.st`: semitones added to every note of a KEY FOLLOW instrument (the song's insts[i].kf) before the song's scale snap
+   (seq.cpp, the note's nOf; index.html:23998 `lx = kf && o.live ? lxp.st : 0`). Instruments without KEY FOLLOW never move. The page's rule for WHEN (its worklet's `case 'lxp': lxp.st = d.st | 0`,
+   core-processor.js:358) is kept: the value is taken at the top of the next quantum (NO `at`: the page's message has none) and read by every note the sequencer BOOKS from then on (steps up to `lead`
+   ahead); notes already booked, and voices already sounding, keep the transpose they were booked with. It is a HOST state, not a play's: it is kept while no song plays (the next PLAY starts with it:
+   the page's "Live transpose +n (the next PLAY)"), over stop / play / song_publish, and it is never in the waiting list, so a STOP or a PLAY does not clear it. A new handle starts at 0 (the page re-sends
+   its value after {t:'engine', up:true}). The page sends whole semitones from -60 to +67 (a key minus 60 or 48); the range here is -128 .. 127, beyond it E_ARG (the JS takes any int; a value the page
+   cannot send would only make inaudible pitches). E_BUSY: ring full, nothing changed. Renders (render.h) never transpose: as the page's renders and MIDI files, they use the song as written. */
+int thunder_live_lxp(thunder_live* L, int semitones);
+#define THUNDER_LIVE_CAP_LXP 0x80000u     /* bit 19: thunder_live_lxp exists and the live sequencer applies it (set in every build) */
+
 /* CONTROL. RESET TRACK (Players::stopTrack, players.h:47: the track's voices in the sampler, SoundFont and live pools let go over 4 ms at max(now, at); a voice booked later never sounds). The page
    republishes the song FIRST (a song_publish), then calls this. track 0 .. 31. */
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
@@ -472,7 +486,9 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
 int thunder_live_low_latency(thunder_live* L, int on);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
-#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 25 */
+#define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* bit 21 (C3): the chains host plays a patch's sidechain: Sidechain In / Comp and every Source (sck) hear the tracks' own sounds (taps, same quantum) and the Sidechain Out sends (one quantum late), chost.h SIDECHAIN. Set in every build; SongFit no longer refuses a scin / scout song where it is set */
+#define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* bit 22 (n1/fx-sidechain-sources): a track / master effect slot whose Source / SC FROM is a track (its own sound, the TRIM output, mono, the same quantum) or a chains send (one quantum late) hears it, as the page's fxKeySync wires it (fxbank.h FX SIDECHAIN SOURCES). Set in every build; SongFit no longer gives `fx-sidechain` where it is set */
 /* STRETCH (n1/live-stretch; render/stretch.h). A note of a SYNC GRANULAR / LOOP / OLDSCHOOL instrument (sync 2 / 3, sx) plays its pad STRETCHED, as the page's startNote (rtBuf): the
    stretched buffer is rendered on the CONTROL thread (index.html stretchData / oldschoolData, bit for bit) from the pad's samples and its pad_chop loop, kept with the pads (it counts
    against max_pad_bytes like a pad) and published with them. Which buffers: every stretched instrument of the published song at the tempos the song reaches by itself (its BPM and
@@ -480,7 +496,7 @@ int thunder_live_low_latency(thunder_live* L, int on);
    tempo finds its buffer); a note whose buffer is still missing (a tempo nobody foresaw: RND on a TPO, ...) asks for it and thunder_live_collect renders it, and meanwhile plays the
    buffer of the nearest tempo with the same settings (stats.notes_stretch_stale), or the pad unstretched when there is none (stats.notes_stretched). A pad with no pad_chop loop
    has no stretch (its notes are not chopped either). Set in every build; no new call. */
-#define THUNDER_LIVE_CAP_STRETCH 0x400000u   /* bit 22 (bit 19 is LXP #735, bit 21 sidechain #737 / resample #734; the lead may renumber on merge) */
+#define THUNDER_LIVE_CAP_STRETCH 0x1000000u   /* bit 24 (renumbered on merge: 19 LXP, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */
 /* Need F_EFFECTS (else E_STATE). tfx effects only (ids 0 .. 33 and the JS cores 93 .. 103: fxhost.h); a pump effect (kind 200 and up) is hosted too (FX1: PumpSlot), but a pump slot has no FXV / fx_param yet (a slot whose
@@ -588,8 +604,8 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    next callback, as every edit). A plan the engine refuses (the patch) or that would pass opts.chains_bytes is NOT an error: the call succeeds, the song plays with the chains it had (none: dry), stats.chains_refused counts it
    and the next publish or play tries again. TRANSPORT (the page's chainsTempo): a play sends {tempo = the Seq's, playing true} to every node (startN + 1; a host that was already playing goes through not playing first,
    as the page's tStart does), a stop (and the 0.3 s timer after ENDED, as the page's tStop) {playing false}; HELD keeps playing until the stop; a tempo change reaches the nodes as the sequencer's tempo event. A play and a stop
-   clear the events waiting for their quantum. The host starts not playing. EVENTS: the tracker's BYP (chc) and tempo events reach the nodes at the quantum the page's rules give (chost.h EVENTS). NOT IN THIS VERSION: sidechain taps
-   and sends (a patch's Sidechain In / Out are silent), the 20 ms CHN switch ramp, Resample takes, and the pump spare service (nobody makes a pump module's spare: a bad pump block is silent for good). */
+   clear the events waiting for their quantum. The host starts not playing. EVENTS: the tracker's BYP (chc) and tempo events reach the nodes at the quantum the page's rules give (chost.h EVENTS). SIDECHAIN (C3, THUNDER_LIVE_CAP_CHAINS_SC): taps and sends
+   as the page wires them (chost.h SIDECHAIN). NOT IN THIS VERSION: the 20 ms CHN switch ramp. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
 
 /* CONTROL. Moves parameters of the playing chains NOW, before the shell's next song_publish (the page's `chnDiff` ops `param`: {"op":"param","id":"vcf1","name":"cutoff","value":0.4}): `ops_json` is a JSON ARRAY of
    such ops (the page's own shape: id, name, value; other fields are ignored), ALL OR NOTHING. Every node gets every op (each holds the whole patch). The shell still publishes the song afterwards: that publish then finds
@@ -599,6 +615,32 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    more ops than the ring can ever hold, THUNDER_LIVE_CHAIN_RING), E_MEMORY, E_BUSY (more ops than the ring has room for right now: retry after the next callback). */
 #define THUNDER_LIVE_CHAIN_RING 256
 int thunder_live_chain_edit(thunder_live* L, const uint8_t* ops_json, size_t n, int64_t at);
+
+/* ---- 6c. RESAMPLE TAKES (F_CHAINS; THUNDER_LIVE_CAP_RESAMPLE) --------------------------------------------------------------------------------------------- */
+/* C4. A …chains Resample module records Bars bars of what reaches it, from the next bar line of the playing song, and hands the take over (the page's worklet: {target:'chains-host', op:'resample', value:{id, L, R, sr,
+   bars, tempo, pad, slices, track}}, which index.html resampleIn / resampleApply load into a pad). Here: the audio side records into two buffer pairs made with the module (32 s at most each; nothing is allocated while
+   it plays); thunder_live_collect (CONTROL) takes the finished takes out of the nodes and COPIES them (the module's buffers go straight back), keeping, of the takes of one module id still waiting, only the loudest by the
+   page's own rule (resampleIn: max |x| over every 7th sample of L and R; strictly louder replaces), so the page's choice is unchanged. At most 8 takes wait in the host and 8 for this call; a take beyond that, or one
+   whose copy cannot be allocated, is dropped and counted (`dropped`, cumulative). The page still owns everything after: the 350 ms gather, the pad, the slices, BEATS, Record back to Off (it publishes the song or
+   calls chain_edit with rec 0, as for any parameter); until Record goes back to Off the module makes no second take (the web's rule).
+   POLL: ANY thread, one take at a time (it takes a mutex, never on the audio thread). 1: the oldest take written: *out filled, `left` / `right` get out->frames floats each (float32, the worklet's Float32Array bits);
+   0: none waiting; E_LIMIT: cap_frames < out->frames (*out says the size; the take stays: call again with room); E_ARG: NULL out, size below 8, cap_frames < 0, or cap_frames > 0 with NULL left / right.
+   A take is at most 32 s at the engine rate (1 536 000 frames at 48 kHz). */
+#define THUNDER_LIVE_CAP_RESAMPLE 0x800000u   /* bit 23 (renumbered on merge: 21 is CHAINS_SC, 22 FX_SC): thunder_live_resample_poll exists and a song whose chains hold a Resample module plays its takes (set in every build) */
+typedef struct thunder_live_resample {
+  uint32_t size;                /* sizeof(thunder_live_resample), set by the caller */
+  int32_t track;                /* the chains node (track 0..31) that recorded it (the page's value.track) */
+  char id[48];                  /* the module id, NUL-terminated (value.id) */
+  int32_t frames;               /* value.L.length */
+  int32_t bars;                 /* 1, 2, 4 or 8 (value.bars) */
+  int32_t pad;                  /* io.p.pad | 0 (value.pad) */
+  int32_t slices;               /* 0, 4, 8, 16 or 32 (value.slices) */
+  double sr;                    /* value.sr: the engine rate */
+  double tempo;                 /* value.tempo: the transport tempo when the take ENDED */
+  uint32_t dropped;             /* takes dropped so far (cumulative) */
+  int32_t reserved;             /* 0 */
+} thunder_live_resample;
+int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames);
 
 /* ---- 7. MIDI ---------------------------------------------------------------------------------------------------------------------------------------------- */
 /* THE HOST OWNS ITS thunder_midi (F_MIDI): made at create, freed at destroy, NEVER given to the page (a raw pointer the audio side reads is not safe to swap: PICKUP duty D-8 (e)). What the host does itself, in this order:

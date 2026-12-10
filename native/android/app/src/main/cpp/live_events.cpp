@@ -49,6 +49,23 @@ std::string fxTelToJson(const void* hp, const float* t, const float* rings) {
   return o;
 }
 
+void resampleToJson(const void* hp, const float* L, const float* R, int64_t rid, std::vector<std::string>* out) {
+  thunder_live_resample h; std::memcpy(&h, hp, sizeof h); h.id[sizeof h.id - 1] = 0;
+  const int n = h.frames > 0 ? h.frames : 0;
+  for (int c = 0; c < 2; c++)
+    for (int off = 0; off < n; off += kResampleChunk) {
+      const int k = n - off < kResampleChunk ? n - off : kResampleChunk;
+      std::string o; o.reserve(96 + (size_t)k * 16 / 3);
+      ap(&o, "{\"t\":\"chains.resample.chunk\",\"rid\":%lld,\"c\":%d,\"off\":%d,\"n\":%d,\"b\":\"", (long long)rid, c, off, k); b64(&o, (c ? R : L) + off, k); o += "\"}";
+      out->push_back(std::move(o));
+    }
+  std::string o; o.reserve(256);
+  ap(&o, "{\"t\":\"chains.resample\",\"rid\":%lld,\"tr\":%d,\"id\":\"", (long long)rid, h.track);
+  for (const char* c = h.id; *c; c++) { const unsigned char u = (unsigned char)*c; if (u == '"' || u == '\\') { o += '\\'; o += (char)u; } else if (u < 0x20 || u > 0x7e) ap(&o, "\\u%04x", u); else o += (char)u; }
+  ap(&o, "\",\"n\":%d,\"sr\":%.17g,\"bars\":%d,\"tempo\":%.17g,\"pad\":%d,\"slices\":%d,\"dropped\":%u}", n, h.sr, h.bars, h.tempo, h.pad, h.slices, h.dropped);
+  out->push_back(std::move(o));
+}
+
 std::string fxStateToJson(const void* hp, const char* text) {
   thunder_live_fx_state h; std::memcpy(&h, hp, sizeof h); h.key[sizeof h.key - 1] = 0;
   std::string o; o.reserve(96 + (size_t)(h.len > 0 ? h.len : 0));

@@ -64,6 +64,7 @@ enum class LiveCmdType : uint8_t {
   /* ML */ FxHold,       // i0 = track, i1 = slot, i2 = pump type | kind << 8, x = a, y = b, i64a = float bits of c (low 32) and d (high 32); at = NOW always (docs/port/MASTER-LEARN-NATIVE.md)
   /* ML */ FxTel,        // i0 = track, i1 = slot, i2 = subscription index, i64a = gen << 32 | ring_mask << 16 | (pump type + 1) (0: off), x = back; at = NOW always
   /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
+  Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -191,9 +192,18 @@ class LiveHost {
   // padChop() / padHits(): padsHost_->chop().setLoop(pad, secs) / setHits(pad, n, pts, count) (seq/chop.h:21; pads_snap.h).
   int padChop(int pad, double loopSecs);
   int padHits(int pad, int nSlices, const double* pts, int count);
-  // fontAdd(): LiveFont (bytes copied), sf::parse(bytes, n, font, false) (render_api.cpp:415 is the model); budget: n + font.bytesUsed(). fontRemove(): E_ARG while a pad uses it.
-  // padSf(): sf::sf_preset(font, bank, prog), sf::prepare_preset(font, pr, DecodeOpts, pcm, keys) (render_api.cpp:463 is the model; presetBytes limited to the room the budget leaves), then
-  // PadsHost::setSf(pad, shared_ptr<const sf::Font> aliasing LiveFont::font, pr, shared_ptr<const sf::PresetPcm>, P) (pads_snap.h). padSfClear(): PadsHost::clearSf (pads_snap.h).
+  // SOUNDFONT PADS (n1/live-soundfont; NEEDS THE AUDIO LEAD'S REVIEW). Everything here is CONTROL: the parse, the decode, the tables, the budget. The audio side sees a SoundFont pad only as the
+  // `sf` entry of an adopted pads snapshot (PadsSnap::pads.sf[pad]: font, preset, PCM, params, epoch), exactly as the offline renderer's RenderPads::sf, and plays it with the SAME Players / SfPool code
+  // (players.cpp dispatch -> sf::SfPool::note / render). The PadsHost mechanism of the sampler pads carries it: the preset is a PadBuf (pads_snap.h, cur_[1][pad]) that holds a shared_ptr to the
+  // font and to the decoded PCM, so a replaced or cleared preset is RETIRED, not freed, until no voice slot of the SoundFont pool names its epoch (the board covers the SfPool's 32 slots too).
+  // fontAdd(): LiveFont (bytes copied), sf::parse(bytes, n, font, false) (render_api.cpp thunder_render_add_font is the model). Budget: n + font.bytesUsed(), judged BEFORE the copy (n) and again after the
+  //   parse (the tables). Returns the id (0 .. 15).
+  // fontRemove(): E_ARG for an unknown id or while a pad's CURRENT preset comes from it. Its table entry goes at once; when a retired preset (a PadBuf a voice may still read) still holds the font, the font
+  //   waits in fontZombies_ (its bytes still counted) and collect() frees it once nothing refers to it (shared_ptr use_count() == 1: every copy lives on the control thread).
+  // padSf(): sf_pad_params (render/live_cfg.h, shared with the renderer), sf::sf_preset(font, bank, prog), sf::prepare_preset(font, pr, DecodeOpts (the renderer's defaults), pcm, keys) with presetBytes
+  //   limited to the room the budget leaves (the old preset of the pad still counted: the new one is built beside it, so a failure changes nothing), then PadsHost::setSf(pad, shared_ptr<const sf::Font>
+  //   aliasing the LiveFont, pr, shared_ptr<const sf::PresetPcm>, P, pcm->bytes + pcm->tableBytes). The route is NOT changed (live.h: set THUNDER_RENDER_ROUTE_SF too).
+  // padSfClear(): PadsHost::clearSf (the preset retires as above); 0 when the pad had none.
   int fontAdd(const uint8_t* bytes, size_t n);
   int fontRemove(int fontId);
   int padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
@@ -237,6 +247,7 @@ class LiveHost {
   int lead(double seconds, int64_t at);              // LiveCmd::Lead: lead_ = seconds (the runner's `lead` argument; render.h:173 `lead`)
   int perf(int what, int index, double v, int64_t at);   // LiveCmd::Perf: Seq::setXf / setMac / setFill (seq.h:170-172)
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
+  int lxp(int semitones);                            // LiveCmd::Lxp (at NOW): lxA_ = semitones and the running Seq's setLx (seq.h); live.h thunder_live_lxp
 
   // ======================================================================================================================================================================================================
   // CONTROL: mixer, effects, master
@@ -267,6 +278,7 @@ class LiveHost {
   void learnNote(int track, int slot, int pt, int kind, double a);
   int serviceLearn();   // per armed LEARN (stopped): stAsk WITHOUT the pump gate; only when it says stopped, silent and the instance exists is the gate taken (the ask repeated inside it, then pump::tel / state_get). No answer (-1): retried after 0.5 s, 1 s, 2 s, then every 4 s (noAns).
   int fxStatePoll(thunder_live_fx_state* out, char* text, int cap);
+  int resamplePoll(thunder_live_resample* out, float* left, float* right, int cap);   // C4 (live.h 6c): ANY thread (rsMu_; never the audio thread)
   const uint32_t* learnReads() const { return learnR_; }   // ML-3d (tests, CONTROL): the reads by outcome: [0] got the text, [1] no answer, [2] not stopped / silent, [3] no MASTER, [4] still listening
   // masterConfig(): master_chain_from_song(Json mst, limiter) (chain.h:36) into a LiveMasterMsg on masterSlot_; the audio side calls MasterChain::configure (chain.h:44) at step 2. NOT BUILT: configure is "allocation-free, states kept"
   // but SongRenderer only calls it before the first block (render.h:128), a latency change has no PDC / output-delay path, and the quantum buffer's latency report would jump. Returns E_UNSUPPORTED until P3 builds it.
@@ -400,8 +412,16 @@ class LiveHost {
   void (*testFxSeam_)(void*) = nullptr; void* testFxSeamUser_ = nullptr;   // TEST ONLY (P3b)
   void (*testAudioSeam_)(void*) = nullptr; void* testAudioSeamUser_ = nullptr;
   void (*testTap_)(void*, Mixer&, int64_t) = nullptr; void* testTapUser_ = nullptr;   // TEST ONLY: setTestTap
-  std::unique_ptr<LiveFont> fonts_[THUNDER_LIVE_MAX_FONTS];
-  int sfFont_[kRenderPads]; size_t sfBytes_[kRenderPads];   // which font a pad's preset came from; its PCM bytes (for fontRemove and the budget)
+  // SOUNDFONTS (CONTROL ONLY; n1/live-soundfont). fonts_: the table font_add fills (shared: a pad's PadBuf holds an aliasing shared_ptr to the font inside). fontZombies_: removed fonts a retired PadBuf still holds.
+  // sfFont_[pad]: the font id of the pad's CURRENT preset (-1 none: set in create()); sfPcm_[pad]: its PresetPcm (for the per-font decode counters LiveFont::used / workUsed, given back when the preset is replaced or cleared).
+  // fontBytes_: LiveFont::held of every font in fonts_ AND fontZombies_ (a budget term next to PadsHost::bytesHeld(), which counts the presets' PCM through PadBuf::held).
+  std::shared_ptr<LiveFont> fonts_[THUNDER_LIVE_MAX_FONTS];
+  std::vector<std::shared_ptr<LiveFont>> fontZombies_;
+  int sfFont_[kRenderPads]; std::shared_ptr<const sf::PresetPcm> sfPcm_[kRenderPads];
+  uint64_t budgetHeld() const;                       // everything the budget counts: PadsHost's buffers (sampler audio, variations, SoundFont PCM, retired ones too) + staged variations + live nodes + fonts
+  void reapFonts();                                  // collect(): frees the zombies nothing refers to
+  void sfForget(int pad);                            // the pad's current preset is dropped from the bookkeeping (decode counters given back, sfFont_ -1); allocation-free
+  uint8_t sfKeys_[kRenderPads][128] = {}; bool sfKeysAll_[kRenderPads] = {};   // the key list of each pad's current preset (all: NULL was passed): the same preset again with the same keys is not decoded again
   size_t liveBytes_[kRenderPads] = {};               // LivePool::padBytes (live_pool.h:75) of each live pad (of the pool last built)
   size_t fontBytes_ = 0, liveBytesTotal_ = 0;        // the rest of the budget besides PadsHost's buffers (liveBytesTotal_: the nodes of the pool last built)
   // LIVE ENGINES (padLive): the control side's wanted live pads; the rebuilt pool goes to the audio side through livePend_ (exchange both sides: each pointer has ONE owner at any time), the pool it
@@ -473,6 +493,7 @@ class LiveHost {
   /* ML-3d */ std::atomic<uint32_t> stAskId_{0}; std::atomic<int32_t> stAskH_{-1}; std::atomic<int32_t> stAskReady_{0};   // AUDIO writes (H and READY relaxed, then ID release), CONTROL reads (ID acquire)
   /* ML-3d */ struct StateRec { int track, slot, pt; std::string text; };
   /* ML-3d */ std::mutex stMu_; std::deque<StateRec> stOut_;     // CONTROL pushes, any thread pops (fxStatePoll); never the audio thread
+  /* C4 */ std::mutex rsMu_; std::deque<ChainsTake> rsOut_; uint32_t rsDropped_ = 0, rsHostDropped_ = 0;   // Resample takes: collect() (CONTROL) moves them here from ChainsHost::popTake, resamplePoll (any thread) hands them out; never the audio thread
                      // CONSUMER ONLY: fx_tel_poll's round robin
   SnapSlot<SongSnap> songSlot_;                      // control: SeqSession::publish; audio: seq_adopt; control: collect()
   SnapSlot<LiveBusMsg> busSlot_;                     // plain adopt()
@@ -532,6 +553,7 @@ class LiveHost {
   LiveCmd pend_[kLiveCmdWait]; int nPend_ = 0;       // timed commands waiting for their frame, in RING order (live.h TIME: commands apply in the order sent; `at` is a HOST frame); a stop or a started play clears the list (clearPend_); a 65th is applied at once and counted (cmdLate_)
   double lead_ = 0.25;                               // the runner's look-ahead (render.h:173)
   int stateA_ = THUNDER_LIVE_STATE_IDLE;             // the audio side's own copy of state_
+  int lxA_ = 0;                                       // AUDIO: LIVE TRANSPOSE (the page's lxp.st) as the last LiveCmd::Lxp left it; a host state (kept over stop / play), given to every Seq the runner starts or adopts
   bool clearPend_ = false; uint32_t cmdsCleared_ = 0, cmdsNoSeq_ = 0; int64_t reanchorRecAt_ = -1;   // AUDIO: a stop / a started play asks applyCommands to clear pend_; counters; the quantum of the last REANCHOR record
   // MOD PHASE FREE (build 736): the free clock, in beats, kept across plays (AUDIO THREAD only): it advances only while a song plays; a stop, a song's end and a new PLAY add the beats played, the next play's Seq starts from it (setFreeBt). Renders never see it (0).
   double freeBt_ = 0;

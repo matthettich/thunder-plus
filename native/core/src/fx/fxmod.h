@@ -7,7 +7,7 @@
 namespace thunder {
 
 // tfxChain's pump branch and its MODFX branch, from one slot object of the song (the page's normTfx has run on it when the song was loaded: the same clamps are made here).
-// true: the entry is made. false: left out, and *why (when given) says FxRefusal: kRefSidechain (a Source / SC FROM other than none: the taps and sends are not wired yet), kRefNotesFrom
+// true: the entry is made. false: left out, and *why (when given) says FxRefusal: (kRefSidechain is no longer given: a Source / SC FROM other than none is hosted, FxBank::sources feeds it), kRefNotesFrom
 // (NOTES FROM: the notes of a track are not routed to a pump effect yet), kRefUnknown (not a pump / MODFX type). `id` is the type's kind (>= kPumpT0).
 bool fx_entry_pump(Json o, int slot, int pt, FxEntry* out, FxSlotText* txt, int* why);
 bool fx_entry_mod(Json o, int slot, int id, double bpm, FxEntry* out, int* why);

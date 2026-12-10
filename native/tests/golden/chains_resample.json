@@ -1,0 +1,1416 @@
+{
+ "tool": "native/tools/chains-resample-dump.mjs",
+ "worklet": "chains/chains-worklet.js",
+ "cases": [
+  {
+   "name": "bar1/120/start",
+   "note": "Record on from the start: the first bar line is frame 0 (ceil(0 / bar) * bar = 0), one bar (96000) is taken at once; pad 5, 16 slices; then nothing more (done) though Record stays on",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 5,
+       "slices": 3
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 120,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 2000,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 749,
+     "frame": 95872,
+     "id": "rs1",
+     "n": 96000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 120,
+     "pad": 5,
+     "slices": 16,
+     "hashL": "12a30306",
+     "hashR": "c91b4ce3"
+    }
+   ],
+   "out": "c9d93af1"
+  },
+  {
+   "name": "bar2/133/armed-late",
+   "note": "Record set to Armed in block 300 (mid-bar): it waits for the next bar line (bar 86617 at 133 BPM), takes 2 bars; 4 slices, pad 0",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 0,
+       "bars": 1,
+       "pad": 0,
+       "slices": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 133,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 2400,
+   "events": [
+    {
+     "b": 300,
+     "param": [
+      "rs1",
+      "rec",
+      1
+     ]
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 2030,
+     "frame": 259840,
+     "id": "rs1",
+     "n": 173234,
+     "sr": 48000,
+     "bars": 2,
+     "tempo": 133,
+     "pad": 0,
+     "slices": 4,
+     "hashL": "92f88ea8",
+     "hashR": "f624daa1"
+    }
+   ],
+   "out": "ab9b99ae"
+  },
+  {
+   "name": "bar4/174/odd-blocks/44k1",
+   "note": "block sizes 37, 128, 64, 1, 100 in turn at 44.1 kHz (the bar line falls inside a short block; from = off); 4 bars at 174 BPM; armed in block 50",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 0,
+       "bars": 2,
+       "pad": 31,
+       "slices": 4
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 44100,
+   "tempo": 174,
+   "playing": true,
+   "blocks": [
+    37,
+    128,
+    64,
+    1,
+    100
+   ],
+   "nb": 5200,
+   "events": [
+    {
+     "b": 50,
+     "param": [
+      "rs1",
+      "rec",
+      1
+     ]
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 4607,
+     "frame": 304095,
+     "id": "rs1",
+     "n": 243312,
+     "sr": 44100,
+     "bars": 4,
+     "tempo": 174,
+     "pad": 31,
+     "slices": 32,
+     "hashL": "12bc3446",
+     "hashR": "05b2eb62"
+    }
+   ],
+   "out": "d2d3156a"
+  },
+  {
+   "name": "stop-mid/restart",
+   "note": "8 bars at 240 BPM (bar 48000): the transport stops in block 1000 (the take is dropped, Record stays armed), plays again in block 1100 (startN + 1: the clock restarts at 0, the bar line is that block) and the take completes",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 3,
+       "pad": 9,
+       "slices": 2
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 4400,
+   "events": [
+    {
+     "b": 1000,
+     "transport": {
+      "playing": false
+     }
+    },
+    {
+     "b": 1100,
+     "transport": {
+      "playing": true
+     }
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 4099,
+     "frame": 524672,
+     "id": "rs1",
+     "n": 384000,
+     "sr": 48000,
+     "bars": 8,
+     "tempo": 240,
+     "pad": 9,
+     "slices": 8,
+     "hashL": "6e34c3be",
+     "hashR": "f3731c52"
+    }
+   ],
+   "out": "01a7512f"
+  },
+  {
+   "name": "cap32s/20bpm",
+   "note": "tempo 20 (bar 576000), 8 bars would be 4608000 samples: the take is held to sr * 32 = 1536000 (32 s)",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 3,
+       "pad": 1,
+       "slices": 0
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 20,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 12100,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 11999,
+     "frame": 1535872,
+     "id": "rs1",
+     "n": 1536000,
+     "sr": 48000,
+     "bars": 8,
+     "tempo": 20,
+     "pad": 1,
+     "slices": 0,
+     "hashL": "5673663f",
+     "hashR": "b16a12e9"
+    }
+   ],
+   "out": "c68da624"
+  },
+  {
+   "name": "floor20/10bpm",
+   "note": "tempo 10 is floored to 20 in the bar length (Math.max(20, tempo)) but reported as 10 in the take; 1 bar",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 2,
+       "slices": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 10,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 4600,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 4499,
+     "frame": 575872,
+     "id": "rs1",
+     "n": 576000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 10,
+     "pad": 2,
+     "slices": 4,
+     "hashL": "6fea585d",
+     "hashR": "959ecc87"
+    }
+   ],
+   "out": "2b662d79"
+  },
+  {
+   "name": "rec-toggle/second-take",
+   "note": "one take, then Record stays on (no second take), goes Off in block 1700 and Armed again in block 1750: the second take starts at the next bar line",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 3,
+       "slices": 3
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 150,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 3200,
+   "events": [
+    {
+     "b": 1700,
+     "param": [
+      "rs1",
+      "rec",
+      0
+     ]
+    },
+    {
+     "b": 1750,
+     "param": [
+      "rs1",
+      "rec",
+      1
+     ]
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 599,
+     "frame": 76672,
+     "id": "rs1",
+     "n": 76800,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 150,
+     "pad": 3,
+     "slices": 16,
+     "hashL": "4975769a",
+     "hashR": "058d9f0f"
+    },
+    {
+     "block": 2399,
+     "frame": 307072,
+     "id": "rs1",
+     "n": 76800,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 150,
+     "pad": 3,
+     "slices": 16,
+     "hashL": "e69ddcd8",
+     "hashR": "dd322f8a"
+    }
+   ],
+   "out": "b0074796"
+  },
+  {
+   "name": "mono/right-follows-left",
+   "note": "only Left is cabled: the take and the pass-through have Left on both sides",
+   "mono": true,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "m",
+      "type": "atten",
+      "scope": "mono",
+      "params": {
+       "amount": 1,
+       "offset": 0
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 7,
+       "slices": 3
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "m",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "m",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 128,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 900,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 703,
+     "frame": 89984,
+     "id": "rs1",
+     "n": 90000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 128,
+     "pad": 7,
+     "slices": 16,
+     "hashL": "947202c5",
+     "hashR": "947202c5"
+    }
+   ],
+   "out": "b4c08d3d"
+  },
+  {
+   "name": "tempo-during-take",
+   "note": "the tempo moves to 90 in block 400, while 2 bars at 120 BPM are being taken: the length was fixed when the take started, the take reports the tempo at its END (tr.tempo then)",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 1,
+       "pad": 4,
+       "slices": 2
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 120,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 1600,
+   "events": [
+    {
+     "b": 400,
+     "transport": {
+      "tempo": 90
+     }
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 1499,
+     "frame": 191872,
+     "id": "rs1",
+     "n": 192000,
+     "sr": 48000,
+     "bars": 2,
+     "tempo": 90,
+     "pad": 4,
+     "slices": 8,
+     "hashL": "d799a060",
+     "hashR": "826208a4"
+    }
+   ],
+   "out": "a8bc664a"
+  },
+  {
+   "name": "stopped/no-take",
+   "note": "the transport never plays: Record armed, no take, the sound passes",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 0,
+       "slices": 0
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 120,
+   "playing": false,
+   "blocks": [
+    128
+   ],
+   "nb": 900,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [],
+   "out": "63270c1a"
+  },
+  {
+   "name": "stopped-then-play",
+   "note": "starts stopped; plays from block 333 (startN 1: the module clock is 0 there, so that block is a bar line); 1 bar at 100 BPM",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 6,
+       "slices": 4
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 100,
+   "playing": false,
+   "blocks": [
+    64,
+    128
+   ],
+   "nb": 2000,
+   "events": [
+    {
+     "b": 333,
+     "transport": {
+      "playing": true
+     }
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 1532,
+     "frame": 147072,
+     "id": "rs1",
+     "n": 115200,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 100,
+     "pad": 6,
+     "slices": 32,
+     "hashL": "e69570e9",
+     "hashR": "0573a86d"
+    }
+   ],
+   "out": "1ecb58b1"
+  },
+  {
+   "name": "fractional-bars/odd-blocks",
+   "note": "Bars 1.6 (| 0: 2 bars), Pad 12.7 (| 0: 12), Slices 2.2 (| 0: 8 slices) as raw values; block sizes 128, 77, 128, 3",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "scope": "mono",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "scope": "mono",
+      "params": {
+       "rec": 1,
+       "bars": 1.6,
+       "pad": 12.7,
+       "slices": 2.2
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "scope": "mono",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "rs1",
+       "outR"
+      ],
+      "to": [
+       "c",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 160,
+   "playing": true,
+   "blocks": [
+    128,
+    77,
+    128,
+    3
+   ],
+   "nb": 3000,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 1713,
+     "frame": 143936,
+     "id": "rs1",
+     "n": 144000,
+     "sr": 48000,
+     "bars": 2,
+     "tempo": 160,
+     "pad": 12,
+     "slices": 8,
+     "hashL": "56a0e41b",
+     "hashR": "f8425dbc"
+    }
+   ],
+   "out": "e82466c8"
+  }
+ ]
+}

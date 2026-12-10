@@ -130,6 +130,9 @@ int main() {
     { FitResult hs = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u | THUNDER_LIVE_CAP_STRETCH, 0, false); bool st = false; for (auto& r : hs.reasons) if (r.code == "stretch") st = true;
       CHECK(!st, "with THUNDER_LIVE_CAP_STRETCH (n1/live-stretch) a sync 2 instrument is no reason to fall back"); }
     { bool st = false; for (auto& r : songFit(synthSong, synthKit, thunder_live_caps(), 0, false).reasons) if (r.code == "stretch") st = true; CHECK(!st, "this build's caps carry STRETCH: no `stretch` reason"); }
+    { FitResult hs = songFit(synthSong, synthKit, THUNDER_LIVE_CAP_EFFECTS | 0x200u | THUNDER_LIVE_CAP_CHAINS_SC, 0, false); std::string c2; for (auto& r : hs.reasons) c2 += r.code + " ";   // C3: a build with the chains sidechain plays scin / scout
+      CHECK(c2.find("sidechain") == std::string::npos, "with CAP_CHAINS_SC no sidechain reason: %s", c2.c_str()); }
+    CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_CHAINS_SC) != 0, "C3: every build reports CAP_CHAINS_SC");
     const std::string emptyKit = R"({"voices":[]})";
     CHECK(songFit(R"({"insts":[],"chainOn":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "an empty song fits");
 #ifdef THUNDER_HAVE_PUMP
@@ -162,7 +165,9 @@ int main() {
     // the song-level reasons the verifier found missing: Resample, a pump module in a chain, an unknown module, lxp with key follow, MIDI clock follow
     { const uint32_t caps = THUNDER_LIVE_CAP_EFFECTS | 0x200u;
       auto codesOf = [&](const std::string& song, FitContext ctx = FitContext()) { std::string c; for (auto& r : songFit(song, emptyKit, caps, 0, true, ctx).reasons) c += r.code + " "; return c; };
-      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})").find("resample") != std::string::npos, "resample");
+      CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})").find("resample") != std::string::npos, "resample (a core without THUNDER_LIVE_CAP_RESAMPLE)");
+      { std::string c; for (auto& r : songFit(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"trackIn"},{"type":"resample"}]}})", emptyKit, caps | THUNDER_LIVE_CAP_RESAMPLE, 0, true).reasons) c += r.code + " ";
+        CHECK(c.find("resample") == std::string::npos && (thunder_live_caps() & THUNDER_LIVE_CAP_RESAMPLE), "C4: with the takes built (this core's caps) a Resample module is no reason: '%s'", c.c_str()); }
       // C4: a pump module in a chain is serviced (LiveHost::collect -> ChainsHost::serviceSpares): no longer a reason; without the pump library it plays dry, with a warning (songfit.h)
       CHECK(kPumpInChainServiced, "C4: chain pump modules are serviced");
       CHECK(codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").find("pump-in-chain") == std::string::npos, "a pump module in a chain is no reason: '%s'", codesOf(R"({"insts":[],"chainOn":[true],"chainPatch":{"modules":[{"type":"pecho"}]}})").c_str());
@@ -175,6 +180,9 @@ int main() {
       FitContext lx; lx.lxpActive = true; FitContext ck; ck.clockIn = true;
       CHECK(codesOf(R"({"insts":[{"kf":true}]})", lx).find("lxp") != std::string::npos, "lxp with a key-follow instrument");
       CHECK(codesOf(R"({"insts":[{"kf":false}]})", lx).empty() && codesOf(R"({"insts":[{"kf":true}]})").empty(), "lxp alone, or kf alone, is no reason");
+      { std::string c; for (auto& r : songFit(R"({"insts":[{"kf":true}]})", emptyKit, caps | THUNDER_LIVE_CAP_LXP, 0, true, lx).reasons) c += r.code + " ";   // n1/live-lxp: the engine transposes (thunder_live_lxp)
+        CHECK(c.find("lxp") == std::string::npos, "lxp with key follow is no reason with THUNDER_LIVE_CAP_LXP: '%s'", c.c_str());
+        CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_LXP) != 0, "every build sets THUNDER_LIVE_CAP_LXP"); }
       CHECK(codesOf(R"({"insts":[]})", ck).find("clock-follow") != std::string::npos, "clock follow"); }
     const std::string js = h.json(7);
     CHECK(js.find("\"t\":\"fit\"") != std::string::npos && js.find("\"rev\":7") != std::string::npos && js.find("\"ok\":false") != std::string::npos, "fit json: %s", js.c_str());

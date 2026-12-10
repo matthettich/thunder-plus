@@ -41,6 +41,24 @@
 // a song whose transport differs from the previous plan's (the plan says so: newSong) replaces the host's; otherwise the host's (moved by tempo events) stays.
 // MEMORY (ruling D7): one TOTAL budget per host. plan() adds up, BEFORE building anything, the bytes the engine says each node's patch needs (chains_module_bytes: cmem.inc) over the nodes the plan would have, counting
 // the second set that exists during a swap, and refuses the whole plan over the budget (noop, overBudget()).
+// SIDECHAIN (C3, the web rule with its line refs). A chains module with a Source (`sck`: Sidechain In / Comp, the
+// shared Compressor, Noise gate, Bus Comp, Glue Comp, Envelope filter) hears ctx.key(sck) (chains-worklet.js:18-23, 6195-6199): 0 Self; 1..8 Send n: what every
+// Sidechain Out of every node sent to n; 9.. Track (sck - 9): that track's own sound. The page wires them around the nodes (index.html makePlayer, beta d4ce0aa):
+//   TAPS  (24125-24156): tapNode() merges `buses[t].inp` (TRIM out) of the tracks keyTrackList() picks (22026: sorted, t < NT, at most 32) into ONE ChannelMerger, one
+//         channel each, connected to input 2 of every node while chnTaps(patch) (22047: a SCK_TYPES module whose saved params.sck picks a track). The node's tapMap is
+//         that list. A DAG: the node hears the tap of the SAME quantum. HERE: Mixer::setTaps (mix.h) makes the down-mix before any track runs; the hook hands the node
+//         one pointer per track (index = track, no tapMap: the engine's channel k is track k), null for a track the page does not merge (the engine reads zeros).
+//   SENDS (24157-24169): every node's output 1 (8 channels: its Sidechain Outs) -> sendBus (a GainNode: the sum) -> a DelayNode of 128 / sr -> input 3 of every node,
+//         while chnSends(patch) (22049: a Sidechain Out, or a SCK_TYPES module whose saved params.sck is 1..8). One block late, whatever order the nodes run in.
+//         HERE: each node writes its sends into a buffer of its own track; at the start of the next Mixer::render (the block hook) the buffers of the nodes that
+//         wrote are summed (ascending track: the first copied, the others added, float32) into the one buffer every node reads in that block. A node removed or
+//         replaced by a commit still has its last block heard once (the page's delay line still holds it).
+//   The tap mask and whether sends are wired are worked out on the CONTROL thread by plan() (sidechainOf), carried by the plan, and set by commit(). The hook and the
+//   block hook allocate nothing, lock nothing, free nothing; the send buffers are made with the host. A chains node never sleeps (no silence skip in the engine
+//   or the hook), so a keyed node always runs while its key sounds; a tapped track that is silent (or has no voice at all) gives a tap of zeros.
+//   NOT CHROME: Chrome's DelayNode reads float32(128 / sr) x sr = 127.9999986 frames, so its output blends 1.4e-6 of the next sample in; and in a cycle Chrome's pull
+//   order decides which nodes' sends are one block old. Here: exactly one quantum, the JS comment's rule (chains-worklet.js:527-531). The host's blocks must be the
+//   128-frame quantum (SongRenderer, LiveHost); a hook call longer than 128 frames passes no sends (counted: sendLong).
 #ifndef THUNDER_CHAINS_CHOST_H
 #define THUNDER_CHAINS_CHOST_H
 #include <cstdint>
@@ -59,6 +77,25 @@ constexpr int kChainsHostEvents = 4096;   // events waiting for their block: 32 
 constexpr size_t kChainsHostDefaultBudget = (size_t)1536 << 20;   // 1.5 GiB for all the nodes of a host (D7); a phone host passes less
 constexpr size_t kChainsNodeOverhead = 300 << 10;                 // what a node holds besides its patch: 128 tracks of input and bus buffers, the sends (about 280 KB), rounded up
 
+// C4 (RESAMPLE TAKES, live). A Resample module in a node records Bars bars of what reaches it and hands the take to its engine's queue (audio thread: two buffer pairs made with the module, nothing allocated;
+// chains.h). The page's worklet posts the same take to the page ({op:'resample', value:{id, L, R, sr, bars, tempo, pad, slices, track}}), which loads it into a pad (index.html resampleIn / resampleApply).
+// Here the CONTROL thread takes the takes out of the nodes' queues (drainTakes: in serviceSpares, the steady path, and in settle(), before a plan that swapped a patch out or removed a node is deleted: a queued take
+// points into the patch it was recorded by, chains.h THE LIFETIME RULE) and COPIES each into a ChainsTake the host keeps until popTake(). The module's buffers go back to it at once.
+// ONE MODULE, MANY NODES: every node holds the whole patch, so one Resample module records on every node that runs it, and the page keeps the LOUDEST take of a module id (resampleIn: peak = max |x| over every 7th sample of
+// L and R; a later take replaces the kept one only if its peak is strictly greater; the others are dropped). The host applies the same rule to the takes of one id still waiting here, so it never keeps two of the same id
+// (the page's choice is unchanged: it would have dropped the quieter one; and the memory and the bridge carry one take, not one per node). At most kChainsHostTakes distinct takes wait; a new one beyond that, or one whose copy
+// cannot be allocated, is dropped and counted (takesDropped()). An offline host (live = false) keeps nothing: the takes are released unread.
+constexpr int kChainsHostTakes = 8;
+struct ChainsTake {
+  int track = -1;                // the node (track 0..31) whose take this is (the page's value.track)
+  char id[48] = {};              // the module id (value.id)
+  int n = 0;                     // frames (value.L.length)
+  double sr = 0, tempo = 0;      // value.sr, value.tempo
+  int bars = 0, pad = 0, slices = 0;   // value.bars (1, 2, 4, 8), value.pad (io.p.pad | 0), value.slices (0, 4, 8, 16, 32)
+  float peak = 0;                // the page's peak (above)
+  std::unique_ptr<float[]> L, R; // n floats each (float32, as the worklet's Float32Array)
+};
+
 // The song's transport the nodes get (tempo, lpb, ticks); `playing` is true from sample 0 in an offline render (index.html:25862).
 struct ChainsSongTransport { double tempo = 120, lpb = 4, ticks = 6; bool operator==(const ChainsSongTransport& o) const { return tempo == o.tempo && lpb == o.lpb && ticks == o.ticks; } };
 
@@ -73,6 +110,7 @@ struct ChainsHostStats {
   uint64_t refused = 0;           // plans refused whole (the patch, or no memory)   (control side)
   uint64_t overBudget = 0;        // plans refused for the memory budget              (control side)
   uint64_t busyRefused = 0;       // plan() calls refused because a plan was in flight (control side)
+  uint64_t sendLong = 0;          // C3: hook calls longer than one 128-frame quantum: no sends passed (cannot happen in SongRenderer / LiveHost)
 };
 
 // What plan() makes and commit() adopts. See the ownership protocol above.
@@ -89,6 +127,8 @@ class ChainsPlan {
   size_t bytes() const { return bytes_; }                // what the nodes of the plan need in all (during a swap: the second patch included)
   size_t patchBytes() const { return patchBytes_; }      // what one node's patch needs (cmem.inc)
   const BusPlan& bus() const { return bus_; }
+  uint32_t taps() const { return taps_; }                // C3: the tracks the page merges into the nodes' input 2 (0: the patch picks no track, or nothing is connected)
+  bool sends() const { return sends_; }                  // C3: the nodes' sends are wired (chnSends)
   bool full() const { return full_; }                    // a WHOLE-PATCH plan (not keep-patch): the nodes' patches are swapped / replaced (the audio side counts them: records older than the latest one are stale)
   int retiredPatches() const { return nOldPatch_; }      // after commit(): the patches it swapped out (the control thread frees them with the plan)
   int retiredNodes() const { return nOldNode_; }         // after commit(): the nodes it replaced or removed
@@ -98,7 +138,7 @@ class ChainsPlan {
   friend class ChainsHost;
   struct Trk { int track = 0; chains::ChainsNode* node = nullptr; /* the node after this plan (not owned) */ chains::ChainsNode* fresh = nullptr; /* owned until commit */ waves::PatchImpl* patch = nullptr; bool remove = false; int nBus = 0; uint8_t busMap[kMixFeedMax] = {}; };
   Trk trk_[kSongNT]; int nTrk_ = 0;
-  BusPlan bus_; uint32_t nodeMask_ = 0; int refused_ = 0; bool overBudget_ = false, noop_ = false, committed_ = false, settled_ = false, newSong_ = false, full_ = true; size_t bytes_ = 0, patchBytes_ = 0; ChainsSongTransport song_;
+  BusPlan bus_; uint32_t nodeMask_ = 0; int refused_ = 0; bool overBudget_ = false, noop_ = false, committed_ = false, settled_ = false, newSong_ = false, full_ = true, sends_ = false; uint32_t taps_ = 0; size_t bytes_ = 0, patchBytes_ = 0; ChainsSongTransport song_;
   chains::ChainsNode* oldNode_[kSongNT] = {}; int nOldNode_ = 0;       // filled by commit()
   waves::PatchImpl* oldPatch_[kSongNT] = {}; int nOldPatch_ = 0;
 };
@@ -107,7 +147,7 @@ class ChainsHost {
  public:
   explicit ChainsHost(double sampleRate, size_t budgetBytes = kChainsHostDefaultBudget, bool live = false);   // control thread. live: the nodes are made with inlineService off (see LIVE)
   ~ChainsHost();                             // deletes the nodes it adopted (nothing may be running)
-  bool valid() const { return ev_ != nullptr; }   // false: the event array could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
+  bool valid() const { return ev_ != nullptr && sendBuf_ != nullptr; }   // false: the event array (or C3's send buffers) could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
   ChainsHost(const ChainsHost&) = delete; ChainsHost& operator=(const ChainsHost&) = delete;
   void serviceNan();   // CONTROL THREAD (audit W-3): every settled node's modules that went non-finite get their fresh object made here, and the old ones freed (ChainsEngine::serviceNanRemakes). Call it from the control loop.
   // CONTROL THREAD (C4, the pump service() driver): serviceNan's work AND the pump modules' spare instances (ChainsEngine::serviceSparesOf on every settled node's current patch): the dead instances the audio side handed back are
@@ -115,6 +155,10 @@ class ChainsHost {
   // currentPatch() (the patch its audio side runs now; a patch swapped out by a commit not yet settled is freed by this same thread, with its plan, so it is never serviced while freed). One control thread; call it from the
   // control loop (LiveHost::collect) after the settles. Supersedes serviceNan (it runs the W-3 remakes too).
   void serviceSpares();
+  // C4 (RESAMPLE TAKES, above). CONTROL THREAD. serviceSpares() and settle() collect the takes; popTake() hands out the oldest waiting one (false: none). takesDropped(): takes dropped (store full, or no memory for the copy).
+  bool popTake(ChainsTake* out);
+  uint64_t takesDropped() const { return takesDropped_; }
+  int takesWaiting() const { return (int)takes_.size(); }
 
   // The heard set of an offline mix (pass(): index.html:25909-25913 keepT = audible tracks that have notes, busStemPlan adds the buses a kept track feeds, busClosure (:25823) the audible sources of every kept bus).
   // audible: Mixer::audibleMask(); noteTracks: bit t = the song plays a note on track t. (A stem's heard set is the stem's own: SongRenderer::setStem.)
@@ -140,6 +184,15 @@ class ChainsHost {
   void play(double tempo, double lpb, double ticks);   // the page's chainsTempo at the end of tStart: the WHOLE song transport {tempo, lpb, ticks} (V4), playing true
   void stop();
   void param(std::string_view id, std::string_view name, double v);
+
+  // C3 (SIDECHAIN above): the page's keyTrackList / chnTaps / chnSends over the patch alone. taps: bit t = track t (t < NT) is picked by a module's saved params.sck
+  // (Math.round(+sck) > 8: track round - 9), and only when chnTaps holds (any pick, a track past NT included); sends: chnSends. CONTROL THREAD (reads JSON).
+  static void sidechainOf(Json chainPatch, uint32_t* taps, bool* sends);
+  // C3: SongRenderer::setChains(false): the mixer's chain hooks, block hook and taps off, the bus plan left to the caller. AUDIO THREAD (or before the first block).
+  void detach(Mixer& mix);
+  uint32_t tapMask() const { return tapMask_; }   // AUDIO THREAD (tests)
+  bool sendsOn() const { return sendOn_; }        // AUDIO THREAD (tests)
+  const float* sendIn(int k) const { return k >= 0 && k < chains::kSends ? sendBuf_.get() + (size_t)k * chains::kBlock : nullptr; }   // AUDIO THREAD (tests): what every node hears on send k this block
 
   // The mixer's hook (Mixer::setChain): the bus's feeds -> NodeIn.feeds in bus-map order, ChainsNode::process in place on the track's pair.
   static void hook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed* feeds, int nFeeds);
@@ -183,6 +236,15 @@ class ChainsHost {
   std::unique_ptr<Ev[]> ev_; int nEv_ = 0;   // on the heap (made with the host, control side): a host on a 1 MB stack (MSVC) must not hold 160 KB of events
   uint32_t pkWatch_ = 0; float pk_[kSongNT][4] = {};   // M3, AUDIO: the tapped tracks and their running peaks {inL, inR, outL, outR}
   ChainsHostStats st_;
+  // C4: the takes collected from the nodes (CONTROL THREAD only: filled by drainNode's sink, emptied by popTake)
+  static void takeSink(void* user, int focus, const chains::ResampleTake& t);
+  void drainNode(chains::ChainsNode* n) { if (n) n->engine().drainTakes(); }
+  std::vector<ChainsTake> takes_; uint64_t takesDropped_ = 0;
+  // C3 (SIDECHAIN above), AUDIO side. sendBuf_: (1 + kSongNT) x kSends x kBlock floats, made with the host: [0] the sum every node hears this block, [1 + t] what node t
+  // sent this block. sendW_: bit t = node t wrote its sends this block (summed by the next block hook); inZero_: the sum is all zeros (nothing to clear again).
+  static void blockHook(void* user, int frames, double t0);
+  Mixer* mix_ = nullptr; uint32_t tapMask_ = 0; bool sendOn_ = false;
+  std::unique_ptr<float[]> sendBuf_; uint32_t sendW_ = 0; bool inZero_ = true;
 };
 
 }  // namespace thunder

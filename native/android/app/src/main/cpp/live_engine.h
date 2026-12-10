@@ -25,6 +25,7 @@
 #include "short_read_fade.h"
 #include "thread_guard.h"
 #include "live_events.h"
+#include "pad_filler.h"   // SfHostState (n1/live-soundfont)
 #include "thunder/live.h"
 
 namespace tpa {
@@ -205,8 +206,12 @@ class LiveEngine {
   std::string drainEvents() { return events_.drain(); }
   size_t eventsDropped() const { return events_.dropped(); }
   int64_t audioCalls() const { return calls_.load(std::memory_order_relaxed); }
+  // n1/live-soundfont: this engine's SoundFont state (pad_filler.h applySfPads): written inside call() tasks (the control thread), its refused bits read by SongFit from any thread (atomics).
+  SfHostState& sfState() { return sf_; }
+  const SfHostState& sfState() const { return sf_; }
 
  private:
+  SfHostState sf_;
   struct Task {
     std::function<int(thunder_live*)> fn;
     std::mutex m; std::condition_variable cv; bool done = false; bool abandoned = false; bool started = false; int rc = 0;   // started / abandoned: under m
@@ -288,6 +293,7 @@ class LiveEngine {
 
   EventQueue events_;
   std::vector<float> telT_, telR_;
+  std::vector<float> rsL_, rsR_; int64_t rsRid_ = 0;   // C4: the poller's scratch for thunder_live_resample_poll (grown to the take's length on E_LIMIT) and the take numbers of chains.resample events
   std::vector<char> stateTxt_;                // ML-3d: the poller's scratch for thunder_live_fx_state_poll            // ML: the poller's scratch for thunder_live_fx_tel_poll (made at create)
   std::mutex sm_;                             // the status (poller writes, anyone reads)
   struct Status {

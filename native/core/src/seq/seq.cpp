@@ -483,6 +483,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   for (int t = 0; t < kSeqTracks; t++) for (int k = 0; k < FXSLOTS; k++) { const Json A = t >= MT ? S_.mfx : S_.tfx.at((size_t)t), f = A.at((size_t)k); const std::string_view ty = truthy(f) ? f.get("type").asStr() : std::string_view();
     need_[t][k] = ty == "flex" ? 1 : ty == "sgate" ? 2 : ty == "retrig" ? 3 : 0; }
   fb0_ = o_.freeBt > 0 && std::isfinite(o_.freeBt) ? o_.freeBt : 0;
+  lx_ = o_.lx;   // LXP: the opts' value until the live host's setLx (seq.h)
   tr_.reset(new Tr[kSeqTracks]); lfS_.reset(new LfSt[(size_t)kSeqTracks * kLfN]);
   buildCounters();
   for (int t = 0; t < kSeqTracks; t++) fresh(tr_[t]);
@@ -516,6 +517,7 @@ bool Seq::takeOver(const Seq& old) {
   if (&old == this || old.sess_ != sess_ || old.ids_.size() > ids_.size()) return false;
   for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[t];
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
+  lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
   for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
   time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
@@ -1052,7 +1054,11 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
             uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::Ramp); const uint32_t n = cnt ? (*cnt)++ : 0; rk = (int)(n % (uint32_t)Y) * X * (up ? 1 : -1); } }
         double firstRate = 0;
         // KEY FOLLOW instruments: live transpose and the song's scale, before PIT / FIN. HUMAN TIME / HUMAN VEL
-        const bool kf = I.kf; const int lx = kf && o_.live ? o_.lx : 0;
+        // LIVE TRANSPOSE (LXP, index.html:23998 `lx = kf && o.live ? lxp.st : 0`): added to the note before the scale snap, on KEY FOLLOW instruments only, in a live play only.
+        // The native live host plays with live false and wake true (live_host.cpp play()), so `wake` counts as live here; a render or a golden run has neither (and lx_ 0 anyway).
+        // lx_ is read here, when the note is BOOKED (stepped, up to `lead` ahead), never again: a change (setLx) is heard from the next step, as the page's
+        // worklet hears `lxp.st = d.st | 0` from its next seq.step(); notes already booked or sounding keep the transpose they were booked with.
+        const bool kf = I.kf; const int lx = kf && (o_.live || o_.wake) ? lx_ : 0;
         const int sScale = T.hasScl ? T.sclScale : hasGscl_ ? gsclScale_ : S_.scale, sRoot = T.hasScl ? T.sclRoot : hasGscl_ ? gsclRoot_ : S_.sroot;
         const auto nOf = [&](int x) { const double b = x + ctsp + I.tsp + T.tsp + nrnd + lx; return (kf ? degStep(sScale, sRoot, scaleSnap(sScale, sRoot, b), rk) : b + rk) + pit; };
         const double hut = (double)ci(I.hut, 0, 50) / 1000, huv = (double)ci(I.huv, 0, 90) / 100;
