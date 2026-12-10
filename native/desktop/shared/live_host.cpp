@@ -312,6 +312,7 @@ bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* jso
     if (!eng->chainsOn()) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CHAINS;
 #endif
     song = songText_; kit = kitText_; fitFn = fitFn_; }
+  if (!(flags & 4)) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CLOCK_FOLLOW;   // n1/clock-follow: the core follows the clock only after `clock.follow {on}`; until then clock-in still needs the page's engine (SongFit `clock-follow`)
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
   ctx.sfGmFont = haveGmFont(web); ctx.sf = fitEng ? &fitEng->sfState() : nullptr;   // n1/live-soundfont
   tpa::FitResult r = (fitFn ? fitFn : FitFn(tpa::songFit))(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, hasLxr(), ctx);

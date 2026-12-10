@@ -119,7 +119,7 @@ void BridgeSession::run(const std::string& raw) {
 
 void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
-  if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
+  if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
       c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree) {
     const std::string msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}";
     err(type, msg);
@@ -133,9 +133,12 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
     case Op::MidiCfg:
       if (io_.midi) { const std::string bad = io_.midi->applyCfg(c.outs, c.clockOut, c.gear); if (!bad.empty()) err("midi.cfg", bad); }
       else err("midi.cfg", "this shell has no MIDI (hello.caps.midi is false)");
-      if (c.clockIn != clockFollow_.load()) { clockFollow_ = c.clockIn; applyClockFollow();   // n1/clock-follow: the core follows the clock (CAP bit 25); the reader stops sending it to the page
+      if (c.clockIn != clockFollow_.load()) { clockFollow_ = c.clockIn;   // midi.clkIn: a fit flag only; the core follows the clock only after `clock.follow` (below)
          if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } }
       break;
+    case Op::ClockFollow: {   // n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the reader stops sending the clock bytes to the page. Only a page that lets the native engine play the song sends it.
+      const bool on = c.st != 0; if (on != followOn_.load()) { followOn_ = on; applyClockFollow(); if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } }
+      break; }
     case Op::SongLoad: {
       const int id = idOfTail(c.raw); lastRev_ = revOfTail(c.raw);
       const LoadResult r = host_.songLoad(c.raw);
@@ -248,7 +251,7 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
 // n1/clock-follow: the page's `midi.clkIn` (midi.cfg clockIn) to the core (thunder_live_clock_enable) and to the MIDI reader (clock bytes go to the core, not the page). Called on the session's thread: from midi.cfg and
 // from the hello (an engine that was rebuilt starts with follow off). Without the cap (an old core) nothing changes: the bytes keep going to the page, which follows (SongFit gives `clock-follow` then).
 void BridgeSession::applyClockFollow() {
-  const bool on = clockFollow_.load();
+  const bool on = followOn_.load();
   const bool capOk = host_.active() && (host_.liveCaps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW) != 0;
   if (capOk) { const int rc = host_.call([=](thunder_live* L) { return thunder_live_clock_enable(L, on ? 1 : 0); }); if (rc != 0) { err("midi.cfg", "clock follow: the engine refused (" + std::to_string(rc) + ")"); if (io_.midi) io_.midi->setClockIn(false); return; } }
   if (io_.midi) io_.midi->setClockIn(on && capOk);
@@ -272,7 +275,7 @@ void BridgeSession::hello(const Call& h) {
   startPump();
   if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) setInCfg(ic); }
   const uint32_t caps = host_.liveCaps();
-  applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (midi.cfg clockIn, kept in clockFollow_) is given to it again
+  applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (`clock.follow`, kept in followOn_) is given to it again
   int outLat = 0; long long padBudget = (long long)128 << 20;
   { thunder::JsonDoc d; const std::string st = host_.statusJson(); if (d.parse(st)) outLat = (int)d.root().num("outLat", 0); }
   { thunder::JsonDoc d; const std::string st = host_.statsJson(); if (d.parse(st)) padBudget = (long long)d.root().num("padBudget", (double)padBudget); }

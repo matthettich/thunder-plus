@@ -1051,6 +1051,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFit(J
 #ifdef THUNDER_HAVE_LXR
   lxr = thunder_lxr_api() != nullptr;
 #endif
+  if (!(flags & 4)) caps &= ~(uint32_t)THUNDER_LIVE_CAP_CLOCK_FOLLOW;   // n1/clock-follow: bit 2 = `clock.follow` is on; until then clock-in needs the page's engine
   tpa::FitContext ctx; ctx.lxpActive = (flags & 1) != 0; ctx.clockIn = (flags & 2) != 0;
   ctx.sfGmFont = haveAssets(); ctx.sf = fitEng ? &fitEng->sfState() : nullptr;   // n1/live-soundfont
   return jstr(env, tpa::songFit(*song, kit ? std::string_view(*kit) : std::string_view(), caps, 0, lxr, ctx).json(rev));

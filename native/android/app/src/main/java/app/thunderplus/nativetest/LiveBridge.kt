@@ -27,7 +27,8 @@ object LiveBridge {
     /** What only the page knows and SongFit needs (songfit.h FitContext): bit 0 live transpose on (lxp st != 0), bit 1 external MIDI clock follow (midi.cfg clockIn; set by H2's MIDI handling). */
     @Volatile private var lxpActive = false
     @Volatile var clockFollow = false
-    private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0)
+    @Volatile private var followOn = false   // n1/clock-follow: `clock.follow {on}`; bit 2 of the fit flags (without it SongFit keeps `clock-follow`)
+    private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0) or (if (followOn) 4 else 0)
     /** The fit event again (a condition the verdict depends on changed). */
     fun refit() { if (LiveEngine.active) emit(LiveNative.nativeFit(lastRev, fitFlags())) }
     private val pump = PumpScheduler { r -> val f = timers.scheduleWithFixedDelay(r, 20, 20, TimeUnit.MILLISECONDS); { f.cancel(false); Unit } }   // P2-3: owns the future behind its own lock
@@ -112,7 +113,7 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.TakeFree -> RecInput.takeFree(c.take)
             is BridgeTranslator.LiveCall.MidiCfg -> {
                 LiveMidi.apply(ctx, c).let { if (it.isNotEmpty()) err("midi.cfg", it) }
-                if (c.clockIn != clockFollow) { clockFollow = c.clockIn; LiveNative.nativeClockFollow(c.clockIn); refit() }   // n1/clock-follow: the engine follows the clock (CAP bit 25)
+                if (c.clockIn != clockFollow) { clockFollow = c.clockIn; refit() }   // midi.clkIn: a fit flag only; the core follows the clock after `clock.follow`
                   // clock follow is a fallback condition (SongFit clock-follow, F6)
             }
             is BridgeTranslator.LiveCall.SongLoad -> {
@@ -136,6 +137,7 @@ object LiveBridge {
                 reply(id, JSONObject().put("ok", fitOk).put("pending", FlatJson.bool(fit, "pending") ?: false).put("rev", lastRev).put("reasons", org.json.JSONArray(reasons)).put("warn", org.json.JSONArray(warn)))
             }
             is BridgeTranslator.LiveCall.PadsCommit -> { puts.sweep(force = true); check("pads.commit", LiveNative.nativePadsPublish()) }   // transfers still open at the commit never finished: released (F5)
+            is BridgeTranslator.LiveCall.ClockFollow -> { if (c.on != followOn) { followOn = c.on; LiveNative.nativeClockFollow(c.on); refit() } }   // n1/clock-follow (-2 no engine: kept for the next one, jni re-applies at engine start)
             is BridgeTranslator.LiveCall.Lxp -> { check(type, LiveNative.nativeLxp(c.st)); val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (live.h thunder_live_lxp); the flag is SongFit's (no `lxp` reason with CAP_LXP)
             is BridgeTranslator.LiveCall.PadChop -> check("pad.chop", LiveNative.nativePadChop(c.pad, c.loopSecs, c.nSlices, c.slices))
             is BridgeTranslator.LiveCall.PdcSet -> check("pdc.set", LiveNative.nativePdcSet(c.mode))
