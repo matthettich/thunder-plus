@@ -46,6 +46,8 @@ object LiveNative {
     external fun nativeHold(at: Long): Int
     external fun nativeLead(seconds: Double, at: Long): Int
     external fun nativePerf(what: Int, index: Int, v: Double, at: Long): Int
+    /** n1/clock-follow: the page's midi.clkIn (midi.cfg clockIn): thunder_live_clock_enable, and the MIDI reader sends clock bytes to the core, not the page. 0 applied; -2 no engine (kept for the next); -3 a core without THUNDER_LIVE_CAP_CLOCK_FOLLOW. */
+    external fun nativeClockFollow(on: Boolean): Int
     /** n1/live-lxp: thunder_live_lxp (live transpose, semitones -128..127; applied at the next quantum, no `at`). -2: no engine. */
     external fun nativeLxp(st: Int): Int
     external fun nativeMetersWant(hz: Double): Int

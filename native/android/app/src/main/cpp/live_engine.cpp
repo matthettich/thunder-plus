@@ -559,6 +559,13 @@ std::string LiveEngine::statusJson() {
   return b;
 }
 
+bool LiveEngine::clockIn(uint64_t token, const uint8_t* bytes, int n, int64_t ns) {
+  std::shared_lock<std::shared_mutex> rd(lifeM_);   // destroy() cannot free the host while this runs
+  if (!L_) return false;
+  const int64_t hf = cbNs_.load(std::memory_order_relaxed) > 0 ? hostFrameAt(ns) : -1;   // -1: no callback yet, so no place on the host's frame count
+  return thunder_live_clock_in(L_, token, bytes, n, ns, hf) == THUNDER_LIVE_OK;
+}
+
 int64_t LiveEngine::engineOffset() {
   std::shared_lock<std::shared_mutex> rd(lifeM_);
   int64_t o = 0;

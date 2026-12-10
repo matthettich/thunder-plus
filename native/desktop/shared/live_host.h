@@ -56,6 +56,7 @@ class MidiControl {
   virtual std::string applyCfg(const std::vector<std::string>& outs, const bool clockOut[4], const double gear[4]) = 0;   // `midi.cfg`: "" = applied, else the first refusal's text
   virtual void publish() = 0;                                                                                              // the `midi.ports` event now
   virtual bool running() const = 0;                                                                                        // the MIDI host runs on the current engine
+  virtual void setClockIn(bool) {}                                                                                         // n1/clock-follow: `midi.cfg` clockIn: the reader hands F8 / FA / FB / FC / F2 to the core instead of the page (default: nothing to do, a fake MIDI)
 };
 
 // One stereo f32 output. The shell's miniaudio device (audio_miniaudio.cpp), a real-time null device (audio_null.cpp: CI, headless), or a test's hand-driven one.

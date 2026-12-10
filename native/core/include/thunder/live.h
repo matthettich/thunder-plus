@@ -927,8 +927,8 @@ const char* thunder_fx_type_name(int type_id);
    the AUDIO thread applies them at the top of the next quantum, with the page's rules and numbers:
      TEMPO   timestamps in ms (`ns` / 1e6), the last 49 kept, started again after a gap over 1000 ms; from 25 stamps on bpm = 60000 / (24 * (T[last] - T[0]) / (n - 1)), kept only in 20 .. 400. With a Start running
              the tempo is acted on every 6th tick (a sixteenth), with none on every tick. It is applied like thunder_live_bpm (Seq::setBpm, the exact value, no rounding), from the Seq's next step.
-     PHASE   while a play follows the clock (slave, running, a booked beat): ours = Seq::bt + (ta - Seq::btT) * bpm / 60, err = (ticks since Start - 1) / 24 + inOff - ours (beats; ta = `host_frame` as a time), and for |err| < 2
-             target = bpm * (1 + clamp(err / 2, -lim, lim)), lim 0.08 when |err| > 0.05 else 0.03. A tick with host_frame < 0 has no phase step (the plain tempo). NOT built: the page's Gear-delay term (clkLat).
+     PHASE   while a play follows the clock (slave, running, a booked beat): ours = Seq::bt + (ta - Seq::btT) * bpm / 60, err = (ticks since Start - 1) / 24 + inOff - ours (beats; ta = `host_frame` less the output latency of thunder_live_host_stats, in the engine's time), and for |err| < 2
+             target = bpm * (1 + clamp(err / 2, -lim, lim)), lim 0.08 when |err| > 0.05 else 0.03. An |err| under 1e-9 beats counts as 0 (NOT the page's: it is float noise, and with it a steady clock gives exactly the clock's tempo). A tick with host_frame < 0 has no phase step (the plain tempo). NOT built: the page's Gear-delay term (clkLat).
      SOURCE  the first `src` that sends clock is followed until it has been quiet for 2 s (the page's clkFrom). A different `src` meanwhile is ignored (counted in `ignored`).
      STOP    FC: running ends; if a play follows the clock it is stopped (the STOP command's own code, applied at that quantum); `slave` ends.
      START   FA / FB: the ticks since Start are counted from here, a play still running is stopped, `slave` begins and a play is made FROM THE CONTROL SIDE: a play builds a SeqSession and plans and cannot be built on the
@@ -962,8 +962,8 @@ int thunder_live_clock_enable(thunder_live* L, int on);
    entries (rows NULL with n 0: none). Replaces the previous plan. Errors: E_ARG (bad options, a row outside 0 .. 255, a beat that is negative or not finite, reserved not 0, n out of range), E_MEMORY. */
 int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);
 /* CLOCK-IN thread (one thread at a time). One MIDI message: bytes[0] = F8 / FA / FB / FC (n >= 1) or F2 with its two data bytes (n = 3); any other status is ignored (returns 0). `src`: the input port's token (any
-   value; the shell's port token). `ns`: the OS time of the message in nanoseconds (the page's timeStamp * 1e6; the tempo estimate uses the DIFFERENCES, so any monotonic clock). `host_frame`: the host frame at which the
-   message is HEARD (the shell's hostFrameAt(ns); the page's p2a), or -1 when not known. Returns 0 (queued, or ignored), E_STATE (follow is off or the handle is dead), E_ARG, E_BUSY (ring full: counted, the record is lost). */
+   value; the shell's port token). `ns`: the OS time of the message in nanoseconds (the page's timeStamp * 1e6; the tempo estimate uses the DIFFERENCES, so any monotonic clock). `host_frame`: the host frame being RENDERED when
+   the message arrived (the shell's hostFrameAt(ns)); the core takes the output latency off it so that our beat is HEARD with the tick (the page's p2a), or -1 when not known. Returns 0 (queued, or ignored), E_STATE (follow is off or the handle is dead), E_ARG, E_BUSY (ring full: counted, the record is lost). */
 int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame);
 /* ANY thread. Fills `out` (its `size` first; E_ARG for a NULL or a size below 4). */
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out);

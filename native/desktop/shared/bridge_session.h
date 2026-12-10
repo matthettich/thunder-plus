@@ -86,6 +86,7 @@ class BridgeSession {
   void check(const std::string& where, int rc);
   void startPump();
   void announce();
+  void applyClockFollow();   // n1/clock-follow (bridge_session.cpp)
   int fitFlags() const { return (lxpActive_ ? 1 : 0) | (clockFollow_ ? 2 : 0); }
 
   LiveHost& host_;

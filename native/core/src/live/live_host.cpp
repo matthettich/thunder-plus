@@ -2209,9 +2209,10 @@ void LiveHost::clockTick(const ClockRec& r, int64_t qStart) {
   if (ca_.inK % 6) return;   // act every sixteenth
   double target = bpm;
   if (playing && ca_.slave && ca_.run && sq->hasBtT() && r.hostFrame >= 0) {
-    const double ta = (double)(r.hostFrame - off_) / sr_;
+    const double ta = (double)(r.hostFrame - (int64_t)outLat_.load(std::memory_order_relaxed) - off_) / sr_;   // the frame RENDERED at the tick's time, less the output latency: the beat that is HEARD with the tick
     const double ours = sq->bt() + (ta - sq->btT()) * sq->bpm() / 60.0;
-    const double err = (double)(ca_.inK - 1) / 24.0 + ca_.inOff - ours;
+    double err = (double)(ca_.inK - 1) / 24.0 + ca_.inOff - ours;
+    if (std::fabs(err) < 1e-9) err = 0;   // NOT the page's: below a billionth of a beat the compare is float noise (125.00000000000003 for 125); a steady clock then runs the song at exactly the clock's tempo
     target = clock_phase(bpm, err);
   }
   if (playing) sq->setBpm(target);   // the page's setTempoLive: the Seq runs the exact value

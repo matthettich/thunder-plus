@@ -1579,6 +1579,11 @@ endif()
 # NC: the core-rendered metronome click (docs/port/CLICK-NOTES.md)
 thunder_live_test(test_live_metro test_live_metro.cpp)
 add_test(NAME live_metro COMMAND test_live_metro)
+thunder_live_test(test_clock_follow test_clock_follow.cpp)   # n1/clock-follow: MIDI clock follow in the core (live.h section 10): tempo vs the page's formula, start / stop / continue / SPP, equality with a normal play
+add_test(NAME clock_follow COMMAND test_clock_follow)
+thunder_live_test(test_clock_follow_alloc test_clock_follow_alloc.cpp)   # n1/clock-follow: no allocation on the audio path while clocks arrive
+add_test(NAME clock_follow_alloc COMMAND test_clock_follow_alloc)
+set_tests_properties(clock_follow_alloc PROPERTIES SKIP_RETURN_CODE 77)
 thunder_live_test(test_live_metro_alloc test_live_metro_alloc.cpp)
 add_test(NAME live_metro_alloc COMMAND test_live_metro_alloc)
 set_tests_properties(live_metro_alloc PROPERTIES SKIP_RETURN_CODE 77)

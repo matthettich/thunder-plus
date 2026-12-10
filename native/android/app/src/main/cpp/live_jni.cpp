@@ -482,12 +482,16 @@ bool liveTsRead(void*, tpa::TsPair* p) {
   return true;
 }
 
+// n1/clock-follow: the page's midi.clkIn (wanted: set by nativeClockFollow, kept over engine restarts) and whether the CORE follows now (active: wanted and the engine accepted thunder_live_clock_enable).
+std::atomic<bool> g_clockWanted{false}, g_clockActive{false};
+
 // H2: a message from a device's MIDI port: one bridge event. `f` = the host frame of that moment (the CLOCK events map it to wall time); note messages are kept when the queue must drop.
 void midiInSink(uint64_t token, int64_t ns, const tpa::MidiInMsg& m) {
   std::shared_ptr<tpa::LiveEngine> e;
   { std::lock_guard<std::mutex> lk(g_inMu); e = g_inEng; }
   if (!e) return;
   const int64_t now = ns > 0 ? ns : monoNs();
+  if (g_clockActive.load(std::memory_order_relaxed) && tpa::midiInIsClock(m) && e->clockIn(token, m.b, m.len, now)) return;   // n1/clock-follow: the core follows the clock; the page does not see these bytes
   e->pushEvent(tpa::midiInJson(e->hostFrameAt(now), now, token, m), tpa::midiInIsNote(m));
 }
 
@@ -612,6 +616,8 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
     { std::lock_guard<std::mutex> lk(g_inMu); g_inEng = eng; }
     tpa::setMidiInSink(&midiInSink);
     tpa::midiInStart();
+    g_clockActive.store(false, std::memory_order_relaxed);
+    if (g_clockWanted.load() && (thunder_live_caps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW)) g_clockActive.store(eng->call([](thunder_live* L) { return thunder_live_clock_enable(L, 1); }) == 0, std::memory_order_relaxed);   // n1/clock-follow: a rebuilt engine starts with follow off
   }
   { std::lock_guard<std::mutex> dl(g_dev);   // resolved before the stream runs: the status call reads the xrun count and buffer size through these (under g_dev)
     g.aaLib = dlopen("libaaudio.so", RTLD_NOW);
@@ -1124,6 +1130,18 @@ TPA_JNI_CATCH("nativePlayEx", THUNDER_LIVE_E_MEMORY)
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeHold(JNIEnv*, jobject, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_hold(L, at); });  TPA_JNI_CATCH("nativeHold", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLead(JNIEnv*, jobject, jdouble s, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lead(L, s, at); });  TPA_JNI_CATCH("nativeLead", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePerf(JNIEnv*, jobject, jint what, jint index, jdouble v, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_perf(L, what, index, v, at); });  TPA_JNI_CATCH("nativePerf", THUNDER_LIVE_E_MEMORY) }
+// n1/clock-follow: the page's midi.clkIn (midi.cfg clockIn) -> thunder_live_clock_enable and the MIDI reader's routing (clock bytes to the core, not the page). 0: applied; -2: no engine (the setting is kept for the next one);
+// -3: this core has no THUNDER_LIVE_CAP_CLOCK_FOLLOW (the page follows the clock itself, SongFit gives `clock-follow`).
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeClockFollow(JNIEnv*, jobject, jboolean on) { TPA_JNI_TRY
+  const bool want = on != JNI_FALSE; g_clockWanted.store(want);
+  if (!(thunder_live_caps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW)) { g_clockActive.store(false); return -3; }
+  auto eng = g.eng.get(); if (!eng) { g_clockActive.store(false); return -2; }
+  if (!want) g_clockActive.store(false, std::memory_order_relaxed);   // the reader stops routing first; then the core
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_clock_enable(L, want ? 1 : 0); });
+  g_clockActive.store(want && rc == 0, std::memory_order_relaxed);
+  return rc;
+  TPA_JNI_CATCH("nativeClockFollow", THUNDER_LIVE_E_MEMORY) }
+
 // n1/live-lxp: the page's live transpose (live.h thunder_live_lxp: KEY FOLLOW instruments, from the next note the sequencer books)
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLxp(JNIEnv*, jobject, jint st) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lxp(L, st); });  TPA_JNI_CATCH("nativeLxp", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }

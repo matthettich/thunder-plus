@@ -227,6 +227,7 @@ void MidiManager::readerMain() {
         struct Ctx { tpa::LiveEngine* e; uint64_t token; int64_t ns; MidiManager* m; } ctx{eng.get(), p->e.token, ns > 0 ? ns : hostNowNs(), this};
         p->parser.feed(buf, n, [](void* u, const tpa::MidiInMsg& m) {
           Ctx* c = static_cast<Ctx*>(u);
+          if (c->m->clockIn_.load(std::memory_order_relaxed) && tpa::midiInIsClock(m) && c->e->clockIn(c->token, m.b, m.len, c->ns)) { c->m->inMsgs_.fetch_add(1, std::memory_order_relaxed); return; }   // n1/clock-follow: the core follows it; the page does not see it
           c->e->pushEvent(tpa::midiInJson(c->e->hostFrameAt(c->ns), c->ns, c->token, m), tpa::midiInIsNote(m));
           c->m->inMsgs_.fetch_add(1, std::memory_order_relaxed);
         }, &ctx);

@@ -174,6 +174,9 @@ class LiveEngine {
   int64_t hostFrameNow() const { return cfg_.renderAhead ? (int64_t)ring_.readPos() : frame0_; }
   // The engine offset (host frame - engine frame), thunder_live_engine_offset: wait-free, any thread. 0 when no host.
   int64_t engineOffsetRT() const { int64_t o = 0; if (L_) thunder_live_engine_offset(L_, &o); return o; }   // AUDIO thread only (no lock: the stream is stopped before destroy()); every other thread uses engineOffset()
+  // n1/clock-follow: one clock / transport message (F8 FA FB FC, F2) of a MIDI input to the core (thunder_live_clock_in; live.h section 10). The MIDI reader thread only (one at a time); wait-free in the core,
+  // no allocation. true = the core took it (the shell then does NOT send it to the page); false = follow is off, no host, or the ring was full (the shell sends it on as a `midi.in` event as before).
+  bool clockIn(uint64_t token, const uint8_t* bytes, int n, int64_t ns);
   // A bridge event made by the shell itself (midi.in, midi.ports ...): goes out with the core's, in the same drained list. Any thread.
   void pushEvent(std::string json, bool critical) { events_.push(std::move(json), critical); }
   // Called by the poller thread for every STATE record (state 0 stopped, 1 playing, 2 ended, 3 held). Set before startThreads.
