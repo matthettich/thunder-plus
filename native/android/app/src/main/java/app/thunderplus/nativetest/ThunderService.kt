@@ -80,12 +80,19 @@ class ThunderService : Service() {
 
     /** startForeground for the live notification: mediaPlayback, plus microphone while an input is open with RECORD_AUDIO granted (REC (c)). The microphone type is refused when the app is not in the foreground (Android 14): then mediaPlayback alone. */
     private fun startLive(n: Notification) {
-        if (RecInput.serviceWantsMic(this)) {
-            try { startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); return }
+        val mic = RecInput.serviceWantsMic(this)
+        val want = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or (if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        if (want == heldType) { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n); return }   // content-only update: never re-ask for the type (a background re-ask can be refused on Android 14)
+        if (mic) {
+            try { startForeground(NOTIF_ID, n, want); heldType = want; return }
             catch (e: Exception) { android.util.Log.i("ThunderService", "microphone type refused: $e") }
         }
-        startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        val media = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        if (heldType == media) { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n); return }
+        startForeground(NOTIF_ID, n, media); heldType = media
     }
+
+    private var heldType = 0   // the type last passed to startForeground (main thread / service thread only)
 
     @Volatile private var lastLive: Notification? = null
 

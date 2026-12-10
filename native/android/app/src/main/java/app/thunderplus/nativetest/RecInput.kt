@@ -71,7 +71,6 @@ object RecInput {
 
     // ---- dev.list --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
     fun devList(ctx: Context): JSONObject {
-        val named = try { RecDevices.fromAudioManager(ctx) } catch (e: Exception) { Log.i(TAG, "AudioManager: $e"); emptyList() }
         val rows = deviceRows(ctx)
         lastListJs = rows.toString()
         return withAudio(JSONObject().put("ok", true).put("devices", rows).put("out", "").put("in", wantedIn))
