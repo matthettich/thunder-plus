@@ -214,6 +214,7 @@ object LiveBridge {
         }
         // 1 Dec: a NEW page knows nothing of a run the engine still plays (the screen was closed and opened again while a song played): its PLAY would layer over it. The run ends and a remembered resume is dropped.
         LiveSession.disarm(); stopIfSounding()
+        RecInput.watch(ctx) { exec.execute { try { RecInput.devChanged(ctx, ::emit) } catch (e: Throwable) { Log.i(TAG, "devChanged: $e") } } }   // REC (c): hot-plug `dev` events (idempotent)
         RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
         val caps = LiveNative.nativeCaps()
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }

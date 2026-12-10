@@ -12,6 +12,9 @@ object MicPolicy {
     fun decide(granted: Boolean, pending: Boolean, askedAtMs: Long, nowMs: Long): MicAsk =
         if (granted) MicAsk.GO else if (pending && nowMs - askedAtMs in 0 until STALE_MS) MicAsk.WAIT else MicAsk.ASK
 
+    /** True when the foreground service may carry the microphone type: an input is open (or opening), the permission is granted, Android 11+ (the type's constant exists from API 30; 14+ also needs the app in the foreground, which the caller's try/catch covers). */
+    fun fgsMic(inputOpen: Boolean, granted: Boolean, sdk: Int): Boolean = inputOpen && granted && sdk >= 30
+
     /** The refusal text for an ask that did not go. ASK: the prompt was just shown (or the system will not show it again: the text then says where to allow it). */
     fun text(a: MicAsk): String = when (a) {
         MicAsk.GO -> ""

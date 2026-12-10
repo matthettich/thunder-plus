@@ -6,6 +6,8 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- REC (c): the foreground service also carries the microphone type while an input is open (RecInput.kt, ThunderService.startLive), so capture goes on with the screen off. Only started with RECORD_AUDIO granted and the app in the foreground. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- WAKE_LOCK (1 Dec; deliberately absent before, WORKPLAN A3: "audio from a foreground service of type mediaPlayback does not need it". The audio does not; the render-ahead thread may): ONE partial wake lock,
          "ThunderPlus:play", held only while a song plays and always with a timeout (LiveSession.updateWake, WakePolicy.kt). Reason: the Fold with the screen off ran its ring dry 48 times with the service alone, and the lock asks
@@ -68,6 +70,6 @@
         <service
             android:name=".ThunderService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:foregroundServiceType="mediaPlayback|microphone" />
     </application>
 </manifest>

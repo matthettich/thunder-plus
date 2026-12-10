@@ -25,6 +25,10 @@ object RecInput {
     @Volatile private var pending = false
     @Volatile private var askedAt = 0L
     @Volatile private var wantedIn = ""
+    private var openInId = ""      // the id of the open input (worker thread only), for the hot-plug rule
+    private var lastListJs: String? = null   // the last device list sent or seen (worker thread only): `dev changed` goes out when it differs
+    @Volatile private var appCtx: Context? = null
+    @Volatile private var devCb: android.media.AudioDeviceCallback? = null
     private var inCfgKey = ""   // sr / buf / id of the open input: the same request does not reopen it (the desktop's `same`)
     /** True while the capture is open: LiveBridge's pump drains its events only then. */
     @Volatile var active = false; private set
@@ -67,10 +71,64 @@ object RecInput {
 
     // ---- dev.list --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
     fun devList(ctx: Context): JSONObject {
-        val named = try { RecDevices.fromAudioManager(ctx) } catch (e: Exception) { Log.i(TAG, "AudioManager: $e"); emptyList() }
-        val rows = RecDevices.list(try { JSONArray(RecNative.nativeRecDevices()) } catch (e: Exception) { JSONArray() }, named)
+        val rows = deviceRows(ctx)
+        lastListJs = rows.toString()
         return withAudio(JSONObject().put("ok", true).put("devices", rows).put("out", "").put("in", wantedIn))
     }
+
+    private fun deviceRows(ctx: Context): JSONArray {
+        val named = try { RecDevices.fromAudioManager(ctx) } catch (e: Exception) { Log.i(TAG, "AudioManager: $e"); emptyList() }
+        return RecDevices.list(try { JSONArray(RecNative.nativeRecDevices()) } catch (e: Exception) { JSONArray() }, named)
+    }
+
+    // ---- hot-plug (the desktop's devWatch / devFallback): an AudioDeviceCallback tells the bridge worker, which sends `dev changed` and closes an open input that went away ----------------
+    /** Registers the callback once (idempotent). Called from the bridge worker (hello). The callback runs on the main looper and only hands over to [post] (the bridge worker): no enumeration, no JNI, nothing blocking there. */
+    fun watch(ctx: Context, post: () -> Unit) {
+        if (devCb != null) return
+        appCtx = ctx.applicationContext
+        try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
+            val cb = object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { if (added?.any { it.isSource } != false) post() }
+                override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { if (removed?.any { it.isSource } != false) post() }
+            }
+            am.registerAudioDeviceCallback(cb, android.os.Handler(android.os.Looper.getMainLooper()))
+            devCb = cb
+        } catch (e: Exception) { Log.i(TAG, "registerAudioDeviceCallback: $e") }
+    }
+
+    /** The service ends: drop the callback. Any thread. */
+    fun unwatch(ctx: Context) {
+        val cb = devCb ?: return
+        devCb = null
+        try { (ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager)?.unregisterAudioDeviceCallback(cb) } catch (e: Exception) { Log.i(TAG, "unregisterAudioDeviceCallback: $e") }
+    }
+
+    /** On the bridge worker after the callback: `{t:dev, kind:changed, devices}` when the list differs from the last one the page has (not before the page listed once), then the desktop's fallback: an open input that is gone from the list (or whose stream was lost) ends its take and closes, and the page gets `{t:dev, kind:lost, which:in, id}`. */
+    fun devChanged(ctx: Context, emit: (String) -> Unit) {
+        val rows = deviceRows(ctx); val js = rows.toString()
+        val before = lastListJs
+        if (before != null && js != before) emit("{\"t\":\"dev\",\"kind\":\"changed\",\"devices\":$js}")
+        lastListJs = js
+        if (!active) return
+        val info = parse(RecNative.nativeRecInfo())
+        val lostNow = info.optBoolean("open", false) && info.optBoolean("lost", false)
+        if (lostNow || RecDevices.gone(openInId, RecDevices.idsOf(rows))) {
+            val id = openInId
+            closeKeepTake("the input device went away", emit)
+            emit(JSONObject().put("t", "dev").put("kind", "lost").put("which", "in").put("id", id).toString())
+        }
+    }
+
+    // ---- the foreground service's microphone type (Android 14: only started while the app is in the foreground with RECORD_AUDIO granted; dropped when the input closes) ---------------
+    private fun setMic(on: Boolean) {
+        if (micFgs == on) return
+        micFgs = on
+        ThunderService.refreshType()
+    }
+    /** True while the service should carry the microphone type: an input is open or opening. Read by ThunderService. */
+    @Volatile var micFgs = false; private set
+    fun serviceWantsMic(ctx: Context): Boolean = MicPolicy.fgsMic(micFgs, granted(ctx), android.os.Build.VERSION.SDK_INT)
 
     // ---- dev.open (the input only; the output is the shell's own) ---------------------------------------------------------------------------------------------------------------
     /** An open input that goes away (or is replaced) while a take runs: the take is ended and kept (the page gets `rec.done` with the partial take), then the input closes. */
@@ -80,11 +138,13 @@ object RecInput {
             val r = parse(RecNative.nativeRecStop())
             if (r.optBoolean("ok", false)) emit(JSONObject().put("t", "rec.done").put("take", r.optInt("take")).put("partial", true).put("why", why).put("frames", r.optLong("frames")).put("sr", r.optLong("sr")).put("nch", r.optInt("nch")).toString())
         }
-        RecNative.nativeRecClose(); active = false; inCfgKey = ""
+        RecNative.nativeRecClose(); active = false; inCfgKey = ""; openInId = ""
+        setMic(false)
     }
 
     fun devOpen(ctx: Context, c: BridgeTranslator.LiveCall.DevOpen, emit: (String) -> Unit, err: (String, String) -> Unit): JSONObject {
         var inErr = ""
+        appCtx = ctx.applicationContext
         if (c.hasIn) {
             wantedIn = c.inId
             if (c.inId.isEmpty()) closeKeepTake("the input was closed", emit)
@@ -98,8 +158,9 @@ object RecInput {
                     else if (RecDevices.parseId(c.inId) == null) { closeKeepTake("the input changed", emit); inErr = "not a device id: ${c.inId}" }
                     else {
                         closeKeepTake("the input changed", emit)
+                        setMic(true)   // the service takes the microphone type BEFORE the stream opens (permission is granted here; the app is in the foreground: the page just asked)
                         val r = parse(RecNative.nativeRecOpen(c.inId, sr, c.buf))
-                        if (r.optBoolean("ok", false)) { inCfgKey = key; active = true } else inErr = r.optString("err", "the input did not open")
+                        if (r.optBoolean("ok", false)) { inCfgKey = key; active = true; openInId = c.inId } else { inErr = r.optString("err", "the input did not open"); setMic(false) }
                     }
                     if (inErr.isNotEmpty()) err("dev.open", "the input did not open: $inErr")
                 }
@@ -171,6 +232,7 @@ object RecInput {
     /** A new page session (hello) or the service going down: the page re-sends dev.open itself, so nothing stays open for a page that is gone. */
     fun closeAll() {
         try { RecNative.nativeRecClose() } catch (e: Throwable) { Log.i(TAG, "close: $e") }
-        active = false; inCfgKey = ""; wantedIn = ""
+        active = false; inCfgKey = ""; wantedIn = ""; openInId = ""; lastListJs = null
+        setMic(false)
     }
 }
