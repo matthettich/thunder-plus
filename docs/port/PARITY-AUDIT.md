@@ -1,5 +1,7 @@
 # Web vs native parity audit
 
+**Percent complete (owner, 10 Dec 2026): always from this file, never by hand.** Run `python3 native/tools/parity-score.py`: it scores the Android and Desktop columns of sections 1 to 12 (DONE / DONE-CI / PAGE 1, PARTIAL and UNKNOWN 0.5, FALLS BACK / MISSING / IN REVIEW 0, N/A left out) and prints a range and a "proven on hardware" figure. Keep each gap in ONE row and change its word when it lands, so a fixed item is never counted twice and the number only moves when a row does. A new web feature adds a row (the number can then fall: say so when reporting).
+
 Updated 10 Dec 2026 (native 21ebea3). Rows changed on 10 Dec say so; the rest is as written on 5 Dec. Source for the changes: beta's HANDOVER.md, 10 Dec 14:15 and 05:45 and the 9 Dec entries.
 
 Written 5 Dec 2026 (Opus, for the owner). Web app = `beta` (build 750). Native = `native` at e614c4a8a (#582). Read-only audit: no code changed.

@@ -50,16 +50,18 @@ use the REST form, for example `gh api repos/matthettich/thunder-plus/pulls -f t
    on `native` should touch the app's files.
 2. Read the status table (section 7). Take the first task that is not done and whose prerequisites are done. Never
    start a stage whose previous stage has not exited.
-3. If the task is marked **F** (Fable designs or builds): do not attempt it. Spawn a Fable agent with the brief, or add
-   it to section 9 and tell the owner. Stop there for that task; pick another only if it does not depend on it.
+3. If the task is marked **F** (Fable designs or builds): **owner's rule (10 Dec 2026): Opus and other models may build it
+   too; Fable reviews later and fixes as needed.** Build it (the manager, or a worker with the brief), mark the PR
+   title `[NEEDS FABLE REVIEW]`, list its audio-thread paths in the PR body, and add it to section 9 "For Fable".
 4. Otherwise write the brief (units: the template in section 6; N0 tasks: the wrapper at the top of section 10 around
    the task's own text), spawn
    one Sonnet worker in its own worktree, and wait. One worker per unit; at most two units at a time, and only when
    they touch different folders.
 5. When the worker reports: run the gate command yourself. PASS: open the PR into `native`, comment
-   `@coderabbitai review`, and if the task is **F-review**, get the Fable review (as in step 3) before merging. FAIL:
+   `@coderabbitai review`, and if the task is **F-review**, title it `[NEEDS FABLE REVIEW]` and add it to section 9 (step 3). FAIL:
    send the worker back once with the gate's output; a second fail goes to section 9 with what differs.
-6. Merge only when the gate passes, CodeRabbit's real findings are fixed, and any F-review is done.
+6. Merge when the gate passes and CodeRabbit's real findings are fixed. An F / F-review PR may merge before Fable's review
+   (owner, 10 Dec); it stays in "For Fable" until Fable has read it and fixed what it finds.
 7. Update the status table, add one dated line to `HANDOVER.md` on `beta` (what landed, what is next, what waits on
    the owner), and stop. Do not roll into the next task in the same session.
 
@@ -89,7 +91,7 @@ change a file outside `native/`.
 |---|---|---|---|
 | Manager | Opus (or Fable) | Keeps this plan's status table, writes briefs from the template (section 6), spawns workers, runs the gate commands, merges PRs into `native`, reports to the owner at stage exits | Judges audio quality or real-time safety by reading; changes a gate; skips a failed gate |
 | Worker | Sonnet | One unit per session: translate, build, make the gate pass. On `native`, inside `native/`, a Sonnet worker may write audio-thread code: the gate and, where marked, the Fable review are what make that safe. (The rule in `HANDOVER.md` that cheaper models never change audio code is about the app on `beta` and still holds there) | Touches anything outside its unit's folders; edits goldens to make a test pass |
-| Audio lead | Fable | Designs marked **F** below; reviews every PR marked **F-review** line by line (real-time safety, timing, numerics); decides when a gate itself is wrong | |
+| Audio lead | Fable | Reviews every **F** / **F-review** PR line by line (real-time safety, timing, numerics) after it is built, and fixes what it finds; decides when a gate itself is wrong. Owner, 10 Dec 2026: Opus and other models may build F work; Fable reviews later | |
 | Chores | Haiku | Branch sync, CI reruns, release notes, status table updates | |
 
 How the manager calls Fable: spawn an agent with `model: "fable"` if the session's agent tool offers it (untested from
