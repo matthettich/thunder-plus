@@ -6,7 +6,7 @@
 //   no-chains       the song has a chain on (song.chainOn) and the chain patch has modules, and caps lack THUNDER_LIVE_CAP_CHAINS (the host was built or created without F_CHAINS).
 //   sidechain       the chain patch has a Sidechain In / Out module (type scin / scout): "silent in this version" (live.h CHAINS paragraph: sidechain taps and sends are C3).
 //   fx-sidechain    a track / master effect slot whose Source / SC FROM is a track or a chains send (fx/fxhost.h fx_slot_sidechain), and caps lack THUNDER_LIVE_CAP_FX_SC (n1/fx-sidechain-sources: every build that has the bit feeds them, fxbank.h FX SIDECHAIN SOURCES).
-//   stretch         an instrument with sync 2 or 3, or with sx set (live.h NOT IN THIS API: the stretch, D10).
+//   stretch         an instrument with sync 2 or 3, or with sx set, and the engine lacks THUNDER_LIVE_CAP_STRETCH (n1/live-stretch: every build has it).
 //   font            a voice whose engine is `sf` that the live host cannot play (n1/live-soundfont): caps lack THUNDER_LIVE_CAP_SF; or its font is not the page's General MIDI font (v.sfFont set and not
 //                   "gm-fluidr3": user fonts live in the page's IndexedDB, which the shell cannot read); or the shell has no GM font file (FitContext::sfGmFont false); or the shell tried and the slot was refused
 //                   (FitContext::sf->isRefused: the budget, e.g. the whole-keyboard piano, 191 MB, in a phone's 128 MiB).

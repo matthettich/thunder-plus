@@ -26,6 +26,10 @@
 #define THUNDER_LIVE_CAP_CHAINS 0x200u   /* live.h of n1/c2-live (#311); a header without it never reports the bit, so a chains song falls back until #311 is merged */
 #endif
 
+#ifndef THUNDER_LIVE_CAP_STRETCH
+#define THUNDER_LIVE_CAP_STRETCH 0x1000000u   /* live.h (n1/live-stretch); a header without it never reports the bit, so a stretched song keeps falling back */
+#endif
+
 namespace tpa {
 
 namespace {
@@ -86,7 +90,7 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
   }
   // instruments: stretch; KEY FOLLOW with a live transpose on
   { const Json ins = S.arr("insts"); bool stretch = false, kf = false;
-    for (size_t i = 0; i < ins.size(); i++) { const Json v = ins.at(i); const int sy = (int)v.num("sync"); if (!stretch && (sy == 2 || sy == 3 || truthy(v.get("sx")))) { add(r, "stretch", "an instrument uses time-stretch (instrument " + std::to_string(i) + ")"); stretch = true; } if (truthy(v.get("kf"))) kf = true; }
+    for (size_t i = 0; i < ins.size(); i++) { const Json v = ins.at(i); const int sy = (int)v.num("sync"); if (!stretch && !(caps & THUNDER_LIVE_CAP_STRETCH) && (sy == 2 || sy == 3 || truthy(v.get("sx")))) { add(r, "stretch", "an instrument uses time-stretch (instrument " + std::to_string(i) + ")"); stretch = true; } if (truthy(v.get("kf"))) kf = true; }
     if (ctx.lxpActive && kf && !(caps & THUNDER_LIVE_CAP_LXP)) add(r, "lxp", "live transpose (LXP) is on and the song has key-follow instruments"); }
   if (ctx.clockIn) add(r, "clock-follow", "the page follows an external MIDI clock, which the new engine does not");
   // kit voices. No kit: no verdict (pending) however clean the song looks (verify-n2 F6); the shell asks again after kit.load.

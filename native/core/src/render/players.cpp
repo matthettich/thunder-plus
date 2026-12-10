@@ -72,10 +72,24 @@ void Players::note(const SeqEvent& e, const Seq& seq, const Song& song) {
     if (!v) { st_.notesVarMissing++; takeAll(e, pad); live_->take(e, pads_.kit[pad].choke); return; }
     b = v->buf; useVar = true;
   }
+  // STRETCH (n1/live-stretch): a sync 2 / 3 note plays its pad STRETCHED, as the page's startNote does with getBuf(ev.pad, ev.rev, ev.st) (index.html rtBuf): the buffer for (pad,
+  // stKey(ev.st)) that the control side rendered (render/stretch.h), at ev.rate from ev.ofsSec, with no shaping (b.noShape: the page's startNote never shapes it; varRec's rule above
+  // already says so for a synced instrument). The variation branch above is never taken for such a note (sync instruments skip it), as the page's `!ev.st` test.
+  //   AUDIO THREAD: a linear scan of the snapshot's table (<= kRenderStretch entries), a POD copy, a wait-free push. Nothing allocates, locks or blocks.
+  //   NOT THE WEB, only while a buffer is missing (a tempo the control side has not rendered yet: a TPO / tempo change it did not foresee): the nearest tempo of the same pad and
+  //   settings is played (counted: notesStretchStale), or, with none, the pad UNSTRETCHED as before this unit (counted: notesStretched); either way the control side is asked for it.
+  if (e.has & SH_ST) {
+    const StKey k = st_key_of(e);
+    if (const RenderStretch* s = pads_.findStretch(pad, k)) { b = s->buf; b.noShape = true; st_.notesStretchExact++; }
+    else {
+      if (stAsk_) { StretchAsk a; a.pad = pad; a.key = k; if (!stAsk_->push(a)) st_.stretchAskDropped++; }
+      if (const RenderStretch* n = pads_.nearStretch(pad, k)) { b = n->buf; b.noShape = true; st_.notesStretchStale++; }
+      else st_.notesStretched++;   // the pad unstretched at `rate` (the behaviour before the stretch port)
+    }
+  }
   if (VoicePool::shapedReverse(e, b)) { st_.notesShapedRev++; takeAll(e, pad); live_->take(e, pads_.kit[pad].choke); return; }   // (the page plays a reversed + shaped note: not this player's)
   if (VoicePool::playable(e, b)) { capPoly(e); live_->take(e, pads_.kit[pad].choke); }   // (a note the pool refuses touches nothing)
   sfpool_.take(e, &pads_.kit[pad]);   // the sampler's note takes the track's SoundFont voices over too (VoicePool::note does the sampler's own)
-  if (e.has & SH_ST) st_.notesStretched++;   // sync 2 / 3: the page plays the stretched pad; here the pad unstretched at `rate` (counted)
   if (pool_.note(e, seq.arp(e), b, pads_.kit[pad], seq.bpm())) { st_.notesPlayed++; if (useVar) st_.notesVar++; }
 }
 

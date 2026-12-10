@@ -26,6 +26,7 @@ static bool finite(double x) { return std::isfinite(x); }
 PadsSnap::~PadsSnap() {
   if (!owner) return;
   for (int k = 0; k < 2; k++) for (int p = 0; p < kRenderPads; p++) if (hold[k][p]) owner->release(hold[k][p]);
+  for (int i = 0; i < kRenderStretch; i++) if (holdSt[i]) owner->release(holdSt[i]);
 }
 
 PadsHost* PadsHost::create(const Players& pl) {
@@ -44,6 +45,7 @@ PadsHost* PadsHost::create(const Players& pl) {
 PadsHost::~PadsHost() {
   delete slot_; slot_ = nullptr;   // the snapshots (pending, current, returned) go: their references are released into the retired list
   for (int k = 0; k < 2; k++) for (int p = 0; p < kRenderPads; p++) if (cur_[k][p]) { release(cur_[k][p]); cur_[k][p] = nullptr; }
+  while (nSt_ > 0) dropStretchAt(nSt_ - 1);
   while (retired_) { PadBuf* b = retired_; retired_ = b->nextRetired; freeBuf(b); }   // the audio side has stopped: nothing can read them
 }
 
@@ -162,7 +164,66 @@ int PadsHost::setSfParams(int pad, const sf::PadParams& P) {
   stage_.sf[pad].P = P; return kOk;
 }
 
+// ---- STRETCH ------------------------------------------------------------------------------------------------------------------------------------------------------
+bool PadsHost::hasStretch(int pad, const StKey& k) const { for (int i = 0; i < nSt_; i++) if (st_[i].pad == pad && st_[i].key == k) return true; return false; }
+
+size_t PadsHost::stretchBytesFor(int pad, const StKey& k) const {
+  if (pad < 0 || pad >= kRenderPads || !cur_[0][pad] || !stage_.chop.has(pad)) return 0;
+  const PadBuf* src = cur_[0][pad];
+  const int64_t N = stretch_frames(k, src->rate, THUNDER_RENDER_MAX_PAD_FRAMES);
+  return N > 0 ? (size_t)N * (src->stereo ? 2 : 1) * sizeof(float) : 0;
+}
+
+void PadsHost::dropStretchAt(int i) {
+  release(st_[i].b);   // the table's reference; a snapshot that names it keeps its own until it is collected
+  for (int j = i; j + 1 < nSt_; j++) st_[j] = st_[j + 1];
+  nSt_--; st_[nSt_] = StEnt();
+}
+
+bool PadsHost::dropOldestStretch(uint64_t pin) {
+  int o = -1;
+  for (int i = 0; i < nSt_; i++) if (st_[i].used < pin && (o < 0 || st_[i].used < st_[o].used)) o = i;
+  if (o < 0) return false;
+  dropStretchAt(o); return true;
+}
+
+void PadsHost::pruneStretch() {
+  for (int i = nSt_ - 1; i >= 0; i--) { const StEnt& e = st_[i]; const PadBuf* c = cur_[0][e.pad];
+    if (!c || c->epoch != e.srcEpoch || !stage_.chop.has(e.pad) || stage_.chop.loop(e.pad) != e.loop) dropStretchAt(i); }
+}
+
+int PadsHost::addStretch(int pad, const StKey& k, size_t maxBytes, uint64_t pin) {
+  if (pad < 0 || pad >= kRenderPads) return kArg;
+  for (int i = 0; i < nSt_; i++) if (st_[i].pad == pad && st_[i].key == k) {   // there already (still from the same samples and loop? publish() prunes, so check here too)
+    const PadBuf* c = cur_[0][pad];
+    if (c && c->epoch == st_[i].srcEpoch && stage_.chop.has(pad) && stage_.chop.loop(pad) == st_[i].loop) { st_[i].used = stClock_++; return kOk; }
+    dropStretchAt(i); break; }
+  const PadBuf* src = cur_[0][pad];
+  if (!src || !stage_.chop.has(pad)) return kArg;
+  const double loop = stage_.chop.loop(pad);
+  const int64_t N = stretch_frames(k, src->rate, THUNDER_RENDER_MAX_PAD_FRAMES);
+  if (N <= 0) return kArg;
+  const size_t n = (size_t)N * (src->stereo ? 2 : 1);
+  if (n * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES) return kArg;   // the per-pad ceiling of setPad
+  if (n * sizeof(float) > maxBytes) return kOver;
+  if (nSt_ == kRenderStretch && !dropOldestStretch(pin)) return kFull;
+  const int64_t ns = stretch_scratch(k, src->rate, N);
+  float* mem = new (std::nothrow) float[n]();   // zeroed: `new Float32Array(outN)`
+  int32_t* scratch = ns > 0 ? new (std::nothrow) int32_t[(size_t)ns] : nullptr;
+  PadBuf* b = (mem && (ns <= 0 || scratch)) ? newBuf() : nullptr;
+  if (!b) { delete[] mem; delete[] scratch; return kNoMem; }
+  // rtBuf: stretchData of the left channel, and of the right one when the pad is stereo (each from its own samples; the same key, loop and rate)
+  bool ok = stretch_render(src->L(), src->frames, src->rate, loop, k, mem, N, scratch);
+  if (ok && src->stereo) ok = stretch_render(src->R(), src->frames, src->rate, loop, k, mem + N, N, scratch);
+  delete[] scratch;
+  b->mem = mem; b->frames = (int)N; b->rate = src->rate; b->stereo = src->stereo; b->held = n * sizeof(float); bytes_ += b->held;
+  if (!ok) { release(b); return kArg; }   // (retired at once; collect() frees it: no voice can be on it)
+  StEnt& e = st_[nSt_++]; e.pad = pad; e.key = k; e.b = b; e.srcEpoch = src->epoch; e.loop = loop; e.used = stClock_++;
+  return kOk;
+}
+
 int PadsHost::publish() {
+  pruneStretch();
   PadsSnap* s = new (std::nothrow) PadsSnap();
   if (!s) return kNoMem;
   s->owner = this; s->id = nextId_;
@@ -187,6 +248,10 @@ int PadsHost::publish() {
       else { sp.font = nullptr; sp.pr = nullptr; sp.pcm = nullptr; sp.epoch = 0; }
     }
     std::sort(s->pads.var.begin(), s->pads.var.end(), [](const RenderVar& a, const RenderVar& b) { return RenderPads::varLess(a, b.ii, b.kind, b.num, b.pad); });
+    // STRETCH: every entry of the table, with a reference each (the buffer's own epoch: a voice on a stretched buffer holds that buffer, not the pad's)
+    s->pads.nSt = 0;
+    for (int i = 0; i < nSt_; i++) { const StEnt& e = st_[i]; addRef(e.b); s->holdSt[i] = e.b;
+      RenderStretch& r = s->pads.st[s->pads.nSt++]; r.pad = e.pad; r.key = e.key; r.buf = VoiceBuf(); r.buf.data = e.b->L(); r.buf.data2 = e.b->R(); r.buf.len = e.b->frames; r.buf.sr = e.b->rate; r.buf.epoch = e.b->epoch; }
   } PS_CATCH_NOMEM { delete s; return kNoMem; }
   if (!slot_->publish(s)) { delete s; return kFull; }   // (the builder still holds its references: nothing retires)
   nextId_++;

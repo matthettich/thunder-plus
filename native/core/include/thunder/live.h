@@ -73,7 +73,7 @@
                 caps word says which optional parts the build has.
 
    NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
-                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the stretch (sync 2 / 3, sx: D10); the U04 drum module (U04's
+                thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
                 seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
                 the host (keys, previews and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
@@ -261,6 +261,13 @@ typedef struct thunder_live_stats {
      so the wake allocates nothing in the audio thread; fx_remakes counts only the instances still made in the audio thread (a wake with no matching spare, a plugin that went bad). */
   uint32_t fx_spare_adopts;     /* wakes that took a spare instance (no allocation in the audio thread) */
   uint32_t fx_spare_dropped;    /* spare requests the ring had no room for (the slot asks again at its next block) */
+  /* APPENDED by n1/live-stretch (the size rule; THUNDER_LIVE_CAP_STRETCH). notes_stretched (above) is now only the stretched notes that found NO stretched buffer of their pad and kind. */
+  int32_t notes_stretch_exact;  /* audio: stretched notes that played their own stretched buffer (as the page) */
+  int32_t notes_stretch_stale;  /* audio: stretched notes that played the nearest tempo's buffer while theirs was being rendered */
+  uint32_t stretch_ask_dropped; /* audio: requests for a missing buffer the ring (64) had no room for (the next note asks again) */
+  uint32_t stretch_renders;     /* control: stretched buffers rendered */
+  uint32_t stretch_refused;     /* control: stretched buffers NOT rendered: over max_pad_bytes, the table (64) full of buffers the plan wants, out of memory */
+  uint32_t stretch_buffers;     /* control: stretched buffers in the table now */
 } thunder_live_stats;
 int thunder_live_stats_get(const thunder_live* L, thunder_live_stats* out);
 
@@ -442,7 +449,7 @@ int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at
    its value after {t:'engine', up:true}). The page sends whole semitones from -60 to +67 (a key minus 60 or 48); the range here is -128 .. 127, beyond it E_ARG (the JS takes any int; a value the page
    cannot send would only make inaudible pitches). E_BUSY: ring full, nothing changed. Renders (render.h) never transpose: as the page's renders and MIDI files, they use the song as written. */
 int thunder_live_lxp(thunder_live* L, int semitones);
-#define THUNDER_LIVE_CAP_LXP 0x80000u     /* bit 19 (n1/live-lxp; the next free bit on 9 Dec: the lead renumbers on merge if another branch took it): thunder_live_lxp exists and the live sequencer applies it (set in every build) */
+#define THUNDER_LIVE_CAP_LXP 0x80000u     /* bit 19: thunder_live_lxp exists and the live sequencer applies it (set in every build) */
 
 /* CONTROL. RESET TRACK (Players::stopTrack, players.h:47: the track's voices in the sampler, SoundFont and live pools let go over 4 ms at max(now, at); a voice booked later never sounds). The page
    republishes the song FIRST (a song_publish), then calls this. track 0 .. 31. */
@@ -479,9 +486,17 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
 int thunder_live_low_latency(thunder_live* L, int on);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
-#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build; bits 15..19 are left to other work in flight) */
-#define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* bit 21 (C3; the lead may renumber on merge): the chains host plays a patch's sidechain: Sidechain In / Comp and every Source (sck) hear the tracks' own sounds (taps, same quantum) and the Sidechain Out sends (one quantum late), chost.h SIDECHAIN. Set in every build; SongFit no longer refuses a scin / scout song where it is set */
-#define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* bit 22 (n1/fx-sidechain-sources; the lead may renumber on merge): a track / master effect slot whose Source / SC FROM is a track (its own sound, the TRIM output, mono, the same quantum) or a chains send (one quantum late) hears it, as the page's fxKeySync wires it (fxbank.h FX SIDECHAIN SOURCES). Set in every build; SongFit no longer gives `fx-sidechain` where it is set */
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 25 */
+#define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* bit 21 (C3): the chains host plays a patch's sidechain: Sidechain In / Comp and every Source (sck) hear the tracks' own sounds (taps, same quantum) and the Sidechain Out sends (one quantum late), chost.h SIDECHAIN. Set in every build; SongFit no longer refuses a scin / scout song where it is set */
+#define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* bit 22 (n1/fx-sidechain-sources): a track / master effect slot whose Source / SC FROM is a track (its own sound, the TRIM output, mono, the same quantum) or a chains send (one quantum late) hears it, as the page's fxKeySync wires it (fxbank.h FX SIDECHAIN SOURCES). Set in every build; SongFit no longer gives `fx-sidechain` where it is set */
+/* STRETCH (n1/live-stretch; render/stretch.h). A note of a SYNC GRANULAR / LOOP / OLDSCHOOL instrument (sync 2 / 3, sx) plays its pad STRETCHED, as the page's startNote (rtBuf): the
+   stretched buffer is rendered on the CONTROL thread (index.html stretchData / oldschoolData, bit for bit) from the pad's samples and its pad_chop loop, kept with the pads (it counts
+   against max_pad_bytes like a pad) and published with them. Which buffers: every stretched instrument of the published song at the tempos the song reaches by itself (its BPM and
+   its literal TPO tempos) and at the last thunder_live_bpm tempo, made by song_publish, pads_publish and bpm (bpm renders BEFORE it queues the tempo, so the first note at the new
+   tempo finds its buffer); a note whose buffer is still missing (a tempo nobody foresaw: RND on a TPO, ...) asks for it and thunder_live_collect renders it, and meanwhile plays the
+   buffer of the nearest tempo with the same settings (stats.notes_stretch_stale), or the pad unstretched when there is none (stats.notes_stretched). A pad with no pad_chop loop
+   has no stretch (its notes are not chopped either). Set in every build; no new call. */
+#define THUNDER_LIVE_CAP_STRETCH 0x1000000u   /* bit 24 (renumbered on merge: 19 LXP, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE) */
 
 /* ---- 6. EFFECTS AND MASTER -------------------------------------------------------------------------------------------------------------------------------- */
 /* Need F_EFFECTS (else E_STATE). tfx effects only (ids 0 .. 33 and the JS cores 93 .. 103: fxhost.h); a pump effect (kind 200 and up) is hosted too (FX1: PumpSlot), but a pump slot has no FXV / fx_param yet (a slot whose

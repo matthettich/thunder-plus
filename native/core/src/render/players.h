@@ -12,14 +12,22 @@
 
 #include "engine/live_pool.h"
 #include "render/render.h"
+#include "rt/spsc.h"
 
 namespace thunder {
+
+// STRETCH (n1/live-stretch): the audio thread's request for a stretched buffer no snapshot has yet (pad + key); the live host's control thread pops it in collect(), renders the
+// buffer (render/stretch.h) and publishes it with the pads. A small POD: the ring copies it.
+struct StretchAsk { int pad = -1; StKey key; };
+typedef Spsc<StretchAsk, 64> StretchAskRing;
 
 // The note-routing counters (RenderStats's fields of the same names are copied from here).
 struct PlayerStats {
   int notes = 0, notesPlayed = 0, notesNoPad = 0, notesMidiOnly = 0, notesShapedRev = 0;
   int notesLive = 0, notesSf = 0, notesSfPlayed = 0, notesVar = 0, notesVarMissing = 0, notesUnshaped = 0, notesStretched = 0;
   int notesLivePlayed = 0;                              // notes of a live pad a node sounded (a subset of notesLive)
+  int notesStretchExact = 0, notesStretchStale = 0;     // STRETCH: notes of a sync 2 / 3 instrument that played their own stretched buffer / the nearest one of the same kind (RenderPads::nearStretch)
+  uint32_t stretchAskDropped = 0;                       // STRETCH: requests for a missing stretched buffer the ring had no room for (the next note of that key asks again)
   int notesLate = 0;                                    // setDropLate: notes dropped for lateness (counted in `notes`, in no route's counter)
   int peakAll = 0;   // the most voices of all pools sounding together (sampled after every event: samplePeak())
 };
@@ -70,6 +78,10 @@ class Players {
   // setLiveOverridesRoute(true) (the live host only): a pad the live pool has plays its live engine whatever its route in the pads snapshot (the shells keep the rendered twin in the pad as the sampler
   // route's sound, so a pad that has no node still plays). Off by default: a render keeps ruling D8 (only PadRoute::Live reaches the pool), bit-identical to before.
   void setLiveOverridesRoute(bool on) { liveOverride_ = on; }
+  // STRETCH: where a note whose stretched buffer is missing asks for it (the live host's ring; null, the default: nobody to ask, as in an offline render, which prepares every
+  // buffer it can foresee before its first block). Control thread, before the first block; the ring must outlive the Players. The audio side only pushes (wait-free; a full ring drops
+  // the ask, counted in stats().stretchAskDropped).
+  void setStretchAsk(StretchAskRing* r) { stAsk_ = r; }
 
  private:
   void note(const SeqEvent& e, const Seq& seq, const Song& song);
@@ -84,6 +96,7 @@ class Players {
   PlayerStats st_;
   std::atomic<bool> dropLate_{false}; double t0_ = 0;                // setDropLate; the quantum's start (setTime)
   uint64_t serial_ = 0;                                  // voice serials (age across the pools)
+  StretchAskRing* stAsk_ = nullptr;                      // setStretchAsk
 };
 
 }  // namespace thunder

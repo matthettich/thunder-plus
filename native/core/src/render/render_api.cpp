@@ -62,10 +62,39 @@ struct thunder_render {
   int stem = 0;                        // opts.stem (0: the mix)
   int64_t est = -2;                    // length_estimate's cached answer (-2: not computed yet)
   bool started = false, ended = false, hitLimit = false, dead = false;
+  // STRETCH (n1/live-stretch): the stretched pads this render can foresee, made once when the pads are fixed (freeze()); pads.st points into stStore. stRefused: keys not made (budget / table)
+  std::vector<float> stStore[kRenderStretch]; int stRefused = 0;
 };
 
 namespace {
 constexpr int64_t kMaxFrames = (int64_t)1 << 40;
+
+// STRETCH (n1/live-stretch): the pads are fixed from the first read on, so the stretched pads are made then, ONCE, before the first block (renderGetB in the page makes each on first use:
+// the same samples). Which: every stretched instrument (the song's and the parts') at S.bpm and at every literal TPO tempo (Seq::songTempos / stretchKeys: the keys applyChop puts on
+// the notes). The render has no control thread to ask later: a key not foreseen here (a TPO through RND / RNL) plays the nearest tempo's buffer, or the pad unstretched, counted
+// (stats notes_stretch_stale / notes_stretched). Within THUNDER_RENDER_MAX_PAD_BYTES with the pads; the first kRenderStretch keys.
+void freeze(thunder_render* r) {
+  if (r->started) return;
+  r->started = true;
+  std::vector<double> bpms; Seq::songTempos(r->song, bpms);
+  std::vector<std::pair<int, StKey>> keys; Seq::stretchKeys(r->song, bpms.data(), (int)bpms.size(), keys);
+  RenderPads& P = r->pads; P.nSt = 0;
+  for (const auto& e : keys) {
+    const int pad = e.first; const VoiceBuf& src = P.buf[pad];
+    if (!src.data || !P.chop.has(pad)) continue;
+    if (P.nSt >= kRenderStretch) { r->stRefused++; continue; }
+    const int64_t N = stretch_frames(e.second, src.sr, THUNDER_RENDER_MAX_PAD_FRAMES);
+    const size_t n = (size_t)N * (src.data2 ? 2 : 1);
+    if (N <= 0 || r->padBytes + n * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES) { r->stRefused++; continue; }
+    std::vector<float>& o = r->stStore[P.nSt]; o.assign(n, 0.0f);   // zeroed: `new Float32Array(outN)`
+    std::vector<int32_t> sc((size_t)std::max<int64_t>(1, stretch_scratch(e.second, src.sr, N)));
+    bool ok = stretch_render(src.data, src.len, src.sr, P.chop.loop(pad), e.second, o.data(), N, sc.data());
+    if (ok && src.data2) ok = stretch_render(src.data2, src.len, src.sr, P.chop.loop(pad), e.second, o.data() + N, N, sc.data());
+    if (!ok) { std::vector<float>().swap(o); r->stRefused++; continue; }
+    r->padBytes += n * sizeof(float);
+    RenderStretch& t = P.st[P.nSt++]; t.pad = pad; t.key = e.second; t.buf = VoiceBuf(); t.buf.data = o.data(); t.buf.data2 = src.data2 ? o.data() + N : nullptr; t.buf.len = (int)N; t.buf.sr = src.sr;
+  }
+}
 
 void setErr(char* err, size_t cap, const char* msg) {
   if (!err || cap == 0) return;
@@ -337,7 +366,7 @@ int64_t thunder_render_read(thunder_render* r, float* l, float* rr, int64_t fram
     if ((uintptr_t)frames > (UINTPTR_MAX / sizeof(float)) / 2) return THUNDER_RENDER_E_ARG;
     if (a < b + bytes && b < a + bytes) return THUNDER_RENDER_E_ARG; }
   TR_TRY {
-    r->started = true;
+    freeze(r);   // (was `started = true`; STRETCH: and the stretched pads are made)
     int64_t n = 0;
     while (n < frames) {
       int64_t want = frames - n;
@@ -363,6 +392,7 @@ int thunder_render_stats_get(thunder_render* r, thunder_render_stats* out) {
   s.notes_shaped_rev = t.notesShapedRev; s.mix_events = t.mixEvents; s.peak_voices = t.peakVoices;
   s.voices_refused = t.voiceDropped; s.voice_track_full = t.voiceOverflow; s.voice_auto_dropped = t.voiceAutoDropped; s.mix_auto_dropped = t.mixAutoDropped; s.seq_dropped = t.seqDropped;
   s.notes_live = t.notesLive; s.notes_sf = t.notesSf; s.notes_var = t.notesVar; s.notes_var_missing = t.notesVarMissing; s.notes_unshaped = t.notesUnshaped; s.events_ignored = t.eventsIgnored; s.notes_sf_played = t.notesSfPlayed;
+  s.notes_stretch_exact = t.notesStretchExact; s.notes_stretch_stale = t.notesStretchStale; s.stretch_buffers = r->pads.nSt; s.stretch_refused = r->stRefused;
   s.notes_stretched = t.notesStretched; s.seq_chopped = t.seqChopped; s.seq_chop_skipped = t.seqChopSkipped; s.seq_chop_no_hits = t.seqChopNoHits;
   s.sf_voices_refused = t.sfVoiceDropped; s.sf_voice_track_full = t.sfVoiceOverflow; s.sf_voice_auto_dropped = t.sfVoiceAutoDropped; s.peak_voices_all = t.peakVoicesAll;
   s.stem = r->stem; s.heard_mask = r->R->heardMask();
@@ -378,8 +408,8 @@ int64_t thunder_render_drain(thunder_render* r, int64_t max_frames) {
   if (r->dead) return THUNDER_RENDER_E_STATE;
   if (max_frames < 0) return THUNDER_RENDER_E_ARG;
   if (r->total < 0 || r->outPos < r->total) return THUNDER_RENDER_E_STATE;
-  r->started = true;   // the renderer runs on: the pads and the kit are fixed from here, as after the first read
   TR_TRY {
+    freeze(r);   // the renderer runs on: the pads and the kit are fixed from here, as after the first read
     float L[kRenderQuantum], Rr[kRenderQuantum]; int64_t run = 0;
     while (!(r->R->songOver() && r->R->voices() == 0) && run < max_frames) { r->R->block(L, Rr, kRenderQuantum); run += kRenderQuantum; r->raw += kRenderQuantum; }
     return (r->R->songOver() && r->R->voices() == 0) ? run : THUNDER_RENDER_E_LIMIT;

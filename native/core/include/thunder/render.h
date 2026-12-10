@@ -137,7 +137,7 @@ typedef struct thunder_render_stats {
   uint32_t sf_voice_auto_dropped; /* automation events the SoundFont voices dropped (a full list) */
   int32_t peak_voices_all;      /* the most voices of BOTH players (sampler + SoundFont) sounding at once */
   /* appended with the chop unit (docs/port/CHOP-NOTES.md) */
-  int32_t notes_stretched;      /* notes of a sync 2 / 3 instrument: played UNSTRETCHED at their rate (the stretch is not ported yet; the page plays it stretched) */
+  int32_t notes_stretched;      /* notes of a sync 2 / 3 instrument played UNSTRETCHED at their rate: no stretched buffer could be made for them (n1/live-stretch: see notes_stretch_exact) */
   uint64_t seq_chopped;         /* notes the sequencer chopped (applyChop) */
   uint64_t seq_chop_skipped;    /* notes of a sliced / synced instrument whose pad had no set_pad_chop: left unchopped */
   uint64_t seq_chop_no_hits;    /* SMODE (find hits) slices without set_pad_hits: the equal grid was used */
@@ -160,6 +160,11 @@ typedef struct thunder_render_stats {
   uint64_t chains_failed_blocks;    /* node blocks in which the engine failed: that track is silent for the block */
   uint64_t chains_feed_mismatch;    /* bus feeds that were not the bus map's (a host bug; 0 in a correct build) */
   uint64_t chains_refused;          /* plans the host refused (patch, memory budget, a plan in flight) */
+  /* appended with the synced stretch (n1/live-stretch): a sync 2 / 3 note plays its pad stretched, as the page (stretchData / oldschoolData, made once when the pads are fixed) */
+  int32_t notes_stretch_exact;      /* stretched notes that played their own stretched buffer */
+  int32_t notes_stretch_stale;      /* stretched notes whose tempo was not foreseen (a TPO reached through RND / RNL): the nearest tempo's buffer of the same settings */
+  int32_t stretch_buffers;          /* stretched buffers made (at the first read) */
+  int32_t stretch_refused;          /* stretched buffers not made (THUNDER_RENDER_MAX_PAD_BYTES, more than 64 keys) */
 } thunder_render_stats;
 
 /* Parses the song and builds the renderer. song: the app's song JSON (a .thunder file's bytes or a song message), not NUL-terminated, copied.
