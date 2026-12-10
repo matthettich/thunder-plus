@@ -106,7 +106,7 @@ const doc = { tool: 'native/tools/chains-resample-dump.mjs', worklet: 'chains/ch
 const text = JSON.stringify(doc, null, 1) + '\n';
 if (process.argv.includes('--golden')) { fs.writeFileSync(GOLD, text); console.log(`wrote ${path.relative(ROOT, GOLD)}: ${doc.cases.length} cases, ${doc.cases.reduce((a, c) => a + c.takes.length, 0)} takes`); }
 else if (process.argv.includes('--check')) {
-  const old = fs.existsSync(GOLD) ? fs.readFileSync(GOLD, 'utf8') : '';
+  const old = fs.existsSync(GOLD) ? fs.readFileSync(GOLD, 'utf8').replace(/\r\n/g, '\n') : '';   // (a Windows checkout may turn the file's line ends into CRLF)
   if (old !== text) { console.error('chains_resample.json is not what chains/chains-worklet.js gives now: run node native/tools/chains-resample-dump.mjs --golden and look at the diff'); process.exit(1); }
   console.log('chains_resample.json is current');
 } else for (const c of doc.cases) console.log(c.name, 'takes', JSON.stringify(c.takes.map(t => [t.block, t.n, t.bars, t.tempo, t.pad, t.slices])), 'out', c.out);
