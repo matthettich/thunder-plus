@@ -567,6 +567,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 10 Dec, 15:30: PICK UP HERE (beta = build 798; native = 21ebea3; docs PR #745 and NOTES FROM PR #746 into native; #744 belongs to another session)
+- **Owner's rule (10 Dec, 15:13), now in CLAUDE.md and WORKPLAN.md:** Opus and other models work on everything, audio thread included, without waiting for Fable; Fable reviews later and fixes as needed (PR title `[NEEDS FABLE REVIEW]`, listed in WORKPLAN "For Fable"). Merge when checks pass.
+- **Percent complete is now one method:** `python3 native/tools/parity-score.py` (in #745) over PARITY-AUDIT sections 1 to 12. 10 Dec: Android 84% (range 77 to 92, proven on hardware 62%), desktop 85% (range 77 to 92, proven on hardware 9%: almost every desktop row is DONE-CI, waiting on the owner's Mac / Windows checks). Why earlier numbers fell: 26 Nov's "about 95%" measured the WORKPLAN stages; on 5 Dec the goal became every web feature (PARITY-AUDIT), and later answers were estimated by hand against a stale audit. #745 brings the audit up to 10 Dec; keep each gap in one row.
+- **Corrections to the 14:15 list:** pattern-cut takes are done (beta #712, build 794, both platforms); a sample pad's edit is heard while playing (#655 pad.set), only live-engine pads (CAP_LIVE_SWAP) and pump effects (D1) wait for STOP; the …chains 20 ms CHN switch ramp is still missing; input monitoring on native is an owner decision (the 500R8's direct monitoring may be enough, REC-NATIVE.md B3).
+- **#746 (native, `n1/songfit-notes-from`):** SongFit reason `notes-from` for a track / master pump effect with NOTES FROM, so the song falls back with a reason instead of dropping the effect; tests in `test_android_live_engine`. Page text for the code (`thunder-core-client.js` TEXT map) is not added yet: a one-line beta PR.
+- **Next:** merge #745 / #746 when green; page text for `notes-from`; port MIDI clock follow (Opus, NEEDS FABLE REVIEW); then the parity order in PARITY-AUDIT.
+- Permissions used: push, branches, PRs, merge when checks pass, this docs PR (REST via gh).
+
 ### 10 Dec, 14:15: PICK UP HERE (beta = build 798; native = 21ebea3 (#742 sync of beta 798) with #737 #738 #735 #736 #734 #740 merged; Android beta 1413 dispatched; desktop rolling `desktop-native-test` re-dispatched on native)
 - **Fable reviewed and squash-merged all six native draft PRs, in the owner's order.** Reviews are on each PR.
   1. **#737 …chains sidechain** (ba59fcc). One fix: `ChainsHost::detach()` now forgets the sends the nodes wrote and clears the sum (a host re-committed after a detach would have summed one stale block).
