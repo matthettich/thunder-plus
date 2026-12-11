@@ -118,6 +118,7 @@ int main() {
   CHECK(sink.find({"\"id\":2", "\"chainsTel\":true"}) != "", "hello caps: chainsTel true");
   s.post("{\"t\":\"chains.tel\",\"on\":1}"); s.post("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}"); s.drain();
   CHECK(sink.count("\"where\":\"chains.tel\"") == 2, "chains.tel: a bad on and a bad track are refused (%d errs)", sink.count("\"where\":\"chains.tel\""));
+  if (thunder_live_caps() & THUNDER_LIVE_CAP_EFFECTS) {   // the chains song needs the effects library (not in the MSVC library-test job)
   s.post("{\"t\":\"kit.load\",\"kit\":" + K + ",\"rev\":2}"); s.post("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + chtelSong() + ",\"vars\":null,\"rev\":9,\"id\":80}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":80", "\"ok\":true"}) != "", "the chains song loads: %s", sink.find({"\"id\":80"}).substr(0, 200).c_str());
   s.post("{\"t\":\"chains.tel\",\"on\":true,\"rate\":30}"); s.post("{\"t\":\"play\",\"mode\":\"song\",\"row\":0}"); s.drain();
@@ -132,6 +133,7 @@ int main() {
   s.post("{\"t\":\"chains.tel\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(200));
   { const int n0 = sink.count("\"t\":\"chains.tel\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); CHECK(sink.count("\"t\":\"chains.tel\"") == n0, "off: no more chains.tel events"); }
   s.post("{\"t\":\"stop\"}"); s.drain();
+  } else std::printf("chains.tel frames: skipped (this build has no effects library: the Core (Windows x64, MSVC) library-test job)\n");
   // R-1: the limits, refused at once with an error reply for an ask
   CHECK(!s.post("{\"t\":\"song.load\",\"S\":\"" + std::string(tpd::kMaxSongBytes, 'x') + "\",\"id\":70}"), "a song.load over 16 MiB is refused by post()");
   CHECK(sink.find({"\"id\":70", "\"ok\":false", "16 MiB"}) != "" && sink.find({"\"where\":\"song.load\"", "refused"}) != "", "... with an err and an error reply");
