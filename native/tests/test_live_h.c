@@ -19,7 +19,7 @@ LIVE_SA(opts_max_pad_at16, offsetof(thunder_live_opts, max_pad_bytes) == 16);
 LIVE_SA(play_opts_size, sizeof(thunder_live_play_opts) == 96);
 LIVE_SA(play_opts_t0_at8, offsetof(thunder_live_play_opts, t0) == 8);
 LIVE_SA(play_opts_only_at16, offsetof(thunder_live_play_opts, only) == 16);
-LIVE_SA(stats_size, sizeof(thunder_live_stats) == 352);   /* 328 + the six stretch counters (n1/live-stretch) */
+LIVE_SA(stats_size, sizeof(thunder_live_stats) == 368);   /* 328 + the six stretch counters (n1/live-stretch) + notes_live_played, a pad word and live_bytes (n1/live-pad-masks) */
 LIVE_SA(stats_frames_at8, offsetof(thunder_live_stats, frames) == 8);
 LIVE_SA(ev_head_size, sizeof(thunder_live_ev_head) == 16);
 LIVE_SA(ev_head_f_at8, offsetof(thunder_live_ev_head, f) == 8);

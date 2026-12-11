@@ -212,9 +212,13 @@ class LiveEngine {
   // n1/live-soundfont: this engine's SoundFont state (pad_filler.h applySfPads): written inside call() tasks (the control thread), its refused bits read by SongFit from any thread (atomics).
   SfHostState& sfState() { return sf_; }
   const SfHostState& sfState() const { return sf_; }
+  // n1/live-pad-masks: this engine's live-pad track masks (pad_filler.h LiveMaskState): CONTROL THREAD only (inside call() tasks), its counters any thread.
+  LiveMaskState& maskState() { return masks_; }
+  const LiveMaskState& maskState() const { return masks_; }
 
  private:
   SfHostState sf_;
+  LiveMaskState masks_;
   struct Task {
     std::function<int(thunder_live*)> fn;
     std::mutex m; std::condition_variable cv; bool done = false; bool abandoned = false; bool started = false; int rc = 0;   // started / abandoned: under m

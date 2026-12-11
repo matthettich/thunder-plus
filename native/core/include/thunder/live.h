@@ -269,6 +269,11 @@ typedef struct thunder_live_stats {
   uint32_t stretch_renders;     /* control: stretched buffers rendered */
   uint32_t stretch_refused;     /* control: stretched buffers NOT rendered: over max_pad_bytes, the table (64) full of buffers the plan wants, out of memory */
   uint32_t stretch_buffers;     /* control: stretched buffers in the table now */
+  /* APPENDED by n1/live-pad-masks (the size rule). */
+  int32_t notes_live_played;    /* audio: notes of a live-engine pad a node sounded (a subset of notes_live). notes_live - notes_live_played: live notes NO node took (a track outside the pad's track mask, a pad
+                                   parked with THUNDER_RENDER_LIVE_NO_TRACKS, a fifth track at once on a pump synth / waves pad): silent, never an allocation */
+  uint32_t reserved_lpm;        /* 0 */
+  uint64_t live_bytes;          /* control: the live-engine nodes of the pool last built (LivePool::padBytes summed; counted against max_pad_bytes with pad_bytes_held, which does not include them). Scales with the pads' track masks */
 } thunder_live_stats;
 int thunder_live_stats_get(const thunder_live* L, thunder_live_stats* out);
 
@@ -367,6 +372,14 @@ int thunder_live_pad_sf_clear(thunder_live* L, int pad);
    replaced pool is freed by a later control call (collect). Errors: E_ARG (pad, kind, JSON, params), E_LIMIT (budget, or JSON over 4 MiB), E_MEMORY. pad_live_clear removes the pad (0 if it had none). */
 int thunder_live_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params);
 int thunder_live_pad_live_clear(thunder_live* L, int pad);
+/* CONTROL. Allocates (one rebuild). n1/live-pad-masks (parity "pad memory"; NEEDS FABLE REVIEW). TRACK MASKS of the live-engine pads, all in ONE rebuild of the live pool: masks[p] (p < n, n 0 .. 256) is pad p's
+   new params->track_mask (render.h: 0 all 33 tracks, THUNDER_RENDER_LIVE_NO_TRACKS no node at all, else bit t = track t, 0 .. 32). A pad without a live engine ignores its entry. Every entry is checked first (E_ARG,
+   nothing changed). No mask changes: 0, nothing rebuilt. Otherwise the pool is rebuilt and offered as thunder_live_pad_live's (CAP_LIVE_SWAP: also while a song plays; new notes play the new pool from the quantum that
+   adopts it, notes already sounding ring out on the old one; while an earlier swap's tail sounds, the offer waits for it). The budget counts the nodes of the NEW masks (a vox pad 235 KB a track instead of 10.9 MB for
+   all 33): E_LIMIT / E_MEMORY: every mask as before. A note for a track outside its pad's mask is silent and counted (stats notes_live - notes_live_played); nothing is allocated at a note.
+   WHY: the shells (pad_filler.h LiveMaskState) give each live pad only the tracks the song can play it on, and widen a mask here when an edit or a section / phrase PLAY adds a track. A later pad_live of the pad
+   passes its mask again in params (the same voice and mask: nothing done). */
+int thunder_live_pad_live_masks(thunder_live* L, const uint64_t* masks, int n);
 
 /* CONTROL. Allocates (builds the snapshot: PadsHost::publish). Makes everything staged since the last publish audible: the audio side adopts it at the top of the next quantum and posts a PADS
    record (the snapshot's counter). Nothing staged: 0, nothing published. Errors: E_BUSY (THUNDER_LIVE_PADS_RING snapshots wait: collect and retry), E_MEMORY (nothing published, the staging is kept: retry),

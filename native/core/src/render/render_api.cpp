@@ -624,7 +624,7 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
     if (params->size < 2 * sizeof(uint32_t)) return LiveCfgErr::Arg;
     thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q;
     const size_t k = std::min<size_t>(params->size, sizeof q); std::memcpy(&q, params, k); q.size = (uint32_t)sizeof q;
-    if (q.reserved0 != 0 || (q.track_mask >> 33) != 0) return LiveCfgErr::Arg;
+    if (q.reserved0 != 0 || ((q.track_mask >> 33) != 0 && q.track_mask != THUNDER_RENDER_LIVE_NO_TRACKS)) return LiveCfgErr::Arg;   // n1/live-pad-masks: bit 63 alone = no track (LivePool::addPad makes no node: no bit 0..32 is set)
     mask = q.track_mask;
   }
   JsonDoc doc; JsonError je;
@@ -673,7 +673,7 @@ bool sf_pad_params(const thunder_render_sf_params* params, int bank, int prog, s
 }
 
 size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType, double sr, size_t wavesBytes) {
-  int tracks = kVoiceTracks; if (trackMask) { tracks = 0; for (uint64_t m = trackMask; m; m &= m - 1) tracks++; }
+  int tracks = kVoiceTracks; if (trackMask) { tracks = 0; for (uint64_t m = trackMask & (((uint64_t)1 << kVoiceTracks) - 1); m; m &= m - 1) tracks++; }   // (n1/live-pad-masks: THUNDER_RENDER_LIVE_NO_TRACKS counts no track)
   if (kind == THUNDER_RENDER_LIVE_WAVES) return (size_t)tracks * kLivePsynTrackBytes + (size_t)std::min(tracks, kWavesInsts) * (size_t)((double)wavesBytes * std::max(1.0, sr / 48000));   // n1/waves-live: four lane nodes a track (as Psyn) and the runners
   if (kind == THUNDER_RENDER_LIVE_PSYN) return (size_t)tracks * kLivePsynTrackBytes + (size_t)std::min(tracks, kPsynInsts) * psyn_live_inst_bytes(psynType, sr);
   return (size_t)tracks * (kind == THUNDER_RENDER_LIVE_BASS ? 72000 : kind == THUNDER_RENDER_LIVE_VOX ? 5 * 66000 : 53000);

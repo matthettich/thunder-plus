@@ -233,6 +233,8 @@ class LiveHost {
   // Budget: the nodes' estimated bytes (live_pad_bytes_estimate) of every wanted pad, with the pads' buffers, against max_pad_bytes (E_LIMIT, the want unchanged). padLiveClear: the want removed, rebuilt.
   int padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params);
   int padLiveClear(int pad);
+  // padLiveMasks() (n1/live-pad-masks): the wanted live pads' track masks (render.h track_mask rules, NO_TRACKS: no node) in ONE rebuild; unchanged: nothing offered. E_ARG (a bad entry), E_LIMIT, E_MEMORY: nothing changed.
+  int padLiveMasks(const uint64_t* masks, int n);
   // padsPublish(): collect(); PadsHost::publish() (pads_snap.h): kFull -> E_BUSY, kNoMem -> E_MEMORY.
   int padsPublish();
 
@@ -493,7 +495,7 @@ class LiveHost {
  private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy
-  std::atomic<uint64_t> ctlPadHeld_{0}, ctlPadRetired_{0}, ctlSessionBytes_{0}, songPublished_{0};
+  std::atomic<uint64_t> ctlPadHeld_{0}, ctlPadRetired_{0}, ctlSessionBytes_{0}, songPublished_{0}, ctlLiveBytes_{0};   // ctlLiveBytes_: n1/live-pad-masks (stats.live_bytes)
   std::atomic<int32_t> ctlPadBuffers_{0}, ctlPadRetiredN_{0};
   std::atomic<uint32_t> sessionFullFlag_{0};
   std::atomic<uint32_t> chPlans_{0}, chRefused_{0}, chOver_{0}, chBusy_{0};   // C2: stats.chains_plans / _refused / _over_budget / _busy (control writes, any thread reads)
