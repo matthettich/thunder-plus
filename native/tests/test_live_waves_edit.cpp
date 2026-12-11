@@ -1,3 +1,4 @@
+#include <memory>
 // n1/waves-live-edits (ctest `live_waves_edit`): …WAVES LIVE EDITS heard while playing (PARITY-AUDIT row 88; docs/port/WAVES-LIVE-NOTES.md "Live edits"). The page's WavesLiveProc applies the waves screen's {ed}
 // in place; here:
 //   (0) the cap (THUNDER_LIVE_CAP_WAVES_EDIT, bit 30) and the patch text the host keeps (live_waves_set_params: the page's wvLiveMod setP)
@@ -100,7 +101,8 @@ std::string songOf(int rows) {
 int edit(Host& H, const std::string& ed, const std::string& doc = "") { return H->wavesEdit((const uint8_t*)ed.data(), ed.size(), doc.empty() ? nullptr : (const uint8_t*)doc.data(), doc.size()); }
 }  // namespace
 
-int main() {
+#define POOL(n) const std::unique_ptr<LivePool> n##_heap(new LivePool(SR)); LivePool& n = *n##_heap   // heap: a LivePool is ~125 KB and MSVC's main stack is 1 MB (live_waves had the same overflow)
+int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: start\n");
   // ---- (0) the cap; the patch text the host keeps
   CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_WAVES_EDIT) != 0 && THUNDER_LIVE_CAP_WAVES_EDIT == (1u << 30), "CAP_WAVES_EDIT (bit 30) is set in every build");
   { std::string out;
@@ -114,7 +116,7 @@ int main() {
 
   // ---- (1) a parameter edit on a held note
   { LivePadConfig c; CHECK(cfgOf(voiceJson(kPlain), &c) && c.wavesIds.size() == 6, "config (%zu modules)", c.wavesIds.size());
-    LivePool lp(SR), lq(SR), lr(SR); lp.addPad(0, c); lq.addPad(0, c); lr.addPad(0, c);
+    POOL(lp); POOL(lq); POOL(lr); lp.addPad(0, c); lq.addPad(0, c); lr.addPad(0, c);
     std::vector<float> a, b, x, y, u, w; const int64_t at = 128 * 150;
     auto notes = [&](LivePool& p, int64_t q0) { if (q0 == 0) { p.note(noteEv(0.01, 0, 1), 0, 120, nullptr); p.off(offEv(1.2, 0)); } };
     renderPool(lp, 1.5, a, b, [&](int64_t q0) { notes(lp, q0); });
@@ -127,14 +129,14 @@ int main() {
     renderPool(lr, 1.5, u, w, [&](int64_t q0) { notes(lr, q0); if (q0 == at) lr.wavesParams(0, &keep, 1, 77); });
     CHECK(firstDiff(a, u) < 0, "an edit to the value the module has: nothing changes, bit for bit (in place: no reset)");
     WavesParamOp wrong = half; wrong.id = "v";   // (the module at that index is another: the runner holds another patch)
-    LivePool ls(SR); ls.addPad(0, c); std::vector<float> s1, s2; renderPool(ls, 0.6, s1, s2, [&](int64_t q0) { notes(ls, q0); if (q0 == at) ls.wavesParams(0, &wrong, 1, 77); });
+    POOL(ls); ls.addPad(0, c); std::vector<float> s1, s2; renderPool(ls, 0.6, s1, s2, [&](int64_t q0) { notes(ls, q0); if (q0 == at) ls.wavesParams(0, &wrong, 1, 77); });
     CHECK(firstDiff(std::vector<float>(a.begin(), a.begin() + (long)s1.size()), s1) < 0, "an op whose id is not the module's at that index: nothing done");
     CHECK(!lq.wavesParams(5, &half, 1, 0), "no such pad: false"); }
 
   // ---- (2) a structural edit: the new runner set swapped in, the held note re-sounded, crossfaded
   { LivePadConfig c, cn; cfgOf(voiceJson(kPlain), &c); cfgOf(voiceJson(kNoFilter), &cn);
     const int64_t at = 128 * 150; const int fade = (int)std::ceil(kWavesSwapFadeS * SR);
-    LivePool lp(SR), lq(SR), ln(SR); lp.addPad(0, c); lq.addPad(0, c); ln.addPad(0, cn);
+    POOL(lp); POOL(lq); POOL(ln); lp.addPad(0, c); lq.addPad(0, c); ln.addPad(0, cn);
     std::vector<float> a, b, x, y, nL, nR;
     renderPool(lp, 1.5, a, b, [&](int64_t q0) { if (q0 == 0) { lp.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lp.off(offEv(1.2, 0)); } });
     std::vector<std::unique_ptr<thunder::waves::WavesLive>> set = runnersOf(kNoFilter, lq.wavesRunners(0));
@@ -161,14 +163,14 @@ int main() {
       {cab("h", "pitch", "v", "pitch"), cab("h", "gate", "e", "gate"), cab("e", "out", "g", "cv"), cab("g", "out", "o", "in"), cab("v", "out", "f", "in"), cab("f", "out", "g", "in")});
     LivePadConfig c, cn; cfgOf(voiceJson(sine), &c); cfgOf(voiceJson(sineF), &cn);
     const int64_t at = 128 * 150 + 128 * 7; const int fade = (int)std::ceil(kWavesSwapFadeS * SR);
-    auto run = [&](int f, bool swap, std::vector<float>& L) { LivePool lp(SR); lp.addPad(0, swap ? c : cn); std::vector<float> R; auto set = runnersOf(sineF, lp.wavesRunners(0));
+    auto run = [&](int f, bool swap, std::vector<float>& L) { POOL(lp); lp.addPad(0, swap ? c : cn); std::vector<float> R; auto set = runnersOf(sineF, lp.wavesRunners(0));
       renderPool(lp, 0.8, L, R, [&](int64_t q0) { if (q0 == (swap ? 0 : at - 128)) lp.note(noteEv(swap ? 0.01 : (double)at / SR, 0, 2), 0, 120, nullptr); if (swap && q0 == at) lp.wavesSwap(0, set.data(), set.size(), cn.wavesHash, f); }); };
     std::vector<float> xf, cut, nw; run(fade, true, xf); run(1, true, cut); run(0, false, nw);
     const double own = std::max(maxStep(xf, (size_t)at - 2048, (size_t)at), maxStep(nw, (size_t)at, (size_t)at + 2048)), sw = maxStep(xf, (size_t)at - 2048, (size_t)at + 2048), sc = maxStep(cut, (size_t)at - 2048, (size_t)at + 2048);
     std::printf("live_waves_edit: the largest sample step across the swap: crossfaded %g, cut %g, the signals' own %g\n", sw, sc, own);
     CHECK(sw <= own * 2 && sc > sw * 4, "the crossfade is click-free: the largest step %g (the signals' own %g; a cut %g)", sw, own, sc);
     // a free runner (no note on it) is swapped too; a pad that is not waves, or another runner count: refused
-    { LivePadConfig c4; cfgOf(voiceJson(kPlain), &c4, 0xF); LivePool l4(SR); l4.addPad(0, c4); auto s4 = runnersOf(kNoFilter, 4), s3 = runnersOf(kNoFilter, 3);
+    { LivePadConfig c4; cfgOf(voiceJson(kPlain), &c4, 0xF); POOL(l4); l4.addPad(0, c4); auto s4 = runnersOf(kNoFilter, 4), s3 = runnersOf(kNoFilter, 3);
       CHECK(l4.wavesRunners(0) == 4 && !l4.wavesSwap(0, s3.data(), 3, 1, fade) && l4.wavesSwap(0, s4.data(), 4, 1, fade) && !l4.wavesFading(0), "no lead bound: swapped, nothing fades; another count: refused"); } }
 
   // ---- (3) the live host
