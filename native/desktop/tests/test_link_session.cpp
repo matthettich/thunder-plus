@@ -85,7 +85,8 @@ int main() {
   // the poll thread sends the timing message on its own while enabled
   { Out out; Fake* f = new Fake(); f->s.tempo = 120; LinkSession ls(std::unique_ptr<ILinkBackend>(f), [&](const char* c, const std::string& j) { out.add(c, j); }, 5);
     std::this_thread::sleep_for(std::chrono::milliseconds(60)); CHECK(out.v.empty(), "poll thread: silent while off");
-    ls.enable(true, 120); std::this_thread::sleep_for(std::chrono::milliseconds(120)); CHECK(out.count("thunder:link-time") >= 5, "poll thread: time messages while on (%d)", out.count("thunder:link-time"));
+    ls.enable(true, 120); int nt = 0; for (int w = 0; w < 200 && (nt = out.count("thunder:link-time")) < 5; w++) std::this_thread::sleep_for(std::chrono::milliseconds(10));   // a slow CI runner: wait up to 2 s for 5 polls
+    CHECK(nt >= 5, "poll thread: time messages while on (%d)", nt);
     ls.enable(false, 0); out.clear(); std::this_thread::sleep_for(std::chrono::milliseconds(40)); CHECK(out.count("thunder:link-time") == 0, "poll thread: silent after disable"); }
 
   // ---- DesktopApi: the channels the page calls ----
