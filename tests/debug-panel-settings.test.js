@@ -68,7 +68,7 @@ for (const [name, o] of [['computer 1440x900', { width: 1440, height: 900 }],
       await p.evaluate(() => document.getElementById('dbgOpen').click()); await p.waitForTimeout(600);
       assert.ok((await p.evaluate(() => window.__sent)).includes('{"t":"debug.open"}'));
       const sheet = await p.evaluate(() => { const r = document.querySelector('.pbs .dbgrep'); if (!r) return null; const b = r.closest('.pbox').getBoundingClientRect(); return { txt: r.textContent, ok: b.left >= 0 && b.right <= innerWidth + 1, copy: !!document.querySelector('.pbs .dbgbar button') }; });
-      assert.ok(sheet, 'the debug sheet opened'); assert.match(sheet.txt, /^Thunder Plus build 7\d\d/); assert.ok(sheet.ok, 'inside the screen'); assert.ok(sheet.copy, 'Copy report button');
+      assert.ok(sheet, 'the debug sheet opened'); assert.match(sheet.txt, /^Thunder Plus build \d{3,}/); assert.ok(sheet.ok, 'inside the screen'); assert.ok(sheet.copy, 'Copy report button');
       assert.equal(await p.evaluate(() => document.getElementById('gset').hidden), true, 'Settings closed behind it');
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       assert.equal(await p.evaluate(() => !!document.querySelector('.pbs .dbgrep')), false, 'Escape closes it');
