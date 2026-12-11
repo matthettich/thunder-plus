@@ -96,5 +96,5 @@ test('index.html: the hook is in preview(), the page keeps MIDI-only / live / sl
 test('build 801 or later, cache and client URL agree', () => {
   assert.ok(+(PAGE.match(/const BUILD = (\d+);/) || [])[1] >= 801); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 801);
   assert.match(PAGE, /const CHANGES = \[[\s\S]*?\n\s*\[801, '11 Dec'/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=38'") && H.read('sw.js').includes("'./thunder-core-client.js?v=38'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=39'") && H.read('sw.js').includes("'./thunder-core-client.js?v=39'"));
 });
