@@ -44,6 +44,15 @@ void LinkSession::tickLocked() {
   try { s = be_->snapshot(kLinkQuantum); } catch (...) { return; }
   push_("thunder:link-time", "{\"beat\":" + num(s.beat) + ",\"phase\":" + num(s.phase) + ",\"tempo\":" + num(s.tempo) + ",\"at\":" + num(s.nowUs) + ",\"hostNow\":" + num(hostNowMs_()) + "}");
   peersA_.store(s.peers, std::memory_order_relaxed); syncA_.store(s.sync, std::memory_order_relaxed);   // n1/link-engine: for the audio side
+  // n1/link-tempo-reapply: a just-enabled Link can put its first session's tempo back (macOS CI saw setTempo(111) read 97.5). Alone, within the first second after enable, if the session's tempo is not the one
+  // the app last set, commit it once more. With peers, Link's session tempo wins (as under Electron): the pending re-apply is dropped. Control thread only (the poll thread / the page's calls, under m_).
+  if (reapply_) {
+    if (s.peers > 0 || s.nowUs - enableUs_ > kReapplyWindowUs) reapply_ = false;
+    else if (wantTempo_ >= 20 && std::fabs(s.tempo - wantTempo_) > 0.01) {
+      reapply_ = false;
+      if (be_->setTempo(wantTempo_)) { try { s = be_->snapshot(kLinkQuantum); } catch (...) {} }
+    }
+  }
   if (!haveLast_ || s.peers != last_.peers || s.playing != last_.playing || s.playAtUs != last_.playAtUs || s.sync != last_.sync || std::fabs(s.tempo - last_.tempo) > 1e-6) {
     last_ = s; haveLast_ = true; push_("thunder:link-state", stateJson(true, s));
   }
@@ -52,15 +61,22 @@ void LinkSession::tickLocked() {
 bool LinkSession::enable(bool on, double bpm) {
   std::lock_guard<std::mutex> g(m_);
   on_ = on; haveLast_ = false; onA_.store(on, std::memory_order_release);
-  if (on && bpm >= 20) be_->setTempo(bpm);
+  wantTempo_ = 0; reapply_ = false;
+  if (on && bpm >= 20 && be_->setTempo(bpm)) wantTempo_ = bpm;
   be_->enable(on);
-  if (on) tickLocked();
+  if (on) { if (wantTempo_ >= 20) { reapply_ = true; enableUs_ = be_->nowUs(); } tickLocked(); }
   else { LinkSnap z; push_("thunder:link-state", stateJson(false, z)); }
   return on_;
 }
 
 bool LinkSession::sync(bool on) { std::lock_guard<std::mutex> g(m_); be_->startStopSync(on); syncA_.store(on, std::memory_order_relaxed); if (on_) tickLocked(); return on; }
-bool LinkSession::setTempo(double bpm) { std::lock_guard<std::mutex> g(m_); return std::isfinite(bpm) ? be_->setTempo(bpm) : false; }
+bool LinkSession::setTempo(double bpm) {
+  std::lock_guard<std::mutex> g(m_);
+  if (!std::isfinite(bpm)) return false;
+  const bool ok = be_->setTempo(bpm);
+  if (ok) wantTempo_ = bpm;   // n1/link-tempo-reapply: the tempo the app last set
+  return ok;
+}
 double LinkSession::start(double atUs, bool sync) {
   std::lock_guard<std::mutex> g(m_);
   const double t = std::isfinite(atUs) && atUs > 0 ? atUs : be_->nowUs() + 100000;
