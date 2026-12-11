@@ -138,7 +138,7 @@ int main() {
     a.tick(); CHECK(has(out.last("thunder:link-state"), "\"tempo\":111"), "real: tempo change reported: %s", out.last("thunder:link-state").c_str());
     a.sync(true); const double at = a.now() + 200000; CHECK(a.start(at, true) == at, "real: start");
     a.tick(); CHECK(has(out.last("thunder:link-state"), "\"playing\":true"), "real: playing after start: %s", out.last("thunder:link-state").c_str());
-    a.tick(); const std::string tm = out.last("thunder:link-time");
+    std::string tm; for (int i = 0; i < 40; i++) { a.tick(); tm = out.last("thunder:link-time"); if (has(tm, "\"tempo\":111")) break; std::this_thread::sleep_for(std::chrono::milliseconds(25)); }   // macOS CI: a time message can still carry the old tempo for a moment
     CHECK(has(tm, "\"beat\":") && has(tm, "\"phase\":") && has(tm, "\"tempo\":111"), "real: time message: %s", tm.c_str());
     std::this_thread::sleep_for(std::chrono::milliseconds(260));   // past the start's time: Link keeps the start / stop state with the later timestamp, so a stop stamped before a scheduled start can lose to it (seen on Windows CI)
     a.stop(); bool stopped = false; for (int i = 0; i < 40 && !stopped; i++) { a.tick(); stopped = has(out.last("thunder:link-state"), "\"playing\":false"); if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(25)); }
