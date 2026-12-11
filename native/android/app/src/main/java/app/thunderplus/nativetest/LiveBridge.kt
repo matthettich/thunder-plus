@@ -138,7 +138,8 @@ object LiveBridge {
             }
             is BridgeTranslator.LiveCall.PadsCommit -> { puts.sweep(force = true); check("pads.commit", LiveNative.nativePadsPublish()) }   // transfers still open at the commit never finished: released (F5)
             is BridgeTranslator.LiveCall.ClockFollow -> { if (c.on != followOn) { followOn = c.on; LiveNative.nativeClockFollow(c.on); refit() } }   // n1/clock-follow (-2 no engine: kept for the next one, jni re-applies at engine start)
-            is BridgeTranslator.LiveCall.NoteOn -> check(type, LiveNative.nativeNoteOn(c.track, c.pad, c.note, c.vel, c.pan, c.col, c.flags, c.at))   // n1/note-on-bridge: no reply; a refusal is an err event
+            is BridgeTranslator.LiveCall.NoteOn -> check(type, if (c.x == null) LiveNative.nativeNoteOn(c.track, c.pad, c.note, c.vel, c.pan, c.col, c.flags, c.at)   // n1/note-on-bridge: no reply; a refusal is an err event
+                else LiveNative.nativeNoteOnX(c.track, c.pad, c.note, c.vel, c.pan, c.col, c.flags, c.at, c.x.toDoubleArray()))   // n1/note-on-chop: the shape (caps.noteChop)
             is BridgeTranslator.LiveCall.NoteOff -> check(type, LiveNative.nativeNoteOff(c.track, c.cols, c.at))
             is BridgeTranslator.LiveCall.Lxp -> { check(type, LiveNative.nativeLxp(c.st)); val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (live.h thunder_live_lxp); the flag is SongFit's (no `lxp` reason with CAP_LXP)
             is BridgeTranslator.LiveCall.PadChop -> check("pad.chop", LiveNative.nativePadChop(c.pad, c.loopSecs, c.nSlices, c.slices))
@@ -226,7 +227,7 @@ object LiveBridge {
         RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
         OutDevices.resetSession(); OutDevices.afterStart(ctx, ::emit)   // n1/android-devices: a saved output that was not there (the default plays) is said once, as the desktop's devEvents
         val caps = LiveNative.nativeCaps()
-        val caps2 = LiveNative.caps2()   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` (none yet: bit 0 is reserved); the raw word is `liveCaps2`
+        val caps2 = LiveNative.caps2()   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` (bit 0 NOTE_CHOP: noteChop); the raw word is `liveCaps2`
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
         val body = JSONObject().put("v", 1).put("core", "n2-live").put("sampleRate", LiveEngine.sampleRate)
@@ -234,7 +235,7 @@ object LiveBridge {
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
             // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
             .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("outDevs", true).put("render", false).put("files", true)
-                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
+                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("noteChop", (caps2 and 1) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps.toLong() and 0xFFFFFFFFL).put("liveCaps2", caps2.toLong() and 0xFFFFFFFFL))   // n1/link-engine: bit 31 (LINK_FOLLOW) is set: unsigned, as the desktop sends it
         reply(h.id, body)
         LiveMidi.publish(ctx)   // H2: the page learns the ports (midi.ports) right after the hello

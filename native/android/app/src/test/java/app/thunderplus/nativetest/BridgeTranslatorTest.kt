@@ -273,6 +273,16 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.NoteOn(0, 0, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-1,\"col\":-1,\"at\":null}"))
         for (bad in listOf("\"pad\":1", "\"track\":1", "\"track\":32,\"pad\":1", "\"track\":0,\"pad\":256", "\"track\":0,\"pad\":0,\"note\":128", "\"track\":0,\"pad\":0,\"vel\":1.5", "\"track\":0,\"pad\":0,\"pan\":256", "\"track\":0,\"pad\":0,\"col\":8", "\"track\":0,\"pad\":0,\"flags\":4"))
             assertEquals("note.on", refused("{\"t\":\"note.on\",$bad}").where)
+        // n1/note-on-chop: the shape (ofs, ofsSec + durSec, rel, st) in BridgeTranslator.NX_LEN doubles; none: x null (the plain note)
+        assertEquals(LiveCall.NoteOn(1, 2, 48.0, 1.0, 128, -1, 0, -1L, null), call("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofs\":null,\"rel\":null}"))
+        assertEquals(LiveCall.NoteOn(1, 2, 48.0, 1.0, 128, -1, 0, -1L, listOf(15.0, 64.0, 0.25, 0.125, 0.45, 3.0, 123.45, 2.5, 2.0, 1.0, 0.05, 2.0, 1.0, -3.0)),
+            call("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":3,\"bpm\":123.45,\"beats\":2.5,\"grain\":2,\"sx\":1,\"gs\":0.05,\"rp\":2,\"x\":1,\"pt\":-3}}"))
+        assertEquals(LiveCall.NoteOn(1, 2, 48.0, 1.0, 128, -1, 0, -1L, listOf(6.0, 0.0, 0.0, 1.0, 0.0, 2.0, 100.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
+            call("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}}"))
+        for (bad in listOf("\"ofs\":256", "\"ofs\":\"1\"", "\"ofsSec\":0.1", "\"durSec\":0.1", "\"ofsSec\":0,\"durSec\":0", "\"ofsSec\":-1,\"durSec\":1", "\"rel\":0",
+                            "\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":1,\"bpm\":100,\"beats\":2}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":0,\"beats\":2}",
+                            "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2,\"grain\":1.5}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":3,\"bpm\":100,\"beats\":2,\"sx\":1,\"pt\":200}", "\"ofsSec\":0,\"durSec\":1,\"st\":7"))
+            assertEquals("note.on", refused("{\"t\":\"note.on\",\"track\":0,\"pad\":0,$bad}").where)
         assertEquals(LiveCall.NoteOff(4, 0, -1L), call("{\"t\":\"note.off\",\"track\":4}"))
         assertEquals(LiveCall.NoteOff(4, 129, 5000L), call("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"))
         for (bad in listOf("", "\"track\":32", "\"track\":0,\"cols\":256", "\"track\":0,\"cols\":-1"))

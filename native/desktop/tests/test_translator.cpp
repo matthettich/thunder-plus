@@ -79,6 +79,21 @@ int main() {
                             "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":256}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-2}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"col\":8}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"flags\":4}", "{\"t\":\"note.on\",\"track\":\"1\",\"pad\":0}"})
       CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.on", "refused: %s", bad);
     t = T("{\"t\":\"note.on\",\"id\":5}"); CHECK(t.kind == Translation::kRefused && t.replyId == 5, "a refused note.on with an id carries it");
+    // n1/note-on-chop: the shape (ofs, ofsSec + durSec, rel, st) -> nx; absent: has 0 (the plain note.on)
+    t = T("{\"t\":\"note.on\",\"track\":1,\"pad\":2}"); CHECK(isCall(t, Op::NoteOn) && t.call.nx.has == 0, "note.on with no shape: nx.has 0");
+    t = T("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":3,\"bpm\":123.45,\"beats\":2.5,\"grain\":2,\"sx\":1,\"gs\":0.05,\"rp\":2,\"x\":1,\"pt\":-3}}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.nx.has == 15 && t.call.nx.ofs == 64 && t.call.nx.ofsSec == 0.25 && t.call.nx.durSec == 0.125 && t.call.nx.rel == 0.45 && t.call.nx.stMode == 3 && t.call.nx.stBpm == 123.45
+          && t.call.nx.stBeats == 2.5 && t.call.nx.stGrain == 2 && t.call.nx.stSx == 1 && t.call.nx.stGs == 0.05 && t.call.nx.stRp == 2 && t.call.nx.stX == 1 && t.call.nx.stPt == -3, "note.on: every shape field (has %u)", t.call.nx.has);
+    t = T("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.nx.has == 6 && t.call.nx.stGrain == 1 && t.call.nx.stSx == 0, "note.on st: grain defaults to 1, sx to 0");
+    t = T("{\"t\":\"note.on\",\"track\":1,\"pad\":2,\"ofs\":null,\"rel\":null}"); CHECK(isCall(t, Op::NoteOn) && t.call.nx.has == 0, "null shape fields are absent");
+    for (const char* bad : {"{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofs\":256}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofs\":\"1\"}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0.1}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"durSec\":0.1}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":0}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":-1,\"durSec\":1}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"rel\":0}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":1,\"bpm\":100,\"beats\":2}}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":0,\"beats\":2}}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2,\"grain\":1.5}}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":3,\"bpm\":100,\"beats\":2,\"sx\":1,\"pt\":200}}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":7}"})
+      CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.on", "refused: %s", bad);
     t = T("{\"t\":\"note.off\",\"track\":4}"); CHECK(isCall(t, Op::NoteOff) && t.call.track == 4 && t.call.n == 0 && t.call.at == kNow, "note.off defaults: every voice, now");
     t = T("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"); CHECK(isCall(t, Op::NoteOff) && t.call.n == 129 && t.call.at == 5000, "note.off: cols mask, at");
     for (const char* bad : {"{\"t\":\"note.off\"}", "{\"t\":\"note.off\",\"track\":32}", "{\"t\":\"note.off\",\"track\":0,\"cols\":256}", "{\"t\":\"note.off\",\"track\":0,\"cols\":-1}"})

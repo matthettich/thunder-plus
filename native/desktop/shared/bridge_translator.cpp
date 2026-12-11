@@ -144,6 +144,29 @@ Translation translate(const std::string& raw) {
     c.n = ival(j, "pan", -1); if (c.n < -1 || c.n > 255) return refuse("note.on: pan must be -1 (centre) or 0..255"); if (c.n < 0) c.n = 128;
     c.index = ival(j, "col", -1); if (c.index < -1 || c.index > 7) return refuse("note.on: col must be -1 (none) or 0..7");
     c.mode = ival(j, "flags", 0); if (c.mode < 0 || c.mode > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)");
+    // n1/note-on-chop (NOTE-ON-BRIDGE.md "The shape"): ofs?, ofsSec? + durSec?, rel?, st? -> thunder_live_note_on_x. Absent (or null): none of it, the note is the plain note.on above.
+    {
+      Call::NoteX& x = c.nx;
+      const auto num = [&](Json o, const char* k, double lo, double hi, bool openLo, double* out) { Json v = o.get(k); if (!v.isNum()) return false; const double d = v.asNum(); if (!std::isfinite(d) || d < lo || d > hi || (openLo && !(d > lo))) return false; *out = d; return true; };
+      const auto whole = [&](Json o, const char* k, int lo, int hi, int def, int* out) { Json v = o.get(k); if (v.missing() || v.isNull()) { *out = def; return true; } if (!v.isNum()) return false; const double d = v.asNum(); if (!(d >= lo && d <= hi) || d != (double)(int)d) return false; *out = (int)d; return true; };
+      if (has(j, "ofs")) { if (!num(j, "ofs", 0, 255, false, &x.ofs)) return refuse("note.on: ofs must be 0..255"); x.has |= 1u; }
+      if (has(j, "ofsSec") || has(j, "durSec")) {
+        if (!num(j, "ofsSec", 0, 1e6, false, &x.ofsSec) || !num(j, "durSec", 0, 1e6, true, &x.durSec)) return refuse("note.on: ofsSec must be 0..1e6 and durSec above 0 up to 1e6 (both or neither)");
+        x.has |= 2u;
+      }
+      if (has(j, "rel")) { if (!num(j, "rel", 0, 1e6, true, &x.rel)) return refuse("note.on: rel must be above 0 up to 1e6 seconds"); x.has |= 8u; }
+      if (has(j, "st")) {
+        Json st = j.get("st");
+        if (!(x.has & 2u)) return refuse("note.on: st needs ofsSec and durSec");
+        if (!whole(st, "mode", 2, 3, -1, &x.stMode) || x.stMode < 0) return refuse("note.on: st.mode must be 2 or 3");
+        if (!num(st, "bpm", 0, 1e4, true, &x.stBpm) || !num(st, "beats", 0, 1e6, true, &x.stBeats)) return refuse("note.on: st.bpm must be above 0 up to 1e4 and st.beats above 0 up to 1e6");
+        if (!whole(st, "grain", 0, 255, 1, &x.stGrain) || !whole(st, "sx", 0, 1, 0, &x.stSx)) return refuse("note.on: st.grain must be 0..255 and st.sx 0 or 1");
+        if (x.stSx == 1) {
+          if (!num(st, "gs", 0, 1e3, false, &x.stGs) || !whole(st, "rp", 0, 255, 0, &x.stRp) || !whole(st, "x", 0, 255, 0, &x.stX) || !whole(st, "pt", -128, 127, 0, &x.stPt)) return refuse("note.on: st.gs must be 0..1000, st.rp and st.x 0..255, st.pt -128..127");
+        }
+        x.has |= 4u;
+      }
+    }
     c.at = atOf(j);
     return callOf(std::move(c));
   }

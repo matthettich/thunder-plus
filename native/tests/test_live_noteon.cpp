@@ -6,7 +6,12 @@
 //   5. note_off: the track's voices (or the named columns) let go; a sampler pad with no off keeps ringing to its end.
 //   6. DURING A PLAYING SONG: the song is bit-identical up to the note's frame, the note adds to it, a mono note on a track the song plays takes it over, the song keeps going.
 //   7. STRESS: many notes on every track, ring full (E_BUSY keeps its meaning), a stop clears the waiting list, output finite, voices bounded.
-//   8. ALLOCATION on the audio path (Linux / glibc, not under a sanitizer): note_on / note_off / song / stop, counted with malloc and friends.
+//   8. ALLOCATION on the audio path (Linux / glibc, not under a sanitizer): note_on / note_off / song / stop, counted with malloc and friends; note_on_x too (n1/note-on-chop).
+//   9. A NOTE WITH A SHAPE (n1/note-on-chop, thunder_live_note_on_x, caps2 THUNDER_LIVE_CAP2_NOTE_CHOP): the cap; the checks (E_ARG, nothing queued); x NULL / has 0 is note_on bit for bit;
+//      NX_CHOP plays the window of the pad (the plain note's output from ofsSec on) and ends at durSec / rate; reversed from the far end; the SAME as the song's own chopped note (a SLICES
+//      instrument's slice 1, applyChop in the Seq) on the same frame; NX_OFS starts at ofs / 256 of the pad; NX_REL lets a synth pad go; a timed shaped note keeps its shape while it waits;
+//      NX_ST finds the pad's stretched buffer (notes_stretch_exact; the output is the stretched pad) and with no buffer plays it unstretched, counted.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -36,10 +41,13 @@ static int g_on = 0; static unsigned long g_cnt = 0; static char g_first[1]; sta
 #endif
 
 #include "live_common.h"
+#include "render/stretch.h"
 using namespace lt;
 // The pads snapshot is adopted in step 2 of a quantum, AFTER the commands of step 1: a note sent in the very first quantum after pads_publish finds no pads (counted notes_no_pad). The page publishes its pads long before a key is played.
 static int loadW(Host& H, const PadSet& ps) { const int rc = H.loadPads(ps); std::vector<float> l, r; int64_t f = 0; H.run(l, r, 128, 128, f); return rc; }   // (the host's frame is 128 after this)
 
+// 16 phrase rows, `first` the note of row 0 (-1 none), the rest empty
+static std::string rows16(int first) { std::string s; for (int y = 0; y < 16; y++) s += std::string(y ? "," : "") + "[" + std::to_string(y == 0 ? first : -1) + ",-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]"; return s; }
 static double peakOf(const std::vector<float>& v, size_t a, size_t b) { double p = 0; for (size_t i = a; i < b && i < v.size(); i++) p = std::max(p, (double)std::fabs(v[i])); return p; }
 static int64_t firstNonZero(const std::vector<float>& l, const std::vector<float>& r) { for (size_t i = 0; i < l.size(); i++) if (l[i] != 0 || r[i] != 0) return (int64_t)i; return -1; }
 
@@ -193,6 +201,113 @@ int main() {
     H->stop(-1); H.run(l, r, 128 * 4, 128, fr); l.clear(); r.clear(); H.run(l, r, 4800, 128, fr);
     std::printf("live_noteon stress: %d commands accepted, %d refused as busy, peak voices %d, stats.cmd_late %u\n", sent, busy, stats(H.h).peak_voices, stats(H.h).cmd_late);
   }
+  // 9. NOTE WITH A SHAPE (n1/note-on-chop) ----------------------------------------------------------------------------------------------------------------------------------------------------
+  {
+    CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_NOTE_CHOP) != 0, "caps2 NOTE_CHOP");
+    auto nx = []() { thunder_live_note_x x; std::memset(&x, 0, sizeof x); return x; };
+    { // the checks: every refusal is E_ARG and queues nothing
+      Host H(opts(0, 4096)); if (!H.h) return 1; loadW(H, ps); LiveHost* h = H.h;
+      auto bad = [&](const thunder_live_note_x& x, const char* what) { CHECK(h->noteOnX(0, 0, 48, 1, 128, -1, 0, -1, &x) == THUNDER_LIVE_E_ARG, "note_on_x refuses: %s", what); };
+      thunder_live_note_x x = nx(); x.has = 16; bad(x, "an unknown bit");
+      x = nx(); x.has = THUNDER_LIVE_NX_OFS; x.ofs = 256; bad(x, "ofs 256"); x.ofs = -1; bad(x, "ofs -1"); x.ofs = NAN; bad(x, "ofs NaN");
+      x = nx(); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0; x.dur_sec = 0; bad(x, "durSec 0"); x.dur_sec = 0.1; x.ofs_sec = -0.1; bad(x, "ofsSec < 0"); x.ofs_sec = INFINITY; bad(x, "ofsSec inf"); x.ofs_sec = 0; x.dur_sec = 2e6; bad(x, "durSec 2e6");
+      x = nx(); x.has = THUNDER_LIVE_NX_REL; x.rel = 0; bad(x, "rel 0"); x.rel = NAN; bad(x, "rel NaN");
+      x = nx(); x.has = THUNDER_LIVE_NX_ST; x.st_mode = 2; x.st_bpm = 100; x.st_beats = 2; x.st_grain = 1; bad(x, "st without chop");
+      x.has |= THUNDER_LIVE_NX_CHOP; x.dur_sec = 1; x.st_mode = 1; bad(x, "st mode 1"); x.st_mode = 2; x.st_bpm = 0; bad(x, "st bpm 0"); x.st_bpm = 100; x.st_beats = -1; bad(x, "st beats -1"); x.st_beats = 2; x.st_grain = 256; bad(x, "grain 256");
+      x.st_grain = 1; x.st_sx = 2; bad(x, "sx 2"); x.st_sx = 1; x.st_gs = -1; bad(x, "gs -1"); x.st_gs = 0.05; x.st_pt = 128; bad(x, "pt 128"); x.st_pt = 0; x.st_rp = 256; bad(x, "rp 256");
+      x.st_rp = 0; CHECK(h->noteOnX(0, 0, 48, 1, 128, -1, 0, -1, &x) == THUNDER_LIVE_OK, "a whole OLDSCHOOL key is taken");
+      x = nx(); x.has = THUNDER_LIVE_NX_OFS; x.ofs = 10; CHECK(h->noteOnX(32, 0, 48, 1, 128, -1, 0, -1, &x) == THUNDER_LIVE_E_ARG && h->noteOnX(0, 0, 48, 1, 128, -1, 4, -1, &x) == THUNDER_LIVE_E_ARG, "the note's own checks still hold");
+      CHECK(thunder_live_note_on_x(nullptr, 0, 0, 48, 1, 128, -1, 0, -1, &x) != THUNDER_LIVE_OK, "NULL handle");
+      std::vector<float> l, r; int64_t fr = 128; H.run(l, r, 256, 128, fr);
+      CHECK(h->handShapedForTest() == 1 && h->handNotesForTest() == 1, "only the accepted note reached the audio side (shaped %llu, notes %llu)", (unsigned long long)h->handShapedForTest(), (unsigned long long)h->handNotesForTest());
+    }
+    // one hand-played note on a fresh idle host at frame `at`; `x` may be null; output from host frame 128
+    auto one = [&](int pad, double note, int flags, const thunder_live_note_x* x, int64_t at, int frames, std::vector<float>& l, std::vector<float>& r, int* exact = nullptr, int* unstr = nullptr) {
+      Host H(opts(0, 4096)); if (!H.h) { g_fail++; return; } loadW(H, ps); int64_t fr = 128;
+      const int rc = x ? H->noteOnX(0, pad, note, 1, 128, -1, flags, at, x) : H->noteOn(0, pad, note, 1, 128, -1, flags, at);
+      CHECK(rc == THUNDER_LIVE_OK, "note (rc %d)", rc);
+      H.run(l, r, frames, 480, fr);
+      if (exact) *exact = stats(H.h).notes_stretch_exact; if (unstr) *unstr = stats(H.h).notes_stretched;
+    };
+    { // x NULL and has 0: exactly note_on
+      std::vector<float> a, ar, b, br, c, cr; thunder_live_note_x z = nx();
+      one(0, 50, 0, nullptr, 1000, 20000, a, ar); one(0, 50, 0, &z, 1000, 20000, b, br);
+      Host H(opts(0, 4096)); loadW(H, ps); int64_t fr = 128; H->noteOnX(0, 0, 50, 1, 128, -1, 0, 1000, nullptr); H.run(c, cr, 20000, 480, fr);
+      CHECK(a == b && a == c && ar == br, "note_on_x with no shape is note_on bit for bit");
+    }
+    const int64_t AT = 1000; const size_t S0 = (size_t)(AT - 128);   // the note's first output sample
+    { // NX_CHOP: the window of the pad, cut at durSec / rate
+      std::vector<float> p, pr, c, cr; thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0.1; x.dur_sec = 0.05;
+      one(0, 48, 0, nullptr, AT, 30000, p, pr); one(0, 48, 0, &x, AT, 30000, c, cr);
+      const size_t ofsF = (size_t)(0.1 * SR), durF = (size_t)(0.05 * SR);
+      double md = 0; for (size_t i = 200; i < durF - 10; i++) md = std::max(md, (double)std::fabs(c[S0 + i] - p[S0 + ofsF + i]));
+      CHECK(md < 1e-6, "NX_CHOP: after the 1.5 ms fade-in the note IS the pad from ofsSec on (max diff %g)", md);
+      CHECK(peakOf(c, S0 + durF + 600, S0 + durF + 2300) < 0.1 * peakOf(p, S0 + ofsF + durF + 600, S0 + ofsF + durF + 2300) && peakOf(c, S0 + durF + 2400, S0 + durF + 6000) == 0,
+            "NX_CHOP: let go at durSec (4 ms fade, silent after its 48 ms) (peaks %g, %g)", peakOf(c, S0 + durF + 600, S0 + durF + 2300), peakOf(c, S0 + durF + 2400, S0 + durF + 6000));
+      CHECK(peakOf(c, S0 + durF - 200, S0 + durF) > 0.01, "NX_CHOP: still sounding just before the cut");
+      // an octave up: the same window ends in half the time (cut = t + durSec / rate)
+      std::vector<float> o, orr; one(0, 60, 0, &x, AT, 30000, o, orr);
+      CHECK(peakOf(o, S0 + durF / 2 + 2400, S0 + durF + 6000) == 0 && peakOf(o, S0 + durF / 2 - 200, S0 + durF / 2) > 0.01, "NX_CHOP at rate 2 ends after durSec / 2");
+      // reversed: from the far end of the window (dur - ofsSec - durSec): sounds for durSec, then silent
+      std::vector<float> v, vr; one(0, 48, 2, &x, AT, 30000, v, vr);
+      CHECK(peakOf(v, S0 + 200, S0 + durF - 200) > 0.01 && peakOf(v, S0 + durF + 2400, S0 + durF + 6000) == 0, "NX_CHOP reversed: sounds for durSec, then silent");
+    }
+    { // the SAME as the song's own chopped note: a SLICES 4 instrument plays C#4 (slice 1) on row 0 of track 0; the hand note gets what applyChop gives (ofsSec = loop/4, durSec = loop/4, rate 1)
+      const std::string song = "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[16],\"insts\":[{\"pad\":0,\"slc\":4}],\"phrases\":[[" + rows16(49) + "]]}";
+      const double loop = (double)PadSet::NS / SR;
+      Host S(opts(0, 4096)); if (!S.h) return 1; CHECK(S.song(song) == 0, "slices song"); loadW(S, ps); CHECK(S->padChop(0, loop) == 0 && S->padsPublish() == 0, "pad_chop");
+      std::vector<float> sl, sr2; int64_t fr = 128; S.run(sl, sr2, 512, 128, fr); sl.clear(); sr2.clear();
+      CHECK(S->play(playOpts(THUNDER_LIVE_NOW)) == 0, "play"); S.run(sl, sr2, 16000, 128, fr);
+      int64_t on = firstNonZero(sl, sr2); CHECK(on >= 0, "the song's slice sounds");
+      const int64_t atH = 128 + 512 + on - 1;   // (the 1.5 ms fade-in of a note that starts inside the pad begins at 0: the note's own first frame is silent, so it started one frame before the first sound)
+      thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = loop / 4; x.dur_sec = loop / 4;
+      std::vector<float> hl, hr; one(0, 48, 0, &x, atH, 512 + 16000, hl, hr); hl.erase(hl.begin(), hl.begin() + 512);
+      const int64_t onH = firstNonZero(hl, hr);
+      double xy = 0, xx = 0, yy = 0; for (size_t i = (size_t)on; i < (size_t)on + (size_t)(loop / 4 * SR) - 64 && i < sl.size(); i++) { xy += sl[i] * hl[i]; xx += sl[i] * sl[i]; yy += hl[i] * hl[i]; }
+      const double cr = xx > 0 && yy > 0 ? xy / std::sqrt(xx * yy) : 0;
+      CHECK(std::llabs(onH - on) <= 1 && cr > 0.999999, "a hand-played chop note is the song's own sliced note: onset %lld vs %lld, correlation %.9f", (long long)onH, (long long)on, cr);
+      auto endOf = [](const std::vector<float>& v) { for (int64_t i = (int64_t)v.size() - 1; i >= 0; i--) if (v[(size_t)i] != 0) return i; return (int64_t)-1; };
+      CHECK(std::llabs(endOf(sl) - endOf(hl)) <= 2, "and ends with it (%lld vs %lld)", (long long)endOf(sl), (long long)endOf(hl));
+    }
+    { // NX_OFS: from ofs / 256 of the pad
+      std::vector<float> p, pr, c, cr; thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_OFS; x.ofs = 128;
+      one(0, 48, 0, nullptr, AT, 30000, p, pr); one(0, 48, 0, &x, AT, 30000, c, cr);
+      const size_t half = PadSet::NS / 2; double md = 0; for (size_t i = 200; i < 8000; i++) md = std::max(md, (double)std::fabs(c[S0 + i] - p[S0 + half + i]));
+      CHECK(md < 1e-6, "NX_OFS 128: the pad from its middle (max diff %g)", md);
+      CHECK(peakOf(c, S0 + half + 100, S0 + half + 4000) == 0, "NX_OFS 128: ends half a pad sooner");
+    }
+    { // NX_REL: a synth-style pad (8: syn, 0.1 s release) lets go `rel` after its start; without, it rings
+      std::vector<float> a, ar, b, br; thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_REL; x.rel = 0.05;
+      one(8, 48, 0, nullptr, AT, 20000, a, ar); one(8, 48, 0, &x, AT, 20000, b, br);
+      const double ra = peakOf(a, S0 + 16000, S0 + 18000), rb = peakOf(b, S0 + 16000, S0 + 18000);
+      CHECK(ra > 0.001 && rb < 0.1 * ra, "NX_REL 0.05 s: let go (%g) where the plain note rings (%g)", rb, ra);
+      CHECK(peakOf(b, S0, S0 + 2000) > 0.01, "NX_REL: it sounded first");
+    }
+    { // timed: a shaped note waiting in pend_ keeps its shape (the same as the NOW note, shifted); a STOP drops it with its shape
+      thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0.1; x.dur_sec = 0.05;
+      std::vector<float> a, ar, b, br; one(0, 48, 0, &x, 1000, 20000, a, ar); one(0, 48, 0, &x, 9000, 28000, b, br);
+      CHECK(firstNonZero(b, br) == 9000 - 128 && std::equal(a.begin() + 872, a.begin() + 872 + 4000, b.begin() + 8872), "a timed shaped note is the NOW one, 8000 frames later");
+      Host H(opts(0, 4096)); loadW(H, ps); int64_t fr = 128; std::vector<float> l, r; H->noteOnX(0, 0, 48, 1, 128, -1, 0, 20000, &x); H.run(l, r, 1024, 128, fr); H->stop(-1); H.run(l, r, 30000, 480, fr);
+      CHECK(peakOf(l, 0, l.size()) == 0, "a STOP drops a waiting shaped note");
+    }
+    { // NX_ST: the pad's stretched buffer (a GRANULAR instrument in the published song: its buffer at 100 BPM, 2 beats), as the song's note would; no buffer: unstretched, counted
+      const std::string gran = "{\"v\":6,\"bpm\":100,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[16],\"insts\":[{\"pad\":0,\"sync\":2,\"beats\":2,\"grain\":1}],\"phrases\":[[" + rows16(-1) + "]]}";
+      std::vector<float> pad((size_t)48000); for (size_t i = 0; i < pad.size(); i++) pad[i] = 0.5f * (float)std::sin((double)i * 0.013) + 0.1f * (float)std::sin((double)i * 0.0071);
+      Host H(opts(0, 4096)); if (!H.h) return 1; CHECK(H.song(gran) == 0, "granular song");
+      CHECK(H->padSet(0, pad.data(), nullptr, (int64_t)pad.size(), SR) == 0 && H->padChop(0, 1.0) == 0 && H->padsPublish() == 0, "pad + chop");
+      std::vector<float> l, r; int64_t fr = 128; H.run(l, r, 1024, 128, fr); l.clear(); r.clear();
+      thunder_live_note_x x = nx(); x.has = THUNDER_LIVE_NX_CHOP | THUNDER_LIVE_NX_ST; x.ofs_sec = 0; x.dur_sec = 1.2; x.st_mode = 2; x.st_bpm = 100; x.st_beats = 2; x.st_grain = 1;
+      CHECK(H->noteOnX(0, 0, 48, 1, 128, -1, 0, -1, &x) == 0, "st note"); H.run(l, r, 9600, 128, fr);
+      StKey k; k.mode = 2; k.bpm = 100; k.beats = 2; k.grain = 1;
+      const int64_t N = stretch_frames(k, SR, (int64_t)1 << 30); std::vector<float> ref((size_t)N, 0.0f); std::vector<int32_t> sc((size_t)stretch_scratch(k, SR, N) + 1);
+      stretch_render(pad.data(), (int)pad.size(), SR, 1.0, k, ref.data(), N, sc.data());
+      const int64_t on = firstNonZero(l, r); double xy = 0, xx = 0, yy = 0; for (int i = 0; i < 3000 && on >= 0; i++) { const double a = l[(size_t)on + (size_t)i], b = ref[(size_t)i]; xy += a * b; xx += a * a; yy += b * b; }
+      const double cr = xx > 0 && yy > 0 ? xy / std::sqrt(xx * yy) : 0;
+      CHECK(stats(H.h).notes_stretch_exact == 1 && stats(H.h).notes_stretched == 0 && cr > 0.999, "NX_ST: the stretched buffer (exact %d, unstretched %d, corr %.6f)", stats(H.h).notes_stretch_exact, stats(H.h).notes_stretched, cr);
+      int ex = -1, un = -1; std::vector<float> a, ar; one(0, 48, 0, &x, AT, 4000, a, ar, &ex, &un);   // the plain pads, no song: no buffer
+      CHECK(ex == 0 && un == 1 && peakOf(a, S0, S0 + 2000) > 0.01, "NX_ST with no buffer: the pad unstretched, counted (exact %d, unstretched %d)", ex, un);
+    }
+  }
   // 8. allocation --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 #ifdef ALLOC_AUDIT
   {
@@ -200,6 +315,9 @@ int main() {
     CHECK(H.song(electro()) == 0 && loadW(H, ps) == 0, "song"); H->play(playOpts(THUNDER_LIVE_NOW));
     static float L[128], R[128]; int64_t fr = 128; int cnt = 0; uint32_t rng = 777; auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) & 0xFFFF; };
     auto quanta = [&](int n, bool notes) { for (int i = 0; i < n; i++) {
+      if (notes) { thunder_live_note_x x; std::memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP | THUNDER_LIVE_NX_REL | ((rnd() & 1) ? THUNDER_LIVE_NX_OFS : 0u) | ((rnd() & 1) ? THUNDER_LIVE_NX_ST : 0u);   // n1/note-on-chop
+        x.ofs = rnd() % 256; x.ofs_sec = (rnd() % 1000) / 4000.0; x.dur_sec = 0.01 + (rnd() % 1000) / 4000.0; x.rel = 0.02 + (rnd() % 100) / 200.0; x.st_mode = 2 + (int)(rnd() & 1); x.st_bpm = 120; x.st_beats = 4; x.st_grain = 1;
+        H->noteOnX((int)(rnd() % 32), (int)(rnd() % 64), (double)(36 + rnd() % 48), 0.8, 128, -1, (int)(rnd() & 3), (rnd() & 1) ? -1 : fr + 200 + rnd() % 3000, &x); }
       if (notes) for (int k = 0; k < 6; k++) { if (rnd() & 1) H->noteOn((int)(rnd() % 32), (int)(rnd() % 64), (double)(36 + rnd() % 48), 0.9, 128, (int)(rnd() % 8), (int)(rnd() & 3), (rnd() & 1) ? -1 : fr + 500 + rnd() % 3000); else H->noteOff((int)(rnd() % 32), (int)(rnd() & 255), -1); }
       g_on = cnt; if (H->process(L, R, 128, fr, 0)) { std::printf("process failed\n"); std::exit(1); } fr += 128; g_on = 0; } };
     quanta(400, false); for (auto& r : H.poll()) (void)r;

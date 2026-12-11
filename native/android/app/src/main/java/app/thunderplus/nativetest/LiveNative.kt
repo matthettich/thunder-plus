@@ -56,6 +56,8 @@ object LiveNative {
     external fun nativeLxp(st: Int): Int
     /** n1/note-on-bridge: thunder_live_note_on / note_off (a hand-played note through the core). at = THUNDER_LIVE_NOW (-1) or a host frame; -2 no engine. */
     external fun nativeNoteOn(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long): Int
+    /** n1/note-on-chop: thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP): [x] is [BridgeTranslator.NX_LEN] doubles in that order. -2 no engine, -1 (E_ARG) a short array. */
+    external fun nativeNoteOnX(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long, x: DoubleArray): Int
     external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
     external fun nativeMetersWant(hz: Double): Int
     /** n1/spectrum-tap: thunder_live_scope_set (a replacement state). The windows come back as `scope` events from the engine's poller (no call here). E_ARG: a bad hz / frames; E_STATE: no engine. */
