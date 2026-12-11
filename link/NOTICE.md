@@ -35,3 +35,8 @@ The rest of Thunder Plus does not need this folder. Delete `link/` (and `electro
 desktop app builds and runs as before; Settings → Audio & MIDI then says Ableton Link is "Not available in this build".
 The website never has Link. Do this before distributing a closed build of the desktop app, unless Ableton has granted a
 proprietary Link licence for it.
+
+## The native desktop shells (Mac / Windows)
+
+The native shells (`native/desktop`) build the same SDK (same tag and commit, read from `link/fetch-sdk.sh`) into their shell library when `THUNDER_WITH_LINK` is ON (the default), so those builds are GPL-2.0-or-later as a whole,
+as with `THUNDER_WITH_LXR`. A closed build passes `-DTHUNDER_WITH_LINK=OFF`: the shell then reports "Not available in this build". The only file that includes Link's headers is `native/desktop/shared/link_backend.cpp`.

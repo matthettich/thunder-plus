@@ -31,6 +31,7 @@ class ShellCore {
     AudioOutFactory audio;                                    // the shell's real output (miniaudio); used unless nullAudio
     std::function<void()> requestFlush;                       // ANY thread: arrange for flush() to run on the UI thread soon (PostMessage / dispatch_async)
     std::function<void(const std::string& text)> deliver;     // UI thread: run window.__thunderRecv(<text as a JS string>) in the page
+    std::string driveClientId, driveClientSecret;             // n1/desktop-drive-oauth: the Drive sign-in's Google Desktop-app OAuth client (build-time); "" id = the page sees drive.auth false
     bool sweep = false;                                       // N4: a UI-sweep run (Mac --sweep-dir, Windows --cdp-port): the bridge exposes thunderDesktop.sweep = true so the page installs its ?seqtest harness. Never set on a normal launch
     bool selfTest = false;                                    // --selftest: only then is an "S:" message the selftest verdict (S-3); in a normal run it is dropped
     std::function<void(bool ok, const std::string& report)> onSelfTest;   // UI thread: the selftest verdict (called only when selfTest is set)
@@ -42,6 +43,7 @@ class ShellCore {
     std::string a5LogPath;                                    // --a5-log <file>: the A5 clock-drift logger's snapshot every 10 s, one line each (the 30-minute gate of WORKPLAN H7)
     int devWatchMs = 1000;
     bool autoUpdateCheck = false;                             // H8: look for a newer release 8 s after start and every 4 h (the shell sets it for a release build only: not for --selftest / --null-audio / a dev version)
+    LinkBackendFactory link;                                  // n1/desktop-link: empty = the shell's own (Ableton Link when this build has the SDK, except under --null-audio / --selftest / a sweep run); tests pass a fake
     std::string dataDir;                                      // the app's data folder (UTF-8): recovery copy and the list of picked file paths live under it; "" = neither is kept
     std::string webDir;                                       // n1/live-soundfont: the page's files (UTF-8; the bundle the app:// scheme serves): the live host reads sounds/FluidR3Mono_GM.sf3 there for SoundFont pads. "" = none (SongFit: `font`)
   };

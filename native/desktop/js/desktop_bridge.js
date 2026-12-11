@@ -185,6 +185,9 @@
     },
     io: { start: function () { return dinvoke('thunder:io-start'); }, mic: function () { return dinvoke('thunder:io-mic'); }, available: !!(INIT.io && INIT.io.available) },
     power: { on: onPush('thunder:power') },
+    /* n1/desktop-drive-oauth: Google Drive sign-in through the system browser (drive_auth.h). `auth` = this build has a Google client ID (INIT.drive.auth). signIn() opens the browser and resolves {ok:true}
+       (or {error}); the token arrives later through onToken(cb): cb({access_token, expires_in}) or cb({error}) ('access_denied', 'timed_out', ...). The page then uses the token as the GIS callback's response. */
+    drive: { auth: !!(INIT.drive && INIT.drive.auth), signIn: function () { return dinvoke('thunder:drive-signin'); }, onToken: onPush('thunder:drive-token') },
     updates: {
       state: function () { return dinvoke('thunder:upd-state'); },
       check: function () { return dinvoke('thunder:upd-check'); },

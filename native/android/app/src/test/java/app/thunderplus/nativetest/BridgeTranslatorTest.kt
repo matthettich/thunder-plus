@@ -77,6 +77,10 @@ class BridgeTranslatorTest {
         assertEquals(0, mc.safety); assertEquals("{\"limiter\":true}", String(mc.mstJson))
         val ce = call("{\"t\":\"chain.edit\",\"ops\":[{\"op\":\"param\",\"id\":\"a\",\"name\":\"b\",\"value\":1}]}") as LiveCall.ChainEdit
         assertTrue(String(ce.opsJson).contains("\"op\":\"param\""))
+        val we = call("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}") as LiveCall.WavesEdit   // n1/waves-live-edits
+        assertTrue(String(we.edJson).contains("\"remove\"")); assertEquals("{\"modules\":[]}", String(we.docJson!!))
+        assertNull((call("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"param\",\"id\":\"f\",\"name\":\"cutoff\",\"value\":0.3}}") as LiveCall.WavesEdit).docJson)
+        assertTrue(refused("{\"t\":\"waves.edit\"}").msg.contains("without ed"))
     }
 
     @Test fun fxSetIsTheVectorForm() {   // CORE-BRIDGE 7 G5a
@@ -121,6 +125,24 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.MetersWant(30.0), call("{\"t\":\"meters.want\",\"rate\":60}"))
         assertEquals(LiveCall.MetersWant(0.0), call("{\"t\":\"meters.want\",\"rate\":-1}"))
         assertEquals(LiveCall.MetersWant(10.0), call("{\"t\":\"meters.want\",\"rate\":10,\"tracks\":[0]}"))
+    }
+
+    @Test fun scopeWant() {   // n1/spectrum-tap
+        assertEquals(LiveCall.ScopeWant(true, 30.0, 4096), call("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":4096}"))
+        assertEquals(LiveCall.ScopeWant(false, 0.0, 0), call("{\"t\":\"scope.want\",\"on\":false}"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"hz\":10}").msg.contains("on must be a boolean"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":1}").msg.contains("on must be a boolean"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"hz\":31}").msg.contains("hz"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}").msg.contains("hz"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}").msg.contains("frames"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}").msg.contains("frames"))
+        // n1/track-analysers: tr 0..31 = that track's tap (frames up to 4096); absent / "m" = the master
+        assertEquals(LiveCall.ScopeWant(true, 20.0, 512, 3), call("{\"t\":\"scope.want\",\"on\":true,\"tr\":3,\"hz\":20,\"frames\":512}"))
+        assertEquals(LiveCall.ScopeWant(true, 0.0, 0, -1), call("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"m\"}"))
+        assertEquals(LiveCall.ScopeWant(false, 0.0, 0, 31), call("{\"t\":\"scope.want\",\"on\":false,\"tr\":31}"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":32}").msg.contains("tr"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"x\"}").msg.contains("tr"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":2,\"frames\":8192}").msg.contains("frames"))
     }
 
     @Test fun metersWantEffectLists() {
@@ -199,6 +221,15 @@ class BridgeTranslatorTest {
         )) assertEquals(bad, where, refused(bad).where)
     }
 
+    @Test fun chainsTelWatching() {   // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md)
+        assertEquals(LiveCall.ChainsTel(1, -1, 0.0), call("{\"t\":\"chains.tel\",\"on\":true}"))
+        assertEquals(LiveCall.ChainsTel(1, 3, 16.0), call("{\"t\":\"chains.tel\",\"on\":true,\"track\":3,\"rate\":16}"))
+        assertEquals(LiveCall.ChainsTel(1, -1, 30.0), call("{\"t\":\"chains.tel\",\"on\":true,\"rate\":99}"))   // clamped, as meters.want
+        assertEquals(LiveCall.ChainsTel(0, -1, 0.0), call("{\"t\":\"chains.tel\",\"on\":false}"))
+        for (bad in listOf("{\"t\":\"chains.tel\"}", "{\"t\":\"chains.tel\",\"on\":1}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":32}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":1.5}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":\"m\"}", "{\"t\":\"chains.tel\",\"on\":true,\"rate\":\"x\"}"))
+            assertEquals(bad, "chains.tel", refused(bad).where)
+    }
+
     @Test fun fxValuesAskCarriesItsId() {
         assertEquals(LiveCall.FxValues(1, 0, 1, doubleArrayOf(1.0), -1L, 17), call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}"))
         assertEquals(17, (call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}") as LiveCall.FxValues).id)
@@ -236,9 +267,21 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.Lxp(0), call("{\"t\":\"lxp\"}"))
     }
 
+    @Test fun noteOnAndOff() {   // n1/note-on-bridge: the same rules as the desktop's test_translator.cpp
+        assertEquals(LiveCall.NoteOn(3, 17, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":3,\"pad\":17}"))
+        assertEquals(LiveCall.NoteOn(31, 255, 60.5, 0.25, 0, 7, 3, 96000L), call("{\"t\":\"note.on\",\"track\":31,\"pad\":255,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"col\":7,\"flags\":3,\"at\":96000}"))
+        assertEquals(LiveCall.NoteOn(0, 0, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-1,\"col\":-1,\"at\":null}"))
+        for (bad in listOf("\"pad\":1", "\"track\":1", "\"track\":32,\"pad\":1", "\"track\":0,\"pad\":256", "\"track\":0,\"pad\":0,\"note\":128", "\"track\":0,\"pad\":0,\"vel\":1.5", "\"track\":0,\"pad\":0,\"pan\":256", "\"track\":0,\"pad\":0,\"col\":8", "\"track\":0,\"pad\":0,\"flags\":4"))
+            assertEquals("note.on", refused("{\"t\":\"note.on\",$bad}").where)
+        assertEquals(LiveCall.NoteOff(4, 0, -1L), call("{\"t\":\"note.off\",\"track\":4}"))
+        assertEquals(LiveCall.NoteOff(4, 129, 5000L), call("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"))
+        for (bad in listOf("", "\"track\":32", "\"track\":0,\"cols\":256", "\"track\":0,\"cols\":-1"))
+            assertEquals("note.off", refused("{\"t\":\"note.off\"" + (if (bad.isEmpty()) "" else ",$bad") + "}").where)
+    }
+
     @Test fun helloAndNotOnTheLiveHost() {
         assertEquals(LiveCall.Hello(3, true), call("{\"t\":\"hello\",\"id\":3,\"v\":1,\"app\":\"thunder\",\"live\":true}"))
-        for (t in listOf("song.patch", "kit.patch", "note.on", "note.off", "render.start", "link.set")) {
+        for (t in listOf("song.patch", "kit.patch", "render.start", "link.set")) {
             val r = refused("{\"t\":\"$t\",\"id\":1}")
             assertEquals(t, r.where); assertEquals(1, r.replyId)
         }
@@ -268,15 +311,15 @@ class BridgeTranslatorTest {
         assertEquals("take: needs the take id as `take`", r.msg); assertEquals(2, r.replyId)
     }
 
-    @Test fun devOpenIsTheInputOnly() {
-        // no out, null out and "" out are the shell's own output; `in` "" closes the input; sr / buf / exclusive are read
+    @Test fun devOpenCarriesTheInputAndTheOutput() {
+        // null / missing out: the output is left as it is (hasOut false); "" out is the system default (hasOut true); `in` "" closes the input; sr / buf / exclusive are read
         assertEquals(LiveCall.DevOpen(1, true, "in:25", 48000, 128, false), call("{\"t\":\"dev.open\",\"id\":1,\"in\":\"in:25\",\"sr\":48000,\"buf\":128}"))
         assertEquals(LiveCall.DevOpen(1, true, "in:25", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":null,\"in\":\"in:25\"}"))
-        assertEquals(LiveCall.DevOpen(1, true, "", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":\"\",\"in\":\"\"}"))
+        assertEquals(LiveCall.DevOpen(1, true, "", 0, 0, false, true, ""), call("{\"t\":\"dev.open\",\"id\":1,\"out\":\"\",\"in\":\"\"}"))
         assertEquals(LiveCall.DevOpen(1, false, "", 0, 0, true), call("{\"t\":\"dev.open\",\"id\":1,\"exclusive\":true}"))
-        // a different output is refused with a clear text, as an ask (the page's reply carries the id)
-        val r = refused("{\"t\":\"dev.open\",\"id\":7,\"out\":\"out:0a\",\"in\":\"in:25\"}")
-        assertEquals("dev.open", r.where); assertEquals(7, r.replyId); assertTrue(r.msg, r.msg.contains("output is the app's own on Android"))
+        // n1/android-devices: a named output is a real request now (it was refused while the output was the shell's own)
+        assertEquals(LiveCall.DevOpen(7, true, "in:25", 0, 0, false, true, "out:0a"), call("{\"t\":\"dev.open\",\"id\":7,\"out\":\"out:0a\",\"in\":\"in:25\"}"))
+        assertEquals(LiveCall.DevOpen(8, false, "", 44100, 256, false, true, "out:25"), call("{\"t\":\"dev.open\",\"id\":8,\"out\":\"out:25\",\"sr\":44100,\"buf\":256}"))
     }
 
     @Test fun devOpenValidatesLikeTheDesktop() {

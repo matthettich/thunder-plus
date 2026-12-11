@@ -19,13 +19,15 @@ std::string under(const std::string& dir, const char* leaf) { if (dir.empty()) r
 ShellCore::ShellCore(IPlatform* plat, Options opt)
     : opt_(std::move(opt)), recovery_(under(opt_.dataDir, "recovery")),
       api_(plat, [this](const std::string& j) { toPage(j); }, [&] {
-        DesktopApi::Config c; c.version = opt_.version; c.asyncIo = true; c.autoUpdateCheck = opt_.autoUpdateCheck; c.sweep = opt_.sweep;   // T-1: the disk work is off the UI thread
+        DesktopApi::Config c; c.version = opt_.version; c.asyncIo = true; c.autoUpdateCheck = opt_.autoUpdateCheck; c.sweep = opt_.sweep; c.driveClientId = opt_.driveClientId; c.driveClientSecret = opt_.driveClientSecret;   // T-1: the disk work is off the UI thread
+        c.linkBackend = opt_.link ? opt_.link : (!opt_.nullAudio && !opt_.sweep && !opt_.selfTest && linkBuiltIn()) ? LinkBackendFactory([] { return defaultLinkBackend(); }) : LinkBackendFactory();
         c.allowFile = under(opt_.dataDir, "allowed-paths.txt");
         c.onSaved = [this] { recovery_.drop(); };   // a saved project makes the last recovery copy older than the file
         return c; }()) {
   AudioOutFactory f = opt_.nullAudio || !opt_.audio ? AudioOutFactory([] { return makeNullAudioOut(); }) : opt_.audio;
   host_.reset(new LiveHost(std::move(f)));
   host_->setWebDir(opt_.webDir);   // n1/live-soundfont
+  host_->setLinkSession(api_.linkSession());   // n1/link-engine: the native engine may follow the shell's Link session (only after the page's `link.follow`)
   SessionIo io;
   const bool real = !opt_.nullAudio && opt_.audio;   // the null output has no device list, no input and no MIDI
   io.devices = real && opt_.devices ? opt_.devices : makeNullEnumerator();
@@ -53,7 +55,7 @@ ShellCore::ShellCore(IPlatform* plat, Options opt)
   }
 }
 
-ShellCore::~ShellCore() { shutdown(); }
+ShellCore::~ShellCore() { if (host_) host_->setLinkSession(nullptr); shutdown(); }   // n1/link-engine: api_ (and its Link session) goes before host_: the audio callback lets go of it first
 
 bool ShellCore::shutdown(int timeoutMs) {
   { std::lock_guard<std::mutex> g(m_); stopping_ = true; }

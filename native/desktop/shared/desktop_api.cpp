@@ -1,6 +1,7 @@
 #include "desktop_api.h"
 
 #include <cctype>
+#include <cstdio>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -27,7 +28,7 @@ const Channel kChannels[kChannelCount] = {
   {"thunder:link-avail", Channel::SendSync},
   {"thunder:close-ask", Channel::Push}, {"thunder:open-path", Channel::Push}, {"thunder:link-state", Channel::Push}, {"thunder:link-time", Channel::Push}, {"thunder:upd", Channel::Push},
   {"thunder:io-port", Channel::Push}};
-const Channel kExtraChannels[kExtraChannelCount] = {{"thunder:power", Channel::Push}};
+const Channel kExtraChannels[kExtraChannelCount] = {{"thunder:power", Channel::Push}, {"thunder:drive-signin", Channel::Handle}, {"thunder:drive-token", Channel::Push}};
 
 namespace {
 fs::path u8(const std::string& s) { return fs::u8path(s); }
@@ -63,6 +64,7 @@ const char* outFilter(const std::string& ext) {
   if (ext == "thunder") return "Thunder Plus project";
   return nullptr;
 }
+std::string linkNum(double v) { char b[40]; std::snprintf(b, sizeof b, "%.0f", v); return b; }   // a Link time in us: a whole number, exact in a double
 std::string argStr(thunder::Json a, size_t i) { thunder::Json v = a.at(i); return v.isStr() ? std::string(v.asStr()) : std::string(); }
 }  // namespace
 
@@ -159,10 +161,22 @@ DesktopApi::DesktopApi(IPlatform* plat, Emit emit, Config cfg) : plat_(plat), em
   h.notify = [plat](const std::string& t, const std::string& m) { plat->notify(t, m); };
   h.pushState = [this](const std::string& st) { push("thunder:upd", st); };
   upd_.reset(new UpdateChecker(cfg_.version, std::move(h)));
+  if (cfg_.linkBackend) {   // n1/desktop-link: Link's pushes come from the session's poll thread, like the updater's: Emit is thread-safe (the shell batches them)
+    std::unique_ptr<ILinkBackend> be = cfg_.linkBackend();
+    if (be) link_.reset(new LinkSession(std::move(be), [this](const char* ch, const std::string& v) { push(ch, v); }));
+  }
+  {   // n1/desktop-drive-oauth: Google Drive sign-in through the system browser (drive_auth.h)
+    DriveAuth::Config dc; dc.clientId = cfg_.driveClientId; dc.clientSecret = cfg_.driveClientSecret;
+    DriveAuth::Hooks dh;
+    dh.openBrowser = [this](const std::string& url) { return url.rfind(driveauth::kAuthPrefix, 0) == 0 && plat_->openAuthUrl(url); };
+    dh.httpPostForm = [this](const std::string& url, const std::string& form, std::string* body) { return url == driveauth::kTokenEndpoint && plat_->httpPostForm(url, form, body); };
+    dh.result = [this](const std::string& tokenJson) { push("thunder:drive-token", tokenJson); };
+    drive_.reset(new DriveAuth(std::move(dc), std::move(dh)));
+  }
   if (cfg_.asyncIo) io_ = std::thread([this] { ioLoop(); });
 }
 
-DesktopApi::~DesktopApi() { upd_.reset(); stopIo(); abortAllXfers(); }
+DesktopApi::~DesktopApi() { drive_.reset(); link_.reset(); upd_.reset(); stopIo(); abortAllXfers(); }
 void DesktopApi::stopIo() {
   { std::lock_guard<std::mutex> g(ioM_); ioStop_ = true; }
   ioCv_.notify_all();
@@ -257,8 +271,8 @@ void DesktopApi::reply(const std::string& id, const std::string& v) { if (id.emp
 void DesktopApi::push(const char* ch, const std::string& v) { emit_(std::string("{\"t\":\"dpush\",\"ch\":\"") + ch + "\",\"v\":" + (v.empty() ? "null" : v) + "}"); }
 
 std::string DesktopApi::initJson() const {
-  return "{\"version\":" + jsonQuote(cfg_.version) + (cfg_.sweep ? ",\"sweep\":true" : "") + ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not in the native desktop shell yet (H8)\"},"
-         "\"io\":{\"available\":false}}";
+  return "{\"version\":" + jsonQuote(cfg_.version) + (cfg_.sweep ? ",\"sweep\":true" : "") + (link_ ? ",\"link\":{\"available\":true,\"why\":\"\"}," : ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not built into this shell\"},") +
+         "\"io\":{\"available\":false}," + std::string("\"drive\":{\"auth\":") + (cfg_.driveClientId.empty() ? "false" : "true") + "}}";
 }
 
 bool DesktopApi::handle(const std::string& json) {
@@ -280,6 +294,7 @@ bool DesktopApi::handleImpl(const std::string& json) {
   const thunder::Json a = j.arr("a");
   const Channel* known = nullptr;
   for (int i = 0; i < kChannelCount; i++) if (ch == kChannels[i].name) known = &kChannels[i];
+  if (!known) for (int i = 0; i < kExtraChannelCount; i++) if (ch == kExtraChannels[i].name && kExtraChannels[i].kind == Channel::Handle) known = &kExtraChannels[i];
   if (!known || (known->kind != Channel::Handle && known->kind != Channel::Send)) { if (!id.empty()) emit_("{\"t\":\"dreply\",\"id\":" + id + ",\"err\":" + jsonQuote("unknown channel " + ch) + "}"); return false; }
   auto done = [&](const std::string& v) { if (!id.empty()) reply(id, v); return true; };
 
@@ -360,8 +375,13 @@ bool DesktopApi::handleImpl(const std::string& json) {
     return true;
   }
   if (ch == "thunder:out-show") { const std::string p = argStr(a, 0); std::error_code ec; if (!p.empty() && fs::exists(u8(p), ec)) plat_->showInFolder(p); return done("true"); }
-  if (ch == "thunder:link-enable" || ch == "thunder:link-sync" || ch == "thunder:link-tempo" || ch == "thunder:link-stop") return done("false");   // NOT YET: Link off
-  if (ch == "thunder:link-start" || ch == "thunder:link-now") return done("0");
+  // n1/desktop-link: Ableton Link (link_session.h). The same answers as electron/main.js: enable -> whether Link is on, sync / tempo / stop -> bool, start -> the Link time used (us), now -> Link's clock (us). No backend: false / 0.
+  if (ch == "thunder:link-enable") return done(link_ && link_->enable(a.at(0).isBool() && a.at(0).asBool(), a.at(1).isNum() ? a.at(1).asNum() : 0) ? "true" : "false");
+  if (ch == "thunder:link-sync") return done(link_ && link_->sync(a.at(0).isBool() && a.at(0).asBool()) ? "true" : "false");
+  if (ch == "thunder:link-tempo") return done(link_ && a.at(0).isNum() && link_->setTempo(a.at(0).asNum()) ? "true" : "false");
+  if (ch == "thunder:link-stop") return done(link_ && link_->stop() ? "true" : "false");
+  if (ch == "thunder:link-start") { if (!link_) return done("0"); return done(linkNum(link_->start(a.at(0).isNum() ? a.at(0).asNum() : 0, a.at(1).isBool() && a.at(1).asBool()))); }
+  if (ch == "thunder:link-now") return done(link_ ? linkNum(link_->now()) : "0");
   if (ch == "thunder:io-start") return done("{\"ok\":false,\"why\":\"the Electron I/O helper is replaced by thunderCore in the native shell (audio and MIDI devices: H7)\"}");
   if (ch == "thunder:io-mic") return done("{\"ok\":false,\"why\":\"audio input is H7 (not in the H6 shell skeleton)\"}");
   if (ch == "thunder:natural-scroll") return done(plat_->naturalScroll() ? "true" : "false");
@@ -369,6 +389,8 @@ bool DesktopApi::handleImpl(const std::string& json) {
   if (ch == "thunder:upd-state") return done(upd_->stateJson());
   if (ch == "thunder:upd-check") { if (!plat_->canHttp()) return done("false"); upd_->check(true, [this, id](bool ok) { reply(id, ok ? "true" : "false"); }); return true; }
   if (ch == "thunder:upd-act") { upd_->act(); return done("true"); }
+  // n1/desktop-drive-oauth: the page asks for a Drive token; the browser opens, the answer comes later as the push `thunder:drive-token` {access_token, expires_in} | {error}. This reply only says the browser was opened.
+  if (ch == "thunder:drive-signin") { const std::string why = drive_->start(); return done(why.empty() ? "{\"ok\":true}" : "{\"error\":" + jsonQuote(why) + "}"); }
   return done("null");
 }
 
@@ -390,7 +412,7 @@ void DesktopApi::tick() {
   if (closeDeadline_ && cfg_.nowMs() >= closeDeadline_) { closeDeadline_ = 0; closeOk_ = true; plat_->closeWindow(quitting_); }   // a page that does not answer in 3 s does not stop the window closing
 }
 
-void DesktopApi::onLoadStart() { abortAllXfers(); pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
+void DesktopApi::onLoadStart() { if (link_) link_->off(); abortAllXfers(); pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
 
 void DesktopApi::openPath(const std::string& path) { allowPath(path); if (pageReady_) push("thunder:open-path", jsonQuote(path)); else pendingPath_ = path; }
 

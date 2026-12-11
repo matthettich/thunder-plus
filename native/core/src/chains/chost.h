@@ -59,6 +59,15 @@
 //   NOT CHROME: Chrome's DelayNode reads float32(128 / sr) x sr = 127.9999986 frames, so its output blends 1.4e-6 of the next sample in; and in a cycle Chrome's pull
 //   order decides which nodes' sends are one block old. Here: exactly one quantum, the JS comment's rule (chains-worklet.js:527-531). The host's blocks must be the
 //   128-frame quantum (SongRenderer, LiveHost); a hook call longer than 128 frames passes no sends (counted: sendLong).
+// THE CHN SWITCH RAMP (n1/chn-ramp; the page's chnIn / chnOut, index.html:24794-24824: XF = 0.02, `ramp` = cancelScheduledValues, setValueAtTime(now value), linearRampToValueAtTime(to, now + XF)). A commit made
+//   with `ramp` true (LiveHost: a ChainsCommit, i.e. a song_publish while PLAYING; never a play's plan, never an offline render) on a LIVE host crossfades a track whose node comes or goes, as the page does, instead of the hard
+//   switch: per track three linear gains read per sample, out = dry x in + wet x node(in) + old x oldNode(in), each ramped from its value NOW to its target over round(0.02 x sr) frames.
+//     a node comes (CHN on):  wet 0 -> 1 (the fresh node), dry (now) -> 0.
+//     a node goes (CHN off):  the node keeps running as the OLD node (no feeds, no sends: the bus plan no longer has it), old (= wet now) -> 0, dry (now) -> 1, wet = 0. The mixer keeps the track's hook until the old ramp ends;
+//                             then beginBlock() hands the node to the control thread through a fixed ring (grave_, no allocation) and drops the hook; serviceSpares() (control) drains its takes and deletes it.
+//   A node that goes while an older one is still fading cuts that older one at once (it goes back in the plan; the page would keep both: a switch twice within 20 ms). A commit WITHOUT `ramp` (a play, an offline render,
+//   a node replaced in place) is the hard switch as before and ends every ramp (an old node goes back in its plan). Once a ramp has ended the hook is exactly the old one (the steady state is bit-identical). A hook call
+//   longer than kBlock frames while ramping ends the ramps at once (cannot happen in LiveHost). No allocation, no lock: the ramp state is fixed arrays, the scratch pairs are made with the host.
 #ifndef THUNDER_CHAINS_CHOST_H
 #define THUNDER_CHAINS_CHOST_H
 #include <cstdint>
@@ -69,6 +78,7 @@
 #include "chains/chains.h"
 #include "mix/mix.h"
 #include "rt/json.h"
+#include "rt/spsc.h"
 #include "seq/seq.h"
 
 namespace thunder {
@@ -139,7 +149,7 @@ class ChainsPlan {
   struct Trk { int track = 0; chains::ChainsNode* node = nullptr; /* the node after this plan (not owned) */ chains::ChainsNode* fresh = nullptr; /* owned until commit */ waves::PatchImpl* patch = nullptr; bool remove = false; int nBus = 0; uint8_t busMap[kMixFeedMax] = {}; };
   Trk trk_[kSongNT]; int nTrk_ = 0;
   BusPlan bus_; uint32_t nodeMask_ = 0; int refused_ = 0; bool overBudget_ = false, noop_ = false, committed_ = false, settled_ = false, newSong_ = false, full_ = true, sends_ = false; uint32_t taps_ = 0; size_t bytes_ = 0, patchBytes_ = 0; ChainsSongTransport song_;
-  chains::ChainsNode* oldNode_[kSongNT] = {}; int nOldNode_ = 0;       // filled by commit()
+  chains::ChainsNode* oldNode_[2 * kSongNT] = {}; int nOldNode_ = 0;   // filled by commit() (two a track at most: the node replaced / removed, and a CHN-ramp old node cut short)
   waves::PatchImpl* oldPatch_[kSongNT] = {}; int nOldPatch_ = 0;
 };
 
@@ -147,7 +157,7 @@ class ChainsHost {
  public:
   explicit ChainsHost(double sampleRate, size_t budgetBytes = kChainsHostDefaultBudget, bool live = false);   // control thread. live: the nodes are made with inlineService off (see LIVE)
   ~ChainsHost();                             // deletes the nodes it adopted (nothing may be running)
-  bool valid() const { return ev_ != nullptr && sendBuf_ != nullptr; }   // false: the event array (or C3's send buffers) could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
+  bool valid() const { return ev_ != nullptr && sendBuf_ != nullptr && xfBuf_ != nullptr; }   // false: the event array (or C3's send buffers) could not be allocated; plan() then returns null (counted refused) and event() drops (counted)
   ChainsHost(const ChainsHost&) = delete; ChainsHost& operator=(const ChainsHost&) = delete;
   void serviceNan();   // CONTROL THREAD (audit W-3): every settled node's modules that went non-finite get their fresh object made here, and the old ones freed (ChainsEngine::serviceNanRemakes). Call it from the control loop.
   // CONTROL THREAD (C4, the pump service() driver): serviceNan's work AND the pump modules' spare instances (ChainsEngine::serviceSparesOf on every settled node's current patch): the dead instances the audio side handed back are
@@ -172,7 +182,10 @@ class ChainsHost {
   void settle(ChainsPlan* p);                // CONTROL THREAD: the plan's fate is known (see the protocol)
 
   // AUDIO THREAD (or the control thread before the first block). Nodes and maps first, the mixer's hooks, the bus plan last. The plan keeps what was replaced. A second commit of a plan does nothing.
-  void commit(ChainsPlan* p, Mixer& mix);
+  // ramp (n1/chn-ramp, THE CHN SWITCH RAMP above): a live host crossfades the tracks whose node comes or goes over 20 ms; false: the hard switch (a play, an offline render).
+  void commit(ChainsPlan* p, Mixer& mix, bool ramp = false);
+  bool ramping(int t) const { return t >= 0 && t < kSongNT && (xf_[t].oldNode || xf_[t].dry.moving() || xf_[t].wet.moving()); }   // AUDIO THREAD (tests): track t's CHN switch ramp is running
+  bool fadingNode(int t) const { return t >= 0 && t < kSongNT && xf_[t].oldNode != nullptr; }                                   // AUDIO THREAD (tests): a node that went is still fading out
 
   // AUDIO THREAD: a SEV_CHC / SEV_TEMPO event (anything else is refused). true: kept (or, a tempo with no node, applied to the host's transport).
   bool event(const SeqEvent& e);
@@ -204,6 +217,12 @@ class ChainsHost {
   void setPeakWatch(uint32_t mask);
   bool popPeaks(int t, float pk[4]);
   bool hasNode(int t) const { return t >= 0 && t < kSongNT && node_[t] != nullptr; }   // AUDIO THREAD
+  // n1/chains-readouts (CHAINS TELEMETRY; chains.h TELEMETRY, live.h section 11). AUDIO THREAD for all three. telWatch(on, track): the nodes watched are every node (track -1) or that track's; a watched node counts its jack peaks and runs the
+  // page's telemetry run list (ChainsEngine::setTelRt); the choice is kept, so a node a later commit() brings in is watched too. telCollect(M): the watched nodes' readings into M's frame (telBegin first, telEnd after), in track order;
+  // returns the nodes read (0: no watched track has a node). With nothing watched nothing is counted or read (one flag test per module per block in the engine).
+  void telWatch(bool on, int track);
+  int telCollect(chains::TelMerge& M);
+  bool telWatching() const { return telOn_; }
   ChainsHostStats stats() const { return st_; }              // ONE-thread hosts only (a copy of fields both threads write): see LIVE
   ChainsHostStats audioStats() const;                         // AUDIO THREAD: the audio side's fields (the control side's are zero)
   ChainsHostStats ctlStats() const;                           // CONTROL THREAD: the control side's fields (the audio side's are zero)
@@ -234,6 +253,7 @@ class ChainsHost {
   int nNodes_ = 0;                                 // audio side: nodes now
   bool inFlight_ = false;                          // control side
   std::unique_ptr<Ev[]> ev_; int nEv_ = 0;   // on the heap (made with the host, control side): a host on a 1 MB stack (MSVC) must not hold 160 KB of events
+  bool telOn_ = false; int telTrack_ = -1;   // n1/chains-readouts: AUDIO, the telemetry watching in force
   uint32_t pkWatch_ = 0; float pk_[kSongNT][4] = {};   // M3, AUDIO: the tapped tracks and their running peaks {inL, inR, outL, outR}
   ChainsHostStats st_;
   // C4: the takes collected from the nodes (CONTROL THREAD only: filled by drainNode's sink, emptied by popTake)
@@ -245,6 +265,22 @@ class ChainsHost {
   static void blockHook(void* user, int frames, double t0);
   Mixer* mix_ = nullptr; uint32_t tapMask_ = 0; bool sendOn_ = false;
   std::unique_ptr<float[]> sendBuf_; uint32_t sendW_ = 0; bool inZero_ = true;
+  // n1/chn-ramp (THE CHN SWITCH RAMP above), AUDIO side. Lin: a linear ramp from `from` to `to` over n frames, k of them gone (k >= n: at `to`).
+  struct Lin {
+    float from = 0, to = 0; int k = 0, n = 0;
+    bool moving() const { return k < n; }
+    float cur() const { return k < n ? (float)((double)from + ((double)to - (double)from) * (double)k / (double)n) : to; }
+    float at(int i) const { const int j = k + i; return j < n ? (float)((double)from + ((double)to - (double)from) * (double)j / (double)n) : to; }
+    void go(float target, int frames) { from = cur(); to = target; k = 0; n = frames; }
+    void snap(float v) { from = to = v; k = n = 0; }
+    void step(int frames) { if (k < n) { k += frames; if (k >= n) { k = n = 0; from = to; } } }
+  };
+  struct Xf { Lin dry, wet, old; chains::ChainsNode* oldNode = nullptr; Xf() { dry.snap(1); } };
+  Xf xf_[kSongNT];
+  int xfN_ = 960;                                  // round(0.02 x sr): the page's XF
+  std::unique_ptr<float[]> xfBuf_;                 // 4 x kBlock: the dry pair and the old node's pair
+  Spsc<chains::ChainsNode*, 64> grave_;            // old nodes whose fade ended: audio pushes (beginBlock), control pops and deletes (serviceSpares)
+  void runNode(chains::ChainsNode* nd, int track, float* L, float* R, int frames, const MixFeed* feeds, int nFeeds, bool primary);
 };
 
 }  // namespace thunder

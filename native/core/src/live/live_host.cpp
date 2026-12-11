@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -27,6 +28,7 @@
 #include "render/render.h"
 #include "render/live_cfg.h"
 #include "rt/num.h"
+#include "waves/waves.h"   // n1/waves-live-edits: the runner sets an edit message carries are made and freed here
 
 namespace thunder {
 
@@ -41,7 +43,7 @@ namespace {
 // stats.* of the audio side, in pub_[]: the audio thread stores each once a quantum (relaxed), any thread loads (relaxed)
 enum Pub { P_FRAMES, P_ORIGIN, P_QUANTA, P_CALLS, P_STEPS, P_EVENTS, P_SEQDROP, P_SKIPS, P_CMDS, P_DUMPDROP, P_VOICES, P_PEAKV, P_NOTES, P_NPLAYED, P_NLATE, P_NNOPAD, P_NLIVE, P_NSF, P_NVARMISS,
   P_NSTRETCH, P_EVIGN, P_CMDLATE, P_EVTDROP, P_EVTCRIT, P_REANCH, P_PREP, P_LIVEFAIL, P_LIVELATE, P_SONGADOPT, P_CLEARED, P_NOSEQ, P_LATENCY, P_FXREMAKE, P_FXFAIL, P_FXADOPT, P_FXSPDROP, P_MIDIFAIL, P_MIDIHANG,
-  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_NSTEXACT, P_NSTSTALE, P_STASKDROP, P_COUNT };   // C2: the chains host's audio-side counters
+  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_NSTEXACT, P_NSTSTALE, P_STASKDROP, P_NLIVEPLAYED, P_COUNT };   // C2: the chains host's audio-side counters
 constexpr double kEndStopSec = 0.3;          // the web's frame() rule: the MIDI stop 0.3 s after the song's end (live.h, THE STATE MACHINE)
 constexpr int64_t kMaxHostFrame = (int64_t)1 << 62;   // frame0, t0 and `at` above this are E_ARG: engine + offset arithmetic cannot overflow
 constexpr double kPlayDelaySec = 0.08;       // t0 < 0: the next quantum's start + 0.08 s (live.h, thunder_live_play_opts::t0)
@@ -97,6 +99,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       h->chains_.reset(new (std::nothrow) ChainsHost(sr, (size_t)cb, true));
       if (!h->chains_ || !h->chains_->valid()) return fail("out of memory (chains)");
       h->chains_->stop();
+      h->chTel_.reset(new (std::nothrow) ChainsTelBank()); if (!h->chTel_) return fail("out of memory (chains telemetry)");   // n1/chains-readouts
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
     if (h->fxBank_ && h->chains_) { const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = h->chains_->sendIn(k); h->fxBank_->setSends(s, chains::kSends); }   // FX SIDECHAIN SOURCES: the effects hear the chains sends (both live as long as the host)
@@ -106,6 +109,10 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
     h->click_.setRate(sr);   // NC
+    h->scopeBuf_.reset(new (std::nothrow) std::atomic<float>[THUNDER_LIVE_SCOPE_RING]);   // n1/spectrum-tap: made here, before the audio thread exists
+    if (h->scopeBuf_) for (int i = 0; i < THUNDER_LIVE_SCOPE_RING; i++) h->scopeBuf_[i].store(0.f, std::memory_order_relaxed);
+    h->tsBuf_.reset(new (std::nothrow) std::atomic<float>[(size_t)THUNDER_LIVE_TSCOPE_SLOTS * THUNDER_LIVE_TSCOPE_RING]);   // n1/track-analysers: made here, before the audio thread exists
+    if (h->tsBuf_) for (size_t i = 0; i < (size_t)THUNDER_LIVE_TSCOPE_SLOTS * THUNDER_LIVE_TSCOPE_RING; i++) h->tsBuf_[i].store(0.f, std::memory_order_relaxed);
     h->evs_.reset(new (std::nothrow) SeqEvent[kRenderEvents]);
     h->step_.reset(new (std::nothrow) SeqStep());
     h->q_.reset(new (std::nothrow) float[(size_t)kLiveQuantum * 2]());
@@ -140,13 +147,16 @@ LiveHost::~LiveHost() {
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
   delete livePend_.exchange(nullptr); delete liveBack_.exchange(nullptr);   // live engines: an offered pool never adopted, one handed back and not collected
   { LiveParamMsg* m; while (liveParams_.pop(m)) delete m; while (liveParamsBack_.pop(m)) delete m; delete liveParamHeld_; liveParamHeld_ = nullptr; }   // n1/live-params
-  if (players_) delete players_->adoptLive(nullptr);                        // the pool in use (nullptr when it is the players' own)
+  // (n1/waves-live-edits: wavesFadeHeld_'s old runners may be read by a lead of the pool in use: freed after that pool, below)
+  if (players_) { delete players_->takeTailForce(); delete players_->adoptLive(nullptr); }                        // the pool in use (nullptr when it is the players' own)
+  delete wavesFadeHeld_; wavesFadeHeld_ = nullptr;                          // n1/waves-live-edits: the old runners of a swap still fading (no lead refers to them now)
   if (midi_) { thunder_midi_free(midi_); midi_ = nullptr; }
 }
 
 void LiveHost::refreshCtl() {
   ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_, std::memory_order_relaxed);   // (fonts: n1/live-soundfont; the live nodes are not in this figure, as before)
   ctlPadRetired_.store((uint64_t)padsHost_->bytesRetired(), std::memory_order_relaxed);
+  ctlLiveBytes_.store((uint64_t)liveBytesTotal_, std::memory_order_relaxed);   // n1/live-pad-masks: stats.live_bytes
   ctlPadBuffers_.store((int32_t)padsHost_->buffers(), std::memory_order_relaxed);
   ctlPadRetiredN_.store((int32_t)padsHost_->retired(), std::memory_order_relaxed);
   stBuffers_.store((uint32_t)padsHost_->stretchCount(), std::memory_order_relaxed);
@@ -160,7 +170,7 @@ int LiveHost::collect() {
   n += (int)padsHost_->collect();
   reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
-  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
+  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
@@ -174,6 +184,7 @@ int LiveHost::collect() {
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
   clockService();        // CLOCK FOLLOW: the Start / Continue / Stop the audio side latched
+  linkService();         // n1/link-engine: a Link peer's start
   stretchServe();        // STRETCH: the stretched pads notes asked for (rendered here, never on the audio thread)
   refreshCtl();
   return n;
@@ -367,7 +378,7 @@ int LiveHost::padHits(int pad, int nSlices, const double* pts, int count) {
 // The model is the offline renderer's C API (render_api.cpp, thunder_render_add_font / set_pad_sf / clear_pad_sf / remove_font): the same parse, the same decoder options (sf::DecodeOpts defaults: no resample,
 // no page tail), the same parameter check (sf_pad_params), so a pad prepared here holds the very PCM the renderer would hold and the shared SfPool plays it to the same bits.
 // =========================================================================================================================================================================================================
-uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_; }
+uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_ + wavesInflight_; }   // (wavesInflight_: n1/waves-live-edits, old runner sets not freed yet)
 
 void LiveHost::reapFonts() {
   // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
@@ -486,7 +497,8 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     // Step C (pump synths): same instrument and the same File sources (FREEZE, ZIP, PRISM A / B, BREAK), else the rebuild path. PRISM / ZIP / BREAK: the sources the new values play are finished HERE, before the message is published (the audio side's
     // commit then finds them made; never pump's lazy warm on the audio thread); the bound reached: E_MEMORY, nothing changed.
     const bool psynSame = kind != THUNDER_RENDER_LIVE_PSYN || (w && w->cfg.psyn.type == cfg.psyn.type && w->cfg.psynFile == cfg.psynFile && w->cfg.psynFileSr == cfg.psynFileSr && w->cfg.psynFileB == cfg.psynFileB && w->cfg.psynFileBSr == cfg.psynFileBSr);
-    if (w && w->kind == kind && w->mask == cfg.trackMask && psynSame && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
+    const bool wavesSame = kind != THUNDER_RENDER_LIVE_WAVES || (w && w->cfg.wavesDoc == cfg.wavesDoc);   // n1/waves-live: another patch is a rebuild (the runners load it on this thread); Bus / Level / Drive / Tune / Velocity are parameters
+    if (w && w->kind == kind && w->mask == cfg.trackMask && psynSame && wavesSame && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
       if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_warm_for(cfg.psyn.type, sr_, cfg.psyn.v, psyn_param_count(cfg.psyn.type))) return THUNDER_LIVE_E_MEMORY;
       // Review (5 Dec). Everything that can fail happens BEFORE the message is published, so an error changes nothing:
       const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // read before the push: read after it, the audio side could take the message into the old pool, adopt the offer built with the old values, and this would see no offer
@@ -512,6 +524,121 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
 }
 
+// n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW). Control thread. The waves screen's edit ({ed}: the page's WavesLiveProc applies it IN PLACE, waves-worklet.js "LIVE EDITS") on every waves live pad:
+//   param / params (no SEND / RECEIVE label): resolved here against the pad's module list (LivePadConfig::wavesIds, the probe's order = every runner's), one message a pad through liveParams_; the audio side sets
+//     the values on each runner in place (WavesEngine::setParamAt): no reset, a held note goes on, heard from the runner's next block. The wanted patch text is edited here too (live_waves_set_params), so a rebuild
+//     and the Level / Bus updates (the hash) carry it.
+//   text / add / remove / connect / disconnect (and a `lab` edit): STRUCTURAL. `doc` (the page's WV.live: the patch after the edit) is probed and loaded HERE into a new runner set a pad (min(tracks, 4) runners), sent
+//     through the same ring; the audio side swaps the sets by pointer at the top of a quantum and a bound lead crossfades from its old runner to the new one over kWavesSwapFadeS, its held lanes re-sounded on
+//     the new one (a fresh patch: its voices start again, as the page's own node restarts what it adds). The old set comes back and is freed in collect(). The budget counts it until then (wavesInflight_).
+// All or nothing: every message is made before any is sent. A pool built and offered but not adopted yet (a rebuild while playing) is built again from the edited patch, as padLive does.
+int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
+  if (!ed || n == 0 || (dn && !doc)) return THUNDER_LIVE_E_ARG;
+  if (n > (size_t)THUNDER_LIVE_MAX_VARS_BYTES || dn > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;
+  collect();
+  try {
+    JsonDoc ej; JsonError je;
+    if (!ej.parse((const char*)ed, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_LIVE_E_MEMORY : THUNDER_LIVE_E_ARG;
+    const Json E = ej.root(); if (!E.isObj()) return THUNDER_LIVE_E_ARG;
+    const std::string_view op = E.str("op");
+    std::vector<WavesDocParam> ps; bool structural = false;
+    auto addP = [&](Json id, Json name, Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };   // (the page's setP: anything else is no edit)
+    if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
+    else if (op == "params") { const Json l = E.get("list"); if (!l.isArr()) return THUNDER_LIVE_E_ARG; for (size_t i = 0; i < l.size(); i++) { const Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+    else if (op == "text" || op == "add" || op == "remove" || op == "connect" || op == "disconnect") structural = true;
+    else return THUNDER_LIVE_E_ARG;   // (not a patch edit: the page's wvLiveMod sends nothing for it)
+    if (ps.size() > (size_t)THUNDER_LIVE_WAVES_EDIT_OPS) return THUNDER_LIVE_E_LIMIT;
+    std::vector<int> pads; for (int i = 0; i < kRenderPads; i++) if (liveWant_[i] && liveWant_[i]->kind == THUNDER_RENDER_LIVE_WAVES) pads.push_back(i);
+    if (pads.empty()) return THUNDER_LIVE_OK;   // no waves live pad: nothing to edit (the pads that take the patch later get it from the shell's pad_live)
+    if (!structural && ps.empty()) return THUNDER_LIVE_OK;   // (a `params` with no usable entry)
+    if (pads.size() > liveParams_.space()) return THUNDER_LIVE_E_BUSY;   // (this thread is the only producer: room now is room at the pushes below)
+    const double srs = std::max(1.0, sr_ / 48000);
+    auto tracksOf = [](uint64_t mask) { int t = 0; for (int k = 0; k < kVoiceTracks; k++) if (!mask || (mask >> k & 1)) t++; return t; };
+    std::vector<std::unique_ptr<LiveParamMsg>> msgs; std::vector<LivePadConfig> cfgs;   // per pad (the order of `pads`)
+    uint64_t oldSets = 0;
+    if (!structural) {
+      for (int p : pads) {
+        LiveWant& w = *liveWant_[p]; LivePadConfig c = w.cfg;
+        if (!live_waves_set_params(w.cfg.wavesDoc, ps, &c.wavesDoc)) return THUNDER_LIVE_E_ARG;
+        c.wavesHash = live_waves_hash(c.wavesDoc);
+        std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = p; m->wk = 1; m->whash = c.wavesHash;
+        for (const WavesDocParam& q : ps) {   // resolved against the module list (a module not there, a name its type does not have: no edit, as setParam)
+          int mi = -1; for (size_t i = 0; i < c.wavesIds.size(); i++) if (c.wavesIds[i] == q.id) mi = (int)i;   // (the last: addNode replaces an earlier module of the same id)
+          if (mi < 0) continue;
+          const waves::WInfo* wi = waves::winfo(c.wavesTypes[(size_t)mi]); if (!wi) continue;
+          const int k = waves::wparam(*wi, q.name); if (k < 0) continue;
+          WavesParamOp o; o.mod = mi; o.par = k; o.v = q.v; o.id = q.id; m->wops.push_back(std::move(o));
+        }
+        msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
+      }
+    } else {
+      if (!doc || dn == 0) return THUNDER_LIVE_E_ARG;   // a structural edit needs the patch after it
+      JsonDoc dj; if (!dj.parse((const char*)doc, dn, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_LIVE_E_MEMORY : THUNDER_LIVE_E_ARG;
+      if (!dj.root().isObj()) return THUNDER_LIVE_E_ARG;
+      LivePadConfig probe; const LiveCfgErr pe = live_waves_patch(dj.root(), &probe);   // probed ONCE (every pad takes the same patch)
+      if (pe == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
+      if (pe != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;   // refused by the engine: nothing changed, the pads play what they had
+      // the budget: the pads' nodes with the new patch, and every old set until it comes back (wavesInflight_ and these)
+      uint64_t est = 0;
+      for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) {
+        const LiveWant& w = *liveWant_[i]; const bool wv = w.kind == THUNDER_RENDER_LIVE_WAVES;
+        est += live_pad_bytes_estimate(w.kind, w.mask, w.cfg.psyn.type, sr_, wv ? probe.wavesBytes : w.cfg.wavesBytes);
+        if (wv) oldSets += (uint64_t)std::min(tracksOf(w.mask), kWavesInsts) * (uint64_t)((double)w.cfg.wavesBytes * srs);
+      }
+      if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + wavesInflight_ + est + oldSets > budget_) return THUNDER_LIVE_E_LIMIT;
+      for (int p : pads) {
+        LiveWant& w = *liveWant_[p]; LivePadConfig c = w.cfg;
+        c.wavesDoc = probe.wavesDoc; c.wavesHash = probe.wavesHash; c.wavesBytes = probe.wavesBytes; c.wavesIds = probe.wavesIds; c.wavesTypes = probe.wavesTypes;
+        std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = p; m->wk = 2; m->whash = c.wavesHash;
+        m->wbytes = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts) * (uint64_t)((double)w.cfg.wavesBytes * srs);
+        const int k = std::min(tracksOf(w.mask), kWavesInsts);   // (LivePool::addPad's count)
+        for (int i = 0; i < k; i++) {
+          std::unique_ptr<waves::WavesLive> r(new waves::WavesLive(sr_, kWavesVoices));
+          if (!r->valid() || !r->engine().loadPatch(dj.root())) return THUNDER_LIVE_E_MEMORY;   // (the probe loaded the same patch: a refusal here is out of memory)
+          m->wset.push_back(std::move(r));
+        }
+        msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
+      }
+    }
+    // everything that can fail is done; now the wants move (swaps: cannot fail) and the messages go
+    const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // (read before the pushes, as padLive)
+    std::vector<LivePadConfig> olds(pads.size()); std::vector<std::vector<uint8_t>> oldJ(pads.size());
+    for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; std::swap(w.cfg, cfgs[i]); olds[i] = std::move(cfgs[i]); oldJ[i].swap(w.json); }   // (json emptied: the voice bytes held the old patch, so the next pad_live is compared by its patch, never taken as unchanged)
+    const uint32_t seq = liveSeq_;   // the pool in use and any older; a pool rebuilt below is built from the edited patch and skips these
+    if (pend) {
+      int r; try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+      if (r != THUNDER_LIVE_OK) { for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; w.cfg = std::move(olds[i]); w.json.swap(oldJ[i]); } return r; }   // nothing changed
+    } else {
+      for (size_t i = 0; i < pads.size(); i++) {   // the pool's runner bytes (LivePool::addPad's count) now those of the edited patch
+        const int p = pads[i]; const LiveWant& w = *liveWant_[p]; const uint64_t k = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts);
+        const size_t was = (size_t)(k * (uint64_t)((double)olds[i].wavesBytes * srs)), now = (size_t)(k * (uint64_t)((double)w.cfg.wavesBytes * srs));
+        const size_t nb = liveBytes_[p] - std::min(liveBytes_[p], was) + now; liveBytesTotal_ = liveBytesTotal_ - std::min(liveBytesTotal_, liveBytes_[p]) + nb; liveBytes_[p] = nb; ctlLiveBytes_.store((uint64_t)liveBytesTotal_, std::memory_order_relaxed);
+      }
+    }
+    for (auto& m : msgs) { m->seq = seq; if (m->wk == 2) wavesInflight_ += m->wbytes; liveParams_.push(m.release()); }
+    return THUNDER_LIVE_OK;
+  } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+
+// n1/live-pad-masks (parity "pad memory"; NEEDS FABLE REVIEW). Control thread. The track masks of the wanted live pads, ALL in ONE rebuild (padLive per pad would rebuild, and offer, once a pad: while a song plays
+// an offer adopted between two of them would make the later ones wait for its tail). masks[p] as render.h's track_mask (0 all 33 tracks, THUNDER_RENDER_LIVE_NO_TRACKS none, else bits 0 .. 32); every entry is
+// checked first (E_ARG: nothing changed); a pad with no want ignores its entry. Nothing changed: 0 and no offer. Otherwise the wants take the new masks and rebuildLive() judges the budget with them (E_LIMIT /
+// E_MEMORY: every mask as before, nothing offered). The offer is adopted as padLive's (CAP_LIVE_SWAP: also while a song plays; new notes play the new pool, sounding ones ring out on the old one).
+int LiveHost::padLiveMasks(const uint64_t* masks, int n) {
+  if (n < 0 || n > kRenderPads || (n > 0 && !masks)) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < n; p++) if ((masks[p] >> 33) != 0 && masks[p] != THUNDER_RENDER_LIVE_NO_TRACKS) return THUNDER_LIVE_E_ARG;
+  collect();
+  uint64_t old[kRenderPads]; bool any = false;
+  for (int p = 0; p < n; p++) if (liveWant_[p] && liveWant_[p]->mask != masks[p]) any = true;
+  if (!any) return THUNDER_LIVE_OK;
+  for (int p = 0; p < kRenderPads; p++) old[p] = liveWant_[p] ? liveWant_[p]->mask : 0;
+  for (int p = 0; p < n; p++) if (liveWant_[p]) { liveWant_[p]->mask = masks[p]; liveWant_[p]->cfg.trackMask = masks[p]; }
+  int r;
+  try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+  if (r != THUNDER_LIVE_OK) for (int p = 0; p < kRenderPads; p++) if (liveWant_[p]) { liveWant_[p]->mask = old[p]; liveWant_[p]->cfg.trackMask = old[p]; }   // refused: every want as before (the offered pool, if any, is the older one)
+  return r;
+}
+
 int LiveHost::padLiveClear(int pad) {
   if (pad < 0 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
   if (!liveWant_[pad]) return THUNDER_LIVE_OK;   // (no node can exist)
@@ -525,8 +652,8 @@ int LiveHost::padLiveClear(int pad) {
 
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
-  for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
+  for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + wavesInflight_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
   std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
   size_t tot = 0, each[kRenderPads] = {};
@@ -542,24 +669,49 @@ int LiveHost::rebuildLive() {
   return THUNDER_LIVE_OK;
 }
 
-// Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load when nothing is offered.
+// Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load and one pointer test when nothing is offered and no tail exists.
+// n1/live-swap (CAP_LIVE_SWAP): the offer is adopted at any state, also while a song plays. The pool it replaces either has nothing sounding (it goes back at once) or becomes the TAIL: it keeps
+// rendering and its sounding notes ring out on their old parameters until released (Players::swapLive); every new note plays the new pool. While a tail still sounds, or the hand-back slot is full
+// (the control side's collect() has not run), the offer waits (a newer offer replaces it on the control side). A silent tail is handed back here, never freed here.
 void LiveHost::adoptLivePool() {
+  if (players_->hasTail() && liveBack_.load(std::memory_order_acquire) == nullptr) {
+    LivePool* r = nullptr;
+    if (players_->retireTail(&r)) liveBack_.store(r, std::memory_order_release);   // (nullptr when the tail was the players' own pool: nothing to free)
+  }
   if (livePend_.load(std::memory_order_relaxed) == nullptr) return;
-  if (stateA_ != THUNDER_LIVE_STATE_IDLE || stalledPlay_ || players_->live().active() != 0) return;   // only while stopped and the pool in use is silent (a swap cuts nothing that sounds)
+  if (stalledPlay_ || players_->hasTail()) return;
   if (liveBack_.load(std::memory_order_acquire) != nullptr) return;   // the control side has not taken the last one back yet: try again next quantum
   LivePool* p = livePend_.exchange(nullptr, std::memory_order_acq_rel);
   if (!p) return;
-  liveBack_.store(players_->adoptLive(p), std::memory_order_release);   // (nullptr when the replaced pool is the players' own: nothing to free)
+  LivePool* r = nullptr;
+  players_->swapLive(p, &r);                                          // (cannot refuse: no tail, p not null)
+  liveBack_.store(r, std::memory_order_release);
   liveAdopted_.fetch_add(1, std::memory_order_release);
 }
 
 // n1/live-params. Audio thread, step 1, right after adoptLivePool (a pool adopted this quantum is the one that gets the update). Allocation-free, lock-free: the ring pops, LivePool::setParams (each node's core
 // set(): array arithmetic, no allocation; vox: setFields), the hand-back push. A message whose hand-back finds the return ring full is held and handed back first next quantum (never freed here).
+// n1/waves-live-edits: the waves screen's edits come through the same ring, in order with the parameter updates: wk 1 LivePool::wavesParams (in place), wk 2 LivePool::wavesSwap (the new runner set by pointer; the
+// message then holds the old set, kept in wavesFadeHeld_ while a lead crossfades out of it, and nothing after it is applied until it is handed back: kWavesSwapFadeS, a quantum or three).
 void LiveHost::applyLiveParams() {
   if (liveParamHeld_) { if (!liveParamsBack_.push(liveParamHeld_)) return; liveParamHeld_ = nullptr; }
+  if (wavesFadeHeld_) {
+    if (players_->live().wavesFading(wavesFadeHeld_->pad)) return;
+    LiveParamMsg* h = wavesFadeHeld_; wavesFadeHeld_ = nullptr;
+    if (!liveParamsBack_.push(h)) { liveParamHeld_ = h; return; }
+  }
   LiveParamMsg* m;
   for (int k = 0; k < kLiveParamsPerQuantum && liveParams_.pop(m); k++) {   // review (5 Dec): bounded per quantum (a Bass set() redoes 64 partials on each of the pad's nodes, up to 33 tracks); the rest wait one quantum, in order
-    { LivePool& lp = players_->live(); if (m->seq >= lp.tag) { lp.setParams(m->pad, m->cfg); liveParamsApplied_.fetch_add(1, std::memory_order_release); } }   // a message older than the pool in use is superseded (review, 5 Dec): the pool was built from the wanted values after it
+    bool hold = false;
+    { LivePool& lp = players_->live();
+      if (m->seq >= lp.tag) {   // a message older than the pool in use is superseded (review, 5 Dec): the pool was built from the wanted values after it
+        if (m->wk == 0) { lp.setParams(m->pad, m->cfg); liveParamsApplied_.fetch_add(1, std::memory_order_release); }
+        else if (m->wk == 1) { if (lp.wavesParams(m->pad, m->wops.data(), m->wops.size(), m->whash)) wavesEditsApplied_.fetch_add(1, std::memory_order_release); }
+        else if (m->wk == 2) {
+          if (lp.wavesSwap(m->pad, m->wset.data(), m->wset.size(), m->whash, (int)std::ceil(kWavesSwapFadeS * sr_))) { wavesEditsApplied_.fetch_add(1, std::memory_order_release); hold = lp.wavesFading(m->pad); }
+        }
+      } }
+    if (hold) { wavesFadeHeld_ = m; return; }   // (its old runners are read by the leads until their crossfade ends)
     if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
   }
 }
@@ -690,6 +842,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     if (!plan || !bm) { sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
     bm->plan = bus_plan(songCur_->chainPatch, songCur_->chainOn);
   } catch (...) { if (sess) sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
+  plan->link = linkViaService_ ? 2 : linkOnCtl_ ? 1 : 0; plan->linkBeat = linkViaBeat_;   // n1/link-engine
   plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
   if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; plan->lowLat = lowLat_; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
@@ -734,7 +887,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   snap.release(); sess->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
   if (busSlot_.publish(bmOwn.get())) bmOwn.release();   // (a full bus ring: bmOwn deletes it)
   playOut_++;
-  if (!fromClock) { clkLast_ = o; clkHasLast_ = true; }
+  if (!fromClock && !linkViaService_) { clkLast_ = o; clkHasLast_ = true; }
   sess_ = sess; controlPlaying_ = true; sessionFullSeen_ = false; sessionFullFlag_.store(0, std::memory_order_relaxed);
   refreshCtl();
   return THUNDER_LIVE_OK;
@@ -1016,6 +1169,158 @@ int LiveHost::resamplePoll(thunder_live_resample* out, float* left, float* right
   return rc;
 }
 
+// =========================================================================================================================================================================================================
+// n1/spectrum-tap: SCOPE / SPECTRUM SAMPLE TAP (live.h section 11; docs/port/SCOPE-TAP.md)
+// =========================================================================================================================================================================================================
+/* CONTROL. A replacement state: validated here, applied by the audio side at the top of the next quantum. */
+int LiveHost::scopeSet(const thunder_live_scope_spec& sp) {
+  if (!scopeBuf_) return THUNDER_LIVE_E_STATE;
+  if (sp.on != 0 && sp.on != 1) return THUNDER_LIVE_E_ARG;
+  if (!finite(sp.hz) || sp.hz < 0 || sp.hz > 30 || sp.reserved != 0) return THUNDER_LIVE_E_ARG;
+  if (sp.frames != 0 && (sp.frames < THUNDER_LIVE_SCOPE_MIN_FRAMES || sp.frames > THUNDER_LIVE_SCOPE_MAX_FRAMES)) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::ScopeSet; c.i0 = sp.on; c.i1 = sp.frames == 0 ? 2048 : sp.frames;
+  c.x = sp.hz == 0 ? 20.0 : (sp.hz < 1 ? 1.0 : sp.hz) /* never a rate so small that sr / hz overflows llround on the audio thread */;
+  return push(c);
+}
+/* AUDIO, step 1. On: the ring is zeroed (a window never holds an earlier watching's samples: 64 KiB of stores, once) and the next quantum posts a window. Off: the tap stops writing. */
+void LiveHost::applyScopeSet(const LiveCmd& c) {
+  if (!scopeBuf_) return;
+  if (c.i0 != 0) {
+    if (!scopeOn_ || c.i1 != scopeN_.load(std::memory_order_relaxed)) for (int i = 0; i < THUNDER_LIVE_SCOPE_RING; i++) scopeBuf_[i].store(0.f, std::memory_order_relaxed);
+    scopeN_.store(c.i1, std::memory_order_relaxed); scopeHz_ = c.x;
+    if (!scopeOn_) nextScopeAt_ = 0;
+    scopeOn_ = true;
+  } else scopeOn_ = false;
+}
+/* AUDIO, the end of step 8, only while on. The quantum's mono samples (L + R) / 2 (an AnalyserNode's downmix) go into the ring; once per 1 / hz seconds (whole quanta, against the engine frame) the ready counter moves. */
+void LiveHost::scopeTap(const float* l, const float* r, int64_t qStart) {
+  const uint64_t mask = THUNDER_LIVE_SCOPE_RING - 1; uint64_t w = scopeWa_;
+  for (int i = 0; i < kLiveQuantum; i++) { float m = 0.5f * (l[i] + r[i]); if (!(m > -1e6f && m < 1e6f)) m = 0.f; scopeBuf_[(w + (uint64_t)i) & mask].store(m, std::memory_order_relaxed); }
+  w += (uint64_t)kLiveQuantum; scopeWa_ = w;
+  const int64_t qEnd = qStart + kLiveQuantum;
+  scopeBase_.store(qEnd - (int64_t)w, std::memory_order_relaxed);
+  scopeW_.store(w, std::memory_order_release);
+  if (qEnd >= nextScopeAt_) { nextScopeAt_ = qEnd + (int64_t)std::llround(sr_ / scopeHz_); scopeSeq_.fetch_add(1, std::memory_order_release); }
+}
+/* CONSUMER (one thread). The newest `n` samples, when the ready counter moved. A writer that laps the ring while it is read (the reader stalled for about 170 ms of audio) is noticed by the write count and the read is
+   made again from the newest window (`lapped` counts it); no lock, no allocation. */
+int LiveHost::scopePoll(thunder_live_scope* out, float* mono, int cap) {
+  if (!out || cap < 0 || (cap > 0 && !mono)) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  if (!scopeBuf_) return 0;
+  const uint32_t sq = scopeSeq_.load(std::memory_order_acquire);
+  if (sq == scopeTaken_) return 0;
+  const int n = scopeN_.load(std::memory_order_relaxed);
+  if (n < 1 || n > THUNDER_LIVE_SCOPE_MAX_FRAMES) return 0;
+  thunder_live_scope o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.sr = (int32_t)std::lround(sr_);
+  int rc = 0;
+  if (cap < n) { o.frames = n; rc = THUNDER_LIVE_E_LIMIT; }
+  else {
+    const uint64_t mask = THUNDER_LIVE_SCOPE_RING - 1;
+    for (int attempt = 0; attempt < 3 && rc == 0; attempt++) {
+      const uint64_t w1 = scopeW_.load(std::memory_order_acquire);
+      const int64_t base = scopeBase_.load(std::memory_order_relaxed);
+      const uint64_t start = w1 - (uint64_t)n;   // (w1 < n: wraps to the zeroed tail of the ring: the engine has not run that long)
+      for (int i = 0; i < n; i++) mono[i] = scopeBuf_[(start + (uint64_t)i) & mask].load(std::memory_order_relaxed);
+      std::atomic_thread_fence(std::memory_order_acquire);
+      const uint64_t w2 = scopeW_.load(std::memory_order_relaxed);
+      if (w2 - w1 + (uint64_t)n <= (uint64_t)THUNDER_LIVE_SCOPE_RING) {   // the oldest sample read was not yet overwritten
+        o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1;
+      } else scopeLapped_++;
+    }
+    if (rc == 1) { scopeTaken_ = sq; o.seq = ++scopeDelivered_; }
+  }
+  o.lapped = scopeLapped_;
+  std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+  return rc;
+}
+
+// =========================================================================================================================================================================================================
+// n1/track-analysers: PER-TRACK SCOPE TAPS (live.h section 11b; docs/port/SCOPE-TAP.md)
+// =========================================================================================================================================================================================================
+/* CONTROL. The slot is chosen here (the slot table is the control side's), so E_LIMIT is answered at once; the audio side only obeys the command. */
+int LiveHost::trackScopeSet(const thunder_live_tscope_spec& sp) {
+  if (!tsBuf_) return THUNDER_LIVE_E_STATE;
+  if (sp.on != 0 && sp.on != 1) return THUNDER_LIVE_E_ARG;
+  if (sp.track < 0 || sp.track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
+  if (!finite(sp.hz) || sp.hz < 0 || sp.hz > 30 || sp.reserved != 0) return THUNDER_LIVE_E_ARG;
+  if (sp.frames != 0 && (sp.frames < THUNDER_LIVE_SCOPE_MIN_FRAMES || sp.frames > THUNDER_LIVE_TSCOPE_MAX_FRAMES)) return THUNDER_LIVE_E_ARG;
+  std::lock_guard<std::mutex> lk(tsMu_);
+  int slot = -1, freeSlot = -1;
+  for (int i = 0; i < THUNDER_LIVE_TSCOPE_SLOTS; i++) { if (tsTrack_[i] == sp.track) slot = i; else if (tsTrack_[i] < 0 && freeSlot < 0) freeSlot = i; }
+  if (sp.on == 0 && slot < 0) return THUNDER_LIVE_OK;   // not watched: nothing to end
+  if (sp.on != 0 && slot < 0) { if (freeSlot < 0) return THUNDER_LIVE_E_LIMIT; slot = freeSlot; }
+  LiveCmd c; c.type = LiveCmdType::TrackScopeSet; c.i0 = slot; c.i1 = sp.frames == 0 ? 512 : sp.frames; c.i2 = sp.on ? sp.track : -1;
+  c.x = sp.hz == 0 ? 20.0 : (sp.hz < 1 ? 1.0 : sp.hz);
+  const int rc = push(c);
+  if (rc == THUNDER_LIVE_OK) tsTrack_[slot] = sp.on ? sp.track : -1;
+  return rc;
+}
+/* AUDIO, step 1. A slot that comes on, changes track or changes length starts from a zeroed ring (8192 stores, once). */
+void LiveHost::applyTrackScopeSet(const LiveCmd& c) {
+  if (!tsBuf_ || c.i0 < 0 || c.i0 >= THUNDER_LIVE_TSCOPE_SLOTS) return;
+  TScope& s = ts_[c.i0];
+  if (c.i2 >= 0 && c.i2 < THUNDER_LIVE_TRACKS) {
+    std::atomic<float>* ring = tsBuf_.get() + (size_t)c.i0 * THUNDER_LIVE_TSCOPE_RING;
+    if (!s.on || s.track != c.i2 || c.i1 != s.n.load(std::memory_order_relaxed)) {
+      s.trk.store(-1, std::memory_order_relaxed);   // the consumer drops a window it reads while the ring is remade
+      for (int i = 0; i < THUNDER_LIVE_TSCOPE_RING; i++) ring[i].store(0.f, std::memory_order_relaxed);
+      s.nextAt = 0;
+    }
+    s.n.store(c.i1, std::memory_order_relaxed); s.hz = c.x; s.track = c.i2; s.on = true; s.trk.store(c.i2, std::memory_order_release);
+  } else { s.on = false; s.track = -1; s.trk.store(-1, std::memory_order_release); }
+  bool any = false; for (int i = 0; i < THUNDER_LIVE_TSCOPE_SLOTS; i++) any = any || ts_[i].on;
+  tsActive_ = any;
+}
+/* AUDIO, the end of step 8, only while a slot is on. Mixer::postL / postR of the track (what meters_feed reads), (L + R) * 0.5 as the meters' downmix. */
+void LiveHost::trackScopeTaps(int64_t qStart) {
+  const uint64_t mask = THUNDER_LIVE_TSCOPE_RING - 1; const int64_t qEnd = qStart + kLiveQuantum;
+  for (int k = 0; k < THUNDER_LIVE_TSCOPE_SLOTS; k++) {
+    TScope& s = ts_[k]; if (!s.on) continue;
+    const float* l = mix_->postL(s.track); const float* r = mix_->postR(s.track);
+    std::atomic<float>* ring = tsBuf_.get() + (size_t)k * THUNDER_LIVE_TSCOPE_RING; uint64_t w = s.wa;
+    for (int i = 0; i < kLiveQuantum; i++) { float m = (l[i] + r[i]) * 0.5f; if (!(m > -1e6f && m < 1e6f)) m = 0.f; ring[(w + (uint64_t)i) & mask].store(m, std::memory_order_relaxed); }
+    w += (uint64_t)kLiveQuantum; s.wa = w;
+    s.base.store(qEnd - (int64_t)w, std::memory_order_relaxed);
+    s.w.store(w, std::memory_order_release);
+    if (qEnd >= s.nextAt) { s.nextAt = qEnd + (int64_t)std::llround(sr_ / s.hz); s.seq.fetch_add(1, std::memory_order_release); }
+  }
+}
+/* CONSUMER (one thread). The next slot, in turn, with a window ready. Same lapped check as scopePoll, plus: a slot whose track changed while it was read gives nothing. */
+int LiveHost::trackScopePoll(thunder_live_tscope* out, float* mono, int cap) {
+  if (!out || cap < 0 || (cap > 0 && !mono)) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  if (!tsBuf_) return 0;
+  for (int j = 0; j < THUNDER_LIVE_TSCOPE_SLOTS; j++) {
+    const int k = (tsRr_ + j) % THUNDER_LIVE_TSCOPE_SLOTS; TScope& s = ts_[k];
+    const int tr = s.trk.load(std::memory_order_acquire); if (tr < 0) continue;
+    const uint32_t sq = s.seq.load(std::memory_order_acquire); if (sq == s.taken) continue;
+    const int n = s.n.load(std::memory_order_relaxed); if (n < 1 || n > THUNDER_LIVE_TSCOPE_MAX_FRAMES) continue;
+    thunder_live_tscope o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.sr = (int32_t)std::lround(sr_); o.track = tr;
+    int rc = 0;
+    if (cap < n) { o.frames = n; rc = THUNDER_LIVE_E_LIMIT; }
+    else {
+      const uint64_t mask = THUNDER_LIVE_TSCOPE_RING - 1; const std::atomic<float>* ring = tsBuf_.get() + (size_t)k * THUNDER_LIVE_TSCOPE_RING;
+      for (int attempt = 0; attempt < 3 && rc == 0; attempt++) {
+        const uint64_t w1 = s.w.load(std::memory_order_acquire); const int64_t base = s.base.load(std::memory_order_relaxed);
+        const uint64_t start = w1 - (uint64_t)n;
+        for (int i = 0; i < n; i++) mono[i] = ring[(start + (uint64_t)i) & mask].load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        const uint64_t w2 = s.w.load(std::memory_order_relaxed);
+        if (s.trk.load(std::memory_order_relaxed) != tr) break;   // re-made under us: drop it
+        if (w2 - w1 + (uint64_t)n <= (uint64_t)THUNDER_LIVE_TSCOPE_RING) { o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1; }
+        else s.lapped++;
+      }
+      if (rc == 1) { s.taken = sq; o.seq = ++s.delivered; }
+      else if (s.trk.load(std::memory_order_relaxed) != tr) continue;
+    }
+    o.lapped = s.lapped; tsRr_ = (k + 1) % THUNDER_LIVE_TSCOPE_SLOTS;
+    std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+    return rc;   // (a window of 3 failed attempts: rc 0, the next call tries the next slot)
+  }
+  return 0;
+}
+
 // ML, CONSUMER (one thread). Takes the middle frame of the next subscription that has one; hands it out only if it belongs to the watching in force. The first frame of a watching moves the feeds' read counts to where it began.
 int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap) {
   if (!out || tcap < 0 || rcap < 0 || (tcap > 0 && !t) || (rcap > 0 && !rings)) return THUNDER_LIVE_E_ARG;
@@ -1048,6 +1353,46 @@ int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rin
     return 1;
   }
   return 0;
+}
+// n1/chains-readouts, CONTROL (live.h section 11). A re-sent identical request changes nothing; any change is a new watching (a new generation: the consumer never gets a frame of the old one). The generation is published
+// before the command, as fx_tel_on does, so the first frame of the new watching is already welcome; a refused push puts the old one back.
+int LiveHost::chainsTel(int on, int track, double rate_hz) {
+  if (!(flags_ & THUNDER_LIVE_F_CHAINS) || !chains_ || !chTel_) return THUNDER_LIVE_E_STATE;
+  if ((on != 0 && on != 1) || track < -1 || track > 31 || !finite(rate_hz) || rate_hz < 0 || rate_hz > 30) return THUNDER_LIVE_E_ARG;
+  const double hz = rate_hz == 0 ? 16.0 : rate_hz < 1 ? 1.0 : rate_hz;   // (never a rate so small that sr / hz overflows llround on the audio thread)
+  if (!on) {
+    if (!chTelCtlOn_) return THUNDER_LIVE_OK;
+    LiveCmd cm; cm.type = LiveCmdType::ChainsTel; cm.at = -1; cm.i0 = -1; cm.x = 16; cm.i64a = 0;
+    const uint32_t old = chTel_->gen.load(std::memory_order_relaxed); chTel_->gen.store(0, std::memory_order_release);
+    const int rc = push(cm); if (rc) { chTel_->gen.store(old, std::memory_order_release); return rc; }
+    chTelCtlOn_ = false; return THUNDER_LIVE_OK;
+  }
+  if (chTelCtlOn_ && chTelCtlTrack_ == track && chTelCtlHz_ == hz) return THUNDER_LIVE_OK;
+  uint32_t g = ++chTelGenNext_; if (!g) g = ++chTelGenNext_;
+  LiveCmd cm; cm.type = LiveCmdType::ChainsTel; cm.at = -1; cm.i0 = track; cm.x = hz; cm.i64a = (int64_t)g;
+  const uint32_t old = chTel_->gen.load(std::memory_order_relaxed); chTel_->gen.store(g, std::memory_order_release);
+  const int rc = push(cm); if (rc) { chTel_->gen.store(old, std::memory_order_release); return rc; }
+  chTelCtlOn_ = true; chTelCtlTrack_ = track; chTelCtlHz_ = hz; return THUNDER_LIVE_OK;
+}
+// CONSUMER (one thread). The newest unread frame of the watching in force, copied (the used part of each array).
+int LiveHost::chainsTelPoll(thunder_live_chtel_frame* out) {
+  if (!out) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz != (uint32_t)sizeof(thunder_live_chtel_frame)) return THUNDER_LIVE_E_ARG;
+  if (!chTel_) return THUNDER_LIVE_E_STATE;
+  ChainsTelBank& B = *chTel_;
+  const uint32_t g = B.gen.load(std::memory_order_acquire); if (!g) return 0;
+  if (!(B.mid.load(std::memory_order_acquire) & 4u)) return 0;
+  B.front = B.mid.exchange(B.front, std::memory_order_acq_rel) & 3u;
+  const thunder_live_chtel_frame& F = B.buf[B.front];
+  if (B.bufGen[B.front] != g) return 0;   // made for an earlier watching
+  std::memcpy(out, &F, offsetof(thunder_live_chtel_frame, mods));
+  if (F.n_mods > 0) std::memcpy(out->mods, F.mods, sizeof(F.mods[0]) * (size_t)F.n_mods);
+  if (F.n_pars > 0) std::memcpy(out->pars, F.pars, sizeof(F.pars[0]) * (size_t)F.n_pars);
+  if (F.n_shows > 0) std::memcpy(out->shows, F.shows, sizeof(F.shows[0]) * (size_t)F.n_shows);
+  if (F.n_jacks > 0) std::memcpy(out->jacks, F.jacks, sizeof(F.jacks[0]) * (size_t)F.n_jacks);
+  out->size = sz;
+  if (B.gen.load(std::memory_order_acquire) != g) return 0;   // re-watched meanwhile: drop this one
+  return 1;
 }
 int LiveHost::masterConfig(const uint8_t* mst, size_t n, bool safety) {
   if (!(flags_ & THUNDER_LIVE_F_MASTER) || !mchain_) return THUNDER_LIVE_E_STATE;
@@ -1291,6 +1636,7 @@ bool LiveHost::statsGet(thunder_live_stats* out) const {
   s.fx_spare_adopts = (uint32_t)P(P_FXADOPT); s.fx_spare_dropped = (uint32_t)P(P_FXSPDROP);   // PS: appended (the size rule)
   s.notes_stretch_exact = (int32_t)P(P_NSTEXACT); s.notes_stretch_stale = (int32_t)P(P_NSTSTALE); s.stretch_ask_dropped = (uint32_t)P(P_STASKDROP);   // STRETCH: appended (the size rule)
   s.stretch_renders = stRenders_.load(std::memory_order_relaxed); s.stretch_refused = stRefused_.load(std::memory_order_relaxed); s.stretch_buffers = stBuffers_.load(std::memory_order_relaxed);
+  s.notes_live_played = (int32_t)P(P_NLIVEPLAYED); s.live_bytes = ctlLiveBytes_.load(std::memory_order_relaxed);   // n1/live-pad-masks: appended (the size rule)
   const uint32_t n = std::min<uint32_t>(out->size, (uint32_t)sizeof s);
   const uint32_t keep = out->size; std::memcpy(out, &s, n); out->size = keep;
   return true;
@@ -1373,6 +1719,7 @@ void LiveHost::quantum() {
   applyFxValues(qStart, nFxValues);                      // PP
   if (testCmdSeam_) testCmdSeam_(testCmdSeamUser_);   // TEST ONLY (null in a product)
   clockBlock(qStart);   // CLOCK FOLLOW (step 1b): the shell's clock records; tempo / stop applied here, Start / Continue latched for collect()
+  linkBlock(qStart);    // n1/link-engine (step 1c, after the clock: a MIDI clock that plays us comes first): Link's tempo, a peer's start / stop, the drift nudge
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
@@ -1457,10 +1804,11 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Stop: {
       if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a play that never started is cancelled too
       const int prev = stateA_;
+      if (prev != THUNDER_LIVE_STATE_IDLE && la_.tl.sync && !la_.peerStop && linkLive()) { linkPush(2, at, false); lkStopReqs_.fetch_add(1, std::memory_order_relaxed); }   // n1/link-engine: our STOP stops the session (start/stop sync; the page's lkStopped), not a peer's
       if (prev == THUNDER_LIVE_STATE_PLAYING) accrueFree(at);   // (an ENDED song was counted at its end)
       ca_.slave = false; clkSlave_.store(0, std::memory_order_relaxed);   // CLOCK FOLLOW: any stop ends the following (the page's tStop clears mx.slave)
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
-      players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at); players_->live().seqGo(false, at);   // (the page's stop: sqGoAll(false, at))
+      players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at); players_->seqGo(false, at);   // (the page's stop: sqGoAll(false, at))
       resetFxLanes(at);                                                        // the page's resetSeq (index.html: "only STOP puts the switches back"): FLX / FLY / FLZ, GAT, RTG and the FXO switches go back to each slot's own setting (owner, 3 Dec: a late FLX survived Stop and applied from the top of the next play)
       if (chains_) chains_->stop();                                            // the page's tStop: chainsTempo with playing false; the events waiting for their quantum go
       midiOp(false, 0);                                                        // the MIDI stop, from every state (from IDLE it is repeated, harmless): done right after midi_begin of this quantum
@@ -1473,6 +1821,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Bpm: if (runner_.seq()) runner_.seq()->setBpm(c.x); else cmdsNoSeq_++; break;
     case LiveCmdType::Lead: lead_ = c.x; break;
     case LiveCmdType::ClockCfg: ca_ = ClockAudio(); ca_.on = c.i0 != 0; clkRun_.store(0, std::memory_order_relaxed); clkSlave_.store(0, std::memory_order_relaxed); clkExt_.store(0, std::memory_order_relaxed); break;   // CLOCK FOLLOW: starts from nothing
+    case LiveCmdType::LinkCfg: { const LinkDrift keep = la_.d; la_ = LinkAudio(); la_.d.i = keep.i; la_.on = c.i0 != 0; lkOn_.store(la_.on ? 1 : 0, std::memory_order_relaxed); lkLive_.store(0, std::memory_order_relaxed); break; }   // n1/link-engine: from nothing (the learnt rate kept: the clocks have not changed)
     case LiveCmdType::ClockSlave: if (ca_.on) { ca_.slave = c.i0 != 0; ca_.inOff = c.x; clkSlave_.store(ca_.slave ? 1 : 0, std::memory_order_relaxed); } break;
     case LiveCmdType::Perf:
       if (runner_.seq()) { Seq* s = runner_.seq(); if (c.i0 == THUNDER_LIVE_PERF_XF) s->setXf(c.x); else if (c.i0 == THUNDER_LIVE_PERF_MACRO) s->setMac(c.i1, c.x); else s->setFill(c.x != 0); } else cmdsNoSeq_++;
@@ -1507,22 +1856,25 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       break; }
     case LiveCmdType::ChainsCommit: {   // R7: commit at the top of the quantum; the plan comes back through chBack_ (ONE plan is in flight: room is guaranteed)
       ChainsPlan* cp = static_cast<ChainsPlan*>(c.p);
-      commitChains(cp);
+      commitChains(cp, true);   // n1/chn-ramp: a publish while playing: a track whose node comes or goes crossfades over 20 ms (chost.h THE CHN SWITCH RAMP); a play's plan stays the hard switch
       const bool ok = chBack_.push(cp); assert(ok); (void)ok;
       break; }
     case LiveCmdType::Meters:
       if (meterBank_) { if (c.x > 0) { meterBank_->setRate(c.x); metersOn_ = true; } else metersOn_ = false; }
       break;
     case LiveCmdType::MetersSet: applyMetersSet(c); break;   // M1
+    case LiveCmdType::ScopeSet: applyScopeSet(c); break;   // n1/spectrum-tap
+    case LiveCmdType::TrackScopeSet: applyTrackScopeSet(c); break;   // n1/track-analysers
     case LiveCmdType::FxHold: applyFxHold(c); break;   // ML
     case LiveCmdType::FxTel: applyFxTel(c); break;     // ML
     case LiveCmdType::FxStateAsk: {   // ML-3d: the instance's handle, and whether the engine is stopped and silent (adoptLivePool's rule). Three atomic stores; nothing else
       const int h = fxBank_ && c.i0 >= 0 && c.i0 <= kSongNT ? fxBank_->host(c.i0).pumpHandle(c.i1, c.i2) : -1;
-      const bool ready = stateA_ == THUNDER_LIVE_STATE_IDLE && !stalledPlay_ && players_->live().active() == 0;
+      const bool ready = stateA_ == THUNDER_LIVE_STATE_IDLE && !stalledPlay_ && players_->liveSounding() == 0;
       stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
     // LXP: two int stores (no allocation, no lock). With no Seq it is NOT dropped (not counted in cmdsNoSeq_): it is the host's state, and tryStartPlay / adopt give it to the next Seq.
+    case LiveCmdType::ChainsTel: applyChainsTel(c); break;   // n1/chains-readouts
     case LiveCmdType::Lxp: lxA_ = c.i0; if (runner_.seq()) runner_.seq()->setLx(lxA_); break;
   }
 }
@@ -1547,13 +1899,14 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
   runner_.seq()->setLx(lxA_);   // LXP: the play's Seq was built on the control side with lx 0 (play() does not read lxA_, an audio-side member); the transpose in force now is the one its first step books with
-  const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
+  double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
+  if (p->link) linkStart(p, qStart, freeWas, &t0);   // n1/link-engine: on Link's grid at Link's tempo (sets the Seq's bpm first; t0 = the first count-in click as below), or as before when Link is not followed now
   // REC-NATIVE COUNT-IN: t0 is the first count-in click; the song's first step comes p->countIn beats later, at the Seq's start tempo (the page: countIn(t0start - ci, cnt, seq.bpm)). 0: exactly as before.
   const double sbpm = runner_.seq()->bpm(), ciBeat = (p->countIn > 0) ? ((std::isfinite(sbpm) && sbpm > 0) ? 60.0 / sbpm : 0.5) : 0.0;
   runner_.seq()->setTime(t0 + (double)p->countIn * ciBeat); runner_.seq()->setFreeBt(freeBt_);   // MOD PHASE FREE: this play's Seq carries on from the free clock
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
   commitChains(p->chains);                                                 // R7: the play's chains plan (null: none needed), BEFORE mix_->load (load's audible mask reads the plan)
-  mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_); players_->live().seqGo(false, (double)qStart / sr_);   // (the built-in sequencers start again at this play's first beat)
+  mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_); players_->seqGo(false, (double)qStart / sr_);   // (the built-in sequencers start again at this play's first beat)
   resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row chases the commands above it (the page's chaseFx): bookChase, right after commitPlayFx.
   players_->live().tempo((double)qStart / sr_, runner_.seq()->bpm());   // the tempo consumers are seeded: SEV_TEMPO is emitted only on a change (seq.cpp:995)
   if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, p->song->ticks ? p->song->ticks : 6);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
@@ -1626,7 +1979,7 @@ void LiveHost::applyPdc(int64_t qStart, bool glide) {
 }
 // At most `n` records: the ones that were in the ring BEFORE this quantum's command loop began (C2 L1). The producer pushes a ChainsCommit (or a Play with a plan) BEFORE the records that follow it, so every record seen by the snapshot
 // has its commit already visible to the command loop that runs after the snapshot; a record pushed later (with a commit the loop did not see) waits for the next quantum, where it meets the new patch.
-void LiveHost::commitChains(ChainsPlan* p) { if (!chains_) return; if (p && !p->noop() && p->full()) chFullApplied_++; chains_->commit(p, *mix_); }
+void LiveHost::commitChains(ChainsPlan* p, bool ramp) { if (!chains_) return; if (p && !p->noop() && p->full()) chFullApplied_++; chains_->commit(p, *mix_, ramp); }
 void LiveHost::applyChainParams(uint32_t n) {
   LiveChainParam r;
   while (n-- && chainParams_.pop(r)) {
@@ -1829,6 +2182,29 @@ void LiveHost::postChainsMeters(int64_t qEnd) {
   }
 }
 
+// n1/chains-readouts, AUDIO. Step 1: the watching. A watching starts the pacing over (the first frame comes at the next quantum) and the nodes count their jack peaks from silence (ChainsEngine::setTelRt); off stops all of it.
+void LiveHost::applyChainsTel(const LiveCmd& c) {
+  if (!chTel_ || !chains_) return;
+  ChainsTelBank& B = *chTel_; const uint32_t g = (uint32_t)c.i64a;
+  if (g == 0) { if (B.on) chains_->telWatch(false, -1); B.on = false; return; }
+  B.on = true; B.track = c.i0; B.hz = c.x > 0 ? c.x : 16.0; B.agen = g; B.seq = 0; B.due = 0;
+  chains_->telWatch(true, B.track);
+}
+// Step 9, after postChainsMeters: while watched, at most once per 1 / hz seconds (paced in whole quanta against the engine frame) the watched nodes' readings go into the back frame (ChainsHost::telCollect: fixed copies, the
+// modules' own show() reads, no allocation, no lock, no log) and the frame is published (triple buffer). No node, no frame. qEnd: the engine frame at the end of the quantum.
+void LiveHost::postChainsTel(int64_t qEnd) {
+  if (!chTel_ || !chTel_->on || !chains_ || qEnd < chTel_->due) return;
+  ChainsTelBank& B = *chTel_;
+  B.due = qEnd + (int64_t)std::llround(sr_ / B.hz);
+  thunder_live_chtel_frame& F = B.buf[B.bk];
+  chains::telBegin(B.merge, &F, sr_, B.track);
+  const int n = chains_->telCollect(B.merge);
+  chains::telEnd(B.merge);
+  if (n == 0) return;
+  F.seq = ++B.seq; B.bufGen[B.bk] = B.agen;
+  B.bk = B.mid.exchange(B.bk | 4u, std::memory_order_acq_rel) & 3u;
+}
+
 /* M2: AUDIO, step 9 after postChainsMeters. Only while MASTERM is watched (mstWatch_): every message the mastering processor queued (MasterProcessor::popMeter, about 20 a second; at most one per quantum is made, the loop is bounded by the
    queue's depth) becomes a 248-byte record built on the stack and posted on the big ring. The values are the processor's own; only a non-finite number is replaced so that the JSON never needs an infinity (loudness -180, compIn -200,
    the rest 0). Unwatched: one bool test. A full ring drops the newest and counts it (post). qEnd: the engine frame at the end of the quantum. */
@@ -1878,9 +2254,11 @@ void LiveHost::dispatch(const SeqEvent& e, const Seq& seq, const Song& song) {
   events_++;
   switch (e.type) {
     case SEV_TVL: case SEV_TVA: case SEV_TPN: case SEV_MVOL: case SEV_MOUT: mix_->event(e); return;
-    case SEV_BEAT: { const bool was = mix_->clock().on(); mix_->event(e); if (!was && mix_->clock().on()) players_->live().seqGo(true, std::max(e.t, mix_->now())); return; }   // BUILT-IN SEQUENCERS (web 788: the page's first 'beat', sqGoAll(true, at))
+    case SEV_BEAT: { const bool was = mix_->clock().on(); mix_->event(e); if (!was && mix_->clock().on()) players_->seqGo(true, std::max(e.t, mix_->now())); return; }   // BUILT-IN SEQUENCERS (web 788: the page's first 'beat', sqGoAll(true, at))
     case SEV_FXC: case SEV_FXP: if (fxBank_) fxBank_->event(e, mix_->now(), *mix_); return;   // FXO / FLX / GAT / RTG lanes and FXV (SongRenderer::dispatch)
-    case SEV_CHC: if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: with no chains host it is counted as ignored below, as before
+    case SEV_CHC:
+      if (e.p > kSeqKnobBase && e.p <= kSeqKnobBase + 8) players_->live().knob(e.track, e.p - kSeqKnobBase, e.v, e.t);   // n1/waves-live: KN1-KN8 also reach the track's …waves live nodes (core-processor.js knPut on __wl)
+      if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: with no chains host it is counted as ignored below, as before
     case SEV_TEMPO: if (chains_) chains_->event(e); break;               // the chains' transport; the Players still see it (the live bass nodes follow the tempo)
     default: break;
   }
@@ -2044,7 +2422,7 @@ void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
   if (stateA_ == THUNDER_LIVE_STATE_ENDED && endStopAt_ >= 0 && t0 >= endStopAt_) {
     dropSeq();                                     // no sequencer exists in IDLE (seqGone() follows at the next quantum's adopt)
     endStopAt_ = -1; stateA_ = THUNDER_LIVE_STATE_IDLE;
-    players_->live().seqGo(false, t0);               // the page's tStop 0.3 s after the end: sqGoAll(false) (the built-in sequencers stop)
+    players_->seqGo(false, t0);               // the page's tStop 0.3 s after the end: sqGoAll(false) (the built-in sequencers stop)
     if (chains_) chains_->stop();                    // the page's frame() calls tStop 0.3 s after the song's end: chainsTempo with playing false (HELD keeps playing until the stop command, as the page's tp.on does)
     applyPdc(qStart, true);                          // the song is over: LATENCY COMP AUTO lets go (as a stop)
     postState(qStart, THUNDER_LIVE_ST_STOPPED, 1);   // (the MIDI stop was issued at step 4 of this quantum, midiBegin: the same test)
@@ -2064,6 +2442,8 @@ void LiveHost::render(double t0, int64_t qStart) {
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
+  if (tsActive_) trackScopeTaps(qStart);   // n1/track-analysers: the watched tracks' post-pan strips (off: this one branch)
+  if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)
 }
 
 // Step 9: CLOCK (10 a second), POS (30 a second, while playing, when a step was played), LATE (4 a second, when a counter changed), the published numbers, the state.
@@ -2094,6 +2474,7 @@ void LiveHost::afterBlock(int64_t qStart) {
   postMeters();
   postFxMeters(qStart + kLiveQuantum);   // M1
   postChainsMeters(qStart + kLiveQuantum);   // M3
+  postChainsTel(qStart + kLiveQuantum);   // n1/chains-readouts (nothing when no one watches: one flag test)
   postMasterMeters(qStart + kLiveQuantum);   // M2
   copyFxTel();   // ML: the pump windows' reports (nothing when none is watched)
   publish();
@@ -2109,7 +2490,7 @@ void LiveHost::publish() {
   S(P_VOICES, (uint64_t)players_->voices()); S(P_PEAKV, (uint64_t)ps.peakAll);
   S(P_NOTES, (uint64_t)ps.notes); S(P_NPLAYED, (uint64_t)ps.notesPlayed); S(P_NLATE, (uint64_t)ps.notesLate); S(P_NNOPAD, (uint64_t)ps.notesNoPad); S(P_NLIVE, (uint64_t)ps.notesLive); S(P_NSF, (uint64_t)ps.notesSf);
   S(P_NVARMISS, (uint64_t)ps.notesVarMissing); S(P_NSTRETCH, (uint64_t)ps.notesStretched); S(P_EVIGN, (uint64_t)st_.eventsIgnored);
-  S(P_NSTEXACT, (uint64_t)ps.notesStretchExact); S(P_NSTSTALE, (uint64_t)ps.notesStretchStale); S(P_STASKDROP, (uint64_t)ps.stretchAskDropped);
+  S(P_NLIVEPLAYED, (uint64_t)ps.notesLivePlayed); S(P_NSTEXACT, (uint64_t)ps.notesStretchExact); S(P_NSTSTALE, (uint64_t)ps.notesStretchStale); S(P_STASKDROP, (uint64_t)ps.stretchAskDropped);
   S(P_CMDLATE, cmdLate_); S(P_CLEARED, cmdsCleared_); S(P_NOSEQ, cmdsNoSeq_); S(P_EVTDROP, evtDropped_); S(P_EVTCRIT, evtCritDropped_); S(P_REANCH, reanchors_); S(P_PREP, (uint64_t)thread_prepares_);
   S(P_LATENCY, (uint64_t)(int64_t)latencyFrames());
   S(P_MIDIFAIL, midiBeginFailed_); S(P_MIDIHANG, midi_ ? midi_sched(midi_).stats().mayHang : 0);
@@ -2249,7 +2630,7 @@ void LiveHost::clockTick(const ClockRec& r, int64_t qStart) {
 
 // CONTROL (collect). A latched Start / Continue becomes a normal play(); a Stop cancels what is on its way.
 void LiveHost::clockService() {
-  if (clkInService_) return;   // play() calls collect(): not again
+  if (clkInService_ || linkInService_) return;   // play() calls collect(): not again (n1/link-engine: nor inside a Link peer's start)
   clkInService_ = true;
   struct Guard { bool& f; ~Guard() { f = false; } } guard{clkInService_};
   for (;;) {
@@ -2276,6 +2657,178 @@ void LiveHost::clockService() {
     const double ext = clkExt_.load(std::memory_order_relaxed);
     if (ext > 0) bpm(ext, -1);   // the page: `if (mx.ext) setTempoLive(mx.ext)`; behind the Play in the ring
     LiveCmd c; c.type = LiveCmdType::ClockSlave; c.i0 = 1; c.x = inOff; push(c);
+  }
+}
+
+
+// =========================================================================================================================================================================================================
+// ABLETON LINK FOLLOW (n1/link-engine; live.h section 13; link_follow.h; docs/port/LINK-FOLLOW-NOTES.md). The page's "ABLETON LINK" block, on the audio thread, from the samples the shell's audio callback captures.
+// =========================================================================================================================================================================================================
+int LiveHost::linkEnable(bool on) {
+  LiveCmd c; c.type = LiveCmdType::LinkCfg; c.i0 = on ? 1 : 0;
+  const int rc = push(c);
+  if (rc != THUNDER_LIVE_OK) return rc;
+  linkOnCtl_ = on;
+  if (!on) { linkPend_.kind = 0; linkPendTries_ = 0; }
+  return THUNDER_LIVE_OK;
+}
+
+// AUDIO, between process calls (the same thread): the newest sample. Plain stores: the quantum reads them on this thread.
+int LiveHost::linkAudio(const thunder_live_link_tl& in) {
+  const double q = in.quantum == 0 ? 4.0 : in.quantum;
+  if (in.frame < 0 || in.frame > kMaxHostFrame || !std::isfinite(in.beat) || !std::isfinite(in.play_beat) || !(in.tempo >= 20 && in.tempo <= 999) || !(q >= 1 && q <= 16)
+      || in.playing < 0 || in.playing > 1 || in.sync < 0 || in.sync > 1 || in.peers < 0) return THUNDER_LIVE_E_ARG;
+  LinkTimeline& t = la_.tl;
+  t.frame = in.frame; t.beat = in.beat; t.tempo = in.tempo; t.q = q; t.playBeat = in.play_beat; t.peers = in.peers; t.playing = in.playing != 0; t.sync = in.sync != 0;
+  la_.have = true; la_.fresh = true; la_.tlQ = quanta_;
+  lkSamples_.fetch_add(1, std::memory_order_relaxed);
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::linkTake(thunder_live_link_req* out) {
+  if (la_.nRq == 0) return 0;
+  thunder_live_link_req r = la_.rq[0];
+  for (int i = 1; i < la_.nRq; i++) la_.rq[i - 1] = la_.rq[i];
+  la_.nRq--;
+  uint32_t want = 0; std::memcpy(&want, out, sizeof want);
+  const size_t n = want < sizeof r ? (size_t)want : sizeof r;
+  r.size = want; std::memcpy(out, &r, n);
+  return 1;
+}
+
+int LiveHost::linkStatus(thunder_live_link_status* out) const {
+  thunder_live_link_status s; std::memset(&s, 0, sizeof s);
+  s.size = (uint32_t)sizeof s; s.on = lkOn_.load(std::memory_order_relaxed); s.live = lkLive_.load(std::memory_order_relaxed); s.peers = lkPeers_.load(std::memory_order_relaxed);
+  s.tempo = lkTempo_.load(std::memory_order_relaxed); s.seq_bpm = lkSeqBpm_.load(std::memory_order_relaxed); s.nudge = lkNudge_.load(std::memory_order_relaxed); s.err_ms = lkErr_.load(std::memory_order_relaxed);
+  s.seq_beat = lkSeqBeat_.load(std::memory_order_relaxed); s.seq_beat_frame = lkSeqBeatF_.load(std::memory_order_relaxed); s.start_frame = lkStartF_.load(std::memory_order_relaxed); s.start_beat = lkStartBeat_.load(std::memory_order_relaxed);
+  s.samples = lkSamples_.load(std::memory_order_relaxed); s.starts = lkStarts_.load(std::memory_order_relaxed); s.peer_starts = lkPeerStarts_.load(std::memory_order_relaxed); s.peer_stops = lkPeerStops_.load(std::memory_order_relaxed);
+  s.stop_reqs = lkStopReqs_.load(std::memory_order_relaxed); s.tempo_follows = lkTempoF_.load(std::memory_order_relaxed); s.drift_steps = lkDrifts_.load(std::memory_order_relaxed);
+  s.req_dropped = lkReqDrop_.load(std::memory_order_relaxed); s.play_errors = lkPlayErr_.load(std::memory_order_relaxed);
+  uint32_t want = 0; std::memcpy(&want, out, sizeof want);
+  const size_t n = want < sizeof s ? (size_t)want : sizeof s;
+  if (n < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  std::memcpy(out, &s, n); std::memcpy(out, &want, sizeof want);
+  return THUNDER_LIVE_OK;
+}
+
+bool LiveHost::linkLive() const {
+  return la_.on && la_.have && !ca_.slave && (double)(quanta_ - la_.tlQ) * kLiveQuantum <= kLinkStaleS * sr_;
+}
+
+void LiveHost::linkPush(int kind, double engineT, bool play) {
+  if (la_.nRq >= 8) { lkReqDrop_.fetch_add(1, std::memory_order_relaxed); return; }
+  thunder_live_link_req& r = la_.rq[la_.nRq++];
+  std::memset(&r, 0, sizeof r); r.size = sizeof r; r.kind = kind; r.play = play ? 1 : 0;
+  r.frame = (int64_t)std::llround(engineT * sr_) + off_;
+}
+
+// AUDIO, step 1c of the quantum. No allocation, no lock, no log.
+void LiveHost::linkBlock(int64_t qStart) {
+  if (!la_.on) return;
+  const bool live = linkLive();
+  lkLive_.store(live ? 1 : 0, std::memory_order_relaxed);
+  if (!live) { la_.fresh = false; return; }   // (a MIDI clock plays us, or no fresh sample: the page's lkLive; transitions seen meanwhile are not acted on, as the page's lkState returns while mx.slave)
+  Seq* sq = runner_.seq();
+  const bool playing = sq && stateA_ == THUNDER_LIVE_STATE_PLAYING;
+  const LinkTimeline& tl = la_.tl;
+  const double tF = linkTFrame(), now = (double)qStart / sr_;
+  if (la_.fresh) {
+    la_.fresh = false;
+    lkTempo_.store(tl.tempo, std::memory_order_relaxed); lkPeers_.store(tl.peers, std::memory_order_relaxed);
+    // TEMPO (the page's lkState: a change in the session, by a peer or the first sample after joining, is ours too)
+    if (!la_.haveLt || std::fabs(tl.tempo - la_.lt) > 1e-4) {
+      la_.lt = tl.tempo; la_.haveLt = true; la_.d.r = 0;
+      if (playing) { sq->setBpm(tl.tempo); lkTempoF_.fetch_add(1, std::memory_order_relaxed); if (sq->hasBtT()) { la_.catchEnd = sq->btT() + kLinkCatchBeats * 60.0 / tl.tempo; la_.catchBt = -1; } }   // CATCH-UP (not the page's: see below)
+    }
+    // START / STOP SYNC (the page's lkState, from the second sample on)
+    if (tl.sync && la_.havePlay) {
+      if (tl.playing && !la_.wasPlaying && stateA_ == THUNDER_LIVE_STATE_IDLE) {
+        double b = link_next_bar(tl.playBeat, tl.q);
+        if (link_time_of(tl, tF, b) < now + kLinkLateS) b = link_next_bar(link_beat_at(tl, tF, now + kLinkStartLeadS), tl.q);   // that bar has passed (or is too close to book): the next one
+        LinkReq r; r.kind = 1; r.pad = 0; r.beat = b;
+        if (!linkReq_.push(r)) lkReqDrop_.fetch_add(1, std::memory_order_relaxed); else lkPeerStarts_.fetch_add(1, std::memory_order_relaxed);
+      } else if (!tl.playing && la_.wasPlaying && stateA_ != THUNDER_LIVE_STATE_IDLE) {
+        la_.peerStop = true;
+        LiveCmd c; c.type = LiveCmdType::Stop; c.at = -1; applyOne(c, qStart); if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // the STOP command's own code (no request back: the page's lk.peerStop)
+        la_.peerStop = false;
+        lkPeerStops_.fetch_add(1, std::memory_order_relaxed);
+        sq = nullptr;
+      }
+    }
+    la_.wasPlaying = tl.playing; la_.havePlay = true;
+  }
+  if (!sq || stateA_ != THUNDER_LIVE_STATE_PLAYING) { lkSeqBpm_.store(0, std::memory_order_relaxed); return; }
+  lkSeqBpm_.store(sq->bpm(), std::memory_order_relaxed);
+  if (!sq->hasBtT()) return;
+  lkSeqBeat_.store(sq->bt(), std::memory_order_relaxed); lkSeqBeatF_.store(sq->btT() * sr_ + (double)off_, std::memory_order_relaxed);
+  // CATCH-UP after a tempo change (NOT the page's: there the steps already booked at the old tempo, up to the 0.25 s look-ahead, leave an error of ~30 ms that the 0.5 % nudge takes seconds to close). At every newly
+  // booked step until the error is under 0.5 ms: the rate that closes it by catchEnd (3 beats after the change; never less than 0.3 s ahead), at most +-4 % (the page's gross catch-up limit). The learnt rate
+  // (d.i) is kept; the once-a-second PI resumes after.
+  if (la_.catchEnd > 0) {
+    if (sq->bt() != la_.catchBt) {
+      la_.catchBt = sq->bt();
+      const double lt = tl.tempo, ms = link_wrap(link_beat_at(tl, tF, sq->btT()) - sq->bt(), tl.q) * 60000.0 / lt;
+      lkErr_.store(ms, std::memory_order_relaxed);
+      if (std::fabs(ms) < 0.5 || sq->btT() > la_.catchEnd + 2.0) { la_.catchEnd = 0; la_.d.r = la_.d.i; la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum); }
+      else la_.d.r = link_clamp(ms / 1000.0 / std::max(la_.catchEnd - sq->btT(), kLinkCatchMinS), -0.04, 0.04);
+      sq->setBpm(lt * (1 + la_.d.r)); lkNudge_.store(la_.d.r, std::memory_order_relaxed);
+    }
+    return;
+  }
+  // DRIFT (the page's lkDrift, once a second): Link's beat at our newest booked beat, less that beat, in the bar
+  if (quanta_ < la_.nextDriftQ) return;
+  la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum);
+  const double lt = tl.tempo, spb = 60000.0 / lt;
+  const double err = link_wrap(link_beat_at(tl, tF, sq->btT()) - sq->bt(), tl.q), ms = err * spb;
+  la_.d.step(ms, spb);
+  sq->setBpm(lt * (1 + la_.d.r));   // not a tempo change: the effects' times stay (the page: tp.seq.bpm, not setTempoLive)
+  lkErr_.store(ms, std::memory_order_relaxed); lkNudge_.store(la_.d.r, std::memory_order_relaxed); lkDrifts_.fetch_add(1, std::memory_order_relaxed);
+}
+
+// AUDIO (tryStartPlay, after the runner started on the play's Seq). The page's lkPlan + lkStarted. *t0 = the engine time of the first count-in click (the song's first beat when there is none).
+bool LiveHost::linkStart(PlayPlan* p, int64_t qStart, bool wasOn, double* t0) {
+  Seq* sq = runner_.seq();
+  if (!sq || !linkLive()) return false;
+  const LinkTimeline& tl = la_.tl;
+  const double tF = linkTFrame(), now = (double)qStart / sr_;
+  sq->setBpm(tl.tempo); la_.lt = tl.tempo; la_.haveLt = true; la_.d.r = 0; la_.catchEnd = 0;   // Link's exact tempo (the page's lkStarted)
+  const double ci = (double)p->countIn * 60.0 / tl.tempo;
+  double first;   // the song's first beat, engine time
+  if (p->link == 2) {
+    first = link_time_of(tl, tF, p->linkBeat);
+    if (first < now + ci + 0.01) first = link_time_of(tl, tF, link_next_bar(link_beat_at(tl, tF, now + kLinkStartLeadS + ci), tl.q));   // the control side came late: the next bar
+  } else {
+    double soon = now + kLinkStartLeadS;
+    if (p->t0 >= 0) soon = std::max(soon, (double)(p->t0 - off_) / sr_);
+    soon += ci;
+    first = tl.peers > 0 ? link_time_of(tl, tF, link_next_bar(link_beat_at(tl, tF, soon), tl.q)) : soon;
+    linkPush(1, first, tl.sync && !wasOn);   // ours: alone, Link's bar moves to our start; start/stop sync tells the peers
+  }
+  *t0 = first - ci;
+  la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum);
+  lkStartF_.store(first * sr_ + (double)off_, std::memory_order_relaxed); lkStartBeat_.store(link_beat_at(tl, tF, first), std::memory_order_relaxed);
+  lkStarts_.fetch_add(1, std::memory_order_relaxed);
+  return true;
+}
+
+// CONTROL (collect). A peer's start becomes a normal play() whose first beat the audio side puts on Link beat `beat`.
+void LiveHost::linkService() {
+  if (linkInService_ || clkInService_) return;   // play() calls collect(): not again, nor inside a clock Start's play
+  linkInService_ = true;
+  struct Guard { bool& f; ~Guard() { f = false; } } guard{linkInService_};
+  for (;;) {
+    if (linkPend_.kind == 0) { if (!linkReq_.pop(linkPend_)) return; linkPendTries_ = 0; }
+    const LinkReq q = linkPend_;
+    if (!linkOnCtl_ || playOut_ > 0 || state_.load(std::memory_order_acquire) != THUNDER_LIVE_STATE_IDLE) { linkPend_.kind = 0; continue; }   // off since, or a play is on its way / running: the page's `!tp.on` (not controlPlaying_: a peer's STOP on the audio side leaves it set)
+    thunder_live_play_opts o; std::memset(&o, 0, sizeof o);
+    if (clkHasPlan_) o = clkPlan_; else if (clkHasLast_) o = clkLast_; else { o.size = sizeof o; o.mode = THUNDER_LIVE_MODE_SONG; o.spp = -1; o.pdc_mode = 1; }
+    o.t0 = THUNDER_LIVE_NOW; o.count_in = 0; o.spp = -1; o.test_once = 0; o.test_sim = 0;
+    linkViaService_ = true; linkViaBeat_ = q.beat;
+    const int rc = play(o);
+    linkViaService_ = false; linkViaBeat_ = 0;
+    if (rc == THUNDER_LIVE_E_BUSY && linkPendTries_++ < 400) return;   // a ring is full: the request waits for the next collect
+    linkPend_.kind = 0;
+    if (rc != THUNDER_LIVE_OK) lkPlayErr_.fetch_add(1, std::memory_order_relaxed);
   }
 }
 

@@ -35,6 +35,7 @@
 #include "rt/snap.h"
 #include "rt/spsc.h"
 #include "live/clock_follow.h"
+#include "live/link_follow.h"
 #include "seq/runner.h"
 #include "seq/seq.h"
 #include "seq/session.h"
@@ -69,6 +70,10 @@ enum class LiveCmdType : uint8_t {
   ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
   NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact)
   NoteOff,      // n1/note-on: i0 = track, i2 = column mask (0: the track's every voice; bit k: the voices started with column k); at = when
+  TrackScopeSet, // n1/track-analysers: i0 = slot, i1 = frames, i2 = track (-1: the slot goes free), x = windows a second; at = NOW always
+  ScopeSet,     // n1/spectrum-tap: i0 = on (1 / 0), i1 = window frames, x = windows a second; at = NOW always (a replacement state)
+  ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
+  LinkCfg,      // n1/link-engine: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
@@ -110,6 +115,16 @@ struct FxTelSub {
   uint32_t front = 2, cgen = 0;
   FxTelSub() { for (int k = 0; k < kFxTelRings; k++) { fw[k].store(0); fr[k].store(0); } }
 };
+/* n1/chains-readouts: the chains telemetry frames (live.h section 11). Made with the host (F_CHAINS), never reallocated. AUDIO writes the triple buffer's back frame at the asked rate (postChainsTel), CONSUMER (chains_tel_poll's thread)
+   takes the middle frame, CONTROL publishes `gen` (0: off). Wait-free both ways, as FxTelSub. bufGen[i] is the generation frame i was made for: a frame of an earlier watching is never handed out. */
+struct ChainsTelBank {
+  std::atomic<uint32_t> gen{0};
+  thunder_live_chtel_frame buf[3]; uint32_t bufGen[3] = {0, 0, 0};
+  std::atomic<uint32_t> mid{1};                        // the middle frame's index | 4 when it holds a frame the consumer has not taken
+  chains::TelMerge merge;                              // AUDIO: the merge's scratch
+  bool on = false; int track = -1; double hz = 16; uint32_t agen = 0, seq = 0, bk = 0; int64_t due = 0;   // AUDIO ONLY
+  uint32_t front = 2;                                  // CONSUMER ONLY
+};
 struct FxHoldWait { int track, slot, pt, kind; float a, b, c, d; int tries; };   // ML: a hold that met the pump gate closed (AUDIO ONLY)
 
 // The chains host's parameter edits (C2 R8): one record per `param` op, in its own ring, drained at step 1 AFTER the commands (a param sent after a commit meets the new patch). id / name are NUL-terminated and fit
@@ -128,6 +143,7 @@ struct PlayPlan {
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
+  int link = 0; double linkBeat = 0;                 // n1/link-engine: 0 a play as before; 1 a play made while Link follow is on (tryStartPlay books it on Link's grid when Link is live); 2 a peer's start (linkService): the song's first beat on Link beat linkBeat
   int countIn = 0;                                   // REC-NATIVE: count-in beats (0 .. 8, checked by play()): the song starts this many beats after t0, which gets the first count-in click (tryStartPlay)
   uint64_t cfgOrd = 0;                               // P3: the control side's ordinal of this play's master / PDC configuration; a pdc_set / master_config published later has a higher one and wins (one counter, `cfgOrd_`)
   const SeqSession* sess = nullptr;                  // P2: identity of the PLAY's session: applyPlay starts the runner only on a snapshot of THIS session (an adopt stalled by a full return ring leaves the old Seq current)
@@ -216,11 +232,13 @@ class LiveHost {
   // padLive() (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW): the pad plays its live engine (kinds 1..5: bass, vox, acid, mach, and since step C the pump synths' live twins) instead of the pad's buffer (the rendered twin stays the sampler's sound
   // for a pad with no node). The voice JSON is read by live_pad_config (render/live_cfg.h, the parse thunder_render_set_pad_live uses). The control side keeps the WANTED live pads (liveWant_); every change
   // REBUILDS a whole LivePool here (all wanted pads' nodes made on this thread) and offers it through livePend_ (an unadopted older offer is freed here). The audio side adopts it at the start of a quantum
-  // ONLY while the host is IDLE, no play is stalled and no live voice of the pool in use still sounds (adoptLivePool); the pool it replaced comes back through liveBack_ and collect() frees it. So a call
-  // while a song plays is accepted and takes effect after the stop (CAP_LIVE_SWAP stays unset: notes held in the old pool would be cut by a swap). An unchanged voice (same kind, mask, JSON bytes): nothing done.
+  // whatever the state, also while a song plays (n1/live-swap, CAP_LIVE_SWAP), unless a play is stalled or an earlier swap's TAIL still sounds (adoptLivePool; Players::swapLive): the replaced pool keeps rendering as the tail until its
+  // sounding notes end, new notes play the new pool; the replaced / retired pool comes back through liveBack_ and collect() frees it. A parameter-only change is not a rebuild (applyLiveParams). An unchanged voice (same kind, mask, JSON bytes): nothing done.
   // Budget: the nodes' estimated bytes (live_pad_bytes_estimate) of every wanted pad, with the pads' buffers, against max_pad_bytes (E_LIMIT, the want unchanged). padLiveClear: the want removed, rebuilt.
   int padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params);
   int padLiveClear(int pad);
+  // padLiveMasks() (n1/live-pad-masks): the wanted live pads' track masks (render.h track_mask rules, NO_TRACKS: no node) in ONE rebuild; unchanged: nothing offered. E_ARG (a bad entry), E_LIMIT, E_MEMORY: nothing changed.
+  int padLiveMasks(const uint64_t* masks, int n);
   // padsPublish(): collect(); PadsHost::publish() (pads_snap.h): kFull -> E_BUSY, kNoMem -> E_MEMORY.
   int padsPublish();
 
@@ -258,10 +276,19 @@ class LiveHost {
   int noteOff(int track, int colMask, int64_t at);
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
+  /* n1/spectrum-tap */ int scopeSet(const thunder_live_scope_spec& sp);   // CONTROL: LiveCmd::ScopeSet (validates, queues; applied at the top of the next quantum)
+  /* n1/spectrum-tap */ int scopePoll(thunder_live_scope* out, float* mono, int cap);
+  /* n1/track-analysers */ int trackScopeSet(const thunder_live_tscope_spec& sp);   // CONTROL (live.h section 11b): picks the slot (E_LIMIT when none), queues
+  /* n1/track-analysers */ int trackScopePoll(thunder_live_tscope* out, float* mono, int cap);   // CONSUMER (one thread)   // CONSUMER (one thread): the newest window when a new one is ready (live.h section 11)
   int clockEnable(bool on);                          // CONTROL: LiveCmd::ClockCfg; the ring of clockIn() opens / closes at once
   int clockPlan(const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);   // CONTROL
   int clockIn(uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t hostFrame);       // CLOCK-IN thread (one at a time): wait-free, no allocation
   int clockStatus(thunder_live_clock_status* out) const;   // ANY thread
+  // ABLETON LINK FOLLOW (live.h section 13; link_follow.h; docs/port/LINK-FOLLOW-NOTES.md)
+  int linkEnable(bool on);                           // CONTROL: LiveCmd::LinkCfg
+  int linkAudio(const thunder_live_link_tl& tl);     // AUDIO (between process calls): one sample of the session
+  int linkTake(thunder_live_link_req* out);          // AUDIO (after process): the oldest request for the shell's session
+  int linkStatus(thunder_live_link_status* out) const;   // ANY thread
   int lxp(int semitones);                            // LiveCmd::Lxp (at NOW): lxA_ = semitones and the running Seq's setLx (seq.h); live.h thunder_live_lxp
 
   // ======================================================================================================================================================================================================
@@ -289,6 +316,9 @@ class LiveHost {
   int fxTelOn(int track, int slot, const char* type, int back, uint32_t mask);
   int fxTelOff(int track, int slot);
   int fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap);
+  /* n1/chains-readouts: chains_tel (CONTROL) and chains_tel_poll (CONSUMER), live.h section 11 */
+  int chainsTel(int on, int track, double rate_hz);
+  int chainsTelPoll(thunder_live_chtel_frame* out);
   /* ML-3d: what MASTER learned (docs/port/MASTER-LEARN-NATIVE.md 3(d)). learnNote: fxHold's bookkeeping (CONTROL); serviceLearn: called by collect() (CONTROL; may hold the pump gate for a few quanta while stopped); fxStatePoll: ANY thread. */
   void learnNote(int track, int slot, int pt, int kind, double a);
   int serviceLearn();   // per armed LEARN (stopped): stAsk WITHOUT the pump gate; only when it says stopped, silent and the instance exists is the gate taken (the ask repeated inside it, then pump::tel / state_get). No answer (-1): retried after 0.5 s, 1 s, 2 s, then every 4 s (noAns).
@@ -304,6 +334,9 @@ class LiveHost {
   // ======================================================================================================================================================================================================
   // chainEdit(): thunder_live_chain_edit: the page's chnDiff `param` ops as records into chainParams_ (all or nothing); the audio side calls ChainsHost::param for each at step 1 (after the commands). chainsSong_ does NOT move.
   int chainEdit(const uint8_t* ops, size_t n, int64_t at);
+  // n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW): thunder_live_waves_edit: one edit of the waves screen ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}, the page's
+  // wvLiveMod / WavesLiveProc {ed}) on every waves live pad, heard while playing. `doc`: the patch after the edit (the page's WV.live), needed for a structural op. live.h has the contract.
+  int wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn);
 
   // ======================================================================================================================================================================================================
   // CONTROL: MIDI, events, test
@@ -374,10 +407,11 @@ class LiveHost {
   void postMeters();                                          // step 9: the bank's events as METERS records
   /* M1 */ void applyMetersSet(const LiveCmd& c);                // AUDIO, step 1: setLevels / setTelemetry on the hosts whose watching changed; METERS rate as `meters`
   /* M3 */ void postChainsMeters(int64_t qEnd);                  // AUDIO, step 9 after postFxMeters: CHLVL for the watched tracks that have a chains node (ChainsHost::popPeaks); nothing for the others
+  /* n1/chains-readouts */ void applyChainsTel(const LiveCmd& c); void postChainsTel(int64_t qEnd);   // AUDIO: step 1 (the command), step 9 after postChainsMeters (the frame)
   /* M2 */ void postMasterMeters(int64_t qEnd);                  // AUDIO, step 9 after postChainsMeters: MASTERM for each message the mastering processor made (MasterProcessor::popMeter); nothing while unwatched
   /* M1 */ void postFxMeters(int64_t qEnd);                       // AUDIO, step 9 after postMeters: FXLVL / FXDYN for the watched hosts only (a copy of FxHost's own post; no pop for an unwatched host)
   // ---- C2: the chains host (audio) ----
-  void commitChains(ChainsPlan* p);                                    // AUDIO: ChainsHost::commit + the whole-patch count (V3a)
+  void commitChains(ChainsPlan* p, bool ramp = false);                 // AUDIO: ChainsHost::commit + the whole-patch count (V3a); ramp: the 20 ms CHN switch crossfade (n1/chn-ramp: a ChainsCommit)
   void applyChainParams(uint32_t n);                                    // step 1, after the commands (and after a stalled play has started): drain chainParams_ into ChainsHost::param
   // ---- P4: MIDI (audio) ----
   void midiOp(bool start, int spp);                           // step 1: queue a MIDI Start (play) or Stop (stop command) for step 4, in the order the commands were applied
@@ -449,11 +483,17 @@ class LiveHost {
   // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
   // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
   // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.
-  struct LiveParamMsg { int pad = 0; uint32_t seq = 0; LivePadConfig cfg; };
+  // n1/waves-live-edits (parity row 88): the same ring carries the waves screen's edits (so a Level update and an edit keep their order): wk 1 = parameter edits (wops, on every runner of the pad in place), wk 2 = a
+  // STRUCTURAL edit (wset: the pad's new runner set, made and loaded HERE; after LivePool::wavesSwap it holds the OLD set, which the audio side keeps in wavesFadeHeld_ until the crossfade is over, then hands back:
+  // freed in collect()). whash: the edited patch's hash. wbytes: what the old set holds (counted in wavesInflight_ until freed).
+  struct LiveParamMsg { int pad = 0; uint32_t seq = 0; LivePadConfig cfg; int wk = 0; std::vector<WavesParamOp> wops; std::vector<std::unique_ptr<waves::WavesLive>> wset; uint64_t whash = 0; uint64_t wbytes = 0; };
   uint32_t liveSeq_ = 0;                             // control: counts the pools offered (LivePool::tag); a message carries the count at its push
   Spsc<LiveParamMsg*, 64> liveParams_, liveParamsBack_;
   static constexpr int kLiveParamsPerQuantum = 2;    // audio: updates applied per quantum (750 a second at 48 kHz; bounds the work a burst can put in one quantum)
   LiveParamMsg* liveParamHeld_ = nullptr;            // audio: a message applied whose hand-back found the return ring full (handed back first next quantum)
+  LiveParamMsg* wavesFadeHeld_ = nullptr;            // audio: n1/waves-live-edits: a structural edit whose old runners are still fading out (handed back when LivePool::wavesFading is false; nothing after it is applied until then)
+  std::atomic<uint32_t> wavesEditsApplied_{0};       // n1/waves-live-edits: edit messages the audio side applied (tests)
+  uint64_t wavesInflight_ = 0;                       // control: n1/waves-live-edits: bytes of old runner sets not yet back (counted in budgetHeld)
   std::atomic<uint32_t> liveParamsApplied_{0};
   void applyLiveParams();                            // audio, step 1 (after adoptLivePool): allocation-free, lock-free
   void adoptLivePool();                              // audio, step 1: the offered pool when IDLE and silent (allocation-free)
@@ -461,10 +501,12 @@ class LiveHost {
   uint32_t liveAdoptedForTest() const { return liveAdopted_.load(std::memory_order_acquire); }   // TEST ONLY (any thread): pools the audio side has adopted
   bool livePendingForTest() const { return livePend_.load(std::memory_order_acquire) != nullptr; }   // TEST ONLY: a pool is offered and not adopted yet
   uint32_t liveParamsAppliedForTest() const { return liveParamsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: parameter updates the audio side applied
+  uint32_t wavesEditsAppliedForTest() const { return wavesEditsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: waves edit messages the audio side applied (n1/waves-live-edits)
+  uint64_t wavesInflightForTest() const { return wavesInflight_; }   // TEST ONLY (control thread)
  private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy
-  std::atomic<uint64_t> ctlPadHeld_{0}, ctlPadRetired_{0}, ctlSessionBytes_{0}, songPublished_{0};
+  std::atomic<uint64_t> ctlPadHeld_{0}, ctlPadRetired_{0}, ctlSessionBytes_{0}, songPublished_{0}, ctlLiveBytes_{0};   // ctlLiveBytes_: n1/live-pad-masks (stats.live_bytes)
   std::atomic<int32_t> ctlPadBuffers_{0}, ctlPadRetiredN_{0};
   std::atomic<uint32_t> sessionFullFlag_{0};
   std::atomic<uint32_t> chPlans_{0}, chRefused_{0}, chOver_{0}, chBusy_{0};   // C2: stats.chains_plans / _refused / _over_budget / _busy (control writes, any thread reads)
@@ -501,6 +543,8 @@ class LiveHost {
   /* ML */ struct TelCtl { int track = -1, slot = -1; } telCtl_[kFxTelSubs]; uint32_t telGenNext_ = 0;   // CONTROL ONLY: which slot each subscription watches
   /* ML */ FxHoldWait holdWait_[8]; int nHoldWait_ = 0; uint32_t fxHoldMiss_ = 0, fxHoldDrop_ = 0;   // AUDIO ONLY
   /* ML */ uint32_t telCursor_ = 0;
+  /* n1/chains-readouts */ std::unique_ptr<ChainsTelBank> chTel_;   // F_CHAINS: made by create() (~250 KB)
+  /* n1/chains-readouts */ bool chTelCtlOn_ = false; int chTelCtlTrack_ = -1; double chTelCtlHz_ = 0; uint32_t chTelGenNext_ = 0;   // CONTROL ONLY: the watching asked for last
   /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0, noAns = 0; int64_t nextNs = 0; };   // noAns: consecutive asks the audio side did not answer (back-off)
   /* ML-3d */ int stAsk(const LearnEnt& e, int& h);   // CONTROL: FxStateAsk round trip, no gate
   /* ML-3d */ LearnEnt learn_[8];                                  // CONTROL ONLY: the LEARNs started (fx_hold kind 3 a 1) whose result is not read yet
@@ -543,6 +587,27 @@ class LiveHost {
   std::unique_ptr<MasterChain> mchain_;              // F_MASTER (chain.h)
   std::unique_ptr<MeterBank> meterBank_;             // F_METERS (meter.h)
   bool metersOn_ = false;                            // AUDIO: thunder_live_meters_want switched the bank on (it is fed and advanced only then)
+  /* n1/spectrum-tap (live.h section 11). AUDIO: scopeOn_ / scopeWa_ / nextScopeAt_ are plain members of the audio thread. The ring (atomic floats: relaxed stores, so a reader that races a writer is defined; made zeroed by create)
+     and the counters are what the CONSUMER reads: scopeW_ (frames written, release), scopeBase_ (engine frame at the end of the newest quantum minus scopeW_: constant while on), scopeSeq_ (windows made ready), scopeN_ (the window length). */
+  std::unique_ptr<std::atomic<float>[]> scopeBuf_;
+  bool scopeOn_ = false; uint64_t scopeWa_ = 0; int64_t nextScopeAt_ = 0; double scopeHz_ = 20;
+  std::atomic<uint64_t> scopeW_{0}; std::atomic<int64_t> scopeBase_{0}; std::atomic<uint32_t> scopeSeq_{0}; std::atomic<int32_t> scopeN_{0};
+  uint32_t scopeTaken_ = 0, scopeDelivered_ = 0, scopeLapped_ = 0;   // CONSUMER only
+  void applyScopeSet(const LiveCmd& c);                       // AUDIO, step 1
+  void scopeTap(const float* l, const float* r, int64_t qStart);   // AUDIO, end of step 8: writes the quantum's mono samples and paces the ready counter (called only while scopeOn_)
+  /* n1/track-analysers (live.h section 11b). CONTROL: tsMu_ guards tsTrack_ (the slot table: the track each slot watches, -1 free); the audio thread never touches it. AUDIO: TScope's plain members. CONSUMER: the atomics and
+     its own counters. One fixed ring per slot (made with the host, zeroed). */
+  struct TScope {
+    bool on = false; int track = -1; uint64_t wa = 0; int64_t nextAt = 0; double hz = 20;   // AUDIO
+    std::atomic<uint64_t> w{0}; std::atomic<int64_t> base{0}; std::atomic<uint32_t> seq{0}; std::atomic<int32_t> n{0}, trk{-1};   // read by the CONSUMER
+    uint32_t taken = 0, delivered = 0, lapped = 0;   // CONSUMER only
+  };
+  std::unique_ptr<std::atomic<float>[]> tsBuf_;   // THUNDER_LIVE_TSCOPE_SLOTS rings of THUNDER_LIVE_TSCOPE_RING
+  TScope ts_[THUNDER_LIVE_TSCOPE_SLOTS];
+  bool tsActive_ = false;   // AUDIO: any slot on (the one branch a quantum)
+  std::mutex tsMu_; int tsTrack_[THUNDER_LIVE_TSCOPE_SLOTS] = {-1, -1, -1, -1}; int tsRr_ = 0;   // tsRr_: CONSUMER, the slot to look at first
+  void applyTrackScopeSet(const LiveCmd& c);       // AUDIO, step 1
+  void trackScopeTaps(int64_t qStart);             // AUDIO, end of step 8, only while tsActive_
   /* NC */ MetroClick click_;                           // AUDIO: the metronome click (live/metro_click.h): beat count, pending clicks, 2 voices; plain members, the audio thread only
   /* N1 */ bool notesOn_ = false; uint32_t notesDropped_ = 0;   // AUDIO: the NOTES kind is on (MetersSet); notes not reported since it went on (cumulative; carried in each NOTES record). Plain members: the audio thread only
   /* M2 */ bool mstWatch_ = false;                                // AUDIO: the MASTERM kind is on (MasterProcessor::setMeters(true) on the mastering processor); popped in step 9
@@ -583,6 +648,27 @@ class LiveHost {
   std::atomic<int> clkRun_{0}, clkSlave_{0};
   // CONTROL only: what a Start plays, and the page's block table
   bool clkHasPlan_ = false, clkHasLast_ = false, clkInService_ = false, clkViaService_ = false; thunder_live_play_opts clkPlan_{}, clkLast_{}; std::vector<ClockRow> clkRows_; ClockReq clkPend_{0, 0, 0}; int clkPendTries_ = 0;
+  // ABLETON LINK FOLLOW, AUDIO side (linkAudio / linkBlock / tryStartPlay / the STOP command): only the audio thread touches these
+  struct LinkAudio {
+    bool on = false, have = false, fresh = false, havePlay = false, wasPlaying = false, haveLt = false, peerStop = false;
+    LinkTimeline tl; uint64_t tlQ = 0;               // the newest sample and the quantum count when it came
+    double lt = 0;                                   // the session tempo last applied (the page's lk.lt)
+    LinkDrift d; uint64_t nextDriftQ = 0;
+    double catchEnd = 0, catchBt = -1;              // CATCH-UP after a tempo change: until engine time catchEnd (0: none); the booked beat last measured
+    thunder_live_link_req rq[8]; int nRq = 0;        // requests for the shell (linkTake), oldest first
+  } la_;
+  bool linkLive() const;                             // AUDIO: on, a fresh sample, not a MIDI clock's slave
+  double linkTFrame() const { return (double)(la_.tl.frame - off_) / sr_; }   // AUDIO: the engine time of the sample's frame
+  void linkBlock(int64_t qStart);                    // step 1c: tempo, peer start / stop, drift
+  void linkPush(int kind, double engineT, bool play);   // AUDIO: a request for the shell (engine time -> host frame)
+  bool linkStart(PlayPlan* p, int64_t qStart, bool wasOn, double* t0);   // AUDIO (tryStartPlay): the start on Link's grid; false: not followed now (the play as before)
+  void linkService();                                // CONTROL (collect): a peer's start becomes play()
+  Spsc<LinkReq, 16> linkReq_;                        // audio pushes, control pops
+  std::atomic<int> lkOn_{0}, lkLive_{0}, lkPeers_{0};
+  std::atomic<double> lkTempo_{0}, lkSeqBpm_{0}, lkNudge_{0}, lkErr_{0}, lkSeqBeat_{0}, lkSeqBeatF_{0}, lkStartF_{0}, lkStartBeat_{0};
+  std::atomic<uint64_t> lkSamples_{0}, lkStarts_{0}, lkPeerStarts_{0}, lkPeerStops_{0}, lkStopReqs_{0}, lkTempoF_{0}, lkDrifts_{0}, lkReqDrop_{0}, lkPlayErr_{0};
+  // CONTROL only
+  bool linkOnCtl_ = false, linkViaService_ = false, linkInService_ = false; double linkViaBeat_ = 0; LinkReq linkPend_{0, 0, 0}; int linkPendTries_ = 0;
   int lxA_ = 0;                                       // AUDIO: LIVE TRANSPOSE (the page's lxp.st) as the last LiveCmd::Lxp left it; a host state (kept over stop / play), given to every Seq the runner starts or adopts
   bool clearPend_ = false; uint32_t cmdsCleared_ = 0, cmdsNoSeq_ = 0; int64_t reanchorRecAt_ = -1;   // AUDIO: a stop / a started play asks applyCommands to clear pend_; counters; the quantum of the last REANCHOR record
   // MOD PHASE FREE (build 736): the free clock, in beats, kept across plays (AUDIO THREAD only): it advances only while a song plays; a stop, a song's end and a new PLAY add the beats played, the next play's Seq starts from it (setFreeBt). Renders never see it (0).

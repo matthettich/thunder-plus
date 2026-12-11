@@ -41,7 +41,29 @@ void LiveHost::audioCb(void* user, float* out, int frames, int64_t wallNs) {
   rtlog_begin(&h->rt_, t0);
   const int64_t hostF = e->hostFrameNow();
   const int64_t wall = wallNs ? wallNs : t0;
+  // n1/link-engine: Link's session at the moment this callback's first frame is heard, to the core, BEFORE the render (live.h section 13: between process calls, on this thread). Not with the render-ahead
+  // thread (process runs there; the desktop does not use it). The session is counted in linkUsers_ so setLinkSession(nullptr) can wait for this callback before the session is destroyed.
+  LinkSession* ls = nullptr; double latUs = 0;
+  if (h->linkFeed_.load(std::memory_order_acquire) && !e->renderAhead()) {
+    h->linkUsers_.fetch_add(1, std::memory_order_seq_cst);
+    ls = h->link_.load(std::memory_order_seq_cst);
+    if (!ls) h->linkUsers_.fetch_sub(1, std::memory_order_seq_cst);
+    else {
+      const double sr = h->sr_.load(std::memory_order_relaxed); AudioOut* o = h->outRaw_.load(std::memory_order_acquire);
+      const int lat = o ? o->latencyFrames() : 0; latUs = sr > 0 && lat > 0 ? (double)lat * 1e6 / sr : 0;
+      LinkAudioSample a;
+      if (thunder_live* L = e->handle()) if (ls->audioSample(hostF, latUs, &a)) {
+        thunder_live_link_tl tl; std::memset(&tl, 0, sizeof tl); tl.size = sizeof tl; tl.frame = a.frame; tl.beat = a.beat; tl.tempo = a.tempo; tl.quantum = kLinkQuantum; tl.play_beat = a.playBeat;
+        tl.playing = a.playing ? 1 : 0; tl.peers = a.peers; tl.sync = a.sync ? 1 : 0;
+        thunder_live_link_audio(L, &tl);
+      }
+    }
+  }
   e->render(out, frames, wall);
+  if (ls) {   // the core's requests for the session (our start on the bar, our stop), at the times they are heard
+    if (thunder_live* L = e->handle()) { thunder_live_link_req q; std::memset(&q, 0, sizeof q); q.size = sizeof q; while (thunder_live_link_take(L, &q) == 1) { ls->audioRequest(q.kind, q.frame, q.play != 0, latUs); std::memset(&q, 0, sizeof q); q.size = sizeof q; } }
+    h->linkUsers_.fetch_sub(1, std::memory_order_seq_cst);
+  }
   if (MidiService* m = h->audioMidi_.load(std::memory_order_acquire)) m->audioBlock(frames, hostF, e->engineOffsetRT(), wall);
   const int64_t t1 = steadyNs();
   rtlog_end(&h->rt_, t1, frames);
@@ -188,7 +210,8 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
   double bpm = 120, lpb = 4;
   thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->songText = text; pend->bpm = bpm; pend->lpb = lpb;
-  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  const bool vtrk = tpa::liveVarsVtrk(*vars); auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: the tracks each pad is played on (parsed here, off the control thread)
+  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); } return x; }, loadTimeoutMs_.load());   // (masks: an edit that adds a track to a live pad widens it; a refused widen is not the load's error)
   {
     std::lock_guard<std::mutex> lk(life_);
     if (eng_.get() == eng) {   // only to the engine the song went to
@@ -230,6 +253,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
   const int rc = eng->call([=](thunder_live* L) -> int {
     if (hook) (*hook)();
     int r;
@@ -245,7 +269,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
     }
     tpa::applySfPads(L, *psP, *sfs, gmP.get());   // n1/live-soundfont: the SoundFont pads (a refused one is silent and marked for SongFit)
     r = thunder_live_pads_publish(L); if (r) return r;
-    tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
+    tpa::applyLivePads(L, *psP, nullptr, lms);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin. n1/live-pad-masks: the song's tracks only
     pend->published.store(true);            // NAT-021: a wait that timed out while this ran learns of the success from here (an atomic: no lock on the control thread)
     return 0;
   }, loadTimeoutMs_.load());
@@ -262,6 +286,20 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   for (size_t i = 0; i < voices.size() && i < 256; i++) { bool have = false; for (int s : slots) if (s == (int)i) have = true; if (!have && voices.at(i).isObj()) { if (!empty.empty()) empty += ","; empty += std::to_string(i); } }
   r.empty = empty;
   return r;
+}
+
+int LiveHost::wavesEdit(const std::string& ed, const std::string& doc) {
+  std::lock_guard<std::mutex> ll(loadM_);   // with the loads: the kit text it edits is the last load's
+  std::shared_ptr<tpa::LiveEngine> eng; std::shared_ptr<std::string> oldKit;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); oldKit = kitText_; } }
+  if (!eng) return -2;
+  auto e = std::make_shared<std::string>(ed), d = std::make_shared<std::string>(doc);
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_waves_edit(L, (const uint8_t*)e->data(), e->size(), d->empty() ? nullptr : (const uint8_t*)d->data(), d->size()); }, 10000);   // (a structural edit loads the patch into new runners: 10 s as master.config)
+  if (rc != 0 || !oldKit) return rc;
+  auto kitText = std::make_shared<std::string>(); auto kitDoc = std::make_shared<thunder::JsonDoc>();
+  if (!tpa::kitWithWavesEdit(*oldKit, *e, *d, kitText.get()) || !kitDoc->parse(*kitText)) return rc;   // (a kit with no waves patch: nothing to keep in step)
+  { std::lock_guard<std::mutex> lk(life_); if (eng_.get() == eng && kitText_ == oldKit) { kitText_ = kitText; kitDoc_ = kitDoc; } }   // (a load that landed meanwhile carries its own patch)
+  return rc;
 }
 
 LoadResult LiveHost::padSet(const std::string& raw) {
@@ -287,7 +325,8 @@ LoadResult LiveHost::padSet(const std::string& raw) {
   std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, s) ? gmFontBytes(web) : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = s; pend->rendered = rendered;
-  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
+  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get(), lms); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
     if (eng_.get() == eng) {
       if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; pendKit_.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -377,12 +416,15 @@ int LiveHost::padChop(int pad, double loopSecs, int nSlices, const std::vector<d
 
 int LiveHost::play(int mode, int row, int track, int sect, int phrase, int hasLoop, int y0, int y1, int64_t t0, int hasSeed, int seed, int pdc, uint64_t onlyBits, int hasOnly, int countIn) {
   const uint32_t rs = (uint32_t)(steadyNs() & 0x7fffffff) | 1u;
-  return call([=](thunder_live* L) {
+  auto eng = eng_.get(); if (!eng) return -2;
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks (a raw pointer: no cycle through the task)
+  return eng->call([=](thunder_live* L) {
     thunder_live_play_opts po; std::memset(&po, 0, sizeof po);
     po.size = (uint32_t)sizeof po; po.t0 = t0 < 0 ? THUNDER_LIVE_NOW : t0; po.mode = mode; po.row = row; po.track = track; po.sect = sect; po.phrase = phrase;
     po.has_loop = hasLoop; po.loop_y0 = y0; po.loop_y1 = y1; po.has_seed = hasSeed; po.seed = (uint32_t)seed; po.random_seed = rs; po.spp = -1; po.pdc_mode = pdc;
     po.only = onlyBits; po.has_only = hasOnly; po.count_in = countIn;   // REC-NATIVE
     (void)thunder_live_meters_want(L, 30.0);   // the 70-float track / master `meters` record at 30 a second (the core maximum; a 512-sample window read 10 times a second pulsed and missed drum hits) for the page's meters (as the Android shell does at each PLAY, live_jni.cpp); off until asked, so without this a desktop run had no track / master meters unless the page happened to ask for something else
+    tpa::liveMasksPlay(L, *lms, mode, track, sect, phrase);   // n1/live-pad-masks: a section / phrase play adds its track to the pads its chain / phrase plays (before the play: the pool is offered first)
     if (midiOn_ && midi_) midi_->transport(true);   // before play: a port set after play() is in force for its Start (live.h), the transport flag first
     return thunder_live_play(L, &po);
   });
@@ -422,6 +464,17 @@ bool LiveHost::hasLxr() {
 #endif
 }
 uint32_t LiveHost::liveCaps() const { return thunder_live_caps(); }
+
+// n1/link-engine
+void LiveHost::setLinkSession(LinkSession* s) {
+  link_.store(s, std::memory_order_seq_cst);
+  if (!s) while (linkUsers_.load(std::memory_order_seq_cst) != 0) std::this_thread::yield();   // a callback that took the old pointer finishes with it first
+}
+int LiveHost::setLinkFollow(bool on) {
+  linkFeed_.store(on && hasLink(), std::memory_order_release);
+  auto eng = eng_.get(); if (!eng) return -2;
+  return eng->call([on](thunder_live* L) { return thunder_live_link_enable(L, on ? 1 : 0); });
+}
 std::string LiveHost::statsJson() const { auto e = eng_.get(); return e ? e->statsJson() : "{}"; }
 std::string LiveHost::statusJson() const { auto e = eng_.get(); return e ? e->statusJson() : "{}"; }
 

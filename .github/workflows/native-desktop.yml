@@ -33,6 +33,9 @@ concurrency:
 env:
   # pinned: the WebView2 SDK (NuGet Microsoft.Web.WebView2; headers + WebView2Loader.dll). Its licence is BSD-3-Clause-like for the SDK, redistribution of the loader DLL is allowed (docs/port/IF-SOLD.md).
   WEBVIEW2_VERSION: 1.0.2739.15
+  # Drive sign-in (native/desktop/shared/drive_auth.h, #759): the Google Desktop-app OAuth client, read by CMake at configure time; empty = Drive stays hidden (Owner's to-do)
+  THUNDER_DRIVE_CLIENT_ID: ${{ secrets.THUNDER_DRIVE_CLIENT_ID }}
+  THUNDER_DRIVE_CLIENT_SECRET: ${{ secrets.THUNDER_DRIVE_CLIENT_SECRET }}
 
 jobs:
   windows:
@@ -169,6 +172,56 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           if (Test-Path "build\desktop\Release\Thunder Plus.exe") { Compress-Archive -Path "build\desktop\Release\*" -DestinationPath "out\thunder-plus-windows-x64-unsigned.zip" }
           if (Test-Path selftest.txt) { Copy-Item selftest.txt out\selftest-windows.txt }
+      # n1/win-installer: a per-user installer (NSIS; native/desktop/win/installer/thunder-plus.nsi) next to the zip. Both steps are continue-on-error and the zip is already in out/, so a failure here never stops the zip from publishing;
+      # if the silent install / uninstall check fails, the setup exe is deleted from out/ so a broken installer is not attached. Asset: thunder-plus-windows-x64-setup.exe (the release steps attach it only if present).
+      - name: Installer (NSIS, per user, unsigned)
+        id: installer
+        if: ${{ always() }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "build\desktop\Release\Thunder Plus.exe")) { Write-Host "no shell build, no installer"; exit 0 }
+          choco install nsis -y --no-progress
+          $mk = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $mk)) { throw "makensis not found at $mk" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          & $mk /V2 "/DSRC=$PWD\build\desktop\Release" "/DVERSION=0.0.0-native.$env:GITHUB_RUN_NUMBER" "/DOUTFILE=$PWD\out\thunder-plus-windows-x64-setup.exe" native\desktop\win\installer\thunder-plus.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed: $LASTEXITCODE" }
+          Get-Item out\thunder-plus-windows-x64-setup.exe | Format-Table Name, Length
+      - name: Installer check (silent install, Start menu, .thunder association, uninstall keeps data)
+        if: ${{ always() && steps.installer.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $setup = "out\thunder-plus-windows-x64-setup.exe"
+          if (-not (Test-Path $setup)) { exit 0 }
+          $ok = $false
+          try {
+            $dir = Join-Path $env:RUNNER_TEMP "tp-installed"
+            $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Thunder Plus (native).lnk"
+            $data = Join-Path $env:APPDATA "Thunder Plus Native Test"; New-Item -ItemType Directory -Force $data | Out-Null; Set-Content "$data\audio.json" "{}"
+            $p = Start-Process (Resolve-Path $setup) -ArgumentList "/S", "/D=$dir" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "install exit $($p.ExitCode)" }
+            if (-not (Test-Path "$dir\Thunder Plus.exe")) { throw "exe not installed" }
+            if (-not (Test-Path "$dir\WebView2Loader.dll")) { throw "WebView2Loader.dll not installed" }
+            if (-not (Test-Path $lnk)) { throw "Start menu shortcut missing" }
+            $cmd = (Get-ItemProperty "HKCU:\Software\Classes\ThunderPlus.Project\shell\open\command").'(default)'
+            if ($cmd -notlike "*tp-installed*Thunder Plus.exe*") { throw "open command does not point at the installed exe: $cmd" }
+            if ((Get-ItemProperty "HKCU:\Software\Classes\.thunder").'(default)' -ne "ThunderPlus.Project") { throw ".thunder not associated" }
+            if (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ThunderPlusNative")) { throw "no uninstall entry" }
+            $u = Start-Process "$dir\Uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait -PassThru
+            if ($u.ExitCode -ne 0) { throw "uninstall exit $($u.ExitCode)" }
+            if (Test-Path "$dir\Thunder Plus.exe") { throw "exe left behind" }
+            if (Test-Path $lnk) { throw "shortcut left behind" }
+            if (Test-Path "HKCU:\Software\Classes\ThunderPlus.Project") { throw "ProgID left behind" }
+            if (Test-Path "HKCU:\Software\Classes\.thunder") { Write-Host "(.thunder key still present: something else owns values in it)" }
+            if (-not (Test-Path "$data\audio.json")) { throw "user data was removed" }
+            Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+            $ok = $true
+            Write-Host "installer check passed"
+          } catch { Write-Host "::warning::installer check failed: $_" }
+          finally { Remove-Item "$env:APPDATA\Thunder Plus Native Test" -Recurse -Force -ErrorAction SilentlyContinue }
+          if (-not $ok) { Remove-Item $setup -Force -ErrorAction SilentlyContinue; exit 1 }
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
@@ -368,6 +421,9 @@ jobs:
           mkdir -p pub
           cp "$MAC_ZIP" pub/thunder-plus-native-test-mac-arm64.zip
           cp "$WIN_ZIP" pub/thunder-plus-native-test-win-x64.zip
+          # n1/win-installer: the per-user installer, an EXTRA asset (the zip names above are unchanged); absent when the installer steps failed
+          EXTRA=()
+          if [ -s in-win/thunder-plus-windows-x64-setup.exe ]; then cp in-win/thunder-plus-windows-x64-setup.exe pub/thunder-plus-native-test-win-x64-setup.exe; EXTRA+=(pub/thunder-plus-native-test-win-x64-setup.exe); fi
           {
             echo "DESKTOP NATIVE TEST BUILDS (rolling): Mac (Apple Silicon) and Windows. NOT the Electron desktop app."
             echo
@@ -382,15 +438,16 @@ jobs:
             echo "These builds are UNSIGNED."
             echo "Mac: unzip, drag Thunder Plus into Applications, then right-click it and choose Open the first time (or in Terminal: xattr -dr com.apple.quarantine \"/Applications/Thunder Plus.app\"). Apple Silicon Macs only."
             echo "Windows: unzip the whole folder, run Thunder Plus.exe. If SmartScreen warns, click More info, then Run anyway."
+            if [ ${#EXTRA[@]} -gt 0 ]; then echo "Windows installer (per user, no admin): run thunder-plus-native-test-win-x64-setup.exe (Start menu entry and .thunder double-click; uninstall in Settings > Apps keeps your settings). Same SmartScreen note. Needs the Edge WebView2 runtime (already on Windows 11 and current Windows 10)."; fi
             echo "Not the Electron desktop app: this is the native port shell. It does not replace or update the Electron app."
           } > pub/notes.txt
           cat pub/notes.txt
           TITLE="DESKTOP NATIVE TEST BUILDS (rolling): Mac and Windows, not the Electron app"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip "${EXTRA[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "$TITLE" --notes-file pub/notes.txt
           else
-            gh release create "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" \
+            gh release create "$TAG" pub/thunder-plus-native-test-mac-arm64.zip pub/thunder-plus-native-test-win-x64.zip "${EXTRA[@]}" --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" \
               --prerelease --latest=false --title "$TITLE" --notes-file pub/notes.txt
           fi
           B="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
@@ -401,6 +458,7 @@ jobs:
             echo
             echo "Windows x64: $B/thunder-plus-native-test-win-x64.zip"
             echo
+            if [ ${#EXTRA[@]} -gt 0 ]; then echo "Windows x64 installer: $B/thunder-plus-native-test-win-x64-setup.exe"; echo; fi
             echo '```'
             cat pub/notes.txt
             echo '```'
@@ -443,7 +501,9 @@ jobs:
           unzip -tq in-mac/thunder-plus-macos-arm64-unsigned.zip && unzip -tq in-win/thunder-plus-windows-x64-unsigned.zip
           cp in-mac/thunder-plus-macos-arm64-unsigned.zip "pub/Thunder-Plus-native-$VER-mac-arm64.zip"
           cp in-win/thunder-plus-windows-x64-unsigned.zip "pub/Thunder-Plus-native-$VER-win-x64.zip"
-          (cd pub && sha256sum *.zip > SHA256-desktop.txt)
-          gh release create "$TAG" pub/*.zip pub/SHA256-desktop.txt --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" --prerelease --latest=false \
+          if [ -s in-win/thunder-plus-windows-x64-setup.exe ]; then cp in-win/thunder-plus-windows-x64-setup.exe "pub/Thunder-Plus-native-$VER-win-x64-setup.exe"; fi   # n1/win-installer: extra asset, the shell updater reads only the .zip names
+          (cd pub && sha256sum *.zip *.exe > SHA256-desktop.txt 2>/dev/null || sha256sum *.zip > SHA256-desktop.txt)
+          shopt -s nullglob   # pub/*.exe exists only when the installer was built
+          gh release create "$TAG" pub/*.zip pub/*.exe pub/SHA256-desktop.txt --repo "$GITHUB_REPOSITORY" --target "$HEAD_SHA" --prerelease --latest=false \
             --title "Thunder Plus native desktop $VER (unsigned): not the Electron app" \
             --notes "Native port desktop shells, version $VER, unsigned. Mac is Apple Silicon only (arm64). Mac: right-click Open the first time. Windows: SmartScreen More info, Run anyway. Commit: $HEAD_SHA"

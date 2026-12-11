@@ -72,9 +72,10 @@
                 have fixed sizes, the same on wasm32 and 64-bit (no pointer, no size_t, no long): see EVENTS. A function a build does not have is not exported; the
                 caps word says which optional parts the build has.
 
-   NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
+   NOT IN THIS API  (the 20 ms CHN switch ramp IS built since n1/chn-ramp: a PLAYING song_publish that turns a track's chain on or off crossfades it, chost.h THE CHN SWITCH RAMP; nothing to call);
+                (the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
-                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off
+                seam is not wired (Ableton Link follow IS built since n1/link-engine: section 13, THUNDER_LIVE_CAP_LINK_FOLLOW); live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects IS built (n1/live-fx-swap: fx_plan + fx_commit, section 6, with the 5 ms swap fade; no new call, no cap bit; the old "D1" was written before FX1); note.on / note.off
                 from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below). MIDI clock IN follow IS built: section 10, THUNDER_LIVE_CAP_CLOCK_FOLLOW.
@@ -135,7 +136,7 @@ extern "C" {
 /* caps (thunder_live_caps) */
 #define THUNDER_LIVE_CAP_EFFECTS 1u       /* tfx effects can be made (the effects library is linked); fx_plan does not answer E_UNSUPPORTED. Set by P5 when the core is built with THUNDER_HAVE_TFX */
 #define THUNDER_LIVE_CAP_MASTER_SWAP 2u   /* thunder_live_master_config works while a song plays (built in C++ by U37 P3, set by P5 in every build) */
-#define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (the live pool is swapped with the pads snapshot). NOT BUILT, and not set: pad_live during a play is accepted and takes effect after the stop (the live pool is swapped only while IDLE and silent) */
+#define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (a parameter-only change is applied at the top of the next quantum; a rebuild is swapped in by the audio thread at a quantum boundary, new notes play the new pool, notes already sounding ring out on the old one). Set by n1/live-swap */
 #define THUNDER_LIVE_CAP_SF 8u            /* font_add / pad_sf work (n1/live-soundfont: set in every build; the SoundFont pool's voices are the offline renderer's, so an sf pad sounds the same bits as thunder_render_set_pad_sf). A build without it answers E_UNSUPPORTED */
 #define THUNDER_LIVE_CAP_TAKE 16u         /* thunder_live_pad_take is available (PadsHost::setPadTake, built in P2; set by P5 in every build) */
 #define THUNDER_LIVE_CAP_CHAINS 0x200u    /* F_CHAINS exists and thunder_live_chain_edit works (bit 9: set by P5 / C2 in every build; bits 5..8 are CAP_ENGINES) */
@@ -268,6 +269,11 @@ typedef struct thunder_live_stats {
   uint32_t stretch_renders;     /* control: stretched buffers rendered */
   uint32_t stretch_refused;     /* control: stretched buffers NOT rendered: over max_pad_bytes, the table (64) full of buffers the plan wants, out of memory */
   uint32_t stretch_buffers;     /* control: stretched buffers in the table now */
+  /* APPENDED by n1/live-pad-masks (the size rule). */
+  int32_t notes_live_played;    /* audio: notes of a live-engine pad a node sounded (a subset of notes_live). notes_live - notes_live_played: live notes NO node took (a track outside the pad's track mask, a pad
+                                   parked with THUNDER_RENDER_LIVE_NO_TRACKS, a fifth track at once on a pump synth / waves pad): silent, never an allocation */
+  uint32_t reserved_lpm;        /* 0 */
+  uint64_t live_bytes;          /* control: the live-engine nodes of the pool last built (LivePool::padBytes summed; counted against max_pad_bytes with pad_bytes_held, which does not include them). Scales with the pads' track masks */
 } thunder_live_stats;
 int thunder_live_stats_get(const thunder_live* L, thunder_live_stats* out);
 
@@ -359,13 +365,21 @@ int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
 int thunder_live_pad_sf_clear(thunder_live* L, int pad);
 
-/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4; the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
+/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4, PSYN 5, WAVES 6 (n1/waves-live: the voice with the kit's patch as "waves"); the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
    plays its live engine whatever its route (the pad's buffer, e.g. the rendered twin, stays its sound while it has no node). Every change rebuilds the whole live pool on THIS thread (a vox pad: 235 KB a
-   masked track, counted against max_pad_bytes with the pads' buffers) and offers it to the audio side, which takes it at the top of a quantum only while the state is IDLE and no live voice still sounds:
-   so a call while a song plays is accepted and heard after the stop (THUNDER_LIVE_CAP_LIVE_SWAP is not set). The same voice again (kind, mask, bytes): nothing done. Nothing is allocated at a note; the
+   masked track, counted against max_pad_bytes with the pads' buffers) and offers it to the audio side, which takes it at the top of a quantum, also while a song plays:
+   so a call while a song plays is heard on the next note (THUNDER_LIVE_CAP_LIVE_SWAP, n1/live-swap; notes already sounding keep their old voice until released; while such a tail still sounds, a further change waits for it). The same voice again (kind, mask, bytes): nothing done. Nothing is allocated at a note; the
    replaced pool is freed by a later control call (collect). Errors: E_ARG (pad, kind, JSON, params), E_LIMIT (budget, or JSON over 4 MiB), E_MEMORY. pad_live_clear removes the pad (0 if it had none). */
 int thunder_live_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params);
 int thunder_live_pad_live_clear(thunder_live* L, int pad);
+/* CONTROL. Allocates (one rebuild). n1/live-pad-masks (parity "pad memory"; NEEDS FABLE REVIEW). TRACK MASKS of the live-engine pads, all in ONE rebuild of the live pool: masks[p] (p < n, n 0 .. 256) is pad p's
+   new params->track_mask (render.h: 0 all 33 tracks, THUNDER_RENDER_LIVE_NO_TRACKS no node at all, else bit t = track t, 0 .. 32). A pad without a live engine ignores its entry. Every entry is checked first (E_ARG,
+   nothing changed). No mask changes: 0, nothing rebuilt. Otherwise the pool is rebuilt and offered as thunder_live_pad_live's (CAP_LIVE_SWAP: also while a song plays; new notes play the new pool from the quantum that
+   adopts it, notes already sounding ring out on the old one; while an earlier swap's tail sounds, the offer waits for it). The budget counts the nodes of the NEW masks (a vox pad 235 KB a track instead of 10.9 MB for
+   all 33): E_LIMIT / E_MEMORY: every mask as before. A note for a track outside its pad's mask is silent and counted (stats notes_live - notes_live_played); nothing is allocated at a note.
+   WHY: the shells (pad_filler.h LiveMaskState) give each live pad only the tracks the song can play it on, and widen a mask here when an edit or a section / phrase PLAY adds a track. A later pad_live of the pad
+   passes its mask again in params (the same voice and mask: nothing done). */
+int thunder_live_pad_live_masks(thunder_live* L, const uint64_t* masks, int n);
 
 /* CONTROL. Allocates (builds the snapshot: PadsHost::publish). Makes everything staged since the last publish audible: the audio side adopts it at the top of the next quantum and posts a PADS
    record (the snapshot's counter). Nothing staged: 0, nothing published. Errors: E_BUSY (THUNDER_LIVE_PADS_RING snapshots wait: collect and retry), E_MEMORY (nothing published, the staging is kept: retry),
@@ -466,7 +480,7 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
    NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
-#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW) */
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 31 (26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL, 29 CHAINS_TEL, 30 WAVES_EDIT) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -521,7 +535,7 @@ int thunder_live_low_latency(thunder_live* L, int on);
 int thunder_live_fx_plan(thunder_live* L, int track, const uint8_t* slots_json, size_t n, double bpm);
 
 /* CONTROL. Commits the staged plan of the track: queued, and at the top of the quantum containing `at` the audio side calls FxHost::commit (fxhost.h:134): slots in the plan's order, objects of equal key kept (no
-   state lost), the others retired. THE OLD PLAN COMES BACK: the plan object is returned through a ring and freed by thunder_live_collect, never on the audio thread. A pump slot may pass the sound for one block.
+   state lost), the others retired. THE OLD PLAN COMES BACK: the plan object is returned through a ring and freed by thunder_live_collect, never on the audio thread. A pump slot may pass the sound for one block. A pump effect ADDED, REMOVED or CHANGED OF TYPE while a song plays is this same pair (n1/live-fx-swap, ctest live_fxswap): the pump instance is made by fx_plan on the control thread, the commit is a pointer swap at the top of a quantum, a changed slot crossfades over 5 ms (a fresh pump slot waits out its own latency first) and the old instance fades as a ghost and is freed by thunder_live_collect, never on the audio thread.
    E_STATE: nothing staged for the track. E_BUSY: ring full (the plan stays staged; retry). */
 int thunder_live_fx_commit(thunder_live* L, int track, int64_t at);
 
@@ -618,7 +632,8 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    and the next publish or play tries again. TRANSPORT (the page's chainsTempo): a play sends {tempo = the Seq's, playing true} to every node (startN + 1; a host that was already playing goes through not playing first,
    as the page's tStart does), a stop (and the 0.3 s timer after ENDED, as the page's tStop) {playing false}; HELD keeps playing until the stop; a tempo change reaches the nodes as the sequencer's tempo event. A play and a stop
    clear the events waiting for their quantum. The host starts not playing. EVENTS: the tracker's BYP (chc) and tempo events reach the nodes at the quantum the page's rules give (chost.h EVENTS). SIDECHAIN (C3, THUNDER_LIVE_CAP_CHAINS_SC): taps and sends
-   as the page wires them (chost.h SIDECHAIN). NOT IN THIS VERSION: the 20 ms CHN switch ramp. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
+   as the page wires them (chost.h SIDECHAIN). THE CHN SWITCH (n1/chn-ramp): a PLAYING song_publish whose plan gives a track a node or takes its node away crossfades the track's dry sound and the chain's
+   return over 20 ms, as the page's chnIn / chnOut (linear, from the value now; a node that goes keeps running until its return has faded out); a play's plan is the hard switch, as the page's routing set before it. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
 
 /* CONTROL. Moves parameters of the playing chains NOW, before the shell's next song_publish (the page's `chnDiff` ops `param`: {"op":"param","id":"vcf1","name":"cutoff","value":0.4}): `ops_json` is a JSON ARRAY of
    such ops (the page's own shape: id, name, value; other fields are ignored), ALL OR NOTHING. Every node gets every op (each holds the whole patch). The shell still publishes the song afterwards: that publish then finds
@@ -952,6 +967,24 @@ const char* thunder_fx_type_name(int type_id);
    without either, SONG from row 0 with the defaults. The song must be published (else the request is counted in `play_errors` and nothing plays). The ring holds 1024 records (a full ring drops the NEWEST and counts it: `dropped`).
    Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
 #define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
+#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* bit 28 (n1/waves-live): thunder_live_pad_live takes THUNDER_RENDER_LIVE_WAVES (render.h: …waves live plays live; docs/port/WAVES-LIVE-NOTES.md). Set in every build. The next free bit is 29 */
+/* CONTROL. …WAVES LIVE EDITS (n1/waves-live-edits, parity row 88; THUNDER_LIVE_CAP_WAVES_EDIT; docs/port/WAVES-LIVE-NOTES.md "Live edits"). One edit of the waves screen, heard WHILE A SONG PLAYS on every waves live pad
+   (thunder_live_pad_live kind 6), as the page's WavesLiveProc applies its {ed} message in place (waves-worklet.js "LIVE EDITS", index.html wvLiveMod). `ed_json` is the page's op object, its own shape:
+     {"op":"param","id":"vcf1","name":"cutoff","value":0.4}   {"op":"params","list":[["vcf1","cutoff",0.4], ...]}   PARAMETER edits: no `doc` needed (it is ignored). Each runner of each waves pad gets the values IN PLACE
+        (no reset: a held note goes on), heard from the runner's next block (within one quantum). The host writes the values into its copy of the patch too (a later rebuild, and the Level / Bus updates of pad_live, carry
+        them). A module id that is not in the patch, a name its type does not have, an entry that is not [string, string, number]: no edit for it, as the page's engine (the call still succeeds).
+     {"op":"text"|"add"|"remove"|"connect"|"disconnect", ...}, and a `param` / `params` naming `lab` (a SEND / RECEIVE label: another cable set): STRUCTURAL edits. `doc_json` (dn bytes) MUST be the whole patch AFTER the
+        edit (the page's WV.live, {modules, cables, ...}); the op itself is only read for its kind. The patch is probed and loaded on THIS thread into a new set of runners a pad, swapped in at the top of a quantum: a
+        sounding track crossfades from its old runner to the new one over 5 ms (kWavesSwapFadeS), its held notes started again on the new patch (a fresh patch: envelopes and oscillators start over, as a module the
+        page adds starts fresh). Bus / Level / Drive / Tune / Velocity and the knobs carry over. The old runners are freed by a later control call (collect). WHERE IT DIFFERS from the page: the page keeps the state
+        of every module the edit does not touch; here the whole patch starts fresh at a structural edit (5 ms crossfade instead of the page's in-place change).
+   No waves live pad: 0, nothing done. The edits go to the pads' pool in use and to a pool offered and not adopted yet (rebuilt from the edited patch). ALL OR NOTHING. Errors: E_ARG (NULL with n > 0, malformed JSON,
+   an op that is not one of the seven, a `params` without a `list`, a structural edit without `doc_json` or with a patch that does not parse or that the engine refuses: nothing changed), E_LIMIT (n or dn above 4 MiB,
+   more than THUNDER_LIVE_WAVES_EDIT_OPS entries, the budget: a structural edit needs the new runners while the old ones are still held), E_BUSY (the parameter ring, shared with pad_live's updates, is full: retry after
+   the next callback), E_MEMORY. A structural edit is applied after the crossfade of the one before it (a few quanta). */
+#define THUNDER_LIVE_CAP_WAVES_EDIT 0x40000000u   /* bit 30 (n1/waves-live-edits; bits 25-29 are taken by NOTE_ON, CLOCK_FOLLOW and open PRs): thunder_live_waves_edit exists (set in every build) */
+#define THUNDER_LIVE_WAVES_EDIT_OPS 1024
+int thunder_live_waves_edit(thunder_live* L, const uint8_t* ed_json, size_t n, const uint8_t* doc_json, size_t dn);
 #define THUNDER_LIVE_CLOCK_ROWS_MAX 512
 typedef struct thunder_live_clock_row {   /* one row of the page's block table (blockBeats): the song row and its beat from the block's top */
   int32_t row;                            /* 0 .. 255 */
@@ -980,6 +1013,179 @@ int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, co
 int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame);
 /* ANY thread. Fills `out` (its `size` first; E_ARG for a NULL or a size below 4). */
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out);
+
+/* ---- 11. SCOPE / SPECTRUM SAMPLE TAP (n1/spectrum-tap; THUNDER_LIVE_CAP_SCOPE; docs/port/SCOPE-TAP.md) ------------------------------------------------------------------------------------- */
+/* The page's scope, oscilloscope and spectrum screens read the PAGE master with createAnalyser; a native run has no page master. This is the master's SAMPLES for them: the same signal an AnalyserNode on the page master hears
+   (after the master chain, the safety limiter and the metronome click), downmixed to mono the way an AnalyserNode does (L + R) / 2. The page makes its own FFT (index.html fftSize 512 .. 4096; the core ships no spectrum).
+   AUDIO: while the tap is on, step 8 writes each quantum's mono samples into a ring of THUNDER_LIVE_SCOPE_RING frames (a plain float store, one release store of the write count; no allocation, no lock, no event) and bumps a
+   ready counter once per 1 / hz seconds (paced in whole quanta against the engine frame). Off: one branch a quantum. CONSUMER: thunder_live_scope_poll copies the NEWEST `frames` samples when the counter moved since the last poll
+   (a lock-free read of the ring with a re-check that the writer did not lap it: it retries from the newest window, and counts a window it could not get in `lapped`). There is no event record on the live rings (a window is up to
+   32 KiB: it does not fit THUNDER_LIVE_EV_MAX), exactly as fx_tel_poll and resample_poll; the shells turn a window into the bridge event `scope` (docs/port/SCOPE-TAP.md). */
+#define THUNDER_LIVE_CAP_SCOPE 0x8000000u   /* bit 27 (26 is CLOCK_FOLLOW, 25 NOTE_ON): thunder_live_scope_set / thunder_live_scope_poll exist (set in every build) */
+#define THUNDER_LIVE_SCOPE_RING 16384       /* frames kept (a power of two); a window is at most half of it */
+#define THUNDER_LIVE_SCOPE_MAX_FRAMES 8192
+#define THUNDER_LIVE_SCOPE_MIN_FRAMES 128
+typedef struct thunder_live_scope_spec {
+  uint32_t size;                /* sizeof, set by the caller (the ABI rule: a field past it keeps its default, a field past ours that is not zero is E_ARG) */
+  int32_t on;                   /* 0 off, 1 on */
+  double hz;                    /* windows a second: 0 (default 20) .. 30 */
+  int32_t frames;               /* window length: 0 (default 2048) or THUNDER_LIVE_SCOPE_MIN_FRAMES .. THUNDER_LIVE_SCOPE_MAX_FRAMES */
+  int32_t reserved;             /* 0 */
+} thunder_live_scope_spec;
+/* CONTROL. The whole subscription as one REPLACEMENT state (a re-send replaces; the page may re-send it at any time, after a hello or an engine restart). Applied at the top of the next quantum; turning it on starts a fresh
+   ring (a window never holds samples of an earlier watching). No song and no F_METERS needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, hz NaN / negative / above 30, frames not 0 and outside
+   128 .. 8192, reserved not 0, on not 0 or 1), E_BUSY (command ring full, nothing changed). */
+int thunder_live_scope_set(thunder_live* L, const thunder_live_scope_spec* spec);
+typedef struct thunder_live_scope {
+  uint32_t size;                /* sizeof, set by the caller; fields past it are not written */
+  int32_t frames;               /* samples written to `mono` (the window length of the spec in force; 0 when none was delivered) */
+  int32_t sr;                   /* the engine rate */
+  uint32_t seq;                 /* counts windows delivered (a gap = the consumer polled too late for some, harmless) */
+  int64_t f;                    /* the HOST frame of the sample after the window's last one (as `f` of every record: live.h TIME) */
+  uint32_t lapped;              /* cumulative: windows the writer overwrote while they were read (the newest was delivered instead, or nothing) */
+  uint32_t reserved;
+} thunder_live_scope;
+/* CONSUMER (one thread: the shells' poller). 1: a window was ready since the last call; *out filled and `mono` gets out->frames floats, oldest first (float32, the worklet's Float32Array bits; zeros before the engine
+   has run that long). 0: none (off, or no new window yet). E_LIMIT: cap < the window (out->frames says the size; nothing consumed: call again with room). E_ARG: NULL out, size below 8, cap < 0, or cap > 0 with NULL mono.
+   Allocates nothing, takes no lock, never touches the audio thread but through atomics. */
+int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap);
+
+/* 11b. PER-TRACK SCOPE TAPS (n1/track-analysers; parity audit 'Track-level analysers'; docs/port/SCOPE-TAP.md 'Per-track taps'). NO new cap bit: it is part of THUNDER_LIVE_CAP_SCOPE's build (the shells' hello says
+   `scopeTracks`: THUNDER_LIVE_TSCOPE_SLOTS). What the page's per-track `an` hears (index.html buses[t].an, fftSize 512: `p.connect(an)`): the track's strip AFTER the track effects, VOL / TVL / mute / solo and the pan,
+   BEFORE the delay compensation and the master (Mixer::postL / postR, the very block the METERS record's per-track peaks are made from), downmixed (L + R) * 0.5 as meters.cpp feedTrack does. At most
+   THUNDER_LIVE_TSCOPE_SLOTS tracks are watched at once, each in its own fixed ring (made with the host); a watch past the slots is E_LIMIT. Tracks 0 .. THUNDER_LIVE_TRACKS - 1 (the page has no analyser on the master column or
+   the preview bus). The master tap (section 11) is untouched and independent. AUDIO: a slot that is on does 128 float stores and one release store per quantum plus a counter bump per window; no slot on: one
+   branch a quantum; no allocation, no lock, no event record. */
+#define THUNDER_LIVE_TSCOPE_SLOTS 4
+#define THUNDER_LIVE_TSCOPE_RING 8192          /* frames kept per slot (a power of two); a window is at most half of it */
+#define THUNDER_LIVE_TSCOPE_MAX_FRAMES 4096
+typedef struct thunder_live_tscope_spec {
+  uint32_t size;                /* sizeof, set by the caller (the ABI rule of section 11) */
+  int32_t track;                /* 0 .. THUNDER_LIVE_TRACKS - 1 */
+  int32_t on;                   /* 0 off (this track stops being watched, its slot is free), 1 on (a watch of this track, or the re-send of one) */
+  double hz;                    /* windows a second: 0 (default 20) .. 30 */
+  int32_t frames;               /* window length: 0 (default 512, the page's `an`) or THUNDER_LIVE_SCOPE_MIN_FRAMES .. THUNDER_LIVE_TSCOPE_MAX_FRAMES */
+  int32_t reserved;             /* 0 */
+} thunder_live_tscope_spec;
+/* CONTROL. A REPLACEMENT state PER TRACK: on = 1 makes (or replaces the hz / frames of) that track's watch; on = 0 ends it (ending one that is not watched is OK). Applied at the top of the next quantum; a new watch (or a
+   changed `frames`) starts a fresh ring. Errors: E_ARG (NULL, size < 4, a field past ours not zero, track outside 0 .. 31, on not 0 / 1, hz NaN / negative / above 30, frames not 0 and outside 128 .. 4096, reserved not 0),
+   E_LIMIT (a new watch while every slot watches another track: nothing changed), E_BUSY (command ring full: nothing changed). */
+int thunder_live_track_scope_set(thunder_live* L, const thunder_live_tscope_spec* spec);
+typedef struct thunder_live_tscope {
+  uint32_t size;                /* sizeof, set by the caller; fields past it are not written */
+  int32_t track;                /* the track this window is of */
+  int32_t frames;               /* samples written to `mono` */
+  int32_t sr;                   /* the engine rate */
+  uint32_t seq;                 /* counts the windows delivered of THIS watch's slot */
+  uint32_t lapped;              /* cumulative for the slot: windows overwritten while read */
+  int64_t f;                    /* the HOST frame of the sample after the window's last one */
+} thunder_live_tscope;
+/* CONSUMER (the same one thread as thunder_live_scope_poll). 1: one window was ready (the next slot, in turn, whose counter moved); *out and `mono` (out->frames floats, oldest first) filled. 0: none. E_LIMIT: cap < the
+   window (out->frames, out->track say which; nothing consumed). E_ARG as section 11. Call it again until it returns 0 to drain every slot. Allocates nothing, takes no lock. */
+int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, float* mono, int cap);
+/* ---- 12. CHAINS TELEMETRY: THE CHAINS SCREEN'S LIVE READ-OUTS (n1/chains-readouts; THUNDER_LIVE_CAP_CHAINS_TEL; docs/port/CHAINS-TELEMETRY.md) ------------------------------------------------------------- */
+/* What the page's chains worklet reports with `telemetry` on (chains-worklet.js ChainsEngine.telemetry): the live value of every modulated slider (`mods`), the displays of the Meter / Limiter and the dynamics modules
+   (`shows`), the jack meters (`jacks`) and the bypassed modules (`byp`). The audio thread keeps them in fixed places of the nodes (running jack peaks per port, the module objects' own accumulators) and, while
+   watched, at the rate asked for, copies them into one frame of a triple buffer; chains_tel_poll (CONSUMER: the one thread that calls thunder_live_poll) takes the newest. Nothing is posted while nobody watches.
+   Needs F_CHAINS (E_STATE without it). Watching a node also gives it the page's telemetry run list (the modules a Sidechain In or a Scope reads run although no cable leads them to a Chain Out), exactly as the worklet's
+   telemetry does.
+   chains_tel (CONTROL). on 0: stop watching (a frame already made is not handed out). on 1: watch; `track` -1 watches every track that has a chains node (mods and shows from the first node that has each module, the jacks' loudest
+   reading across the nodes, byp the union: the page's rule), 0 .. 31 watches that track's node alone. `rate_hz`: frames per second, 0 (16) or up to 30; a rate that is NaN, negative or above 30 is E_ARG. A re-sent identical
+   request changes nothing (the pacing goes on). E_ARG: on not 0 / 1, track outside -1 .. 31, a bad rate. E_BUSY: the command ring is full (nothing changed). Applied at the top of the next quantum.
+   chains_tel_poll (CONSUMER, ONE thread; no allocation, no lock): `out->size` must be sizeof(thunder_live_chtel_frame) (E_ARG otherwise: the struct is not extensible in place). Returns 1 with the newest unread frame (older ones
+   are dropped, `seq` shows the gap), 0 when there is none, E_ARG, E_STATE (no F_CHAINS). A frame made for an earlier watching is never handed out. THE FRAME (the worklet's shapes): `mods` is the table of the patch's modules in
+   patch order (id, and flags bit 0 = bypassed now: the worklet's `byp`); `pars` [mod, name, value] one per modulated parameter (`mods` of the worklet, value as the worklet's io.pm); `shows` [mod, values] for a module whose object has
+   a display (the compressor, bus comp, glue, noise gate, limiter and meter: other modules with a `show` in the worklet are not reported yet, see CHAINS-TELEMETRY.md); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
+   carried more than 1e-4 since the last frame (peak rounded to 0.001 and held to 4, as the worklet's; port 'scbus' is the Source bus of a module whose Source is a send or a track). Entries past a limit are dropped and counted
+   in `dropped`; a node whose patch differs from the first node's (a swap in flight) is skipped for that frame and counted in `mismatch`. `load` is not here: the page reads the CPU load itself (ncCpu). */
+#define THUNDER_LIVE_CAP_CHAINS_TEL 0x20000000u   /* bit 29 (25 NOTE_ON, 26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL): thunder_live_chtel_frame / chains_tel_poll exist (set in every build) */
+#define THUNDER_LIVE_CHTEL_MODS 512        /* modules of one frame (a patch has up to 1024: the rest are not reported) */
+#define THUNDER_LIVE_CHTEL_PARS 256        /* modulated parameters of one frame */
+#define THUNDER_LIVE_CHTEL_SHOWS 64        /* displays of one frame */
+#define THUNDER_LIVE_CHTEL_SHOWV 8         /* values of one display */
+#define THUNDER_LIVE_CHTEL_JACKS 1024      /* jack readings of one frame */
+#define THUNDER_LIVE_CHTEL_ID 40           /* a module id (NUL-terminated, at most 39 bytes: a longer id is not reported) */
+typedef struct thunder_live_chtel_mod { char id[THUNDER_LIVE_CHTEL_ID]; uint32_t flags; } thunder_live_chtel_mod;                      /* flags bit 0: bypassed now. 44 bytes */
+typedef struct thunder_live_chtel_par { uint16_t mod; uint16_t pad0; uint32_t pad1; char name[24]; double v; } thunder_live_chtel_par;   /* mod = index into mods[]. 40 bytes */
+typedef struct thunder_live_chtel_show { uint16_t mod; uint16_t n; float v[THUNDER_LIVE_CHTEL_SHOWV]; } thunder_live_chtel_show;       /* n values of v. 36 bytes */
+typedef struct thunder_live_chtel_jack { uint16_t mod; uint8_t dir; uint8_t pad; char port[16]; float peak; } thunder_live_chtel_jack;   /* dir 0 out, 1 in. 24 bytes */
+typedef struct thunder_live_chtel_frame {
+  uint32_t size;                          /* sizeof(thunder_live_chtel_frame), set by the caller */
+  uint32_t seq;                           /* the frames of this watching, from 1 (a gap: frames the reader did not take in time) */
+  int32_t track;                          /* -1: every node merged, else the one watched track */
+  int32_t nodes;                          /* nodes whose data is in the frame */
+  int32_t n_mods, n_pars, n_shows, n_jacks;   /* used entries of the four arrays */
+  uint32_t dropped;                       /* entries left out for want of room (this frame) */
+  uint32_t mismatch;                      /* nodes skipped because their patch differs from the first node's (this frame) */
+  double sr;                              /* the engine's sample rate */
+  thunder_live_chtel_mod mods[THUNDER_LIVE_CHTEL_MODS];
+  thunder_live_chtel_par pars[THUNDER_LIVE_CHTEL_PARS];
+  thunder_live_chtel_show shows[THUNDER_LIVE_CHTEL_SHOWS];
+  thunder_live_chtel_jack jacks[THUNDER_LIVE_CHTEL_JACKS];
+} thunder_live_chtel_frame;
+int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz);
+int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out);
+
+/* ---- 13. ABLETON LINK FOLLOW (n1/link-engine; THUNDER_LIVE_CAP_LINK_FOLLOW; docs/port/LINK-FOLLOW-NOTES.md) ---------------------------------------------------------------------------------------------- */
+/* The page's "ABLETON LINK" block (index.html lkState / lkPlan / lkStarted / lkStopped / lkDrift), in the core. The SHELL owns the Link session (the desktop's LinkSession) and, in its AUDIO CALLBACK, captures the
+   session (Link's captureAudioSessionState: real-time safe) and hands one sample to the core with thunder_live_link_audio BEFORE thunder_live_process: Link's beat at the moment the callback's first frame is HEARD
+   (Link's own rule: host time + output latency), the tempo, isPlaying and the beat it last changed at, the peer count and whether start/stop sync is on. The core works only in its own frames from there:
+     TEMPO   a session tempo that moved by more than 1e-4 from the last one seen is applied to the running Seq at once (Seq::setBpm: the exact value, as thunder_live_bpm; the nudge starts again from 0).
+     START   a thunder_live_play while Link is followed starts the song (after its count-in) on Link's grid: the Seq runs at the session's tempo; with peers the song's first beat is the next bar line (quantum, 4)
+             at least 100 ms (+ the count-in) ahead; alone it is 100 ms ahead and the core asks the shell to move Link's beat 0 there (thunder_live_link_take kind 1: Link's requestBeatAtTime, alone only, as
+             electron/link-session.js; `play` = start/stop sync is on and nothing was playing: isPlaying true at that frame). The play's own t0, when later, is the lower bound instead of now + 100 ms.
+     PEER START / STOP (start/stop sync on, not while a MIDI clock plays us)  isPlaying false -> true while nothing plays: a play is made by the CONTROL side (thunder_live_collect, as a clock Start) with the song's first
+             beat on the first bar line at or after the beat the peer started on (one less than 60 ms ahead: the next bar after now + 100 ms). What it plays: thunder_live_clock_plan's options, else the last
+             thunder_live_play's, else SONG from row 0. true -> false while playing: the STOP command's own code at that quantum. A STOP command of ours while playing asks the shell to stop the session
+             (thunder_live_link_take kind 2: isPlaying false at that frame), not when the stop came from a peer.
+     DRIFT   once a second while playing: Link's beat at the time of the Seq's newest booked beat, less that beat, wrapped into the bar, in ms; the page's PI (link_follow.h LinkDrift: +-4 % for an error over 1/8
+             beat, else +-0.5 %) sets the Seq's tempo to Link's * (1 + nudge). A nudge is not a tempo change (no SEV_TEMPO, the effects' times stay), as the page's.
+   Nothing is followed while a MIDI clock plays us (section 10 `slave`: the page's lkLive), while follow is off, or when no sample came for 0.25 s (`live` 0). The shell's Link session itself (enable, our tempo edits,
+   the page's link-* messages) is not the core's business.
+   Thread rules: enable is CONTROL. link_audio and link_take are AUDIO: the thread that calls thunder_live_process, between two process calls (never inside one); no allocation, no lock, no log. status is ANY. */
+#define THUNDER_LIVE_CAP_LINK_FOLLOW 0x80000000u   /* bit 31 (n1/link-engine): thunder_live_link_* exist (set in every build). THE CAPS WORD IS NOW FULL: a next cap needs a second word */
+typedef struct thunder_live_link_tl {
+  uint32_t size;          /* sizeof, set by the caller (the ABI rule) */
+  int32_t playing;        /* the session's isPlaying (0 / 1) */
+  int64_t frame;          /* the HOST frame `beat` belongs to (normally the frame0 of the process call that follows) */
+  double beat;            /* Link's beat at the moment `frame` is heard, quantum `quantum` */
+  double tempo;           /* the session tempo, BPM: 20 .. 999 */
+  double quantum;         /* beats a bar: 0 (4) or 1 .. 16 */
+  double play_beat;       /* Link's beat (same quantum) when isPlaying last changed */
+  int32_t peers;          /* other Link apps in the session (0: alone) */
+  int32_t sync;           /* start/stop sync is on (0 / 1) */
+} thunder_live_link_tl;
+typedef struct thunder_live_link_req {
+  uint32_t size;          /* sizeof, set by the caller; fields past it are not written */
+  int32_t kind;           /* 1 START: alone, Link's beat 0 goes to `frame`; `play`: isPlaying true at `frame`. 2 STOP: isPlaying false at `frame` */
+  int64_t frame;          /* HOST frame (heard) */
+  int32_t play;
+  int32_t reserved;
+} thunder_live_link_req;
+typedef struct thunder_live_link_status {
+  uint32_t size;          /* the caller's sizeof, set before the call; fields past it are not written */
+  int32_t on;             /* follow enabled */
+  int32_t live;           /* followed now (on, a fresh sample, not a MIDI clock's slave) */
+  int32_t peers;
+  double tempo;           /* the last sample's session tempo */
+  double seq_bpm;         /* the running Seq's tempo (Link's * (1 + nudge)); 0 when nothing plays */
+  double nudge;           /* the drift controller's r */
+  double err_ms;          /* the last drift measurement (+: Link was ahead) */
+  double seq_beat;        /* the Seq's newest booked beat (beats from the play's first step) ... */
+  double seq_beat_frame;  /* ... and the HOST frame it sounds at (fractional) */
+  double start_frame;     /* the last Link-timed start: the HOST frame of the song's first beat (fractional) ... */
+  double start_beat;      /* ... and Link's beat there by the sample in force at the start */
+  uint64_t samples, starts, peer_starts, peer_stops, stop_reqs, tempo_follows, drift_steps, req_dropped, play_errors;
+} thunder_live_link_status;
+/* CONTROL. Follow on / off. Applied at the top of the next quantum; the audio side starts from nothing (no sample, no tempo seen; the drift's learnt rate is kept). E_BUSY: command ring full. */
+int thunder_live_link_enable(thunder_live* L, int on);
+/* AUDIO (between process calls). One sample of the session. E_ARG (NULL, size < 4, a field past ours not zero, a tempo outside 20 .. 999, a beat / play_beat not finite, a quantum outside 1 .. 16, frame < 0),
+   E_STATE (a dead handle). Kept even while follow is off (one copy, no work). */
+int thunder_live_link_audio(thunder_live* L, const thunder_live_link_tl* tl);
+/* AUDIO (after process). 1: a request for the shell's Link session, *out filled (oldest first; at most 8 wait, a ninth is dropped and counted); 0: none. E_ARG (NULL, size < 4). */
+int thunder_live_link_take(thunder_live* L, thunder_live_link_req* out);
+/* ANY thread. The relaxed stores of the audio side: each value is valid, the set is not one instant. */
+int thunder_live_link_status_get(const thunder_live* L, thunder_live_link_status* out);
 
 /* ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------ */
 

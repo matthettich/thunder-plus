@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -124,6 +125,31 @@ int main() {
     const std::string o = fxTelToJson(&h, t, r);
     CHECK(o == "{\"t\":\"fx.tel\",\"tr\":32,\"slot\":0,\"pt\":26,\"seq\":7,\"sr\":48000,\"lat\":4454,\"lost\":0,\"t64\":\"AACAPwAAIMA=\",\"rings\":[{\"k\":0,\"pos\":10,\"d64\":\"\"},{\"k\":1,\"pos\":99,\"d64\":\"AAAAPw==\"}]}", "fx.tel json: %s", o.c_str());
     h.n_rings = 0; h.n_t = 0; CHECK(fxTelToJson(&h, t, r).find("\"t64\":\"\",\"rings\":[]}") != std::string::npos, "an empty report is valid JSON");
+  }
+  {   // n1/spectrum-tap: a master window as scope (base64 float32 mono, exact)
+    thunder_live_scope h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.frames = 2; h.sr = 48000; h.seq = 5; h.f = 123456; h.lapped = 1;
+    const float m[2] = {1.0f, -2.5f};
+    const std::string o = scopeToJson(&h, m);
+    CHECK(o == "{\"t\":\"scope\",\"seq\":5,\"f\":123456,\"sr\":48000,\"n\":2,\"lapped\":1,\"b\":\"AACAPwAAIMA=\"}", "scope json: %s", o.c_str());
+  }
+  {   // n1/track-analysers: a track window is the scope event with `tr`
+    thunder_live_tscope h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 3; h.frames = 2; h.sr = 48000; h.seq = 5; h.f = 123456; h.lapped = 1;
+    const float m[2] = {1.0f, -2.5f};
+    const std::string o = trackScopeToJson(&h, m);
+    CHECK(o == "{\"t\":\"scope\",\"tr\":3,\"seq\":5,\"f\":123456,\"sr\":48000,\"n\":2,\"lapped\":1,\"b\":\"AACAPwAAIMA=\"}", "track scope json: %s", o.c_str());
+  }
+  {   // n1/chains-readouts: a chains telemetry frame as chains.tel (the worklet's mods / shows / jacks / byp shapes; ids escaped)
+    std::unique_ptr<thunder_live_chtel_frame> f(new thunder_live_chtel_frame()); std::memset(f.get(), 0, sizeof *f); f->size = sizeof *f; f->seq = 5; f->track = -1; f->nodes = 2; f->n_mods = 3;
+    std::strcpy(f->mods[0].id, "m1"); std::strcpy(f->mods[1].id, "q\"x"); f->mods[1].flags = 1; std::strcpy(f->mods[2].id, "m3");
+    f->n_pars = 1; f->pars[0].mod = 0; std::strcpy(f->pars[0].name, "gain"); f->pars[0].v = -1.6;
+    f->n_shows = 1; f->shows[0].mod = 2; f->shows[0].n = 3; f->shows[0].v[0] = -3.5f; f->shows[0].v[1] = 0.f; f->shows[0].v[2] = -120.f;
+    f->n_jacks = 2; f->jacks[0].mod = 0; f->jacks[0].dir = 0; std::strcpy(f->jacks[0].port, "out"); f->jacks[0].peak = 0.8f; f->jacks[1].mod = 2; f->jacks[1].dir = 1; std::strcpy(f->jacks[1].port, "scbus"); f->jacks[1].peak = 0.25f;
+    const std::string o = chainsTelToJson(f.get());
+    CHECK(o == "{\"t\":\"chains.tel\",\"seq\":5,\"tr\":-1,\"nodes\":2,\"dropped\":0,\"mismatch\":0,\"mods\":[[\"m1\",\"gain\",-1.6000000000000001]],\"shows\":[[\"m3\",[-3.5,0,-120]]],\"jacks\":[[\"m1\",\"out\",\"out\",0.800000012],[\"m3\",\"in\",\"scbus\",0.25]],\"byp\":[\"q\\\"x\"]}", "chains.tel json: %s", o.c_str());
+    f->n_pars = 0; f->n_shows = 0; f->n_jacks = 0; f->n_mods = 0;
+    CHECK(chainsTelToJson(f.get()).find("\"mods\":[],\"shows\":[],\"jacks\":[],\"byp\":[]}") != std::string::npos, "an empty frame is valid JSON");
+    f->n_mods = 1; f->n_shows = 1; f->shows[0].mod = 0; f->shows[0].n = 1; f->shows[0].v[0] = INFINITY;
+    CHECK(chainsTelToJson(f.get()).find("[\"m1\",[0]]") != std::string::npos, "a non-finite value is 0");
   }
   {   // ML-3d: fx.state (the text escaped)
     thunder_live_fx_state h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 32; h.slot = 1; h.pump_type = 23; std::snprintf(h.key, sizeof h.key, "analysis"); const char* t = "pumpmaster1;sec=1.0\"\\\n"; h.len = (int)std::strlen(t);

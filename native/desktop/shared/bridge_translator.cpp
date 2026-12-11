@@ -19,10 +19,8 @@ namespace {
 const std::map<std::string, int>& mixKeys() { static const std::map<std::string, int> m = {{"vol", 0}, {"trim", 1}, {"pan", 2}, {"mute", 3}, {"solo", 4}, {"out", 6}}; return m; }
 
 const std::map<std::string, std::string>& unsupported() {
-  static const std::string kNotes = "notes from the host are not in the live API (live.h NOT IN THIS API)";
   static const std::map<std::string, std::string> m = {
     {"song.patch", "the live host takes the whole song: send song.load"}, {"kit.patch", "the live host takes the whole kit: send kit.load"},
-    {"note.on", kNotes}, {"note.off", kNotes},
     {"render.start", "renders do not go through the live host"}, {"render.cancel", "renders do not go through the live host"}, {"link.set", "Link is not on the live host"}};
   return m;
 }
@@ -132,6 +130,31 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
+  if (t == "link.follow") { c.op = Op::LinkFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/link-engine: Ableton Link drives the native engine (live.h section 13); only a page that lets the native engine play a song with Link on sends it
+  if (t == "note.on") {   // n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): {track 0..31, pad 0..255, note? 0..127 (48), vel? 0..1 (1), pan? -1 | 0..255 (-1 = centre), col? -1 | 0..7 (-1), flags? 0..3 (0: bit0 poly, bit1 reverse), at?}
+    c.op = Op::NoteOn;
+    if (!j.get("track").isNum() || !j.get("pad").isNum()) return refuse("note.on needs track and pad");
+    c.track = ival(j, "track", -1); c.pad = ival(j, "pad", -1);
+    if (c.track < 0 || c.track > 31) return refuse("note.on: track must be 0..31");
+    if (c.pad < 0 || c.pad > 255) return refuse("note.on: pad must be 0..255");
+    double nt = 48, vl = 1; numOf(j, &nt, "note"); numOf(j, &vl, "vel");
+    if (!(nt >= 0 && nt <= 127)) return refuse("note.on: note must be 0..127");
+    if (!(vl >= 0 && vl <= 1)) return refuse("note.on: vel must be 0..1");
+    c.v = nt; c.vel = vl;
+    c.n = ival(j, "pan", -1); if (c.n < -1 || c.n > 255) return refuse("note.on: pan must be -1 (centre) or 0..255"); if (c.n < 0) c.n = 128;
+    c.index = ival(j, "col", -1); if (c.index < -1 || c.index > 7) return refuse("note.on: col must be -1 (none) or 0..7");
+    c.mode = ival(j, "flags", 0); if (c.mode < 0 || c.mode > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)");
+    c.at = atOf(j);
+    return callOf(std::move(c));
+  }
+  if (t == "note.off") {   // {track 0..31, cols? 0..255 (a mask, bit n = column n; 0 or absent = every voice of the track), at?}
+    c.op = Op::NoteOff;
+    if (!j.get("track").isNum()) return refuse("note.off needs track");
+    c.track = ival(j, "track", -1); if (c.track < 0 || c.track > 31) return refuse("note.off: track must be 0..31");
+    c.n = ival(j, "cols", 0); if (c.n < 0 || c.n > 255) return refuse("note.off: cols must be a mask 0..255");
+    c.at = atOf(j);
+    return callOf(std::move(c));
+  }
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
   if (t == "stop") { c.op = Op::Stop; c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "hold") { c.op = Op::Hold; c.at = atOf(j); return callOf(std::move(c)); }
@@ -210,7 +233,22 @@ Translation translate(const std::string& raw) {
     c.raw = text(m); c.safety = j.boolean("safety", true) ? 1 : 0;
     return callOf(std::move(c));
   }
+  if (t == "waves.edit") {   // n1/waves-live-edits: {ed: the waves screen's op object, doc?: the patch after it (needed for a structural op)} -> thunder_live_waves_edit (live.h)
+    c.op = Op::WavesEdit; Json e = j.get("ed"); if (!e.isObj()) return refuse("waves.edit without ed");
+    c.raw = text(e); Json d = j.get("doc"); if (d.isObj()) c.raw2 = text(d); else if (!d.missing() && !d.isNull()) return refuse("waves.edit: doc must be an object");
+    return callOf(std::move(c));
+  }
   if (t == "chain.edit") { c.op = Op::ChainEdit; Json a = j.arr("ops"); if (a.missing()) return refuse("chain.edit without ops"); c.raw = text(a); c.at = atOf(j); return callOf(std::move(c)); }
+  if (t == "scope.want") {   // n1/spectrum-tap (docs/port/SCOPE-TAP.md): the master's sample tap, a REPLACEMENT state like meters.want. on: boolean (required); hz: 0 (default 20) .. 30; frames: 0 (default 2048) or 128 .. 8192
+    Json on = j.get("on"); if (!on.isBool()) return refuse("scope.want: on must be a boolean");
+    double hz = 0; if (has(j, "hz")) { if (!numOf(j, &hz, "hz") || !(hz >= 0 && hz <= 30)) return refuse("scope.want: hz must be 0..30"); }
+    // n1/track-analysers: `tr` absent / null / "m" = the master tap (the message above, unchanged); an integer 0..31 = that track's tap (frames 0 = 512, up to 4096)
+    int tr = -1; if (has(j, "tr")) { Json v = j.get("tr"); if (v.isNum()) { const double d = v.asNum(); if (!(d >= 0 && d <= 31 && d == (double)(int)d)) return refuse("scope.want: tr must be an integer 0..31 or \"m\""); tr = (int)d; }
+      else if (!v.isNull() && !(v.isStr() && v.asStr() == "m")) return refuse("scope.want: tr must be an integer 0..31 or \"m\""); }
+    const int fr = ival(j, "frames", 0); const int frMax = tr >= 0 ? 4096 : 8192;
+    if (fr != 0 && (fr < 128 || fr > frMax)) return refuse(tr >= 0 ? "scope.want: frames must be 0 or 128..4096 for a track" : "scope.want: frames must be 0 or 128..8192");
+    c.scopeTr = tr; c.op = Op::ScopeWant; c.st = on.asBool() ? 1 : 0; c.hz = hz; c.frames = fr; return callOf(std::move(c));
+  }
   if (t == "meters.want") {
     double r; if (!numOf(j, &r, "rate")) return refuse("meters.want without rate");
     const double hz = r < 0 ? 0.0 : r > 30 ? 30.0 : r;
@@ -270,6 +308,15 @@ Translation translate(const std::string& raw) {
     }
     c.frames = has(j, "back") ? ival(j, "back", -1) : 8192; if (c.frames < 0 || c.frames > 32768) return refuse("fx.telOn: back must be 0..32768");
     c.kinds = has(j, "mask") ? ival(j, "mask", -1) : 15; if (c.kinds < 0 || c.kinds > 15) return refuse("fx.telOn: mask must be 0..15");
+    return callOf(std::move(c));
+  }
+  // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel {on: bool, track?: 0..31 (absent: every node), rate?: 0..30 a second (0 or absent: 16; clamped, as meters.want)}. n = on, track = the node (-1: every one), hz = the rate.
+  if (t == "chains.tel") {
+    c.op = Op::ChainsTel;
+    Json on = j.get("on"); if (!on.isBool()) return refuse("chains.tel: on must be a boolean");
+    c.n = on.asBool() ? 1 : 0; c.track = -1; c.hz = 0;
+    if (has(j, "track")) { Json tv = j.get("track"); if (!tv.isNull()) { const double d = tv.isNum() ? tv.asNum() : NAN; if (!(d >= 0 && d <= 31 && d == std::floor(d))) return refuse("chains.tel: track must be 0..31"); c.track = (int)d; } }
+    if (has(j, "rate")) { Json rv = j.get("rate"); if (!rv.isNull()) { if (!rv.isNum() || std::isnan(rv.asNum())) return refuse("chains.tel: rate must be a number"); const double r = rv.asNum(); c.hz = r < 0 ? 0.0 : r > 30 ? 30.0 : r; } }
     return callOf(std::move(c));
   }
   if (t == "recovery.put") {

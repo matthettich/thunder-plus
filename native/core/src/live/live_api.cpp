@@ -69,13 +69,14 @@ extern "C" {
 uint32_t thunder_live_abi(void) { return THUNDER_LIVE_ABI; }
 
 uint32_t thunder_live_caps(void) {
-  // What THIS build has. The live host does not build a live-engine swap DURING a play yet (padLive takes effect at the next stop): CAP_LIVE_SWAP stays 0. CAP_SF: n1/live-soundfont (LiveHost::fontAdd .. padSfClear).
+  // What THIS build has. n1/live-swap: CAP_LIVE_SWAP is set (a live pool is swapped DURING a play: the old pool's sounding notes ring out as a tail). CAP_SF: n1/live-soundfont (LiveHost::fontAdd .. padSfClear).
   // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
   c |= THUNDER_LIVE_CAP_RESAMPLE;   // C4: Resample takes (live.h 6c)
   c |= THUNDER_LIVE_CAP_FX_SC;      // n1/fx-sidechain-sources: track / master effect Sources (FxBank::sources)
   c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
+  c |= THUNDER_LIVE_CAP_LIVE_SWAP; // n1/live-swap: thunder_live_pad_live during a play is heard on the next note
   c |= THUNDER_LIVE_CAP_SF;         // SoundFont pads (n1/live-soundfont): font_add / font_remove / pad_sf / pad_sf_clear, in every build (the decoder is part of the core)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
@@ -86,13 +87,18 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
   c |= THUNDER_LIVE_CAP_FXSTATE;   /* ML-3d */
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
+  c |= THUNDER_LIVE_CAP_CHAINS_TEL;   /* n1/chains-readouts: chains telemetry (live.h section 11) */
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
   c |= THUNDER_LIVE_CAP_CLOCK_FOLLOW;   /* n1/clock-follow: thunder_live_clock_* (LiveHost::clockBlock / clockService) */
   c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
   c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
   c |= THUNDER_LIVE_CAP_NOTE_ON;   /* n1/note-on: hand-played notes */
+  c |= THUNDER_LIVE_CAP_SCOPE;     /* n1/spectrum-tap: the master's mono samples (LiveHost::scopeTap) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
+  c |= THUNDER_LIVE_CAP_WAVESL;    /* n1/waves-live: …waves live (LiveHost::padLive kind 6) */
+  c |= THUNDER_LIVE_CAP_WAVES_EDIT;   /* n1/waves-live-edits: thunder_live_waves_edit (LiveHost::wavesEdit) */
+  c |= THUNDER_LIVE_CAP_LINK_FOLLOW;  /* n1/link-engine: thunder_live_link_* (LiveHost::linkBlock / linkStart / linkService). Bit 31: the caps word is full */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif
@@ -177,6 +183,7 @@ int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int pro
 int thunder_live_pad_sf_clear(thunder_live* L, int pad) { return ctl(L, [&](LiveHost& h) { return h.padSfClear(pad); }); }
 int thunder_live_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params) { return ctl(L, [&](LiveHost& h) { return h.padLive(pad, kind, voice_json, n, params); }); }
 int thunder_live_pad_live_clear(thunder_live* L, int pad) { return ctl(L, [&](LiveHost& h) { return h.padLiveClear(pad); }); }
+int thunder_live_pad_live_masks(thunder_live* L, const uint64_t* masks, int n) { return ctl(L, [&](LiveHost& h) { return h.padLiveMasks(masks, n); }); }   // n1/live-pad-masks
 int thunder_live_pads_publish(thunder_live* L) { return ctl(L, [&](LiveHost& h) { return h.padsPublish(); }); }
 int thunder_live_collect(thunder_live* L) { return ctl(L, [&](LiveHost& h) { return h.collect(); }); }
 
@@ -232,6 +239,10 @@ int thunder_live_chain_edit(thunder_live* L, const uint8_t* ops_json, size_t n, 
   return ctl(L, [&](LiveHost& h) { return h.chainEdit(ops_json, n, at); });   // (LiveHost judges, in the header's order: E_STATE, `at`, the size, NULL, the ops)
 }
 
+int thunder_live_waves_edit(thunder_live* L, const uint8_t* ed_json, size_t n, const uint8_t* doc_json, size_t dn) {   // n1/waves-live-edits
+  return ctl(L, [&](LiveHost& h) { return h.wavesEdit(ed_json, n, doc_json, dn); });
+}
+
 // ---- 7. MIDI -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 thunder_midi* thunder_live_midi(thunder_live* L) { return L ? L->h->midi() : nullptr; }
@@ -258,6 +269,11 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxTelPoll(out, t, t_cap, rings, rings_cap);   // (CONSUMER: allocates nothing, takes no lock)
 }
+/* n1/chains-readouts */ int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.chainsTel(on, track, rate_hz); }); }
+/* n1/chains-readouts */ int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->chainsTelPoll(out);   // (CONSUMER: allocates nothing, takes no lock)
+}
 /* ML-3d */ int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxStatePoll(out, text, text_cap);   // (ANY thread: the control side's mutex; never the audio thread)
@@ -265,6 +281,27 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* C4 */ int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->resamplePoll(out, left, right, cap_frames);   // (ANY thread: the control side's mutex; never the audio thread)
+}
+/* n1/spectrum-tap */ int thunder_live_scope_set(thunder_live* L, const thunder_live_scope_spec* spec) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  if (!spec) return THUNDER_LIVE_E_ARG;
+  thunder_live_scope_spec sp;
+  if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
+  return ctl(L, [&](LiveHost& h) { return h.scopeSet(sp); });
+}
+/* n1/track-analysers */ int thunder_live_track_scope_set(thunder_live* L, const thunder_live_tscope_spec* spec) {
+  if (!L || !spec) return THUNDER_LIVE_E_ARG;
+  thunder_live_tscope_spec sp;
+  if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
+  return ctl(L, [&](LiveHost& h) { return h.trackScopeSet(sp); });
+}
+/* n1/track-analysers */ int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, float* mono, int cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->trackScopePoll(out, mono, cap);   // (CONSUMER: allocates nothing, takes no lock)
+}
+/* n1/spectrum-tap */ int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->scopePoll(out, mono, cap);   // (CONSUMER: allocates nothing, takes no lock)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {
@@ -310,6 +347,27 @@ int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, i
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out) {
   if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
   return L->h->clockStatus(out);
+}
+
+// ---- 13. ABLETON LINK FOLLOW (n1/link-engine) ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+int thunder_live_link_enable(thunder_live* L, int on) { return ctl(L, [&](LiveHost& h) { return h.linkEnable(on != 0); }); }
+int thunder_live_link_audio(thunder_live* L, const thunder_live_link_tl* tl) {
+  if (!L || !tl) return THUNDER_LIVE_E_ARG;
+  if (L->dead.load(std::memory_order_relaxed)) return THUNDER_LIVE_E_STATE;
+  uint32_t sz = 0; std::memcpy(&sz, tl, sizeof sz); if (sz < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  thunder_live_link_tl t; std::memset(&t, 0, sizeof t);
+  if (abiCopyIn(tl, &t, sizeof t) != 0) return THUNDER_LIVE_E_ARG;
+  return L->h->linkAudio(t);   // (AUDIO: no allocation, no lock, no exception)
+}
+int thunder_live_link_take(thunder_live* L, thunder_live_link_req* out) {
+  if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  if (L->dead.load(std::memory_order_relaxed)) return 0;
+  return L->h->linkTake(out);
+}
+int thunder_live_link_status_get(const thunder_live* L, thunder_live_link_status* out) {
+  if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  return L->h->linkStatus(out);
 }
 
 // ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

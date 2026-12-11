@@ -8,6 +8,11 @@ plugins {
 val channel: String = (project.findProperty("thunderChannel") as String?) ?: "test"
 val buildNumber: Int = ((project.findProperty("buildNumber") as String?) ?: "1").toIntOrNull()?.coerceAtLeast(1) ?: 1
 
+// n1/android-drive-oauth: the Google Drive sign-in's OAuth client id (an "Android" type client in Google Cloud: this build's package name + signing key SHA-1). `-PthunderDriveAndroidClientId=...` or the env var THUNDER_DRIVE_ANDROID_CLIENT_ID;
+// empty (the default) = the feature is OFF: no JS object, no interface, the page's own Google script as before. The manifest's redirect scheme is made from it (com.googleusercontent.apps.<id prefix>), the same rule as DriveAuthModel.redirectScheme.
+val driveClientId: String = ((project.findProperty("thunderDriveAndroidClientId") as String?) ?: System.getenv("THUNDER_DRIVE_ANDROID_CLIENT_ID") ?: "").trim().takeIf { it.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")) } ?: ""
+val driveRedirectScheme: String = if (driveClientId.isEmpty()) "thunderplus-drive-off" else "com.googleusercontent.apps." + driveClientId.removeSuffix(".apps.googleusercontent.com")
+
 val repoRoot = rootDir.resolve("../..").canonicalFile   // the repo root is two folders above native/android
 // The beta's launcher icon (the two dogs with swapped colours): a res directory made from electron/icons-beta, wired to the release source set below through the task, so Gradle knows who makes it.
 val betaIcons = tasks.register<Copy>("betaIcons") {
@@ -29,6 +34,8 @@ android {
         resValue("string", "app_name", when (channel) { "stable" -> "Thunder Plus"; "beta" -> "Thunder Plus (beta)"; else -> "Thunder Plus (native TEST)" })
         buildConfigField("String", "CHANNEL", "\"$channel\"")
         buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
+        buildConfigField("String", "DRIVE_CLIENT_ID", "\"$driveClientId\"")
+        manifestPlaceholders["driveRedirectScheme"] = driveRedirectScheme
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             // The optional LXR drum module (GPL-3.0-only) is ON; a closed build passes -PthunderWithLxr=false (docs/port/IF-SOLD.md).
@@ -85,6 +92,7 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.browser:browser:1.8.0")   // n1/android-drive-oauth: the Custom Tab the Google consent page opens in
     testImplementation("org.json:json:20240303")   // N2 H1b: the JVM tests of BridgeTranslator.kt use org.json (the Android stub jar only has empty methods)
     testImplementation("junit:junit:4.13.2")   // U36 T9: the JVM unit tests of MidiModel.kt (src/test), run by `gradle :app:testDebugUnitTest`
 }

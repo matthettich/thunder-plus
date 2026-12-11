@@ -306,6 +306,8 @@ static void writeString(std::string_view v, std::string& out) {
   out.push_back('"');
 }
 
+void json_write_string(std::string_view v, std::string& out) { writeString(v, out); }
+
 void json_write(Json v, std::string& out) {
   switch (v.type()) {
     case JType::Missing: case JType::Null: out += "null"; break;   // a Missing value is undefined in JS; as an array element JSON.stringify gives null

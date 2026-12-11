@@ -212,9 +212,13 @@ class LiveEngine {
   // n1/live-soundfont: this engine's SoundFont state (pad_filler.h applySfPads): written inside call() tasks (the control thread), its refused bits read by SongFit from any thread (atomics).
   SfHostState& sfState() { return sf_; }
   const SfHostState& sfState() const { return sf_; }
+  // n1/live-pad-masks: this engine's live-pad track masks (pad_filler.h LiveMaskState): CONTROL THREAD only (inside call() tasks), its counters any thread.
+  LiveMaskState& maskState() { return masks_; }
+  const LiveMaskState& maskState() const { return masks_; }
 
  private:
   SfHostState sf_;
+  LiveMaskState masks_;
   struct Task {
     std::function<int(thunder_live*)> fn;
     std::mutex m; std::condition_variable cv; bool done = false; bool abandoned = false; bool started = false; int rc = 0;   // started / abandoned: under m
@@ -296,6 +300,9 @@ class LiveEngine {
 
   EventQueue events_;
   std::vector<float> telT_, telR_;
+  std::vector<float> tscopeM_;   // n1/track-analysers: the poller's scratch for thunder_live_track_scope_poll (THUNDER_LIVE_TSCOPE_MAX_FRAMES floats)
+  std::vector<float> scopeM_;   // n1/spectrum-tap: the poller's scratch for thunder_live_scope_poll (THUNDER_LIVE_SCOPE_MAX_FRAMES floats)
+  std::unique_ptr<thunder_live_chtel_frame> chTelF_;   // n1/chains-readouts: the poller's scratch for thunder_live_chains_tel_poll (made at create, ~60 KB)
   std::vector<float> rsL_, rsR_; int64_t rsRid_ = 0;   // C4: the poller's scratch for thunder_live_resample_poll (grown to the take's length on E_LIMIT) and the take numbers of chains.resample events
   std::vector<char> stateTxt_;                // ML-3d: the poller's scratch for thunder_live_fx_state_poll            // ML: the poller's scratch for thunder_live_fx_tel_poll (made at create)
   std::mutex sm_;                             // the status (poller writes, anyone reads)

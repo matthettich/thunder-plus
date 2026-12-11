@@ -33,6 +33,9 @@ int main() {
   { auto t = T("{\"t\":\"fx.plan\",\"tr\":\"m\",\"slots\":[{\"k\":\"eq\"},null],\"bpm\":128}"); CHECK(isCall(t, Op::FxPlan) && t.call.track == 32 && t.call.bpm == 128 && t.call.raw == "[{\"k\":\"eq\"},null]", "fx.plan: slots JSON passed on (%s)", t.call.raw.c_str()); }
   { auto t = T("{\"t\":\"master.config\",\"mst\":{\"a\":1},\"safety\":false}"); CHECK(isCall(t, Op::MasterConfig) && t.call.raw == "{\"a\":1}" && t.call.safety == 0, "master.config"); }
   CHECK(isCall(T("{\"t\":\"chain.edit\",\"ops\":[{\"op\":\"param\"}]}"), Op::ChainEdit) && refusedWith(T("{\"t\":\"chain.edit\"}"), "without ops"), "chain.edit");
+  CHECK(isCall(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"param\",\"id\":\"f\",\"name\":\"cutoff\",\"value\":0.3}}"), Op::WavesEdit) && isCall(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}"), Op::WavesEdit)
+        && refusedWith(T("{\"t\":\"waves.edit\"}"), "without ed") && refusedWith(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"add\"},\"doc\":5}"), "doc must be an object"), "waves.edit (n1/waves-live-edits)");
+  { const auto r = T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}"); CHECK(r.kind == Translation::kCall && r.call.raw == "{\"op\":\"remove\",\"id\":\"f\"}" && r.call.raw2 == "{\"modules\":[]}", "waves.edit carries ed and doc as text"); }
   CHECK(T("{\"t\":\"meters.want\",\"rate\":100}").call.hz == 30 && T("{\"t\":\"meters.want\",\"rate\":-1}").call.hz == 0, "meters.want clamps");
   { auto t = T("{\"t\":\"pad.chop\",\"pad\":3,\"loopSecs\":2.5,\"slices\":[0,100,200,300]}"); CHECK(isCall(t, Op::PadChop) && t.call.pad == 3 && t.call.n == 4 && t.call.pts.size() == 4 && t.call.loopSecs == 2.5, "pad.chop"); }
   { std::string a; for (int i = 0; i < 5000; i++) { if (i) a += ","; a += std::to_string(i * 10); }   // NAT-012: the core reads at most 64 points: a long array is cut to 64, n stays 64
@@ -62,11 +65,45 @@ int main() {
   CHECK(isCall(T("{\"t\":\"rec.start\",\"id\":15}"), Op::RecStart) && isCall(T("{\"t\":\"rec.stop\",\"id\":16}"), Op::RecStop) && isCall(T("{\"t\":\"rt.snapshot\",\"id\":17}"), Op::RtSnapshot), "rec.start, rec.stop, rt.snapshot");
   // the messages the live host does not take: refused, and an ask carries its id so an error reply can follow
   { auto t = T("{\"t\":\"song.patch\",\"id\":11}"); CHECK(t.kind == Translation::kRefused && t.replyId == 11, "song.patch: refused with the ask's id"); }
-  for (const char* m : {"note.on", "note.off", "render.start", "render.cancel", "link.set", "song.patch", "kit.patch"}) {
+  for (const char* m : {"render.start", "render.cancel", "link.set", "song.patch", "kit.patch"}) {
     const std::string s = std::string("{\"t\":\"") + m + "\"}"; CHECK(translate(s).kind == Translation::kRefused, "%s refused", m);
   }
+  // n1/note-on-bridge: note.on / note.off (docs/port/NOTE-ON-BRIDGE.md)
+  { auto t = T("{\"t\":\"note.on\",\"track\":3,\"pad\":17}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.track == 3 && t.call.pad == 17 && t.call.v == 48 && t.call.vel == 1 && t.call.n == 128 && t.call.index == -1 && t.call.mode == 0 && t.call.at == kNow, "note.on defaults: note 48, vel 1, pan centre (128), col none, flags 0, at now");
+    t = T("{\"t\":\"note.on\",\"track\":31,\"pad\":255,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"col\":7,\"flags\":3,\"at\":96000}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.track == 31 && t.call.pad == 255 && t.call.v == 60.5 && t.call.vel == 0.25 && t.call.n == 0 && t.call.index == 7 && t.call.mode == 3 && t.call.at == 96000, "note.on: every field");
+    t = T("{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-1,\"col\":-1,\"at\":null}"); CHECK(isCall(t, Op::NoteOn) && t.call.n == 128 && t.call.index == -1 && t.call.at == kNow, "note.on: pan -1 is the centre, col -1 none, at null = now");
+    for (const char* bad : {"{\"t\":\"note.on\",\"pad\":1}", "{\"t\":\"note.on\",\"track\":1}", "{\"t\":\"note.on\",\"track\":32,\"pad\":1}", "{\"t\":\"note.on\",\"track\":-1,\"pad\":1}", "{\"t\":\"note.on\",\"track\":0,\"pad\":256}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"note\":128}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"note\":-1}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"vel\":1.5}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"vel\":-0.1}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":256}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-2}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"col\":8}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"flags\":4}", "{\"t\":\"note.on\",\"track\":\"1\",\"pad\":0}"})
+      CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.on", "refused: %s", bad);
+    t = T("{\"t\":\"note.on\",\"id\":5}"); CHECK(t.kind == Translation::kRefused && t.replyId == 5, "a refused note.on with an id carries it");
+    t = T("{\"t\":\"note.off\",\"track\":4}"); CHECK(isCall(t, Op::NoteOff) && t.call.track == 4 && t.call.n == 0 && t.call.at == kNow, "note.off defaults: every voice, now");
+    t = T("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"); CHECK(isCall(t, Op::NoteOff) && t.call.n == 129 && t.call.at == 5000, "note.off: cols mask, at");
+    for (const char* bad : {"{\"t\":\"note.off\"}", "{\"t\":\"note.off\",\"track\":32}", "{\"t\":\"note.off\",\"track\":0,\"cols\":256}", "{\"t\":\"note.off\",\"track\":0,\"cols\":-1}"})
+      CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.off", "refused: %s", bad); }
   CHECK(T("{\"t\":\"put.header\"}").kind == Translation::kIgnored && T("{\"t\":\"zzz\"}").kind == Translation::kIgnored && T("garbage").kind == Translation::kIgnored && T("{\"t\":\"play\" ").kind == Translation::kRefused, "ignored, and not JSON");
   CHECK(engineList(false).size() == 26 && engineList(true).size() == 30, "engine list");
+  // n1/spectrum-tap: scope.want {on, hz?, frames?} -> ScopeWant (a replacement state)
+  { auto t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":4096}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.st == 1 && t.call.hz == 30 && t.call.frames == 4096, "scope.want on");
+    t = T("{\"t\":\"scope.want\",\"on\":false}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.st == 0 && t.call.hz == 0 && t.call.frames == 0, "scope.want off, defaults 0");
+    t = T("{\"t\":\"scope.want\",\"hz\":10}"); CHECK(t.kind == Translation::kRefused, "no `on` refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":1}"); CHECK(t.kind == Translation::kRefused, "`on` must be a boolean");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":31}"); CHECK(t.kind == Translation::kRefused, "hz above 30 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}"); CHECK(t.kind == Translation::kRefused, "negative hz refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}"); CHECK(t.kind == Translation::kRefused, "frames below 128 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}"); CHECK(t.kind == Translation::kRefused, "frames above 8192 refuses"); }
+  // n1/track-analysers: scope.want {tr} -> the same op with scopeTr (the old message keeps scopeTr -1)
+  { auto t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":512}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == -1, "no tr: the master tap");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"m\"}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == -1, "tr \"m\": the master tap");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":3,\"hz\":20,\"frames\":4096}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.scopeTr == 3 && t.call.frames == 4096 && t.call.st == 1, "tr 3");
+    t = T("{\"t\":\"scope.want\",\"on\":false,\"tr\":31}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == 31 && t.call.st == 0, "tr 31 off");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":32}"); CHECK(t.kind == Translation::kRefused, "tr 32 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":-1}"); CHECK(t.kind == Translation::kRefused, "tr -1 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":1.5}"); CHECK(t.kind == Translation::kRefused, "tr 1.5 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"x\"}"); CHECK(t.kind == Translation::kRefused, "tr \"x\" refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":2,\"frames\":8192}"); CHECK(t.kind == Translation::kRefused, "a track window above 4096 refuses"); }
   // M4: meters.want with the effect lists (a replacement state), fx.values (an ask), recovery.*
   { auto t = T("{\"t\":\"meters.want\",\"rate\":10}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersWant && t.call.hz == 10, "rate-only meters.want stays MetersWant");
     t = T("{\"t\":\"meters.want\",\"rate\":99,\"fx\":[3,\"m\"],\"dyn\":[5]}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersSet && t.call.hz == 30 && t.call.kinds == 3 && t.call.fxTracks == (((uint64_t)1 << 3) | ((uint64_t)1 << 32) | ((uint64_t)1 << 5)), "lists: union mask, both kinds, master as bit 32, rate clamped");
@@ -95,6 +132,13 @@ int main() {
     t = T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\"}"); CHECK(t.call.op == Op::FxTelOn && t.call.frames == 8192 && t.call.kinds == 15, "fx.telOn defaults: back 8192, every feed");
     CHECK(T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"back\":40000}").kind == Translation::kRefused && T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"mask\":16}").kind == Translation::kRefused, "fx.telOn refusals");
     t = T("{\"t\":\"fx.telOff\",\"tr\":3,\"slot\":1}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::FxTelOff && t.call.track == 3 && t.call.slot == 1, "fx.telOff"); }
+  // n1/chains-readouts: chains.tel {on, track?, rate?} (docs/port/CHAINS-TELEMETRY.md)
+  { auto t = T("{\"t\":\"chains.tel\",\"on\":true}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ChainsTel && t.call.n == 1 && t.call.track == -1 && t.call.hz == 0, "chains.tel on: every node, the default rate");
+    t = T("{\"t\":\"chains.tel\",\"on\":true,\"track\":3,\"rate\":16}"); CHECK(t.kind == Translation::kCall && t.call.n == 1 && t.call.track == 3 && t.call.hz == 16, "chains.tel track 3 at 16");
+    t = T("{\"t\":\"chains.tel\",\"on\":true,\"rate\":99}"); CHECK(t.call.hz == 30, "chains.tel: a rate above 30 is clamped, as meters.want");
+    t = T("{\"t\":\"chains.tel\",\"on\":false}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ChainsTel && t.call.n == 0, "chains.tel off");
+    CHECK(T("{\"t\":\"chains.tel\"}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":1}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}").kind == Translation::kRefused
+          && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":1.5}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":\"m\"}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"rate\":\"x\"}").kind == Translation::kRefused, "chains.tel refusals"); }
   // L-5: a number outside the int range is clamped, never undefined behaviour
   { auto t = T("{\"t\":\"play\",\"mode\":\"song\",\"row\":1e30,\"track\":-1e30,\"at\":1e300}"); CHECK(t.kind == Translation::kCall && t.call.row == INT32_MAX && t.call.track == INT32_MIN && t.call.at == INT64_MAX, "huge numbers clamp");
     t = T("{\"t\":\"mix.set\",\"tr\":1e30,\"k\":\"vol\",\"v\":1}"); CHECK(t.kind == Translation::kRefused, "a track outside the range is refused, not wrapped"); }

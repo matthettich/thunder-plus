@@ -34,7 +34,9 @@ void SongRenderer::dispatch(const SeqEvent& e) {
     case SEV_TVL: case SEV_TVA: case SEV_TPN: case SEV_MVOL: case SEV_MOUT: if (mix_.event(e)) st_.mixEvents++; return;
     case SEV_BEAT: { const bool was = mix_.clock().on(); if (mix_.event(e)) st_.beats++; if (!was && mix_.clock().on()) players_->live().seqGo(true, std::max(e.t, mix_.now())); return; }   // the beat clock (U10); its first beat starts the built-in sequencers (web 788, sqGoAll)
     case SEV_FXC: case SEV_FXP: if (fx_) fx_->event(e, mix_.now(), mix_); return;
-    case SEV_CHC: if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: counted as ignored below when there is no chains host
+    case SEV_CHC:
+      if (e.p > kSeqKnobBase && e.p <= kSeqKnobBase + 8) players_->live().knob(e.track, e.p - kSeqKnobBase, e.v, e.t);   // n1/waves-live: KN1-KN8 also reach the track's …waves live nodes
+      if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: counted as ignored below when there is no chains host
     case SEV_TEMPO: if (chains_) chains_->event(e); break;               // the chains' transport; the Players still see it (the live bass nodes follow the tempo)
     default: break;
   }

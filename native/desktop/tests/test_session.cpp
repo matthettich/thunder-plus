@@ -25,6 +25,24 @@ struct Sink {
   int count(const char* part) { int n = 0; for (auto& l : all()) if (l.find(part) != std::string::npos) n++; return n; }
 };
 
+// n1/chains-readouts: a song whose chains patch is Track In 1 -> Utility (gain -10, modulated by a Const of 0.1) -> Meter -> Limiter -> Utility (bypassed by its own _byp) -> Chain Out 1, CHN on for track 1 (as native/tests/chtel_common.h)
+static std::string chtelSong() {
+  std::string s = "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ticks\":6,\"master\":255,\"mout\":255,\"ntr\":8,\"song\":[[-1,-1";
+  for (int t = 2; t < 32; t++) s += ",-1";
+  s += "]],\"chains\":[[[0,0]]],\"plen\":[8],\"phrases\":[[";
+  for (int i = 0; i < 8; i++) s += std::string(i ? "," : "") + "[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]";
+  s += "]],\"mix\":[";
+  for (int t = 0; t < 32; t++) s += std::string(t ? "," : "") + "{\"vol\":224,\"trim\":128,\"pan\":128,\"mute\":false,\"solo\":false}";
+  s += "],\"chainOn\":[true";
+  for (int t = 1; t < 32; t++) s += ",false";
+  const char* mods = "{\"id\":\"i1\",\"type\":\"trackIn\",\"params\":{\"track\":1,\"pre\":0}},{\"id\":\"c1\",\"type\":\"const\",\"params\":{\"value\":0.1}},{\"id\":\"u1\",\"type\":\"utility\",\"params\":{\"gain\":-10}},{\"id\":\"m1\",\"type\":\"meter\",\"params\":{\"trim\":0}},"
+                     "{\"id\":\"l1\",\"type\":\"limiter\",\"params\":{}},{\"id\":\"b1\",\"type\":\"utility\",\"params\":{\"gain\":0,\"_byp\":1}},{\"id\":\"o1\",\"type\":\"chainOut\",\"params\":{\"track\":1,\"level\":1}}";
+  std::string c = "{\"from\":[\"c1\",\"out\"],\"to\":[\"u1\",\"p:gain\"]}";
+  const char* ch[] = {"i1", "u1", "m1", "l1", "b1", "o1"};
+  for (int k = 0; k + 1 < 6; k++) c += std::string(",{\"from\":[\"") + ch[k] + "\",\"out\"],\"to\":[\"" + ch[k + 1] + "\",\"in\"]},{\"from\":[\"" + ch[k] + "\",\"outR\"],\"to\":[\"" + ch[k + 1] + "\",\"inR\"]}";
+  return s + "],\"chainPatch\":{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + mods + "],\"cables\":[" + c + "]}}";
+}
+
 int main() {
   std::atomic<ManualOut*> mo{nullptr};   // written by the session worker (the factory), read by the device thread
   tpd::LiveHost host([&] { auto o = std::unique_ptr<ManualOut>(new ManualOut(48000)); mo = o.get(); return std::unique_ptr<tpd::AudioOut>(std::move(o)); });
@@ -92,10 +110,56 @@ int main() {
   s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[0.5,0.25],\"id\":60}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[],\"id\":61}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":9,\"kind\":\"mod\",\"v\":[1],\"id\":62}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":60", "\"ok\":false", "\"error\":\"rc "}) != "", "fx.values on an empty slot: the core refuses, the ask gets {ok:false, error}: %s", sink.find({"\"id\":60"}).c_str());
   CHECK(sink.find({"\"id\":61", "\"ok\":false", "1..512"}) != "" && sink.find({"\"id\":62", "\"ok\":false", "slot must be 0..7"}) != "", "fx.values refusals carry ok:false and error");
+  // n1/spectrum-tap: scope.want switches the master sample tap; the windows arrive as `scope` events (docs/port/SCOPE-TAP.md); a bad argument is refused with an err and nothing changes
+  CHECK(sink.find({"\"id\":2", "\"scope\":true"}) != "", "hello caps: scope true");
+  CHECK(sink.count("\"t\":\"scope\"") == 0, "no scope event before scope.want");
+  s.post("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":512}"); s.post("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}"); s.post("{\"t\":\"scope.want\",\"hz\":10}"); s.drain();
+  CHECK(sink.count("\"where\":\"scope.want\"") == 2, "scope.want: frames 64 and a missing `on` are refused (%d errs)", sink.count("\"where\":\"scope.want\""));
+  std::this_thread::sleep_for(std::chrono::milliseconds(700)); s.drain();
+  { const std::string ln = sink.find({"\"t\":\"scope\"", "\"n\":512", "\"sr\":48000"});
+    CHECK(!ln.empty() && sink.count("\"t\":\"scope\"") >= 4, "scope events arrive (%d)", sink.count("\"t\":\"scope\""));
+    CHECK(ln.find("\"seq\":") != std::string::npos && ln.find("\"f\":") != std::string::npos && ln.find("\"lapped\":") != std::string::npos, "a scope event has seq, f and lapped");
+    const size_t b = ln.find("\"b\":\""); const size_t e = b == std::string::npos ? b : ln.find('"', b + 5);
+    CHECK(b != std::string::npos && e != std::string::npos && e - (b + 5) == 2732, "512 floats are 2732 base64 characters (%zu)", e == std::string::npos ? (size_t)0 : e - (b + 5)); }
+  s.post("{\"t\":\"scope.want\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); s.drain();
+  { const int n0 = sink.count("\"t\":\"scope\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); s.drain(); CHECK(sink.count("\"t\":\"scope\"") == n0, "scope.want off: no more events"); }
+  // n1/track-analysers: scope.want {tr} watches a track (hello caps scopeTracks 4); the event is the scope event with `tr`; a fifth track is refused (E_LIMIT as an err); off stops it
+  CHECK(sink.find({"\"id\":2", "\"scopeTracks\":4"}) != "", "hello caps: scopeTracks 4");
+  for (int t = 3; t < 7; t++) s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":" + std::to_string(t) + ",\"hz\":30,\"frames\":512}");
+  s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":7,\"frames\":512}"); s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":40}"); s.drain();
+  { const int errs0 = sink.count("\"where\":\"scope.want\""); CHECK(errs0 >= 2 + 2, "a fifth track and tr 40 are refused (%d errs in all)", errs0); }
+  std::this_thread::sleep_for(std::chrono::milliseconds(700)); s.drain();
+  { const std::string ln = sink.find({"\"t\":\"scope\"", "\"tr\":3,", "\"n\":512", "\"sr\":48000"});
+    CHECK(!ln.empty(), "a track scope event arrives with tr");
+    CHECK(ln.find("\"seq\":") != std::string::npos && ln.find("\"f\":") != std::string::npos && ln.find("\"lapped\":") != std::string::npos, "it has seq, f and lapped");
+    CHECK(sink.find({"\"t\":\"scope\"", "\"tr\":6,"}) != "" && sink.find({"\"t\":\"scope\"", "\"tr\":7,"}) == "", "tracks 3..6 are watched, 7 is not"); }
+  for (int t = 3; t < 7; t++) s.post("{\"t\":\"scope.want\",\"on\":false,\"tr\":" + std::to_string(t) + "}");
+  s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); s.drain();
+  { const int n0 = sink.count("\"t\":\"scope\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); s.drain(); CHECK(sink.count("\"t\":\"scope\"") == n0, "track scopes off: no more events"); }
   // ML: the pump windows' ops reach the core (caps.fxHold; a type the core does not know is its E_ARG as an err; a hold for a slot with nothing in it is accepted: the audio side drops it)
   CHECK(sink.find({"\"id\":2", "\"fxHold\":true", "\"fxState\":true"}) != "", "hello caps: fxHold and fxState true");
   s.post("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pnope\"}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"mask\":2}"); s.post("{\"t\":\"fx.telOff\",\"tr\":\"m\",\"slot\":0}"); s.drain();
   CHECK(sink.count("\"where\":\"fx.hold\"") == 0 && sink.count("\"where\":\"fx.telOff\"") == 0 && sink.count("\"where\":\"fx.telOn\"") == 1 && sink.find({"\"where\":\"fx.telOn\"", "rc -1"}) != "", "fx.hold / fx.telOn / fx.telOff reach the core; an unknown pump type is refused there (%d errs)", sink.count("\"where\":\"fx.telOn\""));
+  // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel reaches the core, the frames come back as chains.tel events (the worklet's mods / shows / jacks / byp), off stops them
+  CHECK(sink.find({"\"id\":2", "\"chainsTel\":true"}) != "", "hello caps: chainsTel true");
+  s.post("{\"t\":\"chains.tel\",\"on\":1}"); s.post("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}"); s.drain();
+  CHECK(sink.count("\"where\":\"chains.tel\"") == 2, "chains.tel: a bad on and a bad track are refused (%d errs)", sink.count("\"where\":\"chains.tel\""));
+  if (thunder_live_caps() & THUNDER_LIVE_CAP_EFFECTS) {   // the chains song needs the effects library (not in the MSVC library-test job)
+  s.post("{\"t\":\"kit.load\",\"kit\":" + K + ",\"rev\":2}"); s.post("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + chtelSong() + ",\"vars\":null,\"rev\":9,\"id\":80}"); s.drain();
+  CHECK(sink.find({"\"t\":\"reply\"", "\"id\":80", "\"ok\":true"}) != "", "the chains song loads: %s", sink.find({"\"id\":80"}).substr(0, 200).c_str());
+  s.post("{\"t\":\"chains.tel\",\"on\":true,\"rate\":30}"); s.post("{\"t\":\"play\",\"mode\":\"song\",\"row\":0}"); s.drain();
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+  { const std::string l = sink.find({"\"t\":\"chains.tel\""});
+    CHECK(l != "" && sink.count("\"t\":\"chains.tel\"") >= 5, "chains.tel events arrive (%d)", sink.count("\"t\":\"chains.tel\""));
+    const std::string last = [&] { std::string r; for (auto& x : sink.all()) if (x.find("\"t\":\"chains.tel\"") != std::string::npos) r = x; return r; }();
+    thunder::JsonDoc d; CHECK(d.parse(last), "a chains.tel event is JSON: %s", last.substr(0, 160).c_str());
+    CHECK(last.find("\"mods\":[[\"u1\",\"gain\",-1.59999") != std::string::npos, "the modulated Utility gain, -1.6 dB: %s", last.substr(0, 200).c_str());
+    CHECK(last.find("[\"m1\",[") != std::string::npos && last.find("[\"l1\",[") != std::string::npos, "the Meter's and the Limiter's displays");
+    CHECK(last.find("\"byp\":[\"b1\"]") != std::string::npos, "the bypassed module: %s", last.substr(last.find("\"byp\"")).c_str()); }
+  s.post("{\"t\":\"chains.tel\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  { const int n0 = sink.count("\"t\":\"chains.tel\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); CHECK(sink.count("\"t\":\"chains.tel\"") == n0, "off: no more chains.tel events"); }
+  s.post("{\"t\":\"stop\"}"); s.drain();
+  } else std::printf("chains.tel frames: skipped (this build has no effects library: the Core (Windows x64, MSVC) library-test job)\n");
   // R-1: the limits, refused at once with an error reply for an ask
   CHECK(!s.post("{\"t\":\"song.load\",\"S\":\"" + std::string(tpd::kMaxSongBytes, 'x') + "\",\"id\":70}"), "a song.load over 16 MiB is refused by post()");
   CHECK(sink.find({"\"id\":70", "\"ok\":false", "16 MiB"}) != "" && sink.find({"\"where\":\"song.load\"", "refused"}) != "", "... with an err and an error reply");

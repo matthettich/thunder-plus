@@ -13,6 +13,9 @@
 #include "rt/json.h"
 #include "song/song.h"
 #include "thunder/live.h"
+#ifndef THUNDER_LIVE_CAP_WAVESL
+#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* live.h (n1/waves-live); a header without it never reports the bit, so a wavesl pad keeps its `engine` reason */
+#endif
 #ifndef THUNDER_LIVE_CAP_PSYN
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* live.h (step C); a header without it never reports the bit, so the twins keep their warning */
 #endif
@@ -125,6 +128,11 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
           else if (!ctx.sfGmFont) add(r, "font", std::string(tag) + " uses a SoundFont and this app has no General MIDI font file");
           else if (ctx.sf && ctx.sf->isRefused((int)i)) add(r, "font", std::string(tag) + "'s SoundFont preset does not fit the new engine's memory");
           continue;
+        }
+        if (eng == "wavesl") {   // n1/waves-live: …waves live plays live (LivePool kind 6) where the caps say so and the kit has the patch it plays; else the whole song goes to the old engine, as before
+          if (!(caps & THUNDER_LIVE_CAP_WAVESL)) add(r, "engine", std::string(tag) + " (wavesl) is an instrument the new engine cannot render");
+          else if (!kd.root().obj("waves").isObj()) add(r, "engine", std::string(tag) + " (wavesl) plays the waves patch and the kit has none");
+          continue;   // (no pad effects: the page gives a live engine none, padFxApplies)
         }
         if (isLxrEngine(eng) && !lxrRegistered) { add(r, "no-lxr", std::string(tag) + " uses the drum module, which this build does not have"); continue; }
         EngRenderOpts o;

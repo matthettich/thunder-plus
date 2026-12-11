@@ -14,12 +14,16 @@
 // events merged. A mono note plays lane 0 and takes the track over; a poly note takes a lane (polyPs: the same column, else a free one, else the oldest) and takes nothing over.
 // INSTANCES: the JS makes a node (an instance) per track the pad first plays on; made in advance for all 33 tracks that is up to 33 x 5 MB (COIL), so the pad has kPsynInsts instances (made in addPad) and a track's
 // lead binds a free one when a note reaches it and gives it back when its voices have ended and the instance sleeps (a second of silence, no note held). A fifth track sounding at once gets none: silent, counted noNode.
+// N1/WAVES-LIVE (LiveKind::Waves; docs/port/WAVES-LIVE-NOTES.md): …waves live (`wavesl`, the page's WavesLiveProc) is a pump-synth-like kind: the page's core gives it lk.ps (index.html coreKitV), so its notes go the polyPs /
+// mono-lane-0 way, with the VOL column as velocity, and the node is four lanes on one engine. Here the lead holds a WavesEng whose engine is one of the pad's kWavesInsts waves::WavesLive runners (the U30 live runner:
+// sample-exact events, latency kLiveLatency), bound at a NOTE (not at a tempo / knob event) and given back when no note is held and it has been quiet for two seconds (the worklet's own sleep rule).
 // REAL-TIME RULES: addPad allocates; note() and render() allocate nothing.
 #ifndef THUNDER_ENGINE_LIVE_POOL_H
 #define THUNDER_ENGINE_LIVE_POOL_H
 #include "engine/eng_targets.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "engine/live_shell.h"
@@ -30,23 +34,36 @@
 #include "voice/voice.h"
 
 namespace thunder {
+namespace waves { class WavesLive; }
 
-enum class LiveKind : uint8_t { None = 0, Bass = 1, Vox = 2, Acid = 3, Mach = 4, Psyn = 5 };
+enum class LiveKind : uint8_t { None = 0, Bass = 1, Vox = 2, Acid = 3, Mach = 4, Psyn = 5, Waves = 6 };
 constexpr int kPsynInsts = 4;   // step C: a pump synth pad's instances (at most; one per masked track if fewer), shared by its tracks' lead nodes: bound at a note, given back when the node sleeps   // Psyn (step C): a …pump synth's live twin (pmonol ... pbreakl), any of the 21 types (LivePadConfig::psyn.type)
 constexpr int kLivePads = 256;
+constexpr int kWavesInsts = 4;   // n1/waves-live: a …waves live pad's engine instances (at most; one per masked track if fewer), shared by its tracks' lead nodes as kPsynInsts
+constexpr int kWavesVoices = 8;  // the worklet's maxVoices (WavesLiveProc: new WavesEngine(sampleRate, {maxVoices:8, ...}))
+
+// n1/waves-live: a …waves live pad's own values (xParams(V): V.wavesl's bus and vel, the voice's tune / level / drive; NaN-free, defaults as normX: bus 1, vel 100)
+struct WavesPad { double bus = 1, vel = 100, tune = 0, level = 0, drive = 0; };
+// The bytes one runner of a patch holds, for the budget (live_pad_config's probe works it out once per patch, at 48 kHz): the runner itself (its event queues and ring, the engine's buses) and, per module object
+// (a poly module: one a voice), kWavesObjBytes (its port buffers and state) plus its type's own buffers (waves_module_extra_bytes: a delay line, a reverb, Clouds ...). The type table is MEASURED (n1/waves-live:
+// glibc's allocator around loadPatch of a one-module patch, 48 kHz, +10 %); test_live_waves checks the estimate is not below a runner's measured bytes for its patches. At another rate the extras scale with it.
+constexpr size_t kWavesObjBytes = 16 * 1024;
+size_t waves_module_extra_bytes(const char* type, size_t n);
 
 struct LivePadConfig {
   LiveKind kind = LiveKind::None;
   BassP bass; VoxP vox; AcidP acid; MachP mach;
   // Psyn (step C): the pad's values (PsynPad: the plugin's parameters by index, NaN = none; tune / drive / level the VOICE's, vel the pad's Velocity = the worklet's `hit`), the File sources (FREEZE's, ZIP's, PRISM's A, BREAK's; psynFileB PRISM's B; empty: none)
   PsynPad psyn; std::vector<float> psynFile; double psynFileSr = 0; std::vector<float> psynFileB; double psynFileBSr = 0;
+  // Waves (n1/waves-live): the pad's values, the song's waves patch as JSON text (the kit's `waves`; every instance loads it on the control thread), and the module objects one instance of it holds (live_pad_config's probe: the budget)
+  WavesPad wl; std::string wavesDoc; size_t wavesBytes = 0; uint64_t wavesHash = 0; std::vector<std::string> wavesIds, wavesTypes;   // (wavesBytes: one runner of the patch at 48 kHz, the probe's estimate)   // (wavesHash: FNV-1a of wavesDoc, so the audio side tells two patches apart without a string compare)   // (wavesIds / wavesTypes: the probe's module list in index order, n1/waves-live-edits: a `param` edit is resolved against it on the control thread)
   uint64_t trackMask = 0;   // bit t: the pad may play on track t (0 .. 32); 0 = all 33
 };
 
 // A decision trace for tests (LIVE-ROUTE L10(f)): what the pool books on a node, in the order it books it. Off by default (no cost, no allocation); a test gives it a vector with room.
 struct LiveTraceRec { int track = 0, pad = 0, j = 0; char what = 0; double t = 0, v = 0; int64_t T = 0; bool leg = false, acc = false, same = false; };   // what: 'n' note-on (v = syllable), 'o' note-off, 'c' cancelFrom
 
-struct LiveTEv { int64_t T = 0; LiveEvType type = LiveEvType::NoteOn; bool leg = false, acc = false, same = false; double v = 0; };   // one booked event of a node's timeline (the events not yet handed to the shell)
+struct LiveTEv { int64_t T = 0; LiveEvType type = LiveEvType::NoteOn; bool leg = false, acc = false, same = false; double v = 0; uint8_t knob = 0; };   // one booked event of a node's timeline (the events not yet handed to the shell)
 // A read-only view of a node, for tests (the decision-log gate, LIVE-ROUTE L10(f)).
 struct LiveDebugNode { const Auto* eng[12] = {}; bool engBound = false, engOn = false; const LiveTEv* tl = nullptr; int ntl = 0; const Auto* rate = nullptr; const Auto* g = nullptr; const Auto* pn = nullptr; double sylN = 0, lastOn = -1; bool inT = false, curLive = false, curStop = false; double stopAt = 0; int curCol = 0; };
 
@@ -55,6 +72,11 @@ struct LiveDebugNode { const Auto* eng[12] = {}; bool engBound = false, engOn = 
 struct PsSeqClk { bool on = false; double at = 0; uint32_t gen = 0; };
 
 struct LiveStats { uint32_t played = 0, noNode = 0, late = 0, queueDropped = 0, forcedOff = 0, failed = 0, refused = 0; };   // queueDropped / forcedOff include the nodes' shells' own queues (L5)
+
+// n1/waves-live-edits (parity row 88): one `param` edit of the waves screen, resolved on the control thread against the patch's module list (WavesEngine::moduleList; LivePadConfig::wavesIds): the module's index and
+// id (checked on the audio side) and the parameter's index in the type's table.
+struct WavesParamOp { int mod = -1, par = -1; double v = 0; std::string id; };
+constexpr double kWavesSwapFadeS = 0.005;   // n1/waves-live-edits: a structural edit's crossfade, old runner -> new (fxhost's kSwapFadeS)
 
 class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the four cores behind a small interface)
  public:
@@ -88,7 +110,21 @@ class LivePool {
   void removePad(int pad);
   // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
   bool setParams(int pad, const LivePadConfig& cfg);
+  // n1/waves-live-edits (parity row 88; docs/port/WAVES-LIVE-NOTES.md "Live edits"). AUDIO THREAD, between quanta, allocation-free, lock-free.
+  // wavesParams: the waves screen's parameter edits on every runner of `pad` (bound or free), in place (WavesEngine::setParamAt: no reset, held notes go on), heard from the runner's next block; `hash` is the edited
+  // patch's (setParams compares it). false: no such waves pad.
+  bool wavesParams(int pad, const WavesParamOp* ops, size_t n, uint64_t hash);
+  // wavesSwap: a STRUCTURAL edit (module added / removed, a cable, a text, a SEND / RECEIVE label): `set` holds n runners made and loaded with the edited patch on the control thread (n must be the pad's runner count).
+  // Each is swapped by pointer with the pad's runner i, so set[i] holds the OLD runner afterwards (the caller frees it on the control thread, and NOT before wavesFading(pad) is false: a bound lead runs it for its
+  // crossfade, `fade` samples). A bound lead re-sounds its held lanes on the new runner (WavesEng::swapTo). false (nothing swapped): no such waves pad, another runner count, a crossfade of this pad still running.
+  bool wavesSwap(int pad, std::unique_ptr<waves::WavesLive>* set, size_t n, uint64_t hash, int fade);
+  bool wavesFading(int pad) const;
+  size_t wavesRunners(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind == LiveKind::Waves ? pads_[pad].wli.size() : 0; }
+  waves::WavesLive* debugWavesRunner(int pad, size_t i) const { return pad >= 0 && pad < kLivePads && i < pads_[pad].wli.size() ? pads_[pad].wli[i].get() : nullptr; }   // tests
   uint32_t tag = 0;   // the live host's build count for this pool (0: the players' own); written before the pool is offered, read by the audio side that holds it
+  // n1/live-swap (audio thread, between quanta, allocation-free: array copies): a pool that replaces `o` DURING a play takes over the state a note of a later node would have read had the pool always been there: the quantum clock (qEnd_,
+  // for the idle skip's wake), the per-track engine targets (engSt_) and the built-in sequencers' clock and bookings. Nodes are not copied: they start fresh at their first note.
+  void inheritState(const LivePool& o) { now_ = o.now_; qEnd_ = o.qEnd_; lastQ0_ = o.lastQ0_; for (int i = 0; i < kVoiceTracks; i++) engSt_[i] = o.engSt_[i]; sclk_ = o.sclk_; nsq_ = o.nsq_; for (int i = 0; i < 8; i++) sq_[i] = o.sq_[i]; }
   void setTrace(std::vector<LiveTraceRec>* v) { trace_ = v; }
   bool has(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind != LiveKind::None; }
   size_t padBytes(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].bytes : 0; }
@@ -123,6 +159,9 @@ class LivePool {
   const PsSeqClk& seqClock() const { return sclk_; }
   // ENGINE TARGETS (the sequencer's `eng` event: change-only, up to 4 points a step): the track's state is kept here (the JS's engSt) so a node started later takes it at its note; every started node of the track gets the twelve lanes (engPut).
   void eng(const SeqEvent& e);
+  // PATCH KNOBS on …waves live (n1/waves-live; core-processor.js knPut on the track's __wl nodes, knSt for a node met later): knob k (1..8) of the track's waves live nodes is v (0..1, -1 the Knob module's own Value) from t.
+  // Booked on the track's waves leads (bound or not: the lead keeps the values and gives them to an instance it binds later). Audio thread / the sequencer's dispatch, allocation-free.
+  void knob(int track, int k, double v, double t);
   // For tests: the value of a node's rate lane at time t (seconds); NaN when there is no such node.
   double debugRateAt(int track, int pad, int j, double t) const;
   bool debugNode(int track, int pad, int j, LiveDebugNode* out) const;
@@ -176,6 +215,9 @@ class LivePool {
     std::vector<VoxG> vg;               // vox: per track
     int psynType = -1; double hit = 100;   // Psyn: the instrument, the pad's Velocity (a note without a VOL column plays it)
     std::vector<std::unique_ptr<PsynLiveInst>> psi; std::vector<Node*> psiOwner;   // Psyn: the pad's instances (made in addPad) and the lead node each is bound to (audio thread: runPsyn binds at a note, gives back when idle)
+    uint64_t wavesHash = 0;   // Waves: the patch the instances were made with (another patch: the rebuild path)
+    std::vector<std::unique_ptr<waves::WavesLive>> wli; std::vector<Node*> wliOwner;   // Waves: the pad's instances (made in addPad) and the lead each is bound to (runWaves binds at a note, gives back when asleep)
+    PadSlot(); ~PadSlot(); PadSlot(PadSlot&&) noexcept; PadSlot& operator=(PadSlot&&) noexcept;   // (out of line: waves::WavesLive is complete only in live_pool.cpp)
   };
 
   void rebuildActive();
@@ -187,6 +229,8 @@ class LivePool {
   bool polyVox(const SeqEvent& e, PadSlot& ps, double bpm, const double* arp);
   bool polyPs(const SeqEvent& e, PadSlot& ps, double bpm, const double* arp);   // step C: core-processor.js liveNote's `ev.poly && lk.ps` branch
   void runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR);   // step C: a pump synth's lead node (the four lanes' events into one instance)
+  void runWaves(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR);  // n1/waves-live: a waves live lead node (the four lanes' events into one bound WavesLive, latency kLiveLatency)
+  void mixOut(Node& n, int64_t q0, int frames, const float* sL, const float* sR, float* const* inL, float* const* inR);   // the lead's gain / pan into the track's input (runPsyn's and runWaves' tail)
   std::unique_ptr<LiveEvent[]> evs_;   // step C: the merged events of a pump synth's four lanes (kVoicePoly * (kTimeline + 1)), made with the pool
   void kill(Node& n, double at);
   void engPut(Node& n, const double c[5], const double o[7], double at, bool ramp);

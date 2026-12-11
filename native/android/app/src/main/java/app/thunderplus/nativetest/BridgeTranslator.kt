@@ -19,6 +19,7 @@ import org.json.JSONObject
 //     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); lowlat.set {on} (low latency, live pads); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
 //     song.load may be an ask: reply {ok, rev, reasons, warn} from SongFit (G14).
 //   * chain.edit {ops: [..], at?} -> thunder_live_chain_edit (needs the chains host).
+//   * waves.edit {ed: {op, ...}, doc?: {modules, cables, ...}} -> thunder_live_waves_edit (n1/waves-live-edits: the waves screen's edit heard while playing; doc, the patch after the edit, is needed for a structural op).
 //   * meters.want {rate} -> thunder_live_meters_want (rate 0: off; > 30 is clamped to 30).
 //   * M4: meters.want {rate, fx:[tracks], dyn:[tracks], chains?, master?, trim?} (any of fx / dyn / chains / master / trim / notes present) -> thunder_live_meters_set, a REPLACEMENT state: rate_hz as above, ONE fx_tracks mask (the union of the
 //     fx and dyn lists: tracks 0..31, 32 or "m" = the master's effects), kinds FXLVL (1) if `fx` is non-empty, FXDYN (2) if `dyn` is non-empty. The page sends one track per list. A track outside 0..32 refuses the message.
@@ -29,9 +30,10 @@ import org.json.JSONObject
 //   * put (header + ArrayBuffer messages, see PutStore) then buf.use {id, pad, layer, kind:'pad'|'var', ii, vk: 'm3' | 'g1' (kind letter + number: the page's key, G4)} -> thunder_live_pad_take / thunder_live_var_set; pads become audible at pads.commit (no automatic publish). buf.free {id}.
 //     kinds 'sample', 'ir', 'wt', 'sf': err event (they are inputs of the core's pad render, which the page does not ask for here; 'sf' is E_UNSUPPORTED).
 //   * hello (ask) {live:true} -> the live engine starts (if it did not) and the reply carries caps; without `live` the N0 test core answers as before (Bridge.kt).
-//   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the INPUT only: `out` must be missing / null / ""; the output stays the shell's own), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
+//   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the input `in` and, n1/android-devices, the output `out`: "" / missing = the system default / unchanged), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
-//   * not on the live host (live.h NOT IN THIS API / later stages): note.on, note.off, render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
+//   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
+//   * not on the live host (live.h NOT IN THIS API / later stages): render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
     const val NOW = -1L
     const val MK_FXLVL = 1
@@ -62,6 +64,8 @@ object BridgeTranslator {
         class FxParam(val track: Int, val slot: Int, val p: DoubleArray, val at: Long) : LiveCall()
         class MasterConfig(val mstJson: ByteArray, val safety: Int) : LiveCall()
         class ChainEdit(val opsJson: ByteArray, val at: Long) : LiveCall()
+        /** n1/waves-live-edits: [edJson] the waves screen's op object, [docJson] the patch after it (null: none). */
+        class WavesEdit(val edJson: ByteArray, val docJson: ByteArray?) : LiveCall()
         data class MetersWant(val hz: Double) : LiveCall()
         /** M4: meters.want with effect lists. [kinds]: THUNDER_LIVE_MK_* bits ([MK_FXLVL], [MK_FXDYN], M3 [MK_CHLVL], M2 [MK_MASTERM], N1 [MK_NOTES]); [fxTracks]: bit t (0..31), bit 32 the master's. M3: [chainsTracks]: bit t (0..31) a track's chains in / out peaks (used with [MK_CHLVL]). */
         data class MetersSet(val hz: Double, val kinds: Int, val fxTracks: Long, val chainsTracks: Long = 0L) : LiveCall()
@@ -74,6 +78,8 @@ object BridgeTranslator {
         data class FxHold(val track: Int, val slot: Int, val type: String, val kind: Int, val a: Double, val b: Double, val c: Double, val d: Double) : LiveCall()
         data class FxTelOn(val track: Int, val slot: Int, val type: String, val back: Int, val mask: Int) : LiveCall()
         data class FxTelOff(val track: Int, val slot: Int) : LiveCall()
+        /** n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel {on, track?, rate?}; [track] -1 watches every node. */
+        data class ChainsTel(val on: Int, val track: Int, val rate: Double) : LiveCall()
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
@@ -86,8 +92,8 @@ object BridgeTranslator {
         data class Hello(val id: Int, val live: Boolean) : LiveCall()
         /** REC (c): dev.list (an ask). */
         data class DevList(val id: Int) : LiveCall()
-        /** REC (c): dev.open. [hasIn]: the message named an input (`in`, "" = close it); [sr] 0 = the device's own, else 8000..384000; [buf] 0 or 16..8192; [exclusive] is read and answered `shared` (Android has no exclusive mode). The output is never named (refused otherwise). */
-        data class DevOpen(val id: Int, val hasIn: Boolean, val inId: String, val sr: Int, val buf: Int, val exclusive: Boolean) : LiveCall()
+        /** REC (c) + n1/android-devices: dev.open. [hasIn]: the message named an input (`in`, "" = close it); [hasOut]: it named an output (`out`, "" = the system default; a message without one leaves the output as it is); [sr] 0 = the device's own, else 8000..384000; [buf] 0 or 16..8192; [exclusive] is read and answered `shared` (Android has no exclusive mode). */
+        data class DevOpen(val id: Int, val hasIn: Boolean, val inId: String, val sr: Int, val buf: Int, val exclusive: Boolean, val hasOut: Boolean = false, val outId: String = "") : LiveCall()
         /** REC (c): rec.arm {ins: [0-based channels]}. */
         class RecArm(val id: Int, val ins: IntArray) : LiveCall()
         data class RecStart(val id: Int) : LiveCall()
@@ -101,6 +107,12 @@ object BridgeTranslator {
         data class Lxp(val st: Int) : LiveCall()
         /** n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the MIDI reader stops sending clock bytes to the page. Only a page that lets the native engine play the song sends it. */
         data class ClockFollow(val on: Boolean) : LiveCall()
+        /** n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): a hand-played note through the core (thunder_live_note_on). pan 0..255 (the centre, -1 on the wire, is already 128), col -1 none / 0..7, flags bit 0 poly, bit 1 reverse. */
+        data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long) : LiveCall()
+        /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
+        data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
+        /** n1/spectrum-tap: `scope.want {on, hz?, frames?}` (a REPLACEMENT state): the master's sample tap, answered with `scope` events (docs/port/SCOPE-TAP.md). [hz] 0 (default 20) .. 30, [frames] 0 (default 2048) or 128 .. 8192. */
+        data class ScopeWant(val on: Boolean, val hz: Double, val frames: Int, val tr: Int = -1) : LiveCall()   // tr (n1/track-analysers): -1 the master tap, 0..31 a track's tap (frames then 0 or 128 .. 4096)
     }
 
     sealed class Translation {
@@ -115,7 +127,6 @@ object BridgeTranslator {
     private val UNSUPPORTED = mapOf(
         "song.patch" to "the live host takes the whole song: send song.load",
         "kit.patch" to "the live host takes the whole kit: send kit.load",
-        "note.on" to "notes from the host are not in the live API (live.h NOT IN THIS API)", "note.off" to "notes from the host are not in the live API (live.h NOT IN THIS API)",
         "render.start" to "renders do not go through the live host", "render.cancel" to "renders do not go through the live host", "link.set" to "Link is not on the live host")
 
     /** The engines the core's pad renderer has (xeng.h and the layer stack; GUESS: kept by hand, a mismatch costs a fit reason, never a wrong sound) and the effect families (GUESS).
@@ -173,7 +184,7 @@ object BridgeTranslator {
                     if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly, ci))
             }
             "dev.list" -> call(LiveCall.DevList(id))
-            "dev.open" -> {   // REC (c): the input only; the checks are the desktop's (bridge_translator.cpp dev.open, audio_devices.cpp validateDevOpen)
+            "dev.open" -> {   // REC (c) + n1/android-devices: the input and the output; the checks are the desktop's (bridge_translator.cpp dev.open, audio_devices.cpp validateDevOpen)
                 val o = j.opt("out"); val inV = j.opt("in")
                 val hasOut = j.has("out") && !j.isNull("out")
                 if (hasOut && o !is String) return refuse("dev.open: out must be a device id string (\"\" = the system default)")
@@ -187,8 +198,7 @@ object BridgeTranslator {
                 if (sr != 0 && (sr < 8000 || sr > 384000)) return refuse("dev.open: sr must be 0 (the device's own) or 8000..384000")
                 if (buf != 0 && (buf < 16 || buf > 8192)) return refuse("dev.open: buf must be 0 (leave the device as it is) or 16..8192 frames")
                 if (((o as? String)?.length ?: 0) > 512 || ((inV as? String)?.length ?: 0) > 512) return refuse("dev.open: an id is too long")
-                if (o is String && o.isNotEmpty()) return refuse("dev.open: the output is the app's own on Android (leave out out, or send \"\"): only the input can be chosen")
-                call(LiveCall.DevOpen(id, inV is String, (inV as? String) ?: "", sr, buf, exV == true))
+                call(LiveCall.DevOpen(id, inV is String, (inV as? String) ?: "", sr, buf, exV == true, hasOut, (o as? String) ?: ""))
             }
             "rec.arm" -> {
                 val ins = j.optJSONArray("ins")
@@ -205,7 +215,46 @@ object BridgeTranslator {
                 call(LiveCall.Take(id, tk, intOf(j, "ch") ?: -1, if (j.has("off")) (num(j, "off") ?: 0.0).toLong() else -1L, if (j.has("n")) (num(j, "n") ?: 0.0).toLong() else -1L))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
+            "note.on" -> {   // n1/note-on-bridge: the checks are the desktop's (bridge_translator.cpp note.on)
+                if (intOf(j, "track") == null || intOf(j, "pad") == null) return refuse("note.on needs track and pad")
+                val tr = intOf(j, "track")!!; val pd = intOf(j, "pad")!!
+                if (tr !in 0..31) return refuse("note.on: track must be 0..31")
+                if (pd !in 0..255) return refuse("note.on: pad must be 0..255")
+                val nt = num(j, "note") ?: 48.0; val vl = num(j, "vel") ?: 1.0
+                if (!(nt >= 0.0 && nt <= 127.0)) return refuse("note.on: note must be 0..127")
+                if (!(vl >= 0.0 && vl <= 1.0)) return refuse("note.on: vel must be 0..1")
+                var pan = intOf(j, "pan") ?: -1
+                if (pan < -1 || pan > 255) return refuse("note.on: pan must be -1 (centre) or 0..255")
+                if (pan < 0) pan = 128
+                val col = intOf(j, "col") ?: -1
+                if (col < -1 || col > 7) return refuse("note.on: col must be -1 (none) or 0..7")
+                val fl = intOf(j, "flags") ?: 0
+                if (fl < 0 || fl > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)")
+                call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j)))
+            }
+            "note.off" -> {
+                val tr = intOf(j, "track") ?: return refuse("note.off needs track")
+                if (tr !in 0..31) return refuse("note.off: track must be 0..31")
+                val cols = intOf(j, "cols") ?: 0
+                if (cols < 0 || cols > 255) return refuse("note.off: cols must be a mask 0..255")
+                call(LiveCall.NoteOff(tr, cols, at(j)))
+            }
             "clock.follow" -> call(LiveCall.ClockFollow(j.optBoolean("on", false)))
+            "scope.want" -> {   // n1/spectrum-tap (as the desktop's translator: on is a required boolean)
+                val on = j.opt("on") as? Boolean ?: return refuse("scope.want: on must be a boolean")
+                val hz = if (j.has("hz") && !j.isNull("hz")) (num(j, "hz") ?: return refuse("scope.want: hz must be 0..30")) else 0.0
+                if (!(hz >= 0.0 && hz <= 30.0)) return refuse("scope.want: hz must be 0..30")
+                // n1/track-analysers: tr absent / null / "m" = the master tap; an integer 0..31 = that track's tap
+                var tr = -1
+                if (j.has("tr") && !j.isNull("tr")) {
+                    val v = j.opt("tr")
+                    if (v is Number && v.toDouble() == Math.floor(v.toDouble()) && v.toDouble() >= 0.0 && v.toDouble() <= 31.0) tr = v.toInt()
+                    else if (v != "m") return refuse("scope.want: tr must be an integer 0..31 or \"m\"")
+                }
+                val fr = intOf(j, "frames") ?: 0
+                if (fr != 0 && (fr < 128 || fr > (if (tr >= 0) 4096 else 8192))) return refuse(if (tr >= 0) "scope.want: frames must be 0 or 128..4096 for a track" else "scope.want: frames must be 0 or 128..8192")
+                call(LiveCall.ScopeWant(on, hz, fr, tr))
+            }
             "stop" -> call(LiveCall.Stop(at(j)))
             "hold" -> call(LiveCall.Hold(at(j)))
             "loop" -> { val y0 = j.optInt("y0", 0); val y1 = j.optInt("y1", 0); call(LiveCall.Loop(if (j.optBoolean("has", j.has("y0"))) 1 else 0, y0, y1, at(j))) }
@@ -265,6 +314,11 @@ object BridgeTranslator {
                 val text = when (m) { is JSONObject -> m.toString(); is JSONArray -> m.toString(); else -> return refuse("master.config without mst") }
                 call(LiveCall.MasterConfig(text.toByteArray(Charsets.UTF_8), if (j.optBoolean("safety", true)) 1 else 0))
             }
+            "waves.edit" -> {
+                val e = j.optJSONObject("ed") ?: return refuse("waves.edit without ed")
+                val d = if (j.isNull("doc")) null else (j.optJSONObject("doc") ?: return refuse("waves.edit: doc must be an object"))
+                call(LiveCall.WavesEdit(e.toString().toByteArray(Charsets.UTF_8), d?.toString()?.toByteArray(Charsets.UTF_8)))
+            }
             "chain.edit" -> { val a = j.optJSONArray("ops") ?: return refuse("chain.edit without ops"); call(LiveCall.ChainEdit(a.toString().toByteArray(Charsets.UTF_8), at(j))) }
             "meters.want" -> {
                 val r = num(j, "rate") ?: return refuse("meters.want without rate")
@@ -322,6 +376,14 @@ object BridgeTranslator {
                     val mask = if (j.has("mask")) j.optInt("mask", -1) else 15; if (mask !in 0..15) return refuse("fx.telOn: mask must be 0..15")
                     call(LiveCall.FxTelOn(tr, slot, type, back, mask))
                 }
+            }
+            "chains.tel" -> {   // n1/chains-readouts: {on: bool, track?: 0..31 (absent: every node), rate?: 0..30 a second (0 or absent: 16; clamped, as meters.want)}
+                val on = j.opt("on"); if (on !is Boolean) return refuse("chains.tel: on must be a boolean")
+                var track = -1
+                if (j.has("track") && !j.isNull("track")) { val x = j.opt("track"); if (x !is Number || x.toDouble() != Math.floor(x.toDouble()) || x.toDouble() < 0 || x.toDouble() > 31) return refuse("chains.tel: track must be 0..31"); track = x.toInt() }
+                var rate = 0.0
+                if (j.has("rate") && !j.isNull("rate")) { val x = j.opt("rate"); if (x !is Number || x.toDouble().isNaN()) return refuse("chains.tel: rate must be a number"); rate = Math.min(30.0, Math.max(0.0, x.toDouble())) }
+                call(LiveCall.ChainsTel(if (on) 1 else 0, track, rate))
             }
             "buf.use" -> {
                 val kind = j.optString("kind", "pad")

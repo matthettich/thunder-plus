@@ -1,15 +1,20 @@
 // N2 H1a: see pad_filler.h.
 #include "pad_filler.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <new>
 
 #include "engine/engine.h"
 #include "engine/engine_json.h"
 #include "engine/xeng.h"
+#include "render/live_cfg.h"   // n1/waves-live-edits: live_waves_set_params
 #include "rt/json.h"
+#include "song/song.h"   // n1/live-pad-masks: livePadTracks reads the song as the core does
+#include "waves/waves.h"
 
 namespace tpa {
 
@@ -117,19 +122,155 @@ int liveKindOf(std::string_view e) {
   if (e == "vox") return THUNDER_RENDER_LIVE_VOX;
   if (e == "acid") return THUNDER_RENDER_LIVE_ACID;
   if (e == "mach") return THUNDER_RENDER_LIVE_MACH;
+  if (e == "wavesl") return THUNDER_RENDER_LIVE_WAVES;   // n1/waves-live: played live when the kit has a waves patch (renderSlot adds it to the voice; without one there is nothing to play)
   bool live = false;   // step C: the pump synths' live twins (pmonol ... pbreakl; the rendered keys pmono ... are not live engines). Refused where the build has no pump library: the pad keeps its twin
   if (thunder::psyn_kind_of_key(e.data(), e.size(), &live) && live) return THUNDER_RENDER_LIVE_PSYN;
   return 0;
 }
 
-int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused) {
+// ---- n1/live-pad-masks (see pad_filler.h; NEEDS FABLE REVIEW) ---------------------------------------------------------------------------------------------------------------------------------------------------
+bool livePadTracks(std::string_view songJson, const LivePlayCtx& play, bool vtrk, uint64_t out[THUNDER_LIVE_PADS]) {
+  using namespace thunder;
+  for (int p = 0; p < THUNDER_LIVE_PADS; p++) out[p] = 0;
+  std::unique_ptr<Song> S(new (std::nothrow) Song());
+  if (!S) return false;
+  try {
+    JsonError je;
+    if (!S->load(songJson.data(), songJson.size(), &je, /*pageS: as LiveHost::songPublish*/ true)) return false;
+    constexpr int kIns = 7, kIc = 5, kNpad = 8, kW = THUNDER_LIVE_PADS / 64;   // seq.cpp: FXC index of INS, the instrument column, NPAD (vtrk: track t plays pad 8 + t)
+    const int nis = std::min(kNI, std::max(16, S->ni ? S->ni : 16));   // seq.cpp NIs_ (an INS value is clamped into it)
+    // pads[i]: the pads instrument i can sound (Seq::instOf: a part's insts[i] || its insts[0] || S.insts[i] || S.insts[0], for no part and for every part)
+    std::vector<uint64_t> pads((size_t)kNI * kW, 0);
+    auto addPad = [&](int i, double pd) { if (pd == pd && pd >= 0 && pd < THUNDER_LIVE_PADS && pd == (double)(int)pd) { const int q = (int)pd; pads[(size_t)i * kW + (size_t)(q >> 6)] |= (uint64_t)1 << (q & 63); } };
+    auto present = [](Json I) { return I.isObj(); };   // (a part's instrument is truthy: the page's makeSeq; anything a song holds there is an object or null)
+    auto padOf = [](Json I) { const Json v = I.get("pad"); return v.missing() ? std::nan("") : song_js_plus(v); };
+    for (int i = 0; i < kNI; i++) {
+      addPad(i, S->instMissing[i] ? S->insts[0].pad : S->insts[i].pad);
+      const Json P = S->parts;
+      for (size_t k = 0; k < P.size(); k++) {
+        const Json part = P.at(k); if (!part.isObj()) continue;
+        const Json in = part.get("insts");
+        if ((size_t)i < in.size() && present(in.at((size_t)i))) addPad(i, padOf(in.at((size_t)i)));
+        else if (in.size() > 0 && present(in.at(0))) addPad(i, padOf(in.at(0)));
+      }
+    }
+    // One phrase: the instruments its note rows can play (inst[]); *note: it has a note; *bare: a note row with neither an instrument nor an INS (it plays the track's running instrument, T.inst).
+    auto scanPhrase = [&](int pid, bool* inst, bool* note, bool* bare) {
+      const int16_t* ph = S->phrase(pid); if (!ph) return;
+      for (int y = 0; y < kPhraseRows; y++) {   // every stored row (a superset of plen: GTO / HOP stay inside the phrase)
+        const int16_t* r = ph + (size_t)y * kRW;
+        bool n = false; for (int c = 0; c < 4; c++) if (r[c] >= 0 && r[c] < 120) n = true;
+        bool own = false;
+        if (r[kIc] >= 0) { inst[std::min((int)r[kIc], kNI - 1)] = true; own = true; }
+        for (int k = kFX0; k + 1 < kRW; k += 2) if (r[k] == kIns) { inst[std::min(std::max(0, (int)r[k + 1]), nis - 1)] = true; own = true; }
+        if (n) { *note = true; if (!own) *bare = true; }
+      }
+    };
+    auto scanChain = [&](int cid, bool* inst, bool* note, bool* bare) { const int16_t* ch = S->chain(cid); if (!ch) return; for (int cr = 0; cr < kChainRows; cr++) scanPhrase(ch[cr * 2], inst, note, bare); };
+    for (int t = 0; t < kSongNT; t++) {
+      bool inst[kNI] = {}; bool note = false, bare = false;
+      int last = -1; for (int y = 0; y < kSongRows; y++) { const int c = S->cell(y, t); if (c >= 0 && c != last) scanChain(c, inst, &note, &bare); last = c; }   // the track's column (song mode, and the next song-mode play)
+      if (play.mode != THUNDER_LIVE_MODE_SONG && play.track == t) {   // a section / phrase play steps only its own track
+        if (play.mode == THUNDER_LIVE_MODE_SECT) scanChain(play.sect, inst, &note, &bare);
+        else if (play.mode == THUNDER_LIVE_MODE_PHRASE) scanPhrase(play.phrase, inst, &note, &bare);
+      }
+      if (!note) continue;
+      if (vtrk) { if (kNpad + t < THUNDER_LIVE_PADS) out[kNpad + t] |= (uint64_t)1 << t; continue; }   // voice per track: every note of t plays pad 8 + t (seq.cpp ev.pad)
+      if (bare) inst[0] = true;   // T.inst starts at instrument 0 (and otherwise holds one of the instruments above)
+      for (int i = 0; i < kNI; i++) if (inst[i]) for (int w = 0; w < kW; w++) { uint64_t m = pads[(size_t)i * kW + (size_t)w]; while (m) { int b = 0; while (!((m >> b) & 1u)) b++;   /* trailing zeros, portable: MSVC has no __builtin_ctzll */ m &= m - 1; out[w * 64 + b] |= (uint64_t)1 << t; } }
+    }
+    return true;
+  } catch (...) { for (int p = 0; p < THUNDER_LIVE_PADS; p++) out[p] = 0; return false; }
+}
+
+bool liveVarsVtrk(std::string_view vars) {
+  if (vars.empty()) return false;   // (no vars: SeqVars' default, vtrk off)
+  thunder::JsonDoc d; if (!d.parse(vars) || !d.root().isObj()) return true;   // (unreadable: the core refuses the publish; the safe side meanwhile)
+  const thunder::Json v = d.root().get("vtrk");
+  if (v.missing()) return false;
+  return v.isBool() ? v.asBool() : v.isNum() ? (v.asNum() != 0 && v.asNum() == v.asNum()) : v.isStr() ? !v.asStr().empty() : v.isObj() || v.isArr();   // the JS's truthiness (seq.cpp SeqVars::load)
+}
+
+uint64_t liveMaskFor(const LiveMaskState& st, int slot, bool playing) {
+  if (slot < 0 || slot >= THUNDER_LIVE_PADS || !st.known) return 0;   // no song yet: all 33 tracks (as before)
+  uint64_t m = st.need[slot] & kLiveAllTracks;
+  if (playing && st.live[slot]) { const uint64_t c = st.cur[slot]; if (c == 0) return 0; if (c != THUNDER_RENDER_LIVE_NO_TRACKS) m |= c; }   // while playing: never narrower
+  return m ? m : THUNDER_RENDER_LIVE_NO_TRACKS;
+}
+
+namespace {
+bool livePlaying(thunder_live* L) { thunder_live_stats s; std::memset(&s, 0, sizeof s); s.size = (uint32_t)sizeof s; if (thunder_live_stats_get(L, &s) != 0) return true; return s.state != THUNDER_LIVE_STATE_IDLE; }   // (unknown: as playing, the safe side)
+void maskOwner(thunder_live* L, LiveMaskState& st) {
+  if (st.owner == (const void*)L) return;
+  st.owner = L; st.known = false; st.song.reset(); st.play = LivePlayCtx();
+  for (int p = 0; p < THUNDER_LIVE_PADS; p++) { st.need[p] = 0; st.live[p] = false; st.cur[p] = 0; }
+}
+// Hands the state's masks to the core in one call. While playing a refused widen is tried once more with the song's own tracks only (dropping what an earlier widen kept).
+int applyMasks(thunder_live* L, LiveMaskState& st) {
+  if (!st.known) return 0;
+  const bool playing = livePlaying(L);
+  uint64_t m[THUNDER_LIVE_PADS]; bool change = false;
+  for (int p = 0; p < THUNDER_LIVE_PADS; p++) { m[p] = st.live[p] ? liveMaskFor(st, p, playing) : 0; if (st.live[p] && m[p] != st.cur[p]) change = true; }
+  if (!change) return 0;
+  int r = thunder_live_pad_live_masks(L, m, THUNDER_LIVE_PADS);
+  if (r == THUNDER_LIVE_E_LIMIT && playing) {
+    st.refused.fetch_add(1, std::memory_order_relaxed);
+    for (int p = 0; p < THUNDER_LIVE_PADS; p++) m[p] = st.live[p] ? liveMaskFor(st, p, false) : 0;
+    r = thunder_live_pad_live_masks(L, m, THUNDER_LIVE_PADS);
+  }
+  if (r == 0) { for (int p = 0; p < THUNDER_LIVE_PADS; p++) if (st.live[p]) st.cur[p] = m[p]; st.widens.fetch_add(1, std::memory_order_relaxed); }
+  else if (r == THUNDER_LIVE_E_LIMIT) st.refused.fetch_add(1, std::memory_order_relaxed);
+  return r;
+}
+int padLiveMasked(thunder_live* L, const LivePad& p, LiveMaskState* st) {
+  if (!st) return thunder_live_pad_live(L, p.slot, p.kind, (const uint8_t*)p.json.data(), p.json.size(), nullptr);
+  maskOwner(L, *st);
+  thunder_render_live_params prm; std::memset(&prm, 0, sizeof prm); prm.size = (uint32_t)sizeof prm;
+  prm.track_mask = liveMaskFor(*st, p.slot, livePlaying(L));
+  const int r = thunder_live_pad_live(L, p.slot, p.kind, (const uint8_t*)p.json.data(), p.json.size(), &prm);
+  if (r == 0) { st->live[p.slot] = true; st->cur[p.slot] = prm.track_mask; }
+  return r;
+}
+void liveGone(LiveMaskState* st, int slot) { if (st) { st->live[slot] = false; st->cur[slot] = 0; } }
+}  // namespace
+
+std::shared_ptr<std::vector<uint64_t>> liveSongNeed(std::string_view song, bool vtrk) {
+  auto v = std::make_shared<std::vector<uint64_t>>((size_t)THUNDER_LIVE_PADS, 0);
+  if (!livePadTracks(song, LivePlayCtx(), vtrk, v->data())) return nullptr;
+  return v;
+}
+
+int liveMasksSong(thunder_live* L, LiveMaskState& st, std::shared_ptr<const std::string> songJson, const uint64_t* songNeed, bool vtrk, bool apply) {
+  maskOwner(L, st);
+  if (!songJson) return 0;
+  uint64_t need[THUNDER_LIVE_PADS];
+  if (songNeed && st.play == LivePlayCtx()) std::memcpy(need, songNeed, sizeof need);
+  else if (!livePadTracks(*songJson, st.play, vtrk, need)) return 0;   // (unreadable: the core refused it too; the masks stay)
+  st.song = std::move(songJson); st.vtrk = vtrk; std::memcpy(st.need, need, sizeof need); st.known = true;
+  return apply ? applyMasks(L, st) : 0;
+}
+
+int liveMasksPlay(thunder_live* L, LiveMaskState& st, int mode, int track, int sect, int phrase) {
+  maskOwner(L, st);
+  LivePlayCtx c; c.mode = mode; c.track = track; c.sect = sect; c.phrase = phrase;
+  if (mode == THUNDER_LIVE_MODE_SONG) c = LivePlayCtx();
+  if (c == st.play) return 0;
+  st.play = c;
+  if (!st.song) return 0;
+  uint64_t need[THUNDER_LIVE_PADS];
+  if (!livePadTracks(*st.song, st.play, st.vtrk, need)) return 0;
+  std::memcpy(st.need, need, sizeof need); st.known = true;
+  return applyMasks(L, st);
+}
+
+int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused, LiveMaskState* masks) {
   bool want[THUNDER_LIVE_PADS] = {}; int n = 0;
   for (const LivePad& p : ps.live) {
     if (p.slot < 0 || p.slot >= THUNDER_LIVE_PADS) continue;
-    const int r = thunder_live_pad_live(L, p.slot, p.kind, (const uint8_t*)p.json.data(), p.json.size(), nullptr);
+    const int r = padLiveMasked(L, p, masks);
     if (r == 0) { want[p.slot] = true; n++; } else if (refused) refused->push_back(p.slot);
   }
-  for (int s = 0; s < THUNDER_LIVE_PADS; s++) if (!want[s]) thunder_live_pad_live_clear(L, s);   // (0 where the slot had no live pad: nothing rebuilt)
+  for (int s = 0; s < THUNDER_LIVE_PADS; s++) if (!want[s]) { thunder_live_pad_live_clear(L, s); liveGone(masks, s); }   // (0 where the slot had no live pad: nothing rebuilt)
   return n;
 }
 
@@ -137,7 +278,7 @@ namespace {
 
 // What one pass over a kit's voices shares: the kit's own members and the (large, heap) engine objects, reused from voice to voice.
 struct RenderCtx {
-  thunder::Json voices, held; bool vtrk = false;
+  thunder::Json voices, held, waves; bool vtrk = false;   // waves (n1/waves-live): the kit's waves patch (kit.waves), the song's one patch every …waves live pad plays
   double bpm = 120, lpb = 4, sr = 0;
   std::unique_ptr<thunder::XengVoice> xv = std::make_unique<thunder::XengVoice>();
   std::unique_ptr<thunder::EngVoice> ev = std::make_unique<thunder::EngVoice>();
@@ -150,7 +291,7 @@ bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, doub
   const thunder::Json kit = doc.root(); c->voices = kit.arr("voices");
   if (!kit.isObj() || !c->voices.isArr()) return false;
   c->vtrk = c->voices.size() > 16;   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
-  c->held = kit.arr("held");
+  c->held = kit.arr("held"); c->waves = kit.obj("waves");
   c->bpm = bpm; c->lpb = lpb; c->sr = sr;
   thunder::eng_init();
   return true;
@@ -164,7 +305,24 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
   const bool syn = c.isSyn(i);
   { SfPadSpec sp; if (sfSpecOf(v, (int)i, &sp)) { sp.choke = (int)v.num("choke"); sp.syn = syn; sp.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0; out->sf.push_back(std::move(sp)); return; } }   // n1/live-soundfont: played live from the font (applySfPads), no twin
-  if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
+  const int lk = liveKindOf(v.str("engine"));
+  if (lk == THUNDER_RENDER_LIVE_WAVES) {   // n1/waves-live: the voice with the kit's patch as its member "waves" (render.h THUNDER_RENDER_LIVE_WAVES), and its twin: the page's wavesLiveRender (one note held for `len`, or half a second)
+    if (!c.waves.isObj()) { out->skipped++; out->notes.push_back(std::string(tag) + ": waves live with no waves patch in the kit, left empty"); return; }
+    LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json);
+    if (!lp.json.empty() && lp.json.back() == '}') { lp.json.pop_back(); if (lp.json.size() > 1) lp.json += ','; lp.json += "\"waves\":"; json_write(c.waves, lp.json); lp.json += '}'; }   // (a "waves" the voice had itself comes first: the last of equal keys wins)
+    out->live.push_back(std::move(lp));
+    const Json P = v.obj("wavesl"); auto num = [](Json o, const char* k, double d) { const double x = o.num(k, d); return std::isfinite(x) ? x : d; };
+    waves::WavesLiveRenderArgs a; a.bus = (int)num(P, "bus", 1); a.vel = num(P, "vel", 100); a.tune = num(v, "tune", 0); a.level = num(v, "level", 0); a.drive = num(v, "drive", 0);
+    a.hold = syn ? num(v, "len", 0) : 0; a.bpm = c.bpm > 0 ? c.bpm : 120; a.sr = c.sr;
+    const std::vector<float> w = waves::waves_live_render(c.waves, a);
+    float* b = w.size() > 1 ? thunder_live_alloc((int64_t)w.size()) : nullptr;
+    if (!b) { out->skipped++; out->notes.push_back(std::string(tag) + (w.size() > 1 ? ": out of memory" : ": the waves patch did not render")); return; }
+    std::memcpy(b, w.data(), sizeof(float) * w.size());
+    RenderedPad p; p.slot = (int)i; p.block = b; p.frames = (int64_t)w.size(); p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
+    out->pads.push_back(p);
+    return;
+  }
+  if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
   size_t n = 0; int st = kEngUnsupported;
   std::vector<float>& buf = c.buf;
@@ -245,6 +403,33 @@ bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJ
   return true;
 }
 
+// ---- n1/waves-live-edits ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+bool kitWithWavesEdit(std::string_view kitJson, std::string_view edJson, std::string_view docJson, std::string* out) {
+  thunder::JsonDoc kd, ed;
+  if (!kd.parse(kitJson) || !ed.parse(edJson)) return false;
+  const thunder::Json kit = kd.root(), W = kit.obj("waves"), E = ed.root();
+  if (!kit.isObj() || !W.isObj() || !E.isObj()) return false;
+  const std::string_view op = E.str("op");
+  std::vector<thunder::WavesDocParam> ps; bool structural = op != "param" && op != "params";
+  auto addP = [&](thunder::Json id, thunder::Json name, thunder::Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { thunder::WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };
+  if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
+  else if (op == "params") { const thunder::Json l = E.get("list"); if (!l.isArr()) return false; for (size_t i = 0; i < l.size(); i++) { const thunder::Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+  std::string nw;
+  if (structural) { thunder::JsonDoc dd; if (!dd.parse(docJson) || !dd.root().isObj()) return false; thunder::json_write(dd.root(), nw); }
+  else if (!thunder::live_waves_set_params(thunder::json_write(W), ps, &nw)) return false;
+  std::string s; s.reserve(kitJson.size() + nw.size());
+  s += '{';
+  for (size_t m = 0; m < kit.size(); m++) {
+    if (m) s += ',';
+    jsonKey(kit.keyAt(m), s); s += ':';
+    const thunder::Json val = kit.valAt(m);
+    if (val == W && kit.keyAt(m) == "waves") s += nw; else thunder::json_write(val, s);   // (the last of duplicate keys is the one obj() answers with)
+  }
+  s += '}';
+  *out = std::move(s);
+  return true;
+}
+
 // ---- n1/live-soundfont ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 bool sfSpecOf(thunder::Json v, int slot, SfPadSpec* out) {
   if (!v.isObj() || v.str("engine") != "sf") return false;
@@ -318,7 +503,7 @@ int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::v
   return n;
 }
 
-int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState* sf, const std::vector<uint8_t>* gmFont) {
+int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState* sf, const std::vector<uint8_t>* gmFont, LiveMaskState* masks) {
   int r;
   RenderedPad* rp = nullptr; for (auto& p : ps.pads) if (p.slot == slot) rp = &p;
   if (!rp) { r = thunder_live_pad_set(L, slot, nullptr, nullptr, 0, sr); if (r) return r; }   // no render: the slot's old pad goes (its notes are silent; the page may put its own)
@@ -331,9 +516,9 @@ int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState*
   r = thunder_live_pads_publish(L); if (r) return r;
   bool live = false;
   for (const LivePad& lp : ps.live) if (lp.slot == slot) {
-    live = thunder_live_pad_live(L, slot, lp.kind, (const uint8_t*)lp.json.data(), lp.json.size(), nullptr) == 0;   // a refusal keeps the rendered twin
+    live = padLiveMasked(L, lp, masks) == 0;   // a refusal keeps the rendered twin (n1/live-pad-masks: the slot's track mask, when the shell keeps one)
   }
-  if (!live) thunder_live_pad_live_clear(L, slot);   // (0 where the slot had no live pad: nothing rebuilt)
+  if (!live) { thunder_live_pad_live_clear(L, slot); if (slot >= 0 && slot < THUNDER_LIVE_PADS) liveGone(masks, slot); }   // (0 where the slot had no live pad: nothing rebuilt)
   return 0;
 }
 

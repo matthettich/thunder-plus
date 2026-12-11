@@ -49,6 +49,24 @@ std::string fxTelToJson(const void* hp, const float* t, const float* rings) {
   return o;
 }
 
+std::string scopeToJson(const void* hp, const float* mono) {   // n1/spectrum-tap: {t:"scope", seq, f, sr, n, lapped, b}: b = base64 of n little-endian float32, the master's mono mix, oldest first (docs/port/SCOPE-TAP.md)
+  thunder_live_scope h; std::memcpy(&h, hp, sizeof h);
+  const int n = h.frames < 0 ? 0 : h.frames > THUNDER_LIVE_SCOPE_MAX_FRAMES ? THUNDER_LIVE_SCOPE_MAX_FRAMES : h.frames;
+  std::string o; o.reserve(160 + (size_t)n * 6);
+  ap(&o, "{\"t\":\"scope\",\"seq\":%u,\"f\":%lld,\"sr\":%d,\"n\":%d,\"lapped\":%u,\"b\":\"", h.seq, (long long)h.f, h.sr, n, h.lapped);
+  b64(&o, mono, n); o += "\"}";
+  return o;
+}
+
+std::string trackScopeToJson(const void* hp, const float* mono) {   // n1/track-analysers: {t:"scope", tr, seq, f, sr, n, lapped, b}
+  thunder_live_tscope h; std::memcpy(&h, hp, sizeof h);
+  const int n = h.frames < 0 ? 0 : h.frames > THUNDER_LIVE_TSCOPE_MAX_FRAMES ? THUNDER_LIVE_TSCOPE_MAX_FRAMES : h.frames;
+  std::string o; o.reserve(180 + (size_t)n * 6);
+  ap(&o, "{\"t\":\"scope\",\"tr\":%d,\"seq\":%u,\"f\":%lld,\"sr\":%d,\"n\":%d,\"lapped\":%u,\"b\":\"", h.track, h.seq, (long long)h.f, h.sr, n, h.lapped);
+  b64(&o, mono, n); o += "\"}";
+  return o;
+}
+
 void resampleToJson(const void* hp, const float* L, const float* R, int64_t rid, std::vector<std::string>* out) {
   thunder_live_resample h; std::memcpy(&h, hp, sizeof h); h.id[sizeof h.id - 1] = 0;
   const int n = h.frames > 0 ? h.frames : 0;
@@ -74,6 +92,41 @@ std::string fxStateToJson(const void* hp, const char* text) {
   o += "\",\"text\":\"";
   for (int i = 0; i < h.len && text[i]; i++) { const unsigned char c = (unsigned char)text[i]; if (c == '"' || c == '\\') { o += '\\'; o += (char)c; } else if (c < 0x20 || c > 0x7e) ap(&o, "\\u%04x", c); else o += (char)c; }
   o += "\"}";
+  return o;
+}
+
+std::string chainsTelToJson(const void* hp) {
+  const thunder_live_chtel_frame& f = *static_cast<const thunder_live_chtel_frame*>(hp);
+  auto esc = [](std::string* o, const char* c) { *o += '"'; for (; *c; c++) { const unsigned char u = (unsigned char)*c; if (u == '"' || u == '\\') { *o += '\\'; *o += (char)u; } else if (u < 0x20 || u > 0x7e) ap(o, "\\u%04x", u); else *o += (char)u; } *o += '"'; };
+  auto fin = [](double x) { return std::isfinite(x) ? x : 0.0; };
+  const int nm = f.n_mods < 0 ? 0 : f.n_mods > THUNDER_LIVE_CHTEL_MODS ? THUNDER_LIVE_CHTEL_MODS : f.n_mods;
+  std::string o; o.reserve(256 + (size_t)f.n_pars * 48 + (size_t)f.n_shows * 64 + (size_t)f.n_jacks * 48 + (size_t)nm * 8);
+  ap(&o, "{\"t\":\"chains.tel\",\"seq\":%u,\"tr\":%d,\"nodes\":%d,\"dropped\":%u,\"mismatch\":%u,\"mods\":[", f.seq, f.track, f.nodes, f.dropped, f.mismatch);
+  bool first = true;
+  for (int i = 0; i < f.n_pars && i < THUNDER_LIVE_CHTEL_PARS; i++) {
+    const thunder_live_chtel_par& e = f.pars[i]; if (e.mod >= nm) continue;
+    char nameBuf[sizeof e.name]; std::memcpy(nameBuf, e.name, sizeof nameBuf); nameBuf[sizeof nameBuf - 1] = 0;
+    if (!first) o += ','; first = false;
+    o += '['; esc(&o, f.mods[e.mod].id); o += ','; esc(&o, nameBuf); ap(&o, ",%.17g]", fin(e.v));
+  }
+  o += "],\"shows\":["; first = true;
+  for (int i = 0; i < f.n_shows && i < THUNDER_LIVE_CHTEL_SHOWS; i++) {
+    const thunder_live_chtel_show& e = f.shows[i]; if (e.mod >= nm) continue;
+    if (!first) o += ','; first = false;
+    o += '['; esc(&o, f.mods[e.mod].id); o += ",[";
+    for (int k = 0; k < e.n && k < THUNDER_LIVE_CHTEL_SHOWV; k++) ap(&o, "%s%.9g", k ? "," : "", fin(e.v[k]));
+    o += "]]";
+  }
+  o += "],\"jacks\":["; first = true;
+  for (int i = 0; i < f.n_jacks && i < THUNDER_LIVE_CHTEL_JACKS; i++) {
+    const thunder_live_chtel_jack& e = f.jacks[i]; if (e.mod >= nm) continue;
+    char portBuf[sizeof e.port]; std::memcpy(portBuf, e.port, sizeof portBuf); portBuf[sizeof portBuf - 1] = 0;
+    if (!first) o += ','; first = false;
+    o += '['; esc(&o, f.mods[e.mod].id); o += e.dir ? ",\"in\"," : ",\"out\","; esc(&o, portBuf); ap(&o, ",%.9g]", fin(e.peak));
+  }
+  o += "],\"byp\":["; first = true;
+  for (int i = 0; i < nm; i++) { if (!(f.mods[i].flags & 1u) || !f.mods[i].id[0]) continue; if (!first) o += ','; first = false; esc(&o, f.mods[i].id); }
+  o += "]}";
   return o;
 }
 

@@ -50,7 +50,14 @@ object LiveNative {
     external fun nativeClockFollow(on: Boolean): Int
     /** n1/live-lxp: thunder_live_lxp (live transpose, semitones -128..127; applied at the next quantum, no `at`). -2: no engine. */
     external fun nativeLxp(st: Int): Int
+    /** n1/note-on-bridge: thunder_live_note_on / note_off (a hand-played note through the core). at = THUNDER_LIVE_NOW (-1) or a host frame; -2 no engine. */
+    external fun nativeNoteOn(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long): Int
+    external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
     external fun nativeMetersWant(hz: Double): Int
+    /** n1/spectrum-tap: thunder_live_scope_set (a replacement state). The windows come back as `scope` events from the engine's poller (no call here). E_ARG: a bad hz / frames; E_STATE: no engine. */
+    external fun nativeScopeSet(on: Boolean, hz: Double, frames: Int): Int
+    /** n1/track-analysers: thunder_live_track_scope_set (a replacement state per track, 0..31; at most 4 tracks at once: E_LIMIT for a fifth). The windows come back as `scope` events with `tr`. */
+    external fun nativeTrackScopeSet(track: Int, on: Boolean, hz: Double, frames: Int): Int
     /** M4: thunder_live_meters_set. kinds: THUNDER_LIVE_MK_* (1 FXLVL, 2 FXDYN, 4 CHLVL); fxTracks: bit t (0..31) a track's effects, bit 32 the master's; M3 chainsTracks: bit t (0..31) a track's chains in / out peaks. A replacement state. */
     external fun nativeMetersSet(hz: Double, kinds: Int, fxTracks: Long, chainsTracks: Long): Int
     /** M4 (PP): thunder_live_fx_values; kind 1 = pump, 2 = mod. A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY, -9 unsupported). */
@@ -59,11 +66,15 @@ object LiveNative {
     external fun nativeFxHold(track: Int, slot: Int, type: String, kind: Int, a: Double, b: Double, c: Double, d: Double): Int
     external fun nativeFxTelOn(track: Int, slot: Int, type: String, back: Int, mask: Int): Int
     external fun nativeFxTelOff(track: Int, slot: Int): Int
+    /** n1/chains-readouts: thunder_live_chains_tel (docs/port/CHAINS-TELEMETRY.md): on 0 / 1, track -1 (every node) or 0..31, rate 0 (16) .. 30 a second. A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY). The frames come back as chains.tel events. */
+    external fun nativeChainsTel(on: Int, track: Int, rate: Double): Int
     external fun nativeFxPlan(track: Int, slotsJson: ByteArray, bpm: Double): Int
     external fun nativeFxCommit(track: Int, at: Long): Int
     external fun nativeFxParam(track: Int, slot: Int, p: DoubleArray, at: Long): Int
     external fun nativeMasterConfig(mstJson: ByteArray, safety: Int): Int
     external fun nativeChainEdit(opsJson: ByteArray, at: Long): Int
+    /** n1/waves-live-edits: thunder_live_waves_edit, then the stored kit's waves patch edited the same way (rc 0 only); -2: engine not started. */
+    external fun nativeWavesEdit(edJson: ByteArray, docJson: ByteArray?): Int
     external fun nativeChainsOn(): Boolean
     /** The events the poller saw since the last call, one JSON object per line ("" when none). */
     external fun nativeDrainEvents(): String
@@ -97,6 +108,10 @@ object LiveNative {
     // ---- H1c ----
     /** Rebuilds the OUTPUT STREAM at the engine's rate and keeps the host (song, pads, rate). Stops the transport first and does not restart it. The rate, or a negative code (the host ended too when -1). */
     external fun nativeReopenStream(): Int
+    /** n1/android-devices (dev.open): the output the NEXT [nativeStart] / [nativeReopenStream] opens: AAudio device id (AudioDeviceInfo.id; 0 = the system default), callback frames (0 = AAudio's burst; else 16..8192), rate (0 = the device's own; only a start uses it). */
+    external fun nativeSetOutput(id: Int, buf: Int, sr: Int)
+    /** What opened: {"id": the AAudio id (0 = default), "buf", "cb": the last callback's frames, "fell": the wanted device did not open and the default did (with [take] true the call clears it: one reader says it once), "from": that device's id}. */
+    external fun nativeOutState(take: Boolean): String
     /** {"calls", "state" (miniaudio's, 3 = started), "sr", "duck"} or "{}" without a host. */
     external fun nativeStreamState(): String
     /** The shell's output gain, 0..1 (audio-focus ducking), ramped in 150 ms by the audio thread. */

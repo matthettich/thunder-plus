@@ -155,6 +155,31 @@ int main() {
       CHECK(m2.ok && m2.warns.size() == 1 && m2.warns[0].find("1 pad plays its rendered twin") != std::string::npos, "with CAP_ENGINES only pmonol is a twin: '%s'", m2.warns.empty() ? "" : m2.warns[0].c_str());
     }
 #endif
+    {   // n1/waves-live: a wavesl pad fits (no `engine` reason) where the caps have WAVESL and the kit has its patch; renderPads gives it a live entry carrying the patch and its rendered twin
+      const std::string song0 = R"({"insts":[],"chainOn":[]})";
+      const std::string patchW = R"({"modules":[{"id":"h","type":"hostIn"},{"id":"v","type":"vco","params":{"wave":1}},{"id":"e","type":"adsr","params":{}},{"id":"g","type":"vca","params":{}},{"id":"o","type":"out","params":{}}],"cables":[{"from":["h","pitch"],"to":["v","pitch"]},{"from":["h","gate"],"to":["e","gate"]},{"from":["v","out"],"to":["g","in"]},{"from":["e","out"],"to":["g","cv"]},{"from":["g","out"],"to":["o","in"]}]})";
+      const std::string voice = R"({"engine":"wavesl","name":"w","len":0.4,"fx":[],"layers":[],"level":-3,"wavesl":{"bus":1,"vel":90}})";
+      const std::string kitW = "{\"voices\":[" + voice + "],\"waves\":" + patchW + "}", kitNo = "{\"voices\":[" + voice + "]}";
+      auto hasEngine = [](const FitResult& f) { for (auto& r : f.reasons) if (r.code == "engine") return true; return false; };
+      FitResult a = songFit(song0, kitW, THUNDER_LIVE_CAP_EFFECTS | THUNDER_LIVE_CAP_WAVESL, 0, true);
+      CHECK(a.ok && a.reasons.empty() && a.warns.empty(), "a wavesl pad with the kit's patch and CAP_WAVESL fits: ok %d, %zu reasons, %zu warns", (int)a.ok, a.reasons.size(), a.warns.size());
+      CHECK(hasEngine(songFit(song0, kitW, THUNDER_LIVE_CAP_EFFECTS, 0, true)), "without CAP_WAVESL: the `engine` reason, as before");
+      CHECK(hasEngine(songFit(song0, kitNo, THUNDER_LIVE_CAP_EFFECTS | THUNDER_LIVE_CAP_WAVESL, 0, true)), "no waves patch in the kit: the `engine` reason");
+      CHECK(songFit(song0, kitW, thunder_live_caps(), 0, true).reasons.empty(), "this build's caps: no reason for a wavesl pad");
+      CHECK(liveKindOf("wavesl") == THUNDER_RENDER_LIVE_WAVES, "liveKindOf: wavesl is kind 6");
+      PadSet pw; CHECK(renderPads(kitW, 120, 4, 48000, &pw), "renderPads with a wavesl pad");
+      CHECK(pw.live.size() == 1 && pw.live[0].kind == THUNDER_RENDER_LIVE_WAVES && pw.live[0].json.find("\"waves\":{\"modules\"") != std::string::npos, "its live entry carries the kit's patch (%zu entries)", pw.live.size());
+      CHECK(pw.pads.size() == 1 && pw.pads[0].frames > 4800 && pw.skipped == 0, "and its rendered twin (%zu pads, %lld frames)", pw.pads.size(), pw.pads.empty() ? 0LL : (long long)pw.pads[0].frames);
+      PadSet pn; renderPads(kitNo, 120, 4, 48000, &pn);
+      CHECK(pn.live.empty() && pn.pads.empty() && pn.skipped == 1, "no patch: no live entry, no twin, the slot left empty (as before)");
+      // n1/waves-live-edits: the stored kit's patch kept in step with thunder_live_waves_edit (a param written in; a structural edit takes the doc; refusals keep the kit)
+      std::string k1, k2, k3;
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"param","id":"g","name":"gain","value":0.5})", "", &k1) && k1.find("\"id\":\"g\",\"type\":\"vca\",\"params\":{\"gain\":0.5}") != std::string::npos && k1.find("\"voices\":[") != std::string::npos, "kitWithWavesEdit: a param written into kit.waves");
+      const std::string patch2 = R"({"modules":[{"id":"h","type":"hostIn"}],"cables":[]})";
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", patch2, &k2) && k2.find("\"waves\":" + patch2) != std::string::npos, "kitWithWavesEdit: a structural edit takes the doc");
+      CHECK(!kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", "", &k3) && !kitWithWavesEdit(kitNo, R"({"op":"param","id":"g","name":"gain","value":0.5})", "", &k3), "kitWithWavesEdit: no doc for a structural edit, no waves in the kit: false");
+      PadSet pe; CHECK(renderPads(k1, 120, 4, 48000, &pe) && pe.live.size() == 1 && pe.live[0].json.find("\"gain\":0.5") != std::string::npos, "renderPads of the edited kit: the live entry carries the edited patch");
+    }
     CHECK(!songFit("not json", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "garbage does not fit");
     CHECK(!songFit(R"({"insts":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 10, true).ok, "too big");
     // verify-n2 F6: NO kit, NO verdict (pending, never ok); an unreadable kit is a reason

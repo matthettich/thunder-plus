@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 #if defined(__linux__)
 #include <linux/futex.h>
@@ -69,7 +70,8 @@ bool LiveEngine::create(const Config& c, std::string* err) {
 #ifdef THUNDER_LIVE_CAP_LOWLAT
   thunder_live_low_latency(L_, 1);   // LOW LATENCY (live pads): ON by default in the native apps (owner, 5 Dec); the page's Settings row (lowlat.set) may switch it off. Taken at the next play.
 #endif
-  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); stateTxt_.assign(65536, 0); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
+  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); scopeM_.assign(THUNDER_LIVE_SCOPE_MAX_FRAMES, 0.f); tscopeM_.assign(THUNDER_LIVE_TSCOPE_MAX_FRAMES, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); stateTxt_.assign(65536, 0); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
+  chTelF_.reset(new (std::nothrow) thunder_live_chtel_frame()); if (chTelF_) { std::memset(chTelF_.get(), 0, sizeof *chTelF_); }   // n1/chains-readouts
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {
     ring_.init(c.ringFrames);
@@ -523,6 +525,18 @@ void LiveEngine::pollLoop() {
       if (thunder_live_fx_tel_poll(L_, &th, telT_.data(), (int)telT_.size(), telR_.data(), (int)telR_.size()) != 1) break;
       events_.push(fxTelToJson(&th, telT_.data(), telR_.data()), false); any = true;
     }
+    // n1/spectrum-tap (docs/port/SCOPE-TAP.md): the master's window as a scope event, when one is ready (thunder_live_scope_set switched the tap on). Off: one atomic load. At most one a pass: the newest window is all the page draws.
+    { thunder_live_scope sc; std::memset(&sc, 0, sizeof sc); sc.size = sizeof sc;
+      if (thunder_live_scope_poll(L_, &sc, scopeM_.data(), (int)scopeM_.size()) == 1) { events_.push(scopeToJson(&sc, scopeM_.data()), false); any = true; } }
+    // n1/track-analysers (docs/port/SCOPE-TAP.md 'Per-track taps'): the watched tracks' windows as scope events with `tr`. Nothing watched: a few atomic loads. At most one window per slot a pass (4 slots).
+    for (int k = 0; k < THUNDER_LIVE_TSCOPE_SLOTS; k++) { thunder_live_tscope ts; std::memset(&ts, 0, sizeof ts); ts.size = sizeof ts;
+      if (thunder_live_track_scope_poll(L_, &ts, tscopeM_.data(), (int)tscopeM_.size()) != 1) break; events_.push(trackScopeToJson(&ts, tscopeM_.data()), false); any = true; }
+    // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): the chains screen's live read-outs, as chains.tel events: only while chains.tel watches (otherwise this is a few atomic loads). This thread is chains_tel_poll's one consumer.
+    if (chTelF_) for (int k = 0; k < 4; k++) {
+      chTelF_->size = (uint32_t)sizeof *chTelF_;
+      if (thunder_live_chains_tel_poll(L_, chTelF_.get()) != 1) break;
+      events_.push(chainsTelToJson(chTelF_.get()), false); any = true;
+    }
     // ML-3d: what pump MASTER learned (read by the control side while stopped), as fx.state events: critical (rare, and the song keeps it)
     for (int k = 0; k < 4; k++) {
       thunder_live_fx_state sh; std::memset(&sh, 0, sizeof sh); sh.size = sizeof sh;
@@ -585,6 +599,11 @@ std::string LiveEngine::statsJson() {
     s.state, (long long)s.frames, (unsigned long long)s.quanta, (unsigned long long)s.calls, (unsigned long long)s.steps, (unsigned long long)s.seq_dropped, (unsigned long long)s.runner_skips,
     (unsigned long long)s.pad_bytes_held, (unsigned long long)s.pad_budget, s.latency_frames, s.voices, s.peak_voices, s.notes_played, s.notes_live, s.notes_late, s.notes_no_pad, s.notes_var_missing, s.cmd_busy, s.cmd_late, s.evt_dropped, s.fx_remakes, s.fx_spare_adopts, s.fx_spare_dropped);   // PS: pump instances made in the audio thread / wakes that took a spare / requests the ring refused
   std::string out = b;
+  if (!out.empty() && out.back() == '}') {   // n1/live-pad-masks: the live-engine nodes' bytes (they scale with the pads' track masks) and the live notes no node took (a track outside a mask)
+    char m[160]; std::snprintf(m, sizeof m, ",\"liveBytes\":%llu,\"liveUnplayed\":%d,\"maskWidens\":%u,\"maskRefused\":%u}", (unsigned long long)s.live_bytes, s.notes_live - s.notes_live_played,
+                                masks_.widens.load(std::memory_order_relaxed), masks_.refused.load(std::memory_order_relaxed));
+    out.pop_back(); out += m;
+  }
 #ifdef THUNDER_LIVE_F_CHAINS
   if (chainsOn_ && !out.empty() && out.back() == '}') {   // the chains host's counters (C2): nodes > 0 means a song's chain is running
     char x[220];
