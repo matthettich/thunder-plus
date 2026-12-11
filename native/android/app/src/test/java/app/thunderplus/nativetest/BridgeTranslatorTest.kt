@@ -123,6 +123,17 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.MetersWant(10.0), call("{\"t\":\"meters.want\",\"rate\":10,\"tracks\":[0]}"))
     }
 
+    @Test fun scopeWant() {   // n1/spectrum-tap
+        assertEquals(LiveCall.ScopeWant(true, 30.0, 4096), call("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":4096}"))
+        assertEquals(LiveCall.ScopeWant(false, 0.0, 0), call("{\"t\":\"scope.want\",\"on\":false}"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"hz\":10}").msg.contains("on must be a boolean"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":1}").msg.contains("on must be a boolean"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"hz\":31}").msg.contains("hz"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}").msg.contains("hz"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}").msg.contains("frames"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}").msg.contains("frames"))
+    }
+
     @Test fun metersWantEffectLists() {
         // the page's exact messages (M5): one track per list
         assertEquals(LiveCall.MetersSet(10.0, 3, 1L shl 3), call("{\"t\":\"meters.want\",\"rate\":10,\"fx\":[3],\"dyn\":[3],\"chains\":false,\"master\":false}"))

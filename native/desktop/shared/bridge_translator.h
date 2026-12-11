@@ -18,7 +18,8 @@ constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: ab
 enum class Op {
   SongLoad, KitLoad, PadSet, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, LowLat, Metro, EngineReset,
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff,   // ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
-  DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot   // H7
+  DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
+  ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?}: hz, frames, st (1 on / 0 off) (docs/port/SCOPE-TAP.md)
 };
 
 // One flat record for every call: only the fields of its `op` are meaningful.

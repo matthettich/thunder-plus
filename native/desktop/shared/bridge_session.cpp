@@ -207,6 +207,10 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       break;
     }
     case Op::MetersWant: { const double hz = c.hz; check(type, host_.call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); })); break; }
+    case Op::ScopeWant: {   // n1/spectrum-tap: a REPLACEMENT state (the page re-sends it after {t:'engine',up:true}); the windows come back as `scope` events (live_events.cpp scopeToJson)
+      thunder_live_scope_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.on = c.st ? 1 : 0; sp.hz = c.hz; sp.frames = c.frames;
+      if (!(host_.liveCaps() & THUNDER_LIVE_CAP_SCOPE)) { err(type, "scope.want: this engine has no sample tap (THUNDER_LIVE_CAP_SCOPE)"); break; }
+      check(type, host_.call([=](thunder_live* L) { return thunder_live_scope_set(L, &sp); })); break; }
     case Op::MetersSet: {   // M4: a REPLACEMENT state (rate, which records, whose effects); E_BUSY is reported, the page re-sends its state on its next change
       thunder_live_meters_spec sp; std::memset(&sp, 0, sizeof sp);
       sp.size = sizeof sp; sp.kinds = (uint32_t)c.kinds; sp.rate_hz = c.hz; sp.fx_tracks = c.fxTracks; sp.chains_hz = 0; sp.chains_tracks = c.chainsTracks;   // chains_hz 0 = the core's 16 a second
@@ -283,7 +287,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + "}";
   body += "," + audioBody();

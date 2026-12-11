@@ -466,7 +466,7 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
    NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
-#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW) */
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 28 (27 is SCOPE, 26 CLOCK_FOLLOW) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -980,6 +980,42 @@ int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, co
 int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame);
 /* ANY thread. Fills `out` (its `size` first; E_ARG for a NULL or a size below 4). */
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out);
+
+/* ---- 11. SCOPE / SPECTRUM SAMPLE TAP (n1/spectrum-tap; THUNDER_LIVE_CAP_SCOPE; docs/port/SCOPE-TAP.md) ------------------------------------------------------------------------------------- */
+/* The page's scope, oscilloscope and spectrum screens read the PAGE master with createAnalyser; a native run has no page master. This is the master's SAMPLES for them: the same signal an AnalyserNode on the page master hears
+   (after the master chain, the safety limiter and the metronome click), downmixed to mono the way an AnalyserNode does (L + R) / 2. The page makes its own FFT (index.html fftSize 512 .. 4096; the core ships no spectrum).
+   AUDIO: while the tap is on, step 8 writes each quantum's mono samples into a ring of THUNDER_LIVE_SCOPE_RING frames (a plain float store, one release store of the write count; no allocation, no lock, no event) and bumps a
+   ready counter once per 1 / hz seconds (paced in whole quanta against the engine frame). Off: one branch a quantum. CONSUMER: thunder_live_scope_poll copies the NEWEST `frames` samples when the counter moved since the last poll
+   (a lock-free read of the ring with a re-check that the writer did not lap it: it retries from the newest window, and counts a window it could not get in `lapped`). There is no event record on the live rings (a window is up to
+   32 KiB: it does not fit THUNDER_LIVE_EV_MAX), exactly as fx_tel_poll and resample_poll; the shells turn a window into the bridge event `scope` (docs/port/SCOPE-TAP.md). */
+#define THUNDER_LIVE_CAP_SCOPE 0x8000000u   /* bit 27 (26 is CLOCK_FOLLOW, 25 NOTE_ON): thunder_live_scope_set / thunder_live_scope_poll exist (set in every build) */
+#define THUNDER_LIVE_SCOPE_RING 16384       /* frames kept (a power of two); a window is at most half of it */
+#define THUNDER_LIVE_SCOPE_MAX_FRAMES 8192
+#define THUNDER_LIVE_SCOPE_MIN_FRAMES 128
+typedef struct thunder_live_scope_spec {
+  uint32_t size;                /* sizeof, set by the caller (the ABI rule: a field past it keeps its default, a field past ours that is not zero is E_ARG) */
+  int32_t on;                   /* 0 off, 1 on */
+  double hz;                    /* windows a second: 0 (default 20) .. 30 */
+  int32_t frames;               /* window length: 0 (default 2048) or THUNDER_LIVE_SCOPE_MIN_FRAMES .. THUNDER_LIVE_SCOPE_MAX_FRAMES */
+  int32_t reserved;             /* 0 */
+} thunder_live_scope_spec;
+/* CONTROL. The whole subscription as one REPLACEMENT state (a re-send replaces; the page may re-send it at any time, after a hello or an engine restart). Applied at the top of the next quantum; turning it on starts a fresh
+   ring (a window never holds samples of an earlier watching). No song and no F_METERS needed. Errors: E_ARG (NULL, size < 4, a field past our struct that is not zero, hz NaN / negative / above 30, frames not 0 and outside
+   128 .. 8192, reserved not 0, on not 0 or 1), E_BUSY (command ring full, nothing changed). */
+int thunder_live_scope_set(thunder_live* L, const thunder_live_scope_spec* spec);
+typedef struct thunder_live_scope {
+  uint32_t size;                /* sizeof, set by the caller; fields past it are not written */
+  int32_t frames;               /* samples written to `mono` (the window length of the spec in force; 0 when none was delivered) */
+  int32_t sr;                   /* the engine rate */
+  uint32_t seq;                 /* counts windows delivered (a gap = the consumer polled too late for some, harmless) */
+  int64_t f;                    /* the HOST frame of the sample after the window's last one (as `f` of every record: live.h TIME) */
+  uint32_t lapped;              /* cumulative: windows the writer overwrote while they were read (the newest was delivered instead, or nothing) */
+  uint32_t reserved;
+} thunder_live_scope;
+/* CONSUMER (one thread: the shells' poller). 1: a window was ready since the last call; *out filled and `mono` gets out->frames floats, oldest first (float32, the worklet's Float32Array bits; zeros before the engine
+   has run that long). 0: none (off, or no new window yet). E_LIMIT: cap < the window (out->frames says the size; nothing consumed: call again with room). E_ARG: NULL out, size below 8, cap < 0, or cap > 0 with NULL mono.
+   Allocates nothing, takes no lock, never touches the audio thread but through atomics. */
+int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap);
 
 /* ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------ */
 

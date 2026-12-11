@@ -67,6 +67,15 @@ int main() {
   }
   CHECK(T("{\"t\":\"put.header\"}").kind == Translation::kIgnored && T("{\"t\":\"zzz\"}").kind == Translation::kIgnored && T("garbage").kind == Translation::kIgnored && T("{\"t\":\"play\" ").kind == Translation::kRefused, "ignored, and not JSON");
   CHECK(engineList(false).size() == 26 && engineList(true).size() == 30, "engine list");
+  // n1/spectrum-tap: scope.want {on, hz?, frames?} -> ScopeWant (a replacement state)
+  { auto t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":4096}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.st == 1 && t.call.hz == 30 && t.call.frames == 4096, "scope.want on");
+    t = T("{\"t\":\"scope.want\",\"on\":false}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.st == 0 && t.call.hz == 0 && t.call.frames == 0, "scope.want off, defaults 0");
+    t = T("{\"t\":\"scope.want\",\"hz\":10}"); CHECK(t.kind == Translation::kRefused, "no `on` refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":1}"); CHECK(t.kind == Translation::kRefused, "`on` must be a boolean");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":31}"); CHECK(t.kind == Translation::kRefused, "hz above 30 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}"); CHECK(t.kind == Translation::kRefused, "negative hz refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}"); CHECK(t.kind == Translation::kRefused, "frames below 128 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}"); CHECK(t.kind == Translation::kRefused, "frames above 8192 refuses"); }
   // M4: meters.want with the effect lists (a replacement state), fx.values (an ask), recovery.*
   { auto t = T("{\"t\":\"meters.want\",\"rate\":10}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersWant && t.call.hz == 10, "rate-only meters.want stays MetersWant");
     t = T("{\"t\":\"meters.want\",\"rate\":99,\"fx\":[3,\"m\"],\"dyn\":[5]}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersSet && t.call.hz == 30 && t.call.kinds == 3 && t.call.fxTracks == (((uint64_t)1 << 3) | ((uint64_t)1 << 32) | ((uint64_t)1 << 5)), "lists: union mask, both kinds, master as bit 32, rate clamped");

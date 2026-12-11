@@ -1587,6 +1587,11 @@ add_test(NAME clock_follow COMMAND test_clock_follow)
 thunder_live_test(test_clock_follow_alloc test_clock_follow_alloc.cpp)   # n1/clock-follow: no allocation on the audio path while clocks arrive
 add_test(NAME clock_follow_alloc COMMAND test_clock_follow_alloc)
 set_tests_properties(clock_follow_alloc PROPERTIES SKIP_RETURN_CODE 77)
+thunder_live_test(test_scope_tap test_scope_tap.cpp)   # n1/spectrum-tap: the master sample tap (live.h section 11): (L + R) / 2 of the output, pacing, lengths, off = bit-identical, a 1 kHz sine
+add_test(NAME scope_tap COMMAND test_scope_tap)
+thunder_live_test(test_scope_tap_alloc test_scope_tap_alloc.cpp)   # n1/spectrum-tap: no allocation on the audio path with the tap on, on / off / re-sent
+add_test(NAME scope_tap_alloc COMMAND test_scope_tap_alloc)
+set_tests_properties(scope_tap_alloc PROPERTIES SKIP_RETURN_CODE 77)
 thunder_live_test(test_live_metro_alloc test_live_metro_alloc.cpp)
 add_test(NAME live_metro_alloc COMMAND test_live_metro_alloc)
 set_tests_properties(live_metro_alloc PROPERTIES SKIP_RETURN_CODE 77)

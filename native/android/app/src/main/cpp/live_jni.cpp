@@ -1147,6 +1147,13 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeClockFol
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLxp(JNIEnv*, jobject, jint st) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lxp(L, st); });  TPA_JNI_CATCH("nativeLxp", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }
 
+// n1/spectrum-tap: scope.want {on, hz, frames} -> thunder_live_scope_set (a REPLACEMENT state; live.h section 11). The windows are polled by the engine's poller (live_engine.cpp pollLoop) and leave as `scope` events.
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeScopeSet(JNIEnv*, jobject, jboolean on, jdouble hz, jint frames) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  thunder_live_scope_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.on = on ? 1 : 0; sp.hz = hz; sp.frames = frames;
+  return eng->call([=](thunder_live* L) { return thunder_live_scope_set(L, &sp); });
+TPA_JNI_CATCH("nativeScopeSet", THUNDER_LIVE_E_MEMORY)
+}
 // fx.plan / fx.commit / fx.param / master.config (live.h section 5): the page's own JSON as bytes, passed through.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxPlan(JNIEnv* env, jobject, jint track, jbyteArray slots, jdouble bpm) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
