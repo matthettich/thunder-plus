@@ -199,6 +199,15 @@ class BridgeTranslatorTest {
         )) assertEquals(bad, where, refused(bad).where)
     }
 
+    @Test fun chainsTelWatching() {   // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md)
+        assertEquals(LiveCall.ChainsTel(1, -1, 0.0), call("{\"t\":\"chains.tel\",\"on\":true}"))
+        assertEquals(LiveCall.ChainsTel(1, 3, 16.0), call("{\"t\":\"chains.tel\",\"on\":true,\"track\":3,\"rate\":16}"))
+        assertEquals(LiveCall.ChainsTel(1, -1, 30.0), call("{\"t\":\"chains.tel\",\"on\":true,\"rate\":99}"))   // clamped, as meters.want
+        assertEquals(LiveCall.ChainsTel(0, -1, 0.0), call("{\"t\":\"chains.tel\",\"on\":false}"))
+        for (bad in listOf("{\"t\":\"chains.tel\"}", "{\"t\":\"chains.tel\",\"on\":1}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":32}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":1.5}", "{\"t\":\"chains.tel\",\"on\":true,\"track\":\"m\"}", "{\"t\":\"chains.tel\",\"on\":true,\"rate\":\"x\"}"))
+            assertEquals(bad, "chains.tel", refused(bad).where)
+    }
+
     @Test fun fxValuesAskCarriesItsId() {
         assertEquals(LiveCall.FxValues(1, 0, 1, doubleArrayOf(1.0), -1L, 17), call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}"))
         assertEquals(17, (call("{\"t\":\"fx.values\",\"id\":17,\"tr\":1,\"slot\":0,\"kind\":\"pump\",\"v\":[1]}") as LiveCall.FxValues).id)

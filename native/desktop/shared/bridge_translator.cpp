@@ -272,6 +272,15 @@ Translation translate(const std::string& raw) {
     c.kinds = has(j, "mask") ? ival(j, "mask", -1) : 15; if (c.kinds < 0 || c.kinds > 15) return refuse("fx.telOn: mask must be 0..15");
     return callOf(std::move(c));
   }
+  // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel {on: bool, track?: 0..31 (absent: every node), rate?: 0..30 a second (0 or absent: 16; clamped, as meters.want)}. n = on, track = the node (-1: every one), hz = the rate.
+  if (t == "chains.tel") {
+    c.op = Op::ChainsTel;
+    Json on = j.get("on"); if (!on.isBool()) return refuse("chains.tel: on must be a boolean");
+    c.n = on.asBool() ? 1 : 0; c.track = -1; c.hz = 0;
+    if (has(j, "track")) { Json tv = j.get("track"); if (!tv.isNull()) { const double d = tv.isNum() ? tv.asNum() : NAN; if (!(d >= 0 && d <= 31 && d == std::floor(d))) return refuse("chains.tel: track must be 0..31"); c.track = (int)d; } }
+    if (has(j, "rate")) { Json rv = j.get("rate"); if (!rv.isNull()) { if (!rv.isNum() || std::isnan(rv.asNum())) return refuse("chains.tel: rate must be a number"); const double r = rv.asNum(); c.hz = r < 0 ? 0.0 : r > 30 ? 30.0 : r; } }
+    return callOf(std::move(c));
+  }
   if (t == "recovery.put") {
     c.op = Op::RecoveryPut; Json p = j.get("project");
     if (!p.isStr() || p.asStr().empty() || p.asStr().size() > kRecoveryMaxChars) return ign;   // not stored: the older copy stays (the page's RCV_MAX)

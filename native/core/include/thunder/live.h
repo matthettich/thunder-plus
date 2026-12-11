@@ -466,7 +466,7 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
    NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
-#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW) */
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW; 29 CHAINS_TEL, n1/chains-readouts) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -980,6 +980,49 @@ int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, co
 int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame);
 /* ANY thread. Fills `out` (its `size` first; E_ARG for a NULL or a size below 4). */
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out);
+
+/* ---- 11. CHAINS TELEMETRY: THE CHAINS SCREEN'S LIVE READ-OUTS (n1/chains-readouts; THUNDER_LIVE_CAP_CHAINS_TEL; docs/port/CHAINS-TELEMETRY.md) ------------------------------------------------------------- */
+/* What the page's chains worklet reports with `telemetry` on (chains-worklet.js ChainsEngine.telemetry): the live value of every modulated slider (`mods`), the displays of the Meter / Limiter and the dynamics modules
+   (`shows`), the jack meters (`jacks`) and the bypassed modules (`byp`). The audio thread keeps them in fixed places of the nodes (running jack peaks per port, the module objects' own accumulators) and, while
+   watched, at the rate asked for, copies them into one frame of a triple buffer; chains_tel_poll (CONSUMER: the one thread that calls thunder_live_poll) takes the newest. Nothing is posted while nobody watches.
+   Needs F_CHAINS (E_STATE without it). Watching a node also gives it the page's telemetry run list (the modules a Sidechain In or a Scope reads run although no cable leads them to a Chain Out), exactly as the worklet's
+   telemetry does.
+   chains_tel (CONTROL). on 0: stop watching (a frame already made is not handed out). on 1: watch; `track` -1 watches every track that has a chains node (mods and shows from the first node that has each module, the jacks' loudest
+   reading across the nodes, byp the union: the page's rule), 0 .. 31 watches that track's node alone. `rate_hz`: frames per second, 0 (16) or up to 30; a rate that is NaN, negative or above 30 is E_ARG. A re-sent identical
+   request changes nothing (the pacing goes on). E_ARG: on not 0 / 1, track outside -1 .. 31, a bad rate. E_BUSY: the command ring is full (nothing changed). Applied at the top of the next quantum.
+   chains_tel_poll (CONSUMER, ONE thread; no allocation, no lock): `out->size` must be sizeof(thunder_live_chtel_frame) (E_ARG otherwise: the struct is not extensible in place). Returns 1 with the newest unread frame (older ones
+   are dropped, `seq` shows the gap), 0 when there is none, E_ARG, E_STATE (no F_CHAINS). A frame made for an earlier watching is never handed out. THE FRAME (the worklet's shapes): `mods` is the table of the patch's modules in
+   patch order (id, and flags bit 0 = bypassed now: the worklet's `byp`); `pars` [mod, name, value] one per modulated parameter (`mods` of the worklet, value as the worklet's io.pm); `shows` [mod, values] for a module whose object has
+   a display (the compressor, bus comp, glue, noise gate, limiter and meter: other modules with a `show` in the worklet are not reported yet, see CHAINS-TELEMETRY.md); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
+   carried more than 1e-4 since the last frame (peak rounded to 0.001 and held to 4, as the worklet's; port 'scbus' is the Source bus of a module whose Source is a send or a track). Entries past a limit are dropped and counted
+   in `dropped`; a node whose patch differs from the first node's (a swap in flight) is skipped for that frame and counted in `mismatch`. `load` is not here: the page reads the CPU load itself (ncCpu). */
+#define THUNDER_LIVE_CAP_CHAINS_TEL 0x20000000u   /* bit 29 (25 NOTE_ON, 26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL): thunder_live_chtel_frame / chains_tel_poll exist (set in every build) */
+#define THUNDER_LIVE_CHTEL_MODS 512        /* modules of one frame (a patch has up to 1024: the rest are not reported) */
+#define THUNDER_LIVE_CHTEL_PARS 256        /* modulated parameters of one frame */
+#define THUNDER_LIVE_CHTEL_SHOWS 64        /* displays of one frame */
+#define THUNDER_LIVE_CHTEL_SHOWV 8         /* values of one display */
+#define THUNDER_LIVE_CHTEL_JACKS 1024      /* jack readings of one frame */
+#define THUNDER_LIVE_CHTEL_ID 40           /* a module id (NUL-terminated, at most 39 bytes: a longer id is not reported) */
+typedef struct thunder_live_chtel_mod { char id[THUNDER_LIVE_CHTEL_ID]; uint32_t flags; } thunder_live_chtel_mod;                      /* flags bit 0: bypassed now. 44 bytes */
+typedef struct thunder_live_chtel_par { uint16_t mod; uint16_t pad0; uint32_t pad1; char name[24]; double v; } thunder_live_chtel_par;   /* mod = index into mods[]. 40 bytes */
+typedef struct thunder_live_chtel_show { uint16_t mod; uint16_t n; float v[THUNDER_LIVE_CHTEL_SHOWV]; } thunder_live_chtel_show;       /* n values of v. 36 bytes */
+typedef struct thunder_live_chtel_jack { uint16_t mod; uint8_t dir; uint8_t pad; char port[16]; float peak; } thunder_live_chtel_jack;   /* dir 0 out, 1 in. 24 bytes */
+typedef struct thunder_live_chtel_frame {
+  uint32_t size;                          /* sizeof(thunder_live_chtel_frame), set by the caller */
+  uint32_t seq;                           /* the frames of this watching, from 1 (a gap: frames the reader did not take in time) */
+  int32_t track;                          /* -1: every node merged, else the one watched track */
+  int32_t nodes;                          /* nodes whose data is in the frame */
+  int32_t n_mods, n_pars, n_shows, n_jacks;   /* used entries of the four arrays */
+  uint32_t dropped;                       /* entries left out for want of room (this frame) */
+  uint32_t mismatch;                      /* nodes skipped because their patch differs from the first node's (this frame) */
+  double sr;                              /* the engine's sample rate */
+  thunder_live_chtel_mod mods[THUNDER_LIVE_CHTEL_MODS];
+  thunder_live_chtel_par pars[THUNDER_LIVE_CHTEL_PARS];
+  thunder_live_chtel_show shows[THUNDER_LIVE_CHTEL_SHOWS];
+  thunder_live_chtel_jack jacks[THUNDER_LIVE_CHTEL_JACKS];
+} thunder_live_chtel_frame;
+int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz);
+int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out);
 
 /* ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------ */
 

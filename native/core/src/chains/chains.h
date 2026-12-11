@@ -18,10 +18,11 @@
 
 #include "modfx/modfx.h"
 #include "rt/json.h"
+#include "thunder/live.h"
 #include "waves/waves.h"
 
 namespace thunder {
-namespace waves { class PatchImpl; struct ModTable; namespace detail { struct ModNode; } }
+namespace waves { class PatchImpl; struct ModTable; namespace detail { struct ModNode; struct Slot; } }
 namespace chains {
 
 using waves::Host;
@@ -71,6 +72,21 @@ struct CCtx : WCtx {
   float* busR(int k) const { if (!bw[k]) { bw[k] = 1; bwl[(*nbw)++] = k; } return busesR + (size_t)k * kBlock; }
 };
 
+// TELEMETRY (n1/chains-readouts, docs/port/CHAINS-TELEMETRY.md): what the worklet's ChainsEngine.telemetry() reports (mods, shows, jacks, byp), kept in fixed places and read by the audio thread itself.
+// While the engine is watched (setTelRt) every module that runs adds the loudest sample of each out port and each patched in port to its places in PatchImpl::tpk (sized on the control thread: sizeTel, at every
+// patch preparation); telCollect copies the engine's readings into a frame (the public thunder_live_chtel_frame) and starts the peaks over. All on the audio thread: no allocation, no lock, no atomic but the one flag.
+// kTelDense: the most jack places one patch has (its first kTelMods modules, in patch order, up to this many); a module past either limit has no jack meters (the frame counts it in `dropped`).
+constexpr int kTelMods = THUNDER_LIVE_CHTEL_MODS, kTelDense = 16384;
+// The scratch of ONE frame's merge over several nodes (made once, with the host; the audio thread only fills it).
+struct TelMerge {
+  thunder_live_chtel_frame* F = nullptr;       // the frame being made (the caller clears it with telBegin)
+  float dense[kTelDense];                      // the loudest jack reading of each place across the nodes read so far (layout of the first node's patch)
+  uint8_t seenPar[kTelMods], seenShow[kTelMods];   // the module already has its parameters / display from an earlier node
+  int refMods = 0, refDense = 0; bool have = false; int nodes = 0; const waves::PatchImpl* ref = nullptr;   // ref: the first node's patch (module ids, port names); only used inside one collect step on the audio thread
+};
+void telBegin(TelMerge& M, thunder_live_chtel_frame* F, double sr, int track);   // clears the frame's counts and the merge's scratch (fixed sizes, no allocation)
+void telEnd(TelMerge& M);                    // writes the jack entries (the dense maxima, with the first node's port names) into the frame: call once after every node's telCollect
+
 struct EngineOptions { Transport transport; Quality quality = Quality::Full; int focus = -1; };
 struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0, droppedTakes = 0, nanScrubs = 0; };   // nanScrubs: non-finite samples zeroed at the node output (scrubOut; the JS per-module _scrub is not ported yet)   // droppedTakes: a finished Resample take that found the 16-place take queue full (its buffers are marked free again in place: nothing is freed, nothing allocated)
 
@@ -98,6 +114,9 @@ class ChainsEngine {
   void setTransportTempo(double t) { transport_.tempo = t; }
   void setQuality(Quality q) { quality_ = q; }
   void setTelemetry(bool on);
+  void setTelRt(bool on);                    // n1/chains-readouts (AUDIO or before the first block): watch this engine for telemetry (see TELEMETRY above). On: the page's telemetry run list, the jack peaks counted; the peaks start from zero
+  bool telRt() const { return telRt_.load(std::memory_order_relaxed); }
+  bool telCollect(TelMerge& M);              // AUDIO: this engine's readings into the frame M.F (the first node gives the module table; later nodes whose patch has the same modules add to it): false when this node's patch differs from the first's
   void setFocus(int track);
   bool handleMessage(Json m);   // the protocol's ops: patch, add, remove, connect, disconnect, param, text, params, quality, transport, telemetry, tapmap, busmap
   void setTapMap(const int* tracks, int n);   // the host's 'tapmap': channel i of input 2 carries tracks[i]'s own sound (never called: channel k is track k)
@@ -166,9 +185,11 @@ class ChainsEngine {
   void refresh();
   static const float* keyCb(void* user, double sck);
   void bindCtx();
+  static void sizeTel(waves::PatchImpl& P);          // n1/chains-readouts: the jack places of a patch (control thread; allocates)
+  void telJacks(waves::PatchImpl& G, waves::detail::ModNode& m, waves::detail::Slot& s, int frames, bool sc);   // AUDIO: the running jack peaks of one module after its run
   void prepareDerived(waves::PatchImpl& P) const;   // the run list and the bypass numbers of a patch (control thread; allocation-free after compile)
   double sr_; bool valid_ = true; Host* host_; std::unique_ptr<Host> ownHost_;
-  Transport transport_; Quality quality_; bool telemetryOn_ = false; int focus_ = -1;
+  Transport transport_; Quality quality_; bool telemetryOn_ = false; int focus_ = -1; std::atomic<bool> telRt_{false};
   std::unique_ptr<waves::PatchImpl> p_;
   std::unique_ptr<float[]> busesL_, busesR_; uint8_t bw_[kChannels] = {}; int bwl_[kChannels] = {}; int nbw_ = 0;
   float sendPrev_[kSends * kBlock] = {}; bool standalone_ = false; const float* sendInExt_[kSends] = {}; bool sendInSet_ = false;

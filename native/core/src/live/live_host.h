@@ -69,6 +69,7 @@ enum class LiveCmdType : uint8_t {
   ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
   NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact)
   NoteOff,      // n1/note-on: i0 = track, i2 = column mask (0: the track's every voice; bit k: the voices started with column k); at = when
+  ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
@@ -109,6 +110,16 @@ struct FxTelSub {
   // CONSUMER ONLY
   uint32_t front = 2, cgen = 0;
   FxTelSub() { for (int k = 0; k < kFxTelRings; k++) { fw[k].store(0); fr[k].store(0); } }
+};
+/* n1/chains-readouts: the chains telemetry frames (live.h section 11). Made with the host (F_CHAINS), never reallocated. AUDIO writes the triple buffer's back frame at the asked rate (postChainsTel), CONSUMER (chains_tel_poll's thread)
+   takes the middle frame, CONTROL publishes `gen` (0: off). Wait-free both ways, as FxTelSub. bufGen[i] is the generation frame i was made for: a frame of an earlier watching is never handed out. */
+struct ChainsTelBank {
+  std::atomic<uint32_t> gen{0};
+  thunder_live_chtel_frame buf[3]; uint32_t bufGen[3] = {0, 0, 0};
+  std::atomic<uint32_t> mid{1};                        // the middle frame's index | 4 when it holds a frame the consumer has not taken
+  chains::TelMerge merge;                              // AUDIO: the merge's scratch
+  bool on = false; int track = -1; double hz = 16; uint32_t agen = 0, seq = 0, bk = 0; int64_t due = 0;   // AUDIO ONLY
+  uint32_t front = 2;                                  // CONSUMER ONLY
 };
 struct FxHoldWait { int track, slot, pt, kind; float a, b, c, d; int tries; };   // ML: a hold that met the pump gate closed (AUDIO ONLY)
 
@@ -289,6 +300,9 @@ class LiveHost {
   int fxTelOn(int track, int slot, const char* type, int back, uint32_t mask);
   int fxTelOff(int track, int slot);
   int fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap);
+  /* n1/chains-readouts: chains_tel (CONTROL) and chains_tel_poll (CONSUMER), live.h section 11 */
+  int chainsTel(int on, int track, double rate_hz);
+  int chainsTelPoll(thunder_live_chtel_frame* out);
   /* ML-3d: what MASTER learned (docs/port/MASTER-LEARN-NATIVE.md 3(d)). learnNote: fxHold's bookkeeping (CONTROL); serviceLearn: called by collect() (CONTROL; may hold the pump gate for a few quanta while stopped); fxStatePoll: ANY thread. */
   void learnNote(int track, int slot, int pt, int kind, double a);
   int serviceLearn();   // per armed LEARN (stopped): stAsk WITHOUT the pump gate; only when it says stopped, silent and the instance exists is the gate taken (the ask repeated inside it, then pump::tel / state_get). No answer (-1): retried after 0.5 s, 1 s, 2 s, then every 4 s (noAns).
@@ -374,6 +388,7 @@ class LiveHost {
   void postMeters();                                          // step 9: the bank's events as METERS records
   /* M1 */ void applyMetersSet(const LiveCmd& c);                // AUDIO, step 1: setLevels / setTelemetry on the hosts whose watching changed; METERS rate as `meters`
   /* M3 */ void postChainsMeters(int64_t qEnd);                  // AUDIO, step 9 after postFxMeters: CHLVL for the watched tracks that have a chains node (ChainsHost::popPeaks); nothing for the others
+  /* n1/chains-readouts */ void applyChainsTel(const LiveCmd& c); void postChainsTel(int64_t qEnd);   // AUDIO: step 1 (the command), step 9 after postChainsMeters (the frame)
   /* M2 */ void postMasterMeters(int64_t qEnd);                  // AUDIO, step 9 after postChainsMeters: MASTERM for each message the mastering processor made (MasterProcessor::popMeter); nothing while unwatched
   /* M1 */ void postFxMeters(int64_t qEnd);                       // AUDIO, step 9 after postMeters: FXLVL / FXDYN for the watched hosts only (a copy of FxHost's own post; no pop for an unwatched host)
   // ---- C2: the chains host (audio) ----
@@ -501,6 +516,8 @@ class LiveHost {
   /* ML */ struct TelCtl { int track = -1, slot = -1; } telCtl_[kFxTelSubs]; uint32_t telGenNext_ = 0;   // CONTROL ONLY: which slot each subscription watches
   /* ML */ FxHoldWait holdWait_[8]; int nHoldWait_ = 0; uint32_t fxHoldMiss_ = 0, fxHoldDrop_ = 0;   // AUDIO ONLY
   /* ML */ uint32_t telCursor_ = 0;
+  /* n1/chains-readouts */ std::unique_ptr<ChainsTelBank> chTel_;   // F_CHAINS: made by create() (~250 KB)
+  /* n1/chains-readouts */ bool chTelCtlOn_ = false; int chTelCtlTrack_ = -1; double chTelCtlHz_ = 0; uint32_t chTelGenNext_ = 0;   // CONTROL ONLY: the watching asked for last
   /* ML-3d */ struct LearnEnt { int track = -1, slot = -1, pt = -1; bool armed = false, sawPlay = false; int retries = 0, noAns = 0; int64_t nextNs = 0; };   // noAns: consecutive asks the audio side did not answer (back-off)
   /* ML-3d */ int stAsk(const LearnEnt& e, int& h);   // CONTROL: FxStateAsk round trip, no gate
   /* ML-3d */ LearnEnt learn_[8];                                  // CONTROL ONLY: the LEARNs started (fx_hold kind 3 a 1) whose result is not read yet

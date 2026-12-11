@@ -74,6 +74,8 @@ object BridgeTranslator {
         data class FxHold(val track: Int, val slot: Int, val type: String, val kind: Int, val a: Double, val b: Double, val c: Double, val d: Double) : LiveCall()
         data class FxTelOn(val track: Int, val slot: Int, val type: String, val back: Int, val mask: Int) : LiveCall()
         data class FxTelOff(val track: Int, val slot: Int) : LiveCall()
+        /** n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel {on, track?, rate?}; [track] -1 watches every node. */
+        data class ChainsTel(val on: Int, val track: Int, val rate: Double) : LiveCall()
         data class PadsCommit(val n: Int) : LiveCall()
         class PadChop(val pad: Int, val loopSecs: Double, val nSlices: Int, val slices: DoubleArray) : LiveCall()
         data class PdcSet(val mode: Int) : LiveCall()
@@ -322,6 +324,14 @@ object BridgeTranslator {
                     val mask = if (j.has("mask")) j.optInt("mask", -1) else 15; if (mask !in 0..15) return refuse("fx.telOn: mask must be 0..15")
                     call(LiveCall.FxTelOn(tr, slot, type, back, mask))
                 }
+            }
+            "chains.tel" -> {   // n1/chains-readouts: {on: bool, track?: 0..31 (absent: every node), rate?: 0..30 a second (0 or absent: 16; clamped, as meters.want)}
+                val on = j.opt("on"); if (on !is Boolean) return refuse("chains.tel: on must be a boolean")
+                var track = -1
+                if (j.has("track") && !j.isNull("track")) { val x = j.opt("track"); if (x !is Number || x.toDouble() != Math.floor(x.toDouble()) || x.toDouble() < 0 || x.toDouble() > 31) return refuse("chains.tel: track must be 0..31"); track = x.toInt() }
+                var rate = 0.0
+                if (j.has("rate") && !j.isNull("rate")) { val x = j.opt("rate"); if (x !is Number || x.toDouble().isNaN()) return refuse("chains.tel: rate must be a number"); rate = Math.min(30.0, Math.max(0.0, x.toDouble())) }
+                call(LiveCall.ChainsTel(if (on) 1 else 0, track, rate))
             }
             "buf.use" -> {
                 val kind = j.optString("kind", "pad")

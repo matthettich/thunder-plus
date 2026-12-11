@@ -59,6 +59,8 @@ object LiveNative {
     external fun nativeFxHold(track: Int, slot: Int, type: String, kind: Int, a: Double, b: Double, c: Double, d: Double): Int
     external fun nativeFxTelOn(track: Int, slot: Int, type: String, back: Int, mask: Int): Int
     external fun nativeFxTelOff(track: Int, slot: Int): Int
+    /** n1/chains-readouts: thunder_live_chains_tel (docs/port/CHAINS-TELEMETRY.md): on 0 / 1, track -1 (every node) or 0..31, rate 0 (16) .. 30 a second. A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY). The frames come back as chains.tel events. */
+    external fun nativeChainsTel(on: Int, track: Int, rate: Double): Int
     external fun nativeFxPlan(track: Int, slotsJson: ByteArray, bpm: Double): Int
     external fun nativeFxCommit(track: Int, at: Long): Int
     external fun nativeFxParam(track: Int, slot: Int, p: DoubleArray, at: Long): Int
