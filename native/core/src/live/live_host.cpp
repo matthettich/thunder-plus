@@ -83,6 +83,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     h->maxSongBytes_ = o.max_song_bytes ? o.max_song_bytes : (uint64_t)THUNDER_LIVE_MAX_SONG_BYTES;
     h->players_.reset(new Players(nullptr, sr, maxVoices));        // no pads until the first snapshot: PadsHost::create publishes an EMPTY one, the first quantum adopts it
     h->players_->setLiveOverridesRoute(true);                      // live engines (padLive): a pad the live pool has plays its engine; its buffer (the rendered twin) is the sampler route's sound otherwise
+    h->handSong_.reset(new (std::nothrow) Song); if (!h->handSong_) return fail("out of memory");   // n1/note-on
     h->players_->setDropLate(true);                                // ruling D-4: a note more than 0.15 s late is not played (stats.notes_late)
     h->players_->setStretchAsk(&h->stAsk_);                        // STRETCH: a note whose stretched buffer is missing asks the control side for it (collect)
     if (o.flags & THUNDER_LIVE_F_PAGE_TIMING) h->players_->pool().setPageTiming(true);
@@ -765,6 +766,17 @@ int LiveHost::perf(int what, int index, double v, int64_t at) {
 int LiveHost::lxp(int semitones) {
   if (semitones < -128 || semitones > 127) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::Lxp; c.at = -1; c.i0 = semitones; return push(c);
+}
+int LiveHost::noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at) {
+  if (track < 0 || track >= THUNDER_LIVE_TRACKS || pad < 0 || pad >= kRenderPads || !finite(note) || note < 0 || note > 127 || !finite(vel) || vel < 0 || vel > 1
+      || pan < -1 || pan > 255 || col < -1 || col > 7 || (flags & ~3) != 0) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::NoteOn; c.at = at; c.i0 = track; c.i1 = pad; c.x = note; c.y = vel;
+  c.i2 = (flags & 3) | ((col + 1) << 8) | ((pan + 1) << 16);
+  return push(c);
+}
+int LiveHost::noteOff(int track, int colMask, int64_t at) {
+  if (track < 0 || track >= THUNDER_LIVE_TRACKS || colMask < 0 || colMask > 255) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::NoteOff; c.at = at; c.i0 = track; c.i2 = colMask; return push(c);
 }
 int LiveHost::stopTrack(int track, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
@@ -1459,6 +1471,23 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (runner_.seq()) { Seq* s = runner_.seq(); if (c.i0 == THUNDER_LIVE_PERF_XF) s->setXf(c.x); else if (c.i0 == THUNDER_LIVE_PERF_MACRO) s->setMac(c.i1, c.x); else s->setFill(c.x != 0); } else cmdsNoSeq_++;
       break;
     case LiveCmdType::StopTrack: players_->stopTrack(c.i0, at); break;
+    case LiveCmdType::NoteOn: {   // n1/note-on. The page's coreTake happens inside Players::note (mono: the track's voices give way at `at`, the choke group too), then the voice starts on its sample
+      // sample-exact: the voice starts at the first sample whose time is >= e.t, and `at` = atF / sr in doubles can land a hair above the exact frame time (tb0 + i * dt), which started the note one sample late.
+      // 0.01 of a sample earlier is the same frame in every case and immune to that rounding.
+      SeqEvent e; e.type = SEV_NOTE; e.t = ((double)atF - 0.01) / sr_; e.track = c.i0; e.pad = (double)c.i1; e.ii = -1;
+      const double rel = c.x - 48;                                  // seq.cpp ROOT = 48: the pad as recorded
+      e.rate = std::pow(2.0, rel / 12); e.mn = c.x + 12; e.vel = c.y; e.gain = c.y;
+      e.poly = (c.i2 & 1) != 0; e.rev = (c.i2 & 2) != 0; e.col = ((c.i2 >> 8) & 15) - 1; e.acc = c.y >= 0.75;
+      const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
+      const double bpm = runner_.seq() ? runner_.seq()->bpm() : 120.0;
+      if (e.rev) { e.has |= SH_RVD; e.rvd = 4 * 15.0 / bpm; }   // a live engine's reversed note lasts four lines (PLY X1 default)
+      if (players_->handNote(e, bpm, *handSong_)) handNotes_++;
+      break; }
+    case LiveCmdType::NoteOff: {
+      SeqEvent e; e.type = SEV_OFF; e.t = at; e.track = c.i0;
+      if (c.i2 != 0) { e.has |= SH_COLS; e.cols = (uint8_t)c.i2; }
+      players_->handOff(e); handOffs_++;
+      break; }
     case LiveCmdType::MixSet: {
       MixSet m; m.tr = c.i0; m.k = static_cast<MixKey>(c.i1); m.i = c.i2; m.v = c.x; m.ramp = c.y; m.at = at;   // sample-accurate from `at` (a time before this quantum is its start)
       mix_->set(m);

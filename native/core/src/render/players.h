@@ -50,6 +50,10 @@ class Players {
 
   // A note, off, mod or stp event (any other type: returns false, nothing done). `seq` gives the arp table and the bpm the voices read.
   bool dispatch(const SeqEvent& e, const Seq& seq, const Song& song);
+  // HAND-PLAYED NOTES (n1/note-on). handNote: a SEV_NOTE that no sequencer made (a key or a pad played by hand), through the very same note() as a song's note (same routes, same mono takeover of the track's voices
+  // and choke group, same polyphony cap, same lateness rule); no Seq is needed (no arpeggio table, the tempo is given). handOff: a SEV_OFF (track, optional SH_COLS mask). Audio thread, allocation-free.
+  bool handNote(const SeqEvent& e, double bpm, const Song& song);
+  void handOff(const SeqEvent& e);
   // RESET TRACK (web #251: the core's message {op:'stp', track, t}): this track's voices in BOTH pools let go as STOP lets them go (a voice booked to start later never sounds). Not the sequencer's STP
   // command (that is dispatch(SEV_STP), stop = false). Control / audio thread between blocks, as dispatch(); allocation-free. The pump NOTES FROM routing (the page's pmNotes) has no native counterpart yet.
   void stopTrack(int track, double t) { pool_.stopTrack(track, t); sfpool_.stopTrack(track, t); live_->stopTrack(track, t); }
@@ -84,7 +88,7 @@ class Players {
   void setStretchAsk(StretchAskRing* r) { stAsk_ = r; }
 
  private:
-  void note(const SeqEvent& e, const Seq& seq, const Song& song);
+  void note(const SeqEvent& e, const double* arp, double bpm, const Song& song);
   void capPoly(const SeqEvent& e);                       // a poly note: the track's cap of four is shared by both pools, oldest first (core-processor.js :442-443, :582-583: one list)
   void takeAll(const SeqEvent& e, int pad);              // a note the sampler does not play: the track's voices in BOTH pools give way (one voice list in the JS)
   const RenderPads* pads_;

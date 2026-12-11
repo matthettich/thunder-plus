@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/test_android_a5_xrun.dir/test_android_a5_xrun.cpp.o -o test_android_a5_xrun 
