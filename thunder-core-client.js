@@ -448,20 +448,22 @@
     });
     on('err', function (m) {
       if (!m) return;
-      if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }   // build 801: a refused hand-played note is that note only
+      if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }
+      if (m.where === 'scope.want') { onScopeErr(m); return; }   // build 802: a refused scope.want is the scope only   // build 801: a refused hand-played note is that note only
       if (m.fatal) return died('' + (m.where || 'error'));
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
+    on('scope', onScope);   // build 802: the master's samples for the scope / spectrum screens
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset();   // (the shell's follow is off again with the engine)
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset(); scopeDown();   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -528,6 +530,7 @@
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
     NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
+    SC.refused = false; SC.errN = 0; scopeUp();   // build 802: and scope.want (a shell that has the tap holds none after a hello: the wish goes again)
     ckTimer(clockFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
     log('native core client: on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ')'); plog('on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ') at ' + ms(nowMs()) + ', hello answered after ' + ms(D.replyAt - D.helloAt));
@@ -1130,6 +1133,105 @@
     if (NO.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
     if (m.where === 'note.on' && /not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) NO.refused = true;
   }
+  /* SCOPE / SPECTRUM (build 802; hello caps.scope; native live.h section 11, docs/port/SCOPE-TAP.md on `native`): a native run makes no page master, so the page's scope and spectrum screens read nothing. The core ships the master's mono samples
+     (`scope` events: base64 float32, the newest `n` samples, oldest first, `hz` windows a second); the page makes the FFT. NC.scopeAn(kind, fftSize, tau) returns an AnalyserNode-like object the existing drawing code calls unchanged
+     (fftSize, frequencyBinCount, smoothingTimeConstant, minDecibels / maxDecibels, getFloat / getByte TimeDomain / Frequency Data), or null (no cap, engine down, the page plays it on its own analyser).
+     Each call is a LEASE for that kind of screen (SC_LEASE_MS): while any lease is live `scope.want {on:true, hz, frames}` is on with the largest fftSize asked (128 .. 8192); when the last lapses (the screen is hidden, STOP, METERS off) `{on:false}`
+     goes: the tap and the FFT cost nothing while no view asks. The wish is re-sent after hello and engine up. The FFT runs only when a window newer than the last one is read, and smoothing advances once per window (Web Audio's rule). */
+  var SC_LEASE_MS = 700, SC_HZ = 24;
+  var SC = { leases: {}, objs: {}, sent: null, win: null, wid: 0, t: 0, refused: false, errN: 0 };
+  function scopeCap() { return !!(NC.on && NC.caps && NC.caps.scope === true && !SC.refused); }
+  function scopeNeed() {
+    var n = nowMs(), fr = 0, any = false, k;
+    for (k in SC.leases) { if (n - SC.leases[k].at <= SC_LEASE_MS) { any = true; if (SC.leases[k].fft > fr) fr = SC.leases[k].fft; } else delete SC.leases[k]; }
+    return { on: any, frames: fr };
+  }
+  function scopeSync() {
+    if (!tc || down() || !scopeCap()) return;
+    var w = scopeNeed(), sg = w.on ? 'on:' + w.frames : 'off';
+    if (SC.sent === sg || (SC.sent === null && !w.on)) return;   // nothing was ever asked and nothing is wanted: the shell's own state stands
+    SC.sent = sg;
+    if (w.on) send({ t: 'scope.want', on: true, hz: SC_HZ, frames: w.frames }); else { send({ t: 'scope.want', on: false }); SC.win = null; }
+  }
+  function scopeTick() { SC.t = 0; scopeSync(); if (scopeNeed().on) SC.t = setTimeout(scopeTick, 300); }
+  function scopeDown() { SC.sent = null; SC.win = null; clearTimeout(SC.t); SC.t = 0; }   // the engine went down: nothing is held there
+  function scopeUp() { SC.sent = null; SC.win = null; scopeSync(); if (scopeNeed().on && !SC.t) SC.t = setTimeout(scopeTick, 300); }   // rebuilt / hello: the wish goes again
+  function scopeReset() { scopeDown(); SC.leases = {}; SC.refused = false; SC.errN = 0; }
+  function onScopeErr(m) {
+    if (SC.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
+    if (/not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) SC.refused = true;
+    SC.sent = null;
+  }
+  function onScope(m) {
+    if (!m || SC.sent === null || SC.sent === 'off' || typeof m.b !== 'string') return;
+    var n = m.n | 0; if (n < 1 || n > 8192) return;
+    try {
+      var bin = atob(m.b), u = new Uint8Array(bin.length), i;
+      if (u.length !== n * 4) return;
+      for (i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
+      SC.win = { id: ++SC.wid, f: +m.f || 0, sr: +m.sr > 0 ? +m.sr : (NC.sr || 48000), data: new Float32Array(u.buffer, 0, n) };
+    } catch (e) { /* a bad window is dropped */ }
+  }
+  function scopeFft(re, im, n) {   // in place radix-2
+    var i, j = 0, k, len, t;
+    for (i = 1; i < n; i++) { k = n >> 1; for (; j & k; k >>= 1) j ^= k; j ^= k; if (i < j) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (len = 2; len <= n; len <<= 1) {
+      var ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
+      for (i = 0; i < n; i += len) {
+        var cr = 1, ci = 0;
+        for (k = 0; k < h; k++) {
+          var a = i + k, b = a + h, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+          t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+  }
+  function scopeBlock(o) {   // the last fftSize samples of the newest window (left-padded with zeros), as the AnalyserNode's time-domain block
+    var n = o.fftSize, w = SC.win, d = o._blk;
+    if (!d || d.length !== n) d = o._blk = new Float32Array(n);
+    d.fill(0);
+    if (w) { var wn = w.data.length, take = Math.min(n, wn); d.set(w.data.subarray(wn - take), n - take); }
+    return d;
+  }
+  function scopeSpectrum(o) {   // smoothed linear magnitudes, advanced once per new window
+    var n = o.fftSize, N = n >> 1;
+    if (!o._sm || o._sm.length !== N) { o._sm = new Float32Array(N); o._wid = -1; }
+    if (!SC.win || o._wid === SC.win.id) return o._sm;
+    o._wid = SC.win.id;
+    var blk = scopeBlock(o), re = o._re, im = o._im, bw = o._bw, i;
+    if (!re || re.length !== n) { re = o._re = new Float64Array(n); im = o._im = new Float64Array(n); }
+    if (!bw || bw.length !== n) { bw = o._bw = new Float64Array(n); for (i = 0; i < n; i++) { var x = i / n; bw[i] = 0.42 - 0.5 * Math.cos(2 * Math.PI * x) + 0.08 * Math.cos(4 * Math.PI * x); } }   // Blackman, alpha 0.16
+    for (i = 0; i < n; i++) { re[i] = blk[i] * bw[i]; im[i] = 0; }
+    scopeFft(re, im, n);
+    var tau = o.smoothingTimeConstant; tau = tau >= 0 && tau <= 1 ? tau : 0.8;
+    for (i = 0; i < N; i++) o._sm[i] = tau * o._sm[i] + (1 - tau) * (Math.sqrt(re[i] * re[i] + im[i] * im[i]) / n);
+    return o._sm;
+  }
+  function scopeMake() {
+    var o = { fftSize: 2048, smoothingTimeConstant: 0.8, minDecibels: -100, maxDecibels: -30, native: true };
+    Object.defineProperty(o, 'frequencyBinCount', { get: function () { return this.fftSize >> 1; }, enumerable: true });
+    Object.defineProperty(o, 'sr', { get: function () { return SC.win ? SC.win.sr : (NC.sr || 48000); }, enumerable: true });
+    o.getFloatTimeDomainData = function (buf) { var d = scopeBlock(this), n = Math.min(buf.length, d.length), i; for (i = 0; i < n; i++) buf[i] = d[i]; };
+    o.getByteTimeDomainData = function (buf) { var d = scopeBlock(this), n = Math.min(buf.length, d.length), i, v; for (i = 0; i < n; i++) { v = Math.round(128 * (1 + d[i])); buf[i] = v < 0 ? 0 : v > 255 ? 255 : v; } };
+    o.getFloatFrequencyData = function (buf) { var s = scopeSpectrum(this), n = Math.min(buf.length, s.length), i; for (i = 0; i < n; i++) buf[i] = 20 * Math.log10(s[i]); };
+    o.getByteFrequencyData = function (buf) {
+      var s = scopeSpectrum(this), n = Math.min(buf.length, s.length), lo = this.minDecibels, hi = this.maxDecibels, i, v;
+      for (i = 0; i < n; i++) { v = s[i] > 0 ? Math.round(255 * (20 * Math.log10(s[i]) - lo) / (hi - lo)) : 0; buf[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    };
+    return o;
+  }
+  NC.scopeAn = function (kind, fft, tau) {
+    if (!scopeCap() || !tc || down()) return null;
+    fft = Math.max(128, Math.min(8192, Math.pow(2, Math.round(Math.log(+fft || 2048) / Math.LN2))));
+    var o = SC.objs[kind] || (SC.objs[kind] = scopeMake());
+    if (o.fftSize !== fft) { o.fftSize = fft; o._wid = -1; }
+    if (o.smoothingTimeConstant !== tau && tau >= 0 && tau <= 1) o.smoothingTimeConstant = tau;
+    SC.leases[kind] = { at: nowMs(), fft: fft };
+    scopeSync(); if (!SC.t) SC.t = setTimeout(scopeTick, 300);
+    return o;
+  };
+  NC.scopeState = function () { return { sent: SC.sent, leases: Object.keys(SC.leases), win: SC.win ? SC.win.id : 0 }; };
   function mtrNote(force) {
     ckNote(); metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
@@ -1146,7 +1248,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { noteReset(); NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { noteReset(); scopeReset(); NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
