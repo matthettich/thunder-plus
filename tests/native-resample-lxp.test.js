@@ -54,9 +54,9 @@ test('bad chunks are ignored; at most 4 takes wait (the oldest goes); no host.re
   for (let i = 20; i < 26; i++) feed(r, { rid: i }); r.emit('chains.resample', meta({ rid: 20 })); assert.equal(r.got.length, 0, 'rid 20 was evicted'); r.emit('chains.resample', meta({ rid: 25 })); assert.equal(r.got.length, 1);
   const r2 = await up(false); feed(r2); r2.emit('chains.resample', meta()); assert.equal(r2.got.length, 0);
 });
-test('page: host.resampleIn is the page\'s resampleIn; the client file is v=33 in the page and the service worker', () => {
+test('page: host.resampleIn is the page\'s resampleIn; the client file is v=34 in the page and the service worker', () => {
   assert.match(src, /^  resampleIn:v => resampleIn\(v\),$/m);
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=33'") && H.read('sw.js').includes("'./thunder-core-client.js?v=33'"));
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=34'") && H.read('sw.js').includes("'./thunder-core-client.js?v=34'"));
   assert.ok(/\bRS_MAX\b/.test(CLIENT) && !/resampleIn\(/.test(CLIENT.replace(/host\.resampleIn/g, '')), 'the client only calls the host');
 });
 
