@@ -19,10 +19,8 @@ namespace {
 const std::map<std::string, int>& mixKeys() { static const std::map<std::string, int> m = {{"vol", 0}, {"trim", 1}, {"pan", 2}, {"mute", 3}, {"solo", 4}, {"out", 6}}; return m; }
 
 const std::map<std::string, std::string>& unsupported() {
-  static const std::string kNotes = "notes from the host are not in the live API (live.h NOT IN THIS API)";
   static const std::map<std::string, std::string> m = {
     {"song.patch", "the live host takes the whole song: send song.load"}, {"kit.patch", "the live host takes the whole kit: send kit.load"},
-    {"note.on", kNotes}, {"note.off", kNotes},
     {"render.start", "renders do not go through the live host"}, {"render.cancel", "renders do not go through the live host"}, {"link.set", "Link is not on the live host"}};
   return m;
 }
@@ -132,6 +130,30 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
+  if (t == "note.on") {   // n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): {track 0..31, pad 0..255, note? 0..127 (48), vel? 0..1 (1), pan? -1 | 0..255 (-1 = centre), col? -1 | 0..7 (-1), flags? 0..3 (0: bit0 poly, bit1 reverse), at?}
+    c.op = Op::NoteOn;
+    if (!j.get("track").isNum() || !j.get("pad").isNum()) return refuse("note.on needs track and pad");
+    c.track = ival(j, "track", -1); c.pad = ival(j, "pad", -1);
+    if (c.track < 0 || c.track > 31) return refuse("note.on: track must be 0..31");
+    if (c.pad < 0 || c.pad > 255) return refuse("note.on: pad must be 0..255");
+    double nt = 48, vl = 1; numOf(j, &nt, "note"); numOf(j, &vl, "vel");
+    if (!(nt >= 0 && nt <= 127)) return refuse("note.on: note must be 0..127");
+    if (!(vl >= 0 && vl <= 1)) return refuse("note.on: vel must be 0..1");
+    c.v = nt; c.vel = vl;
+    c.n = ival(j, "pan", -1); if (c.n < -1 || c.n > 255) return refuse("note.on: pan must be -1 (centre) or 0..255"); if (c.n < 0) c.n = 128;
+    c.index = ival(j, "col", -1); if (c.index < -1 || c.index > 7) return refuse("note.on: col must be -1 (none) or 0..7");
+    c.mode = ival(j, "flags", 0); if (c.mode < 0 || c.mode > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)");
+    c.at = atOf(j);
+    return callOf(std::move(c));
+  }
+  if (t == "note.off") {   // {track 0..31, cols? 0..255 (a mask, bit n = column n; 0 or absent = every voice of the track), at?}
+    c.op = Op::NoteOff;
+    if (!j.get("track").isNum()) return refuse("note.off needs track");
+    c.track = ival(j, "track", -1); if (c.track < 0 || c.track > 31) return refuse("note.off: track must be 0..31");
+    c.n = ival(j, "cols", 0); if (c.n < 0 || c.n > 255) return refuse("note.off: cols must be a mask 0..255");
+    c.at = atOf(j);
+    return callOf(std::move(c));
+  }
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
   if (t == "stop") { c.op = Op::Stop; c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "hold") { c.op = Op::Hold; c.at = atOf(j); return callOf(std::move(c)); }

@@ -62,9 +62,24 @@ int main() {
   CHECK(isCall(T("{\"t\":\"rec.start\",\"id\":15}"), Op::RecStart) && isCall(T("{\"t\":\"rec.stop\",\"id\":16}"), Op::RecStop) && isCall(T("{\"t\":\"rt.snapshot\",\"id\":17}"), Op::RtSnapshot), "rec.start, rec.stop, rt.snapshot");
   // the messages the live host does not take: refused, and an ask carries its id so an error reply can follow
   { auto t = T("{\"t\":\"song.patch\",\"id\":11}"); CHECK(t.kind == Translation::kRefused && t.replyId == 11, "song.patch: refused with the ask's id"); }
-  for (const char* m : {"note.on", "note.off", "render.start", "render.cancel", "link.set", "song.patch", "kit.patch"}) {
+  for (const char* m : {"render.start", "render.cancel", "link.set", "song.patch", "kit.patch"}) {
     const std::string s = std::string("{\"t\":\"") + m + "\"}"; CHECK(translate(s).kind == Translation::kRefused, "%s refused", m);
   }
+  // n1/note-on-bridge: note.on / note.off (docs/port/NOTE-ON-BRIDGE.md)
+  { auto t = T("{\"t\":\"note.on\",\"track\":3,\"pad\":17}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.track == 3 && t.call.pad == 17 && t.call.v == 48 && t.call.vel == 1 && t.call.n == 128 && t.call.index == -1 && t.call.mode == 0 && t.call.at == kNow, "note.on defaults: note 48, vel 1, pan centre (128), col none, flags 0, at now");
+    t = T("{\"t\":\"note.on\",\"track\":31,\"pad\":255,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"col\":7,\"flags\":3,\"at\":96000}");
+    CHECK(isCall(t, Op::NoteOn) && t.call.track == 31 && t.call.pad == 255 && t.call.v == 60.5 && t.call.vel == 0.25 && t.call.n == 0 && t.call.index == 7 && t.call.mode == 3 && t.call.at == 96000, "note.on: every field");
+    t = T("{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-1,\"col\":-1,\"at\":null}"); CHECK(isCall(t, Op::NoteOn) && t.call.n == 128 && t.call.index == -1 && t.call.at == kNow, "note.on: pan -1 is the centre, col -1 none, at null = now");
+    for (const char* bad : {"{\"t\":\"note.on\",\"pad\":1}", "{\"t\":\"note.on\",\"track\":1}", "{\"t\":\"note.on\",\"track\":32,\"pad\":1}", "{\"t\":\"note.on\",\"track\":-1,\"pad\":1}", "{\"t\":\"note.on\",\"track\":0,\"pad\":256}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"note\":128}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"note\":-1}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"vel\":1.5}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"vel\":-0.1}",
+                            "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":256}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-2}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"col\":8}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"flags\":4}", "{\"t\":\"note.on\",\"track\":\"1\",\"pad\":0}"})
+      CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.on", "refused: %s", bad);
+    t = T("{\"t\":\"note.on\",\"id\":5}"); CHECK(t.kind == Translation::kRefused && t.replyId == 5, "a refused note.on with an id carries it");
+    t = T("{\"t\":\"note.off\",\"track\":4}"); CHECK(isCall(t, Op::NoteOff) && t.call.track == 4 && t.call.n == 0 && t.call.at == kNow, "note.off defaults: every voice, now");
+    t = T("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"); CHECK(isCall(t, Op::NoteOff) && t.call.n == 129 && t.call.at == 5000, "note.off: cols mask, at");
+    for (const char* bad : {"{\"t\":\"note.off\"}", "{\"t\":\"note.off\",\"track\":32}", "{\"t\":\"note.off\",\"track\":0,\"cols\":256}", "{\"t\":\"note.off\",\"track\":0,\"cols\":-1}"})
+      CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.off", "refused: %s", bad); }
   CHECK(T("{\"t\":\"put.header\"}").kind == Translation::kIgnored && T("{\"t\":\"zzz\"}").kind == Translation::kIgnored && T("garbage").kind == Translation::kIgnored && T("{\"t\":\"play\" ").kind == Translation::kRefused, "ignored, and not JSON");
   CHECK(engineList(false).size() == 26 && engineList(true).size() == 30, "engine list");
   // M4: meters.want with the effect lists (a replacement state), fx.values (an ask), recovery.*

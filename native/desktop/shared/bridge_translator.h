@@ -18,7 +18,8 @@ constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: ab
 enum class Op {
   SongLoad, KitLoad, PadSet, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, LowLat, Metro, EngineReset,
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff,   // ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
-  DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot   // H7
+  DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
+  NoteOn, NoteOff   // n1/note-on-bridge
 };
 
 // One flat record for every call: only the fields of its `op` are meaningful.
@@ -41,6 +42,8 @@ struct Call {
   std::vector<std::string> outs; bool clockOut[4] = {false, false, false, false}; double gear[4] = {0, 0, 0, 0}; bool clockIn = false;
   // Lxp: the page's live transpose in semitones (lxp.st; 0 off): thunder_live_lxp, and the SongFit flag
   int st = 0;
+  // NoteOn: track, pad, v = note, vel, n = pan (0..255, -1 already 128), index = col (-1 none), mode = flags; NoteOff: track, n = column mask (0 = all)
+  double vel = 1;
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id
   std::string devOut, devIn; bool hasIn = false, devExclusive = false; int devSr = 0, devBuf = 0; std::vector<int> ins; int takeCh = -1; int64_t takeOff = -1, takeN = -1;
   // MetersSet (M4): kinds = THUNDER_LIVE_MK_* bits, fxTracks = bit t (0..31) a track's effects, bit 32 the master's. FxValues: track, slot, kind (1 pump, 2 mod), vals, id (an ask when >= 0). RecoveryPut: raw = the project text.

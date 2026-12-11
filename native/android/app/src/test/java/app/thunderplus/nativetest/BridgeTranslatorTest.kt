@@ -236,9 +236,21 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.Lxp(0), call("{\"t\":\"lxp\"}"))
     }
 
+    @Test fun noteOnAndOff() {   // n1/note-on-bridge: the same rules as the desktop's test_translator.cpp
+        assertEquals(LiveCall.NoteOn(3, 17, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":3,\"pad\":17}"))
+        assertEquals(LiveCall.NoteOn(31, 255, 60.5, 0.25, 0, 7, 3, 96000L), call("{\"t\":\"note.on\",\"track\":31,\"pad\":255,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"col\":7,\"flags\":3,\"at\":96000}"))
+        assertEquals(LiveCall.NoteOn(0, 0, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"pan\":-1,\"col\":-1,\"at\":null}"))
+        for (bad in listOf("\"pad\":1", "\"track\":1", "\"track\":32,\"pad\":1", "\"track\":0,\"pad\":256", "\"track\":0,\"pad\":0,\"note\":128", "\"track\":0,\"pad\":0,\"vel\":1.5", "\"track\":0,\"pad\":0,\"pan\":256", "\"track\":0,\"pad\":0,\"col\":8", "\"track\":0,\"pad\":0,\"flags\":4"))
+            assertEquals("note.on", refused("{\"t\":\"note.on\",$bad}").where)
+        assertEquals(LiveCall.NoteOff(4, 0, -1L), call("{\"t\":\"note.off\",\"track\":4}"))
+        assertEquals(LiveCall.NoteOff(4, 129, 5000L), call("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"))
+        for (bad in listOf("", "\"track\":32", "\"track\":0,\"cols\":256", "\"track\":0,\"cols\":-1"))
+            assertEquals("note.off", refused("{\"t\":\"note.off\"" + (if (bad.isEmpty()) "" else ",$bad") + "}").where)
+    }
+
     @Test fun helloAndNotOnTheLiveHost() {
         assertEquals(LiveCall.Hello(3, true), call("{\"t\":\"hello\",\"id\":3,\"v\":1,\"app\":\"thunder\",\"live\":true}"))
-        for (t in listOf("song.patch", "kit.patch", "note.on", "note.off", "render.start", "link.set")) {
+        for (t in listOf("song.patch", "kit.patch", "render.start", "link.set")) {
             val r = refused("{\"t\":\"$t\",\"id\":1}")
             assertEquals(t, r.where); assertEquals(1, r.replyId)
         }
