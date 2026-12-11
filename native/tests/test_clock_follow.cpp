@@ -94,7 +94,7 @@ struct Stream {
 };
 
 static void api() {
-  CHECK(THUNDER_LIVE_CAP_CLOCK_FOLLOW == 0x2000000u && (thunder_live_caps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW) == 0x2000000u, "bit 25 is in every build's caps");
+  CHECK(THUNDER_LIVE_CAP_CLOCK_FOLLOW == 0x4000000u && (thunder_live_caps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW) == 0x4000000u, "bit 26 is in every build's caps");
   CHECK(thunder_live_clock_enable(nullptr, 1) == THUNDER_LIVE_E_ARG && thunder_live_clock_in(nullptr, 0, nullptr, 0, 0, 0) == THUNDER_LIVE_E_ARG && thunder_live_clock_plan(nullptr, nullptr, nullptr, 0) == THUNDER_LIVE_E_ARG, "NULL handle");
   Host H(opts(0, 128)); if (!H.h) return;
   const uint8_t f8 = 0xF8;

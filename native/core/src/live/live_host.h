@@ -67,6 +67,8 @@ enum class LiveCmdType : uint8_t {
   /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
   ClockCfg,     // CLOCK FOLLOW: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
+  NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact)
+  NoteOff,      // n1/note-on: i0 = track, i2 = column mask (0: the track's every voice; bit k: the voices started with column k); at = when
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
@@ -239,6 +241,7 @@ class LiveHost {
   void setTestTap(void (*f)(void*, Mixer&, int64_t), void* user) { testTap_ = f; testTapUser_ = user; }   // TEST ONLY (single thread): `f` runs in step 8 right after the voices were rendered into the mixer's inputs, with the ENGINE frame of the quantum (SongRenderer::setInputTap's place): the chains goldens' input signals
   size_t chEditedForTest() const { return chEdited_.size(); }   // TEST ONLY (control thread): the (id, name) pairs chain_edit remembers
   ChainsHost* chainsHostForTest() { return chains_.get(); }   // TEST ONLY: the chains host (events are injected, nodes inspected, only while no audio thread runs)
+  uint64_t handNotesForTest() const { return handNotes_; }   // TEST ONLY (no audio thread running)
   const Mixer& mixerForTest() const { return *mix_; }   // TEST ONLY: the mixer (its bus plan is the commit's alone with a chains host; read only while no audio thread runs)
   // freeBeats(): MOD PHASE FREE's persistent clock in beats (test and diagnostics: read it only while no process() runs)
   double freeBeats() const { return freeBt_; }
@@ -249,6 +252,10 @@ class LiveHost {
   int bpm(double bpm, int64_t at);                   // LiveCmd::Bpm: Seq::setBpm (seq.h:159)
   int lead(double seconds, int64_t at);              // LiveCmd::Lead: lead_ = seconds (the runner's `lead` argument; render.h:173 `lead`)
   int perf(int what, int index, double v, int64_t at);   // LiveCmd::Perf: Seq::setXf / setMac / setFill (seq.h:170-172)
+  // noteOn() / noteOff() (n1/note-on, THUNDER_LIVE_CAP_NOTE_ON): a HAND-PLAYED note. LiveCmd::NoteOn builds a SeqEvent on the audio side and gives it to Players::handNote (the song's own note() path: the pad's route, the track's mono
+  // takeover and choke, the cap of four, the track's mixer strip, effects, chains and meters). No Seq is needed (idle or playing). Nothing allocates: a LiveCmd on the ring; it waits in pend_ if `at` is in the future.
+  int noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
+  int noteOff(int track, int colMask, int64_t at);
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
   int clockEnable(bool on);                          // CONTROL: LiveCmd::ClockCfg; the ring of clockIn() opens / closes at once
@@ -529,6 +536,7 @@ class LiveHost {
 
   // ---- AUDIO ONLY (never touched by control after create(); create() builds them before the audio thread exists) ----
   std::unique_ptr<Players> players_;                 // players.h:30
+  std::unique_ptr<Song> handSong_;                   // n1/note-on: an empty Song for Players::handNote (a hand-played note names no instrument: ii = -1), made by create(); AUDIO reads it
   std::unique_ptr<ChainsHost> chains_;               // F_CHAINS: made by create() (control, before the audio thread); AUDIO: commit / beginBlock / event / param / play / stop / hook; CONTROL: plan / settle / ctlStats. DECLARED BEFORE mix_: destroyed after the mixer, whose hooks point into it (R14); every plan is settled and deleted in ~LiveHost's body, before either goes
   std::unique_ptr<Mixer> mix_;                       // mix.h:94 (made in create() with the rate and 128)
   std::unique_ptr<FxBank> fxBank_;                   // F_EFFECTS (fxbank.h:21)
@@ -599,6 +607,7 @@ class LiveHost {
   PlayerStats lastPlayerStats_;                      // for the LATE record (changed since last post)
   int64_t nextClockAt_ = 0, nextPosAt_ = 0, nextLateAt_ = 0;   // ENGINE frames: the next CLOCK / POS / LATE record is due at or after
   uint32_t evSeq_ = 0, evtDropped_ = 0, evtCritDropped_ = 0, cmdLate_ = 0, reanchors_ = 0;
+  uint64_t handNotes_ = 0, handOffs_ = 0;       // n1/note-on: hand-played notes given to the players / offs (AUDIO writes; tests read them only while no process() runs)
   uint64_t cmdsApplied_ = 0, quanta_ = 0, calls_ = 0, steps_ = 0, events_ = 0, dumpDropped_ = 0;
   uint64_t lastPadsId_ = 0;
   RenderStats st_;                                   // the part of RenderStats the live host keeps (eventsIgnored)

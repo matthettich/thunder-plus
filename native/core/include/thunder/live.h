@@ -74,8 +74,8 @@
 
    NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
-                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off from
-                the host (keys, previews and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
+                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off
+                from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below). MIDI clock IN follow IS built: section 10, THUNDER_LIVE_CAP_CLOCK_FOLLOW.
                 THIS HEADER IS USED BY THE WEB HOST AND BY EVERY SHELL: nothing in it may assume a page (no DOM, no JSON message names, no wall clock, no Web MIDI).
@@ -455,6 +455,19 @@ int thunder_live_lxp(thunder_live* L, int semitones);
    republishes the song FIRST (a song_publish), then calls this. track 0 .. 31. */
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
 
+/* CONTROL. HAND-PLAYED NOTES (n1/note-on; THUNDER_LIVE_CAP_NOTE_ON, bit 25). The page's tapped pad, played key, Synth-page keyboard and MIDI keyboard, played BY THE CORE: the note goes through exactly the path of a song's note
+   (Players::note: the pad's route (sampler, SoundFont, live engine), the same voice rule, the cap of four, the choke group), on `track`'s strip, so it sounds through that track's mixer strip, effects, chains and meters. IDLE or
+   PLAYING (no song is needed). TRACK TAKEOVER, as the page's coreTake: a mono note (flags bit 0 clear) lets the track's sounding voices (the song's, an earlier hand-played one) go at `at` (4 ms), and so does the pad's choke
+   group; the song keeps stepping and its next note on the track plays as usual. A poly note (bit 0) takes nothing over and joins up to four voices.
+   note_on: `track` 0 .. 31; `pad` 0 .. kRenderPads-1; `note` 0 .. 127, the pattern's note number (48 plays the pad as recorded: rate 2^((note-48)/12)); `vel` 0 .. 1 (the voice's gain; >= 0.75 is an accent);
+   `pan` 0 .. 255 (128 centre; -1: centre); `col` 0 .. 7 names the voice for a later note_off (-1: none); `flags`: bit 0 poly, bit 1 reverse; other bits E_ARG. `at`: a host frame, THUNDER_LIVE_NOW (-1): the next quantum's
+   first sample; a future frame is sample-exact like any command (waiting list; a stop clears it). note_off: `track`'s voices let go over their release at `at`; col_mask 0: every voice of the track, else the voices
+   started with a column whose bit is set (1 << col). E_ARG a bad argument; E_BUSY ring full (nothing changed). A note whose pad has no buffer / node is silent and counted (stats.notes_no_pad) as a song's would be.
+   NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
+int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
+int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW) */
+
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
 #define THUNDER_LIVE_MIX_VOL 0     /* MixKey::Vol (track 0 .. 31; 32 = MASTER VOL) */
@@ -486,7 +499,7 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
 int thunder_live_low_latency(thunder_live* L, int on);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
-#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 25 */
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 26 (25 NOTE_ON) */
 #define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* bit 21 (C3): the chains host plays a patch's sidechain: Sidechain In / Comp and every Source (sck) hear the tracks' own sounds (taps, same quantum) and the Sidechain Out sends (one quantum late), chost.h SIDECHAIN. Set in every build; SongFit no longer refuses a scin / scout song where it is set */
 #define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* bit 22 (n1/fx-sidechain-sources): a track / master effect slot whose Source / SC FROM is a track (its own sound, the TRIM output, mono, the same quantum) or a chains send (one quantum late) hears it, as the page's fxKeySync wires it (fxbank.h FX SIDECHAIN SOURCES). Set in every build; SongFit no longer gives `fx-sidechain` where it is set */
 /* STRETCH (n1/live-stretch; render/stretch.h). A note of a SYNC GRANULAR / LOOP / OLDSCHOOL instrument (sync 2 / 3, sx) plays its pad STRETCHED, as the page's startNote (rtBuf): the
@@ -938,7 +951,7 @@ const char* thunder_fx_type_name(int type_id);
    WHAT A START PLAYS is thunder_live_clock_plan's options (a SONG play: mode, row, loop, pdc ...; `t0` and `count_in` are ignored: t0 = NOW, no count-in); without a plan, the options of the last thunder_live_play of this host;
    without either, SONG from row 0 with the defaults. The song must be published (else the request is counted in `play_errors` and nothing plays). The ring holds 1024 records (a full ring drops the NEWEST and counts it: `dropped`).
    Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
-#define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x2000000u   /* bit 25: thunder_live_clock_* exist (set in every build) */
+#define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
 #define THUNDER_LIVE_CLOCK_ROWS_MAX 512
 typedef struct thunder_live_clock_row {   /* one row of the page's block table (blockBeats): the song row and its beat from the block's top */
   int32_t row;                            /* 0 .. 255 */

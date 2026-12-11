@@ -83,6 +83,8 @@ enum FxRefusal { kRefSidechain = 0, kRefNotesFrom, kRefNoEngine, kRefUnknown, kR
    the host would key from a track's own sound (9 + t) or a chains send (1..8). SongFit asks it (reason `fx-sidechain` where the build lacks THUNDER_LIVE_CAP_FX_SC);
    CONTROL THREAD (reads JSON). An empty slot, a plain tfx effect, a type this build does not know: false. */
 bool fx_slot_sidechain(Json slotObj);
+/* fx_slot_notesfrom: true when one slot object is a pump effect with a NOTES FROM (nin > 0: vox / tune / twang / stutter / chop). fx_entry_pump leaves it out (kRefNotesFrom); SongFit gives `notes-from` for it. */
+bool fx_slot_notesfrom(Json slotObj);
 struct FxEntry;
 int fx_entry_sck(const FxEntry& e);   // the entry's Source as the worklet's slot holds it: a pump entry's `sck`, a MODFX entry's `sck` control byte; 0 for every other kind
 // pump state texts of one slot (MASTER's learned analysis, TUNE's notes): made by the song reader, read by plan() (control thread) and then not needed
