@@ -106,6 +106,8 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     if (o.flags & THUNDER_LIVE_F_METERS) h->meterBank_.reset(new MeterBank(sr));
     if (o.flags & THUNDER_LIVE_F_MIDI) { char me[128] = {0}; h->midi_ = thunder_midi_create(sr, me, sizeof me); if (!h->midi_) return fail(me[0] ? me : "out of memory (midi)"); }   // the host OWNS it (live.h MIDI): freed in ~LiveHost
     h->click_.setRate(sr);   // NC
+    h->scopeBuf_.reset(new (std::nothrow) std::atomic<float>[THUNDER_LIVE_SCOPE_RING]);   // n1/spectrum-tap: made here, before the audio thread exists
+    if (h->scopeBuf_) for (int i = 0; i < THUNDER_LIVE_SCOPE_RING; i++) h->scopeBuf_[i].store(0.f, std::memory_order_relaxed);
     h->evs_.reset(new (std::nothrow) SeqEvent[kRenderEvents]);
     h->step_.reset(new (std::nothrow) SeqStep());
     h->q_.reset(new (std::nothrow) float[(size_t)kLiveQuantum * 2]());
@@ -1025,6 +1027,72 @@ int LiveHost::resamplePoll(thunder_live_resample* out, float* left, float* right
   return rc;
 }
 
+// =========================================================================================================================================================================================================
+// n1/spectrum-tap: SCOPE / SPECTRUM SAMPLE TAP (live.h section 11; docs/port/SCOPE-TAP.md)
+// =========================================================================================================================================================================================================
+/* CONTROL. A replacement state: validated here, applied by the audio side at the top of the next quantum. */
+int LiveHost::scopeSet(const thunder_live_scope_spec& sp) {
+  if (!scopeBuf_) return THUNDER_LIVE_E_STATE;
+  if (sp.on != 0 && sp.on != 1) return THUNDER_LIVE_E_ARG;
+  if (!finite(sp.hz) || sp.hz < 0 || sp.hz > 30 || sp.reserved != 0) return THUNDER_LIVE_E_ARG;
+  if (sp.frames != 0 && (sp.frames < THUNDER_LIVE_SCOPE_MIN_FRAMES || sp.frames > THUNDER_LIVE_SCOPE_MAX_FRAMES)) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::ScopeSet; c.i0 = sp.on; c.i1 = sp.frames == 0 ? 2048 : sp.frames;
+  c.x = sp.hz == 0 ? 20.0 : (sp.hz < 1 ? 1.0 : sp.hz) /* never a rate so small that sr / hz overflows llround on the audio thread */;
+  return push(c);
+}
+/* AUDIO, step 1. On: the ring is zeroed (a window never holds an earlier watching's samples: 64 KiB of stores, once) and the next quantum posts a window. Off: the tap stops writing. */
+void LiveHost::applyScopeSet(const LiveCmd& c) {
+  if (!scopeBuf_) return;
+  if (c.i0 != 0) {
+    if (!scopeOn_ || c.i1 != scopeN_.load(std::memory_order_relaxed)) for (int i = 0; i < THUNDER_LIVE_SCOPE_RING; i++) scopeBuf_[i].store(0.f, std::memory_order_relaxed);
+    scopeN_.store(c.i1, std::memory_order_relaxed); scopeHz_ = c.x;
+    if (!scopeOn_) nextScopeAt_ = 0;
+    scopeOn_ = true;
+  } else scopeOn_ = false;
+}
+/* AUDIO, the end of step 8, only while on. The quantum's mono samples (L + R) / 2 (an AnalyserNode's downmix) go into the ring; once per 1 / hz seconds (whole quanta, against the engine frame) the ready counter moves. */
+void LiveHost::scopeTap(const float* l, const float* r, int64_t qStart) {
+  const uint64_t mask = THUNDER_LIVE_SCOPE_RING - 1; uint64_t w = scopeWa_;
+  for (int i = 0; i < kLiveQuantum; i++) { float m = 0.5f * (l[i] + r[i]); if (!(m > -1e6f && m < 1e6f)) m = 0.f; scopeBuf_[(w + (uint64_t)i) & mask].store(m, std::memory_order_relaxed); }
+  w += (uint64_t)kLiveQuantum; scopeWa_ = w;
+  const int64_t qEnd = qStart + kLiveQuantum;
+  scopeBase_.store(qEnd - (int64_t)w, std::memory_order_relaxed);
+  scopeW_.store(w, std::memory_order_release);
+  if (qEnd >= nextScopeAt_) { nextScopeAt_ = qEnd + (int64_t)std::llround(sr_ / scopeHz_); scopeSeq_.fetch_add(1, std::memory_order_release); }
+}
+/* CONSUMER (one thread). The newest `n` samples, when the ready counter moved. A writer that laps the ring while it is read (the reader stalled for about 170 ms of audio) is noticed by the write count and the read is
+   made again from the newest window (`lapped` counts it); no lock, no allocation. */
+int LiveHost::scopePoll(thunder_live_scope* out, float* mono, int cap) {
+  if (!out || cap < 0 || (cap > 0 && !mono)) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz < 8) return THUNDER_LIVE_E_ARG;
+  if (!scopeBuf_) return 0;
+  const uint32_t sq = scopeSeq_.load(std::memory_order_acquire);
+  if (sq == scopeTaken_) return 0;
+  const int n = scopeN_.load(std::memory_order_relaxed);
+  if (n < 1 || n > THUNDER_LIVE_SCOPE_MAX_FRAMES) return 0;
+  thunder_live_scope o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.sr = (int32_t)std::lround(sr_);
+  int rc = 0;
+  if (cap < n) { o.frames = n; rc = THUNDER_LIVE_E_LIMIT; }
+  else {
+    const uint64_t mask = THUNDER_LIVE_SCOPE_RING - 1;
+    for (int attempt = 0; attempt < 3 && rc == 0; attempt++) {
+      const uint64_t w1 = scopeW_.load(std::memory_order_acquire);
+      const int64_t base = scopeBase_.load(std::memory_order_relaxed);
+      const uint64_t start = w1 - (uint64_t)n;   // (w1 < n: wraps to the zeroed tail of the ring: the engine has not run that long)
+      for (int i = 0; i < n; i++) mono[i] = scopeBuf_[(start + (uint64_t)i) & mask].load(std::memory_order_relaxed);
+      std::atomic_thread_fence(std::memory_order_acquire);
+      const uint64_t w2 = scopeW_.load(std::memory_order_relaxed);
+      if (w2 - w1 + (uint64_t)n <= (uint64_t)THUNDER_LIVE_SCOPE_RING) {   // the oldest sample read was not yet overwritten
+        o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1;
+      } else scopeLapped_++;
+    }
+    if (rc == 1) { scopeTaken_ = sq; o.seq = ++scopeDelivered_; }
+  }
+  o.lapped = scopeLapped_;
+  std::memcpy(out, &o, sz < sizeof o ? sz : sizeof o); std::memcpy(out, &o.size, 4);
+  return rc;
+}
+
 // ML, CONSUMER (one thread). Takes the middle frame of the next subscription that has one; hands it out only if it belongs to the watching in force. The first frame of a watching moves the feeds' read counts to where it began.
 int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rings, int rcap) {
   if (!out || tcap < 0 || rcap < 0 || (tcap > 0 && !t) || (rcap > 0 && !rings)) return THUNDER_LIVE_E_ARG;
@@ -1523,6 +1591,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (meterBank_) { if (c.x > 0) { meterBank_->setRate(c.x); metersOn_ = true; } else metersOn_ = false; }
       break;
     case LiveCmdType::MetersSet: applyMetersSet(c); break;   // M1
+    case LiveCmdType::ScopeSet: applyScopeSet(c); break;   // n1/spectrum-tap
     case LiveCmdType::FxHold: applyFxHold(c); break;   // ML
     case LiveCmdType::FxTel: applyFxTel(c); break;     // ML
     case LiveCmdType::FxStateAsk: {   // ML-3d: the instance's handle, and whether the engine is stopped and silent (adoptLivePool's rule). Three atomic stores; nothing else
@@ -2073,6 +2142,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
+  if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)
 }
 
 // Step 9: CLOCK (10 a second), POS (30 a second, while playing, when a step was played), LATE (4 a second, when a counter changed), the published numbers, the state.

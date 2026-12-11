@@ -106,6 +106,8 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long) : LiveCall()
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
+        /** n1/spectrum-tap: `scope.want {on, hz?, frames?}` (a REPLACEMENT state): the master's sample tap, answered with `scope` events (docs/port/SCOPE-TAP.md). [hz] 0 (default 20) .. 30, [frames] 0 (default 2048) or 128 .. 8192. */
+        data class ScopeWant(val on: Boolean, val hz: Double, val frames: Int) : LiveCall()
     }
 
     sealed class Translation {
@@ -234,6 +236,14 @@ object BridgeTranslator {
                 call(LiveCall.NoteOff(tr, cols, at(j)))
             }
             "clock.follow" -> call(LiveCall.ClockFollow(j.optBoolean("on", false)))
+            "scope.want" -> {   // n1/spectrum-tap (as the desktop's translator: on is a required boolean)
+                val on = j.opt("on") as? Boolean ?: return refuse("scope.want: on must be a boolean")
+                val hz = if (j.has("hz") && !j.isNull("hz")) (num(j, "hz") ?: return refuse("scope.want: hz must be 0..30")) else 0.0
+                if (!(hz >= 0.0 && hz <= 30.0)) return refuse("scope.want: hz must be 0..30")
+                val fr = intOf(j, "frames") ?: 0
+                if (fr != 0 && (fr < 128 || fr > 8192)) return refuse("scope.want: frames must be 0 or 128..8192")
+                call(LiveCall.ScopeWant(on, hz, fr))
+            }
             "stop" -> call(LiveCall.Stop(at(j)))
             "hold" -> call(LiveCall.Hold(at(j)))
             "loop" -> { val y0 = j.optInt("y0", 0); val y1 = j.optInt("y1", 0); call(LiveCall.Loop(if (j.optBoolean("has", j.has("y0"))) 1 else 0, y0, y1, at(j))) }

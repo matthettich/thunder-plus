@@ -69,7 +69,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
 #ifdef THUNDER_LIVE_CAP_LOWLAT
   thunder_live_low_latency(L_, 1);   // LOW LATENCY (live pads): ON by default in the native apps (owner, 5 Dec); the page's Settings row (lowlat.set) may switch it off. Taken at the next play.
 #endif
-  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); stateTxt_.assign(65536, 0); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
+  l_.assign((size_t)c.maxBlock, 0.f); r_.assign((size_t)c.maxBlock, 0.f); scopeM_.assign(THUNDER_LIVE_SCOPE_MAX_FRAMES, 0.f); telT_.assign(THUNDER_LIVE_FXTEL_MAX, 0.f); stateTxt_.assign(65536, 0); telR_.assign((size_t)THUNDER_LIVE_FXTEL_RINGS * 8192, 0.f);   // ML
   frame0_ = 0; calls_.store(0); procCalls_.store(0);
   if (c.renderAhead) {
     ring_.init(c.ringFrames);
@@ -523,6 +523,9 @@ void LiveEngine::pollLoop() {
       if (thunder_live_fx_tel_poll(L_, &th, telT_.data(), (int)telT_.size(), telR_.data(), (int)telR_.size()) != 1) break;
       events_.push(fxTelToJson(&th, telT_.data(), telR_.data()), false); any = true;
     }
+    // n1/spectrum-tap (docs/port/SCOPE-TAP.md): the master's window as a scope event, when one is ready (thunder_live_scope_set switched the tap on). Off: one atomic load. At most one a pass: the newest window is all the page draws.
+    { thunder_live_scope sc; std::memset(&sc, 0, sizeof sc); sc.size = sizeof sc;
+      if (thunder_live_scope_poll(L_, &sc, scopeM_.data(), (int)scopeM_.size()) == 1) { events_.push(scopeToJson(&sc, scopeM_.data()), false); any = true; } }
     // ML-3d: what pump MASTER learned (read by the control side while stopped), as fx.state events: critical (rare, and the song keeps it)
     for (int k = 0; k < 4; k++) {
       thunder_live_fx_state sh; std::memset(&sh, 0, sizeof sh); sh.size = sizeof sh;

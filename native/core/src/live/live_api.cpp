@@ -93,6 +93,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_LXP;       /* live transpose (n1/live-lxp: LiveHost::lxp, Seq::setLx) */
   c |= THUNDER_LIVE_CAP_CHAINS_SC; /* C3: chains sidechain taps and sends (ChainsHost + Mixer::setTaps) */
   c |= THUNDER_LIVE_CAP_NOTE_ON;   /* n1/note-on: hand-played notes */
+  c |= THUNDER_LIVE_CAP_SCOPE;     /* n1/spectrum-tap: the master's mono samples (LiveHost::scopeTap) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
@@ -266,6 +267,17 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* C4 */ int thunder_live_resample_poll(thunder_live* L, thunder_live_resample* out, float* left, float* right, int cap_frames) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->resamplePoll(out, left, right, cap_frames);   // (ANY thread: the control side's mutex; never the audio thread)
+}
+/* n1/spectrum-tap */ int thunder_live_scope_set(thunder_live* L, const thunder_live_scope_spec* spec) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  if (!spec) return THUNDER_LIVE_E_ARG;
+  thunder_live_scope_spec sp;
+  if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
+  return ctl(L, [&](LiveHost& h) { return h.scopeSet(sp); });
+}
+/* n1/spectrum-tap */ int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->scopePoll(out, mono, cap);   // (CONSUMER: allocates nothing, takes no lock)
 }
 int thunder_live_meters_want(thunder_live* L, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.meters(rate_hz); }); }
 /* M1 */ int thunder_live_meters_set(thunder_live* L, const thunder_live_meters_spec* spec) {

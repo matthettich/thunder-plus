@@ -92,6 +92,19 @@ int main() {
   s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[0.5,0.25],\"id\":60}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":0,\"kind\":\"pump\",\"v\":[],\"id\":61}"); s.post("{\"t\":\"fx.values\",\"tr\":0,\"slot\":9,\"kind\":\"mod\",\"v\":[1],\"id\":62}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":60", "\"ok\":false", "\"error\":\"rc "}) != "", "fx.values on an empty slot: the core refuses, the ask gets {ok:false, error}: %s", sink.find({"\"id\":60"}).c_str());
   CHECK(sink.find({"\"id\":61", "\"ok\":false", "1..512"}) != "" && sink.find({"\"id\":62", "\"ok\":false", "slot must be 0..7"}) != "", "fx.values refusals carry ok:false and error");
+  // n1/spectrum-tap: scope.want switches the master sample tap; the windows arrive as `scope` events (docs/port/SCOPE-TAP.md); a bad argument is refused with an err and nothing changes
+  CHECK(sink.find({"\"id\":2", "\"scope\":true"}) != "", "hello caps: scope true");
+  CHECK(sink.count("\"t\":\"scope\"") == 0, "no scope event before scope.want");
+  s.post("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":512}"); s.post("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}"); s.post("{\"t\":\"scope.want\",\"hz\":10}"); s.drain();
+  CHECK(sink.count("\"where\":\"scope.want\"") == 2, "scope.want: frames 64 and a missing `on` are refused (%d errs)", sink.count("\"where\":\"scope.want\""));
+  std::this_thread::sleep_for(std::chrono::milliseconds(700)); s.drain();
+  { const std::string ln = sink.find({"\"t\":\"scope\"", "\"n\":512", "\"sr\":48000"});
+    CHECK(!ln.empty() && sink.count("\"t\":\"scope\"") >= 4, "scope events arrive (%d)", sink.count("\"t\":\"scope\""));
+    CHECK(ln.find("\"seq\":") != std::string::npos && ln.find("\"f\":") != std::string::npos && ln.find("\"lapped\":") != std::string::npos, "a scope event has seq, f and lapped");
+    const size_t b = ln.find("\"b\":\""); const size_t e = b == std::string::npos ? b : ln.find('"', b + 5);
+    CHECK(b != std::string::npos && e != std::string::npos && e - (b + 5) == 2732, "512 floats are 2732 base64 characters (%zu)", e == std::string::npos ? (size_t)0 : e - (b + 5)); }
+  s.post("{\"t\":\"scope.want\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); s.drain();
+  { const int n0 = sink.count("\"t\":\"scope\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); s.drain(); CHECK(sink.count("\"t\":\"scope\"") == n0, "scope.want off: no more events"); }
   // ML: the pump windows' ops reach the core (caps.fxHold; a type the core does not know is its E_ARG as an err; a hold for a slot with nothing in it is accepted: the audio side drops it)
   CHECK(sink.find({"\"id\":2", "\"fxHold\":true", "\"fxState\":true"}) != "", "hello caps: fxHold and fxState true");
   s.post("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pnope\"}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"mask\":2}"); s.post("{\"t\":\"fx.telOff\",\"tr\":\"m\",\"slot\":0}"); s.drain();

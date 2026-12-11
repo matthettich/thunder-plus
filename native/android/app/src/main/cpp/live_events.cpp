@@ -49,6 +49,15 @@ std::string fxTelToJson(const void* hp, const float* t, const float* rings) {
   return o;
 }
 
+std::string scopeToJson(const void* hp, const float* mono) {   // n1/spectrum-tap: {t:"scope", seq, f, sr, n, lapped, b}: b = base64 of n little-endian float32, the master's mono mix, oldest first (docs/port/SCOPE-TAP.md)
+  thunder_live_scope h; std::memcpy(&h, hp, sizeof h);
+  const int n = h.frames < 0 ? 0 : h.frames > THUNDER_LIVE_SCOPE_MAX_FRAMES ? THUNDER_LIVE_SCOPE_MAX_FRAMES : h.frames;
+  std::string o; o.reserve(160 + (size_t)n * 6);
+  ap(&o, "{\"t\":\"scope\",\"seq\":%u,\"f\":%lld,\"sr\":%d,\"n\":%d,\"lapped\":%u,\"b\":\"", h.seq, (long long)h.f, h.sr, n, h.lapped);
+  b64(&o, mono, n); o += "\"}";
+  return o;
+}
+
 void resampleToJson(const void* hp, const float* L, const float* R, int64_t rid, std::vector<std::string>* out) {
   thunder_live_resample h; std::memcpy(&h, hp, sizeof h); h.id[sizeof h.id - 1] = 0;
   const int n = h.frames > 0 ? h.frames : 0;
