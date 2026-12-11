@@ -65,6 +65,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/x-thunder" /><data android:mimeType="application/vnd.thunderplus.project" /><data android:mimeType="application/octet-stream" /><data android:mimeType="application/json" />
             </intent-filter>
+            <!-- n1/android-drive-oauth: Google's redirect after the Drive consent page (Custom Tab): com.googleusercontent.apps.<client id prefix>:/oauth2redirect. With no client id the scheme is an inert placeholder (build.gradle.kts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${driveRedirectScheme}" android:path="/oauth2redirect" />
+            </intent-filter>
         </activity>
 
         <service
