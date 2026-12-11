@@ -177,7 +177,7 @@ bool livePadTracks(std::string_view songJson, const LivePlayCtx& play, bool vtrk
       if (!note) continue;
       if (vtrk) { if (kNpad + t < THUNDER_LIVE_PADS) out[kNpad + t] |= (uint64_t)1 << t; continue; }   // voice per track: every note of t plays pad 8 + t (seq.cpp ev.pad)
       if (bare) inst[0] = true;   // T.inst starts at instrument 0 (and otherwise holds one of the instruments above)
-      for (int i = 0; i < kNI; i++) if (inst[i]) for (int w = 0; w < kW; w++) { uint64_t m = pads[(size_t)i * kW + (size_t)w]; while (m) { const int b = __builtin_ctzll(m); m &= m - 1; out[w * 64 + b] |= (uint64_t)1 << t; } }
+      for (int i = 0; i < kNI; i++) if (inst[i]) for (int w = 0; w < kW; w++) { uint64_t m = pads[(size_t)i * kW + (size_t)w]; while (m) { int b = 0; while (!((m >> b) & 1u)) b++;   /* trailing zeros, portable: MSVC has no __builtin_ctzll */ m &= m - 1; out[w * 64 + b] |= (uint64_t)1 << t; } }
     }
     return true;
   } catch (...) { for (int p = 0; p < THUNDER_LIVE_PADS; p++) out[p] = 0; return false; }
