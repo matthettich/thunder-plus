@@ -1,2 +1,0 @@
-# Empty dependencies file for test_live_metro.
-# This may be replaced when dependencies are built.
