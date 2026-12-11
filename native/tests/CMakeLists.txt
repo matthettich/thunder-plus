@@ -1621,6 +1621,8 @@ add_test(NAME scope_tap COMMAND test_scope_tap)
 thunder_live_test(test_scope_tap_alloc test_scope_tap_alloc.cpp)   # n1/spectrum-tap: no allocation on the audio path with the tap on, on / off / re-sent
 add_test(NAME scope_tap_alloc COMMAND test_scope_tap_alloc)
 set_tests_properties(scope_tap_alloc PROPERTIES SKIP_RETURN_CODE 77)
+thunder_live_test(test_track_scope test_track_scope.cpp)   # n1/track-analysers: the per-track scope taps (live.h section 11b): slots, E_LIMIT, a sine on track 3 and not track 4, the master untouched
+add_test(NAME track_scope COMMAND test_track_scope)
 thunder_live_test(test_live_metro_alloc test_live_metro_alloc.cpp)
 add_test(NAME live_metro_alloc COMMAND test_live_metro_alloc)
 set_tests_properties(live_metro_alloc PROPERTIES SKIP_RETURN_CODE 77)

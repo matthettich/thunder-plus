@@ -1207,6 +1207,13 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeScopeSet
   return eng->call([=](thunder_live* L) { return thunder_live_scope_set(L, &sp); });
 TPA_JNI_CATCH("nativeScopeSet", THUNDER_LIVE_E_MEMORY)
 }
+// n1/track-analysers: scope.want {tr: 0..31} -> thunder_live_track_scope_set (live.h section 11b); the windows leave as `scope` events with `tr`, polled by the same poller.
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeTrackScopeSet(JNIEnv*, jobject, jint track, jboolean on, jdouble hz, jint frames) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  thunder_live_tscope_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.track = track; sp.on = on ? 1 : 0; sp.hz = hz; sp.frames = frames;
+  return eng->call([=](thunder_live* L) { return thunder_live_track_scope_set(L, &sp); });
+TPA_JNI_CATCH("nativeTrackScopeSet", THUNDER_LIVE_E_MEMORY)
+}
 // fx.plan / fx.commit / fx.param / master.config (live.h section 5): the page's own JSON as bytes, passed through.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxPlan(JNIEnv* env, jobject, jint track, jbyteArray slots, jdouble bpm) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;

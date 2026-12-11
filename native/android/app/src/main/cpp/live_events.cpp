@@ -58,6 +58,15 @@ std::string scopeToJson(const void* hp, const float* mono) {   // n1/spectrum-ta
   return o;
 }
 
+std::string trackScopeToJson(const void* hp, const float* mono) {   // n1/track-analysers: {t:"scope", tr, seq, f, sr, n, lapped, b}
+  thunder_live_tscope h; std::memcpy(&h, hp, sizeof h);
+  const int n = h.frames < 0 ? 0 : h.frames > THUNDER_LIVE_TSCOPE_MAX_FRAMES ? THUNDER_LIVE_TSCOPE_MAX_FRAMES : h.frames;
+  std::string o; o.reserve(180 + (size_t)n * 6);
+  ap(&o, "{\"t\":\"scope\",\"tr\":%d,\"seq\":%u,\"f\":%lld,\"sr\":%d,\"n\":%d,\"lapped\":%u,\"b\":\"", h.track, h.seq, (long long)h.f, h.sr, n, h.lapped);
+  b64(&o, mono, n); o += "\"}";
+  return o;
+}
+
 void resampleToJson(const void* hp, const float* L, const float* R, int64_t rid, std::vector<std::string>* out) {
   thunder_live_resample h; std::memcpy(&h, hp, sizeof h); h.id[sizeof h.id - 1] = 0;
   const int n = h.frames > 0 ? h.frames : 0;

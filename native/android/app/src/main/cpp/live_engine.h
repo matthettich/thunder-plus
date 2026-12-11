@@ -300,6 +300,7 @@ class LiveEngine {
 
   EventQueue events_;
   std::vector<float> telT_, telR_;
+  std::vector<float> tscopeM_;   // n1/track-analysers: the poller's scratch for thunder_live_track_scope_poll (THUNDER_LIVE_TSCOPE_MAX_FRAMES floats)
   std::vector<float> scopeM_;   // n1/spectrum-tap: the poller's scratch for thunder_live_scope_poll (THUNDER_LIVE_SCOPE_MAX_FRAMES floats)
   std::unique_ptr<thunder_live_chtel_frame> chTelF_;   // n1/chains-readouts: the poller's scratch for thunder_live_chains_tel_poll (made at create, ~60 KB)
   std::vector<float> rsL_, rsR_; int64_t rsRid_ = 0;   // C4: the poller's scratch for thunder_live_resample_poll (grown to the take's length on E_LIMIT) and the take numbers of chains.resample events

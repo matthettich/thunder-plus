@@ -288,6 +288,16 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
   if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
   return ctl(L, [&](LiveHost& h) { return h.scopeSet(sp); });
 }
+/* n1/track-analysers */ int thunder_live_track_scope_set(thunder_live* L, const thunder_live_tscope_spec* spec) {
+  if (!L || !spec) return THUNDER_LIVE_E_ARG;
+  thunder_live_tscope_spec sp;
+  if (abiCopyIn(spec, &sp, sizeof sp) != 0) return THUNDER_LIVE_E_ARG;
+  return ctl(L, [&](LiveHost& h) { return h.trackScopeSet(sp); });
+}
+/* n1/track-analysers */ int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, float* mono, int cap) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->trackScopePoll(out, mono, cap);   // (CONSUMER: allocates nothing, takes no lock)
+}
 /* n1/spectrum-tap */ int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->scopePoll(out, mono, cap);   // (CONSUMER: allocates nothing, takes no lock)

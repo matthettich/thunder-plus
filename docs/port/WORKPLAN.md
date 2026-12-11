@@ -423,6 +423,8 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 
 ## 9. For Fable (items waiting for the audio lead; kept last in the file so it is easy to find)
 
+- **n1/track-analysers (11 Dec, parity row 'Track-level analysers').** Audio-thread paths: `LiveHost::applyTrackScopeSet` (step 1: zeroes a slot's 8192-float ring when it comes on or changes track / length) and `LiveHost::trackScopeTaps` (end of step 8, one branch when no slot is on; per watched slot 128 float stores + a release store, reads `Mixer::postL / postR`, the block the meters read). Control side: `trackScopeSet` picks the slot under `tsMu_` (E_LIMIT at 4 watched tracks). Please check the consumer's re-make guard (`trk` store -1 around the zeroing) and that the page's `an` (post-pan, 512, smoothing 0.8 default) is what a page client should build from this.
+
 - **Sizes of the `Auto` lists (from U05).** `AutoN<N>` refuses an event when full and counts it in `dropped`. U07 / U08 / U09 must run the census songs with `dropped` asserted 0 and report the largest list seen, so N is set from a measurement (U05's tests use 64).
 - **`pow` and `sin` to match V8 exactly** (fdlibm's, beside `js_exp` in `native/core/src/rt/jsmath.cpp`): needed by the first unit whose golden compares a value made with them exactly (the glide and vibrato curves of U08; anything in U07 that uses `Math.pow` for a time). Until then curves use the platform's and are compared at −80 dB.
 - **Android: a smaller buffer and exclusive mode** (N0's 26 ms output latency with the screen on): try in N2 with the real voices, watching for underruns.

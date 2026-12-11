@@ -136,6 +136,13 @@ class BridgeTranslatorTest {
         assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}").msg.contains("hz"))
         assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}").msg.contains("frames"))
         assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}").msg.contains("frames"))
+        // n1/track-analysers: tr 0..31 = that track's tap (frames up to 4096); absent / "m" = the master
+        assertEquals(LiveCall.ScopeWant(true, 20.0, 512, 3), call("{\"t\":\"scope.want\",\"on\":true,\"tr\":3,\"hz\":20,\"frames\":512}"))
+        assertEquals(LiveCall.ScopeWant(true, 0.0, 0, -1), call("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"m\"}"))
+        assertEquals(LiveCall.ScopeWant(false, 0.0, 0, 31), call("{\"t\":\"scope.want\",\"on\":false,\"tr\":31}"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":32}").msg.contains("tr"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"x\"}").msg.contains("tr"))
+        assertTrue(refused("{\"t\":\"scope.want\",\"on\":true,\"tr\":2,\"frames\":8192}").msg.contains("frames"))
     }
 
     @Test fun metersWantEffectLists() {

@@ -20,7 +20,7 @@ enum class Op {
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff, WavesEdit, ChainsTel,   // WavesEdit: n1/waves-live-edits; ChainsTel: n1/chains-readouts. ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
   NoteOn, NoteOff,   // n1/note-on-bridge
-  ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?}: hz, frames, st (1 on / 0 off) (docs/port/SCOPE-TAP.md)
+  ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?, tr?}: hz, frames, st (1 on / 0 off), scopeTr (n1/track-analysers: -1 the master, 0..31 a track's tap) (docs/port/SCOPE-TAP.md)
 };
 
 // One flat record for every call: only the fields of its `op` are meaningful.
@@ -43,7 +43,7 @@ struct Call {
   // MidiCfg
   std::vector<std::string> outs; bool clockOut[4] = {false, false, false, false}; double gear[4] = {0, 0, 0, 0}; bool clockIn = false;
   // Lxp: the page's live transpose in semitones (lxp.st; 0 off): thunder_live_lxp, and the SongFit flag
-  int st = 0;
+  int st = 0; int scopeTr = -1;   // scopeTr: ScopeWant's `tr` (n1/track-analysers): -1 = the master tap, 0..31 = that track's tap
   // NoteOn: track, pad, v = note, vel, n = pan (0..255, -1 already 128), index = col (-1 none), mode = flags; NoteOff: track, n = column mask (0 = all)
   double vel = 1;
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id
