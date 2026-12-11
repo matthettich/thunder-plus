@@ -170,7 +170,7 @@ jobs:
         run: |
           if (Test-Path menus-sweep-windows.txt) { New-Item -ItemType Directory -Force out | Out-Null; Copy-Item menus-sweep-windows.txt out\menus-sweep-windows.txt }
           New-Item -ItemType Directory -Force out | Out-Null
-          if (Test-Path "build\desktop\Release\Thunder Plus.exe") { Compress-Archive -Path "build\desktop\Release\*" -DestinationPath "out\thunder-plus-windows-x64-unsigned.zip" }
+          if (Test-Path "build\desktop\Release\Thunder Plus.exe") { Compress-Archive -Path (Get-ChildItem "build\desktop\Release" | Where-Object { $_.Name -notlike "test_*.exe" -and $_.Extension -ne ".lib" -and $_.Extension -ne ".pdb" } | ForEach-Object { $_.FullName }) -DestinationPath "out\thunder-plus-windows-x64-unsigned.zip" }
           if (Test-Path selftest.txt) { Copy-Item selftest.txt out\selftest-windows.txt }
       # n1/win-installer: a per-user installer (NSIS; native/desktop/win/installer/thunder-plus.nsi) next to the zip. Both steps are continue-on-error and the zip is already in out/, so a failure here never stops the zip from publishing;
       # if the silent install / uninstall check fails, the setup exe is deleted from out/ so a broken installer is not attached. Asset: thunder-plus-windows-x64-setup.exe (the release steps attach it only if present).

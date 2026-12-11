@@ -4,7 +4,10 @@
 //  (3) off: no frame before the call, none after chains_tel(0); nothing is handed out for an earlier watching; the audio is bit-equal watched or not.
 //  (4) the merge over two nodes (track -1) against one node (track 0 / 1), a track with no node (5) gives nothing, the rate.
 //  (5) n1/chains-show: every other module type with a show() (chtelShowSong): each display's length and values against the worklet's show(), and the audio bit-equal watched or not.
+//      n1/chains-scope: the Scope pictures of that patch (a sweeping one: a new picture each frame; a frozen one: at the first frame, then every 16).
+//  (6) n1/chains-scope: the native Scope driven directly with scope-dump.mjs's signal and scenario: every picture value, the sweep number, B patched and the Time against the worklet's show().
 #include <cstddef>
+#include <cstdlib>
 
 #include "chtel_common.h"
 using namespace lt;
@@ -12,6 +15,10 @@ using namespace lt;
 static_assert(sizeof(thunder_live_chtel_mod) == 44 && sizeof(thunder_live_chtel_par) == 40 && sizeof(thunder_live_chtel_show) == 44 && sizeof(thunder_live_chtel_jack) == 24, "the frame's entries (live.h section 11)");
 static_assert(offsetof(thunder_live_chtel_frame, mods) == 48, "the frame's header is 48 bytes");
 static_assert(THUNDER_LIVE_CAP_CHAINS_TEL == (1u << 29), "bit 29");
+static_assert(sizeof(thunder_live_chtel_scope) == 2064 && offsetof(thunder_live_chtel_frame, n_scopes) == 60208 && offsetof(thunder_live_chtel_frame, scopes) == 60216 && sizeof(thunder_live_chtel_frame) == 76728, "n1/chains-scope: the pictures after the jacks (the frame grew: live.h)");
+
+#include "chains/chains.h"
+#include "golden/scope_golden.inc"   // node native/tools/scope-dump.mjs: the worklet's Scope show() for the scenario of section (6)
 
 namespace {
 constexpr uint32_t CF = THUNDER_LIVE_F_CHAINS | THUNDER_LIVE_F_METERS | THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_MASTER;
@@ -117,7 +124,7 @@ int main() {
     CHECK(S.polled >= 8, "show patch: frames arrive (%d)", S.polled);
     CHECK(ndiff(S.l, S0.l) == 0 && ndiff(S.r, S0.r) == 0, "show patch: the audio is bit-equal watched or not (%zu / %zu samples differ)", ndiff(S.l, S0.l), ndiff(S.r, S0.r));
     const thunder_live_chtel_frame& F = S.frames.back();
-    CHECK(F.dropped == 0 && F.mismatch == 0 && F.n_mods == 18, "show patch: header (dropped %u, %d modules)", F.dropped, F.n_mods);
+    CHECK(F.dropped == 0 && F.mismatch == 0 && F.n_mods == 20, "show patch: header (dropped %u, %d modules)", F.dropped, F.n_mods);
     auto sh = [&](const char* id, int n) -> const thunder_live_chtel_show* { const thunder_live_chtel_show* e = findShow(F, id); CHECK(e && e->n == n, "%s shows %d values (%d)", id, n, e ? (int)e->n : -1); for (int k = 0; e && k < e->n; k++) CHECK(std::isfinite(e->v[k]), "%s value %d finite", id, k); return e && e->n == n ? e : nullptr; };
     const double pk1 = 0.8 * 0.8;   // the pulse (0.8) at the Mixer's default level 0.8
     // Mixer / Stereo mixer / Sidechain Out: OUT METER [peak dB]
@@ -143,7 +150,58 @@ int main() {
     if (const auto* e = sh("f1", 10)) { CHECK(e->v[0] >= -1 && e->v[0] <= 15 && e->v[1] >= 0 && e->v[1] <= 8, "f1 (life) x %g gen %g", e->v[0], e->v[1]); for (int y = 0; y < 8; y++) CHECK(e->v[2 + y] >= 0 && e->v[2 + y] <= 65535 && e->v[2 + y] == std::floor(e->v[2 + y]), "f1 row %d = %g", y, e->v[2 + y]); }
     if (sh("b1", 8)) { float most = 0; bool rng = true; for (const auto& fr : S.frames) { const thunder_live_chtel_show* e = findShow(fr, "b1"); for (int k = 0; e && k < e->n; k++) { if (e->v[k] > most) most = e->v[k]; if (e->v[k] < 0 || e->v[k] > 1) rng = false; } } CHECK(rng && most > 0.05f, "b1 (blipdrum) values in 0..1, a hit shows (%g)", most); }
     { bool glider = false; for (const auto& fr : S.frames) { const thunder_live_chtel_show* e = findShow(fr, "f1"); if (e && e->n == 10 && e->v[1] == 0 && e->v[4] == 2 && e->v[5] == 4 && e->v[6] == 7) glider = true; } CHECK(glider, "f1: generation 0 is the drawn glider (rows 2, 4, 7)"); }
-    CHECK(F.n_shows == 14, "14 displays: every module of the patch with a show() (%d)", F.n_shows);
+    CHECK(F.n_shows == 14, "14 displays: every module of the patch with a show() (%d)", F.n_shows);    // n1/chains-scope: the pictures
+    auto pic = [&](const thunder_live_chtel_frame& fr, const char* id) -> const thunder_live_chtel_scope* { const int m = findMod(fr, id); for (int i = 0; m >= 0 && i < fr.n_scopes; i++) if (fr.scopes[i].mod == m) return &fr.scopes[i]; return nullptr; };
+    int n1 = 0, n2 = 0; uint32_t last = 0; bool rising = true, shape = true, moving = false, frozenOk = true;
+    for (const auto& fr : S.frames) {
+      CHECK(fr.n_scopes <= 2, "at most the two Scopes (%d)", fr.n_scopes);
+      if (const auto* e = pic(fr, "sc1")) {
+        if (n1 && e->seq <= last) rising = false;
+        last = e->seq; n1++;
+        if (e->has_b != 1 || (e->seq > 0 && e->shown != 0.02) || (e->seq == 0 && e->shown != 0)) shape = false;   // (seq 0: no sweep yet, the empty picture taken at Time 0, as the worklet)
+        for (int k = 0; k < 512; k++) { if (!std::isfinite(e->v[k]) || std::fabs(e->v[k]) > 2) shape = false; if (std::fabs(e->v[k]) > 0.05f) moving = true; }
+        for (int c = 0; c < 128; c++) if (e->v[c * 4] > e->v[c * 4 + 1] || e->v[c * 4 + 2] > e->v[c * 4 + 3]) shape = false;   // low <= high in every column
+      }
+      if (const auto* e = pic(fr, "sc2")) { n2++; if (e->seq != 0 || e->has_b != 0 || (fr.seq - 1) % 16 != 0) frozenOk = false; for (int k = 0; k < 512; k++) if (e->v[k] != 0) frozenOk = false; }
+    }
+    const int nf = (int)S.frames.size();
+    CHECK(n1 == nf && rising, "sc1 (Free, 20 ms): a new picture in every frame (%d of %d), the sweep number rising", n1, nf);
+    CHECK(shape && moving, "sc1: B patched, Time 0.02, finite values, low <= high, the signal shows");
+    CHECK(frozenOk && n2 == (nf + 15) / 16, "sc2 (frozen from the start): the empty picture at frame 1 and every 16 frames (%d of %d frames)", n2, nf);
+  }
+  {   // ---- (6) n1/chains-scope: the Scope against the worklet's show() (scope-dump.mjs; keep SCENARIO / SIZES / the signal in step with it) ----
+    const modfx::Def* d = chains::cdef("scope"); CHECK(d != nullptr, "the scope def");
+    modfx::SeedCounter seeds; std::unique_ptr<modfx::Module> M = d ? d->make(48000, seeds) : nullptr;
+    if (M) {
+      static const double SC[][6] = {{0, .02, 1, 0, 0, 1}, {200, .005, 0, 0, 0, 1}, {320, .01, 2, 0, 0, 0}, {450, .01, 2, 0, 1, 0}, {520, .001, 1, 2, 0, 1}, {600, .3, 0, 0, 0, 1}, {640, .02, 0, 0, 0, 1}, {700, .5, 1, .25, 0, 1}};
+      static const int SIZES[] = {128, 128, 64, 128, 37, 128, 1, 91};
+      static float A[128], B[128], T[128], Z[128]; double P[5]; long long g = 0; int ck = 0, bad = 0, worst = 0;
+      for (int b = 0; b < 900; b++) {
+        const double* sc = SC[0]; for (const auto& s : SC) if (b >= s[0]) sc = s;
+        const int n = SIZES[b % 8];
+        std::memset(A, 0, sizeof A); std::memset(B, 0, sizeof B); std::memset(T, 0, sizeof T);
+        for (int i = 0; i < n; i++) { const long long x = g + i; A[i] = (float)((double)(x % 97) / 48.5 - 1); B[i] = sc[5] != 0 ? (float)((double)((x % 61) - 30) / 40) : 0.f; T[i] = (x % 1000) < 10 ? 1.f : 0.f; }
+        g += n;
+        P[0] = sc[1]; P[1] = sc[2]; P[2] = sc[3]; P[3] = sc[4]; P[4] = 1;
+        modfx::IO io; io.in[0] = A; io.in[1] = sc[5] != 0 ? B : Z; io.in[2] = T; io.linked[0] = true; io.linked[1] = sc[5] != 0; io.linked[2] = true; io.p = P;
+        modfx::Ctx c; c.sr = 48000; c.block = n; M->run(io, c);
+        if (ck < 10 && b == kScopeChecks[ck]) {
+          uint32_t seq = 0; int hb = 0; double shown = 0; const float* v = M->picture(&seq, &hb, &shown);
+          CHECK(v != nullptr, "a picture");
+          if (!v) break;
+          CHECK(seq == kScopeHead[ck][0] && hb == kScopeHead[ck][1] && shown == kScopeHead[ck][2], "block %d: seq %u hasB %d shown %g, the worklet's %g %g %g", b, seq, hb, shown, kScopeHead[ck][0], kScopeHead[ck][1], kScopeHead[ck][2]);
+          for (int k = 0; k < 512; k++) {
+            const double vv = v[k]; long long q = 0;
+            if (vv == vv && vv > -1e6 && vv < 1e6) { const double x = vv * 1000; double r = std::floor(x); if (x - r >= 0.5) r += 1; q = (long long)r; }
+            if (q != kScopePic[ck][k]) { if (!bad) std::printf("  first difference: block %d value %d: %lld, the worklet's %d\n", b, k, q, kScopePic[ck][k]); bad++; const int dd = (int)std::llabs(q - kScopePic[ck][k]); if (dd > worst) worst = dd; }
+          }
+          ck++;
+        }
+      }
+      CHECK(ck == 10 && bad == 0, "the Scope's pictures at %d checkpoints equal the worklet's show() value for value (%d differ, worst %d thousandths)", ck, bad, worst);
+      uint32_t s0; int h0; double t0; float tmp[1];
+      CHECK(M->show(tmp, 1) == 0 && M->picture(&s0, &h0, &t0) != nullptr, "the Scope has no display entry, only a picture");
+    }
   }
   std::printf("live_chtel: %d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

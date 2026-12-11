@@ -1,7 +1,8 @@
 // U30: the waves-only modules of waves/waves-worklet.js (outside the shared block), line for line: Host In, VCO, FM, Additive, Noise, Plaits, Elements, VCF, VCA, Mixer, LFO, ADSR, Random,
-// Attenuverter, Sequencer, Out, String, the 33 tfx effects (effect()), and the shared-block modules U19 to U21 did not take: Expression (MathExpr), Pitch delay / reverb, Scope (no picture:
-// show() is not ported, as for the other meters). Same rules as modfx: doubles in the JS's order, float32 only where the JS stores into a Float32Array, Math.* through js_*, no allocation
+// Attenuverter, Sequencer, Out, String, the 33 tfx effects (effect()), and the shared-block modules U19 to U21 did not take: Expression (MathExpr), Pitch delay / reverb, Scope (its picture:
+// n1/chains-scope). Same rules as modfx: doubles in the JS's order, float32 only where the JS stores into a Float32Array, Math.* through js_*, no allocation
 // in process() (see waves.h for the exceptions, named in the notes).
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -441,7 +442,46 @@ class Out : public WModule {
 };
 class SendM : public WModule { public: SendM(double, Seeds&) {} void process(const IO&, const Ctx&) override {} };   // Send / Receive (15 Nov): nothing runs, the compile step resolves the cables (graph.h srResolve)
 class RecvM : public WModule { public: RecvM(double, Seeds&) {} void process(const IO& io, const Ctx&) override { outp(io, 0).fill(kBlock, 0); outp(io, 1).fill(kBlock, 0); } };   // (a Receive with no Send is silent)
-class Scope : public WModule { public: Scope(double, Seeds&) {} void process(const IO&, const Ctx&) override {} };   // a probe: it only draws a picture (show() is not ported)
+// Scope (n1/chains-scope): the worklet's sweep, line for line (chains-worklet.js Scope.process). A probe: it writes no output, only its picture (front_), which picture() hands to the chains telemetry
+// (cengine.cpp telCollect). JS numbers are doubles; the picture is a Float32Array (float stores). Audio-thread safe: fixed arrays, no allocation.
+class Scope : public WModule {
+ public:
+  static constexpr int kW = 128;   // SCOPE_W
+  Scope(double, Seeds&) {}
+  void process(const IO& io, const Ctx& c) override {
+    const float* A = io.in[0]; const float* B = io.in[1]; const float* T = io.in[2];
+    const int mode = i32(io.p[1]); const double time = io.p[0], lvl = io.p[2];
+    const double per = std::max(1.0, time * c.sr / kW), limit = std::max(1.0, time * c.sr * 2);
+    hasB_ = io.linked[1] ? 1 : 0;
+    if (tm_ != time) { tm_ = time; run_ = false; wait_ = 0; }   // Time changed: a sweep under way is dropped
+    if (io.p[3] >= .5) { run_ = false; wait_ = 0; if (c.block > 0) { la_ = A[c.block - 1]; lt_ = T[c.block - 1] >= .5f; } return; }
+    for (int i = 0; i < c.block; i++) {
+      const double a = A[i]; const bool t = T[i] >= .5f;
+      if (!run_) {
+        const bool go = mode == 0 || (mode == 1 ? (la_ < lvl && a >= lvl) : (t && !lt_)) || ++wait_ > limit;
+        if (go) { run_ = true; col_ = 0; n_ = 0; wait_ = 0; lo_ = lob_ = 1e9; hi_ = hib_ = -1e9; }
+      }
+      la_ = a; lt_ = t;
+      if (run_) {
+        const double b = B[i];
+        if (a < lo_) lo_ = a;
+        if (a > hi_) hi_ = a;
+        if (b < lob_) lob_ = b;
+        if (b > hib_) hib_ = b;
+        if (++n_ >= per * (col_ + 1)) {
+          float* K = pic_[back_] + col_ * 4; K[0] = (float)lo_; K[1] = (float)hi_; K[2] = (float)lob_; K[3] = (float)hib_;
+          lo_ = lob_ = 1e9; hi_ = hib_ = -1e9;
+          if (++col_ >= kW) { back_ ^= 1; seq_++; run_ = false; shown_ = tm_; }
+        }
+      }
+    }
+  }
+  const float* picture(uint32_t* seq, int* hasB, double* shown) const override { *seq = seq_; *hasB = hasB_; *shown = shown_; return pic_[back_ ^ 1]; }
+ private:
+  float pic_[2][kW * 4] = {};   // [back_]: the sweep being drawn; the other: the last whole one (the JS's back / front)
+  int back_ = 0, col_ = 0, hasB_ = 0; bool run_ = false, lt_ = false; uint32_t seq_ = 0;
+  double n_ = 0, wait_ = 0, la_ = 0, lo_ = 1e9, hi_ = -1e9, lob_ = 1e9, hib_ = -1e9, tm_ = 0, shown_ = 0;
+};
 
 // ---- String (Karplus-Strong) --------------------------------------------------------------------------------------------------------
 class KSString {

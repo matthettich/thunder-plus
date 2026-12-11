@@ -382,7 +382,7 @@ void ChainsEngine::telJacks(PatchImpl& G, ModNode& m, Slot& s, int frames, bool 
 void telBegin(TelMerge& M, thunder_live_chtel_frame* F, double sr, int track) {
   M.F = F; M.have = false; M.nodes = 0; M.ref = nullptr; M.refMods = 0; M.refDense = 0;
   std::memset(M.seenPar, 0, sizeof M.seenPar); std::memset(M.seenShow, 0, sizeof M.seenShow);
-  F->size = (uint32_t)sizeof *F; F->track = track; F->nodes = 0; F->n_mods = F->n_pars = F->n_shows = F->n_jacks = 0; F->dropped = 0; F->mismatch = 0; F->sr = sr;
+  F->size = (uint32_t)sizeof *F; F->track = track; F->nodes = 0; F->n_mods = F->n_pars = F->n_shows = F->n_jacks = 0; F->n_scopes = 0; F->scopes_pad = 0; F->dropped = 0; F->mismatch = 0; F->sr = sr;
 }
 static inline void copyName(char* dst, size_t cap, const char* src) { size_t n = std::strlen(src); if (n >= cap) n = cap - 1; std::memcpy(dst, src, n); dst[n] = 0; }
 // AUDIO: this node's readings. The FIRST node read gives the module table (ids in patch order); a later node adds to it only when its patch has the same modules in the same order (the nodes of a host hold one patch
@@ -426,6 +426,19 @@ bool ChainsEngine::telCollect(TelMerge& M) {
         M.seenShow[i] = 1;
         if (F.n_shows >= THUNDER_LIVE_CHTEL_SHOWS) F.dropped++;
         else { thunder_live_chtel_show& e = F.shows[F.n_shows++]; e.mod = (uint16_t)i; e.n = (uint16_t)c; std::memset(e.v, 0, sizeof e.v); std::memcpy(e.v, v, sizeof(float) * (size_t)c); }
+      }
+      // n1/chains-scope: the Scope's picture (from the first node that ran it), into its own slot, only when it is new since the last one sent (a whole sweep finished), for a new watching, or every
+      // kTelPicRefresh frames: one 2 KB copy then, nothing otherwise
+      uint32_t pseq = 0; int phb = 0; double pshown = 0; const float* pic = M.seenShow[i] ? nullptr : s.mod->picture(&pseq, &phb, &pshown);
+      if (pic) {
+        M.seenShow[i] = 1;
+        if (m.tPicGen != M.gen || m.tPicSeq != pseq || M.fseq - m.tPicAt >= kTelPicRefresh) {
+          if (F.n_scopes >= THUNDER_LIVE_CHTEL_SCOPES) F.dropped++;
+          else {
+            thunder_live_chtel_scope& e = F.scopes[F.n_scopes++]; e.mod = (uint16_t)i; e.has_b = (uint16_t)phb; e.seq = pseq; e.shown = pshown; std::memcpy(e.v, pic, sizeof e.v);
+            m.tPicGen = M.gen; m.tPicSeq = pseq; m.tPicAt = M.fseq;
+          }
+        }
       }
     }
     if (m.tOff >= 0 && (size_t)m.tOff < G.tpk.size()) {
