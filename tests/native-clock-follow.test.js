@@ -25,43 +25,63 @@ function rig({ caps, want = true } = {}) {
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
 const ck = r => r.sent.filter(m => m.t === 'clock.follow');
 const clk = { f: 0, wallNs: 0, sr: 48000, outLat: 480 };
-async function up(o) { const r = rig(o); await r.NC.attach(r.host); r.emit('clock', clk); await flush(); return r; }
-test('caps.clockFollow + clkIn on: the client says it can follow, and clock.follow on:true goes with the native play', async () => {
+// attached, the song published and fitted (nothing plays): the follow state is whatever the page wishes
+async function up(o) { const r = rig(o); r.states = []; r.begins = []; const hb = r.host.begin, hs = r.host.stopped; r.host.begin = (m, op, sq) => { r.begins.push({ m, op }); return hb(m, op, sq); }; r.host.stopped = () => { r.states.push('stopped'); hs(); };
+  await r.NC.attach(r.host); r.emit('clock', clk); await flush(); r.fire(); await flush(); return r; }
+const refuse = r => { r.sb.thunderCore.ask = m => Promise.resolve(m.t === 'song.load' ? { t: 'reply', rev: m.rev, ok: false, reasons: ['notes-from'], warn: [] } : { t: 'reply' }); };
+test('caps.clockFollow, clkIn on, native wanted, the fit ok: on:true goes with the song loaded and STOPPED (no play needed)', async () => {
   const r = await up({ caps: { clockFollow: true } });
-  assert.equal(r.NC.clockFollowOk(), true); assert.equal(ck(r).length, 0, 'nothing while stopped');
-  r.NC.start('song', { row: 0 }); await flush();
+  assert.equal(r.NC.clockFollowOk(), true);
+  assert.equal(r.sent.filter(m => m.t === 'play').length, 0);
   assert.deepEqual(ck(r), [{ t: 'clock.follow', on: true }]);
-  assert.ok(r.sent.findIndex(m => m.t === 'play') >= 0);
 });
-test('on:false when clkIn is switched off during a play, on:true again when switched back on', async () => {
-  const r = await up({ caps: { clockFollow: true } }); r.NC.start('song', { row: 0 }); await flush();
+test('on:false when the fit falls back (another song edit that the engine cannot play)', async () => {
+  const r = await up({ caps: { clockFollow: true } }); let ver = 1; r.host.songVer = () => ver; ver = 2; refuse(r); r.NC.edit(); r.fire(); await flush(); r.fire(); await flush();
+  assert.deepEqual(ck(r).map(m => m.on), [true, false]);
+});
+test('on:false when MIDI clock in is switched off, on:true again when switched back on', async () => {
+  const r = await up({ caps: { clockFollow: true } });
   r.setClk(false); r.NC.clockFollowSync(); assert.deepEqual(ck(r).map(m => m.on), [true, false]);
   r.setClk(true); r.NC.clockFollowSync(); assert.deepEqual(ck(r).map(m => m.on), [true, false, true]);
   r.NC.clockFollowSync(); assert.equal(ck(r).length, 3, 'unchanged: not again');
 });
-test('on:false on STOP', async () => {
+test('on:false when the Sequencer is switched to web (native no longer wanted)', async () => {
+  const r = await up({ caps: { clockFollow: true } }); r.host.aset.core = 'page'; r.NC.clockFollowSync();
+  assert.deepEqual(ck(r).map(m => m.on), [true, false]);
+  r.host.aset.core = 'native'; r.NC.clockFollowSync(); assert.deepEqual(ck(r).map(m => m.on), [true, false, true]);
+});
+test('on:false when the page needs the old engine for something else (host.blocked)', async () => {
+  const r = await up({ caps: { clockFollow: true } }); let why = 'Ableton Link needs the old engine'; r.host.blocked = () => why; r.NC.clockFollowSync();
+  assert.deepEqual(ck(r).map(m => m.on), [true, false]); why = ''; r.NC.clockFollowSync(); assert.equal(ck(r).length, 3);
+});
+test('on:false when the engine goes down, and on:true again once it is back with its fit', async () => {
+  const r = await up({ caps: { clockFollow: true } });
+  r.emit('engine', { up: false }); assert.deepEqual(ck(r).map(m => m.on), [true, false]);
+  r.emit('engine', { up: true, sr: 48000 }); await flush(); r.fire(); await flush(); r.fire(); await flush();
+  assert.deepEqual(ck(r).map(m => m.on), [true, false, true]);
+});
+test('no follow without a fit (the song is not accepted yet) and none while the fit is a fall-back', async () => {
+  const r = rig({ caps: { clockFollow: true } }); refuse(r); await r.NC.attach(r.host); r.emit('clock', clk); await flush(); r.fire(); await flush(); r.fire(); await flush();
+  assert.equal(ck(r).length, 0);
+});
+test('a play of the page keeps follow on (it does not toggle) and its own stop is not taken as the core\'s', async () => {
   const r = await up({ caps: { clockFollow: true } }); r.NC.start('song', { row: 0 }); await flush();
-  r.NC.stop(); assert.deepEqual(ck(r).map(m => m.on), [true, false]);
+  r.emit('state', { state: 'stopped', arg: 0 }); r.emit('state', { state: 'playing', arg: 0 });
+  assert.deepEqual(ck(r).map(m => m.on), [true]); assert.deepEqual(r.states, [], 'the shell\'s answers to our own stop / play within 600 ms are ignored'); assert.equal(r.begins.length, 1);
 });
-test('on:false when the native play ends by itself (song ran out) or the shell stops it', async () => {
-  const r = await up({ caps: { clockFollow: true } }); r.NC.start('song', { row: 0 }); await flush();
-  r.emit('state', { state: 'stopped', arg: 1 }); assert.deepEqual(ck(r).map(m => m.on), [true, false], 'the song ran out');
-  const q = await up({ caps: { clockFollow: true } }); q.NC.start('song', { row: 0 }); await flush();
-  q.emit('device', { stopped: true, reason: 'noisy' }); assert.deepEqual(ck(q).map(m => m.on), [true, false], 'the shell stopped');
+test('the CORE starts a play (clock Start): the page adopts it at the row of the first pos, and a core stop stops the page', async () => {
+  const r = await up({ caps: { clockFollow: true } });
+  r.emit('state', { state: 'playing', arg: 0 }); await flush(); assert.equal(r.begins.length, 0, 'waits for the row');
+  r.emit('pos', { row: 0, step: 0 }); await flush();
+  assert.equal(r.begins.length, 1); assert.equal(r.begins[0].m, 'song'); assert.equal(r.begins[0].op.row, 0); assert.equal(r.begins[0].op._adopt, true);
+  assert.deepEqual(ck(r).map(m => m.on), [true], 'follow stays on'); assert.equal(r.sent.filter(m => m.t === 'stop').length, 0, 'the core is not stopped');
+  r.setNow(99999); r.emit('state', { state: 'stopped', arg: 0 }); await flush();
+  assert.deepEqual(r.states, ['stopped'], 'the core stopped (clock Stop): the page transport stops');
+  assert.equal(r.sent.filter(m => m.t === 'stop').length, 0);
 });
-test('a verdict that is not ok hands the PLAY back: clock.follow is never turned on', async () => {
-  const r = await up({ caps: { clockFollow: true } }); r.sb.thunderCore.ask = m => Promise.resolve(m.t === 'song.load' ? { t: 'reply', rev: m.rev, ok: false, reasons: ['notes-from'], warn: [] } : { t: 'reply' });
-  r.NC.start('song', { row: 0 }); await flush(); assert.equal(ck(r).length, 0);
-});
-test('an engine that restarts: on:true goes again at the next play', async () => {
-  const r = await up({ caps: { clockFollow: true } }); r.NC.start('song', { row: 0 }); await flush();
-  r.emit('engine', { up: false }); r.emit('engine', { up: true, sr: 48000 }); await flush(); r.fire();
-  r.NC.start('song', { row: 0 }); await flush();
-  assert.deepEqual(ck(r).map(m => m.on), [true, false, true], 'off when the engine goes down (best effort), on again at the next play');
-});
-test('clkIn off: nothing is sent even with the cap', async () => {
-  const r = await up({ caps: { clockFollow: true } }); r.setClk(false);
-  r.NC.start('song', { row: 0 }); await flush(); r.NC.stop(); assert.equal(ck(r).length, 0);
+test('a core play while follow is off is not adopted by this path', async () => {
+  const r = await up({ caps: { clockFollow: true } }); r.setClk(false); r.NC.clockFollowSync();
+  r.emit('state', { state: 'playing', arg: 0 }); r.emit('pos', { row: 0, step: 0 }); await flush(); assert.equal(r.begins.length, 0);
 });
 test('without caps.clockFollow: never sent, and the page stays blocked', async () => {
   const r = await up({ caps: {} }); r.NC.start('song', { row: 0 }); await flush(); r.NC.clockFollowSync(); r.NC.stop();
