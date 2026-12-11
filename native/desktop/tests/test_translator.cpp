@@ -122,6 +122,13 @@ int main() {
     t = T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\"}"); CHECK(t.call.op == Op::FxTelOn && t.call.frames == 8192 && t.call.kinds == 15, "fx.telOn defaults: back 8192, every feed");
     CHECK(T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"back\":40000}").kind == Translation::kRefused && T("{\"t\":\"fx.telOn\",\"tr\":3,\"slot\":0,\"type\":\"peq\",\"mask\":16}").kind == Translation::kRefused, "fx.telOn refusals");
     t = T("{\"t\":\"fx.telOff\",\"tr\":3,\"slot\":1}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::FxTelOff && t.call.track == 3 && t.call.slot == 1, "fx.telOff"); }
+  // n1/chains-readouts: chains.tel {on, track?, rate?} (docs/port/CHAINS-TELEMETRY.md)
+  { auto t = T("{\"t\":\"chains.tel\",\"on\":true}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ChainsTel && t.call.n == 1 && t.call.track == -1 && t.call.hz == 0, "chains.tel on: every node, the default rate");
+    t = T("{\"t\":\"chains.tel\",\"on\":true,\"track\":3,\"rate\":16}"); CHECK(t.kind == Translation::kCall && t.call.n == 1 && t.call.track == 3 && t.call.hz == 16, "chains.tel track 3 at 16");
+    t = T("{\"t\":\"chains.tel\",\"on\":true,\"rate\":99}"); CHECK(t.call.hz == 30, "chains.tel: a rate above 30 is clamped, as meters.want");
+    t = T("{\"t\":\"chains.tel\",\"on\":false}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ChainsTel && t.call.n == 0, "chains.tel off");
+    CHECK(T("{\"t\":\"chains.tel\"}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":1}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}").kind == Translation::kRefused
+          && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":1.5}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"track\":\"m\"}").kind == Translation::kRefused && T("{\"t\":\"chains.tel\",\"on\":true,\"rate\":\"x\"}").kind == Translation::kRefused, "chains.tel refusals"); }
   // L-5: a number outside the int range is clamped, never undefined behaviour
   { auto t = T("{\"t\":\"play\",\"mode\":\"song\",\"row\":1e30,\"track\":-1e30,\"at\":1e300}"); CHECK(t.kind == Translation::kCall && t.call.row == INT32_MAX && t.call.track == INT32_MIN && t.call.at == INT64_MAX, "huge numbers clamp");
     t = T("{\"t\":\"mix.set\",\"tr\":1e30,\"k\":\"vol\",\"v\":1}"); CHECK(t.kind == Translation::kRefused, "a track outside the range is refused, not wrapped"); }

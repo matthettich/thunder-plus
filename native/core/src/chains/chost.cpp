@@ -206,6 +206,7 @@ void ChainsHost::commit(ChainsPlan* p, Mixer& mix, bool ramp) {
   mix_ = &mix; tapMask_ = nNodes_ ? p->taps_ : 0; sendOn_ = nNodes_ > 0 && p->sends_;
   mix.setTaps(tapMask_); mix.setBlockHook(&ChainsHost::blockHook, this);
   mix.setPlan(p->bus_);   // last: a bus never exists before its node
+  if (telOn_) telWatch(true, telTrack_);   // n1/chains-readouts: a node this commit brought in is watched too (one that was replaced or removed is in the plan's old list)
 }
 
 void ChainsHost::detach(Mixer& mix) {
@@ -358,6 +359,16 @@ void ChainsHost::blockHook(void* user, int frames, double) {
   h->inZero_ = false;
 }
 
+void ChainsHost::telWatch(bool on, int track) {
+  telOn_ = on; telTrack_ = track;
+  for (int t = 0; t < kSongNT; t++) if (node_[t]) node_[t]->engine().setTelRt(on && (track < 0 || track == t));
+}
+int ChainsHost::telCollect(chains::TelMerge& M) {
+  if (!telOn_) return 0;
+  int n = 0;
+  for (int t = 0; t < kSongNT; t++) if (node_[t] && (telTrack_ < 0 || telTrack_ == t) && node_[t]->engine().telCollect(M)) n++;
+  return n;
+}
 void ChainsHost::setPeakWatch(uint32_t mask) {
   for (int t = 0; t < kSongNT; t++) if (((mask ^ pkWatch_) >> t) & 1u) for (int k = 0; k < 4; k++) pk_[t][k] = 0.f;   // an edge starts (or ends) from silence
   pkWatch_ = mask;

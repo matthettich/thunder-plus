@@ -25,6 +25,24 @@ struct Sink {
   int count(const char* part) { int n = 0; for (auto& l : all()) if (l.find(part) != std::string::npos) n++; return n; }
 };
 
+// n1/chains-readouts: a song whose chains patch is Track In 1 -> Utility (gain -10, modulated by a Const of 0.1) -> Meter -> Limiter -> Utility (bypassed by its own _byp) -> Chain Out 1, CHN on for track 1 (as native/tests/chtel_common.h)
+static std::string chtelSong() {
+  std::string s = "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ticks\":6,\"master\":255,\"mout\":255,\"ntr\":8,\"song\":[[-1,-1";
+  for (int t = 2; t < 32; t++) s += ",-1";
+  s += "]],\"chains\":[[[0,0]]],\"plen\":[8],\"phrases\":[[";
+  for (int i = 0; i < 8; i++) s += std::string(i ? "," : "") + "[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]";
+  s += "]],\"mix\":[";
+  for (int t = 0; t < 32; t++) s += std::string(t ? "," : "") + "{\"vol\":224,\"trim\":128,\"pan\":128,\"mute\":false,\"solo\":false}";
+  s += "],\"chainOn\":[true";
+  for (int t = 1; t < 32; t++) s += ",false";
+  const char* mods = "{\"id\":\"i1\",\"type\":\"trackIn\",\"params\":{\"track\":1,\"pre\":0}},{\"id\":\"c1\",\"type\":\"const\",\"params\":{\"value\":0.1}},{\"id\":\"u1\",\"type\":\"utility\",\"params\":{\"gain\":-10}},{\"id\":\"m1\",\"type\":\"meter\",\"params\":{\"trim\":0}},"
+                     "{\"id\":\"l1\",\"type\":\"limiter\",\"params\":{}},{\"id\":\"b1\",\"type\":\"utility\",\"params\":{\"gain\":0,\"_byp\":1}},{\"id\":\"o1\",\"type\":\"chainOut\",\"params\":{\"track\":1,\"level\":1}}";
+  std::string c = "{\"from\":[\"c1\",\"out\"],\"to\":[\"u1\",\"p:gain\"]}";
+  const char* ch[] = {"i1", "u1", "m1", "l1", "b1", "o1"};
+  for (int k = 0; k + 1 < 6; k++) c += std::string(",{\"from\":[\"") + ch[k] + "\",\"out\"],\"to\":[\"" + ch[k + 1] + "\",\"in\"]},{\"from\":[\"" + ch[k] + "\",\"outR\"],\"to\":[\"" + ch[k + 1] + "\",\"inR\"]}";
+  return s + "],\"chainPatch\":{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + mods + "],\"cables\":[" + c + "]}}";
+}
+
 int main() {
   std::atomic<ManualOut*> mo{nullptr};   // written by the session worker (the factory), read by the device thread
   tpd::LiveHost host([&] { auto o = std::unique_ptr<ManualOut>(new ManualOut(48000)); mo = o.get(); return std::unique_ptr<tpd::AudioOut>(std::move(o)); });
@@ -109,6 +127,24 @@ int main() {
   CHECK(sink.find({"\"id\":2", "\"fxHold\":true", "\"fxState\":true"}) != "", "hello caps: fxHold and fxState true");
   s.post("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pnope\"}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"mask\":2}"); s.post("{\"t\":\"fx.telOff\",\"tr\":\"m\",\"slot\":0}"); s.drain();
   CHECK(sink.count("\"where\":\"fx.hold\"") == 0 && sink.count("\"where\":\"fx.telOff\"") == 0 && sink.count("\"where\":\"fx.telOn\"") == 1 && sink.find({"\"where\":\"fx.telOn\"", "rc -1"}) != "", "fx.hold / fx.telOn / fx.telOff reach the core; an unknown pump type is refused there (%d errs)", sink.count("\"where\":\"fx.telOn\""));
+  // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel reaches the core, the frames come back as chains.tel events (the worklet's mods / shows / jacks / byp), off stops them
+  CHECK(sink.find({"\"id\":2", "\"chainsTel\":true"}) != "", "hello caps: chainsTel true");
+  s.post("{\"t\":\"chains.tel\",\"on\":1}"); s.post("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}"); s.drain();
+  CHECK(sink.count("\"where\":\"chains.tel\"") == 2, "chains.tel: a bad on and a bad track are refused (%d errs)", sink.count("\"where\":\"chains.tel\""));
+  s.post("{\"t\":\"kit.load\",\"kit\":" + K + ",\"rev\":2}"); s.post("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + chtelSong() + ",\"vars\":null,\"rev\":9,\"id\":80}"); s.drain();
+  CHECK(sink.find({"\"t\":\"reply\"", "\"id\":80", "\"ok\":true"}) != "", "the chains song loads: %s", sink.find({"\"id\":80"}).substr(0, 200).c_str());
+  s.post("{\"t\":\"chains.tel\",\"on\":true,\"rate\":30}"); s.post("{\"t\":\"play\",\"mode\":\"song\",\"row\":0}"); s.drain();
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+  { const std::string l = sink.find({"\"t\":\"chains.tel\""});
+    CHECK(l != "" && sink.count("\"t\":\"chains.tel\"") >= 5, "chains.tel events arrive (%d)", sink.count("\"t\":\"chains.tel\""));
+    const std::string last = [&] { std::string r; for (auto& x : sink.all()) if (x.find("\"t\":\"chains.tel\"") != std::string::npos) r = x; return r; }();
+    thunder::JsonDoc d; CHECK(d.parse(last), "a chains.tel event is JSON: %s", last.substr(0, 160).c_str());
+    CHECK(last.find("\"mods\":[[\"u1\",\"gain\",-1.59999") != std::string::npos, "the modulated Utility gain, -1.6 dB: %s", last.substr(0, 200).c_str());
+    CHECK(last.find("[\"m1\",[") != std::string::npos && last.find("[\"l1\",[") != std::string::npos, "the Meter's and the Limiter's displays");
+    CHECK(last.find("\"byp\":[\"b1\"]") != std::string::npos, "the bypassed module: %s", last.substr(last.find("\"byp\"")).c_str()); }
+  s.post("{\"t\":\"chains.tel\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  { const int n0 = sink.count("\"t\":\"chains.tel\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); CHECK(sink.count("\"t\":\"chains.tel\"") == n0, "off: no more chains.tel events"); }
+  s.post("{\"t\":\"stop\"}"); s.drain();
   // R-1: the limits, refused at once with an error reply for an ask
   CHECK(!s.post("{\"t\":\"song.load\",\"S\":\"" + std::string(tpd::kMaxSongBytes, 'x') + "\",\"id\":70}"), "a song.load over 16 MiB is refused by post()");
   CHECK(sink.find({"\"id\":70", "\"ok\":false", "16 MiB"}) != "" && sink.find({"\"where\":\"song.load\"", "refused"}) != "", "... with an err and an error reply");

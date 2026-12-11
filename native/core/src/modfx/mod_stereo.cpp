@@ -111,19 +111,23 @@ class PingPong : public Module {
 const ParamDef kMeterP[] = {{"trim", 0, -24, 24, .1}};
 class Meter : public Module {
  public:
-  Meter(double, Seeds&) {}
+  Meter(double sr, Seeds&) : k_(1 - js_exp(-1 / (sr * .3))) {}   // k_: the VU average's coefficient (300 ms): the JS makes it at every block from ctx.sr, the same number
   void process(const IO& io, const Ctx& c) override {
     [[maybe_unused]] const In L0 = inp(io, 0);
     const In L = inp(io, 0), R = inR(io, 0, 1); const Out oL = outp(io, 0), oR = outp(io, 1); const double gt = dbLin(io.p[0]);
-    double g = g_;
+    double g = g_, vl = vl_, vr = vr_, pl = pl_, pr = pr_; const double k = k_;
     for (int i = 0; i < c.block; i++) {
       g += (gt - g) * .002;
       const double l = L[i] * g, r = R[i] * g; oL[i] = (float)l; oR[i] = (float)r;
+      vl += (l * l - vl) * k; vr += (r * r - vr) * k;   // n1/chains-readouts: the VU and peak readings, for show() only (the output above is what it always was)
+      const double al = l < 0 ? -l : l, ar = r < 0 ? -r : r; if (al > pl) pl = al; if (ar > pr) pr = ar;
     }
-    g_ = g;   // (the VU and peak readings feed show() only)
+    g_ = g; vl_ = vl; vr_ = vr; pl_ = pl; pr_ = pr;
   }
+  // the JS def.show: [VU left dB, VU right dB, peak left dB, peak right dB]; the peaks start over (the VU is the running average)
+  int show(float* out, int max) override { if (max < 4) return 0; out[0] = (float)linDb(std::sqrt(vl_ * 2)); out[1] = (float)linDb(std::sqrt(vr_ * 2)); out[2] = (float)linDb(pl_); out[3] = (float)linDb(pr_); pl_ = 0; pr_ = 0; return 4; }
  private:
-  double g_ = 1;
+  double k_, g_ = 1, vl_ = 0, vr_ = 0, pl_ = 0, pr_ = 0;
 };
 
 // ---- Limiter -------------------------------------------------------------------------------------------------------------------------

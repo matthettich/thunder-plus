@@ -217,6 +217,12 @@ class ChainsHost {
   void setPeakWatch(uint32_t mask);
   bool popPeaks(int t, float pk[4]);
   bool hasNode(int t) const { return t >= 0 && t < kSongNT && node_[t] != nullptr; }   // AUDIO THREAD
+  // n1/chains-readouts (CHAINS TELEMETRY; chains.h TELEMETRY, live.h section 11). AUDIO THREAD for all three. telWatch(on, track): the nodes watched are every node (track -1) or that track's; a watched node counts its jack peaks and runs the
+  // page's telemetry run list (ChainsEngine::setTelRt); the choice is kept, so a node a later commit() brings in is watched too. telCollect(M): the watched nodes' readings into M's frame (telBegin first, telEnd after), in track order;
+  // returns the nodes read (0: no watched track has a node). With nothing watched nothing is counted or read (one flag test per module per block in the engine).
+  void telWatch(bool on, int track);
+  int telCollect(chains::TelMerge& M);
+  bool telWatching() const { return telOn_; }
   ChainsHostStats stats() const { return st_; }              // ONE-thread hosts only (a copy of fields both threads write): see LIVE
   ChainsHostStats audioStats() const;                         // AUDIO THREAD: the audio side's fields (the control side's are zero)
   ChainsHostStats ctlStats() const;                           // CONTROL THREAD: the control side's fields (the audio side's are zero)
@@ -247,6 +253,7 @@ class ChainsHost {
   int nNodes_ = 0;                                 // audio side: nodes now
   bool inFlight_ = false;                          // control side
   std::unique_ptr<Ev[]> ev_; int nEv_ = 0;   // on the heap (made with the host, control side): a host on a 1 MB stack (MSVC) must not hold 160 KB of events
+  bool telOn_ = false; int telTrack_ = -1;   // n1/chains-readouts: AUDIO, the telemetry watching in force
   uint32_t pkWatch_ = 0; float pk_[kSongNT][4] = {};   // M3, AUDIO: the tapped tracks and their running peaks {inL, inR, outL, outR}
   ChainsHostStats st_;
   // C4: the takes collected from the nodes (CONTROL THREAD only: filled by drainNode's sink, emptied by popTake)

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -98,6 +99,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
       h->chains_.reset(new (std::nothrow) ChainsHost(sr, (size_t)cb, true));
       if (!h->chains_ || !h->chains_->valid()) return fail("out of memory (chains)");
       h->chains_->stop();
+      h->chTel_.reset(new (std::nothrow) ChainsTelBank()); if (!h->chTel_) return fail("out of memory (chains telemetry)");   // n1/chains-readouts
     }
     if (o.flags & THUNDER_LIVE_F_EFFECTS) { h->fxBank_.reset(new FxBank(sr)); h->fxBank_->setSpares(true); h->fxBank_->setSwapFade(true); }
     if (h->fxBank_ && h->chains_) { const float* s[chains::kSends]; for (int k = 0; k < chains::kSends; k++) s[k] = h->chains_->sendIn(k); h->fxBank_->setSends(s, chains::kSends); }   // FX SIDECHAIN SOURCES: the effects hear the chains sends (both live as long as the host)
@@ -1242,6 +1244,46 @@ int LiveHost::fxTelPoll(thunder_live_fx_tel* out, float* t, int tcap, float* rin
   }
   return 0;
 }
+// n1/chains-readouts, CONTROL (live.h section 11). A re-sent identical request changes nothing; any change is a new watching (a new generation: the consumer never gets a frame of the old one). The generation is published
+// before the command, as fx_tel_on does, so the first frame of the new watching is already welcome; a refused push puts the old one back.
+int LiveHost::chainsTel(int on, int track, double rate_hz) {
+  if (!(flags_ & THUNDER_LIVE_F_CHAINS) || !chains_ || !chTel_) return THUNDER_LIVE_E_STATE;
+  if ((on != 0 && on != 1) || track < -1 || track > 31 || !finite(rate_hz) || rate_hz < 0 || rate_hz > 30) return THUNDER_LIVE_E_ARG;
+  const double hz = rate_hz == 0 ? 16.0 : rate_hz < 1 ? 1.0 : rate_hz;   // (never a rate so small that sr / hz overflows llround on the audio thread)
+  if (!on) {
+    if (!chTelCtlOn_) return THUNDER_LIVE_OK;
+    LiveCmd cm; cm.type = LiveCmdType::ChainsTel; cm.at = -1; cm.i0 = -1; cm.x = 16; cm.i64a = 0;
+    const uint32_t old = chTel_->gen.load(std::memory_order_relaxed); chTel_->gen.store(0, std::memory_order_release);
+    const int rc = push(cm); if (rc) { chTel_->gen.store(old, std::memory_order_release); return rc; }
+    chTelCtlOn_ = false; return THUNDER_LIVE_OK;
+  }
+  if (chTelCtlOn_ && chTelCtlTrack_ == track && chTelCtlHz_ == hz) return THUNDER_LIVE_OK;
+  uint32_t g = ++chTelGenNext_; if (!g) g = ++chTelGenNext_;
+  LiveCmd cm; cm.type = LiveCmdType::ChainsTel; cm.at = -1; cm.i0 = track; cm.x = hz; cm.i64a = (int64_t)g;
+  const uint32_t old = chTel_->gen.load(std::memory_order_relaxed); chTel_->gen.store(g, std::memory_order_release);
+  const int rc = push(cm); if (rc) { chTel_->gen.store(old, std::memory_order_release); return rc; }
+  chTelCtlOn_ = true; chTelCtlTrack_ = track; chTelCtlHz_ = hz; return THUNDER_LIVE_OK;
+}
+// CONSUMER (one thread). The newest unread frame of the watching in force, copied (the used part of each array).
+int LiveHost::chainsTelPoll(thunder_live_chtel_frame* out) {
+  if (!out) return THUNDER_LIVE_E_ARG;
+  uint32_t sz = 0; std::memcpy(&sz, out, sizeof sz); if (sz != (uint32_t)sizeof(thunder_live_chtel_frame)) return THUNDER_LIVE_E_ARG;
+  if (!chTel_) return THUNDER_LIVE_E_STATE;
+  ChainsTelBank& B = *chTel_;
+  const uint32_t g = B.gen.load(std::memory_order_acquire); if (!g) return 0;
+  if (!(B.mid.load(std::memory_order_acquire) & 4u)) return 0;
+  B.front = B.mid.exchange(B.front, std::memory_order_acq_rel) & 3u;
+  const thunder_live_chtel_frame& F = B.buf[B.front];
+  if (B.bufGen[B.front] != g) return 0;   // made for an earlier watching
+  std::memcpy(out, &F, offsetof(thunder_live_chtel_frame, mods));
+  if (F.n_mods > 0) std::memcpy(out->mods, F.mods, sizeof(F.mods[0]) * (size_t)F.n_mods);
+  if (F.n_pars > 0) std::memcpy(out->pars, F.pars, sizeof(F.pars[0]) * (size_t)F.n_pars);
+  if (F.n_shows > 0) std::memcpy(out->shows, F.shows, sizeof(F.shows[0]) * (size_t)F.n_shows);
+  if (F.n_jacks > 0) std::memcpy(out->jacks, F.jacks, sizeof(F.jacks[0]) * (size_t)F.n_jacks);
+  out->size = sz;
+  if (B.gen.load(std::memory_order_acquire) != g) return 0;   // re-watched meanwhile: drop this one
+  return 1;
+}
 int LiveHost::masterConfig(const uint8_t* mst, size_t n, bool safety) {
   if (!(flags_ & THUNDER_LIVE_F_MASTER) || !mchain_) return THUNDER_LIVE_E_STATE;
   collect();
@@ -1717,6 +1759,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
     // LXP: two int stores (no allocation, no lock). With no Seq it is NOT dropped (not counted in cmdsNoSeq_): it is the host's state, and tryStartPlay / adopt give it to the next Seq.
+    case LiveCmdType::ChainsTel: applyChainsTel(c); break;   // n1/chains-readouts
     case LiveCmdType::Lxp: lxA_ = c.i0; if (runner_.seq()) runner_.seq()->setLx(lxA_); break;
   }
 }
@@ -2023,6 +2066,29 @@ void LiveHost::postChainsMeters(int64_t qEnd) {
   }
 }
 
+// n1/chains-readouts, AUDIO. Step 1: the watching. A watching starts the pacing over (the first frame comes at the next quantum) and the nodes count their jack peaks from silence (ChainsEngine::setTelRt); off stops all of it.
+void LiveHost::applyChainsTel(const LiveCmd& c) {
+  if (!chTel_ || !chains_) return;
+  ChainsTelBank& B = *chTel_; const uint32_t g = (uint32_t)c.i64a;
+  if (g == 0) { if (B.on) chains_->telWatch(false, -1); B.on = false; return; }
+  B.on = true; B.track = c.i0; B.hz = c.x > 0 ? c.x : 16.0; B.agen = g; B.seq = 0; B.due = 0;
+  chains_->telWatch(true, B.track);
+}
+// Step 9, after postChainsMeters: while watched, at most once per 1 / hz seconds (paced in whole quanta against the engine frame) the watched nodes' readings go into the back frame (ChainsHost::telCollect: fixed copies, the
+// modules' own show() reads, no allocation, no lock, no log) and the frame is published (triple buffer). No node, no frame. qEnd: the engine frame at the end of the quantum.
+void LiveHost::postChainsTel(int64_t qEnd) {
+  if (!chTel_ || !chTel_->on || !chains_ || qEnd < chTel_->due) return;
+  ChainsTelBank& B = *chTel_;
+  B.due = qEnd + (int64_t)std::llround(sr_ / B.hz);
+  thunder_live_chtel_frame& F = B.buf[B.bk];
+  chains::telBegin(B.merge, &F, sr_, B.track);
+  const int n = chains_->telCollect(B.merge);
+  chains::telEnd(B.merge);
+  if (n == 0) return;
+  F.seq = ++B.seq; B.bufGen[B.bk] = B.agen;
+  B.bk = B.mid.exchange(B.bk | 4u, std::memory_order_acq_rel) & 3u;
+}
+
 /* M2: AUDIO, step 9 after postChainsMeters. Only while MASTERM is watched (mstWatch_): every message the mastering processor queued (MasterProcessor::popMeter, about 20 a second; at most one per quantum is made, the loop is bounded by the
    queue's depth) becomes a 248-byte record built on the stack and posted on the big ring. The values are the processor's own; only a non-finite number is replaced so that the JSON never needs an infinity (loudness -180, compIn -200,
    the rest 0). Unwatched: one bool test. A full ring drops the newest and counts it (post). qEnd: the engine frame at the end of the quantum. */
@@ -2291,6 +2357,7 @@ void LiveHost::afterBlock(int64_t qStart) {
   postMeters();
   postFxMeters(qStart + kLiveQuantum);   // M1
   postChainsMeters(qStart + kLiveQuantum);   // M3
+  postChainsTel(qStart + kLiveQuantum);   // n1/chains-readouts (nothing when no one watches: one flag test)
   postMasterMeters(qStart + kLiveQuantum);   // M2
   copyFxTel();   // ML: the pump windows' reports (nothing when none is watched)
   publish();

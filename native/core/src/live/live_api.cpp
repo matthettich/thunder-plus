@@ -87,6 +87,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_FXHOLD;    /* ML */
   c |= THUNDER_LIVE_CAP_FXSTATE;   /* ML-3d */
   c |= THUNDER_LIVE_CAP_COUNT_IN;  /* REC-NATIVE */
+  c |= THUNDER_LIVE_CAP_CHAINS_TEL;   /* n1/chains-readouts: chains telemetry (live.h section 11) */
   c |= THUNDER_LIVE_CAP_PADSET;    /* per-pad live update (the shells' pad.set) */
   c |= THUNDER_LIVE_CAP_LOWLAT;    /* low latency (live pads) */
   c |= THUNDER_LIVE_CAP_CLOCK_FOLLOW;   /* n1/clock-follow: thunder_live_clock_* (LiveHost::clockBlock / clockService) */
@@ -265,6 +266,11 @@ int thunder_live_poll(thunder_live* L, void* buf, int cap) {
 /* ML */ int thunder_live_fx_tel_poll(thunder_live* L, thunder_live_fx_tel* out, float* t, int t_cap, float* rings, int rings_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;
   return L->h->fxTelPoll(out, t, t_cap, rings, rings_cap);   // (CONSUMER: allocates nothing, takes no lock)
+}
+/* n1/chains-readouts */ int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz) { return ctl(L, [&](LiveHost& h) { return h.chainsTel(on, track, rate_hz); }); }
+/* n1/chains-readouts */ int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out) {
+  if (!L) return THUNDER_LIVE_E_ARG;
+  return L->h->chainsTelPoll(out);   // (CONSUMER: allocates nothing, takes no lock)
 }
 /* ML-3d */ int thunder_live_fx_state_poll(thunder_live* L, thunder_live_fx_state* out, char* text, int text_cap) {
   if (!L) return THUNDER_LIVE_E_ARG;

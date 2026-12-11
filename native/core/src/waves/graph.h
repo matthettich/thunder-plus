@@ -51,6 +51,7 @@ struct ModNode {
   bool bypassed = false; int fade = 0; bool fadeTo = false; double bypP = 0, bnP = 0;   // fade / fadeTo: a bypass crossfade in progress across cut blocks (live runner): samples done of the 128, and where it goes
   std::vector<float> dry;
   bool nanDead = false;   // …chains (audit W-3): its output went non-finite last block; its state is remade before it runs again (ChainsEngine::render / serviceRemakes)
+  int tOff = -1, tSck = -1, tScIn = -1;   // n1/chains-telemetry: this module's first place in PatchImpl::tpk (its out ports, its in ports, then 'scbus'; -1: none), the index of its `sck` parameter and of its `sc` input when it has both; set by ChainsEngine's sizeTel on the control thread
   bool bypOk = false; int pIn = -1, pInR = -1, pOut = -1, pOutR = -1;   // bypOk: In and Out are audio ports (the JS's bypOk); the port numbers the bypass reads
 };
 inline int weightOf(const WInfo& w) {
@@ -148,6 +149,7 @@ class PatchImpl {
   // rawParams: a parameter is used as set (the JS: io.p = io.base), in …waves as in …chains
   // chains: uaS / uaL: the cables as undirected adjacency by module index (CSR), cmp / cmpLow: scratch of the run list's connected components; built / sized by compile() so the audio thread's prepareDerived (setParam of `track` / `_bn`) is index-only and allocation-free
   std::vector<int> uaS, uaL, cmp, cmpLow;
+  std::vector<float> tpk;   // n1/chains-telemetry (chains.h TELEMETRY): the running jack peaks since the last telemetry read, one float per out port, in port and 'scbus' of every module (ModNode::tOff); sized on the control thread, written and read by the audio thread that runs this patch
   bool chains = false, rawParams = true; std::vector<char> act, actTel; bool hasAct = false; std::vector<int> bn; std::vector<char> seen; std::vector<int> stk;   // act: the run list without telemetry, actTel: with it; seen / stk: scratch (sized by compile, so the audio thread allocates nothing)
   // scratch of compile()
   std::vector<int> indeg, q; std::vector<std::vector<int>> adj; std::vector<char> inOrder;

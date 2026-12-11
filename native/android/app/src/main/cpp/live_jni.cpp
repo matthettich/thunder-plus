@@ -1207,6 +1207,12 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFxTelOff
   return eng->call([=](thunder_live* L) { return thunder_live_fx_tel_off(L, track, slot); });
 TPA_JNI_CATCH("nativeFxTelOff", THUNDER_LIVE_E_MEMORY)
 }
+// n1/chains-readouts: the chains screen's live read-outs (docs/port/CHAINS-TELEMETRY.md). The frames come back as chains.tel events from the poller (live_engine.cpp).
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainsTel(JNIEnv*, jobject, jint on, jint track, jdouble rate) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  return eng->call([=](thunder_live* L) { return thunder_live_chains_tel(L, on, track, rate); });
+TPA_JNI_CATCH("nativeChainsTel", THUNDER_LIVE_E_MEMORY)
+}
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMasterConfig(JNIEnv* env, jobject, jbyteArray mst, jint safety) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   auto b = bytesOf(env, mst);

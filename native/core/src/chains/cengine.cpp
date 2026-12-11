@@ -117,12 +117,12 @@ bool ChainsEngine::addModule(std::string_view id, std::string_view type, Json o)
   try {
 #endif
     if (!p_->addNode(id, type, o)) { stats_.refusedCalls++; return false; }
-    p_->sync(true); prepareDerived(*p_); return true;
+    p_->sync(true); prepareDerived(*p_); sizeTel(*p_); return true;
 #if defined(__cpp_exceptions)
-  } catch (const std::bad_alloc&) { stats_.refusedCalls++; lastError_ = "out of memory while the module was being made"; p_->removeNode(std::string(id)); p_->sync(true); prepareDerived(*p_); return false; }
+  } catch (const std::bad_alloc&) { stats_.refusedCalls++; lastError_ = "out of memory while the module was being made"; p_->removeNode(std::string(id)); p_->sync(true); prepareDerived(*p_); sizeTel(*p_); return false; }
 #endif
 }
-void ChainsEngine::removeModule(std::string_view id) { p_->removeNode(std::string(id)); p_->sync(true); prepareDerived(*p_); }
+void ChainsEngine::removeModule(std::string_view id) { p_->removeNode(std::string(id)); p_->sync(true); prepareDerived(*p_); sizeTel(*p_); }
 void ChainsEngine::connect(std::string_view aId, std::string_view aPort, std::string_view bId, std::string_view bPort, bool fb) {
   if ((int)p_->cables.size() >= waves::kMaxCables) { stats_.refusedCalls++; return; }
   waves::detail::CableRec c; c.a0 = aId; c.a1 = aPort; c.b0 = bId; c.b1 = bPort; p_->addCable(c, fb); p_->sync(true); prepareDerived(*p_);
@@ -214,7 +214,7 @@ PatchImpl* ChainsEngine::preparePatch(Json doc) const {
     const double need = patchBytes(*P, sr_);
     if (need > (double)memBudget_) { lastError_ = "the patch needs about " + mib(need) + " for its modules; the memory budget is " + mib((double)memBudget_); return nullptr; }
     if (!P->sync(false)) { lastError_ = "the patch could not be built"; return nullptr; }
-    prepareDerived(*P);
+    prepareDerived(*P); sizeTel(*P);
     return P.release();
 #if defined(__cpp_exceptions)
   } catch (const std::bad_alloc&) { lastError_ = "out of memory while the patch was being prepared (the memory budget allows more than this machine has free)"; return nullptr; }
@@ -312,7 +312,8 @@ bool ChainsEngine::render(int frames) {
   ctx.tempo = transport_.tempo != transport_.tempo ? 120 : transport_.tempo < -1e5 ? -1e5 : transport_.tempo > 1e5 ? 1e5 : transport_.tempo;   // hostile tempo held to +-1e5 BPM (as the waves engine does)
   ctx.lpb = transport_.lpb; ctx.ticks = transport_.ticks; ctx.playing = transport_.playing; ctx.startN = transport_.startN; ctx.fail = false;
   ctx.inL = trackL_; ctx.inR = trackR_; ctx.inChans = trackChans_;
-  const char* act = nullptr; if (focus_ >= 0) act = (telemetryOn_ ? G.actTel : G.act).data();
+  const bool tel = telemetryOn_ || telRt_.load(std::memory_order_relaxed);   // n1/chains-readouts: the worklet's `meter` (telemetry === true): the telemetry run list, the jack peaks
+  const char* act = nullptr; if (focus_ >= 0) act = (tel ? G.actTel : G.act).data();
   for (ModNode* mp : G.order) {
     ModNode& m = *mp; if (act && !act[(size_t)m.idx]) continue;
     Slot& s = m.slots[0];
@@ -338,6 +339,7 @@ bool ChainsEngine::render(int frames) {
         else { std::memcpy(oL, dL, sizeof(float) * kBlock); if (oR) std::memcpy(oR, dR, sizeof(float) * kBlock); }
         if (want != was && carryFade_ && f0 + frames < kBlock) { m.fade = f0 + frames; m.fadeTo = want; }   // the segment was cut short: the ramp goes on in the next one
         else { m.fade = 0; m.bypassed = want; }
+        if (tel) telJacks(G, m, s, frames, false);   // (the worklet: _jackPeaks only in the bypass branch, no Source bus)
         continue;
       }
     }
@@ -346,9 +348,113 @@ bool ChainsEngine::render(int frames) {
     // W-3 (chains-worklet.js _scrub): any non-finite sample in its outputs (first `frames`) zeroes all of them and marks the module for a fresh state
     { const int no = m.wi->nout; bool bad = false; for (int k = 0; k < no && !bad; k++) { const float* o = s.out[k]; for (int i = 0; i < frames; i++) { const float a = o[i]; if (a - a != 0) { bad = true; break; } } }
       if (bad) { for (int k = 0; k < no; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); m.nanDead = true; stats_.nanScrubs++; } }
+    if (tel) telJacks(G, m, s, frames, true);
   }
   return true;
 }
+// ---- TELEMETRY (n1/chains-readouts; chains.h TELEMETRY; docs/port/CHAINS-TELEMETRY.md) -------------------------------------------------------------------------------------------------
+// The jack places of a patch (control thread): per module its out ports, its in ports, then one for the Source bus ('scbus': a module with an `sc` input and a `sck` parameter). Only the first kTelMods modules, and while
+// the total stays within kTelDense, have places (tOff -1: no jack meters). Called wherever the module list changes (addModule, removeModule, preparePatch).
+void ChainsEngine::sizeTel(PatchImpl& P) {
+  int off = 0; const size_t n = P.mods.size();
+  for (size_t i = 0; i < n; i++) {
+    ModNode& m = *P.mods[i]; const int need = m.wi->nout + m.wi->nin + 1;
+    m.tSck = m.tScIn = -1; { const int sp = waves::wparam(*m.wi, "sck"), pi = waves::wport_in(*m.wi, "sc"); if (sp >= 0 && pi >= 0) { m.tSck = sp; m.tScIn = pi; } }
+    if (i < (size_t)kTelMods && off + need <= kTelDense) { m.tOff = off; off += need; } else m.tOff = -1;
+  }
+  P.tpk.assign((size_t)off, 0.f);
+}
+void ChainsEngine::setTelRt(bool on) {
+  if (on && !telRt_.load(std::memory_order_relaxed)) { PatchImpl& G = *p_; if (!G.tpk.empty()) std::memset(G.tpk.data(), 0, sizeof(float) * G.tpk.size()); }   // a watching starts from silence
+  telRt_.store(on, std::memory_order_relaxed);
+}
+// AUDIO, after a module ran (worklet: _jackPeaks, and _scPeak for a module with an `sc` input in the normal branch): the loudest sample of each out port, of each patched in port and of the Source bus since the last read.
+void ChainsEngine::telJacks(PatchImpl& G, ModNode& m, Slot& s, int frames, bool sc) {
+  if (m.tOff < 0 || (size_t)m.tOff >= G.tpk.size()) return;
+  float* pk = G.tpk.data() + m.tOff; const int no = m.wi->nout, ni = m.wi->nin;
+  for (int k = 0; k < no; k++) { const float* b = s.out[k]; float x = pk[k]; for (int i = 0; i < frames; i++) { const float a = b[i] < 0 ? -b[i] : b[i]; if (a > x) x = a; } pk[k] = x; }
+  for (int k = 0; k < ni; k++) { if (!m.linked[k]) continue; const float* b = s.in[k]; float x = pk[no + k]; for (int i = 0; i < frames; i++) { const float a = b[i] < 0 ? -b[i] : b[i]; if (a > x) x = a; } pk[no + k] = x; }
+  if (sc && m.tSck >= 0 && !m.linked[m.tScIn] && s.p[m.tSck] > 0) {
+    const float* K = keyCb(this, s.p[m.tSck]);
+    if (K) { float x = pk[no + ni]; for (int i = 0; i < frames; i++) { const float a = K[i] < 0 ? -K[i] : K[i]; if (a > x) x = a; } pk[no + ni] = x; }
+  }
+}
+void telBegin(TelMerge& M, thunder_live_chtel_frame* F, double sr, int track) {
+  M.F = F; M.have = false; M.nodes = 0; M.ref = nullptr; M.refMods = 0; M.refDense = 0;
+  std::memset(M.seenPar, 0, sizeof M.seenPar); std::memset(M.seenShow, 0, sizeof M.seenShow);
+  F->size = (uint32_t)sizeof *F; F->track = track; F->nodes = 0; F->n_mods = F->n_pars = F->n_shows = F->n_jacks = 0; F->dropped = 0; F->mismatch = 0; F->sr = sr;
+}
+static inline void copyName(char* dst, size_t cap, const char* src) { size_t n = std::strlen(src); if (n >= cap) n = cap - 1; std::memcpy(dst, src, n); dst[n] = 0; }
+// AUDIO: this node's readings. The FIRST node read gives the module table (ids in patch order); a later node adds to it only when its patch has the same modules in the same order (the nodes of a host hold one patch
+// document, so this holds except while a swap is in flight). mods (parameters) and shows come from the first node that RAN the module (the worklet: "the first track engine that has each one"), jacks are the
+// loudest reading across the nodes, bypass the union. A module the node's run list does not run is not read for mods / shows (the worklet's io does not exist for it).
+bool ChainsEngine::telCollect(TelMerge& M) {
+  PatchImpl& G = *p_; thunder_live_chtel_frame& F = *M.F;
+  const int n = (int)G.mods.size(), nm = n < kTelMods ? n : kTelMods;
+  if (!M.have) {
+    M.have = true; M.ref = &G; M.refMods = n; M.refDense = (int)G.tpk.size(); F.n_mods = nm;
+    for (int i = 0; i < nm; i++) {
+      const std::string& id = G.mods[(size_t)i]->id; F.mods[i].flags = 0;
+      if (id.size() >= (size_t)THUNDER_LIVE_CHTEL_ID) { F.mods[i].id[0] = 0; F.dropped++; } else { std::memcpy(F.mods[i].id, id.c_str(), id.size() + 1); }
+    }
+    if (n > nm) F.dropped += (uint32_t)(n - nm);
+  } else {
+    bool same = n == M.refMods && (int)G.tpk.size() == M.refDense;
+    for (int i = 0; same && i < nm; i++) { const std::string& id = G.mods[(size_t)i]->id; if (F.mods[i].id[0] && id != F.mods[i].id) same = false; }
+    if (!same) { F.mismatch++; if (!G.tpk.empty()) std::memset(G.tpk.data(), 0, sizeof(float) * G.tpk.size()); return false; }
+  }
+  M.nodes++; F.nodes = M.nodes;
+  const char* act = focus_ >= 0 ? G.actTel.data() : nullptr;
+  for (int i = 0; i < nm; i++) {
+    ModNode& m = *G.mods[(size_t)i]; if (!F.mods[i].id[0] || m.slots.empty()) continue;
+    Slot& s = m.slots[0];
+    if (m.bypassed) F.mods[i].flags |= 1u;
+    const bool ran = !act || act[(size_t)m.idx];
+    if (ran && !M.seenPar[i] && !s.pm.empty() && s.p == s.pm.data()) {
+      bool any = false;
+      for (int k = 0; k < m.wi->np; k++) {
+        if (!s.inMo[(size_t)k]) continue;
+        any = true;
+        if (F.n_pars >= THUNDER_LIVE_CHTEL_PARS) { F.dropped++; continue; }
+        thunder_live_chtel_par& e = F.pars[F.n_pars++]; e.mod = (uint16_t)i; e.pad0 = 0; e.pad1 = 0; copyName(e.name, sizeof e.name, m.wi->params[k].name); e.v = s.pm[(size_t)k];
+      }
+      if (any) M.seenPar[i] = 1;
+    }
+    if (ran && (m.wi->flags & waves::kWF_Show) && s.mod) {   // (every node's display is read, as the worklet does: reading starts the module's accumulators over)
+      float v[THUNDER_LIVE_CHTEL_SHOWV]; const int c = s.mod->show(v, THUNDER_LIVE_CHTEL_SHOWV);
+      if (c > 0 && !M.seenShow[i]) {
+        M.seenShow[i] = 1;
+        if (F.n_shows >= THUNDER_LIVE_CHTEL_SHOWS) F.dropped++;
+        else { thunder_live_chtel_show& e = F.shows[F.n_shows++]; e.mod = (uint16_t)i; e.n = (uint16_t)c; std::memset(e.v, 0, sizeof e.v); std::memcpy(e.v, v, sizeof(float) * (size_t)c); }
+      }
+    }
+    if (m.tOff >= 0 && (size_t)m.tOff < G.tpk.size()) {
+      float* pk = G.tpk.data() + m.tOff; float* d = M.dense + m.tOff; const int span = m.wi->nout + m.wi->nin + 1;
+      for (int j = 0; j < span; j++) { if (pk[j] > d[j]) d[j] = pk[j]; pk[j] = 0.f; }
+    }
+  }
+  return true;
+}
+// AUDIO: after the last node: the jacks (out ports, then in ports, then the Source bus, per module; a reading over 1e-4, held to 4 and rounded to 0.001: the worklet's).
+void telEnd(TelMerge& M) {
+  if (!M.have || !M.ref) return;
+  thunder_live_chtel_frame& F = *M.F;
+  for (int i = 0; i < F.n_mods; i++) {
+    const waves::detail::ModNode& m = *M.ref->mods[(size_t)i]; if (!F.mods[i].id[0] || m.tOff < 0) continue;
+    const float* d = M.dense + m.tOff; const WInfo& wi = *m.wi;
+    auto add = [&](int dir, const char* name, float v) {
+      if (!(v > 1e-4f)) return;
+      if (F.n_jacks >= THUNDER_LIVE_CHTEL_JACKS) { F.dropped++; return; }
+      thunder_live_chtel_jack& e = F.jacks[F.n_jacks++]; e.mod = (uint16_t)i; e.dir = (uint8_t)dir; e.pad = 0; copyName(e.port, sizeof e.port, name);
+      const double q = std::floor((double)(v < 4.f ? v : 4.f) * 1000.0 + 0.5) / 1000.0; e.peak = (float)q;
+    };
+    for (int k = 0; k < wi.nout; k++) add(0, wi.out[k].name, d[k]);
+    for (int k = 0; k < wi.nin; k++) add(1, wi.in[k].name, d[wi.nout + k]);
+    add(1, "scbus", d[wi.nout + wi.nin]);
+  }
+  if (M.refDense > 0) std::memset(M.dense, 0, sizeof(float) * (size_t)M.refDense);
+}
+
 bool ChainsEngine::process(int frames) {
   if (!valid_ || frames < 0 || frames > kBlock) { stats_.refusedCalls++; return false; }
   for (int j = 0; j < nbw_; j++) { const int k = bwl_[j]; std::memset(busesL_.get() + (size_t)k * kBlock, 0, sizeof(float) * kBlock); std::memset(busesR_.get() + (size_t)k * kBlock, 0, sizeof(float) * kBlock); bw_[k] = 0; }
