@@ -69,6 +69,7 @@ object LiveEngine {
         try {
             ThunderHost.shutdown()   // the N0 test core and the live host would both open the output
             AheadPrefs.applyToNative(ctx)   // F4d: the stored render-ahead path and depth, set just before the start
+            OutDevices.applyToNative(ctx)   // n1/android-devices: the saved output device, callback size and rate (the default when the device is not there)
             try { LiveNative.nativeSetAssets(ctx.applicationContext.assets) } catch (e: Throwable) { Log.i(TAG, "nativeSetAssets: $e") }   // n1/live-soundfont: the GM font for SoundFont pads
             val sr = LiveNative.nativeStart(true)
             if (sr <= 0) { Log.i(TAG, "start failed: $sr"); lastStartError = "nativeStart returned $sr"; return false }

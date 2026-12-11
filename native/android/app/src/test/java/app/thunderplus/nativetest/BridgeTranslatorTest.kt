@@ -304,15 +304,15 @@ class BridgeTranslatorTest {
         assertEquals("take: needs the take id as `take`", r.msg); assertEquals(2, r.replyId)
     }
 
-    @Test fun devOpenIsTheInputOnly() {
-        // no out, null out and "" out are the shell's own output; `in` "" closes the input; sr / buf / exclusive are read
+    @Test fun devOpenCarriesTheInputAndTheOutput() {
+        // null / missing out: the output is left as it is (hasOut false); "" out is the system default (hasOut true); `in` "" closes the input; sr / buf / exclusive are read
         assertEquals(LiveCall.DevOpen(1, true, "in:25", 48000, 128, false), call("{\"t\":\"dev.open\",\"id\":1,\"in\":\"in:25\",\"sr\":48000,\"buf\":128}"))
         assertEquals(LiveCall.DevOpen(1, true, "in:25", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":null,\"in\":\"in:25\"}"))
-        assertEquals(LiveCall.DevOpen(1, true, "", 0, 0, false), call("{\"t\":\"dev.open\",\"id\":1,\"out\":\"\",\"in\":\"\"}"))
+        assertEquals(LiveCall.DevOpen(1, true, "", 0, 0, false, true, ""), call("{\"t\":\"dev.open\",\"id\":1,\"out\":\"\",\"in\":\"\"}"))
         assertEquals(LiveCall.DevOpen(1, false, "", 0, 0, true), call("{\"t\":\"dev.open\",\"id\":1,\"exclusive\":true}"))
-        // a different output is refused with a clear text, as an ask (the page's reply carries the id)
-        val r = refused("{\"t\":\"dev.open\",\"id\":7,\"out\":\"out:0a\",\"in\":\"in:25\"}")
-        assertEquals("dev.open", r.where); assertEquals(7, r.replyId); assertTrue(r.msg, r.msg.contains("output is the app's own on Android"))
+        // n1/android-devices: a named output is a real request now (it was refused while the output was the shell's own)
+        assertEquals(LiveCall.DevOpen(7, true, "in:25", 0, 0, false, true, "out:0a"), call("{\"t\":\"dev.open\",\"id\":7,\"out\":\"out:0a\",\"in\":\"in:25\"}"))
+        assertEquals(LiveCall.DevOpen(8, false, "", 44100, 256, false, true, "out:25"), call("{\"t\":\"dev.open\",\"id\":8,\"out\":\"out:25\",\"sr\":44100,\"buf\":256}"))
     }
 
     @Test fun devOpenValidatesLikeTheDesktop() {

@@ -38,6 +38,7 @@
 #include "load_meter.h"
 #include "midi_in.h"
 #include "midi_out.h"
+#include "out_select.h"
 #include "miniaudio.h"
 #include "pad_block.h"
 #include "pad_filler.h"
@@ -113,12 +114,36 @@ constexpr bool kForceCallback = false;
 // reports period = the stream's whole CAPACITY (getFramesPerDataCallback answers 0), so dataCallback was asked for 1536 frames once every 16 bursts, inside one 2 ms burst callback: 32 ms of
 // audio to render before a 30 ms buffer ran dry. That, not the engine, was the Fold's "callback 1536 fr", the xruns of every run since F4, and a load figure measured against a 32 ms period.
 // With it the callback gets exactly what AAudio asks for (the burst on the low-latency path; any size: LiveEngine::render takes what comes).
+// n1/android-devices (dev.open): the output the page chose, set by nativeSetOutput (Kotlin: OutDevices) before nativeStart / nativeReopenStream, read under g_life. g_wantOutId is an AAudio device id
+// (AudioDeviceInfo.id; 0 = the system default); g_wantBuf the callback size in frames (0 = AAudio's own burst); g_wantSr the rate nativeStart opens at (0 = the device's own). g_openOutId is the id that really
+// opened; g_outFell is set when the wanted device did not open and the default did (the want is then reset to the default; Kotlin keeps the SAVED choice and says so to the page, nativeOutState takes the flag).
+std::atomic<int32_t> g_wantOutId{0}, g_openOutId{0}, g_outFellFrom{0};
+std::atomic<int> g_wantBuf{0}, g_wantSr{0};
+std::atomic<bool> g_outFell{false};
+
 inline void applyCallbackSize(ma_device_config& cfg) {
   cfg.performanceProfile = ma_performance_profile_low_latency;
   cfg.noFixedSizedCallback = MA_TRUE;
+  const tpa::OutPeriod op = tpa::outPeriod(g_wantBuf.load());   // the page's buf (dev.open): forced callbacks of that size; 0 keeps the F4d default
+  if (op.forced) { cfg.periodSizeInFrames = op.frames; cfg.periods = op.periods; cfg.aaudio.allowSetBufferCapacity = MA_TRUE; return; }
   if (!kForceCallback) return;
   cfg.periodSizeInMilliseconds = kCallbackMs; cfg.periods = 3;
   cfg.aaudio.allowSetBufferCapacity = MA_TRUE;   // miniaudio then sets capacity = period x periods and framesPerDataCallback = period (API > 30 only)
+}
+
+// Opens the output: the wanted device first, then the system default (tpa::outTries). Under g_dev; cfg is complete except pDeviceID. true: g.device is initialised (g_openOutId says on which device).
+inline bool initOutput(ma_device_config& cfg) {
+  int32_t ids[2]; const int32_t want = g_wantOutId.load(); const int n = tpa::outTries(want, ids);
+  for (int i = 0; i < n; i++) {
+    ma_device_id did; std::memset(&did, 0, sizeof did); did.aaudio = (ma_int32)ids[i];
+    cfg.playback.pDeviceID = ids[i] != 0 ? &did : nullptr;
+    if (ma_device_init(nullptr, &cfg, &g.device) == MA_SUCCESS) {
+      g_openOutId.store(ids[i]);
+      if (i > 0) { g_outFellFrom.store(want); g_outFell.store(true); g_wantOutId.store(0); LOGI("output device %d did not open: the system default plays", (int)want); }
+      return true;
+    }
+  }
+  return false;
 }
 constexpr int kHintTargetPct = 50;       // F4d: the ADPF target as a share of the callback period (GUESS: half; lower = more clock and more battery)
 constexpr ma_uint32 kMinStatFrames = 32;
@@ -571,7 +596,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
-  cfg.sampleRate = 0;   // the device's native rate
+  cfg.sampleRate = (ma_uint32)std::max(0, g_wantSr.load());   // 0: the device's native rate (n1/android-devices: or the rate the page chose in dev.open)
   cfg.dataCallback = dataCallback;
   cfg.pUserData = &g;
   applyCallbackSize(cfg);   // F4d step 2: burst-sized callbacks unless kForceCallback
@@ -580,7 +605,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeStart(JN
   auto eng = std::make_shared<tpa::LiveEngine>();
   StartRollback rb(eng);   // destroyed before `lk` (declared after it): the rollback runs under g_life
   { std::lock_guard<std::mutex> dl(g_dev);
-    if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { LOGI("ma_device_init failed"); return -1; }
+    if (!initOutput(cfg)) { LOGI("ma_device_init failed"); return -1; }   // n1/android-devices: the chosen device, else the default
     g.deviceInit = true;
     rb.armed = true;
     hintResolveLocked(); }   // (F4d step 3) before the renderer thread exists: it makes its own session with these calls
@@ -712,7 +737,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   applyCallbackSize(cfg);   // F4d step 2: burst-sized callbacks unless kForceCallback
   cfg.aaudio.usage = ma_aaudio_usage_media;
   cfg.notificationCallback = onDeviceNotification;
-  if (ma_device_init(nullptr, &cfg, &g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_init failed: the host ends"); teardownLocked(); return -1; }
+  if (!initOutput(cfg)) { dl.unlock(); LOGI("reopen: ma_device_init failed: the host ends"); teardownLocked(); return -1; }   // n1/android-devices: the chosen device, else the default (a device that went away falls back here)
   g.deviceInit = true;
   eng->unparkRenderer();   // before the start: the ring is full again when the first callback reads
   if (ma_device_start(&g.device) != MA_SUCCESS) { dl.unlock(); LOGI("reopen: ma_device_start failed: the host ends"); teardownLocked(); return -1; }
@@ -722,6 +747,21 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeReopenSt
   LOGI("stream reopened at the engine's %u Hz", g.device.sampleRate);
   return (jint)g.device.sampleRate;
   TPA_JNI_CATCH("nativeReopenStream", reopenThrew())
+}
+
+// n1/android-devices (dev.open): the output the NEXT nativeStart / nativeReopenStream opens: AAudio device id (0 = the system default), callback frames (0 = AAudio's burst), rate (0 = the device's own; nativeStart only).
+// Not the audio thread; takes no lock (three atomics read under g_life by the start / reopen).
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetOutput(JNIEnv*, jobject, jint id, jint buf, jint sr) { TPA_JNI_TRY
+  g_wantOutId.store((int32_t)id); g_wantBuf.store(tpa::outBufClamp((int)buf)); g_wantSr.store(sr > 0 ? (int)sr : 0);
+  TPA_JNI_CATCH("nativeSetOutput", (void)0) }
+
+// What opened: {"id": AAudio id of the device (0 = the default), "buf": the callback size asked (0 = AAudio's), "cb": the last callback's frames, "fell": the wanted device did not open (with take = true the flag is cleared by this call, so one reader says it once), "from": that device's id}.
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeOutState(JNIEnv* env, jobject, jboolean take) { TPA_JNI_TRY
+  const bool fell = take == JNI_TRUE ? g_outFell.exchange(false) : g_outFell.load();
+  char b[160];
+  std::snprintf(b, sizeof b, "{\"id\":%d,\"buf\":%d,\"cb\":%d,\"fell\":%s,\"from\":%d}", (int)g_openOutId.load(), g_wantBuf.load(), g_cbFrames.load(std::memory_order_relaxed), fell ? "true" : "false", (int)g_outFellFrom.load());
+  return env->NewStringUTF(b);
+TPA_JNI_CATCH("nativeOutState", env->NewStringUTF("{}"))
 }
 
 // The stream as the watchdog sees it: {"calls": audio callbacks since create, "state": ma_device state (3 = started), "sr", "duck"}. "{}" when no host or while the stream is being rebuilt.
