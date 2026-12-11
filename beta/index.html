@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=39';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=40';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -18886,6 +18886,9 @@ const LINKAPI = (window.thunderDesktop && window.thunderDesktop.link) || null;
 const LQ = 4;   // quantum: one bar
 var lk = {on:false, st:null, t:null, offs:[], off:null, pings:[], ams:[], am:null, lt:null, pend:null, r:0, i:0, err:null, errs:[], drT:0, pgT:0, peerStop:false, restart:false, ipc:0};   // r: the nudge now; i: its learnt rate part   // var: tStart / tStop may run before this line
 const lkLive = () => lk.on && !!lk.t && lk.off != null && !(mx && mx.slave);
+// build 805 (native engine follows Link, hello caps.linkFollow): lkFollows: the engine is told to follow and the page's own engine is not the one playing; lkNat: and a native run is on. The page then does no Link start / stop / drift work (the core does them)
+const lkFollows = () => !!(lk && lk.on && ncLinkFollowOn() && !(tp.on && !tp.nc));
+const lkNat = () => lkFollows() && !!tp.nc;
 const lkNowUs = () => (performance.now() - lk.off) * 1000;
 const lkBeatAt = us => lk.t.beat + (us - lk.t.at) * lk.t.tempo / 60e6;
 const lkUsAt = b => lk.t.at + (b - lk.t.beat) * 60e6 / lk.t.tempo;
@@ -18929,7 +18932,7 @@ function lkState(s){
   if (!lk.on || !s || !s.enabled) return;
   // Tempo: a change in the session (by a peer, or the first message after joining) is ours too
   if (lk.lt == null || Math.abs(s.tempo - lk.lt) > 1e-4){ lk.lt = s.tempo; if (!mx.slave && s.tempo >= 20){ lk.r = 0; setTempoLive(s.tempo); } }
-  if (!aset.linkSync || mx.slave || !was) return;
+  if (!aset.linkSync || mx.slave || !was || lkFollows()) return;   // (build 805: the engine follows a peer's start / stop itself; the page's transport follows its `state` events)
   // START / STOP SYNC: a peer's start (isPlaying false → true) plays us from the bar it starts on; its stop stops us
   if (s.playing && !was.playing && !tp.on && lkLive()){
     let us = lkNextBar(s.playAt || lkNowUs());
@@ -18956,13 +18959,13 @@ function lkStarted(a){
   if (a.own) lkCall('start', () => LINKAPI.start(a.us, !!aset.linkSync && !a.wasOn));
   lk.s0p = tp.t0 * 1000 + lkAm();   // (test hook: when this start is heard, performance.now() ms)
 }
-function lkStopped(){ if (lk.on && aset.linkSync && !lk.peerStop) lkCall('stop', () => LINKAPI.stop()); }
+function lkStopped(){ if (lk.on && aset.linkSync && !lk.peerStop && !lkNat()) lkCall('stop', () => LINKAPI.stop()); }
 // Our tempo edits go to the session (Link is symmetric: any peer may change it)
 function lkTempoOut(v){ if (!lk || !lk.on || !(v >= 20)) return; lk.lt = v; lk.r = 0; lkCall('tempo', () => LINKAPI.setTempo(v)); }
 // DRIFT: Link's beat against ours at the newest booked beat, in the bar; the playing tempo is nudged to close it in a second
 function lkDrift(){
   const e = mx.beat;
-  if (!tp.on || !tp.seq || !lkLive() || !e || !ctx) return;
+  if (!tp.on || !tp.seq || !lkLive() || !e || !ctx || lkNat()) return;   // (build 805: the engine nudges itself)
   const lt = lk.t.tempo, spb = 60000 / lt;   // ms per beat
   let err = lkBeatAt(lkUs(e.t)) - e.b; err -= LQ * Math.round(err / LQ);   // + : Link is ahead of us (we must speed up)
   const ms = err * spb; lk.err = ms; lk.errs.push(Math.round(ms * 1000) / 1000); if (lk.errs.length > 120) lk.errs.shift();
@@ -18986,7 +18989,7 @@ function lkUi(){
 }
 let updLink = null, updLinkSync = null;
 if (LINKAPI && $('segLink')){
-  updLink = makeSeg($('segLink'), [[false, 'Off'], [true, 'On']], () => !!aset.link, v => { aset.link = !!v; asetSave(); lkEnable(aset.link); });
+  updLink = makeSeg($('segLink'), [[false, 'Off'], [true, 'On']], () => !!aset.link, v => { aset.link = !!v; asetSave(); lkEnable(aset.link); try { const C = NCON() && NC(); if (C && C.linkFollowSync) C.linkFollowSync(); } catch(e){ tpLog('Ableton Link: native follow', e); } });
   updLinkSync = makeSeg($('segLinkSync'), [[false, 'Off'], [true, 'On']], () => aset.linkSync !== false, v => { aset.linkSync = !!v; asetSave(); if (LINKAPI.available) lkCall('sync', () => LINKAPI.sync(!!v)); });
   if (LINKAPI.available){ LINKAPI.onState(lkState); LINKAPI.onTime(lkTime); }
   lkUi();
@@ -25917,14 +25920,15 @@ const ncSongHost = () => ({
   songVer:() => songVer, vars:() => coreVars(), title:() => msTitle(), lxp:() => lxp.st | 0, pbLog:s => pbLog(s),
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
-  blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
+  blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on && !ncLinkFollowOk() ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
+  linkOn:() => !!(lk && lk.on),   // build 805 (hello caps.linkFollow): the Link switch is on; the client sends link.follow while the engine will play the song
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
   prep:() => { try { varPrefetch(); } catch(e){} ncPrepPads(); },
   // The page's own PLAY work for a native run: the run before ends, RESUME restarts the row (owner, 25 Nov), tp says playing with the stand-in sequencer; returns the options to play.
   begin:(mode, o, seq) => {
     const wasOn = tp.on; o = o || {};
     if (mode === 'song' && loopPat && !o.loop && !o._adopt){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
-    try { tStop(true); } catch(e){ tpLog('native PLAY: stop', e); }
+    if (lk) lk.restart = true; try { tStop(true); } catch(e){ tpLog('native PLAY: stop', e); } finally { if (lk) lk.restart = false; }   // build 805: a restart is no STOP for the Link peers (the engine's own Link follow tells them nothing either)
     stageStart(0); stgNatPend = true;   // the dogs' beat is anchored on the first heard row (tp.nst)
     const pz = tp.paused; tp.paused = null;
     if (mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && resumeOn && !wasOn && !o.loop && !o._adopt && pz.key === curKey()) o = Object.assign({}, o, {row:pz.row, _resumed:pz.step > 0});   // (_adopt: the shell resumed by itself at this row: the page follows it, whatever RESUME says)
@@ -26924,6 +26928,8 @@ const recTrack = () => tv === 'song' ? (cs.song.x < MT ? cs.song.x : -1) : (cTra
    recHistNat: the native playhead's steps for REC, as recHist logs the page engines' ones. it.t is seconds on performance.now(), when the step is HEARD (the client adds the output latency); recLive compares the press
    time on the same clock during a native run. Kept in time order (a late clock map can reorder rows). */
 const ncClockFollowOk = () => { try { const C = NCON() && NC(); return !!(C && C.clockFollowOk && C.clockFollowOk()); } catch(e){ return false; } };   // hello caps.clockFollow: no "needs the old engine" block for MIDI clock in
+const ncLinkFollowOk = () => { try { const C = NCON() && NC(); return !!(C && C.linkFollowOk && C.linkFollowOk()); } catch(e){ return false; } };   // build 805, hello caps.linkFollow: no "Ableton Link needs the old engine" block
+const ncLinkFollowOn = () => { try { const C = NCON() && NC(); return !!(C && C.linkFollowOn && C.linkFollowOn()); } catch(e){ return false; } };   // build 805: link.follow on was sent: the engine does Link's start, stop and drift itself
 const ncCountInOk = () => { try { const C = NCON() && NC(); return !!(C && C.countInOk && C.countInOk()); } catch(e){ return false; } };
 function ncCountIn(n){ const d = 60 / (tp.bpm || S.bpm || 120); rec.cnt = n; recBtn(); clearTimeout(rec.cntT); rec.cntT = setTimeout(() => { rec.cnt = 0; recBtn(); }, (0.08 + n * d) * 1000 + 60); }
 function recHistNat(it){
@@ -28417,7 +28423,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 804;
+const BUILD = 805;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -34809,6 +34815,7 @@ requestAnimationFrame(hmFrame);
 /* NATIVE CORE, SCOPE / SPECTRUM (build 802; hello caps.scope): while the native engine plays the song the page has no master to tap, so the screens that read an analyser get the client's AnalyserNode-like object, fed by the engine's `scope` events
    (null: no cap, engine down, METERS off, not a native run: the page's own analyser as before). Each call asks for the samples for one kind of screen and lapses after a moment unless asked again: nothing is sent while no scope / spectrum is drawn. */
 function ncScopeAn(kind, fft, tau){ try { if (!tp.nc || meterHold()) return null; const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn(kind, fft, tau) : null; } catch(e){ return null; } }
+function ncTrackAn(t){ try { if (!tp.nc || meterHold() || !(t >= 0 && t < NT)) return null; const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn('trk', 512, 0.8, t) : null; } catch(e){ return null; } }   // build 805 (hello caps.scopeTracks): a track's own spectrum from the engine (the page's buses[t].an); null: the page's own analyser
 function specAnalyser(){
   const nn = ncScopeAn('spec', 4096, 0.8); if (nn){ if (!dkSpec || dkSpec.length !== nn.frequencyBinCount) dkSpec = new Float32Array(nn.frequencyBinCount); return nn; }   // build 802: the engine's master (a native run)
   // 10 Nov: Reset audio engine (and Measure) replace `master`; the analyser stayed on the old one and the spectrum went flat until reload
@@ -35260,9 +35267,9 @@ function dkAnim(col, f, now, lv){
   if (A.kind === 'curve'){   // EQ and filters: the track's spectrum, faint, with the effect's response over it and its points
     const R0 = 20, R1 = 20000, NB = 48, X = fq => 6 + Math.log(fq / R0) / Math.log(R1 / R0) * (W - 12);
     if (!A.sp) A.sp = new Float32Array(NB);
-    let an = null; try { const t = dkMst() ? NT : dkTrack(); an = rt && rt.pl && rt.pl.buses[t] && rt.pl.buses[t].an; } catch(_){}
+    let an = null; try { const t = dkMst() ? NT : dkTrack(); an = ncTrackAn(t) || (rt && rt.pl && rt.pl.buses[t] && rt.pl.buses[t].an); } catch(_){}   // (build 805: a native run's track tap first)
     if (an){ if (!A.fd || A.fd.length !== an.frequencyBinCount) A.fd = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(A.fd);
-      const sr = ctx ? ctx.sampleRate : 48000, bin = sr / 2 / A.fd.length;
+      const sr = an.sr || (ctx ? ctx.sampleRate : 48000), bin = sr / 2 / A.fd.length;
       for (let i = 0; i < NB; i++){ const fa = R0 * Math.pow(R1 / R0, i / NB), fb = R0 * Math.pow(R1 / R0, (i + 1) / NB); let m = 0;
         for (let b = Math.max(1, Math.floor(fa / bin)); b <= Math.min(A.fd.length - 1, Math.ceil(fb / bin)); b++) m = Math.max(m, A.fd[b]);
         const tg = f.on ? m / 255 : 0; A.sp[i] += (tg - A.sp[i]) * Math.min(1, dt * (tg > A.sp[i] ? 10 : 3)); } }
@@ -39287,6 +39294,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [805, '11 Dec', ['Ableton Link can now run on the native engine: with Link on, a song plays on it, starts on the Link bar, follows tempo and start / stop both ways and stays in time, instead of falling back to the old engine; and the FX curve shows each track\u2019s own spectrum while a native song plays. Both need an app build that has them; nothing changes on the web.']],
   [804, '11 Dec', ['Android app: File \u25be \u2192 Save to / Open from Drive can sign in through your browser (needs an app build made with a Google Android client), and Settings shows the list of audio outputs (the phone speaker, USB and Bluetooth devices) so you can pick where the sound plays. Both need an app build that has them; nothing changes on the web.']],
   [803, '11 Dec', ['Native app: edits you make in a …waves patch while the native engine plays the song are now heard as you make them, and the …chains screen shows its live read-outs (modulated sliders, meters, jack levels, bypass lights) from the native engine. Both need an app build that has them; nothing changes on the web.']],
   [802, '11 Dec', ['Native app: the scope and spectrum screens (the Sound page scope, the deck and mixer spectrum, the EQ spectrum) now show the native engine\u2019s output while it plays the song, instead of staying blank. Mac and Windows app: File \u25be \u2192 Save to / Open from Drive now work, signing in through your browser (needs a build made with a Google Desktop client). Nothing changes on the web.']],

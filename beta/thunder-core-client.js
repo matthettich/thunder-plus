@@ -108,9 +108,10 @@
      *  kit and pads first (PC2's hooks, if present), the song with its verdict, then `play`. A verdict that is not ok hands the PLAY back to the old engine. */
     start: function (mode, o) {
       var o0 = o;
-      o = host.begin(mode, o, standIn());   // (it stops the run before, which cancels its token: ours is taken after)
+      LF.keep = !!(LF.sent && playSent);   // build 805: PLAY while a native run plays under Link follow: no `stop` before the new `play` (the core would stop the peers)
+      try { o = host.begin(mode, o, standIn()); } catch (e) { LF.keep = false; throw e; }   // (it stops the run before, which cancels its token: ours is taken after)
       var tok = ++playTok; playSent = false; active = true; NC.pendBpm = null;
-      NC.hush();   // live.h drops a running Seq WITHOUT cutting its voices: whatever the shell may still be playing (a run the page was told had stopped) ends before this PLAY, even when playSent is false
+      NC.hush(); LF.keep = false;   // live.h drops a running Seq WITHOUT cutting its voices: whatever the shell may still be playing (a run the page was told had stopped) ends before this PLAY, even when playSent is false
       if (!resumeNote && o && o._resumed) { resumeNote = true; host.toast('Resume restarts the current row.', 3000); }
       watch(true);
       var tasks = [];
@@ -133,10 +134,10 @@
     /** STOP (tStop's branch): only the sound part; the page keeps the resume point, the cursor and the buttons. */
     stop: function () {
       playTok++; var was = playSent; playSent = false; active = false; watch(false); clearTimeout(leadT); leadT = 0;
-      if (was && tc) send({ t: 'stop' });
+      if (was && tc && !LF.keep) send({ t: 'stop' });
     },
     /** Stops whatever the native engine may be playing, whether or not this page thinks it plays (a shell that resumed by itself after a focus loss): connected and the engine up only. tStart calls it before the page's own engine starts. */
-    hush: function () { if (tc && NC.on && engineUp && !lost) send({ t: 'stop' }); },
+    hush: function () { if (tc && NC.on && engineUp && !lost && !LF.keep) send({ t: 'stop' }); },
     /** The shell resumed a run by itself after a transient focus loss (`device` {resumed, row}): the page takes it over as if PLAY had been pressed at that row, without sending `play`. Not possible (another song, a loop, a page state that must not play): `stop`, so the sound and the buttons agree. */
     adopt: function (m) {
       var r = lastRun, row = m && m.row != null ? m.row | 0 : -1;
@@ -380,6 +381,7 @@
     if (o.only && o.only.length != null) m.only = Array.prototype.slice.call(o.only);
     try { if (host.pdc) { var pm = host.pdc(); if (pm === 0 || pm === 1 || pm === 2) { m.pdc = pm; L.pdc = pm; } } } catch (e) { /* ignore */ }   // PC4: the latency compensation mode goes with PLAY
     try { var ci = host.countIn ? host.countIn() | 0 : 0; if (ci > 0 && NC.countInOk()) m.ci = Math.min(8, ci); } catch (e) { /* ignore */ }   // REC-NATIVE: the COUNT-IN in beats; the engine clicks it and starts the song after it (only with caps.countIn)
+    try { lfNote(); } catch (e) { /* ignore */ }   // build 805: Link follow goes BEFORE `play` (a no-op when nothing changed)
     lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
     metNote(false); llNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
@@ -460,7 +462,7 @@
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset(); scopeDown(); chTelDown();   // (the shell's follow is off again with the engine)
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; LF.sent = false; noteReset(); scopeDown(); chTelDown();   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
@@ -468,7 +470,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
@@ -534,8 +536,9 @@
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
     NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
     WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; chTelDown();   // build 803: a fresh hello: waves.edit and chains.tel are tried again
+    TS.refused = false; TS.errN = 0;   // build 805: and the per-track taps
     SC.refused = false; SC.errN = 0; scopeUp();   // build 802: and scope.want (a shell that has the tap holds none after a hello: the wish goes again)
-    ckTimer(clockFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
+    LF.sent = false; ckTimer(clockFollowCap() || linkFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
     log('native core client: on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ')'); plog('on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ') at ' + ms(nowMs()) + ', hello answered after ' + ms(D.replyAt - D.helloAt));
     // Pads rendered before the handshake used the page's guess: render them again at the engine's rate, once (design 4.2 step 4).
@@ -1071,6 +1074,7 @@
     } catch (e) { return false; }
   }
   function ckNote() {
+    try { lfNote(); } catch (e) { /* ignore */ }   // build 805: Ableton Link follow is looked at from the same places
     if (!tc || !NC.on) return;
     var w = ckWish(); if (w === CK.sent) return;
     if (!w && !clockFollowCap()) { CK.sent = false; return; }
@@ -1081,7 +1085,7 @@
      (NC.adopt, as for a shell that resumed by itself); `state stopped` (arg 0: a stop; arg 1 is the song running out, handled below) while our PLAY runs: the page's transport stops. Events within CK_OWN_MS of
      our own `play` / `stop` message are ours (the shell's answer to what we just sent) and are ignored. */
   function onCoreState(m) {
-    if (!CK.sent || !m || nowMs() - CK.ownT < CK_OWN_MS) return;
+    if (!(CK.sent || LF.sent) || !m || nowMs() - CK.ownT < CK_OWN_MS) return;   // (build 805: also while Link follow is on: a peer's start / stop)
     if (m.state === 'playing' && !playSent && !active) { CK.pendAdopt = true; return; }
     if (m.state === 'stopped' && !m.arg && playSent) { var was = true; playTok++; playSent = false; active = false; watch(false); clearTimeout(leadT); leadT = 0; CK.pendAdopt = false; if (was) { try { host.stopped(); } catch (e) { /* ignore */ } } }
   }
@@ -1089,6 +1093,29 @@
     if (!CK.pendAdopt || !m || playSent || active) return;
     var r = +m.row; if (!isFinite(r) || r < 0) return;
     CK.pendAdopt = false; NC.adopt({ row: r, reason: 'clock' });
+  }
+  /* ABLETON LINK ON THE NATIVE ENGINE (build 805; hello caps.linkFollow; native #778, docs/port/LINK-FOLLOW-NOTES.md on n1/link-engine): the shell's session is read by the engine's own audio callback, so the engine plays on Link's bars, takes
+     a peer's tempo and start / stop and nudges its own drift. `link.follow {on:true}` is sent while ALL hold: the shell says caps.linkFollow, the page's Link switch is on (host.linkOn()), native is the wanted engine (wanted()), nothing else
+     forces the old engine (host.blocked(); the Link reason itself is lifted by NC.linkFollowOk), the song's latest settled fit is ok (CK.fit, the same one MIDI clock follow looks at), no pad problem. Like clock follow it does NOT wait for a
+     play (a peer's Start must reach the core by itself), and `{on:false}` goes as soon as one fails. Looked at from settleV, sendPlay (so it goes BEFORE `play`), the hello, mtrNote / the 500 ms timer and the Link switch (NC.linkFollowSync).
+     While it is on (NC.linkFollowOn) the page stands its own Link start / drift / stop work down (index.html lkNat / lkFollows). A restart (PLAY while a native run plays) must not reach the core as a `stop` (the core would tell the peers
+     to stop): start() sets LF.keep around host.begin and the hush, and stop() / hush() send nothing while it is set. A play or stop a PEER made reaches the page as `state` events: onCoreState / onCorePos (as for a MIDI Start). */
+  var LF = { sent: false, keep: false };
+  function linkFollowCap() { return !!(NC.on && NC.caps && NC.caps.linkFollow === true); }
+  function lfWish() {
+    if (!linkFollowCap() || !tc || down() || NC.padProblem) return false;
+    try {
+      if (!(host && typeof host.linkOn === 'function' && host.linkOn())) return false;
+      if (!wanted()) return false;
+      if (host.blocked && host.blocked()) return false;
+      return !!(CK.fit && CK.fit.sref === host.S() && CK.fit.ok);
+    } catch (e) { return false; }
+  }
+  function lfNote() {
+    if (!tc || !NC.on) return;
+    var w = lfWish(); if (w === LF.sent) return;
+    if (!w && !linkFollowCap()) { LF.sent = false; return; }
+    LF.sent = w; if (!w && !CK.sent) CK.pendAdopt = false; send({ t: 'link.follow', on: w });   // (off to an engine that is down is best effort: the shell keeps the value and gives it again at the next hello)
   }
   /* HAND-PLAYED NOTES (build 801; hello caps.noteOn; native live.h "HAND-PLAYED NOTES", docs/port/NOTE-ON-BRIDGE.md on `native`): a pad or key the player holds by hand sounds through the CORE (the track's strip, effects, chains, meters, master)
      instead of the page's own AudioContext. NC.noteOn(o) sends `note.on {track, pad, note, vel, pan, col, flags}` and returns a handle (or null: the page plays it as before); NC.noteOff(handle) sends `note.off {track, cols}` for a held key.
@@ -1158,23 +1185,30 @@
     if (w.on) send({ t: 'scope.want', on: true, hz: SC_HZ, frames: w.frames }); else { send({ t: 'scope.want', on: false }); SC.win = null; }
   }
   function scopeTick() { SC.t = 0; scopeSync(); if (scopeNeed().on) SC.t = setTimeout(scopeTick, 300); }
-  function scopeDown() { SC.sent = null; SC.win = null; clearTimeout(SC.t); SC.t = 0; }   // the engine went down: nothing is held there
-  function scopeUp() { SC.sent = null; SC.win = null; scopeSync(); if (scopeNeed().on && !SC.t) SC.t = setTimeout(scopeTick, 300); }   // rebuilt / hello: the wish goes again
-  function scopeReset() { scopeDown(); SC.leases = {}; SC.refused = false; SC.errN = 0; }
+  function scopeDown() { SC.sent = null; SC.win = null; clearTimeout(SC.t); SC.t = 0; tscopeDown(); }   // the engine went down: nothing is held there
+  function scopeUp() { SC.sent = null; SC.win = null; scopeSync(); if (scopeNeed().on && !SC.t) SC.t = setTimeout(scopeTick, 300); tscopeUp(); }   // rebuilt / hello: the wish goes again
+  function scopeReset() { scopeDown(); SC.leases = {}; SC.refused = false; SC.errN = 0; tscopeReset(); }
   function onScopeErr(m) {
     if (SC.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
-    if (/not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) SC.refused = true;
-    SC.sent = null;
+    var refuse = /not in the live API|unknown message|unsupported/i.test(String(m.msg || '')), k;
+    if (m.tr != null && TS.t[m.tr]) { TS.t[m.tr].sent = null; return; }   // build 805: that track's watch only (sent again at the next tick)
+    if (refuse) { var mOn = !!(SC.sent && SC.sent !== 'off'), tOn = false; for (k in TS.t) if (TS.t[k].sent && TS.t[k].sent !== 'off') tOn = true; if (mOn || !tOn) SC.refused = true; if (tOn && !mOn) TS.refused = true; }   // (an err without `tr` is the master's when the master is watched, else the tracks')
+    SC.sent = null; for (k in TS.t) TS.t[k].sent = null;
   }
-  function onScope(m) {
-    if (!m || SC.sent === null || SC.sent === 'off' || typeof m.b !== 'string') return;
-    var n = m.n | 0; if (n < 1 || n > 8192) return;
+  function scopeDecode(m, h) {   // a `scope` event's window into the holder (SC for the master, a track's own)
+    var n = m.n | 0; if (n < 1 || n > 8192 || typeof m.b !== 'string') return;
     try {
       var bin = atob(m.b), u = new Uint8Array(bin.length), i;
       if (u.length !== n * 4) return;
       for (i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
-      SC.win = { id: ++SC.wid, f: +m.f || 0, sr: +m.sr > 0 ? +m.sr : (NC.sr || 48000), data: new Float32Array(u.buffer, 0, n) };
+      h.win = { id: ++h.wid, f: +m.f || 0, sr: +m.sr > 0 ? +m.sr : (NC.sr || 48000), data: new Float32Array(u.buffer, 0, n) };
     } catch (e) { /* a bad window is dropped */ }
+  }
+  function onScope(m) {
+    if (!m) return;
+    if (m.tr != null) { var q = TS.t[m.tr]; if (q && typeof m.tr === 'number' && q.sent && q.sent !== 'off') scopeDecode(m, q.h); return; }   // build 805: a track's window (the master's event has no `tr`)
+    if (SC.sent === null || SC.sent === 'off') return;
+    scopeDecode(m, SC);
   }
   function scopeFft(re, im, n) {   // in place radix-2
     var i, j = 0, k, len, t;
@@ -1192,7 +1226,7 @@
     }
   }
   function scopeBlock(o) {   // the last fftSize samples of the newest window (left-padded with zeros), as the AnalyserNode's time-domain block
-    var n = o.fftSize, w = SC.win, d = o._blk;
+    var n = o.fftSize, w = (o._h || SC).win, d = o._blk;
     if (!d || d.length !== n) d = o._blk = new Float32Array(n);
     d.fill(0);
     if (w) { var wn = w.data.length, take = Math.min(n, wn); d.set(w.data.subarray(wn - take), n - take); }
@@ -1201,8 +1235,9 @@
   function scopeSpectrum(o) {   // smoothed linear magnitudes, advanced once per new window
     var n = o.fftSize, N = n >> 1;
     if (!o._sm || o._sm.length !== N) { o._sm = new Float32Array(N); o._wid = -1; }
-    if (!SC.win || o._wid === SC.win.id) return o._sm;
-    o._wid = SC.win.id;
+    var h = o._h || SC;   // the master's holder is SC; a track's is its own (build 805)
+    if (!h.win || o._wid === h.win.id) return o._sm;
+    o._wid = h.win.id;
     var blk = scopeBlock(o), re = o._re, im = o._im, bw = o._bw, i;
     if (!re || re.length !== n) { re = o._re = new Float64Array(n); im = o._im = new Float64Array(n); }
     if (!bw || bw.length !== n) { bw = o._bw = new Float64Array(n); for (i = 0; i < n; i++) { var x = i / n; bw[i] = 0.42 - 0.5 * Math.cos(2 * Math.PI * x) + 0.08 * Math.cos(4 * Math.PI * x); } }   // Blackman, alpha 0.16
@@ -1212,10 +1247,11 @@
     for (i = 0; i < N; i++) o._sm[i] = tau * o._sm[i] + (1 - tau) * (Math.sqrt(re[i] * re[i] + im[i] * im[i]) / n);
     return o._sm;
   }
-  function scopeMake() {
+  function scopeMake(h) {
     var o = { fftSize: 2048, smoothingTimeConstant: 0.8, minDecibels: -100, maxDecibels: -30, native: true };
+    Object.defineProperty(o, '_h', { value: h || SC, enumerable: false });
     Object.defineProperty(o, 'frequencyBinCount', { get: function () { return this.fftSize >> 1; }, enumerable: true });
-    Object.defineProperty(o, 'sr', { get: function () { return SC.win ? SC.win.sr : (NC.sr || 48000); }, enumerable: true });
+    Object.defineProperty(o, 'sr', { get: function () { var w = this._h.win; return w ? w.sr : (NC.sr || 48000); }, enumerable: true });
     o.getFloatTimeDomainData = function (buf) { var d = scopeBlock(this), n = Math.min(buf.length, d.length), i; for (i = 0; i < n; i++) buf[i] = d[i]; };
     o.getByteTimeDomainData = function (buf) { var d = scopeBlock(this), n = Math.min(buf.length, d.length), i, v; for (i = 0; i < n; i++) { v = Math.round(128 * (1 + d[i])); buf[i] = v < 0 ? 0 : v > 255 ? 255 : v; } };
     o.getFloatFrequencyData = function (buf) { var s = scopeSpectrum(this), n = Math.min(buf.length, s.length), i; for (i = 0; i < n; i++) buf[i] = 20 * Math.log10(s[i]); };
@@ -1225,7 +1261,47 @@
     };
     return o;
   }
-  NC.scopeAn = function (kind, fft, tau) {
+  /* PER-TRACK SPECTRUM (build 805; hello caps.scopeTracks = how many tracks the engine can tap, 4; native #777, docs/port/SCOPE-TAP.md "Per-track taps" on n1/track-analysers): the FX curve's faint per-track spectrum (`buses[t].an`, fftSize 512, smoothing 0.8)
+     comes from `scope.want {on, tr, hz, frames}` and `{t:'scope', tr, ...}` events, through the same machinery as the master (NC.scopeAn(kind, fft, tau, tr): the AnalyserNode-like object, a 700 ms LEASE per track, FFT only on a new window).
+     At most caps.scopeTracks tracks are watched at once (a further track gets null: no analyser there); frames 128 .. 4096 (the page asks 512). Ends (`on:false`) are sent before starts so the engine's slots are free. The master's path is unchanged. */
+  var TS = { t: {}, timer: 0, refused: false, errN: 0 }, TS_HZ = 20;
+  function tscopeCap() { return !!(NC.on && NC.caps && (NC.caps.scopeTracks | 0) > 0 && !TS.refused); }
+  function tscopeLive() {   // tracks whose lease is live, as {tr: frames}; expired leases end
+    var n = nowMs(), o = {}, k;
+    for (k in TS.t) { var q = TS.t[k]; if (q.at && n - q.at <= SC_LEASE_MS) o[k] = q.fft; else q.at = 0; }
+    return o;
+  }
+  function tscopeSync() {
+    if (!tc || down() || !tscopeCap()) return;
+    var live = tscopeLive(), k, q, sg;
+    for (k in TS.t) {   // ends first
+      q = TS.t[k]; if (live[k] != null || q.sent === null || q.sent === 'off') continue;
+      q.sent = 'off'; q.h.win = null; send({ t: 'scope.want', on: false, tr: +k });
+    }
+    for (k in live) {
+      q = TS.t[k]; sg = 'on:' + live[k]; if (q.sent === sg) continue;
+      q.sent = sg; send({ t: 'scope.want', on: true, tr: +k, hz: TS_HZ, frames: live[k] });
+    }
+  }
+  function tscopeTick() { TS.timer = 0; tscopeSync(); if (Object.keys(tscopeLive()).length) TS.timer = setTimeout(tscopeTick, 300); }
+  function tscopeDown() { var k; for (k in TS.t) { TS.t[k].sent = null; TS.t[k].h.win = null; } clearTimeout(TS.timer); TS.timer = 0; }
+  function tscopeUp() { var k; for (k in TS.t) { TS.t[k].sent = null; TS.t[k].h.win = null; } tscopeSync(); if (Object.keys(tscopeLive()).length && !TS.timer) TS.timer = setTimeout(tscopeTick, 300); }
+  function tscopeReset() { tscopeDown(); TS.t = {}; TS.refused = false; TS.errN = 0; }
+  function tscopeAn(tr, fft, tau) {
+    if (!tscopeCap() || !tc || down() || !(tr >= 0 && tr < 32) || tr !== Math.floor(tr)) return null;
+    fft = Math.max(128, Math.min(4096, Math.pow(2, Math.round(Math.log(+fft || 512) / Math.LN2))));
+    var q = TS.t[tr], live = tscopeLive();
+    if (live[tr] == null && Object.keys(live).length >= (NC.caps.scopeTracks | 0)) return null;   // all the engine's slots watch other tracks: no analyser for this one
+    if (!q) q = TS.t[tr] = { at: 0, fft: 512, sent: null, h: { win: null, wid: 0 }, obj: null };
+    if (!q.obj) { q.obj = scopeMake(q.h); q.obj.fftSize = 512; }
+    var o = q.obj; if (o.fftSize !== fft) { o.fftSize = fft; o._wid = -1; }
+    if (o.smoothingTimeConstant !== tau && tau >= 0 && tau <= 1) o.smoothingTimeConstant = tau;
+    q.at = nowMs(); q.fft = fft;
+    tscopeSync(); if (!TS.timer) TS.timer = setTimeout(tscopeTick, 300);
+    return o;
+  }
+  NC.scopeAn = function (kind, fft, tau, tr) {
+    if (tr != null) return tscopeAn(tr, fft, tau);   // build 805: a track's tap (the page's `buses[t].an`)
     if (!scopeCap() || !tc || down()) return null;
     fft = Math.max(128, Math.min(8192, Math.pow(2, Math.round(Math.log(+fft || 2048) / Math.LN2))));
     var o = SC.objs[kind] || (SC.objs[kind] = scopeMake());
@@ -1235,7 +1311,10 @@
     scopeSync(); if (!SC.t) SC.t = setTimeout(scopeTick, 300);
     return o;
   };
-  NC.scopeState = function () { return { sent: SC.sent, leases: Object.keys(SC.leases), win: SC.win ? SC.win.id : 0 }; };
+  NC.scopeState = function () {
+    var tr = {}, k; for (k in TS.t) tr[k] = { sent: TS.t[k].sent, win: TS.t[k].h.win ? TS.t[k].h.win.id : 0 };
+    return { sent: SC.sent, leases: Object.keys(SC.leases), win: SC.win ? SC.win.id : 0, tr: tr };
+  };
   /* WAVES LIVE EDITS ON THE NATIVE ENGINE (build 803; hello caps.wavesEdit; native #768, docs/port/WAVES-LIVE-NOTES.md "Live edits" on n1/waves-live-edits): while a native PLAY runs, every edit the waves screen sends to the live nodes
      (the page's `{ed}` op, see wvLiveMod) also goes as `waves.edit {ed, doc?}`. `doc` is the patch AFTER the edit, sent for a structural op (text / add / remove / connect / disconnect, or a param naming `lab`); a parameter op goes alone.
      No cap, no native PLAY, engine down: nothing is sent (the page's own nodes are the only ones). An `err` where:'waves.edit' is that edit only. */
@@ -1289,7 +1368,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; LF.keep = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -1400,6 +1479,10 @@
   /** MIDI CLOCK FOLLOW: the shell can follow the external clock on the native engine (hello caps.clockFollow): the page lifts its "MIDI clock follow needs the old engine" block. clockFollowSync sends a changed state at once (the setting toggled while a native PLAY runs). */
   NC.clockFollowOk = function () { return clockFollowCap() && !!tc; };
   NC.clockFollowSync = function () { ckNote(); };
+  /** ABLETON LINK ON THE NATIVE ENGINE (build 805): the shell can follow Link in the engine (hello caps.linkFollow): the page lifts its "Ableton Link needs the old engine" block. linkFollowSync sends a changed state at once (the Link switch toggled). linkFollowOn: link.follow on was sent (the page stands its own Link work down). */
+  NC.linkFollowOk = function () { return linkFollowCap() && !!tc; };
+  NC.linkFollowSync = function () { try { lfNote(); } catch (e) { /* ignore */ } };
+  NC.linkFollowOn = function () { return !!(LF.sent && tc && NC.on); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
