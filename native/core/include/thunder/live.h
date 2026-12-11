@@ -74,7 +74,7 @@
 
    NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
-                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off
+                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects IS built (n1/live-fx-swap: fx_plan + fx_commit, section 6, with the 5 ms swap fade; no new call, no cap bit; the old "D1" was written before FX1); note.on / note.off
                 from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below). MIDI clock IN follow IS built: section 10, THUNDER_LIVE_CAP_CLOCK_FOLLOW.
@@ -521,7 +521,7 @@ int thunder_live_low_latency(thunder_live* L, int on);
 int thunder_live_fx_plan(thunder_live* L, int track, const uint8_t* slots_json, size_t n, double bpm);
 
 /* CONTROL. Commits the staged plan of the track: queued, and at the top of the quantum containing `at` the audio side calls FxHost::commit (fxhost.h:134): slots in the plan's order, objects of equal key kept (no
-   state lost), the others retired. THE OLD PLAN COMES BACK: the plan object is returned through a ring and freed by thunder_live_collect, never on the audio thread. A pump slot may pass the sound for one block.
+   state lost), the others retired. THE OLD PLAN COMES BACK: the plan object is returned through a ring and freed by thunder_live_collect, never on the audio thread. A pump slot may pass the sound for one block. A pump effect ADDED, REMOVED or CHANGED OF TYPE while a song plays is this same pair (n1/live-fx-swap, ctest live_fxswap): the pump instance is made by fx_plan on the control thread, the commit is a pointer swap at the top of a quantum, a changed slot crossfades over 5 ms (a fresh pump slot waits out its own latency first) and the old instance fades as a ghost and is freed by thunder_live_collect, never on the audio thread.
    E_STATE: nothing staged for the track. E_BUSY: ring full (the plan stays staged; retry). */
 int thunder_live_fx_commit(thunder_live* L, int track, int64_t at);
 
