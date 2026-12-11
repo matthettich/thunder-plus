@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=38';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=39';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -9048,7 +9048,7 @@ function renderAsync(v, sr, hold, stages){
 const padSR = () => NCON() ? NC().sr : ctx ? ctx.sampleRate : srGuess;
 /* PC7: the client, or null. natDev() / natIn() / natMidi(): the desktop shell says it has audio devices / an input / MIDI (hello caps); null on Electron, on the website and on a shell that does not. */
 const natC = () => NCON() ? NC() : null;
-const natDev = () => { const c = natC(); return c && c.devOn && c.devOn() ? c : null; };
+const natDev = () => { const c = natC(); return c && (c.outOn ? c.outOn() : (c.devOn && c.devOn())) ? c : null; };   // build 804: the output chooser also on the Android shell (caps.outDevs); the input row, the stats and MIDI stay desktop-only (c.devOn / natMidi)
 const natIn = () => { const c = natC(); return c && c.inOn && c.inOn() ? c : null; };
 const natMidi = () => { const c = natC(); return c && c.midiOn && c.midiOn() ? c : null; };
 // A pad that renders in time with the song re-renders when the tempo changes: synced mod LFOs/sequence, or a Vector wave sequence in note values.
@@ -16240,7 +16240,7 @@ const naFmt = (v, u) => v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + ' k' 
 function natAudSync(){
   const C = natDev(); if (!$('naInRow')) return;
   // one Output / Sample rate / Audio buffer row each: the page's own control (web) or the desktop app's (native), whichever applies
-  const web = !C, ids = [['audWebOut', web], ['naOut', !web], ['segARate', web], ['naRate', !web], ['segLat', web], ['naBuf', !web], ['naInRow', !web], ['naStatRow', !web], ['naStatsRow', !web]];
+  const web = !C, dsk = !!(C && C.devOn && C.devOn()), ids = [['audWebOut', web], ['naOut', !web], ['segARate', web], ['naRate', !web], ['segLat', web], ['naBuf', !web], ['naInRow', dsk], ['naStatRow', !web], ['naStatsRow', dsk]];   // build 804: input row and stats only on the desktop shell
   for (const [id, show] of ids){ const el = $(id); if (el) el.hidden = !show; }
   if (!C) return;
   const st = C.devState(), devs = st.devices || [];
@@ -16274,7 +16274,7 @@ async function natAudApply(inId){
     const out = $('naOut').value, sr = +$('naRate').value || 0, buf = +$('naBuf').value || 0;
     aset.natSr = sr; aset.natBuf = buf; if ($('naExcl')) aset.natExcl = !!$('naExcl').checked; asetSave();
     const cfg = {out, sr, buf, exclusive: !!aset.natExcl}, ist = C.devState().input;
-    if (inId != null) cfg.in = inId; else if (ist && ist.open) cfg.in = $('naIn').value;   // (an open input is sent again: the shell reopens it at the engine's new rate or buffer)
+    if (inId != null) cfg.in = inId; else if (ist && ist.open && C.devOn && C.devOn()) cfg.in = $('naIn').value;   // (an open input is sent again: the shell reopens it at the engine's new rate or buffer)
     const r = await C.devOpen(cfg);
     if (!r.ok) toastErr('Could not open the audio device: ' + (r.error || r.err || 'no answer'), 6000);
     else {
@@ -27802,7 +27802,7 @@ async function openProj(){
 /* DRIVE SYNC BEGIN */
 const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive';
 const DRIVE_FOLDER = 'Thunder Plus', DRIVE_LS = 'thunderplus-drive-v1', DRIVE_GSI = 'https://accounts.google.com/gsi/client';
-const driveNative = () => { const d = window.thunderDesktop && window.thunderDesktop.drive; return d && d.auth ? d : null; };   // build 802: the desktop shells' own sign-in (native OAuth, system browser; thunderDesktop.drive.auth is true only when the build has a Google Desktop client)
+const driveNative = () => { const d = (window.thunderDesktop && window.thunderDesktop.drive) || window.thunderDrive; return d && d.auth ? d : null; };   // build 802: the desktop shells' own sign-in (native OAuth, system browser; thunderDesktop.drive.auth is true only when the build has a Google Desktop client); build 804: the Android shell's window.thunderDrive has the same shape (Custom Tab, auth true only with a Google Android client)
 const driveShown = () => !window.thunderDesktop || !!driveNative();
 const drv = {tok:null, exp:0, folder:null, folderName:null, gsi:null};
 const driveSeenGet = () => { try { return JSON.parse(localStorage.getItem(DRIVE_LS) || '{}') || {}; } catch(e){ return {}; } };
@@ -28417,7 +28417,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 803;
+const BUILD = 804;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39287,6 +39287,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [804, '11 Dec', ['Android app: File \u25be \u2192 Save to / Open from Drive can sign in through your browser (needs an app build made with a Google Android client), and Settings shows the list of audio outputs (the phone speaker, USB and Bluetooth devices) so you can pick where the sound plays. Both need an app build that has them; nothing changes on the web.']],
   [803, '11 Dec', ['Native app: edits you make in a …waves patch while the native engine plays the song are now heard as you make them, and the …chains screen shows its live read-outs (modulated sliders, meters, jack levels, bypass lights) from the native engine. Both need an app build that has them; nothing changes on the web.']],
   [802, '11 Dec', ['Native app: the scope and spectrum screens (the Sound page scope, the deck and mixer spectrum, the EQ spectrum) now show the native engine\u2019s output while it plays the song, instead of staying blank. Mac and Windows app: File \u25be \u2192 Save to / Open from Drive now work, signing in through your browser (needs a build made with a Google Desktop client). Nothing changes on the web.']],
   [801, '11 Dec', ['Native app: pads and keys you play by hand (the computer keys, a MIDI keyboard, the instrument pads) now sound through the native engine when it is playing the song, so they go through the track\u2019s effects and chains and move its meters. Nothing changes on the web or when the song plays on the old engine.']],
