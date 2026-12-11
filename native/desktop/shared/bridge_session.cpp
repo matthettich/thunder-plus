@@ -119,7 +119,7 @@ void BridgeSession::run(const std::string& raw) {
 
 void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
-  if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
+  if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::LinkFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
       c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree) {
     const std::string msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}";
     err(type, msg);
@@ -136,6 +136,9 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       if (c.clockIn != clockFollow_.load()) { clockFollow_ = c.clockIn;   // midi.clkIn: a fit flag only; the core follows the clock only after `clock.follow` (below)
          if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } }
       break;
+    case Op::LinkFollow: {   // n1/link-engine: `link.follow {on}` (default off): the core follows the shell's Ableton Link session (start on the bar, tempo, drift, start / stop sync). Kept and given again at every hello.
+      linkOn_ = c.st != 0; applyLinkFollow(); break;
+    }
     case Op::ClockFollow: {   // n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the reader stops sending the clock bytes to the page. Only a page that lets the native engine play the song sends it.
       const bool on = c.st != 0; if (on != followOn_.load()) { followOn_ = on; applyClockFollow(); if (host_.active()) { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); } }
       break; }
@@ -267,6 +270,14 @@ void BridgeSession::applyClockFollow() {
   if (io_.midi) io_.midi->setClockIn(on && capOk);
 }
 
+// n1/link-engine: `link.follow` to the live host (the core's thunder_live_link_enable and the audio callback's feed). Without the cap or a Link session in this shell: nothing (the page keeps Link on its own engine).
+void BridgeSession::applyLinkFollow() {
+  const bool on = linkOn_.load();
+  if (!host_.active() || (host_.liveCaps() & THUNDER_LIVE_CAP_LINK_FOLLOW) == 0 || !host_.hasLink()) return;
+  const int rc = host_.setLinkFollow(on);
+  if (rc != 0) err("link.follow", "the engine refused (" + std::to_string(rc) + ")");
+}
+
 void BridgeSession::hello(const Call& h) {
   session_ = h.live;
   if (!h.live) {   // no N0 test core on the desktop: a hello without `live` is answered without starting anything, and the caps say there is no native audio
@@ -286,6 +297,7 @@ void BridgeSession::hello(const Call& h) {
   if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) setInCfg(ic); }
   const uint32_t caps = host_.liveCaps();
   applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (`clock.follow`, kept in followOn_) is given to it again
+  applyLinkFollow();    // n1/link-engine: the same for `link.follow`
   int outLat = 0; long long padBudget = (long long)128 << 20;
   { thunder::JsonDoc d; const std::string st = host_.statusJson(); if (d.parse(st)) outLat = (int)d.root().num("outLat", 0); }
   { thunder::JsonDoc d; const std::string st = host_.statsJson(); if (d.parse(st)) padBudget = (long long)d.root().num("padBudget", (double)padBudget); }
@@ -293,7 +305,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + "}";
   body += "," + audioBody();

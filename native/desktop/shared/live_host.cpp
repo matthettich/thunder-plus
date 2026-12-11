@@ -41,7 +41,29 @@ void LiveHost::audioCb(void* user, float* out, int frames, int64_t wallNs) {
   rtlog_begin(&h->rt_, t0);
   const int64_t hostF = e->hostFrameNow();
   const int64_t wall = wallNs ? wallNs : t0;
+  // n1/link-engine: Link's session at the moment this callback's first frame is heard, to the core, BEFORE the render (live.h section 13: between process calls, on this thread). Not with the render-ahead
+  // thread (process runs there; the desktop does not use it). The session is counted in linkUsers_ so setLinkSession(nullptr) can wait for this callback before the session is destroyed.
+  LinkSession* ls = nullptr; double latUs = 0;
+  if (h->linkFeed_.load(std::memory_order_acquire) && !e->renderAhead()) {
+    h->linkUsers_.fetch_add(1, std::memory_order_seq_cst);
+    ls = h->link_.load(std::memory_order_seq_cst);
+    if (!ls) h->linkUsers_.fetch_sub(1, std::memory_order_seq_cst);
+    else {
+      const double sr = h->sr_.load(std::memory_order_relaxed); AudioOut* o = h->outRaw_.load(std::memory_order_acquire);
+      const int lat = o ? o->latencyFrames() : 0; latUs = sr > 0 && lat > 0 ? (double)lat * 1e6 / sr : 0;
+      LinkAudioSample a;
+      if (thunder_live* L = e->handle()) if (ls->audioSample(hostF, latUs, &a)) {
+        thunder_live_link_tl tl; std::memset(&tl, 0, sizeof tl); tl.size = sizeof tl; tl.frame = a.frame; tl.beat = a.beat; tl.tempo = a.tempo; tl.quantum = kLinkQuantum; tl.play_beat = a.playBeat;
+        tl.playing = a.playing ? 1 : 0; tl.peers = a.peers; tl.sync = a.sync ? 1 : 0;
+        thunder_live_link_audio(L, &tl);
+      }
+    }
+  }
   e->render(out, frames, wall);
+  if (ls) {   // the core's requests for the session (our start on the bar, our stop), at the times they are heard
+    if (thunder_live* L = e->handle()) { thunder_live_link_req q; std::memset(&q, 0, sizeof q); q.size = sizeof q; while (thunder_live_link_take(L, &q) == 1) { ls->audioRequest(q.kind, q.frame, q.play != 0, latUs); std::memset(&q, 0, sizeof q); q.size = sizeof q; } }
+    h->linkUsers_.fetch_sub(1, std::memory_order_seq_cst);
+  }
   if (MidiService* m = h->audioMidi_.load(std::memory_order_acquire)) m->audioBlock(frames, hostF, e->engineOffsetRT(), wall);
   const int64_t t1 = steadyNs();
   rtlog_end(&h->rt_, t1, frames);
@@ -436,6 +458,17 @@ bool LiveHost::hasLxr() {
 #endif
 }
 uint32_t LiveHost::liveCaps() const { return thunder_live_caps(); }
+
+// n1/link-engine
+void LiveHost::setLinkSession(LinkSession* s) {
+  link_.store(s, std::memory_order_seq_cst);
+  if (!s) while (linkUsers_.load(std::memory_order_seq_cst) != 0) std::this_thread::yield();   // a callback that took the old pointer finishes with it first
+}
+int LiveHost::setLinkFollow(bool on) {
+  linkFeed_.store(on && hasLink(), std::memory_order_release);
+  auto eng = eng_.get(); if (!eng) return -2;
+  return eng->call([on](thunder_live* L) { return thunder_live_link_enable(L, on ? 1 : 0); });
+}
 std::string LiveHost::statsJson() const { auto e = eng_.get(); return e ? e->statsJson() : "{}"; }
 std::string LiveHost::statusJson() const { auto e = eng_.get(); return e ? e->statusJson() : "{}"; }
 

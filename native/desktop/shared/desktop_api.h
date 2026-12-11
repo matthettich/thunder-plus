@@ -103,6 +103,7 @@ class DesktopApi {
   void allowPath(const std::string& p);
   void stopIo();                                // finish what is queued and join the IO worker (idempotent; the destructor does it too)
   void waitIdle();                              // tests: until the IO worker has finished everything queued
+  LinkSession* linkSession() { return link_.get(); }   // n1/link-engine: the live host's audio callback reads Link through it (ShellCore wires it; null: no Link in this shell)
   // The constants the bootstrap defines before the page runs (the sendSync answers): {"link":{...},"version":...}
   std::string initJson() const;
 

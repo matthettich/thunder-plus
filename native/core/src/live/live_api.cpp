@@ -98,6 +98,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
   c |= THUNDER_LIVE_CAP_WAVESL;    /* n1/waves-live: …waves live (LiveHost::padLive kind 6) */
   c |= THUNDER_LIVE_CAP_WAVES_EDIT;   /* n1/waves-live-edits: thunder_live_waves_edit (LiveHost::wavesEdit) */
+  c |= THUNDER_LIVE_CAP_LINK_FOLLOW;  /* n1/link-engine: thunder_live_link_* (LiveHost::linkBlock / linkStart / linkService). Bit 31: the caps word is full */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif
@@ -335,6 +336,27 @@ int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, i
 int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out) {
   if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
   return L->h->clockStatus(out);
+}
+
+// ---- 13. ABLETON LINK FOLLOW (n1/link-engine) ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+int thunder_live_link_enable(thunder_live* L, int on) { return ctl(L, [&](LiveHost& h) { return h.linkEnable(on != 0); }); }
+int thunder_live_link_audio(thunder_live* L, const thunder_live_link_tl* tl) {
+  if (!L || !tl) return THUNDER_LIVE_E_ARG;
+  if (L->dead.load(std::memory_order_relaxed)) return THUNDER_LIVE_E_STATE;
+  uint32_t sz = 0; std::memcpy(&sz, tl, sizeof sz); if (sz < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  thunder_live_link_tl t; std::memset(&t, 0, sizeof t);
+  if (abiCopyIn(tl, &t, sizeof t) != 0) return THUNDER_LIVE_E_ARG;
+  return L->h->linkAudio(t);   // (AUDIO: no allocation, no lock, no exception)
+}
+int thunder_live_link_take(thunder_live* L, thunder_live_link_req* out) {
+  if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  if (L->dead.load(std::memory_order_relaxed)) return 0;
+  return L->h->linkTake(out);
+}
+int thunder_live_link_status_get(const thunder_live* L, thunder_live_link_status* out) {
+  if (!L || !out || out->size < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  return L->h->linkStatus(out);
 }
 
 // ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
