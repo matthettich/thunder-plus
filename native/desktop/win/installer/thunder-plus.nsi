@@ -75,8 +75,14 @@ Section "Uninstall"
   IfFileExists "$INSTDIR\${EXENAME}" 0 +2
     ExecWait '"$INSTDIR\${EXENAME}" --unregister-file-type' $0
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
-  ; files only from the install folder; the user's data lives in AppData and stays
-  RMDir /r "$INSTDIR"
+  ; only what the install section lays down (the exe, the loader, web\ and the uninstaller), never a recursive wipe of $INSTDIR: a custom install folder may hold the user's other files.
+  ; The user's data lives in AppData and stays. Keep this list in step with the install section (the zip's contents: exe, WebView2Loader.dll, web\).
+  Delete "$INSTDIR\${EXENAME}"
+  Delete "$INSTDIR\WebView2Loader.dll"
+  RMDir /r "$INSTDIR\web"
+  Delete "$INSTDIR\Uninstall.exe"
+  ; non-recursive: removed only if now empty
+  RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"
   DeleteRegKey HKCU "Software\Thunder Plus Native"
 SectionEnd
