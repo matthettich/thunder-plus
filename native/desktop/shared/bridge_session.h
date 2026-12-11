@@ -87,6 +87,7 @@ class BridgeSession {
   void startPump();
   void announce();
   void applyClockFollow();   // n1/clock-follow (bridge_session.cpp)
+  void applyLinkFollow();    // n1/link-engine (bridge_session.cpp)
   int fitFlags() const { return (lxpActive_ ? 1 : 0) | (clockFollow_ ? 2 : 0) | (followOn_ ? 4 : 0); }
 
   LiveHost& host_;
@@ -94,7 +95,7 @@ class BridgeSession {
   Emit emit_;
   RecoveryStore* rec_;
   PutStore puts_;
-  std::atomic<bool> session_{false}, flag_{false}, lxpActive_{false}, clockFollow_{false}, followOn_{false};   // clockFollow_: the page's midi.clkIn (midi.cfg clockIn, SongFit only); followOn_: `clock.follow {on}`, the core follows the clock
+  std::atomic<bool> session_{false}, flag_{false}, lxpActive_{false}, clockFollow_{false}, followOn_{false}, linkOn_{false};   // clockFollow_: the page's midi.clkIn (midi.cfg clockIn, SongFit only); followOn_: `clock.follow {on}`, the core follows the clock
   std::atomic<int64_t> lastRev_{0};
 
   std::mutex qm_; std::condition_variable qcv_, idleCv_, doneCv_;

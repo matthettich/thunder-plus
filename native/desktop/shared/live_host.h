@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "live_engine.h"
+#include "link_session.h"
 #include "load_commit.h"
 #include "thunder/rtlog.h"
 #include "rt/json.h"
@@ -155,6 +156,12 @@ class LiveHost {
   std::string statsJson() const;
   std::string statusJson() const;
   std::shared_ptr<tpa::LiveEngine> engine() const { return eng_.get(); }
+  // n1/link-engine: ABLETON LINK DRIVES THE NATIVE ENGINE (live.h section 13; docs/port/LINK-FOLLOW-NOTES.md). setLinkSession: the shell's Link session (DesktopApi's; null detaches: it returns only when no audio
+  // callback uses the old one any more, so the session may be destroyed after it). setLinkFollow: `link.follow {on}`: the core's follow (thunder_live_link_enable on the engine, again after a restart: call it
+  // again) and the callback's feed. While both are set, the audio callback hands the core one sample of the session before every render and gives the core's requests (our start, our stop) to the session after it.
+  void setLinkSession(LinkSession* s);
+  bool hasLink() const { return link_.load(std::memory_order_acquire) != nullptr; }
+  int setLinkFollow(bool on);
 
  private:
   static void audioCb(void* user, float* out, int frames, int64_t wallNs);
@@ -173,6 +180,9 @@ class LiveHost {
   std::unique_ptr<AudioOut> out_;
   std::atomic<AudioOut*> outRaw_{nullptr};       // the poller's tick reads the output's latency through this; cleared before the output is closed
   std::atomic<MidiService*> audioMidi_{nullptr}; // the audio callback's copy of midi_ (set before the stream starts, cleared after it stopped)
+  std::atomic<LinkSession*> link_{nullptr};      // n1/link-engine: the shell's Link session (not owned); the audio callback counts itself in linkUsers_ while it uses it
+  std::atomic<int> linkUsers_{0};
+  std::atomic<bool> linkFeed_{false};            // `link.follow` on: the callback feeds the core
   MidiService* midi_ = nullptr;
   bool midiOn_ = false;
   AudioConfig cfg_;

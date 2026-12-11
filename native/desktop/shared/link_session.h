@@ -2,12 +2,15 @@
 // page what Link is doing, in the same messages the page already speaks (index.html "ABLETON LINK"):
 //   thunder:link-state  {available, enabled, sync, peers, tempo, playing, playAt}   on any change of peers, tempo, playing (and when) or start/stop sync
 //   thunder:link-time   {beat, phase, tempo, at, hostNow}                           every 20 ms while enabled: beat and phase (quantum 4) at Link time `at` (us, Link's own clock); hostNow = ms since the epoch
-// The PAGE does the rest, as it does under Electron: it maps `at` to its audio clock, follows the tempo, books its start on the session's bar and nudges the tempo against drift. While Link is on the page
-// uses its own engine ("Ableton Link needs the old engine", `blocked` in index.html), so the live host and the core are not involved: nothing here touches the audio path. Link in the NATIVE engine is not built.
+// The PAGE does the rest, as it does under Electron: it maps `at` to its audio clock, follows the tempo, books its start on the session's bar and nudges the tempo against drift, while it plays the song on its
+// own engine. n1/link-engine adds the AUDIO SIDE for the NATIVE engine (live.h section 13, docs/port/LINK-FOLLOW-NOTES.md): the live host's audio callback asks audioSample() for Link's beat at the moment its
+// first frame is heard (Link's captureAudioSessionState: real-time safe) and hands it to the core; the core's requests (our start on the bar, our stop) come back through audioRequest() and are committed with
+// Link's commitAudioSessionState. Those two calls take no lock and allocate nothing: atomics, a fixed-size clock filter and the backend's audio calls only.
 // The SDK is behind ILinkBackend (link_backend.cpp, THUNDER_WITH_LINK): Link's headers stay out of every other file, and the tests drive the session with a fake. Nothing is sent and no socket is open while Link is off.
 #ifndef TPD_LINK_SESSION_H
 #define TPD_LINK_SESSION_H
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -39,7 +42,41 @@ class ILinkBackend {
   virtual bool setTempo(double bpm) = 0;                // from now; any peer may change it. false: refused (outside 20..999)
   virtual void start(double atUs, double quantum, bool play) = 0;   // alone, Link's beat 0 moves to atUs; `play`: isPlaying goes true at atUs (peers with start/stop sync start on that bar)
   virtual void stop() = 0;                              // isPlaying false now
+  // n1/link-engine: the AUDIO side (one audio thread; Link's captureAudioSessionState / commitAudioSessionState are real-time safe). They never make the Link object (that is the app thread's first use) and
+  // never lock. A backend without them (the defaults) has no audio side: the native engine then does not follow Link.
+  virtual double audioNowUs() { return 0; }                                                          // Link's clock, us; 0: no Link made yet
+  virtual bool audioCapture(double atUs, double quantum, double* tempo, double* beat, bool* playing, double* playBeat) { (void)atUs; (void)quantum; (void)tempo; (void)beat; (void)playing; (void)playBeat; return false; }
+  virtual void audioStart(double atUs, double quantum, bool alone, bool play) { (void)atUs; (void)quantum; (void)alone; (void)play; }   // alone: Link's beat 0 moves to atUs; play: isPlaying true at atUs
+  virtual void audioStop(double atUs) { (void)atUs; }                                               // isPlaying false at atUs
 };
+
+// n1/link-engine: host frames -> Link's clock, for the audio callback. The callback's frame and Link's clock read in it are one pair a callback; their jitter (the callback wakes late by a varying amount) is
+// taken out by a least-squares line over the last kPoints pairs (what Link's own HostTimeFilter does). Fixed arrays, plain arithmetic: real-time safe. One thread.
+class LinkClockFilter {
+ public:
+  static constexpr int kPoints = 128;
+  void reset() { n_ = 0; i_ = 0; }
+  void add(int64_t frame, double us) {
+    if (n_ > 0 && frame <= lastF_) reset();   // the host's frame went back (a new stream): start again
+    f_[i_] = frame; u_[i_] = us; i_ = (i_ + 1) % kPoints; if (n_ < kPoints) n_++; lastF_ = frame; lastU_ = us;
+    // the line: us = a + b * (frame - lastF_), fitted relative to the newest point (small numbers: no precision lost)
+    if (n_ < 2) { a_ = us; b_ = 0; return; }
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (int k = 0; k < n_; k++) { const double x = (double)(f_[k] - lastF_), y = u_[k] - lastU_; sx += x; sy += y; sxx += x * x; sxy += x * y; }
+    const double d = n_ * sxx - sx * sx;
+    if (!(d > 0)) { a_ = us; b_ = 0; return; }
+    b_ = (n_ * sxy - sx * sy) / d; a_ = lastU_ + (sy - b_ * sx) / n_;
+  }
+  bool ready() const { return n_ >= 2; }
+  double usAt(int64_t frame) const { return a_ + b_ * (double)(frame - lastF_); }
+  double slope() const { return b_; }   // us per frame
+ private:
+  int64_t f_[kPoints] = {0}; double u_[kPoints] = {0};
+  int n_ = 0, i_ = 0; int64_t lastF_ = 0; double lastU_ = 0, a_ = 0, b_ = 0;
+};
+
+// The core's sample, as live.h's thunder_live_link_tl holds it (this header does not include live.h)
+struct LinkAudioSample { int64_t frame = 0; double beat = 0, tempo = 120, playBeat = 0; int peers = 0; bool playing = false, sync = false; };
 using LinkBackendFactory = std::function<std::unique_ptr<ILinkBackend>()>;
 
 // true: this build has the Ableton Link SDK (THUNDER_WITH_LINK); defaultLinkBackend() then makes the real one (null otherwise).
@@ -65,6 +102,11 @@ class LinkSession {
   void off();                              // the page went away (reload): leave the session
   bool enabled() const;
   void tick();                             // one poll: the timing message, and the state message if anything changed
+  // n1/link-engine: AUDIO (one audio thread: the live host's callback). audioSample: Link's session at the moment host frame `frame` is heard (`latencyUs` after the callback's own time), false while Link is off or
+  // has no audio side. audioRequest: the core's request (kind 1 start: Link's bar to `frame` when alone, isPlaying true there when `play`; kind 2 stop) at the time `frame` is heard. No lock, no allocation.
+  bool audioSample(int64_t frame, double latencyUs, LinkAudioSample* out);
+  void audioRequest(int kind, int64_t frame, bool play, double latencyUs);
+  void audioReset() { filt_.reset(); }      // AUDIO, or with the callback stopped: a new stream
 
  private:
   void tickLocked();
@@ -74,6 +116,8 @@ class LinkSession {
   mutable std::mutex m_;
   bool on_ = false, haveLast_ = false; LinkSnap last_;
   std::mutex pm_; std::condition_variable pcv_; bool stop_ = false; std::thread poll_;
+  std::atomic<bool> onA_{false}, syncA_{false}; std::atomic<int> peersA_{0};   // n1/link-engine: what the audio side may read (written under m_ by enable / sync / the poll)
+  LinkClockFilter filt_;                                                        // AUDIO only
 };
 
 }  // namespace tpd

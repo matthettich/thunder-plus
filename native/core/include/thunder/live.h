@@ -75,7 +75,7 @@
    NOT IN THIS API  (the 20 ms CHN switch ramp IS built since n1/chn-ramp: a PLAYING song_publish that turns a track's chain on or off crossfades it, chost.h THE CHN SWITCH RAMP; nothing to call);
                 (the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
-                seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects IS built (n1/live-fx-swap: fx_plan + fx_commit, section 6, with the 5 ms swap fade; no new call, no cap bit; the old "D1" was written before FX1); note.on / note.off
+                seam is not wired (Ableton Link follow IS built since n1/link-engine: section 13, THUNDER_LIVE_CAP_LINK_FOLLOW); live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects IS built (n1/live-fx-swap: fx_plan + fx_commit, section 6, with the 5 ms swap fade; no new call, no cap bit; the old "D1" was written before FX1); note.on / note.off
                 from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
                 a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below). MIDI clock IN follow IS built: section 10, THUNDER_LIVE_CAP_CLOCK_FOLLOW.
@@ -1125,6 +1125,67 @@ typedef struct thunder_live_chtel_frame {
 } thunder_live_chtel_frame;
 int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz);
 int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out);
+
+/* ---- 13. ABLETON LINK FOLLOW (n1/link-engine; THUNDER_LIVE_CAP_LINK_FOLLOW; docs/port/LINK-FOLLOW-NOTES.md) ---------------------------------------------------------------------------------------------- */
+/* The page's "ABLETON LINK" block (index.html lkState / lkPlan / lkStarted / lkStopped / lkDrift), in the core. The SHELL owns the Link session (the desktop's LinkSession) and, in its AUDIO CALLBACK, captures the
+   session (Link's captureAudioSessionState: real-time safe) and hands one sample to the core with thunder_live_link_audio BEFORE thunder_live_process: Link's beat at the moment the callback's first frame is HEARD
+   (Link's own rule: host time + output latency), the tempo, isPlaying and the beat it last changed at, the peer count and whether start/stop sync is on. The core works only in its own frames from there:
+     TEMPO   a session tempo that moved by more than 1e-4 from the last one seen is applied to the running Seq at once (Seq::setBpm: the exact value, as thunder_live_bpm; the nudge starts again from 0).
+     START   a thunder_live_play while Link is followed starts the song (after its count-in) on Link's grid: the Seq runs at the session's tempo; with peers the song's first beat is the next bar line (quantum, 4)
+             at least 100 ms (+ the count-in) ahead; alone it is 100 ms ahead and the core asks the shell to move Link's beat 0 there (thunder_live_link_take kind 1: Link's requestBeatAtTime, alone only, as
+             electron/link-session.js; `play` = start/stop sync is on and nothing was playing: isPlaying true at that frame). The play's own t0, when later, is the lower bound instead of now + 100 ms.
+     PEER START / STOP (start/stop sync on, not while a MIDI clock plays us)  isPlaying false -> true while nothing plays: a play is made by the CONTROL side (thunder_live_collect, as a clock Start) with the song's first
+             beat on the first bar line at or after the beat the peer started on (one less than 60 ms ahead: the next bar after now + 100 ms). What it plays: thunder_live_clock_plan's options, else the last
+             thunder_live_play's, else SONG from row 0. true -> false while playing: the STOP command's own code at that quantum. A STOP command of ours while playing asks the shell to stop the session
+             (thunder_live_link_take kind 2: isPlaying false at that frame), not when the stop came from a peer.
+     DRIFT   once a second while playing: Link's beat at the time of the Seq's newest booked beat, less that beat, wrapped into the bar, in ms; the page's PI (link_follow.h LinkDrift: +-4 % for an error over 1/8
+             beat, else +-0.5 %) sets the Seq's tempo to Link's * (1 + nudge). A nudge is not a tempo change (no SEV_TEMPO, the effects' times stay), as the page's.
+   Nothing is followed while a MIDI clock plays us (section 10 `slave`: the page's lkLive), while follow is off, or when no sample came for 0.25 s (`live` 0). The shell's Link session itself (enable, our tempo edits,
+   the page's link-* messages) is not the core's business.
+   Thread rules: enable is CONTROL. link_audio and link_take are AUDIO: the thread that calls thunder_live_process, between two process calls (never inside one); no allocation, no lock, no log. status is ANY. */
+#define THUNDER_LIVE_CAP_LINK_FOLLOW 0x80000000u   /* bit 31 (n1/link-engine): thunder_live_link_* exist (set in every build). THE CAPS WORD IS NOW FULL: a next cap needs a second word */
+typedef struct thunder_live_link_tl {
+  uint32_t size;          /* sizeof, set by the caller (the ABI rule) */
+  int32_t playing;        /* the session's isPlaying (0 / 1) */
+  int64_t frame;          /* the HOST frame `beat` belongs to (normally the frame0 of the process call that follows) */
+  double beat;            /* Link's beat at the moment `frame` is heard, quantum `quantum` */
+  double tempo;           /* the session tempo, BPM: 20 .. 999 */
+  double quantum;         /* beats a bar: 0 (4) or 1 .. 16 */
+  double play_beat;       /* Link's beat (same quantum) when isPlaying last changed */
+  int32_t peers;          /* other Link apps in the session (0: alone) */
+  int32_t sync;           /* start/stop sync is on (0 / 1) */
+} thunder_live_link_tl;
+typedef struct thunder_live_link_req {
+  uint32_t size;          /* sizeof, set by the caller; fields past it are not written */
+  int32_t kind;           /* 1 START: alone, Link's beat 0 goes to `frame`; `play`: isPlaying true at `frame`. 2 STOP: isPlaying false at `frame` */
+  int64_t frame;          /* HOST frame (heard) */
+  int32_t play;
+  int32_t reserved;
+} thunder_live_link_req;
+typedef struct thunder_live_link_status {
+  uint32_t size;          /* the caller's sizeof, set before the call; fields past it are not written */
+  int32_t on;             /* follow enabled */
+  int32_t live;           /* followed now (on, a fresh sample, not a MIDI clock's slave) */
+  int32_t peers;
+  double tempo;           /* the last sample's session tempo */
+  double seq_bpm;         /* the running Seq's tempo (Link's * (1 + nudge)); 0 when nothing plays */
+  double nudge;           /* the drift controller's r */
+  double err_ms;          /* the last drift measurement (+: Link was ahead) */
+  double seq_beat;        /* the Seq's newest booked beat (beats from the play's first step) ... */
+  double seq_beat_frame;  /* ... and the HOST frame it sounds at (fractional) */
+  double start_frame;     /* the last Link-timed start: the HOST frame of the song's first beat (fractional) ... */
+  double start_beat;      /* ... and Link's beat there by the sample in force at the start */
+  uint64_t samples, starts, peer_starts, peer_stops, stop_reqs, tempo_follows, drift_steps, req_dropped, play_errors;
+} thunder_live_link_status;
+/* CONTROL. Follow on / off. Applied at the top of the next quantum; the audio side starts from nothing (no sample, no tempo seen; the drift's learnt rate is kept). E_BUSY: command ring full. */
+int thunder_live_link_enable(thunder_live* L, int on);
+/* AUDIO (between process calls). One sample of the session. E_ARG (NULL, size < 4, a field past ours not zero, a tempo outside 20 .. 999, a beat / play_beat not finite, a quantum outside 1 .. 16, frame < 0),
+   E_STATE (a dead handle). Kept even while follow is off (one copy, no work). */
+int thunder_live_link_audio(thunder_live* L, const thunder_live_link_tl* tl);
+/* AUDIO (after process). 1: a request for the shell's Link session, *out filled (oldest first; at most 8 wait, a ninth is dropped and counted); 0: none. E_ARG (NULL, size < 4). */
+int thunder_live_link_take(thunder_live* L, thunder_live_link_req* out);
+/* ANY thread. The relaxed stores of the audio side: each value is valid, the set is not one instant. */
+int thunder_live_link_status_get(const thunder_live* L, thunder_live_link_status* out);
 
 /* ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------ */
 

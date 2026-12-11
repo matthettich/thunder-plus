@@ -130,6 +130,7 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
+  if (t == "link.follow") { c.op = Op::LinkFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/link-engine: Ableton Link drives the native engine (live.h section 13); only a page that lets the native engine play a song with Link on sends it
   if (t == "note.on") {   // n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): {track 0..31, pad 0..255, note? 0..127 (48), vel? 0..1 (1), pan? -1 | 0..255 (-1 = centre), col? -1 | 0..7 (-1), flags? 0..3 (0: bit0 poly, bit1 reverse), at?}
     c.op = Op::NoteOn;
     if (!j.get("track").isNum() || !j.get("pad").isNum()) return refuse("note.on needs track and pad");

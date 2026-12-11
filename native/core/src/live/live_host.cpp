@@ -184,6 +184,7 @@ int LiveHost::collect() {
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
   clockService();        // CLOCK FOLLOW: the Start / Continue / Stop the audio side latched
+  linkService();         // n1/link-engine: a Link peer's start
   stretchServe();        // STRETCH: the stretched pads notes asked for (rendered here, never on the audio thread)
   refreshCtl();
   return n;
@@ -841,6 +842,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     if (!plan || !bm) { sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
     bm->plan = bus_plan(songCur_->chainPatch, songCur_->chainOn);
   } catch (...) { if (sess) sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
+  plan->link = linkViaService_ ? 2 : linkOnCtl_ ? 1 : 0; plan->linkBeat = linkViaBeat_;   // n1/link-engine
   plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
   if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; plan->lowLat = lowLat_; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
@@ -885,7 +887,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   snap.release(); sess->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
   if (busSlot_.publish(bmOwn.get())) bmOwn.release();   // (a full bus ring: bmOwn deletes it)
   playOut_++;
-  if (!fromClock) { clkLast_ = o; clkHasLast_ = true; }
+  if (!fromClock && !linkViaService_) { clkLast_ = o; clkHasLast_ = true; }
   sess_ = sess; controlPlaying_ = true; sessionFullSeen_ = false; sessionFullFlag_.store(0, std::memory_order_relaxed);
   refreshCtl();
   return THUNDER_LIVE_OK;
@@ -1717,6 +1719,7 @@ void LiveHost::quantum() {
   applyFxValues(qStart, nFxValues);                      // PP
   if (testCmdSeam_) testCmdSeam_(testCmdSeamUser_);   // TEST ONLY (null in a product)
   clockBlock(qStart);   // CLOCK FOLLOW (step 1b): the shell's clock records; tempo / stop applied here, Start / Continue latched for collect()
+  linkBlock(qStart);    // n1/link-engine (step 1c, after the clock: a MIDI clock that plays us comes first): Link's tempo, a peer's start / stop, the drift nudge
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
@@ -1801,6 +1804,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Stop: {
       if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a play that never started is cancelled too
       const int prev = stateA_;
+      if (prev != THUNDER_LIVE_STATE_IDLE && la_.tl.sync && !la_.peerStop && linkLive()) { linkPush(2, at, false); lkStopReqs_.fetch_add(1, std::memory_order_relaxed); }   // n1/link-engine: our STOP stops the session (start/stop sync; the page's lkStopped), not a peer's
       if (prev == THUNDER_LIVE_STATE_PLAYING) accrueFree(at);   // (an ENDED song was counted at its end)
       ca_.slave = false; clkSlave_.store(0, std::memory_order_relaxed);   // CLOCK FOLLOW: any stop ends the following (the page's tStop clears mx.slave)
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
@@ -1817,6 +1821,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Bpm: if (runner_.seq()) runner_.seq()->setBpm(c.x); else cmdsNoSeq_++; break;
     case LiveCmdType::Lead: lead_ = c.x; break;
     case LiveCmdType::ClockCfg: ca_ = ClockAudio(); ca_.on = c.i0 != 0; clkRun_.store(0, std::memory_order_relaxed); clkSlave_.store(0, std::memory_order_relaxed); clkExt_.store(0, std::memory_order_relaxed); break;   // CLOCK FOLLOW: starts from nothing
+    case LiveCmdType::LinkCfg: { const LinkDrift keep = la_.d; la_ = LinkAudio(); la_.d.i = keep.i; la_.on = c.i0 != 0; lkOn_.store(la_.on ? 1 : 0, std::memory_order_relaxed); lkLive_.store(0, std::memory_order_relaxed); break; }   // n1/link-engine: from nothing (the learnt rate kept: the clocks have not changed)
     case LiveCmdType::ClockSlave: if (ca_.on) { ca_.slave = c.i0 != 0; ca_.inOff = c.x; clkSlave_.store(ca_.slave ? 1 : 0, std::memory_order_relaxed); } break;
     case LiveCmdType::Perf:
       if (runner_.seq()) { Seq* s = runner_.seq(); if (c.i0 == THUNDER_LIVE_PERF_XF) s->setXf(c.x); else if (c.i0 == THUNDER_LIVE_PERF_MACRO) s->setMac(c.i1, c.x); else s->setFill(c.x != 0); } else cmdsNoSeq_++;
@@ -1894,7 +1899,8 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   seqDropBase_ += oldDropped; runner_.stop();           // the Seq that was running is dropped (its voices are NOT cut); its dropped events stay counted
   runner_.start(sn->seq.get()); click_.reset();   // NC: the beat count starts at the play (the page's met.next = 0)
   runner_.seq()->setLx(lxA_);   // LXP: the play's Seq was built on the control side with lx 0 (play() does not read lxA_, an audio-side member); the transpose in force now is the one its first step books with
-  const double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
+  double t0 = p->t0 >= 0 ? (double)(p->t0 - off_) / sr_ : (double)(qStart + (int64_t)std::llround(kPlayDelaySec * sr_)) / sr_;
+  if (p->link) linkStart(p, qStart, freeWas, &t0);   // n1/link-engine: on Link's grid at Link's tempo (sets the Seq's bpm first; t0 = the first count-in click as below), or as before when Link is not followed now
   // REC-NATIVE COUNT-IN: t0 is the first count-in click; the song's first step comes p->countIn beats later, at the Seq's start tempo (the page: countIn(t0start - ci, cnt, seq.bpm)). 0: exactly as before.
   const double sbpm = runner_.seq()->bpm(), ciBeat = (p->countIn > 0) ? ((std::isfinite(sbpm) && sbpm > 0) ? 60.0 / sbpm : 0.5) : 0.0;
   runner_.seq()->setTime(t0 + (double)p->countIn * ciBeat); runner_.seq()->setFreeBt(freeBt_);   // MOD PHASE FREE: this play's Seq carries on from the free clock
@@ -2624,7 +2630,7 @@ void LiveHost::clockTick(const ClockRec& r, int64_t qStart) {
 
 // CONTROL (collect). A latched Start / Continue becomes a normal play(); a Stop cancels what is on its way.
 void LiveHost::clockService() {
-  if (clkInService_) return;   // play() calls collect(): not again
+  if (clkInService_ || linkInService_) return;   // play() calls collect(): not again (n1/link-engine: nor inside a Link peer's start)
   clkInService_ = true;
   struct Guard { bool& f; ~Guard() { f = false; } } guard{clkInService_};
   for (;;) {
@@ -2651,6 +2657,178 @@ void LiveHost::clockService() {
     const double ext = clkExt_.load(std::memory_order_relaxed);
     if (ext > 0) bpm(ext, -1);   // the page: `if (mx.ext) setTempoLive(mx.ext)`; behind the Play in the ring
     LiveCmd c; c.type = LiveCmdType::ClockSlave; c.i0 = 1; c.x = inOff; push(c);
+  }
+}
+
+
+// =========================================================================================================================================================================================================
+// ABLETON LINK FOLLOW (n1/link-engine; live.h section 13; link_follow.h; docs/port/LINK-FOLLOW-NOTES.md). The page's "ABLETON LINK" block, on the audio thread, from the samples the shell's audio callback captures.
+// =========================================================================================================================================================================================================
+int LiveHost::linkEnable(bool on) {
+  LiveCmd c; c.type = LiveCmdType::LinkCfg; c.i0 = on ? 1 : 0;
+  const int rc = push(c);
+  if (rc != THUNDER_LIVE_OK) return rc;
+  linkOnCtl_ = on;
+  if (!on) { linkPend_.kind = 0; linkPendTries_ = 0; }
+  return THUNDER_LIVE_OK;
+}
+
+// AUDIO, between process calls (the same thread): the newest sample. Plain stores: the quantum reads them on this thread.
+int LiveHost::linkAudio(const thunder_live_link_tl& in) {
+  const double q = in.quantum == 0 ? 4.0 : in.quantum;
+  if (in.frame < 0 || in.frame > kMaxHostFrame || !std::isfinite(in.beat) || !std::isfinite(in.play_beat) || !(in.tempo >= 20 && in.tempo <= 999) || !(q >= 1 && q <= 16)
+      || in.playing < 0 || in.playing > 1 || in.sync < 0 || in.sync > 1 || in.peers < 0) return THUNDER_LIVE_E_ARG;
+  LinkTimeline& t = la_.tl;
+  t.frame = in.frame; t.beat = in.beat; t.tempo = in.tempo; t.q = q; t.playBeat = in.play_beat; t.peers = in.peers; t.playing = in.playing != 0; t.sync = in.sync != 0;
+  la_.have = true; la_.fresh = true; la_.tlQ = quanta_;
+  lkSamples_.fetch_add(1, std::memory_order_relaxed);
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::linkTake(thunder_live_link_req* out) {
+  if (la_.nRq == 0) return 0;
+  thunder_live_link_req r = la_.rq[0];
+  for (int i = 1; i < la_.nRq; i++) la_.rq[i - 1] = la_.rq[i];
+  la_.nRq--;
+  uint32_t want = 0; std::memcpy(&want, out, sizeof want);
+  const size_t n = want < sizeof r ? (size_t)want : sizeof r;
+  r.size = want; std::memcpy(out, &r, n);
+  return 1;
+}
+
+int LiveHost::linkStatus(thunder_live_link_status* out) const {
+  thunder_live_link_status s; std::memset(&s, 0, sizeof s);
+  s.size = (uint32_t)sizeof s; s.on = lkOn_.load(std::memory_order_relaxed); s.live = lkLive_.load(std::memory_order_relaxed); s.peers = lkPeers_.load(std::memory_order_relaxed);
+  s.tempo = lkTempo_.load(std::memory_order_relaxed); s.seq_bpm = lkSeqBpm_.load(std::memory_order_relaxed); s.nudge = lkNudge_.load(std::memory_order_relaxed); s.err_ms = lkErr_.load(std::memory_order_relaxed);
+  s.seq_beat = lkSeqBeat_.load(std::memory_order_relaxed); s.seq_beat_frame = lkSeqBeatF_.load(std::memory_order_relaxed); s.start_frame = lkStartF_.load(std::memory_order_relaxed); s.start_beat = lkStartBeat_.load(std::memory_order_relaxed);
+  s.samples = lkSamples_.load(std::memory_order_relaxed); s.starts = lkStarts_.load(std::memory_order_relaxed); s.peer_starts = lkPeerStarts_.load(std::memory_order_relaxed); s.peer_stops = lkPeerStops_.load(std::memory_order_relaxed);
+  s.stop_reqs = lkStopReqs_.load(std::memory_order_relaxed); s.tempo_follows = lkTempoF_.load(std::memory_order_relaxed); s.drift_steps = lkDrifts_.load(std::memory_order_relaxed);
+  s.req_dropped = lkReqDrop_.load(std::memory_order_relaxed); s.play_errors = lkPlayErr_.load(std::memory_order_relaxed);
+  uint32_t want = 0; std::memcpy(&want, out, sizeof want);
+  const size_t n = want < sizeof s ? (size_t)want : sizeof s;
+  if (n < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  std::memcpy(out, &s, n); std::memcpy(out, &want, sizeof want);
+  return THUNDER_LIVE_OK;
+}
+
+bool LiveHost::linkLive() const {
+  return la_.on && la_.have && !ca_.slave && (double)(quanta_ - la_.tlQ) * kLiveQuantum <= kLinkStaleS * sr_;
+}
+
+void LiveHost::linkPush(int kind, double engineT, bool play) {
+  if (la_.nRq >= 8) { lkReqDrop_.fetch_add(1, std::memory_order_relaxed); return; }
+  thunder_live_link_req& r = la_.rq[la_.nRq++];
+  std::memset(&r, 0, sizeof r); r.size = sizeof r; r.kind = kind; r.play = play ? 1 : 0;
+  r.frame = (int64_t)std::llround(engineT * sr_) + off_;
+}
+
+// AUDIO, step 1c of the quantum. No allocation, no lock, no log.
+void LiveHost::linkBlock(int64_t qStart) {
+  if (!la_.on) return;
+  const bool live = linkLive();
+  lkLive_.store(live ? 1 : 0, std::memory_order_relaxed);
+  if (!live) { la_.fresh = false; return; }   // (a MIDI clock plays us, or no fresh sample: the page's lkLive; transitions seen meanwhile are not acted on, as the page's lkState returns while mx.slave)
+  Seq* sq = runner_.seq();
+  const bool playing = sq && stateA_ == THUNDER_LIVE_STATE_PLAYING;
+  const LinkTimeline& tl = la_.tl;
+  const double tF = linkTFrame(), now = (double)qStart / sr_;
+  if (la_.fresh) {
+    la_.fresh = false;
+    lkTempo_.store(tl.tempo, std::memory_order_relaxed); lkPeers_.store(tl.peers, std::memory_order_relaxed);
+    // TEMPO (the page's lkState: a change in the session, by a peer or the first sample after joining, is ours too)
+    if (!la_.haveLt || std::fabs(tl.tempo - la_.lt) > 1e-4) {
+      la_.lt = tl.tempo; la_.haveLt = true; la_.d.r = 0;
+      if (playing) { sq->setBpm(tl.tempo); lkTempoF_.fetch_add(1, std::memory_order_relaxed); if (sq->hasBtT()) { la_.catchEnd = sq->btT() + kLinkCatchBeats * 60.0 / tl.tempo; la_.catchBt = -1; } }   // CATCH-UP (not the page's: see below)
+    }
+    // START / STOP SYNC (the page's lkState, from the second sample on)
+    if (tl.sync && la_.havePlay) {
+      if (tl.playing && !la_.wasPlaying && stateA_ == THUNDER_LIVE_STATE_IDLE) {
+        double b = link_next_bar(tl.playBeat, tl.q);
+        if (link_time_of(tl, tF, b) < now + kLinkLateS) b = link_next_bar(link_beat_at(tl, tF, now + kLinkStartLeadS), tl.q);   // that bar has passed (or is too close to book): the next one
+        LinkReq r; r.kind = 1; r.pad = 0; r.beat = b;
+        if (!linkReq_.push(r)) lkReqDrop_.fetch_add(1, std::memory_order_relaxed); else lkPeerStarts_.fetch_add(1, std::memory_order_relaxed);
+      } else if (!tl.playing && la_.wasPlaying && stateA_ != THUNDER_LIVE_STATE_IDLE) {
+        la_.peerStop = true;
+        LiveCmd c; c.type = LiveCmdType::Stop; c.at = -1; applyOne(c, qStart); if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // the STOP command's own code (no request back: the page's lk.peerStop)
+        la_.peerStop = false;
+        lkPeerStops_.fetch_add(1, std::memory_order_relaxed);
+        sq = nullptr;
+      }
+    }
+    la_.wasPlaying = tl.playing; la_.havePlay = true;
+  }
+  if (!sq || stateA_ != THUNDER_LIVE_STATE_PLAYING) { lkSeqBpm_.store(0, std::memory_order_relaxed); return; }
+  lkSeqBpm_.store(sq->bpm(), std::memory_order_relaxed);
+  if (!sq->hasBtT()) return;
+  lkSeqBeat_.store(sq->bt(), std::memory_order_relaxed); lkSeqBeatF_.store(sq->btT() * sr_ + (double)off_, std::memory_order_relaxed);
+  // CATCH-UP after a tempo change (NOT the page's: there the steps already booked at the old tempo, up to the 0.25 s look-ahead, leave an error of ~30 ms that the 0.5 % nudge takes seconds to close). At every newly
+  // booked step until the error is under 0.5 ms: the rate that closes it by catchEnd (3 beats after the change; never less than 0.3 s ahead), at most +-4 % (the page's gross catch-up limit). The learnt rate
+  // (d.i) is kept; the once-a-second PI resumes after.
+  if (la_.catchEnd > 0) {
+    if (sq->bt() != la_.catchBt) {
+      la_.catchBt = sq->bt();
+      const double lt = tl.tempo, ms = link_wrap(link_beat_at(tl, tF, sq->btT()) - sq->bt(), tl.q) * 60000.0 / lt;
+      lkErr_.store(ms, std::memory_order_relaxed);
+      if (std::fabs(ms) < 0.5 || sq->btT() > la_.catchEnd + 2.0) { la_.catchEnd = 0; la_.d.r = la_.d.i; la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum); }
+      else la_.d.r = link_clamp(ms / 1000.0 / std::max(la_.catchEnd - sq->btT(), kLinkCatchMinS), -0.04, 0.04);
+      sq->setBpm(lt * (1 + la_.d.r)); lkNudge_.store(la_.d.r, std::memory_order_relaxed);
+    }
+    return;
+  }
+  // DRIFT (the page's lkDrift, once a second): Link's beat at our newest booked beat, less that beat, in the bar
+  if (quanta_ < la_.nextDriftQ) return;
+  la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum);
+  const double lt = tl.tempo, spb = 60000.0 / lt;
+  const double err = link_wrap(link_beat_at(tl, tF, sq->btT()) - sq->bt(), tl.q), ms = err * spb;
+  la_.d.step(ms, spb);
+  sq->setBpm(lt * (1 + la_.d.r));   // not a tempo change: the effects' times stay (the page: tp.seq.bpm, not setTempoLive)
+  lkErr_.store(ms, std::memory_order_relaxed); lkNudge_.store(la_.d.r, std::memory_order_relaxed); lkDrifts_.fetch_add(1, std::memory_order_relaxed);
+}
+
+// AUDIO (tryStartPlay, after the runner started on the play's Seq). The page's lkPlan + lkStarted. *t0 = the engine time of the first count-in click (the song's first beat when there is none).
+bool LiveHost::linkStart(PlayPlan* p, int64_t qStart, bool wasOn, double* t0) {
+  Seq* sq = runner_.seq();
+  if (!sq || !linkLive()) return false;
+  const LinkTimeline& tl = la_.tl;
+  const double tF = linkTFrame(), now = (double)qStart / sr_;
+  sq->setBpm(tl.tempo); la_.lt = tl.tempo; la_.haveLt = true; la_.d.r = 0; la_.catchEnd = 0;   // Link's exact tempo (the page's lkStarted)
+  const double ci = (double)p->countIn * 60.0 / tl.tempo;
+  double first;   // the song's first beat, engine time
+  if (p->link == 2) {
+    first = link_time_of(tl, tF, p->linkBeat);
+    if (first < now + ci + 0.01) first = link_time_of(tl, tF, link_next_bar(link_beat_at(tl, tF, now + kLinkStartLeadS + ci), tl.q));   // the control side came late: the next bar
+  } else {
+    double soon = now + kLinkStartLeadS;
+    if (p->t0 >= 0) soon = std::max(soon, (double)(p->t0 - off_) / sr_);
+    soon += ci;
+    first = tl.peers > 0 ? link_time_of(tl, tF, link_next_bar(link_beat_at(tl, tF, soon), tl.q)) : soon;
+    linkPush(1, first, tl.sync && !wasOn);   // ours: alone, Link's bar moves to our start; start/stop sync tells the peers
+  }
+  *t0 = first - ci;
+  la_.nextDriftQ = quanta_ + (uint64_t)std::ceil(kLinkDriftPeriodS * sr_ / kLiveQuantum);
+  lkStartF_.store(first * sr_ + (double)off_, std::memory_order_relaxed); lkStartBeat_.store(link_beat_at(tl, tF, first), std::memory_order_relaxed);
+  lkStarts_.fetch_add(1, std::memory_order_relaxed);
+  return true;
+}
+
+// CONTROL (collect). A peer's start becomes a normal play() whose first beat the audio side puts on Link beat `beat`.
+void LiveHost::linkService() {
+  if (linkInService_ || clkInService_) return;   // play() calls collect(): not again, nor inside a clock Start's play
+  linkInService_ = true;
+  struct Guard { bool& f; ~Guard() { f = false; } } guard{linkInService_};
+  for (;;) {
+    if (linkPend_.kind == 0) { if (!linkReq_.pop(linkPend_)) return; linkPendTries_ = 0; }
+    const LinkReq q = linkPend_;
+    if (!linkOnCtl_ || playOut_ > 0 || state_.load(std::memory_order_acquire) != THUNDER_LIVE_STATE_IDLE) { linkPend_.kind = 0; continue; }   // off since, or a play is on its way / running: the page's `!tp.on` (not controlPlaying_: a peer's STOP on the audio side leaves it set)
+    thunder_live_play_opts o; std::memset(&o, 0, sizeof o);
+    if (clkHasPlan_) o = clkPlan_; else if (clkHasLast_) o = clkLast_; else { o.size = sizeof o; o.mode = THUNDER_LIVE_MODE_SONG; o.spp = -1; o.pdc_mode = 1; }
+    o.t0 = THUNDER_LIVE_NOW; o.count_in = 0; o.spp = -1; o.test_once = 0; o.test_sim = 0;
+    linkViaService_ = true; linkViaBeat_ = q.beat;
+    const int rc = play(o);
+    linkViaService_ = false; linkViaBeat_ = 0;
+    if (rc == THUNDER_LIVE_E_BUSY && linkPendTries_++ < 400) return;   // a ring is full: the request waits for the next collect
+    linkPend_.kind = 0;
+    if (rc != THUNDER_LIVE_OK) lkPlayErr_.fetch_add(1, std::memory_order_relaxed);
   }
 }
 

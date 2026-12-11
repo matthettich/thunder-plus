@@ -35,6 +35,7 @@
 #include "rt/snap.h"
 #include "rt/spsc.h"
 #include "live/clock_follow.h"
+#include "live/link_follow.h"
 #include "seq/runner.h"
 #include "seq/seq.h"
 #include "seq/session.h"
@@ -72,6 +73,7 @@ enum class LiveCmdType : uint8_t {
   TrackScopeSet, // n1/track-analysers: i0 = slot, i1 = frames, i2 = track (-1: the slot goes free), x = windows a second; at = NOW always
   ScopeSet,     // n1/spectrum-tap: i0 = on (1 / 0), i1 = window frames, x = windows a second; at = NOW always (a replacement state)
   ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
+  LinkCfg,      // n1/link-engine: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 struct LiveCmd {
@@ -141,6 +143,7 @@ struct PlayPlan {
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
+  int link = 0; double linkBeat = 0;                 // n1/link-engine: 0 a play as before; 1 a play made while Link follow is on (tryStartPlay books it on Link's grid when Link is live); 2 a peer's start (linkService): the song's first beat on Link beat linkBeat
   int countIn = 0;                                   // REC-NATIVE: count-in beats (0 .. 8, checked by play()): the song starts this many beats after t0, which gets the first count-in click (tryStartPlay)
   uint64_t cfgOrd = 0;                               // P3: the control side's ordinal of this play's master / PDC configuration; a pdc_set / master_config published later has a higher one and wins (one counter, `cfgOrd_`)
   const SeqSession* sess = nullptr;                  // P2: identity of the PLAY's session: applyPlay starts the runner only on a snapshot of THIS session (an adopt stalled by a full return ring leaves the old Seq current)
@@ -281,6 +284,11 @@ class LiveHost {
   int clockPlan(const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);   // CONTROL
   int clockIn(uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t hostFrame);       // CLOCK-IN thread (one at a time): wait-free, no allocation
   int clockStatus(thunder_live_clock_status* out) const;   // ANY thread
+  // ABLETON LINK FOLLOW (live.h section 13; link_follow.h; docs/port/LINK-FOLLOW-NOTES.md)
+  int linkEnable(bool on);                           // CONTROL: LiveCmd::LinkCfg
+  int linkAudio(const thunder_live_link_tl& tl);     // AUDIO (between process calls): one sample of the session
+  int linkTake(thunder_live_link_req* out);          // AUDIO (after process): the oldest request for the shell's session
+  int linkStatus(thunder_live_link_status* out) const;   // ANY thread
   int lxp(int semitones);                            // LiveCmd::Lxp (at NOW): lxA_ = semitones and the running Seq's setLx (seq.h); live.h thunder_live_lxp
 
   // ======================================================================================================================================================================================================
@@ -640,6 +648,27 @@ class LiveHost {
   std::atomic<int> clkRun_{0}, clkSlave_{0};
   // CONTROL only: what a Start plays, and the page's block table
   bool clkHasPlan_ = false, clkHasLast_ = false, clkInService_ = false, clkViaService_ = false; thunder_live_play_opts clkPlan_{}, clkLast_{}; std::vector<ClockRow> clkRows_; ClockReq clkPend_{0, 0, 0}; int clkPendTries_ = 0;
+  // ABLETON LINK FOLLOW, AUDIO side (linkAudio / linkBlock / tryStartPlay / the STOP command): only the audio thread touches these
+  struct LinkAudio {
+    bool on = false, have = false, fresh = false, havePlay = false, wasPlaying = false, haveLt = false, peerStop = false;
+    LinkTimeline tl; uint64_t tlQ = 0;               // the newest sample and the quantum count when it came
+    double lt = 0;                                   // the session tempo last applied (the page's lk.lt)
+    LinkDrift d; uint64_t nextDriftQ = 0;
+    double catchEnd = 0, catchBt = -1;              // CATCH-UP after a tempo change: until engine time catchEnd (0: none); the booked beat last measured
+    thunder_live_link_req rq[8]; int nRq = 0;        // requests for the shell (linkTake), oldest first
+  } la_;
+  bool linkLive() const;                             // AUDIO: on, a fresh sample, not a MIDI clock's slave
+  double linkTFrame() const { return (double)(la_.tl.frame - off_) / sr_; }   // AUDIO: the engine time of the sample's frame
+  void linkBlock(int64_t qStart);                    // step 1c: tempo, peer start / stop, drift
+  void linkPush(int kind, double engineT, bool play);   // AUDIO: a request for the shell (engine time -> host frame)
+  bool linkStart(PlayPlan* p, int64_t qStart, bool wasOn, double* t0);   // AUDIO (tryStartPlay): the start on Link's grid; false: not followed now (the play as before)
+  void linkService();                                // CONTROL (collect): a peer's start becomes play()
+  Spsc<LinkReq, 16> linkReq_;                        // audio pushes, control pops
+  std::atomic<int> lkOn_{0}, lkLive_{0}, lkPeers_{0};
+  std::atomic<double> lkTempo_{0}, lkSeqBpm_{0}, lkNudge_{0}, lkErr_{0}, lkSeqBeat_{0}, lkSeqBeatF_{0}, lkStartF_{0}, lkStartBeat_{0};
+  std::atomic<uint64_t> lkSamples_{0}, lkStarts_{0}, lkPeerStarts_{0}, lkPeerStops_{0}, lkStopReqs_{0}, lkTempoF_{0}, lkDrifts_{0}, lkReqDrop_{0}, lkPlayErr_{0};
+  // CONTROL only
+  bool linkOnCtl_ = false, linkViaService_ = false, linkInService_ = false; double linkViaBeat_ = 0; LinkReq linkPend_{0, 0, 0}; int linkPendTries_ = 0;
   int lxA_ = 0;                                       // AUDIO: LIVE TRANSPOSE (the page's lxp.st) as the last LiveCmd::Lxp left it; a host state (kept over stop / play), given to every Seq the runner starts or adopts
   bool clearPend_ = false; uint32_t cmdsCleared_ = 0, cmdsNoSeq_ = 0; int64_t reanchorRecAt_ = -1;   // AUDIO: a stop / a started play asks applyCommands to clear pend_; counters; the quantum of the last REANCHOR record
   // MOD PHASE FREE (build 736): the free clock, in beats, kept across plays (AUDIO THREAD only): it advances only while a song plays; a stop, a song's end and a new PLAY add the beats played, the next play's Seq starts from it (setFreeBt). Renders never see it (0).

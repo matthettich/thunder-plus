@@ -5,6 +5,7 @@
 
 #ifdef THUNDER_HAVE_LINK
 #include <ableton/Link.hpp>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -36,9 +37,31 @@ class AbletonBackend : public ILinkBackend {
     l.commitAppSessionState(s);
   }
   void stop() override { auto& l = L(); auto s = l.captureAppSessionState(); s.setIsPlaying(false, l.clock().micros()); l.commitAppSessionState(s); }
+  // n1/link-engine: the AUDIO side. Link's audio-thread calls (captureAudioSessionState / commitAudioSessionState: real-time safe, Link's documented rule). The Link object is only made by the app thread (L());
+  // the audio side sees it through la_ (published after it is made; it lives until this backend goes, and the live host detaches the session from its callback before that: LiveHost::setLinkSession).
+  double audioNowUs() override { ableton::Link* l = la_.load(std::memory_order_acquire); return l ? double(l->clock().micros().count()) : 0; }
+  bool audioCapture(double atUs, double q, double* tempo, double* beat, bool* playing, double* playBeat) override {
+    ableton::Link* l = la_.load(std::memory_order_acquire); if (!l) return false;
+    const auto s = l->captureAudioSessionState(); const micros t(static_cast<long long>(std::llround(atUs)));
+    *tempo = s.tempo(); *beat = s.beatAtTime(t, q); *playing = s.isPlaying(); *playBeat = s.beatAtTime(s.timeForIsPlaying(), q);
+    return true;
+  }
+  // As start() above, from the audio thread: alone, Link's beat 0 moves to our start; with peers the timeline is never moved.
+  void audioStart(double atUs, double q, bool alone, bool play) override {
+    ableton::Link* l = la_.load(std::memory_order_acquire); if (!l) return;
+    auto s = l->captureAudioSessionState(); const micros t(static_cast<long long>(std::llround(atUs)));
+    if (alone) s.requestBeatAtTime(0, t, q);
+    if (play) s.setIsPlaying(true, t);
+    l->commitAudioSessionState(s);
+  }
+  void audioStop(double atUs) override {
+    ableton::Link* l = la_.load(std::memory_order_acquire); if (!l) return;
+    auto s = l->captureAudioSessionState(); s.setIsPlaying(false, micros(static_cast<long long>(std::llround(atUs)))); l->commitAudioSessionState(s);
+  }
  private:
-  ableton::Link& L() { if (!l_) l_.reset(new ableton::Link(120.0)); return *l_; }
+  ableton::Link& L() { if (!l_) { l_.reset(new ableton::Link(120.0)); la_.store(l_.get(), std::memory_order_release); } return *l_; }
   std::unique_ptr<ableton::Link> l_;
+  std::atomic<ableton::Link*> la_{nullptr};
 };
 }  // namespace
 bool linkBuiltIn() { return true; }

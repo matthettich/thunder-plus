@@ -43,6 +43,7 @@ void LinkSession::tickLocked() {
   LinkSnap s;
   try { s = be_->snapshot(kLinkQuantum); } catch (...) { return; }
   push_("thunder:link-time", "{\"beat\":" + num(s.beat) + ",\"phase\":" + num(s.phase) + ",\"tempo\":" + num(s.tempo) + ",\"at\":" + num(s.nowUs) + ",\"hostNow\":" + num(hostNowMs_()) + "}");
+  peersA_.store(s.peers, std::memory_order_relaxed); syncA_.store(s.sync, std::memory_order_relaxed);   // n1/link-engine: for the audio side
   if (!haveLast_ || s.peers != last_.peers || s.playing != last_.playing || s.playAtUs != last_.playAtUs || s.sync != last_.sync || std::fabs(s.tempo - last_.tempo) > 1e-6) {
     last_ = s; haveLast_ = true; push_("thunder:link-state", stateJson(true, s));
   }
@@ -50,7 +51,7 @@ void LinkSession::tickLocked() {
 
 bool LinkSession::enable(bool on, double bpm) {
   std::lock_guard<std::mutex> g(m_);
-  on_ = on; haveLast_ = false;
+  on_ = on; haveLast_ = false; onA_.store(on, std::memory_order_release);
   if (on && bpm >= 20) be_->setTempo(bpm);
   be_->enable(on);
   if (on) tickLocked();
@@ -58,7 +59,7 @@ bool LinkSession::enable(bool on, double bpm) {
   return on_;
 }
 
-bool LinkSession::sync(bool on) { std::lock_guard<std::mutex> g(m_); be_->startStopSync(on); if (on_) tickLocked(); return on; }
+bool LinkSession::sync(bool on) { std::lock_guard<std::mutex> g(m_); be_->startStopSync(on); syncA_.store(on, std::memory_order_relaxed); if (on_) tickLocked(); return on; }
 bool LinkSession::setTempo(double bpm) { std::lock_guard<std::mutex> g(m_); return std::isfinite(bpm) ? be_->setTempo(bpm) : false; }
 double LinkSession::start(double atUs, bool sync) {
   std::lock_guard<std::mutex> g(m_);
@@ -71,5 +72,27 @@ bool LinkSession::stop() { std::lock_guard<std::mutex> g(m_); be_->stop(); if (o
 double LinkSession::now() { std::lock_guard<std::mutex> g(m_); return be_->nowUs(); }
 void LinkSession::off() { bool wasOn; { std::lock_guard<std::mutex> g(m_); wasOn = on_; } if (wasOn) enable(false, 0); }
 bool LinkSession::enabled() const { std::lock_guard<std::mutex> g(m_); return on_; }
+
+// n1/link-engine: AUDIO. Link's beat at the moment `frame` is heard: Link's clock now (the callback's), through the filter, plus the output latency (Link's own rule for an audio callback).
+bool LinkSession::audioSample(int64_t frame, double latencyUs, LinkAudioSample* out) {
+  if (!onA_.load(std::memory_order_acquire)) { filt_.reset(); return false; }
+  const double now = be_->audioNowUs();
+  if (!(now > 0)) return false;
+  filt_.add(frame, now);
+  const double at = filt_.usAt(frame) + (latencyUs > 0 ? latencyUs : 0);
+  double tempo = 0, beat = 0, playBeat = 0; bool playing = false;
+  if (!be_->audioCapture(at, kLinkQuantum, &tempo, &beat, &playing, &playBeat)) return false;
+  if (!std::isfinite(beat) || !std::isfinite(playBeat) || !(tempo >= 20 && tempo <= 999)) return false;
+  out->frame = frame; out->beat = beat; out->tempo = tempo; out->playBeat = playBeat; out->playing = playing;
+  out->peers = peersA_.load(std::memory_order_relaxed); out->sync = syncA_.load(std::memory_order_relaxed);
+  return true;
+}
+
+void LinkSession::audioRequest(int kind, int64_t frame, bool play, double latencyUs) {
+  if (!onA_.load(std::memory_order_acquire) || !filt_.ready()) return;
+  const double at = filt_.usAt(frame) + (latencyUs > 0 ? latencyUs : 0);
+  if (kind == 1) be_->audioStart(at, kLinkQuantum, peersA_.load(std::memory_order_relaxed) == 0, play);
+  else if (kind == 2) be_->audioStop(at);
+}
 
 }  // namespace tpd

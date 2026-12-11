@@ -118,7 +118,7 @@ endif()
 if(THUNDER_BUILD_DESKTOP_TESTS)
   set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check input_latency drive_auth)
   list(APPEND TPD_TESTS midi_manager midi_slots song_corpus window_state pad_set start_rollback cxx_eh thread_guard clock_follow_session note_on_session)
-  list(APPEND TPD_TESTS link_session)
+  list(APPEND TPD_TESTS link_session link_follow_session)   # link_follow_session: n1/link-engine
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
     target_link_libraries(test_desktop_${t} PRIVATE thunder_desktop_shared)
@@ -132,6 +132,7 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   add_dependencies(test_desktop_desktop_api test_desktop_song_corpus)   # the song-file gate (every bundled song plays natively, no fallback): built with desktop_api, so the Mac / Windows jobs run it too
   add_dependencies(test_desktop_desktop_api test_desktop_link_session)   # n1/desktop-link: built with desktop_api, so the Mac / Windows jobs run it too (the real Link SDK on their runners)
+  add_dependencies(test_desktop_desktop_api test_desktop_link_follow_session)   # n1/link-engine: built with desktop_api, so the Mac / Windows jobs run it too
   add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   add_dependencies(test_desktop_desktop_api test_desktop_note_on_session)   # n1/note-on-bridge: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   if(THUNDER_WITH_LINK)   # n1/desktop-link: the real-Link tests must run (not skip) in a build that has the SDK
