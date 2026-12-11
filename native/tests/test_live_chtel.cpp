@@ -3,12 +3,13 @@
 //  (2) the values against a known patch (chtel_common.h): the modulated Utility gain (-10 dB + 0.1 x 84 = -1.6 dB), the Meter's and the Limiter's displays, the jack peaks, the bypassed module.
 //  (3) off: no frame before the call, none after chains_tel(0); nothing is handed out for an earlier watching; the audio is bit-equal watched or not.
 //  (4) the merge over two nodes (track -1) against one node (track 0 / 1), a track with no node (5) gives nothing, the rate.
+//  (5) n1/chains-show: every other module type with a show() (chtelShowSong): each display's length and values against the worklet's show(), and the audio bit-equal watched or not.
 #include <cstddef>
 
 #include "chtel_common.h"
 using namespace lt;
 
-static_assert(sizeof(thunder_live_chtel_mod) == 44 && sizeof(thunder_live_chtel_par) == 40 && sizeof(thunder_live_chtel_show) == 36 && sizeof(thunder_live_chtel_jack) == 24, "the frame's entries (live.h section 11)");
+static_assert(sizeof(thunder_live_chtel_mod) == 44 && sizeof(thunder_live_chtel_par) == 40 && sizeof(thunder_live_chtel_show) == 44 && sizeof(thunder_live_chtel_jack) == 24, "the frame's entries (live.h section 11)");
 static_assert(offsetof(thunder_live_chtel_frame, mods) == 48, "the frame's header is 48 bytes");
 static_assert(THUNDER_LIVE_CAP_CHAINS_TEL == (1u << 29), "bit 29");
 
@@ -25,9 +26,9 @@ size_t ndiff(const std::vector<float>& a, const std::vector<float>& b) { if (a.s
 
 struct Run { std::vector<float> l, r; std::vector<thunder_live_chtel_frame> frames; int polled = 0; std::vector<uint32_t> seqs; ChTap tap; };
 // quanta; watch: -2 never ask, else the track for chains_tel(1, track, hz); offAt: quantum at which chains_tel(0) is sent (-1: never)
-bool go(Run& o, int quanta, int watch, double hz = 0, int offAt = -1, bool keepFrames = false) {
+bool go(Run& o, int quanta, int watch, double hz = 0, int offAt = -1, bool keepFrames = false, const std::string& song = chtelSong()) {
   Host H(opts(CF, 4096)); if (!H.h) { CHECK(false, "create"); return false; }
-  CHECK(H.song(chtelSong()) == 0, "song");
+  CHECK(H.song(song) == 0, "song");
   H->setTestTap(chTapFn, &o.tap);
   CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0, "play");
   int64_t fr = 0; int done = 0; FramePtr f = newFrame();
@@ -107,6 +108,42 @@ int main() {
     CHECK(Lo.polled >= 3 * 8 && Lo.polled <= 5 * 8, "4 a second (%d frames)", Lo.polled);
     Run O; go(O, 600, -1, 16, 200); int after = 0; for (uint32_t s : O.seqs) (void)s; after = O.polled;
     CHECK(after > 0 && after < 10, "off at quantum 200 (about 1.3 s: %d frames, none after)", after);
+  }
+
+  {   // ---- (5) n1/chains-show: the other displays, each the worklet's show() shape ----
+    const std::string song = chtelShowSong();
+    Run S0; go(S0, 400, -2, 0, -1, false, song);
+    Run S; go(S, 400, -1, 16, -1, true, song);
+    CHECK(S.polled >= 8, "show patch: frames arrive (%d)", S.polled);
+    CHECK(ndiff(S.l, S0.l) == 0 && ndiff(S.r, S0.r) == 0, "show patch: the audio is bit-equal watched or not (%zu / %zu samples differ)", ndiff(S.l, S0.l), ndiff(S.r, S0.r));
+    const thunder_live_chtel_frame& F = S.frames.back();
+    CHECK(F.dropped == 0 && F.mismatch == 0 && F.n_mods == 18, "show patch: header (dropped %u, %d modules)", F.dropped, F.n_mods);
+    auto sh = [&](const char* id, int n) -> const thunder_live_chtel_show* { const thunder_live_chtel_show* e = findShow(F, id); CHECK(e && e->n == n, "%s shows %d values (%d)", id, n, e ? (int)e->n : -1); for (int k = 0; e && k < e->n; k++) CHECK(std::isfinite(e->v[k]), "%s value %d finite", id, k); return e && e->n == n ? e : nullptr; };
+    const double pk1 = 0.8 * 0.8;   // the pulse (0.8) at the Mixer's default level 0.8
+    // Mixer / Stereo mixer / Sidechain Out: OUT METER [peak dB]
+    if (const auto* e = sh("x1", 1)) CHECK(std::fabs(e->v[0] - 20 * std::log10(pk1)) < 0.05, "x1 (mixer) peak %g dB, %g expected", e->v[0], 20 * std::log10(pk1));
+    if (const auto* e = sh("s1", 1)) CHECK(std::fabs(e->v[0] - 20 * std::log10(pk1 * 0.8)) < 0.05, "s1 (smixer) louder side's peak %g dB", e->v[0]);
+    if (const auto* e = sh("so1", 1)) CHECK(std::fabs(e->v[0] - 20 * std::log10((0.8 + 0.3) / 2)) < 0.05, "so1 (scout) peak %g dB", e->v[0]);
+    if (const auto* e = sh("x2", 1)) CHECK(e->v[0] > -40 && e->v[0] < 20, "x2 (mixer) peak %g dB", e->v[0]);
+    // Sidechain In: [peak dB of its Source, the envelope's highest 0..1]
+    if (const auto* e = sh("n1", 2)) CHECK(e->v[0] > -30 && e->v[0] < 1 && e->v[1] > 0 && e->v[1] <= 1, "n1 (scin) %g dB, env %g", e->v[0], e->v[1]);
+    // Sidechain Comp: [linDb(lowest gain) <= 0, linDb(highest envelope), linDb(peak out)]
+    const auto* k1 = sh("k1", 3); if (k1) CHECK(k1->v[0] <= 0 && k1->v[1] > -40 && k1->v[2] > -40, "k1 (sccomp) %g %g %g", k1->v[0], k1->v[1], k1->v[2]);
+    // comp (Pressure), transient, ott: withLevels [0, peak in dB, peak out dB]; each one's peak in is the one before's peak out (same samples, same frame)
+    const auto* p1 = sh("p1", 3); const auto* t1 = sh("t1", 3); const auto* q1 = sh("q1", 3);
+    if (p1 && k1) CHECK(p1->v[0] == 0 && std::fabs(p1->v[1] - k1->v[2]) < 1e-4, "p1 (comp) [0, in %g = k1's out %g, out %g]", p1->v[1], k1->v[2], p1->v[2]);
+    if (t1 && p1) CHECK(t1->v[0] == 0 && t1->v[1] == p1->v[2], "t1 (transient) in %g = p1's out %g", t1->v[1], p1->v[2]);
+    if (q1 && t1) CHECK(q1->v[0] == 0 && q1->v[1] == t1->v[2] && q1->v[2] > -180, "q1 (ott) in %g = t1's out %g, out %g", q1->v[1], t1->v[2], q1->v[2]);
+    // Morph: [frame size, freeze]
+    if (const auto* e = sh("v1", 2)) CHECK(e->v[0] == 1024 && e->v[1] == 0, "v1 (morph) [%g, %g]", e->v[0], e->v[1]);
+    // Expression: [err, pos]: 0 0 for a text that compiles, an error code and its place for one that does not
+    if (const auto* e = sh("e1", 2)) CHECK(e->v[0] == 0 && e->v[1] == 0, "e1 (expr) [%g, %g]", e->v[0], e->v[1]);
+    if (const auto* e = sh("e2", 2)) CHECK(e->v[0] > 0 && e->v[1] > 0, "e2 (expr, bad text) [%g, %g]", e->v[0], e->v[1]);
+    // Life: [x, gen, 8 rows]; Blip drum: 8 values 0..1, a voice its gates hit lights up
+    if (const auto* e = sh("f1", 10)) { CHECK(e->v[0] >= -1 && e->v[0] <= 15 && e->v[1] >= 0 && e->v[1] <= 8, "f1 (life) x %g gen %g", e->v[0], e->v[1]); for (int y = 0; y < 8; y++) CHECK(e->v[2 + y] >= 0 && e->v[2 + y] <= 65535 && e->v[2 + y] == std::floor(e->v[2 + y]), "f1 row %d = %g", y, e->v[2 + y]); }
+    if (sh("b1", 8)) { float most = 0; bool rng = true; for (const auto& fr : S.frames) { const thunder_live_chtel_show* e = findShow(fr, "b1"); for (int k = 0; e && k < e->n; k++) { if (e->v[k] > most) most = e->v[k]; if (e->v[k] < 0 || e->v[k] > 1) rng = false; } } CHECK(rng && most > 0.05f, "b1 (blipdrum) values in 0..1, a hit shows (%g)", most); }
+    { bool glider = false; for (const auto& fr : S.frames) { const thunder_live_chtel_show* e = findShow(fr, "f1"); if (e && e->n == 10 && e->v[1] == 0 && e->v[4] == 2 && e->v[5] == 4 && e->v[6] == 7) glider = true; } CHECK(glider, "f1: generation 0 is the drawn glider (rows 2, 4, 7)"); }
+    CHECK(F.n_shows == 14, "14 displays: every module of the patch with a show() (%d)", F.n_shows);
   }
   std::printf("live_chtel: %d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

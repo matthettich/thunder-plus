@@ -652,6 +652,8 @@ class Expression : public WModule {
     }
     y_ = y; n_ = n; rs_s_ = useR ? rs : rs_s_;
   }
+  // the JS show: [st.err, st.pos] (the compile error code, 0 for none, and where it is); nothing starts over (n1/chains-show)
+  int show(float* out, int max) override { if (max < 2) return 0; out[0] = (float)prog_.err; out[1] = (float)prog_.pos; return 2; }
  private:
   void ensureSrc(const uint16_t* txt, int tl) {
     if (!haveSrc_ || tl != srcLen_ || (tl && std::memcmp(txt, src_, sizeof(uint16_t) * (size_t)tl))) {
@@ -693,7 +695,7 @@ struct FxState { FxState(Host* h) { if (h) { thunder_wasi_rand_use(&h->wasiRand)
 #endif
 class Eff : public WModule {
  public:
-  Eff(double sr, Seeds& s, const char* type, int id, MapFn map, int wetAt, bool rings) : id_(id), map_(map), wetAt_(wetAt), rings_(rings), host_(static_cast<WSeeds&>(s).host), wi_(winfo(type)) {
+  Eff(double sr, Seeds& s, const char* type, int id, MapFn map, int wetAt, bool rings) : id_(id), map_(map), wetAt_(wetAt), rings_(rings), lv_(id == 7 || id == 26 || id == 28), host_(static_cast<WSeeds&>(s).host), wi_(winfo(type)) {
 #ifdef THUNDER_HAVE_TFX
     // space (Cloud Seed): the host build sizes its buffers for 96 kHz (third_party/prepare.sh), so above that it is bypassed, in every build
     if (!((id == 3 || id == 20) && sr > 96000)) {   // tape (id 3): its flutter delay (500 samples) is scaled by the rate and overruns it above about 157 kHz, so it is bypassed above 96 kHz in every build
@@ -707,7 +709,18 @@ class Eff : public WModule {
     FxState st(host_); delete fx_;
 #endif
   }
+  // n1/chains-show: the worklet's withLevels (comp = Pressure, transient, ott: METERING, 22 Oct): the peak in before the effect and the peak out after it, a sample of 8 or more (or NaN) not counted;
+  // read beside the audio, which is unchanged. (Every Eff counts nothing else: the flag is fixed at construction.)
   void process(const IO& io, const Ctx& c) override {
+    const int n = c.block;
+    if (lv_) { const float* L = io.in[0]; const float* R = io.linked[1] ? io.in[1] : io.in[0]; double a = lip_; for (int i = 0; i < n; i++) { const double x = L[i] < 0 ? -(double)L[i] : (double)L[i], y = R[i] < 0 ? -(double)R[i] : (double)R[i]; if (x > a && x < 8) a = x; if (y > a && y < 8) a = y; } lip_ = a; }
+    run(io, c);
+    if (lv_) { const float* oL = io.out[0]; const float* oR = io.out[1]; double b = lop_; for (int i = 0; i < n; i++) { const double x = oL[i] < 0 ? -(double)oL[i] : (double)oL[i], y = oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (x > b && x < 8) b = x; if (y > b && y < 8) b = y; } lop_ = b; }
+  }
+  // the JS show: [0, linDb(peak in), linDb(peak out)]; both start over. The other effects have none (0).
+  int show(float* out, int max) override { if (!lv_ || max < 3) return 0; out[0] = 0.f; out[1] = (float)linDb(lip_); out[2] = (float)linDb(lop_); lip_ = 0; lop_ = 0; return 3; }
+ private:
+  void run(const IO& io, const Ctx& c) {
     const WCtx& w = W(c); const int n = c.block;
     const float* L0 = io.in[0]; const float* R0 = io.linked[1] ? io.in[1] : io.in[0];
     if (!fx_) { std::memcpy(io.out[0], L0, sizeof(float) * kBlock); std::memcpy(io.out[1], R0, sizeof(float) * kBlock); return; }
@@ -728,8 +741,7 @@ class Eff : public WModule {
     for (int i = 0; i < n; i++) { io.out[0][i] = L_[i]; io.out[1][i] = R_[i]; }
 #endif
   }
- private:
-  int id_; MapFn map_; int wetAt_; bool rings_; Host* host_; const WInfo* wi_;
+  int id_; MapFn map_; int wetAt_; bool rings_; bool lv_; double lip_ = 0, lop_ = 0; Host* host_; const WInfo* wi_;
 #ifdef THUNDER_HAVE_TFX
   Fx* fx_ = nullptr; float L_[128] = {}, R_[128] = {};
 #else

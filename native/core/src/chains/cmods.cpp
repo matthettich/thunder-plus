@@ -27,6 +27,8 @@ namespace {
 inline const CCtx& CC(const Ctx& c) { return static_cast<const CCtx&>(c); }
 inline const float* rIn(const IO& io, int l, int r) { return io.linked[r] ? io.in[r] : io.in[l]; }   // inR(io): In R if patched, else In
 inline void zeroOut(float* o) { for (int i = 0; i < kBlock; i++) o[i] = 0.f; }
+// n1/chains-show: the worklet's OUT METER show(): [peak dB] (st.pk > 1e-5 ? 20 * Math.log10(st.pk) : -120), and the peak starts over
+inline int showPk(double& pk, float* out, int max) { if (max < 1) return 0; out[0] = (float)(pk > 1e-5 ? 20 * std::log10(pk) : -120); pk = 0; return 1; }
 
 // ---- VCF: the TPT state-variable, a left and a right side ----------------------------------------------------------------------------------------------------
 class VCF : public WModule {
@@ -70,7 +72,12 @@ class Mixer : public WModule {
       const float* x = io.in[k]; const double g = p[1 + k] * p[17];
       for (int i = 0; i < n; i++) io.out[0][i] = (float)((double)io.out[0][i] + (double)x[i] * g);
     }
+    double pk = pk_; for (int i = 0; i < n; i++) { const double a = io.out[0][i] < 0 ? -(double)io.out[0][i] : (double)io.out[0][i]; if (a > pk) pk = a; }   // n1/chains-show: OUT METER, read from what was written (the output is unchanged)
+    pk_ = pk < 8 ? pk : 8;
   }
+  int show(float* out, int max) override { return showPk(pk_, out, max); }
+ private:
+  double pk_ = 0;
 };
 class StereoMixer : public WModule {
  public:
@@ -84,7 +91,13 @@ class StereoMixer : public WModule {
       const double g = p[1 + 2 * k] * p[33], pn = p[2 + 2 * k], gL = g * (pn > 0 ? 1 - pn : 1), gR = g * (pn < 0 ? 1 + pn : 1);
       for (int i = 0; i < n; i++) { oL[i] = (float)((double)oL[i] + (double)L[i] * gL); oR[i] = (float)((double)oR[i] + (double)R[i] * gR); }
     }
+    double pk = pk_;   // n1/chains-show: OUT METER, the louder side's peak (the output is unchanged)
+    for (int i = 0; i < n; i++) { const double a = oL[i] < 0 ? -(double)oL[i] : (double)oL[i], b = oR[i] < 0 ? -(double)oR[i] : (double)oR[i]; if (a > pk) pk = a; if (b > pk) pk = b; }
+    pk_ = pk < 8 ? pk : 8;
   }
+  int show(float* out, int max) override { return showPk(pk_, out, max); }
+ private:
+  double pk_ = 0;
 };
 // ---- Oscillator, Noise ----------------------------------------------------------------------------------------------------------------------------------------
 class Osc : public WModule {
@@ -197,16 +210,20 @@ class SidechainIn : public WModule {
     const float* tk = c.key ? c.key(c.keyUser, io.p[3]) : nullptr; if (!tk) tk = CC(c).zero;
     const double g = io.p[0], sg = js_pow(10, io.p[1] / 20); float* oE = io.out[1]; float* oD = io.out[2];
     const double ka = 1 - js_exp(-1 / (.002 * c.sr)), kr = 1 - js_exp(-1 / jmax(1, io.p[2] / 1000 * c.sr));
+    double pk = pk_;
     for (int i = 0; i < c.block; i++) {
       const double x = ((double)tk[i] + (double)tk[i]) * .5, ax = x < 0 ? -x : x, a = ax * sg;
+      if (ax > pk) pk = ax;   // n1/chains-show: the meter (beside the output)
       env_ += (a - env_) * (a > env_ ? ka : kr);
       const double e = env_ > 1 ? 1 : env_;
       io.out[0][i] = (float)(x * g); oE[i] = (float)e; oD[i] = (float)(1 - e);
     }
-    if (!(env_ < 1e3)) env_ = 0;
+    pk_ = pk < 8 ? pk : 8; if (!(env_ < 1e3)) env_ = 0; { const double e = env_ > 1 ? 1 : env_; if (e > em_) em_ = e; }
   }
+  // the JS show: [peak dB of the source, the envelope's highest (0..1)]; both start over
+  int show(float* out, int max) override { if (max < 2) return 0; out[0] = (float)(pk_ > 1e-5 ? 20 * std::log10(pk_) : -120); out[1] = (float)em_; pk_ = 0; em_ = 0; return 2; }
  private:
-  double env_ = 0;
+  double env_ = 0, pk_ = 0, em_ = 0;
 };
 class SidechainComp : public WModule {
  public:
@@ -215,7 +232,7 @@ class SidechainComp : public WModule {
     const bool patched = io.linked[2]; const float* K = !patched && io.p[6] > 0 && c.key ? c.key(c.keyUser, io.p[6]) : nullptr;
     const double thr = -60 + io.p[0] * 60, rat = jmax(1, io.p[1]);
     const double ka = 1 - js_exp(-1 / jmax(1, io.p[2] / 1000 * c.sr)), kr = 1 - js_exp(-1 / jmax(1, io.p[3] / 1000 * c.sr));
-    const double mk = io.p[4], mx = io.p[5]; const float* XR = rIn(io, 0, 1); float* oR = io.out[1];
+    const double mk = io.p[4], mx = io.p[5]; const float* XR = rIn(io, 0, 1); float* oR = io.out[1]; double gm = gm_, em = em_, op = op_;
     for (int i = 0; i < c.block; i++) {
       const double det = patched ? (double)io.in[2][i] : K ? (double)K[i] : jmax(std::fabs((double)io.in[0][i]), std::fabs((double)XR[i]));
       const double a = std::fabs(det);
@@ -223,10 +240,14 @@ class SidechainComp : public WModule {
       const double over = 20 * js_log10(env_ + 1e-9) - thr;
       const double g = over > 0 ? js_pow(10, -over * (1 - 1 / rat) / 20) : 1;
       const double gg = 1 - mx + g * mk * mx; io.out[0][i] = (float)((double)io.in[0][i] * gg); oR[i] = (float)((double)XR[i] * gg);
+      if (g < gm) gm = g; if (env_ > em) em = env_; { const double ao = std::fabs((double)io.out[0][i]), bo = std::fabs((double)oR[i]); if (ao > op) op = ao; if (bo > op) op = bo; }   // n1/chains-show: METERING (beside the output)
     }
+    gm_ = gm; em_ = em < 8 ? em : 8; op_ = op < 8 ? op : 8;
   }
+  // the JS show: [linDb(lowest gain), linDb(highest envelope), linDb(peak out)]; they start over (1, 0, 0)
+  int show(float* out, int max) override { if (max < 3) return 0; out[0] = (float)linDb(gm_); out[1] = (float)linDb(em_); out[2] = (float)linDb(op_); gm_ = 1; em_ = 0; op_ = 0; return 3; }
  private:
-  double env_ = 0;
+  double env_ = 0, gm_ = 1, em_ = 0, op_ = 0;
 };
 class SidechainOut : public WModule {
  public:
@@ -234,8 +255,13 @@ class SidechainOut : public WModule {
   void process(const IO& io, const Ctx& c) override {
     const CCtx& x = CC(c); const int n = (int)clamp(js_round(io.p[0] != 0 && io.p[0] == io.p[0] ? io.p[0] : 1), 1, kSends) - 1; float* o = x.sendOut[n]; const double g = io.p[1];
     const float* L = io.in[0]; const float* R = rIn(io, 0, 1);
-    for (int i = 0; i < c.block; i++) { const double v = ((double)L[i] + (double)R[i]) * .5 * g; if (o) o[i] = (float)((double)o[i] + v); }
+    double pk = pk_;
+    for (int i = 0; i < c.block; i++) { const double v = ((double)L[i] + (double)R[i]) * .5 * g; if (o) o[i] = (float)((double)o[i] + v); const double a = v < 0 ? -v : v; if (a > pk) pk = a; }   // n1/chains-show: the meter (beside the send)
+    pk_ = pk < 8 ? pk : 8;
   }
+  int show(float* out, int max) override { return showPk(pk_, out, max); }
+ private:
+  double pk_ = 0;
 };
 // ---- Vocoder --------------------------------------------------------------------------------------------------------------------------------------------------
 constexpr int FFTN = 256, FFTH = FFTN >> 1;

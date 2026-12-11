@@ -1108,19 +1108,19 @@ int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, flo
    chains_tel_poll (CONSUMER, ONE thread; no allocation, no lock): `out->size` must be sizeof(thunder_live_chtel_frame) (E_ARG otherwise: the struct is not extensible in place). Returns 1 with the newest unread frame (older ones
    are dropped, `seq` shows the gap), 0 when there is none, E_ARG, E_STATE (no F_CHAINS). A frame made for an earlier watching is never handed out. THE FRAME (the worklet's shapes): `mods` is the table of the patch's modules in
    patch order (id, and flags bit 0 = bypassed now: the worklet's `byp`); `pars` [mod, name, value] one per modulated parameter (`mods` of the worklet, value as the worklet's io.pm); `shows` [mod, values] for a module whose object has
-   a display (the compressor, bus comp, glue, noise gate, limiter and meter: other modules with a `show` in the worklet are not reported yet, see CHAINS-TELEMETRY.md); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
+   a display (every module type whose worklet def has a `show` except the Scope, whose picture does not fit: see CHAINS-TELEMETRY.md); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
    carried more than 1e-4 since the last frame (peak rounded to 0.001 and held to 4, as the worklet's; port 'scbus' is the Source bus of a module whose Source is a send or a track). Entries past a limit are dropped and counted
    in `dropped`; a node whose patch differs from the first node's (a swap in flight) is skipped for that frame and counted in `mismatch`. `load` is not here: the page reads the CPU load itself (ncCpu). */
 #define THUNDER_LIVE_CAP_CHAINS_TEL 0x20000000u   /* bit 29 (25 NOTE_ON, 26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL): thunder_live_chtel_frame / chains_tel_poll exist (set in every build) */
 #define THUNDER_LIVE_CHTEL_MODS 512        /* modules of one frame (a patch has up to 1024: the rest are not reported) */
 #define THUNDER_LIVE_CHTEL_PARS 256        /* modulated parameters of one frame */
 #define THUNDER_LIVE_CHTEL_SHOWS 64        /* displays of one frame */
-#define THUNDER_LIVE_CHTEL_SHOWV 8         /* values of one display */
+#define THUNDER_LIVE_CHTEL_SHOWV 10        /* values of one display (10: Life's [x, gen, 8 rows]; n1/chains-show) */
 #define THUNDER_LIVE_CHTEL_JACKS 1024      /* jack readings of one frame */
 #define THUNDER_LIVE_CHTEL_ID 40           /* a module id (NUL-terminated, at most 39 bytes: a longer id is not reported) */
 typedef struct thunder_live_chtel_mod { char id[THUNDER_LIVE_CHTEL_ID]; uint32_t flags; } thunder_live_chtel_mod;                      /* flags bit 0: bypassed now. 44 bytes */
 typedef struct thunder_live_chtel_par { uint16_t mod; uint16_t pad0; uint32_t pad1; char name[24]; double v; } thunder_live_chtel_par;   /* mod = index into mods[]. 40 bytes */
-typedef struct thunder_live_chtel_show { uint16_t mod; uint16_t n; float v[THUNDER_LIVE_CHTEL_SHOWV]; } thunder_live_chtel_show;       /* n values of v. 36 bytes */
+typedef struct thunder_live_chtel_show { uint16_t mod; uint16_t n; float v[THUNDER_LIVE_CHTEL_SHOWV]; } thunder_live_chtel_show;       /* n values of v. 44 bytes */
 typedef struct thunder_live_chtel_jack { uint16_t mod; uint8_t dir; uint8_t pad; char port[16]; float peak; } thunder_live_chtel_jack;   /* dir 0 out, 1 in. 24 bytes */
 typedef struct thunder_live_chtel_frame {
   uint32_t size;                          /* sizeof(thunder_live_chtel_frame), set by the caller */

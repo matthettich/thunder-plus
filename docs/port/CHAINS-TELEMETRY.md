@@ -83,7 +83,7 @@ handed out; a frame the reader did not take in time is replaced by the next (`se
 (`pars[]`, `shows[]`, `jacks[]`); the shells turn it into the JSON of section 3 (`chainsTelToJson`, `live_events.cpp`, shared by Android and the desktop shell).
 
 Limits per frame (an entry past one is left out and counted in `dropped`): 512 modules (a patch has up to 1024: later ones are not reported; a module id of 40 bytes or more is not reported), 256 modulated parameters,
-64 displays of up to 8 values, 1024 jack readings. A patch with a module past the first 512, or whose jack places pass 16384, has no jack meters for the later modules.
+64 displays of up to 10 values (8 until n1/chains-show: Life's display is 10), 1024 jack readings. A patch with a module past the first 512, or whose jack places pass 16384, has no jack meters for the later modules.
 
 ### What the audio thread does (REVIEW THIS)
 
@@ -106,21 +106,43 @@ No allocation, no lock, no I/O, no log on the audio thread: `live_chtel_alloc` c
 
 ### Shows: which modules have a display natively
 
-The worklet's `show` exists for 16 module types. Native `Module::show()` exists for: `meter` (new: the VU and peak readings are accumulated beside the output, which is unchanged), `limiter`, `compressor`,
-`buscomp`, `glue`, `ngate`. **Not yet reported (no native `show()`): `mixer`, `smixer`, `scin`, `sccomp`, `scout`, `scope`, `expr`, `blipdrum`, `life`, `morph`, and the track-effect wrappers `comp`, `transient`,
-`ott`.** The page shows nothing for those natively, as today. Each is a small follow-up: a `show()` override in the module and nothing else (the frame, the events and the page need no change).
+The worklet's `show` exists for 19 module types (the …chains-only ones and the shared block). Native `Module::show()` gives the same values in the same shape for every one but the Scope:
+
+| module | values (the worklet's `show`) | starts over at each read |
+|---|---|---|
+| `meter` | [VU L dB, VU R dB, peak L dB, peak R dB] | the peaks |
+| `limiter` | [gain reduction dB, level in dB, peak out dB] | yes |
+| `compressor`, `buscomp`, `glue` | [-reduction dB, detector dB, peak out dB] | yes |
+| `ngate` | [reduction dB, level dB, peak out dB] | yes |
+| `mixer`, `smixer`, `scout` | [peak dB] (OUT METER; -120 below 1e-5; Stereo mixer: the louder side; Sidechain Out: what it sends) | yes |
+| `scin` | [peak dB of its Source, the envelope's highest 0..1] | yes |
+| `sccomp` | [linDb(lowest gain), linDb(highest envelope), linDb(peak out)] | yes |
+| `comp` (Pressure), `transient`, `ott` | [0, peak in dB, peak out dB] (`withLevels`: a sample of 8 or more is not counted) | yes |
+| `expr` | [error code, its place in the text] (0, 0: it compiles) | no |
+| `morph` | [frame size in use (0 before the first block), Freeze 0 / 1 / 2] | no |
+| `blipdrum` | per voice max(hit, the voice's envelope while on, at most 1): 8 values 0..1 (hit: 1 at a trigger, x 0.9 a block) | no |
+| `life` | [playhead column, generation, the 8 rows of the grid as bit masks] (10 values) | no |
+
+Each is an override in the module and nothing else (n1/chains-show): the values are accumulated beside the output, which is unchanged (`live_chtel` compares the audio bit for bit watched and not, on a patch with all of them),
+and `ChainsEngine::telCollect` reads them as before. The display limit per module went from 8 to 10 values for Life (`THUNDER_LIVE_CHTEL_SHOWV`).
+
+**Not reported: `scope`.** Its `show` is a picture of 515 numbers (sweep number, B patched, then low / high of A and B for 128 columns, then the Time it was taken at), and the native Scope module is a stub that draws
+nothing (`wmods.cpp`). It needs its own unit: the sweep ported into the module, and a picture channel of its own (it does not fit a display entry; at 16 frames a second it would be about 33 KB a second of JSON). The page
+shows no Scope picture natively until then.
 
 ## 5. Tests
 
 - `live_chtel` (`native/tests/test_live_chtel.cpp`): the layout; the calls and their errors; the values against a known patch (a Utility whose gain is modulated by a Const, the Meter's and Limiter's displays, the
   jack peaks of a known input, the bypassed module); off gives no frames; a frame of an earlier watching is not handed out; the audio is bit-equal watched or not; the merge over two nodes against one node; a
-  track with no node; the rate.
+  track with no node; the rate. Section (5) (n1/chains-show): a patch with every other display module (mixer, smixer, scin, sccomp, scout, comp, transient, ott, morph, expr with a good and a bad text,
+  blipdrum driven by life): each display's length and values against the worklet's `show`, and the audio bit-equal watched or not.
+- `live_chtel_alloc` runs that patch too.
 - `live_chtel_alloc`: no allocator call on the audio path while watched and across the edges (Linux / glibc, not under a sanitizer: skipped elsewhere).
 - `android_live_events` (`chains.tel` JSON), desktop `test_translator` and `test_session` (the message, the caps bit, events end to end through the shell session), Kotlin `BridgeTranslatorTest.chainsTelWatching`.
 - Sanitizer (ASan / UBSan) run of `live_chtel` and the chains tests: see the PR.
 
 ## 6. Known gaps
 
-- The shows list above; `load` (page-side); the worklet's `quality` / `nanScrubs` / `buses` fields of `telemetry()` (not used by the page's meters call).
+- The Scope's picture (section 4); `load` (page-side); the worklet's `quality` / `nanScrubs` / `buses` fields of `telemetry()` (not used by the page's meters call).
 - A frame is made only while some watched node exists; a chains screen with no CHN track gets no events (the page shows nothing, as on the web with no node).
 - `mods` order within a module is parameter order, not cable order.
