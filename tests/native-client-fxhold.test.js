@@ -87,7 +87,7 @@ test('the page: PumpFX.hold on a native run asks fxHoldOn, subscribe passes ring
   assert.match(H.read('pump/ui/master.js'), /back:8192, rings:\[1\], make\(ui\)/);
   assert.match(H.read('pump/ui/kit.js'), /rings:this\.D\.rings\}/);
   assert.ok(+src.match(/^const BUILD = (\d+);$/m)[1] >= 769); assert.match(src, /\[769, '5 Dec', \['Native apps \(phone and computer\): auto master works/);
-  const sw = H.read('sw.js'); assert.ok(sw.includes("'./pump/ui/kit.js?v=12'") && sw.includes("'./pump/ui/master.js?v=5'") && sw.includes("'./thunder-core-client.js?v=36'"));
+  const sw = H.read('sw.js'); assert.ok(sw.includes("'./pump/ui/kit.js?v=12'") && sw.includes("'./pump/ui/master.js?v=5'") && sw.includes("'./thunder-core-client.js?v=37'"));
   assert.ok(src.includes('<script src="pump/ui/kit.js?v=12"></script>') && src.includes('<script src="pump/ui/master.js?v=5"></script>'));
 });
 test('build 770: fx.state goes to host.pumpState with the key from the page\'s slot type; nothing without caps.fxState or for another effect', async () => {
@@ -103,5 +103,5 @@ test('build 770, the page: PumpFX._pstAt is _pst without the node test, host.pum
   assert.match(src, /_pstAt\(t, list\)\{ for \(const \[slot, key, sk, text\] of list\)\{\n      const f = slotOf\(t, slot\); if \(!f \|\| keyOf\(slot, f\) !== key \|\| !f\.pst \|\| !\(sk in f\.pst\) \|\| f\.pst\[sk\] === text\) continue;/);
   assert.match(src, /pumpState:\(tr, list\) => PumpFX\._pstAt\(tr >= 32 \? NT : tr, list\),/);
   assert.match(src, /\[770, '5 Dec', \['Native apps: what auto master LEARN heard is now saved with the song/);
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=36'") && H.read('sw.js').includes("'./thunder-core-client.js?v=36'"));
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=37'") && H.read('sw.js').includes("'./thunder-core-client.js?v=37'"));
 });
