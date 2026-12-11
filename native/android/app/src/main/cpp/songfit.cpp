@@ -14,7 +14,7 @@
 #include "song/song.h"
 #include "thunder/live.h"
 #ifndef THUNDER_LIVE_CAP_WAVESL
-#define THUNDER_LIVE_CAP_WAVESL 0x8000000u   /* live.h (n1/waves-live); a header without it never reports the bit, so a wavesl pad keeps its `engine` reason */
+#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* live.h (n1/waves-live); a header without it never reports the bit, so a wavesl pad keeps its `engine` reason */
 #endif
 #ifndef THUNDER_LIVE_CAP_PSYN
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* live.h (step C); a header without it never reports the bit, so the twins keep their warning */
