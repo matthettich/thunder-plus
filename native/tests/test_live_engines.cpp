@@ -1,7 +1,7 @@
 // n1/live-engines-host (ctest `live_engines`): live-engine pads (bass, vox, acid, mach) in the LIVE HOST (thunder_live_pad_live). NEEDS THE AUDIO LEAD'S REVIEW (owner, 4 Dec: merged before review).
 //   (1) PARITY: a song with live bass and live acid pads played through LiveHost from its first frame equals SongRenderer with the same pads as PadRoute::Live and the same LivePool configs BIT FOR BIT,
 //       at call sizes 1, 128, 480, 4096. The host's pads hold a buffer (the shells' rendered twin): it must NOT sound (the live pool wins whatever the route).
-//   (2) THE SWAP RULE: a pad_live while a song plays is offered, not adopted; after the stop it is adopted once the old pool is silent; an unchanged voice offers nothing; clear goes back to the buffer.
+//   (2) THE SWAP RULE (n1/live-swap): a pad_live while a song plays is adopted at the next quantum (the old pool rings out as the tail; tests in test_live_swap); an unchanged voice offers nothing; clear goes back to the buffer.
 //   (3) BUDGET and arguments. (4) NO ALLOCATION on the audio path: the adoption quantum and the playing quanta with live nodes (glibc, no sanitizer; else that part is skipped).
 #include <cmath>
 #include <cstdio>
@@ -106,17 +106,15 @@ int main() {
     int64_t fr = 0; CHECK(H->play(playOpts(0)) == 0, "play"); H.run(48000, 128, fr);
     CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr) == 0, "pad_live while playing: accepted");
     H.run(48000, 128, fr);
-    CHECK(H->livePendingForTest() && H->liveAdoptedForTest() == 0, "not adopted while playing");
+    CHECK(!H->livePendingForTest() && H->liveAdoptedForTest() == 1, "n1/live-swap: adopted while playing (CAP_LIVE_SWAP)");
     CHECK(H->stop(THUNDER_LIVE_NOW) == 0, "stop"); H.run(48000, 128, fr); H.poll();
-    CHECK(H->liveAdoptedForTest() == 1 && !H->livePendingForTest(), "adopted after the stop");
     CHECK(H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr) == 0 && !H->livePendingForTest(), "the same voice again: nothing offered");
-    // a live note sounds, then: stop while it rings; the next offer waits for silence
+    // a second pad while a live note rings: adopted at once (the old pool rings out as the tail), and freed once silent
     CHECK(H->play(playOpts(THUNDER_LIVE_NOW)) == 0, "play 2"); H.run(24000, 128, fr);
     CHECK(H->padLive(1, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr) == 0, "a second pad");
-    H->stop(THUNDER_LIVE_NOW); H.run(128, 128, fr);
-    CHECK(H->livePendingForTest(), "not adopted in the stop's own quantum while the bass still rings (or a voice is still counted)");
-    H.run(48000 * 5, 128, fr); H.poll();
-    CHECK(H->liveAdoptedForTest() == 2 && !H->livePendingForTest(), "adopted once silent (%u)", H->liveAdoptedForTest());
+    H.run(128, 128, fr);
+    CHECK(!H->livePendingForTest() && H->liveAdoptedForTest() == 2, "adopted during the play (%u)", H->liveAdoptedForTest());
+    H->stop(THUNDER_LIVE_NOW); H.run(48000 * 5, 128, fr); H.poll();
     // clear: pad 0 back to its buffer: the host then plays the sampler reference
     CHECK(H->padLiveClear(0) == 0 && H->padLiveClear(1) == 0, "clears");
     CHECK(H->padLiveClear(0) == 0, "clear again: 0");

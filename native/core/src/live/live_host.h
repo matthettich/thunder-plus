@@ -211,8 +211,8 @@ class LiveHost {
   // padLive() (n1/live-engines-host; NEEDS THE AUDIO LEAD'S REVIEW): the pad plays its live engine (kinds 1..5: bass, vox, acid, mach, and since step C the pump synths' live twins) instead of the pad's buffer (the rendered twin stays the sampler's sound
   // for a pad with no node). The voice JSON is read by live_pad_config (render/live_cfg.h, the parse thunder_render_set_pad_live uses). The control side keeps the WANTED live pads (liveWant_); every change
   // REBUILDS a whole LivePool here (all wanted pads' nodes made on this thread) and offers it through livePend_ (an unadopted older offer is freed here). The audio side adopts it at the start of a quantum
-  // ONLY while the host is IDLE, no play is stalled and no live voice of the pool in use still sounds (adoptLivePool); the pool it replaced comes back through liveBack_ and collect() frees it. So a call
-  // while a song plays is accepted and takes effect after the stop (CAP_LIVE_SWAP stays unset: notes held in the old pool would be cut by a swap). An unchanged voice (same kind, mask, JSON bytes): nothing done.
+  // whatever the state, also while a song plays (n1/live-swap, CAP_LIVE_SWAP), unless a play is stalled or an earlier swap's TAIL still sounds (adoptLivePool; Players::swapLive): the replaced pool keeps rendering as the tail until its
+  // sounding notes end, new notes play the new pool; the replaced / retired pool comes back through liveBack_ and collect() frees it. A parameter-only change is not a rebuild (applyLiveParams). An unchanged voice (same kind, mask, JSON bytes): nothing done.
   // Budget: the nodes' estimated bytes (live_pad_bytes_estimate) of every wanted pad, with the pads' buffers, against max_pad_bytes (E_LIMIT, the want unchanged). padLiveClear: the want removed, rebuilt.
   int padLive(int pad, int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params);
   int padLiveClear(int pad);

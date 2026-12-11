@@ -69,13 +69,14 @@ extern "C" {
 uint32_t thunder_live_abi(void) { return THUNDER_LIVE_ABI; }
 
 uint32_t thunder_live_caps(void) {
-  // What THIS build has. The live host does not build a live-engine swap DURING a play yet (padLive takes effect at the next stop): CAP_LIVE_SWAP stays 0. CAP_SF: n1/live-soundfont (LiveHost::fontAdd .. padSfClear).
+  // What THIS build has. n1/live-swap: CAP_LIVE_SWAP is set (a live pool is swapped DURING a play: the old pool's sounding notes ring out as a tail). CAP_SF: n1/live-soundfont (LiveHost::fontAdd .. padSfClear).
   // CAP_ENGINES: bass, vox, acid, mach (n1/live-engines-host: LiveHost::padLive).
   uint32_t c = THUNDER_LIVE_CAP_MASTER_SWAP | THUNDER_LIVE_CAP_TAKE | THUNDER_LIVE_CAP_CHAINS;   // LiveHost::masterConfig (P3), PadsHost::setPadTake (P2), ChainsHost live (C2: F_CHAINS, chain_edit)
   c |= THUNDER_LIVE_CAP_FXVALUES;   // PP
   c |= THUNDER_LIVE_CAP_RESAMPLE;   // C4: Resample takes (live.h 6c)
   c |= THUNDER_LIVE_CAP_FX_SC;      // n1/fx-sidechain-sources: track / master effect Sources (FxBank::sources)
   c |= THUNDER_LIVE_CAP_ENGINES;    // live engines (bits 5..8: bass, vox, acid, mach)
+  c |= THUNDER_LIVE_CAP_LIVE_SWAP; // n1/live-swap: thunder_live_pad_live during a play is heard on the next note
   c |= THUNDER_LIVE_CAP_SF;         // SoundFont pads (n1/live-soundfont): font_add / font_remove / pad_sf / pad_sf_clear, in every build (the decoder is part of the core)
 #ifdef THUNDER_HAVE_TFX
   c |= THUNDER_LIVE_CAP_EFFECTS;
