@@ -81,7 +81,7 @@
     detach: function () {
       for (var i = 0; i < offs.length; i++) { try { offs[i](); } catch (e) { /* ignore */ } }
       offs = []; NC.on = false; NC.sr = 0; clearTimeout(D.retryT); D.asking = false;
-      clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
+      clearTimeout(FL.T); clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@
     adopt: function (m) {
       var r = lastRun, row = m && m.row != null ? m.row | 0 : -1;
       // the shell plays a plain song run from the row. After a focus loss the run it resumes was the page's last one: a loop / section / phrase / pad subset is not what it plays, so no. A Play from the notification (reason media) is a new plain run
-      var ok = !!(tc && NC.on && engineUp && !lost && !playSent && !active && (!r || m.reason === 'media' || (r.mode === 'song' && !r.loop && !r.only)) && row >= 0 && verdict && verdict.ok && host.begin);
+      var ok = !!(tc && NC.on && engineUp && !lost && !playSent && !active && (!r || m.reason === 'media' || m.reason === 'clock' || (r.mode === 'song' && !r.loop && !r.only)) && row >= 0 && ((verdict && verdict.ok) || (m.reason === 'clock' && CK.fit && CK.fit.ok)) && host.begin);
       if (ok) { try { var S0 = host.S && host.S(), rw = S0 && S0.song && S0.song[row]; ok = !!(rw && rw.some(function (v) { return v >= 0; })) && !(host.playing && host.playing()) && !(host.blocked && host.blocked()); } catch (e) { ok = false; } }   // an empty row, a page already playing, or a state that must not play (a pattern take, Link, MIDI clock follow): no
       if (ok) {
         try { host.begin('song', { row: row, _adopt: true }, standIn()); }
@@ -154,7 +154,7 @@
       try { if (host.played) host.played(); } catch (e) { /* ignore */ }
       try { var pf = host.perf && host.perf(); if (pf) NC.perf(pf); } catch (e) { /* ignore */ }
       lead(true);
-      try { host.toast('The audio is back: playing from row ' + row + '.', 2500); } catch (e) { /* ignore */ }
+      if (m.reason !== 'clock') try { host.toast('The audio is back: playing from row ' + row + '.', 2500); } catch (e) { /* ignore */ }
       return true;
     },
     /** EXACT STOP at the next pattern edge (the page's HOLD). */
@@ -198,7 +198,7 @@
   };
 
   // ---- helpers ----------------------------------------------------------------------------------------------------------------------------
-  function send(m) { try { tc.send(m); } catch (e) { log('native core client: send ' + (m && m.t) + ' failed', e); } }
+  function send(m) { if (m && (m.t === 'play' || m.t === 'stop')) CK.ownT = nowMs(); try { tc.send(m); } catch (e) { log('native core client: send ' + (m && m.t) + ' failed', e); } }
   function sendLxp(st) { if (st === lxpSent) return; lxpSent = st; send({ t: 'lxp', st: st }); }
   // PC5 PLAYHEAD. The engine renders a few ms AHEAD of what is heard: a `rows` event at host frame f is due when f reaches the speaker, so it is not shown at arrival.
   // The clock map: a `clock` event pairs host frame f with wallNs (CLOCK_MONOTONIC ns on Android; the bridge gives no offset to the page's performance.now(), so it is DERIVED here as the MIDI-in stamps are:
@@ -297,7 +297,7 @@
   function current() { return verdict && !verdict.pending && !noVerdict(verdict) && verdict.sref === host.S() && verdict.ver === host.songVer() && !stale(); }
   function stale() { return sentRef !== host.S() || sentVer !== host.songVer() || (host.lxp ? host.lxp() | 0 : 0) !== lxpSent; }
 
-  var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet' };
+  var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet', 'notes-from': 'a pump effect takes its notes from a track' };
   function reasonText(v) { var r = v && v.reasons && v.reasons[0]; return r ? (TEXT[r] || String(r)) : 'the native engine cannot play this song'; }
 
   // The reason as the toasts word it (B2 #12-#17): the playback report keeps the technical text above.
@@ -372,6 +372,7 @@
   }
   function settleV(v, ok, reasons, warn) {
     v.ok = ok; v.pending = false; v.reasons = reasons; v.warn = warn;
+    if (!(reasons[0] === 'no-verdict' || reasons[0] === 'no-kit')) { CK.fit = { sref: v.sref, ok: !!ok }; try { ckNote(); } catch (e) { /* ignore */ } }   // MIDI CLOCK FOLLOW: the song's latest settled fit (a timeout or a missing kit is no answer)
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
@@ -445,6 +446,7 @@
     on('chains.resample.chunk', onRsChunk); on('chains.resample', onResample);   // build 798: only the native engine sends these
     if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
+    filesSubscribe(on);   // build 800: file.opened (a .thunder tapped in the Android shell's file manager), then file.ready
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
     on('fit', function (m) {   // the shell's verdict again (after kit.load, after lxp): for the song last sent
@@ -461,7 +463,7 @@
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset();
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false;   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
@@ -469,7 +471,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; LL.sent = null; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
@@ -483,8 +485,9 @@
       var was = active || playSent; playTok++; playSent = false; active = false; watch(false);
       if (was){ host.stopped(); var T = { media: 'Stop was pressed on the notification', noisy: 'headphones were unplugged', focus: 'another app took the audio', stream: 'audio output changed' }; host.toast('Stopped: ' + (T[m.reason] || 'audio output changed') + '.', 3000); }
     });
+    on('pos', onCorePos);   // MIDI CLOCK FOLLOW: a play the core started on its own is adopted at the first row
     on('pos', function (m) { if (playSent && host.pos) { try { host.pos(m); } catch (e) { /* ignore */ } } });   // the engine's playhead {row, step}: the page's header countdown reads it (display only)
-    on('state', function (m) { if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
+    on('state', function (m) { onCoreState(m); if (m && m.state === 'stopped' && m.arg === 1 && playSent) { playTok++; playSent = false; active = false; watch(false); host.stopped(); } });   // the song ran out (live.h STOPPED arg 1)
     if (typeof document !== 'undefined' && document.addEventListener) { document.addEventListener('visibilitychange', onVisible); offs.push(function () { document.removeEventListener('visibilitychange', onVisible); }); }
   }
 
@@ -532,6 +535,7 @@
     NC.shellBuild = r.build != null ? String(r.build) : r.appBuild != null ? String(r.appBuild) : r.ver != null ? String(r.ver) : '';   // 5 Dec: for the playback report's native clock block only
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
+    ckTimer(clockFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
     log('native core client: on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ')'); plog('on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ') at ' + ms(nowMs()) + ', hello answered after ' + ms(D.replyAt - D.helloAt));
     // Pads rendered before the handshake used the page's guess: render them again at the engine's rate, once (design 4.2 step 4).
@@ -1046,8 +1050,48 @@
     var v = w ? 1 : 0; if (!force && LL.sent === v) return;
     LL.sent = v; send({ t: 'lowlat.set', on: v });
   }
+  /* MIDI CLOCK FOLLOW (hello caps.clockFollow; native live.h section 10, docs/port/CLOCK-FOLLOW-NOTES.md "`clock.follow {on}`" on `native`): `clock.follow {on:true}` is sent while ALL hold: the shell says caps.clockFollow, the page's
+     MIDI clock in setting is on (host.clkIn()), native is the wanted engine (wanted()), nothing else forces the old engine (host.blocked()), and the song's latest settled fit is ok (it would play natively). It does NOT wait for a play:
+     the external Start must reach the core itself (the shell stops sending clock bytes to the page while follow is on), so the core starts the play as the clock's slave. `{on:false}` as soon as any of them stops holding (the setting off, a
+     fit with a fall-back reason, another song without a verdict yet, the engine down, Sequencer switched to web). A shell without caps.clockFollow is never sent it (and the page keeps handing a PLAY with MIDI clock in on to the old engine).
+     Looked at from settleV (a new fit), mtrNote / watch(), the Settings hooks (NC.clockFollowSync) and a 500 ms timer (the Sequencer setting has no hook).
+     A play or stop that the CORE starts (the clock's Start / Continue / Stop) reaches the page as `state` {playing | stopped} events: see onCoreState (the page's transport follows through host.begin / host.stopped, as adopt does).
+     TODO (CLOCK-FOLLOW-NOTES "Not built" / "What the page side will need" item 2): `clock.plan` (the play options of playCtx() and the block's {row, beat} list) is NOT sent: no shell carries it yet. Until then a clock Start
+     plays the last PLAY's options and a Continue with a position plays from that row of the core's own table. Tempo display: the core has no `clock.state` event yet (status only), so the page's tempo display is not changed here. */
+  var CK = { sent: false, fit: null, t: 0, adoptT: 0, ownT: 0, pendAdopt: false };
+  var CK_MS = 500, CK_OWN_MS = 600;
+  function clockFollowCap() { return !!(NC.on && NC.caps && NC.caps.clockFollow === true); }
+  function ckWish() {
+    if (!clockFollowCap() || !tc || down() || NC.padProblem) return false;
+    try {
+      if (!(host && typeof host.clkIn === 'function' && host.clkIn())) return false;
+      if (!wanted()) return false;
+      if (host.blocked && host.blocked()) return false;
+      return !!(CK.fit && CK.fit.sref === host.S() && CK.fit.ok);
+    } catch (e) { return false; }
+  }
+  function ckNote() {
+    if (!tc || !NC.on) return;
+    var w = ckWish(); if (w === CK.sent) return;
+    if (!w && !clockFollowCap()) { CK.sent = false; return; }
+    CK.sent = w; if (!w) CK.pendAdopt = false; send({ t: 'clock.follow', on: w });   // (off to an engine that is down is best effort: the shell sets it off again at the next hello)
+  }
+  function ckTimer(on) { clearInterval(CK.t); CK.t = 0; if (on) CK.t = setInterval(ckNote, CK_MS); }
+  /* A play / stop the core made on its own (the clock's Start / Continue / Stop; only while follow is on). `state playing` with no PLAY of ours waiting: the page takes the run over at the row of the next `pos`
+     (NC.adopt, as for a shell that resumed by itself); `state stopped` (arg 0: a stop; arg 1 is the song running out, handled below) while our PLAY runs: the page's transport stops. Events within CK_OWN_MS of
+     our own `play` / `stop` message are ours (the shell's answer to what we just sent) and are ignored. */
+  function onCoreState(m) {
+    if (!CK.sent || !m || nowMs() - CK.ownT < CK_OWN_MS) return;
+    if (m.state === 'playing' && !playSent && !active) { CK.pendAdopt = true; return; }
+    if (m.state === 'stopped' && !m.arg && playSent) { var was = true; playTok++; playSent = false; active = false; watch(false); clearTimeout(leadT); leadT = 0; CK.pendAdopt = false; if (was) { try { host.stopped(); } catch (e) { /* ignore */ } } }
+  }
+  function onCorePos(m) {
+    if (!CK.pendAdopt || !m || playSent || active) return;
+    var r = +m.row; if (!isFinite(r) || r < 0) return;
+    CK.pendAdopt = false; NC.adopt({ row: r, reason: 'clock' });
+  }
   function mtrNote(force) {
-    metNote(false); llNote(false);
+    ckNote(); metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -1062,7 +1106,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; NT.wants++; if (m.notes) NT.wantNotes++; if (m.fx.length || m.dyn.length) NT.wantFx++; send(m);
   }
-  function mtrReset() { MET.sent = null; LL.sent = null; clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -1170,6 +1214,9 @@
   NC.lowLatOk = function () { return lowLatCap(); };
   NC.lowLatSync = function () { llNote(false); };
   /** REC-NATIVE: the engine can play the REC count-in (`play` {ci}: hello caps.countIn, which needs the engine's click, caps.metro). False: the page keeps handing a count-in PLAY to the old engine. */
+  /** MIDI CLOCK FOLLOW: the shell can follow the external clock on the native engine (hello caps.clockFollow): the page lifts its "MIDI clock follow needs the old engine" block. clockFollowSync sends a changed state at once (the setting toggled while a native PLAY runs). */
+  NC.clockFollowOk = function () { return clockFollowCap() && !!tc; };
+  NC.clockFollowSync = function () { ckNote(); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
@@ -1284,6 +1331,34 @@
     }).catch(function (e) { log('native core client: recovery restore failed', e); });
     function drop() { return Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () { RV.hold = false; RV.last = ''; }, function () { RV.hold = false; }); }
   }
+
+  /* ---- build 800: files from the Android shell (SongFiles.kt; PARITY-AUDIT 11). Behind hello caps.files AND host.fileOpened (the page gives none in the desktop app, which has its own file bridge).
+     The shell holds a `.thunder` tapped in a file manager (VIEW / SEND) until the page says `file.ready`, then sends {t:'file.opened', ok, uri, name, text, mtime, size, writable} (or ok:false + error); the page says it again after
+     every load, so it is sent once per attach: after the recovery question (if any) is settled and the page has had a moment to start. file.open {uri} reads a file again by its uri (Open recent). ---- */
+  var FL = { sent: false, T: 0, tries: 0 };
+  function filesCap() { return capOn('files') && !!host && typeof host.fileOpened === 'function'; }
+  NC.filesOn = function () { return filesCap() && !!tc; };
+  function fileReadySend() {
+    if (!filesCap() || FL.sent) return;
+    if (RV.hold && FL.tries++ < 120) { FL.T = setTimeout(fileReadySend, 500); return; }   // the recovery question is on screen: a tapped file waits (at most a minute)
+    FL.sent = true; send({ t: 'file.ready' });
+  }
+  function onFileOpened(m) {
+    if (!m || !filesCap()) return;
+    if (m.ok === false || typeof m.text !== 'string') { try { host.toast('Couldn\u2019t open the file' + (m.name ? ' ' + m.name : '') + (m.error ? ': ' + m.error : '') + '.', 6000); } catch (e) { /* ignore */ } return; }
+    Promise.resolve().then(function () { return host.fileOpened(m); }).catch(function (e) { log('native core client: file.opened failed', e); });
+  }
+  function filesSubscribe(on) {
+    clearTimeout(FL.T); FL.sent = false; FL.tries = 0;
+    if (!filesCap()) return;
+    on('file.opened', onFileOpened);
+    FL.T = setTimeout(fileReadySend, 1500);   // let the page finish starting (as the recovery question does)
+  }
+  /** Open recent: the shell reads the file again by its uri. Resolves {ok, text, name, ...} or {ok:false, error}. */
+  NC.fileRead = function (uri) {
+    if (!filesCap() || !tc) return Promise.resolve({ ok: false, error: 'this app has no file access' });
+    return tc.ask({ t: 'file.open', uri: String(uri) }, 30000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
+  };
 
   /* ---- PC7: the desktop shell's audio devices, input / takes and MIDI (H7; docs/port/H7-NOTES.md, CORE-BRIDGE 8). Everything is behind the hello caps:
      devices -> dev.list / dev.open / the `dev` events, inputs -> rec.* / take, midi -> midi.cfg / midi.ports / midi.in, rt -> rt.*. An Android shell says none of them: no code here runs. ---- */
