@@ -488,7 +488,8 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     // Step C (pump synths): same instrument and the same File sources (FREEZE, ZIP, PRISM A / B, BREAK), else the rebuild path. PRISM / ZIP / BREAK: the sources the new values play are finished HERE, before the message is published (the audio side's
     // commit then finds them made; never pump's lazy warm on the audio thread); the bound reached: E_MEMORY, nothing changed.
     const bool psynSame = kind != THUNDER_RENDER_LIVE_PSYN || (w && w->cfg.psyn.type == cfg.psyn.type && w->cfg.psynFile == cfg.psynFile && w->cfg.psynFileSr == cfg.psynFileSr && w->cfg.psynFileB == cfg.psynFileB && w->cfg.psynFileBSr == cfg.psynFileBSr);
-    if (w && w->kind == kind && w->mask == cfg.trackMask && psynSame && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
+    const bool wavesSame = kind != THUNDER_RENDER_LIVE_WAVES || (w && w->cfg.wavesDoc == cfg.wavesDoc);   // n1/waves-live: another patch is a rebuild (the runners load it on this thread); Bus / Level / Drive / Tune / Velocity are parameters
+    if (w && w->kind == kind && w->mask == cfg.trackMask && psynSame && wavesSame && (kind != THUNDER_RENDER_LIVE_VOX || w->cfg.vox.txt == cfg.vox.txt) && pub_[P_LIVEFAIL].load(std::memory_order_relaxed) == 0) {
       if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_warm_for(cfg.psyn.type, sr_, cfg.psyn.v, psyn_param_count(cfg.psyn.type))) return THUNDER_LIVE_E_MEMORY;
       // Review (5 Dec). Everything that can fail happens BEFORE the message is published, so an error changes nothing:
       const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // read before the push: read after it, the audio side could take the message into the old pool, adopt the offer built with the old values, and this would see no offer
@@ -527,7 +528,7 @@ int LiveHost::padLiveClear(int pad) {
 
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
-  for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_);
+  for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
   if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
   std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
@@ -1958,7 +1959,9 @@ void LiveHost::dispatch(const SeqEvent& e, const Seq& seq, const Song& song) {
     case SEV_TVL: case SEV_TVA: case SEV_TPN: case SEV_MVOL: case SEV_MOUT: mix_->event(e); return;
     case SEV_BEAT: { const bool was = mix_->clock().on(); mix_->event(e); if (!was && mix_->clock().on()) players_->seqGo(true, std::max(e.t, mix_->now())); return; }   // BUILT-IN SEQUENCERS (web 788: the page's first 'beat', sqGoAll(true, at))
     case SEV_FXC: case SEV_FXP: if (fxBank_) fxBank_->event(e, mix_->now(), *mix_); return;   // FXO / FLX / GAT / RTG lanes and FXV (SongRenderer::dispatch)
-    case SEV_CHC: if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: with no chains host it is counted as ignored below, as before
+    case SEV_CHC:
+      if (e.p > kSeqKnobBase && e.p <= kSeqKnobBase + 8) players_->live().knob(e.track, e.p - kSeqKnobBase, e.v, e.t);   // n1/waves-live: KN1-KN8 also reach the track's …waves live nodes (core-processor.js knPut on __wl)
+      if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: with no chains host it is counted as ignored below, as before
     case SEV_TEMPO: if (chains_) chains_->event(e); break;               // the chains' transport; the Players still see it (the live bass nodes follow the tempo)
     default: break;
   }

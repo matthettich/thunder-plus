@@ -95,6 +95,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_NOTE_ON;   /* n1/note-on: hand-played notes */
   c |= THUNDER_LIVE_CAP_SCOPE;     /* n1/spectrum-tap: the master's mono samples (LiveHost::scopeTap) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
+  c |= THUNDER_LIVE_CAP_WAVESL;    /* n1/waves-live: …waves live (LiveHost::padLive kind 6) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif

@@ -226,6 +226,7 @@ class WavesLive {
   int latency() const { return kLiveLatency; }
   const LiveStats& stats() const { return st_; }
   int64_t enginePos() const { return pos_; }
+  int64_t hostPos() const { return hostPos_; }   // n1/waves-live: the frames process() has been given (the live pool posts an event for this call's offset o at hostPos() + o: heard kLiveLatency samples later)
   WavesEngine& engine() { return eng_; }
   // the same events rendered with no queue and no latency: `frames` samples, L / R resized. (control thread: allocates)
   static bool renderOffline(double sr, int maxVoices, Host* host, const std::vector<LiveEvent>& events, const std::vector<Json>& patches, int64_t frames, std::vector<float>& L, std::vector<float>& R);

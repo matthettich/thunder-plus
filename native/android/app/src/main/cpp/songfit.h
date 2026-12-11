@@ -10,7 +10,7 @@
 //   font            a voice whose engine is `sf` that the live host cannot play (n1/live-soundfont): caps lack THUNDER_LIVE_CAP_SF; or its font is not the page's General MIDI font (v.sfFont set and not
 //                   "gm-fluidr3": user fonts live in the page's IndexedDB, which the shell cannot read); or the shell has no GM font file (FitContext::sfGmFont false); or the shell tried and the slot was refused
 //                   (FitContext::sf->isRefused: the budget, e.g. the whole-keyboard piano, 191 MB, in a phone's 128 MiB).
-//   engine          a voice whose engine or layer type the core's pad renderer does not render (EngRender bound 0 / not ported: the wasm-backed engines, `wavesl`, the pump synths until U33's render is wired).
+//   engine          a voice whose engine or layer type the core's pad renderer does not render (EngRender bound 0 / not ported: the wasm-backed engines; `wavesl` only without THUNDER_LIVE_CAP_WAVESL or with no kit.waves patch, n1/waves-live).
 //   pad-effect      a voice with a pad effect the core does not host (engine.h EngFx::Kind::Other, switched on): the pad would sound dry. One reason per pad, at most 8 listed.
 //   no-lxr          a voice of the optional drum engines (lxdrum, lxsnare, lxcym, lxhat) while the module is not registered (a closed build): the pad would be empty.
 //   too-big         the song text is over the host's limit (opts.max_song_bytes, 16 MiB by default).

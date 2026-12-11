@@ -360,7 +360,7 @@ int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
 int thunder_live_pad_sf_clear(thunder_live* L, int pad);
 
-/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4; the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
+/* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4, PSYN 5, WAVES 6 (n1/waves-live: the voice with the kit's patch as "waves"); the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
    plays its live engine whatever its route (the pad's buffer, e.g. the rendered twin, stays its sound while it has no node). Every change rebuilds the whole live pool on THIS thread (a vox pad: 235 KB a
    masked track, counted against max_pad_bytes with the pads' buffers) and offers it to the audio side, which takes it at the top of a quantum, also while a song plays:
    so a call while a song plays is heard on the next note (THUNDER_LIVE_CAP_LIVE_SWAP, n1/live-swap; notes already sounding keep their old voice until released; while such a tail still sounds, a further change waits for it). The same voice again (kind, mask, bytes): nothing done. Nothing is allocated at a note; the
@@ -954,6 +954,7 @@ const char* thunder_fx_type_name(int type_id);
    without either, SONG from row 0 with the defaults. The song must be published (else the request is counted in `play_errors` and nothing plays). The ring holds 1024 records (a full ring drops the NEWEST and counts it: `dropped`).
    Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
 #define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
+#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* bit 28 (n1/waves-live): thunder_live_pad_live takes THUNDER_RENDER_LIVE_WAVES (render.h: …waves live plays live; docs/port/WAVES-LIVE-NOTES.md). Set in every build. The next free bit is 29 */
 #define THUNDER_LIVE_CLOCK_ROWS_MAX 512
 typedef struct thunder_live_clock_row {   /* one row of the page's block table (blockBeats): the song row and its beat from the block's top */
   int32_t row;                            /* 0 .. 255 */

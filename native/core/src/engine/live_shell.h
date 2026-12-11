@@ -28,7 +28,7 @@
 
 namespace thunder {
 
-enum class LiveEvType : uint8_t { NoteOn, NoteOff, RateSet, RateRamp, Bpm, Wob, End };   // End: the stream ends at this sample (offline use: the last control block ends here, as a rendered note's does)
+enum class LiveEvType : uint8_t { NoteOn, NoteOff, RateSet, RateRamp, Bpm, Wob, End, Knob };   // End: the stream ends at this sample (offline use: the last control block ends here, as a rendered note's does). Knob (n1/waves-live): a patch knob KN1-KN8 for …waves live (knob 1..8, v); the shells ignore it
 struct LiveEvent {
   uint32_t at = 0;                 // sample offset inside the process() call (0 .. n-1)
   LiveEvType type = LiveEvType::NoteOn;
@@ -36,6 +36,7 @@ struct LiveEvent {
   double v = 0;                    // NoteOn: the syl lane's value (vox; the shell rounds it like the page's Math.round); RateSet / RateRamp: the rate; Bpm; Wob
   double dur = 0;                  // RateRamp: samples to reach v, starting from the rate at `at`
   uint8_t lane = 0;                // step C (a pump synth's live twin, LivePool's PsynEng): the note lane 0..3 the event is for (the worklet's r/g/t/l/v + j); the shells ignore it
+  uint8_t knob = 0;                // n1/waves-live: Knob: which of k1..k8
 };
 
 // ---- the four cores as the shell uses them -----------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -172,7 +173,7 @@ class LiveShell {
       case LiveEvType::RateRamp: lane_.ramp(t, e.v, e.dur); break;
       case LiveEvType::Bpm: A::bpm(core_, e.v); break;
       case LiveEvType::Wob: A::wob(core_, e.v); break;
-      case LiveEvType::End: break;
+      case LiveEvType::End: case LiveEvType::Knob: break;
     }
   }
   // renders control blocks up to the horizon H (every event before H is known)

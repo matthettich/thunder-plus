@@ -256,6 +256,9 @@ int thunder_render_clear_pad_sf(thunder_render* r, int pad);
 #define THUNDER_RENDER_LIVE_MACH 4
 #define THUNDER_RENDER_LIVE_PSYN 5   /* step C: a …pump synth's live twin ("pmonol" ... "pbreakl", any of the 21; the rendered keys "pmono" ... are E_ARG). Four note lanes a track (a poly track's chord); the pad holds at most
                                          four plugin instances, shared by its tracks (a fifth track sounding at once is silent). E_ARG where the pump library is not built (thunder_live_caps without THUNDER_LIVE_CAP_PSYN) */
+#define THUNDER_RENDER_LIVE_WAVES 6  /* n1/waves-live: …waves live ("wavesl"): the song's waves patch played live, the pad's Bus (docs/port/WAVES-LIVE-NOTES.md). voice_json is the voice object WITH the kit's waves patch added as
+                                         its member "waves" (the shells add it: the page keeps the patch in kit.waves, not in the voice); no patch, or one the engine refuses: E_ARG. Four note lanes a track, as kind 5; the pad holds
+                                         at most four engine instances shared by its tracks. Set in every build (THUNDER_LIVE_CAP_WAVESL) */
 typedef struct thunder_render_live_params {
   uint32_t size;                /* sizeof(thunder_render_live_params) as the caller compiled it */
   uint32_t reserved0;           /* must be 0 */
