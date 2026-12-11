@@ -131,6 +131,7 @@ Translation translate(const std::string& raw) {
     if (c.countIn < 0 || c.countIn > 8) return refuse("ci (count-in beats) must be 0..8");
     return callOf(std::move(c));
   }
+  if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
   if (t == "stop") { c.op = Op::Stop; c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "hold") { c.op = Op::Hold; c.at = atOf(j); return callOf(std::move(c)); }

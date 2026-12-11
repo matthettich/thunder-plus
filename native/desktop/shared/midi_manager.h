@@ -49,6 +49,7 @@ class MidiManager : public MidiService, public MidiControl {
   // ---- the page ----
   // `midi.cfg`: the four letters, clock boxes, Gear delays. "" = applied; else the first refusal's text.
   std::string applyCfg(const std::vector<std::string>& outs, const bool clockOut[4], const double gear[4]) override;
+  void setClockIn(bool on) override { clockIn_.store(on, std::memory_order_relaxed); }   // n1/clock-follow
   // The `midi.ports` event now (any thread); the scan thread also sends it on every change and every 3 s.
   void publish() override;
   std::string portsEvent();
@@ -69,6 +70,7 @@ class MidiManager : public MidiService, public MidiControl {
   void pushList();                            // the core's device list = the registry's outputs that are open
   static int64_t nowFn();
 
+  std::atomic<bool> clockIn_{false};   // n1/clock-follow: the reader thread sends clock bytes to the core (LiveEngine::clockIn), not to the page
   std::shared_ptr<MidiBackend> be_;
   tpa::ThreadFault scanFault_, readerFault_;   // NAT-015
   Emit emit_;

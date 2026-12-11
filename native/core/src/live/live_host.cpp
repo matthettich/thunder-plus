@@ -173,6 +173,7 @@ int LiveHost::collect() {
   if (fxBank_) fxBank_->reapGhosts();   // SWAP FADE: the slots that faded out after a swap are freed HERE (never on the audio thread)
   if (fxBank_) fxBank_->serviceSpares();   // PS (1 Dec): the pump spares: instances for resting pump slots are made HERE (control thread), the ones the audio side replaced are freed HERE. PS (2 Dec): AT MOST ONE prepare per collect() (FxBank::serviceSpares), so a task queued meanwhile waits for one prepare, not the burst of a stopping song; the rest follow in the next collects
   n += serviceLearn();   // ML-3d: what pump MASTER learned, read while stopped and silent
+  clockService();        // CLOCK FOLLOW: the Start / Continue / Stop the audio side latched
   stretchServe();        // STRETCH: the stretched pads notes asked for (rendered here, never on the audio thread)
   refreshCtl();
   return n;
@@ -653,6 +654,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
       || (o.has_loop && (o.loop_y0 < 0 || o.loop_y1 < o.loop_y0)) || o.spp < -1 || o.spp > 16383 || o.pdc_mode < 0 || o.pdc_mode > 2
       || o.count_in < 0 || o.count_in > 8 || o.reserved1 != 0) return THUNDER_LIVE_E_ARG;   // REC-NATIVE: count_in 0 .. 8 beats
   if (o.t0 > kMaxHostFrame) return THUNDER_LIVE_E_ARG;
+  const bool fromClock = clkViaService_;   // CLOCK FOLLOW: a play made for a Start is not the page's "last play"
   // R2 (verify-283): test_once / test_sim are the goldens' options and belong to a test host: without F_DUMP_STEPS they are refused, so that a product can never loop-less play by a stray field
   if ((o.test_once != 0 || o.test_sim != 0) && !(flags_ & THUNDER_LIVE_F_DUMP_STEPS)) return THUNDER_LIVE_E_ARG;
   if (!songCur_) return THUNDER_LIVE_E_STATE;                       // no song published
@@ -732,6 +734,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   snap.release(); sess->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
   if (busSlot_.publish(bmOwn.get())) bmOwn.release();   // (a full bus ring: bmOwn deletes it)
   playOut_++;
+  if (!fromClock) { clkLast_ = o; clkHasLast_ = true; }
   sess_ = sess; controlPlaying_ = true; sessionFullSeen_ = false; sessionFullFlag_.store(0, std::memory_order_relaxed);
   refreshCtl();
   return THUNDER_LIVE_OK;
@@ -1369,6 +1372,7 @@ void LiveHost::quantum() {
   applyFxParams(qStart, nFxParams);
   applyFxValues(qStart, nFxValues);                      // PP
   if (testCmdSeam_) testCmdSeam_(testCmdSeamUser_);   // TEST ONLY (null in a product)
+  clockBlock(qStart);   // CLOCK FOLLOW (step 1b): the shell's clock records; tempo / stop applied here, Start / Continue latched for collect()
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
@@ -1454,6 +1458,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (stalledPlay_) { dropPlay(stalledPlay_, qStart); stalledPlay_ = nullptr; }   // a play that never started is cancelled too
       const int prev = stateA_;
       if (prev == THUNDER_LIVE_STATE_PLAYING) accrueFree(at);   // (an ENDED song was counted at its end)
+      ca_.slave = false; clkSlave_.store(0, std::memory_order_relaxed);   // CLOCK FOLLOW: any stop ends the following (the page's tStop clears mx.slave)
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
       players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at); players_->live().seqGo(false, at);   // (the page's stop: sqGoAll(false, at))
       resetFxLanes(at);                                                        // the page's resetSeq (index.html: "only STOP puts the switches back"): FLX / FLY / FLZ, GAT, RTG and the FXO switches go back to each slot's own setting (owner, 3 Dec: a late FLX survived Stop and applied from the top of the next play)
@@ -1467,6 +1472,8 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::Loop: if (runner_.seq()) runner_.seq()->setLoop(c.i0 != 0, c.i1, c.i2); else cmdsNoSeq_++; break;
     case LiveCmdType::Bpm: if (runner_.seq()) runner_.seq()->setBpm(c.x); else cmdsNoSeq_++; break;
     case LiveCmdType::Lead: lead_ = c.x; break;
+    case LiveCmdType::ClockCfg: ca_ = ClockAudio(); ca_.on = c.i0 != 0; clkRun_.store(0, std::memory_order_relaxed); clkSlave_.store(0, std::memory_order_relaxed); clkExt_.store(0, std::memory_order_relaxed); break;   // CLOCK FOLLOW: starts from nothing
+    case LiveCmdType::ClockSlave: if (ca_.on) { ca_.slave = c.i0 != 0; ca_.inOff = c.x; clkSlave_.store(ca_.slave ? 1 : 0, std::memory_order_relaxed); } break;
     case LiveCmdType::Perf:
       if (runner_.seq()) { Seq* s = runner_.seq(); if (c.i0 == THUNDER_LIVE_PERF_XF) s->setXf(c.x); else if (c.i0 == THUNDER_LIVE_PERF_MACRO) s->setMac(c.i1, c.x); else s->setFill(c.x != 0); } else cmdsNoSeq_++;
       break;
@@ -2128,6 +2135,148 @@ void LiveHost::postState(int64_t f, int state, int arg) {
 }
 void LiveHost::postSong(int64_t rev, int64_t f) {
   thunder_live_ev_song e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_SONG; e.h.f = f; e.rev = rev; post(&e, sizeof e);
+}
+
+// =========================================================================================================================================================================================================
+// MIDI CLOCK FOLLOW (n1/clock-follow; live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
+// =========================================================================================================================================================================================================
+int LiveHost::clockEnable(bool on) {
+  LiveCmd c; c.type = LiveCmdType::ClockCfg; c.i0 = on ? 1 : 0;
+  const int rc = push(c);
+  if (rc != THUNDER_LIVE_OK) return rc;
+  clkOn_.store(on, std::memory_order_release);   // the reader thread's ring opens (or closes) now; what was queued before is judged by the audio side (ca_.on), which starts from nothing at the command
+  if (!on) { clkPend_.kind = 0; clkPendTries_ = 0; }
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::clockPlan(const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n) {
+  if (n < 0 || n > THUNDER_LIVE_CLOCK_ROWS_MAX || (n > 0 && !rows)) return THUNDER_LIVE_E_ARG;
+  if (o) {
+    if (o->reserved0 != 0 || o->mode < THUNDER_LIVE_MODE_SONG || o->mode > THUNDER_LIVE_MODE_PHRASE || o->row < 0 || o->row > 255 || o->track < 0 || o->track >= THUNDER_LIVE_TRACKS || o->sect < -1 || o->phrase < -1
+        || (o->has_loop && (o->loop_y0 < 0 || o->loop_y1 < o->loop_y0)) || o->spp < -1 || o->spp > 16383 || o->pdc_mode < 0 || o->pdc_mode > 2 || o->count_in < 0 || o->count_in > 8 || o->reserved1 != 0
+        || ((o->test_once != 0 || o->test_sim != 0) && !(flags_ & THUNDER_LIVE_F_DUMP_STEPS))) return THUNDER_LIVE_E_ARG;
+  }
+  for (int i = 0; i < n; i++) if (rows[i].reserved != 0 || rows[i].row < 0 || rows[i].row > 255 || !std::isfinite(rows[i].beat) || rows[i].beat < 0) return THUNDER_LIVE_E_ARG;
+  std::vector<ClockRow> v((size_t)n);   // may throw bad_alloc: ctl() answers E_MEMORY, nothing changed
+  for (int i = 0; i < n; i++) { v[(size_t)i].row = rows[i].row; v[(size_t)i].reserved = 0; v[(size_t)i].beat = rows[i].beat; }
+  clkRows_.swap(v);
+  if (o) { clkPlan_ = *o; clkHasPlan_ = true; } else clkHasPlan_ = false;
+  return THUNDER_LIVE_OK;
+}
+
+// CLOCK-IN thread. One record into the ring; nothing else.
+int LiveHost::clockIn(uint64_t src, const uint8_t* b, int n, int64_t ns, int64_t hostFrame) {
+  if (!b || n < 1 || n > 3 || ns < 0 || hostFrame < -1) return THUNDER_LIVE_E_ARG;
+  const uint8_t st = b[0];
+  const bool real = st == 0xF8 || st == 0xFA || st == 0xFB || st == 0xFC;
+  if (!real && !(st == 0xF2 && n == 3)) return THUNDER_LIVE_OK;   // anything else: not ours (the page ignores it too)
+  if (!clkOn_.load(std::memory_order_acquire)) return THUNDER_LIVE_E_STATE;
+  ClockRec r; r.ns = ns; r.hostFrame = hostFrame; r.src = src; r.st = st; r.d1 = n > 1 ? (uint8_t)(b[1] & 127) : 0; r.d2 = n > 2 ? (uint8_t)(b[2] & 127) : 0; r.pad = 0;
+  if (!clk_.push(r)) { clkDropped_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::clockStatus(thunder_live_clock_status* out) const {
+  thunder_live_clock_status s; std::memset(&s, 0, sizeof s);
+  s.size = (uint32_t)sizeof s; s.on = clkOn_.load(std::memory_order_relaxed) ? 1 : 0; s.running = clkRun_.load(std::memory_order_relaxed); s.slave = clkSlave_.load(std::memory_order_relaxed); s.ext_bpm = clkExt_.load(std::memory_order_relaxed);
+  s.ticks = clkTicks_.load(std::memory_order_relaxed); s.dropped = clkDropped_.load(std::memory_order_relaxed); s.ignored = clkIgnored_.load(std::memory_order_relaxed);
+  s.starts = clkStarts_.load(std::memory_order_relaxed); s.continues = clkConts_.load(std::memory_order_relaxed); s.stops = clkStops_.load(std::memory_order_relaxed);
+  s.no_plan = clkNoPlan_.load(std::memory_order_relaxed); s.play_errors = clkPlayErr_.load(std::memory_order_relaxed); s.req_dropped = clkReqDrop_.load(std::memory_order_relaxed);
+  uint32_t want = 0; std::memcpy(&want, out, sizeof want);
+  const size_t n = want < sizeof s ? (size_t)want : sizeof s;
+  if (n < sizeof(uint32_t)) return THUNDER_LIVE_E_ARG;
+  std::memcpy(out, &s, n); std::memcpy(out, &want, sizeof want);   // `size` stays the caller's
+  return THUNDER_LIVE_OK;
+}
+
+// AUDIO THREAD, step 1b of the quantum. Fixed arrays, no allocation, no lock, no log.
+void LiveHost::clockBlock(int64_t qStart) {
+  ClockRec r;
+  while (clk_.pop(r)) {
+    if (!ca_.on) continue;   // follow is off (or the ClockCfg that turned it on has not been applied yet): the record is dropped
+    clockTick(r, qStart);
+  }
+}
+
+void LiveHost::clockPost(int kind, double P) {
+  ClockReq q; q.kind = kind; q.pad = 0; q.P = P;
+  if (!clkReq_.push(q)) clkReqDrop_.fetch_add(1, std::memory_order_relaxed);
+}
+
+void LiveHost::clockTick(const ClockRec& r, int64_t qStart) {
+  const double ms = (double)r.ns / 1e6;
+  if (!ca_.src.from(r.src, ms)) { clkIgnored_.fetch_add(1, std::memory_order_relaxed); return; }
+  if (r.st == 0xF2) { ca_.inSpp = (int)r.d1 | ((int)r.d2 << 7); return; }   // latched; Continue uses it once
+  Seq* sq = runner_.seq();
+  const bool playing = sq && stateA_ == THUNDER_LIVE_STATE_PLAYING;
+  if (r.st == 0xFA || r.st == 0xFB) {
+    ca_.inK = 0; ca_.run = true; ca_.inOff = 0;
+    const double P = r.st == 0xFB ? ca_.inSpp / 4.0 : 0.0; ca_.inSpp = 0;
+    ca_.slave = true;
+    clkRun_.store(1, std::memory_order_relaxed); clkSlave_.store(1, std::memory_order_relaxed);
+    if (r.st == 0xFB) clkConts_.fetch_add(1, std::memory_order_relaxed); else clkStarts_.fetch_add(1, std::memory_order_relaxed);
+    clockPost(r.st == 0xFB ? 2 : 1, P);
+    return;
+  }
+  if (r.st == 0xFC) {
+    ca_.run = false; clkRun_.store(0, std::memory_order_relaxed);
+    clkStops_.fetch_add(1, std::memory_order_relaxed);
+    if (ca_.slave) {
+      if (playing) { LiveCmd c; c.type = LiveCmdType::Stop; c.at = -1; applyOne(c, qStart); if (clearPend_) { clearPend_ = false; clearWaiting(qStart); } }   // the STOP command's own code
+      else clockPost(3, 0);   // a play may still be on its way (the request is with the control side): cancel it there
+    }
+    ca_.slave = false; clkSlave_.store(0, std::memory_order_relaxed);
+    return;
+  }
+  if (r.st != 0xF8) return;   // FD (undefined) and the rest: the page returns here too
+  clkTicks_.fetch_add(1, std::memory_order_relaxed);
+  double bpm = 0;
+  const bool ok = ca_.est.push(ms, &bpm);
+  if (ca_.run) ca_.inK++;
+  if (!ok) return;
+  ca_.ext = bpm; clkExt_.store(bpm, std::memory_order_relaxed);
+  if (ca_.inK % 6) return;   // act every sixteenth
+  double target = bpm;
+  if (playing && ca_.slave && ca_.run && sq->hasBtT() && r.hostFrame >= 0) {
+    const double ta = (double)(r.hostFrame - (int64_t)outLat_.load(std::memory_order_relaxed) - off_) / sr_;   // the frame RENDERED at the tick's time, less the output latency: the beat that is HEARD with the tick
+    const double ours = sq->bt() + (ta - sq->btT()) * sq->bpm() / 60.0;
+    double err = (double)(ca_.inK - 1) / 24.0 + ca_.inOff - ours;
+    if (std::fabs(err) < 1e-9) err = 0;   // NOT the page's: below a billionth of a beat the compare is float noise (125.00000000000003 for 125); a steady clock then runs the song at exactly the clock's tempo
+    target = clock_phase(bpm, err);
+  }
+  if (playing) sq->setBpm(target);   // the page's setTempoLive: the Seq runs the exact value
+}
+
+// CONTROL (collect). A latched Start / Continue becomes a normal play(); a Stop cancels what is on its way.
+void LiveHost::clockService() {
+  if (clkInService_) return;   // play() calls collect(): not again
+  clkInService_ = true;
+  struct Guard { bool& f; ~Guard() { f = false; } } guard{clkInService_};
+  for (;;) {
+    if (clkPend_.kind == 0) { if (!clkReq_.pop(clkPend_)) return; clkPendTries_ = 0; }
+    const ClockReq q = clkPend_;
+    if (q.kind == 3) { if (controlPlaying_) stop(-1); clkPend_.kind = 0; continue; }
+    // Start / Continue
+    thunder_live_play_opts o; std::memset(&o, 0, sizeof o);
+    if (clkHasPlan_) o = clkPlan_; else if (clkHasLast_) o = clkLast_; else { o.size = sizeof o; o.mode = THUNDER_LIVE_MODE_SONG; o.spp = -1; o.pdc_mode = 1; }
+    if (!clkHasPlan_ && !clkHasLast_) clkNoPlan_.fetch_add(1, std::memory_order_relaxed);
+    o.t0 = THUNDER_LIVE_NOW; o.count_in = 0; o.spp = -1; o.test_once = 0; o.test_sim = 0;
+    double inOff = 0;
+    if (q.kind == 2 && q.P > 0) {
+      const int k = clock_row_at(clkRows_.data(), (int)clkRows_.size(), q.P);
+      if (k >= 0) { o.mode = THUNDER_LIVE_MODE_SONG; o.row = clkRows_[(size_t)k].row; inOff = q.P - clkRows_[(size_t)k].beat; }
+    }
+    if (controlPlaying_) { const int sr = stop(-1); if (sr == THUNDER_LIVE_E_BUSY && clkPendTries_++ < 400) return; }   // (the page's tStop(true) first); try again at the next collect
+    clkViaService_ = true;
+    const int rc = play(o);
+    clkViaService_ = false;
+    if (rc == THUNDER_LIVE_E_BUSY && clkPendTries_++ < 400) return;   // a ring is full: the request waits for the next collect
+    clkPend_.kind = 0;
+    if (rc != THUNDER_LIVE_OK) { clkPlayErr_.fetch_add(1, std::memory_order_relaxed); continue; }
+    const double ext = clkExt_.load(std::memory_order_relaxed);
+    if (ext > 0) bpm(ext, -1);   // the page: `if (mx.ext) setTempoLive(mx.ext)`; behind the Play in the ring
+    LiveCmd c; c.type = LiveCmdType::ClockSlave; c.i0 = 1; c.x = inOff; push(c);
+  }
 }
 
 }  // namespace thunder

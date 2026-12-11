@@ -99,6 +99,8 @@ object BridgeTranslator {
         data class MidiCfg(val outs: List<String>, val clockOut: List<Boolean>, val gear: List<Double>, val clockIn: Boolean) : LiveCall()
         /** The page's live transpose (`lxp.st`, semitones; 0 is off): LiveBridge gives it to the engine (thunder_live_lxp, live.h THUNDER_LIVE_CAP_LXP: KEY FOLLOW instruments move from the next booked note) and to the SongFit flag (no `lxp` reason with the cap). */
         data class Lxp(val st: Int) : LiveCall()
+        /** n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the MIDI reader stops sending clock bytes to the page. Only a page that lets the native engine play the song sends it. */
+        data class ClockFollow(val on: Boolean) : LiveCall()
     }
 
     sealed class Translation {
@@ -203,6 +205,7 @@ object BridgeTranslator {
                 call(LiveCall.Take(id, tk, intOf(j, "ch") ?: -1, if (j.has("off")) (num(j, "off") ?: 0.0).toLong() else -1L, if (j.has("n")) (num(j, "n") ?: 0.0).toLong() else -1L))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
+            "clock.follow" -> call(LiveCall.ClockFollow(j.optBoolean("on", false)))
             "stop" -> call(LiveCall.Stop(at(j)))
             "hold" -> call(LiveCall.Hold(at(j)))
             "loop" -> { val y0 = j.optInt("y0", 0); val y1 = j.optInt("y1", 0); call(LiveCall.Loop(if (j.optBoolean("has", j.has("y0"))) 1 else 0, y0, y1, at(j))) }

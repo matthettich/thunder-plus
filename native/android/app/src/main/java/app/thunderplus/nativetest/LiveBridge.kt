@@ -27,7 +27,8 @@ object LiveBridge {
     /** What only the page knows and SongFit needs (songfit.h FitContext): bit 0 live transpose on (lxp st != 0), bit 1 external MIDI clock follow (midi.cfg clockIn; set by H2's MIDI handling). */
     @Volatile private var lxpActive = false
     @Volatile var clockFollow = false
-    private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0)
+    @Volatile private var followOn = false   // n1/clock-follow: `clock.follow {on}`; bit 2 of the fit flags (without it SongFit keeps `clock-follow`)
+    private fun fitFlags(): Int = (if (lxpActive) 1 else 0) or (if (clockFollow) 2 else 0) or (if (followOn) 4 else 0)
     /** The fit event again (a condition the verdict depends on changed). */
     fun refit() { if (LiveEngine.active) emit(LiveNative.nativeFit(lastRev, fitFlags())) }
     private val pump = PumpScheduler { r -> val f = timers.scheduleWithFixedDelay(r, 20, 20, TimeUnit.MILLISECONDS); { f.cancel(false); Unit } }   // P2-3: owns the future behind its own lock
@@ -112,7 +113,8 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.TakeFree -> RecInput.takeFree(c.take)
             is BridgeTranslator.LiveCall.MidiCfg -> {
                 LiveMidi.apply(ctx, c).let { if (it.isNotEmpty()) err("midi.cfg", it) }
-                if (c.clockIn != clockFollow) { clockFollow = c.clockIn; refit() }   // clock follow is a fallback condition (SongFit clock-follow, F6)
+                if (c.clockIn != clockFollow) { clockFollow = c.clockIn; refit() }   // midi.clkIn: a fit flag only; the core follows the clock after `clock.follow`
+                  // clock follow is a fallback condition (SongFit clock-follow, F6)
             }
             is BridgeTranslator.LiveCall.SongLoad -> {
                 // CORE-BRIDGE 7 G14: sent as an ask, the reply is {ok, rev, reasons, warn}; ok:false is the fallback verdict (the core refused the song, or SongFit says it cannot play natively)
@@ -135,6 +137,7 @@ object LiveBridge {
                 reply(id, JSONObject().put("ok", fitOk).put("pending", FlatJson.bool(fit, "pending") ?: false).put("rev", lastRev).put("reasons", org.json.JSONArray(reasons)).put("warn", org.json.JSONArray(warn)))
             }
             is BridgeTranslator.LiveCall.PadsCommit -> { puts.sweep(force = true); check("pads.commit", LiveNative.nativePadsPublish()) }   // transfers still open at the commit never finished: released (F5)
+            is BridgeTranslator.LiveCall.ClockFollow -> { if (c.on != followOn) { followOn = c.on; LiveNative.nativeClockFollow(c.on); refit() } }   // n1/clock-follow (-2 no engine: kept for the next one, jni re-applies at engine start)
             is BridgeTranslator.LiveCall.Lxp -> { check(type, LiveNative.nativeLxp(c.st)); val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (live.h thunder_live_lxp); the flag is SongFit's (no `lxp` reason with CAP_LXP)
             is BridgeTranslator.LiveCall.PadChop -> check("pad.chop", LiveNative.nativePadChop(c.pad, c.loopSecs, c.nSlices, c.slices))
             is BridgeTranslator.LiveCall.PdcSet -> check("pdc.set", LiveNative.nativePdcSet(c.mode))
@@ -224,7 +227,7 @@ object LiveBridge {
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
             // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
             .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("render", false).put("files", true)
-                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
+                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps))
         reply(h.id, body)
         LiveMidi.publish(ctx)   // H2: the page learns the ports (midi.ports) right after the hello

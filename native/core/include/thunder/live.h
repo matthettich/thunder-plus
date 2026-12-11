@@ -75,9 +75,9 @@
    NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
                 seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off
-                from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in, MIDI clock in, Link, recording, input metering; pad renders, song renders and
+                from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
                 stems (render.h); the live engines other than bass / vox / acid / mach (D8: a pad of another kind stays on the SAMPLER route and plays its rendered twin);
-                a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below).
+                a live master-chain swap while it does not exist in C++ (THUNDER_LIVE_CAP_MASTER_SWAP, below). MIDI clock IN follow IS built: section 10, THUNDER_LIVE_CAP_CLOCK_FOLLOW.
                 THIS HEADER IS USED BY THE WEB HOST AND BY EVERY SHELL: nothing in it may assume a page (no DOM, no JSON message names, no wall clock, no Web MIDI).
    THREAD LEGEND    CONTROL: one thread at a time (any thread, never two at once; the same thread that makes the thunder_midi_* / thunder_midiout_* control calls on this
                     host's MIDI handle). AUDIO: thunder_live_process only. ANY: any thread, any time. */
@@ -466,7 +466,7 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
    NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
-#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 26 */
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 27 (26 is CLOCK_FOLLOW) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -934,6 +934,52 @@ int thunder_live_metro(thunder_live* L, const thunder_live_metro_spec* spec);
 /* M1: ANY (no handle). The page's type string of a core effect type id (FxEntry::t, thunder_live_ev_fxdyn_ent::type): "comp", "reverb", "flex", a pump effect as the page writes it ("p" + its name: "pcomp"), a MODFX
    effect by its key. NULL for an id the core has no name for. The pointer is to a static string (valid for the life of the process; the first call may build the pump names: do not call it on the audio thread). */
 const char* thunder_fx_type_name(int type_id);
+
+/* ---- 10. MIDI CLOCK IN: FOLLOW AN EXTERNAL CLOCK (n1/clock-follow; THUNDER_LIVE_CAP_CLOCK_FOLLOW; docs/port/CLOCK-FOLLOW-NOTES.md) ------------------------------------------------------------------ */
+/* The page's `midi.clkIn` (index.html clkIn), in the core. The shell's MIDI reader thread hands the real-time bytes (F8 clock, FA Start, FB Continue, FC Stop) and the Song Position Pointer (F2) to thunder_live_clock_in;
+   the AUDIO thread applies them at the top of the next quantum, with the page's rules and numbers:
+     TEMPO   timestamps in ms (`ns` / 1e6), the last 49 kept, started again after a gap over 1000 ms; from 25 stamps on bpm = 60000 / (24 * (T[last] - T[0]) / (n - 1)), kept only in 20 .. 400. With a Start running
+             the tempo is acted on every 6th tick (a sixteenth), with none on every tick. It is applied like thunder_live_bpm (Seq::setBpm, the exact value, no rounding), from the Seq's next step.
+     PHASE   while a play follows the clock (slave, running, a booked beat): ours = Seq::bt + (ta - Seq::btT) * bpm / 60, err = (ticks since Start - 1) / 24 + inOff - ours (beats; ta = `host_frame` less the output latency of thunder_live_host_stats, in the engine's time), and for |err| < 2
+             target = bpm * (1 + clamp(err / 2, -lim, lim)), lim 0.08 when |err| > 0.05 else 0.03. An |err| under 1e-9 beats counts as 0 (NOT the page's: it is float noise, and with it a steady clock gives exactly the clock's tempo). A tick with host_frame < 0 has no phase step (the plain tempo). NOT built: the page's Gear-delay term (clkLat).
+     SOURCE  the first `src` that sends clock is followed until it has been quiet for 2 s (the page's clkFrom). A different `src` meanwhile is ignored (counted in `ignored`).
+     STOP    FC: running ends; if a play follows the clock it is stopped (the STOP command's own code, applied at that quantum); `slave` ends.
+     START   FA / FB: the ticks since Start are counted from here, a play still running is stopped, `slave` begins and a play is made FROM THE CONTROL SIDE: a play builds a SeqSession and plans and cannot be built on the
+             audio thread. The audio thread latches the request; thunder_live_collect (CONTROL: every shell runs it every few ms, and at the end of every control call) turns it into thunder_live_play with t0 = THUNDER_LIVE_NOW
+             (the next quantum + 0.08 s, like a page PLAY), then thunder_live_bpm(the estimate) and the position offset. FB with a Song Position Pointer P (16ths / 4 = beats): the row of thunder_live_clock_plan's table the
+             page's songRowAt gives (highest beat <= P + 1e-6; equal beats: the higher row), `inOff = P - that row's beat`; no table or no row: the plan's own row. FA is P = 0. The pointer counts once (F2 only latches).
+   WHAT A START PLAYS is thunder_live_clock_plan's options (a SONG play: mode, row, loop, pdc ...; `t0` and `count_in` are ignored: t0 = NOW, no count-in); without a plan, the options of the last thunder_live_play of this host;
+   without either, SONG from row 0 with the defaults. The song must be published (else the request is counted in `play_errors` and nothing plays). The ring holds 1024 records (a full ring drops the NEWEST and counts it: `dropped`).
+   Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
+#define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
+#define THUNDER_LIVE_CLOCK_ROWS_MAX 512
+typedef struct thunder_live_clock_row {   /* one row of the page's block table (blockBeats): the song row and its beat from the block's top */
+  int32_t row;                            /* 0 .. 255 */
+  int32_t reserved;                       /* must be 0 */
+  double beat;                            /* >= 0, finite */
+} thunder_live_clock_row;
+typedef struct thunder_live_clock_status {
+  uint32_t size;                          /* the caller's sizeof, set before the call; fields past it are not written */
+  int32_t on;                             /* follow enabled */
+  int32_t running;                        /* a Start was seen and no Stop since */
+  int32_t slave;                          /* a play follows the clock */
+  double ext_bpm;                         /* the last valid estimate (0: none yet) */
+  uint64_t ticks, dropped, ignored;       /* clock ticks applied; records the full ring dropped; records from another source */
+  uint64_t starts, continues, stops;      /* FA, FB, FC applied */
+  uint64_t no_plan, play_errors, req_dropped;   /* a Start played from the defaults (no plan and no earlier play) / play() refused it / the request ring was full */
+} thunder_live_clock_status;
+/* CONTROL. Follow on / off (the page's `midi.clkIn`; the shells send it with midi.cfg `clockIn`). Applied at the top of the next quantum (the state starts from nothing: no Start seen, no tempo); the ring of clock_in
+   opens at once. Off drops what is queued. E_BUSY: command ring full, nothing changed. */
+int thunder_live_clock_enable(thunder_live* L, int on);
+/* CONTROL. What a Start plays and the page's block table for a Continue. `o`: a thunder_live_play_opts as for thunder_live_play (validated the same way; NULL clears the plan), `rows` / `n`: 0 .. THUNDER_LIVE_CLOCK_ROWS_MAX
+   entries (rows NULL with n 0: none). Replaces the previous plan. Errors: E_ARG (bad options, a row outside 0 .. 255, a beat that is negative or not finite, reserved not 0, n out of range), E_MEMORY. */
+int thunder_live_clock_plan(thunder_live* L, const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);
+/* CLOCK-IN thread (one thread at a time). One MIDI message: bytes[0] = F8 / FA / FB / FC (n >= 1) or F2 with its two data bytes (n = 3); any other status is ignored (returns 0). `src`: the input port's token (any
+   value; the shell's port token). `ns`: the OS time of the message in nanoseconds (the page's timeStamp * 1e6; the tempo estimate uses the DIFFERENCES, so any monotonic clock). `host_frame`: the host frame being RENDERED when
+   the message arrived (the shell's hostFrameAt(ns)); the core takes the output latency off it so that our beat is HEARD with the tick (the page's p2a), or -1 when not known. Returns 0 (queued, or ignored), E_STATE (follow is off or the handle is dead), E_ARG, E_BUSY (ring full: counted, the record is lost). */
+int thunder_live_clock_in(thunder_live* L, uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t host_frame);
+/* ANY thread. Fills `out` (its `size` first; E_ARG for a NULL or a size below 4). */
+int thunder_live_clock_status_get(const thunder_live* L, thunder_live_clock_status* out);
 
 /* ---- 9. TEST ONLY ------------------------------------------------------------------------------------------------------------------------------------------ */
 

@@ -30,6 +30,10 @@
 #define THUNDER_LIVE_CAP_STRETCH 0x1000000u   /* live.h (n1/live-stretch); a header without it never reports the bit, so a stretched song keeps falling back */
 #endif
 
+#ifndef THUNDER_LIVE_CAP_CLOCK_FOLLOW
+#define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* live.h (n1/clock-follow); a header without it never reports the bit, so a song with clock follow on keeps falling back */
+#endif
+
 namespace tpa {
 
 namespace {
@@ -99,7 +103,7 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
     for (size_t t = 0; t < tfx.size() && t < (size_t)kSongNT; t++) scan(tfx.at(t).isArr() ? tfx.at(t) : Json(), "track " + std::to_string(t + 1));
     scan(S.arr("mfx"), "master");
     if (n) add(r, "notes-from", "a pump effect takes its notes from a track (" + where + (n > 1 ? " and " + std::to_string(n - 1) + " more" : "") + "), which the new engine does not host"); }
-  if (ctx.clockIn) add(r, "clock-follow", "the page follows an external MIDI clock, which the new engine does not");
+  if (ctx.clockIn && !(caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW)) add(r, "clock-follow", "the page follows an external MIDI clock, which this engine does not");   // n1/clock-follow: the core follows the clock (live.h section 10) where the caps say so
   // kit voices. No kit: no verdict (pending) however clean the song looks (verify-n2 F6); the shell asks again after kit.load.
   if (kitJson.empty()) { r.pending = true; r.ok = false; r.reasons.push_back({"no-kit", "the kit has not been loaded yet, so the pads cannot be judged"}); return r; }
   {

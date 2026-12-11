@@ -42,6 +42,10 @@ template <class Recv> int midiInSessionReset(MidiInParser& p, Recv recv) {
   return n;
 }
 
+// n1/clock-follow: True for the messages the core's clock follow takes: Clock / Start / Continue / Stop (F8, FA, FB, FC) and Song Position Pointer (F2, 3 bytes). With follow on the shell hands these to
+// LiveEngine::clockIn instead of sending them to the page.
+inline bool midiInIsClock(const MidiInMsg& m) { return m.len >= 1 && (m.b[0] == 0xF8 || m.b[0] == 0xFA || m.b[0] == 0xFB || m.b[0] == 0xFC || (m.b[0] == 0xF2 && m.len == 3)); }
+
 // True for a message the page's notes / pads depend on (a note-on or note-off): the shell's queue keeps these when it must drop something.
 bool midiInIsNote(const MidiInMsg& m);
 
