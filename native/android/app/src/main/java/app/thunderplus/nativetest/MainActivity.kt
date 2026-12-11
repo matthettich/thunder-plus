@@ -89,7 +89,8 @@ class MainActivity : Activity() {
         WebFiles.floorHook = { on -> saveHold = on; applyFloor() }   // main thread (WebFiles posts it)
         WebFiles.attachWeb(webView)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
-        SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND)
+        DriveAuth.install(this, webView)  // n1/android-drive-oauth: only with a Drive client id (empty = nothing added)
+        if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND); the Drive sign-in redirect is not one
         if (Build.VERSION.SDK_INT >= 33) registerBack()
         webView.loadUrl(base + "index.html")
         if (UpdateCheck.checkOnStart(this)) runUpdateCheck(false)   // only when the owner switched it on
@@ -109,7 +110,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); SongFiles.onIntent(this, intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent) }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -166,7 +167,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
-        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
+        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
     /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */
