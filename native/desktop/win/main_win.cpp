@@ -38,6 +38,12 @@
 #include "text_util.h"
 #include "window_state.h"
 
+#ifndef THUNDER_DRIVE_CLIENT_ID
+#define THUNDER_DRIVE_CLIENT_ID ""        // n1/desktop-drive-oauth: set by CMake (THUNDER_DRIVE_CLIENT_ID); "" = Drive sign-in off
+#endif
+#ifndef THUNDER_DRIVE_CLIENT_SECRET
+#define THUNDER_DRIVE_CLIENT_SECRET ""
+#endif
 #ifndef THUNDER_APP_VERSION
 #define THUNDER_APP_VERSION "0.0.0"
 #endif
@@ -163,6 +169,43 @@ class WinPlatform : public tpd::IPlatform {
         }
         if (ok) *body = std::move(out);
       }
+    }
+    if (req) WinHttpCloseHandle(req);
+    if (con) WinHttpCloseHandle(con);
+    if (ses) WinHttpCloseHandle(ses);
+    return ok;
+  }
+  // n1/desktop-drive-oauth (drive_auth.h): Google's consent page in the system browser (UI thread, from start()); the token exchange is one WinHTTP POST to oauth2.googleapis.com (worker thread; same timeouts as httpGet).
+  bool openAuthUrl(const std::string& url) override {
+    if (g_selftest || g_cdpPort > 0 || url.rfind(tpd::driveauth::kAuthPrefix, 0) != 0) return false;
+    return (INT_PTR)ShellExecuteW(nullptr, L"open", W(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
+  bool httpPostForm(const std::string& url, const std::string& form, std::string* body) override {
+    if (g_selftest || url != tpd::driveauth::kTokenEndpoint) return false;
+    const std::wstring wu = W(url);
+    URL_COMPONENTSW uc{}; uc.dwStructSize = sizeof uc; uc.dwSchemeLength = uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(wu.c_str(), (DWORD)wu.size(), 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) return false;
+    const std::wstring host(uc.lpszHostName, uc.dwHostNameLength), path(uc.lpszUrlPath, uc.dwUrlPathLength + uc.dwExtraInfoLength);
+    bool ok = false;
+    HINTERNET ses = WinHttpOpen(L"thunder-plus-desktop", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!ses) ses = WinHttpOpen(L"thunder-plus-desktop", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET con = nullptr, req = nullptr;
+    if (ses) {
+      WinHttpSetTimeouts(ses, 5000, 5000, 6000, 8000);
+      con = WinHttpConnect(ses, host.c_str(), uc.nPort, 0);
+      if (con) req = WinHttpOpenRequest(con, L"POST", path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    }
+    if (req && WinHttpSendRequest(req, L"Content-Type: application/x-www-form-urlencoded\r\n", (DWORD)-1L, (LPVOID)form.data(), (DWORD)form.size(), (DWORD)form.size(), 0) && WinHttpReceiveResponse(req, nullptr)) {
+      std::string out; DWORD avail = 0; ok = true;   // any HTTP status counts: Google's errors are JSON with a 400
+      for (;;) {
+        if (!WinHttpQueryDataAvailable(req, &avail)) { ok = false; break; }
+        if (avail == 0) break;
+        if (out.size() + avail > ((size_t)1 << 20)) { ok = false; break; }
+        std::string chunk(avail, '\0'); DWORD got = 0;
+        if (!WinHttpReadData(req, &chunk[0], avail, &got) || got == 0) { ok = false; break; }
+        out.append(chunk, 0, got);
+      }
+      if (ok) *body = std::move(out);
     }
     if (req) WinHttpCloseHandle(req);
     if (con) WinHttpCloseHandle(con);
@@ -478,6 +521,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   o.midi = [] { return tpd::makeWinMmBackend(); };   // H7: plain WinMM (shared/midi_winmm.cpp); hot-plug: WM_DEVICECHANGE below + the manager's 3 s scan
   o.requestFlush = [] { PostMessageW(g_hwnd, WM_FLUSH, 0, 0); };
   o.deliver = [](const std::string& text) { if (g_web) g_web->PostWebMessageAsString(W(text).c_str()); };
+  o.driveClientId = THUNDER_DRIVE_CLIENT_ID; o.driveClientSecret = THUNDER_DRIVE_CLIENT_SECRET;   // n1/desktop-drive-oauth
   o.sweep = g_cdpPort > 0;   // N4: only a sweep run (--cdp-port) tells the page it may install its ?seqtest harness
   o.selfTest = g_selftest;   // S-3: the page's "S:" verdict ends the process only under --selftest
   o.onSelfTest = [](bool ok, const std::string& rep) { finishSelfTest(ok, rep); };

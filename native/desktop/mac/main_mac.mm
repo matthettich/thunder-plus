@@ -28,6 +28,12 @@
 #include "text_util.h"
 #include "window_state.h"
 
+#ifndef THUNDER_DRIVE_CLIENT_ID
+#define THUNDER_DRIVE_CLIENT_ID ""        // n1/desktop-drive-oauth: set by CMake (THUNDER_DRIVE_CLIENT_ID); "" = Drive sign-in off
+#endif
+#ifndef THUNDER_DRIVE_CLIENT_SECRET
+#define THUNDER_DRIVE_CLIENT_SECRET ""
+#endif
 #ifndef THUNDER_APP_VERSION
 #define THUNDER_APP_VERSION "0.0.0"
 #endif
@@ -102,6 +108,28 @@ class MacPlatform : public tpd::IPlatform {
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
     NSURLSessionDataTask* t = [[NSURLSession sharedSession] dataTaskWithRequest:rq completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
       if (!e && d && [r isKindOfClass:[NSHTTPURLResponse class]] && ((NSHTTPURLResponse*)r).statusCode == 200 && d.length <= (4u << 20)) { got.assign((const char*)d.bytes, d.length); ok = true; }
+      dispatch_semaphore_signal(sem);
+    }];
+    [t resume];
+    if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC))) != 0) { [t cancel]; return false; }
+    if (ok) *body = std::move(got);
+    return ok;
+  }
+  // n1/desktop-drive-oauth (drive_auth.h): Google's consent page in the system browser (called on the main thread by start()); the token exchange is one HTTPS POST to oauth2.googleapis.com (worker thread; 10 s cap).
+  bool openAuthUrl(const std::string& url) override {
+    if (selftest || url.rfind(tpd::driveauth::kAuthPrefix, 0) != 0) return false;
+    NSURL* u = [NSURL URLWithString:N(url)]; return u && [[NSWorkspace sharedWorkspace] openURL:u];
+  }
+  bool httpPostForm(const std::string& url, const std::string& form, std::string* body) override {
+    if (selftest || url != tpd::driveauth::kTokenEndpoint) return false;
+    NSURL* u = [NSURL URLWithString:N(url)]; if (!u) return false;
+    NSMutableURLRequest* rq = [NSMutableURLRequest requestWithURL:u cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:8];
+    rq.HTTPMethod = @"POST"; rq.HTTPBody = [NSData dataWithBytes:form.data() length:form.size()];
+    [rq setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"]; [rq setValue:@"thunder-plus-desktop" forHTTPHeaderField:@"User-Agent"];
+    __block bool ok = false; __block std::string got;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    NSURLSessionDataTask* t = [[NSURLSession sharedSession] dataTaskWithRequest:rq completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
+      if (!e && d && [r isKindOfClass:[NSHTTPURLResponse class]] && d.length <= (1u << 20)) { got.assign((const char*)d.bytes, d.length); ok = true; }   // any HTTP status: Google's errors are JSON with a 400
       dispatch_semaphore_signal(sem);
     }];
     [t resume];
@@ -209,6 +237,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
   tpd::ShellCore::Options o; o.nullAudio = _nullAudio; o.version = THUNDER_APP_VERSION; o.audio = [] { return tpd::makeMiniaudioOut(); };
   o.devices = tpd::makeMiniaudioEnumerator(); o.input = [] { return tpd::makeMiniaudioIn(); }; o.midi = [] { return tpd::makeCoreMidiBackend(); };   // H7: device list, every input channel, CoreMIDI (the backend is made on the main thread: CoreMIDI delivers hot-plug notifications on its run loop)
   o.a5LogPath = _a5Log;
+  o.driveClientId = THUNDER_DRIVE_CLIENT_ID; o.driveClientSecret = THUNDER_DRIVE_CLIENT_SECRET;   // n1/desktop-drive-oauth
   { NSString* ver = @THUNDER_APP_VERSION; o.autoUpdateCheck = !_selftest && !_nullAudio && [ver rangeOfString:@"-"].location == NSNotFound; }   // H8: a release build looks for a newer release by itself; dev builds (0.0.0-native.N) and CI runs do not
   TPDApp* me = self;
   o.requestFlush = [me] { dispatch_async(dispatch_get_main_queue(), ^{ [me flushToPage]; }); };

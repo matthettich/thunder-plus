@@ -31,6 +31,7 @@ class ShellCore {
     AudioOutFactory audio;                                    // the shell's real output (miniaudio); used unless nullAudio
     std::function<void()> requestFlush;                       // ANY thread: arrange for flush() to run on the UI thread soon (PostMessage / dispatch_async)
     std::function<void(const std::string& text)> deliver;     // UI thread: run window.__thunderRecv(<text as a JS string>) in the page
+    std::string driveClientId, driveClientSecret;             // n1/desktop-drive-oauth: the Drive sign-in's Google Desktop-app OAuth client (build-time); "" id = the page sees drive.auth false
     bool sweep = false;                                       // N4: a UI-sweep run (Mac --sweep-dir, Windows --cdp-port): the bridge exposes thunderDesktop.sweep = true so the page installs its ?seqtest harness. Never set on a normal launch
     bool selfTest = false;                                    // --selftest: only then is an "S:" message the selftest verdict (S-3); in a normal run it is dropped
     std::function<void(bool ok, const std::string& report)> onSelfTest;   // UI thread: the selftest verdict (called only when selfTest is set)
