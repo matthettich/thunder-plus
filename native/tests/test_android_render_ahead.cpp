@@ -579,7 +579,8 @@ int main() {
     G.setRendererHooks(hg);
     G.startThreads();
     G.setAheadFloor(24); CHECK(waitFor([&] { return G.ringFill() == 24 * 128; }, 3000), "filled to 24 q: %d", G.ringFill());
-    auto stallOnce = [&] { const int n0 = stl.n; stl.once = true; for (int k = 0; k < 10; k++) G.render(d128.data(), 128, nowNs()); waitFor([&] { return stl.n.load() > n0; }, 3000); CHECK(waitFor([&] { return G.aheadFull(); }, 3000), "refilled"); };
+    // n1/render-ahead-flake: the renderer is PARKED while the 10 reads drain the ring, then released with the hold armed. Unparked early, it woke after the first read, refilled to the target at once (so the engine's "still under target after this quantum" test was false and the 40 ms hold was, rightly, not a stall: the check read 0.3 ms) whenever the sanitizer-slowed test thread was slower than the renderer. Parked, the first quantum after the release always ends 9 quanta under target.
+    auto stallOnce = [&] { const int n0 = stl.n; G.parkRenderer(); for (int k = 0; k < 10; k++) G.render(d128.data(), 128, nowNs()); stl.once = true; G.unparkRenderer(); waitFor([&] { return stl.n.load() > n0; }, 3000); CHECK(waitFor([&] { return G.aheadFull(); }, 3000), "refilled"); };
     stallOnce();   // shown
     CHECK(G.aheadStats(false).hidGapMaxNs == 0, "a gap while shown is not counted: %.1f ms", (double)G.aheadStats(false).hidGapMaxNs * 1e-6);
     G.setHidden(true); stallOnce();
