@@ -150,7 +150,7 @@ class BlipDrum : public Module {
         const int j = k + 1; const double pj = p[bdRows + 0 * 8 + (j - 1)] * js_pow(2, p[bdLfoD] * js_sin(2 * kPi * (lph_ + k * .125)));
         BlipP q; q.pitch = pj; q.kick = p[bdRows + 1 * 8 + (j - 1)]; q.kickT = p[bdKickT]; q.fm = p[bdRows + 2 * 8 + (j - 1)]; q.fmR = p[bdFmR]; q.ring = p[bdRows + 3 * 8 + (j - 1)]; q.ringF = pj * p[bdRingR];
         q.noise = p[bdRows + 4 * 8 + (j - 1)]; q.click = .15 + p[bdRows + 1 * 8 + (j - 1)] * .3; q.decay = p[bdRows + 5 * 8 + (j - 1)] * p[bdDec]; q.drive = 0; q.filt = p[bdRows + 7 * 8 + (j - 1)]; q.res = .25;
-        v.set(q); v.trig(1);
+        v.set(q); v.trig(1); hit_[k] = 1.f;   // (hit_: n1/chains-show, the display only)
       }
       if (!v.on) continue;
       B.fill(0); v.render(B, 0, n, p[bdRows + 6 * 8 + k]);
@@ -172,8 +172,16 @@ class BlipDrum : public Module {
     const double lv = p[bdLevel], dr = p[bdDrive] * 6, dn = truthy(dr) ? 1 / js_tanh(dr) : 1;
     if (truthy(dr)) for (int i = 0; i < n; i++) { oL[i] = js_tanh(oL[i] * dr) * dn * lv; oR[i] = js_tanh(oR[i] * dr) * dn * lv; }
     else for (int i = 0; i < n; i++) { oL[i] = oL[i] * lv; oR[i] = oR[i] * lv; }
+    for (int k = 0; k < 8; k++) hit_[k] = (float)((double)hit_[k] * .9);   // st.hit (a Float32Array) *= .9
+  }
+  // the JS show: per voice max(st.hit[k], v.on ? min(1, v.env || 0) : 0), 8 values; nothing starts over (n1/chains-show)
+  int show(float* out, int max) override {
+    if (max < 8) return 0;
+    for (int k = 0; k < 8; k++) { const BlipVoice& v = v_[(size_t)k]; const double e0 = (v.env == v.env && v.env != 0) ? v.env : 0, e = v.on ? (e0 < 1 ? e0 : 1) : 0, h = hit_[k]; out[k] = (float)(h > e ? h : e); }
+    return 8;
   }
  private:
+  float hit_[8] = {};
   std::vector<BlipVoice> v_; int lg_[8] = {}; F32 d_, buf_; int dw_ = 0; double lp0_ = 0, lp1_ = 0, lph_ = 0; bool dOn_ = false;
 };
 
@@ -212,6 +220,12 @@ class Life : public Module {
       for (int k = 0; k < 8; k++) outp(io, k)[i] = (f >> k) & 1;
       outp(io, 8)[i] = f ? 1 : 0; outp(io, 9)[i] = cnt_ / 8.0;
     }
+  }
+  // the JS show: [st.x, st.gen, the 8 rows of the grid as it is now (bit x = column x)], 10 values; nothing starts over (n1/chains-show)
+  int show(float* out, int max) override {
+    if (max < 10) return 0;
+    out[0] = (float)x_; out[1] = (float)gen_; for (int y = 0; y < 8; y++) out[2 + y] = (float)cur_[y];
+    return 10;
   }
  private:
   void load(const double* p) { for (int y = 0; y < 8; y++) { cur_[y] = (uint16_t)(i32(p[7 + y]) & 0xffff); prev_[y] = 0; } gen_ = 0; }

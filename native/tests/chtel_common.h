@@ -19,6 +19,31 @@ inline std::string chtelPatch() {
   }
   return "{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + m + "],\"cables\":[" + c + "]}";
 }
+// n1/chains-show: every module type with a native show() (CHAINS-TELEMETRY.md section 4), on track 1's chain:
+//   i1 -> x1 (mixer, in1) -> s1 (smixer, in1; In 1 R from i1's outR) -> x2 (mixer: s1, the Blip drum b1, the Expressions e1 and e2) -> k1 (Sidechain Comp) -> p1 (comp, Pressure) -> t1 (transient)
+//   -> q1 (ott) -> v1 (morph) -> o1 (Chain Out); Life f1 (gates 1..8) -> b1's triggers; e1 = "a * k1" of i1, e2 a text that does not compile; Sidechain Out so1 from i1 (send 1); Sidechain In n1 (Source:
+//   track 1, not patched: it runs only while watched). Track 2: i2 -> o2.
+inline std::string chtelShowPatch() {
+  std::string m, c;
+  auto mod = [&](const std::string& id, const char* type, const std::string& params, const std::string& extra = "") { m += std::string(m.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"type\":\"" + type + "\",\"params\":{" + params + "}" + extra + "}"; };
+  auto cab = [&](const std::string& a, const std::string& ap, const std::string& b, const std::string& bp) { c += std::string(c.empty() ? "" : ",") + "{\"from\":[\"" + a + "\",\"" + ap + "\"],\"to\":[\"" + b + "\",\"" + bp + "\"]}"; };
+  mod("i1", "trackIn", "\"track\":1,\"pre\":0"); mod("x1", "mixer", "\"chans\":1"); mod("s1", "smixer", "\"chans\":1"); mod("f1", "life", ""); mod("b1", "blipdrum", "");
+  mod("e1", "expr", "\"k1\":1", ",\"text\":\"a * k1\""); mod("e2", "expr", "", ",\"text\":\"a * (\""); mod("x2", "mixer", "\"chans\":4");
+  mod("k1", "sccomp", ""); mod("p1", "comp", ""); mod("t1", "transient", ""); mod("q1", "ott", ""); mod("v1", "morph", ""); mod("o1", "chainOut", "\"track\":1,\"level\":1");
+  mod("so1", "scout", "\"snd\":1,\"level\":1"); mod("n1", "scin", "\"sck\":9");
+  mod("i2", "trackIn", "\"track\":2,\"pre\":0"); mod("o2", "chainOut", "\"track\":2,\"level\":1");
+  cab("i1", "out", "x1", "in1"); cab("x1", "out", "s1", "in1"); cab("i1", "outR", "s1", "in1R");
+  for (int k = 1; k <= 8; k++) cab("f1", "g" + std::to_string(k), "b1", "t" + std::to_string(k));
+  cab("i1", "out", "e1", "a"); cab("i1", "out", "e2", "a");
+  cab("s1", "out", "x2", "in1"); cab("b1", "out", "x2", "in2"); cab("e1", "out", "x2", "in3"); cab("e2", "out", "x2", "in4");
+  cab("x2", "out", "k1", "in");
+  const char* ch[] = {"k1", "p1", "t1", "q1", "v1", "o1"};
+  for (int k = 0; k + 1 < 6; k++) { cab(ch[k], "out", ch[k + 1], "in"); if (k) cab(ch[k], "outR", ch[k + 1], "inR"); }
+  cab("i1", "out", "so1", "in"); cab("i1", "outR", "so1", "inR");
+  cab("i2", "out", "o2", "in"); cab("i2", "outR", "o2", "inR");
+  return "{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + m + "],\"cables\":[" + c + "]}";
+}
+inline std::string chtelShowSong() { std::string s = chlvlSong(); return s.substr(0, s.find("\"chainPatch\":")) + "\"chainPatch\":" + chtelShowPatch() + "}"; }
 inline std::string chtelSong() { std::string s = chlvlSong(); return s.substr(0, s.find("\"chainPatch\":")) + "\"chainPatch\":" + chtelPatch() + "}"; }
 }  // namespace lt
 #endif
