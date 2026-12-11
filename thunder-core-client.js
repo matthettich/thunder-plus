@@ -449,21 +449,24 @@
     on('err', function (m) {
       if (!m) return;
       if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }
+      if (m.where === 'waves.edit') { onWavesEditErr(m); return; }   // build 803: a refused waves.edit is that edit only
+      if (m.where === 'chains.tel') { onChTelErr(m); return; }   // build 803: and chains.tel the read-outs only
       if (m.where === 'scope.want') { onScopeErr(m); return; }   // build 802: a refused scope.want is the scope only   // build 801: a refused hand-played note is that note only
       if (m.fatal) return died('' + (m.where || 'error'));
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
-    on('scope', onScope);   // build 802: the master's samples for the scope / spectrum screens
+    on('scope', onScope);
+    on('chains.tel', onChTel);   // build 803: the chains screen's read-outs from the native engine   // build 802: the master's samples for the scope / spectrum screens
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset(); scopeDown();   // (the shell's follow is off again with the engine)
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset(); scopeDown(); chTelDown();   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -530,6 +533,7 @@
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
     NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
+    WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; chTelDown();   // build 803: a fresh hello: waves.edit and chains.tel are tried again
     SC.refused = false; SC.errN = 0; scopeUp();   // build 802: and scope.want (a shell that has the tap holds none after a hello: the wish goes again)
     ckTimer(clockFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
@@ -1232,8 +1236,45 @@
     return o;
   };
   NC.scopeState = function () { return { sent: SC.sent, leases: Object.keys(SC.leases), win: SC.win ? SC.win.id : 0 }; };
+  /* WAVES LIVE EDITS ON THE NATIVE ENGINE (build 803; hello caps.wavesEdit; native #768, docs/port/WAVES-LIVE-NOTES.md "Live edits" on n1/waves-live-edits): while a native PLAY runs, every edit the waves screen sends to the live nodes
+     (the page's `{ed}` op, see wvLiveMod) also goes as `waves.edit {ed, doc?}`. `doc` is the patch AFTER the edit, sent for a structural op (text / add / remove / connect / disconnect, or a param naming `lab`); a parameter op goes alone.
+     No cap, no native PLAY, engine down: nothing is sent (the page's own nodes are the only ones). An `err` where:'waves.edit' is that edit only. */
+  var WE = { refused: false, errN: 0 };
+  function wavesEditCap() { return !!(NC.on && NC.caps && NC.caps.wavesEdit === true && !WE.refused); }
+  NC.wavesEdit = function (ed, doc) {
+    if (!wavesEditCap() || !tc || down() || !playSent || !ed || typeof ed !== 'object' || typeof ed.op !== 'string') return false;
+    var m = { t: 'waves.edit', ed: ed };
+    if (doc && typeof doc === 'object') m.doc = doc;
+    send(m); return true;
+  };
+  function onWavesEditErr(m) {
+    if (WE.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
+    if (/not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) WE.refused = true;
+  }
+  /* CHAINS READ-OUTS FROM THE NATIVE ENGINE (build 803; hello caps.chainsTel; native #769, docs/port/CHAINS-TELEMETRY.md on n1/chains-readouts): while a native PLAY runs and the chains screen is visible (host.chWant() names tracks, METERS on)
+     `chains.tel {on:true}` (every track's node, merged by the core as the page merges its engines) is sent once; `{on:false}` when the screen is hidden, STOP, METERS off or the engine goes down. Looked at from mtrNote (the 100 ms / 500 ms ticks and every
+     stop / start). `chains.tel` events {mods, shows, jacks, byp} go to host.chTelIn(frame) (the page stamps them and drops a frame older than 500 ms); `load` stays the page's own. */
+  var CT = { sent: null, refused: false, errN: 0 };
+  function chTelCap() { return !!(NC.on && NC.caps && NC.caps.chainsTel === true && !CT.refused); }
+  function chTelNote() {
+    if (!chTelCap() || !tc || down()) return;
+    var on = playSent && !mtrHold() && chainsWish().length > 0, sg = on ? 'on' : 'off';
+    if (CT.sent === sg || (CT.sent === null && !on)) return;   // nothing was ever asked and nothing is wanted: the shell's own state stands
+    CT.sent = sg; send(on ? { t: 'chains.tel', on: true } : { t: 'chains.tel', on: false });
+  }
+  function chTelDown() { CT.sent = null; }   // the engine went down / came back / hello: it holds no watching: the wish goes again at the next look
+  function onChTelErr(m) {
+    if (CT.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
+    if (/not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) CT.refused = true;
+    CT.sent = null;   // (E_BUSY: sent again at the next tick)
+  }
+  function onChTel(m) {
+    if (!m || CT.sent !== 'on' || !playSent || typeof host.chTelIn !== 'function') return;
+    var ar = function (a) { return Array.isArray(a) ? a : []; };
+    try { host.chTelIn({ mods: ar(m.mods), shows: ar(m.shows), jacks: ar(m.jacks), byp: ar(m.byp) }); } catch (e) { log('native core client: chTelIn failed', e); }
+  }
   function mtrNote(force) {
-    ckNote(); metNote(false); llNote(false);
+    ckNote(); metNote(false); llNote(false); chTelNote();
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -1248,7 +1289,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { noteReset(); scopeReset(); NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
