@@ -59,7 +59,8 @@ object RecInput {
     private fun audioBody(): JSONObject {
         val sr = LiveEngine.sampleRate
         val outLat = (FlatJson.num(LiveNative.nativeStatus(), "outLat") ?: 0.0).toInt()
-        val audio = JSONObject().put("open", LiveEngine.active).put("name", "Android output").put("id", "").put("sr", sr).put("buf", 0).put("latOut", outLat).put("latHw", 0).put("exclusive", false).put("shared", false)
+        val ctx = appCtx
+        val audio = JSONObject().put("open", LiveEngine.active).put("name", if (ctx != null) OutDevices.audioName(ctx) else "Android output").put("id", OutDevices.audioId()).put("sr", sr).put("buf", OutDevices.audioBuf()).put("latOut", outLat).put("latHw", 0).put("exclusive", false).put("shared", false)
         val info = parse(RecNative.nativeRecInfo())
         val input = if (info.optBoolean("open", false) && !info.optBoolean("lost", false)) {
             val i = info.optJSONObject("info") ?: JSONObject()
@@ -73,12 +74,15 @@ object RecInput {
     fun devList(ctx: Context): JSONObject {
         val rows = deviceRows(ctx)
         lastListJs = rows.toString()
-        return withAudio(JSONObject().put("ok", true).put("devices", rows).put("out", "").put("in", wantedIn))
+        return withAudio(JSONObject().put("ok", true).put("devices", rows).put("out", OutDevices.wantedOut(ctx)).put("in", wantedIn))
     }
 
     private fun deviceRows(ctx: Context): JSONArray {
         val named = try { RecDevices.fromAudioManager(ctx) } catch (e: Exception) { Log.i(TAG, "AudioManager: $e"); emptyList() }
-        return RecDevices.list(try { JSONArray(RecNative.nativeRecDevices()) } catch (e: Exception) { JSONArray() }, named)
+        val ins = RecDevices.list(try { JSONArray(RecNative.nativeRecDevices()) } catch (e: Exception) { JSONArray() }, named)
+        val outs = OutDevices.deviceRows(ctx)   // n1/android-devices: the outputs follow the inputs, in the same rows shape
+        for (i in 0 until outs.length()) ins.put(outs.get(i))
+        return ins
     }
 
     // ---- hot-plug (the desktop's devWatch / devFallback): an AudioDeviceCallback tells the bridge worker, which sends `dev changed` and closes an open input that went away ----------------
@@ -89,8 +93,8 @@ object RecInput {
         try {
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return
             val cb = object : android.media.AudioDeviceCallback() {
-                override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { if (added?.any { it.isSource } != false) post() }
-                override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { if (removed?.any { it.isSource } != false) post() }
+                override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { if (added?.any { it.isSource || it.isSink } != false) post() }   // n1/android-devices: outputs too
+                override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { if (removed?.any { it.isSource || it.isSink } != false) post() }
             }
             am.registerAudioDeviceCallback(cb, android.os.Handler(android.os.Looper.getMainLooper()))
             devCb = cb
@@ -142,9 +146,12 @@ object RecInput {
         setMic(false)
     }
 
-    fun devOpen(ctx: Context, c: BridgeTranslator.LiveCall.DevOpen, emit: (String) -> Unit, err: (String, String) -> Unit): JSONObject {
+    fun devOpen(ctx: Context, c: BridgeTranslator.LiveCall.DevOpen, emit: (String) -> Unit, err: (String, String) -> Unit, rebuildEngine: () -> Boolean): JSONObject {
         var inErr = ""
         appCtx = ctx.applicationContext
+        // n1/android-devices: the output first (the desktop's order: the input then opens at the engine's rate); the same {ok:false, error, err} refusal
+        val o = OutDevices.open(ctx, c.hasOut, c.outId, c.buf, c.sr, rebuildEngine, emit)
+        if (!o.ok) { err("dev.open", o.error); return failBody(o.error) }
         if (c.hasIn) {
             wantedIn = c.inId
             if (c.inId.isEmpty()) closeKeepTake("the input was closed", emit)
@@ -166,7 +173,7 @@ object RecInput {
                 }
             }
         }
-        val body = withAudio(JSONObject().put("ok", true).put("rebuilt", false).put("fellBack", false).put("requested", "")
+        val body = withAudio(JSONObject().put("ok", true).put("rebuilt", o.rebuilt).put("fellBack", o.fellBack).put("requested", o.requested)
             .put("exclusive", false).put("shared", c.exclusive))
         if (c.exclusive) body.put("why", "exclusive mode is not available on Android")
         if (inErr.isNotEmpty()) body.put("inError", inErr)

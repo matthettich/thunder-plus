@@ -106,6 +106,10 @@ object LiveNative {
     // ---- H1c ----
     /** Rebuilds the OUTPUT STREAM at the engine's rate and keeps the host (song, pads, rate). Stops the transport first and does not restart it. The rate, or a negative code (the host ended too when -1). */
     external fun nativeReopenStream(): Int
+    /** n1/android-devices (dev.open): the output the NEXT [nativeStart] / [nativeReopenStream] opens: AAudio device id (AudioDeviceInfo.id; 0 = the system default), callback frames (0 = AAudio's burst; else 16..8192), rate (0 = the device's own; only a start uses it). */
+    external fun nativeSetOutput(id: Int, buf: Int, sr: Int)
+    /** What opened: {"id": the AAudio id (0 = default), "buf", "cb": the last callback's frames, "fell": the wanted device did not open and the default did (with [take] true the call clears it: one reader says it once), "from": that device's id}. */
+    external fun nativeOutState(take: Boolean): String
     /** {"calls", "state" (miniaudio's, 3 = started), "sr", "duck"} or "{}" without a host. */
     external fun nativeStreamState(): String
     /** The shell's output gain, 0..1 (audio-focus ducking), ramped in 150 ms by the audio thread. */

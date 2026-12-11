@@ -105,7 +105,7 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.Hello -> hello(ctx, c)
             // REC (c): the audio input (RecInput.kt). Each is an ask: the reply carries the desktop's fields; a refusal is {ok:false, error, err}.
             is BridgeTranslator.LiveCall.DevList -> reply(c.id, RecInput.devList(ctx))
-            is BridgeTranslator.LiveCall.DevOpen -> reply(c.id, RecInput.devOpen(ctx, c, ::emit, ::err))
+            is BridgeTranslator.LiveCall.DevOpen -> reply(c.id, RecInput.devOpen(ctx, c, ::emit, ::err) { engineReset(ctx) })
             is BridgeTranslator.LiveCall.RecArm -> reply(c.id, RecInput.recArm(ctx, c))
             is BridgeTranslator.LiveCall.RecStart -> reply(c.id, RecInput.recStart())
             is BridgeTranslator.LiveCall.RecStop -> reply(c.id, RecInput.recStop())
@@ -145,7 +145,7 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.PdcSet -> check("pdc.set", LiveNative.nativePdcSet(c.mode))
             is BridgeTranslator.LiveCall.LowLat -> check("lowlat.set", LiveNative.nativeLowLat(c.on))
             is BridgeTranslator.LiveCall.Metro -> check("metro", LiveNative.nativeMetro(c.on, c.level.toFloat(), c.every))
-            is BridgeTranslator.LiveCall.EngineReset -> engineReset(ctx)
+            is BridgeTranslator.LiveCall.EngineReset -> { engineReset(ctx) }
             is BridgeTranslator.LiveCall.KitLoad -> {
                 val r = LiveNative.nativeKitLoad(c.raw)
                 if (!(FlatJson.bool(r, "ok") ?: false)) { err("kit.load", FlatJson.str(r, "err").orEmpty().ifEmpty { "rc " + FlatJson.num(r, "rc") }); return }
@@ -222,8 +222,9 @@ object LiveBridge {
         }
         // 1 Dec: a NEW page knows nothing of a run the engine still plays (the screen was closed and opened again while a song played): its PLAY would layer over it. The run ends and a remembered resume is dropped.
         LiveSession.disarm(); stopIfSounding()
-        RecInput.watch(ctx) { exec.execute { try { RecInput.devChanged(ctx, ::emit) } catch (e: Throwable) { Log.i(TAG, "devChanged: $e") } } }   // REC (c): hot-plug `dev` events (idempotent)
+        RecInput.watch(ctx) { exec.execute { try { RecInput.devChanged(ctx, ::emit); OutDevices.devChanged(ctx, ::emit) } catch (e: Throwable) { Log.i(TAG, "devChanged: $e") } } }   // REC (c): hot-plug `dev` events (idempotent)
         RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
+        OutDevices.resetSession(); OutDevices.afterStart(ctx, ::emit)   // n1/android-devices: a saved output that was not there (the default plays) is said once, as the desktop's devEvents
         val caps = LiveNative.nativeCaps()
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
@@ -231,7 +232,7 @@ object LiveBridge {
             .put("sr", LiveEngine.sampleRate).put("outLat", (FlatJson.num(LiveNative.nativeStatus(), "outLat") ?: 0.0).toInt()).put("host", "android")   // CORE-BRIDGE 7 G1
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
             // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
-            .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("render", false).put("files", true)
+            .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("outDevs", true).put("render", false).put("files", true)
                 .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps))
         reply(h.id, body)
@@ -280,13 +281,14 @@ object LiveBridge {
     }
 
     /** CORE-BRIDGE 7 G13: stop, destroy, create. The page re-sends song, kit and pads when it sees {t:'engine', up:true}. */
-    private fun engineReset(ctx: Context) {
+    private fun engineReset(ctx: Context): Boolean {
         emit("{\"t\":\"engine\",\"up\":false}")
         val was = flag
         LiveEngine.shutdown("engine.reset from the page")   // restarts itself below: never an automatic resume
         puts.clear()
-        if (!bringUp(ctx, was)) { err("engine.reset", "the live engine did not restart"); return }
+        if (!bringUp(ctx, was)) { err("engine.reset", "the live engine did not restart"); return false }
         emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + LiveEngine.sampleRate + "}")
+        return true
     }
 
     /** Forgets what the page put (the engine was shut down or rebuilt). */

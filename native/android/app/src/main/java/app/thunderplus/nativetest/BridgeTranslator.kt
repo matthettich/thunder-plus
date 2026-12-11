@@ -30,7 +30,7 @@ import org.json.JSONObject
 //   * put (header + ArrayBuffer messages, see PutStore) then buf.use {id, pad, layer, kind:'pad'|'var', ii, vk: 'm3' | 'g1' (kind letter + number: the page's key, G4)} -> thunder_live_pad_take / thunder_live_var_set; pads become audible at pads.commit (no automatic publish). buf.free {id}.
 //     kinds 'sample', 'ir', 'wt', 'sf': err event (they are inputs of the core's pad render, which the page does not ask for here; 'sf' is E_UNSUPPORTED).
 //   * hello (ask) {live:true} -> the live engine starts (if it did not) and the reply carries caps; without `live` the N0 test core answers as before (Bridge.kt).
-//   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the INPUT only: `out` must be missing / null / ""; the output stays the shell's own), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
+//   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the input `in` and, n1/android-devices, the output `out`: "" / missing = the system default / unchanged), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
 //   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
 //   * not on the live host (live.h NOT IN THIS API / later stages): render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
@@ -92,8 +92,8 @@ object BridgeTranslator {
         data class Hello(val id: Int, val live: Boolean) : LiveCall()
         /** REC (c): dev.list (an ask). */
         data class DevList(val id: Int) : LiveCall()
-        /** REC (c): dev.open. [hasIn]: the message named an input (`in`, "" = close it); [sr] 0 = the device's own, else 8000..384000; [buf] 0 or 16..8192; [exclusive] is read and answered `shared` (Android has no exclusive mode). The output is never named (refused otherwise). */
-        data class DevOpen(val id: Int, val hasIn: Boolean, val inId: String, val sr: Int, val buf: Int, val exclusive: Boolean) : LiveCall()
+        /** REC (c) + n1/android-devices: dev.open. [hasIn]: the message named an input (`in`, "" = close it); [hasOut]: it named an output (`out`, "" = the system default; a message without one leaves the output as it is); [sr] 0 = the device's own, else 8000..384000; [buf] 0 or 16..8192; [exclusive] is read and answered `shared` (Android has no exclusive mode). */
+        data class DevOpen(val id: Int, val hasIn: Boolean, val inId: String, val sr: Int, val buf: Int, val exclusive: Boolean, val hasOut: Boolean = false, val outId: String = "") : LiveCall()
         /** REC (c): rec.arm {ins: [0-based channels]}. */
         class RecArm(val id: Int, val ins: IntArray) : LiveCall()
         data class RecStart(val id: Int) : LiveCall()
@@ -184,7 +184,7 @@ object BridgeTranslator {
                     if (j.has("seed") && !j.isNull("seed")) 1 else 0, j.optLong("seed", 0).toInt(), pdc, only, hasOnly, ci))
             }
             "dev.list" -> call(LiveCall.DevList(id))
-            "dev.open" -> {   // REC (c): the input only; the checks are the desktop's (bridge_translator.cpp dev.open, audio_devices.cpp validateDevOpen)
+            "dev.open" -> {   // REC (c) + n1/android-devices: the input and the output; the checks are the desktop's (bridge_translator.cpp dev.open, audio_devices.cpp validateDevOpen)
                 val o = j.opt("out"); val inV = j.opt("in")
                 val hasOut = j.has("out") && !j.isNull("out")
                 if (hasOut && o !is String) return refuse("dev.open: out must be a device id string (\"\" = the system default)")
@@ -198,8 +198,7 @@ object BridgeTranslator {
                 if (sr != 0 && (sr < 8000 || sr > 384000)) return refuse("dev.open: sr must be 0 (the device's own) or 8000..384000")
                 if (buf != 0 && (buf < 16 || buf > 8192)) return refuse("dev.open: buf must be 0 (leave the device as it is) or 16..8192 frames")
                 if (((o as? String)?.length ?: 0) > 512 || ((inV as? String)?.length ?: 0) > 512) return refuse("dev.open: an id is too long")
-                if (o is String && o.isNotEmpty()) return refuse("dev.open: the output is the app's own on Android (leave out out, or send \"\"): only the input can be chosen")
-                call(LiveCall.DevOpen(id, inV is String, (inV as? String) ?: "", sr, buf, exV == true))
+                call(LiveCall.DevOpen(id, inV is String, (inV as? String) ?: "", sr, buf, exV == true, hasOut, (o as? String) ?: ""))
             }
             "rec.arm" -> {
                 val ins = j.optJSONArray("ins")
