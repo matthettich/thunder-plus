@@ -22,13 +22,20 @@ bool Players::dispatch(const SeqEvent& e, const Seq& seq, const Song& song) {
     case SEV_OFF: if (e.track >= 0) { pool_.off(e); sfpool_.off(e); live_->off(e); if (tail_) tail_->off(e); } return true;
     case SEV_MOD: if (e.track >= 0) { const double* arp = seq.arp(e); pool_.mod(e, arp); sfpool_.mod(e, arp); live_->mod(e, arp); if (tail_) tail_->mod(e, arp); } return true;
     case SEV_ENG: live_->eng(e); if (tail_) tail_->eng(e); return false;   // (the live nodes take it; the sampler has nothing to do with it: still counted as ignored for the renderer, as before)
-    case SEV_NOTE: note(e, seq, song); return true;
+    case SEV_NOTE: note(e, seq.arp(e), seq.bpm(), song); return true;
     case SEV_TEMPO: live_->tempo(e.t, e.v); if (tail_) tail_->tempo(e.t, e.v); return false;   // (the live bass nodes follow it; the event still counts as ignored for the renderer, as before)
     default: return false;
   }
 }
 
-void Players::note(const SeqEvent& e, const Seq& seq, const Song& song) {
+bool Players::handNote(const SeqEvent& e, double bpm, const Song& song) {
+  if (e.type != SEV_NOTE) return false;
+  note(e, nullptr, bpm, song);   // N1 (hand-played): no arpeggio table (the event carries no SH_ARP); the same voice rule as a song's note
+  return true;
+}
+void Players::handOff(const SeqEvent& e) { if (e.track >= 0) { pool_.off(e); sfpool_.off(e); live_->off(e); if (tail_) tail_->off(e); } }
+
+void Players::note(const SeqEvent& e, const double* arp, double bpm, const Song& song) {
   if (e.track < 0) return;
   if (!this->pads_) { st_.notes++; st_.notesNoPad++; return; }   // U37 P1 (verify-276 F3): no pads handed in yet (a live host before its first snapshot): silent, counted; never taken where the pads are always set (every render)
   const RenderPads& pads_ = *this->pads_;
@@ -43,7 +50,7 @@ void Players::note(const SeqEvent& e, const Seq& seq, const Song& song) {
     st_.notesLive++;
     const int ck = pads_.kit[pad].choke; const uint64_t sr = ++serial_; pool_.stamp(sr); sfpool_.stamp(sr); live_->stamp(sr); if (tail_) tail_->stamp(sr);
     bool polyVox = false;
-    if (live_->has(pad) && live_->note(e, pad, seq.bpm(), seq.arp(e), ck, &polyVox)) {   // a pad with live params plays; one without stays silent (counted)
+    if (live_->has(pad) && live_->note(e, pad, bpm, arp, ck, &polyVox)) {   // a pad with live params plays; one without stays silent (counted)
       st_.notesLivePlayed++;
       // liveNote: polyVox takes nothing over; every other live note is the MONO branch whatever ev.poly says (P2): the sampler's and SoundFont voices of the track give way, and the choke group
       if (!polyVox) { SeqEvent m = e; m.poly = false; takeAll(m, pad); if (tail_) tail_->take(m, ck); }   // (n1/live-swap: the old pool's voices of the track give way too)
@@ -59,7 +66,7 @@ void Players::note(const SeqEvent& e, const Seq& seq, const Song& song) {
     capPoly(e);
     liveTake(e, pads_.kit[pad].choke);
     pool_.take(e, &pads_.kit[pad]);
-    if (sfpool_.note(e, seq.arp(e), sp, pads_.kit[pad])) st_.notesSfPlayed++;
+    if (sfpool_.note(e, arp, sp, pads_.kit[pad])) st_.notesSfPlayed++;
     return;
   }
   if (!pads_.buf[pad].data) { st_.notesNoPad++; return; }   // a slot the kit doesn't have is silent
@@ -91,7 +98,7 @@ void Players::note(const SeqEvent& e, const Seq& seq, const Song& song) {
   if (VoicePool::shapedReverse(e, b)) { st_.notesShapedRev++; takeAll(e, pad); liveTake(e, pads_.kit[pad].choke); return; }   // (the page plays a reversed + shaped note: not this player's)
   if (VoicePool::playable(e, b)) { capPoly(e); liveTake(e, pads_.kit[pad].choke); }   // (a note the pool refuses touches nothing)
   sfpool_.take(e, &pads_.kit[pad]);   // the sampler's note takes the track's SoundFont voices over too (VoicePool::note does the sampler's own)
-  if (pool_.note(e, seq.arp(e), b, pads_.kit[pad], seq.bpm())) { st_.notesPlayed++; if (useVar) st_.notesVar++; }
+  if (pool_.note(e, arp, b, pads_.kit[pad], bpm)) { st_.notesPlayed++; if (useVar) st_.notesVar++; }
 }
 
 // startNote / sfNote: `else while (T.length >= POLY) kill(T.shift(), ev.t, 0.006)` on ONE list per track, after the dead voices are removed. Here the list is split in two (the sampler's, the SoundFont's), each in start order, so the oldest is the one
