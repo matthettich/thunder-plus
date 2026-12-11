@@ -59,7 +59,7 @@ endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
   set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check input_latency)
-  list(APPEND TPD_TESTS midi_manager midi_slots song_corpus window_state pad_set start_rollback cxx_eh thread_guard clock_follow_session)
+  list(APPEND TPD_TESTS midi_manager midi_slots song_corpus window_state pad_set start_rollback cxx_eh thread_guard clock_follow_session note_on_session)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
     target_link_libraries(test_desktop_${t} PRIVATE thunder_desktop_shared)
@@ -73,6 +73,7 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   add_dependencies(test_desktop_desktop_api test_desktop_song_corpus)   # the song-file gate (every bundled song plays natively, no fallback): built with desktop_api, so the Mac / Windows jobs run it too
   add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
+  add_dependencies(test_desktop_desktop_api test_desktop_note_on_session)   # n1/note-on-bridge: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
   endif()

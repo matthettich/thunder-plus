@@ -31,7 +31,8 @@ import org.json.JSONObject
 //   * hello (ask) {live:true} -> the live engine starts (if it did not) and the reply carries caps; without `live` the N0 test core answers as before (Bridge.kt).
 //   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the INPUT only: `out` must be missing / null / ""; the output stays the shell's own), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
-//   * not on the live host (live.h NOT IN THIS API / later stages): note.on, note.off, render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
+//   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
+//   * not on the live host (live.h NOT IN THIS API / later stages): render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
     const val NOW = -1L
     const val MK_FXLVL = 1
@@ -101,6 +102,10 @@ object BridgeTranslator {
         data class Lxp(val st: Int) : LiveCall()
         /** n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the MIDI reader stops sending clock bytes to the page. Only a page that lets the native engine play the song sends it. */
         data class ClockFollow(val on: Boolean) : LiveCall()
+        /** n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): a hand-played note through the core (thunder_live_note_on). pan 0..255 (the centre, -1 on the wire, is already 128), col -1 none / 0..7, flags bit 0 poly, bit 1 reverse. */
+        data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long) : LiveCall()
+        /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
+        data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
     }
 
     sealed class Translation {
@@ -115,7 +120,6 @@ object BridgeTranslator {
     private val UNSUPPORTED = mapOf(
         "song.patch" to "the live host takes the whole song: send song.load",
         "kit.patch" to "the live host takes the whole kit: send kit.load",
-        "note.on" to "notes from the host are not in the live API (live.h NOT IN THIS API)", "note.off" to "notes from the host are not in the live API (live.h NOT IN THIS API)",
         "render.start" to "renders do not go through the live host", "render.cancel" to "renders do not go through the live host", "link.set" to "Link is not on the live host")
 
     /** The engines the core's pad renderer has (xeng.h and the layer stack; GUESS: kept by hand, a mismatch costs a fit reason, never a wrong sound) and the effect families (GUESS).
@@ -205,6 +209,30 @@ object BridgeTranslator {
                 call(LiveCall.Take(id, tk, intOf(j, "ch") ?: -1, if (j.has("off")) (num(j, "off") ?: 0.0).toLong() else -1L, if (j.has("n")) (num(j, "n") ?: 0.0).toLong() else -1L))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
+            "note.on" -> {   // n1/note-on-bridge: the checks are the desktop's (bridge_translator.cpp note.on)
+                if (intOf(j, "track") == null || intOf(j, "pad") == null) return refuse("note.on needs track and pad")
+                val tr = intOf(j, "track")!!; val pd = intOf(j, "pad")!!
+                if (tr !in 0..31) return refuse("note.on: track must be 0..31")
+                if (pd !in 0..255) return refuse("note.on: pad must be 0..255")
+                val nt = num(j, "note") ?: 48.0; val vl = num(j, "vel") ?: 1.0
+                if (!(nt >= 0.0 && nt <= 127.0)) return refuse("note.on: note must be 0..127")
+                if (!(vl >= 0.0 && vl <= 1.0)) return refuse("note.on: vel must be 0..1")
+                var pan = intOf(j, "pan") ?: -1
+                if (pan < -1 || pan > 255) return refuse("note.on: pan must be -1 (centre) or 0..255")
+                if (pan < 0) pan = 128
+                val col = intOf(j, "col") ?: -1
+                if (col < -1 || col > 7) return refuse("note.on: col must be -1 (none) or 0..7")
+                val fl = intOf(j, "flags") ?: 0
+                if (fl < 0 || fl > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)")
+                call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j)))
+            }
+            "note.off" -> {
+                val tr = intOf(j, "track") ?: return refuse("note.off needs track")
+                if (tr !in 0..31) return refuse("note.off: track must be 0..31")
+                val cols = intOf(j, "cols") ?: 0
+                if (cols < 0 || cols > 255) return refuse("note.off: cols must be a mask 0..255")
+                call(LiveCall.NoteOff(tr, cols, at(j)))
+            }
             "clock.follow" -> call(LiveCall.ClockFollow(j.optBoolean("on", false)))
             "stop" -> call(LiveCall.Stop(at(j)))
             "hold" -> call(LiveCall.Hold(at(j)))

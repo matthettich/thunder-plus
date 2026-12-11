@@ -171,6 +171,10 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       break;
     }
     case Op::PadsCommit: puts_.sweep(true); check("pads.commit", host_.padsPublish()); break;   // transfers still open at the commit never finished: released
+    case Op::NoteOn: {   // n1/note-on-bridge: a hand-played note through the core (IDLE or PLAYING; no reply; a refusal is an err event)
+      const int tr = c.track, pd = c.pad, pn = c.n, cl = c.index, fl = c.mode; const double nt = c.v, vl = c.vel;
+      check(type, host_.call([=](thunder_live* L) { return thunder_live_note_on(L, tr, pd, nt, vl, pn, cl, fl, at); })); break; }
+    case Op::NoteOff: { const int tr = c.track, mk = c.n; check(type, host_.call([=](thunder_live* L) { return thunder_live_note_off(L, tr, mk, at); })); break; }
     case Op::Lxp: {   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (thunder_live_lxp, live.h CAP_LXP); the flag still goes to SongFit (with the cap it gives no `lxp` reason).
       // While the engine is down the value cannot reach it: the page re-sends it after {t:'engine', up:true} (thunder-core-client.js resets lxpSent there), so nothing is kept here for a rebuilt host.
       const int st = c.st; if (host_.active()) check(type, host_.call([=](thunder_live* L) { return thunder_live_lxp(L, st); }));
@@ -283,7 +287,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + "}";
   body += "," + audioBody();

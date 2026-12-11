@@ -50,6 +50,9 @@ object LiveNative {
     external fun nativeClockFollow(on: Boolean): Int
     /** n1/live-lxp: thunder_live_lxp (live transpose, semitones -128..127; applied at the next quantum, no `at`). -2: no engine. */
     external fun nativeLxp(st: Int): Int
+    /** n1/note-on-bridge: thunder_live_note_on / note_off (a hand-played note through the core). at = THUNDER_LIVE_NOW (-1) or a host frame; -2 no engine. */
+    external fun nativeNoteOn(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long): Int
+    external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
     external fun nativeMetersWant(hz: Double): Int
     /** M4: thunder_live_meters_set. kinds: THUNDER_LIVE_MK_* (1 FXLVL, 2 FXDYN, 4 CHLVL); fxTracks: bit t (0..31) a track's effects, bit 32 the master's; M3 chainsTracks: bit t (0..31) a track's chains in / out peaks. A replacement state. */
     external fun nativeMetersSet(hz: Double, kinds: Int, fxTracks: Long, chainsTracks: Long): Int
