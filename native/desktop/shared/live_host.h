@@ -153,6 +153,7 @@ class LiveHost {
   bool chainsOn() const;
   static bool hasLxr();
   uint32_t liveCaps() const;
+  uint32_t liveCaps2() const;   // n1/caps2: thunder_live_caps2() (live.h CAPS2); 0 with a core header that has no caps2
   std::string statsJson() const;
   std::string statusJson() const;
   std::shared_ptr<tpa::LiveEngine> engine() const { return eng_.get(); }

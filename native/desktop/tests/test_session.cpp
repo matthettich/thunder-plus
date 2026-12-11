@@ -142,6 +142,10 @@ int main() {
   CHECK(sink.count("\"where\":\"fx.hold\"") == 0 && sink.count("\"where\":\"fx.telOff\"") == 0 && sink.count("\"where\":\"fx.telOn\"") == 1 && sink.find({"\"where\":\"fx.telOn\"", "rc -1"}) != "", "fx.hold / fx.telOn / fx.telOff reach the core; an unknown pump type is refused there (%d errs)", sink.count("\"where\":\"fx.telOn\""));
   // n1/chains-readouts (docs/port/CHAINS-TELEMETRY.md): chains.tel reaches the core, the frames come back as chains.tel events (the worklet's mods / shows / jacks / byp), off stops them
   CHECK(sink.find({"\"id\":2", "\"chainsTel\":true"}) != "", "hello caps: chainsTel true");
+  // n1/caps2 (live.h CAPS2): the second caps word reaches the hello as `liveCaps2` (no bit built yet: 0), beside `liveCaps`
+  { const std::string c2 = "\"liveCaps2\":" + std::to_string(thunder_live_caps2()) + "}";
+    CHECK(sink.find({"\"id\":2", "\"liveCaps\":", c2.c_str()}) != "", "hello caps: liveCaps2 is thunder_live_caps2() (%u)", thunder_live_caps2()); }
+  CHECK(thunder_live_caps2() == 0, "caps2: no bit built yet (bit 0 THUNDER_LIVE_CAP2_RESERVED0 is reserved)");
   s.post("{\"t\":\"chains.tel\",\"on\":1}"); s.post("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}"); s.drain();
   CHECK(sink.count("\"where\":\"chains.tel\"") == 2, "chains.tel: a bad on and a bad track are refused (%d errs)", sink.count("\"where\":\"chains.tel\""));
   if (thunder_live_caps() & THUNDER_LIVE_CAP_EFFECTS) {   // the chains song needs the effects library (not in the MSVC library-test job)

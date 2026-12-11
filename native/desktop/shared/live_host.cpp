@@ -464,6 +464,13 @@ bool LiveHost::hasLxr() {
 #endif
 }
 uint32_t LiveHost::liveCaps() const { return thunder_live_caps(); }
+uint32_t LiveHost::liveCaps2() const {   // n1/caps2: an old core (no THUNDER_LIVE_CAPS2) has none of the caps2 parts
+#ifdef THUNDER_LIVE_CAPS2
+  return thunder_live_caps2();
+#else
+  return 0;
+#endif
+}
 
 // n1/link-engine
 void LiveHost::setLinkSession(LinkSession* s) {
