@@ -82,7 +82,7 @@ int main() {
   // ---- a sine through the tap: a pad that is a 1 kHz sine, played by a hand note on an empty host, comes out as a 1 kHz sine in the window ----
   {
     Host H(opts(0, 4096)); if (!H.h) return 1;
-    const int N = 48000; std::vector<float> sn((size_t)N); for (int i = 0; i < N; i++) sn[(size_t)i] = 0.5f * (float)std::sin(2.0 * M_PI * 1000.0 * i / 48000.0);
+    const int N = 48000; std::vector<float> sn((size_t)N); for (int i = 0; i < N; i++) sn[(size_t)i] = 0.5f * (float)std::sin(2.0 * 3.14159265358979323846 * 1000.0 * i / 48000.0);
     CHECK(H->padSet(0, sn.data(), nullptr, N, SR) == 0 && H->padKit(0, 0, 0, 0) == 0 && H->padsPublish() == 0, "sine pad");
     thunder_live_scope_spec s = spec(1, 30, 2048); CHECK(H->scopeSet(s) == 0, "on");
     std::vector<float> L, R; int64_t fr = 0; H.run(L, R, 128 * 8, 128, fr);
