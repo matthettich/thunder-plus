@@ -22,7 +22,7 @@ inline std::string chtelPatch() {
 // n1/chains-show: every module type with a native show() (CHAINS-TELEMETRY.md section 4), on track 1's chain:
 //   i1 -> x1 (mixer, in1) -> s1 (smixer, in1; In 1 R from i1's outR) -> x2 (mixer: s1, the Blip drum b1, the Expressions e1 and e2) -> k1 (Sidechain Comp) -> p1 (comp, Pressure) -> t1 (transient)
 //   -> q1 (ott) -> v1 (morph) -> o1 (Chain Out); Life f1 (gates 1..8) -> b1's triggers; e1 = "a * k1" of i1, e2 a text that does not compile; Sidechain Out so1 from i1 (send 1); Sidechain In n1 (Source:
-//   track 1, not patched: it runs only while watched). Track 2: i2 -> o2.
+//   track 1, not patched: it runs only while watched); Scopes sc1 (A i1 out, B i1 outR, Free, 20 ms) and sc2 (frozen; A i1 out) (n1/chains-scope). Track 2: i2 -> o2.
 inline std::string chtelShowPatch() {
   std::string m, c;
   auto mod = [&](const std::string& id, const char* type, const std::string& params, const std::string& extra = "") { m += std::string(m.empty() ? "" : ",") + "{\"id\":\"" + id + "\",\"type\":\"" + type + "\",\"params\":{" + params + "}" + extra + "}"; };
@@ -31,6 +31,7 @@ inline std::string chtelShowPatch() {
   mod("e1", "expr", "\"k1\":1", ",\"text\":\"a * k1\""); mod("e2", "expr", "", ",\"text\":\"a * (\""); mod("x2", "mixer", "\"chans\":4");
   mod("k1", "sccomp", ""); mod("p1", "comp", ""); mod("t1", "transient", ""); mod("q1", "ott", ""); mod("v1", "morph", ""); mod("o1", "chainOut", "\"track\":1,\"level\":1");
   mod("so1", "scout", "\"snd\":1,\"level\":1"); mod("n1", "scin", "\"sck\":9");
+  mod("sc1", "scope", "\"time\":0.02,\"trig\":0"); mod("sc2", "scope", "\"freeze\":1");   // n1/chains-scope: a Scope sweeping (Free) on i1 (A) and i1's outR (B), one frozen from the start (A only)
   mod("i2", "trackIn", "\"track\":2,\"pre\":0"); mod("o2", "chainOut", "\"track\":2,\"level\":1");
   cab("i1", "out", "x1", "in1"); cab("x1", "out", "s1", "in1"); cab("i1", "outR", "s1", "in1R");
   for (int k = 1; k <= 8; k++) cab("f1", "g" + std::to_string(k), "b1", "t" + std::to_string(k));
@@ -39,6 +40,7 @@ inline std::string chtelShowPatch() {
   cab("x2", "out", "k1", "in");
   const char* ch[] = {"k1", "p1", "t1", "q1", "v1", "o1"};
   for (int k = 0; k + 1 < 6; k++) { cab(ch[k], "out", ch[k + 1], "in"); if (k) cab(ch[k], "outR", ch[k + 1], "inR"); }
+  cab("i1", "out", "sc1", "a"); cab("i1", "outR", "sc1", "b"); cab("i1", "out", "sc2", "a");
   cab("i1", "out", "so1", "in"); cab("i1", "outR", "so1", "inR");
   cab("i2", "out", "o2", "in"); cab("i2", "outR", "o2", "inR");
   return "{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + m + "],\"cables\":[" + c + "]}";

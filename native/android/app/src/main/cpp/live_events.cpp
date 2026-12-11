@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "thunder/live.h"
@@ -95,12 +96,32 @@ std::string fxStateToJson(const void* hp, const char* text) {
   return o;
 }
 
+// n1/chains-scope: one value of a Scope picture as the worklet's show() writes it: v === v && v > -1e6 && v < 1e6 ? Math.round(v * 1000) / 1000 : 0, printed as JSON.stringify prints that number
+// (a multiple of 0.001 below 1e6 prints as its decimal, trailing zeros dropped; -0 prints 0).
+static void apThousandths(std::string* o, float f) {
+  const double v = f;
+  long long k = 0;
+  if (v == v && v > -1e6 && v < 1e6) { const double x = v * 1000; double r = std::floor(x); if (x - r >= 0.5) r += 1; k = (long long)r; }   // Math.round: halves go up
+  if (k == 0) { *o += '0'; return; }
+  const unsigned long long a = (unsigned long long)(k < 0 ? -k : k); const unsigned long long ip = a / 1000, fp = a % 1000;
+  if (!fp) { ap(o, "%s%llu", k < 0 ? "-" : "", ip); return; }
+  char d[4] = {(char)('0' + fp / 100), (char)('0' + fp / 10 % 10), (char)('0' + fp % 10), 0}; if (d[2] == '0') { d[2] = 0; if (d[1] == '0') d[1] = 0; }
+  ap(o, "%s%llu.%s", k < 0 ? "-" : "", ip, d);
+}
+// The shortest of %.15g / %.16g / %.17g that reads back as the same double (JSON.stringify's digits for the Time the worklet sends: 0.02, not 0.02000000000000000042).
+static void apShortest(std::string* o, double v) {
+  if (!std::isfinite(v)) { *o += '0'; return; }
+  char b[40];
+  for (int p = 15; p <= 17; p++) { std::snprintf(b, sizeof b, "%.*g", p, v); if (p == 17 || std::strtod(b, nullptr) == v) break; }
+  *o += b;
+}
+
 std::string chainsTelToJson(const void* hp) {
   const thunder_live_chtel_frame& f = *static_cast<const thunder_live_chtel_frame*>(hp);
   auto esc = [](std::string* o, const char* c) { *o += '"'; for (; *c; c++) { const unsigned char u = (unsigned char)*c; if (u == '"' || u == '\\') { *o += '\\'; *o += (char)u; } else if (u < 0x20 || u > 0x7e) ap(o, "\\u%04x", u); else *o += (char)u; } *o += '"'; };
   auto fin = [](double x) { return std::isfinite(x) ? x : 0.0; };
   const int nm = f.n_mods < 0 ? 0 : f.n_mods > THUNDER_LIVE_CHTEL_MODS ? THUNDER_LIVE_CHTEL_MODS : f.n_mods;
-  std::string o; o.reserve(256 + (size_t)f.n_pars * 48 + (size_t)f.n_shows * 64 + (size_t)f.n_jacks * 48 + (size_t)nm * 8);
+  std::string o; o.reserve(256 + (size_t)f.n_pars * 48 + (size_t)f.n_shows * 64 + (size_t)(f.n_scopes > 0 ? f.n_scopes : 0) * 3200 + (size_t)f.n_jacks * 48 + (size_t)nm * 8);
   ap(&o, "{\"t\":\"chains.tel\",\"seq\":%u,\"tr\":%d,\"nodes\":%d,\"dropped\":%u,\"mismatch\":%u,\"mods\":[", f.seq, f.track, f.nodes, f.dropped, f.mismatch);
   bool first = true;
   for (int i = 0; i < f.n_pars && i < THUNDER_LIVE_CHTEL_PARS; i++) {
@@ -116,6 +137,15 @@ std::string chainsTelToJson(const void* hp) {
     o += '['; esc(&o, f.mods[e.mod].id); o += ",[";
     for (int k = 0; k < e.n && k < THUNDER_LIVE_CHTEL_SHOWV; k++) ap(&o, "%s%.9g", k ? "," : "", fin(e.v[k]));
     o += "]]";
+  }
+  // n1/chains-scope: the Scope pictures, after the other displays, in the worklet's show() shape [seq, hasB, lowA, highA, lowB, highB x 128, shown] (the page's paintShows draws a new seq only)
+  for (int i = 0; i < f.n_scopes && i < THUNDER_LIVE_CHTEL_SCOPES; i++) {
+    const thunder_live_chtel_scope& e = f.scopes[i]; if (e.mod >= nm) continue;
+    if (!first) o += ',';
+    first = false;
+    o += '['; esc(&o, f.mods[e.mod].id); ap(&o, ",[%u,%d", e.seq, e.has_b ? 1 : 0);
+    for (int k = 0; k < THUNDER_LIVE_CHTEL_SCOPEW * 4; k++) { o += ','; apThousandths(&o, e.v[k]); }
+    o += ','; apShortest(&o, e.shown); o += "]]";
   }
   o += "],\"jacks\":["; first = true;
   for (int i = 0; i < f.n_jacks && i < THUNDER_LIVE_CHTEL_JACKS; i++) {

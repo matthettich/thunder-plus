@@ -150,6 +150,13 @@ int main() {
     CHECK(chainsTelToJson(f.get()).find("\"mods\":[],\"shows\":[],\"jacks\":[],\"byp\":[]}") != std::string::npos, "an empty frame is valid JSON");
     f->n_mods = 1; f->n_shows = 1; f->shows[0].mod = 0; f->shows[0].n = 1; f->shows[0].v[0] = INFINITY;
     CHECK(chainsTelToJson(f.get()).find("[\"m1\",[0]]") != std::string::npos, "a non-finite value is 0");
+    // n1/chains-scope: a Scope picture after the displays, in the worklet's show() shape: the filter (NaN, outside +-1e6 -> 0) and Math.round(v * 1000) / 1000 as JSON.stringify prints it (node gave the string)
+    f->n_scopes = 1; thunder_live_chtel_scope& sc = f->scopes[0]; sc.mod = 0; sc.has_b = 1; sc.seq = 7; sc.shown = 0.02;
+    const float pv[9] = {0.1234f, -0.0004f, 0.0005f, -1.5f, NAN, 2e6f, -0.0105f, 123.25f, -999999.9f}; for (int k = 0; k < 9; k++) sc.v[k] = pv[k]; sc.v[511] = 0.9996f;
+    std::string want = "[\"m1\",[0]],[\"m1\",[7,1,0.123,0,0.001,-1.5,0,0,-0.01,123.25,-999999.875"; for (int k = 9; k < 511; k++) want += ",0"; want += ",1,0.02]]],\"jacks\"";
+    const std::string so = chainsTelToJson(f.get());
+    CHECK(so.find(want) != std::string::npos, "chains.tel scope picture json: %s", so.substr(0, 200).c_str());
+    f->n_mods = 0; CHECK(chainsTelToJson(f.get()).find("\"shows\":[]") != std::string::npos, "a picture of a module not in the table is left out");
   }
   {   // ML-3d: fx.state (the text escaped)
     thunder_live_fx_state h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 32; h.slot = 1; h.pump_type = 23; std::snprintf(h.key, sizeof h.key, "analysis"); const char* t = "pumpmaster1;sec=1.0\"\\\n"; h.len = (int)std::strlen(t);

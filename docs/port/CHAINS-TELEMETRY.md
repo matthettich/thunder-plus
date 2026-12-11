@@ -78,9 +78,9 @@ int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out)
 ```
 
 `E_STATE` without `F_CHAINS`; `E_ARG` for `on` not 0 / 1, `track` outside -1..31, `rate_hz` NaN, negative or above 30; `E_BUSY` when the command ring is full (nothing changed). The poll needs
-`out->size == sizeof(thunder_live_chtel_frame)` (about 60 KB: the poller allocates it once; `E_ARG` otherwise) and returns 1 with the newest unread frame, 0 for none. A frame made for an earlier watching is never
+`out->size == sizeof(thunder_live_chtel_frame)` (about 77 KB since n1/chains-scope (60 KB before): the poller allocates it once; `E_ARG` otherwise) and returns 1 with the newest unread frame, 0 for none. A frame made for an earlier watching is never
 handed out; a frame the reader did not take in time is replaced by the next (`seq` gap). The frame holds a module table (`mods[]`: id and `flags` bit 0 = bypassed) and entries that point into it by index
-(`pars[]`, `shows[]`, `jacks[]`); the shells turn it into the JSON of section 3 (`chainsTelToJson`, `live_events.cpp`, shared by Android and the desktop shell).
+(`pars[]`, `shows[]`, `jacks[]`; and since n1/chains-scope `scopes[]`, the Scope pictures, section 4); the shells turn it into the JSON of section 3 (`chainsTelToJson`, `live_events.cpp`, shared by Android and the desktop shell).
 
 Limits per frame (an entry past one is left out and counted in `dropped`): 512 modules (a patch has up to 1024: later ones are not reported; a module id of 40 bytes or more is not reported), 256 modulated parameters,
 64 displays of up to 10 values (8 until n1/chains-show: Life's display is 10), 1024 jack readings. A patch with a module past the first 512, or whose jack places pass 16384, has no jack meters for the later modules.
@@ -95,7 +95,7 @@ Limits per frame (an entry past one is left out and counted in `dropped`): 512 m
 3. `ChainsEngine::render`: only while watched, after each module's run (and after its bypass crossfade), `telJacks` takes the loudest sample of each out port, each patched in port, and (not in the bypass branch, as the
    worklet) the Source bus, into `tpk`: plain loops over what the module already holds. **Unwatched this is one relaxed atomic load per block and one branch per module.**
 4. `LiveHost::postChainsTel` (step 9, after `postChainsMeters`): at most once per `1 / rate` seconds `ChainsHost::telCollect` fills the back frame of a triple buffer (`ChainsTelBank`, made with the host when `F_CHAINS`,
-   about 250 KB), reading each watched node in track order: bypass flags, the modulated parameters of a module this node RAN (`Slot::p == pm`, `inMo`), `Module::show()` of every module with a display (its
+   about 300 KB since n1/chains-scope), reading each watched node in track order: bypass flags, the modulated parameters of a module this node RAN (`Slot::p == pm`, `inMo`), `Module::show()` of every module with a display (and `Module::picture()` of a Scope, section 4; its
    accumulators start over, as the worklet's), and the jack peaks, which are merged by maximum into a scratch (`TelMerge::dense`) and reset. `telEnd` then writes the jack entries. The frame is published with one
    exchange; the consumer takes the middle frame, wait-free both ways (the pattern of `FxTelSub`).
 5. Merge rule over nodes (track -1): the first node read gives the module table; a later node adds only if its patch has the same modules in the same order (the nodes of a host share one document), else it is
@@ -126,9 +126,27 @@ The worklet's `show` exists for 19 module types (the …chains-only ones and the
 Each is an override in the module and nothing else (n1/chains-show): the values are accumulated beside the output, which is unchanged (`live_chtel` compares the audio bit for bit watched and not, on a patch with all of them),
 and `ChainsEngine::telCollect` reads them as before. The display limit per module went from 8 to 10 values for Life (`THUNDER_LIVE_CHTEL_SHOWV`).
 
-**Not reported: `scope`.** Its `show` is a picture of 515 numbers (sweep number, B patched, then low / high of A and B for 128 columns, then the Time it was taken at), and the native Scope module is a stub that draws
-nothing (`wmods.cpp`). It needs its own unit: the sweep ported into the module, and a picture channel of its own (it does not fit a display entry; at 16 frames a second it would be about 33 KB a second of JSON). The page
-shows no Scope picture natively until then.
+**The Scope (n1/chains-scope, 11 Dec; NEEDS FABLE REVIEW).** Its `show` is a picture of 515 numbers: [sweep number, B patched (1 / 0), then lowA, highA, lowB, highB for 128 columns, then the Time the
+sweep was taken at], each column value rounded to 0.001 (not finite or outside +-1e6: 0). It does not fit a display entry, so:
+
+- **The module.** `wmods.cpp` `Scope::process` is the worklet's `process` line for line (Free / Rising / Gate triggers, the two-sweep timeout, a Time change dropping the sweep under way, Freeze, B patched or not), into two
+  fixed 512-float pictures in the object (the JS's back / front Float32Arrays). It writes no output (a probe: it runs only in the telemetry run list, as before). `Module::picture(&seq, &hasB, &shown)` (new virtual,
+  `modfx.h`) hands the last whole sweep; `show()` stays 0, so a Scope has no display entry.
+- **The frame.** `thunder_live_chtel_frame` has, after `jacks`, `n_scopes` and `scopes[THUNDER_LIVE_CHTEL_SCOPES = 8]` of `thunder_live_chtel_scope {mod, has_b, seq, shown, v[512]}` (2064 bytes each; the raw floats,
+  rounding is the JSON's). The frame grew from 60208 to 76728 bytes: the struct is not extensible in place, so a poller built against the old header gets `E_ARG` from the size check (both shells allocate
+  `sizeof`, so they only need a rebuild). No cap bit: `chainsTel` (bit 29) already says the event exists, and the page needs no way to tell a build with pictures from one without (it just gets no Scope entry).
+- **When a picture is sent.** `telCollect` (audio thread, at the frame rate) copies a Scope's picture (from the first node that ran it) only when its sweep number differs from the one last sent for that module, at the
+  first frame of a new watching (`TelMerge::gen`), or every `kTelPicRefresh` = 16 frames (about one a second: a frame the reader missed, a page that drew its screen anew). Otherwise nothing: a Scope that is frozen
+  or sweeping slower than the frame rate costs nothing. Past 8 pictures in a frame, `dropped` counts them. The dedupe state is three words on the module's `ModNode` (`tPicGen`, `tPicSeq`, `tPicAt`).
+- **The event.** `chainsTelToJson` appends each picture to `shows` (after the other displays) as `[id, [seq, hasB, v0 .. v511, shown]]`: each value as the worklet's `Math.round(v * 1000) / 1000` printed as
+  `JSON.stringify` prints it (`-0` as 0), `shown` in its shortest exact digits (0.02). That is the worklet's `show()` exactly, so the page's `paintShows` draws it unchanged (it redraws a Scope only when `v[0]`, the
+  sweep number, changed, and a frame without the Scope's entry leaves its picture as it is). **The page needs no change** beyond the planned page client that passes `chains.tel`'s `shows` to `api.meters`.
+  A picture is about 1.5 to 3.5 KB of JSON; with a fast sweep (every frame new) that is up to about 56 KB a second per Scope at 16 frames a second, as the worklet posts.
+- **Tests.** `live_chtel` (6): the native Scope driven directly with a known signal (integer arithmetic over the sample number: the same in Node and C++) through a scenario of every trigger mode, a Time change,
+  B patched and not, Freeze, blocks of 1 to 128 frames: at 10 checkpoints every one of the 515 values equals the real worklet's `show()` (`native/tools/scope-dump.mjs` writes `native/tests/golden/scope_golden.inc`;
+  `--check` compares). `live_chtel` (5): in the show patch, a Free Scope gives a picture in every frame with a rising sweep number, B patched, Time 0.02 (seq 0 before the first sweep: Time 0, as the worklet), low <=
+  high in every column; a Scope frozen from the start gives its empty picture at frame 1 and every 16 frames only; the audio is bit-equal watched or not. `live_chtel_alloc` runs that patch (0 allocator calls).
+  `android_live_events`: the picture's JSON against the string Node gives for the same values (rounding halves, -0, NaN, outside +-1e6, 0.9996 -> 1).
 
 ## 5. Tests
 
@@ -138,11 +156,12 @@ shows no Scope picture natively until then.
   blipdrum driven by life): each display's length and values against the worklet's `show`, and the audio bit-equal watched or not.
 - `live_chtel_alloc` runs that patch too.
 - `live_chtel_alloc`: no allocator call on the audio path while watched and across the edges (Linux / glibc, not under a sanitizer: skipped elsewhere).
+- n1/chains-scope: `live_chtel` (6) the Scope's picture against the worklet's `show()` value for value, (5) the pictures in the live frames (section 4, "The Scope").
 - `android_live_events` (`chains.tel` JSON), desktop `test_translator` and `test_session` (the message, the caps bit, events end to end through the shell session), Kotlin `BridgeTranslatorTest.chainsTelWatching`.
 - Sanitizer (ASan / UBSan) run of `live_chtel` and the chains tests: see the PR.
 
 ## 6. Known gaps
 
-- The Scope's picture (section 4); `load` (page-side); the worklet's `quality` / `nanScrubs` / `buses` fields of `telemetry()` (not used by the page's meters call).
+- `load` (page-side); the worklet's `quality` / `nanScrubs` / `buses` fields of `telemetry()` (not used by the page's meters call).
 - A frame is made only while some watched node exists; a chains screen with no CHN track gets no events (the page shows nothing, as on the web with no node).
 - `mods` order within a module is parameter order, not cable order.

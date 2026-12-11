@@ -1390,6 +1390,7 @@ int LiveHost::chainsTelPoll(thunder_live_chtel_frame* out) {
   if (F.n_pars > 0) std::memcpy(out->pars, F.pars, sizeof(F.pars[0]) * (size_t)F.n_pars);
   if (F.n_shows > 0) std::memcpy(out->shows, F.shows, sizeof(F.shows[0]) * (size_t)F.n_shows);
   if (F.n_jacks > 0) std::memcpy(out->jacks, F.jacks, sizeof(F.jacks[0]) * (size_t)F.n_jacks);
+  out->n_scopes = F.n_scopes; out->scopes_pad = 0; if (F.n_scopes > 0) std::memcpy(out->scopes, F.scopes, sizeof(F.scopes[0]) * (size_t)F.n_scopes);   // n1/chains-scope
   out->size = sz;
   if (B.gen.load(std::memory_order_acquire) != g) return 0;   // re-watched meanwhile: drop this one
   return 1;
@@ -2197,6 +2198,7 @@ void LiveHost::postChainsTel(int64_t qEnd) {
   ChainsTelBank& B = *chTel_;
   B.due = qEnd + (int64_t)std::llround(sr_ / B.hz);
   thunder_live_chtel_frame& F = B.buf[B.bk];
+  B.merge.gen = B.agen; B.merge.fseq = B.seq + 1;   // n1/chains-scope: when a Scope picture is sent again
   chains::telBegin(B.merge, &F, sr_, B.track);
   const int n = chains_->telCollect(B.merge);
   chains::telEnd(B.merge);
