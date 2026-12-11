@@ -77,11 +77,13 @@ struct CCtx : WCtx {
 // patch preparation); telCollect copies the engine's readings into a frame (the public thunder_live_chtel_frame) and starts the peaks over. All on the audio thread: no allocation, no lock, no atomic but the one flag.
 // kTelDense: the most jack places one patch has (its first kTelMods modules, in patch order, up to this many); a module past either limit has no jack meters (the frame counts it in `dropped`).
 constexpr int kTelMods = THUNDER_LIVE_CHTEL_MODS, kTelDense = 16384;
+constexpr uint32_t kTelPicRefresh = 16;   // n1/chains-scope: an unchanged Scope picture is sent again after this many frames (a frame the reader missed, a page that drew its screen anew)
 // The scratch of ONE frame's merge over several nodes (made once, with the host; the audio thread only fills it).
 struct TelMerge {
   thunder_live_chtel_frame* F = nullptr;       // the frame being made (the caller clears it with telBegin)
   float dense[kTelDense];                      // the loudest jack reading of each place across the nodes read so far (layout of the first node's patch)
   uint8_t seenPar[kTelMods], seenShow[kTelMods];   // the module already has its parameters / display from an earlier node
+  uint32_t gen = 0, fseq = 0;                  // n1/chains-scope: the watching and the seq the frame will get (set by the caller before telBegin): a Scope picture goes in when it is new, for a new watching, or every kTelPicRefresh frames
   int refMods = 0, refDense = 0; bool have = false; int nodes = 0; const waves::PatchImpl* ref = nullptr;   // ref: the first node's patch (module ids, port names); only used inside one collect step on the audio thread
 };
 void telBegin(TelMerge& M, thunder_live_chtel_frame* F, double sr, int track);   // clears the frame's counts and the merge's scratch (fixed sizes, no allocation)

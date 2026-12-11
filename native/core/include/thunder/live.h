@@ -1132,7 +1132,7 @@ int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, flo
    chains_tel_poll (CONSUMER, ONE thread; no allocation, no lock): `out->size` must be sizeof(thunder_live_chtel_frame) (E_ARG otherwise: the struct is not extensible in place). Returns 1 with the newest unread frame (older ones
    are dropped, `seq` shows the gap), 0 when there is none, E_ARG, E_STATE (no F_CHAINS). A frame made for an earlier watching is never handed out. THE FRAME (the worklet's shapes): `mods` is the table of the patch's modules in
    patch order (id, and flags bit 0 = bypassed now: the worklet's `byp`); `pars` [mod, name, value] one per modulated parameter (`mods` of the worklet, value as the worklet's io.pm); `shows` [mod, values] for a module whose object has
-   a display (every module type whose worklet def has a `show` except the Scope, whose picture does not fit: see CHAINS-TELEMETRY.md); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
+   a display (every module type whose worklet def has a `show` except the Scope, whose picture does not fit: it has `scopes`, below); `jacks` [mod, dir 0 out / 1 in, port, peak] for each jack that
    carried more than 1e-4 since the last frame (peak rounded to 0.001 and held to 4, as the worklet's; port 'scbus' is the Source bus of a module whose Source is a send or a track). Entries past a limit are dropped and counted
    in `dropped`; a node whose patch differs from the first node's (a swap in flight) is skipped for that frame and counted in `mismatch`. `load` is not here: the page reads the CPU load itself (ncCpu). */
 #define THUNDER_LIVE_CAP_CHAINS_TEL 0x20000000u   /* bit 29 (25 NOTE_ON, 26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL): thunder_live_chtel_frame / chains_tel_poll exist (set in every build) */
@@ -1146,6 +1146,12 @@ typedef struct thunder_live_chtel_mod { char id[THUNDER_LIVE_CHTEL_ID]; uint32_t
 typedef struct thunder_live_chtel_par { uint16_t mod; uint16_t pad0; uint32_t pad1; char name[24]; double v; } thunder_live_chtel_par;   /* mod = index into mods[]. 40 bytes */
 typedef struct thunder_live_chtel_show { uint16_t mod; uint16_t n; float v[THUNDER_LIVE_CHTEL_SHOWV]; } thunder_live_chtel_show;       /* n values of v. 44 bytes */
 typedef struct thunder_live_chtel_jack { uint16_t mod; uint8_t dir; uint8_t pad; char port[16]; float peak; } thunder_live_chtel_jack;   /* dir 0 out, 1 in. 24 bytes */
+/* n1/chains-scope: a Scope's picture (the worklet's 515-number show(), which does not fit a display entry): its last whole sweep, 128 columns of [lowA, highA, lowB, highB] as raw floats (the JSON applies the
+   worklet's filter: not finite or outside +-1e6 -> 0, rounded to 0.001), the sweep number, B patched (1 / 0) and the Time the sweep was taken at. 2064 bytes. A picture is in a frame when its sweep number changed
+   since the last one sent, at the first frame of a watching, and every 16 frames otherwise (a frame the reader missed); a frame without it means "the same picture" (the page redraws only on a new number). */
+#define THUNDER_LIVE_CHTEL_SCOPES 8        /* Scope pictures of one frame */
+#define THUNDER_LIVE_CHTEL_SCOPEW 128      /* columns of a picture (the worklet's SCOPE_W) */
+typedef struct thunder_live_chtel_scope { uint16_t mod; uint16_t has_b; uint32_t seq; double shown; float v[THUNDER_LIVE_CHTEL_SCOPEW * 4]; } thunder_live_chtel_scope;
 typedef struct thunder_live_chtel_frame {
   uint32_t size;                          /* sizeof(thunder_live_chtel_frame), set by the caller */
   uint32_t seq;                           /* the frames of this watching, from 1 (a gap: frames the reader did not take in time) */
@@ -1159,6 +1165,8 @@ typedef struct thunder_live_chtel_frame {
   thunder_live_chtel_par pars[THUNDER_LIVE_CHTEL_PARS];
   thunder_live_chtel_show shows[THUNDER_LIVE_CHTEL_SHOWS];
   thunder_live_chtel_jack jacks[THUNDER_LIVE_CHTEL_JACKS];
+  int32_t n_scopes; uint32_t scopes_pad;  /* n1/chains-scope (the frame grew from 60208 to 76728 bytes: a poller built against the old size gets E_ARG) */
+  thunder_live_chtel_scope scopes[THUNDER_LIVE_CHTEL_SCOPES];
 } thunder_live_chtel_frame;
 int thunder_live_chains_tel(thunder_live* L, int on, int track, double rate_hz);
 int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out);

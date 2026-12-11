@@ -95,6 +95,9 @@ class Module {
   // N1: the JS def.show(st) for the dynamics modules (compressor, buscomp, glue, ngate, limiter): writes [reduction dB, level in dB, peak out dB] to out (room for max values), resets the
   // accumulators as the JS does, and returns how many it wrote (0: the module has no show). Audio-thread safe: no allocation, no locks; the accumulators are read-only side state of process().
   virtual int show(float* /*out*/, int /*max*/) { return 0; }
+  // n1/chains-scope: the Scope's picture (the worklet's show() of 515 numbers, which does not fit show()): the last whole sweep, 128 columns of [lowA, highA, lowB, highB] as the module holds them (raw floats; the
+  // reader applies the worklet's filter and rounding), with the sweep number, B patched and the Time it was taken at. nullptr: no picture. AUDIO (the thread that runs the module), no allocation.
+  virtual const float* picture(uint32_t* /*seq*/, int* /*hasB*/, double* /*shown*/) const { return nullptr; }
  protected:
   virtual void process(const IO& io, const Ctx& c) = 0;
  private:

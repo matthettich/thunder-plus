@@ -51,6 +51,7 @@ struct ModNode {
   bool bypassed = false; int fade = 0; bool fadeTo = false; double bypP = 0, bnP = 0;   // fade / fadeTo: a bypass crossfade in progress across cut blocks (live runner): samples done of the 128, and where it goes
   std::vector<float> dry;
   bool nanDead = false;   // …chains (audit W-3): its output went non-finite last block; its state is remade before it runs again (ChainsEngine::render / serviceRemakes)
+  uint32_t tPicGen = 0, tPicSeq = 0, tPicAt = 0;   // n1/chains-scope: the watching (TelMerge::gen), the sweep number and the frame (TelMerge::fseq) of the picture last put in a frame (AUDIO only)
   int tOff = -1, tSck = -1, tScIn = -1;   // n1/chains-telemetry: this module's first place in PatchImpl::tpk (its out ports, its in ports, then 'scbus'; -1: none), the index of its `sck` parameter and of its `sc` input when it has both; set by ChainsEngine's sizeTel on the control thread
   bool bypOk = false; int pIn = -1, pInR = -1, pOut = -1, pOutR = -1;   // bypOk: In and Out are audio ports (the JS's bypOk); the port numbers the bypass reads
 };
