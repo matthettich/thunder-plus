@@ -567,6 +567,11 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 11 Dec, 10:20: builds with page 805 are out (native 8e6b4b6)
+- #783 merged (sync of beta 805 into native + #781 audit rows), so the apps now carry the page clients for the overnight work. **Android beta 1466** (native-android-beta-1466, run 48816073295) and **desktop-native-test** on 8e6b4b6 (run 48816077301: Mac zip, Windows zip, Windows installer; the installer's CI check passed). The punch list's "Overnight 11 Dec" block applies to these builds (1462 / the 88416fe desktop builds still had page 800).
+- Open: #784 (test-only: desktop_link_session polls for the tempo change; macOS CI saw the just-enabled Link put 97.5 back once). For Fable there: whether LinkSession::enable should re-apply the tempo after Link's first tick.
+- Mac runners were the morning's bottleneck: a Mac job that waits 15 min with no runner is cancelled (counts as passing by the owner's rule; re-run it for the build itself).
+
 ### 11 Dec, 06:20: PICK UP HERE (beta = build 805; native = 88416fe (#767 + #780 merged); Android release and desktop-native-test building on 88416fe)
 - **Overnight result:** both native batches merged with every job green. **#767** (ten PRs + #768 #769 #771): #763 render_ahead flake fix, #755 beta 800 sync, #754 live-engine pad edits during play, #757 note.on bridges, #760 pump-effect swap test (it already worked), #766 CHN ramp, #762 scope tap, #765 …waves live, #768 …waves live edits, #769 chains read-outs, #758 Link session in the desktop shells, #759 desktop Drive OAuth, #771 audit refresh. **#780** (batch B, stacked on #767): #773 Android Drive OAuth, #774 Android output devices, #776 live-pad track masks, #777 per-track scope taps, #778 Link drives the native engine, the Windows NSIS installer (n1/win-installer), CI passing the Drive client ids from secrets. All individual PRs are closed as merged (stacked ones with a comment). Everything engine-side is NEEDS FABLE REVIEW (WORKPLAN "For Fable").
 - **Beta tonight:** builds 801 (note.on page client) to 805 (Link follow, per-track spectrum); every page side for the native work above is in.
