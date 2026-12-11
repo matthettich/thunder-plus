@@ -89,6 +89,9 @@ class LivePool {
   // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
   bool setParams(int pad, const LivePadConfig& cfg);
   uint32_t tag = 0;   // the live host's build count for this pool (0: the players' own); written before the pool is offered, read by the audio side that holds it
+  // n1/live-swap (audio thread, between quanta, allocation-free: array copies): a pool that replaces `o` DURING a play takes over the state a note of a later node would have read had the pool always been there: the quantum clock (qEnd_,
+  // for the idle skip's wake), the per-track engine targets (engSt_) and the built-in sequencers' clock and bookings. Nodes are not copied: they start fresh at their first note.
+  void inheritState(const LivePool& o) { now_ = o.now_; qEnd_ = o.qEnd_; lastQ0_ = o.lastQ0_; for (int i = 0; i < kVoiceTracks; i++) engSt_[i] = o.engSt_[i]; sclk_ = o.sclk_; nsq_ = o.nsq_; for (int i = 0; i < 8; i++) sq_[i] = o.sq_[i]; }
   void setTrace(std::vector<LiveTraceRec>* v) { trace_ = v; }
   bool has(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind != LiveKind::None; }
   size_t padBytes(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].bytes : 0; }

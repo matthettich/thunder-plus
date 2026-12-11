@@ -105,7 +105,7 @@ static void test_static(void) {
   { const uint32_t c = thunder_live_caps();
     CHECK(c & THUNDER_LIVE_CAP_MASTER_SWAP, "P5 sets CAP_MASTER_SWAP");
     CHECK(c & THUNDER_LIVE_CAP_TAKE, "pad_take is built");
-    CHECK((c & THUNDER_LIVE_CAP_SF) && !(c & THUNDER_LIVE_CAP_LIVE_SWAP) && (c & THUNDER_LIVE_CAP_ENGINES) == THUNDER_LIVE_CAP_ENGINES, "SoundFonts (n1/live-soundfont) and the four live engines are in the live host, the swap during a play is not: caps 0x%x", (unsigned)c); }
+    CHECK((c & THUNDER_LIVE_CAP_SF) && (c & THUNDER_LIVE_CAP_LIVE_SWAP) && (c & THUNDER_LIVE_CAP_ENGINES) == THUNDER_LIVE_CAP_ENGINES, "SoundFonts (n1/live-soundfont) and the four live engines are in the live host, the swap during a play too (n1/live-swap): caps 0x%x", (unsigned)c); }
   /* alloc / free */
   { float* b = thunder_live_alloc(1000); size_t i;
     CHECK(b != NULL, "alloc 1000"); if (b) { for (i = 0; i < 1000; i++) b[i] = (float)i; thunder_live_free(b); }

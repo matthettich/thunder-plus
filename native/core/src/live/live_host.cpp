@@ -140,7 +140,7 @@ LiveHost::~LiveHost() {
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
   delete livePend_.exchange(nullptr); delete liveBack_.exchange(nullptr);   // live engines: an offered pool never adopted, one handed back and not collected
   { LiveParamMsg* m; while (liveParams_.pop(m)) delete m; while (liveParamsBack_.pop(m)) delete m; delete liveParamHeld_; liveParamHeld_ = nullptr; }   // n1/live-params
-  if (players_) delete players_->adoptLive(nullptr);                        // the pool in use (nullptr when it is the players' own)
+  if (players_) { delete players_->takeTailForce(); delete players_->adoptLive(nullptr); }                        // the pool in use (nullptr when it is the players' own)
   if (midi_) { thunder_midi_free(midi_); midi_ = nullptr; }
 }
 
@@ -542,14 +542,23 @@ int LiveHost::rebuildLive() {
   return THUNDER_LIVE_OK;
 }
 
-// Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load when nothing is offered.
+// Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load and one pointer test when nothing is offered and no tail exists.
+// n1/live-swap (CAP_LIVE_SWAP): the offer is adopted at any state, also while a song plays. The pool it replaces either has nothing sounding (it goes back at once) or becomes the TAIL: it keeps
+// rendering and its sounding notes ring out on their old parameters until released (Players::swapLive); every new note plays the new pool. While a tail still sounds, or the hand-back slot is full
+// (the control side's collect() has not run), the offer waits (a newer offer replaces it on the control side). A silent tail is handed back here, never freed here.
 void LiveHost::adoptLivePool() {
+  if (players_->hasTail() && liveBack_.load(std::memory_order_acquire) == nullptr) {
+    LivePool* r = nullptr;
+    if (players_->retireTail(&r)) liveBack_.store(r, std::memory_order_release);   // (nullptr when the tail was the players' own pool: nothing to free)
+  }
   if (livePend_.load(std::memory_order_relaxed) == nullptr) return;
-  if (stateA_ != THUNDER_LIVE_STATE_IDLE || stalledPlay_ || players_->live().active() != 0) return;   // only while stopped and the pool in use is silent (a swap cuts nothing that sounds)
+  if (stalledPlay_ || players_->hasTail()) return;
   if (liveBack_.load(std::memory_order_acquire) != nullptr) return;   // the control side has not taken the last one back yet: try again next quantum
   LivePool* p = livePend_.exchange(nullptr, std::memory_order_acq_rel);
   if (!p) return;
-  liveBack_.store(players_->adoptLive(p), std::memory_order_release);   // (nullptr when the replaced pool is the players' own: nothing to free)
+  LivePool* r = nullptr;
+  players_->swapLive(p, &r);                                          // (cannot refuse: no tail, p not null)
+  liveBack_.store(r, std::memory_order_release);
   liveAdopted_.fetch_add(1, std::memory_order_release);
 }
 
@@ -1460,7 +1469,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (prev == THUNDER_LIVE_STATE_PLAYING) accrueFree(at);   // (an ENDED song was counted at its end)
       ca_.slave = false; clkSlave_.store(0, std::memory_order_relaxed);   // CLOCK FOLLOW: any stop ends the following (the page's tStop clears mx.slave)
       dropSeq(); click_.reset();                                              // NC: what waits for a beat is dropped (a click already sounding finishes its 60 ms)
-      players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at); players_->live().seqGo(false, at);   // (the page's stop: sqGoAll(false, at))
+      players_->stopAll(at); mix_->songLanesReset(); mix_->clockStop(at); players_->seqGo(false, at);   // (the page's stop: sqGoAll(false, at))
       resetFxLanes(at);                                                        // the page's resetSeq (index.html: "only STOP puts the switches back"): FLX / FLY / FLZ, GAT, RTG and the FXO switches go back to each slot's own setting (owner, 3 Dec: a late FLX survived Stop and applied from the top of the next play)
       if (chains_) chains_->stop();                                            // the page's tStop: chainsTempo with playing false; the events waiting for their quantum go
       midiOp(false, 0);                                                        // the MIDI stop, from every state (from IDLE it is repeated, harmless): done right after midi_begin of this quantum
@@ -1518,7 +1527,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
     case LiveCmdType::FxTel: applyFxTel(c); break;     // ML
     case LiveCmdType::FxStateAsk: {   // ML-3d: the instance's handle, and whether the engine is stopped and silent (adoptLivePool's rule). Three atomic stores; nothing else
       const int h = fxBank_ && c.i0 >= 0 && c.i0 <= kSongNT ? fxBank_->host(c.i0).pumpHandle(c.i1, c.i2) : -1;
-      const bool ready = stateA_ == THUNDER_LIVE_STATE_IDLE && !stalledPlay_ && players_->live().active() == 0;
+      const bool ready = stateA_ == THUNDER_LIVE_STATE_IDLE && !stalledPlay_ && players_->liveSounding() == 0;
       stAskH_.store(h, std::memory_order_relaxed); stAskReady_.store(ready ? 1 : 0, std::memory_order_relaxed); stAskId_.store((uint32_t)c.i64a, std::memory_order_release);
       break; }
     case LiveCmdType::Metro: click_.set(c.i0 == 1, (float)c.x, c.i1); break;   // NC: the setting only (no allocation)
@@ -1553,7 +1562,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   runner_.seq()->setTime(t0 + (double)p->countIn * ciBeat); runner_.seq()->setFreeBt(freeBt_);   // MOD PHASE FREE: this play's Seq carries on from the free clock
   if (busSlot_.adopt() && !chains_) mix_->setPlan(busSlot_.get()->plan);   // WITH a chains host the bus plan is set by ChainsHost::commit alone (R7: a plan newer than the nodes' bus maps would hand a node the wrong feeds); the message is adopted so that it is freed
   commitChains(p->chains);                                                 // R7: the play's chains plan (null: none needed), BEFORE mix_->load (load's audible mask reads the plan)
-  mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_); players_->live().seqGo(false, (double)qStart / sr_);   // (the built-in sequencers start again at this play's first beat)
+  mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_); players_->seqGo(false, (double)qStart / sr_);   // (the built-in sequencers start again at this play's first beat)
   resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row chases the commands above it (the page's chaseFx): bookChase, right after commitPlayFx.
   players_->live().tempo((double)qStart / sr_, runner_.seq()->bpm());   // the tempo consumers are seeded: SEV_TEMPO is emitted only on a change (seq.cpp:995)
   if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, p->song->ticks ? p->song->ticks : 6);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
@@ -1878,7 +1887,7 @@ void LiveHost::dispatch(const SeqEvent& e, const Seq& seq, const Song& song) {
   events_++;
   switch (e.type) {
     case SEV_TVL: case SEV_TVA: case SEV_TPN: case SEV_MVOL: case SEV_MOUT: mix_->event(e); return;
-    case SEV_BEAT: { const bool was = mix_->clock().on(); mix_->event(e); if (!was && mix_->clock().on()) players_->live().seqGo(true, std::max(e.t, mix_->now())); return; }   // BUILT-IN SEQUENCERS (web 788: the page's first 'beat', sqGoAll(true, at))
+    case SEV_BEAT: { const bool was = mix_->clock().on(); mix_->event(e); if (!was && mix_->clock().on()) players_->seqGo(true, std::max(e.t, mix_->now())); return; }   // BUILT-IN SEQUENCERS (web 788: the page's first 'beat', sqGoAll(true, at))
     case SEV_FXC: case SEV_FXP: if (fxBank_) fxBank_->event(e, mix_->now(), *mix_); return;   // FXO / FLX / GAT / RTG lanes and FXV (SongRenderer::dispatch)
     case SEV_CHC: if (chains_) { chains_->event(e); return; } break;   // the tracker's BYP: with no chains host it is counted as ignored below, as before
     case SEV_TEMPO: if (chains_) chains_->event(e); break;               // the chains' transport; the Players still see it (the live bass nodes follow the tempo)
@@ -2044,7 +2053,7 @@ void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
   if (stateA_ == THUNDER_LIVE_STATE_ENDED && endStopAt_ >= 0 && t0 >= endStopAt_) {
     dropSeq();                                     // no sequencer exists in IDLE (seqGone() follows at the next quantum's adopt)
     endStopAt_ = -1; stateA_ = THUNDER_LIVE_STATE_IDLE;
-    players_->live().seqGo(false, t0);               // the page's tStop 0.3 s after the end: sqGoAll(false) (the built-in sequencers stop)
+    players_->seqGo(false, t0);               // the page's tStop 0.3 s after the end: sqGoAll(false) (the built-in sequencers stop)
     if (chains_) chains_->stop();                    // the page's frame() calls tStop 0.3 s after the song's end: chainsTempo with playing false (HELD keeps playing until the stop command, as the page's tp.on does)
     applyPdc(qStart, true);                          // the song is over: LATENCY COMP AUTO lets go (as a stop)
     postState(qStart, THUNDER_LIVE_ST_STOPPED, 1);   // (the MIDI stop was issued at step 4 of this quantum, midiBegin: the same test)

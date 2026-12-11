@@ -56,18 +56,18 @@ class Players {
   void handOff(const SeqEvent& e);
   // RESET TRACK (web #251: the core's message {op:'stp', track, t}): this track's voices in BOTH pools let go as STOP lets them go (a voice booked to start later never sounds). Not the sequencer's STP
   // command (that is dispatch(SEV_STP), stop = false). Control / audio thread between blocks, as dispatch(); allocation-free. The pump NOTES FROM routing (the page's pmNotes) has no native counterpart yet.
-  void stopTrack(int track, double t) { pool_.stopTrack(track, t); sfpool_.stopTrack(track, t); live_->stopTrack(track, t); }
+  void stopTrack(int track, double t) { pool_.stopTrack(track, t); sfpool_.stopTrack(track, t); live_->stopTrack(track, t); if (tail_) tail_->stopTrack(track, t); }
   // The quantum's clocks, then its voices added into the mixer's per-track inputs.
   void setTime(double t0, int64_t frame0);
   void render(float* const* inL, float* const* inR, int frames, double t0, int64_t frame0);
 
   void stopAll(double at);                               // every voice of every pool lets go at `at` (for a live host)
-  int voices() const { return pool_.active() + sfpool_.active() + live_->active(); }   // voices still sounding (the sampler's, the SoundFont pool's, the live engines': C4)
+  int voices() const { return pool_.active() + sfpool_.active() + live_->active() + (tail_ ? tail_->active() : 0); }   // voices still sounding (the sampler's, the SoundFont pool's, the live engines': C4)
   // U37 P1: the epoch each voice slot's live or booked voice started on, both pools (the live engines hold no pad data: a node owns its parameters). out: epochSlots() entries, zeroed by the caller; the sampler pool's
   // slots first, then the SoundFont pool's. 0 = no voice or an untracked one. Audio thread, allocation-free.
   int epochSlots() const { return pool_.capacity() + sfpool_.capacity(); }
   void epochVoices(uint64_t* out) const { pool_.epochVoices(out); sfpool_.epochVoices(out + pool_.capacity()); }
-  void songOver(double at) { live_->releaseHeld(at); }    // C4: the sequencer has ended: live voices still held let go at `at`
+  void songOver(double at) { live_->releaseHeld(at); if (tail_) tail_->releaseHeld(at); }    // C4: the sequencer has ended: live voices still held let go at `at`
   void samplePeak() { const int v = voices(); if (v > st_.peakAll) st_.peakAll = v; }
   const PlayerStats& stats() const { return st_; }
   VoicePool& pool() { return pool_; }
@@ -79,6 +79,23 @@ class Players {
   // LIVE ENGINES IN THE LIVE HOST (n1/live-engines-host). adoptLive(p): the players use pool `p` from now on (nullptr: back to their own, empty-of-pads pool) and the pool they used is returned (nullptr when it was
   // their own): the caller owns it and frees it on the CONTROL thread. Audio thread, between quanta, only while no live voice of the old pool sounds (the live host checks active() == 0 and IDLE). Allocation-free.
   LivePool* adoptLive(LivePool* p) { LivePool* o = live_; live_ = p ? p : &liveOwn_; return o == &liveOwn_ ? nullptr : o; }
+  // n1/live-swap (CAP_LIVE_SWAP). swapLive(p): a live pool offered DURING a play (audio thread, between quanta, allocation-free). The new pool inherits the old one's clock and engine-target state (LivePool::inheritState).
+  // If the old pool has no voice sounding it is simply replaced and returned in *retired (nullptr when it was the players' own) for the control thread to free. Otherwise it becomes the TAIL: it keeps rendering
+  // and gets off / mod / stp / tempo / eng / stop, and every note of a pad it has taken over still reaches it only as a takeover (a new note on its track lets its voices go, as the JS's one voice list does), so a
+  // sounding note keeps the OLD parameters until it is released and every new note plays the new pool. Refused (false, nothing done) while a tail still sounds: the offer waits.
+  // retireTail(&r): once the tail is silent it is dropped and returned in *r (nullptr if it was the players' own); true when one was dropped. liveSounding(): voices of both live pools (the host's "silent" test).
+  bool swapLive(LivePool* p, LivePool** retired) {
+    if (tail_ || !p) return false;
+    p->inheritState(*live_);
+    LivePool* o = live_; live_ = p;
+    if (o->active() == 0) { *retired = (o == &liveOwn_) ? nullptr : o; return true; }
+    tail_ = o; *retired = nullptr; return true;
+  }
+  bool retireTail(LivePool** r) { if (!tail_ || tail_->active() != 0) return false; *r = tail_ == &liveOwn_ ? nullptr : tail_; tail_ = nullptr; return true; }
+  bool hasTail() const { return tail_ != nullptr; }
+  LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)
+  int liveSounding() const { return live_->active() + (tail_ ? tail_->active() : 0); }
+  void seqGo(bool on, double at) { live_->seqGo(on, at); if (tail_) tail_->seqGo(on, at); }
   // setLiveOverridesRoute(true) (the live host only): a pad the live pool has plays its live engine whatever its route in the pads snapshot (the shells keep the rendered twin in the pad as the sampler
   // route's sound, so a pad that has no node still plays). Off by default: a render keeps ruling D8 (only PadRoute::Live reaches the pool), bit-identical to before.
   void setLiveOverridesRoute(bool on) { liveOverride_ = on; }
@@ -96,6 +113,8 @@ class Players {
   sf::SfPool sfpool_;
   LivePool liveOwn_;
   LivePool* live_ = &liveOwn_;                           // adoptLive
+  LivePool* tail_ = nullptr;                             // swapLive: the replaced pool while its voices still sound
+  void liveTake(const SeqEvent& e, int ck) { live_->take(e, ck); if (tail_) tail_->take(e, ck); }
   bool liveOverride_ = false;                            // setLiveOverridesRoute
   PlayerStats st_;
   std::atomic<bool> dropLate_{false}; double t0_ = 0;                // setDropLate; the quantum's start (setTime)
