@@ -10,6 +10,7 @@
 #include "engine/engine_json.h"
 #include "engine/xeng.h"
 #include "rt/json.h"
+#include "waves/waves.h"
 
 namespace tpa {
 
@@ -117,6 +118,7 @@ int liveKindOf(std::string_view e) {
   if (e == "vox") return THUNDER_RENDER_LIVE_VOX;
   if (e == "acid") return THUNDER_RENDER_LIVE_ACID;
   if (e == "mach") return THUNDER_RENDER_LIVE_MACH;
+  if (e == "wavesl") return THUNDER_RENDER_LIVE_WAVES;   // n1/waves-live: played live when the kit has a waves patch (renderSlot adds it to the voice; without one there is nothing to play)
   bool live = false;   // step C: the pump synths' live twins (pmonol ... pbreakl; the rendered keys pmono ... are not live engines). Refused where the build has no pump library: the pad keeps its twin
   if (thunder::psyn_kind_of_key(e.data(), e.size(), &live) && live) return THUNDER_RENDER_LIVE_PSYN;
   return 0;
@@ -137,7 +139,7 @@ namespace {
 
 // What one pass over a kit's voices shares: the kit's own members and the (large, heap) engine objects, reused from voice to voice.
 struct RenderCtx {
-  thunder::Json voices, held; bool vtrk = false;
+  thunder::Json voices, held, waves; bool vtrk = false;   // waves (n1/waves-live): the kit's waves patch (kit.waves), the song's one patch every …waves live pad plays
   double bpm = 120, lpb = 4, sr = 0;
   std::unique_ptr<thunder::XengVoice> xv = std::make_unique<thunder::XengVoice>();
   std::unique_ptr<thunder::EngVoice> ev = std::make_unique<thunder::EngVoice>();
@@ -150,7 +152,7 @@ bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, doub
   const thunder::Json kit = doc.root(); c->voices = kit.arr("voices");
   if (!kit.isObj() || !c->voices.isArr()) return false;
   c->vtrk = c->voices.size() > 16;   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
-  c->held = kit.arr("held");
+  c->held = kit.arr("held"); c->waves = kit.obj("waves");
   c->bpm = bpm; c->lpb = lpb; c->sr = sr;
   thunder::eng_init();
   return true;
@@ -164,7 +166,24 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   char tag[64]; std::snprintf(tag, sizeof tag, "pad %zu (%.*s)", i, (int)v.str("name").size(), v.str("name").data());
   const bool syn = c.isSyn(i);
   { SfPadSpec sp; if (sfSpecOf(v, (int)i, &sp)) { sp.choke = (int)v.num("choke"); sp.syn = syn; sp.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0; out->sf.push_back(std::move(sp)); return; } }   // n1/live-soundfont: played live from the font (applySfPads), no twin
-  if (const int lk = liveKindOf(v.str("engine"))) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
+  const int lk = liveKindOf(v.str("engine"));
+  if (lk == THUNDER_RENDER_LIVE_WAVES) {   // n1/waves-live: the voice with the kit's patch as its member "waves" (render.h THUNDER_RENDER_LIVE_WAVES), and its twin: the page's wavesLiveRender (one note held for `len`, or half a second)
+    if (!c.waves.isObj()) { out->skipped++; out->notes.push_back(std::string(tag) + ": waves live with no waves patch in the kit, left empty"); return; }
+    LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json);
+    if (!lp.json.empty() && lp.json.back() == '}') { lp.json.pop_back(); if (lp.json.size() > 1) lp.json += ','; lp.json += "\"waves\":"; json_write(c.waves, lp.json); lp.json += '}'; }   // (a "waves" the voice had itself comes first: the last of equal keys wins)
+    out->live.push_back(std::move(lp));
+    const Json P = v.obj("wavesl"); auto num = [](Json o, const char* k, double d) { const double x = o.num(k, d); return std::isfinite(x) ? x : d; };
+    waves::WavesLiveRenderArgs a; a.bus = (int)num(P, "bus", 1); a.vel = num(P, "vel", 100); a.tune = num(v, "tune", 0); a.level = num(v, "level", 0); a.drive = num(v, "drive", 0);
+    a.hold = syn ? num(v, "len", 0) : 0; a.bpm = c.bpm > 0 ? c.bpm : 120; a.sr = c.sr;
+    const std::vector<float> w = waves::waves_live_render(c.waves, a);
+    float* b = w.size() > 1 ? thunder_live_alloc((int64_t)w.size()) : nullptr;
+    if (!b) { out->skipped++; out->notes.push_back(std::string(tag) + (w.size() > 1 ? ": out of memory" : ": the waves patch did not render")); return; }
+    std::memcpy(b, w.data(), sizeof(float) * w.size());
+    RenderedPad p; p.slot = (int)i; p.block = b; p.frames = (int64_t)w.size(); p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
+    out->pads.push_back(p);
+    return;
+  }
+  if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
   size_t n = 0; int st = kEngUnsupported;
   std::vector<float>& buf = c.buf;

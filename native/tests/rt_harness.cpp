@@ -38,6 +38,7 @@
 #include "sf/sf.h"
 #include "sf/sf_live.h"
 #include "waves/waves.h"
+#include "render/live_cfg.h"
 #include "chains/chains.h"
 #include "live/live_host.h"
 #include "thunder/live.h"
@@ -1196,6 +1197,53 @@ static int run_pumpsynth() {
 // STEP C: the pump synths' LIVE TWINS through the live pool under the guard: a pad of each of the 21 types on eight tracks (made outside the guard: the instances, PRISM / ZIP / BREAK sources warmed), 12 s of quanta with
 // mono and poly notes (the four lanes), offs, engine-target events, tempo changes, parameter updates (LivePool::setParams: the configs made outside), stopAll and quiet stretches (instances given back, re-bound).
 // Nothing may allocate or free; nothing may be non-finite.
+// n1/waves-live: …waves live (LiveKind::Waves) in the live pool under the guard: three pads of a patch with a Knob, a delay and a reverb on eight tracks (the pads' four runners each, so tracks wait for one), 12 s of mono / poly
+// notes, slides, bends, offs, KN1-KN8, tempo changes, Level / Bus / Tune updates and stopAll. The runners are made in addPad (outside the guard); binds and give-backs are pointer swaps.
+static int run_live_waves() {
+  using namespace thunder;
+  const std::string pj = "{\"engine\":\"wavesl\",\"wavesl\":{\"bus\":1,\"vel\":100},\"waves\":{\"modules\":[{\"id\":\"h\",\"type\":\"hostIn\"},{\"id\":\"v\",\"type\":\"vco\"},{\"id\":\"k\",\"type\":\"knob\",\"params\":{\"n\":2,\"value\":0.5}},"
+    "{\"id\":\"e\",\"type\":\"adsr\"},{\"id\":\"g\",\"type\":\"vca\"},{\"id\":\"f\",\"type\":\"vcf\"},{\"id\":\"d\",\"type\":\"delay\",\"params\":{\"time\":0.2,\"mix\":0.3}},{\"id\":\"r\",\"type\":\"reverb\"},{\"id\":\"o\",\"type\":\"out\"}],\"cables\":["
+    "{\"from\":[\"h\",\"pitch\"],\"to\":[\"v\",\"pitch\"]},{\"from\":[\"h\",\"gate\"],\"to\":[\"e\",\"gate\"]},{\"from\":[\"v\",\"out\"],\"to\":[\"f\",\"in\"]},{\"from\":[\"k\",\"out\"],\"to\":[\"f\",\"cutoff\"]},{\"from\":[\"f\",\"out\"],\"to\":[\"g\",\"in\"]},"
+    "{\"from\":[\"e\",\"out\"],\"to\":[\"g\",\"cv\"]},{\"from\":[\"g\",\"out\"],\"to\":[\"d\",\"in\"]},{\"from\":[\"d\",\"out\"],\"to\":[\"r\",\"in\"]},{\"from\":[\"r\",\"out\"],\"to\":[\"o\",\"in\"]},{\"from\":[\"r\",\"outR\"],\"to\":[\"o\",\"inR\"]}]}}";
+  LivePool lp(48000); static LivePadConfig cfg, cfg2;
+  thunder_render_live_params prm; std::memset(&prm, 0, sizeof prm); prm.size = sizeof prm; prm.track_mask = 0xFF;
+  if (live_pad_config(THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)pj.data(), pj.size(), &prm, &cfg) != LiveCfgErr::Ok) return fail("live_pad_config (live waves)");
+  cfg2 = cfg; cfg2.wl.level = -4; cfg2.wl.tune = 0.5; cfg2.wl.bus = 2; cfg2.wl.drive = 0.4;
+  for (int k = 0; k < 3; k++) if (!lp.addPad(k, cfg)) return fail("addPad failed (live waves)");
+  const int NT = 8; static std::vector<float> bufL((size_t)kVoiceTracks * 128), bufR((size_t)kVoiceTracks * 128); float* inL[kVoiceTracks]; float* inR[kVoiceTracks];
+  for (int t = 0; t < kVoiceTracks; t++) { inL[t] = bufL.data() + (size_t)t * 128; inR[t] = bufR.data() + (size_t)t * 128; }
+  uint32_t rng = 11; auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0; };
+  bool finite = true; uint32_t notes = 0, maxIdle = 0, sets = 0; const int64_t total = 48000LL * 12; double peak = 0;
+  { rt_guard g;
+    for (int64_t q0 = 0; q0 < total; q0 += 128) {
+      const double now = (double)q0 / 48000; lp.setTime(now);
+      if (q0 % (128 * 16) == 0) {
+        const bool quiet = now >= 5 && now < 8.5;
+        for (int t = 0; t < NT; t++) {
+          if (!quiet && rnd() < 0.5) { SeqEvent e; e.type = SEV_NOTE; e.t = now + 0.05 + rnd() * 0.01; e.track = t; e.pad = (double)(int)(rnd() * 3); e.rate = 0.5 + rnd() * 1.5; e.gain = 1; e.pan = 128; e.poly = rnd() < 0.5; e.col = (int)(rnd() * 4); e.vc = rnd() < 0.5 ? -1 : 8 + rnd() * 247; e.vel = e.vc >= 0 ? e.vc / 255 : 1;
+            if (rnd() < 0.2) { e.has |= SH_SLIDE; e.slideFrom = 1; e.slideDur = 0.05; }
+            if (rnd() < 0.2) { e.has |= SH_BEND; e.bendMul = 1.5; e.bendT1 = e.t + 0.2; }
+            if (lp.note(e, (int)e.pad, 80 + rnd() * 100, nullptr)) notes++;
+            if (rnd() < 0.7) { SeqEvent o; o.type = SEV_OFF; o.t = e.t + 0.03 + rnd() * 0.3; o.track = t; lp.off(o); } }
+          if (rnd() < 0.2) lp.knob(t, 1 + (int)(rnd() * 8), rnd() < 0.2 ? -1 : rnd(), now + 0.05);
+        }
+        if (rnd() < 0.1) lp.tempo(now + 0.05, 60 + rnd() * 140);
+        if (rnd() < 0.15) { const int k = (int)(rnd() * 3); lp.setParams(k, (sets++ & 1) ? cfg : cfg2); }
+        if (rnd() < 0.03 || (now >= 5 && now < 5.05)) lp.stopAll(now + 0.05);
+      }
+      for (int t = 0; t < NT; t++) { std::fill(inL[t], inL[t] + 128, 0.f); std::fill(inR[t], inR[t] + 128, 0.f); }
+      lp.render(inL, inR, 128, q0); maxIdle = std::max(maxIdle, lp.idleNodes());
+      for (int t = 0; t < NT; t++) for (int i = 0; i < 128; i++) { if (!std::isfinite(inL[t][i]) || !std::isfinite(inR[t][i])) finite = false; else peak = std::max(peak, (double)std::fabs(inL[t][i])); }
+    }
+  }
+  const LiveStats s = lp.stats();
+  if (!finite) return fail("the live waves pool produced a non-finite sample");
+  if (notes < 200 || peak < 1e-3) return fail("the live waves pool played (almost) nothing");
+  if (maxIdle == 0) return fail("the idle skip never engaged in the live waves pool");
+  std::printf("rt_harness: live waves pool: 3 pads x 4 runners on 8 tracks, %u notes (mono and poly lanes, %u without a runner), %u parameter updates, KN1-KN8, tempo, stopAll, %u nodes idle at most, peak %.3f, no allocation\n", notes, s.noNode, sets, maxIdle, peak);
+  return 0;
+}
+
 static int run_live_psyn() {
 #ifndef THUNDER_HAVE_PUMP
   std::printf("rt_live_psyn: not run (no pump library on this platform)\n"); return 0;
@@ -1503,6 +1551,7 @@ int main(int argc, char** argv) {
   if (int r = run_engine_xeng3()) return r;
   if (int r = run_pumpsynth()) return r;
   if (int r = run_live_psyn()) return r;
+  if (int r = run_live_waves()) return r;
   if (int r = run_engine_u24()) return r;
   if (int r = run_engine_u25()) return r;
   if (int r = run_engine_u26()) return r;

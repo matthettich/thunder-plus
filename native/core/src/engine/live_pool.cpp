@@ -1,6 +1,7 @@
 // See live_pool.h. The JS: core/core-processor.js liveNote / liveStart / kill (the mono branch), the page's StereoPanner / GainNode after the node (__tcPost).
 #include "engine/live_pool.h"
 #include "voice/voice.h"
+#include "waves/waves.h"
 
 #include <algorithm>
 #include <cmath>
@@ -277,24 +278,133 @@ class PsynEng final : public LiveEng {
 };
 }  // namespace
 
+// ---- N1/WAVES-LIVE: …waves live (waves/waves-worklet.js WavesLiveProc), its four note lanes on one waves::WavesLive runner -------------------------------------------------------------------------
+// The worklet reads its lanes' AudioParams (r rate, g gate, t counter, l legato, v velocity) per 128-frame block: a note starts at the BLOCK's start, and a held lane's pitch is moved once a block to its rate at the block's
+// end. Here every event is posted to the runner at its own sample (WavesLive: the block is cut there; output kLiveLatency = 127 samples late, which the pool's run-ahead (L4) absorbs: the note is heard on its own sample),
+// and a held lane's pitch is posted once a quantum (from the quantum's start, or from the lane's note in it) as its rate at the quantum's last sample. The pitch is the page's pitch(r) (waves_live_pitch: 36 + tune +
+// 12 log2 r - 60), the velocity v / 127 (the VOL column, else the pad's `vel`, as polyPs gives a pump synth), the bpm and the patch knobs at their sample. Level, Drive and Bus are the runner's own stage (the worklet's).
+// The sleep: no note held and two seconds under 2e-5 (|L| + |R|): the pool gives the runner back. WHERE IT DIFFERS from the worklet: note timing (sample-exact, not block-quantised); the pitch once a quantum, not a
+// block (the same 128 frames when the host's quanta are 128); the engine's random draws come from the runner's own Host (deterministic), not Math.random.
+namespace {
+class WavesEng final : public LiveEng {
+ public:
+  explicit WavesEng(double sr) : sr_(sr) { for (double& k : kn_) k = -1; }
+  void make(const LivePadConfig& c) { apply(c); }
+  // Audio thread, allocation-free. bind(): the node plays `w` from now (its lanes start empty; Level / Drive / Bus, the tempo and the knobs are posted at the next process()). unbind(): given back.
+  bool bound() const { return w_ != nullptr; }
+  void bind(waves::WavesLive* w) { w_ = w; for (Lane& l : ln_) l.held = false; quiet_ = 0; dirty_ = true; knDirty_ = true; bpmDirty_ = bpm_ > 0; }
+  waves::WavesLive* unbind() { waves::WavesLive* w = w_; w_ = nullptr; return w; }
+  void process(float* L, float* R, uint32_t n, const LiveEvent* ev, uint32_t nev) override {
+    if (!w_) {   // no runner: the lane's state is kept (tempo, knobs); a note is not heard (the pool counts it noNode)
+      for (uint32_t k = 0; k < nev; k++) { const LiveEvent& e = ev[k]; if (e.at >= n) { dropped_++; continue; }
+        if (e.type == LiveEvType::Bpm && std::isfinite(e.v)) { bpm_ = wClamp(e.v, 10, 999); }
+        else if (e.type == LiveEvType::Knob && e.knob >= 1 && e.knob <= 8 && std::isfinite(e.v)) kn_[e.knob] = wClamp(e.v, -1, 1); }
+      std::memset(L, 0, n * sizeof(float)); std::memset(R, 0, n * sizeof(float)); clock_ += n; return;
+    }
+    const int64_t base = w_->hostPos();
+    if (dirty_) { post(waves::LiveEvent::Level, base, 0, level_); post(waves::LiveEvent::Drive, base, 0, drive_); post(waves::LiveEvent::Bus, base, 0, bus_); dirty_ = false; }
+    if (bpmDirty_) { post(waves::LiveEvent::Tempo, base, 0, bpm_); bpmDirty_ = false; }
+    if (knDirty_) { for (int k = 1; k <= 8; k++) post(waves::LiveEvent::Knob, base, 0, k, kn_[k]); knDirty_ = false; }
+    int on[kWLanes]; for (int& x : on) x = -1;
+    for (uint32_t k = 0; k < nev; k++) {
+      const LiveEvent& e = ev[k]; if (e.at >= n) { dropped_++; continue; }
+      const int j = e.lane < kWLanes ? e.lane : 0; Lane& ln = ln_[j];
+      switch (e.type) {
+        case LiveEvType::NoteOn: {
+          const double vel = wClamp(std::isfinite(e.v) ? e.v : 100, 1, 127) / 127;   // Math.max(1, Math.min(127, v)) / 127
+          post(waves::LiveEvent::NoteOn, base + e.at, j, waves::waves_live_pitch(tune_, rateAt(j, clock_ + e.at)), vel, e.leg);
+          ln.held = true; on[j] = (int)e.at; break;
+        }
+        case LiveEvType::NoteOff: case LiveEvType::End: post(waves::LiveEvent::NoteOff, base + e.at, j, 0); ln.held = false; on[j] = -1; break;
+        case LiveEvType::Bpm: if (std::isfinite(e.v)) { const double b = wClamp(e.v, 10, 999); if (b != bpm_) post(waves::LiveEvent::Tempo, base + e.at, 0, b); bpm_ = b; } break;   // (the AudioParam's 10..999)
+        case LiveEvType::Knob: if (e.knob >= 1 && e.knob <= 8 && std::isfinite(e.v)) { kn_[e.knob] = wClamp(e.v, -1, 1); post(waves::LiveEvent::Knob, base + e.at, 0, e.knob, kn_[e.knob]); quiet_ = 0; } break;   // (a knob change wakes the sleep: the worklet's quiet = 0)
+        default: break;
+      }
+    }
+    for (int j = 0; j < kWLanes; j++) if (ln_[j].held) post(waves::LiveEvent::Pitch, base + (on[j] > 0 ? on[j] : 0), j, waves::waves_live_pitch(tune_, rateAt(j, clock_ + n - 1)));   // the lane's pitch between notes (slides, bends, vibrato)
+    w_->process(L, R, (int)n);
+    double pk = 0; for (uint32_t i = 0; i < n; i++) { const double m = std::fabs((double)L[i]) + std::fabs((double)R[i]); if (m > pk) pk = m; }
+    quiet_ = held() || pk > 2e-5 ? 0 : quiet_ + n;
+    clock_ += n;
+  }
+  void seek(uint64_t c) override { clock_ = c; }
+  uint64_t clock() const override { return clock_; }
+  uint32_t latency() const override { return (uint32_t)waves::kLiveLatency; }
+  bool failed() const override { return false; }   // (the runner zeroes a failed block and a non-finite sample itself and plays on, as the worklet's catch / scrub)
+  void setRateFeed(const Auto* a, double, const double* before1) override { setLaneRate(0, a, before1); }
+  void setLaneRate(int j, const Auto* a, const double* before1) override { if (j >= 0 && j < kWLanes) { ln_[j].rate = a; ln_[j].first = before1; } }
+  void setEngFeed(const EngFeed*) override {}   // (the worklet has no engine targets)
+  size_t bytes() const override { return sizeof(*this); }   // (the pad's runners are counted by the pool)
+  uint32_t shellDropped() const override { return dropped_; }
+  uint32_t shellForced() const override { return 0; }
+  bool idle() const override { return !held() && quiet_ > 2 * sr_; }   // the worklet's sleep: !held && quiet > sampleRate * 2
+  void fastForward(uint64_t H) override { if (H > clock_) clock_ = H; }   // (asleep the runner is not bound: nothing moves)
+  void setParams(const LivePadConfig& c) override { if (c.kind != LiveKind::Waves) return; apply(c); dirty_ = true; }   // port {set}: Level / Drive / Bus at the next process(); Tune from the next note / pitch
+ private:
+  static constexpr int kWLanes = kVoicePoly;
+  struct Lane { bool held = false; const Auto* rate = nullptr; const double* first = nullptr; };
+  static double wClamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+  void apply(const LivePadConfig& c) {
+    tune_ = std::isfinite(c.wl.tune) ? c.wl.tune : 0; level_ = std::isfinite(c.wl.level) ? c.wl.level : 0; drive_ = std::isfinite(c.wl.drive) ? c.wl.drive : 0;
+    bus_ = std::isfinite(c.wl.bus) ? c.wl.bus : 1;   // (the runner floors and clamps it to 1..8: busOf())
+  }
+  bool held() const { for (const Lane& l : ln_) if (l.held) return true; return false; }
+  double rateAt(int j, uint64_t s) const {
+    const Lane& l = ln_[j]; if (!l.rate) return 1;
+    const double t = sample_time((int64_t)s, sr_); if (l.first && t < *l.first) return 1;
+    const double v = l.rate->at(t); return v == v ? wClamp(v, 0, 256) : 1;
+  }
+  void post(waves::LiveEvent::Kind k, int64_t at, int lane, double a, double b = 0, bool leg = false) {
+    waves::LiveEvent e; e.kind = k; e.at = at; e.lane = (uint8_t)lane; e.a = a; e.b = b; e.legato = leg;
+    if (!w_->post(e)) dropped_++;
+  }
+  double sr_;
+  waves::WavesLive* w_ = nullptr;
+  Lane ln_[kWLanes];
+  double tune_ = 0, level_ = 0, drive_ = 0, bus_ = 1, bpm_ = -1, quiet_ = 1e18;
+  double kn_[9];
+  bool dirty_ = false, knDirty_ = false, bpmDirty_ = false;
+  uint64_t clock_ = 0; uint32_t dropped_ = 0;
+};
+}  // namespace
+
+size_t waves_module_extra_bytes(const char* type, size_t n) {   // KB, measured (see live_pool.h); 0 for a type under 8 KB
+  struct E { const char* t; size_t kb; };
+  static const E kTab[] = {{"allpass", 21}, {"autotune", 119}, {"bbd", 272}, {"beads", 966}, {"blipdrum", 465}, {"chorus", 25}, {"clouds", 221}, {"comb", 39}, {"convolve", 20179}, {"delay", 1522}, {"dline", 566}, {"elements", 296}, {"ensemble", 13}, {"flanger", 13}, {"flex", 5894}, {"gatedly", 104}, {"gdelay", 2258}, {"harm", 106}, {"lverb", 219}, {"marbles", 24}, {"mixer", 10}, {"pdelay", 1163}, {"pingpong", 1129}, {"pitchfol", 20}, {"pitchtrk", 10}, {"plaits", 297}, {"plate", 216}, {"preverb", 1163}, {"pshift", 286}, {"reson", 55}, {"retrig", 1241}, {"reverb", 1141}, {"reverse", 2320}, {"rings", 195}, {"room", 1164}, {"sdelay", 2256}, {"space", 22280}, {"spectral", 269}, {"spring", 86}, {"stretch", 7532}, {"string", 55}, {"tape", 15}, {"tides", 12}, {"xmod", 88}};
+  for (const E& e : kTab) if (std::strlen(e.t) == n && !std::memcmp(e.t, type, n)) return e.kb * 1024;
+  return 0;
+}
+
+LivePool::PadSlot::PadSlot() = default;
+LivePool::PadSlot::~PadSlot() = default;
+LivePool::PadSlot::PadSlot(PadSlot&&) noexcept = default;
+LivePool::PadSlot& LivePool::PadSlot::operator=(PadSlot&&) noexcept = default;
+
 LivePool::LivePool(double sampleRate) : sr_(sampleRate), scr_(new float[2 * kQuantum]()) { evs_.reset(new LiveEvent[(size_t)kVoicePoly * (kTimeline + 1)]); }
 LivePool::~LivePool() = default;
 
 bool LivePool::setParams(int pad, const LivePadConfig& cfg) {
   if (pad < 0 || pad >= kLivePads || pads_[pad].kind == LiveKind::None || pads_[pad].kind != cfg.kind) return false;
   if (cfg.kind == LiveKind::Psyn && cfg.psyn.type != pads_[pad].psynType) return false;   // another instrument: the rebuild path
+  if (cfg.kind == LiveKind::Waves && cfg.wavesHash != pads_[pad].wavesHash) return false;   // n1/waves-live: another patch: the rebuild path (the hash: no string compare on the audio thread)
   for (auto& n : pads_[pad].nodes) if (n->eng) n->eng->setParams(cfg);   // (a pump synth's lanes 1..3 have no engine: the lead's)
   if (cfg.kind == LiveKind::Psyn) pads_[pad].hit = std::isfinite(cfg.psyn.vel) && cfg.psyn.vel ? cfg.psyn.vel : 100;
+  if (cfg.kind == LiveKind::Waves) pads_[pad].hit = std::isfinite(cfg.wl.vel) && cfg.wl.vel ? cfg.wl.vel : 100;
   return true;
 }
 
 bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
   if (pad < 0 || pad >= kLivePads) return false;
-  if (cfg.kind != LiveKind::Bass && cfg.kind != LiveKind::Vox && cfg.kind != LiveKind::Acid && cfg.kind != LiveKind::Mach && cfg.kind != LiveKind::Psyn) return false;
+  if (cfg.kind != LiveKind::Bass && cfg.kind != LiveKind::Vox && cfg.kind != LiveKind::Acid && cfg.kind != LiveKind::Mach && cfg.kind != LiveKind::Psyn && cfg.kind != LiveKind::Waves) return false;
   if (cfg.kind == LiveKind::Psyn && (!psyn_live_available() || !psyn_kind(cfg.psyn.type))) return false;
   PadSlot fresh; fresh.kind = cfg.kind;
   if (cfg.kind == LiveKind::Vox) { fresh.poly.assign((size_t)kVoiceTracks * kVoicePoly, nullptr); fresh.vg.assign((size_t)kVoiceTracks, VoxG()); }
   if (cfg.kind == LiveKind::Psyn) { fresh.poly.assign((size_t)kVoiceTracks * kVoicePoly, nullptr); fresh.psynType = cfg.psyn.type; fresh.hit = std::isfinite(cfg.psyn.vel) && cfg.psyn.vel ? cfg.psyn.vel : 100; }   // (xParams(V).vel || 100)
+  JsonDoc wdoc;   // n1/waves-live: the patch, parsed once for the pad's runners
+  if (cfg.kind == LiveKind::Waves) {
+    if (!wdoc.parse(cfg.wavesDoc) || !wdoc.root().isObj()) return false;
+    fresh.poly.assign((size_t)kVoiceTracks * kVoicePoly, nullptr); fresh.hit = std::isfinite(cfg.wl.vel) && cfg.wl.vel ? cfg.wl.vel : 100; fresh.wavesHash = cfg.wavesHash;
+  }
   auto make = [&](int t, int j) -> Node* {
     std::unique_ptr<Node> n(new Node());
     n->pad = pad; n->track = t; n->kind = cfg.kind; n->j = j;
@@ -304,6 +414,7 @@ bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
       case LiveKind::Vox: { auto* e = new LiveEngT<LiveVox>(sr_); n->eng.reset(e); ok = e->shell().core().set(cfg.vox); break; }   // (false: the lyrics could not be parsed)
       case LiveKind::Acid: { auto* e = new LiveEngT<LiveAcid>(sr_); n->eng.reset(e); e->shell().core().set(cfg.acid); break; }
       case LiveKind::Psyn: if (j == 0) { auto* e = new PsynEng(sr_); n->eng.reset(e); ok = e->make(cfg, &sclk_); } break;   // step C: the lead (lane 0) holds the instance; lanes 1..3 none (false: pump refused it)
+      case LiveKind::Waves: if (j == 0) { auto* e = new WavesEng(sr_); n->eng.reset(e); e->make(cfg); } break;   // n1/waves-live: as Psyn, the lead binds one of the pad's runners at a note
       default: { auto* e = new LiveEngT<LiveMach>(sr_); n->eng.reset(e); e->shell().core().set(cfg.mach); break; }
     }
     if (!ok) return nullptr;
@@ -317,7 +428,7 @@ bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
     Node* m = make(t, 0); if (!m) return false;
     fresh.byTrack[t] = m;
     if (cfg.kind == LiveKind::Vox) for (int j = 1; j <= kVoicePoly; j++) { Node* p = make(t, j); if (!p) return false; fresh.poly[(size_t)t * kVoicePoly + (size_t)(j - 1)] = p; }
-    if (cfg.kind == LiveKind::Psyn) {   // step C: lanes 1..3 (poly[t * 4 + j - 1], as vox's numbering; the fourth entry stays null), each led by lane 0, whose engine reads their rate lanes
+    if (cfg.kind == LiveKind::Psyn || cfg.kind == LiveKind::Waves) {   // step C: lanes 1..3 (poly[t * 4 + j - 1], as vox's numbering; the fourth entry stays null), each led by lane 0, whose engine reads their rate lanes
       m->grp[0] = m;
       for (int j = 1; j < kVoicePoly; j++) { Node* p = make(t, j); if (!p) return false; p->lead = m; m->grp[j] = p; fresh.poly[(size_t)t * kVoicePoly + (size_t)(j - 1)] = p; m->eng->setLaneRate(j, &p->rate, &p->rateT0); }
     }
@@ -329,6 +440,17 @@ bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
     for (int i = 0; i < k; i++) { std::unique_ptr<PsynLiveInst> in(new PsynLiveInst()); if (!proto || !proto->makeInst(*in, cfg)) return false; fresh.psi.push_back(std::move(in)); }
     fresh.psiOwner.assign((size_t)k, nullptr);
     fresh.bytes += (size_t)k * psyn_live_inst_bytes(cfg.psyn.type, sr_);
+  }
+  if (cfg.kind == LiveKind::Waves) {   // n1/waves-live: the pad's runners (each holds the patch built for kWavesVoices voices), at most kWavesInsts; made and loaded here, on the control thread
+    int tracks = 0; for (int t = 0; t < kVoiceTracks; t++) if (fresh.byTrack[t]) tracks++;
+    const int k = std::min(tracks, kWavesInsts);
+    for (int i = 0; i < k; i++) {
+      std::unique_ptr<waves::WavesLive> w(new waves::WavesLive(sr_, kWavesVoices));
+      if (!w->valid() || !w->engine().loadPatch(wdoc.root())) return false;   // (live_pad_config's probe loaded the same patch: a refusal here is out of memory)
+      fresh.wli.push_back(std::move(w));
+    }
+    fresh.wliOwner.assign((size_t)k, nullptr);
+    fresh.bytes += (size_t)k * (size_t)((double)cfg.wavesBytes * std::max(1.0, sr_ / 48000));
   }
   pads_[pad] = std::move(fresh);   // (the nodes are made first: a throw above leaves the pad as it was)
   rebuildActive();
@@ -409,7 +531,7 @@ bool LivePool::note(const SeqEvent& e0, int pad, double bpm, const double* arp, 
   if (!std::isfinite(e0.t) || !std::isfinite(e0.rate) || !std::isfinite(e0.gain) || !std::isfinite(e0.pan) || ((e0.has & SH_SLIDE) && (!std::isfinite(e0.slideFrom) || !std::isfinite(e0.slideDur)))) { st_.refused++; return false; }   // (the JS would throw inside liveStart: nothing is booked)
   SeqEvent e = e0; sanitize(e, arp);
   if (ps.kind == LiveKind::Vox && e.poly) { if (poly) *poly = true; curChoke_ = choke; return polyVox(e, ps, bpm, arp); }
-  if (ps.kind == LiveKind::Psyn && e.poly) { if (poly) *poly = true; curChoke_ = choke; return polyPs(e, ps, bpm, arp); }   // polyPs: takes nothing over, chokes nothing (the core's branch)
+  if ((ps.kind == LiveKind::Psyn || ps.kind == LiveKind::Waves) && e.poly) { if (poly) *poly = true; curChoke_ = choke; return polyPs(e, ps, bpm, arp); }   // (…waves live: lk.ps too, index.html coreKitV)   // polyPs: takes nothing over, chokes nothing (the core's branch)
   // the mono branch (liveNote): every voice of the track but this node's own gives way (its gate goes low at the note), the list is cleared, then the choke group of the other tracks
   for (Node* o : byTrack_[e.track]) { if (o != n && o->inT) kill(*o, e.t); o->inT = false; }
   chokeKill(e.track, choke, e.t);
@@ -467,11 +589,11 @@ void LivePool::startNote(Node& n, const SeqEvent& e, double bpm, const double* a
   holdRamp(n.rate, t);   // D7: the page's cancelAndHoldAtTime
   if (leg) { n.rate.set(e.slideFrom, t); n.rate.lin(e.rate, t + e.slideDur); } else n.rate.set(e.rate, t);
   Node& L = *n.lead;   // step C: a pump synth lane's node (its lead holds the bpm, the gain / pan and the engine targets: the JS's node L); every other kind: n itself
-  if ((n.kind == LiveKind::Bass || n.kind == LiveKind::Psyn) && std::isfinite(bpm) && bpm != L.lastBpm) { bookCtl(L, LiveEvType::Bpm, t, bpm); L.lastBpm = bpm; }   // P4: the bpm lane follows the tempo (SEV_TEMPO comes after its step's notes, never before the first); a pump synth's k-rate `bpm` (WOB, ACID, ZIP, BREAK)
-  TEv on; on.T = T; on.type = LiveEvType::NoteOn; on.leg = leg; on.acc = n.kind != LiveKind::Bass && n.kind != LiveKind::Vox && n.kind != LiveKind::Psyn && e.acc;
+  if ((n.kind == LiveKind::Bass || n.kind == LiveKind::Psyn || n.kind == LiveKind::Waves) && std::isfinite(bpm) && bpm != L.lastBpm) { bookCtl(L, LiveEvType::Bpm, t, bpm); L.lastBpm = bpm; }   // P4: the bpm lane follows the tempo (SEV_TEMPO comes after its step's notes, never before the first); a pump synth's k-rate `bpm` (WOB, ACID, ZIP, BREAK)
+  TEv on; on.T = T; on.type = LiveEvType::NoteOn; on.leg = leg; on.acc = n.kind != LiveKind::Bass && n.kind != LiveKind::Vox && n.kind != LiveKind::Psyn && n.kind != LiveKind::Waves && e.acc;
   if (n.kind == LiveKind::Vox) { on.v = hasFk ? fk : leg ? std::max(0.0, n.sylN - 1) : n.sylN++; on.same = leg; }   // syl lane: the node's own counter, or polyVox's; `same` lane: the slide
   double gain = e.gain;
-  if (n.kind == LiveKind::Psyn) {   // the VOL column is the note's velocity, as on the plugin (none: the pad's Velocity), so the level keeps only the instrument's volume (and RET's fades)
+  if (n.kind == LiveKind::Psyn || n.kind == LiveKind::Waves) {   // the VOL column is the note's velocity, as on the plugin (none: the pad's Velocity), so the level keeps only the instrument's volume (and RET's fades)
     const double vc = e.vc == e.vc && e.vc >= 0 ? e.vc : -1, hit = pads_[n.pad].hit, vl = std::isfinite(e.vel) ? e.vel : 1;
     on.v = std::max(1.0, std::min(127.0, js_round((vc >= 0 ? 127 : hit) * vl)));
     if (vc >= 0) { const double c = js_pow(std::max(0.0, std::min(255.0, vc)) / 255, 2); gain = c > 1e-4 ? e.gain / c : 0; }
@@ -575,7 +697,7 @@ void LivePool::stopTrack(int track, double t) {
 }
 void LivePool::tempo(double t, double bpm) {
   if (!std::isfinite(bpm) || !std::isfinite(t)) { st_.refused++; return; }
-  for (Node* n : active_) if (n->kind == LiveKind::Bass || (n->kind == LiveKind::Psyn && n->lead == n)) { bookCtl(*n, LiveEvType::Bpm, t, bpm); n->lastBpm = bpm; }   // (a pump synth: its lead; the page's tempoTo moves every node's bpm)
+  for (Node* n : active_) if (n->kind == LiveKind::Bass || ((n->kind == LiveKind::Psyn || n->kind == LiveKind::Waves) && n->lead == n)) { bookCtl(*n, LiveEvType::Bpm, t, bpm); n->lastBpm = bpm; }   // (a pump synth: its lead; the page's tempoTo moves every node's bpm)
 }
 void LivePool::stopAll(double at) {   // stopAll(at): every node's voice lets go at `at`; what is booked at or after it is taken back, the gate goes low; the syllable counters and voxG start again
   const double t = std::max(at, now_); const int64_t T = sample_at_or_after(t, sr_);
@@ -650,7 +772,7 @@ void LivePool::deliver(Node& n, uint32_t count, LiveEvent* out, uint32_t* nout) 
   int k = 0; uint32_t m = 0;
   while (k < n.ntl && n.tl[k].T < end) {
     const TEv& e = n.tl[k++]; LiveEvent& o = out[m++];
-    o = LiveEvent(); o.type = e.type; o.leg = e.leg; o.acc = e.acc; o.same = e.same; o.v = e.v;
+    o = LiveEvent(); o.type = e.type; o.leg = e.leg; o.acc = e.acc; o.same = e.same; o.v = e.v; o.knob = e.knob;
     if (e.T < clk) { if (e.type == LiveEvType::NoteOn) st_.late++; o.at = 0; } else o.at = (uint32_t)(e.T - clk);
   }
   if (k) { std::memmove(n.tl, n.tl + k, (size_t)(n.ntl - k) * sizeof(TEv)); n.ntl -= k; }
@@ -678,6 +800,7 @@ uint32_t LivePool::idleNodes() const { return skipped_; }
 void LivePool::runNode(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR) {
   if (n.lead != &n) return;   // a pump synth's lanes 1..3: their lead runs the instance for all four
   if (n.kind == LiveKind::Psyn) { runPsyn(n, q0, frames, inL, inR); return; }
+  if (n.kind == LiveKind::Waves) { runWaves(n, q0, frames, inL, inR); return; }
   if (n.skip) { if (tap_) { std::memset(scr_.get(), 0, 2 * kQuantum * sizeof(float)); tap_(tapUser_, n.track, n.pad, n.j, scr_.get(), scr_.get() + kQuantum, frames, q0); } return; }   // (a skipped node's engine output is silence: a tap reads zeros, so the JS parity runs with the skip on)
   LiveEng& eng = *n.eng; const uint32_t lat = eng.latency();
   if (!n.started && idleSkip_ && n.ntl == 0) { n.skip = true; skipped_++; if (tap_) { std::memset(scr_.get(), 0, 2 * kQuantum * sizeof(float)); tap_(tapUser_, n.track, n.pad, n.j, scr_.get(), scr_.get() + kQuantum, frames, q0); } return; }   // (a node nothing was ever booked on)
@@ -771,6 +894,66 @@ void LivePool::runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float
     oL[i] = (float)((double)oL[i] + (double)(float)a);
     if (oR) oR[i] = (float)((double)oR[i] + (double)(float)b); else oL[i] = (float)((double)oL[i] + (double)(float)b);
   }
+}
+
+// n1/waves-live: a waves live lead node, runPsyn's order with the runner's latency: bound at a NOTE (the tempo every lead gets at PLAY, an off or a knob must not take one of the pad's runners for a track that plays
+// nothing); the first call runs lat() samples of pre-roll (the L4 run-ahead, as runNode); the four lanes' events merged (by sample, then lane) into the one engine; C4 per lane on the shared output; the runner goes back
+// when every lane's voice has ended and it sleeps (no note held, two seconds quiet); the lead's gain / pan after.
+void LivePool::runWaves(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR) {
+  float* sL = scr_.get(); float* sR = scr_.get() + kQuantum;
+  auto silentTap = [&]() { if (tap_) { std::memset(sL, 0, 2 * kQuantum * sizeof(float)); tap_(tapUser_, n.track, n.pad, n.j, sL, sR, frames, q0); } };
+  if (n.skip) { silentTap(); return; }
+  LiveEng& eng = *n.eng; WavesEng& we = static_cast<WavesEng&>(eng); PadSlot& ps = pads_[n.pad];
+  int booked = 0, notes = 0; for (Node* l : n.grp) if (l) { booked += l->ntl; for (int i = 0; i < l->ntl; i++) if (l->tl[i].type == LiveEvType::NoteOn) notes++; }
+  if (!n.started && idleSkip_ && booked == 0) { n.skip = true; skipped_++; silentTap(); return; }
+  if (!we.bound() && notes > 0) for (size_t i = 0; i < ps.wli.size(); i++) if (!ps.wliOwner[i]) { ps.wliOwner[i] = &n; we.bind(ps.wli[i].get()); break; }   // (none free: silent, the notes counted noNode)
+  auto merged = [&](uint32_t count) {
+    uint32_t m = 0;
+    for (int j = 0; j < kVoicePoly; j++) { Node* l = n.grp[j]; if (!l) continue; uint32_t k = 0; deliver(*l, count, evs_.get() + m, &k); for (uint32_t i = m; i < m + k; i++) evs_[i].lane = (uint8_t)j; m += k; }
+    for (uint32_t i = 1; i < m; i++) { const LiveEvent x = evs_[i]; uint32_t k = i; while (k > 0 && (evs_[k - 1].at > x.at || (evs_[k - 1].at == x.at && evs_[k - 1].lane > x.lane))) { evs_[k] = evs_[k - 1]; k--; } evs_[k] = x; }
+    if (!we.bound()) for (uint32_t i = 0; i < m; i++) if (evs_[i].type == LiveEvType::NoteOn) st_.noNode++;
+    return m;
+  };
+  if (!n.started) { const uint32_t lat = eng.latency(); eng.seek((uint64_t)q0); n.started = true; const uint32_t m = merged(lat); eng.process(sL, sR, lat, evs_.get(), m); }   // (lat <= kQuantum: the scratch holds it)
+  const uint32_t m = merged((uint32_t)frames);
+  eng.process(sL, sR, (uint32_t)frames, evs_.get(), m);
+  if (tap_) tap_(tapUser_, n.track, n.pad, n.j, sL, sR, frames, q0);
+  const int64_t end = q0 + frames;
+  bool quiet = true;
+  for (Node* l : n.grp) {
+    if (!l) continue;
+    if (l->curLive && !l->done && l->curStop && end > l->stopT) {   // C4 on the shared output
+      const int from = (int)std::max<int64_t>(0, l->stopT - q0); float pk = 0; for (int i = from; i < frames; i++) pk = std::max(pk, std::max(std::fabs(sL[i]), std::fabs(sR[i])));
+      if (pk < 1e-5f) l->quiet += frames - from; else l->quiet = 0;
+      if (l->quiet >= 4096 || (double)(end - l->stopT) >= 4 * sr_) l->done = true;
+    }
+    if (l->ntl != 0 || (l->curLive && !l->done)) quiet = false;
+  }
+  if (quiet && eng.idle() && we.bound()) { waves::WavesLive* w = we.unbind(); for (size_t i = 0; i < ps.wli.size(); i++) if (ps.wli[i].get() == w) ps.wliOwner[i] = nullptr; }
+  if (idleSkip_ && quiet && (eng.idle() || !we.bound())) { n.skip = true; skipped_++; }
+  mixOut(n, q0, frames, sL, sR, inL, inR);
+}
+
+// The lead's GainNode and StereoPanner (__tcPost), then into the track's input: runNode's tail (runPsyn has its own copy, unchanged).
+void LivePool::mixOut(Node& n, int64_t q0, int frames, const float* sL, const float* sR, float* const* inL, float* const* inR) {
+  float* oL = inL ? inL[n.track] : nullptr; float* oR = inR ? inR[n.track] : nullptr; if (!oL) return;
+  const double dt = 1 / sr_, tb0 = (double)q0 / sr_, tb1 = tb0 + frames * dt;
+  for (Node* l : n.grp) if (l) pruneLanes(*l, q0);
+  double gc = 0, pc = 0; const bool gok = n.g.constBlk(tb0, tb1, &gc), pok = n.pn.constBlk(tb0, tb1, &pc);
+  for (int i = 0; i < frames; i++) {
+    const double t = tb0 + i * dt, g = gok ? gc : n.g.at(t), p = pok ? pc : n.pn.at(t);
+    const double l = (double)sL[i] * g, r = (double)sR[i] * g;
+    double a, b;
+    if (p <= 0) { const double x = (p + 1) * kPi / 2; a = l + r * std::cos(x); b = r * std::sin(x); }
+    else { const double x = p * kPi / 2; a = l * std::cos(x); b = r + l * std::sin(x); }
+    oL[i] = (float)((double)oL[i] + (double)(float)a);
+    if (oR) oR[i] = (float)((double)oR[i] + (double)(float)b); else oL[i] = (float)((double)oL[i] + (double)(float)b);
+  }
+}
+
+void LivePool::knob(int track, int k, double v, double t) {
+  if (track < 0 || track >= kVoiceTracks || k < 1 || k > 8 || !std::isfinite(v) || !std::isfinite(t)) { st_.refused++; return; }
+  for (Node* n : byTrack_[track]) if (n->kind == LiveKind::Waves && n->lead == n) { TEv e; e.T = sample_at_or_after(std::max(t, now_), sr_); e.type = LiveEvType::Knob; e.v = v; e.knob = (uint8_t)k; book(*n, e); }
 }
 
 void LivePool::seqGo(bool on, double at) {

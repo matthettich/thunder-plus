@@ -23,6 +23,7 @@
 #include "sf/sf.h"
 #include "rt/json.h"
 #include "rt/num.h"
+#include "waves/waves.h"
 
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || (defined(_MSC_VER) && defined(_CPPUNWIND))
 #define TR_TRY try
@@ -550,7 +551,7 @@ namespace thunder {
 
 LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out) {
   if (!json || n == 0 || !out) return LiveCfgErr::Arg;
-  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH && kind != THUNDER_RENDER_LIVE_PSYN) return LiveCfgErr::Arg;   // (waves: a later step)
+  if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH && kind != THUNDER_RENDER_LIVE_PSYN && kind != THUNDER_RENDER_LIVE_WAVES) return LiveCfgErr::Arg;
   if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_live_available()) return LiveCfgErr::Arg;   // (no pump library: the pad keeps its rendered twin)
   uint64_t mask = 0;
   if (params) {
@@ -563,6 +564,24 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
   JsonDoc doc; JsonError je;
   if (!doc.parse((const char*)json, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? LiveCfgErr::Memory : LiveCfgErr::Arg;
   if (!doc.root().isObj()) return LiveCfgErr::Arg;
+  if (kind == THUNDER_RENDER_LIVE_WAVES) {   // n1/waves-live: "wavesl" with the kit's patch as "waves" (the shells add it); xParams(V): normX(V.wavesl) (a finite number, else the default) + the voice's tune / drive / level (|| 0)
+    const Json root = doc.root(), P = root.obj("wavesl"), W = root.obj("waves");
+    if (root.str("engine") != "wavesl" || !W.isObj()) return LiveCfgErr::Arg;
+    auto num = [](Json o, const char* k, double d) { const double v = o.num(k, d); return std::isfinite(v) ? v : d; };
+    LivePadConfig cfg; cfg.trackMask = mask; cfg.kind = LiveKind::Waves;
+    cfg.wl.bus = num(P, "bus", 1); cfg.wl.vel = num(P, "vel", 100); cfg.wl.tune = num(root, "tune", 0); cfg.wl.level = num(root, "level", 0); cfg.wl.drive = num(root, "drive", 0);
+    json_write(W, cfg.wavesDoc);
+    uint64_t h = 1469598103934665603ull; for (const char c : cfg.wavesDoc) { h ^= (uint8_t)c; h *= 1099511628211ull; } cfg.wavesHash = h;
+    // the probe: the patch as a runner would load it (refused: E_ARG, the pad keeps its rendered twin); its modules size the budget (cfg.wavesBytes)
+    waves::EngineOptions o; o.maxVoices = kWavesVoices; o.hosted = false;
+    std::unique_ptr<waves::WavesEngine> probe(new waves::WavesEngine(48000, o));
+    if (!probe->valid() || !probe->loadPatch(W)) return LiveCfgErr::Arg;
+    { size_t b = sizeof(waves::WavesLive); const Json M = W.arr("modules");
+      for (size_t i = 0; i < M.size(); i++) { const Json m = M.at(i); const std::string_view id = m.str("id"), ty = m.str("type"); const size_t cnt = probe->isPoly(id) ? (size_t)kWavesVoices : 1; b += cnt * (kWavesObjBytes + waves_module_extra_bytes(ty.data(), ty.size())); }
+      cfg.wavesBytes = b; }
+    *out = std::move(cfg);
+    return LiveCfgErr::Ok;
+  }
   std::unique_ptr<XengVoice> V(new XengVoice());
   if (!xeng_voice_from_json(*V, doc.root(), Json())) return LiveCfgErr::Arg;
   LivePadConfig cfg; cfg.trackMask = mask;
@@ -595,8 +614,9 @@ bool sf_pad_params(const thunder_render_sf_params* params, int bank, int prog, s
   return true;
 }
 
-size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType, double sr) {
+size_t live_pad_bytes_estimate(int kind, uint64_t trackMask, int psynType, double sr, size_t wavesBytes) {
   int tracks = kVoiceTracks; if (trackMask) { tracks = 0; for (uint64_t m = trackMask; m; m &= m - 1) tracks++; }
+  if (kind == THUNDER_RENDER_LIVE_WAVES) return (size_t)tracks * kLivePsynTrackBytes + (size_t)std::min(tracks, kWavesInsts) * (size_t)((double)wavesBytes * std::max(1.0, sr / 48000));   // n1/waves-live: four lane nodes a track (as Psyn) and the runners
   if (kind == THUNDER_RENDER_LIVE_PSYN) return (size_t)tracks * kLivePsynTrackBytes + (size_t)std::min(tracks, kPsynInsts) * psyn_live_inst_bytes(psynType, sr);
   return (size_t)tracks * (kind == THUNDER_RENDER_LIVE_BASS ? 72000 : kind == THUNDER_RENDER_LIVE_VOX ? 5 * 66000 : 53000);
 }
