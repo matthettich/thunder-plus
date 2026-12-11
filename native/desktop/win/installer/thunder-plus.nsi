@@ -43,8 +43,10 @@ BrandingText "Thunder Plus native desktop ${VERSION} (unsigned)"
 
 Section "Install"
   SetOutPath "$INSTDIR"
-  ; the whole folder the zip carries (exe, WebView2Loader.dll, web\ ...)
-  File /r "${SRC}\*.*"
+  ; only the app (the build folder also holds the test programs and .lib files, which are not shipped); keep in step with the Uninstall section and the zip step in native-desktop.yml
+  File "${SRC}\${EXENAME}"
+  File "${SRC}\WebView2Loader.dll"
+  File /r "${SRC}\web"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
