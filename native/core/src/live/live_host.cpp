@@ -43,7 +43,7 @@ namespace {
 // stats.* of the audio side, in pub_[]: the audio thread stores each once a quantum (relaxed), any thread loads (relaxed)
 enum Pub { P_FRAMES, P_ORIGIN, P_QUANTA, P_CALLS, P_STEPS, P_EVENTS, P_SEQDROP, P_SKIPS, P_CMDS, P_DUMPDROP, P_VOICES, P_PEAKV, P_NOTES, P_NPLAYED, P_NLATE, P_NNOPAD, P_NLIVE, P_NSF, P_NVARMISS,
   P_NSTRETCH, P_EVIGN, P_CMDLATE, P_EVTDROP, P_EVTCRIT, P_REANCH, P_PREP, P_LIVEFAIL, P_LIVELATE, P_SONGADOPT, P_CLEARED, P_NOSEQ, P_LATENCY, P_FXREMAKE, P_FXFAIL, P_FXADOPT, P_FXSPDROP, P_MIDIFAIL, P_MIDIHANG,
-  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_NSTEXACT, P_NSTSTALE, P_STASKDROP, P_COUNT };   // C2: the chains host's audio-side counters
+  P_CHBLOCKS, P_CHFAILED, P_CHEVENTS, P_CHDROPPED, P_CHBAD, P_CHNONODE, P_CHMISMATCH, P_CHNODES, P_CHSTALE, P_NSTEXACT, P_NSTSTALE, P_STASKDROP, P_NLIVEPLAYED, P_COUNT };   // C2: the chains host's audio-side counters
 constexpr double kEndStopSec = 0.3;          // the web's frame() rule: the MIDI stop 0.3 s after the song's end (live.h, THE STATE MACHINE)
 constexpr int64_t kMaxHostFrame = (int64_t)1 << 62;   // frame0, t0 and `at` above this are E_ARG: engine + offset arithmetic cannot overflow
 constexpr double kPlayDelaySec = 0.08;       // t0 < 0: the next quantum's start + 0.08 s (live.h, thunder_live_play_opts::t0)
@@ -154,6 +154,7 @@ LiveHost::~LiveHost() {
 void LiveHost::refreshCtl() {
   ctlPadHeld_.store((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_, std::memory_order_relaxed);   // (fonts: n1/live-soundfont; the live nodes are not in this figure, as before)
   ctlPadRetired_.store((uint64_t)padsHost_->bytesRetired(), std::memory_order_relaxed);
+  ctlLiveBytes_.store((uint64_t)liveBytesTotal_, std::memory_order_relaxed);   // n1/live-pad-masks: stats.live_bytes
   ctlPadBuffers_.store((int32_t)padsHost_->buffers(), std::memory_order_relaxed);
   ctlPadRetiredN_.store((int32_t)padsHost_->retired(), std::memory_order_relaxed);
   stBuffers_.store((uint32_t)padsHost_->stretchCount(), std::memory_order_relaxed);
@@ -608,12 +609,31 @@ int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t 
       for (size_t i = 0; i < pads.size(); i++) {   // the pool's runner bytes (LivePool::addPad's count) now those of the edited patch
         const int p = pads[i]; const LiveWant& w = *liveWant_[p]; const uint64_t k = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts);
         const size_t was = (size_t)(k * (uint64_t)((double)olds[i].wavesBytes * srs)), now = (size_t)(k * (uint64_t)((double)w.cfg.wavesBytes * srs));
-        const size_t nb = liveBytes_[p] - std::min(liveBytes_[p], was) + now; liveBytesTotal_ = liveBytesTotal_ - std::min(liveBytesTotal_, liveBytes_[p]) + nb; liveBytes_[p] = nb;
+        const size_t nb = liveBytes_[p] - std::min(liveBytes_[p], was) + now; liveBytesTotal_ = liveBytesTotal_ - std::min(liveBytesTotal_, liveBytes_[p]) + nb; liveBytes_[p] = nb; ctlLiveBytes_.store((uint64_t)liveBytesTotal_, std::memory_order_relaxed);
       }
     }
     for (auto& m : msgs) { m->seq = seq; if (m->wk == 2) wavesInflight_ += m->wbytes; liveParams_.push(m.release()); }
     return THUNDER_LIVE_OK;
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+
+// n1/live-pad-masks (parity "pad memory"; NEEDS FABLE REVIEW). Control thread. The track masks of the wanted live pads, ALL in ONE rebuild (padLive per pad would rebuild, and offer, once a pad: while a song plays
+// an offer adopted between two of them would make the later ones wait for its tail). masks[p] as render.h's track_mask (0 all 33 tracks, THUNDER_RENDER_LIVE_NO_TRACKS none, else bits 0 .. 32); every entry is
+// checked first (E_ARG: nothing changed); a pad with no want ignores its entry. Nothing changed: 0 and no offer. Otherwise the wants take the new masks and rebuildLive() judges the budget with them (E_LIMIT /
+// E_MEMORY: every mask as before, nothing offered). The offer is adopted as padLive's (CAP_LIVE_SWAP: also while a song plays; new notes play the new pool, sounding ones ring out on the old one).
+int LiveHost::padLiveMasks(const uint64_t* masks, int n) {
+  if (n < 0 || n > kRenderPads || (n > 0 && !masks)) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < n; p++) if ((masks[p] >> 33) != 0 && masks[p] != THUNDER_RENDER_LIVE_NO_TRACKS) return THUNDER_LIVE_E_ARG;
+  collect();
+  uint64_t old[kRenderPads]; bool any = false;
+  for (int p = 0; p < n; p++) if (liveWant_[p] && liveWant_[p]->mask != masks[p]) any = true;
+  if (!any) return THUNDER_LIVE_OK;
+  for (int p = 0; p < kRenderPads; p++) old[p] = liveWant_[p] ? liveWant_[p]->mask : 0;
+  for (int p = 0; p < n; p++) if (liveWant_[p]) { liveWant_[p]->mask = masks[p]; liveWant_[p]->cfg.trackMask = masks[p]; }
+  int r;
+  try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+  if (r != THUNDER_LIVE_OK) for (int p = 0; p < kRenderPads; p++) if (liveWant_[p]) { liveWant_[p]->mask = old[p]; liveWant_[p]->cfg.trackMask = old[p]; }   // refused: every want as before (the offered pool, if any, is the older one)
+  return r;
 }
 
 int LiveHost::padLiveClear(int pad) {
@@ -1526,6 +1546,7 @@ bool LiveHost::statsGet(thunder_live_stats* out) const {
   s.fx_spare_adopts = (uint32_t)P(P_FXADOPT); s.fx_spare_dropped = (uint32_t)P(P_FXSPDROP);   // PS: appended (the size rule)
   s.notes_stretch_exact = (int32_t)P(P_NSTEXACT); s.notes_stretch_stale = (int32_t)P(P_NSTSTALE); s.stretch_ask_dropped = (uint32_t)P(P_STASKDROP);   // STRETCH: appended (the size rule)
   s.stretch_renders = stRenders_.load(std::memory_order_relaxed); s.stretch_refused = stRefused_.load(std::memory_order_relaxed); s.stretch_buffers = stBuffers_.load(std::memory_order_relaxed);
+  s.notes_live_played = (int32_t)P(P_NLIVEPLAYED); s.live_bytes = ctlLiveBytes_.load(std::memory_order_relaxed);   // n1/live-pad-masks: appended (the size rule)
   const uint32_t n = std::min<uint32_t>(out->size, (uint32_t)sizeof s);
   const uint32_t keep = out->size; std::memcpy(out, &s, n); out->size = keep;
   return true;
@@ -2373,7 +2394,7 @@ void LiveHost::publish() {
   S(P_VOICES, (uint64_t)players_->voices()); S(P_PEAKV, (uint64_t)ps.peakAll);
   S(P_NOTES, (uint64_t)ps.notes); S(P_NPLAYED, (uint64_t)ps.notesPlayed); S(P_NLATE, (uint64_t)ps.notesLate); S(P_NNOPAD, (uint64_t)ps.notesNoPad); S(P_NLIVE, (uint64_t)ps.notesLive); S(P_NSF, (uint64_t)ps.notesSf);
   S(P_NVARMISS, (uint64_t)ps.notesVarMissing); S(P_NSTRETCH, (uint64_t)ps.notesStretched); S(P_EVIGN, (uint64_t)st_.eventsIgnored);
-  S(P_NSTEXACT, (uint64_t)ps.notesStretchExact); S(P_NSTSTALE, (uint64_t)ps.notesStretchStale); S(P_STASKDROP, (uint64_t)ps.stretchAskDropped);
+  S(P_NLIVEPLAYED, (uint64_t)ps.notesLivePlayed); S(P_NSTEXACT, (uint64_t)ps.notesStretchExact); S(P_NSTSTALE, (uint64_t)ps.notesStretchStale); S(P_STASKDROP, (uint64_t)ps.stretchAskDropped);
   S(P_CMDLATE, cmdLate_); S(P_CLEARED, cmdsCleared_); S(P_NOSEQ, cmdsNoSeq_); S(P_EVTDROP, evtDropped_); S(P_EVTCRIT, evtCritDropped_); S(P_REANCH, reanchors_); S(P_PREP, (uint64_t)thread_prepares_);
   S(P_LATENCY, (uint64_t)(int64_t)latencyFrames());
   S(P_MIDIFAIL, midiBeginFailed_); S(P_MIDIHANG, midi_ ? midi_sched(midi_).stats().mayHang : 0);

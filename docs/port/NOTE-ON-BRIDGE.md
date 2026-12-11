@@ -39,7 +39,7 @@ song voices too: this is the page's "release all on this track"); `at` as above.
     `col must be -1 (none) or 0..7`, `flags must be 0..3 ...`, `note.off: cols must be a mask 0..255`). If an `id` was sent anyway, an error reply with that id follows too (every refused message does that).
   * the core's refusal: `rc -2 (not allowed now ...)` a dead handle, `rc -8` (E_BUSY: the command ring was full; nothing changed, the note did not sound: drop it or retry on the next key, never queue it).
   * the engine is down (an `engine.reset` is in progress): `the live engine is down; the page re-sends its state after {t:'engine',up:true}`. Do not retry the note; play the key again after the engine is back.
-* NOT an error, and silent: a note whose pad has no sound in the core (no `kit.load` / `pads.commit` yet, an empty slot, a track outside the pad's mask): the core counts it (`stats.notes_no_pad`) and plays nothing.
+* NOT an error, and silent: a note whose pad has no sound in the core (no `kit.load` / `pads.commit` yet, an empty slot, a track outside the pad's mask): the core counts it (`stats.notes_no_pad`; for a live-engine pad outside its track mask, `stats.notes_live - notes_live_played`, n1/live-pad-masks) and plays nothing.
   The page's own engine is the fallback for that: send note.on only for a pad whose voice the page knows the core rendered (the `kit` event's `empty` list names the slots it could not).
 * The pad flash of a hand-played note is the page's own (the core's `notes` record belongs to the song's notes; live.h "NOT DONE HERE"); no recording into the pattern, no pump NOTES FROM routing, no MIDI-out gear instruments.
 

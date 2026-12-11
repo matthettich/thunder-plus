@@ -262,8 +262,12 @@ int thunder_render_clear_pad_sf(thunder_render* r, int pad);
 typedef struct thunder_render_live_params {
   uint32_t size;                /* sizeof(thunder_render_live_params) as the caller compiled it */
   uint32_t reserved0;           /* must be 0 */
-  uint64_t track_mask;          /* bit t: track t may play this pad (t = 0 .. 32); 0: all 33 tracks. Bits above 32: E_ARG */
+  uint64_t track_mask;          /* bit t: track t may play this pad (t = 0 .. 32); 0: all 33 tracks; THUNDER_RENDER_LIVE_NO_TRACKS alone: none. Any other bit above 32: E_ARG */
 } thunder_render_live_params;
+/* n1/live-pad-masks: track_mask == THUNDER_RENDER_LIVE_NO_TRACKS (bit 63, with no track bit) makes the pad's live engine with NO node: no memory beyond the parsed voice, its notes on every track silent
+   (counted as a note no node took: stats notes_live - notes_live_played). The shells use it for a live pad no track of the song plays (thunder_live_pad_live_masks widens it when one does).
+   Bit 63 together with a track bit is E_ARG. */
+#define THUNDER_RENDER_LIVE_NO_TRACKS ((uint64_t)1 << 63)
 int thunder_render_set_pad_live(thunder_render* r, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params);
 int thunder_render_clear_pad_live(thunder_render* r, int pad);
 

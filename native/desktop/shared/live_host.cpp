@@ -188,7 +188,8 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
   double bpm = 120, lpb = 4;
   thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->songText = text; pend->bpm = bpm; pend->lpb = lpb;
-  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  const bool vtrk = tpa::liveVarsVtrk(*vars); auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: the tracks each pad is played on (parsed here, off the control thread)
+  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); } return x; }, loadTimeoutMs_.load());   // (masks: an edit that adds a track to a live pad widens it; a refused widen is not the load's error)
   {
     std::lock_guard<std::mutex> lk(life_);
     if (eng_.get() == eng) {   // only to the engine the song went to
@@ -230,6 +231,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
   const int rc = eng->call([=](thunder_live* L) -> int {
     if (hook) (*hook)();
     int r;
@@ -245,7 +247,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
     }
     tpa::applySfPads(L, *psP, *sfs, gmP.get());   // n1/live-soundfont: the SoundFont pads (a refused one is silent and marked for SongFit)
     r = thunder_live_pads_publish(L); if (r) return r;
-    tpa::applyLivePads(L, *psP, nullptr);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin
+    tpa::applyLivePads(L, *psP, nullptr, lms);   // live engines (bass, vox, acid, mach, the pump synths' live twins): after the pads, so the twin is in place first; a refused one keeps its twin. n1/live-pad-masks: the song's tracks only
     pend->published.store(true);            // NAT-021: a wait that timed out while this ran learns of the success from here (an atomic: no lock on the control thread)
     return 0;
   }, loadTimeoutMs_.load());
@@ -301,7 +303,8 @@ LoadResult LiveHost::padSet(const std::string& raw) {
   std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, s) ? gmFontBytes(web) : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = s; pend->rendered = rendered;
-  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get()); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
+  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get(), lms); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
     if (eng_.get() == eng) {
       if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; pendKit_.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -391,12 +394,15 @@ int LiveHost::padChop(int pad, double loopSecs, int nSlices, const std::vector<d
 
 int LiveHost::play(int mode, int row, int track, int sect, int phrase, int hasLoop, int y0, int y1, int64_t t0, int hasSeed, int seed, int pdc, uint64_t onlyBits, int hasOnly, int countIn) {
   const uint32_t rs = (uint32_t)(steadyNs() & 0x7fffffff) | 1u;
-  return call([=](thunder_live* L) {
+  auto eng = eng_.get(); if (!eng) return -2;
+  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks (a raw pointer: no cycle through the task)
+  return eng->call([=](thunder_live* L) {
     thunder_live_play_opts po; std::memset(&po, 0, sizeof po);
     po.size = (uint32_t)sizeof po; po.t0 = t0 < 0 ? THUNDER_LIVE_NOW : t0; po.mode = mode; po.row = row; po.track = track; po.sect = sect; po.phrase = phrase;
     po.has_loop = hasLoop; po.loop_y0 = y0; po.loop_y1 = y1; po.has_seed = hasSeed; po.seed = (uint32_t)seed; po.random_seed = rs; po.spp = -1; po.pdc_mode = pdc;
     po.only = onlyBits; po.has_only = hasOnly; po.count_in = countIn;   // REC-NATIVE
     (void)thunder_live_meters_want(L, 30.0);   // the 70-float track / master `meters` record at 30 a second (the core maximum; a 512-sample window read 10 times a second pulsed and missed drum hits) for the page's meters (as the Android shell does at each PLAY, live_jni.cpp); off until asked, so without this a desktop run had no track / master meters unless the page happened to ask for something else
+    tpa::liveMasksPlay(L, *lms, mode, track, sect, phrase);   // n1/live-pad-masks: a section / phrase play adds its track to the pads its chain / phrase plays (before the play: the pool is offered first)
     if (midiOn_ && midi_) midi_->transport(true);   // before play: a port set after play() is in force for its Start (live.h), the transport flag first
     return thunder_live_play(L, &po);
   });

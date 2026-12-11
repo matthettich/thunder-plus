@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,8 @@
 #include "thunder/live.h"
 
 namespace tpa {
+
+struct LiveMaskState;   // n1/live-pad-masks (below)
 
 // The raw text of the top-level member `key` of a JSON object text (a string-aware scan, no allocation of a tree), e.g. "song" of a .thunder file. Empty when absent or the text is malformed.
 std::string_view extractMember(std::string_view json, std::string_view key);
@@ -76,7 +79,7 @@ bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJ
 bool kitWithWavesEdit(std::string_view kitJson, std::string_view edJson, std::string_view docJson, std::string* out);
 // Inside an engine call (control thread), for a PadSet made by renderOnePad(slot): pad_take + pad_kit of that slot's render (or pad_set with no frames when it has none, so a failed render removes the slot), pads_publish,
 // then pad_live for that slot when it is a live engine, else pad_live_clear for THAT slot only. Idempotent (an E_BUSY retry of the caller's lambda repeats it). Returns the first error, 0 when published.
-int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState* sf = nullptr, const std::vector<uint8_t>* gmFont = nullptr);
+int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState* sf = nullptr, const std::vector<uint8_t>* gmFont = nullptr, LiveMaskState* masks = nullptr);   // masks: n1/live-pad-masks, as applyLivePads
 
 // n1/live-soundfont: inside an engine call (control thread), BEFORE thunder_live_pads_publish: every slot of `ps.sf` (onlySlot >= 0: that slot only) gets the GM font (thunder_live_font_add of `gmFont` the first
 // time the handle needs it; gmFont may be null when st.gmId is already set), thunder_live_pad_sf (whole preset: the page decodes the whole preset too) and the SF route; every slot `st` had set up and `ps.sf` no
@@ -89,10 +92,55 @@ bool sfNeedsGmFont(const PadSet& ps, const SfHostState& st, int onlySlot = -1);
 // A voice's SoundFont spec (false: not an `sf` voice). Exposed for the JVM-free test.
 bool sfSpecOf(thunder::Json voice, int slot, SfPadSpec* out);
 
+// ---- n1/live-pad-masks (parity "pad memory"; NEEDS FABLE REVIEW) -------------------------------------------------------------------------------------------------------------------------------------------------
+// TRACK MASKS FOR LIVE PADS. A live-engine pad (bass, vox, acid, mach, the pump synths' live twins, waves live) used to get nodes on all 33 tracks (a vox pad 10.9 MB), so a kit of a dozen live pads passed a phone's
+// 128 MiB budget and the song fell back ("pad memory"). The shells now give each live pad only the tracks the SONG can play it on (livePadTracks) through render.h's track_mask; a pad no track plays gets
+// THUNDER_RENDER_LIVE_NO_TRACKS (no node). A note for a track outside the mask is silent and counted by the core (stats notes_live - notes_live_played), never an allocation.
+// WHO PLAYS A PAD (livePadTracks, a superset of what the sequencer can do, seq.cpp makeSeq): track t (0 .. 31) plays pad p when one of these instruments of t is on p: an instrument in the instrument column or an
+// INS command of any phrase of t's chains (song mode: every chain in t's column; a SECTION play: the played chain on the played track; a PHRASE play: the played phrase there), and instrument 0 when t has a
+// note row with neither (a track starts on instrument 0, T.inst). "On p": S.insts[i].pad (instrument 0's when i is missing) and every PERFORM part's insts[i] (or its insts[0]) .pad. A voice-per-track
+// song (the publish's vars.vtrk: every note of track t plays pad 8 + t whatever its instrument) gives pad 8 + t the tracks t with a note, and nothing else. Hand-played notes (note.on) go to "the first track that plays the instrument" (the page's instTracks,
+// index.html: tracks with the instrument in a column or an INS), which is in the mask by the rule above; the page sends no note.on for a live pad today (ncHandNote: isLivePad stays on the page).
+// EDITS AND PLAYS (LiveMaskState): every song.load and project load (liveMasksSong) and every PLAY (liveMasksPlay) recomputes the masks and hands the changes to the core in ONE thunder_live_pad_live_masks call
+// (one rebuild, offered and adopted at a quantum boundary like any live pad change, also while playing: CAP_LIVE_SWAP). While a song plays a mask only WIDENS (a track's running instrument may come from a phrase
+// the edit removed); it narrows at the next load while stopped. An edit that adds a track user is heard from the quantum that adopts the rebuilt pool (the control thread builds it right after the publish: a few
+// ms for bass / acid / mach, more for vox and the pump synths); a note stepped before that is silent (counted). Over the budget: the widen is refused and the old masks stay (the new track's notes silent).
+constexpr uint64_t kLiveAllTracks = ((uint64_t)1 << 33) - 1;   // bits 0 .. 32 (the 33 tracks of render.h's track_mask)
+struct LivePlayCtx { int mode = THUNDER_LIVE_MODE_SONG; int track = -1, sect = -1, phrase = -1; bool operator==(const LivePlayCtx& o) const { return mode == o.mode && track == o.track && sect == o.sect && phrase == o.phrase; } };
+// out[p]: bit t = track t may play pad p (bits 0 .. 31). vtrk: the publish's vars.vtrk (liveVarsVtrk). false (out all 0): the song could not be read (the caller keeps its masks).
+bool livePadTracks(std::string_view songJson, const LivePlayCtx& play, bool vtrk, uint64_t out[THUNDER_LIVE_PADS]);
+// vars.vtrk of a song.load's vars text as SeqVars::load reads it (empty / absent: false; unreadable: true, the side that keeps pads 8 + t).
+bool liveVarsVtrk(std::string_view vars);
+// The per-ENGINE mask state (kept in LiveEngine next to SfHostState). CONTROL THREAD ONLY (inside LiveEngine::call), except the counters.
+struct LiveMaskState {
+  const void* owner = nullptr;                    // the handle the state belongs to (another handle: reset, as SfHostState)
+  std::shared_ptr<const std::string> song;        // the last song text published (a PLAY recomputes from it)
+  bool known = false;                             // need[] is from a song (before any: every live pad gets all 33 tracks, as before this change)
+  bool vtrk = false;                              // the last publish's vars.vtrk
+  uint64_t need[THUNDER_LIVE_PADS] = {};          // livePadTracks of the last song and the last PLAY's section / phrase
+  LivePlayCtx play;                               // the last PLAY's mode
+  bool live[THUNDER_LIVE_PADS] = {};              // the slot has a live engine in the host (pad_live succeeded)
+  uint64_t cur[THUNDER_LIVE_PADS] = {};           // the track_mask it was last given (0: all 33)
+  std::atomic<uint32_t> widens{0}, refused{0};    // mask changes handed to the core / refused by its budget (diagnostics; any thread reads)
+};
+// The track_mask the state wants for `slot` now (0 all, THUNDER_RENDER_LIVE_NO_TRACKS none). playing: never narrower than the slot's current mask.
+uint64_t liveMaskFor(const LiveMaskState& st, int slot, bool playing);
+// Inside an engine call (control thread): the song just published (thunder_live_song_publish returned 0) -> the masks, one pad_live_masks call. Returns its result (0 when nothing changed or no song could be read).
+// songNeed (may be null): livePadTracks(song, LivePlayCtx()) made by the CALLER before the engine call (it parses the whole song: off the control thread); used while the last PLAY is a song-mode one, else
+// (or when null) the masks are computed here.
+// apply false: only the state takes the song (a project load: its applyLivePads that follows gives the new pads their masks; the old pads are about to be replaced).
+// vtrk: liveVarsVtrk of the publish's vars (a project load has none: false).
+int liveMasksSong(thunder_live* L, LiveMaskState& st, std::shared_ptr<const std::string> songJson, const uint64_t* songNeed = nullptr, bool vtrk = false, bool apply = true);
+// The caller's half of liveMasksSong: livePadTracks of `song` in song mode into a new array (null: unreadable). Any thread but the audio one; parses the whole song.
+std::shared_ptr<std::vector<uint64_t>> liveSongNeed(std::string_view song, bool vtrk);
+// Inside an engine call, BEFORE thunder_live_play: the PLAY's mode (a section / phrase play adds the played track), one pad_live_masks call.
+int liveMasksPlay(thunder_live* L, LiveMaskState& st, int mode, int track, int sect, int phrase);
+
 // n1/live-engines-host: inside an engine call (control thread): every slot of `ps.live` gets thunder_live_pad_live, every other slot thunder_live_pad_live_clear (a no-op where it had none), so a reload or
 // an edited kit leaves exactly the live pads it names. Idempotent (an unchanged voice is not rebuilt), so an E_BUSY retry of the caller's lambda may repeat it. A refusal (budget, a voice the parse refuses) is NOT an
 // error of the load: that pad keeps playing its rendered twin and its slot is added to *refused (if given). Returns the number of live pads in place.
-int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused);
+// n1/live-pad-masks: with `masks`, each pad_live gets liveMaskFor(slot) as its track_mask and the state records it (without: all 33 tracks, as before).
+int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused, LiveMaskState* masks = nullptr);
 // The live-engine kind (THUNDER_RENDER_LIVE_x) of an `engine` string, 0 when it is not one the live host builds.
 int liveKindOf(std::string_view engine);
 

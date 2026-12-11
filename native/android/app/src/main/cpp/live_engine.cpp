@@ -596,6 +596,11 @@ std::string LiveEngine::statsJson() {
     s.state, (long long)s.frames, (unsigned long long)s.quanta, (unsigned long long)s.calls, (unsigned long long)s.steps, (unsigned long long)s.seq_dropped, (unsigned long long)s.runner_skips,
     (unsigned long long)s.pad_bytes_held, (unsigned long long)s.pad_budget, s.latency_frames, s.voices, s.peak_voices, s.notes_played, s.notes_live, s.notes_late, s.notes_no_pad, s.notes_var_missing, s.cmd_busy, s.cmd_late, s.evt_dropped, s.fx_remakes, s.fx_spare_adopts, s.fx_spare_dropped);   // PS: pump instances made in the audio thread / wakes that took a spare / requests the ring refused
   std::string out = b;
+  if (!out.empty() && out.back() == '}') {   // n1/live-pad-masks: the live-engine nodes' bytes (they scale with the pads' track masks) and the live notes no node took (a track outside a mask)
+    char m[160]; std::snprintf(m, sizeof m, ",\"liveBytes\":%llu,\"liveUnplayed\":%d,\"maskWidens\":%u,\"maskRefused\":%u}", (unsigned long long)s.live_bytes, s.notes_live - s.notes_live_played,
+                                masks_.widens.load(std::memory_order_relaxed), masks_.refused.load(std::memory_order_relaxed));
+    out.pop_back(); out += m;
+  }
 #ifdef THUNDER_LIVE_F_CHAINS
   if (chainsOn_ && !out.empty() && out.back() == '}') {   // the chains host's counters (C2): nodes > 0 means a song's chain is running
     char x[220];

@@ -182,6 +182,7 @@ int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int pro
 int thunder_live_pad_sf_clear(thunder_live* L, int pad) { return ctl(L, [&](LiveHost& h) { return h.padSfClear(pad); }); }
 int thunder_live_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, const thunder_render_live_params* params) { return ctl(L, [&](LiveHost& h) { return h.padLive(pad, kind, voice_json, n, params); }); }
 int thunder_live_pad_live_clear(thunder_live* L, int pad) { return ctl(L, [&](LiveHost& h) { return h.padLiveClear(pad); }); }
+int thunder_live_pad_live_masks(thunder_live* L, const uint64_t* masks, int n) { return ctl(L, [&](LiveHost& h) { return h.padLiveMasks(masks, n); }); }   // n1/live-pad-masks
 int thunder_live_pads_publish(thunder_live* L) { return ctl(L, [&](LiveHost& h) { return h.padsPublish(); }); }
 int thunder_live_collect(thunder_live* L) { return ctl(L, [&](LiveHost& h) { return h.collect(); }); }
 
