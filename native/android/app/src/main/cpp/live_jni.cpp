@@ -527,6 +527,14 @@ std::string jsonEscape(const std::string& s) { std::string o; for (char c : s) {
 extern "C" {
 
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeCaps(JNIEnv*, jobject) { return (jint)thunder_live_caps(); }
+// n1/caps2 (live.h CAPS2): the second caps word; 0 with a core header that has no caps2 (an old core has none of its parts)
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeCaps2(JNIEnv*, jobject) {
+#ifdef THUNDER_LIVE_CAPS2
+  return (jint)thunder_live_caps2();
+#else
+  return 0;
+#endif
+}
 
 // H2: the MIDI host runs on this engine (its start, MIDI out and MIDI in).
 JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMidiOn(JNIEnv*, jobject) { TPA_JNI_TRY return (g.deviceInit && g.eng.get() && g.midiOn) ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativeMidiOn", JNI_FALSE) }

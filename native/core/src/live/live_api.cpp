@@ -98,10 +98,16 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
   c |= THUNDER_LIVE_CAP_WAVESL;    /* n1/waves-live: …waves live (LiveHost::padLive kind 6) */
   c |= THUNDER_LIVE_CAP_WAVES_EDIT;   /* n1/waves-live-edits: thunder_live_waves_edit (LiveHost::wavesEdit) */
-  c |= THUNDER_LIVE_CAP_LINK_FOLLOW;  /* n1/link-engine: thunder_live_link_* (LiveHost::linkBlock / linkStart / linkService). Bit 31: the caps word is full */
+  c |= THUNDER_LIVE_CAP_LINK_FOLLOW;  /* n1/link-engine: thunder_live_link_* (LiveHost::linkBlock / linkStart / linkService). Bit 31: the caps word is full; next caps go in thunder_live_caps2 */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif
+  return c;
+}
+
+// n1/caps2: the second caps word (live.h CAPS2). No bit is built yet: bit 0 (THUNDER_LIVE_CAP2_RESERVED0) waits for the next capability.
+uint32_t thunder_live_caps2(void) {
+  uint32_t c = 0;
   return c;
 }
 

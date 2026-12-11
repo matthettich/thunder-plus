@@ -218,6 +218,18 @@ Section 7 and 7.1 stay as written. This sub-section is additive only: BRIDGE_V s
 - **Union mask.** `fx` and `dyn` share one track mask (item 2): harmless for the page's one-track rule.
 - **Not metered, by ruling:** ~~the chains `mods`, `shows`, `jacks`, `byp` and `load` (phase 2)~~ (built 11 Dec: `chains.tel`, `CHAINS-TELEMETRY.md`; `load` stays the page's own); the pump METER / LIMIT loudness read-outs (`FXPTEL`, phase 2); the TRIM light and the stereo focus-track pair (M7, optional); the safety limiter's reduction; the preview bus's effects.
 
+### 7.3 caps2: the second caps word (n1/caps2, 11 Dec 2026)
+
+The core's first caps word (`thunder_live_caps`, hello `caps.liveCaps`) is full (bit 31 `THUNDER_LIVE_CAP_LINK_FOLLOW`). The next capabilities go in the second word, `thunder_live_caps2()` (live.h "CAPS2", bits `THUNDER_LIVE_CAP2_*`; bit 0 `THUNDER_LIVE_CAP2_RESERVED0` is reserved, no bit is built yet, so every build returns 0).
+
+- **Hello.** Both bridges (Android `LiveBridge.hello` via `LiveNative.caps2()`, desktop `BridgeSession::hello` via `LiveHost::liveCaps2()`) send the raw word as `caps.liveCaps2` (unsigned, beside `caps.liveCaps`), and **each caps2 bit as its own named boolean in `caps`**, the way `noteOn` / `linkFollow` come from the first word. The page reads the booleans and never decodes either number (`thunder-core-client.js` does not read `liveCaps` today).
+- **Convention for a new caps2 capability:** a `THUNDER_LIVE_CAP2_<NAME>` define in live.h (renaming `RESERVED0` for bit 0), the bit set in `thunder_live_caps2()` (live_api.cpp), one named boolean in each bridge's hello caps, and a line here.
+- **Old core.** A shell built against a live.h without `THUNDER_LIVE_CAPS2` (the macro) uses 0; the Android Kotlin side reads a native library without `nativeCaps2` (UnsatisfiedLinkError) as 0. caps2 == 0 (or `liveCaps2` absent from an old shell's hello) means none of the caps2 parts: every named boolean is false or absent.
+
+| caps2 bit | define | hello `caps` boolean | what |
+|---|---|---|---|
+| 0 | `THUNDER_LIVE_CAP2_RESERVED0` | (none yet) | reserved for the next capability |
+
 ## 8. H7 additions (desktop audio and MIDI, additive)
 
 `dev.list`, `dev.open`, `rec.arm`, `rec.start`, `rec.stop`, `take` (+ `take.chunk` events), `take.free`, `rt.reset`, `rt.snapshot`, and the `dev`, `rec`, `rec.done`, `midi.ports`, `midi.in` events are real in the desktop shell (they are no longer refused with H7). `hello.caps.midi`, `inputs`, `devices` and `rt` are truthful. Field-level detail: `H7-NOTES.md`.

@@ -6,6 +6,10 @@ object LiveNative {
 
     /** thunder_live_caps(): the optional parts of this build (THUNDER_LIVE_CAP_* bits). */
     external fun nativeCaps(): Int
+    /** n1/caps2: thunder_live_caps2(), the SECOND caps word (THUNDER_LIVE_CAP2_* bits; live.h CAPS2). Use [caps2], which reads a library without the call as 0. */
+    external fun nativeCaps2(): Int
+    /** The second caps word, 0 where the native library has no nativeCaps2 (an old core: none of the caps2 parts). */
+    fun caps2(): Int = try { nativeCaps2() } catch (e: UnsatisfiedLinkError) { 0 }
     /** Opens the output, creates the live host (F_EFFECTS | F_MASTER | F_METERS | F_MIDI, plus F_CHAINS when the build has it and [chains] is true) and starts its threads and the stream. The sample rate, or a negative code. */
     external fun nativeStart(chains: Boolean): Int
     /** n1/live-soundfont: the app's AssetManager, once, before [nativeStart]: the native side reads sounds/FluidR3Mono_GM.sf3 from it when a kit has a SoundFont pad. */

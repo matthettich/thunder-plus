@@ -70,7 +70,7 @@
    ABI          Structs that cross the API start with a `size` field (sizeof as the caller compiled it; THE CALLER'S STRUCT MUST BE AT LEAST AS LONG AS `size` SAYS: the core reads `size` bytes of it, a garbage size is a read out of bounds): a field the caller's struct does not reach keeps its default (zero, except thunder_live_play_opts.t0, which is THUNDER_LIVE_NOW when the struct is too short to hold it),
                 a field a newer caller has and this build does not know must be zero. Zero-fill, set `size`, set what you want; every zero is the default. Event records
                 have fixed sizes, the same on wasm32 and 64-bit (no pointer, no size_t, no long): see EVENTS. A function a build does not have is not exported; the
-                caps word says which optional parts the build has.
+                caps words (thunder_live_caps, thunder_live_caps2) say which optional parts the build has.
 
    NOT IN THIS API  (the 20 ms CHN switch ramp IS built since n1/chn-ramp: a PLAYING song_publish that turns a track's chain on or off crossfades it, chost.h THE CHN SWITCH RAMP; nothing to call);
                 (the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
@@ -167,6 +167,19 @@ typedef struct thunder_live_opts {
 /* ANY. The ABI number this header is (THUNDER_LIVE_ABI) and the optional parts this BUILD has (THUNDER_LIVE_CAP_*): the page's hello / caps. They do not depend on a handle. */
 uint32_t thunder_live_abi(void);
 uint32_t thunder_live_caps(void);
+
+/* ---- CAPS2: the SECOND caps word (n1/caps2). THE FIRST WORD IS FULL (bit 31 is THUNDER_LIVE_CAP_LINK_FOLLOW): THE NEXT CAPS GO IN CAPS2. ----------------------------------------------------------------
+   ANY, no handle, like thunder_live_caps: the optional parts this BUILD has, THUNDER_LIVE_CAP2_* bits. A bit is set where the part is built, as in the first word.
+   OLD CORE   THUNDER_LIVE_CAPS2 (a macro) says this header declares thunder_live_caps2. A shell built against a header without it treats caps2 as 0 (`#ifdef THUNDER_LIVE_CAPS2`, the way it guards
+              THUNDER_LIVE_F_CHAINS / THUNDER_LIVE_CAP_LOWLAT); a JNI side without the native call (UnsatisfiedLinkError) treats it as 0 too. caps2 == 0 means "none of the caps2 parts", never an error.
+   HELLO      Both bridges (Android LiveBridge.hello, desktop BridgeSession::hello) send the raw word as `caps.liveCaps2` (unsigned, beside `caps.liveCaps`) and EACH caps2 bit as its own named boolean in
+              `caps` (as `noteOn`, `linkFollow` from the first word), so the page never decodes a number: a new bit = a define here + one `.put("name", ...)` / `",\"name\":"` in each bridge + a row
+              in docs/port/CORE-BRIDGE.md (section "caps2").
+   BITS       bit 0  THUNDER_LIVE_CAP2_RESERVED0: reserved, none yet (never set; the next capability takes it and renames it). Every build returns 0 today.
+              bits 1 .. 31: free. */
+#define THUNDER_LIVE_CAPS2 1
+#define THUNDER_LIVE_CAP2_RESERVED0 1u    /* bit 0: none yet (the first caps2 capability takes this bit) */
+uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
    voices, the mixer's delay rings (ELECTRO: about 53 MB at 48 kHz without effects, 94 MB with; 143 / 218 MB at 192 kHz: render.h MEMORY), the event buffers (5.6 MB), the rings,
@@ -1143,7 +1156,7 @@ int thunder_live_chains_tel_poll(thunder_live* L, thunder_live_chtel_frame* out)
    Nothing is followed while a MIDI clock plays us (section 10 `slave`: the page's lkLive), while follow is off, or when no sample came for 0.25 s (`live` 0). The shell's Link session itself (enable, our tempo edits,
    the page's link-* messages) is not the core's business.
    Thread rules: enable is CONTROL. link_audio and link_take are AUDIO: the thread that calls thunder_live_process, between two process calls (never inside one); no allocation, no lock, no log. status is ANY. */
-#define THUNDER_LIVE_CAP_LINK_FOLLOW 0x80000000u   /* bit 31 (n1/link-engine): thunder_live_link_* exist (set in every build). THE CAPS WORD IS NOW FULL: a next cap needs a second word */
+#define THUNDER_LIVE_CAP_LINK_FOLLOW 0x80000000u   /* bit 31 (n1/link-engine): thunder_live_link_* exist (set in every build). THE CAPS WORD IS NOW FULL: next caps go in caps2 (thunder_live_caps2, THUNDER_LIVE_CAP2_*) */
 typedef struct thunder_live_link_tl {
   uint32_t size;          /* sizeof, set by the caller (the ABI rule) */
   int32_t playing;        /* the session's isPlaying (0 / 1) */
