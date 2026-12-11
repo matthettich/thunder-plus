@@ -582,13 +582,13 @@ bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam
         for (size_t j = i + 1; j < P.size(); j++) if (P.keyAt(j) == k) { later = true; break; }   // (the last of equal keys is the value: written once)
         if (later) continue;
         const WavesDocParam* last = nullptr; for (const WavesDocParam& q : ops) if (q.id == id.asStr() && q.name == k) last = &q;
-        if (!f) o.push_back(','); f = false; json_write_string(k, o); o.push_back(':'); if (last) num(last->v); else json_write(P.valAt(i), o);
+        if (!f) { o.push_back(','); } f = false; json_write_string(k, o); o.push_back(':'); if (last) num(last->v); else json_write(P.valAt(i), o);
       }
       for (size_t a = 0; a < ops.size(); a++) {   // names the params do not have yet: added (once, the last value)
         const WavesDocParam& q = ops[a]; if (q.id != id.asStr() || (pObj && !P.get(q.name).missing())) continue;
         bool later = false; for (size_t b = a + 1; b < ops.size(); b++) if (ops[b].id == q.id && ops[b].name == q.name) { later = true; break; }
         if (later) continue;
-        if (!f) o.push_back(','); f = false; json_write_string(q.name, o); o.push_back(':'); num(q.v);
+        if (!f) { o.push_back(','); } f = false; json_write_string(q.name, o); o.push_back(':'); num(q.v);
       }
       o.push_back('}');
     };
@@ -596,10 +596,10 @@ bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam
     for (size_t i = 0; i < m.size(); i++) {
       const std::string_view k = m.keyAt(i);
       if (k == "params") { bool later = false; for (size_t j = i + 1; j < m.size(); j++) if (m.keyAt(j) == k) { later = true; break; } if (later) continue; }
-      if (any) o.push_back(','); any = true; json_write_string(k, o); o.push_back(':');
+      if (any) { o.push_back(','); } any = true; json_write_string(k, o); o.push_back(':');
       if (k == "params") { params(); wrote = true; } else json_write(m.valAt(i), o);
     }
-    if (!wrote) { if (any) o.push_back(','); json_write_string("params", o); o.push_back(':'); params(); }   // (the page's `x.params || (x.params = {})`)
+    if (!wrote) { if (any) { o.push_back(','); } json_write_string("params", o); o.push_back(':'); params(); }   // (the page's `x.params || (x.params = {})`)
     o.push_back('}');
   };
   o.push_back('{');
