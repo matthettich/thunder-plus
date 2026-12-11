@@ -27,6 +27,10 @@ concurrency:
   # a release run (push to native, or a manual run) is never cancelled half way (beta published, stable cancelled); only pull-request runs are superseded
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Drive sign-in in the Android app (DriveAuth.kt, #773): the Google Android OAuth client id, read by Gradle into BuildConfig; empty = Drive keeps today's behaviour (Owner's to-do)
+  THUNDER_DRIVE_ANDROID_CLIENT_ID: ${{ secrets.THUNDER_DRIVE_ANDROID_CLIENT_ID }}
+
 jobs:
   android-core:
     name: Core (Android arm64-v8a, NDK)
