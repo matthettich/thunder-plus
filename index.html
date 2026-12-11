@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=34';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=35';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25943,6 +25943,9 @@ const ncSongHost = () => ({
   // PC6 (the shell's recovery copy): dirty / projText feed recovery.put; askRestore is the "Restore unsaved changes?" question (0 Restore, 1 Discard, -1 closed); restore keeps a backup of what is open, then loads the project text as a restored backup is.
   dirty:() => projDirty, projText:() => projText(),
   askRestore:(title, when) => askPick({title:'Restore unsaved changes?', body:'The app was closed with unsaved changes to \u201c' + title + '\u201d' + (when ? ' (' + when + ')' : '') + '. Restore them? Discard throws them away.'}, ['Restore', 'Discard']),
+  // build 800 (Android shell): a .thunder tapped in a file manager arrives as file.opened; it opens as Open does (Save changes? first) and goes on the Open recent list. Not in the desktop app (it has its own, by path).
+  fileOpened: DESK ? null : async m => { const nm = String((m && m.name) || 'song'); if (!m || typeof m.text !== 'string') return false; if (!await okToLeave('opening ' + nm)) return false; startHow('file', nm);
+    const ok = await loadProjText(m.text, nm, {file:true}); if (ok && m.uri) recentAdd({name:nm, uri:String(m.uri)}); return ok; },
   restore:async (text, name) => { try { await backupNow(true); } catch(e){} const keep = projLoose; const ok = await loadProjText(text, name, {dirty:true}); if (ok && keep && keep.s === S.name) projLooseSet(keep.f); return ok; },   // (build 773: opening the recovery copy dropped the file name the song came from, so Save suggested the song's own name)
   // PC7 (the shell's MIDI): the four ports as Settings > MIDI holds them, for midi.cfg (sent again when the engine comes back up)
   h7Ready:() => natAudInit(),
@@ -27945,12 +27948,12 @@ function driveItems(){
   return [{l:'Save to Drive', f:() => driveRun(driveSave)}, {l:'Open latest from Drive', f:() => driveRun(driveOpenLatest)}, {l:'Open from Drive…', f:() => driveRun(driveOpenPick)}, {l:'Drive folder: ' + driveFolderName() + '…', f:() => driveRun(driveChoose)}];
 }
 /* DRIVE SYNC END */
-// RECENT: the last 8 project files (desktop: paths; Chrome / Edge: handles). Phones that download have none.
+// RECENT: the last 8 project files (desktop: paths; Chrome / Edge: handles; the Android app: the shell's file uri, from a file opened through it). Phones that download in a browser have none.
 let recentL = [];
-kvGet('recent').then(L => { if (Array.isArray(L)) recentL = L.filter(e => e && (e.path || e.h)); });
+kvGet('recent').then(L => { if (Array.isArray(L)) recentL = L.filter(e => e && (e.path || e.h || e.uri)); });
 function recentAdd(e){
   const same = x => (e.path && x.path === e.path) || (!e.path && x.name === e.name && x.h && e.h && x.h.isSameEntry);
-  recentL = [Object.assign({at:Date.now()}, e), ...recentL.filter(x => !(e.path ? x.path === e.path : x.name === e.name))].slice(0, 8);
+  recentL = [Object.assign({at:Date.now()}, e), ...recentL.filter(x => !(e.path ? x.path === e.path : e.uri ? x.uri === e.uri : x.name === e.name))].slice(0, 8);
   kvSet('recent', recentL);
 }
 async function openRecent(){
@@ -27962,6 +27965,11 @@ async function openRecent(){
     /* the desktop shell only opens paths you chose or opened with it (build 684): a file from before that was kept stays on the list, and Open picks it again */
     if (r && r.error && /^not allowed/.test(r.error)) return toastErr('Couldn’t open ' + e.name + ' from the list this time. Use Open to pick it once; after that it opens from here.', 6000);
     recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + (r && r.error ? ': ' + r.error : '') + '. It was taken off the list.', 5000); }
+  if (e.uri){   /* build 800: the Android shell reads it again by its uri (a grant it kept); only in the app */
+    const C = natC(), r = C && C.filesOn && C.filesOn() ? await C.fileRead(e.uri) : null;
+    if (!C || !C.filesOn || !C.filesOn()) return toastErr('Couldn’t open ' + e.name + ': this list entry belongs to the Android app.', 5000);
+    if (r && r.ok && typeof r.text === 'string'){ const nm = r.name || e.name; const ok = await loadProjText(r.text, nm, {file:true}); if (ok) recentAdd({name:nm, uri:e.uri}); return ok; }
+    recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + (r && r.error ? ': ' + r.error : '') + '. It was taken off the list. Open it from Files again.', 6000); }
   if (e.h){ if (!await fsPerm(e.h, false)) return toastErr('The browser didn’t allow opening ' + e.name + '.');
     try { return await loadProjFile(await e.h.getFile(), e.h); } catch(err){ recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + ': it may have moved. It was taken off the list.', 5000); } }
 }
@@ -28376,7 +28384,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 799;
+const BUILD = 800;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39236,6 +39244,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [800, '10 Dec', ['Android app: tapping a .thunder file in Files (or sharing one to Thunder Plus) now opens it in the app, asking to save unsaved changes first, and File \u25be \u2192 Open recent lists the projects you opened that way.']],
   [799, '10 Dec', ['Native app: MIDI clock in can now be followed by the native engine (where the app supports it): the "MIDI clock follow needs the old engine" block is lifted for those apps, and the engine is told to follow while a song plays. A pump effect that takes its notes from a track now says so when a song falls back to the old engine.']],
   [798, '10 Dec', ['Native app: a \u2026chains Resample take recorded by the native engine now reaches its pad, as it does on the web. Changing LIVE TRANSPOSE in Settings while a song plays natively now resets the transpose on the engine too.']],
   [797, '9 Dec', ['Native app: the page\u2019s own audio clock and dropout counter are no longer read while the native engine plays (the CPU tooltip\u2019s \u201cDropouts since the sound started\u201d and the \u201ccouldn\u2019t keep up\u201d fallback ignore them; the FX beat dot and pad displays follow the heard clock). If the page\u2019s clock disagrees with real time, Copy playback report says so.']],

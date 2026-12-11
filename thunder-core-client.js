@@ -81,7 +81,7 @@
     detach: function () {
       for (var i = 0; i < offs.length; i++) { try { offs[i](); } catch (e) { /* ignore */ } }
       offs = []; NC.on = false; NC.sr = 0; clearTimeout(D.retryT); D.asking = false;
-      clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
+      clearTimeout(FL.T); clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
@@ -437,6 +437,7 @@
     on('chains.resample.chunk', onRsChunk); on('chains.resample', onResample);   // build 798: only the native engine sends these
     if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
     h7Subscribe(on);   // PC7: dev / rec / rec.done / midi.ports / midi.in, only for the caps the shell says
+    filesSubscribe(on);   // build 800: file.opened (a .thunder tapped in the Android shell's file manager), then file.ready
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
     on('fit', function (m) {   // the shell's verdict again (after kit.load, after lxp): for the song last sent
@@ -1321,6 +1322,34 @@
     }).catch(function (e) { log('native core client: recovery restore failed', e); });
     function drop() { return Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () { RV.hold = false; RV.last = ''; }, function () { RV.hold = false; }); }
   }
+
+  /* ---- build 800: files from the Android shell (SongFiles.kt; PARITY-AUDIT 11). Behind hello caps.files AND host.fileOpened (the page gives none in the desktop app, which has its own file bridge).
+     The shell holds a `.thunder` tapped in a file manager (VIEW / SEND) until the page says `file.ready`, then sends {t:'file.opened', ok, uri, name, text, mtime, size, writable} (or ok:false + error); the page says it again after
+     every load, so it is sent once per attach: after the recovery question (if any) is settled and the page has had a moment to start. file.open {uri} reads a file again by its uri (Open recent). ---- */
+  var FL = { sent: false, T: 0, tries: 0 };
+  function filesCap() { return capOn('files') && !!host && typeof host.fileOpened === 'function'; }
+  NC.filesOn = function () { return filesCap() && !!tc; };
+  function fileReadySend() {
+    if (!filesCap() || FL.sent) return;
+    if (RV.hold && FL.tries++ < 120) { FL.T = setTimeout(fileReadySend, 500); return; }   // the recovery question is on screen: a tapped file waits (at most a minute)
+    FL.sent = true; send({ t: 'file.ready' });
+  }
+  function onFileOpened(m) {
+    if (!m || !filesCap()) return;
+    if (m.ok === false || typeof m.text !== 'string') { try { host.toast('Couldn\u2019t open the file' + (m.name ? ' ' + m.name : '') + (m.error ? ': ' + m.error : '') + '.', 6000); } catch (e) { /* ignore */ } return; }
+    Promise.resolve().then(function () { return host.fileOpened(m); }).catch(function (e) { log('native core client: file.opened failed', e); });
+  }
+  function filesSubscribe(on) {
+    clearTimeout(FL.T); FL.sent = false; FL.tries = 0;
+    if (!filesCap()) return;
+    on('file.opened', onFileOpened);
+    FL.T = setTimeout(fileReadySend, 1500);   // let the page finish starting (as the recovery question does)
+  }
+  /** Open recent: the shell reads the file again by its uri. Resolves {ok, text, name, ...} or {ok:false, error}. */
+  NC.fileRead = function (uri) {
+    if (!filesCap() || !tc) return Promise.resolve({ ok: false, error: 'this app has no file access' });
+    return tc.ask({ t: 'file.open', uri: String(uri) }, 30000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
+  };
 
   /* ---- PC7: the desktop shell's audio devices, input / takes and MIDI (H7; docs/port/H7-NOTES.md, CORE-BRIDGE 8). Everything is behind the hello caps:
      devices -> dev.list / dev.open / the `dev` events, inputs -> rec.* / take, midi -> midi.cfg / midi.ports / midi.in, rt -> rt.*. An Android shell says none of them: no code here runs. ---- */
