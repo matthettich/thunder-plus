@@ -61,5 +61,5 @@ test('the client asks host.nativeWanted() when the page gives one; without it th
 test('the build is 757 everywhere and CHANGES leads with it', () => {
   assert.ok(+/const BUILD = (\d+);/.exec(src)[1] >= 757);
   assert.ok(/thunderplus-v\d+/.test(H.read('sw.js')));
-  assert.ok(/thunder-core-client\.js\?v=34/.test(src) && /thunder-core-client\.js\?v=34/.test(H.read('sw.js')));
+  assert.ok(/thunder-core-client\.js\?v=35/.test(src) && /thunder-core-client\.js\?v=35/.test(H.read('sw.js')));
 });
