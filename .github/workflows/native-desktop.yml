@@ -218,6 +218,8 @@ jobs:
             if (Test-Path "HKCU:\Software\Classes\.thunder") { Write-Host "(.thunder key still present: something else owns values in it)" }
             if (-not (Test-Path "$data\audio.json")) { throw "user data was removed" }
             if (-not (Test-Path "$dir\users-own-file.txt")) { throw "uninstall deleted a file it did not install" }
+            $left = @(Get-ChildItem $dir -Force | Where-Object { $_.Name -ne "users-own-file.txt" -and $_.Name -ne "Uninstall.exe" } | ForEach-Object { $_.Name })   # Uninstall.exe stays only because of _?=
+            if ($left.Count -gt 0) { throw "uninstall left installed files (add them to the nsi uninstall list): $($left -join ', ')" }
             Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
             $ok = $true
             Write-Host "installer check passed"
