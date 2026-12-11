@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 #include "modfx/bfutil.h"
 #include "waves/waves.h"
@@ -121,7 +122,8 @@ void WavesLive::process(float* L, float* R, int n) {
 }
 
 bool WavesLive::renderOffline(double sr, int maxVoices, Host* host, const std::vector<LiveEvent>& events, const std::vector<Json>& patches, int64_t frames, std::vector<float>& L, std::vector<float>& R) {
-  WavesLive w(sr, maxVoices, host); if (!w.valid()) return false;
+  // n1/waves-live: on the heap (a runner is ~270 KB, its event queues inline): on the stack it overran MSVC's 1 MB main-thread stack with the caller's frame (CI live_waves SegFault)
+  const std::unique_ptr<WavesLive> wp(new WavesLive(sr, maxVoices, host)); WavesLive& w = *wp; if (!w.valid()) return false;
   for (size_t i = 0; i < patches.size() && i < (size_t)kLiveSlots; i++) { PatchImpl* p = w.eng_.preparePatch(patches[i]); if (!p) return false; w.slot_[i].store(p); }
   for (const LiveEvent& ev : events) {
     LiveEvent e = ev; if (e.at < 0) e.at = 0; if (w.npend_ >= kLivePending) return false;
