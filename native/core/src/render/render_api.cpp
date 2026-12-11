@@ -23,6 +23,7 @@
 #include "sf/sf.h"
 #include "rt/json.h"
 #include "rt/num.h"
+#include "rt/jsmath.h"
 #include "waves/waves.h"
 
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || (defined(_MSC_VER) && defined(_CPPUNWIND))
@@ -549,6 +550,71 @@ int thunder_render_clear_pad_live(thunder_render* r, int pad) {
 
 namespace thunder {
 
+// n1/waves-live-edits: the patch part of a kind-6 config (shared by live_pad_config and the live host's structural edit, LiveHost::wavesEdit)
+LiveCfgErr live_waves_patch(Json W, LivePadConfig* cfg) {
+  if (!W.isObj()) return LiveCfgErr::Arg;
+  cfg->wavesDoc.clear(); json_write(W, cfg->wavesDoc);
+  cfg->wavesHash = live_waves_hash(cfg->wavesDoc);
+  // the probe: the patch as a runner would load it (refused: E_ARG, the pad keeps its rendered twin); its modules size the budget (cfg.wavesBytes)
+  waves::EngineOptions o; o.maxVoices = kWavesVoices; o.hosted = false;
+  std::unique_ptr<waves::WavesEngine> probe(new waves::WavesEngine(48000, o));
+  if (!probe->valid() || !probe->loadPatch(W)) return LiveCfgErr::Arg;
+  { size_t b = sizeof(waves::WavesLive); const Json M = W.arr("modules");
+    for (size_t i = 0; i < M.size(); i++) { const Json m = M.at(i); const std::string_view id = m.str("id"), ty = m.str("type"); const size_t cnt = probe->isPoly(id) ? (size_t)kWavesVoices : 1; b += cnt * (kWavesObjBytes + waves_module_extra_bytes(ty.data(), ty.size())); }
+    cfg->wavesBytes = b; }
+  probe->moduleList(&cfg->wavesIds, &cfg->wavesTypes);   // (the order a runner loading the same doc has: a `param` edit's module index)
+  return LiveCfgErr::Ok;
+}
+bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam>& ops, std::string* out) {
+  JsonDoc d; if (!d.parse(doc) || !d.root().isObj()) return false;
+  const Json root = d.root(); std::string& o = *out; o.clear(); o.reserve(doc.size() + 64 * ops.size());
+  auto num = [&](double v) { char b[32]; if (!std::isfinite(v)) { o += "null"; return; } const int k = js_number_to_string(v, b); o.append(b, (size_t)k); };
+  auto module = [&](Json m) {   // one module object, its params with the edits of its id
+    const Json id = m.get("id"); bool hit = false;
+    if (id.isStr()) for (const WavesDocParam& q : ops) if (q.id == id.asStr()) { hit = true; break; }
+    if (!hit || !m.isObj()) { json_write(m, o); return; }
+    const Json P = m.get("params"); const bool pObj = P.isObj();
+    o.push_back('{'); bool any = false;
+    auto params = [&]() {
+      o.push_back('{'); bool f = true;
+      if (pObj) for (size_t i = 0; i < P.size(); i++) {
+        const std::string_view k = P.keyAt(i); bool later = false;
+        for (size_t j = i + 1; j < P.size(); j++) if (P.keyAt(j) == k) { later = true; break; }   // (the last of equal keys is the value: written once)
+        if (later) continue;
+        const WavesDocParam* last = nullptr; for (const WavesDocParam& q : ops) if (q.id == id.asStr() && q.name == k) last = &q;
+        if (!f) o.push_back(','); f = false; json_write_string(k, o); o.push_back(':'); if (last) num(last->v); else json_write(P.valAt(i), o);
+      }
+      for (size_t a = 0; a < ops.size(); a++) {   // names the params do not have yet: added (once, the last value)
+        const WavesDocParam& q = ops[a]; if (q.id != id.asStr() || (pObj && !P.get(q.name).missing())) continue;
+        bool later = false; for (size_t b = a + 1; b < ops.size(); b++) if (ops[b].id == q.id && ops[b].name == q.name) { later = true; break; }
+        if (later) continue;
+        if (!f) o.push_back(','); f = false; json_write_string(q.name, o); o.push_back(':'); num(q.v);
+      }
+      o.push_back('}');
+    };
+    bool wrote = false;
+    for (size_t i = 0; i < m.size(); i++) {
+      const std::string_view k = m.keyAt(i);
+      if (k == "params") { bool later = false; for (size_t j = i + 1; j < m.size(); j++) if (m.keyAt(j) == k) { later = true; break; } if (later) continue; }
+      if (any) o.push_back(','); any = true; json_write_string(k, o); o.push_back(':');
+      if (k == "params") { params(); wrote = true; } else json_write(m.valAt(i), o);
+    }
+    if (!wrote) { if (any) o.push_back(','); json_write_string("params", o); o.push_back(':'); params(); }   // (the page's `x.params || (x.params = {})`)
+    o.push_back('}');
+  };
+  o.push_back('{');
+  for (size_t i = 0; i < root.size(); i++) {
+    if (i) o.push_back(',');
+    const std::string_view k = root.keyAt(i); json_write_string(k, o); o.push_back(':');
+    const Json v = root.valAt(i);
+    if (k == "modules" && v.isArr()) { o.push_back('['); for (size_t j = 0; j < v.size(); j++) { if (j) o.push_back(','); module(v.at(j)); } o.push_back(']'); }
+    else json_write(v, o);
+  }
+  o.push_back('}');
+  return true;
+}
+uint64_t live_waves_hash(std::string_view doc) { uint64_t h = 1469598103934665603ull; for (const char c : doc) { h ^= (uint8_t)c; h *= 1099511628211ull; } return h; }
+
 LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out) {
   if (!json || n == 0 || !out) return LiveCfgErr::Arg;
   if (kind != THUNDER_RENDER_LIVE_BASS && kind != THUNDER_RENDER_LIVE_VOX && kind != THUNDER_RENDER_LIVE_ACID && kind != THUNDER_RENDER_LIVE_MACH && kind != THUNDER_RENDER_LIVE_PSYN && kind != THUNDER_RENDER_LIVE_WAVES) return LiveCfgErr::Arg;
@@ -570,15 +636,7 @@ LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunde
     auto num = [](Json o, const char* k, double d) { const double v = o.num(k, d); return std::isfinite(v) ? v : d; };
     LivePadConfig cfg; cfg.trackMask = mask; cfg.kind = LiveKind::Waves;
     cfg.wl.bus = num(P, "bus", 1); cfg.wl.vel = num(P, "vel", 100); cfg.wl.tune = num(root, "tune", 0); cfg.wl.level = num(root, "level", 0); cfg.wl.drive = num(root, "drive", 0);
-    json_write(W, cfg.wavesDoc);
-    uint64_t h = 1469598103934665603ull; for (const char c : cfg.wavesDoc) { h ^= (uint8_t)c; h *= 1099511628211ull; } cfg.wavesHash = h;
-    // the probe: the patch as a runner would load it (refused: E_ARG, the pad keeps its rendered twin); its modules size the budget (cfg.wavesBytes)
-    waves::EngineOptions o; o.maxVoices = kWavesVoices; o.hosted = false;
-    std::unique_ptr<waves::WavesEngine> probe(new waves::WavesEngine(48000, o));
-    if (!probe->valid() || !probe->loadPatch(W)) return LiveCfgErr::Arg;
-    { size_t b = sizeof(waves::WavesLive); const Json M = W.arr("modules");
-      for (size_t i = 0; i < M.size(); i++) { const Json m = M.at(i); const std::string_view id = m.str("id"), ty = m.str("type"); const size_t cnt = probe->isPoly(id) ? (size_t)kWavesVoices : 1; b += cnt * (kWavesObjBytes + waves_module_extra_bytes(ty.data(), ty.size())); }
-      cfg.wavesBytes = b; }
+    const LiveCfgErr e = live_waves_patch(W, &cfg); if (e != LiveCfgErr::Ok) return e;
     *out = std::move(cfg);
     return LiveCfgErr::Ok;
   }

@@ -1513,6 +1513,8 @@ thunder_live_test(test_live_psyn test_live_psyn.cpp)   # step C: the pump synths
 add_test(NAME live_psyn COMMAND test_live_psyn)
 thunder_live_test(test_live_waves test_live_waves.cpp)   # n1/waves-live: …waves live (wavesl) as live-host kind 6 (parity with the U30 runner, lanes, parameters, knobs, shared runners, live host, budget, no allocation)
 add_test(NAME live_waves COMMAND test_live_waves)
+thunder_live_test(test_live_waves_edit test_live_waves_edit.cpp)   # n1/waves-live-edits: the waves screen's edits heard while playing (parity row 88: in-place parameters, the structural swap and its crossfade, the live host, no allocation)
+add_test(NAME live_waves_edit COMMAND test_live_waves_edit)
 thunder_live_test(test_live_psyn_seq test_live_psyn_seq.cpp)   # web build 788: ACID / BREAK live built-in step sequencers (transport start / stop, restart at play, late-bind catch-up, no allocation)
 add_test(NAME live_psyn_seq COMMAND test_live_psyn_seq)
 thunder_live_test(test_psyn_files test_psyn_files.cpp)   # web build 791 / pump 8e5e452: the File sources of ZIP, PRISM A / B and BREAK (rendered and live; no allocation on the audio path)

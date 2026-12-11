@@ -9,6 +9,7 @@
 #include "engine/engine.h"
 #include "engine/engine_json.h"
 #include "engine/xeng.h"
+#include "render/live_cfg.h"   // n1/waves-live-edits: live_waves_set_params
 #include "rt/json.h"
 #include "waves/waves.h"
 
@@ -258,6 +259,33 @@ bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJ
       for (size_t i = 0; i < voices.size(); i++) { if (i) s += ','; if (i == slot) s.append(voiceJson); else thunder::json_write(voices.at(i), s); }
       s += ']';
     } else thunder::json_write(val, s);
+  }
+  s += '}';
+  *out = std::move(s);
+  return true;
+}
+
+// ---- n1/waves-live-edits ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+bool kitWithWavesEdit(std::string_view kitJson, std::string_view edJson, std::string_view docJson, std::string* out) {
+  thunder::JsonDoc kd, ed;
+  if (!kd.parse(kitJson) || !ed.parse(edJson)) return false;
+  const thunder::Json kit = kd.root(), W = kit.obj("waves"), E = ed.root();
+  if (!kit.isObj() || !W.isObj() || !E.isObj()) return false;
+  const std::string_view op = E.str("op");
+  std::vector<thunder::WavesDocParam> ps; bool structural = op != "param" && op != "params";
+  auto addP = [&](thunder::Json id, thunder::Json name, thunder::Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { thunder::WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };
+  if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
+  else if (op == "params") { const thunder::Json l = E.get("list"); if (!l.isArr()) return false; for (size_t i = 0; i < l.size(); i++) { const thunder::Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+  std::string nw;
+  if (structural) { thunder::JsonDoc dd; if (!dd.parse(docJson) || !dd.root().isObj()) return false; thunder::json_write(dd.root(), nw); }
+  else if (!thunder::live_waves_set_params(thunder::json_write(W), ps, &nw)) return false;
+  std::string s; s.reserve(kitJson.size() + nw.size());
+  s += '{';
+  for (size_t m = 0; m < kit.size(); m++) {
+    if (m) s += ',';
+    jsonKey(kit.keyAt(m), s); s += ':';
+    const thunder::Json val = kit.valAt(m);
+    if (val == W && kit.keyAt(m) == "waves") s += nw; else thunder::json_write(val, s);   // (the last of duplicate keys is the one obj() answers with)
   }
   s += '}';
   *out = std::move(s);

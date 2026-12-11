@@ -96,6 +96,7 @@ uint32_t thunder_live_caps(void) {
   c |= THUNDER_LIVE_CAP_SCOPE;     /* n1/spectrum-tap: the master's mono samples (LiveHost::scopeTap) */
   c |= THUNDER_LIVE_CAP_STRETCH;   /* n1/live-stretch: synced stretch (sync 2 / 3, sx) */
   c |= THUNDER_LIVE_CAP_WAVESL;    /* n1/waves-live: …waves live (LiveHost::padLive kind 6) */
+  c |= THUNDER_LIVE_CAP_WAVES_EDIT;   /* n1/waves-live-edits: thunder_live_waves_edit (LiveHost::wavesEdit) */
 #ifdef THUNDER_HAVE_PUMP
   c |= THUNDER_LIVE_CAP_PSYN;      /* step C: the pump synths' live twins (LiveHost::padLive kind 5) */
 #endif
@@ -233,6 +234,10 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
 
 int thunder_live_chain_edit(thunder_live* L, const uint8_t* ops_json, size_t n, int64_t at) {
   return ctl(L, [&](LiveHost& h) { return h.chainEdit(ops_json, n, at); });   // (LiveHost judges, in the header's order: E_STATE, `at`, the size, NULL, the ops)
+}
+
+int thunder_live_waves_edit(thunder_live* L, const uint8_t* ed_json, size_t n, const uint8_t* doc_json, size_t dn) {   // n1/waves-live-edits
+  return ctl(L, [&](LiveHost& h) { return h.wavesEdit(ed_json, n, doc_json, dn); });
 }
 
 // ---- 7. MIDI -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

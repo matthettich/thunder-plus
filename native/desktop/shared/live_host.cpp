@@ -264,6 +264,20 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   return r;
 }
 
+int LiveHost::wavesEdit(const std::string& ed, const std::string& doc) {
+  std::lock_guard<std::mutex> ll(loadM_);   // with the loads: the kit text it edits is the last load's
+  std::shared_ptr<tpa::LiveEngine> eng; std::shared_ptr<std::string> oldKit;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); oldKit = kitText_; } }
+  if (!eng) return -2;
+  auto e = std::make_shared<std::string>(ed), d = std::make_shared<std::string>(doc);
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_waves_edit(L, (const uint8_t*)e->data(), e->size(), d->empty() ? nullptr : (const uint8_t*)d->data(), d->size()); }, 10000);   // (a structural edit loads the patch into new runners: 10 s as master.config)
+  if (rc != 0 || !oldKit) return rc;
+  auto kitText = std::make_shared<std::string>(); auto kitDoc = std::make_shared<thunder::JsonDoc>();
+  if (!tpa::kitWithWavesEdit(*oldKit, *e, *d, kitText.get()) || !kitDoc->parse(*kitText)) return rc;   // (a kit with no waves patch: nothing to keep in step)
+  { std::lock_guard<std::mutex> lk(life_); if (eng_.get() == eng && kitText_ == oldKit) { kitText_ = kitText; kitDoc_ = kitDoc; } }   // (a load that landed meanwhile carries its own patch)
+  return rc;
+}
+
 LoadResult LiveHost::padSet(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);   // with the other loads: one at a time (the kit text this patches is the last load's)
   std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit; std::shared_ptr<std::function<void()>> hook;

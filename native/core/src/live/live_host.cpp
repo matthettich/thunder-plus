@@ -27,6 +27,7 @@
 #include "render/render.h"
 #include "render/live_cfg.h"
 #include "rt/num.h"
+#include "waves/waves.h"   // n1/waves-live-edits: the runner sets an edit message carries are made and freed here
 
 namespace thunder {
 
@@ -142,7 +143,9 @@ LiveHost::~LiveHost() {
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
   delete livePend_.exchange(nullptr); delete liveBack_.exchange(nullptr);   // live engines: an offered pool never adopted, one handed back and not collected
   { LiveParamMsg* m; while (liveParams_.pop(m)) delete m; while (liveParamsBack_.pop(m)) delete m; delete liveParamHeld_; liveParamHeld_ = nullptr; }   // n1/live-params
+  // (n1/waves-live-edits: wavesFadeHeld_'s old runners may be read by a lead of the pool in use: freed after that pool, below)
   if (players_) { delete players_->takeTailForce(); delete players_->adoptLive(nullptr); }                        // the pool in use (nullptr when it is the players' own)
+  delete wavesFadeHeld_; wavesFadeHeld_ = nullptr;                          // n1/waves-live-edits: the old runners of a swap still fading (no lead refers to them now)
   if (midi_) { thunder_midi_free(midi_); midi_ = nullptr; }
 }
 
@@ -162,7 +165,7 @@ int LiveHost::collect() {
   n += (int)padsHost_->collect();
   reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
-  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { delete m; n++; } }   // n1/live-params: applied parameter updates, freed here
+  { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
@@ -369,7 +372,7 @@ int LiveHost::padHits(int pad, int nSlices, const double* pts, int count) {
 // The model is the offline renderer's C API (render_api.cpp, thunder_render_add_font / set_pad_sf / clear_pad_sf / remove_font): the same parse, the same decoder options (sf::DecodeOpts defaults: no resample,
 // no page tail), the same parameter check (sf_pad_params), so a pad prepared here holds the very PCM the renderer would hold and the shared SfPool plays it to the same bits.
 // =========================================================================================================================================================================================================
-uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_; }
+uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + liveBytesTotal_ + fontBytes_ + wavesInflight_; }   // (wavesInflight_: n1/waves-live-edits, old runner sets not freed yet)
 
 void LiveHost::reapFonts() {
   // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
@@ -515,6 +518,102 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
 }
 
+// n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW). Control thread. The waves screen's edit ({ed}: the page's WavesLiveProc applies it IN PLACE, waves-worklet.js "LIVE EDITS") on every waves live pad:
+//   param / params (no SEND / RECEIVE label): resolved here against the pad's module list (LivePadConfig::wavesIds, the probe's order = every runner's), one message a pad through liveParams_; the audio side sets
+//     the values on each runner in place (WavesEngine::setParamAt): no reset, a held note goes on, heard from the runner's next block. The wanted patch text is edited here too (live_waves_set_params), so a rebuild
+//     and the Level / Bus updates (the hash) carry it.
+//   text / add / remove / connect / disconnect (and a `lab` edit): STRUCTURAL. `doc` (the page's WV.live: the patch after the edit) is probed and loaded HERE into a new runner set a pad (min(tracks, 4) runners), sent
+//     through the same ring; the audio side swaps the sets by pointer at the top of a quantum and a bound lead crossfades from its old runner to the new one over kWavesSwapFadeS, its held lanes re-sounded on
+//     the new one (a fresh patch: its voices start again, as the page's own node restarts what it adds). The old set comes back and is freed in collect(). The budget counts it until then (wavesInflight_).
+// All or nothing: every message is made before any is sent. A pool built and offered but not adopted yet (a rebuild while playing) is built again from the edited patch, as padLive does.
+int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
+  if (!ed || n == 0 || (dn && !doc)) return THUNDER_LIVE_E_ARG;
+  if (n > (size_t)THUNDER_LIVE_MAX_VARS_BYTES || dn > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;
+  collect();
+  try {
+    JsonDoc ej; JsonError je;
+    if (!ej.parse((const char*)ed, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_LIVE_E_MEMORY : THUNDER_LIVE_E_ARG;
+    const Json E = ej.root(); if (!E.isObj()) return THUNDER_LIVE_E_ARG;
+    const std::string_view op = E.str("op");
+    std::vector<WavesDocParam> ps; bool structural = false;
+    auto addP = [&](Json id, Json name, Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };   // (the page's setP: anything else is no edit)
+    if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
+    else if (op == "params") { const Json l = E.get("list"); if (!l.isArr()) return THUNDER_LIVE_E_ARG; for (size_t i = 0; i < l.size(); i++) { const Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+    else if (op == "text" || op == "add" || op == "remove" || op == "connect" || op == "disconnect") structural = true;
+    else return THUNDER_LIVE_E_ARG;   // (not a patch edit: the page's wvLiveMod sends nothing for it)
+    if (ps.size() > (size_t)THUNDER_LIVE_WAVES_EDIT_OPS) return THUNDER_LIVE_E_LIMIT;
+    std::vector<int> pads; for (int i = 0; i < kRenderPads; i++) if (liveWant_[i] && liveWant_[i]->kind == THUNDER_RENDER_LIVE_WAVES) pads.push_back(i);
+    if (pads.empty()) return THUNDER_LIVE_OK;   // no waves live pad: nothing to edit (the pads that take the patch later get it from the shell's pad_live)
+    if (!structural && ps.empty()) return THUNDER_LIVE_OK;   // (a `params` with no usable entry)
+    if (pads.size() > liveParams_.space()) return THUNDER_LIVE_E_BUSY;   // (this thread is the only producer: room now is room at the pushes below)
+    const double srs = std::max(1.0, sr_ / 48000);
+    auto tracksOf = [](uint64_t mask) { int t = 0; for (int k = 0; k < kVoiceTracks; k++) if (!mask || (mask >> k & 1)) t++; return t; };
+    std::vector<std::unique_ptr<LiveParamMsg>> msgs; std::vector<LivePadConfig> cfgs;   // per pad (the order of `pads`)
+    uint64_t oldSets = 0;
+    if (!structural) {
+      for (int p : pads) {
+        LiveWant& w = *liveWant_[p]; LivePadConfig c = w.cfg;
+        if (!live_waves_set_params(w.cfg.wavesDoc, ps, &c.wavesDoc)) return THUNDER_LIVE_E_ARG;
+        c.wavesHash = live_waves_hash(c.wavesDoc);
+        std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = p; m->wk = 1; m->whash = c.wavesHash;
+        for (const WavesDocParam& q : ps) {   // resolved against the module list (a module not there, a name its type does not have: no edit, as setParam)
+          int mi = -1; for (size_t i = 0; i < c.wavesIds.size(); i++) if (c.wavesIds[i] == q.id) mi = (int)i;   // (the last: addNode replaces an earlier module of the same id)
+          if (mi < 0) continue;
+          const waves::WInfo* wi = waves::winfo(c.wavesTypes[(size_t)mi]); if (!wi) continue;
+          const int k = waves::wparam(*wi, q.name); if (k < 0) continue;
+          WavesParamOp o; o.mod = mi; o.par = k; o.v = q.v; o.id = q.id; m->wops.push_back(std::move(o));
+        }
+        msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
+      }
+    } else {
+      if (!doc || dn == 0) return THUNDER_LIVE_E_ARG;   // a structural edit needs the patch after it
+      JsonDoc dj; if (!dj.parse((const char*)doc, dn, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_LIVE_E_MEMORY : THUNDER_LIVE_E_ARG;
+      if (!dj.root().isObj()) return THUNDER_LIVE_E_ARG;
+      LivePadConfig probe; const LiveCfgErr pe = live_waves_patch(dj.root(), &probe);   // probed ONCE (every pad takes the same patch)
+      if (pe == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
+      if (pe != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;   // refused by the engine: nothing changed, the pads play what they had
+      // the budget: the pads' nodes with the new patch, and every old set until it comes back (wavesInflight_ and these)
+      uint64_t est = 0;
+      for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) {
+        const LiveWant& w = *liveWant_[i]; const bool wv = w.kind == THUNDER_RENDER_LIVE_WAVES;
+        est += live_pad_bytes_estimate(w.kind, w.mask, w.cfg.psyn.type, sr_, wv ? probe.wavesBytes : w.cfg.wavesBytes);
+        if (wv) oldSets += (uint64_t)std::min(tracksOf(w.mask), kWavesInsts) * (uint64_t)((double)w.cfg.wavesBytes * srs);
+      }
+      if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + wavesInflight_ + est + oldSets > budget_) return THUNDER_LIVE_E_LIMIT;
+      for (int p : pads) {
+        LiveWant& w = *liveWant_[p]; LivePadConfig c = w.cfg;
+        c.wavesDoc = probe.wavesDoc; c.wavesHash = probe.wavesHash; c.wavesBytes = probe.wavesBytes; c.wavesIds = probe.wavesIds; c.wavesTypes = probe.wavesTypes;
+        std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = p; m->wk = 2; m->whash = c.wavesHash;
+        m->wbytes = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts) * (uint64_t)((double)w.cfg.wavesBytes * srs);
+        const int k = std::min(tracksOf(w.mask), kWavesInsts);   // (LivePool::addPad's count)
+        for (int i = 0; i < k; i++) {
+          std::unique_ptr<waves::WavesLive> r(new waves::WavesLive(sr_, kWavesVoices));
+          if (!r->valid() || !r->engine().loadPatch(dj.root())) return THUNDER_LIVE_E_MEMORY;   // (the probe loaded the same patch: a refusal here is out of memory)
+          m->wset.push_back(std::move(r));
+        }
+        msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
+      }
+    }
+    // everything that can fail is done; now the wants move (swaps: cannot fail) and the messages go
+    const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // (read before the pushes, as padLive)
+    std::vector<LivePadConfig> olds(pads.size()); std::vector<std::vector<uint8_t>> oldJ(pads.size());
+    for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; std::swap(w.cfg, cfgs[i]); olds[i] = std::move(cfgs[i]); oldJ[i].swap(w.json); }   // (json emptied: the voice bytes held the old patch, so the next pad_live is compared by its patch, never taken as unchanged)
+    const uint32_t seq = liveSeq_;   // the pool in use and any older; a pool rebuilt below is built from the edited patch and skips these
+    if (pend) {
+      int r; try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
+      if (r != THUNDER_LIVE_OK) { for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; w.cfg = std::move(olds[i]); w.json.swap(oldJ[i]); } return r; }   // nothing changed
+    } else {
+      for (size_t i = 0; i < pads.size(); i++) {   // the pool's runner bytes (LivePool::addPad's count) now those of the edited patch
+        const int p = pads[i]; const LiveWant& w = *liveWant_[p]; const uint64_t k = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts);
+        const size_t was = (size_t)(k * (uint64_t)((double)olds[i].wavesBytes * srs)), now = (size_t)(k * (uint64_t)((double)w.cfg.wavesBytes * srs));
+        const size_t nb = liveBytes_[p] - std::min(liveBytes_[p], was) + now; liveBytesTotal_ = liveBytesTotal_ - std::min(liveBytesTotal_, liveBytes_[p]) + nb; liveBytes_[p] = nb;
+      }
+    }
+    for (auto& m : msgs) { m->seq = seq; if (m->wk == 2) wavesInflight_ += m->wbytes; liveParams_.push(m.release()); }
+    return THUNDER_LIVE_OK;
+  } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+
 int LiveHost::padLiveClear(int pad) {
   if (pad < 0 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
   if (!liveWant_[pad]) return THUNDER_LIVE_OK;   // (no node can exist)
@@ -529,7 +628,7 @@ int LiveHost::padLiveClear(int pad) {
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
-  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
+  if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + wavesInflight_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
   std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
   size_t tot = 0, each[kRenderPads] = {};
@@ -567,11 +666,27 @@ void LiveHost::adoptLivePool() {
 
 // n1/live-params. Audio thread, step 1, right after adoptLivePool (a pool adopted this quantum is the one that gets the update). Allocation-free, lock-free: the ring pops, LivePool::setParams (each node's core
 // set(): array arithmetic, no allocation; vox: setFields), the hand-back push. A message whose hand-back finds the return ring full is held and handed back first next quantum (never freed here).
+// n1/waves-live-edits: the waves screen's edits come through the same ring, in order with the parameter updates: wk 1 LivePool::wavesParams (in place), wk 2 LivePool::wavesSwap (the new runner set by pointer; the
+// message then holds the old set, kept in wavesFadeHeld_ while a lead crossfades out of it, and nothing after it is applied until it is handed back: kWavesSwapFadeS, a quantum or three).
 void LiveHost::applyLiveParams() {
   if (liveParamHeld_) { if (!liveParamsBack_.push(liveParamHeld_)) return; liveParamHeld_ = nullptr; }
+  if (wavesFadeHeld_) {
+    if (players_->live().wavesFading(wavesFadeHeld_->pad)) return;
+    LiveParamMsg* h = wavesFadeHeld_; wavesFadeHeld_ = nullptr;
+    if (!liveParamsBack_.push(h)) { liveParamHeld_ = h; return; }
+  }
   LiveParamMsg* m;
   for (int k = 0; k < kLiveParamsPerQuantum && liveParams_.pop(m); k++) {   // review (5 Dec): bounded per quantum (a Bass set() redoes 64 partials on each of the pad's nodes, up to 33 tracks); the rest wait one quantum, in order
-    { LivePool& lp = players_->live(); if (m->seq >= lp.tag) { lp.setParams(m->pad, m->cfg); liveParamsApplied_.fetch_add(1, std::memory_order_release); } }   // a message older than the pool in use is superseded (review, 5 Dec): the pool was built from the wanted values after it
+    bool hold = false;
+    { LivePool& lp = players_->live();
+      if (m->seq >= lp.tag) {   // a message older than the pool in use is superseded (review, 5 Dec): the pool was built from the wanted values after it
+        if (m->wk == 0) { lp.setParams(m->pad, m->cfg); liveParamsApplied_.fetch_add(1, std::memory_order_release); }
+        else if (m->wk == 1) { if (lp.wavesParams(m->pad, m->wops.data(), m->wops.size(), m->whash)) wavesEditsApplied_.fetch_add(1, std::memory_order_release); }
+        else if (m->wk == 2) {
+          if (lp.wavesSwap(m->pad, m->wset.data(), m->wset.size(), m->whash, (int)std::ceil(kWavesSwapFadeS * sr_))) { wavesEditsApplied_.fetch_add(1, std::memory_order_release); hold = lp.wavesFading(m->pad); }
+        }
+      } }
+    if (hold) { wavesFadeHeld_ = m; return; }   // (its old runners are read by the leads until their crossfade ends)
     if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
   }
 }

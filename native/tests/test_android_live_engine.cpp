@@ -172,6 +172,13 @@ int main() {
       CHECK(pw.pads.size() == 1 && pw.pads[0].frames > 4800 && pw.skipped == 0, "and its rendered twin (%zu pads, %lld frames)", pw.pads.size(), pw.pads.empty() ? 0LL : (long long)pw.pads[0].frames);
       PadSet pn; renderPads(kitNo, 120, 4, 48000, &pn);
       CHECK(pn.live.empty() && pn.pads.empty() && pn.skipped == 1, "no patch: no live entry, no twin, the slot left empty (as before)");
+      // n1/waves-live-edits: the stored kit's patch kept in step with thunder_live_waves_edit (a param written in; a structural edit takes the doc; refusals keep the kit)
+      std::string k1, k2, k3;
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"param","id":"g","name":"gain","value":0.5})", "", &k1) && k1.find("\"id\":\"g\",\"type\":\"vca\",\"params\":{\"gain\":0.5}") != std::string::npos && k1.find("\"voices\":[") != std::string::npos, "kitWithWavesEdit: a param written into kit.waves");
+      const std::string patch2 = R"({"modules":[{"id":"h","type":"hostIn"}],"cables":[]})";
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", patch2, &k2) && k2.find("\"waves\":" + patch2) != std::string::npos, "kitWithWavesEdit: a structural edit takes the doc");
+      CHECK(!kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", "", &k3) && !kitWithWavesEdit(kitNo, R"({"op":"param","id":"g","name":"gain","value":0.5})", "", &k3), "kitWithWavesEdit: no doc for a structural edit, no waves in the kit: false");
+      PadSet pe; CHECK(renderPads(k1, 120, 4, 48000, &pe) && pe.live.size() == 1 && pe.live[0].json.find("\"gain\":0.5") != std::string::npos, "renderPads of the edited kit: the live entry carries the edited patch");
     }
     CHECK(!songFit("not json", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "garbage does not fit");
     CHECK(!songFit(R"({"insts":[]})", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 10, true).ok, "too big");

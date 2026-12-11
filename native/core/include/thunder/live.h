@@ -955,6 +955,23 @@ const char* thunder_fx_type_name(int type_id);
    Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
 #define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
 #define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* bit 28 (n1/waves-live): thunder_live_pad_live takes THUNDER_RENDER_LIVE_WAVES (render.h: …waves live plays live; docs/port/WAVES-LIVE-NOTES.md). Set in every build. The next free bit is 29 */
+/* CONTROL. …WAVES LIVE EDITS (n1/waves-live-edits, parity row 88; THUNDER_LIVE_CAP_WAVES_EDIT; docs/port/WAVES-LIVE-NOTES.md "Live edits"). One edit of the waves screen, heard WHILE A SONG PLAYS on every waves live pad
+   (thunder_live_pad_live kind 6), as the page's WavesLiveProc applies its {ed} message in place (waves-worklet.js "LIVE EDITS", index.html wvLiveMod). `ed_json` is the page's op object, its own shape:
+     {"op":"param","id":"vcf1","name":"cutoff","value":0.4}   {"op":"params","list":[["vcf1","cutoff",0.4], ...]}   PARAMETER edits: no `doc` needed (it is ignored). Each runner of each waves pad gets the values IN PLACE
+        (no reset: a held note goes on), heard from the runner's next block (within one quantum). The host writes the values into its copy of the patch too (a later rebuild, and the Level / Bus updates of pad_live, carry
+        them). A module id that is not in the patch, a name its type does not have, an entry that is not [string, string, number]: no edit for it, as the page's engine (the call still succeeds).
+     {"op":"text"|"add"|"remove"|"connect"|"disconnect", ...}, and a `param` / `params` naming `lab` (a SEND / RECEIVE label: another cable set): STRUCTURAL edits. `doc_json` (dn bytes) MUST be the whole patch AFTER the
+        edit (the page's WV.live, {modules, cables, ...}); the op itself is only read for its kind. The patch is probed and loaded on THIS thread into a new set of runners a pad, swapped in at the top of a quantum: a
+        sounding track crossfades from its old runner to the new one over 5 ms (kWavesSwapFadeS), its held notes started again on the new patch (a fresh patch: envelopes and oscillators start over, as a module the
+        page adds starts fresh). Bus / Level / Drive / Tune / Velocity and the knobs carry over. The old runners are freed by a later control call (collect). WHERE IT DIFFERS from the page: the page keeps the state
+        of every module the edit does not touch; here the whole patch starts fresh at a structural edit (5 ms crossfade instead of the page's in-place change).
+   No waves live pad: 0, nothing done. The edits go to the pads' pool in use and to a pool offered and not adopted yet (rebuilt from the edited patch). ALL OR NOTHING. Errors: E_ARG (NULL with n > 0, malformed JSON,
+   an op that is not one of the seven, a `params` without a `list`, a structural edit without `doc_json` or with a patch that does not parse or that the engine refuses: nothing changed), E_LIMIT (n or dn above 4 MiB,
+   more than THUNDER_LIVE_WAVES_EDIT_OPS entries, the budget: a structural edit needs the new runners while the old ones are still held), E_BUSY (the parameter ring, shared with pad_live's updates, is full: retry after
+   the next callback), E_MEMORY. A structural edit is applied after the crossfade of the one before it (a few quanta). */
+#define THUNDER_LIVE_CAP_WAVES_EDIT 0x40000000u   /* bit 30 (n1/waves-live-edits; bits 25-29 are taken by NOTE_ON, CLOCK_FOLLOW and open PRs): thunder_live_waves_edit exists (set in every build) */
+#define THUNDER_LIVE_WAVES_EDIT_OPS 1024
+int thunder_live_waves_edit(thunder_live* L, const uint8_t* ed_json, size_t n, const uint8_t* doc_json, size_t dn);
 #define THUNDER_LIVE_CLOCK_ROWS_MAX 512
 typedef struct thunder_live_clock_row {   /* one row of the page's block table (blockBeats): the song row and its beat from the block's top */
   int32_t row;                            /* 0 .. 255 */

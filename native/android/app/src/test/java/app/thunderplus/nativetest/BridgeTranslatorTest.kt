@@ -77,6 +77,10 @@ class BridgeTranslatorTest {
         assertEquals(0, mc.safety); assertEquals("{\"limiter\":true}", String(mc.mstJson))
         val ce = call("{\"t\":\"chain.edit\",\"ops\":[{\"op\":\"param\",\"id\":\"a\",\"name\":\"b\",\"value\":1}]}") as LiveCall.ChainEdit
         assertTrue(String(ce.opsJson).contains("\"op\":\"param\""))
+        val we = call("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}") as LiveCall.WavesEdit   // n1/waves-live-edits
+        assertTrue(String(we.edJson).contains("\"remove\"")); assertEquals("{\"modules\":[]}", String(we.docJson!!))
+        assertNull((call("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"param\",\"id\":\"f\",\"name\":\"cutoff\",\"value\":0.3}}") as LiveCall.WavesEdit).docJson)
+        assertTrue(refused("{\"t\":\"waves.edit\"}").msg.contains("without ed"))
     }
 
     @Test fun fxSetIsTheVectorForm() {   // CORE-BRIDGE 7 G5a

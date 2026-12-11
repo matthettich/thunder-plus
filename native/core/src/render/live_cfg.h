@@ -4,8 +4,12 @@
 #define THUNDER_RENDER_LIVE_CFG_H
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "engine/live_pool.h"
+#include "rt/json.h"
 #include "sf/sf.h"
 #include "thunder/render.h"
 
@@ -14,6 +18,13 @@ namespace thunder {
 enum class LiveCfgErr { Ok = 0, Arg, Memory };
 // kind: THUNDER_RENDER_LIVE_BASS .. _MACH, _PSYN (step C: a pump synth's live twin, "pmonol" ... "pbreakl"; Arg where pump is not built), _WAVES (n1/waves-live: "wavesl" with the patch as "waves"; Arg when the patch is missing or refused); params may be null (all tracks). On Ok, *out is filled (trackMask from params). Arg: a bad kind, bad params, JSON that does not parse or names another engine.
 LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out);
+// n1/waves-live-edits: the patch part of a kind-6 config: cfg->wavesDoc (W as JSON text), wavesHash, wavesBytes (the probe) and the module list (wavesIds / wavesTypes); Arg: not an object, or refused by the engine. Control thread.
+LiveCfgErr live_waves_patch(Json W, LivePadConfig* cfg);
+uint64_t live_waves_hash(std::string_view doc);
+// n1/waves-live-edits: the patch text with the waves screen's `param` edits written in (the page's wvLiveMod setP: modules[id].params[name] = v; a module not there: nothing; a new name: added last), as JSON text.
+// false: `doc` does not parse as an object. Control thread.
+struct WavesDocParam { std::string id, name; double v = 0; };
+bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam>& ops, std::string* out);   // FNV-1a of the patch text (LivePadConfig::wavesHash)
 // The bytes the nodes of such a pad will hold, judged before they are made (the budget check): per track bass 72000, vox 5 x 66000, acid / mach 53000; a pump synth (psynType, sr) 4 lane nodes a track
 // (kLivePsynTrackBytes) and its instances (min(tracks, kPsynInsts) x psyn_live_inst_bytes).
 constexpr size_t kLivePsynTrackBytes = 4 * 30000 + 8000;

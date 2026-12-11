@@ -307,6 +307,9 @@ class LiveHost {
   // ======================================================================================================================================================================================================
   // chainEdit(): thunder_live_chain_edit: the page's chnDiff `param` ops as records into chainParams_ (all or nothing); the audio side calls ChainsHost::param for each at step 1 (after the commands). chainsSong_ does NOT move.
   int chainEdit(const uint8_t* ops, size_t n, int64_t at);
+  // n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW): thunder_live_waves_edit: one edit of the waves screen ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}, the page's
+  // wvLiveMod / WavesLiveProc {ed}) on every waves live pad, heard while playing. `doc`: the patch after the edit (the page's WV.live), needed for a structural op. live.h has the contract.
+  int wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn);
 
   // ======================================================================================================================================================================================================
   // CONTROL: MIDI, events, test
@@ -452,11 +455,17 @@ class LiveHost {
   // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
   // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
   // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.
-  struct LiveParamMsg { int pad = 0; uint32_t seq = 0; LivePadConfig cfg; };
+  // n1/waves-live-edits (parity row 88): the same ring carries the waves screen's edits (so a Level update and an edit keep their order): wk 1 = parameter edits (wops, on every runner of the pad in place), wk 2 = a
+  // STRUCTURAL edit (wset: the pad's new runner set, made and loaded HERE; after LivePool::wavesSwap it holds the OLD set, which the audio side keeps in wavesFadeHeld_ until the crossfade is over, then hands back:
+  // freed in collect()). whash: the edited patch's hash. wbytes: what the old set holds (counted in wavesInflight_ until freed).
+  struct LiveParamMsg { int pad = 0; uint32_t seq = 0; LivePadConfig cfg; int wk = 0; std::vector<WavesParamOp> wops; std::vector<std::unique_ptr<waves::WavesLive>> wset; uint64_t whash = 0; uint64_t wbytes = 0; };
   uint32_t liveSeq_ = 0;                             // control: counts the pools offered (LivePool::tag); a message carries the count at its push
   Spsc<LiveParamMsg*, 64> liveParams_, liveParamsBack_;
   static constexpr int kLiveParamsPerQuantum = 2;    // audio: updates applied per quantum (750 a second at 48 kHz; bounds the work a burst can put in one quantum)
   LiveParamMsg* liveParamHeld_ = nullptr;            // audio: a message applied whose hand-back found the return ring full (handed back first next quantum)
+  LiveParamMsg* wavesFadeHeld_ = nullptr;            // audio: n1/waves-live-edits: a structural edit whose old runners are still fading out (handed back when LivePool::wavesFading is false; nothing after it is applied until then)
+  std::atomic<uint32_t> wavesEditsApplied_{0};       // n1/waves-live-edits: edit messages the audio side applied (tests)
+  uint64_t wavesInflight_ = 0;                       // control: n1/waves-live-edits: bytes of old runner sets not yet back (counted in budgetHeld)
   std::atomic<uint32_t> liveParamsApplied_{0};
   void applyLiveParams();                            // audio, step 1 (after adoptLivePool): allocation-free, lock-free
   void adoptLivePool();                              // audio, step 1: the offered pool when IDLE and silent (allocation-free)
@@ -464,6 +473,8 @@ class LiveHost {
   uint32_t liveAdoptedForTest() const { return liveAdopted_.load(std::memory_order_acquire); }   // TEST ONLY (any thread): pools the audio side has adopted
   bool livePendingForTest() const { return livePend_.load(std::memory_order_acquire) != nullptr; }   // TEST ONLY: a pool is offered and not adopted yet
   uint32_t liveParamsAppliedForTest() const { return liveParamsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: parameter updates the audio side applied
+  uint32_t wavesEditsAppliedForTest() const { return wavesEditsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: waves edit messages the audio side applied (n1/waves-live-edits)
+  uint64_t wavesInflightForTest() const { return wavesInflight_; }   // TEST ONLY (control thread)
  private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy

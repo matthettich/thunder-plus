@@ -69,6 +69,8 @@ object LiveNative {
     external fun nativeFxParam(track: Int, slot: Int, p: DoubleArray, at: Long): Int
     external fun nativeMasterConfig(mstJson: ByteArray, safety: Int): Int
     external fun nativeChainEdit(opsJson: ByteArray, at: Long): Int
+    /** n1/waves-live-edits: thunder_live_waves_edit, then the stored kit's waves patch edited the same way (rc 0 only); -2: engine not started. */
+    external fun nativeWavesEdit(edJson: ByteArray, docJson: ByteArray?): Int
     external fun nativeChainsOn(): Boolean
     /** The events the poller saw since the last call, one JSON object per line ("" when none). */
     external fun nativeDrainEvents(): String
