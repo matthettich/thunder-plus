@@ -69,6 +69,7 @@ enum class LiveCmdType : uint8_t {
   ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
   NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact)
   NoteOff,      // n1/note-on: i0 = track, i2 = column mask (0: the track's every voice; bit k: the voices started with column k); at = when
+  TrackScopeSet, // n1/track-analysers: i0 = slot, i1 = frames, i2 = track (-1: the slot goes free), x = windows a second; at = NOW always
   ScopeSet,     // n1/spectrum-tap: i0 = on (1 / 0), i1 = window frames, x = windows a second; at = NOW always (a replacement state)
   ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
@@ -271,7 +272,9 @@ class LiveHost {
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
   /* n1/spectrum-tap */ int scopeSet(const thunder_live_scope_spec& sp);   // CONTROL: LiveCmd::ScopeSet (validates, queues; applied at the top of the next quantum)
-  /* n1/spectrum-tap */ int scopePoll(thunder_live_scope* out, float* mono, int cap);   // CONSUMER (one thread): the newest window when a new one is ready (live.h section 11)
+  /* n1/spectrum-tap */ int scopePoll(thunder_live_scope* out, float* mono, int cap);
+  /* n1/track-analysers */ int trackScopeSet(const thunder_live_tscope_spec& sp);   // CONTROL (live.h section 11b): picks the slot (E_LIMIT when none), queues
+  /* n1/track-analysers */ int trackScopePoll(thunder_live_tscope* out, float* mono, int cap);   // CONSUMER (one thread)   // CONSUMER (one thread): the newest window when a new one is ready (live.h section 11)
   int clockEnable(bool on);                          // CONTROL: LiveCmd::ClockCfg; the ring of clockIn() opens / closes at once
   int clockPlan(const thunder_live_play_opts* o, const thunder_live_clock_row* rows, int n);   // CONTROL
   int clockIn(uint64_t src, const uint8_t* bytes, int n, int64_t ns, int64_t hostFrame);       // CLOCK-IN thread (one at a time): wait-free, no allocation
@@ -582,6 +585,19 @@ class LiveHost {
   uint32_t scopeTaken_ = 0, scopeDelivered_ = 0, scopeLapped_ = 0;   // CONSUMER only
   void applyScopeSet(const LiveCmd& c);                       // AUDIO, step 1
   void scopeTap(const float* l, const float* r, int64_t qStart);   // AUDIO, end of step 8: writes the quantum's mono samples and paces the ready counter (called only while scopeOn_)
+  /* n1/track-analysers (live.h section 11b). CONTROL: tsMu_ guards tsTrack_ (the slot table: the track each slot watches, -1 free); the audio thread never touches it. AUDIO: TScope's plain members. CONSUMER: the atomics and
+     its own counters. One fixed ring per slot (made with the host, zeroed). */
+  struct TScope {
+    bool on = false; int track = -1; uint64_t wa = 0; int64_t nextAt = 0; double hz = 20;   // AUDIO
+    std::atomic<uint64_t> w{0}; std::atomic<int64_t> base{0}; std::atomic<uint32_t> seq{0}; std::atomic<int32_t> n{0}, trk{-1};   // read by the CONSUMER
+    uint32_t taken = 0, delivered = 0, lapped = 0;   // CONSUMER only
+  };
+  std::unique_ptr<std::atomic<float>[]> tsBuf_;   // THUNDER_LIVE_TSCOPE_SLOTS rings of THUNDER_LIVE_TSCOPE_RING
+  TScope ts_[THUNDER_LIVE_TSCOPE_SLOTS];
+  bool tsActive_ = false;   // AUDIO: any slot on (the one branch a quantum)
+  std::mutex tsMu_; int tsTrack_[THUNDER_LIVE_TSCOPE_SLOTS] = {-1, -1, -1, -1}; int tsRr_ = 0;   // tsRr_: CONSUMER, the slot to look at first
+  void applyTrackScopeSet(const LiveCmd& c);       // AUDIO, step 1
+  void trackScopeTaps(int64_t qStart);             // AUDIO, end of step 8, only while tsActive_
   /* NC */ MetroClick click_;                           // AUDIO: the metronome click (live/metro_click.h): beat count, pending clicks, 2 voices; plain members, the audio thread only
   /* N1 */ bool notesOn_ = false; uint32_t notesDropped_ = 0;   // AUDIO: the NOTES kind is on (MetersSet); notes not reported since it went on (cumulative; carried in each NOTES record). Plain members: the audio thread only
   /* M2 */ bool mstWatch_ = false;                                // AUDIO: the MASTERM kind is on (MasterProcessor::setMeters(true) on the mastering processor); popped in step 9

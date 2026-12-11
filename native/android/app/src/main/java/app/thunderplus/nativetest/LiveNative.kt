@@ -56,6 +56,8 @@ object LiveNative {
     external fun nativeMetersWant(hz: Double): Int
     /** n1/spectrum-tap: thunder_live_scope_set (a replacement state). The windows come back as `scope` events from the engine's poller (no call here). E_ARG: a bad hz / frames; E_STATE: no engine. */
     external fun nativeScopeSet(on: Boolean, hz: Double, frames: Int): Int
+    /** n1/track-analysers: thunder_live_track_scope_set (a replacement state per track, 0..31; at most 4 tracks at once: E_LIMIT for a fifth). The windows come back as `scope` events with `tr`. */
+    external fun nativeTrackScopeSet(track: Int, on: Boolean, hz: Double, frames: Int): Int
     /** M4: thunder_live_meters_set. kinds: THUNDER_LIVE_MK_* (1 FXLVL, 2 FXDYN, 4 CHLVL); fxTracks: bit t (0..31) a track's effects, bit 32 the master's; M3 chainsTracks: bit t (0..31) a track's chains in / out peaks. A replacement state. */
     external fun nativeMetersSet(hz: Double, kinds: Int, fxTracks: Long, chainsTracks: Long): Int
     /** M4 (PP): thunder_live_fx_values; kind 1 = pump, 2 = mod. A refusal is a negative code (-1 E_ARG, -2 E_STATE, -8 E_BUSY, -9 unsupported). */

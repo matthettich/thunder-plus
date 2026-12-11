@@ -50,6 +50,15 @@ int main() {
   if (spec(1, 10, 512)) return 1; quanta(600);            // re-sent: another window, another rate
   if (spec(0, 0, 0)) return 1; quanta(200);               // off again
   if (spec(1, 0, 0)) return 1; quanta(600);               // on with the defaults
+  {   // n1/track-analysers: the same for the per-track taps (4 slots on, re-sent, one ended, all off), polled
+    auto ts = [&](int t, int on, double hz, int frames) { thunder_live_tscope_spec s; std::memset(&s, 0, sizeof s); s.size = sizeof s; s.track = t; s.on = on; s.hz = hz; s.frames = frames; return H->trackScopeSet(s); };
+    auto tq = [&](int n) { for (int i = 0; i < n; i++) { quanta(1); thunder_live_tscope o; std::memset(&o, 0, sizeof o); o.size = sizeof o; while (H->trackScopePoll(&o, m, 8192) == 1) wins++; } };
+    if (spec(0, 0, 0)) return 1;
+    for (int t = 0; t < 4; t++) if (ts(t, 1, 30, 512 << (t & 1))) return 1;
+    tq(600); if (ts(2, 1, 10, 4096)) return 1; if (ts(1, 0, 0, 0)) return 1; tq(400);
+    for (int t = 0; t < 4; t++) (void)ts(t, 0, 0, 0);
+    tq(200);
+  }
   cnt = 0;
   const unsigned long n = g_cnt;
   std::printf("scope_tap_alloc: %lu allocator calls on the audio path (%lu windows polled)\n", n, wins);

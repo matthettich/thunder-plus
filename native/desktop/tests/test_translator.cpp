@@ -94,6 +94,16 @@ int main() {
     t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":-1}"); CHECK(t.kind == Translation::kRefused, "negative hz refuses");
     t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":64}"); CHECK(t.kind == Translation::kRefused, "frames below 128 refuses");
     t = T("{\"t\":\"scope.want\",\"on\":true,\"frames\":9000}"); CHECK(t.kind == Translation::kRefused, "frames above 8192 refuses"); }
+  // n1/track-analysers: scope.want {tr} -> the same op with scopeTr (the old message keeps scopeTr -1)
+  { auto t = T("{\"t\":\"scope.want\",\"on\":true,\"hz\":30,\"frames\":512}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == -1, "no tr: the master tap");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"m\"}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == -1, "tr \"m\": the master tap");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":3,\"hz\":20,\"frames\":4096}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::ScopeWant && t.call.scopeTr == 3 && t.call.frames == 4096 && t.call.st == 1, "tr 3");
+    t = T("{\"t\":\"scope.want\",\"on\":false,\"tr\":31}"); CHECK(t.kind == Translation::kCall && t.call.scopeTr == 31 && t.call.st == 0, "tr 31 off");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":32}"); CHECK(t.kind == Translation::kRefused, "tr 32 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":-1}"); CHECK(t.kind == Translation::kRefused, "tr -1 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":1.5}"); CHECK(t.kind == Translation::kRefused, "tr 1.5 refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":\"x\"}"); CHECK(t.kind == Translation::kRefused, "tr \"x\" refuses");
+    t = T("{\"t\":\"scope.want\",\"on\":true,\"tr\":2,\"frames\":8192}"); CHECK(t.kind == Translation::kRefused, "a track window above 4096 refuses"); }
   // M4: meters.want with the effect lists (a replacement state), fx.values (an ask), recovery.*
   { auto t = T("{\"t\":\"meters.want\",\"rate\":10}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersWant && t.call.hz == 10, "rate-only meters.want stays MetersWant");
     t = T("{\"t\":\"meters.want\",\"rate\":99,\"fx\":[3,\"m\"],\"dyn\":[5]}"); CHECK(t.kind == Translation::kCall && t.call.op == Op::MetersSet && t.call.hz == 30 && t.call.kinds == 3 && t.call.fxTracks == (((uint64_t)1 << 3) | ((uint64_t)1 << 32) | ((uint64_t)1 << 5)), "lists: union mask, both kinds, master as bit 32, rate clamped");

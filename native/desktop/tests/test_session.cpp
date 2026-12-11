@@ -123,6 +123,19 @@ int main() {
     CHECK(b != std::string::npos && e != std::string::npos && e - (b + 5) == 2732, "512 floats are 2732 base64 characters (%zu)", e == std::string::npos ? (size_t)0 : e - (b + 5)); }
   s.post("{\"t\":\"scope.want\",\"on\":false}"); s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); s.drain();
   { const int n0 = sink.count("\"t\":\"scope\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); s.drain(); CHECK(sink.count("\"t\":\"scope\"") == n0, "scope.want off: no more events"); }
+  // n1/track-analysers: scope.want {tr} watches a track (hello caps scopeTracks 4); the event is the scope event with `tr`; a fifth track is refused (E_LIMIT as an err); off stops it
+  CHECK(sink.find({"\"id\":2", "\"scopeTracks\":4"}) != "", "hello caps: scopeTracks 4");
+  for (int t = 3; t < 7; t++) s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":" + std::to_string(t) + ",\"hz\":30,\"frames\":512}");
+  s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":7,\"frames\":512}"); s.post("{\"t\":\"scope.want\",\"on\":true,\"tr\":40}"); s.drain();
+  { const int errs0 = sink.count("\"where\":\"scope.want\""); CHECK(errs0 >= 2 + 2, "a fifth track and tr 40 are refused (%d errs in all)", errs0); }
+  std::this_thread::sleep_for(std::chrono::milliseconds(700)); s.drain();
+  { const std::string ln = sink.find({"\"t\":\"scope\"", "\"tr\":3,", "\"n\":512", "\"sr\":48000"});
+    CHECK(!ln.empty(), "a track scope event arrives with tr");
+    CHECK(ln.find("\"seq\":") != std::string::npos && ln.find("\"f\":") != std::string::npos && ln.find("\"lapped\":") != std::string::npos, "it has seq, f and lapped");
+    CHECK(sink.find({"\"t\":\"scope\"", "\"tr\":6,"}) != "" && sink.find({"\"t\":\"scope\"", "\"tr\":7,"}) == "", "tracks 3..6 are watched, 7 is not"); }
+  for (int t = 3; t < 7; t++) s.post("{\"t\":\"scope.want\",\"on\":false,\"tr\":" + std::to_string(t) + "}");
+  s.drain(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); s.drain();
+  { const int n0 = sink.count("\"t\":\"scope\""); std::this_thread::sleep_for(std::chrono::milliseconds(400)); s.drain(); CHECK(sink.count("\"t\":\"scope\"") == n0, "track scopes off: no more events"); }
   // ML: the pump windows' ops reach the core (caps.fxHold; a type the core does not know is its E_ARG as an err; a hold for a slot with nothing in it is accepted: the audio side drops it)
   CHECK(sink.find({"\"id\":2", "\"fxHold\":true", "\"fxState\":true"}) != "", "hello caps: fxHold and fxState true");
   s.post("{\"t\":\"fx.hold\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"kind\":3,\"a\":1}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pnope\"}"); s.post("{\"t\":\"fx.telOn\",\"tr\":\"m\",\"slot\":0,\"type\":\"pmaster\",\"mask\":2}"); s.post("{\"t\":\"fx.telOff\",\"tr\":\"m\",\"slot\":0}"); s.drain();

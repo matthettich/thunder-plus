@@ -132,6 +132,12 @@ int main() {
     const std::string o = scopeToJson(&h, m);
     CHECK(o == "{\"t\":\"scope\",\"seq\":5,\"f\":123456,\"sr\":48000,\"n\":2,\"lapped\":1,\"b\":\"AACAPwAAIMA=\"}", "scope json: %s", o.c_str());
   }
+  {   // n1/track-analysers: a track window is the scope event with `tr`
+    thunder_live_tscope h; std::memset(&h, 0, sizeof h); h.size = sizeof h; h.track = 3; h.frames = 2; h.sr = 48000; h.seq = 5; h.f = 123456; h.lapped = 1;
+    const float m[2] = {1.0f, -2.5f};
+    const std::string o = trackScopeToJson(&h, m);
+    CHECK(o == "{\"t\":\"scope\",\"tr\":3,\"seq\":5,\"f\":123456,\"sr\":48000,\"n\":2,\"lapped\":1,\"b\":\"AACAPwAAIMA=\"}", "track scope json: %s", o.c_str());
+  }
   {   // n1/chains-readouts: a chains telemetry frame as chains.tel (the worklet's mods / shows / jacks / byp shapes; ids escaped)
     std::unique_ptr<thunder_live_chtel_frame> f(new thunder_live_chtel_frame()); std::memset(f.get(), 0, sizeof *f); f->size = sizeof *f; f->seq = 5; f->track = -1; f->nodes = 2; f->n_mods = 3;
     std::strcpy(f->mods[0].id, "m1"); std::strcpy(f->mods[1].id, "q\"x"); f->mods[1].flags = 1; std::strcpy(f->mods[2].id, "m3");

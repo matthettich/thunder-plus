@@ -35,6 +35,8 @@ std::string fxTelToJson(const void* hdr /* thunder_live_fx_tel */, const float* 
 std::string fxStateToJson(const void* hdr /* thunder_live_fx_state */, const char* text);
 // n1/spectrum-tap (live.h 11): one master window (thunder_live_scope_poll) as {t:"scope", seq, f, sr, n, lapped, b} (b: base64 of n little-endian float32, mono (L + R) / 2, oldest first). Non-critical.
 std::string scopeToJson(const void* hdr /* thunder_live_scope */, const float* mono);
+// n1/track-analysers (live.h 11b): one track window (thunder_live_track_scope_poll) as {t:"scope", tr, seq, f, sr, n, lapped, b}: the master event with `tr` (the track, 0..31) added.
+std::string trackScopeToJson(const void* hdr /* thunder_live_tscope */, const float* mono);
 // n1/chains-readouts: one chains telemetry frame (live.h section 11) as the chains.tel event: the worklet's {mods, shows, jacks, byp} in its shapes (docs/port/CHAINS-TELEMETRY.md).
 std::string chainsTelToJson(const void* frame /* thunder_live_chtel_frame */);
 // C4 (live.h 6c): one Resample take (thunder_live_resample_poll) as the events the page needs to rebuild the worklet's {op:'resample', value}: first the audio, `chains.resample.chunk`

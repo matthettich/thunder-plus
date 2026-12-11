@@ -241,8 +241,12 @@ Translation translate(const std::string& raw) {
   if (t == "scope.want") {   // n1/spectrum-tap (docs/port/SCOPE-TAP.md): the master's sample tap, a REPLACEMENT state like meters.want. on: boolean (required); hz: 0 (default 20) .. 30; frames: 0 (default 2048) or 128 .. 8192
     Json on = j.get("on"); if (!on.isBool()) return refuse("scope.want: on must be a boolean");
     double hz = 0; if (has(j, "hz")) { if (!numOf(j, &hz, "hz") || !(hz >= 0 && hz <= 30)) return refuse("scope.want: hz must be 0..30"); }
-    const int fr = ival(j, "frames", 0); if (fr != 0 && (fr < 128 || fr > 8192)) return refuse("scope.want: frames must be 0 or 128..8192");
-    c.op = Op::ScopeWant; c.st = on.asBool() ? 1 : 0; c.hz = hz; c.frames = fr; return callOf(std::move(c));
+    // n1/track-analysers: `tr` absent / null / "m" = the master tap (the message above, unchanged); an integer 0..31 = that track's tap (frames 0 = 512, up to 4096)
+    int tr = -1; if (has(j, "tr")) { Json v = j.get("tr"); if (v.isNum()) { const double d = v.asNum(); if (!(d >= 0 && d <= 31 && d == (double)(int)d)) return refuse("scope.want: tr must be an integer 0..31 or \"m\""); tr = (int)d; }
+      else if (!v.isNull() && !(v.isStr() && v.asStr() == "m")) return refuse("scope.want: tr must be an integer 0..31 or \"m\""); }
+    const int fr = ival(j, "frames", 0); const int frMax = tr >= 0 ? 4096 : 8192;
+    if (fr != 0 && (fr < 128 || fr > frMax)) return refuse(tr >= 0 ? "scope.want: frames must be 0 or 128..4096 for a track" : "scope.want: frames must be 0 or 128..8192");
+    c.scopeTr = tr; c.op = Op::ScopeWant; c.st = on.asBool() ? 1 : 0; c.hz = hz; c.frames = fr; return callOf(std::move(c));
   }
   if (t == "meters.want") {
     double r; if (!numOf(j, &r, "rate")) return refuse("meters.want without rate");

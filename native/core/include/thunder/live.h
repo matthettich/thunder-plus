@@ -1036,6 +1036,40 @@ typedef struct thunder_live_scope {
    has run that long). 0: none (off, or no new window yet). E_LIMIT: cap < the window (out->frames says the size; nothing consumed: call again with room). E_ARG: NULL out, size below 8, cap < 0, or cap > 0 with NULL mono.
    Allocates nothing, takes no lock, never touches the audio thread but through atomics. */
 int thunder_live_scope_poll(thunder_live* L, thunder_live_scope* out, float* mono, int cap);
+
+/* 11b. PER-TRACK SCOPE TAPS (n1/track-analysers; parity audit 'Track-level analysers'; docs/port/SCOPE-TAP.md 'Per-track taps'). NO new cap bit: it is part of THUNDER_LIVE_CAP_SCOPE's build (the shells' hello says
+   `scopeTracks`: THUNDER_LIVE_TSCOPE_SLOTS). What the page's per-track `an` hears (index.html buses[t].an, fftSize 512: `p.connect(an)`): the track's strip AFTER the track effects, VOL / TVL / mute / solo and the pan,
+   BEFORE the delay compensation and the master (Mixer::postL / postR, the very block the METERS record's per-track peaks are made from), downmixed (L + R) * 0.5 as meters.cpp feedTrack does. At most
+   THUNDER_LIVE_TSCOPE_SLOTS tracks are watched at once, each in its own fixed ring (made with the host); a watch past the slots is E_LIMIT. Tracks 0 .. THUNDER_LIVE_TRACKS - 1 (the page has no analyser on the master column or
+   the preview bus). The master tap (section 11) is untouched and independent. AUDIO: a slot that is on does 128 float stores and one release store per quantum plus a counter bump per window; no slot on: one
+   branch a quantum; no allocation, no lock, no event record. */
+#define THUNDER_LIVE_TSCOPE_SLOTS 4
+#define THUNDER_LIVE_TSCOPE_RING 8192          /* frames kept per slot (a power of two); a window is at most half of it */
+#define THUNDER_LIVE_TSCOPE_MAX_FRAMES 4096
+typedef struct thunder_live_tscope_spec {
+  uint32_t size;                /* sizeof, set by the caller (the ABI rule of section 11) */
+  int32_t track;                /* 0 .. THUNDER_LIVE_TRACKS - 1 */
+  int32_t on;                   /* 0 off (this track stops being watched, its slot is free), 1 on (a watch of this track, or the re-send of one) */
+  double hz;                    /* windows a second: 0 (default 20) .. 30 */
+  int32_t frames;               /* window length: 0 (default 512, the page's `an`) or THUNDER_LIVE_SCOPE_MIN_FRAMES .. THUNDER_LIVE_TSCOPE_MAX_FRAMES */
+  int32_t reserved;             /* 0 */
+} thunder_live_tscope_spec;
+/* CONTROL. A REPLACEMENT state PER TRACK: on = 1 makes (or replaces the hz / frames of) that track's watch; on = 0 ends it (ending one that is not watched is OK). Applied at the top of the next quantum; a new watch (or a
+   changed `frames`) starts a fresh ring. Errors: E_ARG (NULL, size < 4, a field past ours not zero, track outside 0 .. 31, on not 0 / 1, hz NaN / negative / above 30, frames not 0 and outside 128 .. 4096, reserved not 0),
+   E_LIMIT (a new watch while every slot watches another track: nothing changed), E_BUSY (command ring full: nothing changed). */
+int thunder_live_track_scope_set(thunder_live* L, const thunder_live_tscope_spec* spec);
+typedef struct thunder_live_tscope {
+  uint32_t size;                /* sizeof, set by the caller; fields past it are not written */
+  int32_t track;                /* the track this window is of */
+  int32_t frames;               /* samples written to `mono` */
+  int32_t sr;                   /* the engine rate */
+  uint32_t seq;                 /* counts the windows delivered of THIS watch's slot */
+  uint32_t lapped;              /* cumulative for the slot: windows overwritten while read */
+  int64_t f;                    /* the HOST frame of the sample after the window's last one */
+} thunder_live_tscope;
+/* CONSUMER (the same one thread as thunder_live_scope_poll). 1: one window was ready (the next slot, in turn, whose counter moved); *out and `mono` (out->frames floats, oldest first) filled. 0: none. E_LIMIT: cap < the
+   window (out->frames, out->track say which; nothing consumed). E_ARG as section 11. Call it again until it returns 0 to drain every slot. Allocates nothing, takes no lock. */
+int thunder_live_track_scope_poll(thunder_live* L, thunder_live_tscope* out, float* mono, int cap);
 /* ---- 12. CHAINS TELEMETRY: THE CHAINS SCREEN'S LIVE READ-OUTS (n1/chains-readouts; THUNDER_LIVE_CAP_CHAINS_TEL; docs/port/CHAINS-TELEMETRY.md) ------------------------------------------------------------- */
 /* What the page's chains worklet reports with `telemetry` on (chains-worklet.js ChainsEngine.telemetry): the live value of every modulated slider (`mods`), the displays of the Meter / Limiter and the dynamics modules
    (`shows`), the jack meters (`jacks`) and the bypassed modules (`byp`). The audio thread keeps them in fixed places of the nodes (running jack peaks per port, the module objects' own accumulators) and, while
