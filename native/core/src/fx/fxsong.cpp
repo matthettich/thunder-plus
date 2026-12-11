@@ -86,6 +86,14 @@ bool fx_slot_sidechain(Json o) {
     double b = jsInt(o.get(q.q), q.d); b = b < q.bmin ? q.bmin : b > q.bmax ? q.bmax : b; if (b > 0) return true; }
   return false;
 }
+static bool pumpHasNin(int pt) { const char* k = fx_pump_key(pt); return k && (!std::strcmp(k, "vox") || !std::strcmp(k, "tune") || !std::strcmp(k, "twang") || !std::strcmp(k, "stutter") || !std::strcmp(k, "chop")); }
+bool fx_slot_notesfrom(Json o) {   // the same test as fx_entry_pump's kRefNotesFrom
+  if (!o.isObj()) return false;
+  const std::string_view type = o.str("type");
+  if (fx_type_of(type) >= 0) return false;
+  if (type.size() > 1 && type[0] == 'p') for (int pt = 0; pt < kPumpTypes; pt++) if (type.substr(1) == fx_pump_key(pt)) return pumpHasNin(pt) && jsInt(o.get("nin"), 0) > 0;
+  return false;
+}
 int fx_entry_sck(const FxEntry& e) {
   if (fx_is_pump(e.t)) return e.sck;
   if (!fx_is_mod(e.t) || e.t - kModT0 >= kModDefN) return 0;
