@@ -108,7 +108,7 @@ object BridgeTranslator {
         /** n1/clock-follow: `clock.follow {on}` (default off): the core follows the external MIDI clock and the MIDI reader stops sending clock bytes to the page. Only a page that lets the native engine play the song sends it. */
         data class ClockFollow(val on: Boolean) : LiveCall()
         /** n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): a hand-played note through the core (thunder_live_note_on). pan 0..255 (the centre, -1 on the wire, is already 128), col -1 none / 0..7, flags bit 0 poly, bit 1 reverse. */
-        data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long) : LiveCall()
+        data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
         /** n1/spectrum-tap: `scope.want {on, hz?, frames?}` (a REPLACEMENT state): the master's sample tap, answered with `scope` events (docs/port/SCOPE-TAP.md). [hz] 0 (default 20) .. 30, [frames] 0 (default 2048) or 128 .. 8192. */
@@ -150,6 +150,8 @@ object BridgeTranslator {
         else -> JSONObject().put("ok", false).put("error", "rc $rc" + when (rc) { -1 -> " (refused: not a hosted slot of that kind, a wrong value count, or a value the core keeps in the song)"; -2 -> " (not allowed now)"; -9 -> " (not supported by this build)"; else -> "" })
     }
 
+    /** n1/note-on-chop: the length of [LiveCall.NoteOn.x]: [has, ofs, ofsSec, durSec, rel, stMode, stBpm, stBeats, stGrain, stSx, stGs, stRp, stX, stPt] (live_jni.cpp nativeNoteOnX reads it in this order; has: live.h THUNDER_LIVE_NX_* bits). */
+    const val NX_LEN = 14
     private fun at(j: JSONObject): Long = if (j.has("at") && !j.isNull("at")) j.optDouble("at", -1.0).toLong() else NOW
     private fun num(j: JSONObject, vararg keys: String): Double? { for (k in keys) if (j.has(k) && !j.isNull(k)) { val v = j.optDouble(k, Double.NaN); if (!v.isNaN()) return v } ; return null }
     private fun intOf(j: JSONObject, k: String): Int? = if (j.has(k) && !j.isNull(k)) (j.opt(k) as? Number)?.toDouble()?.toInt() else null   // Double.toInt() saturates and maps NaN to 0, as the desktop's toInt
@@ -230,7 +232,36 @@ object BridgeTranslator {
                 if (col < -1 || col > 7) return refuse("note.on: col must be -1 (none) or 0..7")
                 val fl = intOf(j, "flags") ?: 0
                 if (fl < 0 || fl > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)")
-                call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j)))
+                // n1/note-on-chop (NOTE-ON-BRIDGE.md "The shape"): ofs?, ofsSec? + durSec?, rel?, st?: the desktop's checks (bridge_translator.cpp note.on), the same messages
+                val x = DoubleArray(NX_LEN); var has = 0
+                fun fin(o: JSONObject, k: String, lo: Double, hi: Double, openLo: Boolean): Double? { if (!o.has(k) || o.isNull(k)) return null; val v = (o.opt(k) as? Number)?.toDouble() ?: return null; return if (v.isFinite() && v >= lo && v <= hi && (!openLo || v > lo)) v else null }
+                fun whole(o: JSONObject, k: String, lo: Int, hi: Int, def: Int): Int? { if (!o.has(k) || o.isNull(k)) return def; val v = (o.opt(k) as? Number)?.toDouble() ?: return null; return if (v >= lo && v <= hi && v == v.toInt().toDouble()) v.toInt() else null }
+                fun present(k: String) = j.has(k) && !j.isNull(k)
+                if (present("ofs")) { x[1] = fin(j, "ofs", 0.0, 255.0, false) ?: return refuse("note.on: ofs must be 0..255"); has = has or 1 }
+                if (present("ofsSec") || present("durSec")) {
+                    val o = fin(j, "ofsSec", 0.0, 1e6, false); val d = fin(j, "durSec", 0.0, 1e6, true)
+                    if (o == null || d == null) return refuse("note.on: ofsSec must be 0..1e6 and durSec above 0 up to 1e6 (both or neither)")
+                    x[2] = o; x[3] = d; has = has or 2
+                }
+                if (present("rel")) { x[4] = fin(j, "rel", 0.0, 1e6, true) ?: return refuse("note.on: rel must be above 0 up to 1e6 seconds"); has = has or 8 }
+                if (present("st")) {
+                    val st = j.optJSONObject("st") ?: JSONObject()
+                    if ((has and 2) == 0) return refuse("note.on: st needs ofsSec and durSec")
+                    val md = whole(st, "mode", 2, 3, -1); if (md == null || md < 0) return refuse("note.on: st.mode must be 2 or 3")
+                    val bp = fin(st, "bpm", 0.0, 1e4, true); val bt = fin(st, "beats", 0.0, 1e6, true)
+                    if (bp == null || bt == null) return refuse("note.on: st.bpm must be above 0 up to 1e4 and st.beats above 0 up to 1e6")
+                    val gr = whole(st, "grain", 0, 255, 1); val sx = whole(st, "sx", 0, 1, 0)
+                    if (gr == null || sx == null) return refuse("note.on: st.grain must be 0..255 and st.sx 0 or 1")
+                    x[5] = md.toDouble(); x[6] = bp; x[7] = bt; x[8] = gr.toDouble(); x[9] = sx.toDouble()
+                    if (sx == 1) {
+                        val gs = fin(st, "gs", 0.0, 1e3, false); val rp = whole(st, "rp", 0, 255, 0); val xx = whole(st, "x", 0, 255, 0); val pt = whole(st, "pt", -128, 127, 0)
+                        if (gs == null || rp == null || xx == null || pt == null) return refuse("note.on: st.gs must be 0..1000, st.rp and st.x 0..255, st.pt -128..127")
+                        x[10] = gs; x[11] = rp.toDouble(); x[12] = xx.toDouble(); x[13] = pt.toDouble()
+                    }
+                    has = has or 4
+                }
+                x[0] = has.toDouble()
+                call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j), if (has != 0) x.toList() else null))
             }
             "note.off" -> {
                 val tr = intOf(j, "track") ?: return refuse("note.off needs track")

@@ -175,10 +175,10 @@ uint32_t thunder_live_caps(void);
    HELLO      Both bridges (Android LiveBridge.hello, desktop BridgeSession::hello) send the raw word as `caps.liveCaps2` (unsigned, beside `caps.liveCaps`) and EACH caps2 bit as its own named boolean in
               `caps` (as `noteOn`, `linkFollow` from the first word), so the page never decodes a number: a new bit = a define here + one `.put("name", ...)` / `",\"name\":"` in each bridge + a row
               in docs/port/CORE-BRIDGE.md (section "caps2").
-   BITS       bit 0  THUNDER_LIVE_CAP2_RESERVED0: reserved, none yet (never set; the next capability takes it and renames it). Every build returns 0 today.
+   BITS       bit 0  THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, was RESERVED0): thunder_live_note_on_x exists (hello `caps.noteChop`; section "HAND-PLAYED NOTES"). Set in every build.
               bits 1 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
-#define THUNDER_LIVE_CAP2_RESERVED0 1u    /* bit 0: none yet (the first caps2 capability takes this bit) */
+#define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -493,6 +493,30 @@ int thunder_live_stop_track(thunder_live* L, int track, int64_t at);
    NOT DONE HERE: the pad flash of a hand-played note (the page flashes its own), recording into the pattern, pump NOTES FROM routing (pmNotes), MIDI-out gear instruments (`mo`), a hand-played MUT / GEN variation. */
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at);
+/* CONTROL. A HAND-PLAYED NOTE WITH A SHAPE (n1/note-on-chop; THUNDER_LIVE_CAP2_NOTE_CHOP, caps2 bit 0). thunder_live_note_on with what a song's note of a SLICES / SYNC instrument, an instrument with a start
+   OFFSET or a short synth-slot note carries, so the core plays it on exactly the voice path of such a song note (the sequencer's applyChop result, CHOP-NOTES.md: SH_CHOP ofsSec / durSec and the cut, SH_ST the
+   stretched buffer of the pad, the STA `ofs`, SH_REL the release). The HOST computes the shape (the page runs its own applyChop, which is the specification): the core does not look the instrument up, so a note
+   needs no song and no chop table. `note` carries the RATE (48 + 12 log2(rate): applyChop's rate, which for a sliced key is not the key's pitch). x == NULL or x->has == 0: exactly thunder_live_note_on.
+   Members (each only with its bit in `has`; an unknown bit, a value outside its range or not finite: E_ARG, nothing sent):
+     NX_OFS   ofs 0 .. 255: the STA start offset (ofs / 256 of the pad; the voice's own rule; ignored when NX_CHOP is set, as a song note's)
+     NX_CHOP  ofs_sec 0 .. 1e6, dur_sec > 0 .. 1e6: play from ofs_sec seconds of the pad (reversed: from the far end of the window) and END at dur_sec / rate after the start (applyChop's cut)
+     NX_ST    st_*: the stretch key of a sync 2 / 3 note (the page's ev.st: mode 2 | 3, bpm > 0 .. 1e4, beats > 0 .. 1e6, grain 0 .. 255, sx 0 | 1, and with sx 1: gs 0 .. 1e3, rp 0 .. 255, x 0 .. 255, pt -128 .. 127): the pad's
+              stretched buffer for that key, else the nearest tempo's, else the pad unstretched (counted: stats notes_stretch_exact / _stale / notes_stretched, as a song note). Needs NX_CHOP.
+     NX_REL   rel > 0 .. 1e6: the note lets go `rel` seconds after its start (the page's short synth-slot note: 0.45 s; a held key sends none and lets go with note_off)
+   Audio side: the same LiveCmd as note_on (no other ring, nothing allocated): the members travel in the command. */
+#define THUNDER_LIVE_NX_OFS 1u
+#define THUNDER_LIVE_NX_CHOP 2u
+#define THUNDER_LIVE_NX_ST 4u
+#define THUNDER_LIVE_NX_REL 8u
+typedef struct thunder_live_note_x {
+  uint32_t has;                     /* THUNDER_LIVE_NX_* */
+  double ofs;                       /* NX_OFS */
+  double ofs_sec, dur_sec;          /* NX_CHOP */
+  double rel;                       /* NX_REL */
+  int st_mode, st_grain, st_sx, st_rp, st_x, st_pt;   /* NX_ST */
+  double st_bpm, st_beats, st_gs;   /* NX_ST */
+} thunder_live_note_x;
+int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
 #define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 31 (26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL, 29 CHAINS_TEL, 30 WAVES_EDIT) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */

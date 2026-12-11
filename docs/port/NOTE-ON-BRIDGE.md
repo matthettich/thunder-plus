@@ -26,6 +26,30 @@ An old shell (before this change) has no `noteOn` and refuses `note.on` / `note.
 
 Out-of-range or non-numeric values are not clamped: the message is refused (below). Extra fields (the page's `target`, `slide`, `len`) are ignored.
 
+## The shape (n1/note-on-chop, 11 Dec 2026; hello `caps.noteChop`)
+
+A hand-played key whose song note would carry a SHAPE: a SLICES / SYNC instrument's key, an instrument with a start OFFSET, a short (not held) synth-slot note. The page works the shape out itself
+(its own `applyChop` on a copy of the preview event: the function the core's sequencer follows for a song's note, CHOP-NOTES.md) and sends it in the same `note.on`; the shell calls
+`thunder_live_note_on_x` (live.h "HAND-PLAYED NOTES", caps2 bit 0 `THUNDER_LIVE_CAP2_NOTE_CHOP`). The core plays it on the song note's own voice path (`ofs`, `SH_CHOP` + the cut, `SH_ST`, `SH_REL`);
+it does not look the instrument up, so a shaped note needs no song and no chop table.
+
+**Detecting it:** hello `caps.noteChop` is `true` (both bridges: desktop `BridgeSession::hello`, Android `LiveBridge.hello`, from caps2 bit 0). Absent or false (an older shell): send none of the fields
+below; the page plays such keys on its own engine, as in build 801. An older shell ignores the extra fields (it would play the key unshaped), so the page must not send them without the cap.
+
+| field | type / range | meaning |
+|---|---|---|
+| `note` | number 0..127 | for a SLICES / SYNC key: the RATE applyChop gives, as `48 + 12 log2(rate)` (a sliced key plays its slice at the instrument's transpose, not at the key's pitch; SYNC 1 scales it by loop / target) |
+| `ofs` | number 0..255 | the start OFFSET (STA): the voice starts at `ofs / 256` of the pad (ignored with `ofsSec`, as a song note's) |
+| `ofsSec`, `durSec` | both or neither: 0..1e6, and above 0 up to 1e6 | applyChop's window: start `ofsSec` seconds into the pad (reversed: from the far end of the window) and END `durSec / rate` after the start (applyChop's cut) |
+| `st` | object, needs `ofsSec` / `durSec` | a SYNC 2 / 3 note's stretch key (the page's `ev.st`): `mode` 2 or 3, `bpm` above 0 up to 1e4, `beats` above 0 up to 1e6, `grain` 0..255 (default 1), `sx` 0 or 1 (default 0); with `sx` 1 (OLDSCHOOL) also `gs` 0..1000, `rp` / `x` 0..255, `pt` -128..127 (defaults 0). The core plays the pad's stretched buffer for that key (made for the published song's stretched instruments at its tempos), else the nearest tempo's, else the pad unstretched: counted as a song note's (`notes_stretch_exact` / `_stale` / `notes_stretched`) |
+| `rel` | number above 0 up to 1e6 | seconds after the start at which the voice lets go (its release): the page's short synth-slot note sends 0.45 (its own `rel: t + 0.45`); a held key sends none and lets go with `note.off` |
+
+Absent and `null` are the same. Anything else is refused (`err {where:'note.on'}`, the note does not sound): `ofs must be 0..255`, `ofsSec must be 0..1e6 and durSec above 0 up to 1e6 (both or neither)`,
+`rel must be above 0 up to 1e6 seconds`, `st needs ofsSec and durSec`, `st.mode must be 2 or 3`, `st.bpm must be above 0 up to 1e4 and st.beats above 0 up to 1e6`, `st.grain must be 0..255 and st.sx 0 or 1`,
+`st.gs must be 0..1000, st.rp and st.x 0..255, st.pt -128..127`. The page client checks the same ranges first and plays a key it cannot send on its own engine.
+
+Audio side: the shape travels IN the note's command (`LiveCmd::nx`, live_host.h `LiveNoteX`): a timed note waiting for its frame keeps it; a STOP that clears the waiting list drops it with the note. Nothing is allocated.
+
 ## note.off
 
 `{t:'note.off', track, cols?, at?}`: `track` 0..31 required; `cols` an integer MASK 0..255, bit n set = release the voices started with `col` n; 0 or absent = every voice of the track (the sustained, unnamed and
@@ -58,5 +82,5 @@ song voices too: this is the page's "release all on this track"); `at` as above.
 
 ## Tests
 
-Desktop: `native/desktop/tests/test_translator.cpp` (every field, defaults, refusals), `test_note_on_session.cpp` (ctest `desktop_note_on_session`: hello `caps.noteOn`, an idle engine plays a note.on, err event + error
-reply for a refusal, engine down). Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).
+Desktop: `native/desktop/tests/test_translator.cpp` (every field, defaults, refusals; the shape's fields and refusals), `test_note_on_session.cpp` (ctest `desktop_note_on_session`: hello `caps.noteOn` and `caps.noteChop`, an idle engine plays a note.on and a shaped note.on, err event + error
+reply for a refusal, a half shape refused, engine down). Core: ctest `live_noteon` section 9 (the shape: the checks, the window, the cut, reversed, the same as the song's own sliced note, the offset, the release, a timed shaped note, the stretched buffer, the allocation audit). Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI; the shape's 14-double layout and refusals). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).

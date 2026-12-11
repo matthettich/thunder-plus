@@ -15,7 +15,7 @@ static_assert(THUNDER_LIVE_CMD_RING == kLiveCmdRing && THUNDER_LIVE_CMD_WAIT == 
 static_assert(sizeof(thunder_live_ev_meters) - sizeof(thunder_live_ev_head) >= sizeof(MeterEvent::a), "a METERS record holds a MeterEvent's floats");
 static_assert(THUNDER_LIVE_MAX_FONTS == THUNDER_RENDER_MAX_FONTS, "");
 static_assert(sizeof(LiveEvSlot) >= THUNDER_LIVE_EV_MAX, "an event slot holds the longest record");
-static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 56, "LiveCmd");
+static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 128, "LiveCmd (128 since n1/note-on-chop)");
 static_assert(sizeof(thunder_live_stats) == 368 && sizeof(thunder_live_opts) == 64 && sizeof(thunder_live_play_opts) == 96, "the sizes live.h documents");
 static_assert(static_cast<int>(MixKey::Vol) == THUNDER_LIVE_MIX_VOL && static_cast<int>(MixKey::Trim) == THUNDER_LIVE_MIX_TRIM && static_cast<int>(MixKey::Pan) == THUNDER_LIVE_MIX_PAN &&
               static_cast<int>(MixKey::Mute) == THUNDER_LIVE_MIX_MUTE && static_cast<int>(MixKey::Solo) == THUNDER_LIVE_MIX_SOLO && static_cast<int>(MixKey::Out) == THUNDER_LIVE_MIX_OUT,

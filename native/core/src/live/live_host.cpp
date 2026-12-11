@@ -930,6 +930,32 @@ int LiveHost::noteOn(int track, int pad, double note, double vel, int pan, int c
   c.i2 = (flags & 3) | ((col + 1) << 8) | ((pan + 1) << 16);
   return push(c);
 }
+// n1/note-on-chop: the shape's checks (live.h thunder_live_note_on_x). A value the page could not have sent (not finite, out of its range, an unknown bit, NX_ST without NX_CHOP) refuses the whole note.
+int LiveHost::noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) {
+  if (!x || x->has == 0) return noteOn(track, pad, note, vel, pan, col, flags, at);
+  const uint32_t h = x->has;
+  if (h & ~(uint32_t)(THUNDER_LIVE_NX_OFS | THUNDER_LIVE_NX_CHOP | THUNDER_LIVE_NX_ST | THUNDER_LIVE_NX_REL)) return THUNDER_LIVE_E_ARG;
+  const auto in = [](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
+  LiveNoteX nx; nx.has = h;
+  if (h & THUNDER_LIVE_NX_OFS) { if (!in(x->ofs, 0, 255)) return THUNDER_LIVE_E_ARG; nx.ofs = x->ofs; }
+  if (h & THUNDER_LIVE_NX_CHOP) { if (!in(x->ofs_sec, 0, 1e6) || !in(x->dur_sec, 0, 1e6) || !(x->dur_sec > 0)) return THUNDER_LIVE_E_ARG; nx.ofsSec = x->ofs_sec; nx.durSec = x->dur_sec; }
+  if (h & THUNDER_LIVE_NX_REL) { if (!in(x->rel, 0, 1e6) || !(x->rel > 0)) return THUNDER_LIVE_E_ARG; nx.rel = x->rel; }
+  if (h & THUNDER_LIVE_NX_ST) {
+    if (!(h & THUNDER_LIVE_NX_CHOP) || (x->st_mode != 2 && x->st_mode != 3) || !in(x->st_bpm, 0, 1e4) || !(x->st_bpm > 0) || !in(x->st_beats, 0, 1e6) || !(x->st_beats > 0)
+        || x->st_grain < 0 || x->st_grain > 255 || (x->st_sx != 0 && x->st_sx != 1)) return THUNDER_LIVE_E_ARG;
+    nx.stMode = (uint8_t)x->st_mode; nx.stBpm = x->st_bpm; nx.stBeats = x->st_beats; nx.stGrain = (uint8_t)x->st_grain; nx.stSx = (uint8_t)x->st_sx;
+    if (x->st_sx == 1) {
+      if (!in(x->st_gs, 0, 1e3) || x->st_rp < 0 || x->st_rp > 255 || x->st_x < 0 || x->st_x > 255 || x->st_pt < -128 || x->st_pt > 127) return THUNDER_LIVE_E_ARG;
+      nx.stGs = x->st_gs; nx.stRp = (uint8_t)x->st_rp; nx.stX = (uint8_t)x->st_x; nx.stPt = (int8_t)x->st_pt;
+    }
+  }
+  if (track < 0 || track >= THUNDER_LIVE_TRACKS || pad < 0 || pad >= kRenderPads || !finite(note) || note < 0 || note > 127 || !finite(vel) || vel < 0 || vel > 1
+      || pan < -1 || pan > 255 || col < -1 || col > 7 || (flags & ~3) != 0) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::NoteOn; c.at = at; c.i0 = track; c.i1 = pad; c.x = note; c.y = vel;
+  c.i2 = (flags & 3) | ((col + 1) << 8) | ((pan + 1) << 16);
+  c.nx = nx;
+  return push(c);
+}
 int LiveHost::noteOff(int track, int colMask, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS || colMask < 0 || colMask > 255) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::NoteOff; c.at = at; c.i0 = track; c.i2 = colMask; return push(c);
@@ -1837,6 +1863,16 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
       const double bpm = runner_.seq() ? runner_.seq()->bpm() : 120.0;
       if (e.rev) { e.has |= SH_RVD; e.rvd = 4 * 15.0 / bpm; }   // a live engine's reversed note lasts four lines (PLY X1 default)
+      // n1/note-on-chop: the shape (checked by noteOnX), set as the Seq's applyChop sets a song note's (seq.cpp Seq::applyChop): the voice then reads them on the song note's own path (voice.cpp startNote: ofs,
+      // ofsSec / durSec, the cut, the release; players.cpp: SH_ST finds the pad's stretched buffer). Plain stores on the stack event: nothing allocates.
+      if (const uint32_t nh = c.nx.has) {
+        if (nh & THUNDER_LIVE_NX_OFS) e.ofs = c.nx.ofs;
+        if (nh & THUNDER_LIVE_NX_CHOP) { e.has |= SH_CHOP | SH_CUT; e.ofsSec = c.nx.ofsSec; e.durSec = c.nx.durSec; e.cut = e.t + c.nx.durSec / e.rate; }   // applyChop: end = ev.t + durSec / rate
+        if (nh & THUNDER_LIVE_NX_ST) { e.has |= SH_ST; e.stMode = c.nx.stMode; e.stBpm = c.nx.stBpm; e.stBeats = c.nx.stBeats; e.stGrain = c.nx.stGrain;
+          e.stSx = c.nx.stSx; e.stGs = c.nx.stGs; e.stRp = c.nx.stRp; e.stX = c.nx.stX; e.stPt = c.nx.stPt; }
+        if (nh & THUNDER_LIVE_NX_REL) { e.has |= SH_REL; e.rel = e.t + c.nx.rel; }
+        handShaped_++;
+      }
       if (players_->handNote(e, bpm, *handSong_)) handNotes_++;
       break; }
     case LiveCmdType::NoteOff: {
