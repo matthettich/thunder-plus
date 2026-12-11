@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <new>
 #include <string>
 #include <vector>
@@ -44,6 +45,8 @@ void* memalign(size_t a, size_t n) { const int on = g_on; g_on = 0; static void*
 using namespace lt;
 
 namespace {
+// a LivePool is ~125 KB: the test keeps each on the heap (eleven of them in main's scopes overran MSVC's 1 MB main-thread stack: CI's Windows live_waves SegFault, nothing printed)
+#define POOL(n) const std::unique_ptr<LivePool> n##_heap(new LivePool(SR)); LivePool& n = *n##_heap
 std::string mod(const char* id, const char* type, const std::string& params = "{}") { return std::string("{\"id\":\"") + id + "\",\"type\":\"" + type + "\",\"params\":" + params + "}"; }
 std::string cab(const char* a, const char* ap, const char* b, const char* bp) { return std::string("{\"from\":[\"") + a + "\",\"" + ap + "\"],\"to\":[\"" + b + "\",\"" + bp + "\"]}"; }
 std::string patch(std::initializer_list<std::string> m, std::initializer_list<std::string> c) {
@@ -90,12 +93,14 @@ double peak(const std::vector<float>& x, size_t a = 0, size_t b = (size_t)-1) { 
 size_t differ(const std::vector<float>& a, const std::vector<float>& b, size_t from = 0) { size_t d = 0; for (size_t i = from; i < a.size() && i < b.size(); i++) if (a[i] != b[i]) d++; return d; }
 int64_t firstSound(const std::vector<float>& x) { for (size_t i = 0; i < x.size(); i++) if (x[i] != 0) return (int64_t)i; return -1; }
 void oneNote(const std::string& doc, double on, double off, std::vector<float>& L, std::vector<float>& R, double secs, double level = 0, double bus = 1) {
-  LivePool lp(SR); LivePadConfig c; if (!cfgOf(voiceJson(doc, bus, level), &c) || !lp.addPad(0, c)) { L.clear(); R.clear(); return; }
+  POOL(lp); LivePadConfig c; if (!cfgOf(voiceJson(doc, bus, level), &c) || !lp.addPad(0, c)) { L.clear(); R.clear(); return; }
   renderPool(lp, secs, L, R, [&](int64_t q0) { if (q0 == 0) { lp.note(noteEv(on, 0, 1), 0, 120, nullptr); lp.off(offEv(off, 0)); } });
 }
 }  // namespace
 
 int main() {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);   // unbuffered: a crash on CI still shows how far the test got
+  std::printf("live_waves: start\n");
   using WLE = thunder::waves::LiveEvent; using thunder::waves::WavesLive; using thunder::waves::waves_live_pitch; using thunder::waves::WavesLiveRenderArgs; using thunder::waves::waves_live_render;
   // ---- (0) caps and arguments
   CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_WAVESL) != 0, "CAP_WAVESL is set in every build");
@@ -138,7 +143,7 @@ int main() {
   }
 
   // ---- (2) poly lanes, mono takeover, velocity
-  { LivePool lp(SR), lq(SR); LivePadConfig c; cfgOf(voiceJson(kPlain, 1, -18), &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y;
+  { POOL(lp); POOL(lq); LivePadConfig c; cfgOf(voiceJson(kPlain, 1, -18), &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y;
     const double r[3] = {1, std::pow(2.0, 4.0 / 12), std::pow(2.0, 7.0 / 12)};
     renderPool(lp, 1.0, a, b, [&](int64_t q0) { if (q0 == 0) for (int k = 0; k < 3; k++) { bool pv = false; lp.note(noteEv(0.01, 0, r[k], true, k), 0, 120, nullptr, 0, &pv); CHECK(pv, "a poly note goes the polyPs way"); } });
     int lanes = 0; for (int j = 0; j < 4; j++) { LiveDebugNode d; if (lp.debugNode(0, 0, j, &d) && d.curLive && !d.curStop) lanes++; }
@@ -147,35 +152,35 @@ int main() {
     int mono = 0; for (int j = 0; j < 4; j++) { LiveDebugNode d; if (lq.debugNode(0, 0, j, &d) && d.curLive && !d.curStop) mono++; }
     auto en = [](const std::vector<float>& v) { double e = 0; for (float f : v) e += (double)f * f; return e; };
     CHECK(mono == 1 && differ(a, x) > 1000 && en(a) > en(x) * 1.5, "the same notes on a mono track: one lane (%d), less energy than the chord (%g vs %g)", mono, en(x), en(a));
-    LivePool lv(SR); lv.addPad(0, c); std::vector<float> v1, v2;
+    POOL(lv); lv.addPad(0, c); std::vector<float> v1, v2;
     renderPool(lv, 0.5, v1, v2, [&](int64_t q0) { if (q0 == 0) { SeqEvent e = noteEv(0.01, 0, 1); e.vc = 64; lv.note(e, 0, 120, nullptr); } });
     std::vector<float> d1, d2; oneNote(kPlain, 0.01, 2, d1, d2, 0.5);
     CHECK(differ(v1, d1) > 1000, "the VOL column is the note's velocity (%zu samples differ from the pad's own)", differ(v1, d1)); }
 
   // ---- (3) parameters on a held note; another patch
-  { LivePool lp(SR), lq(SR); LivePadConfig c, c2, c3, c4; cfgOf(voiceJson(kPlain), &c); cfgOf(voiceJson(kPlain, 1, -12), &c2); cfgOf(voiceJson(kPlain, 2), &c3); cfgOf(voiceJson(kKnobbed), &c4);
+  { POOL(lp); POOL(lq); LivePadConfig c, c2, c3, c4; cfgOf(voiceJson(kPlain), &c); cfgOf(voiceJson(kPlain, 1, -12), &c2); cfgOf(voiceJson(kPlain, 2), &c3); cfgOf(voiceJson(kKnobbed), &c4);
     lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y; const int64_t at = 128 * 150;
     renderPool(lp, 1.5, a, b, [&](int64_t q0) { if (q0 == 0) { lp.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lp.off(offEv(1.0, 0)); } });
     renderPool(lq, 1.5, x, y, [&](int64_t q0) { if (q0 == 0) { lq.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lq.off(offEv(1.0, 0)); } if (q0 == at) CHECK(lq.setParams(0, c2), "setParams Level"); });
     const size_t from = (size_t)at + 128 + 127;   // (posted at the next quantum's runner position: heard kLiveLatency later)
     CHECK(differ(a, x, 0) == differ(a, x, (size_t)at) && differ(a, x, from) > 1000 && peak(x, from, from + 4800) < peak(a, from, from + 4800) * 0.3, "Level -12 dB on a held note: heard from its quantum (%zu differ)", differ(a, x, from));
     CHECK(!lq.setParams(0, c4), "another patch: refused by setParams (the rebuild path)");
-    LivePool lb(SR); lb.addPad(0, c); std::vector<float> e1, e2;
+    POOL(lb); lb.addPad(0, c); std::vector<float> e1, e2;
     renderPool(lb, 1.5, e1, e2, [&](int64_t q0) { if (q0 == 0) { lb.note(noteEv(0.01, 0, 1), 0, 120, nullptr); lb.off(offEv(1.0, 0)); } if (q0 == at) lb.setParams(0, c3); });
     CHECK(peak(e1, 0, (size_t)at) > 1e-3 && peak(e1, from + 128, (size_t)(1.0 * SR)) < 1e-9, "Bus 2 (the patch plays bus 1): silent from the change (%g)", peak(e1, from + 128, (size_t)(1.0 * SR))); }
 
   // ---- (4) KN1-KN8
-  { LivePool lp(SR), lq(SR); LivePadConfig c; cfgOf(voiceJson(kKnobbed), &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y; const int64_t at = 128 * 100;
+  { POOL(lp); POOL(lq); LivePadConfig c; cfgOf(voiceJson(kKnobbed), &c); lp.addPad(0, c); lq.addPad(0, c); std::vector<float> a, b, x, y; const int64_t at = 128 * 100;
     renderPool(lp, 1.0, a, b, [&](int64_t q0) { if (q0 == 0) lp.note(noteEv(0.01, 0, 1), 0, 120, nullptr); });
     renderPool(lq, 1.0, x, y, [&](int64_t q0) { if (q0 == 0) lq.note(noteEv(0.01, 0, 1), 0, 120, nullptr); if (q0 == at) lq.knob(0, 1, 1.0, (double)q0 / SR); });
     CHECK(differ(a, x, 0) == differ(a, x, (size_t)at) && peak(x, (size_t)at + 2000) > peak(a, (size_t)at + 2000) * 3, "KN1 = FF on a Knob (Value 0.2) driving the level: louder from its quantum (%g vs %g)", peak(x, (size_t)at + 2000), peak(a, (size_t)at + 2000));
     // a knob set before any runner is bound reaches the runner the note binds (the page's knSt for a node met later)
-    LivePool lk(SR); lk.addPad(0, c); std::vector<float> k1, k2;
+    POOL(lk); lk.addPad(0, c); std::vector<float> k1, k2;
     renderPool(lk, 1.0, k1, k2, [&](int64_t q0) { if (q0 == 0) lk.knob(0, 1, 1.0, 0); if (q0 == 128 * 20) lk.note(noteEv((double)q0 / SR, 0, 1), 0, 120, nullptr); });
     CHECK(peak(k1) > peak(a) * 3, "a knob set before the note: the bound runner has it (%g vs %g)", peak(k1), peak(a)); }
 
   // ---- (5) the shared runners
-  { LivePool lp(SR); LivePadConfig c; cfgOf(voiceJson(kPlain), &c, 0x7F); lp.addPad(0, c); std::vector<float> a, b; uint32_t nn1 = 0;
+  { POOL(lp); LivePadConfig c; cfgOf(voiceJson(kPlain), &c, 0x7F); lp.addPad(0, c); std::vector<float> a, b; uint32_t nn1 = 0;
     renderPool(lp, 7.0, a, b, [&](int64_t q0) {
       if (q0 == 0) for (int t = 0; t < 5; t++) lp.note(noteEv(0.01, t, 1), 0, 120, nullptr);
       if (q0 == 128 * 100) { for (int t = 0; t < 5; t++) lp.off(offEv((double)q0 / SR, t)); nn1 = lp.stats().noNode; }
@@ -244,7 +249,7 @@ int main() {
     CHECK(H->liveAdoptedForTest() == 1 && H->liveParamsAppliedForTest() == 2 && s.notes_live > 4, "an adoption, two parameter updates, live notes inside the counted run (%u, %u, %d)", H->liveAdoptedForTest(), H->liveParamsAppliedForTest(), s.notes_live);
     CHECK(n == 0, "%lu allocator calls on the audio path; first: %s", n, g_first);
   }
-  { LivePool lp(SR); LivePadConfig c; cfgOf(voiceJson(kKnobbed), &c, 0xF); lp.addPad(0, c); std::vector<float> a, b;
+  { POOL(lp); LivePadConfig c; cfgOf(voiceJson(kKnobbed), &c, 0xF); lp.addPad(0, c); std::vector<float> a, b;
     a.reserve((size_t)SR * 6); b.reserve(a.capacity());
     g_cnt = 0; g_have = false;
     static std::vector<float> bl((size_t)kVoiceTracks * 128), br((size_t)kVoiceTracks * 128); float* inL[kVoiceTracks]; float* inR[kVoiceTracks];
