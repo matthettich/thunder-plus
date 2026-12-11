@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=35';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=36';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -18232,7 +18232,7 @@ function kbInst(){
 function kbOn(n, v, ts){
   const vel = midi.vel ? Math.max(1, v) / 127 : 1, vol = Math.round(vel * 255), ii = kbInst();
   kbOff(n, true);   // the same key again: the old note goes first
-  let h = null; try { h = preview(ii, n - 12, vol, true, null, true); } catch(e){}
+  let h = null; try { h = preview(ii, n - 12, vol, true, null, true, -1, true); } catch(e){}
   if (h) kb.held.set(n, h);
   try { recNote(n - 12, vol, ii, h, ts); } catch(e){ console.warn(e); }   // REC
 }
@@ -26993,7 +26993,7 @@ function recOff(h){
 // The computer keys and the keypad while REC plays along: the note is heard and recorded at the playhead, not the cursor.
 const compHeld = new Map();
 function recKey(note, code){
-  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true); } catch(e){}
+  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true, -1, true); } catch(e){}
   recNote(note, -1, ii, h, performance.now());
   if (code && h){ const o = compHeld.get(code); if (o) previewOff(o); compHeld.set(code, h); } else if (h) setTimeout(() => previewOff(h), 180);
 }
@@ -27157,7 +27157,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && tp
 // playing the current instrument, a computer key typing a note). Each held note is its own column on the preview bus,
 // so letting one key go leaves the others sounding. Drum pads ring out as before.
 let pvHoldN = 0;
-function preview(ii, note, vol, poly, when, hold, trk){   // trk: a track to sound through (its mixer, chains and FX); none: the dry preview
+/* NATIVE CORE, HAND-PLAYED NOTES (build 801): a key or pad played by hand sounds through the native engine's track (its effects, chains, meters) when the shell can (hello caps.noteOn) and it is playing this song;
+   the client decides (NC.noteOn: null = the page plays it as always). Here: only what the core's note.on can say. A preview with no track (the dry preview) stays on the page unless `hand` (the computer keys, MIDI in, REC
+   keys): those go through the first track that plays the instrument. Stays on the page: MIDI-only instruments (their MIDI thru is the page's, D16), live engines (bass, voice, x engines), SLICES / SYNC instruments, a start OFFSET,
+   a timed (`when`) preview, and a short synth-slot note (its gate is the page's). Returns the client's handle (held keys: previewOff sends note.off) or null. */
+function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
+  try {
+    const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1 || (I.slc | 0) > 1 || I.sync || +I.ofs || isLivePad(I.pad) || (isSyn(I.pad) && !hold) || !C.noteOnOk(I.pad)) return null;
+    let tr = trk >= 0 && trk < NT ? trk : -1; if (tr < 0 && hand){ const ts = instTracks(ii); tr = ts.length ? ts[0] : -1; } if (tr < 0) return null;
+    const n = note + I.tsp; if (!(n >= 0 && n <= 127)) return null;
+    return C.noteOn({track:tr, pad:I.pad, note:n, vel:ev.gain, pan:I.pan, poly:!!poly, rev:!!I.rev, hold:!!hold});
+  } catch(e){ return null; }
+}
+function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track to sound through (its mixer, chains and FX); none: the dry preview. hand: a key played by hand (see ncHandNote)
   audioWake = performance.now();
   const r = rtInit(), I = S.insts[ii] || S.insts[0], t = (when || ctx.currentTime) + 0.005, col = hold ? 'h' + (++pvHoldN) : undefined, tr = trk >= 0 && trk < NT ? trk : NT;
   const ev = {type:'note', t, track:tr, poly:!!poly, col, pad:I.pad, rate:Math.pow(2, (note + I.tsp - ROOT) / 12),
@@ -27169,6 +27181,8 @@ function preview(ii, note, vol, poly, when, hold, trk){   // trk: a track to sou
     const mt = hold && !when ? p2a(performance.now() + mLatOf(portOf(I)) + 1) : t;
     const nid = moNote(Object.assign({}, ev, {t:mt, poly:true, cap:hold ? 16 : 4, mn:note + I.tsp + 12, vel:vol >= 0 ? vol / 255 : 1, rel:hold ? null : t + 0.3}), I);
     if (h) h.nid = nid; if (I.mo === 1) return h; }
+  const nh = I.mo === 1 ? null : ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when);   // NATIVE CORE (build 801): the core plays it; the page's graph does not
+  if (nh){ if (h) h.nc = nh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
   r.pl.play(ev); return h;
 }
@@ -27177,6 +27191,7 @@ function previewOff(h, at){
   if (!h || h.done) return; h.done = true;
   const t = Math.max(at || 0, ctx ? ctx.currentTime : 0);
   if (h.nid != null) offNote(NT, h.nid, at ? t : p2a(performance.now() + mLatOf(h.p) + 1));   // the key let go: off now
+  if (h.nc){ try { NC().noteOff(h.nc); } catch(e){} return; }   // NATIVE CORE (build 801): the core's voice lets go (not the page's)
   if (h.syn && rt) try { rt.pl.play({type:'off', t, track:h.tr == null ? NT : h.tr, cols:[h.col]}); } catch(e){}
 }
 // PLAY SLICES on INST: every slice once, in order, a sixteenth apart at the song tempo (or each at its own length).
@@ -28384,7 +28399,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 800;
+const BUILD = 801;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39244,6 +39259,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [801, '11 Dec', ['Native app: pads and keys you play by hand (the computer keys, a MIDI keyboard, the instrument pads) now sound through the native engine when it is playing the song, so they go through the track\u2019s effects and chains and move its meters. Nothing changes on the web or when the song plays on the old engine.']],
   [800, '10 Dec', ['Android app: tapping a .thunder file in Files (or sharing one to Thunder Plus) now opens it in the app, asking to save unsaved changes first, and File \u25be \u2192 Open recent lists the projects you opened that way.']],
   [799, '10 Dec', ['Native app: MIDI clock in can now be followed by the native engine (where the app supports it): the "MIDI clock follow needs the old engine" block is lifted for those apps, and the engine is told to follow while a song plays. A pump effect that takes its notes from a track now says so when a song falls back to the old engine.']],
   [798, '10 Dec', ['Native app: a \u2026chains Resample take recorded by the native engine now reaches its pad, as it does on the web. Changing LIVE TRANSPOSE in Settings while a song plays natively now resets the transpose on the engine too.']],
