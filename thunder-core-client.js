@@ -1133,7 +1133,10 @@
      (P.sent: the page's render was put; a pad the core does not hold would be silent there). A held key takes one of 8 columns (`col`) of its track so its note.off releases only it; none free = the page plays that key.
      Not sent here, so the caller keeps them on the page: previews with no track (the dry preview), MIDI-only instruments, live engines (bass / voice / x engines), sliced or SYNC instruments (the core's note.on has no chop / offset),
      an instrument with a start OFFSET, and a short (not held) synth-slot note (its gate is the page's). The pad flash, the Synth page's meter and MIDI thru stay on the page (D16).
-     `err` events (where 'note.on' / 'note.off') are non-fatal: E_BUSY and the like drop that note (never queued, never retried); "not in the live API" (an older shell) stops all further note.on this attach. */
+     `err` events (where 'note.on' / 'note.off') are non-fatal: E_BUSY and the like drop that note (never queued, never retried); "not in the live API" (an older shell) stops all further note.on this attach.
+     Build 806 (hello caps.noteChop; native live.h thunder_live_note_on_x, NOTE-ON-BRIDGE.md "The shape"): o.x = the note's SHAPE, which the page worked out ({ofsSec, durSec, st?} from its applyChop for a
+     SLICES / SYNC key, {ofs} for a start OFFSET, {rel} for a short synth-slot note): sent as the note.on's `ofsSec`, `durSec`, `st`, `ofs`, `rel`. NC.noteChopOk() says the shell takes them; without it a note
+     with o.x is null (the page plays it, as in build 801). */
   var NO = { cols: {}, errN: 0, refused: false, epoch: 0 };
   function noteOnCap() { return !!(NC.on && NC.caps && NC.caps.noteOn === true && !NO.refused); }
   function noteReady(pad) {
@@ -1146,11 +1149,27 @@
     } catch (e) { return false; }
   }
   NC.noteOnOk = function (pad) { return noteReady(pad); };
+  function noteChopCap() { return noteOnCap() && NC.caps.noteChop === true; }   // build 806: caps2 bit 0 (NOTE_CHOP) as its hello boolean
+  NC.noteChopOk = function () { return noteChopCap(); };
   function numIn(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
   NC.noteOn = function (o) {
     if (!o || !noteReady(o.pad)) return null;
     var track = o.track | 0, pad = o.pad | 0;
     if (!(o.track >= 0 && track <= 31) || !(o.pad >= 0 && pad <= 255)) return null;
+    var x = o.x || null, xm = null;
+    if (x) {   // build 806: the shape (only to a shell with caps.noteChop; anything the shell would refuse: the page plays the key)
+      if (!noteChopCap()) return null;
+      xm = {};
+      if (x.ofsSec != null || x.durSec != null) { if (!(+x.ofsSec >= 0 && +x.ofsSec <= 1e6 && +x.durSec > 0 && +x.durSec <= 1e6)) return null; xm.ofsSec = +x.ofsSec; xm.durSec = +x.durSec; }
+      else if (x.ofs != null) { if (!(+x.ofs >= 0 && +x.ofs <= 255)) return null; xm.ofs = +x.ofs; }
+      if (x.rel != null) { if (!(+x.rel > 0 && +x.rel <= 1e6)) return null; xm.rel = +x.rel; }
+      if (x.st) {
+        var st = x.st; if (xm.ofsSec == null || (st.mode !== 2 && st.mode !== 3) || !(+st.bpm > 0 && +st.bpm <= 1e4) || !(+st.beats > 0 && +st.beats <= 1e6)) return null;
+        xm.st = { mode: st.mode, bpm: +st.bpm, beats: +st.beats, grain: st.grain == null ? 1 : st.grain | 0 };
+        if (st.sx === 1) { xm.st.sx = 1; xm.st.gs = +st.gs || 0; xm.st.rp = st.rp | 0; xm.st.x = st.x | 0; xm.st.pt = st.pt | 0; }
+        var q = xm.st; if (q.grain < 0 || q.grain > 255 || (q.sx === 1 && (!(q.gs >= 0 && q.gs <= 1e3) || q.rp < 0 || q.rp > 255 || q.x < 0 || q.x > 255 || q.pt < -128 || q.pt > 127))) return null;
+      }
+    }
     var col = -1;
     if (o.hold) {
       var used = NO.cols[track] | 0; for (var k = 0; k < 8; k++) if (!(used & (1 << k))) { col = k; break; }
@@ -1159,6 +1178,7 @@
     }
     var pan = o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128));
     var m = { t: 'note.on', track: track, pad: pad, note: numIn(o.note, 0, 127, 48), vel: numIn(o.vel, 0, 1, 1), pan: pan, col: col, flags: (o.poly ? 1 : 0) | (o.rev ? 2 : 0) };
+    if (xm) for (var xk in xm) m[xk] = xm[xk];
     send(m);
     return { track: track, col: col, epoch: NO.epoch };
   };

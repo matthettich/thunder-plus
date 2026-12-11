@@ -102,12 +102,14 @@ static double peak_of(const float* x, size_t n) { size_t i; double p = 0; for (i
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
 static void test_static(void) {
   CHECK(thunder_live_abi() == THUNDER_LIVE_ABI, "abi");
-  /* n1/caps2 (live.h CAPS2): the second caps word exists, needs no handle, and has no bit yet (bit 0 THUNDER_LIVE_CAP2_RESERVED0 is reserved) */
+  /* n1/caps2 (live.h CAPS2): the second caps word exists, needs no handle; bit 0 is THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, set in every build), the rest free */
 #ifndef THUNDER_LIVE_CAPS2
 #error "live.h must define THUNDER_LIVE_CAPS2 (n1/caps2)"
 #endif
-  CHECK(THUNDER_LIVE_CAP2_RESERVED0 == 1u, "caps2 bit 0 is the reserved one");
-  CHECK(thunder_live_caps2() == 0u, "caps2 is 0 in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u, "caps2 bit 0 is NOTE_CHOP");
+  CHECK(thunder_live_caps2() == THUNDER_LIVE_CAP2_NOTE_CHOP, "caps2 is NOTE_CHOP in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  { thunder_live_note_x x; memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0; x.dur_sec = 0.1;
+    CHECK(thunder_live_note_on_x(NULL, 0, 0, 48, 1, 128, -1, 0, THUNDER_LIVE_NOW, &x) != THUNDER_LIVE_OK, "note_on_x is declared for C and refuses a NULL handle"); }
   CHECK(thunder_live_caps2() == thunder_live_caps2(), "caps2 is a constant of the build");
   { const uint32_t c = thunder_live_caps();
     CHECK(c & THUNDER_LIVE_CAP_MASTER_SWAP, "P5 sets CAP_MASTER_SWAP");

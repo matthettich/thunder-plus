@@ -46,6 +46,8 @@ struct Call {
   int st = 0; int scopeTr = -1;   // scopeTr: ScopeWant's `tr` (n1/track-analysers): -1 = the master tap, 0..31 = that track's tap
   // NoteOn: track, pad, v = note, vel, n = pan (0..255, -1 already 128), index = col (-1 none), mode = flags; NoteOff: track, n = column mask (0 = all)
   double vel = 1;
+  // NoteOn's shape (n1/note-on-chop, live.h thunder_live_note_on_x): nx.has 0 = none (thunder_live_note_on, as before); the bits and members are live.h's THUNDER_LIVE_NX_* / thunder_live_note_x
+  struct NoteX { uint32_t has = 0; double ofs = 0, ofsSec = 0, durSec = 0, rel = 0, stBpm = 0, stBeats = 0, stGs = 0; int stMode = 0, stGrain = 0, stSx = 0, stRp = 0, stX = 0, stPt = 0; } nx;
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id
   std::string devOut, devIn; bool hasIn = false, devExclusive = false; int devSr = 0, devBuf = 0; std::vector<int> ins; int takeCh = -1; int64_t takeOff = -1, takeN = -1;
   // MetersSet (M4): kinds = THUNDER_LIVE_MK_* bits, fxTracks = bit t (0..31) a track's effects, bit 32 the master's. FxValues: track, slot, kind (1 pump, 2 mod), vals, id (an ask when >= 0). RecoveryPut: raw = the project text.

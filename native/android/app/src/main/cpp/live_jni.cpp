@@ -1205,6 +1205,18 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeClockFol
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLxp(JNIEnv*, jobject, jint st) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lxp(L, st); });  TPA_JNI_CATCH("nativeLxp", THUNDER_LIVE_E_MEMORY) }
 // n1/note-on-bridge: a hand-played note (live.h thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON). IDLE or PLAYING; the arguments were range-checked by BridgeTranslator, the core checks them again (E_ARG).
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOn(JNIEnv*, jobject, jint track, jint pad, jdouble note, jdouble vel, jint pan, jint col, jint flags, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_on(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOn", THUNDER_LIVE_E_MEMORY) }
+// n1/note-on-chop: thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP). `x`: BridgeTranslator.NX_LEN (14) doubles [has, ofs, ofsSec, durSec, rel, stMode, stBpm, stBeats, stGrain, stSx, stGs, stRp, stX, stPt],
+// range-checked by BridgeTranslator; the core checks them again (E_ARG). The doubles are copied out before the call (no JNI array held across it).
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnX(JNIEnv* env, jobject, jint track, jint pad, jdouble note, jdouble vel, jint pan, jint col, jint flags, jlong at, jdoubleArray xa) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  if (!xa || env->GetArrayLength(xa) < 14) return THUNDER_LIVE_E_ARG;
+  jdouble v[14]; env->GetDoubleArrayRegion(xa, 0, 14, v);
+  const auto toI = [](double d) { return (d == d && d >= -1e9 && d <= 1e9) ? (int)d : -1000000; };   // NaN / huge: a value the core refuses
+  thunder_live_note_x x; std::memset(&x, 0, sizeof x);
+  x.has = (v[0] == v[0] && v[0] >= 0 && v[0] <= 255) ? (uint32_t)v[0] : 0xFFFFu; x.ofs = v[1]; x.ofs_sec = v[2]; x.dur_sec = v[3]; x.rel = v[4];
+  x.st_mode = toI(v[5]); x.st_bpm = v[6]; x.st_beats = v[7]; x.st_grain = toI(v[8]); x.st_sx = toI(v[9]); x.st_gs = v[10]; x.st_rp = toI(v[11]); x.st_x = toI(v[12]); x.st_pt = toI(v[13]);
+  return eng->call([=](thunder_live* L) { return thunder_live_note_on_x(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at, &x); });
+  TPA_JNI_CATCH("nativeNoteOnX", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }
 

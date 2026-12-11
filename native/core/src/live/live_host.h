@@ -68,13 +68,20 @@ enum class LiveCmdType : uint8_t {
   /* ML-3d */ FxStateAsk, // i0 = track, i1 = slot, i2 = pump type, i64a = request number; at = NOW. The audio side answers with the instance's handle and whether the engine is stopped and silent (stAsk*_)
   ClockCfg,     // CLOCK FOLLOW: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   ClockSlave,   // CLOCK FOLLOW: i0 = slave (1 / 0), x = inOff (beats): sent by clockService() right after the Play it made, so it is applied after that play
-  NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact)
+  NoteOn,       // n1/note-on (HAND-PLAYED): i0 = track, i1 = pad, i2 = flags (bit 0 poly, bit 1 reverse, bits 8..11 column + 1 (0: none), bits 16..24 pan + 1 (0: centre 128)), x = note (the pattern's note number, 48 = the pad as recorded), y = velocity 0..1; at = when (sample-exact); nx = the shape (n1/note-on-chop; nx.has 0: none)
   NoteOff,      // n1/note-on: i0 = track, i2 = column mask (0: the track's every voice; bit k: the voices started with column k); at = when
   TrackScopeSet, // n1/track-analysers: i0 = slot, i1 = frames, i2 = track (-1: the slot goes free), x = windows a second; at = NOW always
   ScopeSet,     // n1/spectrum-tap: i0 = on (1 / 0), i1 = window frames, x = windows a second; at = NOW always (a replacement state)
   ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
   LinkCfg,      // n1/link-engine: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
+};
+// n1/note-on-chop (live.h thunder_live_note_on_x): a hand-played note's shape, carried IN the NoteOn command (so a timed note waiting in pend_ keeps it, and a stop that clears pend_ drops it with the note: no
+// side ring, no slot to give back). `has`: THUNDER_LIVE_NX_* bits; 0 for every other command. Members as thunder_live_note_x, checked by LiveHost::noteOnX.
+struct LiveNoteX {
+  uint32_t has = 0;
+  uint8_t stMode = 0, stGrain = 0, stSx = 0, stRp = 0, stX = 0; int8_t stPt = 0;
+  double ofs = 0, ofsSec = 0, durSec = 0, rel = 0, stBpm = 0, stBeats = 0, stGs = 0;
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -85,8 +92,9 @@ struct LiveCmd {
   int32_t i1 = 0, i2 = 0;
   double x = 0, y = 0;
   void* p = nullptr;
+  LiveNoteX nx;           // NoteOn only (n1/note-on-chop): 72 bytes; the command grew from 56 to 128 bytes (the ring of 256: 14 KB -> 32 KB; pend_ 64: 3.5 KB -> 8 KB)
 };
-static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 56, "LiveCmd is 56 bytes on a 64-bit host (kept small: 256 of them are the ring)");
+static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 128, "LiveCmd is 128 bytes on a 64-bit host (56 before n1/note-on-chop's LiveNoteX; 256 of them are the ring)");
 constexpr uint32_t kLiveCmdRing = THUNDER_LIVE_CMD_RING;       // 256: Spsc needs a power of two
 constexpr int kLiveCmdWait = THUNDER_LIVE_CMD_WAIT;            // 64: timed commands waiting (audio only), ordered by `at`, equal `at` in ring order
 constexpr uint32_t kLiveFxParamRing = THUNDER_LIVE_FXPARAM_RING;   // 64
@@ -260,6 +268,7 @@ class LiveHost {
   size_t chEditedForTest() const { return chEdited_.size(); }   // TEST ONLY (control thread): the (id, name) pairs chain_edit remembers
   ChainsHost* chainsHostForTest() { return chains_.get(); }   // TEST ONLY: the chains host (events are injected, nodes inspected, only while no audio thread runs)
   uint64_t handNotesForTest() const { return handNotes_; }   // TEST ONLY (no audio thread running)
+  uint64_t handShapedForTest() const { return handShaped_; }   // TEST ONLY: n1/note-on-chop, hand-played notes that carried a shape
   const Mixer& mixerForTest() const { return *mix_; }   // TEST ONLY: the mixer (its bus plan is the commit's alone with a chains host; read only while no audio thread runs)
   // freeBeats(): MOD PHASE FREE's persistent clock in beats (test and diagnostics: read it only while no process() runs)
   double freeBeats() const { return freeBt_; }
@@ -273,6 +282,9 @@ class LiveHost {
   // noteOn() / noteOff() (n1/note-on, THUNDER_LIVE_CAP_NOTE_ON): a HAND-PLAYED note. LiveCmd::NoteOn builds a SeqEvent on the audio side and gives it to Players::handNote (the song's own note() path: the pad's route, the track's mono
   // takeover and choke, the cap of four, the track's mixer strip, effects, chains and meters). No Seq is needed (idle or playing). Nothing allocates: a LiveCmd on the ring; it waits in pend_ if `at` is in the future.
   int noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
+  // noteOnX() (n1/note-on-chop, THUNDER_LIVE_CAP2_NOTE_CHOP): noteOn with a shape (live.h thunder_live_note_on_x): checked here, copied into LiveCmd::nx; the audio side sets the SeqEvent's ofs / SH_CHOP + SH_CUT /
+  // SH_ST / SH_REL members, as the Seq's applyChop does for a song's note, before Players::handNote. x null or has 0: noteOn.
+  int noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
   int noteOff(int track, int colMask, int64_t at);
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
@@ -693,7 +705,7 @@ class LiveHost {
   PlayerStats lastPlayerStats_;                      // for the LATE record (changed since last post)
   int64_t nextClockAt_ = 0, nextPosAt_ = 0, nextLateAt_ = 0;   // ENGINE frames: the next CLOCK / POS / LATE record is due at or after
   uint32_t evSeq_ = 0, evtDropped_ = 0, evtCritDropped_ = 0, cmdLate_ = 0, reanchors_ = 0;
-  uint64_t handNotes_ = 0, handOffs_ = 0;       // n1/note-on: hand-played notes given to the players / offs (AUDIO writes; tests read them only while no process() runs)
+  uint64_t handNotes_ = 0, handOffs_ = 0, handShaped_ = 0;       // n1/note-on: hand-played notes given to the players / offs (AUDIO writes; tests read them only while no process() runs)
   uint64_t cmdsApplied_ = 0, quanta_ = 0, calls_ = 0, steps_ = 0, events_ = 0, dumpDropped_ = 0;
   uint64_t lastPadsId_ = 0;
   RenderStats st_;                                   // the part of RenderStats the live host keeps (eventsIgnored)

@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=40';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=41';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -27174,14 +27174,29 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && tp
 let pvHoldN = 0;
 /* NATIVE CORE, HAND-PLAYED NOTES (build 801): a key or pad played by hand sounds through the native engine's track (its effects, chains, meters) when the shell can (hello caps.noteOn) and it is playing this song;
    the client decides (NC.noteOn: null = the page plays it as always). Here: only what the core's note.on can say. A preview with no track (the dry preview) stays on the page unless `hand` (the computer keys, MIDI in, REC
-   keys): those go through the first track that plays the instrument. Stays on the page: MIDI-only instruments (their MIDI thru is the page's, D16), live engines (bass, voice, x engines), SLICES / SYNC instruments, a start OFFSET,
-   a timed (`when`) preview, and a short synth-slot note (its gate is the page's). Returns the client's handle (held keys: previewOff sends note.off) or null. */
+   keys): those go through the first track that plays the instrument. Stays on the page: MIDI-only instruments (their MIDI thru is the page's, D16), live engines (bass, voice, x engines) and a timed (`when`) preview.
+   Build 806 (hello caps.noteChop, native n1/note-on-chop): a SLICES / SYNC key, an instrument with a start OFFSET and a short (not held) synth-slot note go to the core too, carrying their SHAPE: the page's own
+   applyChop on a copy of the event (the specification the core's sequencer follows for a song's note) gives ofsSec / durSec, the rate (sent as the note: ROOT + 12 log2(rate)) and a sync 2 / 3 note's stretch
+   key `st`; an OFFSET is `ofs` (0..255); the short synth note's gate is `rel` 0.45 s (the page's own `rel: t + 0.45`). Without the cap (an older shell) those four stay on the page as in build 801.
+   Returns the client's handle (held keys: previewOff sends note.off) or null. */
 function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
   try {
-    const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1 || (I.slc | 0) > 1 || I.sync || +I.ofs || isLivePad(I.pad) || (isSyn(I.pad) && !hold) || !C.noteOnOk(I.pad)) return null;
+    const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1 || isLivePad(I.pad) || !C.noteOnOk(I.pad)) return null;
+    const chop = (I.slc | 0) > 1 || !!I.sync, ofs = +I.ofs > 0, short = isSyn(I.pad) && !hold;
+    if ((chop || ofs || short) && !(C.noteChopOk && C.noteChopOk())) return null;   // build 806: a shaped note needs caps.noteChop
     let tr = trk >= 0 && trk < NT ? trk : -1; if (tr < 0 && hand){ const ts = instTracks(ii); tr = ts.length ? ts[0] : -1; } if (tr < 0) return null;
-    const n = note + I.tsp; if (!(n >= 0 && n <= 127)) return null;
-    return C.noteOn({track:tr, pad:I.pad, note:n, vel:ev.gain, pan:I.pan, poly:!!poly, rev:!!I.rev, hold:!!hold});
+    let n = note + I.tsp, x = null;
+    if (chop){
+      const c = ensure(I.pad); if (!c || !c.data) return null;
+      const e = Object.assign({}, ev, {t:0, cut:null}); applyChop(e, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr);
+      if (!(e.rate > 0) || !isFinite(e.ofsSec) || !(e.durSec > 0)) return null;
+      n = ROOT + 12 * Math.log2(e.rate); x = {ofsSec:e.ofsSec, durSec:e.durSec};
+      if (e.st) x.st = Object.assign({}, e.st);
+    } else if (ofs) x = {ofs:clamp(+I.ofs, 0, 255)};
+    if (short) (x = x || {}).rel = 0.45;
+    if (!(n >= 0 && n <= 127)) return null;
+    const o = {track:tr, pad:I.pad, note:n, vel:ev.gain, pan:I.pan, poly:!!poly, rev:!!I.rev, hold:!!hold}; if (x) o.x = x;
+    return C.noteOn(o);
   } catch(e){ return null; }
 }
 function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track to sound through (its mixer, chains and FX); none: the dry preview. hand: a key played by hand (see ncHandNote)
@@ -28423,7 +28438,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 805;
+const BUILD = 806;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39296,6 +39311,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [806, '11 Dec', ['Keys played by hand on a SLICES or SYNC instrument, an instrument with a start OFFSET and short synth-slot notes now sound through the native engine too (the track\u2019s effects, chains and meters), like other hand-played keys, while a native song plays. Needs an app build that has it; nothing changes on the web.']],
   [805, '11 Dec', ['Ableton Link can now run on the native engine: with Link on, a song plays on it, starts on the Link bar, follows tempo and start / stop both ways and stays in time, instead of falling back to the old engine; and the FX curve shows each track\u2019s own spectrum while a native song plays. Both need an app build that has them; nothing changes on the web.']],
   [804, '11 Dec', ['Android app: File \u25be \u2192 Save to / Open from Drive can sign in through your browser (needs an app build made with a Google Android client), and Settings shows the list of audio outputs (the phone speaker, USB and Bluetooth devices) so you can pick where the sound plays. Both need an app build that has them; nothing changes on the web.']],
   [803, '11 Dec', ['Native app: edits you make in a …waves patch while the native engine plays the song are now heard as you make them, and the …chains screen shows its live read-outs (modulated sliders, meters, jack levels, bypass lights) from the native engine. Both need an app build that has them; nothing changes on the web.']],

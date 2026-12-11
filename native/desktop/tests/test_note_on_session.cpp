@@ -37,11 +37,19 @@ int main() {
   s.post("{\"t\":\"note.on\",\"track\":2,\"pad\":0,\"note\":48,\"vel\":1,\"col\":1,\"flags\":1}"); s.drain();
   for (int i = 0; i < 100 && notes() <= n0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   CHECK(notes() > n0, "an idle engine plays a note.on (notes_played %d -> %d)", n0, notes());
+  // n1/note-on-chop: a note.on with a shape (caps.noteChop) reaches thunder_live_note_on_x and plays
+  CHECK(count("\"noteChop\":true") >= 1, "hello caps say noteChop");
+  { const int n1 = notes();
+    s.post("{\"t\":\"note.on\",\"track\":3,\"pad\":0,\"note\":48,\"ofs\":32,\"ofsSec\":0.01,\"durSec\":0.05,\"rel\":0.45}"); s.drain();
+    for (int i = 0; i < 100 && notes() <= n1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(notes() > n1, "an idle engine plays a shaped note.on (notes_played %d -> %d)", n1, notes()); }
   s.post("{\"t\":\"note.off\",\"track\":2,\"cols\":2}"); s.post("{\"t\":\"note.off\",\"track\":2}"); s.drain();
   CHECK(count("\"t\":\"err\"") == errs0, "a good note.on and note.off give no err event");
   const int en = count("\"t\":\"err\"", "note.on");
   s.post("{\"t\":\"note.on\",\"track\":2,\"pad\":0,\"vel\":2,\"id\":44}"); s.drain();
   CHECK(count("\"t\":\"err\"", "note.on") == en + 1 && count("\"t\":\"reply\"", "\"id\":44") == 1, "a refused note.on: an err event and an error reply for its id");
+  s.post("{\"t\":\"note.on\",\"track\":2,\"pad\":0,\"ofsSec\":0.1}"); s.drain();
+  CHECK(count("\"t\":\"err\"", "note.on") == en + 2 && count("ofsSec must be") == 1, "a shape with ofsSec and no durSec is refused by the shell");
   s.post("{\"t\":\"note.off\",\"track\":99}"); s.drain();
   CHECK(count("\"t\":\"err\"", "note.off") == 1, "a bad note.off: an err event");
   run = false; dev.join(); s.shutdown(); host.shutdown();
