@@ -86,9 +86,10 @@ test('an older shell that refuses note.on ("not in the live API"): no more note.
   r.emit('err', { where: 'note.on', msg: 'notes from the host are not in the live API ...', fatal: false });
   assert.equal(r.NC.noteOn(hit), null); assert.equal(r.NC.noteOnOk(3), false);
 });
-test('index.html: the hook is in preview(), the page keeps MIDI-only / live / sliced / offset / short-synth notes, and previewOff lets the core\'s voice go', () => {
+test('index.html: the hook is in preview(), the page keeps MIDI-only / live / timed notes (and, without caps.noteChop, sliced / offset / short-synth ones), and previewOff lets the core\'s voice go', () => {
   assert.match(PAGE, /function ncHandNote\(ii, I, ev, note, vol, poly, hold, trk, hand, when\)/);
-  assert.match(PAGE, /\(I\.mo \| 0\) === 1 \|\| \(I\.slc \| 0\) > 1 \|\| I\.sync \|\| \+I\.ofs \|\| isLivePad\(I\.pad\) \|\| \(isSyn\(I\.pad\) && !hold\)/);
+  assert.match(PAGE, /if \(!C \|\| !C\.noteOn \|\| when \|\| \(I\.mo \| 0\) === 1 \|\| isLivePad\(I\.pad\) \|\| !C\.noteOnOk\(I\.pad\)\) return null;/);
+  assert.match(PAGE, /const chop = \(I\.slc \| 0\) > 1 \|\| !!I\.sync, ofs = \+I\.ofs > 0, short = isSyn\(I\.pad\) && !hold;\n\s*if \(\(chop \|\| ofs \|\| short\) && !\(C\.noteChopOk && C\.noteChopOk\(\)\)\) return null;/);
   assert.match(PAGE, /const nh = I\.mo === 1 \? null : ncHandNote\([^)]*\);[^\n]*\n\s*if \(nh\)\{ if \(h\) h\.nc = nh; return h; \}/);
   assert.match(PAGE, /if \(h\.nc\)\{ try \{ NC\(\)\.noteOff\(h\.nc\); \} catch\(e\)\{\} return; \}/);
   assert.match(PAGE, /preview\(ii, n - 12, vol, true, null, true, -1, true\)/); assert.match(PAGE, /preview\(ii, note, -1, true, null, true, -1, true\)/);
@@ -96,5 +97,72 @@ test('index.html: the hook is in preview(), the page keeps MIDI-only / live / sl
 test('build 801 or later, cache and client URL agree', () => {
   assert.ok(+(PAGE.match(/const BUILD = (\d+);/) || [])[1] >= 801); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 801);
   assert.match(PAGE, /const CHANGES = \[[\s\S]*?\n\s*\[801, '11 Dec'/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=40'") && H.read('sw.js').includes("'./thunder-core-client.js?v=40'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=41'") && H.read('sw.js').includes("'./thunder-core-client.js?v=41'"));
+});
+
+// ---- build 806: the SHAPE (hello caps.noteChop; native n1/note-on-chop, NOTE-ON-BRIDGE.md "The shape") ----
+test('build 806: with caps.noteChop the shape goes with the note.on (ofsSec / durSec / st, ofs, rel)', async () => {
+  const r = await up({ caps: { noteOn: true, noteChop: true } });
+  assert.equal(r.NC.noteChopOk(), true);
+  r.NC.noteOn(Object.assign({}, hit, { note: 50.5, x: { ofsSec: 0.25, durSec: 0.125, st: { mode: 3, bpm: 120, beats: 4, grain: 2, sx: 1, gs: 0.05, rp: 1, x: 2, pt: -3 } } }));
+  r.NC.noteOn(Object.assign({}, hit, { x: { ofs: 64 } }));
+  r.NC.noteOn(Object.assign({}, hit, { x: { rel: 0.45 } }));
+  r.NC.noteOn(Object.assign({}, hit, { x: { ofsSec: 0, durSec: 1, rel: 0.45, st: { mode: 2, bpm: 100, beats: 2 } } }));
+  assert.deepEqual(notes(r), [
+    { t: 'note.on', track: 2, pad: 3, note: 50.5, vel: 0.8, pan: 128, col: -1, flags: 0, ofsSec: 0.25, durSec: 0.125, st: { mode: 3, bpm: 120, beats: 4, grain: 2, sx: 1, gs: 0.05, rp: 1, x: 2, pt: -3 } },
+    { t: 'note.on', track: 2, pad: 3, note: 48, vel: 0.8, pan: 128, col: -1, flags: 0, ofs: 64 },
+    { t: 'note.on', track: 2, pad: 3, note: 48, vel: 0.8, pan: 128, col: -1, flags: 0, rel: 0.45 },
+    { t: 'note.on', track: 2, pad: 3, note: 48, vel: 0.8, pan: 128, col: -1, flags: 0, ofsSec: 0, durSec: 1, rel: 0.45, st: { mode: 2, bpm: 100, beats: 2, grain: 1 } }]);
+});
+test('build 806: without caps.noteChop (an older shell) a shaped note is the page\'s; a plain one still goes', async () => {
+  const r = await up({ caps: { noteOn: true } });
+  assert.equal(r.NC.noteChopOk(), false);
+  assert.equal(r.NC.noteOn(Object.assign({}, hit, { x: { ofs: 10 } })), null); assert.equal(r.NC.noteOn(Object.assign({}, hit, { hold: true, x: { rel: 0.45 } })), null);
+  assert.equal(notes(r).length, 0); assert.equal(r.NC.noteOn(Object.assign({}, hit, { hold: true })).col, 0, 'the refused held key took no column');
+});
+test('build 806: a shape the shell would refuse is the page\'s (nothing sent, no column taken)', async () => {
+  const r = await up({ caps: { noteOn: true, noteChop: true } });
+  for (const x of [{ ofsSec: 0.1 }, { ofsSec: -1, durSec: 1 }, { ofsSec: 0, durSec: 0 }, { ofs: 300 }, { rel: 0 }, { st: { mode: 2, bpm: 100, beats: 2 } }, { ofsSec: 0, durSec: 1, st: { mode: 1, bpm: 100, beats: 2 } },
+                   { ofsSec: 0, durSec: 1, st: { mode: 2, bpm: 0, beats: 2 } }, { ofsSec: 0, durSec: 1, st: { mode: 3, bpm: 100, beats: 2, sx: 1, pt: 200 } }])
+    assert.equal(r.NC.noteOn(Object.assign({}, hit, { hold: true, x })), null, JSON.stringify(x));
+  assert.equal(notes(r).length, 0); assert.equal(r.NC.noteOn(Object.assign({}, hit, { hold: true })).col, 0);
+});
+// ncHandNote itself, cut out of index.html and run with stand-ins for the page's pieces (applyChop is the REAL one, with loopSecs / slicePoints / instBeats)
+function handRig({ chopCap = true } = {}) {
+  const cut = name => { const i = PAGE.indexOf('function ' + name + '('); assert.ok(i >= 0, name); let d = 0, j = PAGE.indexOf('{', i); for (; j < PAGE.length; j++) { if (PAGE[j] === '{') d++; else if (PAGE[j] === '}' && --d === 0) break; } return PAGE.slice(i, j + 1); };
+  const sent = [];
+  const sb = { Math, Object, isFinite, Array, ROOT: 48, NT: 32, S: { bpm: 120, lpb: 4 }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), isLivePad: p => p === 40, isSyn: p => p >= 8,
+    instTracks: () => [5], ensure: p => p === 1 ? null : { data: new Float32Array(48000), sr: 48000 }, stSettled: () => null, osGrainSecs: () => 0.05, sent,
+    loopSecs: (pad, d, sr) => d.length / sr, slicePoints: (pad, I, d, sr) => Array.from({ length: I.slc }, (_, k) => d.length / sr * k / I.slc), instBeats: I => I.beats || 4,
+    NCON: () => true, NC: () => ({ noteOn: o => { sent.push(o); return { h: 1 }; }, noteOnOk: () => true, noteChopOk: () => chopCap }) };
+  vm.createContext(sb); vm.runInContext(cut('applyChop') + '\n' + cut('ncHandNote'), sb);
+  const ev = { gain: 0.7, ofs: 0 };
+  const go = (I, note = 48, o = {}) => vm.runInContext('ncHandNote(0, I, ev, note, -1, false, hold, 2, false, when)', Object.assign(sb, { I: Object.assign({ pad: 0, tsp: 0, pan: 128, vol: 255 }, I), ev: Object.assign({}, ev, { ofs: I.ofs || 0 }), note, hold: !!o.hold, when: o.when || 0 }));
+  return { sb, sent, go };
+}
+test('build 806: ncHandNote sends a SLICES key as its slice (applyChop: ofsSec / durSec, the rate as the note)', () => {
+  const r = handRig();
+  assert.ok(r.go({ slc: 4, tsp: 3 }, 49)); const o = r.sent.pop();
+  assert.equal(o.track, 2); assert.equal(o.pad, 0); assert.ok(Math.abs(o.note - 51) < 1e-9, 'rate 2^(tsp / 12): note 48 + tsp (' + o.note + ')');
+  assert.equal(o.x.ofsSec, 0.25); assert.equal(o.x.durSec, 0.25); assert.equal(o.x.st, undefined);
+});
+test('build 806: ncHandNote: SYNC 1 changes the rate; SYNC 2 sends the stretch key; an OFFSET sends ofs; a short synth note sends rel 0.45; a held one does not', () => {
+  const r = handRig();
+  r.go({ sync: 1, beats: 4 }); let o = r.sent.pop(); assert.ok(Math.abs(o.note - (48 + 12 * Math.log2(1 / 2))) < 1e-9, 'loop 1 s over 2 s target: half the rate (' + o.note + ')'); assert.equal(o.x.ofsSec, 0); assert.equal(o.x.durSec, 1);
+  r.go({ sync: 2, beats: 4, grain: 2 }); o = r.sent.pop(); assert.deepEqual(JSON.parse(JSON.stringify(o.x.st)), { mode: 2, bpm: 120, beats: 4, grain: 2 }); assert.equal(o.x.durSec, 2);
+  r.go({ ofs: 64 }); o = r.sent.pop(); assert.deepEqual(JSON.parse(JSON.stringify(o.x)), { ofs: 64 });
+  r.go({ pad: 9 }); o = r.sent.pop(); assert.deepEqual(JSON.parse(JSON.stringify(o.x)), { rel: 0.45 });
+  r.go({ pad: 9 }, 48, { hold: true }); o = r.sent.pop(); assert.equal(o.x, undefined);
+  r.go({}); o = r.sent.pop(); assert.equal(o.x, undefined, 'a plain key has no shape'); assert.equal(o.note, 48);
+});
+test('build 806: ncHandNote keeps on the page: no caps.noteChop for a shaped key; a timed preview; a live pad; MIDI-only; a pad the page has no data for', () => {
+  const r = handRig({ chopCap: false });
+  assert.equal(r.go({ slc: 4 }), null); assert.equal(r.go({ ofs: 10 }), null); assert.equal(r.go({ pad: 9 }), null); assert.ok(r.go({}), 'a plain key still goes');
+  const q = handRig();
+  assert.equal(q.go({ slc: 4 }, 48, { when: 3 }), null); assert.equal(q.go({ pad: 40 }), null); assert.equal(q.go({ mo: 1 }), null); assert.equal(q.go({ pad: 1, slc: 4 }), null);
+});
+test('build 806 pins: BUILD, sw cache, CHANGES, client v=41', () => {
+  const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 806); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
+  assert.match(PAGE, /\[806, '11 Dec', \['Keys played by hand on a SLICES or SYNC instrument/);
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=41'") && H.read('sw.js').includes("'./thunder-core-client.js?v=41'"));
 });

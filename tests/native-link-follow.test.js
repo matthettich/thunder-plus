@@ -127,8 +127,8 @@ test('lkFollows: false for a run of the page engine, true when stopped or on a n
   const sb = pageFns(); const f = () => vm.runInContext('lkFollows()', sb);
   assert.equal(f(), true); sb.tp.on = false; assert.equal(f(), true, 'stopped'); sb.tp.on = true; sb.tp.nc = false; assert.equal(f(), false, 'page engine playing'); sb.tp.nc = true; sb.follow = false; assert.equal(f(), false);
 });
-test('build 805 pins: BUILD, sw cache, CHANGES, client v=40', () => {
+test('build 805 pins: BUILD, sw cache, CHANGES, client v=41 (since 806)', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 805); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.ok(/\[805, '11 Dec', \['Ableton Link can now run on the native engine/.test(PAGE));
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=40'") && H.read('sw.js').includes("'./thunder-core-client.js?v=40'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=41'") && H.read('sw.js').includes("'./thunder-core-client.js?v=41'"));
 });
