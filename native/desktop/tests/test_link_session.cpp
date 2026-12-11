@@ -140,7 +140,9 @@ int main() {
     a.tick(); CHECK(has(out.last("thunder:link-state"), "\"playing\":true"), "real: playing after start: %s", out.last("thunder:link-state").c_str());
     a.tick(); const std::string tm = out.last("thunder:link-time");
     CHECK(has(tm, "\"beat\":") && has(tm, "\"phase\":") && has(tm, "\"tempo\":111"), "real: time message: %s", tm.c_str());
-    a.stop(); a.tick(); CHECK(has(out.last("thunder:link-state"), "\"playing\":false"), "real: stopped");
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));   // past the start's time: Link keeps the start / stop state with the later timestamp, so a stop stamped before a scheduled start can lose to it (seen on Windows CI)
+    a.stop(); bool stopped = false; for (int i = 0; i < 40 && !stopped; i++) { a.tick(); stopped = has(out.last("thunder:link-state"), "\"playing\":false"); if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(25)); }
+    CHECK(stopped, "real: stopped: %s", out.last("thunder:link-state").c_str());
     // two peers in one process (Link finds the other over the loopback / a local multicast interface when the machine has one)
     Out outB; LinkSession b(defaultLinkBackend(), [&](const char* c, const std::string& j) { outB.add(c, j); }, 0);
     a.setTempo(111); b.enable(true, 0); a.sync(true); b.sync(true);
