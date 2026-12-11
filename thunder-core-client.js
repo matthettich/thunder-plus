@@ -448,19 +448,20 @@
     });
     on('err', function (m) {
       if (!m) return;
+      if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }   // build 801: a refused hand-played note is that note only
       if (m.fatal) return died('' + (m.where || 'error'));
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false;   // (the shell's follow is off again with the engine)
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; noteReset();   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; CK.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -526,6 +527,7 @@
     NC.shellBuild = r.build != null ? String(r.build) : r.appBuild != null ? String(r.appBuild) : r.ver != null ? String(r.ver) : '';   // 5 Dec: for the playback report's native clock block only
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
+    NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
     ckTimer(clockFollowCap());   // MIDI CLOCK FOLLOW: a look every 500 ms (the Sequencer setting has no hook)
     h7Hello(r);   // PC7: the audio / input bodies of the hello reply (an Android shell has none: nothing happens)
     log('native core client: on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ')'); plog('on (' + NC.hostName + ', ' + sr + ' Hz, core ' + NC.core + ') at ' + ms(nowMs()) + ', hello answered after ' + ms(D.replyAt - D.helloAt));
@@ -1081,6 +1083,53 @@
     var r = +m.row; if (!isFinite(r) || r < 0) return;
     CK.pendAdopt = false; NC.adopt({ row: r, reason: 'clock' });
   }
+  /* HAND-PLAYED NOTES (build 801; hello caps.noteOn; native live.h "HAND-PLAYED NOTES", docs/port/NOTE-ON-BRIDGE.md on `native`): a pad or key the player holds by hand sounds through the CORE (the track's strip, effects, chains, meters, master)
+     instead of the page's own AudioContext. NC.noteOn(o) sends `note.on {track, pad, note, vel, pan, col, flags}` and returns a handle (or null: the page plays it as before); NC.noteOff(handle) sends `note.off {track, cols}` for a held key.
+     Only while ALL hold: the shell says caps.noteOn (and has not refused a note.on this attach), the engine is up and not lost, native is the wanted engine (wanted()), nothing forces the old engine (host.blocked()), no pad problem,
+     the song's latest settled verdict (for the song now open, a verdict that survives a stop: the core holds the song loaded) is ok (a song that fell back plays on the page, so its keys do too), and the pad itself is in the core
+     (P.sent: the page's render was put; a pad the core does not hold would be silent there). A held key takes one of 8 columns (`col`) of its track so its note.off releases only it; none free = the page plays that key.
+     Not sent here, so the caller keeps them on the page: previews with no track (the dry preview), MIDI-only instruments, live engines (bass / voice / x engines), sliced or SYNC instruments (the core's note.on has no chop / offset),
+     an instrument with a start OFFSET, and a short (not held) synth-slot note (its gate is the page's). The pad flash, the Synth page's meter and MIDI thru stay on the page (D16).
+     `err` events (where 'note.on' / 'note.off') are non-fatal: E_BUSY and the like drop that note (never queued, never retried); "not in the live API" (an older shell) stops all further note.on this attach. */
+  var NO = { cols: {}, errN: 0, refused: false, epoch: 0 };
+  function noteOnCap() { return !!(NC.on && NC.caps && NC.caps.noteOn === true && !NO.refused); }
+  function noteReady(pad) {
+    if (!noteOnCap() || !tc || !host || down() || NC.padProblem) return false;
+    try {
+      if (!wanted()) return false;
+      if (host.blocked && host.blocked()) return false;
+      if (!(verdict && verdict.ok && !verdict.pending && !noVerdict(verdict) && verdict.sref === host.S())) return false;
+      return pad == null || P.sent.has(pad | 0);
+    } catch (e) { return false; }
+  }
+  NC.noteOnOk = function (pad) { return noteReady(pad); };
+  function numIn(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+  NC.noteOn = function (o) {
+    if (!o || !noteReady(o.pad)) return null;
+    var track = o.track | 0, pad = o.pad | 0;
+    if (!(o.track >= 0 && track <= 31) || !(o.pad >= 0 && pad <= 255)) return null;
+    var col = -1;
+    if (o.hold) {
+      var used = NO.cols[track] | 0; for (var k = 0; k < 8; k++) if (!(used & (1 << k))) { col = k; break; }
+      if (col < 0) return null;   // all eight held: the page plays this one
+      NO.cols[track] = used | (1 << col);
+    }
+    var pan = o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128));
+    var m = { t: 'note.on', track: track, pad: pad, note: numIn(o.note, 0, 127, 48), vel: numIn(o.vel, 0, 1, 1), pan: pan, col: col, flags: (o.poly ? 1 : 0) | (o.rev ? 2 : 0) };
+    send(m);
+    return { track: track, col: col, epoch: NO.epoch };
+  };
+  NC.noteOff = function (h) {
+    if (!h || h.epoch !== NO.epoch) return;   // a handle from before a reset: its voices went with the engine
+    if (h.col >= 0) NO.cols[h.track] = (NO.cols[h.track] | 0) & ~(1 << h.col);
+    if (!tc || !NC.on || h.col < 0 || down()) return;
+    send({ t: 'note.off', track: h.track, cols: 1 << h.col });
+  };
+  function noteReset() { NO.cols = {}; NO.epoch++; }   // an engine down / rebuilt, a detach: nothing is held any more
+  function onNoteErr(m) {
+    if (NO.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
+    if (m.where === 'note.on' && /not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) NO.refused = true;
+  }
   function mtrNote(force) {
     ckNote(); metNote(false); llNote(false);
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
@@ -1097,7 +1146,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; send(m);
   }
-  function mtrReset() { MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { noteReset(); NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
