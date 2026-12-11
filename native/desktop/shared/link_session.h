@@ -117,6 +117,9 @@ class LinkSession {
   bool on_ = false, haveLast_ = false; LinkSnap last_;
   std::mutex pm_; std::condition_variable pcv_; bool stop_ = false; std::thread poll_;
   std::atomic<bool> onA_{false}, syncA_{false}; std::atomic<int> peersA_{0};   // n1/link-engine: what the audio side may read (written under m_ by enable / sync / the poll)
+  // n1/link-tempo-reapply: under m_ (control side only)
+  static constexpr double kReapplyWindowUs = 1e6;   // the first second after enable
+  bool reapply_ = false; double wantTempo_ = 0, enableUs_ = 0;
   LinkClockFilter filt_;                                                        // AUDIO only
 };
 
