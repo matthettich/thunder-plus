@@ -66,8 +66,10 @@ class Morph : public WModule {
         if (++cr == H) { cr = 0; frame(c1, N, mode, mo, sh, ks, fz); }
       } else oR[i] = (float)y;
     }
-    cl_ = cl; cr_ = cr;
+    cl_ = cl; cr_ = cr; fz_ = fz;
   }
+  // the JS show: [the frame size in use (0 before the first block), Freeze (0 / 1 / 2) as last run]; nothing starts over (n1/chains-show)
+  int show(float* out, int max) override { if (max < 2) return 0; out[0] = (float)N_; out[1] = (float)fz_; return 2; }
  private:
   void frame(MorphChan& c, int N, int mode, double mo, double sh, double ks, int fz) {
     const int H = N >> 2, K = (N >> 1) + 1; const float* W = W_; F32& x = c.x; F32& ar = c.ar; F32& ai = c.ai; F32& br = c.br; F32& bi = c.bi; F32& yr = c.yr; F32& yi = c.yi;
@@ -129,7 +131,7 @@ class Morph : public WModule {
     for (int i = 0; i < H; i++) oq[i] = (double)acc[i];
     std::memmove(acc.get(), acc.get() + H, sizeof(float) * (size_t)(N - H)); for (int i = N - H; i < N; i++) acc[i] = 0;
   }
-  MorphChan c_[2]; FFTR::Job job_; const FFTR* fft_[3]; const float* win_[3]; const FFTR* fft_cur_ = nullptr; const float* W_ = nullptr; int N_ = 0, cl_ = 0, cr_ = 0;
+  MorphChan c_[2]; FFTR::Job job_; const FFTR* fft_[3]; const float* win_[3]; const FFTR* fft_cur_ = nullptr; const float* W_ = nullptr; int N_ = 0, cl_ = 0, cr_ = 0, fz_ = 0;
 };
 
 // ---- Resample -------------------------------------------------------------------------------------------------------------------------------------------------

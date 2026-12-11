@@ -102,6 +102,13 @@ static double peak_of(const float* x, size_t n) { size_t i; double p = 0; for (i
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
 static void test_static(void) {
   CHECK(thunder_live_abi() == THUNDER_LIVE_ABI, "abi");
+  /* n1/caps2 (live.h CAPS2): the second caps word exists, needs no handle, and has no bit yet (bit 0 THUNDER_LIVE_CAP2_RESERVED0 is reserved) */
+#ifndef THUNDER_LIVE_CAPS2
+#error "live.h must define THUNDER_LIVE_CAPS2 (n1/caps2)"
+#endif
+  CHECK(THUNDER_LIVE_CAP2_RESERVED0 == 1u, "caps2 bit 0 is the reserved one");
+  CHECK(thunder_live_caps2() == 0u, "caps2 is 0 in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  CHECK(thunder_live_caps2() == thunder_live_caps2(), "caps2 is a constant of the build");
   { const uint32_t c = thunder_live_caps();
     CHECK(c & THUNDER_LIVE_CAP_MASTER_SWAP, "P5 sets CAP_MASTER_SWAP");
     CHECK(c & THUNDER_LIVE_CAP_TAKE, "pad_take is built");

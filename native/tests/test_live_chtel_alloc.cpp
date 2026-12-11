@@ -37,8 +37,10 @@ int main() {
 #ifndef ALLOC_AUDIT
   std::printf("live_chtel_alloc: skipped (needs glibc without a sanitizer)\n"); return 77;
 #else
+  // the Meter / Limiter song, then (n1/chains-show) the song with every other module type that has a show()
+  for (int song = 0; song < 2; song++) {
   Host H(opts(THUNDER_LIVE_F_CHAINS | THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_METERS | THUNDER_LIVE_F_MASTER, 4096)); if (!H.h) return 1;
-  if (H.song(chtelSong()) != 0) { std::printf("song failed\n"); return 1; }
+  if (H.song(song ? chtelShowSong() : chtelSong()) != 0) { std::printf("song failed\n"); return 1; }
   ChTap tap; H->setTestTap(chTapFn, &tap);
   if (H->play(playOpts(THUNDER_LIVE_NOW)) != 0) { std::printf("play failed\n"); return 1; }
   if (H->chainsTel(1, -1, 30) != 0) return 1;
@@ -57,10 +59,11 @@ int main() {
     g_cnt = 0; g_on = 1; quanta(40); g_on = 0; n2 += g_cnt;
     while (H->chainsTelPoll(f.get()) == 1) { f->size = sizeof *f; }
   }
-  std::printf("live_chtel_alloc: %zu frames in 400 quanta, %lu allocator calls on the audio path (edges: %lu)\n", frames, n, n2);
+  std::printf("live_chtel_alloc (song %d): %zu frames in 400 quanta, %lu allocator calls on the audio path (edges: %lu)\n", song, frames, n, n2);
   H->setTestTap(nullptr, nullptr);
   if (frames < 25) { std::printf("FAIL: too few frames\n"); return 1; }
   if (n || n2) { std::printf("FAIL: allocation on the audio path; first: %s\n", g_first); return 1; }
+  }
   return 0;
 #endif
 }
