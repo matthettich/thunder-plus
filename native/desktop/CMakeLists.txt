@@ -7,6 +7,9 @@
 # The shells are built only with -DTHUNDER_DESKTOP_SHELL=ON (the native-desktop workflow); the existing core jobs build the library and its tests only.
 option(THUNDER_DESKTOP_SHELL "Build the WebView2 (Windows) / WKWebView (Mac) shell executable" OFF)
 set(THUNDER_WEBVIEW2_DIR "" CACHE PATH "The extracted Microsoft.Web.WebView2 NuGet package (the folder holding build/native)")
+# n1/desktop-link: Ableton Link in the shells (parity 7). The SDK is GPL-2.0-or-later (link/NOTICE.md): ON for the owner's own builds, OFF (-DTHUNDER_WITH_LINK=OFF) for a closed build, as THUNDER_WITH_LXR.
+option(THUNDER_WITH_LINK "Build Ableton Link into the desktop shell library (GPL-2.0-or-later SDK, fetched at the tag pinned in link/fetch-sdk.sh)" ON)
+set(THUNDER_LINK_SDK_DIR "" CACHE PATH "An existing Ableton Link SDK checkout (with its asio submodule); empty: link/sdk if fetched there, else it is cloned into the build folder")
 set(THUNDER_APP_VERSION "0.0.0-native" CACHE STRING "The version the shells report to the page (window.thunderDesktop.updates.state().version)")
 
 get_filename_component(TPD_REPO "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
@@ -22,6 +25,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 
 find_package(Threads REQUIRED)
 add_library(thunder_desktop_shared STATIC
+  shared/link_session.cpp shared/link_backend.cpp
   shared/app_scheme.cpp shared/put_store.cpp shared/bridge_translator.cpp shared/live_host.cpp shared/bridge_session.cpp shared/desktop_api.cpp shared/text_util.cpp shared/audio_null.cpp shared/shell_core.cpp shared/recovery_store.cpp
   shared/audio_devices.cpp shared/input_capture.cpp shared/midi_registry.cpp shared/launch_args.cpp shared/file_assoc.cpp shared/update_check.cpp shared/window_state.cpp
   ${TPA_CPP}/live_engine.cpp ${TPA_CPP}/live_events.cpp ${TPA_CPP}/songfit.cpp ${TPA_CPP}/pad_filler.cpp)
@@ -35,6 +39,53 @@ target_link_libraries(thunder_desktop_shared PUBLIC thunder_core Threads::Thread
 target_compile_features(thunder_desktop_shared PUBLIC cxx_std_17)
 if(TARGET thunder_lxr)
   target_link_libraries(thunder_desktop_shared PUBLIC thunder_lxr)
+endif()
+if(THUNDER_WITH_LINK)
+  # The pinned tag and commit are read from link/fetch-sdk.sh (one place: the Electron addon uses the same). Cloned with git (every CI runner has it) into the build folder, the commit checked.
+  file(STRINGS "${TPD_REPO}/link/fetch-sdk.sh" _link_tag_l REGEX "^LINK_TAG=")
+  file(STRINGS "${TPD_REPO}/link/fetch-sdk.sh" _link_sha_l REGEX "^LINK_SHA=")
+  string(REGEX REPLACE "^LINK_TAG=" "" TPD_LINK_TAG "${_link_tag_l}")
+  string(REGEX REPLACE "^LINK_SHA=" "" TPD_LINK_SHA "${_link_sha_l}")
+  if(NOT TPD_LINK_TAG OR NOT TPD_LINK_SHA)
+    message(FATAL_ERROR "THUNDER_WITH_LINK: LINK_TAG / LINK_SHA not found in link/fetch-sdk.sh")
+  endif()
+  set(_link_dir "${THUNDER_LINK_SDK_DIR}")
+  if(NOT _link_dir AND EXISTS "${TPD_REPO}/link/sdk/.thunder-sha")
+    file(READ "${TPD_REPO}/link/sdk/.thunder-sha" _have_sha)
+    string(STRIP "${_have_sha}" _have_sha)
+    if(_have_sha STREQUAL TPD_LINK_SHA)
+      set(_link_dir "${TPD_REPO}/link/sdk")
+    endif()
+  endif()
+  if(NOT _link_dir)
+    set(_link_dir "${CMAKE_BINARY_DIR}/link-sdk")
+    if(NOT EXISTS "${_link_dir}/.thunder-sha")
+      find_package(Git REQUIRED)
+      file(REMOVE_RECURSE "${_link_dir}")
+      message(STATUS "Link: cloning Ableton/link ${TPD_LINK_TAG} into ${_link_dir}")
+      execute_process(COMMAND "${GIT_EXECUTABLE}" clone --quiet --depth 1 --branch "${TPD_LINK_TAG}" --recurse-submodules --shallow-submodules https://github.com/Ableton/link.git "${_link_dir}" RESULT_VARIABLE _rc ERROR_VARIABLE _err)
+      if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR "THUNDER_WITH_LINK: could not clone the Ableton Link SDK (${_err}). Pass -DTHUNDER_LINK_SDK_DIR=<a checkout> or -DTHUNDER_WITH_LINK=OFF.")
+      endif()
+      execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${_link_dir}" rev-parse HEAD OUTPUT_VARIABLE _got OUTPUT_STRIP_TRAILING_WHITESPACE)
+      if(NOT _got STREQUAL TPD_LINK_SHA)
+        file(REMOVE_RECURSE "${_link_dir}")
+        message(FATAL_ERROR "THUNDER_WITH_LINK: ${TPD_LINK_TAG} is ${_got}, expected ${TPD_LINK_SHA}: not building against it")
+      endif()
+      file(WRITE "${_link_dir}/.thunder-sha" "${TPD_LINK_SHA}\n")
+    endif()
+  endif()
+  if(NOT EXISTS "${_link_dir}/AbletonLinkConfig.cmake")
+    message(FATAL_ERROR "THUNDER_WITH_LINK: no Link SDK in ${_link_dir}")
+  endif()
+  include("${_link_dir}/AbletonLinkConfig.cmake")   # defines Ableton::Link (headers, platform defines, the bundled asio)
+  # Link's headers are only included by shared/link_backend.cpp. NOMINMAX / WIN32_LEAN_AND_MEAN (PUBLIC, MSVC) are what asio expects too; Link pins _WIN32_WINNT itself.
+  set_source_files_properties(shared/link_backend.cpp PROPERTIES COMPILE_DEFINITIONS THUNDER_HAVE_LINK=1)
+  target_link_libraries(thunder_desktop_shared PRIVATE Ableton::Link)
+  if(WIN32)
+    target_link_libraries(thunder_desktop_shared PUBLIC ws2_32 iphlpapi)
+  endif()
+  message(STATUS "Link: Ableton Link ${TPD_LINK_TAG} built into the desktop shell library (${_link_dir})")
 endif()
 if(APPLE)
   # live_engine.cpp's clock (monoNs: the `nowNs` of every clock event) must be the shell's own (hostNowNs, CLOCK_UPTIME_RAW), which stamps `wallNs`: shared/apple_clock_shim.h. The Android file is not edited.
@@ -59,6 +110,7 @@ endif()
 
 if(THUNDER_BUILD_DESKTOP_TESTS)
   set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check input_latency)
+  list(APPEND TPD_TESTS link_session)
   list(APPEND TPD_TESTS midi_manager midi_slots song_corpus window_state pad_set start_rollback cxx_eh thread_guard clock_follow_session)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
@@ -72,7 +124,11 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   # The Windows / macOS CI jobs build their test targets BY NAME (native-desktop.yml): building desktop_api's test also builds the render-write test (P1-1), so ctest finds it there too
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   add_dependencies(test_desktop_desktop_api test_desktop_song_corpus)   # the song-file gate (every bundled song plays natively, no fallback): built with desktop_api, so the Mac / Windows jobs run it too
+  add_dependencies(test_desktop_desktop_api test_desktop_link_session)   # n1/desktop-link: built with desktop_api, so the Mac / Windows jobs run it too (the real Link SDK on their runners)
   add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
+  if(THUNDER_WITH_LINK)   # n1/desktop-link: the real-Link tests must run (not skip) in a build that has the SDK
+    set_tests_properties(desktop_link_session PROPERTIES ENVIRONMENT THUNDER_EXPECT_LINK=1)
+  endif()
   if(THUNDER_DSP_PREBUILT_DIR)   # W-TFX: the effects come from clang-cl-built libraries: the shell's test must see them
     set_tests_properties(desktop_tfx PROPERTIES ENVIRONMENT THUNDER_EXPECT_TFX=1)
   endif()

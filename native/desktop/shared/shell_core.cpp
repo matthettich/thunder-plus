@@ -20,6 +20,7 @@ ShellCore::ShellCore(IPlatform* plat, Options opt)
     : opt_(std::move(opt)), recovery_(under(opt_.dataDir, "recovery")),
       api_(plat, [this](const std::string& j) { toPage(j); }, [&] {
         DesktopApi::Config c; c.version = opt_.version; c.asyncIo = true; c.autoUpdateCheck = opt_.autoUpdateCheck; c.sweep = opt_.sweep;   // T-1: the disk work is off the UI thread
+        c.linkBackend = opt_.link ? opt_.link : (!opt_.nullAudio && !opt_.sweep && !opt_.selfTest && linkBuiltIn()) ? LinkBackendFactory([] { return defaultLinkBackend(); }) : LinkBackendFactory();
         c.allowFile = under(opt_.dataDir, "allowed-paths.txt");
         c.onSaved = [this] { recovery_.drop(); };   // a saved project makes the last recovery copy older than the file
         return c; }()) {
