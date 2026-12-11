@@ -377,7 +377,7 @@ class LiveHost {
   /* M2 */ void postMasterMeters(int64_t qEnd);                  // AUDIO, step 9 after postChainsMeters: MASTERM for each message the mastering processor made (MasterProcessor::popMeter); nothing while unwatched
   /* M1 */ void postFxMeters(int64_t qEnd);                       // AUDIO, step 9 after postMeters: FXLVL / FXDYN for the watched hosts only (a copy of FxHost's own post; no pop for an unwatched host)
   // ---- C2: the chains host (audio) ----
-  void commitChains(ChainsPlan* p);                                    // AUDIO: ChainsHost::commit + the whole-patch count (V3a)
+  void commitChains(ChainsPlan* p, bool ramp = false);                 // AUDIO: ChainsHost::commit + the whole-patch count (V3a); ramp: the 20 ms CHN switch crossfade (n1/chn-ramp: a ChainsCommit)
   void applyChainParams(uint32_t n);                                    // step 1, after the commands (and after a stalled play has started): drain chainParams_ into ChainsHost::param
   // ---- P4: MIDI (audio) ----
   void midiOp(bool start, int spp);                           // step 1: queue a MIDI Start (play) or Stop (stop command) for step 4, in the order the commands were applied

@@ -1507,7 +1507,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       break; }
     case LiveCmdType::ChainsCommit: {   // R7: commit at the top of the quantum; the plan comes back through chBack_ (ONE plan is in flight: room is guaranteed)
       ChainsPlan* cp = static_cast<ChainsPlan*>(c.p);
-      commitChains(cp);
+      commitChains(cp, true);   // n1/chn-ramp: a publish while playing: a track whose node comes or goes crossfades over 20 ms (chost.h THE CHN SWITCH RAMP); a play's plan stays the hard switch
       const bool ok = chBack_.push(cp); assert(ok); (void)ok;
       break; }
     case LiveCmdType::Meters:
@@ -1626,7 +1626,7 @@ void LiveHost::applyPdc(int64_t qStart, bool glide) {
 }
 // At most `n` records: the ones that were in the ring BEFORE this quantum's command loop began (C2 L1). The producer pushes a ChainsCommit (or a Play with a plan) BEFORE the records that follow it, so every record seen by the snapshot
 // has its commit already visible to the command loop that runs after the snapshot; a record pushed later (with a commit the loop did not see) waits for the next quantum, where it meets the new patch.
-void LiveHost::commitChains(ChainsPlan* p) { if (!chains_) return; if (p && !p->noop() && p->full()) chFullApplied_++; chains_->commit(p, *mix_); }
+void LiveHost::commitChains(ChainsPlan* p, bool ramp) { if (!chains_) return; if (p && !p->noop() && p->full()) chFullApplied_++; chains_->commit(p, *mix_, ramp); }
 void LiveHost::applyChainParams(uint32_t n) {
   LiveChainParam r;
   while (n-- && chainParams_.pop(r)) {

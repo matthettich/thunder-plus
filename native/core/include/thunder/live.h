@@ -72,7 +72,8 @@
                 have fixed sizes, the same on wasm32 and 64-bit (no pointer, no size_t, no long): see EVENTS. A function a build does not have is not exported; the
                 caps word says which optional parts the build has.
 
-   NOT IN THIS API  the 20 ms CHN switch ramp (a song that uses it is not yet played by this host; the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
+   NOT IN THIS API  (the 20 ms CHN switch ramp IS built since n1/chn-ramp: a PLAYING song_publish that turns a track's chain on or off crossfades it, chost.h THE CHN SWITCH RAMP; nothing to call);
+                (the chains sidechain taps and sends, C3, ARE built: THUNDER_LIVE_CAP_CHAINS_SC; the pump service() driver, C4, IS built:
                 thunder_live_collect makes a live chain's pump spares, ChainsHost::serviceSpares; Resample takes, C4, ARE built: thunder_live_resample_poll, section 6c); the U04 drum module (U04's
                 seam is not wired; live transpose is NOT the drum module's: it is thunder_live_lxp, THUNDER_LIVE_CAP_LXP); a live swap of pump effects (D1; psetPump exists in C++, but one command would be 1.1 KB); note.on / note.off
                 from the host ARE built since n1/note-on (thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON; previews, the pad flash of a hand-played note and MIDI thru stay with the page: D16); MIDI in (the shells', to the page), Link, recording, input metering; pad renders, song renders and
@@ -618,7 +619,8 @@ int thunder_live_master_config(thunder_live* L, const uint8_t* mst_json, size_t 
    and the next publish or play tries again. TRANSPORT (the page's chainsTempo): a play sends {tempo = the Seq's, playing true} to every node (startN + 1; a host that was already playing goes through not playing first,
    as the page's tStart does), a stop (and the 0.3 s timer after ENDED, as the page's tStop) {playing false}; HELD keeps playing until the stop; a tempo change reaches the nodes as the sequencer's tempo event. A play and a stop
    clear the events waiting for their quantum. The host starts not playing. EVENTS: the tracker's BYP (chc) and tempo events reach the nodes at the quantum the page's rules give (chost.h EVENTS). SIDECHAIN (C3, THUNDER_LIVE_CAP_CHAINS_SC): taps and sends
-   as the page wires them (chost.h SIDECHAIN). NOT IN THIS VERSION: the 20 ms CHN switch ramp. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
+   as the page wires them (chost.h SIDECHAIN). THE CHN SWITCH (n1/chn-ramp): a PLAYING song_publish whose plan gives a track a node or takes its node away crossfades the track's dry sound and the chain's
+   return over 20 ms, as the page's chnIn / chnOut (linear, from the value now; a node that goes keeps running until its return has faded out); a play's plan is the hard switch, as the page's routing set before it. (Resample takes ARE built: section 6c, thunder_live_resample_poll; the pump spare service is built: thunder_live_collect, C4.) */
 
 /* CONTROL. Moves parameters of the playing chains NOW, before the shell's next song_publish (the page's `chnDiff` ops `param`: {"op":"param","id":"vcf1","name":"cutoff","value":0.4}): `ops_json` is a JSON ARRAY of
    such ops (the page's own shape: id, name, value; other fields are ignored), ALL OR NOTHING. Every node gets every op (each holds the whole patch). The shell still publishes the song afterwards: that publish then finds

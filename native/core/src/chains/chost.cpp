@@ -22,11 +22,15 @@ ChainsPlan::~ChainsPlan() {
 }
 
 ChainsHost::ChainsHost(double sampleRate, size_t budgetBytes, bool live) : sr_(sampleRate), q_(128.0 / sampleRate), budget_(budgetBytes ? budgetBytes : kChainsHostDefaultBudget), live_(live), ev_(new (std::nothrow) Ev[kChainsHostEvents]),
-      sendBuf_(new (std::nothrow) float[(size_t)(1 + kSongNT) * chains::kSends * chains::kBlock]()) {   // C3: the sends (about 135 KB), zeroed
+      sendBuf_(new (std::nothrow) float[(size_t)(1 + kSongNT) * chains::kSends * chains::kBlock]()),   // C3: the sends (about 135 KB), zeroed
+      xfBuf_(new (std::nothrow) float[(size_t)4 * chains::kBlock]()) {   // n1/chn-ramp: the dry pair and the old node's pair
   if (live_) takes_.reserve(kChainsHostTakes);   // C4 (control thread, before any audio)
+  { const long n = std::lround(0.02 * sampleRate); xfN_ = n > 0 ? (int)n : 1; }   // the page's XF = 0.02 s
 }   // (on the heap: a 1 MB stack (MSVC) must not hold 160 KB per host)
 void ChainsHost::serviceNan() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().serviceNanRemakes(); }
-void ChainsHost::serviceSpares() { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.drainTakes(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h); the Resample takes first (RESAMPLE TAKES)
+void ChainsHost::serviceSpares() {
+  { chains::ChainsNode* g; while (grave_.pop(g)) { drainNode(g); delete g; } }   // n1/chn-ramp: the old nodes whose fade ended (their takes first, as settle() does for a removed node)
+  for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) { chains::ChainsEngine& e = ctlNode_[t]->engine(); e.drainTakes(); e.serviceSparesOf(e.currentPatch()); } }   // C4 (chost.h); the Resample takes first (RESAMPLE TAKES)
 
 // ---- C4: Resample takes (control thread; chost.h RESAMPLE TAKES) ----------------------------------------------------------------------------------------------
 // index.html resampleIn: peak = a => { let p = 0; for (let i = 0; i < a.length; i += 7){ const x = Math.abs(a[i]); if (x > p) p = x; } return p; }, v.peak = Math.max(peak(v.L), peak(v.R))
@@ -50,7 +54,10 @@ bool ChainsHost::popTake(ChainsTake* out) {
   *out = std::move(takes_.front()); takes_.erase(takes_.begin());
   return true;
 }
-ChainsHost::~ChainsHost() { for (int t = 0; t < kSongNT; t++) delete node_[t]; }
+ChainsHost::~ChainsHost() {
+  for (int t = 0; t < kSongNT; t++) { delete node_[t]; delete xf_[t].oldNode; }   // n1/chn-ramp: a node still fading out, and those waiting in the ring
+  chains::ChainsNode* g; while (grave_.pop(g)) delete g;
+}
 
 // pass() (index.html:25909-25913, busStemPlan :25816-25820, busClosure :25823-25827)
 uint32_t ChainsHost::keepMask(const BusPlan& plan, uint32_t audible, uint32_t noteTracks) {
@@ -167,20 +174,34 @@ void ChainsHost::applyTransport(ChainsNode& n) {   // the page's {tempo, lpb, ti
   t.tempo = tp_.tempo; t.lpb = tp_.lpb; t.ticks = tp_.ticks; t.playing = playing_;
   e.setTransport(t);
 }
-void ChainsHost::commit(ChainsPlan* p, Mixer& mix) {
+void ChainsHost::commit(ChainsPlan* p, Mixer& mix, bool ramp) {
   if (!p || p->noop_ || p->committed_) return;
   p->committed_ = true; p->nOldNode_ = 0; p->nOldPatch_ = 0;
+  ramp = ramp && live_;   // n1/chn-ramp: only a live host crossfades (an offline render is the page's render: routing set before it starts)
   const bool moved = !tpSet_ || p->newSong_;
   if (moved) { tp_ = p->song_; tpSet_ = true; }
   for (int i = 0; i < p->nTrk_; i++) {
     ChainsPlan::Trk& k = p->trk_[i]; const int t = k.track;
-    if (k.remove) { if (node_[t]) p->oldNode_[p->nOldNode_++] = node_[t]; node_[t] = nullptr; continue; }
-    if (k.fresh) { if (node_[t]) p->oldNode_[p->nOldNode_++] = node_[t]; node_[t] = k.fresh; k.fresh = nullptr; applyTransport(*node_[t]); }
+    Xf& x = xf_[t];
+    if (k.remove) {
+      if (ramp && node_[t]) {   // n1/chn-ramp, chnOut: the node keeps running as the old one, its return fading out, the dry path fading back in
+        if (x.oldNode) p->oldNode_[p->nOldNode_++] = x.oldNode;   // an older one still fading: cut (see chost.h)
+        x.oldNode = node_[t]; x.old.snap(x.wet.cur()); x.old.go(0.f, xfN_); x.wet.snap(0.f); x.dry.go(1.f, xfN_);
+      } else if (node_[t]) p->oldNode_[p->nOldNode_++] = node_[t];
+      node_[t] = nullptr; continue;
+    }
+    if (k.fresh) {
+      const bool fadeIn = ramp && !node_[t];   // n1/chn-ramp, chnIn: the fresh node's return fades in from 0, the dry path out
+      if (node_[t]) p->oldNode_[p->nOldNode_++] = node_[t]; node_[t] = k.fresh; k.fresh = nullptr; applyTransport(*node_[t]);
+      if (fadeIn) { x.wet.snap(0.f); x.wet.go(1.f, xfN_); x.dry.go(0.f, xfN_); }
+    }
     else if (k.patch && node_[t]) { p->oldPatch_[p->nOldPatch_++] = node_[t]->engine().swapPatch(k.patch); k.patch = nullptr; applyTransport(*node_[t]); }   // swapPatch applied the SAVED transport: the song's goes over it again
     if (node_[t]) { int bm[kMixFeedMax]; for (int j = 0; j < k.nBus; j++) bm[j] = k.busMap[j]; node_[t]->engine().setBusMap(bm, k.nBus); }
   }
   nNodes_ = 0; for (int t = 0; t < kSongNT; t++) if (node_[t]) { nNodes_++; if (moved) applyTransport(*node_[t]); }
-  for (int t = 0; t < kSongNT; t++) mix.setChain(t, node_[t] ? &ChainsHost::hook : nullptr, node_[t] ? this : nullptr);
+  // n1/chn-ramp: a hard commit ends every ramp (an old node goes back in this plan); a ramped one leaves the tracks it did not touch as they were. A track keeps its hook while its old node fades.
+  if (!ramp) for (int t = 0; t < kSongNT; t++) { Xf& x = xf_[t]; if (x.oldNode) { p->oldNode_[p->nOldNode_++] = x.oldNode; x.oldNode = nullptr; } x.old.snap(0.f); x.wet.snap(node_[t] ? 1.f : 0.f); x.dry.snap(node_[t] ? 0.f : 1.f); }
+  for (int t = 0; t < kSongNT; t++) { const bool on = node_[t] || xf_[t].oldNode; mix.setChain(t, on ? &ChainsHost::hook : nullptr, on ? this : nullptr); }
   // C3: the taps and the sends of this patch (a plan that keeps the patch carries them too: a Source edited by `param` makes a keep-patch plan with the new patch)
   mix_ = &mix; tapMask_ = nNodes_ ? p->taps_ : 0; sendOn_ = nNodes_ > 0 && p->sends_;
   mix.setTaps(tapMask_); mix.setBlockHook(&ChainsHost::blockHook, this);
@@ -234,6 +255,13 @@ bool ChainsHost::event(const SeqEvent& e) {
   return put(v);
 }
 void ChainsHost::beginBlock(int64_t frame) {
+  // n1/chn-ramp: an old node whose fade ended goes to the control thread (serviceSpares deletes it), and its track's hook with it when no node came meanwhile. Here, between blocks, never inside Mixer::render.
+  for (int t = 0; t < kSongNT; t++) { Xf& x = xf_[t];
+    if (!x.oldNode || x.old.moving()) continue;
+    if (!grave_.push(x.oldNode)) continue;   // the ring is full (the control loop has not run): it stays, silent (old = 0), and is retried next block
+    x.oldNode = nullptr; x.old.snap(0.f);
+    if (!node_[t] && mix_) mix_->setChain(t, nullptr, nullptr);
+  }
   if (!ev_) return;
   int n = 0;
   while (n < nEv_ && ev_[n].due <= frame) {
@@ -254,32 +282,60 @@ static inline void peakMax(const float* L, const float* R, int frames, float& mL
   mL = a; mR = b;
 }
 
-void ChainsHost::hook(void* user, int track, float* L, float* R, int frames, double, const MixFeed* feeds, int nFeeds) {
-  ChainsHost* h = static_cast<ChainsHost*>(user);
-  if (track < 0 || track >= kSongNT) return;
-  ChainsNode* nd = h->node_[track]; if (!nd) return;
-  const std::vector<int>& bm = nd->engine().busMap();
-  const float* fp[2 * kMixFeedMax]; int nf = nFeeds < kMixFeedMax ? nFeeds : kMixFeedMax; if (nf < 0) nf = 0;
-  for (int j = 0; j < nf; j++) { fp[2 * j] = feeds[j].L; fp[2 * j + 1] = feeds[j].R; if (j >= (int)bm.size() || bm[(size_t)j] != feeds[j].track) h->st_.feedMismatch++; }
-  const bool tap = (h->pkWatch_ >> track) & 1u;   // M3: only a watched track pays for the peak scans
-  if (tap) peakMax(L, R, frames, h->pk_[track][0], h->pk_[track][1]);
+// One node's block, in place on L / R. primary: the track's node (the bus's feeds, the sends); else a CHN-ramp old node (no feeds: the bus plan no longer has it; no sends: it no longer sends nor hears them)
+void ChainsHost::runNode(ChainsNode* nd, int track, float* L, float* R, int frames, const MixFeed* feeds, int nFeeds, bool primary) {
+  const float* fp[2 * kMixFeedMax]; int nf = 0;
+  if (primary) {
+    const std::vector<int>& bm = nd->engine().busMap();
+    nf = nFeeds < kMixFeedMax ? nFeeds : kMixFeedMax; if (nf < 0) nf = 0;
+    for (int j = 0; j < nf; j++) { fp[2 * j] = feeds[j].L; fp[2 * j + 1] = feeds[j].R; if (j >= (int)bm.size() || bm[(size_t)j] != feeds[j].track) st_.feedMismatch++; }
+  }
   chains::NodeIn in; in.inL = L; in.inR = R; in.feeds = nf ? fp : nullptr; in.nFeeds = nf;
   chains::NodeOut out; out.L = L; out.R = R;   // in place: p1 copies the input into its own buffers first and writes the output last
   // C3 TAPS: input 2, one pointer per track (channel k = track k: the engine has no tapMap), the mixer's down-mix of this quantum or null (the engine reads zeros)
   const float* tp[kSongNT];
-  if (h->tapMask_ && h->mix_) { for (int t = 0; t < kSongNT; t++) tp[t] = h->mix_->tap(t); in.taps = tp; in.nTaps = kSongNT; }
+  if (tapMask_ && mix_) { for (int t = 0; t < kSongNT; t++) tp[t] = mix_->tap(t); in.taps = tp; in.nTaps = kSongNT; }
   // C3 SENDS: input 3 = the sum of last block's sends (blockHook); output 1 = this node's own buffer, summed by the next blockHook. One quantum at most (sendLong).
   float* so[chains::kSends]; const float* si[chains::kSends];
-  if (h->sendOn_) {
+  if (primary && sendOn_) {
     if (frames <= chains::kBlock) {
-      for (int k = 0; k < chains::kSends; k++) { si[k] = h->sendBuf_.get() + (size_t)k * chains::kBlock; so[k] = h->sendBuf_.get() + ((size_t)(1 + track) * chains::kSends + (size_t)k) * chains::kBlock; }
-      in.sends = si; in.nSends = chains::kSends; out.sends = so; out.nSends = chains::kSends; h->sendW_ |= 1u << track;
-    } else h->st_.sendLong++;
+      for (int k = 0; k < chains::kSends; k++) { si[k] = sendBuf_.get() + (size_t)k * chains::kBlock; so[k] = sendBuf_.get() + ((size_t)(1 + track) * chains::kSends + (size_t)k) * chains::kBlock; }
+      in.sends = si; in.nSends = chains::kSends; out.sends = so; out.nSends = chains::kSends; sendW_ |= 1u << track;
+    } else st_.sendLong++;
   }
   const uint64_t f0 = nd->engine().stats().failedBlocks;
   nd->process(in, out, frames);
-  h->st_.blocks++;
-  if (nd->engine().stats().failedBlocks != f0) h->st_.failedBlocks++;   // the engine cleared its buses: the output above is silence
+  st_.blocks++;
+  if (nd->engine().stats().failedBlocks != f0) st_.failedBlocks++;   // the engine cleared its buses: the output above is silence
+}
+
+void ChainsHost::hook(void* user, int track, float* L, float* R, int frames, double, const MixFeed* feeds, int nFeeds) {
+  ChainsHost* h = static_cast<ChainsHost*>(user);
+  if (track < 0 || track >= kSongNT) return;
+  ChainsNode* nd = h->node_[track]; Xf& x = h->xf_[track];
+  const bool fading = x.oldNode || x.dry.moving() || x.wet.moving();
+  if (!nd && !fading) return;
+  const bool tap = (h->pkWatch_ >> track) & 1u;   // M3: only a watched track pays for the peak scans
+  if (tap) peakMax(L, R, frames, h->pk_[track][0], h->pk_[track][1]);
+  if (fading && (frames > chains::kBlock || frames <= 0)) { x.dry.snap(nd ? 0.f : 1.f); x.wet.snap(nd ? 1.f : 0.f); x.old.snap(0.f); }   // n1/chn-ramp: a call longer than the scratch (not in LiveHost): the ramps end at once
+  if (!(x.oldNode || x.dry.moving() || x.wet.moving()) || frames > chains::kBlock || frames <= 0) {   // the steady state: exactly the hook as it was (an old node left by a long call is silent: old = 0)
+    if (nd) h->runNode(nd, track, L, R, frames, feeds, nFeeds, true);
+  } else {
+    // n1/chn-ramp (chost.h THE CHN SWITCH RAMP): out = dry x in + wet x node(in) + old x oldNode(in), each gain linear per sample (float32, as the page's GainNodes; summed dry, wet, old)
+    float* dL = h->xfBuf_.get(); float* dR = dL + chains::kBlock; float* oL = dR + chains::kBlock; float* oR = oL + chains::kBlock;
+    const size_t nb = sizeof(float) * (size_t)frames;
+    std::memcpy(dL, L, nb); std::memcpy(dR, R, nb);
+    if (x.oldNode) { std::memcpy(oL, L, nb); std::memcpy(oR, R, nb); h->runNode(x.oldNode, track, oL, oR, frames, nullptr, 0, false); }
+    if (nd) h->runNode(nd, track, L, R, frames, feeds, nFeeds, true);
+    for (int i = 0; i < frames; i++) {
+      const float gd = x.dry.at(i), gw = nd ? x.wet.at(i) : 0.f, go = x.oldNode ? x.old.at(i) : 0.f;
+      float l = dL[i] * gd, r = dR[i] * gd;
+      if (nd) { l = l + L[i] * gw; r = r + R[i] * gw; }
+      if (x.oldNode) { l = l + oL[i] * go; r = r + oR[i] * go; }
+      L[i] = l; R[i] = r;
+    }
+    x.dry.step(frames); x.wet.step(frames); x.old.step(frames);
+  }
   if (tap) peakMax(L, R, frames, h->pk_[track][2], h->pk_[track][3]);   // M3: the pair after the node (in place)
 }
 // C3: the start of every Mixer::render (mix.h setBlockHook). The page's sendBus sums every node's output 1 and its DelayNode hands the sum to every node one quantum
