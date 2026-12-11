@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=37';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=38';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -19543,7 +19543,13 @@ function wvLiveMod(m){
     default: return;   // (anything else is not a patch edit: not forwarded)
   }
   if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
+  ncWavesEdit(m, d);
 }
+/* NATIVE CORE, WAVES LIVE EDITS (build 803; hello caps.wavesEdit): while the native engine plays the song, each edit the waves screen sends to its live nodes also goes to the engine as waves.edit {ed, doc?}.
+   doc (the patch after the edit, WV.live) goes with a structural op (text / add / remove / connect / disconnect) and with a param naming `lab`; a plain parameter edit goes alone. Without the cap, off a native run: nothing. */
+function ncWavesEdit(m, d){ try { if (!tp.nc) return; const C = NCON() && NC(); if (!C || !C.wavesEdit) return;
+  const lab = m.op === 'param' ? m.name === 'lab' : m.op === 'params' ? (m.list || []).some(q => Array.isArray(q) && q[1] === 'lab') : false;
+  C.wavesEdit(m, m.op === 'param' || m.op === 'params' ? (lab ? d : undefined) : d); } catch(e){ tpLog('waves edit to the native engine', e); } }
 function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
   try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
@@ -25961,6 +25967,8 @@ const ncSongHost = () => ({
   resampleIn:v => resampleIn(v),
   // M5 (chains meters): the tracks the visible chains screen shows (Track In / Chain Out modules' tracks), and the shell's ch.lvl peaks for the screen's meters
   chWant:() => chNativeWant(), chLvlIn:(t, i, o) => chNativeIn(t, i, o),
+  // build 803 (chains read-outs, hello caps.chainsTel): the shell's chains.tel frame {mods, shows, jacks, byp}
+  chTelIn:f => chNativeTel(f),
   // M5 (master meters): the master panel is open (asks for master.lvl), and the shell's master.lvl record
   mstWant:() => mstNativeWant(), mstIn:o => mstNativeIn(o),
   // build 722 (track + master meters): the shell's 70-float meters record
@@ -28409,7 +28417,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 802;
+const BUILD = 803;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37483,10 +37491,16 @@ function chNativeWant(){
   return [...o];
 }
 function chNativeIn(t, i, o){ ncChLv[t] = {i, o, t:performance.now()}; }
+// build 803: the engine's read-outs (chains.tel: mods / shows / jacks / byp), stamped here; a frame older than 500 ms shows nothing, as the web path's modsT
+let ncChTel = null;
+function chNativeTel(f){ ncChTel = f ? {mods:f.mods || [], shows:f.shows || [], jacks:f.jacks || [], byp:f.byp || [], t:performance.now()} : null; }
 function chNativeFeed(){
   const out = new Array(NT).fill(0), inp = new Array(NT).fill(0), now = performance.now();
   for (const k in ncChLv){ const v = ncChLv[k]; if (k < NT && now - v.t <= 400){ out[k] = v.o; inp[k] = v.i; } }
-  const api = chApi(); if (api && api.meters) api.meters({ peaks:out, peaksIn:inp });
+  const api = chApi(); if (!api || !api.meters) return;
+  if (ncChTel){ const f = now - ncChTel.t <= 500 ? ncChTel : null;   // (the tel frame is the core's: load stays the page's own)
+    api.meters({ peaks:out, peaksIn:inp, load:globalCpuValue(), mods:f ? f.mods : [], shows:f ? f.shows : [], jacks:f ? f.jacks : [], byp:f ? f.byp : [] }); return; }
+  api.meters({ peaks:out, peaksIn:inp });
 }
 idleTick(() => {
   if (view !== 'chains' || document.hidden || !CH.frame) return;
@@ -39273,6 +39287,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [803, '11 Dec', ['Native app: edits you make in a …waves patch while the native engine plays the song are now heard as you make them, and the …chains screen shows its live read-outs (modulated sliders, meters, jack levels, bypass lights) from the native engine. Both need an app build that has them; nothing changes on the web.']],
   [802, '11 Dec', ['Native app: the scope and spectrum screens (the Sound page scope, the deck and mixer spectrum, the EQ spectrum) now show the native engine\u2019s output while it plays the song, instead of staying blank. Mac and Windows app: File \u25be \u2192 Save to / Open from Drive now work, signing in through your browser (needs a build made with a Google Desktop client). Nothing changes on the web.']],
   [801, '11 Dec', ['Native app: pads and keys you play by hand (the computer keys, a MIDI keyboard, the instrument pads) now sound through the native engine when it is playing the song, so they go through the track\u2019s effects and chains and move its meters. Nothing changes on the web or when the song plays on the old engine.']],
   [800, '10 Dec', ['Android app: tapping a .thunder file in Files (or sharing one to Thunder Plus) now opens it in the app, asking to save unsaved changes first, and File \u25be \u2192 Open recent lists the projects you opened that way.']],
