@@ -2,7 +2,7 @@
 // dispatcher. The platform (WebView2 / WKWebView shell) supplies the few things that need a window: the system dialogs, "show in folder", reload, the sleep guard, closing the window.
 // Transport: page -> shell: text "D:" + {"ch":"thunder:...","id":N,"a":[args]}; shell -> page: {"t":"dreply","id":N,"v":value} (or "err":text) for a `handle` channel, {"t":"dpush","ch":...,"v":...} for main -> page.
 // The page's bootstrap (js/desktop_bridge.js) builds window.thunderDesktop from the same table. REAL: files, dialogs, show-in-folder, reload, playing, natural-scroll, the close and open-path hand-offs.
-// "NOT YET" (a clear reply, never silence): Link (later), the Electron io helper (replaced by thunderCore + H7). docs/port/H6-NOTES.md lists each.
+// "NOT YET" (a clear reply, never silence): the Electron io helper (replaced by thunderCore + H7). docs/port/H6-NOTES.md lists each.
 #ifndef TPD_DESKTOP_API_H
 #define TPD_DESKTOP_API_H
 
@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "link_session.h"
 #include "update_check.h"
 
 namespace tpd {
@@ -71,6 +72,7 @@ class DesktopApi {
     std::vector<std::string> allowDirs;        // S-1: folders whose files the page may read / write without a dialog (the app's own songs folder, if there is one; none today)
     bool sweep = false;                        // N4: the UI sweeps' shells (--sweep-dir / --cdp-port) only: initJson() says so and the bridge sets thunderDesktop.sweep = true, which the page needs before it installs its ?seqtest harness
     bool autoUpdateCheck = false;              // H8: look for a newer release 8 s after start and every 4 h (a release build only; the shells leave it off for dev builds, --selftest and --null-audio)
+    LinkBackendFactory linkBackend;            // n1/desktop-link: makes the Ableton Link backend (defaultLinkBackend when this build has the SDK); empty / null result = no Link: link-avail says so and the link-* calls answer false / 0
     std::string allowFile;                     // S-1: where the list of picked paths is kept between runs (so "Open recent" works); "" = this run only
   };
   DesktopApi(IPlatform* plat, Emit emit, Config cfg);
@@ -118,6 +120,7 @@ class DesktopApi {
   void abortAllXfers();
   void expireXfers();
   IPlatform* plat_; Emit emit_; Config cfg_;
+  std::unique_ptr<LinkSession> link_;   // null: no Link in this shell (declared before upd_ so it is destroyed after it; the destructor resets it first)
   std::unique_ptr<UpdateChecker> upd_; int64_t nextAuto_ = 0;
   bool pageReady_ = false, closeOk_ = false, quitting_ = false;
   int64_t closeDeadline_ = 0;

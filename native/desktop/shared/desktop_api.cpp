@@ -1,6 +1,7 @@
 #include "desktop_api.h"
 
 #include <cctype>
+#include <cstdio>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -63,6 +64,7 @@ const char* outFilter(const std::string& ext) {
   if (ext == "thunder") return "Thunder Plus project";
   return nullptr;
 }
+std::string linkNum(double v) { char b[40]; std::snprintf(b, sizeof b, "%.0f", v); return b; }   // a Link time in us: a whole number, exact in a double
 std::string argStr(thunder::Json a, size_t i) { thunder::Json v = a.at(i); return v.isStr() ? std::string(v.asStr()) : std::string(); }
 }  // namespace
 
@@ -159,10 +161,14 @@ DesktopApi::DesktopApi(IPlatform* plat, Emit emit, Config cfg) : plat_(plat), em
   h.notify = [plat](const std::string& t, const std::string& m) { plat->notify(t, m); };
   h.pushState = [this](const std::string& st) { push("thunder:upd", st); };
   upd_.reset(new UpdateChecker(cfg_.version, std::move(h)));
+  if (cfg_.linkBackend) {   // n1/desktop-link: Link's pushes come from the session's poll thread, like the updater's: Emit is thread-safe (the shell batches them)
+    std::unique_ptr<ILinkBackend> be = cfg_.linkBackend();
+    if (be) link_.reset(new LinkSession(std::move(be), [this](const char* ch, const std::string& v) { push(ch, v); }));
+  }
   if (cfg_.asyncIo) io_ = std::thread([this] { ioLoop(); });
 }
 
-DesktopApi::~DesktopApi() { upd_.reset(); stopIo(); abortAllXfers(); }
+DesktopApi::~DesktopApi() { link_.reset(); upd_.reset(); stopIo(); abortAllXfers(); }
 void DesktopApi::stopIo() {
   { std::lock_guard<std::mutex> g(ioM_); ioStop_ = true; }
   ioCv_.notify_all();
@@ -257,7 +263,7 @@ void DesktopApi::reply(const std::string& id, const std::string& v) { if (id.emp
 void DesktopApi::push(const char* ch, const std::string& v) { emit_(std::string("{\"t\":\"dpush\",\"ch\":\"") + ch + "\",\"v\":" + (v.empty() ? "null" : v) + "}"); }
 
 std::string DesktopApi::initJson() const {
-  return "{\"version\":" + jsonQuote(cfg_.version) + (cfg_.sweep ? ",\"sweep\":true" : "") + ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not in the native desktop shell yet (H8)\"},"
+  return "{\"version\":" + jsonQuote(cfg_.version) + (cfg_.sweep ? ",\"sweep\":true" : "") + (link_ ? ",\"link\":{\"available\":true,\"why\":\"\"}," : ",\"link\":{\"available\":false,\"why\":\"Ableton Link is not built into this shell\"},") +
          "\"io\":{\"available\":false}}";
 }
 
@@ -360,8 +366,13 @@ bool DesktopApi::handleImpl(const std::string& json) {
     return true;
   }
   if (ch == "thunder:out-show") { const std::string p = argStr(a, 0); std::error_code ec; if (!p.empty() && fs::exists(u8(p), ec)) plat_->showInFolder(p); return done("true"); }
-  if (ch == "thunder:link-enable" || ch == "thunder:link-sync" || ch == "thunder:link-tempo" || ch == "thunder:link-stop") return done("false");   // NOT YET: Link off
-  if (ch == "thunder:link-start" || ch == "thunder:link-now") return done("0");
+  // n1/desktop-link: Ableton Link (link_session.h). The same answers as electron/main.js: enable -> whether Link is on, sync / tempo / stop -> bool, start -> the Link time used (us), now -> Link's clock (us). No backend: false / 0.
+  if (ch == "thunder:link-enable") return done(link_ && link_->enable(a.at(0).isBool() && a.at(0).asBool(), a.at(1).isNum() ? a.at(1).asNum() : 0) ? "true" : "false");
+  if (ch == "thunder:link-sync") return done(link_ && link_->sync(a.at(0).isBool() && a.at(0).asBool()) ? "true" : "false");
+  if (ch == "thunder:link-tempo") return done(link_ && a.at(0).isNum() && link_->setTempo(a.at(0).asNum()) ? "true" : "false");
+  if (ch == "thunder:link-stop") return done(link_ && link_->stop() ? "true" : "false");
+  if (ch == "thunder:link-start") { if (!link_) return done("0"); return done(linkNum(link_->start(a.at(0).isNum() ? a.at(0).asNum() : 0, a.at(1).isBool() && a.at(1).asBool()))); }
+  if (ch == "thunder:link-now") return done(link_ ? linkNum(link_->now()) : "0");
   if (ch == "thunder:io-start") return done("{\"ok\":false,\"why\":\"the Electron I/O helper is replaced by thunderCore in the native shell (audio and MIDI devices: H7)\"}");
   if (ch == "thunder:io-mic") return done("{\"ok\":false,\"why\":\"audio input is H7 (not in the H6 shell skeleton)\"}");
   if (ch == "thunder:natural-scroll") return done(plat_->naturalScroll() ? "true" : "false");
@@ -390,7 +401,7 @@ void DesktopApi::tick() {
   if (closeDeadline_ && cfg_.nowMs() >= closeDeadline_) { closeDeadline_ = 0; closeOk_ = true; plat_->closeWindow(quitting_); }   // a page that does not answer in 3 s does not stop the window closing
 }
 
-void DesktopApi::onLoadStart() { abortAllXfers(); pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
+void DesktopApi::onLoadStart() { if (link_) link_->off(); abortAllXfers(); pageReady_ = false; closeOk_ = false; closeDeadline_ = 0; }
 
 void DesktopApi::openPath(const std::string& path) { allowPath(path); if (pageReady_) push("thunder:open-path", jsonQuote(path)); else pendingPath_ = path; }
 
