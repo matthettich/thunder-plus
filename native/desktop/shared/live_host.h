@@ -120,6 +120,9 @@ class LiveHost {
   // pad.set {slot, voice, rev}: ONE pad of the kit changed (the kit's voice list did not): renders that voice only (outside every lock), publishes it, and patches the stored kit text for the slot. The result's `empty` is
   // the slot when the core could not render it (the page puts its own), `pads` 1 or 0. An error rc (-3: no kit yet, a slot that is not a voice of the kit) means the page must send kit.load.
   LoadResult padSet(const std::string& raw);
+  // waves.edit {ed, doc?} (n1/waves-live-edits): thunder_live_waves_edit on the engine, and, when it succeeds, the stored kit text's waves patch edited the same way (tpa::kitWithWavesEdit), so a later pad.set builds the
+  // …waves live voices with the edited patch. Returns the call's rc (-2: engine not started).
+  int wavesEdit(const std::string& ed, const std::string& doc);
   // Test seam (NAT-021 / 022): the wait of the song / kit / pad loads on the control thread (default 20000 ms), so a test can make one time out.
   void setLoadTimeoutMs(int ms) { loadTimeoutMs_.store(ms); }
   // Test seam: called on the CONTROL thread at the start of every song / kit / pad.set load task, so a test can hold one running past its wait (-1001). Default (empty): nothing.

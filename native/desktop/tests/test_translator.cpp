@@ -33,6 +33,9 @@ int main() {
   { auto t = T("{\"t\":\"fx.plan\",\"tr\":\"m\",\"slots\":[{\"k\":\"eq\"},null],\"bpm\":128}"); CHECK(isCall(t, Op::FxPlan) && t.call.track == 32 && t.call.bpm == 128 && t.call.raw == "[{\"k\":\"eq\"},null]", "fx.plan: slots JSON passed on (%s)", t.call.raw.c_str()); }
   { auto t = T("{\"t\":\"master.config\",\"mst\":{\"a\":1},\"safety\":false}"); CHECK(isCall(t, Op::MasterConfig) && t.call.raw == "{\"a\":1}" && t.call.safety == 0, "master.config"); }
   CHECK(isCall(T("{\"t\":\"chain.edit\",\"ops\":[{\"op\":\"param\"}]}"), Op::ChainEdit) && refusedWith(T("{\"t\":\"chain.edit\"}"), "without ops"), "chain.edit");
+  CHECK(isCall(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"param\",\"id\":\"f\",\"name\":\"cutoff\",\"value\":0.3}}"), Op::WavesEdit) && isCall(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}"), Op::WavesEdit)
+        && refusedWith(T("{\"t\":\"waves.edit\"}"), "without ed") && refusedWith(T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"add\"},\"doc\":5}"), "doc must be an object"), "waves.edit (n1/waves-live-edits)");
+  { const auto r = T("{\"t\":\"waves.edit\",\"ed\":{\"op\":\"remove\",\"id\":\"f\"},\"doc\":{\"modules\":[]}}"); CHECK(r.kind == Translation::kCall && r.call.raw == "{\"op\":\"remove\",\"id\":\"f\"}" && r.call.raw2 == "{\"modules\":[]}", "waves.edit carries ed and doc as text"); }
   CHECK(T("{\"t\":\"meters.want\",\"rate\":100}").call.hz == 30 && T("{\"t\":\"meters.want\",\"rate\":-1}").call.hz == 0, "meters.want clamps");
   { auto t = T("{\"t\":\"pad.chop\",\"pad\":3,\"loopSecs\":2.5,\"slices\":[0,100,200,300]}"); CHECK(isCall(t, Op::PadChop) && t.call.pad == 3 && t.call.n == 4 && t.call.pts.size() == 4 && t.call.loopSecs == 2.5, "pad.chop"); }
   { std::string a; for (int i = 0; i < 5000; i++) { if (i) a += ","; a += std::to_string(i * 10); }   // NAT-012: the core reads at most 64 points: a long array is cut to 64, n stays 64

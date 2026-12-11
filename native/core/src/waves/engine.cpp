@@ -101,6 +101,21 @@ void WavesEngine::setText(std::string_view id, std::string_view text) {
   if (m->wi->type == std::string_view("send") || m->wi->type == std::string_view("recv")) { p_->compile(); p_->sync(true); cullDirty_ = true; }   // SEND / RECEIVE: the text is the label (lab 0)
 }
 
+void WavesEngine::moduleList(std::vector<std::string>* ids, std::vector<std::string>* types) const {
+  if (ids) ids->clear(); if (types) types->clear();
+  for (auto& up : p_->mods) { if (ids) ids->push_back(up->id); if (types) types->push_back(up->wi->type); }
+}
+bool WavesEngine::setParamAt(int mi, int k, std::string_view id, double v) {
+  if (mi < 0 || (size_t)mi >= p_->mods.size()) return false;
+  ModNode& m = *p_->mods[(size_t)mi];
+  if (m.id != id || k < 0 || k >= m.wi->np || (size_t)k >= m.base.size()) return false;
+  const std::string_view name = m.wi->params[k].name;
+  if (name == "lab" && (m.wi->type == std::string_view("send") || m.wi->type == std::string_view("recv"))) return false;   // (setParam recompiles here: never on the audio thread)
+  m.base[(size_t)k] = v; repin(m);   // (bp has the size of base since addNode: no allocation)
+  if (name == "slot") cullDirty_ = true;   // (doCull runs in process(); its scratch is sized by compile(), as for the live runner's Bus event)
+  return true;
+}
+
 // loadPatch's reading of the doc: false = refused (nothing changed). U31: the JS's own reading, odd documents included (a document that is not an object is an empty patch; `modules` / `cables` that are falsy are empty,
 // a string iterates its characters; a module whose id is not a string has a key of its own; a cable end is indexed as the JS does (an array, a string's characters, a number's undefined); a cable whose `from` module is
 // not there is skipped before its `to` is looked at; the cable shapes at which the JS THROWS (null / number / missing ends, a cable that is not an object, a null module) refuse the patch here.

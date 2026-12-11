@@ -19,6 +19,7 @@ import org.json.JSONObject
 //     chain.edit {ops, at?} (G5c); pdc.set {mode} (G8); lowlat.set {on} (low latency, live pads); pads.commit {n} -> pads_publish (G3); pad.chop {pad, loopSecs, slices:[frames], n?} -> pad_chop + pad_hits (G4); engine.reset {} (G13);
 //     song.load may be an ask: reply {ok, rev, reasons, warn} from SongFit (G14).
 //   * chain.edit {ops: [..], at?} -> thunder_live_chain_edit (needs the chains host).
+//   * waves.edit {ed: {op, ...}, doc?: {modules, cables, ...}} -> thunder_live_waves_edit (n1/waves-live-edits: the waves screen's edit heard while playing; doc, the patch after the edit, is needed for a structural op).
 //   * meters.want {rate} -> thunder_live_meters_want (rate 0: off; > 30 is clamped to 30).
 //   * M4: meters.want {rate, fx:[tracks], dyn:[tracks], chains?, master?, trim?} (any of fx / dyn / chains / master / trim / notes present) -> thunder_live_meters_set, a REPLACEMENT state: rate_hz as above, ONE fx_tracks mask (the union of the
 //     fx and dyn lists: tracks 0..31, 32 or "m" = the master's effects), kinds FXLVL (1) if `fx` is non-empty, FXDYN (2) if `dyn` is non-empty. The page sends one track per list. A track outside 0..32 refuses the message.
@@ -62,6 +63,8 @@ object BridgeTranslator {
         class FxParam(val track: Int, val slot: Int, val p: DoubleArray, val at: Long) : LiveCall()
         class MasterConfig(val mstJson: ByteArray, val safety: Int) : LiveCall()
         class ChainEdit(val opsJson: ByteArray, val at: Long) : LiveCall()
+        /** n1/waves-live-edits: [edJson] the waves screen's op object, [docJson] the patch after it (null: none). */
+        class WavesEdit(val edJson: ByteArray, val docJson: ByteArray?) : LiveCall()
         data class MetersWant(val hz: Double) : LiveCall()
         /** M4: meters.want with effect lists. [kinds]: THUNDER_LIVE_MK_* bits ([MK_FXLVL], [MK_FXDYN], M3 [MK_CHLVL], M2 [MK_MASTERM], N1 [MK_NOTES]); [fxTracks]: bit t (0..31), bit 32 the master's. M3: [chainsTracks]: bit t (0..31) a track's chains in / out peaks (used with [MK_CHLVL]). */
         data class MetersSet(val hz: Double, val kinds: Int, val fxTracks: Long, val chainsTracks: Long = 0L) : LiveCall()
@@ -264,6 +267,11 @@ object BridgeTranslator {
                 val m = j.opt("mst")
                 val text = when (m) { is JSONObject -> m.toString(); is JSONArray -> m.toString(); else -> return refuse("master.config without mst") }
                 call(LiveCall.MasterConfig(text.toByteArray(Charsets.UTF_8), if (j.optBoolean("safety", true)) 1 else 0))
+            }
+            "waves.edit" -> {
+                val e = j.optJSONObject("ed") ?: return refuse("waves.edit without ed")
+                val d = if (j.isNull("doc")) null else (j.optJSONObject("doc") ?: return refuse("waves.edit: doc must be an object"))
+                call(LiveCall.WavesEdit(e.toString().toByteArray(Charsets.UTF_8), d?.toString()?.toByteArray(Charsets.UTF_8)))
             }
             "chain.edit" -> { val a = j.optJSONArray("ops") ?: return refuse("chain.edit without ops"); call(LiveCall.ChainEdit(a.toString().toByteArray(Charsets.UTF_8), at(j))) }
             "meters.want" -> {

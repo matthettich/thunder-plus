@@ -94,6 +94,7 @@ class JsonDoc {
 
 // Serialises v as JSON.stringify would (compact, members in order). Appends to out.
 void json_write(Json v, std::string& out);
+void json_write_string(std::string_view v, std::string& out);   // a string as JSON text, quoted and escaped as json_write writes one (n1/waves-live-edits)
 inline std::string json_write(Json v) { std::string s; json_write(v, s); return s; }
 
 }  // namespace thunder

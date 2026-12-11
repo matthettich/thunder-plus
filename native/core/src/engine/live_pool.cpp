@@ -293,7 +293,25 @@ class WavesEng final : public LiveEng {
   // Audio thread, allocation-free. bind(): the node plays `w` from now (its lanes start empty; Level / Drive / Bus, the tempo and the knobs are posted at the next process()). unbind(): given back.
   bool bound() const { return w_ != nullptr; }
   void bind(waves::WavesLive* w) { w_ = w; for (Lane& l : ln_) l.held = false; quiet_ = 0; dirty_ = true; knDirty_ = true; bpmDirty_ = bpm_ > 0; }
-  waves::WavesLive* unbind() { waves::WavesLive* w = w_; w_ = nullptr; return w; }
+  waves::WavesLive* unbind() { waves::WavesLive* w = w_; w_ = nullptr; w2_ = nullptr; return w; }   // (a runner fading out of a swap is let go with it: it is the edit message's, which the host hands back)
+  // n1/waves-live-edits (parity row 88): a STRUCTURAL edit of the patch while this lead plays. Audio thread, between quanta, allocation-free. `w` (a runner of the new set, made and loaded on the control thread) takes over
+  // from the bound one: it gets the lead's state at its engine sample 0 (Level / Drive / Bus, the tempo, the knobs, and a note on every held lane at the lane's pitch and velocity: the voices of a fresh patch start
+  // again, as the page's own nodes restart a module it adds) and runs kLiveLatency samples of pre-roll here, so from the next process() its output is aligned with the old runner's (each runner's events are posted
+  // at its own hostPos() + the offset); then the old runner keeps running beside it for `fade` samples, the two crossfaded linearly, and is let go (fading() false: the host hands the old set back to be freed).
+  void swapTo(waves::WavesLive* w, int fade) {
+    if (!w_ || !w) return;
+    w2_ = w_; w_ = w; xfN_ = fade < 1 ? 1 : fade; xfI_ = 0;
+    waves::WavesLive* old = w2_; w2_ = nullptr;   // (prime the new one alone)
+    post(waves::LiveEvent::Level, 0, 0, level_); post(waves::LiveEvent::Drive, 0, 0, drive_); post(waves::LiveEvent::Bus, 0, 0, bus_);
+    if (bpm_ > 0) post(waves::LiveEvent::Tempo, 0, 0, bpm_);
+    for (int k = 1; k <= 8; k++) post(waves::LiveEvent::Knob, 0, 0, k, kn_[k]);
+    for (int j = 0; j < kWLanes; j++) if (ln_[j].held) post(waves::LiveEvent::NoteOn, 0, j, waves::waves_live_pitch(tune_, rateAt(j, clock_)), ln_[j].vel, false);
+    dirty_ = knDirty_ = bpmDirty_ = false;   // (all posted above)
+    w_->process(xL_, xR_, waves::kLiveLatency);   // the pre-roll (its output, the ring's first kLiveLatency samples, is silence: discarded)
+    w2_ = old;
+  }
+  bool fading() const { return w2_ != nullptr; }
+  waves::WavesLive* runner() const { return w_; }
   void process(float* L, float* R, uint32_t n, const LiveEvent* ev, uint32_t nev) override {
     if (!w_) {   // no runner: the lane's state is kept (tempo, knobs); a note is not heard (the pool counts it noNode)
       for (uint32_t k = 0; k < nev; k++) { const LiveEvent& e = ev[k]; if (e.at >= n) { dropped_++; continue; }
@@ -301,7 +319,7 @@ class WavesEng final : public LiveEng {
         else if (e.type == LiveEvType::Knob && e.knob >= 1 && e.knob <= 8 && std::isfinite(e.v)) kn_[e.knob] = wClamp(e.v, -1, 1); }
       std::memset(L, 0, n * sizeof(float)); std::memset(R, 0, n * sizeof(float)); clock_ += n; return;
     }
-    const int64_t base = w_->hostPos();
+    const int64_t base = 0;   // (n1/waves-live-edits: post() adds each runner's own hostPos(): during a swap's crossfade two runners get every event)
     if (dirty_) { post(waves::LiveEvent::Level, base, 0, level_); post(waves::LiveEvent::Drive, base, 0, drive_); post(waves::LiveEvent::Bus, base, 0, bus_); dirty_ = false; }
     if (bpmDirty_) { post(waves::LiveEvent::Tempo, base, 0, bpm_); bpmDirty_ = false; }
     if (knDirty_) { for (int k = 1; k <= 8; k++) post(waves::LiveEvent::Knob, base, 0, k, kn_[k]); knDirty_ = false; }
@@ -313,9 +331,9 @@ class WavesEng final : public LiveEng {
         case LiveEvType::NoteOn: {
           const double vel = wClamp(std::isfinite(e.v) ? e.v : 100, 1, 127) / 127;   // Math.max(1, Math.min(127, v)) / 127
           post(waves::LiveEvent::NoteOn, base + e.at, j, waves::waves_live_pitch(tune_, rateAt(j, clock_ + e.at)), vel, e.leg);
-          ln.held = true; on[j] = (int)e.at; break;
+          ln.held = true; if (!(e.leg && ln.held0)) ln.vel = vel; ln.held0 = true; on[j] = (int)e.at; break;
         }
-        case LiveEvType::NoteOff: case LiveEvType::End: post(waves::LiveEvent::NoteOff, base + e.at, j, 0); ln.held = false; on[j] = -1; break;
+        case LiveEvType::NoteOff: case LiveEvType::End: post(waves::LiveEvent::NoteOff, base + e.at, j, 0); ln.held = false; ln.held0 = false; on[j] = -1; break;
         case LiveEvType::Bpm: if (std::isfinite(e.v)) { const double b = wClamp(e.v, 10, 999); if (b != bpm_) post(waves::LiveEvent::Tempo, base + e.at, 0, b); bpm_ = b; } break;   // (the AudioParam's 10..999)
         case LiveEvType::Knob: if (e.knob >= 1 && e.knob <= 8 && std::isfinite(e.v)) { kn_[e.knob] = wClamp(e.v, -1, 1); post(waves::LiveEvent::Knob, base + e.at, 0, e.knob, kn_[e.knob]); quiet_ = 0; } break;   // (a knob change wakes the sleep: the worklet's quiet = 0)
         default: break;
@@ -323,6 +341,11 @@ class WavesEng final : public LiveEng {
     }
     for (int j = 0; j < kWLanes; j++) if (ln_[j].held) post(waves::LiveEvent::Pitch, base + (on[j] > 0 ? on[j] : 0), j, waves::waves_live_pitch(tune_, rateAt(j, clock_ + n - 1)));   // the lane's pitch between notes (slides, bends, vibrato)
     w_->process(L, R, (int)n);
+    if (w2_) {   // n1/waves-live-edits: the swap's crossfade, old -> new, linear over xfN_ samples (n <= 128: the pool's quanta and the pre-roll)
+      const uint32_t m = n < 128 ? n : 128; w2_->process(xL_, xR_, (int)m);
+      for (uint32_t i = 0; i < m; i++) { const double x = xfI_ < xfN_ ? (double)xfI_ / xfN_ : 1.0; L[i] = (float)((double)L[i] * x + (double)xL_[i] * (1 - x)); R[i] = (float)((double)R[i] * x + (double)xR_[i] * (1 - x)); if (xfI_ < xfN_) xfI_++; }
+      if (xfI_ >= xfN_ || m < n) w2_ = nullptr;   // (faded: let go; the host hands it back to the control thread)
+    }
     double pk = 0; for (uint32_t i = 0; i < n; i++) { const double m = std::fabs((double)L[i]) + std::fabs((double)R[i]); if (m > pk) pk = m; }
     quiet_ = held() || pk > 2e-5 ? 0 : quiet_ + n;
     clock_ += n;
@@ -342,7 +365,7 @@ class WavesEng final : public LiveEng {
   void setParams(const LivePadConfig& c) override { if (c.kind != LiveKind::Waves) return; apply(c); dirty_ = true; }   // port {set}: Level / Drive / Bus at the next process(); Tune from the next note / pitch
  private:
   static constexpr int kWLanes = kVoicePoly;
-  struct Lane { bool held = false; const Auto* rate = nullptr; const double* first = nullptr; };
+  struct Lane { bool held = false, held0 = false; double vel = 100.0 / 127; const Auto* rate = nullptr; const double* first = nullptr; };   // (vel: the held note's velocity, held0: a note was started and not let go: n1/waves-live-edits re-sounds them on a swap)
   static double wClamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
   void apply(const LivePadConfig& c) {
     tune_ = std::isfinite(c.wl.tune) ? c.wl.tune : 0; level_ = std::isfinite(c.wl.level) ? c.wl.level : 0; drive_ = std::isfinite(c.wl.drive) ? c.wl.drive : 0;
@@ -354,12 +377,15 @@ class WavesEng final : public LiveEng {
     const double t = sample_time((int64_t)s, sr_); if (l.first && t < *l.first) return 1;
     const double v = l.rate->at(t); return v == v ? wClamp(v, 0, 256) : 1;
   }
+  // `at`: the offset from this process() call's start; each runner gets it at its own hostPos() + at (n1/waves-live-edits: the old runner of a swap fades out with every event the new one gets)
   void post(waves::LiveEvent::Kind k, int64_t at, int lane, double a, double b = 0, bool leg = false) {
-    waves::LiveEvent e; e.kind = k; e.at = at; e.lane = (uint8_t)lane; e.a = a; e.b = b; e.legato = leg;
-    if (!w_->post(e)) dropped_++;
+    waves::LiveEvent e; e.kind = k; e.lane = (uint8_t)lane; e.a = a; e.b = b; e.legato = leg;
+    e.at = w_->hostPos() + at; if (!w_->post(e)) dropped_++;
+    if (w2_) { e.at = w2_->hostPos() + at; w2_->post(e); }
   }
   double sr_;
   waves::WavesLive* w_ = nullptr;
+  waves::WavesLive* w2_ = nullptr; int xfN_ = 1, xfI_ = 0; float xL_[128], xR_[128];   // n1/waves-live-edits: the runner fading out of a swap (the edit message owns it), the crossfade, its scratch
   Lane ln_[kWLanes];
   double tune_ = 0, level_ = 0, drive_ = 0, bus_ = 1, bpm_ = -1, quiet_ = 1e18;
   double kn_[9];
@@ -390,6 +416,32 @@ bool LivePool::setParams(int pad, const LivePadConfig& cfg) {
   for (auto& n : pads_[pad].nodes) if (n->eng) n->eng->setParams(cfg);   // (a pump synth's lanes 1..3 have no engine: the lead's)
   if (cfg.kind == LiveKind::Psyn) pads_[pad].hit = std::isfinite(cfg.psyn.vel) && cfg.psyn.vel ? cfg.psyn.vel : 100;
   if (cfg.kind == LiveKind::Waves) pads_[pad].hit = std::isfinite(cfg.wl.vel) && cfg.wl.vel ? cfg.wl.vel : 100;
+  return true;
+}
+
+// n1/waves-live-edits (parity row 88): the waves screen's edits on a pad's runners while it plays. Audio thread, between quanta, allocation-free (live_pool.h).
+bool LivePool::wavesParams(int pad, const WavesParamOp* ops, size_t n, uint64_t hash) {
+  if (pad < 0 || pad >= kLivePads || pads_[pad].kind != LiveKind::Waves) return false;
+  PadSlot& ps = pads_[pad];
+  for (auto& w : ps.wli) if (w) for (size_t i = 0; i < n; i++) w->engine().setParamAt(ops[i].mod, ops[i].par, ops[i].id, ops[i].v);   // (a runner fading out of a swap is not edited: it is gone in kWavesSwapFadeS)
+  ps.wavesHash = hash;
+  return true;
+}
+bool LivePool::wavesFading(int pad) const {
+  if (pad < 0 || pad >= kLivePads || pads_[pad].kind != LiveKind::Waves) return false;
+  for (const auto& nd : pads_[pad].nodes) if (nd->lead == nd.get() && nd->eng && static_cast<const WavesEng&>(*nd->eng).fading()) return true;
+  return false;
+}
+bool LivePool::wavesSwap(int pad, std::unique_ptr<waves::WavesLive>* set, size_t n, uint64_t hash, int fade) {
+  if (pad < 0 || pad >= kLivePads || !set) return false;
+  PadSlot& ps = pads_[pad];
+  if (ps.kind != LiveKind::Waves || n != ps.wli.size() || wavesFading(pad)) return false;
+  for (size_t i = 0; i < n; i++) if (!set[i]) return false;
+  for (size_t i = 0; i < n; i++) {
+    ps.wli[i].swap(set[i]);   // set[i]: the old runner now (the caller's, freed on the control thread after the crossfade)
+    if (Node* L = ps.wliOwner[i]) static_cast<WavesEng&>(*L->eng).swapTo(ps.wli[i].get(), fade);   // (a free runner: nothing plays on it, the swap is all)
+  }
+  ps.wavesHash = hash;
   return true;
 }
 

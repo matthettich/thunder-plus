@@ -176,6 +176,11 @@ class WavesEngine {
   // ---- live: swap a whole prepared patch in (audio thread, at a block start); returns the one it replaced (the control thread deletes it) ----
   PatchImpl* swapPatch(PatchImpl* p);          // takes p; returns the old one (free it with waves_free_patch on the control thread)
   PatchImpl* preparePatch(Json doc) const;     // the caller owns it (waves_free_patch)   // off the audio thread: what loadPatch builds, without touching this engine's patch (the engine's voices, seed counter and sample rate are read)
+  // ---- n1/waves-live-edits (parity row 88): the waves screen's parameter edits on a running engine ----
+  void moduleList(std::vector<std::string>* ids, std::vector<std::string>* types) const;   // control: the patch's modules in their index order (the order setParamAt counts; the same doc loads in the same order)
+  // AUDIO THREAD, allocation-free, lock-free: the page's `param` op on module `mi` (its index in moduleList) parameter `k` (its index in the type's table), as setParam does it (base, the held copy, `slot` re-culls).
+  // `id` must be the module's id (a mismatch: nothing done, false: the runner holds another patch). A SEND / RECEIVE `lab` is refused (false): it recompiles the cable set (the caller's structural path).
+  bool setParamAt(int mi, int k, std::string_view id, double v);
   friend class PatchImpl;
   friend class WavesLive;
  private:

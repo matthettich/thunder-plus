@@ -1203,6 +1203,22 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMasterCo
   return eng->call([=](thunder_live* L) { return thunder_live_master_config(L, b->empty() ? nullptr : b->data(), b->size(), safety); }, 10000);
 TPA_JNI_CATCH("nativeMasterConfig", THUNDER_LIVE_E_MEMORY)
 }
+// waves.edit {ed, doc?} (n1/waves-live-edits): thunder_live_waves_edit (live.h), then, when it succeeds, the stored kit text's waves patch edited the same way (tpa::kitWithWavesEdit), so a later pad.set builds the
+// …waves live voices and twins with the edited patch. With the loads (g_loadM): the kit text it edits is the last load's. -2: engine not started.
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeWavesEdit(JNIEnv* env, jobject, jbyteArray ed, jbyteArray doc) { TPA_JNI_TRY
+  std::lock_guard<std::mutex> ll(g_loadM);
+  std::shared_ptr<tpa::LiveEngine> eng; std::shared_ptr<std::string> oldKit;
+  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); oldKit = g.kitText; } }
+  if (!eng) return -2;
+  auto e = bytesOf(env, ed); auto d = doc ? bytesOf(env, doc) : std::make_shared<std::vector<uint8_t>>();
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_waves_edit(L, e->data(), e->size(), d->empty() ? nullptr : d->data(), d->size()); }, 10000);   // (a structural edit loads the patch into new runners)
+  if (rc != 0 || !oldKit) return rc;
+  auto kitText = std::make_shared<std::string>(); auto kitDoc = std::make_shared<thunder::JsonDoc>();
+  if (!tpa::kitWithWavesEdit(*oldKit, std::string_view((const char*)e->data(), e->size()), std::string_view((const char*)d->data(), d->size()), kitText.get()) || !kitDoc->parse(*kitText)) return rc;
+  { std::lock_guard<std::mutex> lk(g_life); if (g.eng.get() == eng && g.kitText == oldKit) { g.kitText = kitText; g.kitDoc = kitDoc; } }   // (a load that landed meanwhile carries its own patch)
+  return rc;
+TPA_JNI_CATCH("nativeWavesEdit", THUNDER_LIVE_E_MEMORY)
+}
 // chain.edit {ops, at?}: needs the chains host (n1/c2-live, #311); without it E_UNSUPPORTED (-9).
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeChainEdit(JNIEnv* env, jobject, jbyteArray ops, jlong at) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;

@@ -210,6 +210,11 @@ Translation translate(const std::string& raw) {
     c.raw = text(m); c.safety = j.boolean("safety", true) ? 1 : 0;
     return callOf(std::move(c));
   }
+  if (t == "waves.edit") {   // n1/waves-live-edits: {ed: the waves screen's op object, doc?: the patch after it (needed for a structural op)} -> thunder_live_waves_edit (live.h)
+    c.op = Op::WavesEdit; Json e = j.get("ed"); if (!e.isObj()) return refuse("waves.edit without ed");
+    c.raw = text(e); Json d = j.get("doc"); if (d.isObj()) c.raw2 = text(d); else if (!d.missing() && !d.isNull()) return refuse("waves.edit: doc must be an object");
+    return callOf(std::move(c));
+  }
   if (t == "chain.edit") { c.op = Op::ChainEdit; Json a = j.arr("ops"); if (a.missing()) return refuse("chain.edit without ops"); c.raw = text(a); c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "meters.want") {
     double r; if (!numOf(j, &r, "rate")) return refuse("meters.want without rate");

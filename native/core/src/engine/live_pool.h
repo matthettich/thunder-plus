@@ -56,7 +56,7 @@ struct LivePadConfig {
   // Psyn (step C): the pad's values (PsynPad: the plugin's parameters by index, NaN = none; tune / drive / level the VOICE's, vel the pad's Velocity = the worklet's `hit`), the File sources (FREEZE's, ZIP's, PRISM's A, BREAK's; psynFileB PRISM's B; empty: none)
   PsynPad psyn; std::vector<float> psynFile; double psynFileSr = 0; std::vector<float> psynFileB; double psynFileBSr = 0;
   // Waves (n1/waves-live): the pad's values, the song's waves patch as JSON text (the kit's `waves`; every instance loads it on the control thread), and the module objects one instance of it holds (live_pad_config's probe: the budget)
-  WavesPad wl; std::string wavesDoc; size_t wavesBytes = 0; uint64_t wavesHash = 0;   // (wavesBytes: one runner of the patch at 48 kHz, the probe's estimate)   // (wavesHash: FNV-1a of wavesDoc, so the audio side tells two patches apart without a string compare)
+  WavesPad wl; std::string wavesDoc; size_t wavesBytes = 0; uint64_t wavesHash = 0; std::vector<std::string> wavesIds, wavesTypes;   // (wavesBytes: one runner of the patch at 48 kHz, the probe's estimate)   // (wavesHash: FNV-1a of wavesDoc, so the audio side tells two patches apart without a string compare)   // (wavesIds / wavesTypes: the probe's module list in index order, n1/waves-live-edits: a `param` edit is resolved against it on the control thread)
   uint64_t trackMask = 0;   // bit t: the pad may play on track t (0 .. 32); 0 = all 33
 };
 
@@ -72,6 +72,11 @@ struct LiveDebugNode { const Auto* eng[12] = {}; bool engBound = false, engOn = 
 struct PsSeqClk { bool on = false; double at = 0; uint32_t gen = 0; };
 
 struct LiveStats { uint32_t played = 0, noNode = 0, late = 0, queueDropped = 0, forcedOff = 0, failed = 0, refused = 0; };   // queueDropped / forcedOff include the nodes' shells' own queues (L5)
+
+// n1/waves-live-edits (parity row 88): one `param` edit of the waves screen, resolved on the control thread against the patch's module list (WavesEngine::moduleList; LivePadConfig::wavesIds): the module's index and
+// id (checked on the audio side) and the parameter's index in the type's table.
+struct WavesParamOp { int mod = -1, par = -1; double v = 0; std::string id; };
+constexpr double kWavesSwapFadeS = 0.005;   // n1/waves-live-edits: a structural edit's crossfade, old runner -> new (fxhost's kSwapFadeS)
 
 class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the four cores behind a small interface)
  public:
@@ -105,6 +110,17 @@ class LivePool {
   void removePad(int pad);
   // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
   bool setParams(int pad, const LivePadConfig& cfg);
+  // n1/waves-live-edits (parity row 88; docs/port/WAVES-LIVE-NOTES.md "Live edits"). AUDIO THREAD, between quanta, allocation-free, lock-free.
+  // wavesParams: the waves screen's parameter edits on every runner of `pad` (bound or free), in place (WavesEngine::setParamAt: no reset, held notes go on), heard from the runner's next block; `hash` is the edited
+  // patch's (setParams compares it). false: no such waves pad.
+  bool wavesParams(int pad, const WavesParamOp* ops, size_t n, uint64_t hash);
+  // wavesSwap: a STRUCTURAL edit (module added / removed, a cable, a text, a SEND / RECEIVE label): `set` holds n runners made and loaded with the edited patch on the control thread (n must be the pad's runner count).
+  // Each is swapped by pointer with the pad's runner i, so set[i] holds the OLD runner afterwards (the caller frees it on the control thread, and NOT before wavesFading(pad) is false: a bound lead runs it for its
+  // crossfade, `fade` samples). A bound lead re-sounds its held lanes on the new runner (WavesEng::swapTo). false (nothing swapped): no such waves pad, another runner count, a crossfade of this pad still running.
+  bool wavesSwap(int pad, std::unique_ptr<waves::WavesLive>* set, size_t n, uint64_t hash, int fade);
+  bool wavesFading(int pad) const;
+  size_t wavesRunners(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind == LiveKind::Waves ? pads_[pad].wli.size() : 0; }
+  waves::WavesLive* debugWavesRunner(int pad, size_t i) const { return pad >= 0 && pad < kLivePads && i < pads_[pad].wli.size() ? pads_[pad].wli[i].get() : nullptr; }   // tests
   uint32_t tag = 0;   // the live host's build count for this pool (0: the players' own); written before the pool is offered, read by the audio side that holds it
   void setTrace(std::vector<LiveTraceRec>* v) { trace_ = v; }
   bool has(int pad) const { return pad >= 0 && pad < kLivePads && pads_[pad].kind != LiveKind::None; }
