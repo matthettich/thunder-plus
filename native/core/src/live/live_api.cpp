@@ -109,6 +109,8 @@ uint32_t thunder_live_caps(void) {
 uint32_t thunder_live_caps2(void) {
   uint32_t c = 0;
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
+  c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
+  c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
   return c;
 }
 
@@ -214,6 +216,7 @@ int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at
 int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHost& h) { return h.lxp(semitones); }); }
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOn(track, pad, note, vel, pan, col, flags, at); }); }
 int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) { return ctl(L, [&](LiveHost& h) { return h.noteOnX(track, pad, note, vel, pan, col, flags, at, x); }); }
+int thunder_live_live_ready(thunder_live* L, uint64_t* masks, int n, uint32_t* gen) { return ctl(L, [&](LiveHost& h) { return h.liveReady(masks, n, gen); }); }
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOff(track, col_mask, at); }); }
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.stopTrack(track, at); }); }
 
@@ -388,3 +391,50 @@ int thunder_live_dump_step(thunder_live* L, char* json, int cap) {
 }
 
 }  // extern "C"
+
+// ---- n1/native-render: OFFLINE RENDER FROM THE LIVE HOST (live.h; render/render_snap.h) ----------------------------------------------------------------------------------------------------------------------------
+struct thunder_live_render_snap { std::shared_ptr<const thunder::LiveRenderSnap> s; std::vector<uint64_t> masks; };   // masks: empty, or THUNDER_LIVE_PADS track masks that replace the snapshot's (snap_live_masks)
+
+extern "C" {
+thunder_live_render_snap* thunder_live_render_snap_make(thunder_live* L, int* rc) {
+  int dummy = 0; if (!rc) rc = &dummy;
+  std::shared_ptr<thunder::LiveRenderSnap> s;
+  *rc = ctl(L, [&](LiveHost& h) { return h.renderSnap(&s); });
+  if (*rc != THUNDER_LIVE_OK || !s) { if (*rc == THUNDER_LIVE_OK) *rc = THUNDER_LIVE_E_INTERNAL; return nullptr; }
+  thunder_live_render_snap* w = new (std::nothrow) thunder_live_render_snap();
+  if (!w) { *rc = THUNDER_LIVE_E_MEMORY; return nullptr; }
+  w->s = std::move(s);
+  return w;
+}
+void thunder_live_render_snap_opts(const thunder_live_render_snap* w, thunder_render_opts* o) {
+  if (!o) return;
+  std::memset(o, 0, sizeof *o); o->size = (uint32_t)sizeof *o;
+  if (!w || !w->s) return;
+  o->sample_rate = w->s->sr;
+  o->effects = (w->s->flags & THUNDER_LIVE_F_EFFECTS) ? 1 : 0;
+  o->master_chain = (w->s->flags & THUNDER_LIVE_F_MASTER) ? 1 : 0;
+  o->chains = (w->s->flags & THUNDER_LIVE_F_CHAINS) ? 1 : 0;
+  o->page_timing = (w->s->flags & THUNDER_LIVE_F_PAGE_TIMING) ? 1 : 0;
+}
+thunder_render* thunder_live_render_snap_render(const thunder_live_render_snap* w, const thunder_render_opts* opts, char* err, size_t cap) {
+  if (!w || !w->s) { if (err && cap) std::snprintf(err, cap, "%s", "no snapshot"); return nullptr; }
+  return thunder::render_from_snap(w->s, opts, err, cap, w->masks.empty() ? nullptr : w->masks.data());
+}
+int thunder_live_render_snap_texts(const thunder_live_render_snap* w, const uint8_t** song, size_t* songN, const uint8_t** vars, size_t* varsN) {
+  if (!w || !w->s || !w->s->song) return THUNDER_LIVE_E_ARG;
+  if (song) *song = (const uint8_t*)w->s->song->data();
+  if (songN) *songN = w->s->song->size();
+  const bool hv = w->s->vars && !w->s->vars->empty();
+  if (vars) *vars = hv ? (const uint8_t*)w->s->vars->data() : nullptr;
+  if (varsN) *varsN = hv ? w->s->vars->size() : 0;
+  return THUNDER_LIVE_OK;
+}
+int thunder_live_render_snap_live_masks(thunder_live_render_snap* w, const uint64_t* masks, int n) {
+  if (!w || !w->s || !masks || n != THUNDER_LIVE_PADS) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < n; p++) if ((masks[p] >> 33) != 0 && masks[p] != THUNDER_RENDER_LIVE_NO_TRACKS) return THUNDER_LIVE_E_ARG;
+  try { w->masks.assign(masks, masks + n); } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+  return THUNDER_LIVE_OK;
+}
+int64_t thunder_live_render_snap_bytes(const thunder_live_render_snap* w) { return w && w->s ? (int64_t)w->s->bytes : 0; }
+void thunder_live_render_snap_free(thunder_live_render_snap* w) { delete w; }
+}

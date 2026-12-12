@@ -94,7 +94,7 @@ object LiveBridge {
 
     private fun execute(ctx: Context, c: BridgeTranslator.LiveCall, type: String) {
         // The engine is down (engine.reset in progress, or a stream reopen failed and the page was told engine up:false): nothing goes to the N0 test core; the page gets an error and, for an ask, an error reply (F16)
-        if (!LiveEngine.active && c !is BridgeTranslator.LiveCall.Hello && c !is BridgeTranslator.LiveCall.EngineReset) {
+        if (!LiveEngine.active && c !is BridgeTranslator.LiveCall.Hello && c !is BridgeTranslator.LiveCall.EngineReset && c !is BridgeTranslator.LiveCall.RenderCancel) {
             val msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}"
             err(type, msg)
             if (c is BridgeTranslator.LiveCall.FxValues && c.id >= 0) reply(c.id, JSONObject().put("ok", false).put("error", "engine down"))
@@ -141,6 +141,9 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.NoteOn -> check(type, if (c.x == null) LiveNative.nativeNoteOn(c.track, c.pad, c.note, c.vel, c.pan, c.col, c.flags, c.at)   // n1/note-on-bridge: no reply; a refusal is an err event
                 else LiveNative.nativeNoteOnX(c.track, c.pad, c.note, c.vel, c.pan, c.col, c.flags, c.at, c.x.toDoubleArray()))   // n1/note-on-chop: the shape (caps.noteChop)
             is BridgeTranslator.LiveCall.NoteOff -> check(type, LiveNative.nativeNoteOff(c.track, c.cols, c.at))
+            is BridgeTranslator.LiveCall.LiveReady -> try { LiveNative.nativeLiveReadyResend() } catch (e: UnsatisfiedLinkError) { }   // n1/live-pad-note-on: the control thread sends the `live.ready` event within a few ms (no engine: nothing)
+            is BridgeTranslator.LiveCall.RenderStart -> renderStart(ctx, c)   // n1/native-render
+            is BridgeTranslator.LiveCall.RenderCancel -> { val ok = try { LiveNative.nativeRenderCancel(c.rid) } catch (e: UnsatisfiedLinkError) { false }; reply(c.id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("error", "no such render")) }
             is BridgeTranslator.LiveCall.Lxp -> { check(type, LiveNative.nativeLxp(c.st)); val on = c.st != 0; if (on != lxpActive) { lxpActive = on; refit() } }   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (live.h thunder_live_lxp); the flag is SongFit's (no `lxp` reason with CAP_LXP)
             is BridgeTranslator.LiveCall.PadChop -> check("pad.chop", LiveNative.nativePadChop(c.pad, c.loopSecs, c.nSlices, c.slices))
             is BridgeTranslator.LiveCall.PdcSet -> check("pdc.set", LiveNative.nativePdcSet(c.mode))
@@ -200,6 +203,44 @@ object LiveBridge {
         }
     }
 
+    // ---- n1/native-render (CORE-BRIDGE 7.4; native render_job.h) ------------------------------------------------------------------------------------------------------------------------------
+    /** The renders started and not yet handed to the save dialog: rid -> (the file in the cache, the name for the dialog, its MIME type). Bridge worker and pump threads. */
+    private class RenderOut(val file: java.io.File, val name: String, val mime: String)
+    private val renders = java.util.concurrent.ConcurrentHashMap<Long, RenderOut>()
+    private const val RENDER_PREFIX = "tp-render-"
+
+    /** render.start: the job writes the WAV / zip into the app's cache (never through the bridge); when it ends ok the file goes to the same save dialog as a page download (WebFiles.saveFile), which tells the
+     *  page how the save ended (window.__tpSaveDone) and deletes the cache copy. The reply says only whether the job started; the `render` events carry progress and the end. */
+    private fun renderStart(ctx: Context, c: BridgeTranslator.LiveCall.RenderStart) {
+        fun fail(why: String) { err("render.start", why); reply(c.id, JSONObject().put("ok", false).put("rid", c.rid).put("error", why)) }
+        if ((LiveNative.caps2() and 4) == 0) return fail("this engine has no native render (caps2 bit 2)")
+        val busy = try { LiveNative.nativeRenderBusy() } catch (e: UnsatisfiedLinkError) { return fail("this engine has no native render") }
+        if (busy) return fail("busy: another render is running")
+        // the cache files of renders that ended without reaching the dialog (the app was closed): gone before a new one is written
+        try { if (renders.isEmpty()) ctx.cacheDir.listFiles { f -> f.name.startsWith(RENDER_PREFIX) }?.forEach { it.delete() } } catch (e: Throwable) { }
+        val ext = if (c.stems) "zip" else "wav"
+        val out = java.io.File(ctx.cacheDir, "$RENDER_PREFIX${c.rid}.$ext")
+        renders[c.rid] = RenderOut(out, c.name, if (c.stems) "application/zip" else "audio/wav")
+        val e = try { String(LiveNative.nativeRenderStart(c.raw, out.absolutePath.toByteArray(Charsets.UTF_8), ctx.cacheDir.absolutePath.toByteArray(Charsets.UTF_8)) ?: ByteArray(0), Charsets.UTF_8) } catch (t: Throwable) { "native render: $t" }
+        if (e.isNotEmpty()) { renders.remove(c.rid); return fail(e) }
+        reply(c.id, JSONObject().put("ok", true).put("rid", c.rid))
+    }
+
+    /** The pump's share: the render job's events to the page; a finished render's file to the save dialog (a failed or cancelled one: the cache copy is deleted). */
+    private fun renderPump() {
+        val ev = try { LiveNative.nativeRenderPoll()?.let { String(it, Charsets.UTF_8) } ?: "" } catch (e: UnsatisfiedLinkError) { "" }
+        if (ev.isEmpty()) return
+        for (line in ev.split('\n')) {
+            if (line.isEmpty()) continue
+            emit(line)
+            if (!line.contains("\"ok\":")) continue   // a progress event
+            try {
+                val j = JSONObject(line); val rid = j.optLong("rid", -1L); val r = renders.remove(rid) ?: continue
+                if (j.optBoolean("ok", false)) WebFiles.saveFile(r.file, r.name, r.mime) else r.file.delete()
+            } catch (e: Exception) { Log.i(TAG, "render event: $e") }
+        }
+    }
+
     private val ID_RE = Regex("\"id\"\\s*:\\s*([0-9]+)")   // P3-1: compiled once
     private fun idOf(raw: String): Int = ID_RE.findAll(raw.takeLast(200)).lastOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: -1
 
@@ -227,7 +268,7 @@ object LiveBridge {
         RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
         OutDevices.resetSession(); OutDevices.afterStart(ctx, ::emit)   // n1/android-devices: a saved output that was not there (the default plays) is said once, as the desktop's devEvents
         val caps = LiveNative.nativeCaps()
-        val caps2 = LiveNative.caps2()   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` (bit 0 NOTE_CHOP: noteChop); the raw word is `liveCaps2`
+        val caps2 = LiveNative.caps2()   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` (bit 0 NOTE_CHOP: noteChop, bit 1 LIVE_PAD: livePad); the raw word is `liveCaps2`
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
         val body = JSONObject().put("v", 1).put("core", "n2-live").put("sampleRate", LiveEngine.sampleRate)
@@ -235,7 +276,7 @@ object LiveBridge {
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
             // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
             .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("outDevs", true).put("render", false).put("files", true)
-                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("noteChop", (caps2 and 1) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
+                .put("live", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("noteChop", (caps2 and 1) != 0).put("livePad", (caps2 and 2) != 0).put("nativeRender", (caps2 and 4) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps.toLong() and 0xFFFFFFFFL).put("liveCaps2", caps2.toLong() and 0xFFFFFFFFL))   // n1/link-engine: bit 31 (LINK_FOLLOW) is set: unsigned, as the desktop sends it
         reply(h.id, body)
         LiveMidi.publish(ctx)   // H2: the page learns the ports (midi.ports) right after the hello
@@ -270,6 +311,7 @@ object LiveBridge {
 
     private fun startPump() = pump.start {
         try {
+            renderPump()   // n1/native-render: its own thread's events (before the engine check: a render goes on while the engine restarts)
             if (!LiveEngine.active) return@start false
             val rec = RecInput.drainEvents()   // REC (c): the capture's `rec` meters, drained beside the engine's events
             if (rec.isNotEmpty()) for (line in rec.split('\n')) if (line.isNotEmpty()) emit(line)

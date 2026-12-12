@@ -116,6 +116,7 @@ class PadsHost {
   int setSf(int pad, std::shared_ptr<const sf::Font> font, const sf::Preset* pr, std::shared_ptr<const sf::PresetPcm> pcm, const sf::PadParams& P, size_t heldBytes = 0);
   int clearSf(int pad);
   int setSfParams(int pad, const sf::PadParams& P);
+  const RenderPads& staged() const { return stage_; }   // n1/native-render: the staged kit / route / sf params / chop (control thread; LiveHost::renderSnap copies it)
   SeqChop& chop() { return stage_.chop; }            // the staged chop table: edit it with setLoop / setHits, then publish() (the audio side never sees this object)
   // ---- STRETCH (n1/live-stretch; render/stretch.h) -----------------------------------------------------------------------------------------------------------
   // The pre-rendered stretched pads: up to kRenderStretch PadBufs, each made from the pad's CURRENT samples and its staged chop loop for one key, and named by every snapshot published

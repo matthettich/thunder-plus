@@ -153,12 +153,26 @@ namespace {
 std::atomic<int> g_audio{0};   // audio threads inside a PumpGate
 std::atomic<int> g_ctl{0};     // 1 while a control thread is making or freeing an instance
 std::mutex g_ctlMu;            // control threads among themselves (pump_stage is one shared array)
+// (Fable review, 11 Dec) The control gate is now re-entrant on its thread (t_ctlDepth): an OFFLINE thread holds it for a whole block's pump work (PumpGate below), and code inside that block may make or free
+// an instance (a slot's destructor, a probe) or open a nested PumpGate. The outermost entry locks, the outermost exit unlocks; nothing else changed for a control thread.
+thread_local int t_ctlDepth = 0;
+thread_local int t_offline = 0;    // PumpOffline scopes open on this thread
+void ctlEnter() { if (t_ctlDepth++ > 0) return; g_ctlMu.lock(); g_ctl.store(1); while (g_audio.load() != 0) std::this_thread::yield(); }
+void ctlLeave() { if (--t_ctlDepth > 0) return; g_ctl.store(0); g_ctlMu.unlock(); }
 struct CtlGate {
-  CtlGate() : lk(g_ctlMu) { g_ctl.store(1); while (g_audio.load() != 0) std::this_thread::yield(); }
-  ~CtlGate() { g_ctl.store(0); }
-  std::lock_guard<std::mutex> lk;
+  CtlGate() { ctlEnter(); }
+  ~CtlGate() { ctlLeave(); }
+  CtlGate(const CtlGate&) = delete; CtlGate& operator=(const CtlGate&) = delete;
 };
 }
+// OFFLINE THREADS (Fable review, 11 Dec; n1/native-render). "ONE AUDIO THREAD ONLY" (the rules at the top) was broken by the export: a thunder_render on the shell's render thread ran its pump slots
+// (the effects, the master chain) while the live host's audio thread ran its own, both through the one pump_io: each overwrote the other's block (wrong samples in the FILE and in the live sound; two renders
+// at once differed from one, which ctest live_render (4) shows), and a block of the render that met a control thread's pump_new passed its sound dry into the file. Inside a PumpOffline scope (render_api.cpp:
+// every thunder_render entry that can reach an effect) a PumpGate is the CONTROL gate instead: the thread WAITS for the audio thread to leave pump, holds every other pump user out for its block, and its
+// gate is always ok (an offline block is never left dry). The live audio thread never waits for it: while an offline block is in pump, the live host's pump slots pass their sound for that quantum (pumpGated
+// counts), exactly as while an effect is being made. So during an export the live pump effects and master chain drop in and out; the file is right. (Both at once needs pump itself to stop sharing pump_io.)
+PumpOffline::PumpOffline() { t_offline++; }
+PumpOffline::~PumpOffline() { t_offline--; }
 void pump_ctl_gated(void (*fn)(void*), void* user) { CtlGate g; fn(user); }   // ML-3d
 
 #ifndef NDEBUG
@@ -190,16 +204,17 @@ static void gateLeave() {
 #define TPUMP_GATE_LEAVE() ((void)0)
 #endif
 
-PumpGate::PumpGate(bool use, bool audioBlock) : ok(true), used(false), guarded(false) {
+PumpGate::PumpGate(bool use, bool audioBlock) : ok(true), used(false), guarded(false), ctl(false) {
 #ifdef NDEBUG
   (void)audioBlock;
 #endif
   if (!use) return;
+  if (t_offline > 0) { ctlEnter(); ctl = true; return; }   // an offline render's thread: waits, then holds the control gate (see PumpOffline above)
   used = true; g_audio.fetch_add(1);
   if (g_ctl.load() != 0) { g_audio.fetch_sub(1); used = false; ok = false; return; }
   if (audioBlock) { guarded = true; TPUMP_GATE_ENTER(); }
 }
-PumpGate::~PumpGate() { if (used) { if (guarded) { TPUMP_GATE_LEAVE(); } g_audio.fetch_sub(1); } }
+PumpGate::~PumpGate() { if (ctl) { ctlLeave(); return; } if (used) { if (guarded) { TPUMP_GATE_LEAVE(); } g_audio.fetch_sub(1); } }
 
 // ---- PumpSlot ----------------------------------------------------------------------------------------------------------------------------------
 // PS: FNV-1a (64 bit) over bytes: the identity of what a wake would stage. Not a security hash: the spare is adopted only if the hash the audio thread computes from the slot NOW equals the one the control thread made the spare for.

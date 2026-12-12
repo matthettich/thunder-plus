@@ -42,6 +42,7 @@
 #include "miniaudio.h"
 #include "pad_block.h"
 #include "pad_filler.h"
+#include "render_job.h"   // n1/native-render
 #include "load_commit.h"
 #include "rt_snapshot.h"
 #include "songfit.h"
@@ -1217,6 +1218,8 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnX(
   x.st_mode = toI(v[5]); x.st_bpm = v[6]; x.st_beats = v[7]; x.st_grain = toI(v[8]); x.st_sx = toI(v[9]); x.st_gs = v[10]; x.st_rp = toI(v[11]); x.st_x = toI(v[12]); x.st_pt = toI(v[13]);
   return eng->call([=](thunder_live* L) { return thunder_live_note_on_x(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at, &x); });
   TPA_JNI_CATCH("nativeNoteOnX", THUNDER_LIVE_E_MEMORY) }
+// n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }
 
@@ -1483,5 +1486,28 @@ JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSetWakeL
   if (held == JNI_TRUE && !was) g_wakeAcquires.fetch_add(1, std::memory_order_relaxed);
 }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeAhead(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return (jint)(eng && eng->renderAhead() ? eng->ahead() : g_aheadQ.load());  TPA_JNI_CATCH("nativeAhead", THUNDER_LIVE_E_MEMORY) }
+
+// ---- n1/native-render (CORE-BRIDGE 7.4; render_job.h): the app's export on the core. The job runs on its own thread over a snapshot made on the engine's control thread; LiveBridge.kt polls its events
+// with the engine's and hands the finished file to the save dialog (WebFiles.saveFile). Strings cross as UTF-8 bytes (a file name may hold any character; NewStringUTF wants modified UTF-8).
+static tpa::RenderJobs g_renders;
+static jbyteArray jbytes(JNIEnv* env, const std::string& s) { jbyteArray a = env->NewByteArray((jsize)s.size()); if (a && !s.empty()) env->SetByteArrayRegion(a, 0, (jsize)s.size(), (const jbyte*)s.data()); return a; }
+JNIEXPORT jbyteArray JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderStart(JNIEnv* env, jobject, jbyteArray msg, jbyteArray outPath, jbyteArray tmpDir) { TPA_JNI_TRY
+  auto m = bytesOf(env, msg), o = bytesOf(env, outPath), t = bytesOf(env, tmpDir);
+  tpa::RenderSpec spec;
+  std::string why = tpa::renderSpecFromJson(std::string_view((const char*)m->data(), m->size()), false, &spec);
+  if (!why.empty()) return jbytes(env, why);
+  spec.out.assign((const char*)o->data(), o->size()); spec.tmpDir.assign((const char*)t->data(), t->size());
+  auto eng = g.eng.get(); if (!eng) return jbytes(env, "engine not started");
+  if (g_renders.busy()) return jbytes(env, "busy: another render is running");
+  struct Box { thunder_live_render_snap* s = nullptr; ~Box() { thunder_live_render_snap_free(s); } };
+  auto box = std::make_shared<Box>();   // (shared: a call that times out may still run the task later)
+  const int rc = eng->call([box](thunder_live* L) { int r = 0; thunder_live_render_snap* s = thunder_live_render_snap_make(L, &r); thunder_live_render_snap_free(box->s); box->s = s; return r; }, 20000);
+  if (rc != 0 || !box->s) return jbytes(env, "the engine could not snapshot the song (rc " + std::to_string(rc) + (rc == THUNDER_LIVE_E_STATE ? ": no song loaded" : "") + ")");
+  thunder_live_render_snap* snap = box->s; box->s = nullptr;
+  return jbytes(env, g_renders.start(snap, spec));
+  TPA_JNI_CATCH("nativeRenderStart", nullptr) }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderCancel(JNIEnv*, jobject, jlong rid) { TPA_JNI_TRY return g_renders.cancel((int64_t)rid) ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativeRenderCancel", JNI_FALSE) }
+JNIEXPORT jbyteArray JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderPoll(JNIEnv* env, jobject) { TPA_JNI_TRY return jbytes(env, g_renders.poll());  TPA_JNI_CATCH("nativeRenderPoll", nullptr) }
+JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeRenderBusy(JNIEnv*, jobject) { TPA_JNI_TRY return g_renders.busy() ? JNI_TRUE : JNI_FALSE;  TPA_JNI_CATCH("nativeRenderBusy", JNI_FALSE) }
 
 }  // extern "C"

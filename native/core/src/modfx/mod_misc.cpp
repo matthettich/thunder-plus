@@ -335,14 +335,16 @@ const Def* defs(int* n) {
     {"reson", PD(kRsIn), PD(kStOut), PD(kRsP), mk<Reson>},
     {"degrade", PD(kStIn), PD(kStOut), PD(kDgP), mk<Degrade>},
   };
-  static Def D[5]; static bool init = false;
-  if (!init) {
-    for (int i = 0; i < 5; i++) D[i] = kD[i];
-    D[1].in = bdTable().in.data(); D[1].np = (int)bdTable().p.size(); D[1].params = bdTable().p.data();
-    D[2].out = lifeTable().out.data(); D[2].np = (int)lifeTable().p.size(); D[2].params = lifeTable().p.data();
-    init = true;
-  }
-  *n = 5; return D;
+  // (Fable review, 11 Dec) made once by the language's own thread-safe static initialisation: with the export (n1/native-render) a render thread and the live host's control thread can both come here first;
+  // the hand-rolled `static bool init` let the second one rewrite the table (D[1].in back to null for a moment) under the first one's reader.
+  struct Tab { Def d[5]; };
+  static const Tab T = [] {
+    Tab t; for (int i = 0; i < 5; i++) t.d[i] = kD[i];
+    t.d[1].in = bdTable().in.data(); t.d[1].np = (int)bdTable().p.size(); t.d[1].params = bdTable().p.data();
+    t.d[2].out = lifeTable().out.data(); t.d[2].np = (int)lifeTable().p.size(); t.d[2].params = lifeTable().p.data();
+    return t;
+  }();
+  *n = 5; return T.d;
 }
 }  // namespace
 

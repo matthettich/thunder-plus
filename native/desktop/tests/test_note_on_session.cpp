@@ -43,6 +43,21 @@ int main() {
     s.post("{\"t\":\"note.on\",\"track\":3,\"pad\":0,\"note\":48,\"ofs\":32,\"ofsSec\":0.01,\"durSec\":0.05,\"rel\":0.45}"); s.drain();
     for (int i = 0; i < 100 && notes() <= n1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     CHECK(notes() > n1, "an idle engine plays a shaped note.on (notes_played %d -> %d)", n1, notes()); }
+  // n1/live-pad-note-on: hello caps.livePad; the shell's `live.ready` event lists ELECTRO's live-engine pads (13 is a bass) on tracks 0..31 (no song yet: every track), sent by itself once the kit's pool is
+  // adopted and again on `live.ready {}`; a note.on for that pad then plays its ENGINE (notes_live_played)
+  CHECK(count("\"livePad\":true") >= 1, "hello caps say livePad");
+  { auto readyN = [&] { return count("\"t\":\"live.ready\"", "[13,4294967295]"); };
+    for (int i = 0; i < 200 && readyN() < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const int r0 = readyN(); CHECK(r0 >= 1, "a live.ready event lists the bass pad 13 on tracks 0..31 after kit.load (%d)", r0);
+    s.post("{\"t\":\"live.ready\"}"); s.drain();
+    for (int i = 0; i < 200 && readyN() <= r0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(readyN() > r0, "live.ready {}: the event again though nothing changed");
+    auto livePlayed = [&] { thunder_live_stats st; std::memset(&st, 0, sizeof st); st.size = sizeof st; host.call([&](thunder_live* L) { return thunder_live_stats_get(L, &st); }); return (int)st.notes_live_played; };
+    const int lp0 = livePlayed();
+    s.post("{\"t\":\"note.on\",\"track\":5,\"pad\":13,\"note\":40,\"vel\":1}"); s.drain();
+    for (int i = 0; i < 100 && livePlayed() <= lp0; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(livePlayed() > lp0, "a note.on for a ready live pad plays its engine (notes_live_played %d -> %d)", lp0, livePlayed());
+    s.post("{\"t\":\"note.off\",\"track\":5}"); s.drain(); }
   s.post("{\"t\":\"note.off\",\"track\":2,\"cols\":2}"); s.post("{\"t\":\"note.off\",\"track\":2}"); s.drain();
   CHECK(count("\"t\":\"err\"") == errs0, "a good note.on and note.off give no err event");
   const int en = count("\"t\":\"err\"", "note.on");

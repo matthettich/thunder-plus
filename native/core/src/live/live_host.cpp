@@ -199,7 +199,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
   if (!song || n == 0 || (varsN > 0 && !vars)) return THUNDER_LIVE_E_ARG;
   if (n > maxSongBytes_ || varsN > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;   // judged BEFORE any parse allocates
   collect();
-  std::shared_ptr<const Song> sp; SeqVars sv;
+  std::shared_ptr<const Song> sp; SeqVars sv; std::shared_ptr<const std::string> songTextNew, varsTextNew;
   try {
     Song* s = new (std::nothrow) Song();
     if (!s) return THUNDER_LIVE_E_MEMORY;
@@ -212,6 +212,9 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
       sv.load(vd.root());
     }
     sp = std::shared_ptr<const Song>(own.release());
+    // n1/native-render: the texts, kept for a render of this song (renderSnap). Made here, before anything is committed: a failed allocation changes nothing.
+    songTextNew = std::make_shared<const std::string>(reinterpret_cast<const char*>(song), n);
+    varsTextNew = std::make_shared<const std::string>(varsN > 0 ? std::string(reinterpret_cast<const char*>(vars), varsN) : std::string());
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
   // P4: the scheduler's own copy of the song (its MIDI instruments: port, channel, CCs, echo, LFO), parsed there and adopted at the top of the next quantum's midi_begin. ORDER (verify-p4 finding 1): the post is the LAST thing that
   // can fail. Every host-side failure point (allocations, the command ring's room, the snapshot slot's room) is passed BEFORE it; what follows it (the pushes whose room was just checked, and this thread is their only producer)
@@ -251,7 +254,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
     snap.release(); sess_->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
     if (chains_) chainsFinish(cw, true);   // R7: the ChainsCommit goes right AFTER the snapshot (at = NOW: it never waits); then the param records; chainsSong_ / chainsBus_ / chainsFeed_ move forward (the call is OK from here)
     if (!busSlot_.publish(bm)) delete bm;   // (the plan only gives solo its chains-aware mask in this build: a full bus ring keeps the last plan)
-    songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+    songCur_ = sp; varsCur_ = sv; songRev_ = rev; songText_ = std::move(songTextNew); varsText_ = std::move(varsTextNew);
     if (stretchPlan()) stretchPublish();   // STRETCH: the stretched pads of the new song (tempo, sync settings) before its notes come
     if (sess_->sessionFull() && !sessionFullSeen_) { sessionFullSeen_ = true; sessionFullFlag_.store(1, std::memory_order_relaxed); noteSessionFull_.store(true, std::memory_order_release); }
     refreshCtl();
@@ -262,7 +265,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
   if (cmds_.space() == 0) { cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }
   { const int mr = postMidi(); if (mr != THUNDER_LIVE_OK) return mr; }   // the last thing that can fail
   { const bool ok = cmds_.push(c); assert(ok); (void)ok; }
-  songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+  songCur_ = sp; varsCur_ = sv; songRev_ = rev; songText_ = std::move(songTextNew); varsText_ = std::move(varsTextNew);
   if (stretchPlan()) stretchPublish();   // STRETCH: ready before PLAY
   return THUNDER_LIVE_OK;
 }
@@ -383,6 +386,8 @@ uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() 
 void LiveHost::reapFonts() {
   // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
   // dropped on THIS thread (PadsHost::setSf, freeBuf in collect / the destructor), so use_count() is exact here. erase() does not allocate.
+  // n1/native-render (Fable review, 11 Dec): a render snapshot (renderSnap) holds copies too, MADE on this thread but dropped on the render job's: off this thread the count only falls, so a 1 read here still
+  // means nobody else holds it (a 2 read late only waits for the next collect). The font's bytes stay counted (fontBytes_) until then.
   for (size_t i = 0; i < fontZombies_.size();) {
     if (fontZombies_[i].use_count() == 1) { fontBytes_ -= std::min<size_t>(fontBytes_, fontZombies_[i]->held); fontZombies_.erase(fontZombies_.begin() + (std::ptrdiff_t)i); }
     else i++;
@@ -650,6 +655,8 @@ int LiveHost::padLiveClear(int pad) {
   return r;
 }
 
+static constexpr uint64_t kAllTracks33 = ((uint64_t)1 << kVoiceTracks) - 1;   // n1/live-pad-note-on: tracks 0 .. 32 (render.h track_mask)
+static_assert(kVoiceTracks == 33, "render.h track_mask names tracks 0 .. 32");
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
@@ -663,10 +670,31 @@ int LiveHost::rebuildLive() {
     each[i] = p->padBytes(i); tot += each[i];
   }
   std::memcpy(liveBytes_, each, sizeof each); liveBytesTotal_ = tot;
+  // n1/live-pad-note-on: the tracks each pad of THIS pool has a node on (LivePadConfig::trackMask: 0 = all 33, NO_TRACKS alone = none), for liveReady once the audio side holds it
+  uint64_t nm[kRenderPads];
+  for (int i = 0; i < kRenderPads; i++) { const uint64_t m = liveWant_[i] ? liveWant_[i]->mask : 0; nm[i] = !liveWant_[i] ? 0 : m == 0 ? kAllTracks33 : (m & kAllTracks33); }
+  const uint32_t prevSeq = liveSeq_;
   p->tag = ++liveSeq_;   // n1/live-params: parameter messages made before this pool are not for it
-  delete livePend_.exchange(p.release(), std::memory_order_acq_rel);   // an older offer the audio side never took: freed here
+  LivePool* old = livePend_.exchange(p.release(), std::memory_order_acq_rel);
+  if (old) delete old;                                                  // an older offer the audio side never took: freed here
+  else if (prevSeq != 0 && liveHeldSeq_ != prevSeq) liveHeldTake(liveOffMask_, prevSeq);   // the slot was empty: the audio side took the previous offer (only it empties the slot)
+  std::memcpy(liveOffMask_, nm, sizeof nm);
   refreshCtl();
   return THUNDER_LIVE_OK;
+}
+
+// n1/live-pad-note-on (live.h thunder_live_live_ready). Control thread. Nothing allocates.
+void LiveHost::liveHeldTake(const uint64_t* m, uint32_t seq) {
+  if (std::memcmp(liveHeldMask_, m, sizeof liveHeldMask_) != 0) { std::memcpy(liveHeldMask_, m, sizeof liveHeldMask_); liveReadyGen_++; }
+  liveHeldSeq_ = seq;
+}
+int LiveHost::liveReady(uint64_t* masks, int n, uint32_t* gen) {
+  if (n < 0 || n > kRenderPads || (!masks && n > 0)) return THUNDER_LIVE_E_ARG;
+  if (liveSeq_ != 0 && liveHeldSeq_ != liveSeq_ && livePend_.load(std::memory_order_acquire) == nullptr) liveHeldTake(liveOffMask_, liveSeq_);   // the last offer was adopted
+  if (masks) std::memcpy(masks, liveHeldMask_, sizeof(uint64_t) * (size_t)n);
+  if (gen) *gen = liveReadyGen_;
+  int c = 0; for (int i = 0; i < kRenderPads; i++) if (liveHeldMask_[i]) c++;
+  return c;
 }
 
 // Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load and one pointer test when nothing is offered and no tail exists.
@@ -714,6 +742,54 @@ void LiveHost::applyLiveParams() {
     if (hold) { wavesFadeHeld_ = m; return; }   // (its old runners are read by the leads until their crossfade ends)
     if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
   }
+}
+
+// n1/native-render (render/render_snap.h, live.h OFFLINE RENDER FROM THE LIVE HOST). CONTROL. Copies what an offline render of the current song needs; reads only control-side state (the builder's PadBufs,
+// the staged meta, the wants), never the audio side's. The PadBufs read here are the builder's current ones: they are immutable and cannot be freed while this call runs (only this thread frees them).
+int LiveHost::renderSnap(std::shared_ptr<LiveRenderSnap>* out) {
+  if (!out) return THUNDER_LIVE_E_ARG;
+  out->reset();
+  if (!songText_ || !songCur_) return THUNDER_LIVE_E_STATE;   // no song published yet
+  collect();
+  try {
+    std::shared_ptr<LiveRenderSnap> s = std::make_shared<LiveRenderSnap>();
+    s->song = songText_; s->vars = varsText_; s->sr = sr_; s->flags = flags_;
+    s->meta = padsHost_->staged();
+    s->meta.var.clear(); s->meta.nSt = 0;
+    for (int p = 0; p < kRenderPads; p++) { s->meta.buf[p] = VoiceBuf(); s->meta.sf[p] = sf::SfPad(); s->meta.sf[p].P = padsHost_->staged().sf[p].P; }
+    s->pads.resize((size_t)kRenderPads);
+    size_t bytes = songText_->size() + (varsText_ ? varsText_->size() : 0);
+    for (int p = 0; p < kRenderPads; p++) {
+      const PadBuf* b = padsHost_->padBuf(p, 0);
+      if (b && b->mem && b->frames > 0) {
+        LiveRenderSnap::Pad& d = s->pads[(size_t)p];
+        const size_t n = (size_t)b->frames * (b->stereo ? 2u : 1u);
+        d.mem.assign(b->mem, b->mem + n); d.frames = b->frames; d.rate = b->rate; d.stereo = b->stereo;
+        bytes += n * sizeof(float);
+        size_t vn = 0; for (int k = 0; k < b->nVars; k++) if (b->vars[k].data && b->vars[k].frames > 0) vn += (size_t)b->vars[k].frames;
+        d.varMem.reserve(vn);
+        for (int k = 0; k < b->nVars; k++) {
+          const PadBuf::Var& v = b->vars[k];
+          if (!v.data || v.frames <= 0) continue;
+          LiveRenderSnap::Var sv2; sv2.ii = v.ii; sv2.kind = v.kind; sv2.num = v.num; sv2.frames = v.frames; sv2.sr = v.sr; sv2.off = d.varMem.size();
+          d.varMem.insert(d.varMem.end(), v.data, v.data + v.frames); d.vars.push_back(sv2);
+        }
+        bytes += vn * sizeof(float);
+      }
+      const PadBuf* f = padsHost_->padBuf(p, 1);
+      if (f && f->font && f->pcm && f->pr) {
+        s->sfFont[p] = f->font; s->sfPcm[p] = f->pcm;
+        sf::SfPad& sp = s->meta.sf[p]; sp.font = f->font.get(); sp.pr = f->pr; sp.pcm = f->pcm.get(); sp.epoch = 0;
+      }
+      if (const LiveWant* w = liveWant_[p].get()) {
+        LiveRenderSnap::Live lv; lv.pad = p; lv.kind = w->kind; lv.mask = w->mask; lv.json = w->json;
+        bytes += lv.json.size(); s->live.push_back(std::move(lv));
+      }
+    }
+    s->bytes = bytes;
+    *out = std::move(s);
+    return THUNDER_LIVE_OK;
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
 }
 
 int LiveHost::padsPublish() {

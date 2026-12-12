@@ -30,6 +30,7 @@
 #include "mix/pdc.h"
 #include "render/pads_snap.h"   // PR #276 (n1/u37-p1-pads): PadsHost, PadsSnap, PadBuf, PadVarIn
 #include "render/players.h"
+#include "render/render_snap.h"   // n1/native-render: LiveRenderSnap
 #include "live/metro_click.h"
 #include "rt/json.h"
 #include "rt/snap.h"
@@ -248,6 +249,8 @@ class LiveHost {
   // padLiveMasks() (n1/live-pad-masks): the wanted live pads' track masks (render.h track_mask rules, NO_TRACKS: no node) in ONE rebuild; unchanged: nothing offered. E_ARG (a bad entry), E_LIMIT, E_MEMORY: nothing changed.
   int padLiveMasks(const uint64_t* masks, int n);
   // padsPublish(): collect(); PadsHost::publish() (pads_snap.h): kFull -> E_BUSY, kNoMem -> E_MEMORY.
+  // n1/native-render (live.h OFFLINE RENDER FROM THE LIVE HOST; render/render_snap.h): CONTROL. A copy of what a render needs (song and vars text, pads, variations, chop, SoundFont presets, live wants). 0 / E_STATE (no song) / E_MEMORY.
+  int renderSnap(std::shared_ptr<LiveRenderSnap>* out);
   int padsPublish();
 
   // ======================================================================================================================================================================================================
@@ -286,6 +289,9 @@ class LiveHost {
   // SH_ST / SH_REL members, as the Seq's applyChop does for a song's note, before Players::handNote. x null or has 0: noteOn.
   int noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
   int noteOff(int track, int colMask, int64_t at);
+  // liveReady() (n1/live-pad-note-on, THUNDER_LIVE_CAP2_LIVE_PAD; live.h thunder_live_live_ready): the track masks of the live pads in the pool the audio side holds (liveHeldMask_), gen liveReadyGen_. Control thread;
+  // no allocation; reads the offer slot once (an empty slot: the last offer was adopted).
+  int liveReady(uint64_t* masks, int n, uint32_t* gen);
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
   /* n1/spectrum-tap */ int scopeSet(const thunder_live_scope_spec& sp);   // CONTROL: LiveCmd::ScopeSet (validates, queues; applied at the top of the next quantum)
@@ -450,6 +456,7 @@ class LiveHost {
   // ---- CONTROL ONLY ----
   std::shared_ptr<const Song> songCur_;              // the last published Song; play() and songPublish read it
   JsonDoc varsDoc_; SeqVars varsCur_;                // the last published vars (SongSnap holds its own copy of SeqVars)
+  std::shared_ptr<const std::string> songText_, varsText_;   // n1/native-render: the last published song / vars TEXT (immutable; renderSnap hands them to a render). CONTROL
   BusPlan busCur_;                                   // bus_plan of songCur_ (pdcSet and play use it)
   std::shared_ptr<SeqSession> sess_;                 // THIS play's session; null while idle
   void (*testSeam_)(void*) = nullptr; void* testSeamUser_ = nullptr;   // TEST ONLY: called in play() between the two statements of F9
@@ -492,6 +499,11 @@ class LiveHost {
   std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
   std::atomic<uint32_t> liveAdopted_{0};
   int rebuildLive();                                 // control: a new pool of every wanted pad, offered (E_LIMIT / E_MEMORY: nothing offered)
+  // n1/live-pad-note-on (liveReady): CONTROL only. liveOffMask_: per pad, the tracks the pool offered last (seq liveSeq_) has a node on (live.h bits 0 .. 32; 0 none); liveHeldMask_: the same for the pool the audio
+  // side is known to hold (seq liveHeldSeq_); liveReadyGen_ moves when liveHeldMask_ changes. liveHeldTake: the held pool is now the one offered as `seq` with masks `m`.
+  uint64_t liveOffMask_[kRenderPads] = {}, liveHeldMask_[kRenderPads] = {};
+  uint32_t liveHeldSeq_ = 0, liveReadyGen_ = 0;
+  void liveHeldTake(const uint64_t* m, uint32_t seq);
   // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
   // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
   // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.

@@ -10,6 +10,7 @@
 #include <string>
 
 #include "fx/fxhost.h"
+#include "fx/pump_offline.h"
 
 namespace thunder {
 
@@ -62,7 +63,10 @@ struct PumpSlot {
 
 // The audio thread's entry into pump's shared tables (the handle table, pump_io, the stage): the whole of a block's pump work happens inside one. `ok` is false
 // while the control thread is making or freeing an instance: the audio thread then leaves its pump slots alone for that block (they pass the sound) and does not wait.
-struct PumpGate { explicit PumpGate(bool use, bool audioBlock = true); ~PumpGate(); bool ok, used, guarded; PumpGate(const PumpGate&) = delete; PumpGate& operator=(const PumpGate&) = delete; };
+// PumpOffline (Fable review, 11 Dec; fxpump.cpp OFFLINE THREADS): while one is alive on a thread, that thread's PumpGates WAIT for the control gate and hold it (always ok) instead of the audio gate that
+// never waits. For a thread that is not the process's audio thread (an offline render beside a live host). Never on an audio thread: it takes a mutex. Scopes nest.
+// (declared in fx/pump_offline.h, which this header includes: render_api.cpp cannot include this one, its own pump() meets namespace pump)
+struct PumpGate { explicit PumpGate(bool use, bool audioBlock = true); ~PumpGate(); bool ok, used, guarded, ctl; PumpGate(const PumpGate&) = delete; PumpGate& operator=(const PumpGate&) = delete; };
 
 #ifndef NDEBUG
 // NAT-003 (debug builds only): how many times a second thread entered a PumpGate (audioBlock: the per-block audio entries; FxHost::set passes false, tests call it from a control thread) while another was inside one; and whether that asserts (default yes; a test turns it off to count).
