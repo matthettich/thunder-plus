@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=41';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=43';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -27432,6 +27432,7 @@ async function renderOut(stems){
     const BP = busPlan();
     const inBus = busStemPlan(keepT, BP, audible);   // keepT gains the buses that only buses feed, sorted; inBus(t): the track is in its bus's stem
     if (!keepT.length) return toast('Nothing to render: every track with notes is muted');
+    if (await renderNative(stems, {to, fname, sr, keepT, inBus, BP, notes})) return;   // NATIVE RENDER (build 808): the engine renders and the shell writes the file; false: the page renders, as before
     const nStem = stems ? keepT.filter(t => !inBus(t)).length : 0; rprog.n = 1.15 + nStem; rprog.step(0, 'Rendering the pads…'); await idle();
     const pads = new Map(), pads2 = new Map(); let pi = 0; const pN = new Set(notes.map(e => e.pad)).size;
     // In the Worker when it can (the page stays responsive), here otherwise. STEREO SAMPLES: a stereo pad keeps its right channel (pads2).
@@ -27480,6 +27481,43 @@ async function renderOut(stems){
     else await writeOut(to, files[0].name, new Blob([files[0].data], {type:'audio/wav'}));
   } catch(err){ if (err && err.message === RENDER_CANCEL) toast('Render canceled: nothing was saved.'); else toastErr('Render failed: ' + ((err && err.message) || err)); }
   finally { rendering = false; passProg = null; rprog.close(); draw(); }
+}
+/* NATIVE RENDER (build 808; hello caps.nativeRender, native caps2 bit 2; CORE-BRIDGE 7.4 on `native`): in the Android and desktop apps RENDER SONG / RENDER STEMS run on the native engine's offline renderer
+   (the song and pads the engine already holds, its effects, chains and mastering) and the APP writes the file: the desktop to the place the Save dialog gave, Android through its own save dialog (as a download).
+   Nothing big passes through the page, so a long song or many stems never sit in its memory. The rules of the file are renderOut's (the length, the effect tails trimmed, normalise or not, 16 / 24 bit, the stems
+   at the mix's length in a zip, the same names). Used only when: the client says NC.renderOk(sr) (the cap, the engine up, native wanted, the export rate is the engine's), the file is the shell's to write (a
+   desktop path or Android's save dialog), and the engine has this song with an ok verdict and every pad (the client checks). Anything else, or a native render that fails, returns false: renderOut renders on the page
+   as before. Cancel goes to the engine. True: done (saved, or cancelled: then renderOut's catch says so). */
+async function renderNative(stems, o){
+  const C = typeof NCON === 'function' && NCON() ? NC() : null, to = o.to;
+  if (!C || typeof C.renderOk !== 'function' || typeof C.render !== 'function' || !C.renderOk(o.sr)) return false;
+  if (!(to && (to.path || (to.dl && shellSaves())))) return false;
+  const base = safe(S.name || 'Song'), keepT = o.keepT;
+  const tail = keepT.some(t => hasTailAny(S.tfx[t])) || hasTailAny(S.mfx) || keepT.some(t => chainsFeed(t));
+  const mastered = !!(S.mst && S.mst.on && S.mst.lim.on);
+  const st = stems ? keepT.filter(t => !o.inBus(t)) : [];
+  const names = stems ? [`${base} mix.wav`, ...st.map(t => `${base} ${d2(t + 1)} ${safe(tName(t) || (o.BP.feeds.has(t) && !o.notes.some(e => e.track === t) ? 'Bus' : stemName(t, o.notes)))}.wav`)] : null;
+  rprog.n = 1 + st.length; rprog.step(0, 'Rendering the mix on the native engine…');
+  let pass = 0, cancelled = false;
+  const onProg = m => {
+    if (m.pass !== pass){ pass = m.pass | 0; rprog.step(pass, pass === 0 ? 'Rendering the mix on the native engine…' : `Rendering stem ${pass} of ${st.length}: track ${d2((m.track | 0))}…`); }
+    rprog.set(+m.done || 0);
+  };
+  const job = C.render({stems:stems ? st.map(t => t + 1) : null, names, bits:ex.bits, norm:ex.norm && !mastered, tail, sr:o.sr, name:stems ? o.fname : `${base} mix.wav`, path:to.path || ''}, onProg);
+  rprog.cancelP.catch(() => { cancelled = true; try { C.renderCancel(); } catch(e){} });
+  let r;
+  try { r = await job; }
+  catch(e){
+    if (cancelled) throw new Error(RENDER_CANCEL);
+    console.warn('native render: falling back to the page', e);
+    toast('Rendering in the app’s page instead (' + ((e && e.message) || 'the native render did not run') + ')', 3500);
+    return false;
+  }
+  if (cancelled || (r && r.cancelled)) throw new Error(RENDER_CANCEL);
+  lastR = null;   // (Share renders: the file is the app's, not held here)
+  rprog.close();
+  if (to.path && r && r.path){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1), 'Show', () => DESK.outShow(r.path)); }
+  return true;   // (Android: the app's own save dialog and toast follow)
 }
 /* ===== RENDER PART (21 Oct): render a phrase selection (or the whole phrase), or song rows (the selection, else the
    cursor's row), into a slot as a sample, or save it as a WAV. Renoise's Render To Sample, for making one-shots and loops.
@@ -28438,7 +28476,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 806;
+const BUILD = 808;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39309,6 +39347,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [808, '11 Dec', ['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine: the app renders the song with the pads, effects and mastering it already plays and writes the file itself (on a computer where you chose to save it, on the phone through the save dialog), with the progress bar and Cancel as before. Long songs and many stems no longer have to fit in the page\u2019s memory. Needs an app build that has it; otherwise, and on the web, the page renders as before.']],
   [806, '11 Dec', ['Keys played by hand on a SLICES or SYNC instrument, an instrument with a start OFFSET and short synth-slot notes now sound through the native engine too (the track\u2019s effects, chains and meters), like other hand-played keys, while a native song plays. Needs an app build that has it; nothing changes on the web.']],
   [805, '11 Dec', ['Ableton Link can now run on the native engine: with Link on, a song plays on it, starts on the Link bar, follows tempo and start / stop both ways and stays in time, instead of falling back to the old engine; and the FX curve shows each track\u2019s own spectrum while a native song plays. Both need an app build that has them; nothing changes on the web.']],
   [804, '11 Dec', ['Android app: File \u25be \u2192 Save to / Open from Drive can sign in through your browser (needs an app build made with a Google Android client), and Settings shows the list of audio outputs (the phone speaker, USB and Bluetooth devices) so you can pick where the sound plays. Both need an app build that has them; nothing changes on the web.']],
