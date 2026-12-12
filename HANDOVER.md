@@ -2141,6 +2141,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**Printed checklist (12 Dec):** https://claude.ai/artifact/KYf8Q1G49Uz5REYDXmuuXU gives every open item below (852, as of 12 Dec) a code: A- Android, M- Mac (or either computer), W- Windows, X- any app / web beta. When the owner reports "A-37 pass", look the code up in `docs/test-checklist-codes.json` (code -> HANDOVER line as of beta 58f7617 + its section heading) and tick that item here. Items added later have no code until the checklist is rebuilt.
 **11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017).**
 - [ ] Fold, Native on: while a song plays, play a SLICES instrument's keys (INST page or MIDI keyboard): each key plays its slice, through the track's effects (meters move), and stops at the slice's end.
 - [ ] Mac / Windows, Native on: play a SYNC instrument's keys and an instrument with a start OFFSET during a song: same sound as with Native off, through the track's effects.
