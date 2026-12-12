@@ -19,6 +19,7 @@
 #include "render/render.h"
 #include "render/players.h"
 #include "render/live_cfg.h"
+#include "render/render_snap.h"
 #include "engine/xeng.h"
 #include "sf/sf.h"
 #include "rt/json.h"
@@ -66,6 +67,8 @@ struct thunder_render {
   bool started = false, ended = false, hitLimit = false, dead = false;
   // STRETCH (n1/live-stretch): the stretched pads this render can foresee, made once when the pads are fixed (freeze()); pads.st points into stStore. stRefused: keys not made (budget / table)
   std::vector<float> stStore[kRenderStretch]; int stRefused = 0;
+  // n1/native-render: a handle made by render_from_snap borrows the live host snapshot's pads (pads.buf / var / sf point into it): this reference keeps it alive for the handle's life. Null otherwise.
+  std::shared_ptr<const LiveRenderSnap> keep;
 };
 
 namespace {
@@ -190,6 +193,50 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
 bool padOk(int pad) { return pad >= 0 && pad < kRenderPads; }
 }  // namespace
 
+// n1/native-render (render_snap.h): a handle over a live host's snapshot. The song, the options and the stretch are exactly thunder_render_create's; the pads are the snapshot's, BORROWED (no copy):
+// pads.buf / var / sf point into the snapshot, which the handle keeps alive. What the C API's setters would have done per pad is done here in their order (the pad, then its variations, chop, hits; then the
+// live-engine pads through the public setter, which builds this handle's own nodes). A pad's padBytes are not counted (the snapshot holds them, not the handle).
+thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRenderSnap>& s, const thunder_render_opts* opts, char* err, size_t cap) {
+  if (err && cap) err[0] = 0;
+  if (!s || !s->song || s->pads.size() != (size_t)kRenderPads) { setErr(err, cap, "no snapshot"); return nullptr; }
+  thunder_render_opts o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o;
+  if (opts) {
+    if (opts->size < offsetof(thunder_render_opts, sample_rate)) { setErr(err, cap, "opts.size is too small"); return nullptr; }
+    std::memcpy(&o, opts, std::min<size_t>(opts->size, sizeof o)); o.size = (uint32_t)sizeof o;
+  }
+  o.vars_json = s->vars && !s->vars->empty() ? (const uint8_t*)s->vars->data() : nullptr; o.vars_bytes = s->vars ? s->vars->size() : 0;
+  TR_TRY {
+    std::unique_ptr<thunder_render> r(createImpl((const uint8_t*)s->song->data(), s->song->size(), &o, err, cap));
+    if (!r) return nullptr;
+    r->keep = s;
+    RenderPads& P = r->pads;
+    for (int p = 0; p < kRenderPads; p++) {
+      P.kit[p] = s->meta.kit[p]; P.route[p] = s->meta.route[p];
+      const LiveRenderSnap::Pad& d = s->pads[(size_t)p];
+      if (d.frames > 0 && !d.mem.empty()) {
+        VoiceBuf b; b.data = d.mem.data(); b.data2 = d.stereo ? d.mem.data() + d.frames : nullptr; b.len = d.frames; b.sr = d.rate; P.buf[p] = b;
+        for (const LiveRenderSnap::Var& v : d.vars) {
+          RenderVar rv; rv.ii = v.ii; rv.kind = v.kind; rv.num = v.num; rv.pad = p;
+          rv.buf.data = d.varMem.data() + v.off; rv.buf.len = v.frames; rv.buf.sr = v.sr;   // rv.data stays empty: borrowed (varBytesOfPad counts 0)
+          P.var.push_back(std::move(rv));
+        }
+      }
+      if (s->sfFont[p] && s->sfPcm[p] && s->meta.sf[p].pr) { P.sf[p] = s->meta.sf[p]; P.sf[p].epoch = 0; }
+    }
+    std::sort(P.var.begin(), P.var.end(), [](const RenderVar& a, const RenderVar& b) { return RenderPads::varLess(a, b.ii, b.kind, b.num, b.pad); });
+    P.chop = s->meta.chop;
+    for (const LiveRenderSnap::Live& lv : s->live) {
+      thunder_render_live_params lp; std::memset(&lp, 0, sizeof lp); lp.size = (uint32_t)sizeof lp; lp.track_mask = lv.mask;
+      const int rc = thunder_render_set_pad_live(r.get(), lv.pad, lv.kind, lv.json.data(), lv.json.size(), &lp);
+      if (rc != 0) { char b[96]; std::snprintf(b, sizeof b, "live pad %d (kind %d) refused: %d", lv.pad, lv.kind, rc); setErr(err, cap, b); return nullptr; }
+      P.route[lv.pad] = PadRoute::Live;   // the live host plays a pad with a live engine whatever its route; an offline render needs ROUTE_LIVE for it
+    }
+    return r.release();
+  }
+  TR_CATCH_BADALLOC(setErr(err, cap, "out of memory"); return nullptr;)
+  TR_CATCH_ALL(setErr(err, cap, "internal error"); return nullptr;)
+}
+
 extern "C" {
 
 thunder_render* thunder_render_create(const uint8_t* song, size_t song_bytes, const thunder_render_opts* opts, char* err, size_t err_cap) {
@@ -296,6 +343,11 @@ int64_t thunder_render_position(thunder_render* r) { return r ? r->outPos : -1; 
 int64_t thunder_render_length_estimate(thunder_render* r) {
   if (!r) return -1;
   if (r->total >= 0) return r->total;
+  return thunder_render_song_end(r);
+}
+// n1/native-render: the sequencer's end alone (what length_estimate gives an unknown-length render), whatever use_frames says
+int64_t thunder_render_song_end(thunder_render* r) {
+  if (!r) return -1;
   if (r->est != -2) return r->est;
   TR_TRY {
     // A second sequencer, stepped without any audio, to its end: the same song, vars and options as the renderer's own, and the sequencer's random

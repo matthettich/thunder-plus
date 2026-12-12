@@ -21,6 +21,7 @@ enum class Op {
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
   NoteOn, NoteOff,   // n1/note-on-bridge
   LiveReady,   // n1/live-pad-note-on: `live.ready {}`: the shell sends the `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed (LiveEngine::resendReady)
+  RenderStart, RenderCancel,   // n1/native-render
   ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?, tr?}: hz, frames, st (1 on / 0 off), scopeTr (n1/track-analysers: -1 the master, 0..31 a track's tap) (docs/port/SCOPE-TAP.md)
 };
 
@@ -30,6 +31,7 @@ struct Call {
   std::string raw;               // SongLoad / KitLoad: the whole message text; FxPlan: the slots JSON; MasterConfig: the mst JSON; ChainEdit: the ops JSON; WavesEdit: the ed JSON
   std::string raw2;              // WavesEdit: the doc JSON (the patch after the edit; empty: none)
   int64_t at = kNow;             // every timed command (Play: t0)
+  int64_t rid = -1;              // n1/native-render: RenderStart / RenderCancel (-1: any)
   int id = -1;                   // Hello: the ask's id
   bool live = false;             // Hello
   // Play

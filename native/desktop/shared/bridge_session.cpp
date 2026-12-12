@@ -30,6 +30,7 @@ BridgeSession::BridgeSession(LiveHost& host, Emit emit, RecoveryStore* recovery,
 BridgeSession::~BridgeSession() { if (abandoned_) { if (worker_.joinable()) worker_.detach(); } else shutdown(); }
 
 bool BridgeSession::shutdown(int timeoutMs) {
+  renders_.shutdown();   // n1/native-render: a running export is cancelled and joined (its partial file is deleted)
   { std::lock_guard<std::mutex> g(wm_); watchStop_ = true; }
   wcv_.notify_all();
   if (watch_.joinable()) watch_.join();
@@ -120,7 +121,7 @@ void BridgeSession::run(const std::string& raw) {
 void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
   if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::LinkFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
-      c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree) {
+      c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree && c.op != Op::RenderCancel) {
     const std::string msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}";
     err(type, msg);
     if (c.op == Op::SongLoad) reply(idOfTail(c.raw), "\"ok\":false,\"err\":" + jsonQuote(msg));
@@ -193,6 +194,8 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
     case Op::PdcSet: { const int m = c.mode; check("pdc.set", host_.call([=](thunder_live* L) { return thunder_live_pdc_set(L, m); }, 10000)); break; }
     case Op::Metro: { thunder_live_metro_spec sp; std::memset(&sp, 0, sizeof sp); sp.size = sizeof sp; sp.mode = (uint32_t)c.mode; sp.level = (float)c.v; sp.accent_every = (uint32_t)c.index; check("metro", host_.call([=](thunder_live* L) { return thunder_live_metro(L, &sp); }, 10000)); break; }
     case Op::EngineReset: engineReset(); break;
+    case Op::RenderStart: renderStart(c); break;   // n1/native-render
+    case Op::RenderCancel: { const bool ok = renders_.cancel(c.rid); reply(c.id, ok ? std::string("\"ok\":true") : std::string("\"ok\":false,\"error\":\"no such render\"")); break; }
     case Op::Play: check(type, host_.play(c.mode, c.row, c.track, c.sect, c.phrase, c.hasLoop, c.y0, c.y1, at, c.hasSeed, c.seed, c.pdc, c.onlyBits, c.hasOnly, c.countIn)); break;
     case Op::Stop: check(type, host_.stop(at)); break;   // H7: also the MIDI clock boxes' transport flag
     case Op::Hold: check(type, host_.call([=](thunder_live* L) { return thunder_live_hold(L, at); })); break;
@@ -315,7 +318,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + ",\"liveCaps2\":" + std::to_string(caps2) + "}";
   body += "," + audioBody();
@@ -345,6 +348,7 @@ void BridgeSession::startPump() {
 void BridgeSession::pump() {
   for (;;) {
     { std::unique_lock<std::mutex> lk(pm_); if (pcv_.wait_for(lk, std::chrono::milliseconds(20), [&] { return pumpStop_; })) return; }
+    { const std::string rv = renders_.poll(); if (!rv.empty()) emit(rv); }   // n1/native-render: the render job's events (its own thread; the engine may be down)
     if (!host_.active()) continue;
     const std::string ev = host_.drainEvents();
     if (ev.empty()) continue;
@@ -360,6 +364,23 @@ void BridgeSession::pump() {
     }
     if (!out.empty()) emit(out);
   }
+}
+
+// n1/native-render (CORE-BRIDGE 7.4; render_job.h): the snapshot is made on the engine's control thread (a copy of the pads: a few ms to ~100 ms for a big kit), then the job runs on its own thread.
+// The reply says only whether it started; the `render` events carry progress and the end. The file goes to the page's `path` (the Save dialog's answer).
+void BridgeSession::renderStart(const Call& c) {
+  tpa::RenderSpec spec; const std::string why = tpa::renderSpecFromJson(c.raw, true, &spec);
+  auto fail = [&](const std::string& m) { err("render.start", m); reply(c.id, "\"ok\":false,\"rid\":" + std::to_string(c.rid) + ",\"error\":" + jsonQuote(m)); };
+  if (!why.empty()) return fail(why);
+  if (renders_.busy()) return fail("busy: another render is running");
+  struct Box { thunder_live_render_snap* s = nullptr; ~Box() { thunder_live_render_snap_free(s); } };
+  auto box = std::make_shared<Box>();   // (shared: a call that times out may still run the task later)
+  const int rc = host_.call([box](thunder_live* L) { int r = 0; thunder_live_render_snap* s = thunder_live_render_snap_make(L, &r); thunder_live_render_snap_free(box->s); box->s = s; return r; }, 20000);
+  if (rc != 0 || !box->s) return fail("the engine could not snapshot the song (rc " + std::to_string(rc) + (rc == THUNDER_LIVE_E_STATE ? ": no song loaded" : "") + ")");
+  thunder_live_render_snap* snap = box->s; box->s = nullptr;
+  const std::string e = renders_.start(snap, spec);
+  if (!e.empty()) return fail(e);
+  reply(c.id, "\"ok\":true,\"rid\":" + std::to_string(spec.rid));
 }
 
 // CORE-BRIDGE 7 G13: stop, destroy, create. The page re-sends song, kit and pads when it sees {t:'engine', up:true}.

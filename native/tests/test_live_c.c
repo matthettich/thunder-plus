@@ -106,8 +106,8 @@ static void test_static(void) {
 #ifndef THUNDER_LIVE_CAPS2
 #error "live.h must define THUNDER_LIVE_CAPS2 (n1/caps2)"
 #endif
-  CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u && THUNDER_LIVE_CAP2_LIVE_PAD == 2u, "caps2 bit 0 is NOTE_CHOP, bit 1 LIVE_PAD");
-  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD), "caps2 is NOTE_CHOP | LIVE_PAD in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u && THUNDER_LIVE_CAP2_LIVE_PAD == 2u && THUNDER_LIVE_CAP2_RENDER == 4u, "caps2 bit 0 is NOTE_CHOP, bit 1 LIVE_PAD, bit 2 RENDER");
+  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER), "caps2 is NOTE_CHOP | LIVE_PAD | RENDER in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
   { uint64_t m[4]; uint32_t g = 7;   /* n1/live-pad-note-on: declared for C; a NULL handle is refused */
     CHECK(thunder_live_live_ready(NULL, m, 4, &g) != THUNDER_LIVE_OK && g == 7, "live_ready is declared for C and refuses a NULL handle"); }
   { thunder_live_note_x x; memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0; x.dur_sec = 0.1;

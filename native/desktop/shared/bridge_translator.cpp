@@ -1,5 +1,6 @@
 // RULE: a new bridge message is added to both shells (this file and android/.../BridgeTranslator.kt) or marked in the message-support table, docs/port/CORE-BRIDGE.md section 9.
 #include "bridge_translator.h"
+#include "render_job.h"   // n1/native-render: renderSpecFromJson
 
 #include <cmath>
 #include <cstdint>
@@ -21,7 +22,7 @@ const std::map<std::string, int>& mixKeys() { static const std::map<std::string,
 const std::map<std::string, std::string>& unsupported() {
   static const std::map<std::string, std::string> m = {
     {"song.patch", "the live host takes the whole song: send song.load"}, {"kit.patch", "the live host takes the whole kit: send kit.load"},
-    {"render.start", "renders do not go through the live host"}, {"render.cancel", "renders do not go through the live host"}, {"link.set", "Link is not on the live host"}};
+    {"link.set", "Link is not on the live host"}};   // (render.start / render.cancel: n1/native-render, below)
   return m;
 }
 
@@ -179,6 +180,20 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "live.ready") { c.op = Op::LiveReady; return callOf(std::move(c)); }   // n1/live-pad-note-on (caps.livePad): no fields; answered by the `live.ready` event
+  if (t == "render.start") {   // n1/native-render (CORE-BRIDGE 7.4): an ask {rid, what:'song'|'stems', stems?, names?, bits, norm, tail, pdc, sr, name, path}; checked here (render_job.cpp renderSpecFromJson), run by the session
+    c.op = Op::RenderStart; c.id = id;
+    tpa::RenderSpec spec; const std::string why = tpa::renderSpecFromJson(raw, true, &spec);
+    if (!why.empty()) return refuse(why);
+    c.raw = raw; c.rid = spec.rid;
+    return callOf(std::move(c));
+  }
+  if (t == "render.cancel") {   // {rid?}: absent = whatever render runs
+    c.op = Op::RenderCancel; c.id = id;
+    Json r = j.get("rid");
+    if (!r.missing() && !r.isNull() && (!r.isNum() || !(r.asNum() >= 0))) return refuse("render.cancel: rid must be a number >= 0");
+    c.rid = r.isNum() ? toI64(r.asNum()) : -1;
+    return callOf(std::move(c));
+  }
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
   if (t == "stop") { c.op = Op::Stop; c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "hold") { c.op = Op::Hold; c.at = atOf(j); return callOf(std::move(c)); }

@@ -110,6 +110,7 @@ uint32_t thunder_live_caps2(void) {
   uint32_t c = 0;
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
+  c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
   return c;
 }
 
@@ -390,3 +391,35 @@ int thunder_live_dump_step(thunder_live* L, char* json, int cap) {
 }
 
 }  // extern "C"
+
+// ---- n1/native-render: OFFLINE RENDER FROM THE LIVE HOST (live.h; render/render_snap.h) ----------------------------------------------------------------------------------------------------------------------------
+struct thunder_live_render_snap { std::shared_ptr<const thunder::LiveRenderSnap> s; };
+
+extern "C" {
+thunder_live_render_snap* thunder_live_render_snap_make(thunder_live* L, int* rc) {
+  int dummy = 0; if (!rc) rc = &dummy;
+  std::shared_ptr<thunder::LiveRenderSnap> s;
+  *rc = ctl(L, [&](LiveHost& h) { return h.renderSnap(&s); });
+  if (*rc != THUNDER_LIVE_OK || !s) { if (*rc == THUNDER_LIVE_OK) *rc = THUNDER_LIVE_E_INTERNAL; return nullptr; }
+  thunder_live_render_snap* w = new (std::nothrow) thunder_live_render_snap();
+  if (!w) { *rc = THUNDER_LIVE_E_MEMORY; return nullptr; }
+  w->s = std::move(s);
+  return w;
+}
+void thunder_live_render_snap_opts(const thunder_live_render_snap* w, thunder_render_opts* o) {
+  if (!o) return;
+  std::memset(o, 0, sizeof *o); o->size = (uint32_t)sizeof *o;
+  if (!w || !w->s) return;
+  o->sample_rate = w->s->sr;
+  o->effects = (w->s->flags & THUNDER_LIVE_F_EFFECTS) ? 1 : 0;
+  o->master_chain = (w->s->flags & THUNDER_LIVE_F_MASTER) ? 1 : 0;
+  o->chains = (w->s->flags & THUNDER_LIVE_F_CHAINS) ? 1 : 0;
+  o->page_timing = (w->s->flags & THUNDER_LIVE_F_PAGE_TIMING) ? 1 : 0;
+}
+thunder_render* thunder_live_render_snap_render(const thunder_live_render_snap* w, const thunder_render_opts* opts, char* err, size_t cap) {
+  if (!w || !w->s) { if (err && cap) std::snprintf(err, cap, "%s", "no snapshot"); return nullptr; }
+  return thunder::render_from_snap(w->s, opts, err, cap);
+}
+int64_t thunder_live_render_snap_bytes(const thunder_live_render_snap* w) { return w && w->s ? (int64_t)w->s->bytes : 0; }
+void thunder_live_render_snap_free(thunder_live_render_snap* w) { delete w; }
+}
