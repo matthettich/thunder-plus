@@ -111,6 +111,8 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
+        /** n1/live-pad-note-on (hello caps.livePad, caps2 bit 1): `live.ready {}`: the engine sends its `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed. */
+        object LiveReady : LiveCall()
         /** n1/spectrum-tap: `scope.want {on, hz?, frames?}` (a REPLACEMENT state): the master's sample tap, answered with `scope` events (docs/port/SCOPE-TAP.md). [hz] 0 (default 20) .. 30, [frames] 0 (default 2048) or 128 .. 8192. */
         data class ScopeWant(val on: Boolean, val hz: Double, val frames: Int, val tr: Int = -1) : LiveCall()   // tr (n1/track-analysers): -1 the master tap, 0..31 a track's tap (frames then 0 or 128 .. 4096)
     }
@@ -263,6 +265,7 @@ object BridgeTranslator {
                 x[0] = has.toDouble()
                 call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j), if (has != 0) x.toList() else null))
             }
+            "live.ready" -> call(LiveCall.LiveReady)   // n1/live-pad-note-on: no fields
             "note.off" -> {
                 val tr = intOf(j, "track") ?: return refuse("note.off needs track")
                 if (tr !in 0..31) return refuse("note.off: track must be 0..31")

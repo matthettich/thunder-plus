@@ -178,6 +178,7 @@ Translation translate(const std::string& raw) {
     c.at = atOf(j);
     return callOf(std::move(c));
   }
+  if (t == "live.ready") { c.op = Op::LiveReady; return callOf(std::move(c)); }   // n1/live-pad-note-on (caps.livePad): no fields; answered by the `live.ready` event
   if (t == "lxp") { c.op = Op::Lxp; c.st = ival(j, "st", 0); return callOf(std::move(c)); }
   if (t == "stop") { c.op = Op::Stop; c.at = atOf(j); return callOf(std::move(c)); }
   if (t == "hold") { c.op = Op::Hold; c.at = atOf(j); return callOf(std::move(c)); }

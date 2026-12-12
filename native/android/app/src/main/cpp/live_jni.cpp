@@ -1217,6 +1217,8 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnX(
   x.st_mode = toI(v[5]); x.st_bpm = v[6]; x.st_beats = v[7]; x.st_grain = toI(v[8]); x.st_sx = toI(v[9]); x.st_gs = v[10]; x.st_rp = toI(v[11]); x.st_x = toI(v[12]); x.st_pt = toI(v[13]);
   return eng->call([=](thunder_live* L) { return thunder_live_note_on_x(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at, &x); });
   TPA_JNI_CATCH("nativeNoteOnX", THUNDER_LIVE_E_MEMORY) }
+// n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetersWant(JNIEnv*, jobject, jdouble hz) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_meters_want(L, hz); });  TPA_JNI_CATCH("nativeMetersWant", THUNDER_LIVE_E_MEMORY) }
 

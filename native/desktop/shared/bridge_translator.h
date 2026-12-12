@@ -20,6 +20,7 @@ enum class Op {
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, LinkFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff, WavesEdit, ChainsTel,   // LinkFollow: n1/link-engine; WavesEdit: n1/waves-live-edits; ChainsTel: n1/chains-readouts. ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
   NoteOn, NoteOff,   // n1/note-on-bridge
+  LiveReady,   // n1/live-pad-note-on: `live.ready {}`: the shell sends the `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed (LiveEngine::resendReady)
   ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?, tr?}: hz, frames, st (1 on / 0 off), scopeTr (n1/track-analysers: -1 the master, 0..31 a track's tap) (docs/port/SCOPE-TAP.md)
 };
 

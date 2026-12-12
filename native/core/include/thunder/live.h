@@ -176,9 +176,12 @@ uint32_t thunder_live_caps(void);
               `caps` (as `noteOn`, `linkFollow` from the first word), so the page never decodes a number: a new bit = a define here + one `.put("name", ...)` / `",\"name\":"` in each bridge + a row
               in docs/port/CORE-BRIDGE.md (section "caps2").
    BITS       bit 0  THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, was RESERVED0): thunder_live_note_on_x exists (hello `caps.noteChop`; section "HAND-PLAYED NOTES"). Set in every build.
-              bits 1 .. 31: free. */
+              bit 1  THUNDER_LIVE_CAP2_LIVE_PAD (n1/live-pad-note-on): thunder_live_live_ready exists, so a host can send note_on for a LIVE-ENGINE pad where its engine will sound (hello `caps.livePad`; the shells'
+                     `live.ready` event; section "HAND-PLAYED NOTES", "LIVE-ENGINE PADS BY HAND"). Set in every build.
+              bits 2 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
+#define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -517,6 +520,18 @@ typedef struct thunder_live_note_x {
   double st_bpm, st_beats, st_gs;   /* NX_ST */
 } thunder_live_note_x;
 int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
+/* CONTROL. LIVE-ENGINE PADS BY HAND: WHICH ARE READY (n1/live-pad-note-on; THUNDER_LIVE_CAP2_LIVE_PAD, caps2 bit 1). A hand-played note (note_on / note_on_x) of a live-engine pad (pad_live) goes the song note's
+   own way (Players::note): it plays the pad's ENGINE on `track` only where the pad has a node in the pool the AUDIO SIDE HOLDS (the pad's track mask: pad_live params / pad_live_masks; an offered pool is adopted at
+   the top of a quantum, later while an earlier swap's tail still sounds); on any other track it is silent (counted: stats notes_live - notes_live_played). This call says where, so a host sends note_on for a live pad
+   only where its engine sounds and plays the key itself elsewhere:
+     masks[p] (p < n): bit t (0 .. 32) set = a note for (track t, pad p) plays pad p's live engine now. 0 = pad p is not a live pad of the pool held, or has no node (THUNDER_RENDER_LIVE_NO_TRACKS).
+     *gen (may be NULL): moves whenever a mask changed; the same gen = the same masks, so a host polls with masks NULL / n 0 (cheap: no copy) and reads the masks when gen moved.
+   Returns the number of pads with a non-zero mask (of all 256, whatever n), E_ARG (n < 0 or above 256, masks NULL with n > 0), E_STATE (a dead handle). Nothing allocates.
+   HOW IT KNOWS: the control side keeps the masks of the pool it offered last and of the pool it knows the audio side holds. Only the audio side empties the offer slot, so an empty slot means the last offer was
+   adopted (checked here and at the next offer, whose exchange returns null exactly when the one before was taken). Between an adoption and the next call the report is the pool before: a track a newer pool ADDS
+   reads as not ready for that moment (the host plays the key itself), and one it REMOVES reads as ready (the shells' masks only widen while a song plays: pad_filler.h liveMaskFor). Parameter updates (same
+   kind and mask) change nothing here. Not reported: a node whose core latched a failure (stats live_failed), and a fifth track playing a pump-synth / waves pad at once (four instances: live_pool.h kPsynInsts). */
+int thunder_live_live_ready(thunder_live* L, uint64_t* masks, int n, uint32_t* gen);
 #define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 31 (26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL, 29 CHAINS_TEL, 30 WAVES_EDIT) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */

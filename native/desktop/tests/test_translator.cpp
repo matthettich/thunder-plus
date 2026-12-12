@@ -94,6 +94,8 @@ int main() {
                             "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2,\"grain\":1.5}}", "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":3,\"bpm\":100,\"beats\":2,\"sx\":1,\"pt\":200}}",
                             "{\"t\":\"note.on\",\"track\":0,\"pad\":0,\"ofsSec\":0,\"durSec\":1,\"st\":7}"})
       CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.on", "refused: %s", bad);
+    // n1/live-pad-note-on: live.ready {} (hello caps.livePad): no fields, extra ones ignored
+    CHECK(isCall(T("{\"t\":\"live.ready\"}"), Op::LiveReady) && isCall(T("{\"t\":\"live.ready\",\"id\":3,\"x\":1}"), Op::LiveReady), "live.ready is a call");
     t = T("{\"t\":\"note.off\",\"track\":4}"); CHECK(isCall(t, Op::NoteOff) && t.call.track == 4 && t.call.n == 0 && t.call.at == kNow, "note.off defaults: every voice, now");
     t = T("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"); CHECK(isCall(t, Op::NoteOff) && t.call.n == 129 && t.call.at == 5000, "note.off: cols mask, at");
     for (const char* bad : {"{\"t\":\"note.off\"}", "{\"t\":\"note.off\",\"track\":32}", "{\"t\":\"note.off\",\"track\":0,\"cols\":256}", "{\"t\":\"note.off\",\"track\":0,\"cols\":-1}"})
