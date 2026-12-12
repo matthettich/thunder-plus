@@ -176,9 +176,11 @@ uint32_t thunder_live_caps(void);
               `caps` (as `noteOn`, `linkFollow` from the first word), so the page never decodes a number: a new bit = a define here + one `.put("name", ...)` / `",\"name\":"` in each bridge + a row
               in docs/port/CORE-BRIDGE.md (section "caps2").
    BITS       bit 0  THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, was RESERVED0): thunder_live_note_on_x exists (hello `caps.noteChop`; section "HAND-PLAYED NOTES"). Set in every build.
-              bits 1 .. 31: free. */
+              bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
+              bit 1 is taken by another branch (live pads through note.on); bits 3 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
+#define THUNDER_LIVE_CAP2_RENDER 4u       /* bit 2 (n1/native-render): thunder_live_render_snap_make / _render / _opts / _bytes / _free: the export renders on the core (set in every build) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -1239,6 +1241,25 @@ int thunder_live_link_status_get(const thunder_live* L, thunder_live_link_status
    native/tests/seq_plain.h is the C++ writer), converted HERE on the control side (it allocates; it is not on the audio path and never runs in a product build).
    Returns the length (> 0), 0 when no step is waiting, or -(needed length) when cap is too small (the step stays). A step the ring could not hold is counted in stats.dump_dropped. */
 int thunder_live_dump_step(thunder_live* L, char* json, int cap);
+
+/* ---- OFFLINE RENDER FROM THE LIVE HOST (n1/native-render; THUNDER_LIVE_CAP2_RENDER, caps2 bit 2) ------------------------------------------------------------------------------------------------------------------------
+   The app's export (RENDER SONG / RENDER STEMS) on the core: an offline render (render.h, thunder_render_*) of the song the live host last published, with the pads the live host holds, so the page sends nothing again.
+   It is NOT the live engine: a render runs on the caller's thread (a shell's worker), never the audio thread, and touches nothing the live host mutates (core/src/render/render_snap.h has the rules).
+   thunder_live_render_snap_make   CONTROL (inside the shell's control call). COPIES the sampler pads and their variations (a second copy: up to the pad budget again, not counted in the live budget), keeps the song /
+                                   vars texts, kit entries, routes, chop data, SoundFont presets (shared, immutable) and the live-engine voices with their track masks. NULL and *rc: E_ARG (NULL handle),
+                                   E_STATE (no song published yet, a dead handle), E_MEMORY. What is STAGED but not yet published with pads_publish is not in it (the pads the live engine plays now are).
+   thunder_live_render_snap_opts   ANY. Fills `opts` (zero-filled first, size set) the way a render of the live engine's sound wants: sample_rate = the live host's rate, effects / master_chain / chains / page_timing
+                                   from the handle's F_EFFECTS / F_MASTER / F_CHAINS / F_PAGE_TIMING. The caller sets stem, pdc_mode, use_frames, frames, max_frames after it.
+   thunder_live_render_snap_render ANY thread, any number at once. thunder_render_create's contract (NULL and `err` on failure, freed with thunder_render_free), its vars from the snapshot (opts->vars_json is ignored).
+                                   The handle BORROWS the snapshot's pads and keeps the snapshot alive: free the snapshot whenever you like. A live-engine pad the render cannot build: NULL ("live pad ... refused").
+   thunder_live_render_snap_bytes  ANY. The bytes the snapshot's copies hold.
+   thunder_live_render_snap_free   ANY. Drops the caller's reference (NULL allowed). */
+typedef struct thunder_live_render_snap thunder_live_render_snap;
+thunder_live_render_snap* thunder_live_render_snap_make(thunder_live* L, int* rc);
+void thunder_live_render_snap_opts(const thunder_live_render_snap* s, thunder_render_opts* opts);
+thunder_render* thunder_live_render_snap_render(const thunder_live_render_snap* s, const thunder_render_opts* opts, char* err, size_t err_cap);
+int64_t thunder_live_render_snap_bytes(const thunder_live_render_snap* s);
+void thunder_live_render_snap_free(thunder_live_render_snap* s);
 
 #ifdef __cplusplus
 }

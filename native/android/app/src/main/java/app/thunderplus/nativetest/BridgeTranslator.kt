@@ -33,7 +33,8 @@ import org.json.JSONObject
 //   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the input `in` and, n1/android-devices, the output `out`: "" / missing = the system default / unchanged), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
 //   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
-//   * not on the live host (live.h NOT IN THIS API / later stages): render.*, link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
+//   * n1/native-render: render.start (ask) {rid, what, stems?, names?, bits, norm, tail, pdc, sr, name} and render.cancel {rid?} -> LiveBridge.renderStart / nativeRenderStart (the export on the core; CORE-BRIDGE 7.4).
+//   * not on the live host (live.h NOT IN THIS API / later stages): link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
     const val NOW = -1L
     const val MK_FXLVL = 1
@@ -111,6 +112,11 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
+        /** n1/native-render (CORE-BRIDGE 7.4): render.start, an ask. [raw] the whole message (the native side reads and checks every field: render_job.cpp renderSpecFromJson); [name] the file's name for the save
+         *  dialog; [stems] what:'stems' (a zip). The shell picks where the file goes (the app's cache), then hands it to the save dialog. */
+        data class RenderStart(val id: Int, val rid: Long, val stems: Boolean, val name: String, val raw: ByteArray) : LiveCall()
+        /** render.cancel {rid?}: -1 = whatever runs. */
+        data class RenderCancel(val id: Int, val rid: Long) : LiveCall()
         /** n1/spectrum-tap: `scope.want {on, hz?, frames?}` (a REPLACEMENT state): the master's sample tap, answered with `scope` events (docs/port/SCOPE-TAP.md). [hz] 0 (default 20) .. 30, [frames] 0 (default 2048) or 128 .. 8192. */
         data class ScopeWant(val on: Boolean, val hz: Double, val frames: Int, val tr: Int = -1) : LiveCall()   // tr (n1/track-analysers): -1 the master tap, 0..31 a track's tap (frames then 0 or 128 .. 4096)
     }
@@ -127,7 +133,7 @@ object BridgeTranslator {
     private val UNSUPPORTED = mapOf(
         "song.patch" to "the live host takes the whole song: send song.load",
         "kit.patch" to "the live host takes the whole kit: send kit.load",
-        "render.start" to "renders do not go through the live host", "render.cancel" to "renders do not go through the live host", "link.set" to "Link is not on the live host")
+        "link.set" to "Link is not on the live host")   // (render.start / render.cancel: n1/native-render, below)
 
     /** The engines the core's pad renderer has (xeng.h and the layer stack; GUESS: kept by hand, a mismatch costs a fit reason, never a wrong sound) and the effect families (GUESS).
      *  The optional drum module's engines are listed only when the build has it (LiveNative.nativeHasLxr: thunder_lxr_api() != null), so the page never counts on renders the core cannot make (verify-n2 F13). */
@@ -217,6 +223,22 @@ object BridgeTranslator {
                 call(LiveCall.Take(id, tk, intOf(j, "ch") ?: -1, if (j.has("off")) (num(j, "off") ?: 0.0).toLong() else -1L, if (j.has("n")) (num(j, "n") ?: 0.0).toLong() else -1L))
             }
             "lxp" -> call(LiveCall.Lxp(j.optInt("st", 0)))
+            "render.start" -> {   // n1/native-render: the shape is checked here (as the desktop's first checks), every field again natively (renderSpecFromJson)
+                val rid = j.opt("rid") as? Number ?: return refuse("render.start needs rid (a whole number >= 0)")
+                val r = rid.toDouble(); if (!(r >= 0.0) || r != Math.floor(r) || r > 9e15) return refuse("render.start needs rid (a whole number >= 0)")
+                val what = if (j.has("what") && !j.isNull("what")) j.opt("what") else "song"
+                if (what != "song" && what != "stems") return refuse("render.start: what must be 'song' or 'stems'")
+                val stems = what == "stems"
+                if (stems && (j.optJSONArray("stems") == null || j.optJSONArray("names") == null)) return refuse("render.start stems needs stems and names")
+                val name = j.optString("name", "").ifEmpty { if (stems) "Song stems.zip" else "Song mix.wav" }
+                if (name.contains('/') || name.contains('\\')) return refuse("render.start: name must be a file name")
+                call(LiveCall.RenderStart(id, r.toLong(), stems, name, raw.toByteArray(Charsets.UTF_8)))
+            }
+            "render.cancel" -> {
+                val rv = if (j.has("rid") && !j.isNull("rid")) (j.opt("rid") as? Number)?.toDouble() ?: return refuse("render.cancel: rid must be a number >= 0") else -1.0
+                if (j.has("rid") && !j.isNull("rid") && !(rv >= 0.0)) return refuse("render.cancel: rid must be a number >= 0")
+                call(LiveCall.RenderCancel(id, rv.toLong()))
+            }
             "note.on" -> {   // n1/note-on-bridge: the checks are the desktop's (bridge_translator.cpp note.on)
                 if (intOf(j, "track") == null || intOf(j, "pad") == null) return refuse("note.on needs track and pad")
                 val tr = intOf(j, "track")!!; val pd = intOf(j, "pad")!!

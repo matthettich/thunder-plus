@@ -32,7 +32,7 @@ add_library(thunder_desktop_shared STATIC
   shared/link_session.cpp shared/link_backend.cpp
   shared/app_scheme.cpp shared/put_store.cpp shared/bridge_translator.cpp shared/live_host.cpp shared/bridge_session.cpp shared/desktop_api.cpp shared/text_util.cpp shared/audio_null.cpp shared/shell_core.cpp shared/recovery_store.cpp
   shared/audio_devices.cpp shared/input_capture.cpp shared/midi_registry.cpp shared/launch_args.cpp shared/file_assoc.cpp shared/update_check.cpp shared/window_state.cpp shared/drive_auth.cpp
-  ${TPA_CPP}/live_engine.cpp ${TPA_CPP}/live_events.cpp ${TPA_CPP}/songfit.cpp ${TPA_CPP}/pad_filler.cpp)
+  ${TPA_CPP}/live_engine.cpp ${TPA_CPP}/live_events.cpp ${TPA_CPP}/songfit.cpp ${TPA_CPP}/pad_filler.cpp ${TPA_CPP}/render_job.cpp)   # render_job: n1/native-render
 # UBSan's vptr check cannot work across the -fno-rtti core: the shared_ptr control blocks the core makes (Song, SeqSession) are released in code built WITH rtti (this library, its tests), and the check calls them
 # "not a _Sp_counted_base" (a false positive: the Core (Linux, sanitizers) job, desktop_live_host and desktop_session). Off for this library and its tests, as for test_seq_takeover and the other tests that hold a Seq.
 if(THUNDER_SANITIZE)
@@ -119,6 +119,7 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   set(TPD_TESTS app_scheme translator put_store desktop_api out_write live_host session shell_core audio_devices midi_registry input_capture audio_session tfx pump launch_args update_check input_latency drive_auth)
   list(APPEND TPD_TESTS midi_manager midi_slots song_corpus window_state pad_set start_rollback cxx_eh thread_guard clock_follow_session note_on_session)
   list(APPEND TPD_TESTS link_session link_follow_session)   # link_follow_session: n1/link-engine
+  list(APPEND TPD_TESTS render_session)   # n1/native-render: render.start / render.cancel through the session (the file, bit for bit; stems zip; cancel)
   foreach(t ${TPD_TESTS})
     add_executable(test_desktop_${t} tests/test_${t}.cpp)
     target_link_libraries(test_desktop_${t} PRIVATE thunder_desktop_shared)

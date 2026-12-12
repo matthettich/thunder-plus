@@ -184,6 +184,24 @@ object WebFiles {
         } catch (t: Throwable) { Log.i(TAG, "download: $t"); id?.let { i -> transfers[i]?.reporter?.report(SaveOutcome.FAILED, SaveMessages.reason(t)); drop(i) }; toast(a, SaveMessages.failed("the file", SaveMessages.reason(t))) }
     }
 
+    /**
+     * n1/native-render: a file the SHELL wrote (the native export: LiveBridge.renderPump), saved exactly as a page download is once its last chunk is in: the system "save as" dialog with [name], the copy
+     * to the chosen place on the writer thread, the Toast with the real outcome and `window.__tpSaveDone(name, outcome, reason)` for the page. The file (in the app's cache) is deleted when the save ends
+     * whichever way. Any thread.
+     */
+    fun saveFile(file: java.io.File, name: String, mime: String) {
+        main.post {
+            val a = act?.get()
+            if (a == null) { postResult(name, SaveOutcome.FAILED, "the app was closed"); try { file.delete() } catch (e: Throwable) { }; return@post }
+            if (transfers.size >= MAX_OPEN) { toast(a, SaveMessages.failed(name, "too many saves at once")); postResult(name, SaveOutcome.FAILED, "too many saves at once"); try { file.delete() } catch (e: Throwable) { }; return@post }
+            val t = Transfer("r" + ids.getAndIncrement(), file, ChunkAssembler(FileSink(file)), null)
+            t.name = name; t.mime = mime; t.gotChunk = true; t.done = true
+            transfers[t.id] = t
+            Log.i(TAG, "native render ${file.length()} bytes: save dialog for $name")
+            received(t)
+        }
+    }
+
     /** Before the first page load: the tracker runs at document start in every load of the app's page (when the WebView supports it). */
     fun installDocumentStart(web: WebView) {
         try {

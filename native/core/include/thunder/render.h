@@ -291,6 +291,10 @@ int64_t thunder_render_read(thunder_render* r, float* l, float* r_, int64_t fram
    stepping cannot reach in 20 million steps, or out of memory: the handle is not affected and a later call may succeed). */
 int64_t thunder_render_length_estimate(thunder_render* r);
 
+/* n1/native-render: the sequencer's end in output frames, as length_estimate computes it for an unknown-length render, but ALSO for a use_frames render (whose length_estimate is `frames`): a host that
+   renders a fixed long span and decides the end itself (the shells' export: render_job.cpp) compares it with the position. Same cost and caching as length_estimate (they share the answer); capped at max_frames. -1: not available. */
+int64_t thunder_render_song_end(thunder_render* r);
+
 /* Frames returned by read so far (the progress numerator). -1 for a null handle. */
 int64_t thunder_render_position(thunder_render* r);
 

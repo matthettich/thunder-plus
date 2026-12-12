@@ -19,6 +19,7 @@
 #include "live_host.h"
 #include "put_store.h"
 #include "recovery_store.h"
+#include "render_job.h"   // n1/native-render
 #include "thread_guard.h"
 
 namespace tpd {
@@ -68,6 +69,7 @@ class BridgeSession {
   void execute(const Call& c, const std::string& type);
   void hello(const Call& c);
   void engineReset();
+  void renderStart(const Call& c);   // n1/native-render
   // H7
   bool rebuild(const AudioConfig& cfg, std::string* err);   // devMu_ held: stop, new output config, start; the engine events; the input is kept
   void devOpen(const Call& c);
@@ -95,6 +97,7 @@ class BridgeSession {
   Emit emit_;
   RecoveryStore* rec_;
   PutStore puts_;
+  tpa::RenderJobs renders_;   // n1/native-render: the export job (one at a time; its own thread; events through the pump)
   std::atomic<bool> session_{false}, flag_{false}, lxpActive_{false}, clockFollow_{false}, followOn_{false}, linkOn_{false};   // clockFollow_: the page's midi.clkIn (midi.cfg clockIn, SongFit only); followOn_: `clock.follow {on}`, the core follows the clock
   std::atomic<int64_t> lastRev_{0};
 

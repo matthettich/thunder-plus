@@ -59,6 +59,13 @@ object LiveNative {
     /** n1/note-on-chop: thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP): [x] is [BridgeTranslator.NX_LEN] doubles in that order. -2 no engine, -1 (E_ARG) a short array. */
     external fun nativeNoteOnX(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long, x: DoubleArray): Int
     external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
+    /** n1/native-render (CORE-BRIDGE 7.4; render_job.h): the export on the core. [msg] the page's render.start (UTF-8), [outPath] the file the job writes, [tmpDir] its temp folder (the app's cache).
+     *  Returns UTF-8 bytes: empty = started, else why not. The job's events come from [nativeRenderPoll]. */
+    external fun nativeRenderStart(msg: ByteArray, outPath: ByteArray, tmpDir: ByteArray): ByteArray?
+    external fun nativeRenderCancel(rid: Long): Boolean
+    /** The render job's waiting events ("\n"-joined JSON, UTF-8; empty: none). */
+    external fun nativeRenderPoll(): ByteArray?
+    external fun nativeRenderBusy(): Boolean
     external fun nativeMetersWant(hz: Double): Int
     /** n1/spectrum-tap: thunder_live_scope_set (a replacement state). The windows come back as `scope` events from the engine's poller (no call here). E_ARG: a bad hz / frames; E_STATE: no engine. */
     external fun nativeScopeSet(on: Boolean, hz: Double, frames: Int): Int

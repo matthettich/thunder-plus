@@ -30,6 +30,7 @@
 #include "mix/pdc.h"
 #include "render/pads_snap.h"   // PR #276 (n1/u37-p1-pads): PadsHost, PadsSnap, PadBuf, PadVarIn
 #include "render/players.h"
+#include "render/render_snap.h"   // n1/native-render: LiveRenderSnap
 #include "live/metro_click.h"
 #include "rt/json.h"
 #include "rt/snap.h"
@@ -248,6 +249,8 @@ class LiveHost {
   // padLiveMasks() (n1/live-pad-masks): the wanted live pads' track masks (render.h track_mask rules, NO_TRACKS: no node) in ONE rebuild; unchanged: nothing offered. E_ARG (a bad entry), E_LIMIT, E_MEMORY: nothing changed.
   int padLiveMasks(const uint64_t* masks, int n);
   // padsPublish(): collect(); PadsHost::publish() (pads_snap.h): kFull -> E_BUSY, kNoMem -> E_MEMORY.
+  // n1/native-render (live.h OFFLINE RENDER FROM THE LIVE HOST; render/render_snap.h): CONTROL. A copy of what a render needs (song and vars text, pads, variations, chop, SoundFont presets, live wants). 0 / E_STATE (no song) / E_MEMORY.
+  int renderSnap(std::shared_ptr<LiveRenderSnap>* out);
   int padsPublish();
 
   // ======================================================================================================================================================================================================
@@ -450,6 +453,7 @@ class LiveHost {
   // ---- CONTROL ONLY ----
   std::shared_ptr<const Song> songCur_;              // the last published Song; play() and songPublish read it
   JsonDoc varsDoc_; SeqVars varsCur_;                // the last published vars (SongSnap holds its own copy of SeqVars)
+  std::shared_ptr<const std::string> songText_, varsText_;   // n1/native-render: the last published song / vars TEXT (immutable; renderSnap hands them to a render). CONTROL
   BusPlan busCur_;                                   // bus_plan of songCur_ (pdcSet and play use it)
   std::shared_ptr<SeqSession> sess_;                 // THIS play's session; null while idle
   void (*testSeam_)(void*) = nullptr; void* testSeamUser_ = nullptr;   // TEST ONLY: called in play() between the two statements of F9

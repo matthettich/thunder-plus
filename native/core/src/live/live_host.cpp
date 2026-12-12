@@ -199,7 +199,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
   if (!song || n == 0 || (varsN > 0 && !vars)) return THUNDER_LIVE_E_ARG;
   if (n > maxSongBytes_ || varsN > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;   // judged BEFORE any parse allocates
   collect();
-  std::shared_ptr<const Song> sp; SeqVars sv;
+  std::shared_ptr<const Song> sp; SeqVars sv; std::shared_ptr<const std::string> songTextNew, varsTextNew;
   try {
     Song* s = new (std::nothrow) Song();
     if (!s) return THUNDER_LIVE_E_MEMORY;
@@ -212,6 +212,9 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
       sv.load(vd.root());
     }
     sp = std::shared_ptr<const Song>(own.release());
+    // n1/native-render: the texts, kept for a render of this song (renderSnap). Made here, before anything is committed: a failed allocation changes nothing.
+    songTextNew = std::make_shared<const std::string>(reinterpret_cast<const char*>(song), n);
+    varsTextNew = std::make_shared<const std::string>(varsN > 0 ? std::string(reinterpret_cast<const char*>(vars), varsN) : std::string());
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
   // P4: the scheduler's own copy of the song (its MIDI instruments: port, channel, CCs, echo, LFO), parsed there and adopted at the top of the next quantum's midi_begin. ORDER (verify-p4 finding 1): the post is the LAST thing that
   // can fail. Every host-side failure point (allocations, the command ring's room, the snapshot slot's room) is passed BEFORE it; what follows it (the pushes whose room was just checked, and this thread is their only producer)
@@ -251,7 +254,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
     snap.release(); sess_->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
     if (chains_) chainsFinish(cw, true);   // R7: the ChainsCommit goes right AFTER the snapshot (at = NOW: it never waits); then the param records; chainsSong_ / chainsBus_ / chainsFeed_ move forward (the call is OK from here)
     if (!busSlot_.publish(bm)) delete bm;   // (the plan only gives solo its chains-aware mask in this build: a full bus ring keeps the last plan)
-    songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+    songCur_ = sp; varsCur_ = sv; songRev_ = rev; songText_ = std::move(songTextNew); varsText_ = std::move(varsTextNew);
     if (stretchPlan()) stretchPublish();   // STRETCH: the stretched pads of the new song (tempo, sync settings) before its notes come
     if (sess_->sessionFull() && !sessionFullSeen_) { sessionFullSeen_ = true; sessionFullFlag_.store(1, std::memory_order_relaxed); noteSessionFull_.store(true, std::memory_order_release); }
     refreshCtl();
@@ -262,7 +265,7 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
   if (cmds_.space() == 0) { cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }
   { const int mr = postMidi(); if (mr != THUNDER_LIVE_OK) return mr; }   // the last thing that can fail
   { const bool ok = cmds_.push(c); assert(ok); (void)ok; }
-  songCur_ = sp; varsCur_ = sv; songRev_ = rev;
+  songCur_ = sp; varsCur_ = sv; songRev_ = rev; songText_ = std::move(songTextNew); varsText_ = std::move(varsTextNew);
   if (stretchPlan()) stretchPublish();   // STRETCH: ready before PLAY
   return THUNDER_LIVE_OK;
 }
@@ -714,6 +717,54 @@ void LiveHost::applyLiveParams() {
     if (hold) { wavesFadeHeld_ = m; return; }   // (its old runners are read by the leads until their crossfade ends)
     if (!liveParamsBack_.push(m)) { liveParamHeld_ = m; return; }
   }
+}
+
+// n1/native-render (render/render_snap.h, live.h OFFLINE RENDER FROM THE LIVE HOST). CONTROL. Copies what an offline render of the current song needs; reads only control-side state (the builder's PadBufs,
+// the staged meta, the wants), never the audio side's. The PadBufs read here are the builder's current ones: they are immutable and cannot be freed while this call runs (only this thread frees them).
+int LiveHost::renderSnap(std::shared_ptr<LiveRenderSnap>* out) {
+  if (!out) return THUNDER_LIVE_E_ARG;
+  out->reset();
+  if (!songText_ || !songCur_) return THUNDER_LIVE_E_STATE;   // no song published yet
+  collect();
+  try {
+    std::shared_ptr<LiveRenderSnap> s = std::make_shared<LiveRenderSnap>();
+    s->song = songText_; s->vars = varsText_; s->sr = sr_; s->flags = flags_;
+    s->meta = padsHost_->staged();
+    s->meta.var.clear(); s->meta.nSt = 0;
+    for (int p = 0; p < kRenderPads; p++) { s->meta.buf[p] = VoiceBuf(); s->meta.sf[p] = sf::SfPad(); s->meta.sf[p].P = padsHost_->staged().sf[p].P; }
+    s->pads.resize((size_t)kRenderPads);
+    size_t bytes = songText_->size() + (varsText_ ? varsText_->size() : 0);
+    for (int p = 0; p < kRenderPads; p++) {
+      const PadBuf* b = padsHost_->padBuf(p, 0);
+      if (b && b->mem && b->frames > 0) {
+        LiveRenderSnap::Pad& d = s->pads[(size_t)p];
+        const size_t n = (size_t)b->frames * (b->stereo ? 2u : 1u);
+        d.mem.assign(b->mem, b->mem + n); d.frames = b->frames; d.rate = b->rate; d.stereo = b->stereo;
+        bytes += n * sizeof(float);
+        size_t vn = 0; for (int k = 0; k < b->nVars; k++) if (b->vars[k].data && b->vars[k].frames > 0) vn += (size_t)b->vars[k].frames;
+        d.varMem.reserve(vn);
+        for (int k = 0; k < b->nVars; k++) {
+          const PadBuf::Var& v = b->vars[k];
+          if (!v.data || v.frames <= 0) continue;
+          LiveRenderSnap::Var sv2; sv2.ii = v.ii; sv2.kind = v.kind; sv2.num = v.num; sv2.frames = v.frames; sv2.sr = v.sr; sv2.off = d.varMem.size();
+          d.varMem.insert(d.varMem.end(), v.data, v.data + v.frames); d.vars.push_back(sv2);
+        }
+        bytes += vn * sizeof(float);
+      }
+      const PadBuf* f = padsHost_->padBuf(p, 1);
+      if (f && f->font && f->pcm && f->pr) {
+        s->sfFont[p] = f->font; s->sfPcm[p] = f->pcm;
+        sf::SfPad& sp = s->meta.sf[p]; sp.font = f->font.get(); sp.pr = f->pr; sp.pcm = f->pcm.get(); sp.epoch = 0;
+      }
+      if (const LiveWant* w = liveWant_[p].get()) {
+        LiveRenderSnap::Live lv; lv.pad = p; lv.kind = w->kind; lv.mask = w->mask; lv.json = w->json;
+        bytes += lv.json.size(); s->live.push_back(std::move(lv));
+      }
+    }
+    s->bytes = bytes;
+    *out = std::move(s);
+    return THUNDER_LIVE_OK;
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
 }
 
 int LiveHost::padsPublish() {

@@ -291,13 +291,27 @@ class BridgeTranslatorTest {
 
     @Test fun helloAndNotOnTheLiveHost() {
         assertEquals(LiveCall.Hello(3, true), call("{\"t\":\"hello\",\"id\":3,\"v\":1,\"app\":\"thunder\",\"live\":true}"))
-        for (t in listOf("song.patch", "kit.patch", "render.start", "link.set")) {
+        for (t in listOf("song.patch", "kit.patch", "link.set")) {
             val r = refused("{\"t\":\"$t\",\"id\":1}")
             assertEquals(t, r.where); assertEquals(1, r.replyId)
         }
         assertTrue(BridgeTranslator.translate("{\"t\":\"something.new\"}") is Translation.Ignored)
         assertTrue(BridgeTranslator.translate("{\"t\":\"play\",") is Translation.Refused)
         assertTrue(BridgeTranslator.translate("garbage") is Translation.Ignored)
+    }
+
+    // ---- n1/native-render: render.start / render.cancel route (CORE-BRIDGE 7.4); the native side checks every field again (render_job.cpp) ----
+    @Test fun renderStartAndCancel() {
+        val c = call("{\"t\":\"render.start\",\"id\":9,\"rid\":4,\"what\":\"song\",\"bits\":24,\"name\":\"Song mix.wav\"}") as LiveCall.RenderStart
+        assertEquals(9, c.id); assertEquals(4L, c.rid); assertEquals(false, c.stems); assertEquals("Song mix.wav", c.name); assertTrue(c.raw.isNotEmpty())
+        val s = call("{\"t\":\"render.start\",\"id\":10,\"rid\":5,\"what\":\"stems\",\"stems\":[1,2],\"names\":[\"m.wav\",\"a.wav\",\"b.wav\"],\"name\":\"Song stems.zip\"}") as LiveCall.RenderStart
+        assertEquals(true, s.stems); assertEquals("Song stems.zip", s.name)
+        for (bad in listOf("\"id\":1", "\"id\":1,\"rid\":-1", "\"id\":1,\"rid\":1.5", "\"id\":1,\"rid\":1,\"what\":\"mix\"", "\"id\":1,\"rid\":1,\"what\":\"stems\"", "\"id\":1,\"rid\":1,\"name\":\"a/b.wav\"")) {
+            val r = refused("{\"t\":\"render.start\",$bad}"); assertEquals("render.start", r.where); assertEquals(1, r.replyId)
+        }
+        assertEquals(LiveCall.RenderCancel(3, 4L), call("{\"t\":\"render.cancel\",\"id\":3,\"rid\":4}"))
+        assertEquals(LiveCall.RenderCancel(-1, -1L), call("{\"t\":\"render.cancel\"}"))
+        assertEquals("render.cancel", refused("{\"t\":\"render.cancel\",\"rid\":\"x\"}").where)
     }
 
     // ---- REC (c): the audio input routes instead of refusing; the arguments are checked as the desktop's bridge_translator.cpp does ----

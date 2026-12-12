@@ -93,7 +93,7 @@ int main() {
   CHECK(peak > 0.001, "the song made sound (peak %.4f)", (double)peak);
   CHECK(sink.find({"\"where\":\"play\""}) == "", "play raised no error");
   // refusals: an ask carries an error reply
-  s.post("{\"t\":\"render.start\",\"id\":40}"); s.post("{\"t\":\"song.patch\",\"id\":41}"); s.post("{\"t\":\"mix.set\",\"tr\":1,\"k\":\"send\",\"v\":1}"); s.post("{\"t\":\"midi.cfg\",\"outs\":[\"\",\"\",\"\",\"\"],\"clockOut\":[false,false,false,false],\"gearDelay\":[0,0,0,0]}"); s.drain();
+  s.post("{\"t\":\"render.start\",\"id\":40}");   /* n1/native-render: a render.start without rid / path is refused */ s.post("{\"t\":\"song.patch\",\"id\":41}"); s.post("{\"t\":\"mix.set\",\"tr\":1,\"k\":\"send\",\"v\":1}"); s.post("{\"t\":\"midi.cfg\",\"outs\":[\"\",\"\",\"\",\"\"],\"clockOut\":[false,false,false,false],\"gearDelay\":[0,0,0,0]}"); s.drain();
   CHECK(sink.find({"\"t\":\"reply\"", "\"id\":40", "\"err\":"}) != "" && sink.find({"\"t\":\"reply\"", "\"id\":41", "\"err\":"}) != "", "refused asks get an error reply");
   CHECK(sink.find({"\"where\":\"midi.cfg\"", "no MIDI"}) != "", "midi.cfg: err naming the missing MIDI");
   s.post("{\"t\":\"stop\"}"); s.drain();
@@ -145,7 +145,8 @@ int main() {
   // n1/caps2 (live.h CAPS2): the second caps word reaches the hello as `liveCaps2` (no bit built yet: 0), beside `liveCaps`
   { const std::string c2 = "\"liveCaps2\":" + std::to_string(thunder_live_caps2()) + "}";
     CHECK(sink.find({"\"id\":2", "\"liveCaps\":", c2.c_str()}) != "", "hello caps: liveCaps2 is thunder_live_caps2() (%u)", thunder_live_caps2()); }
-  CHECK(thunder_live_caps2() == THUNDER_LIVE_CAP2_NOTE_CHOP, "caps2: bit 0 NOTE_CHOP (n1/note-on-chop)");
+  CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_NOTE_CHOP) != 0, "caps2: bit 0 NOTE_CHOP (n1/note-on-chop)");
+  CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_RENDER) != 0 && sink.find({"\"id\":2", "\"nativeRender\":true"}) != "", "caps2 bit 2 RENDER (n1/native-render): hello caps.nativeRender true");
   CHECK(sink.find({"\"id\":2", "\"noteChop\":true"}) != "", "hello caps: noteChop true (caps2 bit 0)");
   s.post("{\"t\":\"chains.tel\",\"on\":1}"); s.post("{\"t\":\"chains.tel\",\"on\":true,\"track\":32}"); s.drain();
   CHECK(sink.count("\"where\":\"chains.tel\"") == 2, "chains.tel: a bad on and a bad track are refused (%d errs)", sink.count("\"where\":\"chains.tel\""));
