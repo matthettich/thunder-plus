@@ -1826,3 +1826,11 @@ if(NOT MSVC)
   target_link_libraries(test_fx_swapfade PRIVATE ${CMAKE_DL_LIBS})
 endif()
 add_test(NAME fx_swapfade COMMAND test_fx_swapfade)
+
+if(THUNDER_SANITIZE AND NOT MSVC)
+  # n1/native-render: these four compile render_api.cpp itself WITH rtti; since render_api.cpp includes render_snap.h, the shared_ptr release they reach (Seq's, the snapshot's) is a control block the
+  # -fno-rtti core made: the same false positive (UBSan: 'invalid vptr' in _Sp_counted_base::_M_release_last_use_cold from thunder_render_stem_tracks)
+  foreach(t test_render_stems_bus test_render_sf_oom test_render_bus_chain test_render_bus_notes)
+    target_compile_options(${t} PRIVATE -fno-sanitize=vptr)
+  endforeach()
+endif()
