@@ -451,6 +451,7 @@
     on('err', function (m) {
       if (!m) return;
       if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }
+      if (m.where === 'live.ready') return;   // build 807: an older shell does not know it (it has no caps.livePad either, so it is never asked)
       if (m.where === 'waves.edit') { onWavesEditErr(m); return; }   // build 803: a refused waves.edit is that edit only
       if (m.where === 'chains.tel') { onChTelErr(m); return; }   // build 803: and chains.tel the read-outs only
       if (m.where === 'scope.want') { onScopeErr(m); return; }   // build 802: a refused scope.want is the scope only   // build 801: a refused hand-played note is that note only
@@ -458,6 +459,7 @@
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
     on('scope', onScope);
+    on('live.ready', onLiveReady);   // build 807: which live-engine pads a note.on plays, per track (caps.livePad)
     on('chains.tel', onChTel);   // build 803: the chains screen's read-outs from the native engine   // build 802: the master's samples for the scope / spectrum screens
     on('engine', function (m) {
       if (!m) return;
@@ -468,7 +470,7 @@
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown(); lpAsk();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -544,6 +546,7 @@
     // Pads rendered before the handshake used the page's guess: render them again at the engine's rate, once (design 4.2 step 4).
     try { if (typeof host.prerender === 'function') host.prerender(); } catch (e) { log('native core client: prerender after hello failed', e); }
     try { subscribe(); } catch (e) { log('native core client: subscribe failed', e); }
+    lpReset(); lpAsk();   // build 807: the shell's live.ready report (a new page knows none)
     try { if (typeof host.h7Ready === 'function') host.h7Ready(); } catch (e) { log('native core client: h7Ready failed', e); }   // PC7: Settings > Audio / MIDI may now show the shell's devices
     // the kit first (the shell answers a song with `pending` until it has a kit), then the song
     try { var pa = typeof host.padApi === 'function' ? host.padApi() : null; if (pa && typeof NC.kit === 'function') NC.kit(pa); } catch (e) { log('native core client: kit after hello failed', e); }
@@ -1127,7 +1130,8 @@
      `err` events (where 'note.on' / 'note.off') are non-fatal: E_BUSY and the like drop that note (never queued, never retried); "not in the live API" (an older shell) stops all further note.on this attach.
      Build 806 (hello caps.noteChop; native live.h thunder_live_note_on_x, NOTE-ON-BRIDGE.md "The shape"): o.x = the note's SHAPE, which the page worked out ({ofsSec, durSec, st?} from its applyChop for a
      SLICES / SYNC key, {ofs} for a start OFFSET, {rel} for a short synth-slot note): sent as the note.on's `ofsSec`, `durSec`, `st`, `ofs`, `rel`. NC.noteChopOk() says the shell takes them; without it a note
-     with o.x is null (the page plays it, as in build 801). */
+     with o.x is null (the page plays it, as in build 801).
+     Build 807: o.live (a live-engine pad, the page's isLivePad) goes only where NC.livePadOk(pad, track) (the shell's live.ready report, caps.livePad), instead of the P.sent test. */
   var NO = { cols: {}, errN: 0, refused: false, epoch: 0 };
   function noteOnCap() { return !!(NC.on && NC.caps && NC.caps.noteOn === true && !NO.refused); }
   function noteReady(pad) {
@@ -1144,9 +1148,11 @@
   NC.noteChopOk = function () { return noteChopCap(); };
   function numIn(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
   NC.noteOn = function (o) {
-    if (!o || !noteReady(o.pad)) return null;
+    if (!o) return null;
     var track = o.track | 0, pad = o.pad | 0;
     if (!(o.track >= 0 && track <= 31) || !(o.pad >= 0 && pad <= 255)) return null;
+    if (o.live) { if (!NC.livePadOk(pad, track)) return null; }   // build 807: a live-engine pad: the shell's live.ready report, not P.sent (the engine, not a put buffer, plays it)
+    else if (!noteReady(o.pad)) return null;
     var x = o.x || null, xm = null;
     if (x) {   // build 806: the shape (only to a shell with caps.noteChop; anything the shell would refuse: the page plays the key)
       if (!noteChopCap()) return null;
@@ -1179,7 +1185,27 @@
     if (!tc || !NC.on || h.col < 0 || down()) return;
     send({ t: 'note.off', track: h.track, cols: 1 << h.col });
   };
-  function noteReset() { NO.cols = {}; NO.epoch++; }   // an engine down / rebuilt, a detach: nothing is held any more
+  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
+  /* LIVE-ENGINE PADS BY HAND (build 807; hello caps.livePad, native caps2 bit 1 THUNDER_LIVE_CAP2_LIVE_PAD, live.h thunder_live_live_ready): a live-engine pad (bass, voice, x engines: the page's isLivePad) sounds in the
+     core only on the tracks its node is on in the pool the engine HOLDS (the song's pad masks), so the shell REPORTS them: the `live.ready` event {gen, pads:[[pad, mask], ...]} (mask: bit t = track t, 0..31),
+     sent by itself whenever the report changes and once more on `live.ready {}` (sent after hello and engine up). NC.livePadOk(pad, track) says whether a note.on for that pad on that track plays its engine
+     now; NC.liveTracks(pad) the ready tracks (an array, maybe empty). A pad the report does not list (not hosted live: the budget refused it, an engine the shell does not host, a track outside the song's
+     masks) stays on the page, as before. Old reports never carry over: engine down / up, a new hello and a detach clear it. */
+  var LP = { masks: {}, gen: -1, asked: false };
+  function lpReset() { LP.masks = {}; LP.gen = -1; LP.asked = false; }
+  function livePadCap() { return noteOnCap() && NC.caps.livePad === true; }
+  function lpAsk() { if (!tc || !livePadCap() || down()) return; LP.asked = true; send({ t: 'live.ready' }); }
+  function onLiveReady(m) {
+    if (!m || !Array.isArray(m.pads)) return;
+    var nm = {};
+    for (var i = 0; i < m.pads.length; i++) { var e = m.pads[i]; if (!Array.isArray(e) || !(e[0] >= 0 && e[0] <= 255)) continue; var k = e[1] >>> 0; if (k) nm[e[0] | 0] = k; }
+    LP.masks = nm; LP.gen = +m.gen || 0;
+  }
+  NC.livePadOk = function (pad, track) {
+    if (!livePadCap() || !(pad >= 0 && pad <= 255) || !(track >= 0 && track <= 31) || !noteReady(null)) return false;
+    var k = LP.masks[pad | 0]; return !!(k && ((k >>> (track | 0)) & 1));
+  };
+  NC.liveTracks = function (pad) { var out = [], k = livePadCap() ? LP.masks[pad | 0] >>> 0 : 0; for (var t = 0; t < 32 && k; t++) if ((k >>> t) & 1) out.push(t); return out; };
   function onNoteErr(m) {
     if (NO.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
     if (m.where === 'note.on' && /not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) NO.refused = true;
