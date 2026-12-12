@@ -451,6 +451,7 @@
     filesSubscribe(on);   // build 800: file.opened (a .thunder tapped in the Android shell's file manager), then file.ready
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
+    if (renderCap()) on('render', onRender);   // build 808: the native render's progress and end (only with caps.nativeRender)
     on('fit', function (m) {   // the shell's verdict again (after kit.load, after lxp): for the song last sent
       if (!m || !verdict || m.rev !== verdict.rev) return;
       if (m.pending) return;
@@ -460,6 +461,7 @@
     on('err', function (m) {
       if (!m) return;
       if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }
+      if (m.where === 'live.ready') return;   // build 807: an older shell does not know it (it has no caps.livePad either, so it is never asked)
       if (m.where === 'waves.edit') { onWavesEditErr(m); return; }   // build 803: a refused waves.edit is that edit only
       if (m.where === 'chains.tel') { onChTelErr(m); return; }   // build 803: and chains.tel the read-outs only
       if (m.where === 'scope.want') { onScopeErr(m); return; }   // build 802: a refused scope.want is the scope only   // build 801: a refused hand-played note is that note only
@@ -467,6 +469,7 @@
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
     on('scope', onScope);
+    on('live.ready', onLiveReady);   // build 807: which live-engine pads a note.on plays, per track (caps.livePad)
     on('chains.tel', onChTel);   // build 803: the chains screen's read-outs from the native engine   // build 802: the master's samples for the scope / spectrum screens
     on('engine', function (m) {
       if (!m) return;
@@ -477,7 +480,7 @@
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown(); lpAsk();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -553,6 +556,7 @@
     // Pads rendered before the handshake used the page's guess: render them again at the engine's rate, once (design 4.2 step 4).
     try { if (typeof host.prerender === 'function') host.prerender(); } catch (e) { log('native core client: prerender after hello failed', e); }
     try { subscribe(); } catch (e) { log('native core client: subscribe failed', e); }
+    lpReset(); lpAsk();   // build 807: the shell's live.ready report (a new page knows none)
     try { if (typeof host.h7Ready === 'function') host.h7Ready(); } catch (e) { log('native core client: h7Ready failed', e); }   // PC7: Settings > Audio / MIDI may now show the shell's devices
     // the kit first (the shell answers a song with `pending` until it has a kit), then the song
     try { var pa = typeof host.padApi === 'function' ? host.padApi() : null; if (pa && typeof NC.kit === 'function') NC.kit(pa); } catch (e) { log('native core client: kit after hello failed', e); }
@@ -1136,7 +1140,8 @@
      `err` events (where 'note.on' / 'note.off') are non-fatal: E_BUSY and the like drop that note (never queued, never retried); "not in the live API" (an older shell) stops all further note.on this attach.
      Build 806 (hello caps.noteChop; native live.h thunder_live_note_on_x, NOTE-ON-BRIDGE.md "The shape"): o.x = the note's SHAPE, which the page worked out ({ofsSec, durSec, st?} from its applyChop for a
      SLICES / SYNC key, {ofs} for a start OFFSET, {rel} for a short synth-slot note): sent as the note.on's `ofsSec`, `durSec`, `st`, `ofs`, `rel`. NC.noteChopOk() says the shell takes them; without it a note
-     with o.x is null (the page plays it, as in build 801). */
+     with o.x is null (the page plays it, as in build 801).
+     Build 807: o.live (a live-engine pad, the page's isLivePad) goes only where NC.livePadOk(pad, track) (the shell's live.ready report, caps.livePad), instead of the P.sent test. */
   var NO = { cols: {}, errN: 0, refused: false, epoch: 0 };
   function noteOnCap() { return !!(NC.on && NC.caps && NC.caps.noteOn === true && !NO.refused); }
   function noteReady(pad) {
@@ -1153,9 +1158,11 @@
   NC.noteChopOk = function () { return noteChopCap(); };
   function numIn(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
   NC.noteOn = function (o) {
-    if (!o || !noteReady(o.pad)) return null;
+    if (!o) return null;
     var track = o.track | 0, pad = o.pad | 0;
     if (!(o.track >= 0 && track <= 31) || !(o.pad >= 0 && pad <= 255)) return null;
+    if (o.live) { if (!NC.livePadOk(pad, track)) return null; }   // build 807: a live-engine pad: the shell's live.ready report, not P.sent (the engine, not a put buffer, plays it)
+    else if (!noteReady(o.pad)) return null;
     var x = o.x || null, xm = null;
     if (x) {   // build 806: the shape (only to a shell with caps.noteChop; anything the shell would refuse: the page plays the key)
       if (!noteChopCap()) return null;
@@ -1188,7 +1195,27 @@
     if (!tc || !NC.on || h.col < 0 || down()) return;
     send({ t: 'note.off', track: h.track, cols: 1 << h.col });
   };
-  function noteReset() { NO.cols = {}; NO.epoch++; }   // an engine down / rebuilt, a detach: nothing is held any more
+  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
+  /* LIVE-ENGINE PADS BY HAND (build 807; hello caps.livePad, native caps2 bit 1 THUNDER_LIVE_CAP2_LIVE_PAD, live.h thunder_live_live_ready): a live-engine pad (bass, voice, x engines: the page's isLivePad) sounds in the
+     core only on the tracks its node is on in the pool the engine HOLDS (the song's pad masks), so the shell REPORTS them: the `live.ready` event {gen, pads:[[pad, mask], ...]} (mask: bit t = track t, 0..31),
+     sent by itself whenever the report changes and once more on `live.ready {}` (sent after hello and engine up). NC.livePadOk(pad, track) says whether a note.on for that pad on that track plays its engine
+     now; NC.liveTracks(pad) the ready tracks (an array, maybe empty). A pad the report does not list (not hosted live: the budget refused it, an engine the shell does not host, a track outside the song's
+     masks) stays on the page, as before. Old reports never carry over: engine down / up, a new hello and a detach clear it. */
+  var LP = { masks: {}, gen: -1, asked: false };
+  function lpReset() { LP.masks = {}; LP.gen = -1; LP.asked = false; }
+  function livePadCap() { return noteOnCap() && NC.caps.livePad === true; }
+  function lpAsk() { if (!tc || !livePadCap() || down()) return; LP.asked = true; send({ t: 'live.ready' }); }
+  function onLiveReady(m) {
+    if (!m || !Array.isArray(m.pads)) return;
+    var nm = {};
+    for (var i = 0; i < m.pads.length; i++) { var e = m.pads[i]; if (!Array.isArray(e) || !(e[0] >= 0 && e[0] <= 255)) continue; var k = e[1] >>> 0; if (k) nm[e[0] | 0] = k; }
+    LP.masks = nm; LP.gen = +m.gen || 0;
+  }
+  NC.livePadOk = function (pad, track) {
+    if (!livePadCap() || !(pad >= 0 && pad <= 255) || !(track >= 0 && track <= 31) || !noteReady(null)) return false;
+    var k = LP.masks[pad | 0]; return !!(k && ((k >>> (track | 0)) & 1));
+  };
+  NC.liveTracks = function (pad) { var out = [], k = livePadCap() ? LP.masks[pad | 0] >>> 0 : 0; for (var t = 0; t < 32 && k; t++) if ((k >>> t) & 1) out.push(t); return out; };
   function onNoteErr(m) {
     if (NO.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
     if (m.where === 'note.on' && /not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) NO.refused = true;
@@ -1513,6 +1540,55 @@
   NC.linkFollowSync = function () { try { lfNote(); } catch (e) { /* ignore */ } };
   NC.linkFollowOn = function () { return !!(LF.sent && tc && NC.on); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
+  /* NATIVE RENDER (build 808; hello caps.nativeRender, native caps2 bit 2 THUNDER_LIVE_CAP2_RENDER; CORE-BRIDGE 7.4 on `native`): RENDER SONG / RENDER STEMS on the core's offline renderer over the song and pads the engine
+     holds, the file written by the SHELL (desktop: the Save dialog's path; Android: the app's cache, then the system save dialog, as a download). Only small JSON crosses the bridge, so a long song or many stems never sit in
+     the page's memory. NC.renderOk(sr) says it may be used: the cap, the engine up, native wanted, nothing forcing the old engine, the export rate is the engine's. NC.render(o, onProg) first makes sure the engine has the
+     song as it is now (its verdict ok: a song that falls back is rendered by the page) and every pad (whenPads), then asks render.start; it resolves with the shell's final `render` event ({ok:true, ...} or {cancelled:true})
+     and rejects when the native render cannot be used or fails (the page then renders itself). NC.renderCancel() stops it. A shell that goes quiet for RENDER_QUIET_MS is given up on (cancel sent, rejected). */
+  var RENDER_PADS_MS = 20000, RENDER_QUIET_MS = 60000;
+  var RD = { cur: null, rid: (Date.now() % 100000) * 1000, cancelReq: false };
+  function renderCap() { return !!(NC.on && tc && NC.caps && NC.caps.nativeRender === true); }
+  NC.renderOk = function (sr) {
+    if (!renderCap() || down() || !host) return false;
+    try { if (!wanted()) return false; if (host.blocked && host.blocked()) return false; } catch (e) { return false; }
+    return !(sr > 0) || !(NC.sr > 0) || Math.abs(sr - NC.sr) < 0.5;
+  };
+  function renderEnd(c, fn, v) { if (RD.cur !== c) return; RD.cur = null; clearInterval(c.watch); fn(v); }
+  function onRender(m) {
+    var c = RD.cur; if (!c || !m || m.rid !== c.rid) return;
+    c.last = nowMs();
+    if (m.ok === undefined) { try { if (c.onProg) c.onProg(m); } catch (e) { /* ignore */ } return; }
+    if (m.ok === true || m.cancelled) return renderEnd(c, c.res, m);
+    renderEnd(c, c.rej, new Error(m.err || 'the native render failed'));
+  }
+  NC.render = function (o, onProg) {
+    if (!o || !NC.renderOk(o.sr)) return Promise.reject(new Error('the native render is not available'));
+    if (RD.cur) return Promise.reject(new Error('busy: another render is running'));
+    RD.cancelReq = false;
+    var api = host.padApi ? host.padApi() : undefined;
+    try { if (typeof NC.kit === 'function') NC.kit(api); if (typeof NC.chopAll === 'function') NC.chopAll(api); } catch (e) { log('native core client: render kit hook failed', e); }
+    return Promise.all([NC.whenPads(RENDER_PADS_MS), verdictNow()]).then(function (r) {
+      if (!r[0]) throw new Error('the pads did not reach the native engine in time');
+      var v = r[1]; if (!v || !v.ok) throw new Error('the native engine cannot play this song (' + reasonText(v) + ')');
+      if (RD.cancelReq) { RD.cancelReq = false; return { ok: false, cancelled: true }; }   // cancelled while the song and pads were being made current: nothing was asked
+      if (!NC.renderOk(o.sr)) throw new Error('the native render is not available');
+      var rid = ++RD.rid, pm = 1; try { var p0 = host.pdc ? host.pdc() : 1; if (p0 === 0 || p0 === 1 || p0 === 2) pm = p0; } catch (e) { /* ignore */ }
+      var m = { t: 'render.start', rid: rid, what: o.stems ? 'stems' : 'song', bits: o.bits === 16 ? 16 : 24, norm: !!o.norm, tail: !!o.tail, pdc: pm, sr: +o.sr || NC.sr, name: String(o.name || '') };
+      if (o.stems) { m.stems = o.stems.slice(); m.names = o.names.slice(); }
+      if (o.path) m.path = String(o.path);
+      return new Promise(function (res, rej) {
+        var c = { rid: rid, res: res, rej: rej, onProg: onProg, last: nowMs(), watch: 0 };
+        RD.cur = c;
+        c.watch = setInterval(function () { if (nowMs() - c.last > RENDER_QUIET_MS) { try { send({ t: 'render.cancel', rid: rid }); } catch (e) { /* ignore */ } renderEnd(c, rej, new Error('no answer from the native render')); } }, 1000);
+        var p; try { p = tc.ask(m, ASK_MS); } catch (e) { return renderEnd(c, rej, e); }
+        Promise.resolve(p).then(function (r) {
+          c.last = nowMs();
+          if (!r || r.ok !== true) renderEnd(c, rej, new Error((r && (r.error || r.err)) || 'the shell refused the render'));
+        }, function (e) { renderEnd(c, rej, e || new Error('no answer to render.start')); });
+      });
+    });
+  };
+  NC.renderCancel = function () { var c = RD.cur; if (c && tc) send({ t: 'render.cancel', rid: c.rid }); else RD.cancelReq = true; };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
     var v = MTR.views[m.tr | 0]; if (!v) return;
