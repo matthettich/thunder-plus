@@ -136,6 +136,7 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_link_follow_session)   # n1/link-engine: built with desktop_api, so the Mac / Windows jobs run it too
   add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   add_dependencies(test_desktop_desktop_api test_desktop_note_on_session)   # n1/note-on-bridge: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
+  add_dependencies(test_desktop_desktop_api test_desktop_render_session)   # n1/native-render: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   if(THUNDER_WITH_LINK)   # n1/desktop-link: the real-Link tests must run (not skip) in a build that has the SDK
     set_tests_properties(desktop_link_session PROPERTIES ENVIRONMENT THUNDER_EXPECT_LINK=1)
   endif()
