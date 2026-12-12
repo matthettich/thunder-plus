@@ -21,6 +21,7 @@
 #include "render/live_cfg.h"
 #include "render/render_snap.h"
 #include "engine/xeng.h"
+#include "fx/pump_offline.h"   // PumpOffline (Fable review, 11 Dec): a render is never the process's audio thread; its pump work waits for the gate (fxpump.cpp OFFLINE THREADS)
 #include "sf/sf.h"
 #include "rt/json.h"
 #include "rt/num.h"
@@ -129,6 +130,7 @@ void pump(thunder_render* r) {
 }
 
 thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_render_opts* opts, char* err, size_t cap) {
+  PumpOffline pumpOffline;
   if (err && cap) err[0] = 0;
   thunder_render_opts o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o;
   if (opts) {
@@ -416,6 +418,7 @@ int64_t thunder_render_read(thunder_render* r, float* l, float* rr, int64_t fram
   if (frames < 0) return THUNDER_RENDER_E_ARG;
   if (frames == 0) return 0;
   if (!l || !rr) return THUNDER_RENDER_E_ARG;
+  PumpOffline pumpOffline;   // (Fable review, 11 Dec) every pump block of this read holds the control gate: never beside the live audio thread's or another render's (fxpump.cpp OFFLINE THREADS)
   { const uintptr_t a = (uintptr_t)l, b = (uintptr_t)rr, bytes = (uintptr_t)frames * sizeof(float);   // (frames is bounded by what the host could allocate; a wrap is caught below)
     if ((uintptr_t)frames > (UINTPTR_MAX / sizeof(float)) / 2) return THUNDER_RENDER_E_ARG;
     if (a < b + bytes && b < a + bytes) return THUNDER_RENDER_E_ARG; }
@@ -462,6 +465,7 @@ int64_t thunder_render_drain(thunder_render* r, int64_t max_frames) {
   if (r->dead) return THUNDER_RENDER_E_STATE;
   if (max_frames < 0) return THUNDER_RENDER_E_ARG;
   if (r->total < 0 || r->outPos < r->total) return THUNDER_RENDER_E_STATE;
+  PumpOffline pumpOffline;
   TR_TRY {
     freeze(r);   // the renderer runs on: the pads and the kit are fixed from here, as after the first read
     float L[kRenderQuantum], Rr[kRenderQuantum]; int64_t run = 0;
