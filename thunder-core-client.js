@@ -442,6 +442,7 @@
     filesSubscribe(on);   // build 800: file.opened (a .thunder tapped in the Android shell's file manager), then file.ready
     on('recovery', onRecovery); rcvStart();   // PC6: the shell holds a copy of unsaved work from last time; the puts of this time
     on('song', function (m) { if (m && m.rev != null) songHeard = m.rev; });
+    if (renderCap()) on('render', onRender);   // build 808: the native render's progress and end (only with caps.nativeRender)
     on('fit', function (m) {   // the shell's verdict again (after kit.load, after lxp): for the song last sent
       if (!m || !verdict || m.rev !== verdict.rev) return;
       if (m.pending) return;
@@ -1530,6 +1531,55 @@
   NC.linkFollowSync = function () { try { lfNote(); } catch (e) { /* ignore */ } };
   NC.linkFollowOn = function () { return !!(LF.sent && tc && NC.on); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
+  /* NATIVE RENDER (build 808; hello caps.nativeRender, native caps2 bit 2 THUNDER_LIVE_CAP2_RENDER; CORE-BRIDGE 7.4 on `native`): RENDER SONG / RENDER STEMS on the core's offline renderer over the song and pads the engine
+     holds, the file written by the SHELL (desktop: the Save dialog's path; Android: the app's cache, then the system save dialog, as a download). Only small JSON crosses the bridge, so a long song or many stems never sit in
+     the page's memory. NC.renderOk(sr) says it may be used: the cap, the engine up, native wanted, nothing forcing the old engine, the export rate is the engine's. NC.render(o, onProg) first makes sure the engine has the
+     song as it is now (its verdict ok: a song that falls back is rendered by the page) and every pad (whenPads), then asks render.start; it resolves with the shell's final `render` event ({ok:true, ...} or {cancelled:true})
+     and rejects when the native render cannot be used or fails (the page then renders itself). NC.renderCancel() stops it. A shell that goes quiet for RENDER_QUIET_MS is given up on (cancel sent, rejected). */
+  var RENDER_PADS_MS = 20000, RENDER_QUIET_MS = 60000;
+  var RD = { cur: null, rid: (Date.now() % 100000) * 1000, cancelReq: false };
+  function renderCap() { return !!(NC.on && tc && NC.caps && NC.caps.nativeRender === true); }
+  NC.renderOk = function (sr) {
+    if (!renderCap() || down() || !host) return false;
+    try { if (!wanted()) return false; if (host.blocked && host.blocked()) return false; } catch (e) { return false; }
+    return !(sr > 0) || !(NC.sr > 0) || Math.abs(sr - NC.sr) < 0.5;
+  };
+  function renderEnd(c, fn, v) { if (RD.cur !== c) return; RD.cur = null; clearInterval(c.watch); fn(v); }
+  function onRender(m) {
+    var c = RD.cur; if (!c || !m || m.rid !== c.rid) return;
+    c.last = nowMs();
+    if (m.ok === undefined) { try { if (c.onProg) c.onProg(m); } catch (e) { /* ignore */ } return; }
+    if (m.ok === true || m.cancelled) return renderEnd(c, c.res, m);
+    renderEnd(c, c.rej, new Error(m.err || 'the native render failed'));
+  }
+  NC.render = function (o, onProg) {
+    if (!o || !NC.renderOk(o.sr)) return Promise.reject(new Error('the native render is not available'));
+    if (RD.cur) return Promise.reject(new Error('busy: another render is running'));
+    RD.cancelReq = false;
+    var api = host.padApi ? host.padApi() : undefined;
+    try { if (typeof NC.kit === 'function') NC.kit(api); if (typeof NC.chopAll === 'function') NC.chopAll(api); } catch (e) { log('native core client: render kit hook failed', e); }
+    return Promise.all([NC.whenPads(RENDER_PADS_MS), verdictNow()]).then(function (r) {
+      if (!r[0]) throw new Error('the pads did not reach the native engine in time');
+      var v = r[1]; if (!v || !v.ok) throw new Error('the native engine cannot play this song (' + reasonText(v) + ')');
+      if (RD.cancelReq) { RD.cancelReq = false; return { ok: false, cancelled: true }; }   // cancelled while the song and pads were being made current: nothing was asked
+      if (!NC.renderOk(o.sr)) throw new Error('the native render is not available');
+      var rid = ++RD.rid, pm = 1; try { var p0 = host.pdc ? host.pdc() : 1; if (p0 === 0 || p0 === 1 || p0 === 2) pm = p0; } catch (e) { /* ignore */ }
+      var m = { t: 'render.start', rid: rid, what: o.stems ? 'stems' : 'song', bits: o.bits === 16 ? 16 : 24, norm: !!o.norm, tail: !!o.tail, pdc: pm, sr: +o.sr || NC.sr, name: String(o.name || '') };
+      if (o.stems) { m.stems = o.stems.slice(); m.names = o.names.slice(); }
+      if (o.path) m.path = String(o.path);
+      return new Promise(function (res, rej) {
+        var c = { rid: rid, res: res, rej: rej, onProg: onProg, last: nowMs(), watch: 0 };
+        RD.cur = c;
+        c.watch = setInterval(function () { if (nowMs() - c.last > RENDER_QUIET_MS) { try { send({ t: 'render.cancel', rid: rid }); } catch (e) { /* ignore */ } renderEnd(c, rej, new Error('no answer from the native render')); } }, 1000);
+        var p; try { p = tc.ask(m, ASK_MS); } catch (e) { return renderEnd(c, rej, e); }
+        Promise.resolve(p).then(function (r) {
+          c.last = nowMs();
+          if (!r || r.ok !== true) renderEnd(c, rej, new Error((r && (r.error || r.err)) || 'the shell refused the render'));
+        }, function (e) { renderEnd(c, rej, e || new Error('no answer to render.start')); });
+      });
+    });
+  };
+  NC.renderCancel = function () { var c = RD.cur; if (c && tc) send({ t: 'render.cancel', rid: c.rid }); else RD.cancelReq = true; };
   function onFxLvl(m) {
     if (!meters2() || !m || !(m.tr >= 0 && m.tr <= 32) || !m.a || typeof m.a.length !== 'number') return;
     var v = MTR.views[m.tr | 0]; if (!v) return;

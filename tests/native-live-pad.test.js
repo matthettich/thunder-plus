@@ -110,11 +110,11 @@ test('ncHandNote keeps a live pad on the page: an older client (no livePadOk), S
   const r = handRig(); assert.equal(r.go({ slc: 4 }), null); assert.equal(r.go({ sync: 1 }), null); assert.equal(r.go({ ofs: 10 }), null); assert.equal(r.sent.length, 0);
   const q = handRig({ chopCap: false }); assert.equal(q.go({}), null, 'short: needs rel'); assert.ok(q.go({}, { hold: true }), 'held: no shape needed');
 });
-test('index.html / client pins: build 807, the hook, the subscription, cache and client URL agree', () => {
+test('index.html / client pins: build 807, the hook, the subscription, cache and client URL agree (client v=43 since 808)', () => {
   assert.match(PAGE, /if \(live \? !C\.livePadOk : !C\.noteOnOk\(I\.pad\)\) return null;/);
   assert.match(PAGE, /if \(tr < 0 \|\| \(live && !C\.livePadOk\(I\.pad, tr\)\)\) return null;/);
   assert.match(CLIENT, /on\('live\.ready', onLiveReady\);/);
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 807); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[807, '11 Dec', \['Live-engine pads \(Bass, Voice and the other live engines\) played by hand/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=42'") && H.read('sw.js').includes("'./thunder-core-client.js?v=42'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=43'") && H.read('sw.js').includes("'./thunder-core-client.js?v=43'"));
 });
