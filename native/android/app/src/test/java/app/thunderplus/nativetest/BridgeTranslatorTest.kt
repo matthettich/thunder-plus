@@ -283,6 +283,9 @@ class BridgeTranslatorTest {
                             "\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":1,\"bpm\":100,\"beats\":2}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":0,\"beats\":2}",
                             "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2,\"grain\":1.5}", "\"ofsSec\":0,\"durSec\":1,\"st\":{\"mode\":3,\"bpm\":100,\"beats\":2,\"sx\":1,\"pt\":200}", "\"ofsSec\":0,\"durSec\":1,\"st\":7"))
             assertEquals("note.on", refused("{\"t\":\"note.on\",\"track\":0,\"pad\":0,$bad}").where)
+        // n1/live-pad-note-on: live.ready {} (hello caps.livePad) asks the engine for its live.ready event; extra fields are ignored
+        assertEquals(LiveCall.LiveReady, call("{\"t\":\"live.ready\"}"))
+        assertEquals(LiveCall.LiveReady, call("{\"t\":\"live.ready\",\"id\":3,\"x\":1}"))
         assertEquals(LiveCall.NoteOff(4, 0, -1L), call("{\"t\":\"note.off\",\"track\":4}"))
         assertEquals(LiveCall.NoteOff(4, 129, 5000L), call("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"))
         for (bad in listOf("", "\"track\":32", "\"track\":0,\"cols\":256", "\"track\":0,\"cols\":-1"))

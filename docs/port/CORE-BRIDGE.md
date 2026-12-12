@@ -220,15 +220,16 @@ Section 7 and 7.1 stay as written. This sub-section is additive only: BRIDGE_V s
 
 ### 7.3 caps2: the second caps word (n1/caps2, 11 Dec 2026)
 
-The core's first caps word (`thunder_live_caps`, hello `caps.liveCaps`) is full (bit 31 `THUNDER_LIVE_CAP_LINK_FOLLOW`). The next capabilities go in the second word, `thunder_live_caps2()` (live.h "CAPS2", bits `THUNDER_LIVE_CAP2_*`; bit 0 is `THUNDER_LIVE_CAP2_NOTE_CHOP` since n1/note-on-chop, the rest are free).
+The core's first caps word (`thunder_live_caps`, hello `caps.liveCaps`) is full (bit 31 `THUNDER_LIVE_CAP_LINK_FOLLOW`). The next capabilities go in the second word, `thunder_live_caps2()` (live.h "CAPS2", bits `THUNDER_LIVE_CAP2_*`; bit 0 is `THUNDER_LIVE_CAP2_NOTE_CHOP` since n1/note-on-chop, bit 1 `THUNDER_LIVE_CAP2_LIVE_PAD` since n1/live-pad-note-on, the rest are free).
 
 - **Hello.** Both bridges (Android `LiveBridge.hello` via `LiveNative.caps2()`, desktop `BridgeSession::hello` via `LiveHost::liveCaps2()`) send the raw word as `caps.liveCaps2` (unsigned, beside `caps.liveCaps`), and **each caps2 bit as its own named boolean in `caps`**, the way `noteOn` / `linkFollow` come from the first word. The page reads the booleans and never decodes either number (`thunder-core-client.js` does not read `liveCaps` today).
-- **Convention for a new caps2 capability:** a `THUNDER_LIVE_CAP2_<NAME>` define in live.h (the next free bit: 1), the bit set in `thunder_live_caps2()` (live_api.cpp), one named boolean in each bridge's hello caps, and a line here.
+- **Convention for a new caps2 capability:** a `THUNDER_LIVE_CAP2_<NAME>` define in live.h (the next free bit: 2), the bit set in `thunder_live_caps2()` (live_api.cpp), one named boolean in each bridge's hello caps, and a line here.
 - **Old core.** A shell built against a live.h without `THUNDER_LIVE_CAPS2` (the macro) uses 0; the Android Kotlin side reads a native library without `nativeCaps2` (UnsatisfiedLinkError) as 0. caps2 == 0 (or `liveCaps2` absent from an old shell's hello) means none of the caps2 parts: every named boolean is false or absent.
 
 | caps2 bit | define | hello `caps` boolean | what |
 |---|---|---|---|
 | 0 | `THUNDER_LIVE_CAP2_NOTE_CHOP` | `noteChop` | n1/note-on-chop: `thunder_live_note_on_x`, a hand-played note with a shape (slice / sync / start offset / gate): `note.on`'s `ofs`, `ofsSec`, `durSec`, `st`, `rel` (NOTE-ON-BRIDGE.md "The shape") |
+| 1 | `THUNDER_LIVE_CAP2_LIVE_PAD` | `livePad` | n1/live-pad-note-on: `thunder_live_live_ready`, which live-engine pads a hand-played `note.on` plays (on which tracks) in the pool the engine holds. The shells send it as the **`live.ready` event** `{t:"live.ready", gen, pads:[[pad, mask], ...]}` (mask: bit t = track t, 0..31; a pad not listed plays no engine by hand), from the shared `LiveEngine` control thread whenever the report's `gen` moves, and once more on the page's **`live.ready {}`** message (no fields; the page sends it after hello and after `engine up:true`). NOTE-ON-BRIDGE.md "Live-engine pads" |
 
 ## 8. H7 additions (desktop audio and MIDI, additive)
 

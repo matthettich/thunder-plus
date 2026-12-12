@@ -11,6 +11,10 @@
 //      NX_CHOP plays the window of the pad (the plain note's output from ofsSec on) and ends at durSec / rate; reversed from the far end; the SAME as the song's own chopped note (a SLICES
 //      instrument's slice 1, applyChop in the Seq) on the same frame; NX_OFS starts at ofs / 256 of the pad; NX_REL lets a synth pad go; a timed shaped note keeps its shape while it waits;
 //      NX_ST finds the pad's stretched buffer (notes_stretch_exact; the output is the stretched pad) and with no buffer plays it unstretched, counted.
+//  10. LIVE-ENGINE PADS BY HAND (n1/live-pad-note-on, thunder_live_live_ready, caps2 THUNDER_LIVE_CAP2_LIVE_PAD): the cap; the report follows the pool the AUDIO SIDE holds (nothing before the quantum that
+//      adopts an offer; a mask widened by pad_live_masks; 0 = all 33; NO_TRACKS = none; an offer replaced before adoption never shows; a parameter update moves nothing; a clear empties it); the checks (E_ARG);
+//      a hand-played note of a live bass pad on a READY track is the song's own note of that pad (same onset, correlation 1), on a track the report leaves out it is silent and counted; no allocation on the
+//      audio path for hand-played live notes.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -308,8 +312,110 @@ int main() {
       CHECK(ex == 0 && un == 1 && peakOf(a, S0, S0 + 2000) > 0.01, "NX_ST with no buffer: the pad unstretched, counted (exact %d, unstretched %d)", ex, un);
     }
   }
+  // 10. LIVE-ENGINE PADS BY HAND (n1/live-pad-note-on) -------------------------------------------------------------------------------------------------------------------------------------------
+  {
+    CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_LIVE_PAD) != 0, "caps2 LIVE_PAD");
+    static const char* kBass = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0,\"bass\":{\"cut\":600}}";
+    static const char* kBass2 = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0.4,\"bass\":{\"cut\":2400}}";
+    auto lp = [](uint64_t mask) { thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = sizeof q; q.track_mask = mask; return q; };
+    const uint64_t ALL = ((uint64_t)1 << 33) - 1;
+    { // the report
+      Host H(opts(0, 4096)); if (!H.h) return 1; loadW(H, ps); LiveHost* h = H.h; int64_t fr = 128;
+      uint64_t m[256]; uint32_t g = 99;
+      CHECK(h->liveReady(m, 256, &g) == 0 && g == 0 && m[0] == 0, "no live pad: nothing ready, gen 0");
+      CHECK(h->liveReady(m, -1, &g) == THUNDER_LIVE_E_ARG && h->liveReady(m, 257, &g) == THUNDER_LIVE_E_ARG && h->liveReady(nullptr, 1, &g) == THUNDER_LIVE_E_ARG, "bad n / masks: E_ARG");
+      CHECK(h->liveReady(nullptr, 0, nullptr) == 0, "masks NULL, n 0, gen NULL: fine");
+      CHECK(thunder_live_live_ready(nullptr, m, 1, &g) != THUNDER_LIVE_OK, "NULL handle");
+      thunder_render_live_params q = lp(1 | 8);
+      CHECK(h->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &q) == 0, "pad_live bass on tracks 0 and 3");
+      CHECK(h->liveReady(m, 256, &g) == 0 && m[0] == 0 && g == 0, "offered, not adopted: not ready yet (gen %u)", g);
+      H.run(128, 128, fr);
+      CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == (1 | 8) && g == 1, "adopted: pad 0 ready on tracks 0 and 3 (mask %llx, gen %u)", (unsigned long long)m[0], g);
+      uint32_t g2 = 0; CHECK(h->liveReady(nullptr, 0, &g2) == 1 && g2 == 1, "polled again: the same gen");
+      uint64_t mk[1] = {1 | 8 | 32}; CHECK(h->padLiveMasks(mk, 1) == 0, "widen to track 5");
+      CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == (1 | 8) && g == 1, "the widened pool is not held yet: still tracks 0 and 3");
+      H.run(128, 128, fr);
+      CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == (1 | 8 | 32) && g == 2, "the widened pool held: tracks 0, 3, 5 (gen %u)", g);
+      q = lp(1 | 8 | 32); CHECK(h->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass2, std::strlen(kBass2), &q) == 0 && !h->livePendingForTest(), "a parameter update (same kind and mask): no rebuild");
+      H.run(128, 128, fr); CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == (1 | 8 | 32) && g == 2, "a parameter update moves nothing (gen %u)", g);
+      // two offers before a quantum: only the second is ever held
+      mk[0] = 0; CHECK(h->padLiveMasks(mk, 1) == 0, "all tracks (offer A)");
+      mk[0] = 4; CHECK(h->padLiveMasks(mk, 1) == 0 && h->liveReady(m, 256, &g) == 1 && m[0] == (1 | 8 | 32), "track 2 only (offer B replaces A): still the old pool");
+      H.run(128, 128, fr); CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == 4 && g == 3, "B held: track 2 only (mask %llx, gen %u)", (unsigned long long)m[0], g);
+      // an offer after an adopted one (its exchange finds the slot empty): the adopted one is taken as held even with no liveReady call between
+      mk[0] = 0; h->padLiveMasks(mk, 1); H.run(128, 128, fr);   // adopted, nobody asked
+      mk[0] = THUNDER_RENDER_LIVE_NO_TRACKS; h->padLiveMasks(mk, 1);   // offered, not adopted
+      CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == ALL, "mask 0 = all 33 tracks (mask %llx), learnt at the next offer", (unsigned long long)m[0]);
+      H.run(128, 128, fr); CHECK(h->liveReady(m, 256, &g) == 0 && m[0] == 0, "NO_TRACKS: no node, not ready");
+      mk[0] = 2; h->padLiveMasks(mk, 1); H.run(128, 128, fr);
+      CHECK(h->padLiveClear(0) == 0, "clear"); CHECK(h->liveReady(m, 256, &g) == 1 && m[0] == 2, "cleared, not adopted: still ready on track 1");
+      H.run(128, 128, fr); const uint32_t gc = g; CHECK(h->liveReady(m, 256, &g) == 0 && m[0] == 0 && g == gc + 1, "cleared and adopted: nothing ready");
+      CHECK(h->liveReady(m, 4, &g) == 0, "n below 256: the count is still of all pads");
+    }
+    // a hand-played note of the live bass pad on a ready track IS the song's own note of the pad (track 0, ROW 1, note 40). Row 1 (6000 frames after the play's start, 112 frames into a quantum), not row 0:
+    // a live engine runs `latency()` frames ahead of the mixer (bass 32), so a hand note whose frame is within the first latency frames of a quantum (row 0 is the play's first sample; a NOW note always is)
+    // is booked late and sounds at the engine's clock (stats live_late), up to latency frames after its `at`. The song's own row-0 note is booked by the sequencer ahead of time.
+    std::string rows; for (int y = 0; y < 16; y++) rows += std::string(y ? "," : "") + "[" + std::to_string(y == 1 ? 40 : -1) + ",-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]";
+    const std::string song = "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[16],\"insts\":[{\"pad\":0,\"tsp\":0,\"slc\":0,\"sync\":0,\"mo\":0}],\"phrases\":[[" + rows + "]]}";
+    const int64_t NN = 30000;
+    std::vector<float> sl, sr2; int64_t onS = -1, atH = -1;
+    { Host S(opts(0, 4096)); if (!S.h) return 1; CHECK(S.song(song) == 0, "bass song"); loadW(S, ps);
+      thunder_render_live_params q = lp(1); CHECK(S->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &q) == 0, "song host: pad_live");
+      int64_t fr = 128; S.run(512, 128, fr);
+      CHECK(S->play(playOpts(THUNDER_LIVE_NOW)) == 0, "play"); S.run(sl, sr2, NN, 128, fr);
+      onS = firstNonZero(sl, sr2);
+      CHECK(onS >= 0 && stats(S.h).notes_live_played >= 1, "the song's live bass note sounds (onset %lld)", (long long)onS); }
+    auto hand = [&](int track, uint64_t mask, int64_t at, std::vector<float>& l, std::vector<float>& r, int* live, int* played) {
+      Host H(opts(0, 4096)); if (!H.h) { g_fail++; return; } loadW(H, ps);
+      thunder_render_live_params q = lp(mask); H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &q);
+      int64_t fr = 128; H.run(512, 128, fr);
+      uint64_t m[1]; H->liveReady(m, 1, nullptr);
+      CHECK(((m[0] >> track) & 1) == ((mask >> track) & 1), "the report for track %d says what the note will do", track);
+      CHECK(H->noteOn(track, 0, 40, 1, 128, -1, 0, at) == 0, "hand note"); H.run(l, r, NN, 128, fr);
+      *live = stats(H.h).notes_live; *played = stats(H.h).notes_live_played;
+    };
+    { // the engine's own time from note-on to its first non-zero sample (a bass's attack): a probe note at a known frame; the song's note-on is that much before its first sound
+      std::vector<float> pl0, pr0; int a = 0, b = 0; hand(0, 1, 640 + 2000, pl0, pr0, &a, &b);
+      const int64_t d = firstNonZero(pl0, pr0) - 2000; CHECK(d >= 0 && d < 2000, "probe: the bass sounds %lld frames after its note-on", (long long)d);
+      atH = 640 + onS - d; }
+    { std::vector<float> hl, hr; int lv = 0, pl = 0; hand(0, 1, atH, hl, hr, &lv, &pl);
+      const int64_t onH = firstNonZero(hl, hr);
+      double xy = 0, xx = 0, yy = 0; for (size_t i = 0; i < (size_t)NN && i < sl.size() && i < hl.size(); i++) { xy += (double)sl[i] * hl[i]; xx += (double)sl[i] * sl[i]; yy += (double)hl[i] * hl[i]; }
+      const double cr = xx > 0 && yy > 0 ? xy / std::sqrt(xx * yy) : 0;
+      double ratio = xx > 0 ? std::sqrt(yy / xx) : 0;
+      std::printf("live_noteon 10: song onset %lld, hand onset %lld, correlation %.9f, level ratio %.6f\n", (long long)onS, (long long)onH, cr, ratio);
+      CHECK(lv == 1 && pl == 1, "a hand-played live note on a ready track: the node took it (live %d, played %d)", lv, pl);
+      CHECK(onH == onS && cr > 0.999999, "a hand-played live bass note is the song's own note of the pad: onset %lld vs %lld, correlation %.9f", (long long)onH, (long long)onS, cr);
+    }
+    { // NOW (the next quantum's first sample): late by the engine's run-ahead at most, counted (live_late); the page's keys are NOW notes
+      Host H(opts(0, 4096)); if (!H.h) return 1; loadW(H, ps); thunder_render_live_params q = lp(1); H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &q);
+      int64_t fr = 128; H.run(512, 128, fr); std::vector<float> l, r; CHECK(H->noteOn(0, 0, 40, 1, 128, -1, 0, -1) == 0, "NOW note"); H.run(l, r, 4096, 128, fr);
+      const int64_t on = firstNonZero(l, r);
+      std::printf("live_noteon 10: a NOW live bass note sounds %lld frames after the quantum's start (live_late %u)\n", (long long)on, stats(H.h).live_late);
+      CHECK(on >= 0 && on <= 40 && stats(H.h).notes_live_played == 1, "a NOW live note sounds within the engine's run-ahead (%lld frames)", (long long)on);
+    }
+    { std::vector<float> hl, hr; int lv = 0, pl = 0; hand(2, 1, -1, hl, hr, &lv, &pl);
+      CHECK(lv == 1 && pl == 0 && peakOf(hl, 0, hl.size()) == 0, "on a track the report leaves out: silent and counted (live %d, played %d, peak %g)", lv, pl, peakOf(hl, 0, hl.size()));
+    }
+  }
   // 8. allocation --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 #ifdef ALLOC_AUDIT
+  { // n1/live-pad-note-on: hand-played notes of a live-engine pad (the LivePool::note path through Players::handNote), adoption included
+    static const char* kAcid = "{\"engine\":\"acid\",\"level\":0,\"tune\":0,\"drive\":0,\"acid\":{}}";
+    Host H(opts(THUNDER_LIVE_F_MASTER | THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_METERS, 4096)); if (!H.h) return 1; loadW(H, ps);
+    thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = sizeof q; q.track_mask = 0xFF;
+    CHECK(H->padLive(1, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), &q) == 0, "acid pad");
+    static float L[128], R[128]; int64_t fr = 128; uint32_t rng = 99; auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) & 0xFFFF; };
+    g_cnt = 0; g_have = false;
+    for (int i = 0; i < 1500; i++) {
+      if (i % 3 == 0) H->noteOn((int)(rnd() % 10), 1, (double)(30 + rnd() % 40), 0.9, 128, (int)(rnd() % 8), (int)(rnd() & 3), -1);
+      if (i % 7 == 0) H->noteOff((int)(rnd() % 10), 0, -1);
+      g_on = 1; if (H->process(L, R, 128, fr, 0)) { std::printf("process failed\n"); std::exit(1); } fr += 128; g_on = 0;
+      if (i % 50 == 0) { uint64_t m[256]; H->liveReady(m, 256, nullptr); }   // (control side, between quanta)
+    }
+    std::printf("live_noteon 10: %lu allocator calls on the audio path (hand-played live notes)\n", g_cnt);
+    CHECK(g_cnt == 0 && stats(H.h).notes_live_played > 0, "allocation on the audio path for hand-played live notes (%lu, played %d); first: %s", g_cnt, stats(H.h).notes_live_played, g_first);
+  }
   {
     Host H(opts(THUNDER_LIVE_F_MASTER | THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_METERS, 4096)); if (!H.h) return 1;
     CHECK(H.song(electro()) == 0 && loadW(H, ps) == 0, "song"); H->play(playOpts(THUNDER_LIVE_NOW));

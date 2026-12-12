@@ -454,7 +454,7 @@ void LiveEngine::controlLoop() {
       if (q_.empty()) qcv_.wait_for(lk, std::chrono::milliseconds(5));
       if (!q_.empty()) { t = q_.front(); q_.pop_front(); }
     }
-    if (!t) { thunder_live_collect(L_); continue; }
+    if (!t) { thunder_live_collect(L_); readyTick(); continue; }
     int rc = -1000;
     bool skip; { std::lock_guard<std::mutex> g(t->m); skip = t->abandoned; if (!skip) t->started = true; }
     if (!skip) {
@@ -471,7 +471,33 @@ void LiveEngine::controlLoop() {
     }
     { std::lock_guard<std::mutex> g(t->m); t->rc = rc; t->done = true; }
     t->cv.notify_all();
+    readyTick();   // n1/live-pad-note-on: a task may have offered a live pool (kit / pad / song / play)
   }
+}
+
+// n1/live-pad-note-on. CONTROL thread only (thunder_live_live_ready is a control call). Allocates only when it sends (the event's text).
+void LiveEngine::readyTick() {
+#if defined(THUNDER_LIVE_CAP2_LIVE_PAD)
+  if (!L_) return;
+  uint32_t g = 0;
+  if (thunder_live_live_ready(L_, nullptr, 0, &g) < 0) return;
+  const bool again = readyResend_.exchange(false, std::memory_order_relaxed);
+  if (readyHave_ && g == readyGen_ && !again) return;
+  if (!readyHave_ && g == 0 && !again) return;   // nothing reported yet and nothing to report: the page's default (no pad ready) stands
+  uint64_t m[THUNDER_LIVE_PADS];
+  if (thunder_live_live_ready(L_, m, THUNDER_LIVE_PADS, &g) < 0) return;
+  std::string js = "{\"t\":\"live.ready\",\"gen\":" + std::to_string(g) + ",\"pads\":[";
+  bool first = true;
+  for (int p = 0; p < THUNDER_LIVE_PADS; p++) {
+    const uint32_t lo = (uint32_t)(m[p] & 0xFFFFFFFFu);   // tracks 0 .. 31 (bit 32, the master column, is never a note.on track)
+    if (!lo) continue;
+    js += (first ? "[" : ",[") + std::to_string(p) + "," + std::to_string(lo) + "]"; first = false;
+  }
+  js += "]}";
+  readyGen_ = g; readyHave_ = true;
+  events_.push(std::move(js), true);
+  readySent_.fetch_add(1, std::memory_order_relaxed);
+#endif
 }
 
 void LiveEngine::pollLoop() {

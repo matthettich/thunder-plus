@@ -109,6 +109,7 @@ uint32_t thunder_live_caps(void) {
 uint32_t thunder_live_caps2(void) {
   uint32_t c = 0;
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
+  c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   return c;
 }
 
@@ -214,6 +215,7 @@ int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at
 int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHost& h) { return h.lxp(semitones); }); }
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOn(track, pad, note, vel, pan, col, flags, at); }); }
 int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) { return ctl(L, [&](LiveHost& h) { return h.noteOnX(track, pad, note, vel, pan, col, flags, at, x); }); }
+int thunder_live_live_ready(thunder_live* L, uint64_t* masks, int n, uint32_t* gen) { return ctl(L, [&](LiveHost& h) { return h.liveReady(masks, n, gen); }); }
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOff(track, col_mask, at); }); }
 int thunder_live_stop_track(thunder_live* L, int track, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.stopTrack(track, at); }); }
 

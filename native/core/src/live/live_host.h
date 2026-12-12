@@ -286,6 +286,9 @@ class LiveHost {
   // SH_ST / SH_REL members, as the Seq's applyChop does for a song's note, before Players::handNote. x null or has 0: noteOn.
   int noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
   int noteOff(int track, int colMask, int64_t at);
+  // liveReady() (n1/live-pad-note-on, THUNDER_LIVE_CAP2_LIVE_PAD; live.h thunder_live_live_ready): the track masks of the live pads in the pool the audio side holds (liveHeldMask_), gen liveReadyGen_. Control thread;
+  // no allocation; reads the offer slot once (an empty slot: the last offer was adopted).
+  int liveReady(uint64_t* masks, int n, uint32_t* gen);
   int stopTrack(int track, int64_t at);              // LiveCmd::StopTrack: Players::stopTrack (players.h:47)
   // CLOCK FOLLOW (live.h section 10; clock_follow.h; docs/port/CLOCK-FOLLOW-NOTES.md)
   /* n1/spectrum-tap */ int scopeSet(const thunder_live_scope_spec& sp);   // CONTROL: LiveCmd::ScopeSet (validates, queues; applied at the top of the next quantum)
@@ -492,6 +495,11 @@ class LiveHost {
   std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
   std::atomic<uint32_t> liveAdopted_{0};
   int rebuildLive();                                 // control: a new pool of every wanted pad, offered (E_LIMIT / E_MEMORY: nothing offered)
+  // n1/live-pad-note-on (liveReady): CONTROL only. liveOffMask_: per pad, the tracks the pool offered last (seq liveSeq_) has a node on (live.h bits 0 .. 32; 0 none); liveHeldMask_: the same for the pool the audio
+  // side is known to hold (seq liveHeldSeq_); liveReadyGen_ moves when liveHeldMask_ changes. liveHeldTake: the held pool is now the one offered as `seq` with masks `m`.
+  uint64_t liveOffMask_[kRenderPads] = {}, liveHeldMask_[kRenderPads] = {};
+  uint32_t liveHeldSeq_ = 0, liveReadyGen_ = 0;
+  void liveHeldTake(const uint64_t* m, uint32_t seq);
   // n1/live-params: a voice change that keeps the pad's kind and track mask (and, for vox, the lyrics) is a PARAMETER update, heard at once while playing: the control side sends a LiveParamMsg
   // (made here, owned by whoever holds the pointer) through liveParams_; the audio side applies it to the pool in use (LivePool::setParams) at the top of the next quantum and hands it back
   // through liveParamsBack_; collect() frees it. Anything else (a new pad, a kind / mask / lyrics change, a clear) is the rebuild path above, heard after STOP.

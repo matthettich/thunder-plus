@@ -50,6 +50,25 @@ Absent and `null` are the same. Anything else is refused (`err {where:'note.on'}
 
 Audio side: the shape travels IN the note's command (`LiveCmd::nx`, live_host.h `LiveNoteX`): a timed note waiting for its frame keeps it; a STOP that clears the waiting list drops it with the note. Nothing is allocated.
 
+## Live-engine pads (n1/live-pad-note-on, 11 Dec 2026; hello `caps.livePad`, caps2 bit 1 `THUNDER_LIVE_CAP2_LIVE_PAD`)
+
+A `note.on` for a live-engine pad (bass, vox, acid, mach, a pump synth's live twin, …waves live: the page's `isLivePad`) needs no new field: the core already plays it on the song note's own path
+(`Players::note` -> `LivePool::note`). What the page lacked is WHERE it sounds: the core hosts a live pad only on the tracks of its track mask (the shells' `LiveMaskState`: the tracks the song can play it on,
+widened at PLAY), in the pool the AUDIO side holds (a rebuilt pool is adopted at a quantum's top, later while a swap tail sounds). A note on any other track is silent (stats `notes_live - notes_live_played`).
+So the core reports it: `thunder_live_live_ready(L, masks, n, &gen)` (live.h, CONTROL, no allocation) gives per pad the tracks (bits 0..32) a note plays the engine on NOW, and a `gen` that moves when any mask does.
+
+- **The event.** The shared `LiveEngine` (both shells) asks after every control task and every idle collect (every 5 ms at most; masks NULL: a counter read) and, when `gen` moved, pushes ONE critical event
+  `{t:"live.ready", gen, pads:[[pad, mask], ...]}` (mask: tracks 0..31 as an unsigned number; pads with no ready track are not listed). Nothing is sent before the first live pad exists.
+- **The ask.** `{t:"live.ready"}` (no fields; both translators, `Op::LiveReady` / `LiveCall.LiveReady`) makes the next look send the event even if nothing moved: the page sends it after hello and after
+  `engine up:true`, so a page that attached to a running engine learns the state.
+- **The page** (build 807, `thunder-core-client.js` `NC.livePadOk(pad, track)`, `index.html` `ncHandNote`): sends a live pad's `note.on` only where the report says; its short (not held) note carries `rel` 0.45 as a synth
+  slot's does; a live pad with SLICES / SYNC / OFFSET, no report, or no ready track stays on the page.
+- **Exactness.** The report is the HELD pool's: the control side keeps the masks of the pool it offered last and of the one it knows the audio side took (the offer slot empty: only the audio side empties it). Between
+  an adoption and the next look the report is the pool before (a track a newer pool adds reads as not ready for a few ms: the page plays that key).
+- **Timing.** A live engine's shell runs ahead of the mixer by its `latency()` (`LivePool::runNode` pre-roll). A hand note whose frame falls inside that run-ahead at the top of its quantum, which a `NOW` note always
+  does, is booked late and sounds at the engine's clock (stats `live_late`): for the bass, measured, 32 frames (0.67 ms at 48 kHz) after a sample pad's would; the other kinds by their own run-ahead (not measured). A timed note (`at`) later than that is sample-exact
+  (`live_noteon` section 10 compares it with the song's own note: correlation 1.0).
+
 ## note.off
 
 `{t:'note.off', track, cols?, at?}`: `track` 0..31 required; `cols` an integer MASK 0..255, bit n set = release the voices started with `col` n; 0 or absent = every voice of the track (the sustained, unnamed and
@@ -83,4 +102,4 @@ song voices too: this is the page's "release all on this track"); `at` as above.
 ## Tests
 
 Desktop: `native/desktop/tests/test_translator.cpp` (every field, defaults, refusals; the shape's fields and refusals), `test_note_on_session.cpp` (ctest `desktop_note_on_session`: hello `caps.noteOn` and `caps.noteChop`, an idle engine plays a note.on and a shaped note.on, err event + error
-reply for a refusal, a half shape refused, engine down). Core: ctest `live_noteon` section 9 (the shape: the checks, the window, the cut, reversed, the same as the song's own sliced note, the offset, the release, a timed shaped note, the stretched buffer, the allocation audit). Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI; the shape's 14-double layout and refusals). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).
+reply for a refusal, a half shape refused, engine down). Core: ctest `live_noteon` section 9 (the shape: the checks, the window, the cut, reversed, the same as the song's own sliced note, the offset, the release, a timed shaped note, the stretched buffer, the allocation audit) and section 10 (live-engine pads: the report follows the held pool, widen / all / none / replaced offer / parameter update / clear, E_ARG; a hand-played live bass note equals the song's own; a track outside the report is silent; a NOW note within the run-ahead; no allocation). `desktop_note_on_session`: hello `caps.livePad`, the `live.ready` event after kit.load and on `live.ready {}`, a note.on for a ready live pad plays its engine. Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI; the shape's 14-double layout and refusals). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).

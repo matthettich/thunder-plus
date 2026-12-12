@@ -650,6 +650,8 @@ int LiveHost::padLiveClear(int pad) {
   return r;
 }
 
+static constexpr uint64_t kAllTracks33 = ((uint64_t)1 << kVoiceTracks) - 1;   // n1/live-pad-note-on: tracks 0 .. 32 (render.h track_mask)
+static_assert(kVoiceTracks == 33, "render.h track_mask names tracks 0 .. 32");
 int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
@@ -663,10 +665,31 @@ int LiveHost::rebuildLive() {
     each[i] = p->padBytes(i); tot += each[i];
   }
   std::memcpy(liveBytes_, each, sizeof each); liveBytesTotal_ = tot;
+  // n1/live-pad-note-on: the tracks each pad of THIS pool has a node on (LivePadConfig::trackMask: 0 = all 33, NO_TRACKS alone = none), for liveReady once the audio side holds it
+  uint64_t nm[kRenderPads];
+  for (int i = 0; i < kRenderPads; i++) { const uint64_t m = liveWant_[i] ? liveWant_[i]->mask : 0; nm[i] = !liveWant_[i] ? 0 : m == 0 ? kAllTracks33 : (m & kAllTracks33); }
+  const uint32_t prevSeq = liveSeq_;
   p->tag = ++liveSeq_;   // n1/live-params: parameter messages made before this pool are not for it
-  delete livePend_.exchange(p.release(), std::memory_order_acq_rel);   // an older offer the audio side never took: freed here
+  LivePool* old = livePend_.exchange(p.release(), std::memory_order_acq_rel);
+  if (old) delete old;                                                  // an older offer the audio side never took: freed here
+  else if (prevSeq != 0 && liveHeldSeq_ != prevSeq) liveHeldTake(liveOffMask_, prevSeq);   // the slot was empty: the audio side took the previous offer (only it empties the slot)
+  std::memcpy(liveOffMask_, nm, sizeof nm);
   refreshCtl();
   return THUNDER_LIVE_OK;
+}
+
+// n1/live-pad-note-on (live.h thunder_live_live_ready). Control thread. Nothing allocates.
+void LiveHost::liveHeldTake(const uint64_t* m, uint32_t seq) {
+  if (std::memcmp(liveHeldMask_, m, sizeof liveHeldMask_) != 0) { std::memcpy(liveHeldMask_, m, sizeof liveHeldMask_); liveReadyGen_++; }
+  liveHeldSeq_ = seq;
+}
+int LiveHost::liveReady(uint64_t* masks, int n, uint32_t* gen) {
+  if (n < 0 || n > kRenderPads || (!masks && n > 0)) return THUNDER_LIVE_E_ARG;
+  if (liveSeq_ != 0 && liveHeldSeq_ != liveSeq_ && livePend_.load(std::memory_order_acquire) == nullptr) liveHeldTake(liveOffMask_, liveSeq_);   // the last offer was adopted
+  if (masks) std::memcpy(masks, liveHeldMask_, sizeof(uint64_t) * (size_t)n);
+  if (gen) *gen = liveReadyGen_;
+  int c = 0; for (int i = 0; i < kRenderPads; i++) if (liveHeldMask_[i]) c++;
+  return c;
 }
 
 // Audio thread, step 1 (before the commands, so a Play queued after the offer starts on the new pool). Allocation-free, lock-free: one relaxed load and one pointer test when nothing is offered and no tail exists.
