@@ -386,6 +386,8 @@ uint64_t LiveHost::budgetHeld() const { return (uint64_t)padsHost_->bytesHeld() 
 void LiveHost::reapFonts() {
   // A removed font waits here while a retired preset (a PadBuf in PadsHost's retired list, which a voice may still read) holds an aliasing shared_ptr to it. Every copy of those shared_ptrs is made and
   // dropped on THIS thread (PadsHost::setSf, freeBuf in collect / the destructor), so use_count() is exact here. erase() does not allocate.
+  // n1/native-render (Fable review, 11 Dec): a render snapshot (renderSnap) holds copies too, MADE on this thread but dropped on the render job's: off this thread the count only falls, so a 1 read here still
+  // means nobody else holds it (a 2 read late only waits for the next collect). The font's bytes stay counted (fontBytes_) until then.
   for (size_t i = 0; i < fontZombies_.size();) {
     if (fontZombies_[i].use_count() == 1) { fontBytes_ -= std::min<size_t>(fontBytes_, fontZombies_[i]->held); fontZombies_.erase(fontZombies_.begin() + (std::ptrdiff_t)i); }
     else i++;

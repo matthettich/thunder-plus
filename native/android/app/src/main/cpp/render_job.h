@@ -67,7 +67,7 @@ class RenderJobs {
   // The events waiting ("\n"-joined JSON objects; "" none). Any thread.
   std::string poll();
   bool busy() const { return running_.load(); }
-  // Cancels a running job and joins its thread (engine shutdown, the shell closing).
+  // Cancels a running job and joins its thread (the shell closing). Nothing starts after it.
   void shutdown();
   // Called on the job's thread after its last event was queued (ok: the file is complete at spec.out). Android: hands the file to the save dialog. Set before start.
   std::function<void(const RenderSpec& spec, bool ok, const std::string& json)> onDone;
@@ -77,8 +77,9 @@ class RenderJobs {
 
  private:
   void run(std::shared_ptr<RenderJobState> st);
-  void push(const std::string& line);
-  std::mutex m_;
+  void push(const std::string& line, bool force = false);
+  std::mutex m_, tm_;   // tm_: th_ and closed_ (start / shutdown)
+  bool closed_ = false;
   std::deque<std::string> q_;
   std::thread th_;
   std::atomic<bool> running_{false};

@@ -22,6 +22,7 @@
 #endif
 
 #include "rt/json.h"
+#include "pad_filler.h"   // livePadTracks, liveVarsVtrk (Fable review, 11 Dec: the export's live-pad track masks are the whole song's)
 #if defined(__APPLE__)
 #include <pthread.h>
 #include <pthread/qos.h>
@@ -191,7 +192,8 @@ std::string renderSpecFromJson(std::string_view json, bool allowPath, RenderSpec
 
 RenderJobs::~RenderJobs() { shutdown(); }
 
-void RenderJobs::push(const std::string& line) { std::lock_guard<std::mutex> g(m_); if (q_.size() < 4096) q_.push_back(line); }
+// (Fable review, 11 Dec) force: the job's LAST event is never dropped, however long nobody polled (a page that never hears the end would wait for its quiet timeout); progress events are, past 4096.
+void RenderJobs::push(const std::string& line, bool force) { std::lock_guard<std::mutex> g(m_); if (force || q_.size() < 4096) q_.push_back(line); }
 
 std::string RenderJobs::poll() {
   std::lock_guard<std::mutex> g(m_);
@@ -209,6 +211,9 @@ bool RenderJobs::cancel(int64_t rid) {
 }
 
 void RenderJobs::shutdown() {
+  // (Fable review, 11 Dec) tm_: start() and shutdown() may come from two threads (the desktop session's worker and whoever closes it): th_ is theirs only under it, and nothing starts after a shutdown.
+  std::lock_guard<std::mutex> tg(tm_);
+  closed_ = true;
   std::shared_ptr<RenderJobState> st;
   { std::lock_guard<std::mutex> g(m_); st = cur_; }
   if (st) st->cancel.store(true);
@@ -218,6 +223,8 @@ void RenderJobs::shutdown() {
 std::string RenderJobs::start(thunder_live_render_snap* snap, const RenderSpec& spec) {
   auto st = std::make_shared<RenderJobState>(); st->snap = snap; st->spec = spec;
   if (!snap) return "no snapshot";
+  std::lock_guard<std::mutex> tg(tm_);
+  if (closed_) return "the shell is closing";
   if (running_.load()) return "busy: another render is running";
   if (spec.out.empty()) return "no output file";
   thunder_render_opts o; thunder_live_render_snap_opts(snap, &o);
@@ -233,6 +240,8 @@ std::string RenderJobs::start(thunder_live_render_snap* snap, const RenderSpec& 
 }
 
 // The export runs flat out on its own thread: below normal priority, so on a phone it never competes with the live audio thread (or the UI) while a song plays. Best effort: a refusal is ignored.
+// (Fable review, 11 Dec) It does meet the live engine in ONE place, pump (process-wide state, one thread at a time): each of the render's pump blocks holds pump's control gate, and the live host's pump effects
+// and master chain pass their sound for the quanta that meet one (core fx/fxpump.cpp OFFLINE THREADS). The file is right; the live sound is not while an export runs.
 static void lowerRenderPriority() {
 #if defined(_WIN32)
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -252,7 +261,7 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
   const int passes = 1 + (S.stems ? (int)S.stemTracks.size() : 0);
   const int B = std::max(1, std::min(blockFrames, 1 << 16));
   std::string last;
-  auto ev = [&](const std::string& body) { push("{\"t\":\"render\",\"rid\":" + std::to_string(S.rid) + "," + body + "}"); };
+  auto ev = [&](const std::string& body, bool last = false) { push("{\"t\":\"render\",\"rid\":" + std::to_string(S.rid) + "," + body + "}", last); };
   auto lastProg = std::chrono::steady_clock::now() - std::chrono::seconds(1);
   auto progress = [&](int pass, double frac, const char* stage, int track) {
     const auto now = std::chrono::steady_clock::now();
@@ -269,6 +278,20 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
     thunder_render_opts base; thunder_live_render_snap_opts(st->snap, &base);
     const double sr = base.sample_rate;
     char err[256] = {0};
+    // (Fable review, 11 Dec) THE LIVE PADS' TRACKS. The snapshot carries the live host's track masks, which follow its last PLAY: after a section / phrase audition (and the song.load the export itself sends
+    // while stopped) a live-engine pad has nodes only on the auditioned track, and the whole-song export would be silent wherever else the song plays it. The export is always a song-mode render: give every
+    // pass the song-mode masks (pad_filler.h livePadTracks, the rule the live host itself uses for a song PLAY). An unreadable song keeps the snapshot's masks (the core refuses the render below anyway).
+    {
+      const uint8_t* sj = nullptr; const uint8_t* vj = nullptr; size_t sn = 0, vn = 0;
+      if (thunder_live_render_snap_texts(st->snap, &sj, &sn, &vj, &vn) == 0 && sj && sn) {
+        std::vector<uint64_t> need((size_t)THUNDER_LIVE_PADS, 0);
+        const bool vtrk = liveVarsVtrk(std::string_view((const char*)vj, vj ? vn : 0));
+        if (livePadTracks(std::string_view((const char*)sj, sn), LivePlayCtx(), vtrk, need.data())) {
+          for (uint64_t& m : need) { m &= kLiveAllTracks; if (!m) m = THUNDER_RENDER_LIVE_NO_TRACKS; }
+          if (thunder_live_render_snap_live_masks(st->snap, need.data(), THUNDER_LIVE_PADS) != 0) throw Failed{"could not set the live pads' tracks"};
+        }
+      }
+    }
     // ---- PASS 0: THE MIX, to the temp file, until the song is over and silent (+ 0.05 s, + 8 s of tails) ----
     thunder_render_opts o = base; o.stem = 0; o.pdc_mode = S.pdc; o.use_frames = 1;
     const int64_t tailN = S.tail ? (int64_t)std::ceil(8.0 * sr) : 0, padN = (int64_t)std::ceil(0.05 * sr), limitN = (int64_t)std::ceil(S.maxSecs * sr);
@@ -335,6 +358,11 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
     const uint32_t bps = (uint32_t)S.bits / 8;
     const uint64_t wavBytes = 44 + (uint64_t)len * 2 * bps;
     if (wavBytes > 0xFFFFFFFFull) throw Failed{"the WAV would be over 4 GB"};
+    if (S.stems) {   // (Fable review, 11 Dec) the zip has no zip64: its offsets are 32 bits, so a long song with many stems must be refused here, not written as a file no tool can open
+      uint64_t zb = 22;
+      for (int i = 0; i < passes; i++) zb += wavBytes + 30 + 46 + 2 * (uint64_t)S.names[(size_t)i].size();
+      if (zb > 0xFFFFFFFFull) throw Failed{"the stems zip would be over 4 GB: render fewer stems at once, or 16 bit"};
+    }
     // ---- the output: the mix's WAV (alone, or as the zip's first entry) ----
     if (!out.open(part)) throw Failed{"could not create the file"};
     out.stampNow();
@@ -399,7 +427,7 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
   if (tf.is_open()) tf.close();
   removeQuiet(tmp);
   if (!ok) { out.close(); removeQuiet(part); }
-  ev(doneJson);
+  ev(doneJson, true);
   thunder_live_render_snap_free(st->snap); st->snap = nullptr;   // the pads' copy goes now, not when the shell next starts a render
   if (onDone) { try { onDone(S, ok, "{\"t\":\"render\",\"rid\":" + std::to_string(S.rid) + "," + doneJson + "}"); } catch (...) {} }
   running_.store(false);

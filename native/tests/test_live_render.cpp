@@ -117,6 +117,35 @@ int main() {
     CHECK(!thunder_live_render_snap_render(snap, &bad, e, sizeof e) && std::strlen(e) > 0, "a bad stem is refused with a reason (%s)", e);
     thunder_live_render_snap_free(snap);
   }
+  // 7. (Fable review, 11 Dec) THE LIVE PADS' TRACKS ARE THE CALLER'S. The live host's masks follow its last PLAY (a phrase audition leaves a pad on one track): the snapshot carries them, and
+  //    thunder_live_render_snap_live_masks replaces them for the renders made after it. Pad 0 as a live bass parked on NO track: the render plays none of its notes; with the masks set to "all tracks": it does.
+  {
+    thunder_live* L = make(0); if (!L) return 1;
+    CHECK(loadLive(L, D, song) == 0, "live: song and pads loaded (live pad)");
+    static const char* kBass = "{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0,\"bass\":{\"cut\":600}}";
+    thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = (uint32_t)sizeof q; q.track_mask = THUNDER_RENDER_LIVE_NO_TRACKS;
+    CHECK(thunder_live_pad_live(L, 0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), &q) == 0, "pad 0 is a live bass with no track");
+    int rc = -99; thunder_live_render_snap* snap = thunder_live_render_snap_make(L, &rc);
+    CHECK(snap && rc == 0, "snapshot with a live pad (%d)", rc);
+    thunder_live_destroy(L);
+    const uint8_t* sj = nullptr; const uint8_t* vj = (const uint8_t*)"x"; size_t sn = 0, vn = 9;
+    CHECK(thunder_live_render_snap_texts(snap, &sj, &sn, &vj, &vn) == 0 && sn == song.size() && sj && std::memcmp(sj, song.data(), sn) == 0 && vj == nullptr && vn == 0, "snap_texts gives the published song (and no vars)");
+    CHECK(thunder_live_render_snap_texts(nullptr, &sj, &sn, &vj, &vn) == THUNDER_LIVE_E_ARG, "snap_texts: NULL is E_ARG");
+    thunder_render_opts o; thunder_live_render_snap_opts(snap, &o);
+    auto played = [&](int* all) { char e[256] = {0}; thunder_render* r = thunder_live_render_snap_render(snap, &o, e, sizeof e); if (!r) { std::printf("render: %s\n", e); *all = -1; return -1; }
+      std::vector<float> a(4096), b(4096); while (thunder_render_read(r, a.data(), b.data(), 4096) > 0) {}
+      thunder_render_stats st; std::memset(&st, 0, sizeof st); st.size = (uint32_t)sizeof st; thunder_render_stats_get(r, &st); thunder_render_free(r); *all = (int)st.notes_live; return (int)st.notes_live_played; };
+    int all0 = 0, all1 = 0; const int p0 = played(&all0);
+    CHECK(all0 > 0 && p0 == 0, "the host's mask (no track): pad 0's %d notes are live notes and none sounds (%d)", all0, p0);
+    std::vector<uint64_t> m((size_t)THUNDER_LIVE_PADS, 0);
+    CHECK(thunder_live_render_snap_live_masks(snap, m.data(), THUNDER_LIVE_PADS - 1) == THUNDER_LIVE_E_ARG && thunder_live_render_snap_live_masks(nullptr, m.data(), THUNDER_LIVE_PADS) == THUNDER_LIVE_E_ARG, "snap_live_masks: a short table / NULL is E_ARG");
+    m[3] = (uint64_t)1 << 40; CHECK(thunder_live_render_snap_live_masks(snap, m.data(), THUNDER_LIVE_PADS) == THUNDER_LIVE_E_ARG, "snap_live_masks: a bad entry is E_ARG"); m[3] = 0;
+    { int a2 = 0; CHECK(played(&a2) == 0, "a refused table changed nothing"); }
+    CHECK(thunder_live_render_snap_live_masks(snap, m.data(), THUNDER_LIVE_PADS) == 0, "snap_live_masks: all tracks");
+    const int p1 = played(&all1);
+    CHECK(all1 == all0 && p1 == all1, "the caller's masks: every live note of pad 0 sounds (%d of %d)", p1, all1);
+    thunder_live_render_snap_free(snap);
+  }
   thunder_live_render_snap_free(nullptr);
   std::printf("live-render: %d checks\n", g_checks);
   std::printf(g_fail ? "FAILED (%d)\n" : "OK\n", g_fail); return g_fail ? 1 : 0;

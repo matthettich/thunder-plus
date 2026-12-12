@@ -55,6 +55,7 @@ int64_t LiveEngine::monoNs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); r
 bool LiveEngine::create(const Config& c, std::string* err) {
   if (L_) { if (err) *err = "already created"; return false; }
   cfg_ = c; chainsOn_ = false;
+  readyGen_ = 0; readyHave_ = false;   // (Fable review, 11 Dec) a new host counts its live.ready gen from 0 again: the one last sent belonged to the host before (no control thread runs yet)
   thunder_live_opts o; std::memset(&o, 0, sizeof o);
   o.size = (uint32_t)sizeof o;
   o.sample_rate = c.sampleRate;

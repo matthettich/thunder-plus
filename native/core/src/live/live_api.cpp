@@ -393,7 +393,7 @@ int thunder_live_dump_step(thunder_live* L, char* json, int cap) {
 }  // extern "C"
 
 // ---- n1/native-render: OFFLINE RENDER FROM THE LIVE HOST (live.h; render/render_snap.h) ----------------------------------------------------------------------------------------------------------------------------
-struct thunder_live_render_snap { std::shared_ptr<const thunder::LiveRenderSnap> s; };
+struct thunder_live_render_snap { std::shared_ptr<const thunder::LiveRenderSnap> s; std::vector<uint64_t> masks; };   // masks: empty, or THUNDER_LIVE_PADS track masks that replace the snapshot's (snap_live_masks)
 
 extern "C" {
 thunder_live_render_snap* thunder_live_render_snap_make(thunder_live* L, int* rc) {
@@ -418,7 +418,22 @@ void thunder_live_render_snap_opts(const thunder_live_render_snap* w, thunder_re
 }
 thunder_render* thunder_live_render_snap_render(const thunder_live_render_snap* w, const thunder_render_opts* opts, char* err, size_t cap) {
   if (!w || !w->s) { if (err && cap) std::snprintf(err, cap, "%s", "no snapshot"); return nullptr; }
-  return thunder::render_from_snap(w->s, opts, err, cap);
+  return thunder::render_from_snap(w->s, opts, err, cap, w->masks.empty() ? nullptr : w->masks.data());
+}
+int thunder_live_render_snap_texts(const thunder_live_render_snap* w, const uint8_t** song, size_t* songN, const uint8_t** vars, size_t* varsN) {
+  if (!w || !w->s || !w->s->song) return THUNDER_LIVE_E_ARG;
+  if (song) *song = (const uint8_t*)w->s->song->data();
+  if (songN) *songN = w->s->song->size();
+  const bool hv = w->s->vars && !w->s->vars->empty();
+  if (vars) *vars = hv ? (const uint8_t*)w->s->vars->data() : nullptr;
+  if (varsN) *varsN = hv ? w->s->vars->size() : 0;
+  return THUNDER_LIVE_OK;
+}
+int thunder_live_render_snap_live_masks(thunder_live_render_snap* w, const uint64_t* masks, int n) {
+  if (!w || !w->s || !masks || n != THUNDER_LIVE_PADS) return THUNDER_LIVE_E_ARG;
+  for (int p = 0; p < n; p++) if ((masks[p] >> 33) != 0 && masks[p] != THUNDER_RENDER_LIVE_NO_TRACKS) return THUNDER_LIVE_E_ARG;
+  try { w->masks.assign(masks, masks + n); } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+  return THUNDER_LIVE_OK;
 }
 int64_t thunder_live_render_snap_bytes(const thunder_live_render_snap* w) { return w && w->s ? (int64_t)w->s->bytes : 0; }
 void thunder_live_render_snap_free(thunder_live_render_snap* w) { delete w; }

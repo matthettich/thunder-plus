@@ -10,7 +10,8 @@
 //   * the song and vars TEXTS are the very strings the last thunder_live_song_publish kept (shared_ptr<const std::string>, immutable once made);
 //   * kit entries, routes and the chop table are copied by value (RenderPads, SeqChop);
 //   * a SoundFont pad keeps the font and its decoded preset through the SAME shared_ptr<const ...> the live host's PadBuf holds (both immutable after the decode; the live host only ever drops its own
-//     references). The live host reaps a removed font when use_count() == 1 (LiveHost::reapFonts): a snapshot's reference only delays that, and the last drop may then happen on the render thread
+//     references). The live host reaps a removed font when use_count() == 1 (LiveHost::reapFonts): a snapshot's reference only delays that (its copies are MADE on the control thread, in renderSnap; off that
+//     thread the count only ever falls, so a 1 read there is still exact), and the last drop may then happen on the render thread, never the audio thread (which holds raw pointers only)
 //     (shared_ptr's atomic count; the font's destructor frees only what the font owns).
 //   * a live-engine pad's voice JSON is copied; every render builds its own nodes from it (thunder_render_set_pad_live), as an offline render does.
 // MEMORY. A snapshot holds a second copy of every sampler pad and variation (the live host's budget does not count it); a render borrows them (no third copy) and adds its own mixer, effects and nodes.
@@ -45,7 +46,9 @@ struct LiveRenderSnap {
 
 // ANY thread. A render handle over the snapshot (thunder_render_create's contract: NULL and `err` on failure; the handle is freed with thunder_render_free). opts as thunder_render_create's, except
 // vars_json / vars_bytes, which are the snapshot's (the caller's are ignored). The handle BORROWS the snapshot's pads (it holds a reference: the snapshot outlives every handle made from it).
-thunder_render* render_from_snap(const std::shared_ptr<const LiveRenderSnap>& s, const thunder_render_opts* opts, char* err, size_t errCap);
+// liveMasks (may be null): kRenderPads track masks (render.h track_mask rules, already checked) used for the live-engine pads INSTEAD of the snapshot's own (live.h thunder_live_render_snap_live_masks: the
+// live host's masks follow its last PLAY; an export wants the whole song's).
+thunder_render* render_from_snap(const std::shared_ptr<const LiveRenderSnap>& s, const thunder_render_opts* opts, char* err, size_t errCap, const uint64_t* liveMasks = nullptr);
 
 }  // namespace thunder
 #endif

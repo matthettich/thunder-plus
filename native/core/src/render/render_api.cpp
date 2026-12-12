@@ -198,7 +198,7 @@ bool padOk(int pad) { return pad >= 0 && pad < kRenderPads; }
 // n1/native-render (render_snap.h): a handle over a live host's snapshot. The song, the options and the stretch are exactly thunder_render_create's; the pads are the snapshot's, BORROWED (no copy):
 // pads.buf / var / sf point into the snapshot, which the handle keeps alive. What the C API's setters would have done per pad is done here in their order (the pad, then its variations, chop, hits; then the
 // live-engine pads through the public setter, which builds this handle's own nodes). A pad's padBytes are not counted (the snapshot holds them, not the handle).
-thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRenderSnap>& s, const thunder_render_opts* opts, char* err, size_t cap) {
+thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRenderSnap>& s, const thunder_render_opts* opts, char* err, size_t cap, const uint64_t* liveMasks) {
   if (err && cap) err[0] = 0;
   if (!s || !s->song || s->pads.size() != (size_t)kRenderPads) { setErr(err, cap, "no snapshot"); return nullptr; }
   thunder_render_opts o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o;
@@ -228,7 +228,7 @@ thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRender
     std::sort(P.var.begin(), P.var.end(), [](const RenderVar& a, const RenderVar& b) { return RenderPads::varLess(a, b.ii, b.kind, b.num, b.pad); });
     P.chop = s->meta.chop;
     for (const LiveRenderSnap::Live& lv : s->live) {
-      thunder_render_live_params lp; std::memset(&lp, 0, sizeof lp); lp.size = (uint32_t)sizeof lp; lp.track_mask = lv.mask;
+      thunder_render_live_params lp; std::memset(&lp, 0, sizeof lp); lp.size = (uint32_t)sizeof lp; lp.track_mask = liveMasks ? liveMasks[lv.pad] : lv.mask;   // (Fable review, 11 Dec: the caller's song-mode masks, when given)
       const int rc = thunder_render_set_pad_live(r.get(), lv.pad, lv.kind, lv.json.data(), lv.json.size(), &lp);
       if (rc != 0) { char b[96]; std::snprintf(b, sizeof b, "live pad %d (kind %d) refused: %d", lv.pad, lv.kind, rc); setErr(err, cap, b); return nullptr; }
       P.route[lv.pad] = PadRoute::Live;   // the live host plays a pad with a live engine whatever its route; an offline render needs ROUTE_LIVE for it

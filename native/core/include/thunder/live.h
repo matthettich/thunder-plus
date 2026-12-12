@@ -1260,19 +1260,30 @@ int thunder_live_dump_step(thunder_live* L, char* json, int cap);
 /* ---- OFFLINE RENDER FROM THE LIVE HOST (n1/native-render; THUNDER_LIVE_CAP2_RENDER, caps2 bit 2) ------------------------------------------------------------------------------------------------------------------------
    The app's export (RENDER SONG / RENDER STEMS) on the core: an offline render (render.h, thunder_render_*) of the song the live host last published, with the pads the live host holds, so the page sends nothing again.
    It is NOT the live engine: a render runs on the caller's thread (a shell's worker), never the audio thread, and touches nothing the live host mutates (core/src/render/render_snap.h has the rules).
+   ONE EXCEPTION (Fable review, 11 Dec): pump (the pump effects, the master chain) is process-wide state for one thread at a time. A render's pump blocks wait for and hold pump's control gate; the live host's pump
+   slots pass their sound dry for the quanta that meet one (stats: the hosts' pumpGated). The file is exact; the live sound is not while a render with effects runs (core/src/fx/fxpump.cpp OFFLINE THREADS).
    thunder_live_render_snap_make   CONTROL (inside the shell's control call). COPIES the sampler pads and their variations (a second copy: up to the pad budget again, not counted in the live budget), keeps the song /
                                    vars texts, kit entries, routes, chop data, SoundFont presets (shared, immutable) and the live-engine voices with their track masks. NULL and *rc: E_ARG (NULL handle),
-                                   E_STATE (no song published yet, a dead handle), E_MEMORY. What is STAGED but not yet published with pads_publish is not in it (the pads the live engine plays now are).
+                                   E_STATE (no song published yet, a dead handle), E_MEMORY. The pads are the control side's CURRENT ones: what is staged and not yet published with pads_publish IS in it
+                                   (Fable review, 11 Dec: the text said the opposite; the shells publish right after they stage, so the two are the same there).
    thunder_live_render_snap_opts   ANY. Fills `opts` (zero-filled first, size set) the way a render of the live engine's sound wants: sample_rate = the live host's rate, effects / master_chain / chains / page_timing
                                    from the handle's F_EFFECTS / F_MASTER / F_CHAINS / F_PAGE_TIMING. The caller sets stem, pdc_mode, use_frames, frames, max_frames after it.
    thunder_live_render_snap_render ANY thread, any number at once. thunder_render_create's contract (NULL and `err` on failure, freed with thunder_render_free), its vars from the snapshot (opts->vars_json is ignored).
                                    The handle BORROWS the snapshot's pads and keeps the snapshot alive: free the snapshot whenever you like. A live-engine pad the render cannot build: NULL ("live pad ... refused").
+   thunder_live_render_snap_texts  ANY. The song and vars texts the snapshot keeps (views, alive as long as the snapshot; vars may be NULL / 0). 0, or E_ARG (NULL snapshot).
+   thunder_live_render_snap_live_masks  The snapshot's OWNER, before any _render of it (never while one is being made). Replaces the live-engine pads' track masks for the renders made after it: masks[p]
+                                   as render.h's track_mask (0 all 33 tracks, THUNDER_RENDER_LIVE_NO_TRACKS none, else bits 0 .. 32), n = THUNDER_LIVE_PADS. WHY (Fable review, 11 Dec): the live host's
+                                   masks are those of the LAST PLAY (a section / phrase audition narrows them to the played track once stopped: pad_filler.h liveMaskFor), and an export always renders the
+                                   whole song, so with the host's masks a bass / voice pad could be silent in the file on every track the audition did not play. The shells' render job gives the song-mode
+                                   masks (livePadTracks of the snapshot's song). 0, E_ARG (NULL, n not THUNDER_LIVE_PADS, a bad entry: nothing changed), E_MEMORY.
    thunder_live_render_snap_bytes  ANY. The bytes the snapshot's copies hold.
    thunder_live_render_snap_free   ANY. Drops the caller's reference (NULL allowed). */
 typedef struct thunder_live_render_snap thunder_live_render_snap;
 thunder_live_render_snap* thunder_live_render_snap_make(thunder_live* L, int* rc);
 void thunder_live_render_snap_opts(const thunder_live_render_snap* s, thunder_render_opts* opts);
 thunder_render* thunder_live_render_snap_render(const thunder_live_render_snap* s, const thunder_render_opts* opts, char* err, size_t err_cap);
+int thunder_live_render_snap_texts(const thunder_live_render_snap* s, const uint8_t** song, size_t* song_bytes, const uint8_t** vars, size_t* vars_bytes);
+int thunder_live_render_snap_live_masks(thunder_live_render_snap* s, const uint64_t* masks, int n);
 int64_t thunder_live_render_snap_bytes(const thunder_live_render_snap* s);
 void thunder_live_render_snap_free(thunder_live_render_snap* s);
 
