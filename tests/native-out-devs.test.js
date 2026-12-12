@@ -60,5 +60,5 @@ test('the page natDev, run on a stub client: Android outDevs gives the chooser, 
   const old = { devOn: () => true }; assert.equal(mk(old), old);
 });
 test('build 804 pins: client v=39 in the page and the service worker', () => {
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=41'") && H.read('sw.js').includes("'./thunder-core-client.js?v=41'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=42'") && H.read('sw.js').includes("'./thunder-core-client.js?v=42'"));
 });
