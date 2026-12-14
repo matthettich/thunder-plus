@@ -23741,7 +23741,7 @@ function makeSeq(S, mode, o){
     const c0 = T.cr; while (T.cr > 0){ T.cr--; if (pid(T, t) >= 0) k += lenOf(pid(T, t)); } T.cr = c0; return k + T.step; };
   // Moves a track forward until it points at a sect row with a phrase (song: loops back to the top of
   // the block of filled rows; renders stop at the first empty row instead). With a selection loop,
-  // song rows stay inside the loop (empty rows are skipped forward, wrapping) and sects restart
+  // song rows stay inside the loop (every track follows the same rows: a row where nobody has a block is skipped forward, wrapping; a track with no block on a row waits) and sects restart
   // at the loop's first row.
   function settle(T, t){
     T.empty = false;
@@ -23751,9 +23751,14 @@ function makeSeq(S, mode, o){
         if (once){ T.on = false; T.wr = Math.min(T.row, 256) + 1; return; }   // (wr: wake() may bring it back at a later row, never on one it has played)
         if (loop){
           if (T.row > loop.y1 || T.row < loop.y0){ T.row = loop.y0; T.cr = 0; }
-          let f = T.row;
-          while (S.song[f][t] < 0){ f++; if (f > loop.y1) f = loop.y0; if (f === T.row){ T.on = false; return; } }
+          // ONE ROW TIMELINE UNDER A LOOP (owner, 14 Dec, Windows: a track with a phrase every 3rd row played it on every pass, because each track looked for ITS OWN next block):
+          // the track moves to the next row where ANY track has a block (so an all-empty row is skipped, the loop never stalls), and if its own cell there is empty it waits
+          // (wr) and wake() brings it back when the loop reaches a row where it has a block, as it does without a loop.
+          const anyAt = y => { for (let u = 0; u <= MT; u++) if ((u < (S.ntr || 16) || u === MT) && (!o.only || o.only.has(u)) && S.song[y][u] >= 0) return true; return false; };
+          let f = T.row, k = 0;
+          while (!anyAt(f)){ f++; if (f > loop.y1) f = loop.y0; if (++k > loop.y1 - loop.y0 + 1){ T.on = false; return; } }
           T.row = f; T.cr = 0;
+          if (S.song[f][t] < 0){ T.on = false; T.wr = Math.min(f, 256) + 1; return; }
         } else {
           // ONE WRAP FOR THE WHOLE SONG (owner, 12 Nov: "looping around to the beginning sometimes jumps to a random section"; OK'd the change).
           // A track that runs into an empty cell used to go back to the top of ITS OWN run of blocks (M8's way), so a track whose blocks start at
@@ -26571,7 +26576,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '5el4rm';
+const CORE_REV = 'fkn1rn';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -31264,7 +31269,14 @@ function syncLoop(){
     if (!loopPat){ tp.seq.setLoop(null); tp.loopV = ''; return; }
     tp.loopV = 'pat'; const y = patLoopRow(); tp.seq.setLoop({v:'pat', y0:y, y1:y}); return;
   }
-  if (!tp.loopV) return;
+  if (!tp.loopV){
+    // LOOP SEL turned on (the button) or its selection changed WHILE the song plays (owner, 14 Dec, Windows desktop: "only takes effect if I stop and play again"): the running sequencer takes the rows now,
+    // as LP.SEL does (lpSelPlay): a track inside them wraps at the last, a track outside goes to the first row at the next row boundary. Only on the Arrange screen's own selection, a song play, and rows that hold a block.
+    if (tp.mode !== 'song' || !loopSel || loopPat || tv !== 'song') return;
+    if (!lsLock && selA && selA.v === 'song' && !onPset()){ const r = selRect(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; }
+    if (!loopArm || loopArm.v !== 'song' || !lpSelHeld()) return;
+    tp.loopV = 'song'; tp.seq.setLoop(loopArm); return;
+  }
   if (!loopSel){ tp.seq.setLoop(null); return; }
   if (!lsLock && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   tp.seq.setLoop(loopArm && loopArm.v === tp.loopV ? loopArm : null);
@@ -39535,7 +39547,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [814, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.']],
+  [814, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.','LOOP SEL: pressing it, or changing the selected rows, while the song plays now takes effect at once (on both engines); it used to need a stop and play. Under a loop, a track with a block only every few rows now plays it only on those rows (it used to play its block on every pass).']],
   [812, '14 Dec', ['Unfolded layout: Current / Flat grip (Settings › Screen): on the unfolded Fold held wide, Flat grip puts the pad\'s keys down both side edges for two thumbs, with a slim Arrange column and a tall Pattern view in the middle and nothing on the crease.']],
   [811, '14 Dec', ['Flex with Arrange (Settings › Screen, off by default): with the Fold half-open, Arrange and the Pattern view sit above the hinge and a row of mute / solo buttons plus the pad below it. The Android app tells the page when the phone is half-open (needs the next Android build).']],
   [810, '14 Dec', ['Passport layout (Settings › Screen): it now works on the whole folded screen (it only switched on at 520 px or narrower), and switching it on tells you if it cannot apply where you are (unfolded, or not the Phone setup).']],

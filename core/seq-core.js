@@ -360,7 +360,7 @@ function makeSeq(S, mode, o){
     const c0 = T.cr; while (T.cr > 0){ T.cr--; if (pid(T, t) >= 0) k += lenOf(pid(T, t)); } T.cr = c0; return k + T.step; };
   // Moves a track forward until it points at a sect row with a phrase (song: loops back to the top of
   // the block of filled rows; renders stop at the first empty row instead). With a selection loop,
-  // song rows stay inside the loop (empty rows are skipped forward, wrapping) and sects restart
+  // song rows stay inside the loop (every track follows the same rows: a row where nobody has a block is skipped forward, wrapping; a track with no block on a row waits) and sects restart
   // at the loop's first row.
   function settle(T, t){
     T.empty = false;
@@ -370,9 +370,14 @@ function makeSeq(S, mode, o){
         if (once){ T.on = false; T.wr = Math.min(T.row, 256) + 1; return; }   // (wr: wake() may bring it back at a later row, never on one it has played)
         if (loop){
           if (T.row > loop.y1 || T.row < loop.y0){ T.row = loop.y0; T.cr = 0; }
-          let f = T.row;
-          while (S.song[f][t] < 0){ f++; if (f > loop.y1) f = loop.y0; if (f === T.row){ T.on = false; return; } }
+          // ONE ROW TIMELINE UNDER A LOOP (owner, 14 Dec, Windows: a track with a phrase every 3rd row played it on every pass, because each track looked for ITS OWN next block):
+          // the track moves to the next row where ANY track has a block (so an all-empty row is skipped, the loop never stalls), and if its own cell there is empty it waits
+          // (wr) and wake() brings it back when the loop reaches a row where it has a block, as it does without a loop.
+          const anyAt = y => { for (let u = 0; u <= MT; u++) if ((u < (S.ntr || 16) || u === MT) && (!o.only || o.only.has(u)) && S.song[y][u] >= 0) return true; return false; };
+          let f = T.row, k = 0;
+          while (!anyAt(f)){ f++; if (f > loop.y1) f = loop.y0; if (++k > loop.y1 - loop.y0 + 1){ T.on = false; return; } }
           T.row = f; T.cr = 0;
+          if (S.song[f][t] < 0){ T.on = false; T.wr = Math.min(f, 256) + 1; return; }
         } else {
           // ONE WRAP FOR THE WHOLE SONG (owner, 12 Nov: "looping around to the beginning sometimes jumps to a random section"; OK'd the change).
           // A track that runs into an empty cell used to go back to the top of ITS OWN run of blocks (M8's way), so a track whose blocks start at
