@@ -9068,7 +9068,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=44';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=45';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -23741,7 +23741,7 @@ function makeSeq(S, mode, o){
     const c0 = T.cr; while (T.cr > 0){ T.cr--; if (pid(T, t) >= 0) k += lenOf(pid(T, t)); } T.cr = c0; return k + T.step; };
   // Moves a track forward until it points at a sect row with a phrase (song: loops back to the top of
   // the block of filled rows; renders stop at the first empty row instead). With a selection loop,
-  // song rows stay inside the loop (empty rows are skipped forward, wrapping) and sects restart
+  // song rows stay inside the loop (every track follows the same rows: a row where nobody has a block is skipped forward, wrapping; a track with no block on a row waits) and sects restart
   // at the loop's first row.
   function settle(T, t){
     T.empty = false;
@@ -23751,9 +23751,14 @@ function makeSeq(S, mode, o){
         if (once){ T.on = false; T.wr = Math.min(T.row, 256) + 1; return; }   // (wr: wake() may bring it back at a later row, never on one it has played)
         if (loop){
           if (T.row > loop.y1 || T.row < loop.y0){ T.row = loop.y0; T.cr = 0; }
-          let f = T.row;
-          while (S.song[f][t] < 0){ f++; if (f > loop.y1) f = loop.y0; if (f === T.row){ T.on = false; return; } }
+          // ONE ROW TIMELINE UNDER A LOOP (owner, 14 Dec, Windows: a track with a phrase every 3rd row played it on every pass, because each track looked for ITS OWN next block):
+          // the track moves to the next row where ANY track has a block (so an all-empty row is skipped, the loop never stalls), and if its own cell there is empty it waits
+          // (wr) and wake() brings it back when the loop reaches a row where it has a block, as it does without a loop.
+          const anyAt = y => { for (let u = 0; u <= MT; u++) if ((u < (S.ntr || 16) || u === MT) && (!o.only || o.only.has(u)) && S.song[y][u] >= 0) return true; return false; };
+          let f = T.row, k = 0;
+          while (!anyAt(f)){ f++; if (f > loop.y1) f = loop.y0; if (++k > loop.y1 - loop.y0 + 1){ T.on = false; return; } }
           T.row = f; T.cr = 0;
+          if (S.song[f][t] < 0){ T.on = false; T.wr = Math.min(f, 256) + 1; return; }
         } else {
           // ONE WRAP FOR THE WHOLE SONG (owner, 12 Nov: "looping around to the beginning sometimes jumps to a random section"; OK'd the change).
           // A track that runs into an empty cell used to go back to the top of ITS OWN run of blocks (M8's way), so a track whose blocks start at
@@ -26571,7 +26576,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '5el4rm';
+const CORE_REV = 'fkn1rn';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -28656,7 +28661,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 815;
+const BUILD = 816;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31264,7 +31269,14 @@ function syncLoop(){
     if (!loopPat){ tp.seq.setLoop(null); tp.loopV = ''; return; }
     tp.loopV = 'pat'; const y = patLoopRow(); tp.seq.setLoop({v:'pat', y0:y, y1:y}); return;
   }
-  if (!tp.loopV) return;
+  if (!tp.loopV){
+    // LOOP SEL turned on (the button) or its selection changed WHILE the song plays (owner, 14 Dec, Windows desktop: "only takes effect if I stop and play again"): the running sequencer takes the rows now,
+    // as LP.SEL does (lpSelPlay): a track inside them wraps at the last, a track outside goes to the first row at the next row boundary. Only on the Arrange screen's own selection, a song play, and rows that hold a block.
+    if (tp.mode !== 'song' || !loopSel || loopPat || tv !== 'song') return;
+    if (!lsLock && selA && selA.v === 'song' && !onPset()){ const r = selRect(); loopArm = {v:'song', y0:r.y0, y1:r.y1}; }
+    if (!loopArm || loopArm.v !== 'song' || !lpSelHeld()) return;
+    tp.loopV = 'song'; tp.seq.setLoop(loopArm); return;
+  }
   if (!loopSel){ tp.seq.setLoop(null); return; }
   if (!lsLock && tv === tp.loopV && selA && selA.v === tv && !onPset()){ const r = selRect(); loopArm = {v:tv, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
   tp.seq.setLoop(loopArm && loopArm.v === tp.loopV ? loopArm : null);
@@ -39566,6 +39578,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [816, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.','LOOP SEL: pressing it, or changing the selected rows, while the song plays now takes effect at once (on both engines); it used to need a stop and play. Under a loop, a track with a block only every few rows now plays it only on those rows (it used to play its block on every pass).']],
   [815, '14 Dec', ['SONG tab (computer): one click opens the Phrase screen with Arrange beside it, a second click opens the Song screen. On the Phone setup and the passport layout one click still goes as before.']],
   [814, '14 Dec', ['FX: Ctrl/⌘ + ◀▶ on an effect parameter (HIGH CUT and LOW CUT in the cut effect, and every other effect) now changes that parameter, as in the pump effects; they step the presets only on the › PRESET row.']],
   [813, '14 Dec', ['Pattern view: moving the cursor with the arrow keys is smoother, most of all on a full song (the whole pattern was drawn again and measured on every key; now only the lines that change are, and the bus frames stay put).']],
