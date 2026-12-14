@@ -96,10 +96,11 @@
     /** Decided once per PLAY, before anything sounds (4.6). true = the native engine takes this PLAY (start() follows); false = the old engine plays it. */
     can: function (mode, o) {
       if (!NC.on || !tc) { D.lastPlay = 'page (client off: ' + NC.why() + ')'; return false; }
-      if (o && (o.page || o._nf || o.rz || o._warm)) return false;   // the page asked for its own engine (hand-over, the fallback itself): not ours, no message
+      if (o && (o.page || o._nf || o.rz || o._warm)) { lfPage(); return false; }   // the page asked for its own engine (hand-over, the fallback itself): not ours, no message (build 809: but Link follow goes off first)
       if (!wanted()) { D.lastPlay = 'page (Sequencer setting is Page / not wanted)'; plog('PLAY ' + mode + ': page engine, the Sequencer setting does not ask for native'); return false; }
       var why = refusal(mode, o);
-      if (why) { D.lastRefusal = why; D.lastPlay = 'page (' + why + ')'; fallbackNote(why); return false; }
+      if (why) { D.lastRefusal = why; D.lastPlay = 'page (' + why + ')'; fallbackNote(why); lfPage(); return false; }
+      LF.page = false; LF.pageOn = false;
       D.lastPlay = 'native'; plog('PLAY ' + mode + ': the native engine takes it');
       return true;
     },
@@ -315,7 +316,7 @@
   }
 
   // A verdict that is not ok: the old engine plays this PLAY. The page's own code runs from the top of tStart (host.fallback stops the stand-in first).
-  function handBack(mode, o, tok) { if (tok === playTok) { playTok++; playSent = false; active = false; watch(false); host.fallback(mode, o); } }
+  function handBack(mode, o, tok) { if (tok === playTok) { playTok++; playSent = false; active = false; watch(false); lfPage(); host.fallback(mode, o); } }   // (build 809: Link follow off before the page's engine starts)
 
   // The song as the shell is to hold it. `ask`, so the reply is the verdict (G14). Keys in this order: the shell reads `t` and `title` from the head, `rev` and `id` from the tail.
   function publish() {
@@ -1104,11 +1105,20 @@
      play (a peer's Start must reach the core by itself), and `{on:false}` goes as soon as one fails. Looked at from settleV, sendPlay (so it goes BEFORE `play`), the hello, mtrNote / the 500 ms timer and the Link switch (NC.linkFollowSync).
      While it is on (NC.linkFollowOn) the page stands its own Link start / drift / stop work down (index.html lkNat / lkFollows). A restart (PLAY while a native run plays) must not reach the core as a `stop` (the core would tell the peers
      to stop): start() sets LF.keep around host.begin and the hush, and stop() / hush() send nothing while it is set. A play or stop a PEER made reaches the page as `state` events: onCoreState / onCorePos (as for a MIDI Start). */
-  var LF = { sent: false, keep: false };
+  /* build 809 (Fable review 14 Dec, F3): LF.page: the PAGE's own engine has the PLAY (can() said no, or the play was handed back). link.follow goes off before that engine starts and stays off until its run has ended:
+     with start / stop sync the page's own Link start would otherwise reach the core as a PEER's start (the core is idle, the session starts playing) and the native engine would play the song as well. pageOn: the
+     page was seen playing since; pageT: when the hold began (a PLAY that never started lets go after PAGE_HOLD_MS). */
+  var LF = { sent: false, keep: false, page: false, pageOn: false, pageT: 0 }, PAGE_HOLD_MS = 3000;
+  function lfPage() { LF.page = true; LF.pageOn = false; LF.pageT = nowMs(); try { lfNote(); } catch (e) { /* ignore */ } }
   function linkFollowCap() { return !!(NC.on && NC.caps && NC.caps.linkFollow === true); }
   function lfWish() {
     if (!linkFollowCap() || !tc || down() || NC.padProblem) return false;
     try {
+      if (LF.page) {   // build 809: while the page's own engine plays (and until it is seen to have stopped)
+        var pp = !!(host && typeof host.pagePlaying === 'function' && host.pagePlaying());
+        if (pp) LF.pageOn = true; else if (LF.pageOn || nowMs() - LF.pageT > PAGE_HOLD_MS) { LF.page = false; LF.pageOn = false; }
+        if (LF.page) return false;
+      }
       if (!(host && typeof host.linkOn === 'function' && host.linkOn())) return false;
       if (!wanted()) return false;
       if (host.blocked && host.blocked()) return false;

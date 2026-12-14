@@ -8897,7 +8897,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=43';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=44';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25921,6 +25921,7 @@ const ncSongHost = () => ({
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
   blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on && !ncLinkFollowOk() ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
+  pagePlaying:() => !!(tp.on && !tp.nc),   // build 809: the page's own engine is the one playing (the client keeps link.follow off meanwhile)
   linkOn:() => !!(lk && lk.on),   // build 805 (hello caps.linkFollow): the Link switch is on; the client sends link.follow while the engine will play the song
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
   prep:() => { try { varPrefetch(); } catch(e){} ncPrepPads(); },
@@ -28484,7 +28485,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 808;
+const BUILD = 809;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39355,6 +39356,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [809, '14 Dec', ['Ableton Link in the desktop app: when a song plays on the web engine instead of the native one (for example after the native engine stopped on that song) with start / stop sync on, the native engine no longer starts the song as well.']],
   [808, '11 Dec', ['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine: the app renders the song with the pads, effects and mastering it already plays and writes the file itself (on a computer where you chose to save it, on the phone through the save dialog), with the progress bar and Cancel as before. Long songs and many stems no longer have to fit in the page\u2019s memory. Needs an app build that has it; otherwise, and on the web, the page renders as before.']],
   [807, '11 Dec', ['Live-engine pads (Bass, Voice and the other live engines) played by hand now sound through the native engine too (the track\u2019s effects, chains and meters), on the tracks the song plays them on, like other hand-played keys. Needs an app build that has it; nothing changes on the web.']],
   [806, '11 Dec', ['Keys played by hand on a SLICES or SYNC instrument, an instrument with a start OFFSET and short synth-slot notes now sound through the native engine too (the track\u2019s effects, chains and meters), like other hand-played keys, while a native song plays. Needs an app build that has it; nothing changes on the web.']],
