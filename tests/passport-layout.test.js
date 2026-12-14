@@ -37,7 +37,7 @@ test('wiring and CSS: applyPlatform sets it, the row is in the Screen group, eve
   assert.ok(rules.length >= 6);
   for (const r of rules) for (const sel of r.slice(0, r.indexOf('{')).split(',')) assert.match(sel.trim(), /^:root\[data-layout="passport"\]/, sel.trim());
   const css = rules.join('\n'); assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgb|hsl|border-radius/i);
-  assert.match(src, /pvRoom = \(\) => \(vpW >= 600 \|\| ppActive\(\)\) && !spOn/);
+  assert.match(src, /pvRoom = \(\) => \(vpW >= 600 \|\| ppActive\(\)(?: \|\| flxActive\(\))?\) && !spOn/);
   assert.match(src, /tight\(\) && !ppActive\(\)\) tb\.classList\.add\('tcompact'\)/);
 });
 test('switching it on says whether it applies, and why not', () => {
