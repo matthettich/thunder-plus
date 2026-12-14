@@ -52,7 +52,7 @@ function rig({ verdictFor = null, hold = false } = {}) {
     msgs: (...t) => sent.filter(m => t.includes(m.t)), songLoads: () => asked.filter(m => m.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; log.length = 0; },
     // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
     edit(fn) { fn(S); ver++; NC.edit(); },
-    // build 815: the first edit of a quiet spell sends the song within 20 ms, so a test that looks at the SMALL messages alone makes the song's answer come later (as it did when the song waited 120 ms): the song.load is asked and counted, its verdict arrives on release()
+    // build 816: the first edit of a quiet spell sends the song within 20 ms, so a test that looks at the SMALL messages alone makes the song's answer come later (as it did when the song waited 120 ms): the song.load is asked and counted, its verdict arrives on release()
     late() { const ask = tc.ask; tc.ask = (m, ms) => { if (m.t !== 'song.load') return ask(m, ms); asked.push(JSON.parse(JSON.stringify(m))); log.push('song.load?'); return new Promise(res => releases.push(() => res({ t: 'reply', rev: m.rev, ok: true, reasons: [], warn: [] }))); }; } };
   return r;
 }

@@ -56,7 +56,7 @@ function rig({ verdictFor = null, hold = false, caps = { nativeAudio: true, fxVa
     msgs: (...t) => sent.filter(m => t.includes(m.t)), songLoads: () => asked.filter(m => m.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; log.length = 0; },
     // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
     edit(fn) { fn(S); ver++; NC.edit(); },
-    // build 815: the first edit of a quiet spell sends the song within 20 ms; a test that looks at fx.values alone makes the song's answer come later (as it did when the song waited 120 ms)
+    // build 816: the first edit of a quiet spell sends the song within 20 ms; a test that looks at fx.values alone makes the song's answer come later (as it did when the song waited 120 ms)
     late() { const ask = tc.ask; tc.ask = (m, ms) => { if (m.t !== 'song.load') return ask(m, ms); asked.push(JSON.parse(JSON.stringify(m))); log.push('song.load?'); return new Promise(res => releases.push(() => res({ t: 'reply', rev: m.rev, ok: true, reasons: [], warn: [] }))); }; } };
   return r;
 }
@@ -115,7 +115,7 @@ test('a refusal is silent and final for that slot: the song carries the knob, no
   assert.equal(r.toasts.length, 0); assert.equal(r.msgs('fx.plan').length, 0);
   await r.ck.advance(260); assert.equal(r.songLoads().length >= 1, true, 'the whole song carries the refused values');
   // the accepted song (above) forgot the refusal (an EQ made minimum-phase is taken): the next knob tries again, is refused again, and the one after is not sent
-  r.releases.splice(0).forEach(f => f()); await flush(); await r.ck.advance(16);   // (build 815: the song's answer was held back by late(); now it comes)
+  r.releases.splice(0).forEach(f => f()); await flush(); await r.ck.advance(16);   // (build 816: the song's answer was held back by late(); now it comes)
   r.clear(); r.edit(S => { S.tfx[1][0].pv[1] = 0.7; }); await r.ck.advance(16); await flush(); assert.equal(fxvs(r).filter(m => m.slot === 0).length, 1, 'tried again after the accepted song');
   r.edit(S => { S.tfx[1][0].pv[1] = 0.71; }); await r.ck.advance(16); assert.equal(fxvs(r).filter(m => m.slot === 0).length, 1, 'refused again: not sent');
 });

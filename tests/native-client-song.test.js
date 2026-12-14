@@ -75,10 +75,10 @@ test('publish: stopped, a slow hand-over (4 ms or more) makes the next publish w
   await r.ck.advance(300); assert.equal(r.songLoads().length, 1); assert.ok(r.NC.state().sendCost >= 4);
   r.bump(); r.NC.edit(); await r.ck.advance(500); assert.equal(r.songLoads().length, 1); await r.ck.advance(600); assert.equal(r.songLoads().length, 2);
 });
-// Build 762: while a PLAY runs an edit is a throttle (one timer at a time), so a burst of edits reaches the engine every 120 / 300 ms, not after the burst (build 815: and the first edit of a quiet spell within one frame).
+// Build 762: while a PLAY runs an edit is a throttle (one timer at a time), so a burst of edits reaches the engine every 120 / 300 ms, not after the burst (build 816: and the first edit of a quiet spell within one frame).
 const slowAsk = r => { const ask = r.tc.ask; r.tc.ask = (m, ms) => { const p = ask(m, ms); if (m.t === 'song.load') r.ck.tick(6); return p; }; };
 const playing = async slow => { const r = rig(); await r.NC.attach(r.host); r.beat(); if (slow) slowAsk(r); await r.ck.advance(300); r.bump(); r.NC.start('song', { row: 0 }); await r.ck.advance(20); assert.equal(r.NC.state().playing, true); assert.equal(!!(r.NC.state().sendCost >= 4), !!slow); return r; };
-// Build 815 (owner, Windows desktop, native engine: a note / preset / instrument edited while playing was heard a whole loop late): the FIRST edit after a quiet spell goes out within one frame
+// Build 816 (owner, Windows desktop, native engine: a note / preset / instrument edited while playing was heard a whole loop late): the FIRST edit after a quiet spell goes out within one frame
 // (the engine's look-ahead is only ~0.25 s; the old 120 / 300 ms wait on top of it put a note typed just ahead of the playhead behind the look-ahead). The 120 / 300 ms is now only the least gap between two sends.
 for (const slow of [false, true]) test('publish during PLAY: the first edit after a quiet spell is sent within 20 ms (' + (slow ? 'slow' : 'fast') + ' hand-over)', async () => {
   const r = await playing(slow); const n = r.songLoads().length; await r.ck.advance(500);
