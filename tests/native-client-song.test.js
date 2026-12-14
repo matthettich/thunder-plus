@@ -75,16 +75,21 @@ test('publish: stopped, a slow hand-over (4 ms or more) makes the next publish w
   await r.ck.advance(300); assert.equal(r.songLoads().length, 1); assert.ok(r.NC.state().sendCost >= 4);
   r.bump(); r.NC.edit(); await r.ck.advance(500); assert.equal(r.songLoads().length, 1); await r.ck.advance(600); assert.equal(r.songLoads().length, 2);
 });
-// Build 762: while a PLAY runs an edit is a throttle (one timer at a time), so a burst of edits reaches the engine every 120 / 300 ms, not after the burst.
+// Build 762: while a PLAY runs an edit is a throttle (one timer at a time), so a burst of edits reaches the engine every 120 / 300 ms, not after the burst (build 816: and the first edit of a quiet spell within one frame).
 const slowAsk = r => { const ask = r.tc.ask; r.tc.ask = (m, ms) => { const p = ask(m, ms); if (m.t === 'song.load') r.ck.tick(6); return p; }; };
 const playing = async slow => { const r = rig(); await r.NC.attach(r.host); r.beat(); if (slow) slowAsk(r); await r.ck.advance(300); r.bump(); r.NC.start('song', { row: 0 }); await r.ck.advance(20); assert.equal(r.NC.state().playing, true); assert.equal(!!(r.NC.state().sendCost >= 4), !!slow); return r; };
-test('publish during PLAY: one edit is sent within 120 ms (fast hand-over)', async () => {
-  const r = await playing(false); const n = r.songLoads().length;
-  r.bump(); r.NC.edit(); await r.ck.advance(119); assert.equal(r.songLoads().length, n, 'not before the timer'); await r.ck.advance(2); assert.equal(r.songLoads().length, n + 1);
+// Build 816 (owner, Windows desktop, native engine: a note / preset / instrument edited while playing was heard a whole loop late): the FIRST edit after a quiet spell goes out within one frame
+// (the engine's look-ahead is only ~0.25 s; the old 120 / 300 ms wait on top of it put a note typed just ahead of the playhead behind the look-ahead). The 120 / 300 ms is now only the least gap between two sends.
+for (const slow of [false, true]) test('publish during PLAY: the first edit after a quiet spell is sent within 20 ms (' + (slow ? 'slow' : 'fast') + ' hand-over)', async () => {
+  const r = await playing(slow); const n = r.songLoads().length; await r.ck.advance(500);
+  r.bump(); r.NC.edit(); r.bump(); r.NC.edit(); r.bump(); r.NC.edit(); await r.ck.advance(19); assert.equal(r.songLoads().length, n, 'edits of one frame ride in one send, not before the frame');
+  await r.ck.advance(2); assert.equal(r.songLoads().length, n + 1, 'three edits of one frame: one song.load'); assert.equal(r.songLoads()[n].rev, r.NC.state().rev, 'it carries the newest');
 });
-test('publish during PLAY: one edit is sent within 300 ms (slow hand-over), not 1000', async () => {
-  const r = await playing(true); const n = r.songLoads().length;
-  r.bump(); r.NC.edit(); await r.ck.advance(299); assert.equal(r.songLoads().length, n); await r.ck.advance(2); assert.equal(r.songLoads().length, n + 1);
+for (const slow of [false, true]) test('publish during PLAY: a second edit right after a send waits for the rest of the gap (' + (slow ? '300' : '120') + ' ms since the send), then goes', async () => {
+  const r = await playing(slow); const n = r.songLoads().length; await r.ck.advance(500);
+  r.bump(); r.NC.edit(); await r.ck.advance(21); assert.equal(r.songLoads().length, n + 1);
+  const gap = slow ? 300 : 120; r.bump(); r.NC.edit(); await r.ck.advance(gap - 60); assert.equal(r.songLoads().length, n + 1, 'inside the gap');
+  await r.ck.advance(60); assert.equal(r.songLoads().length, n + 2, 'at the end of the gap');
 });
 for (const slow of [false, true]) test('publish during PLAY: a burst of edits every 100 ms for 2 s sends at least every 300 ms and once more after the last edit (' + (slow ? 'slow' : 'fast') + ')', async () => {
   const r = await playing(slow); const n0 = r.songLoads().length, t0 = r.ck.now(), at = [];

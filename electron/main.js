@@ -125,6 +125,9 @@ function createWindow(){
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') }   // keep playing when the window is in the back
   });
   closeOk = false; pageReady = false;
+  // KEYS BACK AFTER ANOTHER APP (14 Dec, owner, Windows: after switching to another window and back, Space and other keys were often ignored): the window getting focus does not always give the page's
+  // webContents the keyboard focus, so it is handed over here (the page lets go of a focused select as well: keysBack in index.html).
+  win.on('focus', () => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.focus(); } catch(e){} });
   win.loadURL('app://thunder/index.html');
   // a reload: wait for the page again. ABLETON LINK goes off with the page (a reload turns it on again from its own setting)
   // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
