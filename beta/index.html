@@ -1514,6 +1514,19 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
   body.mob.inpad .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}   /* nothing else is on the line in the pad input (the keys input keeps its OCT / TRANSP there); it stays in the layout, not display:none, so patFit() still measures the tabs */
   body.mob.inpad .ttabbar .ttabs{border-bottom:0}   /* the bar's own bottom line stays: one line, not two */
 }
+/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, 520 px or less). Every rule is under
+   :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
+   (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
+/* 1. ONE TOP LINE: CPU, BPM / LPB, ROWS and LEFT are in the top bar already (build 636); the line under the tabs is gone in the keys input too, not only in the pad input */
+:root[data-layout="passport"] body.mob .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}
+:root[data-layout="passport"] body.mob .ttabbar .ttabs{border-bottom:0}
+/* 2. FULL TAB NAMES: PROJECT is never shortened to PROJ (patFit() does not add .tcompact either); the tabs share the row */
+:root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]{font-size:var(--fs-3)}
+:root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]::before{content:none}
+/* 4. COMMAND BAR: LOOP play (▶), LP.SEL and INS on the Song screen are back, in a row of eight (nine on Song with LP.SEL) instead of seven */
+:root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=song]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=lpsel]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad.song:not(.cmini) button[data-c=ins]:not([hidden]){display:inline-flex}
+:root[data-layout="passport"] .tcmd:not(.cmini){grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px 6px; padding-inline:10px}
+:root[data-layout="passport"] .tcmd.song.lps:not(.cmini){grid-template-columns:repeat(9,minmax(0,1fr))}
 /* LOOP on the pad (owner): lit in its own colour while the pattern loops */
 #kLoop.on, #tPad #kLoop.on:not(#zz){background:#1f9d5c!important; color:#fff!important; border-color:#1f9d5c!important}
 :root[data-skin="idm"] #tPad #kLoop.on:not(#zz):not(#zz){background:#7cd0ff!important; color:#141414!important; border-color:#7cd0ff!important; text-shadow:none!important}   /* IDM (owner): light blue, apart from EDIT's blue */   /* tight: the pad's PLAY and the COMMANDS ▶ play the song */
@@ -8766,6 +8779,15 @@ const mobGet = k => { try { const v = localStorage.getItem(k); if (v === '0' || 
 let mobCh = mobGet(MCK), mobWv = mobGet(MWK);
 // chains always shows on the unfolded Fold (Mobile setup, 600px or more), tick or no tick; folded follows the tick (owner, 8 Nov).
 const mqUnfolded = matchMedia('(min-width:600px)');
+/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen, ~476 px wide; the folded layout was squeezed for the Fold 6's ~374 px).
+   Settings › Screen › PASSPORT FOLDABLE LAYOUT, off by default, kept in localStorage. On AND the Mobile setup AND a narrow screen (520 px or less, the folded range): <html data-layout="passport"> and the
+   CSS under that attribute (everything is scoped to it). Off, unfolded (600 px and up) or on desktop: no attribute, nothing changes. */
+const PASSK = 'thunderplus-passport-v1', mqPassport = matchMedia('(max-width:520px)');
+let ppOn = (() => { try { return localStorage.getItem(PASSK) === '1'; } catch(e){ return false; } })();
+const ppActive = () => ppOn && isMobile() && mqPassport.matches;
+function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
+function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw(); }
+mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 const noChains = () => isMobile() && !mobCh && !mqUnfolded.matches, noWaves = () => isMobile() && !mobWv;
 const noEdFor = v => v === 'chains' ? noChains() : v === 'waves' ? noWaves() : false;
 function setMobEd(kind, on){
@@ -8813,6 +8835,7 @@ function applyPlatform(){
   updView = makeSeg($('segView'), [['tracker', 'Tracker'], ['synth', 'Synth'], ...(noWaves() ? [] : [['waves', 'Waves']]),
     ...(noChains() ? [] : [['chains', 'Chains']])], () => view, setView);
   synDesk();   // Desktop's three-column synth page, or the usual one on Mobile
+  applyPassport();   // (14 Dec, owner) the passport layout's attribute follows the setup too
 }
 $('ckMobile').addEventListener('change', e => setPlatform(e.target.checked ? 'mobile' : 'desktop'));
 $('ckMobCh').addEventListener('change', e => setMobEd('chains', e.target.checked));
@@ -29693,6 +29716,8 @@ function projRows(){
     // ARRANGE PAGING: its two settings (see the ARRANGE PAGING block)
     {l:'ARRANGE FOCUS', ck:'Page into Arrange from Phrase', get:() => apOn ? 1 : 0, set:v => setApOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',
       info:() => 'On Phrase with Arrange beside it: tap or click Arrange (or SHIFT+◀) and the keys, pad and command row work on the song there, as on the Song screen, while the phrase follows the block under the song cursor (PIN keeps it). Tap the phrase (or SHIFT+▶) to edit it again. OFF: a tap on a block opens its phrase, as before'},
+    {l:'PASSPORT LAYOUT', ck:'Passport foldable layout', get:() => ppOn ? 1 : 0, set:v => setPassport(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 cover screen
+      info:() => 'For the Galaxy Z Fold 8 cover screen (about 476 px wide), Phone layout only, folded only: full tab names (PROJECT, MOD), the command bar back in full (LOOP play, LP.SEL, INS), and the Pattern view with four tracks. Off: the folded layout as before. Unfolded and on a computer nothing changes.'},
     {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Folded phones, where Arrange doesn’t fit beside the phrase: the song row being edited, plus the rows above and below, over the phrase. Tap it and the arrows move through the song with the phrase following. Tap the phrase to edit it again.'},
     {l:'INST LIST', ck:'Show instrument list', get:() => inlOn ? 1 : 0, set:v => setInl(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
@@ -38502,7 +38527,7 @@ function patFit(){
       tb.classList.remove('wrap2', 'tcompact');
       if (tight()){ tb.classList.add('tcompact'); if (tight()){ tb.classList.remove('tcompact'); tb.classList.add('wrap2'); } }
     }
-    else if (innerWidth <= 600){ tb.classList.remove('wrap2', 'tcompact'); if (document.body.classList.contains('mob') && inMode === 'pad' && tight()) tb.classList.add('tcompact'); }   // (a folded phone: its tabs get PROJ only when they would scroll)   // a phone's own rule already makes two lines
+    else if (innerWidth <= 600){ tb.classList.remove('wrap2', 'tcompact'); if (document.body.classList.contains('mob') && inMode === 'pad' && tight() && !ppActive()) tb.classList.add('tcompact'); }   /* (owner, 14 Dec) passport: PROJECT stays spelled out */   // (a folded phone: its tabs get PROJ only when they would scroll)   // a phone's own rule already makes two lines
     else if (!tb.classList.contains('wrap2')){ tb.classList.remove('tcompact'); if (tabs.scrollWidth > tabs.clientWidth + 1){ tbNeed = tabs.scrollWidth + [...tb.children].filter(c => c !== tabs).reduce((a, c) => a + c.offsetWidth, 0); tb.classList.add('wrap2'); } }
     else if (tb.clientWidth >= tbNeed + 2) tb.classList.remove('wrap2');
   }
@@ -39961,7 +39986,7 @@ const SHEETS = {
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
   screen:{title:'Screen', about:'Size, panels, the Song and Phrase screens, look and hints', groups:[
-    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH']],
+    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT']],
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
@@ -40343,7 +40368,7 @@ function pvSave(){ try { localStorage.setItem(PVUK, JSON.stringify({m:pvMode, fx
 function setPv(on){ pvOn = !!on; try { localStorage.setItem(PVK, pvOn ? '1' : '0'); } catch(e){} draw(); }
 // It needs width: the computer and the unfolded Fold. On the folded phone the buttons are hidden and Phrase is as before.
 let vpW = innerWidth, vpH = innerHeight; addEventListener("resize", () => { vpW = innerWidth; vpH = innerHeight; });   // (13 Nov) read once per resize: pvActive() runs dozens of times a redraw and innerWidth can force a layout on a phone
-const pvRoom = () => vpW >= 600 && !spOn;   // SIMPLE PHRASE: the plain phrase only
+const pvRoom = () => (vpW >= 600 || ppActive()) && !spOn;   // (owner, 14 Dec) the passport layout's cover screen has room for four tracks   // SIMPLE PHRASE: the plain phrase only
 const pvActive = () => pvOn && pvMode && view === 'tracker' && tv === 'phrase' && pvRoom() && (cTrack < ntr() || cTrack === MT);
 // Text size: sized to show about PVW characters across (the phrase is sized for 52), but no smaller than 11px, and tall
 // enough for its three header lines and 16 rows.
