@@ -28656,7 +28656,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 814;
+const BUILD = 815;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37984,8 +37984,17 @@ function frame(){
   deckScope(mt); deckStripMeter(mt); stageTick(mt);
 }
 
+/* SONG TAB (14 Dec, owner): one click on SONG opens the Phrase screen with Arrange beside it (where Arrange can show: a computer / wide window, ARRANGE not off); a second click, while it is there, opens the Song screen.
+   Where Arrange cannot show (the folded phone, the passport layout, ARRANGE off) one click opens Song, as before. Only this button: SHIFT+▲▼, Alt+A and the rest go through go() as they did. */
+function songTabClick(){
+  if (tv === 'song') return go('song');
+  const shown = () => view === 'tracker' && tv === 'phrase' && arrMode > 0 && arrEl.offsetWidth > 0;
+  if (shown()) return go('song');   // already on Phrase with Arrange showing: the second click
+  if (arrMode > 0 && !isMobile() && !ppActive()){ go('phrase'); if (shown()) return; }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
+  go('song');
+}
 /* ---------- building the screen ---------- */
-VIEWS.forEach(v => { const b = el('button', null, VNAME[v]); b.type = 'button'; b.dataset.v = v; if (v === 'project'){ b.setAttribute('aria-label', 'Project'); b.title = 'Project'; } b.addEventListener('click', () => go(v)); $('tTabs').append(b); });   // (PROJ when the tab row is tight: aria-label keeps the full word)
+VIEWS.forEach(v => { const b = el('button', null, VNAME[v]); b.type = 'button'; b.dataset.v = v; if (v === 'project'){ b.setAttribute('aria-label', 'Project'); b.title = 'Project'; } b.addEventListener('click', () => v === 'song' ? songTabClick() : go(v)); $('tTabs').append(b); });   // (PROJ when the tab row is tight: aria-label keeps the full word)
 $('tMap').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
 for (let t = 0; t < NT; t++){
   const m = el('button', 'mtr'); m.type = 'button'; m.setAttribute('aria-label', 'Mute track ' + (t + 1));
@@ -39253,6 +39262,7 @@ function apTabSong(e){
   // ...and the same for every screen Arrange can sit beside (owner, 2 Nov: on FX, after a click in Arrange, FX "could not be
   // chosen" until Mixer was clicked): the tab of the screen you're on gives it the keys back
   { const tb = e.target.closest('[data-v]'); if (tb && apF && tb.dataset.v === tv){ e.stopPropagation(); e.preventDefault(); apFocus(null); draw(); return; } }
+  if (e.currentTarget === $('tTabs') && !isMobile() && !ppActive()) return;   // SONG TAB (14 Dec, owner): on a computer the second click opens Song (songTabClick), it no longer gives Arrange the keys first
   if (!e.target.closest('[data-v="song"]') || !apReady || apF === 'arr' || tv !== 'phrase' || !apArrOk()) return;
   e.stopPropagation(); e.preventDefault(); apFocus('arr', true); draw();
 }
@@ -39556,6 +39566,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [815, '14 Dec', ['SONG tab (computer): one click opens the Phrase screen with Arrange beside it, a second click opens the Song screen. On the Phone setup and the passport layout one click still goes as before.']],
   [814, '14 Dec', ['FX: Ctrl/⌘ + ◀▶ on an effect parameter (HIGH CUT and LOW CUT in the cut effect, and every other effect) now changes that parameter, as in the pump effects; they step the presets only on the › PRESET row.']],
   [813, '14 Dec', ['Pattern view: moving the cursor with the arrow keys is smoother, most of all on a full song (the whole pattern was drawn again and measured on every key; now only the lines that change are, and the bus frames stay put).']],
   [812, '14 Dec', ['Unfolded layout: Current / Flat grip (Settings › Screen): on the unfolded Fold held wide, Flat grip puts the pad\'s keys down both side edges for two thumbs, with a slim Arrange column and a tall Pattern view in the middle and nothing on the crease.']],

@@ -583,6 +583,11 @@ Owner tested beta 808 on the Windows desktop app (native engine on). Playback re
 - **To pick up:** check open PRs and branches (`gh api 'repos/matthettich/thunder-plus/pulls?state=open'`) for agent A / B work; finish or redo any queue item with no merged PR; renumber #824; add punch-list items for anything merged; then send the owner the rolling beta web + Windows desktop (and Android, if native changed) test links.
 - **Also seen, not queued:** idle underrun counter; fxLat vs heard-latency mismatch; Play-time long frame (120-240 ms); key auto-repeat not coalesced; "native core client: on" logged as an error; "shell build not reported".
 
+### 14 Dec, late: build 815, SONG tab: one click = Phrase with Arrange, second click = Song (branch `beta-song-tab`, PR into `beta`)
+- **Owner ask:** one click on SONG opens the Phrase screen with Arrange showing; a second click (not only a fast double-click) opens Song.
+- **Change (index.html):** `songTabClick()` handles the SONG tab only (`#tTabs`): on Song it stays; on Phrase with Arrange showing (`arrMode > 0`, `arrEl.offsetWidth > 0`) it goes to Song; otherwise, on the desktop setup (not Phone setup, not the passport layout, ARRANGE not off) it goes to Phrase and, if Arrange did not appear (a narrow window), on to Song. `apTabSong` (the old "second tap gives Arrange the keys" step) no longer takes the tab on a computer; it is unchanged on the Phone setup and for the side panel's screen map (`#tMap`). **Where Arrange cannot show (folded phone, passport layout, Phone setup at all, ARRANGE off) one click opens Song as before.** Keys (SHIFT+▲▼, Alt+A, Alt+arrows) call `go()` as before and are untouched; the Fold PRs' code is untouched. Note: the Phone setup unfolded (Arrange beside Phrase) deliberately keeps its old two-step; say if the owner wants the new rule there too.
+- **Test:** `tests/song-tab-click.test.js` (source guards; real page with `TP_BROWSER_TESTS=1`: computer 1400x900 Mixer to Song click gives Phrase with Arrange, the next gives Song; Phone setup goes straight to Song).
+
 ### 14 Dec, late: build 814, Ctrl/⌘+◀▶ on an effect parameter changes the parameter, not the preset (branch `beta-fx-ctrl-arrows`, PR into `beta`; no audio code)
 - **Owner report (Windows):** in the cut effect with HIGH CUT (and LOW CUT) selected, Ctrl+◀▶ stepped the effect's presets. Same in the other page effects; the pump effects (TUNE) were right.
 - **Cause:** the 19 Nov rule ("Ctrl/⌘+◀▶ from anywhere in the slot steps the presets") was built by putting `pslot` on every parameter row of the page's own effects (`rowsOf('fx')`, the `TFX[..].ps` loop) and a keysDown branch that calls it. Pump effect rows never had `pslot`, so Ctrl+◀▶ fell through to `bump()` and changed the value.
@@ -2196,6 +2201,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**14 Dec, build 815 (SONG tab):**
+- [ ] **815, Windows / Mac computer:** from any other screen click the SONG tab once: Phrase (Pattern view) with Arrange beside it. Click SONG again: the Song screen. Keys (SHIFT+▲▼, Alt+A) behave as before. On the folded phone / passport layout one click still opens Song.
 
 **14 Dec, build 814 (Ctrl+arrows on effect parameters):**
 - [ ] **814, Windows (Ctrl) and Mac (⌘), FX screen:** open a cut effect, select HIGH CUT then LOW CUT: Ctrl/⌘+◀▶ change the value (the preset name stays). Same on one other effect's parameter (e.g. compressor THRESHOLD). On the › PRESET row Ctrl/⌘+◀▶ still step the presets.
