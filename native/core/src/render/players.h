@@ -95,6 +95,8 @@ class Players {
   bool hasTail() const { return tail_ != nullptr; }
   LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)
   int liveSounding() const { return live_->active() + (tail_ ? tail_->active() : 0); }
+  // Fable review 14 Dec (F4): a …waves structural edit's crossfade on EITHER pool. The old runners belong to the edit's message; a lead of the pool that became the tail still reads them until its fade ends.
+  bool wavesFading(int pad) const { return live_->wavesFading(pad) || (tail_ && tail_->wavesFading(pad)); }
   void seqGo(bool on, double at) { live_->seqGo(on, at); if (tail_) tail_->seqGo(on, at); }
   // setLiveOverridesRoute(true) (the live host only): a pad the live pool has plays its live engine whatever its route in the pads snapshot (the shells keep the rendered twin in the pad as the sampler
   // route's sound, so a pad that has no node still plays). Off by default: a render keeps ruling D8 (only PadRoute::Live reaches the pool), bit-identical to before.

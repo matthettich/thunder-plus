@@ -24,10 +24,10 @@ dispatch `native-android.yml` / `native-desktop.yml` with release=true after the
 | 8 | n1/chains-readouts | reviewed | OK |
 | 9 | n1/chains-show | reviewed | OK |
 | 10 | n1/chains-scope | reviewed 11 Dec (#794) | check entry, then clear |
-| 11 | n1/waves-live | pending | |
-| 12 | n1/waves-live-edits | pending | |
-| 13 | n1/spectrum-tap | reviewed | OK; F1 to fix (consumer side) |
-| 14 | n1/track-analysers | reviewed | OK; F1 to fix (consumer side) |
+| 11 | n1/waves-live | reviewed | OK |
+| 12 | n1/waves-live-edits | reviewed | **F4 fixed on this branch** (old runners freed under a fading tail) |
+| 13 | n1/spectrum-tap | reviewed | OK; F1 fixed on this branch |
+| 14 | n1/track-analysers | reviewed | OK; F1 fixed on this branch |
 | 15 | n1/link-engine | reviewed | engine OK; F3 (page side) to fix |
 | 16 | n1/link-tempo-reapply | pending | |
 | 17 | n1/android-devices | pending | |
@@ -41,8 +41,7 @@ Method: the audio-thread paths each entry names were read at 1c3726b; the item's
 locally: `live_noteon live_swap live_fxswap chains_chn_ramp scope_tap track_scope live_waves live_waves_edit live_chtel
 live_pad_masks link_follow live_c`: 12 / 12 pass.
 
-**Nothing found allocates, locks or logs on the audio callback, and no memory-safety defect.** Three findings (F1-F3), none
-in audio-thread code.
+**Nothing found allocates, locks or logs on the audio callback, and no memory-safety defect.** Four findings (F1-F4). F4 is the one that matters: a use-after-free window, fixed here with a test.
 
 ### Items 1-3: hand-played notes (note-on, bridges, note-on-chop): OK
 - `applyOne` NoteOn / NoteOff: a stack `SeqEvent`, `Players::handNote` / `handOff`; no allocation or lock. The 0.01-sample
@@ -92,7 +91,7 @@ state 0, handed to control in state 2, never touched again by audio; with all ce
 ### Items 13-14: spectrum tap and track analysers: OK, one consumer-side fix
 - Audio side: 128 relaxed stores a quantum per watched tap, nothing else. The zeroing (16384 / 8192 stores) is once per
   watching. `postL / postR` are the meters' blocks.
-- **F1 (fix on this branch).** `scopePoll` / `trackScopePoll` accept a window when `w2 - w1 + n <= RING`, but the writer
+- **F1 (FIXED on this branch).** `scopePoll` / `trackScopePoll` accept a window when `w2 - w1 + n <= RING`, but the writer
   may already be storing the NEXT quantum (not yet in `w`), which overwrites the oldest 128 slots. A reader stalled for
   almost the whole ring could hand out a window whose first 128 samples are new ones. The test must leave one quantum:
   `w2 - w1 + n + kLiveQuantum <= RING`. Consumer thread only; a picture glitch at worst.
@@ -111,3 +110,16 @@ state 0, handed to control in state 2, never touched again by audio; with all ce
   (state IDLE, `playing` false -> true) and `linkService` plays the song on the native engine as well: both engines sound.
   Fix: the client sends `link.follow {on:false}` before the page's engine takes a PLAY and keeps it off until that run ends.
 
+
+### Items 11-12: …waves live and its live edits: one real defect, fixed
+- `runWaves`, `WavesEng::process` / `post`, the bind-at-a-note rule and the latency mapping read as described; the pre-roll
+  of a swap is one extra 127-sample run per bound lead of ONE pad (a held message blocks the next), so its cost is bounded
+  to about one more quantum of that pad. 5 ms is a fine fade for re-sounded notes.
+- A module that allocates at its first block (Marbles / Tides) is the old U21 item; nothing new here.
+- **F4 (FIXED on this branch; test `live_waves_edit` section 2c, which fails without the fix).** A structural edit's
+  message owns the OLD runners while the swapped lead crossfades out of them; `applyLiveParams` held the message while
+  `players_->live().wavesFading(pad)`. If a rebuilt pool was adopted inside those 5 ms (any `pad_live` / mask rebuild while
+  a note sounds on the waves pad), the swapped pool became the TAIL, the test looked at the NEW pool (not fading), the
+  message went back at once and `collect()` could free the old runners while the tail's lead still ran them in that same
+  quantum: a use-after-free on the audio thread. Narrow (a rebuild within two quanta of a structural edit, and the control
+  thread collecting inside one quantum), but real. Fix: `Players::wavesFading(pad)` looks at both pools.
