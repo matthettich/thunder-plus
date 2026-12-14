@@ -28671,7 +28671,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 817;
+const BUILD = 818;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37112,7 +37112,7 @@ if (ARR_ZOOM_BTNS){
   $('tArrZo').addEventListener('click', () => step(-1)); $('tArrZi').addEventListener('click', () => step(1));
   $('tArrZf').addEventListener('click', () => { arrSetZoom(1); arrZoomDone(); });   // ○: back to every track in the panel
 } else { $('tArrZo').hidden = $('tArrZf').hidden = $('tArrZi').hidden = true; }
-let arrPress = null;
+let arrPress = null, arrDownMemo = null;
 // MIDDLE-CLICK (Renoise, 21 Oct): mutes the block, or every block of the selection it is in. (mousedown: no autoscroll)
 arrGrid.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
 arrGrid.addEventListener('pointerdown', e => {
@@ -37128,7 +37128,12 @@ arrGrid.addEventListener('pointerdown', e => {
   const rn = e.target.closest('[data-ry]');
   if (rn){ const y = +rn.dataset.ry; cs.song.y = y; if (tp.on && tp.mode === 'song') tStart('song', {row:y}); else draw(); return; }
   const b = e.target.closest('b[data-y]'); if (!b) return;
-  const y = +b.dataset.y, t = +b.dataset.t;
+  let y = +b.dataset.y, t = +b.dataset.t;
+  // FAST DOUBLE-CLICK (14 Dec, owner, Windows: a quick double-click on an empty cell moved the cursor to another track instead of making the phrase, a slow one worked): the first click redraws Arrange (cursor, scroll,
+  // the phrase beside it), so the cell under the pointer for the second press can be another one. A second mouse press within 450 ms and 6 px of the first is the first press's cell, wherever the grid is now.
+  if (e.pointerType === 'mouse' && !e.altKey){ const now = performance.now(), m = arrDownMemo;
+    if (m && now - m.at < 450 && Math.hypot(e.clientX - m.cx, e.clientY - m.cy) <= 6){ y = m.y; t = m.t; arrDownMemo = null; }
+    else arrDownMemo = {at:now, cx:e.clientX, cy:e.clientY, y, t}; }
   if (e.altKey){ e.preventDefault(); toggleBlockMute(y, t); return; }   // mouse: Alt-click mutes this one block
   try { arrGrid.setPointerCapture(e.pointerId); } catch(_){}   // keep the press even if the panel redraws under it
   // A tap goes to the block; HOLDING it (450ms) mutes just that block. Muting is never a single tap, so a
@@ -39588,6 +39593,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [818, '14 Dec', ['Arrange / Song: a fast double-click on an empty cell makes the phrase on that cell (it could jump to another track when the grid moved between the two clicks).']],
   [817, '14 Dec', ['Desktop app (Windows): after switching to another window and back, Space and the other keys work again (a focused list or picker is let go, and the window hands the keyboard to the page).']],
   [816, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.','LOOP SEL: pressing it, or changing the selected rows, while the song plays now takes effect at once (on both engines); it used to need a stop and play. Under a loop, a track with a block only every few rows now plays it only on those rows (it used to play its block on every pass).']],
   [815, '14 Dec', ['SONG tab (computer): one click opens the Phrase screen with Arrange beside it, a second click opens the Song screen. On the Phone setup and the passport layout one click still goes as before.']],
