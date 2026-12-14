@@ -93,6 +93,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.browser:browser:1.8.0")   // n1/android-drive-oauth: the Custom Tab the Google consent page opens in
+    implementation("androidx.window:window:1.3.0")        // fold posture for the page (FoldPosture.kt); 1.3.0 builds with compileSdk 35 / AGP 8.7 / Kotlin 2.0
+    implementation("androidx.window:window-java:1.3.0")   // the callback adapter: no coroutines needed in this plain-Activity app
     testImplementation("org.json:json:20240303")   // N2 H1b: the JVM tests of BridgeTranslator.kt use org.json (the Android stub jar only has empty methods)
     testImplementation("junit:junit:4.13.2")   // U36 T9: the JVM unit tests of MidiModel.kt (src/test), run by `gradle :app:testDebugUnitTest`
 }

@@ -1,0 +1,1282 @@
+{
+"A-1": {
+"line": 657,
+"section": "11 Dec, 02:30: build 804, Drive sign-in and output device choice on the Android app (page side; PR into beta)"
+},
+"A-2": {
+"line": 710,
+"section": "10 Dec, 18:30: build 800, Android shell opens tapped .thunder files; Open recent in the WebView (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-3": {
+"line": 2128,
+"section": "Today's to-dos (owner, 5 Dec 08:12):"
+},
+"A-4": {
+"line": 2163,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-5": {
+"line": 2174,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-6": {
+"line": 2233,
+"section": "New songs start at 32 steps, 8 LPB (web build 778, #654; also in native after the next beta sync)"
+},
+"A-7": {
+"line": 2260,
+"section": "Android Save names (5 Dec; build 773; in Android beta 1237)"
+},
+"A-8": {
+"line": 2281,
+"section": "Android Save remembers the name (5 Dec; build 765)"
+},
+"A-9": {
+"line": 2300,
+"section": "Native apps start on Native (5 Dec; build 757)"
+},
+"A-10": {
+"line": 2555,
+"section": "Build 714 (Android native app: save result; needs the shell from PR #425)"
+},
+"A-11": {
+"line": 2565,
+"section": "Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))"
+},
+"A-12": {
+"line": 2618,
+"section": "27 Nov review fixes (builds 690\u2013698, desktop v1.3.17)"
+},
+"A-13": {
+"line": 2622,
+"section": "27 Nov review fixes (builds 690\u2013698, desktop v1.3.17)"
+},
+"A-14": {
+"line": 2671,
+"section": "Android native, build 687 (DIAG-1: why PLAY is not native)"
+},
+"A-15": {
+"line": 2699,
+"section": "Google Drive save / load (23 Nov; build 668, web beta; needs the setup first)"
+},
+"A-16": {
+"line": 3321,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-17": {
+"line": 3359,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-18": {
+"line": 933,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"A-19": {
+"line": 934,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"A-20": {
+"line": 939,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"A-21": {
+"line": 1286,
+"section": "5 Dec: native CPU meter shows the average, the panel the peak (build 754, branch `beta-cpu-avg`, PR into `beta`; shell side: `native-cpu-avg`, PR into `native`)"
+},
+"A-22": {
+"line": 2173,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-23": {
+"line": 2185,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-24": {
+"line": 2188,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-25": {
+"line": 2195,
+"section": "Android beta 1364 + desktop native.440 (9 Dec, 17:30)"
+},
+"A-26": {
+"line": 2196,
+"section": "Android beta 1364 + desktop native.440 (9 Dec, 17:30)"
+},
+"A-27": {
+"line": 2198,
+"section": "Android beta 1364 + desktop native.440 (9 Dec, 17:30)"
+},
+"A-28": {
+"line": 2205,
+"section": "Build 795 (9 Dec; web beta + the native apps)"
+},
+"A-29": {
+"line": 2218,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"A-30": {
+"line": 2252,
+"section": "Low latency (live pads) (5 Dec; build 775, needs the native shells with #632)"
+},
+"A-31": {
+"line": 2289,
+"section": "LOOP SEL stays on (5 Dec; build 760)"
+},
+"A-32": {
+"line": 2290,
+"section": "LOOP SEL stays on (5 Dec; build 760)"
+},
+"A-33": {
+"line": 2318,
+"section": "Native CPU meter (5 Dec; build 754)"
+},
+"A-34": {
+"line": 2417,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"A-35": {
+"line": 2481,
+"section": "3 Dec night fixes (Android beta 1134; Mac rolling build from native 6775694)"
+},
+"A-36": {
+"line": 3276,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-37": {
+"line": 3314,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-38": {
+"line": 2227,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"A-39": {
+"line": 2263,
+"section": "EDIT twice on an OFF (5 Dec; build 772)"
+},
+"A-40": {
+"line": 2278,
+"section": "Native edits during PLAY (5 Dec; build 767)"
+},
+"A-41": {
+"line": 2279,
+"section": "Native edits during PLAY (5 Dec; build 767)"
+},
+"A-42": {
+"line": 2284,
+"section": "Cable taps on touch (5 Dec; build 764)"
+},
+"A-43": {
+"line": 2285,
+"section": "Cable taps on touch (5 Dec; build 764)"
+},
+"A-44": {
+"line": 2297,
+"section": "Pad EDIT picks up an OFF (5 Dec; build 758)"
+},
+"A-45": {
+"line": 2412,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"A-46": {
+"line": 2413,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"A-47": {
+"line": 2414,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"A-48": {
+"line": 2594,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-49": {
+"line": 2595,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-50": {
+"line": 2596,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-51": {
+"line": 2598,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-52": {
+"line": 2599,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-53": {
+"line": 2600,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"A-54": {
+"line": 2604,
+"section": "FOLLOW with a stray block, and PLY on live synths (27 Nov; build 703)"
+},
+"A-55": {
+"line": 2736,
+"section": "Generators follow the song's key; TRANSP. on a whole selection (21 Nov; build 661, web beta)"
+},
+"A-56": {
+"line": 3002,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-57": {
+"line": 3315,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-58": {
+"line": 593,
+"section": "11 Dec, late: build 807, live-engine pads played by hand through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-59": {
+"line": 595,
+"section": "11 Dec, late: build 807, live-engine pads played by hand through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-60": {
+"line": 627,
+"section": "11 Dec, 11:20: build 806, sliced / synced / offset keys and short synth notes through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-61": {
+"line": 629,
+"section": "11 Dec, 11:20: build 806, sliced / synced / offset keys and short synth notes through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-62": {
+"line": 695,
+"section": "10 Dec/11 Dec, 23:30: build 801, hand-played notes through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"A-63": {
+"line": 1294,
+"section": "5 Dec: eight new pump instruments: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (build 753, branch `beta-pump-synths-8`, PR into `beta`; pump PR #14 \"wasm"
+},
+"A-64": {
+"line": 1295,
+"section": "5 Dec: eight new pump instruments: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (build 753, branch `beta-pump-synths-8`, PR into `beta`; pump PR #14 \"wasm"
+},
+"A-65": {
+"line": 2145,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-66": {
+"line": 2147,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-67": {
+"line": 2153,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-68": {
+"line": 2154,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-69": {
+"line": 2167,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-70": {
+"line": 2178,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-71": {
+"line": 2179,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-72": {
+"line": 2181,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-73": {
+"line": 2206,
+"section": "Build 795 (9 Dec; web beta + the native apps)"
+},
+"A-74": {
+"line": 2236,
+"section": "Per-pad live update (page build 779 #652, native #655: Android beta 1271)"
+},
+"A-75": {
+"line": 2239,
+"section": "pump synths' live twins (step C, #649: Android beta 1267)"
+},
+"A-76": {
+"line": 2249,
+"section": "Eight new pump synths (6 Dec; Android beta 1253, #640)"
+},
+"A-77": {
+"line": 2276,
+"section": "Live pad presets during PLAY (5 Dec; build 768)"
+},
+"A-78": {
+"line": 2321,
+"section": "Eight new pump synths (5 Dec; build 753)"
+},
+"A-79": {
+"line": 2322,
+"section": "Eight new pump synths (5 Dec; build 753)"
+},
+"A-80": {
+"line": 2334,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"A-81": {
+"line": 2335,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"A-82": {
+"line": 2373,
+"section": "Audit wave 5: audio thread (4 Dec; build 740)"
+},
+"A-83": {
+"line": 2610,
+"section": "Tempo-synced envelopes follow the song (27 Nov; build 699 \u2014 changes how existing songs sound)"
+},
+"A-84": {
+"line": 2155,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-85": {
+"line": 2176,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-86": {
+"line": 2177,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-87": {
+"line": 2183,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-88": {
+"line": 2184,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-89": {
+"line": 2266,
+"section": "Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)"
+},
+"A-90": {
+"line": 2294,
+"section": "Effect edits during PLAY (5 Dec; build 759)"
+},
+"A-91": {
+"line": 2310,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-92": {
+"line": 2311,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-93": {
+"line": 2312,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-94": {
+"line": 2313,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-95": {
+"line": 2314,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-96": {
+"line": 2315,
+"section": "Auto master audit (5 Dec; build 755)"
+},
+"A-97": {
+"line": 2869,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"A-98": {
+"line": 1299,
+"section": "5 Dec: MOD fixed column widths (build 751, branch `beta-mod-columns`, PR into `beta`)"
+},
+"A-99": {
+"line": 2148,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-100": {
+"line": 2156,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-101": {
+"line": 2157,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-102": {
+"line": 2180,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-103": {
+"line": 2226,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"A-104": {
+"line": 2242,
+"section": "\u2026chains pump modules on the native engine (6 Dec; Android beta 1259, #642)"
+},
+"A-105": {
+"line": 2257,
+"section": "Cable taps on touch, round 2 (5 Dec; build 774)"
+},
+"A-106": {
+"line": 2283,
+"section": "Cable taps on touch (5 Dec; build 764)"
+},
+"A-107": {
+"line": 2328,
+"section": "MOD columns (5 Dec; build 751)"
+},
+"A-108": {
+"line": 2350,
+"section": "MOD: SHAPE heading tap area (4 Dec; build 745)"
+},
+"A-109": {
+"line": 2353,
+"section": "MOD build 4: LS1\u2013LS8 and stable shape ids (4 Dec; build 744)"
+},
+"A-110": {
+"line": 2354,
+"section": "MOD build 4: LS1\u2013LS8 and stable shape ids (4 Dec; build 744)"
+},
+"A-111": {
+"line": 2358,
+"section": "MOD build 3: drawn shapes (4 Dec; build 743)"
+},
+"A-112": {
+"line": 2359,
+"section": "MOD build 3: drawn shapes (4 Dec; build 743)"
+},
+"A-113": {
+"line": 2362,
+"section": "MOD build 3: drawn shapes (4 Dec; build 743)"
+},
+"A-114": {
+"line": 2389,
+"section": "MOD: PHASE FREE is a persistent clock (4 Dec; build 736)"
+},
+"A-115": {
+"line": 2390,
+"section": "MOD: PHASE FREE is a persistent clock (4 Dec; build 736)"
+},
+"A-116": {
+"line": 2393,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-117": {
+"line": 2394,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-118": {
+"line": 2395,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-119": {
+"line": 2396,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-120": {
+"line": 2397,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-121": {
+"line": 2399,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"A-122": {
+"line": 2402,
+"section": "MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)"
+},
+"A-123": {
+"line": 2403,
+"section": "MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)"
+},
+"A-124": {
+"line": 2404,
+"section": "MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)"
+},
+"A-125": {
+"line": 2405,
+"section": "MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)"
+},
+"A-126": {
+"line": 2406,
+"section": "MOD: 8 LFOs and RATE SYNC | LINES (4 Dec; build 734)"
+},
+"A-127": {
+"line": 2567,
+"section": "Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))"
+},
+"A-128": {
+"line": 2186,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-129": {
+"line": 2191,
+"section": "Android beta 1374 (9 Dec, 20:30; native #728)"
+},
+"A-130": {
+"line": 2192,
+"section": "Android beta 1374 (9 Dec, 20:30; native #728)"
+},
+"A-131": {
+"line": 2193,
+"section": "Android beta 1374 (9 Dec, 20:30; native #728)"
+},
+"A-132": {
+"line": 2209,
+"section": "Android beta 1343 (9 Dec; native #711 + #713)"
+},
+"A-133": {
+"line": 2211,
+"section": "Android beta 1343 (9 Dec; native #711 + #713)"
+},
+"A-134": {
+"line": 2214,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"A-135": {
+"line": 2215,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"A-136": {
+"line": 2216,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"A-137": {
+"line": 2217,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"A-138": {
+"line": 2270,
+"section": "REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)"
+},
+"A-139": {
+"line": 2271,
+"section": "REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)"
+},
+"A-140": {
+"line": 2272,
+"section": "REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)"
+},
+"A-141": {
+"line": 586,
+"section": "11 Dec, late: build 808, RENDER SONG / RENDER STEMS on the native engine (page side; PR into beta; native PR #802 [NEEDS FABLE REVIEW])"
+},
+"A-142": {
+"line": 587,
+"section": "11 Dec, late: build 808, RENDER SONG / RENDER STEMS on the native engine (page side; PR into beta; native PR #802 [NEEDS FABLE REVIEW])"
+},
+"A-143": {
+"line": 2558,
+"section": "Build 713 (Android native app: save toast)"
+},
+"A-144": {
+"line": 658,
+"section": "11 Dec, 02:30: build 804, Drive sign-in and output device choice on the Android app (page side; PR into beta)"
+},
+"A-145": {
+"line": 2164,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-146": {
+"line": 2170,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-147": {
+"line": 2171,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-148": {
+"line": 2172,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"A-149": {
+"line": 2210,
+"section": "Android beta 1343 (9 Dec; native #711 + #713)"
+},
+"A-150": {
+"line": 935,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"A-151": {
+"line": 936,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"A-152": {
+"line": 2222,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"A-153": {
+"line": 2229,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"A-154": {
+"line": 2306,
+"section": "Debug panel from Settings (5 Dec; build 756)"
+},
+"A-155": {
+"line": 2307,
+"section": "Debug panel from Settings (5 Dec; build 756)"
+},
+"A-156": {
+"line": 2345,
+"section": "Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)"
+},
+"A-157": {
+"line": 2346,
+"section": "Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)"
+},
+"M-1": {
+"line": 687,
+"section": "11 Dec, 00:10: build 802, scope / spectrum from the native engine; Drive sign-in via the desktop shell (PR into beta; NEEDS FABLE REVIEW)"
+},
+"M-2": {
+"line": 2160,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-3": {
+"line": 2301,
+"section": "Native apps start on Native (5 Dec; build 757)"
+},
+"M-4": {
+"line": 2365,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-5": {
+"line": 2366,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-6": {
+"line": 2368,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-7": {
+"line": 2369,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-8": {
+"line": 2370,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-9": {
+"line": 2382,
+"section": "Audit wave 2: close, sleep, stable (4 Dec; build 737)"
+},
+"M-10": {
+"line": 2383,
+"section": "Audit wave 2: close, sleep, stable (4 Dec; build 737)"
+},
+"M-11": {
+"line": 2384,
+"section": "Audit wave 2: close, sleep, stable (4 Dec; build 737)"
+},
+"M-12": {
+"line": 2534,
+"section": "Build 720 (pump re-pinned to c034b67: WARBLE, VERB modes, BOUNCE clicks; web only)"
+},
+"M-13": {
+"line": 2982,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-14": {
+"line": 2992,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-15": {
+"line": 2999,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-16": {
+"line": 686,
+"section": "11 Dec, 00:10: build 802, scope / spectrum from the native engine; Drive sign-in via the desktop shell (PR into beta; NEEDS FABLE REVIEW)"
+},
+"M-17": {
+"line": 2158,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-18": {
+"line": 2253,
+"section": "Low latency (live pads) (5 Dec; build 775, needs the native shells with #632)"
+},
+"M-19": {
+"line": 2255,
+"section": "Low latency (live) on the web engine (6 Dec; build 777)"
+},
+"M-20": {
+"line": 2287,
+"section": "Native clock figures (5 Dec; build 761)"
+},
+"M-21": {
+"line": 2291,
+"section": "LOOP SEL stays on (5 Dec; build 760)"
+},
+"M-22": {
+"line": 2339,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"M-23": {
+"line": 2970,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-24": {
+"line": 3044,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-25": {
+"line": 2225,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"M-26": {
+"line": 2409,
+"section": "Right-click menus fit the window (4 Dec; build 733)"
+},
+"M-27": {
+"line": 2415,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"M-28": {
+"line": 2597,
+"section": "Step components (28 Nov; build 704, branch `step-components`: not merged until you have tried them)"
+},
+"M-29": {
+"line": 2676,
+"section": "FLZ, Flex's third bank (23 Nov; build 672, branch flz-bank)"
+},
+"M-30": {
+"line": 2737,
+"section": "Generators follow the song's key; TRANSP. on a whole selection (21 Nov; build 661, web beta)"
+},
+"M-31": {
+"line": 2768,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-32": {
+"line": 2769,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-33": {
+"line": 2814,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-34": {
+"line": 2817,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-35": {
+"line": 2819,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-36": {
+"line": 2838,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-37": {
+"line": 2979,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-38": {
+"line": 3007,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-39": {
+"line": 3008,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-40": {
+"line": 3009,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-41": {
+"line": 3012,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-42": {
+"line": 3030,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-43": {
+"line": 594,
+"section": "11 Dec, late: build 807, live-engine pads played by hand through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"M-44": {
+"line": 628,
+"section": "11 Dec, 11:20: build 806, sliced / synced / offset keys and short synth notes through the native core (PR into beta; NEEDS FABLE REVIEW)"
+},
+"M-45": {
+"line": 2146,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-46": {
+"line": 2182,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-47": {
+"line": 2223,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"M-48": {
+"line": 2323,
+"section": "Eight new pump synths (5 Dec; build 753)"
+},
+"M-49": {
+"line": 2336,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"M-50": {
+"line": 2584,
+"section": "Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))"
+},
+"M-51": {
+"line": 2750,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-52": {
+"line": 2757,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-53": {
+"line": 2762,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-54": {
+"line": 2779,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-55": {
+"line": 2781,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-56": {
+"line": 2782,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-57": {
+"line": 2873,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-58": {
+"line": 2166,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-59": {
+"line": 2187,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-60": {
+"line": 2246,
+"section": "pump TUNE / STUTTER rebuilt (6 Dec; build 776)"
+},
+"M-61": {
+"line": 2533,
+"section": "Build 720 (pump re-pinned to c034b67: WARBLE, VERB modes, BOUNCE clicks; web only)"
+},
+"M-62": {
+"line": 2570,
+"section": "Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))"
+},
+"M-63": {
+"line": 2572,
+"section": "Build 710 (PC8: four small native-client items; only with `window.thunderCore` and Sequencer = Native core (test))"
+},
+"M-64": {
+"line": 2677,
+"section": "FLZ, Flex's third bank (23 Nov; build 672, branch flz-bank)"
+},
+"M-65": {
+"line": 2791,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-66": {
+"line": 2798,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-67": {
+"line": 2804,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-68": {
+"line": 2810,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-69": {
+"line": 2925,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-70": {
+"line": 3013,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-71": {
+"line": 3022,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-72": {
+"line": 3066,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-73": {
+"line": 2161,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-74": {
+"line": 2162,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-75": {
+"line": 2243,
+"section": "\u2026chains pump modules on the native engine (6 Dec; Android beta 1259, #642)"
+},
+"M-76": {
+"line": 2360,
+"section": "MOD build 3: drawn shapes (4 Dec; build 743)"
+},
+"M-77": {
+"line": 2398,
+"section": "MOD: MODE, TRIG, PHASE, RLF and LD1-LD8 (4 Dec; build 735)"
+},
+"M-78": {
+"line": 2720,
+"section": "Patch knobs on \u2026waves (22 Nov; build 664, web beta)"
+},
+"M-79": {
+"line": 2725,
+"section": "Patch knobs: Knob module + KN1\u2013KN8 (22 Nov; build 663, web beta)"
+},
+"M-80": {
+"line": 2727,
+"section": "Patch knobs: Knob module + KN1\u2013KN8 (22 Nov; build 663, web beta)"
+},
+"M-81": {
+"line": 2806,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-82": {
+"line": 2923,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-83": {
+"line": 3047,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-84": {
+"line": 3054,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-85": {
+"line": 3132,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-86": {
+"line": 2219,
+"section": "Recording on the phone (9 Dec; Android beta 1338 = native #708 + web 794)"
+},
+"M-87": {
+"line": 2230,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"M-88": {
+"line": 2377,
+"section": "Audit wave 3: honest numbers (4 Dec; build 738)"
+},
+"M-89": {
+"line": 2658,
+"section": "Android native, build 687 (DIAG-1: why PLAY is not native)"
+},
+"M-90": {
+"line": 585,
+"section": "11 Dec, late: build 808, RENDER SONG / RENDER STEMS on the native engine (page side; PR into beta; native PR #802 [NEEDS FABLE REVIEW])"
+},
+"M-91": {
+"line": 2809,
+"section": "Native port, U36 T9: MIDI out from the Android test app (21 Nov; PR #275)"
+},
+"M-92": {
+"line": 2954,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-93": {
+"line": 2955,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-94": {
+"line": 3016,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-95": {
+"line": 3043,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-96": {
+"line": 3308,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"M-97": {
+"line": 2149,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-98": {
+"line": 2159,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-99": {
+"line": 2165,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-100": {
+"line": 2175,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"M-101": {
+"line": 2197,
+"section": "Android beta 1364 + desktop native.440 (9 Dec, 17:30)"
+},
+"M-102": {
+"line": 2201,
+"section": "Native #718 (9 Dec; needs a desktop test build from native 774aaa7 or later)"
+},
+"M-103": {
+"line": 2331,
+"section": "Audio change with pads (5 Dec; build 750)"
+},
+"M-104": {
+"line": 2347,
+"section": "Line Art ROWS, start-up flash, WebKit fixes (5 Dec; build 747)"
+},
+"M-105": {
+"line": 2367,
+"section": "Audit wave 6: leaks and silence (4 Dec; build 742)"
+},
+"M-106": {
+"line": 2661,
+"section": "Android native, build 687 (DIAG-1: why PLAY is not native)"
+},
+"M-107": {
+"line": 2325,
+"section": "Command bar divider (5 Dec; build 752)"
+},
+"W-1": {
+"line": 2150,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"W-2": {
+"line": 2168,
+"section": "11 Dec afternoon (builds on native 50ce2cd or later: Android release after 1466, desktop-native-test run 48867002017)."
+},
+"W-3": {
+"line": 2302,
+"section": "Native apps start on Native (5 Dec; build 757)"
+},
+"W-4": {
+"line": 2457,
+"section": "Setup: three things to install"
+},
+"W-5": {
+"line": 2340,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"W-6": {
+"line": 2462,
+"section": "Setup: three things to install"
+},
+"W-7": {
+"line": 1304,
+"section": "5 Dec: \"no put with id N\" after an audio rebuild (build 750, branch `beta-putid-race`, PR into `beta`)"
+},
+"W-8": {
+"line": 2202,
+"section": "Native #718 (9 Dec; needs a desktop test build from native 774aaa7 or later)"
+},
+"W-9": {
+"line": 2337,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"W-10": {
+"line": 2342,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"W-11": {
+"line": 2459,
+"section": "Setup: three things to install"
+},
+"W-12": {
+"line": 2338,
+"section": "Native: live engines + desktop fixes (5 Dec; Android beta 1192, desktop-native-test)"
+},
+"X-1": {
+"line": 2303,
+"section": "Native apps start on Native (5 Dec; build 757)"
+},
+"X-2": {
+"line": 2379,
+"section": "Audit wave 3: honest numbers (4 Dec; build 738)"
+},
+"X-3": {
+"line": 2385,
+"section": "Audit wave 2: close, sleep, stable (4 Dec; build 737)"
+},
+"X-4": {
+"line": 3410,
+"section": "Build 554"
+},
+"X-5": {
+"line": 3426,
+"section": "Build 552"
+},
+"X-6": {
+"line": 3405,
+"section": "Build 555 (live synths: commands and MOD on a held note)"
+},
+"X-7": {
+"line": 937,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"X-8": {
+"line": 2416,
+"section": "Pad ALT + arrows (4 Dec; build 732, re-made from #364)"
+},
+"X-9": {
+"line": 3316,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-10": {
+"line": 3474,
+"section": "New on 9 Nov (web beta, builds 536\u2013543)"
+},
+"X-11": {
+"line": 1296,
+"section": "5 Dec: eight new pump instruments: ACID, KIT, MODAL, PHASE, PRISM, VECTOR, ZIP, BREAK (build 753, branch `beta-pump-synths-8`, PR into `beta`; pump PR #14 \"wasm"
+},
+"X-12": {
+"line": 3358,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-13": {
+"line": 3399,
+"section": "Build 555 (live synths: commands and MOD on a held note)"
+},
+"X-14": {
+"line": 3402,
+"section": "Build 555 (live synths: commands and MOD on a held note)"
+},
+"X-15": {
+"line": 2120,
+"section": "Today's to-dos (owner, 5 Dec 08:12):"
+},
+"X-16": {
+"line": 2122,
+"section": "Today's to-dos (owner, 5 Dec 08:12):"
+},
+"X-17": {
+"line": 2267,
+"section": "Auto master on the native engine (5 Dec; build 769, needs the native shells with #619 + #620)"
+},
+"X-18": {
+"line": 2378,
+"section": "Audit wave 3: honest numbers (4 Dec; build 738)"
+},
+"X-19": {
+"line": 938,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"X-20": {
+"line": 940,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"X-21": {
+"line": 2228,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"X-22": {
+"line": 2355,
+"section": "MOD build 4: LS1\u2013LS8 and stable shape ids (4 Dec; build 744)"
+},
+"X-23": {
+"line": 2361,
+"section": "MOD build 3: drawn shapes (4 Dec; build 743)"
+},
+"X-24": {
+"line": 2374,
+"section": "Audit wave 5: audio thread (4 Dec; build 740)"
+},
+"X-25": {
+"line": 2729,
+"section": "Patch knobs: Knob module + KN1\u2013KN8 (22 Nov; build 663, web beta)"
+},
+"X-26": {
+"line": 3076,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-27": {
+"line": 3080,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-28": {
+"line": 3087,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-29": {
+"line": 3111,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-30": {
+"line": 3116,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-31": {
+"line": 3124,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-32": {
+"line": 3134,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-33": {
+"line": 3135,
+"section": "Desktop beta icon (19 Nov, PR on `beta-icon-swap`)"
+},
+"X-34": {
+"line": 3392,
+"section": "Build 556"
+},
+"X-35": {
+"line": 3394,
+"section": "Build 556"
+},
+"X-36": {
+"line": 3408,
+"section": "Build 554"
+},
+"X-37": {
+"line": 3413,
+"section": "Build 553"
+},
+"X-38": {
+"line": 2273,
+"section": "REC on the native engine (5 Dec; build 771, with native #623 in the app for the count-in)"
+},
+"X-39": {
+"line": 3395,
+"section": "Build 556"
+},
+"X-40": {
+"line": 3442,
+"section": "Build 548 (10 Nov morning; on the web beta)"
+},
+"X-41": {
+"line": 932,
+"section": "6 Dec, 17:45: (superseded) (beta = build 777; native = 337a8c0; signed Android beta 1261; #649 fixed, CI re-running)"
+},
+"X-42": {
+"line": 2224,
+"section": "Tonight's web builds (7 Dec; web beta)"
+},
+"X-43": {
+"line": 2386,
+"section": "Audit wave 2: close, sleep, stable (4 Dec; build 737)"
+},
+"X-44": {
+"line": 3434,
+"section": "Build 551"
+}
+}

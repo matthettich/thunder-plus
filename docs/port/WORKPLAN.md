@@ -234,6 +234,8 @@ REPORT (under 300 words): commit hashes, the gate output, anything ported "as is
 you could not port and why.
 ```
 
+**Fold bridge (14 Dec, Android).** `FoldPosture.kt` follows Jetpack WindowManager (`androidx.window:window` + `window-java` 1.3.0, callback adapter, no coroutines) for the Activity's whole life and calls the page's `window.tpSetFold({posture:'flat'|'half', orientation, top, bottom})` (hinge band in CSS px from the WebView's top) or `tpSetFold(null)` when there is no fold feature; the last state is re-sent from `onPageFinished`. Only half + horizontal turns on the web app's "Flex with Arrange" layout. Not compiled in the sandbox (no Android SDK); CI builds it. Pure mapping tested in `FoldPostureTest`.
+
 ## 7. Status (the manager keeps this current)
 
 | Stage | State | Notes |

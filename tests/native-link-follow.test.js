@@ -127,8 +127,32 @@ test('lkFollows: false for a run of the page engine, true when stopped or on a n
   const sb = pageFns(); const f = () => vm.runInContext('lkFollows()', sb);
   assert.equal(f(), true); sb.tp.on = false; assert.equal(f(), true, 'stopped'); sb.tp.on = true; sb.tp.nc = false; assert.equal(f(), false, 'page engine playing'); sb.tp.nc = true; sb.follow = false; assert.equal(f(), false);
 });
-test('build 805 pins: BUILD, sw cache, CHANGES, client v=43 (since 806)', () => {
+test('build 805 pins: BUILD, sw cache, CHANGES, client v=44 (since 806)', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 805); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.ok(/\[805, '11 Dec', \['Ableton Link can now run on the native engine/.test(PAGE));
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=43'") && H.read('sw.js').includes("'./thunder-core-client.js?v=43'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=44'") && H.read('sw.js').includes("'./thunder-core-client.js?v=44'"));
+});
+
+// build 809 (Fable review 14 Dec, F3): the page's own engine takes a PLAY while link.follow is on. With start / stop sync the page's own Link start would reach the core as a peer's start and both engines would play.
+test('build 809: a PLAY the page\'s own engine takes sends on:false first, keeps it off while that engine plays, and on:true comes back once it has stopped', async () => {
+  const r = await up({ caps: { linkFollow: true } }); let pagePlays = false; r.host.pagePlaying = () => pagePlays;
+  assert.deepEqual(lf(r).map(m => m.on), [true]);
+  assert.equal(r.NC.can('song', { _nf: true }), false); assert.deepEqual(lf(r).map(m => m.on), [true, false], 'off before the page engine starts'); assert.equal(r.NC.linkFollowOn(), false);
+  pagePlays = true; r.NC.linkFollowSync(); r.NC.linkFollowSync(); assert.equal(lf(r).length, 2, 'stays off while the page engine plays');
+  r.setNow(5000 + 60000); r.NC.linkFollowSync(); assert.equal(lf(r).length, 2, 'however long it plays');
+  pagePlays = false; r.NC.linkFollowSync(); assert.deepEqual(lf(r).map(m => m.on), [true, false, true], 'the run ended: the engine follows again');
+});
+test('build 809: a page PLAY that never starts lets go after 3 s; a PLAY the native engine takes clears the hold at once', async () => {
+  const r = await up({ caps: { linkFollow: true } }); r.host.pagePlaying = () => false;
+  r.NC.can('song', { page: true }); assert.deepEqual(lf(r).map(m => m.on), [true, false]);
+  r.setNow(5000 + 1000); r.NC.linkFollowSync(); assert.equal(lf(r).length, 2, 'inside the hold');
+  r.setNow(5000 + 3100); r.NC.linkFollowSync(); assert.deepEqual(lf(r).map(m => m.on), [true, false, true]);
+  r.NC.can('song', { page: true }); assert.equal(lf(r).pop().on, false);
+  r.emit('clock', clk); assert.equal(r.NC.can('song', {}), true); r.NC.linkFollowSync(); assert.equal(lf(r).pop().on, true, 'a native PLAY: no hold');
+});
+test('build 809 pins: BUILD, sw cache, CHANGES, the host hook, client v=44', () => {
+  const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 809); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
+  assert.match(PAGE, /\[809, '14 Dec', \['Ableton Link in the desktop app/);
+  assert.ok(PAGE.includes('pagePlaying:() => !!(tp.on && !tp.nc)'));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=44'") && H.read('sw.js').includes("'./thunder-core-client.js?v=44'"));
 });
