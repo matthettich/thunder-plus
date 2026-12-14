@@ -97,7 +97,7 @@ test('index.html: the hook is in preview(), the page keeps MIDI-only / live / ti
 test('build 801 or later, cache and client URL agree', () => {
   assert.ok(+(PAGE.match(/const BUILD = (\d+);/) || [])[1] >= 801); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 801);
   assert.match(PAGE, /const CHANGES = \[[\s\S]*?\n\s*\[801, '11 Dec'/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=44'") && H.read('sw.js').includes("'./thunder-core-client.js?v=44'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=45'") && H.read('sw.js').includes("'./thunder-core-client.js?v=45'"));
 });
 
 // ---- build 806: the SHAPE (hello caps.noteChop; native n1/note-on-chop, NOTE-ON-BRIDGE.md "The shape") ----
@@ -164,5 +164,5 @@ test('build 806: ncHandNote keeps on the page: no caps.noteChop for a shaped key
 test('build 806 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 806); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[806, '11 Dec', \['Keys played by hand on a SLICES or SYNC instrument/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=44'") && H.read('sw.js').includes("'./thunder-core-client.js?v=44'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=45'") && H.read('sw.js').includes("'./thunder-core-client.js?v=45'"));
 });

@@ -134,11 +134,11 @@ test('(a) a refusal of fx.values or fx.plan by the shell is silent: no toast, no
 });
 
 // ---- (b) a tracker command typed into a pattern during PLAY ---------------------------------------------------------------------------------
-test('(b) a CUT / RES command typed into a phrase during PLAY: no small message exists for notes; ONE whole song.load 250 ms after the last edit, which the engine adopts at the next quantum (SeqSession::publish)', async () => {
+test('(b) a CUT / RES command typed into a phrase during PLAY: no small message exists for notes; the whole song.load goes within 20 ms of the first edit (build 814; was 250 ms after the last), then one more after the 120 ms gap, which the engine adopts at the next quantum (SeqSession::publish)', async () => {
   const r = await playingWith({});
-  r.edit(S => { S.song[0] = [1]; }); await r.ck.advance(100); r.edit(S => { S.song[1] = [2]; });
-  assert.equal(small(r).length, 0, 'phrase edits have no live op'); assert.equal(r.songLoads().length, 0, 'nothing before the quiet 250 ms');
-  await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'then the whole song, once');
+  r.edit(S => { S.song[0] = [1]; }); await r.ck.advance(100); assert.equal(r.songLoads().length, 1, 'the first edit of a quiet spell: the whole song at once'); r.edit(S => { S.song[1] = [2]; });
+  assert.equal(small(r).length, 0, 'phrase edits have no live op'); assert.equal(r.songLoads().length, 1, 'the second one waits for the rest of the 120 ms gap');
+  await r.ck.advance(60); assert.equal(r.songLoads().length, 2, 'then the newest song, once'); assert.equal(r.songLoads()[1].S.song[1][0], 2);
 });
 test('(b) a refused song (too big, ...) while playing: the old one plays on and the page says so', async () => {
   const r = await playingWith({}, { verdictFor: n => (n >= 2 ? { ok: false, reasons: ['too big'] } : {}) });
