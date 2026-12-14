@@ -567,6 +567,12 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 14 Dec, late: build 814, Ctrl/⌘+◀▶ on an effect parameter changes the parameter, not the preset (branch `beta-fx-ctrl-arrows`, PR into `beta`; no audio code)
+- **Owner report (Windows):** in the cut effect with HIGH CUT (and LOW CUT) selected, Ctrl+◀▶ stepped the effect's presets. Same in the other page effects; the pump effects (TUNE) were right.
+- **Cause:** the 19 Nov rule ("Ctrl/⌘+◀▶ from anywhere in the slot steps the presets") was built by putting `pslot` on every parameter row of the page's own effects (`rowsOf('fx')`, the `TFX[..].ps` loop) and a keysDown branch that calls it. Pump effect rows never had `pslot`, so Ctrl+◀▶ fell through to `bump()` and changed the value.
+- **Fix:** the `pslot` is gone from the parameter rows (one mechanism, the pump one): Ctrl/⌘+◀▶ change the parameter (◀▶ by 1, ▲▼ by more, as before for Ctrl+▲▼) and step presets only on the › PRESET row (`pstep`, both kinds of effect). **This refines the earlier "from anywhere in its slot" rule** (HANDOVER 19 Nov, build 653). Help text updated. The chains / waves pages and pump's own windows have no such key. Ctrl and ⌘ share the one branch (tested with both).
+- **Test:** `tests/fx-ctrl-arrows-param.test.js` (source guards; real page with `TP_BROWSER_TESTS=1`: cut HIGH CUT and LOW CUT and compressor THRESHOLD change with Ctrl and Meta and load no preset; › PRESET still steps).
+
 ### 14 Dec, late: build 813, Pattern view keyboard navigation smoother on a full song (branch `beta-phrase-pattern-jank`, PR into `beta`; **NEEDS FABLE REVIEW (UI / perf touching a playback-linked view)**)
 - **Owner report (Windows, Edge, beta 808):** the phrase editor in Pattern view is "jumpy" with the keyboard (stopped too), smooth with the mouse, and smoother on an empty song. Playback reports showed no long frames while navigating.
 - **Cause (measured in headless Chrome, ELECTRO, Pattern view, stopped, a CDP trace with stacks):** every cursor move rebuilt the whole grid (`grid.innerHTML`, about 900 spans) and then forced a style + layout of it in the middle of `draw()`: `pvBusFrame` read `grid.clientWidth` before checking anything (only a song with BUSES has bus frames, which is why an empty song is smooth), and `draw()` wrote `grid.scrollTop = 0` right after the rebuild (a write that needs the layout). That was about 60 % of a key's time on the main thread; paint and style of the 900 new spans were the rest. The mouse path is the same code, but one click is one draw; a held arrow is 30 a second.
@@ -2174,6 +2180,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+**14 Dec, build 814 (Ctrl+arrows on effect parameters):**
+- [ ] **814, Windows (Ctrl) and Mac (⌘), FX screen:** open a cut effect, select HIGH CUT then LOW CUT: Ctrl/⌘+◀▶ change the value (the preset name stays). Same on one other effect's parameter (e.g. compressor THRESHOLD). On the › PRESET row Ctrl/⌘+◀▶ still step the presets.
 
 **14 Dec, build 813 (Pattern view keyboard navigation):**
 - [ ] **813, Windows desktop app / Edge, a full song (BETA-TESTING-ELECTRO), Phrase screen in PATTERN mode:** hold and tap the arrow keys (up / down / left / right, PgUp / PgDn) with the transport stopped, then while playing: the cursor moves smoothly, no jumping. Also check the phone (Android Chrome / the Fold) is not worse in Pattern view.
