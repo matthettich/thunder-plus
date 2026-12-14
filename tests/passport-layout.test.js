@@ -1,4 +1,4 @@
-// PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: the Z Fold 8 cover screen, ~476 px). Settings › Screen › PASSPORT LAYOUT, off by default; with it on, the Mobile setup and a screen of 520 px or less,
+// PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: the Z Fold 8 cover screen, ~476 px). Settings › Screen › PASSPORT LAYOUT, off by default; with it on, the Mobile setup and a screen under 600 px (the whole folded range; was 520, which missed the cover screen),
 // <html data-layout="passport">. Off, wide (unfolded 600 px and up, desktop) or on the Desktop setup: no attribute. The block is cut out of index.html and run with a fake page.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
@@ -6,11 +6,11 @@ const src = require('./helpers').read('index.html');
 const i = src.indexOf("const PASSK = "), j = src.indexOf('mqPassport.addEventListener', i); assert.ok(i > 0 && j > i, 'the passport block is in index.html');
 const code = src.slice(i, j);
 function page({stored = null, mobile = true, width = 476} = {}){
-  const root = {dataset:{}}, store = stored == null ? {} : {'thunderplus-passport-v1': stored}, mq = {matches:width <= 520};
+  const toasts = [], root = {dataset:{}}, store = stored == null ? {} : {'thunderplus-passport-v1': stored}, mq = {matches:width <= 599};
   const ctx = {document:{documentElement:root}, localStorage:{getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }},
-    matchMedia:() => mq, isMobile:() => mobile, patFit(){}, fit(){}, draw(){}, tpLog(){}};
+    matchMedia:() => mq, isMobile:() => mobile, patFit(){}, fit(){}, draw(){}, tpLog(){}, toast(m){ toasts.push(m); }, innerWidth:width};
   vm.createContext(ctx); vm.runInContext(code + '\nthis.api = {ppActive, applyPassport, setPassport, get on(){ return ppOn; }};', ctx);
-  return {root, store, mq, ...ctx.api};
+  return {root, store, mq, toasts, ...ctx.api};
 }
 test('default is off, and nothing is stored until it is switched', () => {
   const p = page(); assert.equal(p.on, false); p.applyPassport(); assert.equal(p.root.dataset.layout, undefined); assert.deepEqual(p.store, {});
@@ -20,7 +20,7 @@ test('on and narrow (Mobile setup): the attribute is set; it is kept in localSto
   assert.equal(page({stored:'1'}).on, true, 'read back at start-up');
 });
 test('on but wide (unfolded, desktop window): no attribute', () => {
-  for (const width of [521, 600, 1024, 1920]){ const p = page({stored:'1', width}); p.applyPassport(); assert.equal(p.root.dataset.layout, undefined, width + ' px'); }
+  for (const width of [600, 1024, 1920]){ const p = page({stored:'1', width}); p.applyPassport(); assert.equal(p.root.dataset.layout, undefined, width + ' px'); }
 });
 test('on and narrow but off after the switch, or on the Desktop setup: no attribute; widening takes it away', () => {
   const p = page({stored:'1'}); p.applyPassport(); assert.equal(p.root.dataset.layout, 'passport');
@@ -39,4 +39,10 @@ test('wiring and CSS: applyPlatform sets it, the row is in the Screen group, eve
   const css = rules.join('\n'); assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgb|hsl|border-radius/i);
   assert.match(src, /pvRoom = \(\) => \(vpW >= 600 \|\| ppActive\(\)\) && !spOn/);
   assert.match(src, /tight\(\) && !ppActive\(\)\) tb\.classList\.add\('tcompact'\)/);
+});
+test('switching it on says whether it applies, and why not', () => {
+  assert.match((p => (p.setPassport(true), p.toasts[0]))(page()), /on\./);
+  assert.match((p => (p.setPassport(true), p.toasts[0]))(page({width:884})), /folded cover screen.*884 px/);
+  assert.match((p => (p.setPassport(true), p.toasts[0]))(page({mobile:false})), /Mobile/);
+  assert.match((p => (p.setPassport(true), p.toasts[0]))(page({width:560})), /on\./, '560 px cover screen now counts');
 });
