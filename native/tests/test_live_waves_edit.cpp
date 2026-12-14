@@ -173,6 +173,32 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
     { LivePadConfig c4; cfgOf(voiceJson(kPlain), &c4, 0xF); POOL(l4); l4.addPad(0, c4); auto s4 = runnersOf(kNoFilter, 4), s3 = runnersOf(kNoFilter, 3);
       CHECK(l4.wavesRunners(0) == 4 && !l4.wavesSwap(0, s3.data(), 3, 1, fade) && l4.wavesSwap(0, s4.data(), 4, 1, fade) && !l4.wavesFading(0), "no lead bound: swapped, nothing fades; another count: refused"); } }
 
+  // ---- (2c) Fable review 14 Dec (F4): a pool adopted DURING a structural edit's crossfade. The pool that was swapped becomes the tail and its lead still reads the old runners (the edit message's):
+  //      the message must not come back (and the runners be freed by collect()) before that fade has ended.
+  { const std::string text = songOf(16), j0 = voiceJson(kPlain);
+    Host H(opts(0, 4096)); if (!H.h) return 1;
+    CHECK(H.song(text) == 0 && H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0 && H->play(playOpts(0)) == 0, "F4: song, pad_live wavesl, play");
+    int64_t fr = 0; std::vector<float> l0, r0;
+    bool seen = false;
+    for (int tries = 0; tries < 400 && !seen; tries++) {   // find a quantum in which the pad sounds (a lead is bound), then edit
+      l0.clear(); r0.clear(); H.run(l0, r0, 128, 128, fr);
+      if (tries < 40 || peak(l0) < 1e-3) continue;
+      const uint32_t ap = H->wavesEditsAppliedForTest(), ad = H->liveAdoptedForTest();
+      if (edit(H, "{\"op\":\"remove\",\"id\":\"f\"}", kNoFilter) != 0 || H->livePendingForTest()) { CHECK(false, "F4: the structural edit was taken without a rebuild"); break; }
+      H.run(128, 128, fr);   // the swap: the lead starts its 5 ms crossfade (two quanta at 48 kHz)
+      if (H->wavesEditsAppliedForTest() != ap + 1) { CHECK(false, "F4: the edit applied in one quantum"); break; }
+      const std::string j2 = voiceJson(kNoFilter); thunder_render_live_params m; std::memset(&m, 0, sizeof m); m.size = sizeof m; m.track_mask = 0x3;
+      CHECK(H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j2.data(), j2.size(), &m) == 0 && H->livePendingForTest(), "F4: another mask: a pool offered inside the fade");
+      { std::vector<float> a, b; H.run(a, b, 128, 128, fr); }   // the offer is adopted at the top of this quantum; the old pool (a note sounds) is the tail and still crossfades in it
+      CHECK(H->liveAdoptedForTest() == ad + 1, "F4: the offer adopted in the fade's second quantum (%u)", H->liveAdoptedForTest());
+      H->collect();
+      CHECK(H->wavesInflightForTest() > 0, "F4: the old runners are still held while the tail's lead crossfades (before the fix they came back in this quantum and collect() freed them under the tail)");
+      seen = true;
+      H.run(2048, 128, fr); H->collect();
+      CHECK(H->wavesInflightForTest() == 0, "F4: after the fade the old runners came back and were freed");
+    }
+    CHECK(seen, "F4: a sounding quantum was found");
+  }
   // ---- (3) the live host
   { const std::string text = songOf(16), j0 = voiceJson(kPlain);
     const std::string pEd = "{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":0.25}", sEd = "{\"op\":\"remove\",\"id\":\"f\"}";

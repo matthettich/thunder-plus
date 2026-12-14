@@ -724,7 +724,7 @@ void LiveHost::adoptLivePool() {
 void LiveHost::applyLiveParams() {
   if (liveParamHeld_) { if (!liveParamsBack_.push(liveParamHeld_)) return; liveParamHeld_ = nullptr; }
   if (wavesFadeHeld_) {
-    if (players_->live().wavesFading(wavesFadeHeld_->pad)) return;
+    if (players_->wavesFading(wavesFadeHeld_->pad)) return;   // (F4, 14 Dec: also while the pool that was swapped is the tail: a pool adopted during the fade must not release the old runners under it)
     LiveParamMsg* h = wavesFadeHeld_; wavesFadeHeld_ = nullptr;
     if (!liveParamsBack_.push(h)) { liveParamHeld_ = h; return; }
   }
@@ -1326,7 +1326,7 @@ int LiveHost::scopePoll(thunder_live_scope* out, float* mono, int cap) {
       for (int i = 0; i < n; i++) mono[i] = scopeBuf_[(start + (uint64_t)i) & mask].load(std::memory_order_relaxed);
       std::atomic_thread_fence(std::memory_order_acquire);
       const uint64_t w2 = scopeW_.load(std::memory_order_relaxed);
-      if (w2 - w1 + (uint64_t)n <= (uint64_t)THUNDER_LIVE_SCOPE_RING) {   // the oldest sample read was not yet overwritten
+      if (w2 - w1 + (uint64_t)n + (uint64_t)kLiveQuantum <= (uint64_t)THUNDER_LIVE_SCOPE_RING) {   // the oldest sample read was not yet overwritten (F1, 14 Dec: one quantum of room: the writer may already be storing the quantum after w2, which is not in the count yet)
         o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1;
       } else scopeLapped_++;
     }
@@ -1410,7 +1410,7 @@ int LiveHost::trackScopePoll(thunder_live_tscope* out, float* mono, int cap) {
         std::atomic_thread_fence(std::memory_order_acquire);
         const uint64_t w2 = s.w.load(std::memory_order_relaxed);
         if (s.trk.load(std::memory_order_relaxed) != tr) break;   // re-made under us: drop it
-        if (w2 - w1 + (uint64_t)n <= (uint64_t)THUNDER_LIVE_TSCOPE_RING) { o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1; }
+        if (w2 - w1 + (uint64_t)n + (uint64_t)kLiveQuantum <= (uint64_t)THUNDER_LIVE_TSCOPE_RING) { /* F1, 14 Dec: one quantum of room, as scopePoll */ o.frames = n; o.f = base + (int64_t)w1 + offPub_.load(std::memory_order_relaxed); rc = 1; }
         else s.lapped++;
       }
       if (rc == 1) { s.taken = sq; o.seq = ++s.delivered; }
