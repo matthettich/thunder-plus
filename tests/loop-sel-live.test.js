@@ -1,6 +1,6 @@
 // LOOP SEL turned on, or its selection changed, WHILE the song plays (owner, 14 Dec, Windows desktop, native engine, build 808: "only works if I stop with the playhead inside the selection and play again").
 // syncLoop (run from draw) returned at once when the play had started without a selection loop (tp.loopV ''), so the LOOP SEL button and a new selection never reached the sequencer
-// (the web engine too; LP.SEL had its own path since build 760). Build 814: syncLoop arms the Arrange selection on a running song play and sends it (setLoop -> the native client's `loop` message).
+// (the web engine too; LP.SEL had its own path since build 760). Build 815: syncLoop arms the Arrange selection on a running song play and sends it (setLoop -> the native client's `loop` message).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers');
