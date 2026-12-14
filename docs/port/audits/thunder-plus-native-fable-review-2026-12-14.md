@@ -147,7 +147,7 @@ size keeps the tuner's room (capacity = 3 periods).
   still stand as written there.
 
 ### Left to do
-1. PR of this branch into `native`: merge when every job is green (core change: Mac jobs too).
+1. PR #814 (this branch into `native`): merge when every job is green (core change: Mac jobs too).
 2. Beta PR #813 (build 809): merge when its test job is green; then sync beta into `native` (merge commit) and dispatch
    `native-android.yml` and `native-desktop.yml` with release=true so the apps carry F1, F4 and build 809.
 3. HANDOVER (beta): the 14 Dec entry gets the result and the new build links.
