@@ -28630,7 +28630,7 @@ const spCols = () => rS(0).length + 1 + (cTrack < MT && isPolyT(cTrack) ? NCOL :
 const SGK = 'thunderplus-songgrid-v1';
 let songGrid = (() => { try { return localStorage.getItem(SGK) === '1'; } catch(e){ return false; } })();
 const asongOn = () => !songGrid && view === 'tracker' && tv === 'song';
-function setSongGrid(on){ songGrid = !!on; try { localStorage.setItem(SGK, songGrid ? '1' : '0'); } catch(e){} arrSig = ''; gridHTML = null; layoutSig = ''; arrLayout(true); }   // null: the text grid is rebuilt (or emptied) on the next draw
+function setSongGrid(on){ songGrid = !!on; try { localStorage.setItem(SGK, songGrid ? '1' : '0'); } catch(e){} arrSig = ''; gridHTML = null; gridLines = null; layoutSig = ''; arrLayout(true); }   // null: the text grid is rebuilt (or emptied) on the next draw
 const midList = () => sectsOn ? MID : MID.filter(v => v !== 'sect');
 function sectVis(){
   document.querySelectorAll('#tTabs [data-v="sect"], #tMap [data-v="sect"]').forEach(b => b.hidden = !sectsOn);
@@ -28656,7 +28656,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 812;
+const BUILD = 813;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33284,14 +33284,18 @@ function gridTopBtn(){
   b.hidden = false;
   b.style.cssText = `left:${(g.left - a.left).toFixed(1)}px;top:${(r.bottom - 36 - a.top).toFixed(1)}px;width:${Math.max(30, r.left - g.left - 2).toFixed(1)}px;height:36px`;
 }
-let gridHTML = '', psetHTML = '';
+let gridHTML = '', psetHTML = '', gridTopRaf = 0, gridLines = null;   // gridLines: the lines' HTML as last drawn (a Pattern view cursor move swaps only the lines that changed)
 // BUS FRAME: a frame down each bus column in Pattern view, from its header cell's left edge to its right one and from the
 // first line that has it to the last, measured on the grid (so it scrolls with it).
 function pvBusFrame(rebuilt){
   const old = grid.querySelectorAll(':scope > .pvbframe');
+  // (14 Dec) no bus in the pattern: nothing to frame, and no layout read. Reading grid.clientWidth first forced a full style + layout of the freshly rebuilt grid in the
+  // middle of every Pattern view redraw (about 14 ms a cursor move: the jumpy navigation), and again for the writes after it.
+  if (rebuilt && !grid.querySelector('.th.pvbus.pvbl')){ grid._pvbw = null; old.forEach(e => e.remove()); return; }
   const wk = grid.clientWidth + ':' + scr.style.fontSize; if (!rebuilt && grid._pvbw === wk && old.length) return; grid._pvbw = wk;
   old.forEach(e => e.remove());
   const H = grid.querySelectorAll('.th.pvbus.pvbl'); if (!H.length) return;
+  grid._pvgeo = pvLay ? pvLay.geo : null;   // what these frames were measured for (draw() puts them back while it is the same)
   const g = grid.getBoundingClientRect(), sx = grid.scrollLeft, sy = grid.scrollTop, all = grid.querySelectorAll('.pvbus');
   const last = all[all.length - 1].getBoundingClientRect();
   for (const h of H){ let r = h.getBoundingClientRect(), right = r.right;
@@ -33534,9 +33538,21 @@ function draw(){
   const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + '">' + ln.map(spanH).join('') + '</div>');
   if (tv === 'fx' && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
   const gh = gl.join('');
-  const rebuilt = gh !== gridHTML; if (rebuilt){ gridHTML = gh; grid.innerHTML = gh; gridLit = []; pvLit.clear(); pvSp.clear(); pvLnEls = null; }
+  let rebuilt = gh !== gridHTML, pvKept = false;
+  if (rebuilt && tv === 'phrase' && gridLines && gridLines.length === gl.length && !pvLit.size && !gridLit.length && pvActive()){
+    // PATTERN VIEW CURSOR MOVE (14 Dec, owner: keyboard navigation in Pattern view jumped on a full song): a move changes the cursor's cell and the 'now' row, so only those lines (a few of the pattern's ~20) are
+    // swapped, not the whole grid (style + layout + paint of ~900 spans, ~30 ms a key). Anything that moves more than a few lines, or has a playhead mark lit in place, rebuilds as before.
+    const els = grid.querySelectorAll(':scope > .ln');
+    if (els.length === gl.length){ const ch = []; for (let i = 0; i < gl.length && ch.length <= 6; i++) if (gl[i] !== gridLines[i]) ch.push(i);
+      if (ch.length <= 6){ for (const i of ch) els[i].outerHTML = gl[i]; gridHTML = gh; gridLines = gl; pvSp.clear(); pvLnEls = null; rebuilt = false; } } }
+  if (rebuilt){
+    // PATTERN VIEW BUS FRAMES: a rebuild that moves no column puts the frames (the grid's own child divs) back as they were instead of measuring them again (pvBusFrame's reads forced a style + layout of the whole new grid).
+    const keep = pvLay && tv === 'phrase' && pvActive() && grid._pvgeo === pvLay.geo ? grid.querySelectorAll(':scope > .pvbframe') : null;
+    const kf = keep && keep.length ? [...keep] : null;
+    gridHTML = gh; gridLines = gl; grid.innerHTML = gh; gridLit = []; pvLit.clear(); pvSp.clear(); pvLnEls = null;
+    if (kf){ grid.append(...kf); pvKept = true; } }
   if (tv === 'fx') fxPaneFit(rebuilt);   // unchanged screens (most redraws while playing) skip the rebuild
-  pvBusFrame(rebuilt);
+  if (!pvKept) pvBusFrame(rebuilt);
   modScSync(rebuilt);   // MOD: the LFO scopes (nothing on any other screen)
   lfoMark();
   // The playing line: its row number lit, and the whole line inverted, like Arrange's playing blocks (owner, 19 Oct).
@@ -33545,8 +33561,12 @@ function draw(){
   const ph = pset ? pset.map(spanH).join('') : ''; if (ph !== psetHTML){ psetHTML = ph; $('tPset').innerHTML = ph; }
   // Song and Phrase page their own rows; the list screens (Inst, FX, Project) can be taller than the
   // screen, so keep the cursor's line in view.
-  if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0;
-  else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
+  if (tv === 'song' || tv === 'phrase'){
+    // (14 Dec, owner: keyboard navigation in Pattern view jumped on a full song) writing scrollTop needs the layout up to date, so right after a rebuild it forced a style + layout of the whole new grid (about 14 ms
+    // a cursor move, then another when the writes below dirtied it again). After a rebuild it is done once, in the next animation frame, before that frame's own layout (never painted in between).
+    if (!rebuilt) grid.scrollTop = 0;
+    else if (!gridTopRaf) gridTopRaf = requestAnimationFrame(() => { gridTopRaf = 0; if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0; });
+  } else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
     if (ln){ const g = grid.getBoundingClientRect(), r = ln.getBoundingClientRect(), m = r.height;
       if (r.top - m < g.top) grid.scrollTop -= g.top - r.top + m;
       else if (r.bottom + m > g.bottom) grid.scrollTop += r.bottom - g.bottom + m; } }
@@ -37415,7 +37435,7 @@ async function rowColour(y){
   if (ok == null) return;
   if (!S.rcol) S.rcol = {};
   if (sw.sel) S.rcol[y] = sw.sel; else delete S.rcol[y];
-  saveS(); arrSig = ''; gridHTML = null; draw();
+  saveS(); arrSig = ''; gridHTML = null; gridLines = null; draw();
 }
 arrGrid.addEventListener('contextmenu', e => {
   if (e.pointerType && e.pointerType === 'touch') return;
@@ -39535,6 +39555,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [813, '14 Dec', ['Pattern view: moving the cursor with the arrow keys is smoother, most of all on a full song (the whole pattern was drawn again and measured on every key; now only the lines that change are, and the bus frames stay put).']],
   [812, '14 Dec', ['Unfolded layout: Current / Flat grip (Settings › Screen): on the unfolded Fold held wide, Flat grip puts the pad\'s keys down both side edges for two thumbs, with a slim Arrange column and a tall Pattern view in the middle and nothing on the crease.']],
   [811, '14 Dec', ['Flex with Arrange (Settings › Screen, off by default): with the Fold half-open, Arrange and the Pattern view sit above the hinge and a row of mute / solo buttons plus the pad below it. The Android app tells the page when the phone is half-open (needs the next Android build).']],
   [810, '14 Dec', ['Passport layout (Settings › Screen): it now works on the whole folded screen (it only switched on at 520 px or narrower), and switching it on tells you if it cannot apply where you are (unfolded, or not the Phone setup).']],
@@ -40849,7 +40870,8 @@ function pvLines(c, L, cc, rsel, playRows){
   if (c.y >= 0 && !(c.pg && followOn && tp.on)){ c.pg = false; if (c.y < c.top) c.top = c.y; if (c.y > c.top + VR - 1) c.top = c.y - VR + 1; }   // (c.pg: EDIT WHILE FOLLOWING)
   c.top = clamp(c.top, 0, Math.max(0, rowsN - VR));
   const CG = G.find(g => g.cur); if (c.y >= 0 && !CG.C.includes(c.x)) c.x = pvNear(CG.C, c.x);
-  pvLay = {y:Y, song:tp.mode === 'song', top:c.top, n:Math.max(0, Math.min(rowsN, c.top + VR) - c.top), cols:G.filter(g => !g.fold && g.ph >= 0).map(g => ({t:g.t, ph:g.ph, len:g.len}))};   // PER-TRACK PLAYHEAD: what each column shows
+  const geo = G.map(g => g.fold ? 'f' + g.t + '-' + g.t1 : g.t + ':' + g.w + ':' + g.len + (g.bus ? 'b' + busCls(g.t) : '')).join(',') + '|' + Math.max(0, Math.min(rowsN, c.top + VR) - c.top) + '|' + scr.style.fontSize + '|' + pvRHnow + '|' + [innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('x');   // what moves a bus frame (not the cursor)
+  pvLay = {geo, y:Y, song:tp.mode === 'song', top:c.top, n:Math.max(0, Math.min(rowsN, c.top + VR) - c.top), cols:G.filter(g => !g.fold && g.ph >= 0).map(g => ({t:g.t, ph:g.ph, len:g.len}))};   // PER-TRACK PLAYHEAD: what each column shows
   // Lines are made of spans only, so a tap finds its track by position: pvMap[line][span] = {t, x, y} (null: not another track).
   const map = pvMap = [], rnW = rS(0).length, curLen = plen(cPhrase);
   let ln = null, lm = null;
