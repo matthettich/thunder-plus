@@ -16313,6 +16313,16 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); e.stopImmediatePropagation();
   if (!e.repeat){ if (tp.on) tStopUser(); else tStart('song', {row:songRow()}); } }, true);
 window.addEventListener('keyup', e => { if (spaceBtn(e)){ e.preventDefault(); e.stopImmediatePropagation(); } }, true);   // the click a button fires on Space keyUP
+/* KEYS BACK AFTER ANOTHER APP (14 Dec, owner, Windows desktop app: after switching to another window and back, Space and other keys were often ignored). typing() leaves a focused <select> or picker button its own keys, so a
+   select focused before the user left kept Space (and the arrows) when they came back. When the window gets focus again (or the page becomes visible), a focused select / picker is let go (blur), so the keys are the app's
+   again; a text field (the user may be mid-word), an open dialog / menu and a frame (the chains / waves editors) are left alone. The Electron shell also hands focus to the page (electron/main.js, BrowserWindow 'focus'). */
+function keysBack(){
+  const a = document.activeElement; if (!a || a === document.body || a === document.documentElement || !a.matches) return;
+  if (!a.matches('select, .pickbtn') || sxMenuEl || askOpen || pbOpen || a.closest('[role=dialog]:not(#gset), [aria-modal=true], .ask, .swapov, .pbs, #gfile, #gedit')) return;
+  a.blur();
+}
+window.addEventListener('focus', keysBack);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keysBack(); });
 window.addEventListener('keydown', e => {
   if (sxMenuEl || typing(e)) return;
   const open = TOPM.find(([, g]) => !$(g).hidden), act = document.activeElement;
@@ -28661,7 +28671,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 816;
+const BUILD = 817;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39578,6 +39588,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [817, '14 Dec', ['Desktop app (Windows): after switching to another window and back, Space and the other keys work again (a focused list or picker is let go, and the window hands the keyboard to the page).']],
   [816, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.','LOOP SEL: pressing it, or changing the selected rows, while the song plays now takes effect at once (on both engines); it used to need a stop and play. Under a loop, a track with a block only every few rows now plays it only on those rows (it used to play its block on every pass).']],
   [815, '14 Dec', ['SONG tab (computer): one click opens the Phrase screen with Arrange beside it, a second click opens the Song screen. On the Phone setup and the passport layout one click still goes as before.']],
   [814, '14 Dec', ['FX: Ctrl/⌘ + ◀▶ on an effect parameter (HIGH CUT and LOW CUT in the cut effect, and every other effect) now changes that parameter, as in the pump effects; they step the presets only on the › PRESET row.']],
