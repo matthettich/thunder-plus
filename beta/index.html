@@ -1514,6 +1514,78 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
   body.mob.inpad .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}   /* nothing else is on the line in the pad input (the keys input keeps its OCT / TRANSP there); it stays in the layout, not display:none, so patFit() still measures the tabs */
   body.mob.inpad .ttabbar .ttabs{border-bottom:0}   /* the bar's own bottom line stays: one line, not two */
 }
+/* FLEX WITH ARRANGE (owner, 14 Dec: Z Fold 8 half-open; the switch and the condition are `flxActive()`: setting on, Mobile setup, hinge horizontal). Every rule is under :root[data-flex="arrange"], so with the setting off,
+   flat or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The tracker body ends at the hinge (--flex-body-h), the hinge band (--hinge-h) stays empty, and the mute / solo row
+   and the pad sit below it; the pad keeps its keys and size (the keys must stay where two thumbs reach them). */
+.tflexms{display:none}
+:root[data-flex="arrange"] .tbody{flex:none; height:var(--flex-body-h, 40vh); min-height:0; margin-bottom:var(--hinge-h, 0px); overflow:hidden}
+:root[data-flex="arrange"] body:not(.asong) .tarr{width:290px !important; max-width:290px !important}
+:root[data-flex="arrange"] .tstage{display:none !important}
+:root[data-flex="arrange"] .tflexms:not([hidden]){display:grid; grid-template-columns:repeat(var(--n, 16), minmax(0, 1fr)); grid-template-rows:1fr 1fr; grid-auto-flow:column; gap:4px; flex:1 1 auto; min-height:64px; max-height:200px; padding:8px 12px; background:var(--side); border-top:1px solid var(--line); touch-action:manipulation}
+:root[data-flex="arrange"] .tflexms button{min-width:0; min-height:0; padding:0; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font-size:var(--fs-2); font-weight:700; letter-spacing:0; box-shadow:none}
+:root[data-flex="arrange"] .tflexms button.fm.on{background:var(--rec); color:var(--inv); border-color:var(--rec)}
+:root[data-flex="arrange"] .tflexms button.fs.on{background:var(--pl); color:var(--inv); border-color:var(--pl)}
+/* FLAT GRIP (owner, 14 Dec: "Unfolded layout: Current / Flat grip"; the Z Fold 8 unfolded, landscape as it opens, ~4:3). The switch and the condition are `ufActive()`: setting on, Mobile setup, 600 px or wider, landscape.
+   Every rule is under :root[data-unfold="flatgrip"], so CURRENT, a computer, folded and upright change nothing. Only the skin's own variables, no colours, no rounded corners. The pad's keys and the command bar's buttons are
+   the SAME elements with the same handlers, only moved: the tracker becomes one grid, 3 key columns | Arrange + screen | 3 key columns, and the bars between (.tcmd, .tctl, .tpad, .dpad, .keys) stop being boxes
+   (display: contents) so their buttons are placed straight into it. The middle (Arrange + the Pattern view) spans the crease; no key sits on it. Pad input only (body.inpad); the Keys input is as before. */
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]){--fgk:46px; --fgu:36px; --fgg:8px; display:grid; padding-inline:10px; column-gap:var(--fgg); row-gap:var(--fgg);
+  grid-template-columns:repeat(3, var(--fgk)) minmax(0, 1fr) repeat(3, var(--fgk));
+  grid-template-rows:auto repeat(3, var(--fgu)) minmax(0, 1fr) repeat(4, var(--fgk)) auto; padding-bottom:12px}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .ttabbar{grid-column:1 / -1; grid-row:1; margin-inline:-10px}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .tbody{grid-column:4; grid-row:2 / 10; min-width:0; min-height:0}
+/* the two key panels: a hairline down the inner edge of each, in the skin's own line colour */
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::before, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::after{content:""; grid-row:2 / 10; pointer-events:none}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::before{grid-column:1 / 4; margin:0 -4px 0 -10px; border-right:1px solid var(--line)}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::after{grid-column:5 / 8; margin:0 -10px 0 -4px; border-left:1px solid var(--line)}
+:root[data-unfold="flatgrip"] body.mob.inpad .tcmd.cpad:not(.cmini):not([hidden]), :root[data-unfold="flatgrip"] body.mob.inpad .tctl, :root[data-unfold="flatgrip"] body.mob.inpad .tctl > .tpad,
+:root[data-unfold="flatgrip"] body.mob.inpad .tpad > .dpad, :root[data-unfold="flatgrip"] body.mob.inpad .tpad > .keys{display:contents}
+:root[data-unfold="flatgrip"] body.mob.inpad :is(.dpad > span, .keys > .ksp, .tcmd .cmtag, #tInlPad){display:none}
+:root[data-unfold="flatgrip"] body.mob.inpad .tctl > #tDeck:not([hidden]){grid-column:4; grid-row:10}
+/* the pad's keys: the same size feel (46 px squares), SOLO / MUTE / SAVE shown as on the unfolded pad */
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k{width:auto; height:auto; min-width:0; overflow:hidden; white-space:nowrap}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad :is(#kMute, #kSolo, #kSave){display:inline-flex}
+/* LEFT edge: SHIFT ALT SEL, then the arrows (rows 7 to 9); the command bar's edit keys above them (rows 2 to 4) */
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:1; grid-row:7}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:2; grid-row:7}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=sel]{grid-column:3; grid-row:7; height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=up]{grid-column:2; grid-row:8}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=left]{grid-column:1; grid-row:9}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=down]{grid-column:2; grid-row:9}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:9}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:1; grid-row:4}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cldn]{grid-column:2; grid-row:4}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=mpat]{grid-column:3; grid-row:4}
+/* RIGHT edge: SAVE SOLO MUTE / SEMI - SEMI + GEN / CLR STOP LOOP / EDIT PLAY (rows 6 to 9); the command bar's steps above (rows 2 to 4) */
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:6}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:6; grid-row:6}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:7; grid-row:6}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:5; grid-row:7}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:6; grid-row:7}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:7}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:5; grid-row:8; height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){display:inline-flex; grid-column:6; grid-row:8; height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:7; grid-row:8}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:6; grid-row:9}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:9}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:5; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:6; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:7; grid-row:2}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:5; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:6; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:3}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){display:inline-flex; grid-column:5; grid-row:4}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){display:inline-flex; grid-column:6; grid-row:4}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0}
+/* a slim Arrange column beside the Pattern view (always shown: arrLayout), and the screen between the key panels takes the rest */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tarr{width:216px}
+/* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
    (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
@@ -3818,6 +3890,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </aside>
   </div>
   <div class="tcmd" id="tCmd" role="toolbar" aria-label="Commands" hidden></div>
+  <div class="tflexms" id="tFlexMS" role="group" aria-label="Mute and solo tracks" hidden></div>
   <div class="tctl">
     <div class="tdeck" id="tDeck" hidden>
       <div class="dkgrip" id="dkGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the panel" title="Drag to resize · double-click: default height"></div>
@@ -8790,6 +8863,77 @@ function ppWhyOff(){ return !isMobile() ? 'needs the Phone (Mobile) setup' : !mq
 function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw();
   if (ppOn){ const why = ppWhyOff(); toast(why ? 'Passport layout saved, but it ' + why + '.' : 'Passport layout on.'); } }   // (14 Dec, owner: the toggle seemed to do nothing) say why when it cannot apply
 mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
+/* FLEX WITH ARRANGE (owner, 14 Dec: Galaxy Z Fold 8 half-open / Flex mode, the hinge running across the middle of the unfolded screen). Settings > Screen > FLEX WITH ARRANGE, off by default, kept in localStorage.
+   Active only when the setting is ON, the Mobile setup AND the phone is half-open with a HORIZONTAL hinge. The fold state comes from either source:
+   - native Android (Jetpack WindowManager FoldingFeature) calls window.tpSetFold({posture:'flat'|'half', orientation:'horizontal'|'vertical', top:px, bottom:px}) with the hinge band in CSS px from the top of the page
+     (null clears it); only posture 'half' with orientation 'horizontal' counts, and the native state wins over the web one while it is set;
+   - the web: Chrome's viewport segments (matchMedia('(vertical-viewport-segments: 2)'), window.viewport.segments, or env(viewport-segment-*)); the Device Posture API (navigator.devicePosture 'continuous') says flat.
+   Active: <html data-flex="arrange"> and --hinge-top / --hinge-h (px) for the CSS: the top half is the compact Arrange column beside the Pattern view, the bottom half the mute / solo row and the pad (the pad keeps its
+   keys); nothing sits in the hinge band. Every rule is under :root[data-flex="arrange"]: off, flat or not Mobile, nothing changes. */
+const FLXK = 'thunderplus-flexarr-v1';
+let flxOn = (() => { try { return localStorage.getItem(FLXK) === '1'; } catch(e){ return false; } })(), flxNative = null, flxWeb = null;
+const flxNum = v => typeof v === 'number' && isFinite(v);
+function flxBandOf(n){ return n && n.posture === 'half' && n.orientation === 'horizontal' && flxNum(n.top) && flxNum(n.bottom) && n.bottom >= n.top && n.top > 0 ? {top:n.top, bottom:n.bottom} : null; }
+const flxBand = () => flxNative ? flxBandOf(flxNative) : flxWeb;
+const flxActive = () => flxOn && isMobile() && !!flxBand();
+function flxReadWeb(){
+  let b = null;
+  try {
+    const mq = matchMedia('(vertical-viewport-segments: 2)'), dp = typeof navigator !== 'undefined' && navigator.devicePosture;
+    if (mq && mq.matches && !(dp && dp.type === 'continuous')){
+      const sg = typeof window !== 'undefined' && window.viewport && window.viewport.segments;
+      if (sg && sg.length === 2 && flxNum(sg[0].bottom) && flxNum(sg[1].top)) b = {top:sg[0].bottom, bottom:sg[1].top};
+      else if (document.body){   // env(viewport-segment-*): the band is segment 0's bottom to segment 1's top
+        const pr = css => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;left:0;width:1px;height:1px;visibility:hidden;pointer-events:none;top:' + css; document.body.append(e); const y = e.getBoundingClientRect().top; e.remove(); return y; };
+        const t = pr('env(viewport-segment-bottom 0 0, 0px)'), bt = pr('env(viewport-segment-top 0 1, 0px)'); if (t > 0 && bt >= t) b = {top:t, bottom:bt};
+      }
+    }
+  } catch(e){}
+  return b;
+}
+function flxApply(){
+  const R = document.documentElement, on = flxActive(), k = on ? flxBand() : null;
+  if (on){ R.dataset.flex = 'arrange'; R.style.setProperty('--hinge-top', k.top + 'px'); R.style.setProperty('--hinge-h', (k.bottom - k.top) + 'px'); flxBodyH(); }
+  else { delete R.dataset.flex; R.style.removeProperty('--hinge-top'); R.style.removeProperty('--hinge-h'); R.style.removeProperty('--flex-body-h'); const m = $('tFlexMS'); if (m) m.hidden = true; }
+  return on;
+}
+// The tracker body (Arrange + the screen) ends at the hinge's top edge: its height is that edge minus where the body starts.
+function flxBodyH(){ const b = document.querySelector('.tbody'), k = flxBand(); if (!b || !k || !b.offsetParent) return; const R = document.documentElement; R.style.removeProperty('--flex-body-h'); const y = b.getBoundingClientRect().top; R.style.setProperty('--flex-body-h', Math.max(120, Math.round(k.top - y)) + 'px'); }
+function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); } }
+function setFlexArr(on){ flxOn = !!on; try { localStorage.setItem(FLXK, flxOn ? '1' : '0'); } catch(e){ tpLog('flex setting not saved', e); } flxRelayout(); }
+window.tpSetFold = st => { flxNative = st && typeof st === 'object' ? st : null; flxRelayout(); };   // the native side's hook (see above)
+const flxSyncWeb = () => { flxWeb = flxReadWeb(); flxRelayout(); };
+try { matchMedia('(vertical-viewport-segments: 2)').addEventListener('change', flxSyncWeb); if (navigator.devicePosture) navigator.devicePosture.addEventListener('change', flxSyncWeb); } catch(e){}
+// The mute / solo row in the bottom half: one column a track, M above S; the same actions as the meters (a tap mutes, soloTrack solos); redrawn from draw()
+let flxSig = '';
+function flxSync(){
+  const m = $('tFlexMS'); if (!m) return; const on = flxActive(); if (m.hidden === on) m.hidden = !on; if (!on) return;
+  const n = ntr(), sig = n + ':' + S.mix.slice(0, n).map(q => (q && q.mute ? 'm' : '') + (q && q.solo ? 's' : '') + '.').join('');
+  if (sig === flxSig) return; flxSig = sig;
+  if (m.children.length !== n * 2){
+    m.textContent = ''; m.style.setProperty('--n', n);
+    for (let t = 0; t < n; t++){
+      const a = el('button', 'fm', 'M' + d2(t + 1)), b = el('button', 'fs', 'S' + d2(t + 1)); a.type = b.type = 'button';
+      a.setAttribute('aria-label', 'Mute track ' + (t + 1)); b.setAttribute('aria-label', 'Solo track ' + (t + 1));
+      a.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setMute(q, !q.mute); mixChanged(); draw(); });
+      b.addEventListener('click', () => soloTrack(t));
+      m.append(a, b);
+    }
+  }
+  for (let t = 0; t < n; t++){ const q = S.mix[t] || {}; const a = m.children[t * 2], b = m.children[t * 2 + 1]; a.classList.toggle('on', !!q.mute); b.classList.toggle('on', !!q.solo); a.setAttribute('aria-pressed', !!q.mute); b.setAttribute('aria-pressed', !!q.solo); }
+}
+flxWeb = flxReadWeb();
+/* UNFOLDED LAYOUT: CURRENT / FLAT GRIP (owner, 14 Dec: the Z Fold 8 unfolded, landscape as it opens, ~4:3). Settings › Screen › UNFOLDED LAYOUT, CURRENT by default, kept in localStorage. FLAT GRIP AND the Mobile setup AND a
+   landscape screen 600 px or wider: <html data-unfold="flatgrip"> and the CSS block "FLAT GRIP" re-flows the tracker (keys down both side edges, a slim Arrange column, a tall Pattern view, nothing on the crease). Same elements,
+   same handlers, only moved. CURRENT (or a computer, or a phone held upright / folded): no attribute, nothing changes. Never at the same time as the passport layout (that is 520 px or less). */
+const UFK = 'thunderplus-unfold-v1', mqUnfold = matchMedia('(min-width:600px) and (orientation:landscape)');
+let ufOn = (() => { try { return localStorage.getItem(UFK) === '1'; } catch(e){ return false; } })();
+const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; }
+function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } applyUnfold();
+  if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
+  patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
+mqUnfold.addEventListener('change', () => { applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } });
 const noChains = () => isMobile() && !mobCh && !mqUnfolded.matches, noWaves = () => isMobile() && !mobWv;
 const noEdFor = v => v === 'chains' ? noChains() : v === 'waves' ? noWaves() : false;
 function setMobEd(kind, on){
@@ -8838,6 +8982,8 @@ function applyPlatform(){
     ...(noChains() ? [] : [['chains', 'Chains']])], () => view, setView);
   synDesk();   // Desktop's three-column synth page, or the usual one on Mobile
   applyPassport();   // (14 Dec, owner) the passport layout's attribute follows the setup too
+  applyUnfold();   // (14 Dec, owner) so does the flat grip layout's
+  try { flxApply(); } catch(e){}   // FLEX WITH ARRANGE: it needs the Mobile setup
 }
 $('ckMobile').addEventListener('change', e => setPlatform(e.target.checked ? 'mobile' : 'desktop'));
 $('ckMobCh').addEventListener('change', e => setMobEd('chains', e.target.checked));
@@ -28510,7 +28656,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 810;
+const BUILD = 812;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29720,6 +29866,10 @@ function projRows(){
       info:() => 'On Phrase with Arrange beside it: tap or click Arrange (or SHIFT+◀) and the keys, pad and command row work on the song there, as on the Song screen, while the phrase follows the block under the song cursor (PIN keeps it). Tap the phrase (or SHIFT+▶) to edit it again. OFF: a tap on a block opens its phrase, as before'},
     {l:'PASSPORT LAYOUT', ck:'Passport foldable layout', get:() => ppOn ? 1 : 0, set:v => setPassport(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 cover screen
       info:() => 'For the Galaxy Z Fold 8 cover screen (about 476 px wide), Phone layout only, folded only: full tab names (PROJECT, MOD), the command bar back in full (LOOP play, LP.SEL, INS), and the Pattern view with four tracks. Off: the folded layout as before. Unfolded and on a computer nothing changes.'},
+    {l:'UNFOLDED LAYOUT', ck:'Unfolded layout: Current / Flat grip', get:() => ufOn ? 1 : 0, set:v => setUnfold(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'FLAT GRIP' : 'CURRENT',   // (owner, 14 Dec) Z Fold 8 unfolded, landscape
+      info:() => 'For the Galaxy Z Fold 8 unfolded and held wide (landscape, as it opens), Phone layout only. FLAT GRIP: the pad\'s keys down both side edges for two thumbs (arrows, SHIFT, ALT, SEL on the left; SEMI, GEN, CLR, STOP, LOOP, EDIT, PLAY on the right), a slim Arrange column always showing and a tall Pattern view in the middle, nothing on the crease. CURRENT: the layout as before. Folded, upright and on a computer nothing changes.'},
+    {l:'FLEX WITH ARRANGE', ck:'Flex with Arrange (half-open Fold)', get:() => flxOn ? 1 : 0, set:v => setFlexArr(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 half-open (Flex mode)
+      info:() => 'For the Galaxy Z Fold 8 half-open (Flex mode, the hinge across the middle), Phone layout only: above the hinge a narrow Arrange column beside the Pattern view; below it a row of mute and solo buttons for the tracks, then the pad (its keys stay where they are). Nothing sits on the hinge. Off, flat or on a computer nothing changes.'},
     {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Folded phones, where Arrange doesn’t fit beside the phrase: the song row being edited, plus the rows above and below, over the phrase. Tap it and the arrows move through the song with the phrase following. Tap the phrase to edit it again.'},
     {l:'INST LIST', ck:'Show instrument list', get:() => inlOn ? 1 : 0, set:v => setInl(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
@@ -33209,6 +33359,7 @@ function draw(){
   if (arrPlace()) scheduleRefit(false);   // Arrange moved into (or out of) the Song screen: size the text again next frame
   if (spSync()) fit();   // SIMPLE PHRASE: on or off for this screen, so the phrase is sized again (and Arrange hides)
   pvSync();   // PATTERN VIEW: its buttons and bar, and the text size when it turns on or off
+  flxSync();   // FLEX WITH ARRANGE: the mute / solo row (only while it is active)
   { const m = S.mix[dkTrack()], a = $('kMute'), b = $('kSolo'); if (a) a.classList.toggle('lt', !!(m && m.mute)); if (b) b.classList.toggle('lt', !!(m && m.solo)); }
   { const mu = S.mix.some(x => x && x.mute), so = S.mix.some(x => x && x.solo), a = $('kMute'), b = $('kSolo'); if (a) a.classList.toggle('any', mu); if (b) b.classList.toggle('any', so);   // (12 Nov, owner: the pad's MUTE / SOLO also light while ANY track is muted / soloed, a ring, the fill stays for this track)
     const E = $('tSub'), cm = S.mix[cTrack]; if (E){ E.classList.toggle('msS', tv === 'phrase' && !!(cm && cm.solo)); E.classList.toggle('msM', tv === 'phrase' && !!(cm && cm.mute && !cm.solo)); } }   // the pad's MUTE / SOLO show this track's state
@@ -36354,8 +36505,9 @@ const arrMax = () => { const side = document.querySelector('.tside'), sw = side 
 // (and once a second as a backstop), so it follows the Fold opening and closing with the app already running.
 function arrLayout(force){
   const de = document.documentElement, w = Math.max(innerWidth, de.clientWidth), h = Math.max(innerHeight, de.clientHeight);
-  const key = [w, h, arrMode, arrW, view].join(':'); if (!force && key === arrKey) return false; arrKey = key;
-  const vis = arrMode === 2 || (arrMode === 1 && w >= 600 && h >= 500), B = document.body.classList;
+  const fx = flxActive(), key = [w, h, arrMode, arrW, view, fx ? JSON.stringify(flxBand()) : ''].join(':'); if (!force && key === arrKey) return false; arrKey = key;
+  if (fx) flxBodyH();   // FLEX WITH ARRANGE: the body ends at the hinge
+  const vis = fx || arrMode === 2 || (arrMode === 1 && w >= 600 && h >= 500) || ufActive(), B = document.body.classList;   // (owner, 14 Dec) flat grip: the slim Arrange column always shows
   B.toggle('arrvis', vis); B.toggle('arrnarrow', vis && w < 1100); B.toggle('arrsmall', w < 900); B.toggle('arrtiny', w < 600);
   arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : '';
   arrSig = ''; arrCurY = -1; fit(); draw(); return true;
@@ -36794,8 +36946,8 @@ function arrSize(){
   const W = arrGrid.clientWidth, cwFit = (W - (sm ? 12 : 16) - RNW - nSp * SP - (NA + mx + nSp) * (sm ? 1 : 2)) / (NA + mx);
   arrFitW = cwFit;
   // BIGGER CELLS ON TOUCH: raise the zoom to the one that makes a cell 28 px wide, and the rows to 24 px; Off or a mouse: as before.
-  const bigOn = bigCellsOn && !arrDeskZ();
-  arrBigFloor = bigOn ? Math.min(6, 28 / Math.max(6, cwFit)) : 0;
+  const flxZ = flxActive() && !asongOn(), bigOn = (bigCellsOn && !arrDeskZ()) || flxZ;   // FLEX WITH ARRANGE: eight track columns show in the compact panel, the rest scroll sideways
+  arrBigFloor = flxZ ? Math.max(1, (NA + mx) / 8) : bigOn ? Math.min(6, 28 / Math.max(6, cwFit)) : 0;
   if (bigOn && arrBigFloor > 1 && arrZoom < arrBigFloor - 0.005){ if (arrBigPre == null) arrBigPre = arrZoom; arrZoom = arrBigFloor; }
   else if (!bigOn && arrBigPre != null){ arrZoom = arrBigPre; arrBigPre = null; }
   if (arrZoom > arrZMax()) arrZoom = arrZMax();   // a zoom saved on a smaller screen
@@ -39383,6 +39535,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [812, '14 Dec', ['Unfolded layout: Current / Flat grip (Settings › Screen): on the unfolded Fold held wide, Flat grip puts the pad\'s keys down both side edges for two thumbs, with a slim Arrange column and a tall Pattern view in the middle and nothing on the crease.']],
+  [811, '14 Dec', ['Flex with Arrange (Settings › Screen, off by default): with the Fold half-open, Arrange and the Pattern view sit above the hinge and a row of mute / solo buttons plus the pad below it. The Android app tells the page when the phone is half-open (needs the next Android build).']],
   [810, '14 Dec', ['Passport layout (Settings › Screen): it now works on the whole folded screen (it only switched on at 520 px or narrower), and switching it on tells you if it cannot apply where you are (unfolded, or not the Phone setup).']],
   [809, '14 Dec', ['Ableton Link in the desktop app: when a song plays on the web engine instead of the native one (for example after the native engine stopped on that song) with start / stop sync on, the native engine no longer starts the song as well.']],
   [808, '11 Dec', ['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine: the app renders the song with the pads, effects and mastering it already plays and writes the file itself (on a computer where you chose to save it, on the phone through the save dialog), with the progress bar and Cancel as before. Long songs and many stems no longer have to fit in the page\u2019s memory. Needs an app build that has it; otherwise, and on the web, the page renders as before.']],
@@ -39989,7 +40143,7 @@ const SHEETS = {
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
   screen:{title:'Screen', about:'Size, panels, the Song and Phrase screens, look and hints', groups:[
-    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT']],
+    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'FLEX WITH ARRANGE']],
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
@@ -40371,7 +40525,7 @@ function pvSave(){ try { localStorage.setItem(PVUK, JSON.stringify({m:pvMode, fx
 function setPv(on){ pvOn = !!on; try { localStorage.setItem(PVK, pvOn ? '1' : '0'); } catch(e){} draw(); }
 // It needs width: the computer and the unfolded Fold. On the folded phone the buttons are hidden and Phrase is as before.
 let vpW = innerWidth, vpH = innerHeight; addEventListener("resize", () => { vpW = innerWidth; vpH = innerHeight; });   // (13 Nov) read once per resize: pvActive() runs dozens of times a redraw and innerWidth can force a layout on a phone
-const pvRoom = () => (vpW >= 600 || ppActive()) && !spOn;   // (owner, 14 Dec) the passport layout's cover screen has room for four tracks   // SIMPLE PHRASE: the plain phrase only
+const pvRoom = () => (vpW >= 600 || ppActive() || flxActive()) && !spOn;   // (owner, 14 Dec) the passport layout's cover screen has room for four tracks   // SIMPLE PHRASE: the plain phrase only
 const pvActive = () => pvOn && pvMode && view === 'tracker' && tv === 'phrase' && pvRoom() && (cTrack < ntr() || cTrack === MT);
 // Text size: sized to show about PVW characters across (the phrase is sized for 52), but no smaller than 11px, and tall
 // enough for its three header lines and 16 rows.
@@ -40379,7 +40533,7 @@ const PVW = 112, PVLINES = 19;
 let pvFitWas = false;
 function pvFit(fs, W){
   pvFitWas = pvActive(); if (!pvFitWas) return fs;
-  let f = Math.min(fs, Math.max(11, W / (PVW * CW)));
+  let f = Math.min(fs, Math.max(ufActive() ? 9 : 11, W / (PVW * CW)));   // (owner, 14 Dec) flat grip: the middle is narrow between the key panels, so down to 9 px (four tracks)
   for (let i = 0; i < 6; i++){
     scr.style.fontSize = f.toFixed(2) + 'px';
     const gh = grid.clientHeight, n = gh / (f * 1.3);
