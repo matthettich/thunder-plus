@@ -567,6 +567,22 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 ## To-do (owner's list: keep it current; newest dated entries below have the details)
 
+### 14 Dec, 14:30 MST: PICK UP HERE (Windows desktop testing session; beta = build 814 (#825 merged); open: #824 passport-header ALSO numbered 814: renumber it before merging)
+Owner tested beta 808 on the Windows desktop app (native engine on). Playback reports looked healthy (native clock steady, no underruns during play; the `underrun ×N` count only grows while idle before PLAY, probably an idle-counter artefact; fxLat 91 ms vs "heard 50 ms" unexplained; one long frame at PLAY). Reports from that session, and where each went (Sonnet agents, all with merge-when-green permission):
+- **Done, merged:** build 813 Pattern view keyboard jank (NEEDS FABLE REVIEW); build 814 Ctrl/⌘+◀▶ on effect parameters (cut HIGH / LOW CUT). Entries below.
+- **Agent A queue (UI, branched off beta, may still be running or unfinished):**
+  1. SONG button: one click -> Phrase screen with Arrange showing; a second click while there -> Song screen (desktop / wide layouts; folded / passport keep one click -> Song).
+  2. Keyboard ignored after returning from another app (Space doesn't stop the song): restore focus to the app on window focus, transport keys at window level, Electron `webContents.focus()`.
+  3. Fast double-click on an empty Arrange / Song cell jumps to another track (slow double-click correctly makes a phrase): keep the first click's target.
+  4. Pattern view: any track with content anywhere in the song stays expanded and in view; tracks empty in the whole song may stay collapsed. Cache "has content" (invalidate on edit), no per-key song scans.
+  5. Logged only: Synth page preset menu layout shift (see 813 entry).
+- **Agent B queue (timing, native engine path; PRs into beta and / or native, [NEEDS FABLE REVIEW]):**
+  1. While playing, a new note, preset change or instrument change is heard only a whole loop later (Windows native). Make edits reach the engine at once; presets / instruments apply immediately.
+  2. Loop selection (LOOP SEL / LP.SEL) only takes effect after stopping inside the selection and pressing PLAY again: send loop range / enable changes to the engine immediately; jump into the range at the next boundary like the web engine.
+  3. A sparse track (phrase every 3rd bar) plays its phrase on every pass under a loop selection: all tracks follow the same song rows, empty rows silent (the owner's wrap rule).
+- **To pick up:** check open PRs and branches (`gh api 'repos/matthettich/thunder-plus/pulls?state=open'`) for agent A / B work; finish or redo any queue item with no merged PR; renumber #824; add punch-list items for anything merged; then send the owner the rolling beta web + Windows desktop (and Android, if native changed) test links.
+- **Also seen, not queued:** idle underrun counter; fxLat vs heard-latency mismatch; Play-time long frame (120-240 ms); key auto-repeat not coalesced; "native core client: on" logged as an error; "shell build not reported".
+
 ### 14 Dec, late: build 814, Ctrl/⌘+◀▶ on an effect parameter changes the parameter, not the preset (branch `beta-fx-ctrl-arrows`, PR into `beta`; no audio code)
 - **Owner report (Windows):** in the cut effect with HIGH CUT (and LOW CUT) selected, Ctrl+◀▶ stepped the effect's presets. Same in the other page effects; the pump effects (TUNE) were right.
 - **Cause:** the 19 Nov rule ("Ctrl/⌘+◀▶ from anywhere in the slot steps the presets") was built by putting `pslot` on every parameter row of the page's own effects (`rowsOf('fx')`, the `TFX[..].ps` loop) and a keysDown branch that calls it. Pump effect rows never had `pslot`, so Ctrl+◀▶ fell through to `bump()` and changed the value.
