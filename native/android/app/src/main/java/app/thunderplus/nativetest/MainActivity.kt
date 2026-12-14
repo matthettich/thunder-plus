@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private val kFrontGraceMs = 4000L   // F4d: how long the background ring depth is kept after the app is visible again (GUESS)
     private lateinit var webView: WebView
     private lateinit var bridge: Bridge
+    private lateinit var fold: FoldPosture.Tracker   // fold posture -> window.tpSetFold (FoldPosture.kt)
     private val ui = Handler(Looper.getMainLooper())
     private val base = "https://appassets.androidplatform.net/"
 
@@ -75,7 +76,7 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted(); WebFiles.injectTracker(view, "pageStarted") }
             override fun onPageCommitVisible(view: WebView, url: String) { WebFiles.injectTracker(view, "commitVisible") }
-            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished"); WebFiles.injectTracker(view, "pageFinished") }
+            override fun onPageFinished(view: WebView, url: String) { bridge.attach("pageFinished"); WebFiles.injectTracker(view, "pageFinished"); fold.resend() }
         }
         // Open / Save in the page (WebFiles.kt): the page's <input type=file> and its blob: downloads need the app to implement them
         webView.webChromeClient = object : WebChromeClient() {
@@ -92,6 +93,7 @@ class MainActivity : Activity() {
         DriveAuth.install(this, webView)  // n1/android-drive-oauth: only with a Drive client id (empty = nothing added)
         if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND); the Drive sign-in redirect is not one
         if (Build.VERSION.SDK_INT >= 33) registerBack()
+        fold = FoldPosture.Tracker(this, webView); fold.start()
         webView.loadUrl(base + "index.html")
         if (UpdateCheck.checkOnStart(this)) runUpdateCheck(false)   // only when the owner switched it on
     }
@@ -167,7 +169,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
-        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
+        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); try { fold.stop() } catch (e: Throwable) { }; DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
     /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */
