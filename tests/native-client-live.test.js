@@ -51,11 +51,13 @@ function rig({ verdictFor = null, hold = false } = {}) {
     get S() { return S; }, set S(v) { S = v; }, bump() { ver++; }, set pdc(v) { pdc = v; },
     msgs: (...t) => sent.filter(m => t.includes(m.t)), songLoads: () => asked.filter(m => m.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; log.length = 0; },
     // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
-    edit(fn) { fn(S); ver++; NC.edit(); } };
+    edit(fn) { fn(S); ver++; NC.edit(); },
+    // build 814: the first edit of a quiet spell sends the song within 20 ms, so a test that looks at the SMALL messages alone makes the song's answer come later (as it did when the song waited 120 ms): the song.load is asked and counted, its verdict arrives on release()
+    late() { const ask = tc.ask; tc.ask = (m, ms) => { if (m.t !== 'song.load') return ask(m, ms); asked.push(JSON.parse(JSON.stringify(m))); log.push('song.load?'); return new Promise(res => releases.push(() => res({ t: 'reply', rev: m.rev, ok: true, reasons: [], warn: [] }))); }; } };
   return r;
 }
 async function up() { const r = rig(); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); return r; }          // hello, first publish accepted
-async function playing() { const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); r.clear(); return r; }   // PLAY sent, baseline = the accepted song
+async function playing(late = true) { const r = await up(); r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); r.clear(); if (late) r.late(); return r; }   // PLAY sent, baseline = the accepted song
 
 const small = r => r.msgs('mix.set', 'fx.plan', 'fx.set', 'master.config', 'pdc.set', 'chain.edit');
 
@@ -90,7 +92,7 @@ test('a fader drag: sixty edits in a second are about sixty mix.set (one per 16 
   assert.ok(r.log.lastIndexOf('mix.set') < r.log.indexOf('song.load?'), 'the small messages go before the song');
 });
 test('with saveS on every move (the wheel, the keys) during PLAY: a throttle (build 762), a song.load every 120 ms at most, the last move sent', async () => {
-  const r = await playing();
+  const r = await playing(false);
   for (let i = 0; i < 30; i++) { r.edit(S => { S.mix[1].pan = 60 + i; }); await r.ck.advance(10); }
   assert.ok(r.songLoads().length >= 1 && r.songLoads().length <= 3, 'one send per 120 ms, not one per move: ' + r.songLoads().length);
   await r.ck.advance(260); assert.equal(r.songLoads().length <= 4, true); assert.equal(r.songLoads()[r.songLoads().length - 1].S.mix[1].pan, 89, 'the last move went');
@@ -104,7 +106,7 @@ test('edits are not sent while stopped; the song takes them, and PLAY then sends
 });
 
 // ---- effects ------------------------------------------------------------------------------------------------------------------------------
-const withFx = async S0 => { const r = rig(); r.S = Object.assign(mkS(), S0); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); r.clear(); return r; };
+const withFx = async S0 => { const r = rig(); r.S = Object.assign(mkS(), S0); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.NC.start('song', { row: 0 }); await r.ck.advance(50); r.beat(); r.clear(); r.late(); return r; };
 test('a knob on an effect that stays in its slot: fx.set with the 12 mapped values, only for the slots that changed', async () => {
   const r = await withFx({ tfx: Array.from({ length: 32 }, (_, t) => t === 2 ? [{ type: 'delay', on: true, time: 0.25, fb: 0.4 }, { type: 'verb', on: true, time: 1, fb: 0.2 }, null, null] : [null, null, null, null]) });
   r.edit(S => { S.tfx[2][0].fb = 0.6; }); await r.ck.advance(16);
@@ -173,12 +175,12 @@ test('a chains slider while stopped: only the song (stale), so a PLAY at once ca
   r.NC.start('song', { row: 0 }); await r.ck.advance(20); assert.equal(r.songLoads().length, 1, 'PLAY publishes the stale song first'); assert.equal(r.msgs('play').length, 1);
 });
 test('a song with chains accepted while playing recomputes the PDC plan (live.h: "after a song_publish that changes the chains patch")', async () => {
-  const r = await playing(); r.edit(S => { S.name = 'x'; }); await r.ck.advance(300); assert.equal(r.songLoads().length, 1); assert.deepEqual(r.msgs('pdc.set'), [{ t: 'pdc.set', mode: 1 }]);
+  const r = await playing(false); r.edit(S => { S.name = 'x'; }); await r.ck.advance(300); assert.equal(r.songLoads().length, 1); assert.deepEqual(r.msgs('pdc.set'), [{ t: 'pdc.set', mode: 1 }]);
 });
 
 // ---- the signature must never be stale -----------------------------------------------------------------------------------------------------
 test('engine {up:true}: the signature is dropped; nothing is sent until the song is accepted again, then the baseline is the new song', async () => {
-  const r = await playing(); r.edit(S => { S.mix[0].vol = 10; }); await r.ck.advance(16); assert.equal(r.msgs('mix.set').length, 1);
+  const r = await playing(false); r.edit(S => { S.mix[0].vol = 10; }); await r.ck.advance(16); assert.equal(r.msgs('mix.set').length, 1);
   r.emit('engine', { up: false }); r.emit('engine', { up: true }); r.clear();
   r.edit(S => { S.mix[0].vol = 11; }); await r.ck.advance(16);
   assert.equal(r.msgs('mix.set').length, 0, 'no baseline (the rebuilt core holds nothing): the whole song goes'); await r.ck.advance(260); assert.equal(r.songLoads().length >= 1, true);
@@ -187,7 +189,7 @@ test('engine {up:true}: the signature is dropped; nothing is sent until the song
   assert.deepEqual(r.msgs('mix.set'), [{ t: 'mix.set', tr: 0, k: 'vol', v: 10, ramp: -1 }], 'a value equal to the pre-rebuild one is sent: the baseline is the new song, not the old signature');
 });
 test('a new song (another S object, or NC.newSong): no comparison with the old one; the next accepted song is the baseline', async () => {
-  const r = await playing(); const S2 = mkS(); S2.mix[0].vol = 7; r.S = S2; r.bump(); r.NC.edit(); await r.ck.advance(16);
+  const r = await playing(false); const S2 = mkS(); S2.mix[0].vol = 7; r.S = S2; r.bump(); r.NC.edit(); await r.ck.advance(16);
   assert.equal(small(r).length, 0, 'never mix.set from the old song\'s numbers'); await r.ck.advance(260);
   r.clear(); r.edit(S => { S.mix[0].vol = 9; }); await r.ck.advance(16); assert.deepEqual(r.msgs('mix.set').map(m => m.v), [9]);
   const r2 = await playing(); r2.NC.newSong(); r2.edit(S => { S.mix[0].vol = 9; }); await r2.ck.advance(16); assert.equal(r2.msgs('mix.set').length, 0, 'newSong drops the signature');

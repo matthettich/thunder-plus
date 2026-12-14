@@ -16,6 +16,7 @@
   var PUBLISH_MS = 250;      // N2-PAGE-CLIENT 4.4: the whole song, 250 ms after the last edit
   var SLOW_SEND_MS = 4, SLOW_PUBLISH_MS = 1000;   // 4.4's fallback for a big song: when handing it to the bridge held the page 4 ms or more, the next publish waits for a second of quiet
   var PLAY_PUBLISH_MS = 120, PLAY_SLOW_PUBLISH_MS = 300;   // build 762: while a PLAY runs an edit is a THROTTLE, not a debounce: one timer at a time, the edits in between ride along in its send (a debounce reset by every edit sent nothing during a burst, so a change was heard a loop or two late)
+  var PLAY_FIRST_MS = 20, lastPubAt = -1e9;   // build 814: the FIRST edit after a quiet spell goes out within about one frame (20 ms: just behind the 16 ms small-message flush, which must go first; the edits of that frame ride in it); the 120 / 300 ms gap above is only the least time between two sends
   var sendCost = 0;          // how long the last song.load took to hand over (the bridge stringifies it: the main-thread cost the design watches)
   var BEAT_PLAY_MS = 2000;   // can(): a `clock` event within 2 s (4.6)
   var TICK_LATE_MS = 1500;   // a watchdog tick this late skips its round
@@ -263,7 +264,7 @@
   function schedPublish() {
     var slow = sendCost >= SLOW_SEND_MS;
     var fire = function () { publishT = 0; if (stale()) publish(); };   // publish() waits for a send still out and then sends the newest: an edit made meanwhile is not lost
-    if (playSent) { if (publishT) return; publishT = setTimeout(fire, slow ? PLAY_SLOW_PUBLISH_MS : PLAY_PUBLISH_MS); return; }   // PLAY: a timer already pending carries this edit too
+    if (playSent) { if (publishT) return; publishT = setTimeout(fire, Math.max(PLAY_FIRST_MS, lastPubAt + (slow ? PLAY_SLOW_PUBLISH_MS : PLAY_PUBLISH_MS) - nowMs())); return; }   // PLAY: a timer already pending carries this edit too. Build 814: the wait is what is left of the gap since the last send (a quiet spell: none, 20 ms), so a note typed ahead of the playhead reaches the engine before its look-ahead passes it (was 120 / 300 ms on top of the look-ahead)
     clearTimeout(publishT); publishT = setTimeout(fire, slow ? SLOW_PUBLISH_MS : PUBLISH_MS);   // stopped: N2-PAGE-CLIENT 4.4, a debounce
   }
 
@@ -323,7 +324,7 @@
     if (inflight) return inflight.then(function () { return stale() ? publish() : verdict; });
     if (down()) return Promise.resolve(verdict);
     var rev = ++revN, ver = host.songVer(), sref = host.S(), mine = { rev: rev, ver: ver, sref: sref, ok: false, pending: true, reasons: [], warn: [] };
-    sentRef = sref; sentVer = ver; verdict = mine;
+    sentRef = sref; sentVer = ver; verdict = mine; lastPubAt = nowMs();
     try { mine.snap = liveSnap(L.sent); } catch (e) { mine.snap = null; log('native core client: live snapshot failed', e); }   // PC4: what the core holds once this song is accepted
     try { sendLxp(host.lxp ? host.lxp() | 0 : 0); } catch (e) { /* ignore */ }
     var msg;
