@@ -1514,6 +1514,19 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
   body.mob.inpad .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}   /* nothing else is on the line in the pad input (the keys input keeps its OCT / TRANSP there); it stays in the layout, not display:none, so patFit() still measures the tabs */
   body.mob.inpad .ttabbar .ttabs{border-bottom:0}   /* the bar's own bottom line stays: one line, not two */
 }
+/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, 520 px or less). Every rule is under
+   :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
+   (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
+/* 1. ONE TOP LINE: CPU, BPM / LPB, ROWS and LEFT are in the top bar already (build 636); the line under the tabs is gone in the keys input too, not only in the pad input */
+:root[data-layout="passport"] body.mob .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}
+:root[data-layout="passport"] body.mob .ttabbar .ttabs{border-bottom:0}
+/* 2. FULL TAB NAMES: PROJECT is never shortened to PROJ (patFit() does not add .tcompact either); the tabs share the row */
+:root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]{font-size:var(--fs-3)}
+:root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]::before{content:none}
+/* 4. COMMAND BAR: LOOP play (▶), LP.SEL and INS on the Song screen are back, in a row of eight (nine on Song with LP.SEL) instead of seven */
+:root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=song]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=lpsel]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad.song:not(.cmini) button[data-c=ins]:not([hidden]){display:inline-flex}
+:root[data-layout="passport"] .tcmd:not(.cmini){grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px 6px; padding-inline:10px}
+:root[data-layout="passport"] .tcmd.song.lps:not(.cmini){grid-template-columns:repeat(9,minmax(0,1fr))}
 /* LOOP on the pad (owner): lit in its own colour while the pattern loops */
 #kLoop.on, #tPad #kLoop.on:not(#zz){background:#1f9d5c!important; color:#fff!important; border-color:#1f9d5c!important}
 :root[data-skin="idm"] #tPad #kLoop.on:not(#zz):not(#zz){background:#7cd0ff!important; color:#141414!important; border-color:#7cd0ff!important; text-shadow:none!important}   /* IDM (owner): light blue, apart from EDIT's blue */   /* tight: the pad's PLAY and the COMMANDS ▶ play the song */
@@ -8766,6 +8779,15 @@ const mobGet = k => { try { const v = localStorage.getItem(k); if (v === '0' || 
 let mobCh = mobGet(MCK), mobWv = mobGet(MWK);
 // chains always shows on the unfolded Fold (Mobile setup, 600px or more), tick or no tick; folded follows the tick (owner, 8 Nov).
 const mqUnfolded = matchMedia('(min-width:600px)');
+/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen, ~476 px wide; the folded layout was squeezed for the Fold 6's ~374 px).
+   Settings › Screen › PASSPORT FOLDABLE LAYOUT, off by default, kept in localStorage. On AND the Mobile setup AND a narrow screen (520 px or less, the folded range): <html data-layout="passport"> and the
+   CSS under that attribute (everything is scoped to it). Off, unfolded (600 px and up) or on desktop: no attribute, nothing changes. */
+const PASSK = 'thunderplus-passport-v1', mqPassport = matchMedia('(max-width:520px)');
+let ppOn = (() => { try { return localStorage.getItem(PASSK) === '1'; } catch(e){ return false; } })();
+const ppActive = () => ppOn && isMobile() && mqPassport.matches;
+function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
+function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw(); }
+mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 const noChains = () => isMobile() && !mobCh && !mqUnfolded.matches, noWaves = () => isMobile() && !mobWv;
 const noEdFor = v => v === 'chains' ? noChains() : v === 'waves' ? noWaves() : false;
 function setMobEd(kind, on){
@@ -8813,6 +8835,7 @@ function applyPlatform(){
   updView = makeSeg($('segView'), [['tracker', 'Tracker'], ['synth', 'Synth'], ...(noWaves() ? [] : [['waves', 'Waves']]),
     ...(noChains() ? [] : [['chains', 'Chains']])], () => view, setView);
   synDesk();   // Desktop's three-column synth page, or the usual one on Mobile
+  applyPassport();   // (14 Dec, owner) the passport layout's attribute follows the setup too
 }
 $('ckMobile').addEventListener('change', e => setPlatform(e.target.checked ? 'mobile' : 'desktop'));
 $('ckMobCh').addEventListener('change', e => setMobEd('chains', e.target.checked));
@@ -8897,7 +8920,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=43';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=44';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -25921,6 +25944,7 @@ const ncSongHost = () => ({
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
   blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on && !ncLinkFollowOk() ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
+  pagePlaying:() => !!(tp.on && !tp.nc),   // build 809: the page's own engine is the one playing (the client keeps link.follow off meanwhile)
   linkOn:() => !!(lk && lk.on),   // build 805 (hello caps.linkFollow): the Link switch is on; the client sends link.follow while the engine will play the song
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
   prep:() => { try { varPrefetch(); } catch(e){} ncPrepPads(); },
@@ -28484,7 +28508,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 808;
+const BUILD = 809;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29692,6 +29716,8 @@ function projRows(){
     // ARRANGE PAGING: its two settings (see the ARRANGE PAGING block)
     {l:'ARRANGE FOCUS', ck:'Page into Arrange from Phrase', get:() => apOn ? 1 : 0, set:v => setApOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',
       info:() => 'On Phrase with Arrange beside it: tap or click Arrange (or SHIFT+◀) and the keys, pad and command row work on the song there, as on the Song screen, while the phrase follows the block under the song cursor (PIN keeps it). Tap the phrase (or SHIFT+▶) to edit it again. OFF: a tap on a block opens its phrase, as before'},
+    {l:'PASSPORT LAYOUT', ck:'Passport foldable layout', get:() => ppOn ? 1 : 0, set:v => setPassport(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 cover screen
+      info:() => 'For the Galaxy Z Fold 8 cover screen (about 476 px wide), Phone layout only, folded only: full tab names (PROJECT, MOD), the command bar back in full (LOOP play, LP.SEL, INS), and the Pattern view with four tracks. Off: the folded layout as before. Unfolded and on a computer nothing changes.'},
     {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Folded phones, where Arrange doesn’t fit beside the phrase: the song row being edited, plus the rows above and below, over the phrase. Tap it and the arrows move through the song with the phrase following. Tap the phrase to edit it again.'},
     {l:'INST LIST', ck:'Show instrument list', get:() => inlOn ? 1 : 0, set:v => setInl(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
@@ -38503,7 +38529,7 @@ function patFit(){
       tb.classList.remove('wrap2', 'tcompact');
       if (tight()){ tb.classList.add('tcompact'); if (tight()){ tb.classList.remove('tcompact'); tb.classList.add('wrap2'); } }
     }
-    else if (innerWidth <= 600){ tb.classList.remove('wrap2', 'tcompact'); if (document.body.classList.contains('mob') && inMode === 'pad' && tight()) tb.classList.add('tcompact'); }   // (a folded phone: its tabs get PROJ only when they would scroll)   // a phone's own rule already makes two lines
+    else if (innerWidth <= 600){ tb.classList.remove('wrap2', 'tcompact'); if (document.body.classList.contains('mob') && inMode === 'pad' && tight() && !ppActive()) tb.classList.add('tcompact'); }   /* (owner, 14 Dec) passport: PROJECT stays spelled out */   // (a folded phone: its tabs get PROJ only when they would scroll)   // a phone's own rule already makes two lines
     else if (!tb.classList.contains('wrap2')){ tb.classList.remove('tcompact'); if (tabs.scrollWidth > tabs.clientWidth + 1){ tbNeed = tabs.scrollWidth + [...tb.children].filter(c => c !== tabs).reduce((a, c) => a + c.offsetWidth, 0); tb.classList.add('wrap2'); } }
     else if (tb.clientWidth >= tbNeed + 2) tb.classList.remove('wrap2');
   }
@@ -39357,6 +39383,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [809, '14 Dec', ['Ableton Link in the desktop app: when a song plays on the web engine instead of the native one (for example after the native engine stopped on that song) with start / stop sync on, the native engine no longer starts the song as well.']],
   [808, '11 Dec', ['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine: the app renders the song with the pads, effects and mastering it already plays and writes the file itself (on a computer where you chose to save it, on the phone through the save dialog), with the progress bar and Cancel as before. Long songs and many stems no longer have to fit in the page\u2019s memory. Needs an app build that has it; otherwise, and on the web, the page renders as before.']],
   [807, '11 Dec', ['Live-engine pads (Bass, Voice and the other live engines) played by hand now sound through the native engine too (the track\u2019s effects, chains and meters), on the tracks the song plays them on, like other hand-played keys. Needs an app build that has it; nothing changes on the web.']],
   [806, '11 Dec', ['Keys played by hand on a SLICES or SYNC instrument, an instrument with a start OFFSET and short synth-slot notes now sound through the native engine too (the track\u2019s effects, chains and meters), like other hand-played keys, while a native song plays. Needs an app build that has it; nothing changes on the web.']],
@@ -39961,7 +39988,7 @@ const SHEETS = {
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
   screen:{title:'Screen', about:'Size, panels, the Song and Phrase screens, look and hints', groups:[
-    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH']],
+    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT']],
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
@@ -40343,7 +40370,7 @@ function pvSave(){ try { localStorage.setItem(PVUK, JSON.stringify({m:pvMode, fx
 function setPv(on){ pvOn = !!on; try { localStorage.setItem(PVK, pvOn ? '1' : '0'); } catch(e){} draw(); }
 // It needs width: the computer and the unfolded Fold. On the folded phone the buttons are hidden and Phrase is as before.
 let vpW = innerWidth, vpH = innerHeight; addEventListener("resize", () => { vpW = innerWidth; vpH = innerHeight; });   // (13 Nov) read once per resize: pvActive() runs dozens of times a redraw and innerWidth can force a layout on a phone
-const pvRoom = () => vpW >= 600 && !spOn;   // SIMPLE PHRASE: the plain phrase only
+const pvRoom = () => (vpW >= 600 || ppActive()) && !spOn;   // (owner, 14 Dec) the passport layout's cover screen has room for four tracks   // SIMPLE PHRASE: the plain phrase only
 const pvActive = () => pvOn && pvMode && view === 'tracker' && tv === 'phrase' && pvRoom() && (cTrack < ntr() || cTrack === MT);
 // Text size: sized to show about PVW characters across (the phrase is sized for 52), but no smaller than 11px, and tall
 // enough for its three header lines and 16 rows.
