@@ -1592,6 +1592,16 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 /* 1. ONE TOP LINE: CPU, BPM / LPB, ROWS and LEFT are in the top bar already (build 636); the line under the tabs is gone in the keys input too, not only in the pad input */
 :root[data-layout="passport"] body.mob .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}
 :root[data-layout="passport"] body.mob .ttabbar .ttabs{border-bottom:0}
+/* 1b. THE TOP LINE (owner, 14 Dec): Tracker | Synth (| Chains) shares the line with file / settings / PLAY / CPU and BPM / LPB / ROWS / LEFT: compact switch, 40 px icon buttons, nothing wraps (frees ~80-100 px for the phrase) */
+:root[data-layout="passport"] body.mob .top{flex-wrap:nowrap; gap:3px; padding-inline:4px}
+:root[data-layout="passport"] body.mob .top .brand, :root[data-layout="passport"] body.mob .top .hmeter, :root[data-layout="passport"] body.mob .top #bHelp{display:none}
+:root[data-layout="passport"] body.mob .top #segView:has(button:first-child){flex:0 1 auto; min-width:0; overflow:hidden}
+:root[data-layout="passport"] body.mob .top #segView:has(button:first-child) button{flex:0 1 auto; padding-inline:5px!important; letter-spacing:0; font-size:var(--fs-2)}
+:root[data-layout="passport"] body.mob .top #bFile, :root[data-layout="passport"] body.mob .top #bSet{width:40px; min-width:0; padding:0}
+:root[data-layout="passport"] body.mob .top #tSong{padding:0 6px; margin:0; min-width:0}
+:root[data-layout="passport"] body.mob .top .tcpu{min-width:0; padding:0 4px}
+:root[data-layout="passport"] body.mob .top #tLen{margin:0; min-width:0; font-size:var(--fs-1)}
+:root[data-layout="passport"] body.mob .top .kitname{min-width:0; flex:0 1 60px}
 /* 2. FULL TAB NAMES: PROJECT is never shortened to PROJ (patFit() does not add .tcompact either); the tabs share the row */
 :root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]{font-size:var(--fs-3)}
 :root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]::before{content:none}
@@ -8860,7 +8870,8 @@ let ppOn = (() => { try { return localStorage.getItem(PASSK) === '1'; } catch(e)
 const ppActive = () => ppOn && isMobile() && mqPassport.matches;
 function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
 function ppWhyOff(){ return !isMobile() ? 'needs the Phone (Mobile) setup' : !mqPassport.matches ? 'only on the folded cover screen (this screen is ' + innerWidth + ' px wide)' : ''; }
-function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw();
+function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport();
+  if (ppOn && ppActive() && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // switched on: the Phrase screen shows the Pattern view (four tracks), once patFit(); fit(); draw();
   if (ppOn){ const why = ppWhyOff(); toast(why ? 'Passport layout saved, but it ' + why + '.' : 'Passport layout on.'); } }   // (14 Dec, owner: the toggle seemed to do nothing) say why when it cannot apply
 mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 /* FLEX WITH ARRANGE (owner, 14 Dec: Galaxy Z Fold 8 half-open / Flex mode, the hinge running across the middle of the unfolded screen). Settings > Screen > FLEX WITH ARRANGE, off by default, kept in localStorage.
@@ -28656,7 +28667,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 815;
+const BUILD = 816;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39566,6 +39577,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [816, '14 Dec', ['Passport layout (Fold 8 cover screen): Tracker / Synth, the file / settings / play / CPU buttons and BPM / LPB / ROWS / LEFT now share one top line, giving the phrase about 60 px more; switching it on also turns on the four-track Pattern view.']],
   [815, '14 Dec', ['SONG tab (computer): one click opens the Phrase screen with Arrange beside it, a second click opens the Song screen. On the Phone setup and the passport layout one click still goes as before.']],
   [814, '14 Dec', ['FX: Ctrl/⌘ + ◀▶ on an effect parameter (HIGH CUT and LOW CUT in the cut effect, and every other effect) now changes that parameter, as in the pump effects; they step the presets only on the › PRESET row.']],
   [813, '14 Dec', ['Pattern view: moving the cursor with the arrow keys is smoother, most of all on a full song (the whole pattern was drawn again and measured on every key; now only the lines that change are, and the bus frames stay put).']],
