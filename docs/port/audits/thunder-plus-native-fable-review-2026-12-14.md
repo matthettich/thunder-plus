@@ -3,6 +3,8 @@
 Reviewer: Fable 5.2. Base: `native` at 1c3726b (batch #805; Android beta 1483, `desktop-native-test`).
 Branch: `n1/fable-review-1214` (this file, the fixes, and the cleared list in `docs/port/WORKPLAN.md` section 9).
 
+**STATE, 14 Dec: every row is reviewed; WORKPLAN section 9 is cleared on this branch. What is left is in "Left to do" at the end.**
+
 **How to pick this up (another session or agent).** Take the first row below whose state is `pending`, read its
 entry in WORKPLAN section 9 (or, once cleared, in git history at 1c3726b) and the audio-thread paths it names, write the
 verdict under "Findings", set the row to `reviewed`, commit and push this branch. Fixes go on this branch too (one commit
@@ -23,17 +25,17 @@ dispatch `native-android.yml` / `native-desktop.yml` with release=true after the
 | 7 | n1/chn-ramp | reviewed | OK |
 | 8 | n1/chains-readouts | reviewed | OK |
 | 9 | n1/chains-show | reviewed | OK |
-| 10 | n1/chains-scope | reviewed 11 Dec (#794) | check entry, then clear |
+| 10 | n1/chains-scope | reviewed | OK (it had NOT been reviewed before: the 11 Dec review covered #805 only) |
 | 11 | n1/waves-live | reviewed | OK |
 | 12 | n1/waves-live-edits | reviewed | **F4 fixed on this branch** (old runners freed under a fading tail) |
 | 13 | n1/spectrum-tap | reviewed | OK; F1 fixed on this branch |
 | 14 | n1/track-analysers | reviewed | OK; F1 fixed on this branch |
-| 15 | n1/link-engine | reviewed | engine OK; F3 (page side) to fix |
-| 16 | n1/link-tempo-reapply | pending | |
-| 17 | n1/android-devices | pending | |
-| 18 | n1/live-pad-note-on | reviewed 11 Dec (#805) | clear |
-| 19 | n1/native-render | reviewed 11 Dec (#805) | clear |
-| 20 | Older backlog (Auto sizes, pow / sin, Android buffer, 16 Nov queue) | pending | sort: settled / still open |
+| 15 | n1/link-engine | reviewed | engine OK; **F3 fixed on the page: build 809, beta PR #813** |
+| 16 | n1/link-tempo-reapply | reviewed | OK |
+| 17 | n1/android-devices | reviewed | OK (read only: no Android build here; CI compiled it) |
+| 18 | n1/live-pad-note-on | reviewed 11 Dec (#805) | cleared |
+| 19 | n1/native-render | reviewed 11 Dec (#805) | cleared |
+| 20 | Older backlog (Auto sizes, pow / sin, Android buffer, 16 Nov queue) | sorted | settled items and `kSkipShipped` removed; the rest kept in WORKPLAN section 9 as "Backlog" |
 
 ## Findings
 
@@ -104,7 +106,7 @@ state 0, handed to control in state 2, never touched again by audio; with all ce
   control through a fixed ring; no allocation. A peer's stop runs the STOP command's own code with `peerStop` set, so no
   request goes back. The catch-up rate is bounded (+-4 %, never under 0.3 s). `LinkCfg` starts from nothing, so the first
   sample after enabling can never read as a start.
-- **F3 (fix: page, PR into beta).** `link.follow` stays on while the PAGE's own engine plays a song the core could
+- **F3 (FIXED: page build 809, beta PR #813, tests `native-link-follow` +3).** `link.follow` stays on while the PAGE's own engine plays a song the core could
   play (a PLAY the client refuses for that play only: "the native engine stopped on this song earlier", a stale clock,
   `o.page` / `_nf` / `rz`). With start / stop sync on, the page's own Link start then reaches the core as a peer's start
   (state IDLE, `playing` false -> true) and `linkService` plays the song on the native engine as well: both engines sound.
@@ -123,3 +125,29 @@ state 0, handed to control in state 2, never touched again by audio; with all ce
   message went back at once and `collect()` could free the old runners while the tail's lead still ran them in that same
   quantum: a use-after-free on the audio thread. Narrow (a rebuild within two quanta of a structural edit, and the control
   thread collecting inside one quantum), but real. Fix: `Players::wavesFading(pad)` looks at both pools.
+
+### Item 10: chains Scope: OK
+`Scope::process` is the worklet's sweep line for line (`chains-worklet.js` 1618-1641: Time change, Freeze, the three trigger
+modes, the timeout, the per-column min / max, the back / front flip); fixed arrays, no output written. `picture()` is read by
+`telCollect` on the audio thread, the same thread that draws it.
+
+### Item 16: link-tempo-reapply: OK
+Control side only, under `m_`. One re-apply inside the first second, dropped when a peer is seen: right (a session's tempo
+must win). 0.01 BPM tolerance is fine. If macOS CI ever shows the wrong tempo again, the cause is elsewhere.
+
+### Item 17: android-devices: OK (source reading; compiled by Android CI only)
+`initOutput`: `ma_device_init` zeroes the device first and undoes its own work on failure, so the second try starts clean;
+the stream is never left half-open; the fall-back is reported once. `nativeSetOutput` is three atomics. A forced callback
+size keeps the tuner's room (capacity = 3 periods).
+
+### Not checked here
+- Nothing was run on a phone or on macOS / Windows; the Kotlin and JNI sides were read, not built.
+- The beta page builds 799-808 marked for review: only the Link question of build 805 (F3) was followed through. Their
+  other "For Fable" notes (HANDOVER entries of 10-11 Dec) are observations about choices, not suspected defects; they
+  still stand as written there.
+
+### Left to do
+1. PR of this branch into `native`: merge when every job is green (core change: Mac jobs too).
+2. Beta PR #813 (build 809): merge when its test job is green; then sync beta into `native` (merge commit) and dispatch
+   `native-android.yml` and `native-desktop.yml` with release=true so the apps carry F1, F4 and build 809.
+3. HANDOVER (beta): the 14 Dec entry gets the result and the new build links.
