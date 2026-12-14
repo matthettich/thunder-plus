@@ -1514,7 +1514,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
   body.mob.inpad .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}   /* nothing else is on the line in the pad input (the keys input keeps its OCT / TRANSP there); it stays in the layout, not display:none, so patFit() still measures the tabs */
   body.mob.inpad .ttabbar .ttabs{border-bottom:0}   /* the bar's own bottom line stays: one line, not two */
 }
-/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, 520 px or less). Every rule is under
+/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
    (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
 /* 1. ONE TOP LINE: CPU, BPM / LPB, ROWS and LEFT are in the top bar already (build 636); the line under the tabs is gone in the keys input too, not only in the pad input */
@@ -8782,11 +8782,13 @@ const mqUnfolded = matchMedia('(min-width:600px)');
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen, ~476 px wide; the folded layout was squeezed for the Fold 6's ~374 px).
    Settings › Screen › PASSPORT FOLDABLE LAYOUT, off by default, kept in localStorage. On AND the Mobile setup AND a narrow screen (520 px or less, the folded range): <html data-layout="passport"> and the
    CSS under that attribute (everything is scoped to it). Off, unfolded (600 px and up) or on desktop: no attribute, nothing changes. */
-const PASSK = 'thunderplus-passport-v1', mqPassport = matchMedia('(max-width:520px)');
+const PASSK = 'thunderplus-passport-v1', mqPassport = matchMedia('(max-width:599px)');   // (14 Dec, owner: the toggle did nothing) the whole folded range, under the unfolded 600 px, not 520: the Fold 8 cover can be wider than 520 CSS px
 let ppOn = (() => { try { return localStorage.getItem(PASSK) === '1'; } catch(e){ return false; } })();
 const ppActive = () => ppOn && isMobile() && mqPassport.matches;
 function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
-function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw(); }
+function ppWhyOff(){ return !isMobile() ? 'needs the Phone (Mobile) setup' : !mqPassport.matches ? 'only on the folded cover screen (this screen is ' + innerWidth + ' px wide)' : ''; }
+function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw();
+  if (ppOn){ const why = ppWhyOff(); toast(why ? 'Passport layout saved, but it ' + why + '.' : 'Passport layout on.'); } }   // (14 Dec, owner: the toggle seemed to do nothing) say why when it cannot apply
 mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 const noChains = () => isMobile() && !mobCh && !mqUnfolded.matches, noWaves = () => isMobile() && !mobWv;
 const noEdFor = v => v === 'chains' ? noChains() : v === 'waves' ? noWaves() : false;
@@ -28508,7 +28510,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 809;
+const BUILD = 810;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39381,6 +39383,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [810, '14 Dec', ['Passport layout (Settings › Screen): it now works on the whole folded screen (it only switched on at 520 px or narrower), and switching it on tells you if it cannot apply where you are (unfolded, or not the Phone setup).']],
   [809, '14 Dec', ['Ableton Link in the desktop app: when a song plays on the web engine instead of the native one (for example after the native engine stopped on that song) with start / stop sync on, the native engine no longer starts the song as well.']],
   [808, '11 Dec', ['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine: the app renders the song with the pads, effects and mastering it already plays and writes the file itself (on a computer where you chose to save it, on the phone through the save dialog), with the progress bar and Cancel as before. Long songs and many stems no longer have to fit in the page\u2019s memory. Needs an app build that has it; otherwise, and on the web, the page renders as before.']],
   [807, '11 Dec', ['Live-engine pads (Bass, Voice and the other live engines) played by hand now sound through the native engine too (the track\u2019s effects, chains and meters), on the tracks the song plays them on, like other hand-played keys. Needs an app build that has it; nothing changes on the web.']],
