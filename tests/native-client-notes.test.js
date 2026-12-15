@@ -83,6 +83,6 @@ test('source: the page\'s flash path reads the heard clock with PLAYHEAD OFFSET 
   assert.equal(run(true, 9), 0, 'a note already past flashes now');
   assert.ok(Math.abs(run(false, 20.5) - 620) < 1e-6, 'page: t - ctx.currentTime + heardLat + moFxLat');
   assert.equal((src.match(/blinkMs\(e\)/g) || []).length, 2, 'padBlink and inlBlink');
-  assert.match(src, /note:e => \{ if \(tp\.nc && tp\.on && e\) padBlink\(e\); \}/); assert.match(src, /notesWant:\(\) => !document\.hidden && tp\.on && tp\.nc && \(view === 'synth' \|\| \(view === 'tracker' && inlOn\)\)/);
+  assert.match(src, /note:e => \{ if \(tp\.nc && tp\.on && e\) padBlink\(e\); \}/); assert.match(src, /notesWant:\(\) => !document\.hidden && tp\.on && tp\.nc && \(view === 'synth' \|\| \(view === 'tracker' && inlWant\(\)\)\)/);
   assert.equal((src.match(/heardNow\(\)/g) || []).length, 5, 'sndFrame and the scope line, plus build 797: modScBeat, the beats display and dkFxPat');
 });
