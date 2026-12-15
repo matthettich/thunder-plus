@@ -80,7 +80,7 @@ test('from the Synth page: the tracker opens with Arrange, and back is the Synth
 test('already on the Song screen: nothing to jump to', () => { const c = rig({ tv: 'song' }); c.arrKeyToggle(); assert.equal(c.apF, null); assert.equal(c.arrBack, null); });
 
 test('ignored while a text field has focus: the key handlers return on typing(e) first, and typing() is true for text fields', () => {
-  const a = src.indexOf("document.addEventListener('keydown', e0 => {\n  const e = noAltGr(e0);"); assert.ok(a > 0);
+  const a = src.indexOf("function trackerKeyDown(e0){\n  const e = noAltGr(e0);"); assert.ok(a > 0);
   const body = src.slice(a, a + 1200); assert.ok(body.indexOf('if (typing(e)) return;') > 0 && body.indexOf('if (typing(e)) return;') < body.indexOf('globalKeys(e)'));
   const s = src.indexOf("if (view === 'tracker' || typing(e) || e.repeat) return;"); assert.ok(s > 0 && s < src.indexOf("e.code === 'KeyA' && view === 'synth'"));
   const c = vm.createContext({ window: {} }); vm.runInContext(typingSrc + '\nthis.typing = typing;', c);

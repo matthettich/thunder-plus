@@ -706,7 +706,15 @@ void LiveHost::adoptLivePool() {
     LivePool* r = nullptr;
     if (players_->retireTail(&r)) liveBack_.store(r, std::memory_order_release);   // (nullptr when the tail was the players' own pool: nothing to free)
   }
+  if (livePend_.load(std::memory_order_relaxed) == nullptr || !players_->hasTail()) { tailWaitF_ = 0; tailRelDone_ = false; }   // F2 (Fable review 14 Dec): the wait clock runs only while an offer waits on a tail
   if (livePend_.load(std::memory_order_relaxed) == nullptr) return;
+  // F2, Fable review 14 Dec. Owner-visible symptom: a note still HELD in the tail (a long release, or just held) kept every later rebuild waiting, so an edit seemed "not to take" while a note was held.
+  // Once an offer has waited about one second (audio frames counted here, kLiveQuantum per quantum: no clock), the tail's held voices are released ONCE (their normal release; the tail is not cut), the tail
+  // ends as usual and the code below adopts the offer. Nothing is freed here; with no offer waiting, or under a second, nothing changes.
+  if (players_->hasTail() && !stalledPlay_) {
+    tailWaitF_ += kLiveQuantum;
+    if (!tailRelDone_ && (double)tailWaitF_ >= sr_) { tailRelDone_ = true; players_->releaseTailHeld((double)qFrame_ / sr_); }
+  }
   if (stalledPlay_ || players_->hasTail()) return;
   if (liveBack_.load(std::memory_order_acquire) != nullptr) return;   // the control side has not taken the last one back yet: try again next quantum
   LivePool* p = livePend_.exchange(nullptr, std::memory_order_acq_rel);
@@ -715,6 +723,7 @@ void LiveHost::adoptLivePool() {
   players_->swapLive(p, &r);                                          // (cannot refuse: no tail, p not null)
   liveBack_.store(r, std::memory_order_release);
   liveAdopted_.fetch_add(1, std::memory_order_release);
+  tailWaitF_ = 0; tailRelDone_ = false;
 }
 
 // n1/live-params. Audio thread, step 1, right after adoptLivePool (a pool adopted this quantum is the one that gets the update). Allocation-free, lock-free: the ring pops, LivePool::setParams (each node's core
