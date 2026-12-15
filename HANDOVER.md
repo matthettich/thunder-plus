@@ -580,7 +580,7 @@ RENDER SEED: done in build 824 (entry below).
 
 ### 15 Dec, 12:00 MST: PICK UP HERE (beta = build 829; native = 989b188 (#851 merged: sync of beta 829); Android beta 1520 out)
 - **Since 05:10:** beta 829 (#850, Flat grip: two key sizes, balanced sides, SHIFT·EDIT·PLAY, wider draggable Arrange, meters + inst list in the corners; Passport header buttons the same height) merged into native as #851 (clean merge, web files only, every non-Mac Core job green).
-- **Builds:** Android beta 1520 https://github.com/matthettich/thunder-plus/releases/tag/native-n0-android-1520 (native 989b188 = web 829). Desktop: release=true dispatch of 989b188 (run 49617876201) queued for a runner at 12:00; it publishes `native-desktop-0.0.0-native.<n>` (the previous one is native.592).
+- **Builds:** Android beta 1520 https://github.com/matthettich/thunder-plus/releases/tag/native-n0-android-1520 (native 989b188 = web 829). Desktop (Windows + Mac): https://github.com/matthettich/thunder-plus/releases/tag/native-desktop-0.0.0-native.598 (989b188; the Mac job was cancelled twice for lack of a runner, then passed on a re-run of the failed job).
 - **Next:** (1) the owner's Flat grip feedback (he will send it). (2) The rest of the 05:10 Next list (note typed < ~0.25 s before its step; fxLat split; Mac / Windows items).
 - **Permissions for any session:** create branches, commit, push, open PRs, comment "@coderabbitai review", dispatch workflows, merge PRs when checks pass without waiting for CodeRabbit; never force-push another session's branch, never touch main.
 
