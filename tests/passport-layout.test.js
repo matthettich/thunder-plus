@@ -61,22 +61,25 @@ test('setPassport redraws (build 821: a comment had swallowed patFit / fit / dra
 });
 
 // BUILD 829 (owner, 15 Dec): Tracker / Synth / Chains as tall as the file, settings, play and CPU buttons beside them
-test('build 829 source guard: the segment switch is 34 px under the passport attribute', () => {
-  assert.match(src, /:root\[data-layout="passport"\] body\.mob \.top #segView:has\(button:first-child\)\{[^}]*height:34px/);
+test('build 830 source guard: the segment switch and the top buttons share ONE height variable (--tbh) under the passport attribute', () => {
+  assert.match(src, /:root\[data-layout="passport"\] body\.mob \.top #segView:has\(button:first-child\)\{[^}]*height:var\(--tbh, 34px\)/);
+  assert.match(src, /:root\[data-layout="passport"\] body\.mob \.top \.tcpu\{[^}]*height:var\(--tbh, 34px\)/);
+  assert.match(src, /\.top\{--tbh:40px\}/);
   assert.match(src, /:root\[data-layout="passport"\] body\.mob \.top #segView:has\(button:first-child\) button\{height:100%/);
 });
 {
   const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
-  for (const [w, h] of [[476, 752], [560, 800], [624, 986]]) {
-    test(`in a real page (${w}x${h}, Passport where it applies): Tracker / Synth / Chains buttons are as tall as the settings button`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 120000 }, async () => {
+  for (const [w, h, touch] of [[476, 752, false], [560, 800, false], [624, 986, false], [475, 694, true], [560, 800, true]]) {
+    test(`in a real page (${w}x${h}${touch ? ' touch, dpr 2.625: the device' : ''}, Passport where it applies): Tracker / Synth / Chains buttons are as tall as the settings button`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 120000 }, async () => {
       process.env.PLAYWRIGHT = PW;
       const { boot } = await import('./sweep/ui-lib.mjs');
-      const B = await boot({ width: w, height: h, storage: { 'thunderplus-platform-v1': 'mobile', 'thunderplus-input-v1': 'pad', 'thunderplus-passport-v1': '1' } });
+      const B = await boot({ width: w, height: h, storage: { 'thunderplus-platform-v1': 'mobile', 'thunderplus-input-v1': 'pad', 'thunderplus-passport-v1': '1' }, ...(touch ? { mobile: true, dpr: 2.625 } : {}) });
       try {
         const on = await B.page.evaluate(() => document.documentElement.dataset.layout === 'passport');
         if (!on) return;   // 600 px and wider is the unfolded screen: no Passport there (the owner's screenshot is the cover screen, ~476 CSS px)
         const m = await B.page.evaluate(() => { const hh = s => document.querySelector(s).getBoundingClientRect().height; return { seg: hh('#segView'), btns: [...document.querySelectorAll('#segView button')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect().height), set: hh('#bSet'), file: hh('#bFile'), play: hh('#tSong'), cpu: hh('.tcpu') }; });
         assert.ok(m.btns.length >= 2);
+        if (touch) assert.ok(m.set >= 39.5, 'the touch rule makes the top buttons 40 px: ' + m.set);
         for (const x of [m.seg, ...m.btns]) for (const y of [m.set, m.file, m.play, m.cpu]) assert.ok(Math.abs(x - y) <= 1, JSON.stringify(m));
       } finally { await B.close(); }
     });

@@ -22,14 +22,14 @@ export function serveDir(root, types = TYPES) {
 }
 export const listenLoopback = srv => new Promise(ok => srv.listen(0, '127.0.0.1', ok));
 
-export async function boot({ width = 1600, height = 1000, query = '?seqtest=1', storage = null, mobile = false } = {}) {
+export async function boot({ width = 1600, height = 1000, query = '?seqtest=1', storage = null, mobile = false, dpr = 2 } = {}) {
   if (!PW) throw new Error('playwright not found (set PLAYWRIGHT)');
   const { chromium } = await import(pathToFileURL(PW).href);
   const srv = serveDir(ROOT, TYPES);
   await listenLoopback(srv);
   const port = srv.address().port;
   const browser = await chromium.launch({ ...(CHROME ? { executablePath: CHROME } : {}), args: ['--autoplay-policy=no-user-gesture-required'] });
-  const ctx = await browser.newContext({ viewport: { width, height }, ...(mobile ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
+  const ctx = await browser.newContext({ viewport: { width, height }, ...(mobile ? { hasTouch: true, isMobile: true, deviceScaleFactor: dpr } : {}) });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
