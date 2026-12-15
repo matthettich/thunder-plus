@@ -33786,7 +33786,7 @@ function draw(){
   const selB = $('tCmd').querySelector('[data-c=sel]'); if (selB) selB.classList.toggle('on', !!selA);
   { const e = $('tState'), h = tp.on ? ico('play') + 'PLAYING ' + VNAME[tp.mode] : rendering ? ico('render') + 'RENDERING' : ico('stop') + 'STOPPED'; if (e._h !== h){ e._h = h; e.innerHTML = h; } }
   setText($('tBpm'), (tp.on ? tp.bpm : S.bpm) + ' BPM · ' + (tp.on ? tp.tks : S.ticks || TICKS) + ' TICKS' + (S.swing > 50 ? ' · SWING ' + S.swing + '%' : ''));
-  document.querySelectorAll('#tMeters .mtr, #fgMeters .mtr').forEach(m => { const t = m._t; m.classList.toggle('mu', !audible(t)); m.classList.toggle('so', !!(S.mix[t] && S.mix[t].solo)); { const hd = t >= ntr(); if (m.hidden !== hd) m.hidden = hd; }   // BATTERY: write only what differs
+  document.querySelectorAll('#tMeters .mtr, #fgMeters .mtr').forEach((m, k) => { const t = m._t != null ? m._t : k; m.classList.toggle('mu', !audible(t)); m.classList.toggle('so', !!(S.mix[t] && S.mix[t].solo)); { const hd = t >= ntr(); if (m.hidden !== hd) m.hidden = hd; }   // BATTERY: write only what differs
     const c = tCol(t), tip = trkTip(t) + ' · tap mutes' + (COARSE_PT ? '' : ', right-click solos, double-click names'); if (m.title !== tip) m.title = tip; m.classList.toggle('tcl', !!c); if (c && m._tc !== c){ m._tc = c; m.style.setProperty('--tc', c); } });
   paintMeters();
   instList();
@@ -33940,7 +33940,7 @@ function paintMeters(){
   const lv = b => b.lvA > b.lv ? b.lvA : b.lv;   // the highest since the last paint (LIGHT), which is the latest at SMOOTH
   if (trimEls.length){ const now = performance.now(), lit = trimEls.map((e, i) => { const b = bs && bs[mixL + i], p = b && now - (b.iseen || 0) < 1000 ? b.ipk : 0; return p >= 0.891 ? 2 : p >= 0.5 ? 1 : 0; });
     const sig = lit.join(''); if (sig !== trimLit){ trimLit = sig; trimEls.forEach((e, i) => { e.classList.toggle('tlh', lit[i] === 1); e.classList.toggle('tlc', lit[i] === 2); }); } }   // GAIN STAGING: the TRIM light
-  document.querySelectorAll('#tMeters .mtr i, #fgMeters .mtr i').forEach(e => { const t = e.closest('.mtr')._t, h = Math.round(bs ? lvl(lv(bs[t])) * 100 : 0) + '%'; if (e._h !== h){ e._h = h; e.style.height = h; } });   // BATTERY: only a changed height is written (METERS: whole per cent, finer than the bar's pixels)
+  document.querySelectorAll('#tMeters .mtr i, #fgMeters .mtr i').forEach((e, k) => { const t = e._t != null ? e._t : k, h = Math.round(bs ? lvl(lv(bs[t])) * 100 : 0) + '%'; if (e._h !== h){ e._h = h; e.style.height = h; } });   // BATTERY: only a changed height is written (METERS: whole per cent, finer than the bar's pixels)
   // Track meters: element k * mixN + i is line k (from the top) of the i-th track on screen.
   meterEls.forEach((e, i) => { const k = Math.floor(i / mixN), t = mixL + i % mixN, f = (bs ? lvl(lv(bs[t])) : 0) * MH * 8 - (MH - 1 - k) * 8;
     const ch = BLK[clamp(Math.round(f), 0, 8)], tx = ch + ch; if (e.textContent !== tx) e.textContent = tx; });
@@ -36636,7 +36636,7 @@ function arrRows(top = cs.song.top || 0){ const rh = arrRowH(); if (!(rh > 0)) r
 // The panel's width: 0 is the default for the screen size, otherwise what the grip was dragged to.
 const AWK = 'thunderplus-arrange-w-v1';
 // (build 829, owner) Flat grip keeps its own saved Arrange width (the unfolded screen's middle is another size), so dragging it there leaves every other layout as it was
-const AWK_FG = 'thunderplus-arrange-w-fg-v1', arrWKey = () => { let fg = false; try { fg = ufActive(); } catch(e){} return fg ? AWK_FG : AWK; }, arrWRead = k => { try { return Math.max(0, int(localStorage.getItem(k), 0)); } catch(e){ return 0; } };
+const AWK_FG = 'thunderplus-arrange-w-fg-v1', arrWKey = () => ufActive() ? AWK_FG : AWK, arrWRead = k => { try { return Math.max(0, int(localStorage.getItem(k), 0)); } catch(e){ return 0; } };
 let arrWKnow = arrWKey(), arrW = arrWRead(arrWKnow), arrKey = '';
 // ARRANGE SIDE: the side panel at the left of the screen (default) or the right (as before 18 Oct). var: the settings rows
 // can be built before this line runs.
@@ -38138,7 +38138,7 @@ function fgScr(d){ const bs = [...$('tTabs').querySelectorAll('button')].filter(
 $('fgScrPrev').addEventListener('click', () => fgScr(-1)); $('fgScrNext').addEventListener('click', () => fgScr(1));
 for (const host of ['tMeters', 'fgMeters']) for (let t = 0; t < NT; t++){   // (build 829) Flat grip's top-right corner holds a second bank of the same bars
   const m = el('button', 'mtr'); m._t = t; m.type = 'button'; m.setAttribute('aria-label', 'Mute track ' + (t + 1));
-  const bar = el('span', 'mb'); bar.append(el('i')); m.append(bar, el('span', 'mn', String(t + 1)));
+  const bar = el('span', 'mb'); { const bi = el('i'); bi._t = t; bar.append(bi); } m.append(bar, el('span', 'mn', String(t + 1)));
   // METERS (owner, 3 Nov): as the track numbers: with a mouse Alt/⌥-click mutes, a plain click picks the track (the cursor goes
   // to it where the screen has tracks); a tap on a touch screen still mutes (there is no Alt there)
   let mpt = ''; m.addEventListener('pointerdown', e => { mpt = e.pointerType; });
