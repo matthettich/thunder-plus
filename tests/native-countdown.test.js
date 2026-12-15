@@ -8,7 +8,7 @@ const cut = re => { const m = src.match(re); assert.ok(m, 'not found: ' + re); r
 const FN = cut(/function ncLenEl\([\s\S]*?\n\}\nfunction ncLenTxt\(\)\{[\s\S]*?\n\}\n/);
 const MMSS = cut(/function mmss\(s\)\{[^\n]*\n/);
 function rig(tab, tp, lenMode = 0) {
-  const sb = { tp, lenMode, Math, Map, isFinite, performance: { now: () => sb.__now }, __now: 0, songBlockTop: r => 0, songLenTab: () => tab, String };
+  const sb = { tp, lenMode, Math, Map, isFinite, performance: { now: () => sb.__now }, __now: 0, songBlockTop: r => 0, songLenTab: () => tab, lenTabOk: () => true, songLenTabAsync: () => {}, String };
   vm.createContext(sb); vm.runInContext(MMSS + FN, sb); return sb;
 }
 // rows 0..3 start at 0, 10, 20, 30 s; the block ends at 40 s
