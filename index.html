@@ -1587,17 +1587,17 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:86 / 104}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrPrev{grid-column:1; grid-row:64 / 82}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrNext{grid-column:2; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:-1"]{grid-column:3; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:1; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:2; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:-1"]{grid-column:1; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:1"]{grid-column:2; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:3; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:3; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:5; grid-row:54 / 72}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:54 / 72}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:54 / 72}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:32 / 50}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:1"]{grid-column:5; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:6; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:7; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:6; grid-row:32 / 50}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:6; grid-row:54 / 72}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:32 / 50}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:32 / 50; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:32 / 50; display:inline-flex}
@@ -1609,13 +1609,18 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
 /* the empty rest above the stacks: LEFT the instrument list (#tInlPad, the pad's own list: a tap picks the instrument as everywhere), RIGHT the track meters (#fgMeters, the same bars as the side panel's, painted by paintMeters) */
 :root[data-unfold="flatgrip"] body.mob.inpad .tbody > .tside{display:none}   /* its meters and instrument list now sit in the corners; the middle keeps all its width */
-:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 37; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 0 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
+:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 39; border-bottom:1px solid var(--line); box-sizing:border-box; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 3px 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
+:root[data-unfold="flatgrip"] body.mob .top .brand{display:none}   /* build 830 (owner): no THUNDER label in Flat grip; Tracker / Synth / Chains and the L / R meter move left into its place */
+:root[data-unfold="flatgrip"] body.mob .top{padding-left:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button{border:1px solid var(--line); background:var(--panel2, transparent); padding:3px 5px; min-height:max-content; font-size:var(--fs-3); line-height:1.15; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 27; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:auto; min-height:0}
 /* the screen switch: the tab bar's own buttons are clicked (see fgScr), so SONG / PHRASE / INST ... go exactly the way a tap on the tab bar goes. Shown only here */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tarr{width:270px}
+:root[data-unfold="flatgrip"] body.arrvis #tArr .tahd{display:flex; gap:2px; padding-inline:4px}   /* build 830: at 843 px Arrange is ~200 px wide and the three-column header let the zoom circle run into PIN: a flex row where the title gives way first */
+:root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{flex:1 1 0; min-width:0; overflow:hidden} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl b{min-width:0; overflow:hidden; white-space:nowrap; letter-spacing:0; font-size:var(--fs-2)} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{gap:2px}
+:root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
 /* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
@@ -1628,8 +1633,9 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-layout="passport"] body.mob .top .brand, :root[data-layout="passport"] body.mob .top .hmeter, :root[data-layout="passport"] body.mob .top #bHelp{display:none}
 :root[data-layout="passport"] body.mob .top #segView:has(button:first-child){flex:0 1 auto; min-width:0; overflow:hidden}
 :root[data-layout="passport"] body.mob .top #segView:has(button:first-child) button{flex:0 1 auto; padding-inline:5px!important; letter-spacing:0; font-size:var(--fs-2)}
-:root[data-layout="passport"] body.mob .top #segView:has(button:first-child){box-sizing:border-box; height:34px; align-items:stretch; border:0; outline:1px solid var(--line); outline-offset:-1px}   /* (build 829, owner) the buttons are as tall as the file / settings / play / CPU buttons beside them (34 px; they were 30); the frame is an inset outline so the filled button reaches it */
+:root[data-layout="passport"] body.mob .top #segView:has(button:first-child){box-sizing:border-box; height:var(--tbh, 34px); align-items:stretch; border:0; outline:1px solid var(--line); outline-offset:-1px}   /* (build 829, owner) the buttons are as tall as the file / settings / play / CPU buttons beside them (34 px; they were 30); the frame is an inset outline so the filled button reaches it */
 :root[data-layout="passport"] body.mob .top #segView:has(button:first-child) button{height:100%; min-height:0; box-sizing:border-box}
+:root[data-layout="passport"] body.mob .top #bFile, :root[data-layout="passport"] body.mob .top #bSet, :root[data-layout="passport"] body.mob .top #tSong, :root[data-layout="passport"] body.mob .top .tcpu{box-sizing:border-box; height:var(--tbh, 34px); min-height:var(--tbh, 34px)}   /* build 830: the same variable as the segment switch above, so they cannot differ (a touch screen's 40 px rule made the buttons 40 and the switch 34) */
 :root[data-layout="passport"] body.mob .top #bFile, :root[data-layout="passport"] body.mob .top #bSet{width:40px; min-width:0; padding:0}
 :root[data-layout="passport"] body.mob .top #tSong{padding:0 6px; margin:0; min-width:0}
 :root[data-layout="passport"] body.mob .top .tcpu{min-width:0; padding:0 4px}
@@ -3214,7 +3220,8 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root:is([data-skin="rainbow"],[data-skin="rainbowdyn"]) .tagrid b:not(.f){--rbh:calc((var(--ci, 0) + var(--ri, 0)) * 30deg + 10deg + var(--rbo, 0deg)); background:oklch(.94 .03 var(--rbh))}
 /* TOUCH TARGETS (usability audit U4): heights and hit areas only, on a touch screen; the looks stay, desktop is untouched. The Tracker | Synth switch is left alone. */
 @media (pointer:coarse){
-  .top .tsong, .top .tcpu, .ttabs button, #bFile, #bEdit, #bView, #bAud, .top #bSet, .top #bHelp{min-height:40px}
+  .top .tsong, .top .tcpu, .ttabs button, #bFile, #bEdit, #bView, #bAud, .top #bSet, .top #bHelp{min-height:var(--tbh, 40px)}
+  .top{--tbh:40px}   /* build 830: ONE height for the top bar's buttons (the Passport segment switch uses it too) */
   .pfav, #tArr .tahd .azb{position:relative}
   .pfav::before{content:''; position:absolute; left:-4px; right:-4px; top:50%; height:40px; transform:translateY(-50%)}
   #tArr .tahd .azb::before{content:''; position:absolute; inset:-8px}
@@ -28749,7 +28756,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 829;
+const BUILD = 830;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36675,7 +36682,7 @@ function arrLayout(force){
   if (fx) flxBodyH();   // FLEX WITH ARRANGE: the body ends at the hinge
   const vis = fx || arrMode === 2 || (arrMode === 1 && w >= 600 && h >= 500) || ufActive(), B = document.body.classList;   // (owner, 14 Dec) flat grip: the slim Arrange column always shows
   B.toggle('arrvis', vis); B.toggle('arrnarrow', vis && w < 1100); B.toggle('arrsmall', w < 900); B.toggle('arrtiny', w < 600);
-  arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : '';
+  arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : ufActive() ? Math.min(270, arrMax()) + 'px' : '';   // build 830: Flat grip's 270 px default is held to what the screen leaves the Pattern view (the unfolded Fold 8 is 843 px wide: 270 left it 221)
   arrSig = ''; arrCurY = -1; fit(); draw(); return true;
 }
 // Every "the page changed shape" signal (window, visual viewport, the screen element, fonts arriving) lands here and
@@ -39727,6 +39734,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [830, '15 Dec', ['Flat grip on every screen: Phrase, Mixer, Inst, FX, Mod and Project all use the same key layout and sizes (SHIFT and ALT on the right, the instrument list top left, the track meters top right). The instrument list now has a thin line under it, and Arrange starts a little narrower on the unfolded phone so the pattern keeps its room.', 'Song screen: under UNIQ / LOOP SEL / CLN on the right come MUTE PAT, CLR and CLN-down (CLN-down right under CLN). The step keys (-1 / +1, prev / next) moved to the left so both sides stay even.', 'Flat grip: the THUNDER label is gone from the top bar; Tracker / Synth / Chains and the level meter moved left.', 'Passport (folded): Tracker / Synth / Chains are now exactly as tall as the file, settings, play and CPU buttons on the phone (the touch screen makes those 40 px, the switch was 34).']],
   [829, '15 Dec', ['Flat grip (unfolded phone): the keys are in two sizes, as on a hardware tracker: the main keys (arrows, SEL, SHIFT, ALT, EDIT, PLAY, LOOP, CLR, SEMI, GEN, SAVE, SOLO, MUTE) stay big, the command keys (copy, cut, paste, undo, redo, INS, clones, step and screen keys) are smaller and sit together above them. Left and right hold the same number of keys (SHIFT, ALT and UNIQ moved to the right, SHIFT next to EDIT). The empty corners above the keys now show the instrument list (left) and the track meters (right). Arrange is about a quarter wider and you can drag its edge to resize it (saved for Flat grip only); the zoom circle no longer overlaps PIN.', 'Passport (folded): the Tracker / Synth / Chains buttons are as tall as the file and settings buttons.']],
   [828, '15 Dec', ['PLAY no longer re-styles the whole page: the playing look of the PLAY buttons in the three IDM skins (neon orange / pink) was keyed on a class on the page root, so every PLAY re-matched all 6,500 elements; the class now sits on the three elements it styles (the SONG button, the pad, the command bar). Every skin looks the same playing and stopped as before.']],
   [827, '15 Dec', ['The playback report now labels the two latency figures that looked like a mismatch (fxLat 91 ms against heard 50 ms on the Windows app): with the native engine on, the first is the effects look-ahead plus delay compensation, the second was the page’s own silent audio context, so the report calls it “page context latency (NOT what you hear)” and the native clock block adds up output + fx look-ahead = heard. Nothing you hear changes.']],
