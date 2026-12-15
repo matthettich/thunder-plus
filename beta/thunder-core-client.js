@@ -1550,6 +1550,11 @@
   var RENDER_PADS_MS = 20000, RENDER_QUIET_MS = 60000;
   var RD = { cur: null, rid: (Date.now() % 100000) * 1000, cancelReq: false };
   function renderCap() { return !!(NC.on && tc && NC.caps && NC.caps.nativeRender === true); }
+  /* RENDER SEED ON THE ENGINE (build 825; hello caps.renderSeed, native caps2 bit 3 THUNDER_LIVE_CAP2_RENDER_SEED, `native` n1/render-seed): render.start takes an optional `seed` (a whole number 0 .. 4294967295, the page's render seed, build 824),
+     which seeds the engine's chance rolls and random stream the way the page's makeSeq does. It is sent ONLY to a shell that advertises the cap (an older shell would ignore or refuse the field); absent = the render as before.
+     NC.renderSeedOk() tells the page whether a native render will honour its seed (the page remembers the seed of a render that did). */
+  function renderSeedCap() { return renderCap() && !down() && NC.caps.renderSeed === true; }
+  NC.renderSeedOk = function () { return renderSeedCap(); };
   NC.renderOk = function (sr) {
     if (!renderCap() || down() || !host) return false;
     try { if (!wanted()) return false; if (host.blocked && host.blocked()) return false; } catch (e) { return false; }
@@ -1578,6 +1583,7 @@
       var m = { t: 'render.start', rid: rid, what: o.stems ? 'stems' : 'song', bits: o.bits === 16 ? 16 : 24, norm: !!o.norm, tail: !!o.tail, pdc: pm, sr: +o.sr || NC.sr, name: String(o.name || '') };
       if (o.stems) { m.stems = o.stems.slice(); m.names = o.names.slice(); }
       if (o.path) m.path = String(o.path);
+      var sd = o.seed == null ? NaN : Math.floor(+o.seed); if (renderSeedCap() && isFinite(sd) && sd >= 0 && sd <= 4294967295) m.seed = sd;   // build 825: only with the cap; a bad value is left out (the render is unseeded, as before)
       return new Promise(function (res, rej) {
         var c = { rid: rid, res: res, rej: rej, onProg: onProg, last: nowMs(), watch: 0 };
         RD.cur = c;
