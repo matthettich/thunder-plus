@@ -20,10 +20,13 @@ using namespace thunder;
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { std::printf("FAIL: " __VA_ARGS__); std::printf("\n"); fails++; } } while (0)
 
-static std::vector<std::vector<int>> run(const std::shared_ptr<Song>& song, int y0, int y1, int startRow, int steps) {
+static std::vector<std::vector<int>> run(const std::shared_ptr<const Song>& song, int y0, int y1, int startRow, int steps) {
   SeqOpts o; o.sim = true; o.once = false; o.live = true; o.hasLoop = true; o.loopY0 = y0; o.loopY1 = y1; o.row = startRow;
   SeqVars vars;
-  Seq sq(*song, vars, SeqMode::Song, o); std::vector<SeqEvent> evs(kSeqStepEvents); SeqStep st;
+  std::shared_ptr<SeqSession> sess = SeqSession::create(SeqMode::Song, o); SnapSlot<SongSnap> slot; SeqRunner runner;   // built the way a PLAY does (the session owns the Song and the Seq)
+  if (!sess->publish(slot, song, vars)) { std::printf("FAIL: publish\n"); fails++; return {}; }
+  seq_adopt(slot, runner); runner.start(slot.get()->seq.get()); Seq& sq = *runner.seq();
+  std::vector<SeqEvent> evs(kSeqStepEvents); SeqStep st;
   std::vector<std::vector<int>> rows(2);   // per track: the song rows in which a note sounded, in order, each row once per visit
   for (int i = 0; i < steps && sq.alive(); i++) {
     const int n = sq.step(evs.data(), kSeqStepEvents, &st);
