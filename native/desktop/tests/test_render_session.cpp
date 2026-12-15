@@ -146,7 +146,9 @@ int main() {
   CHECK(done.find("\"cancelled\":true") != std::string::npos, "render.cancel: the job says cancelled: %s", done.c_str());
   CHECK(!fs::exists(fs::u8path(cPath)) && !fs::exists(fs::u8path(cPath + ".part")) && !fs::exists(fs::u8path(cPath + "2")), "a cancelled render leaves no file");
   s.post("{\"t\":\"render.cancel\",\"rid\":9,\"id\":43}"); s.drain();
-  CHECK(!find("\"t\":\"reply\"", "\"id\":43", "no such render").empty(), "cancelling a render that ended: no such render");
+  // (15 Dec: the reply can land after drain() on a slow Windows runner: wait up to 10 s for it, as waitFor does for events; a reply with another answer still fails)
+  std::string r43; for (int i = 0; i < 1000 && (r43 = find("\"t\":\"reply\"", "\"id\":43")).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(r43.find("no such render") != std::string::npos, "cancelling a render that ended: no such render (%s)", r43.c_str());
 
   // 5. RenderJobs directly: a cancel at a known point
   { tpa::RenderJobs jobs; jobs.blockFrames = 256; std::atomic<int64_t> seen{0};
