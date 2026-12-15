@@ -17,3 +17,4 @@ electron/io/
 # Python bytecode (R-9)
 __pycache__/
 *.pyc
+node_modules

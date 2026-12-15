@@ -1004,7 +1004,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .vengine .engstep{min-height:36px; min-width:36px; padding:0 8px; font-size:var(--fs-3)}
 .enggrp.prestep{display:inline-flex; flex:none} .enggrp.prestep > button{margin:0} .enggrp.prestep > button + button{border-left:0}
 .enggrp.prestep .engstep{padding:0 8px}
-.vrow.vact .vprestep{flex:1 1 auto; min-width:0} .vrow.vact .vprestep .presel{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis}   /* PAD PRESET STEP: the arrows hug the pad presets button */
+.vrow.vact .vprestep{flex:none; width:15em; max-width:100%; min-width:0} .vrow.vact .vprestep .presel{flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}   /* PAD PRESET STEP: the arrows hug the pad presets button. NO SHIFT (build 823, owner: choosing a preset moved the section): the group has a fixed basis (15em) and the name is cut with an ellipsis, so the width never depends on the name (it was `flex:1 1 auto`: the label's own width, which re-flowed the row and the name row beside it) */
 .enggrp.prestep .engpre{max-width:12em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .vengine .enggrp .engbtn{width:var(--engw, 9.5em); padding-inline:6px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}   /* one width for every engine, so ◀ ▶ stay put */
 .updb.storeb{background:#c0392b; color:#fff; white-space:normal; max-width:calc(100vw - 32px); z-index:21}
@@ -26798,6 +26798,8 @@ const pbState = () => `ctx ${ctx ? ctx.state + ' t=' + ctx.currentTime.toFixed(2
 const pbPg = () => { const P = PB.pg; PB.pg = null; return P ? ` · page ticks ${P.n}, longest gap ${P.gap.toFixed(2)} s, least lead ${P.lead.toFixed(2)} s, moved on ${P.re}× (${P.skip.toFixed(2)} s), held ${P.rs || 0}× (${(P.rsS || 0).toFixed(2)} s), kicked ${PB.rk.n}×` : ''; };
 // (10 Nov: the 529 report showed the clock racing with the song stopped and the screen off, where this log had already gone quiet.
 // It now also runs while the app is hidden with the engine running, and for 10 s after it comes back.)
+// the page context's own playback stats for the clock line: with the native engine on, that context is not what is heard (it counts idle underruns of a device nobody plays through), so the line leaves them out
+function pbStatsTxt(st){ try { if (!st || NCON()) return ''; } catch(e){ return ''; } return ` · stats total ${(+st.totalDuration || 0).toFixed(2)} underrun ${(+st.underrunDuration || 0).toFixed(2)} ×${st.underrunEvents | 0}`; }
 function pbCkOn(){ if (!ctx) return false; const n = performance.now(); return tp.on || n - PB.stopT <= 5000 || (ctx.state === 'running' && (document.hidden || n - (PB.visT || -1e9) <= 10000)); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) PB.visT = performance.now(); });
 // SLOW WORK (10 Nov; owner: a stutter with the song playing through its rows that stops under LOOP): while the song plays, anything
@@ -26838,7 +26840,7 @@ function ncCtxClk(){
   const w = Date.now() / 1000, c = ctx.currentTime; if (!w0){ w0 = w; c0 = c; return; }
   const dw = w - w0, dc = c - c0; w0 = w; c0 = c; n++; if (Math.abs(dc - dw) < 0.1 && n % 10) return;
   const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : {}, st = ctx.playbackStats, b = typeof bgEl !== 'undefined' && bgEl;
-  pbLog(`clock +${dc.toFixed(2)} s in ${dw.toFixed(2)} s · out t=${(+ts.contextTime || 0).toFixed(2)} (${ts.performanceTime ? ((performance.now() - ts.performanceTime) / 1000).toFixed(2) : '?'} s old) lat ${ctx.baseLatency.toFixed(3)}+${(ctx.outputLatency || 0).toFixed(3)} sr ${ctx.sampleRate}` + (st ? ` · stats total ${(+st.totalDuration || 0).toFixed(2)} underrun ${(+st.underrunDuration || 0).toFixed(2)} ×${st.underrunEvents | 0}` : '') + (b ? ` · bg ${b.paused ? 'paused' : 'on'} ${b.currentTime.toFixed(2)}` : '') + ' · ' + pbState());
+  pbLog(`clock +${dc.toFixed(2)} s in ${dw.toFixed(2)} s · out t=${(+ts.contextTime || 0).toFixed(2)} (${ts.performanceTime ? ((performance.now() - ts.performanceTime) / 1000).toFixed(2) : '?'} s old) lat ${ctx.baseLatency.toFixed(3)}+${(ctx.outputLatency || 0).toFixed(3)} sr ${ctx.sampleRate}` + pbStatsTxt(st) + (b ? ` · bg ${b.paused ? 'paused' : 'on'} ${b.currentTime.toFixed(2)}` : '') + ' · ' + pbState());
 } catch(e){} }, 1000, () => pbCkOn(), 2500); }   // BATTERY: only while playing and 5 s after (also while hidden: that is what it is for)
 function pbLevel(){ try { const A = rt && rt.man; if (!A) return '-'; let m = 0; for (const a of A){ const b = new Float32Array(a.fftSize); a.getFloatTimeDomainData(b); for (const x of b) m = Math.max(m, Math.abs(x)); } return m ? (20 * Math.log10(m)).toFixed(1) + ' dB' : 'silent'; } catch(e){ return '?'; } }
 // LEVEL OVER A PLAY (10 Nov): the single reading 4 s into PLAY varies by ~7 dB, so each PLAY also keeps the average (RMS) and the peak of the
@@ -33422,7 +33424,14 @@ function arrHostSync(){
   if (!prev || prev.v !== tv || prev.t === t || cs.song.x === t) return;
   cs.song.x = t; arrSig = '';
 }
+/* KEY AUTO-REPEAT (15 Dec, build 823, owner: a held arrow drew ~30 times a second): a repeated plain / Shift arrow on the Phrase or Song screen applies its change at once (cursor, value:
+   nothing dropped or reordered) but draw() only books one redraw for the next animation frame while keyCo is on (set around that keydown by the handler below). Any other caller of
+   draw() (a non-repeat key, keyup, a click, the frame loop) draws at once and cancels the booked one. */
+var keyCo = false, keyRaf = 0, keyFast = false;
+function keyCoDraw(){ keyRaf = 0; const f = keyFast; keyFast = false; if (f) arrFast = true; try { draw(); } finally { if (f) arrFast = false; } }
 function draw(){
+  if (keyCo){ if (arrFast) keyFast = true; if (!keyRaf) keyRaf = requestAnimationFrame(keyCoDraw); return; }
+  if (keyRaf){ cancelAnimationFrame(keyRaf); keyRaf = 0; keyFast = false; }
   if (arrSoon && !arrFast){ cancelAnimationFrame(arrSoon); arrSoon = 0; }   // a full draw this frame already shows the cursor's move
   if (!busPlan.m.on){ busPlan.m.on = true; busPlan.m.v = null; const t0 = performance.now(); try { return draw(); } finally { busPlan.m.on = false; busPlan.m.v = null; scrAdd('draw', performance.now() - t0); } }   // (13 Nov) the bus plan is worked out once for the whole redraw, not per cell (busPlan, above)
   if (view !== 'tracker') return;
@@ -38058,20 +38067,20 @@ function frame(){
   deckScope(mt); deckStripMeter(mt); stageTick(mt);
 }
 
-/* SONG TAB (14 Dec, owner): one click on SONG opens the Phrase screen with Arrange beside it (where Arrange can show: a computer / wide window, ARRANGE not off); a second click, while it is there, opens the Song screen.
+/* SONG TAB (14 Dec, owner; the Phone setup too from build 823): one click on SONG opens the Phrase screen with Arrange beside it (where Arrange can show: a computer / wide window, the unfolded phone incl. Flat grip and Flex with Arrange; ARRANGE not off); a second click, while it is there, opens the Song screen.
    Where Arrange cannot show (the folded phone, the passport layout, ARRANGE off) one click opens Song, as before. Only this button: SHIFT+▲▼, Alt+A and the rest go through go() as they did. */
 function songTabClick(){
   if (tv === 'song') return go('song');
   const shown = () => view === 'tracker' && tv === 'phrase' && arrMode > 0 && arrEl.offsetWidth > 0;
   if (shown()) return go('song');   // already on Phrase with Arrange showing: the second click
-  if (arrMode > 0 && !isMobile() && !ppActive()){ go('phrase'); if (shown()) return; }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
+  if (arrMode > 0 && !ppActive()){ go('phrase'); if (shown()) return; }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
   go('song');
 }
 /* ---------- building the screen ---------- */
 VIEWS.forEach(v => { const b = el('button', null, VNAME[v]); b.type = 'button'; b.dataset.v = v; if (v === 'project'){ b.setAttribute('aria-label', 'Project'); b.title = 'Project'; } b.addEventListener('click', () => v === 'song' ? songTabClick() : go(v)); $('tTabs').append(b); });   // (PROJ when the tab row is tight: aria-label keeps the full word)
 $('tMap').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
 // FLAT GRIP screen switch (14 Dec night, build 822): ◀ SCR / SCR ▶ click the next / previous visible tab-bar button, so it is the tab bar's own handler (go / songTabClick), in the tab bar's order, wrapping round
-function fgScr(d){ const bs = [...$('tTabs').querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent !== null); if (!bs.length) return; let i = bs.findIndex(b => b.classList.contains('on')); i = i < 0 ? 0 : (i + d + bs.length) % bs.length; bs[i].click(); }
+function fgScr(d){ const bs = [...$('tTabs').querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent !== null); if (!bs.length) return; let i = bs.findIndex(b => b.classList.contains('on')); i = i < 0 ? 0 : (i + d + bs.length) % bs.length; if (bs[i].dataset.v === 'song') go('song'); else bs[i].click(); }   // build 823: SONG's own first click now opens Phrase with Arrange (songTabClick), so a screen switch to SONG goes to Song itself: one press always moves on
 $('fgScrPrev').addEventListener('click', () => fgScr(-1)); $('fgScrNext').addEventListener('click', () => fgScr(1));
 for (let t = 0; t < NT; t++){
   const m = el('button', 'mtr'); m.type = 'button'; m.setAttribute('aria-label', 'Mute track ' + (t + 1));
@@ -38724,6 +38733,11 @@ function fileKeys(e){
 const altGrSym = e => e.key && e.key.length === 1 && !/[A-Za-z0-9]/.test(e.key) && typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
 const noAltGr = e => altGrSym(e) ? new Proxy(e, {get:(t, p) => p === 'ctrlKey' || p === 'altKey' ? false : typeof t[p] === 'function' ? t[p].bind(t) : t[p]}) : e;
 document.addEventListener('keydown', e0 => {
+  const co = e0.repeat && view === 'tracker' && (tv === 'phrase' || tv === 'song') && !e0.ctrlKey && !e0.metaKey && !e0.altKey && (e0.key === 'ArrowUp' || e0.key === 'ArrowDown' || e0.key === 'ArrowLeft' || e0.key === 'ArrowRight') && !typing(e0);   // KEY AUTO-REPEAT (build 823): see keyCo
+  if (co) keyCo = true;
+  try { trackerKeyDown(e0); } finally { if (co) keyCo = false; }
+});
+function trackerKeyDown(e0){
   const e = noAltGr(e0);
   if (typing(e)) return;
   if (fileKeys(e)){ e.preventDefault(); return; }
@@ -38745,7 +38759,7 @@ document.addEventListener('keydown', e0 => {
   if ((b === 'up' || b === 'down' || b === 'left' || b === 'right') && !e.shiftKey && selA && !held.shift && !held.opt && !held.edit && !latch.shift && !latch.opt) selA = null;
   if (e.repeat){ if (!(b in held) && b !== 'play') dirPress(b); return; }
   press(b, true);
-});
+}
 document.addEventListener('keyup', e => { if (view !== 'tracker' || typing(e)) return; const b = KEYB[e.key]; if (b && (inMode !== 'keys' || b in held)){ e.preventDefault(); release(b, true); } });   // (a key held when KEYS mode came on still lets go)
 // CAPS LOCK types a note off on EVERY press (owner, 19 Oct). Windows and Linux send a keydown (and keyup) each press: the
 // keydown types it (keysDown). A Mac sends only the change: keydown when Caps Lock turns on, just a keyup when it turns
@@ -39339,7 +39353,7 @@ function apTabSong(e){
   // ...and the same for every screen Arrange can sit beside (owner, 2 Nov: on FX, after a click in Arrange, FX "could not be
   // chosen" until Mixer was clicked): the tab of the screen you're on gives it the keys back
   { const tb = e.target.closest('[data-v]'); if (tb && apF && tb.dataset.v === tv){ e.stopPropagation(); e.preventDefault(); apFocus(null); draw(); return; } }
-  if (e.currentTarget === $('tTabs') && !isMobile() && !ppActive()) return;   // SONG TAB (14 Dec, owner): on a computer the second click opens Song (songTabClick), it no longer gives Arrange the keys first
+  if (e.currentTarget === $('tTabs')) return;   // SONG TAB (14 Dec, owner; the Phone setup too from build 823): the tab bar's second click opens Song (songTabClick), it no longer gives Arrange the keys first (the side panel's map, #tMap, keeps the old step)
   if (!e.target.closest('[data-v="song"]') || !apReady || apF === 'arr' || tv !== 'phrase' || !apArrOk()) return;
   e.stopPropagation(); e.preventDefault(); apFocus('arr', true); draw();
 }
@@ -39644,6 +39658,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [824, '15 Dec', ['Render seed: Settings → Render & export has a SEED (a new one each time the menu opens, ↻ for another, Repeat last for the previous render’s). Render song and Render stems take every random choice (HUMAN, chance, NTH, random LFO shapes, S&H, random directions) from it, so the same song and seed render the same every time. Live play is unchanged.']],
+  [823, '15 Dec', ['Holding an arrow key in the Phrase / Pattern view or on Song now redraws once per frame instead of once per key repeat: smoother on a full song. The Synth page preset menu no longer makes the section shift. On the unfolded phone SONG opens Phrase with Arrange first, a second tap opens Song (as on the computer).']],
   [822, '14 Dec', ['Flat grip (Fold 8 unfolded): every side key now sits at the bottom of its column, in thumb reach, most used lowest; new ◀ SCR / SCR ▶ keys switch screens (Song, Phrase, Inst ...) without reaching for the tab bar.']],
   [821, '14 Dec', ['Passport layout: switching it on or off redraws the screen at once again (build 820 had stopped the redraw).']],
   [820, '14 Dec', ['Passport layout (Fold 8 cover screen): Tracker / Synth, the file / settings / play / CPU buttons and BPM / LPB / ROWS / LEFT now share one top line, giving the phrase about 60 px more; switching it on also turns on the four-track Pattern view.']],

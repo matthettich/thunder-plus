@@ -111,7 +111,7 @@ test('source pins: arrows are stopped on the slider and skipped by the Synth pag
   assert.match(src, /input\[type=range\]:focus\{outline:2px solid var\(--acc\)/);
   assert.match(src, /inp\.addEventListener\('dblclick', dbl\)/); assert.doesNotMatch(src, /inp\.addEventListener\('dblclick', reset\)/);
   assert.doesNotMatch(src.slice(0, src.indexOf('const CHANGES')), /double-click or Alt-click to reset/);
-  const tracker = cut("document.addEventListener('keydown', e0 => {\n  const e = noAltGr(e0);", 'if (fileKeys(e))');
+  const tracker = cut("function trackerKeyDown(e0){\n  const e = noAltGr(e0);", 'if (fileKeys(e))');
   assert.match(tracker, /typing\(e\)/);
   const rd = H.read('README.md'); assert.doesNotMatch(rd, /Double-click any slider \(or its name\) to put it back/);
 });
