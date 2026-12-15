@@ -207,7 +207,7 @@ test('the key: Cmd+Shift+T on a Mac, Ctrl+Shift+T elsewhere, by position (e.code
 test('the key sits in globalKeys (both input modes, tracker view), after typing() and the dialogs have had the key; nothing else claims Ctrl/Cmd+Shift+T', () => {
   const gk = cut('function globalKeys(e){', '// Ctrl/\u2318+, (TRACKER KEYS');
   assert.ok(gk.includes(keyLine.trim().slice(0, 60)), 'in globalKeys');
-  const h = cut("document.addEventListener('keydown', e0 => {\n  const e = noAltGr(e0);", "document.addEventListener('keyup', e => { if (view !== 'tracker'");
+  const h = cut("function trackerKeyDown(e0){\n  const e = noAltGr(e0);", "document.addEventListener('keyup', e => { if (view !== 'tracker'");
   assert.ok(h.indexOf('if (typing(e)) return;') > 0 && h.indexOf('if (typing(e)) return;') < h.indexOf('globalKeys(e)'), 'text fields are left alone before globalKeys');
   assert.ok(h.indexOf('globalKeys(e)') < h.indexOf('keysDown(e'), 'KEYS and PAD mode both get it: globalKeys runs before the mode\'s own keys');
   assert.match(h, /if \(view !== 'tracker'\) return;/, 'the tracker only: the Synth page and the editors do not take it');
