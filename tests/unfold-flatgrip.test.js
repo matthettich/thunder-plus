@@ -48,3 +48,57 @@ test('CSS: every flat grip rule sits under the attribute; no colours, no radii; 
   for (const k of ['shift', 'opt', 'up', 'left', 'down', 'right', 'save', 'solo', 'mute', 'xposeDn', 'xposeUp', 'gen', 'loop', 'edit', 'play']) assert.match(css, new RegExp('#tPad \\.k\\[data-b=' + k + '\\]\\{grid-column'), k);
   for (const k of ['sel', 'clr', 'song']) assert.match(css, new RegExp('data-c=' + k + '\\]'), k);
 });
+
+// BUILD 822 (owner, 14 Dec night): every side key bottom-aligned, in thumb reach; ◀ SCR / SCR ▶ switch screens.
+test('build 822 CSS: seven bottom-aligned key rows, the top row is the empty rest; the SCR keys exist, are hidden unless Flat grip, and click the tab bar buttons', () => {
+  const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */', a), blk = src.slice(a, b);
+  assert.match(blk, /grid-template-rows:auto minmax\(0, 1fr\) repeat\(7, var\(--fgk\)\) auto/);
+  assert.match(blk, /\.tbody\{grid-column:4; grid-row:2 \/ 10;/);
+  // no key above row 3 (row 2 is the empty rest); every side key row is 3..9
+  for (const m of blk.matchAll(/(button\[data-c[^\]]*\]|\.k\[data-b=\w+\])[^{]*\{[^}]*grid-row:(\d)/g)) assert.ok(+m[2] >= 3 && +m[2] <= 9, m[1] + ' row ' + m[2]);
+  assert.match(blk, /data-c=undo\]\{grid-column:1; grid-row:4\}/); assert.match(blk, /data-c=uniq\]\{grid-column:1; grid-row:3\}/); assert.match(blk, /data-c=copy\]\{grid-column:1; grid-row:5\}/);
+  assert.match(blk, /> #fgScrPrev\{grid-column:1\}/); assert.match(blk, /> #fgScrNext\{grid-column:2\}/); assert.match(blk, /> \.fgscr\{display:inline-flex;[^}]*grid-row:6;/);
+  assert.match(src, /\n\.fgscr\{display:none\}/, 'hidden unless Flat grip');
+  assert.match(src, /<button type="button" class="fgscr" id="fgScrPrev"[^>]*>◀ SCR<\/button><button type="button" class="fgscr" id="fgScrNext"[^>]*>SCR ▶<\/button>/);
+  assert.match(src, /function fgScr\(d\)\{? ?[^\n]*\$\('tTabs'\)\.querySelectorAll\('button'\)[^\n]*bs\[i\]\.click\(\)/, 'it clicks the tab bar own buttons (go / songTabClick)');
+  assert.match(src, /\$\('fgScrPrev'\)\.addEventListener\('click', \(\) => fgScr\(-1\)\); \$\('fgScrNext'\)\.addEventListener\('click', \(\) => fgScr\(1\)\);/);
+});
+{
+  const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
+  for (const [w, h] of [[1076, 860], [1000, 760]]) {
+    test(`in a real page (${w}x${h}, Flat grip): side keys bottom-aligned, no gap over 20 px, SCR switches screens; with Flat grip off the SCR keys are not shown`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
+      process.env.PLAYWRIGHT = PW;
+      const { boot, app } = await import('./sweep/ui-lib.mjs');
+      const st = on => ({ 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': on ? '1' : '0', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' });
+      const B = await boot({ width: w, height: h, storage: st(true) });
+      try {
+        assert.equal(await B.page.evaluate(() => document.documentElement.dataset.unfold), 'flatgrip');
+        for (const tab of ['song', 'phrase']) {
+          await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(400);
+          const keys = await B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim() || b.id || b.dataset.c || b.dataset.b, l: r.left, top: r.top, bot: r.bottom, w: r.width }; }));
+          assert.ok(keys.length >= 24, 'side keys found: ' + JSON.stringify(keys.map(k => k.t)));
+          const cols = [keys.filter(k => k.l < w / 2), keys.filter(k => k.l >= w / 2)];
+          for (const col of cols) {
+            for (const k of col) assert.ok(k.top >= h * 0.3, `${tab}: ${k.t} top ${k.top} is in the lower 70 % of ${h}`);
+            const ys = [...new Set(col.map(k => Math.round(k.top)))].sort((p, q) => p - q), bots = new Map(col.map(k => [Math.round(k.top), k.bot]));
+            for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - bots.get(ys[i - 1]) <= 20, `${tab}: gap ${ys[i] - bots.get(ys[i - 1])} px above y=${ys[i]}`);
+            assert.ok(Math.max(...col.map(k => k.bot)) >= h - 70, 'the stack sits at the bottom');
+          }
+        }
+        // SCR ▶ goes to the next visible tab, ◀ SCR back
+        await app(B.page, `go('song'); 0`); await B.page.waitForTimeout(300);
+        const tabs = await B.page.evaluate(() => [...document.querySelectorAll('#tTabs button')].filter(b => b.offsetParent).map(b => b.dataset.v));
+        assert.deepEqual(tabs.slice(0, 3), ['song', 'phrase', 'inst']); assert.ok(tabs.includes('project'));
+        await B.page.evaluate(() => document.getElementById('fgScrNext').click()); await B.page.waitForTimeout(300); assert.equal(await app(B.page, 'tv'), 'phrase');
+        await B.page.evaluate(() => document.getElementById('fgScrNext').click()); await B.page.waitForTimeout(300); assert.equal(await app(B.page, 'tv'), 'inst');
+        await B.page.evaluate(() => document.getElementById('fgScrPrev').click()); await B.page.waitForTimeout(300); assert.equal(await app(B.page, 'tv'), 'phrase');
+        assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+      } finally { await B.close(); }
+      const O = await boot({ width: w, height: h, storage: st(false) });
+      try {
+        assert.equal(await O.page.evaluate(() => document.documentElement.dataset.unfold), undefined);
+        assert.equal(await O.page.evaluate(() => ['fgScrPrev', 'fgScrNext'].map(id => getComputedStyle(document.getElementById(id)).display).join()), 'none,none', 'not displayed with Flat grip off');
+      } finally { await O.close(); }
+    });
+  }
+}
