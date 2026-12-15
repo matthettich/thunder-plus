@@ -98,7 +98,7 @@ const VCO = {
   type:'vco', scope:'poly', cost:1,
   inputs:{ pitch:'cv', fm:'cv' }, outputs:{ out:'audio' },
   params:{ wave:[1,0,3,1], tune:[0,-24,24,1], fine:[0,-100,100,1] },
-  create:() => ({ phase:Math.random() }),
+  create:() => ({ phase:globalThis.__wlRseed == null ? Math.random() : rng((globalThis.__wlRseed ^ nextSeed()) >>> 0)() }),   // RENDER SEED (build 824): a render's worklet gets rseed, so its voices start at the same phases every render; live: Math.random
   process(st, io, ctx){
     const v = Math.pow(2, (io.p.tune + io.p.fine / 100) / 12), w = io.p.wave | 0;
     for (let i = 0; i < ctx.block; i++){
@@ -6317,6 +6317,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     if (o.cid){ this.__cid = o.cid; (globalThis.__tcNodes || (globalThis.__tcNodes = new Map())).set(o.cid, this); }
     if (!globalThis.__wlInit && (o.dspModule || o.dspBytes)){ wasmInit(o); globalThis.__wlInit = true; }
     this.p = o.p || {}; this.dead = false;
+    globalThis.__wlRseed = o.rseed == null ? null : o.rseed >>> 0;   // (null in live play)
     this.e = new WavesEngine(sampleRate, { hosted:false, maxVoices:8, transport:{ tempo:120, lpb:4, ticks:6, playing:false } });
     try { if (o.doc) this.e.loadPatch(o.doc); } catch (_) {}
     this.e.setOnly(this.busOf());   // only what feeds this pad's Bus runs

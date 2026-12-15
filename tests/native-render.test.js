@@ -92,13 +92,13 @@ function pageFn(name, next) {
   assert.ok(i > 0 && j > i, name + ' found'); return PAGE.slice(i, j);
 }
 function pageRig({ ok = true, to = { path: '/home/me/Song mix.wav' }, result = { ok: true, path: '/home/me/Song mix.wav' }, reject = null, saves = false } = {}) {
-  const calls = { render: [], cancel: 0, toast: [], act: [] };
+  const calls = { render: [], cancel: 0, toast: [], act: [], put: [] };
   let cancelRej = null;
   const sb = { Promise, Error, console: { warn() {} }, RENDER_CANCEL: 'render-cancelled', lastR: [1],
-    NCON: () => true, NC: () => ({ renderOk: sr => ok && sr === 48000, render: (o, cb) => { calls.render.push(o); cb({ pass: 0, done: 0.5 }); return reject ? Promise.reject(new Error(reject)) : Promise.resolve(result); }, renderCancel: () => { calls.cancel++; } }),
+    NCON: () => true, NC: () => ({ renderSeedOk: () => false, renderOk: sr => ok && sr === 48000, render: (o, cb) => { calls.render.push(o); cb({ pass: 0, done: 0.5 }); return reject ? Promise.reject(new Error(reject)) : Promise.resolve(result); }, renderCancel: () => { calls.cancel++; } }),
     S: { name: 'Song', tfx: [[], [{ t: 'verb' }], [], []], mfx: [], mst: { on: true, lim: { on: false } } }, ex: { bits: 16, norm: true },
     safe: s => s, d2: n => String(n).padStart(2, '0'), tName: t => t === 0 ? 'Kick' : '', stemName: () => 'Pad 2', hasTailAny: a => !!(a && a.some(x => x && x.t === 'verb')), chainsFeed: () => false, shellSaves: () => saves,
-    rprog: { n: 0, i: 0, step(i) { this.i = i; }, set() {}, close() { this.closed = true; }, cancelP: new Promise((_, rej) => { cancelRej = rej; }) },
+    rsActive: 123, rsGet: () => 123, rsLastPut: v => { calls.put.push(v); }, rprog: { n: 0, i: 0, step(i) { this.i = i; }, set() {}, close() { this.closed = true; }, cancelP: new Promise((_, rej) => { cancelRej = rej; }) },
     toast: (m) => calls.toast.push(m), toastAct: (m) => calls.act.push(m), DESK: { outShow() {} } };
   sb.rprog.cancelP.catch(() => {});
   vm.createContext(sb); vm.runInContext(pageFn('renderNative', '/* ===== RENDER PART'), sb);
@@ -109,7 +109,7 @@ function pageRig({ ok = true, to = { path: '/home/me/Song mix.wav' }, result = {
 test('index.html renderNative: RENDER SONG goes native with the page\'s rules (norm unless mastered, tail from the effects), saved where the dialog said', async () => {
   const p = pageRig();
   assert.equal(await p.run(false, [0, 1]), true);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.render[0])), { stems: null, names: null, bits: 16, norm: true, tail: true, sr: 48000, name: 'Song mix.wav', path: '/home/me/Song mix.wav' });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.calls.render[0])), { stems: null, names: null, bits: 16, norm: true, tail: true, sr: 48000, name: 'Song mix.wav', path: '/home/me/Song mix.wav', seed: 123 });
   assert.equal(p.sb.lastR, null); assert.ok(p.sb.rprog.closed); assert.match(p.calls.act[0], /^Saved Song mix\.wav in \/home\/me/);
   const q = pageRig(); q.sb.S.mst.lim.on = true; await q.run(false, [0]); assert.equal(q.calls.render[0].norm, false, 'the mastering limiter on: no normalise (renderOut\'s rule)'); assert.equal(q.calls.render[0].tail, false);
 });
@@ -145,5 +145,5 @@ test('index.html: renderOut asks renderNative before the page renders its pads; 
 test('build 808 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 808); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[808, '11 Dec', \['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=45'") && H.read('sw.js').includes("'./thunder-core-client.js?v=45'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=46'") && H.read('sw.js').includes("'./thunder-core-client.js?v=46'"));
 });
