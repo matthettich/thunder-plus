@@ -329,7 +329,11 @@ function makeSeq(S, mode, o){
   // pattern length so it lasts as long as a fresh phrase would.
   const emptyLen = () => clamp(S.dlen || 16, 1, PROWS);
   // Random numbers: Math.random until a SED command seeds them, so a seeded song plays the same every time.
-  let seeded = null, gscl = null;   // gscl: SCG, the song's scale from here on
+  /* RENDER SEED (build 824): o.seed (a render's seed) also seeds the old stream (rand: HUMAN, RND, RNL, ONE, DIR 3, ARC random, the LFOs' S&H and random shapes),
+     so two renders of the same song with the same seed are the same; a song's own SED still wins where it is in force (SED 00 hands back to the render's stream).
+     No o.seed (live play, every other caller): Math.random as before. */
+  const rbase = o && o.seed != null ? {s:((Math.imul((o.seed >>> 0) ^ 0x5EED1E57, 2654435761) >>> 0) || 1)} : null;
+  let seeded = rbase, gscl = null;   // gscl: SCG, the song's scale from here on
   /* CHANCE AND SEEDS (build 610; owner, 14 Nov). A chance roll (CHA, TCH, PRB) no longer draws from the one stream every track and
      every random command shared (so adding a note anywhere moved every later roll, and a render never matched what was heard):
      it is a hash of the seed, the track, where the row is in the song (song row, chain row, step), how many times this track has
@@ -669,7 +673,7 @@ function makeSeq(S, mode, o){
         if (fx.TPO != null && fx.TPO >= 40) nb = fx.TPO;
         if (fx.GRV != null) T.grv = fx.GRV ? [(fx.GRV >> 4) || api.tks, (fx.GRV & 15) || api.tks] : null;
         if (fx.GGR != null) ngrv = fx.GGR ? [(fx.GGR >> 4) || api.tks, (fx.GGR & 15) || api.tks] : null;
-        if (fx.SED != null){ seeded = fx.SED ? {s:fx.SED * 2654435761 >>> 0} : null; const sd = fx.SED ? fx.SED * 2654435761 >>> 0 : null; if (t === MT) sseed = sd; else T.seed = sd; }   // (the old stream, and the chance seed: the song's from the master column, else this track's)
+        if (fx.SED != null){ seeded = fx.SED ? {s:fx.SED * 2654435761 >>> 0} : rbase; const sd = fx.SED ? fx.SED * 2654435761 >>> 0 : null; if (t === MT) sseed = sd; else T.seed = sd; }   // (the old stream, and the chance seed: the song's from the master column, else this track's)
         if (fx.TCH != null){ if (t === MT) mtch = fx.TCH; else T.tch = fx.TCH >= 255 ? null : fx.TCH; }
         if (fx.SKP != null) T.skp = fx.SKP ? 1 : 0;
         if (fx.CHD != null) T.chd = fx.CHD ? 1 : 0;
