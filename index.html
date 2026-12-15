@@ -28720,7 +28720,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 825;
+const BUILD = 826;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31713,13 +31713,41 @@ const lenFresh = () => lenVer === songVer && lenS === S;
 // LEFT / TO while playing (9 Nov, owner: LEFT ran out about 8 patterns early): when each row starts, from one simulated pass of
 // the song, so the readout goes by the row actually playing. Timing it from the start alone lost every LOOP repeat and hop.
 let lenTab = null;
+const lenTabOk = (top, now = performance.now()) => !!(lenTab && lenTab.top === top && lenTab.S === S && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on)));   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
 function songLenTab(top){
-  const now = performance.now(), fresh = lenTab && lenTab.top === top && lenTab.S === S;
-  if (fresh && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on))) return lenTab;   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
+  const now = performance.now();
+  if (lenTabOk(top, now)) return lenTab;
   const at = new Map(); let end = 0;
   try { const seq = makeSeq(S, 'song', {row:top, once:true, sim:true}), t0 = seq.time; let g = 0;
     for (; seq.alive() && g < 200000 && end < 7200; g++){ const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line); } } catch(e){}
   return lenTab = {top, S, v:songVer, w:now, at, end};
+}
+/* NO LONG FRAME AT PLAY (15 Dec, owner, Windows desktop: one 120-240 ms main-thread frame right after PLAY): the first draw after PLAY asked songLenTab for the song's
+   row times, a whole simulated pass of the song (about 280-330 ms of the first PLAY on ELECTRO, headless; the rest of PLAY's own work is ~40 ms). The same pass now runs in
+   8 ms slices (songLenTabAsync, no sequence is booked from it, nothing audible depends on it), and it is started while STOPPED, once the screen goes quiet (lenPrewarm, from
+   tickLen), so PLAY finds the table ready. When it is not ready (another block, an edit older than 5 s) the LEFT / TO readout keeps its text until the slices finish. The
+   table is the one songLenTab makes (same loop; stamped with the songVer it started on, so an edit during the slices makes it stale the same way). */
+let lenBuild = null, lenPreT = 0;
+function songLenTabAsync(top, done){
+  if (lenBuild && lenBuild.top === top && lenBuild.S === S && lenBuild.v === songVer){ lenBuild.cbs.push(done); return; }   // (a job it replaces hands its waiters on)
+  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let end = 0, g = 0, seq = null, t0 = 0;
+  try { seq = makeSeq(S, 'song', {row:top, once:true, sim:true}); t0 = seq.time; } catch(e){ seq = null; }
+  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end}; for (const f of job.cbs) try { f(); } catch(e){} };
+  const slice = () => {
+    if (lenBuild !== job) return;   // (a newer job took over)
+    const lim = performance.now() + 8;
+    try { for (; seq && seq.alive() && g < 200000 && end < 7200; g++){
+      const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line);
+      if ((g & 3) === 3 && performance.now() > lim){ g++; return void setTimeout(slice, 0); } } } catch(e){}
+    fin();
+  };
+  setTimeout(slice, 0);
+}
+// Stopped and quiet: have the table for the block PLAY would start in worked out in the background (once the redraws and edits pause for 600 ms, at idle).
+function lenPrewarm(){
+  if (tp.on) return; const top = songBlockTop(songRow()); if (lenTabOk(top)) return;
+  clearTimeout(lenPreT); lenPreT = setTimeout(() => { lenPreT = 0; const idle = window.requestIdleCallback ? f => requestIdleCallback(f, {timeout:3000}) : f => setTimeout(f, 50);
+    idle(() => { if (tp.on) return; const t2 = songBlockTop(songRow()); if (songFilled(t2) && !lenTabOk(t2)) songLenTabAsync(t2, () => {}); }); }, 600);
 }
 function songRemain(row){
   if (!lenFresh()){ lenCache.clear(); lenVer = songVer; lenS = S; }
@@ -31755,7 +31783,7 @@ function ncLenEl(T, row0, A, P, now){
 }
 function ncLenTxt(){
   const row = tp.ncA ? tp.ncA.row : tp.row0, top = songBlockTop(row);
-  if (!tp.ncT || tp.ncT.top !== top) tp.ncT = songLenTab(top);   // once per block, as the old path works the total out once at PLAY
+  if (!tp.ncT || tp.ncT.top !== top){ if (!lenTabOk(top)){ songLenTabAsync(top, () => { if (tp.on) tickLen(true); }); return null; } tp.ncT = songLenTab(top); }   // once per block, as the old path works the total out once at PLAY (15 Dec: in slices when the table is not ready, the readout keeps its text meanwhile)
   const el = ncLenEl(tp.ncT, tp.row0, tp.ncA, tp.ncP, performance.now()); if (el == null) return null;
   return lenMode ? 'TO ' + mmss(el) : 'LEFT ' + mmss(Math.max(0, tp.ncT.end - el));
 }
@@ -31767,13 +31795,14 @@ function tickLen(now){
   } else if (tp.on){
     if (tp.mode !== 'song') txt = '—';
     else {
-      if (tp.lenTot == null){ const top = songBlockTop(tp.row0), T = songLenTab(top), a = T.at.get(tp.row0); if (a != null){ tp.lenPre = a; tp.lenTot = Math.max(0, T.end - a); } else { tp.lenTot = songRemain(tp.row0); tp.lenPre = Math.max(0, songRemain(top) - tp.lenTot); } }
+      if (tp.lenTot == null){ const top = songBlockTop(tp.row0); if (!lenTabOk(top)){ if (!tp.lenWait){ tp.lenWait = 1; songLenTabAsync(top, () => { tp.lenWait = 0; if (tp.on) tickLen(true); }); } return; } const T = songLenTab(top), a = T.at.get(tp.row0); if (a != null){ tp.lenPre = a; tp.lenTot = Math.max(0, T.end - a); } else { tp.lenTot = songRemain(tp.row0); tp.lenPre = Math.max(0, songRemain(top) - tp.lenTot); } }
       // past the end and still playing: the song went round again (a one-row song never shows a lower row; see the heard steps)
       if (tot_ok(tp) && ctx.currentTime - tp.t0 > tp.lenTot + 0.05){ tp.t0 += tp.lenTot; tp.row0 = songBlockTop(tp.row0); tp.lenTot = null; return tickLen(now); }
       const el = Math.max(0, ctx.currentTime - tp.t0), tot = tp.lenTot;
       txt = lenMode ? 'TO ' + mmss(tp.lenPre + Math.min(el, tot)) : 'LEFT ' + mmss(Math.max(0, tot - el));
     }
   } else {
+    lenPrewarm();
     const y = cs.song.y, top = songBlockTop(y);
     if (!now && !(lenFresh() && lenCache.has(y) && lenCache.has(top))) return lenSoon();   // keeps the last text until then
     const rem = songRemain(y); txt = lenMode ? 'TO ' + mmss(Math.max(0, songRemain(top) - rem)) : 'LEFT ' + mmss(rem);
@@ -39662,6 +39691,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [826, '15 Dec', ['PLAY no longer stops the screen for a moment at the start: the song-length readout (LEFT / TO in the header) was worked out as one whole pass of the song right after PLAY (about 300 ms on a full song, the long frame seen on the Windows desktop). It is now worked out in small slices while stopped, so PLAY finds it ready, and in slices after PLAY when it is not. The first note, its timing and the sound are unchanged.']],
   [825, '15 Dec', ['The Render seed now reaches the native engine too: with the app’s own engine on, Render song and Render stems repeat exactly for the same seed (needs a native build that carries it), and the seed of a native render is remembered for Repeat last. Older native builds render as before.']],
   [824, '15 Dec', ['Render seed: Settings → Render & export has a SEED (a new one each time the menu opens, ↻ for another, Repeat last for the previous render’s). Render song and Render stems take every random choice (HUMAN, chance, NTH, random LFO shapes, S&H, random directions) from it, so the same song and seed render the same every time. Live play is unchanged.']],
   [823, '15 Dec', ['Holding an arrow key in the Phrase / Pattern view or on Song now redraws once per frame instead of once per key repeat: smoother on a full song. The Synth page preset menu no longer makes the section shift. On the unfolded phone SONG opens Phrase with Arrange first, a second tap opens Song (as on the computer).']],
