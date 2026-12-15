@@ -105,7 +105,7 @@ test('stepping from a parameter row leaves the cursor and the row alone: only th
   assert.equal(f.pname, 'Hall'); assert.equal(f.big, 200); assert.equal(f.on, true);
 });
 test('source: text fields never reach it (typing() returns before fileKeys / keysDown) and the handler prevents the browser default', () => {
-  const h = cut(/document\.addEventListener\('keydown', e0 => \{[\s\S]*?\n\}\);\n/, 'the tracker key handler');
+  const h = cut(/function trackerKeyDown\(e0\)\{[\s\S]*?\n\}\n/, 'the tracker key handler');
   assert.ok(h.indexOf('if (typing(e)) return;') >= 0 && h.indexOf('if (typing(e)) return;') < h.indexOf('keysDown('), 'typing first');
   assert.match(h, /if \(keysDown\(e, inMode === 'pad'\)\)\{ e\.preventDefault\(\); return; \}/, 'history back / forward is cancelled where the key is handled');
   assert.match(h, /if \(view !== 'tracker'\) return;/, 'other screens (the Synth page) are untouched');
