@@ -217,6 +217,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   if(TARGET thunder_lxr)
     target_link_libraries(bench_live_song PRIVATE thunder_lxr)
   endif()
+  add_executable(test_song_edit_latency test_song_edit_latency.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/cpp/live_engine.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/cpp/live_events.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/cpp/pad_filler.cpp)
+  target_link_libraries(test_song_edit_latency PRIVATE thunder_core Threads::Threads)
+  target_include_directories(test_song_edit_latency PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/main/cpp)
+  target_compile_definitions(test_song_edit_latency PRIVATE THUNDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_compile_options(test_song_edit_latency PRIVATE -fno-sanitize=vptr)
+  if(TARGET thunder_lxr)
+    target_link_libraries(test_song_edit_latency PRIVATE thunder_lxr)
+  endif()
+  add_test(NAME song_edit_latency COMMAND test_song_edit_latency)
+  set_tests_properties(song_edit_latency PROPERTIES TIMEOUT 120)
   add_test(NAME android_live_stress COMMAND test_android_live_stress 6)
   set_tests_properties(android_live_stress PROPERTIES TIMEOUT 300)
 endif()
@@ -276,6 +286,11 @@ target_include_directories(test_midiout_norecall PRIVATE ${CMAKE_CURRENT_SOURCE_
 add_test(NAME midiout_norecall COMMAND test_midiout_norecall)
 # SEQ-LIVE-DESIGN Part B: the Song's lifetime under a running sequencer (SeqSession, takeOver, rebind) against the JS's edit goldens (tools/seq-golden.mjs --edit).
 find_package(Threads REQUIRED)
+add_executable(test_seq_loop_sparse test_seq_loop_sparse.cpp)
+target_link_libraries(test_seq_loop_sparse PRIVATE thunder_core Threads::Threads)
+target_include_directories(test_seq_loop_sparse PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(test_seq_loop_sparse PRIVATE THUNDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+add_test(NAME seq_loop_sparse COMMAND test_seq_loop_sparse)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -825,6 +840,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_hardening PRIVATE -fno-sanitize=vptr)
   target_compile_options(test_midiout_norecall PRIVATE -fno-sanitize=vptr)   # the Seq's shared_ptr<SeqSession>: as test_seq_takeover
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
+  target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 
 # D4: U15 end to end: ELECTRO with Flex / Step gate / Retrigger and their tracker commands through SongRenderer (Mixer + FxBank) against the real JS in Node

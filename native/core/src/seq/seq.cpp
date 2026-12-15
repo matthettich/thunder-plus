@@ -576,9 +576,13 @@ void Seq::settle(Tr& T, int t) {
       if (once_) { T.on = false; T.wr = std::min(T.row, 256) + 1; return; }
       if (hasLoop_) {
         if (T.row > loopY1_ || T.row < loopY0_) { T.row = loopY0_; T.cr = 0; }
-        int f = T.row;
-        while (songCell(f, t) < 0) { f++; if (f > loopY1_) f = loopY0_; if (f == T.row) { T.on = false; return; } }
+        // ONE ROW TIMELINE UNDER A LOOP (owner, 14 Dec: a track with a phrase every 3rd row played it on every pass): the track moves to the next row where ANY track has a block (an all-empty row is
+        // skipped, the loop never stalls); if its own cell there is empty it waits (wr) and wake() brings it back when the loop reaches a row where it has a block. Mirrors index.html settle().
+        const auto anyAt = [&](int y) { for (int u = 0; u <= MT; u++) if ((u < ntr_ || u == MT) && (!o_.hasOnly || ((o_.only >> u) & 1)) && songCell(y, u) >= 0) return true; return false; };
+        int f = T.row, k = 0;
+        while (!anyAt(f)) { f++; if (f > loopY1_) f = loopY0_; if (++k > loopY1_ - loopY0_ + 1) { T.on = false; return; } }
         T.row = f; T.cr = 0;
+        if (songCell(f, t) < 0) { T.on = false; T.wr = std::min(f, 256) + 1; return; }
       } else { T.on = false; T.wr = std::min(T.row, 256) + 1; return; }
     }
     const int cid = sectId(T, t); int ph = -1, ctsp = 0; const bool cRow = cid >= 0 && chainRow(cid, T.cr, &ph, &ctsp);
