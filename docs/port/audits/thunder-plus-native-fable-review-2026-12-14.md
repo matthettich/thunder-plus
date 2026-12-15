@@ -19,7 +19,7 @@ dispatch `native-android.yml` / `native-desktop.yml` with release=true after the
 | 1 | n1/note-on | reviewed | OK |
 | 2 | n1/note-on-bridge | reviewed | OK |
 | 3 | n1/note-on-chop | reviewed | OK |
-| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 suggested, not built |
+| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 built (n1/f2-tail-release) |
 | 5 | n1/live-fx-swap | reviewed | OK |
 | 6 | n1/live-pad-masks | reviewed | OK |
 | 7 | n1/chn-ramp | reviewed | OK |
@@ -65,6 +65,8 @@ live_pad_masks link_follow live_c`: 12 / 12 pass.
 - (b) Waiting while a tail sounds: fine as built. **F2 (suggestion, not built):** a held note with a long release keeps
   later rebuilds waiting; if the owner ever notices an edit "not taking" while a note is held, release the tail's held
   voices (`releaseHeld`) once an offer has waited more than about a second.
+  **F2 built (n1/f2-tail-release):** `adoptLivePool` counts kLiveQuantum frames per quantum while an offer waits on a tail; at >= 1 s (sample rate) it calls `Players::releaseTailHeld` once
+  (`releaseHeld` on the tail only: normal release, no cut); the counter and the once-flag reset when no offer waits, no tail exists, or a pool is adopted. Test: `live_swap` section (2b).
 - (c) Unchanged pads restarting on fresh nodes: acceptable; parameter edits go through `setParams` in place anyway.
 - (d) Two pools during a tail: bounded by the budget check in `rebuildLive` (the estimate is of the new pool only, so the
   peak can pass the budget by one pool for the length of a tail: accepted).
