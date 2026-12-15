@@ -841,6 +841,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_hardening PRIVATE -fno-sanitize=vptr)
   target_compile_options(test_midiout_norecall PRIVATE -fno-sanitize=vptr)   # the Seq's shared_ptr<SeqSession>: as test_seq_takeover
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
+  target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 
 # D4: U15 end to end: ELECTRO with Flex / Step gate / Retrigger and their tracker commands through SongRenderer (Mixer + FxBank) against the real JS in Node
