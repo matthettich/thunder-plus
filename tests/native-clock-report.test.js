@@ -32,7 +32,7 @@ test('with a Mac-like clock the report has the native clock block with the right
   const txt = textOf(r.NC);
   assert.match(txt, /^--- native clock ---\nhost mac · shell build 1234 · sample rate 48000 Hz\n/);
   assert.match(txt, /clock map: w0 100000 ms · f0 48000 · off -102000 ms\n/);
-  assert.match(txt, /outLat 960 frames \(20 ms\) · fxLat 2400 frames \(50 ms\)\n/);
+  assert.match(txt, /output \(device, reported by the shell\) 960 frames \(20 ms\) \+ fx look-ahead \+ PDC \(master chain, pump effects; already compensated in the playhead\) 2400 frames \(50 ms\) = heard 70 ms after the engine renders \(outLat \/ fxLat\)\n/);
   assert.match(txt, /nowNs present · nowNs - wallNs 7000 ms · age when handled 7000 ms\n/);
   assert.match(txt, /newest queued position item: due - ms ahead of now/);
 });
@@ -49,4 +49,8 @@ test('no shell: no clock info and no block', () => {
   const c2 = vm.createContext({ NC: () => ({ on: false, clockInfo: () => null }), Math, isFinite }); vm.runInContext(block[0] + ';this.out = nativeClockText();', c2); assert.equal(c2.out, '');
   assert.match(src, /return head \+ nativeClockText\(\) \+ PB\.log\.join/);
   assert.match(src, /const BUILD = \d+;/);
+});
+
+test('the report head calls the page context latency "NOT what you hear" when the native engine is on, and keeps the plain line otherwise', () => {
+  assert.ok(src.includes("return nativeClockText() ? 'page context latency (NOT what you hear: the native engine plays; see the native clock block) ' + pc : 'latency ' + pc"));
 });
