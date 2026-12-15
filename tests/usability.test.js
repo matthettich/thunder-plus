@@ -502,7 +502,7 @@ test('U16: under-contrast text in IDM, IDM pink & green, IDM pink paper and 909 
   const html = H.read('index.html'), at = html.indexOf('/* CONTRAST (usability audit U16)'); assert.ok(at > 0, 'the U16 block');
   const css = html.slice(at, html.indexOf('</style>', at));
   assert.match(css, /\.tclk\.live b\{color:var\(--mx\)\}/, 'BPM / LPB while playing');
-  assert.match(css, /idmpink"\]\.tpon[^{]*\{color:#0a1a12!important\}/, 'Stop on pink paper');
+  assert.match(css, /idmpink"\] :is\(#tSong[^{]*\{color:#0a1a12!important\}/, 'Stop on pink paper');
   assert.match(css, /\.stgph\{color:var\(--ts-rn\)\}/, 'the stage label');
   assert.match(css, /tr909"\] :is\(\.tagp b\.gp, \.tgrid span\.pvh\.gp\)\{color:var\(--mxon\)\}/, 'POLY labels on the 909');
   assert.ok(!/background/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'colour only: no background is changed');
