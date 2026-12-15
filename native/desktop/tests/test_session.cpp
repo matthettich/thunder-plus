@@ -145,7 +145,8 @@ int main() {
   // n1/caps2 (live.h CAPS2): the second caps word reaches the hello as `liveCaps2` (no bit built yet: 0), beside `liveCaps`
   { const std::string c2 = "\"liveCaps2\":" + std::to_string(thunder_live_caps2()) + "}";
     CHECK(sink.find({"\"id\":2", "\"liveCaps\":", c2.c_str()}) != "", "hello caps: liveCaps2 is thunder_live_caps2() (%u)", thunder_live_caps2()); }
-  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER), "caps2: bit 0 NOTE_CHOP (n1/note-on-chop), bit 1 LIVE_PAD (n1/live-pad-note-on), bit 2 RENDER (n1/native-render)");
+  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED), "caps2: bit 0 NOTE_CHOP (n1/note-on-chop), bit 1 LIVE_PAD (n1/live-pad-note-on), bit 2 RENDER (n1/native-render), bit 3 RENDER_SEED (n1/render-seed)");
+  CHECK(THUNDER_LIVE_CAP2_RENDER_SEED == 8u && sink.find({"\"id\":2", "\"renderSeed\":true"}) != "", "caps2 bit 3 RENDER_SEED (n1/render-seed): hello caps.renderSeed true");
   CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_RENDER) != 0 && sink.find({"\"id\":2", "\"nativeRender\":true"}) != "", "caps2 bit 2 RENDER (n1/native-render): hello caps.nativeRender true");
   CHECK(sink.find({"\"id\":2", "\"noteChop\":true"}) != "", "hello caps: noteChop true (caps2 bit 0)");
   CHECK(sink.find({"\"id\":2", "\"livePad\":true"}) != "", "hello caps: livePad true (caps2 bit 1)");

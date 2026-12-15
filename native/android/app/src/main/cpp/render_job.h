@@ -43,6 +43,7 @@ struct RenderSpec {
   int pdc = 1;                       // PDC mode 0 off / 1 auto / 2 on (the page's pdcMode)
   double maxSecs = 1200;             // the page's render limit (seq.time < 1200)
   double sampleRate = 0;             // the rate the page asked for (ex.sr); must equal the live host's (0: the live host's)
+  bool hasSeed = false; uint32_t seed = 0;   // n1/render-seed (caps2 bit 3): render.start `seed` (0..4294967295), sent as thunder_render_opts.has_seed / seed on every pass; absent = as before
   std::string out;                   // the file the shell writes (the person's chosen path on a computer, the shell's cache on Android)
   std::string tmpDir;                // where the mix's float32 temp file goes (the system temp folder on a computer, the app's cache on Android)
   std::string name;                  // the file's name for the save dialog (Android) and the events (informational)

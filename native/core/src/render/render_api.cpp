@@ -46,6 +46,8 @@ struct RenderFont {
 };
 
 struct thunder_render {
+  bool hasSeed = false; uint32_t seed = 0;   // n1/render-seed: opts.has_seed / seed (every sequencer of this handle gets the same SeqOpts)
+  SeqOpts seqOpts() const { SeqOpts so; so.row = song.renderFrom; so.once = true; if (hasSeed) { so.hasSeed = true; so.seed = seed; so.seedRand = true; } return so; }
   Song song;                           // must outlive R
   JsonDoc varsDoc;                     // the vars JSON (SeqVars may keep handles into it)
   SeqVars vars;
@@ -137,14 +139,14 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
     if (opts->size < offsetof(thunder_render_opts, sample_rate)) { setErr(err, cap, "opts.size is too small"); return nullptr; }
 #define TR_COPY(f) if (opts->size >= offsetof(thunder_render_opts, f) + sizeof(opts->f)) o.f = opts->f
     TR_COPY(reserved0); TR_COPY(sample_rate); TR_COPY(effects); TR_COPY(master_chain); TR_COPY(pdc_mode); TR_COPY(page_timing); TR_COPY(use_frames);
-    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3);
+    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3); TR_COPY(has_seed); TR_COPY(seed);
 #undef TR_COPY
   }
   if (o.stem < 0 || o.stem > kSongNT) { setErr(err, cap, "opts.stem must be 0..32"); return nullptr; }
   if (o.reserved0 != 0 || o.reserved1 != 0 || o.reserved2 != 0 || o.reserved3 != 0) { setErr(err, cap, "opts.reserved must be 0"); return nullptr; }
   double sr = o.sample_rate == 0 ? 48000.0 : o.sample_rate;
   if (!fin(sr) || sr < 8000 || sr > 384000) { setErr(err, cap, "opts.sample_rate must be 8000..384000"); return nullptr; }
-  if ((o.effects | 1) != 1 || (o.master_chain | 1) != 1 || (o.page_timing | 1) != 1 || (o.use_frames | 1) != 1 || (o.chains | 1) != 1) { setErr(err, cap, "opts flags must be 0 or 1"); return nullptr; }
+  if ((o.effects | 1) != 1 || (o.master_chain | 1) != 1 || (o.page_timing | 1) != 1 || (o.use_frames | 1) != 1 || (o.chains | 1) != 1 || (o.has_seed | 1) != 1) { setErr(err, cap, "opts flags must be 0 or 1"); return nullptr; }
   if (o.pdc_mode < 0 || o.pdc_mode > 2) { setErr(err, cap, "opts.pdc_mode must be 0..2"); return nullptr; }
   if (o.use_frames && (o.frames < 0 || o.frames > kMaxFrames)) { setErr(err, cap, "opts.frames must be 0..2^40"); return nullptr; }
   if (o.max_frames < 0 || o.max_frames > kMaxFrames) { setErr(err, cap, "opts.max_frames must be 0..2^40"); return nullptr; }
@@ -166,10 +168,10 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
     if (!r->varsDoc.root().isObj()) { setErr(err, cap, "vars_json is not a JSON object"); return nullptr; }
     r->vars.load(r->varsDoc.root());
   }
-  r->stem = o.stem;
+  r->stem = o.stem; r->hasSeed = o.has_seed != 0; r->seed = o.seed;
   r->sr = sr; r->useFrames = o.use_frames != 0; r->frames = o.frames;
   r->maxFrames = o.max_frames ? o.max_frames : (int64_t)(sr * 1260);
-  SeqOpts so; so.row = r->song.renderFrom; so.once = true;
+  SeqOpts so = r->seqOpts();
   r->R.reset(new SongRenderer(r->song, r->vars, r->pads, sr, kRenderQuantum, so));
   r->R->pool().setPageTiming(o.page_timing != 0);
   r->R->mixer().setPageClock(o.page_timing != 0);   // FX1: page timing also means the page player's beat clock (mix/beat.h): the reference's Flex / tempo-synced effects read it
@@ -354,7 +356,7 @@ int64_t thunder_render_song_end(thunder_render* r) {
   TR_TRY {
     // A second sequencer, stepped without any audio, to its end: the same song, vars and options as the renderer's own, and the sequencer's random
     // stream is seeded the same, so it ends where the renderer's does (the voices' tails after it are what only the render can tell).
-    SeqOpts so; so.row = r->song.renderFrom; so.once = true;
+    SeqOpts so = r->seqOpts();
     Seq seq(r->song, r->vars, SeqMode::Song, so);
     std::unique_ptr<SeqEvent[]> evs(new SeqEvent[kRenderEvents]); std::unique_ptr<SeqStep> st(new SeqStep);
     const double limit = (double)(r->maxFrames + r->skip) / r->sr;
@@ -376,7 +378,7 @@ int thunder_render_stem_tracks(thunder_render* r, int32_t* out, int cap) {
   if (r->dead) return THUNDER_RENDER_E_STATE;
   TR_TRY {
     // The notes: the same sequencer as the render's, stepped without audio (see length_estimate). A note counts when its track is 0..NT-1 and its pad is in the kit.
-    SeqOpts so; so.row = r->song.renderFrom; so.once = true;
+    SeqOpts so = r->seqOpts();
     Seq seq(r->song, r->vars, SeqMode::Song, so);
     std::unique_ptr<SeqEvent[]> evs(new SeqEvent[kRenderEvents]); std::unique_ptr<SeqStep> st(new SeqStep);
     const double limit = (double)(r->maxFrames + r->skip) / r->sr;

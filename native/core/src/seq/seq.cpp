@@ -474,6 +474,7 @@ void Seq::chaseChance(int row) {
 Seq::Seq(const Song& song, const SeqVars& vars, SeqMode mode, const SeqOpts& opts) : Seq(SeqSession::create(mode, opts), song, vars) {}
 Seq::Seq(std::shared_ptr<SeqSession> own, const Song& song, const SeqVars& vars) : Seq(*own, song, vars, false) { ownSess_ = std::move(own); ownSess_->commit(); }
 Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool successor) : S_(song), V_(vars), mode_(session.mode()), o_(session.opts()), sess_(&session), successor_(successor), mrand_(session.opts().randomSeed) {
+  if (o_.seedRand && o_.hasSeed) { uint32_t b = (uint32_t)(((o_.seed ^ 0x5EED1E57u) * 2654435761u)); rbase_ = Mulberry32(b ? b : 1u); hasRbase_ = true; }   // JS: rbase = {s: (Math.imul((seed>>>0) ^ 0x5EED1E57, 2654435761)>>>0) || 1}
   once_ = o_.once; setLoop(o_.hasLoop, o_.loopY0, o_.loopY1);
   ntr_ = S_.ntr ? S_.ntr : 16;
   polyFrom_ = S_.nmono >= 1 ? std::min(S_.nmono, ntr_ - 1) : (ntr_ + 1) / 2;   // polyFrom(): Math.ceil(n / 2)
@@ -521,7 +522,7 @@ bool Seq::takeOver(const Seq& old) {
   for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
   time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
-  mrand_ = old.mrand_; seeded_ = old.seeded_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
+  mrand_ = old.mrand_; seeded_ = old.seeded_; rbase_ = old.rbase_; hasRbase_ = old.hasRbase_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
   hasGscl_ = old.hasGscl_; gsclScale_ = old.gsclScale_; gsclRoot_ = old.gsclRoot_;
   hasLoop_ = old.hasLoop_; loopY0_ = old.loopY0_; loopY1_ = old.loopY1_;
   pfXf_ = old.pfXf_; pfFill_ = old.pfFill_; pfPart_ = old.pfPart_; perfFirst_ = old.perfFirst_;
@@ -613,7 +614,7 @@ void Seq::wake(double rel) {
     fresh(T); T.on = true; T.row = y; T.cr = 0; T.step = T.g = T.cnt = (int)st; T.r0 = L->r0; T.rel = L->r0 + st * line; T.hasSeed = hs; T.seed = sd; T.tch = tch; T.skp = skp; T.chd = chd;
   }
 }
-double Seq::rnd() { return isSeeded_ ? seeded_.next() : mrand_.next(); }   // rand()
+double Seq::rnd() { return isSeeded_ ? seeded_.next() : hasRbase_ ? rbase_.next() : mrand_.next(); }   // rand()
 int Seq::rint(int dn, int up) { return (int)std::floor(rnd() * (dn + up + 1)) - dn; }
 double Seq::roll(Tr& T, int t, int salt) {
   const int key = (mode_ == SeqMode::Song ? T.row * 65536 : 0) + T.cr * 256 + T.step;
@@ -1189,7 +1190,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
 void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base) {
   out.clear();
   if (row <= 0) return;
-  SeqOpts o; if (base) { o.randomSeed = base->randomSeed; o.hasSeed = base->hasSeed; o.seed = base->seed; }
+  SeqOpts o; if (base) { o.randomSeed = base->randomSeed; o.hasSeed = base->hasSeed; o.seed = base->seed; o.seedRand = base->seedRand; }
   o.row = 0; o.once = true; o.sim = true;
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;

@@ -141,6 +141,9 @@ const CASES = [
   mk('x-wrap', j => { sprinkle(j, 15, ['DIR', 'HOP', 'GRV', 'GGR', 'TIC', 'NTH', 'CND', 'REP', 'RND', 'RNL', 'ARP', 'ARC', 'RET', 'RTV', 'NUD', 'DEL'], 0.5); }, { opt: { once: false }, max: 3000 }),
   mk('x-mid', j => { instruments(j); sprinkle(j, 16, ['SED', 'TCH', 'SKP', 'CHD', 'CHA', 'PRB', 'RND', 'ONE', 'DIR', 'ARC', 'ARP'], 0.8); }, { opt: { row: 14 } }),
   mk('x-seed', j => { sprinkle(j, 17, ['TCH', 'CHA', 'PRB', 'CHD', 'SKP', 'CND'], 0.8); }, { opt: { seed: 123456789, row: 3 } }),
+  // n1/render-seed: o.seed also seeds the old stream (the JS makeSeq's rbase; C++ SeqOpts.seedRand): RND / RNL / ONE / NTH / DIR / ARC draw from it; with SED mixed in (SED 00 hands back to the render's stream)
+  mk('x-seed-rand', j => { sprinkle(j, 31, ['RND', 'RNL', 'ONE', 'NTH', 'DIR', 'ARC', 'CHA', 'PRB'], 0.8); }, { opt: { seed: 2718281828 } }),
+  mk('x-seed-rand-sed', j => { sprinkle(j, 32, ['RND', 'RNL', 'ONE', 'SED', 'ARC', 'NTH', 'CHA'], 0.8); }, { opt: { seed: 7, row: 2 } }),
   mk('x-jmp', j => { withEndAndJmp(j, 6, 2, 30); sprinkle(j, 18, ['NTH', 'CND', 'CHA', 'TCH', 'CUT', 'SED'], 0.5); }, { opt: { once: false }, max: 1500 }),
   mk('x-jmp-once', j => { withEndAndJmp(j, 6, 12, 20); }),
   mk('x-jmp-back-once', j => { withEndAndJmp(j, 6, 2, 30); }),

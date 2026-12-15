@@ -178,11 +178,13 @@ uint32_t thunder_live_caps(void);
    BITS       bit 0  THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, was RESERVED0): thunder_live_note_on_x exists (hello `caps.noteChop`; section "HAND-PLAYED NOTES"). Set in every build.
               bit 1  THUNDER_LIVE_CAP2_LIVE_PAD (n1/live-pad-note-on): thunder_live_live_ready exists, so a host can send note_on for a LIVE-ENGINE pad where its engine will sound (hello `caps.livePad`; the shells'
                      `live.ready` event; section "HAND-PLAYED NOTES", "LIVE-ENGINE PADS BY HAND"). Set in every build.
+              bit 3  THUNDER_LIVE_CAP2_RENDER_SEED (n1/render-seed): thunder_render_opts.has_seed / seed exist; the shells' render.start takes `seed` (hello `caps.renderSeed`). Set in every build.
               bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
               bits 3 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
+#define THUNDER_LIVE_CAP2_RENDER_SEED 8u   /* bit 3 (n1/render-seed): render.start takes a `seed` (thunder_render_opts.has_seed / seed): a seeded export is repeatable and agrees with the page's (hello `caps.renderSeed`; set in every build) */
 #define THUNDER_LIVE_CAP2_RENDER 4u       /* bit 2 (n1/native-render): thunder_live_render_snap_make / _render / _opts / _bytes / _free: the export renders on the core (set in every build) */
 uint32_t thunder_live_caps2(void);
 

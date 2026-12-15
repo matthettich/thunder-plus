@@ -68,6 +68,7 @@ struct SeqOpts {
   int track = 0, sect = -1, phrase = -1;     // sect / phrase mode
   bool hasSeed = false; uint32_t seed = 0;   // o.seed: this PLAY's chance seed (else drawn from the random stream)
   uint32_t randomSeed = 0x2545F491u;         // stands for Math.random (see above)
+  bool seedRand = false;                     // RENDER SEED (build 824 / n1/render-seed): with hasSeed, `seed` also seeds the old stream rnd() (rbase_), as the JS makeSeq's `rbase` from o.seed. false: unchanged (Mulberry32 mrand_ stands for Math.random)
   int lx = 0;                                // lxp.st: the live transpose (used when live or wake); the Seq's starting lx_ (setLx changes it later: the live host's thunder_live_lxp)
   bool hasAt = false; int atRef = 0; SeqAt at[kSeqTracks];   // o.at / o.atRef: each track where it was (a hand-over)
   double freeBt = 0;                         // MOD PHASE FREE (build 736): the free clock's beats at bt 0 (o.freeBt: the live host's persistent clock; 0 for every render and sim run; junk is 0)
@@ -321,7 +322,7 @@ class Seq {
   double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random
-  Mulberry32 mrand_, seeded_; bool isSeeded_ = false;
+  Mulberry32 mrand_, seeded_, rbase_; bool isSeeded_ = false, hasRbase_ = false;   // rbase_: the render seed's stream (JS rbase), where no SED is in force
   bool hasSseed_ = false, hasPseed_ = false; uint32_t sseed_ = 0, pseed_ = 0; int mtch_ = 255;
   bool hasGscl_ = false; int gsclScale_ = 0, gsclRoot_ = 0;
   // PERFORM
