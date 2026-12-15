@@ -9103,7 +9103,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=45';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=46';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -27719,7 +27719,7 @@ async function renderOut(stems){
     if (stems) await writeOut(to, fname, zipBlob(files));
     else if (inAI) await writeOut(to, `${base} mix.zip`, zipBlob(files));
     else await writeOut(to, files[0].name, new Blob([files[0].data], {type:'audio/wav'}));
-    rsLastPut(seed); toast('Rendered with seed ' + seed);   // (the native engine's render does not take the page's seed yet: only the page's renders are remembered)
+    rsLastPut(seed); toast('Rendered with seed ' + seed);   // (a native render remembers its seed in renderNative, when the engine took it)
   } catch(err){ if (err && err.message === RENDER_CANCEL) toast('Render canceled: nothing was saved.'); else toastErr('Render failed: ' + ((err && err.message) || err)); }
   finally { rendering = false; rsActive = null; passProg = null; rprog.close(); draw(); }
 }
@@ -27744,7 +27744,8 @@ async function renderNative(stems, o){
     if (m.pass !== pass){ pass = m.pass | 0; rprog.step(pass, pass === 0 ? 'Rendering the mix on the native engine…' : `Rendering stem ${pass} of ${st.length}: track ${d2((m.track | 0))}…`); }
     rprog.set(+m.done || 0);
   };
-  const job = C.render({stems:stems ? st.map(t => t + 1) : null, names, bits:ex.bits, norm:ex.norm && !mastered, tail, sr:o.sr, name:stems ? o.fname : `${base} mix.wav`, path:to.path || ''}, onProg);
+  const seed = rsActive != null ? rsActive : rsGet(), seeded = typeof C.renderSeedOk === 'function' && C.renderSeedOk();   // RENDER SEED (build 825): the engine gets the same seed as a page render (the client sends it only to a shell with caps.renderSeed)
+  const job = C.render({stems:stems ? st.map(t => t + 1) : null, names, bits:ex.bits, norm:ex.norm && !mastered, tail, sr:o.sr, name:stems ? o.fname : `${base} mix.wav`, path:to.path || '', seed}, onProg);
   rprog.cancelP.catch(() => { cancelled = true; try { C.renderCancel(); } catch(e){} });
   let r;
   try { r = await job; }
@@ -27757,7 +27758,9 @@ async function renderNative(stems, o){
   if (cancelled || (r && r.cancelled)) throw new Error(RENDER_CANCEL);
   lastR = null;   // (Share renders: the file is the app's, not held here)
   rprog.close();
-  if (to.path && r && r.path){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1), 'Show', () => DESK.outShow(r.path)); }
+  if (seeded) rsLastPut(seed);   // remembered like a page render (Repeat last): only when the engine took the seed; a shell without caps.renderSeed rendered unseeded
+  if (to.path && r && r.path){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1) + (seeded ? ' (seed ' + seed + ')' : ''), 'Show', () => DESK.outShow(r.path)); }
+  else if (seeded) toast('Rendered with seed ' + seed);
   return true;   // (Android: the app's own save dialog and toast follow)
 }
 /* ===== RENDER PART (21 Oct): render a phrase selection (or the whole phrase), or song rows (the selection, else the
@@ -28717,7 +28720,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 824;
+const BUILD = 825;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39657,6 +39660,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [825, '15 Dec', ['The Render seed now reaches the native engine too: with the app’s own engine on, Render song and Render stems repeat exactly for the same seed (needs a native build that carries it), and the seed of a native render is remembered for Repeat last. Older native builds render as before.']],
   [824, '15 Dec', ['Render seed: Settings → Render & export has a SEED (a new one each time the menu opens, ↻ for another, Repeat last for the previous render’s). Render song and Render stems take every random choice (HUMAN, chance, NTH, random LFO shapes, S&H, random directions) from it, so the same song and seed render the same every time. Live play is unchanged.']],
   [823, '15 Dec', ['Holding an arrow key in the Phrase / Pattern view or on Song now redraws once per frame instead of once per key repeat: smoother on a full song. The Synth page preset menu no longer makes the section shift. On the unfolded phone SONG opens Phrase with Arrange first, a second tap opens Song (as on the computer).']],
   [822, '14 Dec', ['Flat grip (Fold 8 unfolded): every side key now sits at the bottom of its column, in thumb reach, most used lowest; new ◀ SCR / SCR ▶ keys switch screens (Song, Phrase, Inst ...) without reaching for the tab bar.']],
