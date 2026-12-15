@@ -441,7 +441,6 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
   - #182 U18: the gate that keeps the audio thread from waiting on `pump_new` passes the sound unprocessed for a block now and then (a click when an effect is added mid-song).
   - #182 U18: `pump_io` is process-global, so every host must run on one audio thread (not enforced); no ThreadSanitizer run.
   - #184 U19: confirm the `SeedCounter::next` inline change and `-fno-sanitize=vptr` for `test_modfx` and `rt_harness`, or move the virtual calls into the core. SETTLED 16 Nov (the `-fno-sanitize=vptr` part only; the manager's decision, confirmed): the vptr check needs RTTI and the core is `-fno-rtti`. `SeedCounter::next` is not settled here.
-  - #186 U21: re-creating a Marbles / Tides object after a bad value allocates inside `process`.
   - #186 U21: the `modfx-ref` fixture is 257 MB with its inputs written as files; shrink it next (generate the inputs in C++).
   - Web item 4 (both instruments sound when a note's instrument number changes during playback): deferred by the owner on 16 Nov ("the dual sound bug can wait"); it needs a design first (booked-but-unstarted notes of an edited cell dropped and re-booked, in the core and in the page's player).
   - Hardening, B3-3: a `ctx.block <= 128` check (16 Nov review queue, none blocking).
