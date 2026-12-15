@@ -2778,8 +2778,8 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="haring"] :is(button,select,input[type=text],input[type=number],textarea,.lcell,.layercard,.fxcard,.voicecard,.setmenu){border-width:2px}
 :root[data-skin="haring"] .brand{font-weight:700; letter-spacing:.02em}
 :root[data-skin="haring"] .brand .plus{color:#e4002b}
-:root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]).tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]):not(#zz):not(#zz){background:#ff4d00!important; color:#141414!important; border-color:#ff4d00!important}   /* PLAYING: the skin's orange (owner, 31 Oct) */
-:root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]).tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]) *:not(#zz){color:#141414!important}
+:root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]) :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]):not(#zz):not(#zz){background:#ff4d00!important; color:#141414!important; border-color:#ff4d00!important}   /* PLAYING: the skin's orange (owner, 31 Oct) */
+:root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]) :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]) *:not(#zz){color:#141414!important}
 :root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]) .brand{font-weight:700; text-transform:uppercase; letter-spacing:.08em}
 :root:is([data-skin="idm"],[data-skin="idmpink"],[data-skin="idmpg"]) .brand .plus{color:#ff4d00}
 /* IDM PINK (owner, 31 Oct: "an idm skin that is pinks and greens"): IDM's layout, pink paper and green ink, hot pink for the
@@ -2787,14 +2787,14 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="idmpink"]{--mx:#0f2a1c; --mx2:#3d5e4b; --mxdim:#d9b6c6; --mxbg:#f6e6ed; --mxpanel:#fbf0f4; --mxpanel2:#eed3df; --mxon:#ffffff;
   --mxsoft:#ff2d8a; --mxpoly:#1f9e5a; --mxred:#ff2d8a; --mxcur:#ff2d8a; --mxcuron:#0f2a1c; --mxbus:#2fbf71; --mxline:#0f2a1c}
 :root[data-skin="idmpink"] #tPad .k[data-b="play"]:not(#zz){background:#ff2d8a; color:#0f2a1c} :root[data-skin="idmpink"] #tPad .k[data-b="edit"]:not(#zz){background:#1f9e5a; color:#fff}
-:root[data-skin="idmpink"].tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]):not(#zz):not(#zz):not(#zz){background:#ff1ea8!important; color:#fff!important; border-color:#ff1ea8!important; box-shadow:0 0 12px #ff1ea8aa!important}
-:root[data-skin="idmpink"].tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]) *:not(#zz):not(#zz){color:#fff!important}
+:root[data-skin="idmpink"] :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]):not(#zz):not(#zz):not(#zz){background:#ff1ea8!important; color:#fff!important; border-color:#ff1ea8!important; box-shadow:0 0 12px #ff1ea8aa!important}
+:root[data-skin="idmpink"] :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]) *:not(#zz):not(#zz){color:#fff!important}
 :root[data-skin="idmpink"] .brand .plus{color:#ff2d8a}
 /* IDM PINK & GREEN (owner, 31 Oct: "exactly like the IDM skin, except instead of orange and blue, pink and green"): IDM's
    paper and ink; its orange is pink, its blue green. */
 :root[data-skin="idmpg"]{--mxsoft:#ff2d8a; --mxpoly:#ff2d8a; --mxred:#ff2d8a; --mxcur:#ff2d8a; --mxbus:#1f9e5a}
 :root[data-skin="idmpg"] #tPad .k[data-b="play"]:not(#zz){background:#ff2d8a; color:#141414} :root[data-skin="idmpg"] #tPad .k[data-b="edit"]:not(#zz){background:#1f9e5a; color:#fff}
-:root[data-skin="idmpg"].tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]):not(#zz):not(#zz):not(#zz){background:#ff2d8a!important; color:#141414!important; border-color:#ff2d8a!important}
+:root[data-skin="idmpg"] :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]):not(#zz):not(#zz):not(#zz){background:#ff2d8a!important; color:#141414!important; border-color:#ff2d8a!important}
 :root[data-skin="idmpg"] .brand .plus{color:#ff2d8a}
 :root[data-skin="lautrec"] .brand{font-weight:600; font-style:italic; letter-spacing:.01em}
 :root[data-skin="lautrec"] .brand .plus{color:#d8452e}
@@ -3201,8 +3201,8 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 /* CONTRAST (usability audit U16): text under 4.5:1 in IDM, IDM pink & green, IDM pink paper and the 909. Only the colour of that text changes;
    the skins' backgrounds, accents and the playing cue (the lit dots, the pink / orange PLAY button) stay. */
 :root:is([data-skin="idm"],[data-skin="idmpg"],[data-skin="idmpink"],[data-skin="tr909"]) .tclk.live b{color:var(--mx)}   /* BPM / LPB while playing: was the accent on pale */
-:root[data-skin="idmpink"].tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]):not(#zz):not(#zz):not(#zz){color:#0a1a12!important}   /* was white on hot pink, 3.4:1 (as IDM pink & green already has dark) */
-:root[data-skin="idmpink"].tpon :is(#tSong.on, #tPad .k[data-b="play"], .tcmd button[data-c=song]) *:not(#zz):not(#zz){color:#0a1a12!important}
+:root[data-skin="idmpink"] :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]):not(#zz):not(#zz):not(#zz){color:#0a1a12!important}   /* was white on hot pink, 3.4:1 (as IDM pink & green already has dark) */
+:root[data-skin="idmpink"] :is(#tSong.on.tpon, #tPad.tpon .k[data-b="play"], .tcmd.tpon button[data-c=song]) *:not(#zz):not(#zz){color:#0a1a12!important}
 :root:is([data-skin="idm"],[data-skin="idmpg"],[data-skin="idmpink"],[data-skin="tr909"]) .stgph{color:var(--ts-rn)}   /* the stage label: dim was 1.5:1 */
 :root:is([data-skin="idm"],[data-skin="idmpg"]) :is(.tagp b.gp, .tgrid span.pvh.gp){color:var(--mx)}   /* POLY labels on the poly colour */
 :root[data-skin="idmpink"] :is(.tagp b.gp, .tgrid span.pvh.gp){color:#0a1a12}
@@ -26349,7 +26349,8 @@ function chaseFx(row, at){ for (const e of chaseEvs(row, at)) rt.pl.play(e); }
 // The label (Song / Stop) is switched by the .on class in CSS, so the button's size and position never
 // change with the transport state.
 let napOn = null;   // APP NAP (5 Nov): the desktop app is told when the song plays, so macOS doesn't nap it in the background
-function songBtn(){ document.documentElement.classList.toggle('tpon', !!tp.on);
+function songBtn(){ for (const id of ['tSong', 'tPad', 'tCmd']){ const e = $(id); if (e) e.classList.toggle('tpon', !!tp.on); }   // PLAYING (build 828): the class sits on the three elements the skins' PLAY rules style, not on <html> (that re-matched the whole page)
+ 
   { const on = !!tp.on, D = window.thunderDesktop; if (on !== napOn && D && D.app && D.app.playing){ napOn = on; try { D.app.playing(on); } catch(e){} } }   // PLAYING: skins can light the play buttons (IDM: neon pink)
   const b = $('tSong'); if (!b) return; b.hidden = false; b.classList.toggle('on', tp.on);
 }
@@ -26958,14 +26959,14 @@ function nativeClockText(){
     const f1 = v => v == null || !isFinite(v) ? '-' : (Math.round(v * 10) / 10).toString(), fr = (n, m) => (n == null ? '-' : Math.round(n)) + ' frames (' + f1(m) + ' ms)';
     return '--- native clock ---\n' + `host ${i.host || '-'} · shell build ${i.build || 'not reported'} · sample rate ${i.sr || '-'} Hz\n`
       + (i.have ? `clock map: w0 ${f1(i.w0)} ms · f0 ${i.f0} · off ${f1(i.off)} ms\n` : 'clock map: no clock event yet\n')
-      + `outLat ${fr(i.outLat, i.outLatMs)} · fxLat ${fr(i.fxLat, i.fxLatMs)}\n`
+      + `output (device, reported by the shell) ${fr(i.outLat, i.outLatMs)} + fx look-ahead + PDC (master chain, pump effects; already compensated in the playhead) ${fr(i.fxLat, i.fxLatMs)} = heard ${f1(i.outLatMs == null ? null : i.outLatMs + (i.fxLatMs || 0))} ms after the engine renders (outLat / fxLat)\n`
       + `latest clock event: nowNs ${i.hasNowNs == null ? '-' : i.hasNowNs ? 'present' : 'ABSENT (wallNs used)'} · nowNs - wallNs ${f1(i.nowMinusWallMs)} ms · age when handled ${f1(i.ageMs)} ms\n`
       + `newest queued position item: due ${f1(i.aheadMs)} ms ahead of now (${f1(i.aheadAtSendMs)} ms when queued)\n`
       + (typeof PB !== 'undefined' && PB.ctxClk ? PB.ctxClk + '\n' : '');   // (build 797: the page context's clock against wall time, if it disagreed: ncCtxClk)
   } catch(e){ return ''; }
 }
 function pbReportText(){
-  const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}latency ${ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wlOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
+  const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}${(() => { const pc = ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'; return nativeClockText() ? 'page context latency (NOT what you hear: the native engine plays; see the native clock block) ' + pc : 'latency ' + pc; })()} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wlOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
   const errs = (window.tpLogs || []).slice(-20).map(l => new Date(l.t).toISOString().slice(11, 19) + ' ' + l.where + ': ' + l.msg);   // (review P3-9: what tpLog caught goes into the report)
   return head + nativeClockText() + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
 }
@@ -28720,7 +28721,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 826;
+const BUILD = 828;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39691,6 +39692,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [828, '15 Dec', ['PLAY no longer re-styles the whole page: the playing look of the PLAY buttons in the three IDM skins (neon orange / pink) was keyed on a class on the page root, so every PLAY re-matched all 6,500 elements; the class now sits on the three elements it styles (the SONG button, the pad, the command bar). Every skin looks the same playing and stopped as before.']],
+  [827, '15 Dec', ['The playback report now labels the two latency figures that looked like a mismatch (fxLat 91 ms against heard 50 ms on the Windows app): with the native engine on, the first is the effects look-ahead plus delay compensation, the second was the page’s own silent audio context, so the report calls it “page context latency (NOT what you hear)” and the native clock block adds up output + fx look-ahead = heard. Nothing you hear changes.']],
   [826, '15 Dec', ['PLAY no longer stops the screen for a moment at the start: the song-length readout (LEFT / TO in the header) was worked out as one whole pass of the song right after PLAY (about 300 ms on a full song, the long frame seen on the Windows desktop). It is now worked out in small slices while stopped, so PLAY finds it ready, and in slices after PLAY when it is not. The first note, its timing and the sound are unchanged.']],
   [825, '15 Dec', ['The Render seed now reaches the native engine too: with the app’s own engine on, Render song and Render stems repeat exactly for the same seed (needs a native build that carries it), and the seed of a native render is remembered for Repeat last. Older native builds render as before.']],
   [824, '15 Dec', ['Render seed: Settings → Render & export has a SEED (a new one each time the menu opens, ↻ for another, Repeat last for the previous render’s). Render song and Render stems take every random choice (HUMAN, chance, NTH, random LFO shapes, S&H, random directions) from it, so the same song and seed render the same every time. Live play is unchanged.']],
