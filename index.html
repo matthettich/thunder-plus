@@ -8871,7 +8871,8 @@ const ppActive = () => ppOn && isMobile() && mqPassport.matches;
 function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
 function ppWhyOff(){ return !isMobile() ? 'needs the Phone (Mobile) setup' : !mqPassport.matches ? 'only on the folded cover screen (this screen is ' + innerWidth + ' px wide)' : ''; }
 function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport();
-  if (ppOn && ppActive() && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // switched on: the Phrase screen shows the Pattern view (four tracks), once patFit(); fit(); draw();
+  if (ppOn && ppActive() && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // switched on: the Phrase screen shows the Pattern view (four tracks), once
+  patFit(); fit(); draw();
   if (ppOn){ const why = ppWhyOff(); toast(why ? 'Passport layout saved, but it ' + why + '.' : 'Passport layout on.'); } }   // (14 Dec, owner: the toggle seemed to do nothing) say why when it cannot apply
 mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 /* FLEX WITH ARRANGE (owner, 14 Dec: Galaxy Z Fold 8 half-open / Flex mode, the hinge running across the middle of the unfolded screen). Settings > Screen > FLEX WITH ARRANGE, off by default, kept in localStorage.
@@ -28682,7 +28683,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 820;
+const BUILD = 821;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39604,6 +39605,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [821, '14 Dec', ['Passport layout: switching it on or off redraws the screen at once again (build 820 had stopped the redraw).']],
   [820, '14 Dec', ['Passport layout (Fold 8 cover screen): Tracker / Synth, the file / settings / play / CPU buttons and BPM / LPB / ROWS / LEFT now share one top line, giving the phrase about 60 px more; switching it on also turns on the four-track Pattern view.']],
   [819, '14 Dec', ['Pattern view: a track that has a block on any song row now stays open at full width on every row (it folded to a narrow strip on rows where it was empty, so the columns moved as the song played). Tracks empty in the whole song still fold.']],
   [818, '14 Dec', ['Arrange / Song: a fast double-click on an empty cell makes the phrase on that cell (it could jump to another track when the grid moved between the two clicks).']],

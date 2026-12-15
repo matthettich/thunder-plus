@@ -592,6 +592,9 @@ Owner tested beta 808 on the Windows desktop app (native engine on). Playback re
 - **To pick up:** check open PRs and branches (`gh api 'repos/matthettich/thunder-plus/pulls?state=open'`) for agent A / B work; finish or redo any queue item with no merged PR; renumber #824; add punch-list items for anything merged; then send the owner the rolling beta web + Windows desktop (and Android, if native changed) test links.
 - **Also seen, not queued:** idle underrun counter; fxLat vs heard-latency mismatch; Play-time long frame (120-240 ms); key auto-repeat not coalesced; "native core client: on" logged as an error; "shell build not reported".
 
+### 14 Dec, night: build 821, Passport toggle redraws again (branch `beta-passport-redraw`, PR into `beta`; lead review of #824's merge)
+- **Bug from #824 (build 820):** the new Pattern-view line in `setPassport()` ended with a `//` comment that swallowed `patFit(); fit(); draw();`, so switching Passport on or off saved the setting but did not redraw until something else did. The calls are back on their own line. **Test:** `tests/passport-layout.test.js` (+1, comments stripped: the three calls must be present; fails on 820).
+
 ### 14 Dec, late: build 820, Passport: one-line top bar + Pattern view (branch `passport-header`, PR #824 into `beta`)
 - **Build 820 (`passport-header`, PR #824; was 814, 815, 816):** owner (photos, 13:55): Passport ON showed no visible change (the old rules were already the default on the Fold 8 cover). Now the top bar is ONE line under the attribute: compact Tracker / Synth switch + 40 px file / settings + play / CPU + BPM / LPB / ROWS / LEFT (brand, master meter and ? hidden; Help stays in the File menu), 123 -> 59 px at 500 px wide; switching it on turns Pattern view on once (four tracks). 3-tab (Chains) bar at 476 px not checked.
 
@@ -2266,6 +2269,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 - [ ] **813, Windows desktop app / Edge, a full song (BETA-TESTING-ELECTRO), Phrase screen in PATTERN mode:** hold and tap the arrow keys (up / down / left / right, PgUp / PgDn) with the transport stopped, then while playing: the cursor moves smoothly, no jumping. Also check the phone (Android Chrome / the Fold) is not worse in Pattern view.
 
 **14 Dec, builds 810-812 (Passport fix, Flat grip, Flex with Arrange):**
+- [ ] **821, Fold 8 folded:** Settings > Screen > PASSPORT LAYOUT on, then off: the screen changes at once each time (no need to touch anything else).
 - [ ] **820, Fold 8 folded, Passport ON:** the top is one line (Tracker / Synth, folder, settings, play, CPU, BPM / LPB / ROWS / LEFT), nothing cut off; the phrase / Pattern view is taller; Phrase shows four tracks. Also with Chains on (three tabs). Say if you miss the ? button or the level meter.
 - [ ] **810, Fold 8 folded, Phone layout:** Settings > Screen > PASSPORT LAYOUT ON: a toast says "Passport layout on." and the tab line / PROJECT / 8-button command bar change. If the toast says it cannot apply, tell Claude the width it shows.
 - [ ] **812, Fold 8 unfolded, held wide (landscape), Phone layout, pad input:** Settings > Screen > UNFOLDED LAYOUT = FLAT GRIP: keys down both edges in the lower half (left SHIFT / ALT / SEL + arrows; right SAVE / SOLO / MUTE, SEMI, GEN, CLR, STOP, LOOP, EDIT, PLAY), copy / cut / paste / undo / steps small above them, a slim Arrange column and a tall Pattern view between; no key on the crease. Every key does what it does on the normal pad. Is 9 px Pattern text readable?

@@ -52,3 +52,10 @@ test('the top line rules (one line, compact switch, 40 px icon buttons) exist un
   assert.ok(/:root\[data-layout="passport"\] body\.mob \.top\{flex-wrap:nowrap/.test(src), 'the top bar does not wrap');
   assert.ok(/:root\[data-layout="passport"\] body\.mob \.top #bFile[^{]*\{width:40px/.test(src), 'icon buttons are 40 px');
 });
+
+test('setPassport redraws (build 821: a comment had swallowed patFit / fit / draw)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const fn = src.slice(src.indexOf('function setPassport('), src.indexOf('mqPassport.addEventListener'));
+  const code = fn.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
+  assert.match(code, /patFit\(\);\s*fit\(\);\s*draw\(\);/);
+});
