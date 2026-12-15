@@ -1309,7 +1309,7 @@ body:not(.legon) .tside .tlegend{display:none}
 .k.lt{background:var(--pl); color:var(--inv); border-color:var(--line)}
 .tcmd{flex:none; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px 8px; padding:10px 16px 14px; background:var(--side); border-top:1px solid var(--line); border-bottom:1.5px solid var(--line); touch-action:none}
 /* Each command button sits on an offset shadow in one of the screens' colours (Song, Sect, Phrase, Inst… in turn). */
-.tcmd button{box-shadow:4px 4px 0 0 var(--sh, transparent), 4px 4px 0 1.5px var(--line); transition:transform .06s, box-shadow .06s}
+.tcmd button, .fgscr{box-shadow:4px 4px 0 0 var(--sh, transparent), 4px 4px 0 1.5px var(--line); transition:transform .06s, box-shadow .06s}
 .tcmd button.dn{transform:translate(3px,3px); box-shadow:1px 1px 0 0 var(--sh, transparent), 1px 1px 0 1.5px var(--line)}
 .tcmd:not([hidden]) + .tctl{border-top:0}
 .tcmd button{min-height:calc(var(--k) * .62); padding:0 2px; font-size:var(--fs-3); font-weight:600; letter-spacing:.03em; min-width:0; touch-action:none; white-space:nowrap; overflow:hidden}
@@ -1556,21 +1556,6 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=sel]{grid-column:1; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=up]{grid-column:2; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:1; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:2; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:3; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:-1"]{grid-column:1; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:2; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrPrev{grid-column:1; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrNext{grid-column:2; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cldn]{grid-column:1; grid-row:20 / 38}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=mpat]{grid-column:2; grid-row:20 / 38}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:5; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:6; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:160 / 183}
@@ -1583,24 +1568,52 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:79 / 102}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:6; grid-row:79 / 102}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:7; grid-row:79 / 102}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:52 / 75}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:27 / 45}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:27 / 45}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:27 / 45}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:6; grid-row:27 / 45}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:5 / 23}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:5 / 23; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:5 / 23; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:1; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:2; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:3; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrPrev{grid-column:1; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrNext{grid-column:2; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=copy]{grid-column:1; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cut]{grid-column:2; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=paste]{grid-column:3; grid-row:108 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:86 / 104}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrPrev{grid-column:1; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrNext{grid-column:2; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:-1"]{grid-column:3; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:1; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:2; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:42 / 60}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:32 / 50}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:1"]{grid-column:5; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:6; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:7; grid-row:54 / 72}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:32 / 50}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:32 / 50; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:32 / 50; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:32 / 50}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:32 / 50; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:32 / 50; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0; min-height:0; height:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{font-size:var(--fs-2)}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 1px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:0; touch-action:manipulation; box-shadow:4px 4px 0 0 var(--panel2, transparent), 4px 4px 0 1.5px var(--muted)}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
 /* the empty rest above the stacks: LEFT the instrument list (#tInlPad, the pad's own list: a tap picks the instrument as everywhere), RIGHT the track meters (#fgMeters, the same bars as the side panel's, painted by paintMeters) */
 :root[data-unfold="flatgrip"] body.mob.inpad .tbody > .tside{display:none}   /* its meters and instrument list now sit in the corners; the middle keeps all its width */
-:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 15; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 0 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
+:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 37; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 0 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button{border:1px solid var(--line); background:var(--panel2, transparent); padding:3px 5px; min-height:max-content; font-size:var(--fs-3); line-height:1.15; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
-:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 3; align-self:start; grid-template-columns:repeat(6, minmax(0,1fr)); gap:4px; min-width:0}
-:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:40px}
+:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 27; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
+:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:auto; min-height:0}
 /* the screen switch: the tab bar's own buttons are clicked (see fgScr), so SONG / PHRASE / INST ... go exactly the way a tap on the tab bar goes. Shown only here */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tarr{width:270px}
 /* END FLAT GRIP */
@@ -1962,7 +1975,7 @@ body.arrsmall .tarr.zoomed :is(.tagrid .rn, .tath>:first-child), body.arrsmall .
    panel, each button filled with one of the screens' pastels (Song, Sect, Phrase, Inst, Mixer, FX, Project in
    turn) and sitting on a white, outlined offset block. Used by the command row, the KEYS keypad and the synth's pads. */
 .tcmd, .dock{background:color-mix(in srgb, var(--side) 84%, #000)}
-.tcmd button, .tkp .kp, .pads .pad{background:var(--sh, var(--voice)); color:#1b2130; border-color:var(--line);
+.tcmd button, .fgscr, .tkp .kp, .pads .pad{background:var(--sh, var(--voice)); color:#1b2130; border-color:var(--line);
   box-shadow:4px 4px 0 0 #fff, 4px 4px 0 1.5px var(--line); transition:transform .06s, box-shadow .06s}
 .tcmd button.dn, .tkp .kp.dn, .pads .pad.hit{transform:translate(3px,3px); box-shadow:1px 1px 0 0 #fff, 1px 1px 0 1.5px var(--line)}
 .tcmd button.dn, .tkp .kp.dn, .pads .pad.hit, :root[data-skin] .pads .pad.hit.hit{background:var(--ink)!important; color:var(--inv)}
@@ -2953,7 +2966,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root:is([data-skin="lcdgreen"],[data-skin="matrixlight"],[data-skin="sage"],[data-skin="valentine"],[data-skin="blossom"],[data-skin="ocean"]){--dkh-up:0%; --ttl-mut:var(--mx)}
 /* pads, command row and keypad: plain keys with outlines and an offset block; a hit fills */
 :root[data-skinbase="term"] :is(.tcmd,.dock,.tctl){background:var(--mxbg)}
-:root[data-skinbase="term"] :is(.tcmd button,.tkp .kp,.pads .pad){background:var(--mxbg); color:var(--mx); border-color:var(--mxline, var(--mx));
+:root[data-skinbase="term"] :is(.tcmd button,.fgscr,.tkp .kp,.pads .pad){background:var(--mxbg); color:var(--mx); border-color:var(--mxline, var(--mx));
   box-shadow:4px 4px 0 0 var(--mxbg), 4px 4px 0 1.5px var(--mxdim)}
 :root[data-skinbase="term"] :is(.tcmd button.dn,.tkp .kp.dn,.pads .pad.hit,.pads .pad.hit.hit){background:var(--mx)!important; color:var(--mxon)!important; text-shadow:none;
   box-shadow:1px 1px 0 0 var(--mxbg), 1px 1px 0 1.5px var(--mxdim), 0 0 16px var(--mxglowc)}
@@ -3038,7 +3051,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="lowpower"] :is(button.on,.seg button.on,.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on,#bFile.on,.top #bSet.on){
   background:#242424!important; color:#ffffff!important; border-color:#f2f2f2; box-shadow:inset 0 0 0 1px #f2f2f2; font-weight:700}
 :root[data-skin="lowpower"] #tDeck .dkh .dkt:not(.mstb){background:#000; color:#f2f2f2; border-color:#8a8a8a}
-:root[data-skin="lowpower"] :is(.tcmd button,.tkp .kp,.pads .pad){background:#000; color:#f2f2f2; border:1px solid #8a8a8a; box-shadow:none}
+:root[data-skin="lowpower"] :is(.tcmd button,.fgscr,.tkp .kp,.pads .pad){background:#000; color:#f2f2f2; border:1px solid #8a8a8a; box-shadow:none}
 :root[data-skin="lowpower"] :is(.tcmd button.dn,.tkp .kp.dn,.pads .pad.hit,.pads .pad.hit.hit){background:#2c2c2c!important; color:#ffffff!important; border-color:#ffffff; box-shadow:inset 0 0 0 1px #ffffff}
 :root[data-skin="lowpower"] :is(.tcmd button.on,.tkp .kp.on,.tkp .kp.blk){background:#242424; color:#ffffff; border-color:#f2f2f2}
 :root[data-skin="lowpower"] #tPad .k:not(#zz){background:#000; color:#f2f2f2; border:1px solid #8a8a8a; font-weight:700; box-shadow:none}
@@ -3091,7 +3104,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="lowpowerpink"] :is(button.on,.seg button.on,.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on,#bFile.on,.top #bSet.on){
   background:#242424!important; color:#ffffff!important; border-color:#FF2D78; box-shadow:inset 0 0 0 1px #FF2D78; font-weight:700}
 :root[data-skin="lowpowerpink"] #tDeck .dkh .dkt:not(.mstb){background:#000; color:#FF2D78; border-color:#917323}
-:root[data-skin="lowpowerpink"] :is(.tcmd button,.tkp .kp,.pads .pad){background:#000; color:#FF2D78; border:1px solid #917323; box-shadow:none}
+:root[data-skin="lowpowerpink"] :is(.tcmd button,.fgscr,.tkp .kp,.pads .pad){background:#000; color:#FF2D78; border:1px solid #917323; box-shadow:none}
 :root[data-skin="lowpowerpink"] :is(.tcmd button.dn,.tkp .kp.dn,.pads .pad.hit,.pads .pad.hit.hit){background:#2c2c2c!important; color:#ffffff!important; border-color:#ffffff; box-shadow:inset 0 0 0 1px #ffffff}
 :root[data-skin="lowpowerpink"] :is(.tcmd button.on,.tkp .kp.on,.tkp .kp.blk){background:#242424; color:#ffffff; border-color:#FF2D78}
 :root[data-skin="lowpowerpink"] #tPad .k:not(#zz){background:#000; color:#FF2D78; border:1px solid #917323; font-weight:700; box-shadow:none}
@@ -3155,7 +3168,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 :root[data-skin="lowpowermustard"] :is(button.on,.seg button.on,.ttabs button.on,.ttabs button[data-v].on,.tmap button[data-v].on,#bFile.on,.top #bSet.on){
   background:#242424!important; color:#ffffff!important; border-color:#D4A017; box-shadow:inset 0 0 0 1px #D4A017; font-weight:700}
 :root[data-skin="lowpowermustard"] #tDeck .dkh .dkt:not(.mstb){background:#000; color:#D4A017; border-color:#917323}
-:root[data-skin="lowpowermustard"] :is(.tcmd button,.tkp .kp,.pads .pad){background:#000; color:#D4A017; border:1px solid #917323; box-shadow:none}
+:root[data-skin="lowpowermustard"] :is(.tcmd button,.fgscr,.tkp .kp,.pads .pad){background:#000; color:#D4A017; border:1px solid #917323; box-shadow:none}
 :root[data-skin="lowpowermustard"] :is(.tcmd button.dn,.tkp .kp.dn,.pads .pad.hit,.pads .pad.hit.hit){background:#2c2c2c!important; color:#ffffff!important; border-color:#ffffff; box-shadow:inset 0 0 0 1px #ffffff}
 :root[data-skin="lowpowermustard"] :is(.tcmd button.on,.tkp .kp.on,.tkp .kp.blk){background:#242424; color:#ffffff; border-color:#D4A017}
 :root[data-skin="lowpowermustard"] #tPad .k:not(#zz){background:#000; color:#D4A017; border:1px solid #917323; font-weight:700; box-shadow:none}
@@ -33776,6 +33789,7 @@ function draw(){
     const TCV = {song:'#dbe6f8', sect:'#e9e0f8', phrase:'#d8f0e2', inst:'#fbe2d2', mixer:'#f6edc8', fx:'#f8dce8', mod:'#ebdcf6', project:'#d5eef2'};
     let i = 0; $('tCmd').querySelectorAll('button[data-c]').forEach(b => { const on = !(onSong ? b.dataset.c === 'b:-16' || b.dataset.c === 'b:16' : b.dataset.c === 'clone' || b.dataset.c === 'cldn');
       if (on) b.style.setProperty('--sh', TCV[seq[i++ % seq.length]]); });
+    for (const id of ['fgScrPrev', 'fgScrNext']) $(id).style.setProperty('--sh', TCV[seq[i++ % seq.length]]);   // (build 829) Flat grip's screen keys take the command keys' offset shadow colours in turn
     // The pad takes the same colours in turn, except PLAY is always green (Phrase): it swaps with whichever key had green.
     const pc = {}; i = 0; for (const k of ['up', 'left', 'down', 'right', 'xposeUp', 'xposeDn', 'shift', 'play', 'loop', 'opt', 'edit', 'gen', 'mute', 'solo']) pc[k] = TCV[seq[i++ % seq.length]];
     const g = Object.keys(pc).reverse().find(k => pc[k] === TCV.phrase && k !== 'play'); if (g && pc.play !== TCV.phrase){ pc[g] = pc.play; pc.play = TCV.phrase; }

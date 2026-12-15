@@ -97,7 +97,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           }
         }
         // BUILD 829: balance, tiers, thumb rule, overlaps, Arrange, corners
-        const MAIN = ['up', 'left', 'down', 'right', 'sel', 'shift', 'opt', 'edit', 'play', 'song', 'loop', 'clr', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute'];
+        const MAIN = ['up', 'left', 'down', 'right', 'sel', 'shift', 'opt', 'edit', 'play', 'song', 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute'];
         const boxes = () => B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr, #tArrZo, #tArrZf, #tArrZi, #tArr .appin, #tArr .tahd button')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => { const r = b.getBoundingClientRect(), id = b.dataset.c || b.dataset.b || b.id || b.className; return { id, key: !!b.closest('#tCmd, #tPad') || b.classList.contains('fgscr'), l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }));
         const hit = (p, q) => p.l < q.r - 0.5 && q.l < p.r - 0.5 && p.t < q.b - 0.5 && q.t < p.b - 0.5;
         for (const tab of ['song', 'phrase']) {
@@ -117,7 +117,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           assert.ok(alt.b < sh.t && sh.t - alt.b < 14 && Math.abs(alt.l - sh.l) < 1, `${tab}: ALT above SHIFT`);
           // two tiers: every command key shorter than every main key and at least 36 px
           const mainK = keys.filter(k => MAIN.includes(k.id)), cmdK = keys.filter(k => !MAIN.includes(k.id));
-          assert.ok(cmdK.length >= 10 && mainK.length >= 16, `${tab}: tiers ${cmdK.length}/${mainK.length}`);
+          assert.ok(cmdK.length >= 10 && mainK.length >= 16 && cmdK.some(k => k.id === 'clr'), `${tab}: tiers ${cmdK.length}/${mainK.length}`);
           for (const c of cmdK) { assert.ok(c.h >= 35.9, `${tab}: ${c.id} height ${c.h} >= 36`); assert.ok(c.w >= 35.9); for (const m of mainK) assert.ok(c.h < m.h, `${tab}: ${c.id} (${c.h}) smaller than ${m.id} (${m.h})`); }
           for (const m of mainK) assert.ok(m.h >= 45.9, `${tab}: main ${m.id} ${m.h}`);
           // nothing overlaps: keys and the Arrange header controls
