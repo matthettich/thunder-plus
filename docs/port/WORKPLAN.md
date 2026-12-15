@@ -430,6 +430,7 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 `docs/port/audits/thunder-plus-native-fable-review-2026-12-14.md`. Their text is in git history (`git show 1c3726b:docs/port/WORKPLAN.md`). New `[NEEDS FABLE REVIEW]` work is added below this line as before.
 
 - (Reviewed 14 Dec night, no finding: #830 `Seq::settle` one row timeline under a loop; with beta #829, #823, #834. Second pass in the audit doc.)
+- **[NEEDS FABLE REVIEW] F2 live-swap tail release (14 Dec, branch n1/f2-tail-release).** Audio thread: `LiveHost::adoptLivePool` (live_host.cpp; new AUDIO-only `tailWaitF_` / `tailRelDone_` in live_host.h) and `Players::releaseTailHeld` (players.h, calls `LivePool::releaseHeld` on the tail). Test: `test_live_swap.cpp` section (2b). Diff read by the lead (Opus, 14 Dec night, Fable unavailable): frames counted on the audio thread only, one normal release, nothing freed, reset on adopt; time base `qFrame_ / sr_` = the quantum's t0.
 
 **Backlog (work, not reviews; kept from the old list; the items settled on 16 Nov and `kSkipShipped`, which is gone, were removed):**
 

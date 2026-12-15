@@ -19,7 +19,7 @@ dispatch `native-android.yml` / `native-desktop.yml` with release=true after the
 | 1 | n1/note-on | reviewed | OK |
 | 2 | n1/note-on-bridge | reviewed | OK |
 | 3 | n1/note-on-chop | reviewed | OK |
-| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 suggested, not built |
+| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 built (n1/f2-tail-release) |
 | 5 | n1/live-fx-swap | reviewed | OK |
 | 6 | n1/live-pad-masks | reviewed | OK |
 | 7 | n1/chn-ramp | reviewed | OK |
@@ -65,6 +65,8 @@ live_pad_masks link_follow live_c`: 12 / 12 pass.
 - (b) Waiting while a tail sounds: fine as built. **F2 (suggestion, not built):** a held note with a long release keeps
   later rebuilds waiting; if the owner ever notices an edit "not taking" while a note is held, release the tail's held
   voices (`releaseHeld`) once an offer has waited more than about a second.
+  **F2 built (n1/f2-tail-release):** `adoptLivePool` counts kLiveQuantum frames per quantum while an offer waits on a tail; at >= 1 s (sample rate) it calls `Players::releaseTailHeld` once
+  (`releaseHeld` on the tail only: normal release, no cut); the counter and the once-flag reset when no offer waits, no tail exists, or a pool is adopted. Test: `live_swap` section (2b).
 - (c) Unchanged pads restarting on fresh nodes: acceptable; parameter edits go through `setParams` in place anyway.
 - (d) Two pools during a tail: bounded by the budget check in `rebuildLive` (the estimate is of the new pool only, so the
   peak can pass the budget by one pool for the length of a tail: accepted).
@@ -171,7 +173,7 @@ Asked by the owner at 22:16 MST. Read at native f89305a / beta 0d71348. **No fin
 ### Older items still on the list (state after tonight)
 - B1-2, B1-5, B1-7: **already fixed on 17 Nov** (`docs/port/HARDENING-NOTES.md`, ctest `hardening`); the three lines in WORKPLAN section 9 were stale and are removed.
 - U21 (Marbles / Tides re-created inside `process`): **already fixed by U31 (#680, 8 Dec)**: `ModsWrap` (mod_mods.cpp) allocates its storage once in the constructor and recovery is `kill()` + `mods_*_make_at(mem_)`, a placement-new into the same memory; the stale line is removed. Left as a small to-do: no test drives the recovery under the allocation guard.
-- F2 (release a tail's held notes when an offer has waited about a second): being built tonight by a delegated agent (`n1/f2-tail-release`); Fable reviews the diff before it merges. Result in HANDOVER.
+- F2 (release a tail's held notes when an offer has waited about a second): **built** on `n1/f2-tail-release` (merged with #838); diff read by the lead (Opus; Fable unavailable after midnight), so it stays `[NEEDS FABLE REVIEW]` in WORKPLAN section 9.
 - U18, the `pump_new` gate passing one block unprocessed (a click when an effect is added mid-song): **plan, not built.** Keep the gate; make the first processed block fade in: hold the bypass for the block(s) while the instance is built, then crossfade dry to wet over one quantum (128 frames, linear) when the instance arrives, with a per-slot `fadeIn` counter owned by the audio thread. Test: add an effect mid-render, assert no sample-to-sample step above the signal's own slope at the switch, and that a slot present from the start renders bit for bit as now (goldens unchanged). One unit of work, about half a day with CI.
 - U18, `pump_io` process-global / no ThreadSanitizer run: **plan.** Add a TSan CI pass limited to the rt_* and pump tests (a fourth Linux job, about 20 minutes) before touching the global; if it is clean and every host stays on one audio thread, document the rule in `pump.h` and assert it in debug builds (thread id captured at first `process`).
 - U21, the 257 MB `modfx-ref` fixture: **plan.** Generate the inputs in C++ from the seeds the Node tool uses (same xorshift), keep only the JS outputs' hashes; no audio code changes.

@@ -93,6 +93,7 @@ class Players {
   }
   bool retireTail(LivePool** r) { if (!tail_ || tail_->active() != 0) return false; *r = tail_ == &liveOwn_ ? nullptr : tail_; tail_ = nullptr; return true; }
   bool hasTail() const { return tail_ != nullptr; }
+  void releaseTailHeld(double at) { if (tail_) tail_->releaseHeld(at); }   // F2: the tail's held voices let go (their release), nothing cut
   LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)
   int liveSounding() const { return live_->active() + (tail_ ? tail_->active() : 0); }
   // Fable review 14 Dec (F4): a …waves structural edit's crossfade on EITHER pool. The old runners belong to the edit's message; a lead of the pool that became the tail still reads them until its fade ends.
