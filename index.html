@@ -1592,6 +1592,16 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 /* 1. ONE TOP LINE: CPU, BPM / LPB, ROWS and LEFT are in the top bar already (build 636); the line under the tabs is gone in the keys input too, not only in the pad input */
 :root[data-layout="passport"] body.mob .ttabbar .tpat{width:0; height:0; overflow:hidden; border:0; padding:0}
 :root[data-layout="passport"] body.mob .ttabbar .ttabs{border-bottom:0}
+/* 1b. THE TOP LINE (owner, 14 Dec): Tracker | Synth (| Chains) shares the line with file / settings / PLAY / CPU and BPM / LPB / ROWS / LEFT: compact switch, 40 px icon buttons, nothing wraps (frees ~80-100 px for the phrase) */
+:root[data-layout="passport"] body.mob .top{flex-wrap:nowrap; gap:3px; padding-inline:4px}
+:root[data-layout="passport"] body.mob .top .brand, :root[data-layout="passport"] body.mob .top .hmeter, :root[data-layout="passport"] body.mob .top #bHelp{display:none}
+:root[data-layout="passport"] body.mob .top #segView:has(button:first-child){flex:0 1 auto; min-width:0; overflow:hidden}
+:root[data-layout="passport"] body.mob .top #segView:has(button:first-child) button{flex:0 1 auto; padding-inline:5px!important; letter-spacing:0; font-size:var(--fs-2)}
+:root[data-layout="passport"] body.mob .top #bFile, :root[data-layout="passport"] body.mob .top #bSet{width:40px; min-width:0; padding:0}
+:root[data-layout="passport"] body.mob .top #tSong{padding:0 6px; margin:0; min-width:0}
+:root[data-layout="passport"] body.mob .top .tcpu{min-width:0; padding:0 4px}
+:root[data-layout="passport"] body.mob .top #tLen{margin:0; min-width:0; font-size:var(--fs-1)}
+:root[data-layout="passport"] body.mob .top .kitname{min-width:0; flex:0 1 60px}
 /* 2. FULL TAB NAMES: PROJECT is never shortened to PROJ (patFit() does not add .tcompact either); the tabs share the row */
 :root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]{font-size:var(--fs-3)}
 :root[data-layout="passport"] .ttabbar.tcompact .ttabs button[data-v=project]::before{content:none}
@@ -8860,7 +8870,9 @@ let ppOn = (() => { try { return localStorage.getItem(PASSK) === '1'; } catch(e)
 const ppActive = () => ppOn && isMobile() && mqPassport.matches;
 function applyPassport(){ const R = document.documentElement; if (ppActive()) R.dataset.layout = 'passport'; else delete R.dataset.layout; }
 function ppWhyOff(){ return !isMobile() ? 'needs the Phone (Mobile) setup' : !mqPassport.matches ? 'only on the folded cover screen (this screen is ' + innerWidth + ' px wide)' : ''; }
-function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport(); patFit(); fit(); draw();
+function setPassport(on){ ppOn = !!on; try { localStorage.setItem(PASSK, ppOn ? '1' : '0'); } catch(e){ tpLog('passport setting not saved', e); } applyPassport();
+  if (ppOn && ppActive() && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // switched on: the Phrase screen shows the Pattern view (four tracks), once
+  patFit(); fit(); draw();
   if (ppOn){ const why = ppWhyOff(); toast(why ? 'Passport layout saved, but it ' + why + '.' : 'Passport layout on.'); } }   // (14 Dec, owner: the toggle seemed to do nothing) say why when it cannot apply
 mqPassport.addEventListener('change', () => { applyPassport(); patFit(); fit(); draw(); });
 /* FLEX WITH ARRANGE (owner, 14 Dec: Galaxy Z Fold 8 half-open / Flex mode, the hinge running across the middle of the unfolded screen). Settings > Screen > FLEX WITH ARRANGE, off by default, kept in localStorage.
@@ -28671,7 +28683,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 818;
+const BUILD = 821;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39595,6 +39607,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [821, '14 Dec', ['Passport layout: switching it on or off redraws the screen at once again (build 820 had stopped the redraw).']],
+  [820, '14 Dec', ['Passport layout (Fold 8 cover screen): Tracker / Synth, the file / settings / play / CPU buttons and BPM / LPB / ROWS / LEFT now share one top line, giving the phrase about 60 px more; switching it on also turns on the four-track Pattern view.']],
+  [819, '14 Dec', ['Pattern view: a track that has a block on any song row now stays open at full width on every row (it folded to a narrow strip on rows where it was empty, so the columns moved as the song played). Tracks empty in the whole song still fold.']],
   [818, '14 Dec', ['Arrange / Song: a fast double-click on an empty cell makes the phrase on that cell (it could jump to another track when the grid moved between the two clicks).']],
   [817, '14 Dec', ['Desktop app (Windows): after switching to another window and back, Space and the other keys work again (a focused list or picker is let go, and the window hands the keyboard to the page).']],
   [816, '14 Dec', ['Native engine: a note, instrument or song edit made while playing now reaches the engine within a frame (it waited 120 to 300 ms first), so a note typed just ahead of the playhead is heard on that pass instead of a loop later.','LOOP SEL: pressing it, or changing the selected rows, while the song plays now takes effect at once (on both engines); it used to need a stop and play. Under a loop, a track with a block only every few rows now plays it only on those rows (it used to play its block on every pass).']],
@@ -40733,13 +40748,21 @@ function pvColsOf(t, p, len, cur, sn){
 const pvW = x => PK[x] === 'note' || PK[x] === 'fxc' ? 3 : 2;
 const pvNear = (C, x) => C.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a, C[0]);
 const pvOrder = () => [...Array.from({length:ntr()}, (_, i) => i), MT];
+// USED TRACKS (14 Dec, owner: "any track that has anything on it anywhere in the song stays expanded"): a track with a block on ANY song row never folds to a narrow strip in the Pattern view, so the columns do not
+// jump as the playhead (or the cursor) moves from row to row. One scan of the song, kept until the song changes (songVer: every edit, undo, load; and a new S), so a redraw costs a compare.
+let pvUsedMemo = null;
+function pvSongUsed(){
+  if (pvUsedMemo && pvUsedMemo.S === S && pvUsedMemo.v === songVer) return pvUsedMemo.u;
+  const u = new Array(MT + 1).fill(false); for (const r of S.song) for (let t = 0; t <= MT; t++) if (r[t] >= 0) u[t] = true;
+  pvUsedMemo = {S, v:songVer, u}; return u;
+}
 // The next track left or right that shows (folded empty tracks are stepped over). A bus and the master are never stepped
 // over (owner, 22 Oct): they rarely have a block of their own on the row, so the arrows and Tab could never reach them.
 // ARROWS INTO EMPTY TRACKS (owner, 7 Nov): ◀ ▶ (all) go to the track right beside, empty or not: an empty one opens with a new,
 // unused phrase that goes into Arrange on its first note (pvGo, placePending). Tab still steps over the folded ones.
 function pvNextTrack(dx, all){
   const O = pvOrder(), y = cs.song.y; let i = O.indexOf(cTrack); if (i < 0) return null;
-  for (i += dx; i >= 0 && i < O.length; i += dx){ const t = O[i]; if (all || !pvFold || (S.song[y] && S.song[y][t] >= 0) || t === MT || isBusT(t)) return t; }
+  for (i += dx; i >= 0 && i < O.length; i += dx){ const t = O[i]; if (all || !pvFold || (S.song[y] && S.song[y][t] >= 0) || t === MT || isBusT(t) || pvSongUsed()[t]) return t; }
   return null;
 }
 function pvMoveX(dx){
@@ -40858,7 +40881,7 @@ function pvBarDraw(y, rows, lpb, warn, warnT){
   pvB.warn.hidden = !warn; pvTxt(pvB.warn, warn ? '!' : ''); pvB.warn.title = warnT || warn; pvB.warn.setAttribute('aria-label', warn || 'No pattern length mismatch');
   pvTxt(pvB.fx, 'FX2/3'); pvB.fx.title = (pvFx ? 'Hide the FX2 and FX3 columns' : 'Show the FX2 and FX3 columns (a dotted FX1 value has more on its row)') + ' on the tracks (the master and commands-only buses always show all three)';
   pvB.fx.classList.toggle('on', pvFx); pvB.fx.setAttribute('aria-pressed', String(pvFx));
-  pvTxt(pvB.fold, 'EMPTY'); pvB.fold.title = pvFold ? 'Show the tracks with nothing on this row at full width' : 'Fold the tracks with nothing on this row to narrow strips';
+  pvTxt(pvB.fold, 'EMPTY'); pvB.fold.title = pvFold ? 'Show the tracks with nothing anywhere in the song at full width too' : 'Fold the tracks with nothing anywhere in the song to narrow strips (a track with a block on any song row always stays open)';
   pvB.fold.classList.toggle('on', pvFold); pvB.fold.setAttribute('aria-pressed', String(pvFold));
   pvTxt(pvB.fit, 'FIT ' + rows); pvB.fit.classList.toggle('on', pvFitOn); pvB.fit.setAttribute('aria-pressed', String(pvFitOn));
   pvB.fit.title = (pvFitOn ? 'Back to the automatic text size' : 'Make the text as big as it can be with all ' + rows + ' rows showing (' + MODK + '+Alt+0)') + (pvFitOn && pvFitShort ? '. This window is too short for all of them at the smallest size' : '');
@@ -40882,7 +40905,7 @@ function pvLines(c, L, cc, rsel, playRows){
   const G = [];
   for (const t of pvOrder()){
     const cid = row[t] != null ? row[t] : -1, cur = t === cTrack;
-    if (!cur && cid < 0 && pvFold && !isBusT(t)){   // BUSES never fold (owner, 2 Nov: a bus always shows in the Pattern view)
+    if (!cur && cid < 0 && pvFold && !isBusT(t) && !pvSongUsed()[t]){   // BUSES never fold (owner, 2 Nov: a bus always shows in the Pattern view); nor does a track with a block anywhere in the song (owner, 14 Dec)
       const g = G[G.length - 1];
       if (g && g.fold && t !== MT && g.t1 === t - 1) g.t1 = t; else G.push({fold:true, t, t1:t});
       continue;
@@ -40929,7 +40952,7 @@ function pvLines(c, L, cc, rsel, playRows){
   const lead = () => { put(' '.repeat(rnW + 1), 'pvrn'); put(' ', ''); };
   // 1: the track bands (number, MONO / POLY / MST)
   start(); lead();
-  each(g => { if (g.fold) return put(pvFitS(g.t === MT ? 'MS' : d2(g.t + 1), stripW(g)), 'pvfh', to(g, null, null), {title:g.t === MT ? 'Master: nothing on this row' : 'Track' + (g.t1 > g.t ? 's ' + d2(g.t + 1) + '–' + d2(g.t1 + 1) : ' ' + d2(g.t + 1)) + ': nothing on this row'});
+  each(g => { if (g.fold) return put(pvFitS(g.t === MT ? 'MS' : d2(g.t + 1), stripW(g)), 'pvfh', to(g, null, null), {title:g.t === MT ? 'Master: nothing in the song' : 'Track' + (g.t1 > g.t ? 's ' + d2(g.t + 1) + '–' + d2(g.t1 + 1) : ' ' + d2(g.t + 1)) + ': nothing in the song'});
     put(pvFitS(g.t === MT ? 'MST' : d2(g.t + 1) + (tName(g.t) ? ' ' + tName(g.t).toUpperCase() : trkKind(g.t)), g.w), 'pvh' + pvTk(g.t) + (g.t < NT && S.mix[g.t] && S.mix[g.t].mute ? ' pvmu' : '') + (g.t < NT && S.mix[g.t] && S.mix[g.t].solo ? ' pvso' : '') + (g.cur ? ' pvhc' : ''), to(g, null, null)); });
   end();
   // 2: the phrase (×N: on the song N times, so an edit changes every copy) and its instrument
