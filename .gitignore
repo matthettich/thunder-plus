@@ -22,3 +22,4 @@ build-r*.log
 __pycache__/
 *.pyc
 build/
+node_modules

@@ -305,7 +305,7 @@ else()
 endif()
 add_test(NAME seq_takeover_threads COMMAND test_seq_takeover --threads 2)
 # The JS run fresh beside the C++ (Linux, where Node is installed): seq_dump_current proves the browser-less tool still gives the
-# committed goldens; seq_extra plays 19 cases the goldens do not reach (every command, PERFORM scenes / macros / locks / LFOs /
+# committed goldens; seq_extra plays 21 cases the goldens do not reach (every command, PERFORM scenes / macros / locks / LFOs /
 # parts, sect and phrase modes, loops, JMP / END, the wrap, a hand-over) in both and compares every row, nested members included.
 if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME seq_dump_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/seq-dump.mjs ${CMAKE_CURRENT_BINARY_DIR}/seq-dump)
@@ -1832,6 +1832,12 @@ add_executable(test_render_chase_fx test_render_chase_fx.cpp)
 target_link_libraries(test_render_chase_fx PRIVATE thunder_core)
 target_include_directories(test_render_chase_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_chase_fx COMMAND test_render_chase_fx)
+
+# n1/render-seed (caps2 bit 3): thunder_render_opts.has_seed / seed: the same seed twice is bit-identical, another differs, no seed is the unchanged render
+add_executable(test_render_seed test_render_seed.cpp)
+target_link_libraries(test_render_seed PRIVATE thunder_core)
+target_include_directories(test_render_seed PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME render_seed COMMAND test_render_seed)
 
 # SWAP FADE (beta 1271 click): a slot's type changed while sounding crossfades (FxHost::setSwapFade); the same switch without it jumps
 add_executable(test_fx_swapfade test_fx_swapfade.cpp)

@@ -161,6 +161,11 @@ std::string renderSpecFromJson(std::string_view json, bool allowPath, RenderSpec
   s.pdc = (int)pdc;
   const thunder::Json sr = j.get("sr");
   if (!sr.missing() && !sr.isNull()) { if (!sr.isNum() || !(sr.asNum() >= 8000 && sr.asNum() <= 384000)) return "render.start: sr must be 8000..384000"; s.sampleRate = sr.asNum(); }
+  const thunder::Json sd = j.get("seed");   // n1/render-seed: absent or null = no seed (as before); else a whole number 0 .. 4294967295
+  if (!sd.missing() && !sd.isNull()) {
+    if (!sd.isNum() || !(sd.asNum() >= 0 && sd.asNum() <= 4294967295.0) || sd.asNum() != std::floor(sd.asNum())) return "render.start: seed must be a whole number 0..4294967295";
+    s.hasSeed = true; s.seed = (uint32_t)sd.asNum();
+  }
   const thunder::Json nm = j.get("name");
   if (nm.isStr()) s.name = std::string(nm.asStr());
   if (s.stems) {
@@ -276,6 +281,7 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
   bool ok = false; std::string doneJson;
   try {
     thunder_render_opts base; thunder_live_render_snap_opts(st->snap, &base);
+    base.has_seed = S.hasSeed ? 1 : 0; base.seed = S.seed;   // n1/render-seed: every pass (the mix and each stem) the same seed
     const double sr = base.sample_rate;
     char err[256] = {0};
     // (Fable review, 11 Dec) THE LIVE PADS' TRACKS. The snapshot carries the live host's track masks, which follow its last PLAY: after a section / phrase audition (and the song.load the export itself sends

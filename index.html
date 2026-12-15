@@ -3512,6 +3512,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <div class="segrow"><span>Bits</span><div class="seg" id="segBits"></div></div>
         <div class="segrow"><span>Level</span><div class="seg" id="segNorm"></div></div>
         <div class="segrow"><span>Name</span><div class="seg" id="segNoteName"></div></div>
+        <div class="segrow" id="rsRow" title="Render seed: every random choice of a render (humanise, chance, random LFOs, S&amp;H) comes from this number, so the same song with the same seed renders the same every time. A new one each time this menu opens."><span>Seed</span><input type="number" id="rsIn" min="0" max="4294967295" step="1" inputmode="numeric" aria-label="Render seed"><button id="rsNew" title="A new random seed" aria-label="New render seed">↻</button><button id="rsLast" title="Put the last render's seed back">Repeat last</button></div>
       </div>
       <div class="btnrow" hidden>
         <button id="bExPad">Save this pad</button>
@@ -4072,7 +4073,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=51"></script>
+<script src="waves/waves-worklet.js?v=52"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=2"></script>
@@ -9025,6 +9026,21 @@ const ex = (() => { const d = {sr:48000, bits:24, norm:true, noteName:false};
     if (j){ if (j.sr === 44100 || j.sr === 48000) d.sr = j.sr; if (j.bits === 16 || j.bits === 24) d.bits = j.bits; if (typeof j.norm === 'boolean') d.norm = j.norm; if (typeof j.noteName === 'boolean') d.noteName = j.noteName; } } catch(e){}
   return d; })();
 const exSave = () => { try { localStorage.setItem(EXK, JSON.stringify(ex)); } catch(e){} };
+/* RENDER SEED (build 824; owner, 14 Dec). Renders of a song with no SED seed drew from Math.random (HUMAN, chance, NTH, random LFO shapes, S&H), so two renders differed and A/B
+   comparisons broke. Settings → Render & export has a SEED (0 to 4294967295): a fresh one each time the menu opens, ↻ for another, Repeat last for the previous render's. The render
+   passes it to the sequencer (makeSeq o.seed: the chance rolls and the old random stream) and to the waves worklet (the VCO's start phase). Live play never gets one: Math.random as before.
+   rsActive: the seed of the render in progress (null otherwise). */
+const RSEEDK = 'thunderplus-render-seed-v1';
+let rsActive = null;
+const rsDraw = () => { try { if (globalThis.crypto && crypto.getRandomValues) return crypto.getRandomValues(new Uint32Array(1))[0] >>> 0; } catch(e){} return Math.floor(Math.random() * 4294967296) >>> 0; };
+const rsOk = v => { v = Math.floor(+v); return Number.isFinite(v) ? Math.min(4294967295, Math.max(0, v)) : null; };
+let rsCur = rsDraw();
+const rsGet = () => rsCur, rsSet = v => { const n = rsOk(v); if (n != null) rsCur = n; rsShow(); return rsCur; };
+const rsLastGet = () => { try { const v = localStorage.getItem(RSEEDK); return v == null || !/^\d+$/.test(v) ? null : rsOk(v); } catch(e){ return null; } };
+const rsLastPut = v => { try { localStorage.setItem(RSEEDK, String(v)); } catch(e){ tpLog('render seed save', e); } };
+const rsNew = () => rsSet(rsDraw());
+const rsRepeat = () => { const v = rsLastGet(); if (v == null) toast('No render yet: there is no seed to repeat'); else rsSet(v); };
+function rsShow(){ const i = $('rsIn'); if (i && document.activeElement !== i) i.value = String(rsCur); }
 const noteName = m => NOTE[((m % 12) + 12) % 12].replace('♯', '#') + (Math.floor(m / 12) - 1);
 const V = () => kit.voices[cur];
 const Lc = () => V().layers[V().sel];
@@ -9087,7 +9103,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=45';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=46';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -9217,7 +9233,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=51', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -15848,6 +15864,9 @@ if (inAI){
 makeSeg($('segRate'), [[44100,'44.1k'],[48000,'48k']], () => ex.sr, v => { ex.sr = v; exSave(); });
 makeSeg($('segBits'), [[16,'16'],[24,'24']], () => ex.bits, v => { ex.bits = v; exSave(); });
 makeSeg($('segNorm'), [[true,'Normalize'],[false,'As is']], () => ex.norm, v => { ex.norm = v; exSave(); });
+{ const i = $('rsIn'); i.value = String(rsCur);
+  i.addEventListener('change', () => { const n = rsOk(i.value); if (n == null) i.value = String(rsCur); else { rsCur = n; i.value = String(n); } });
+  $('rsNew').addEventListener('click', rsNew); $('rsLast').addEventListener('click', rsRepeat); }
 makeSeg($('segNoteName'), [[false,'Pad name'],[true,'+ note']], () => ex.noteName, v => { ex.noteName = v; exSave(); });
 
 /* ---------- settings (synth page): Kit, MIDI, Export, Skin and Audio under one button ---------- */
@@ -15947,6 +15966,7 @@ function gsetToggle(open = !gsetOpen(), mode, btn){
   if (open){ gsetMode = isMobile() ? 'all' : mode || (gsetOpen() ? gsetMode : 'set'); gsetBtn = btn || (gsetMode === 'view' ? $('bView') : gsetMode === 'aud' ? $('bAud') : $('bSet')); }
   const b = gsetBtn || $('bSet');
   if (open) gsClear();   // the search starts empty each time the menu opens
+  if (open) rsNew();   // RENDER SEED (build 824): a fresh seed each time the menu opens
   $('gset').hidden = !open;
   for (const x of [$('bSet'), $('bView'), $('bAud')]){ const on = open && x === b; x.classList.toggle('on', on); x.setAttribute('aria-expanded', String(on)); }
   if (open){ if ($('gset').parentElement !== b.parentElement) b.parentElement.append($('gset'));   // drop down under the button pressed
@@ -23739,7 +23759,11 @@ function makeSeq(S, mode, o){
   // pattern length so it lasts as long as a fresh phrase would.
   const emptyLen = () => clamp(S.dlen || 16, 1, PROWS);
   // Random numbers: Math.random until a SED command seeds them, so a seeded song plays the same every time.
-  let seeded = null, gscl = null;   // gscl: SCG, the song's scale from here on
+  /* RENDER SEED (build 824): o.seed (a render's seed) also seeds the old stream (rand: HUMAN, RND, RNL, ONE, DIR 3, ARC random, the LFOs' S&H and random shapes),
+     so two renders of the same song with the same seed are the same; a song's own SED still wins where it is in force (SED 00 hands back to the render's stream).
+     No o.seed (live play, every other caller): Math.random as before. */
+  const rbase = o && o.seed != null ? {s:((Math.imul((o.seed >>> 0) ^ 0x5EED1E57, 2654435761) >>> 0) || 1)} : null;
+  let seeded = rbase, gscl = null;   // gscl: SCG, the song's scale from here on
   /* CHANCE AND SEEDS (build 610; owner, 14 Nov). A chance roll (CHA, TCH, PRB) no longer draws from the one stream every track and
      every random command shared (so adding a note anywhere moved every later roll, and a render never matched what was heard):
      it is a hash of the seed, the track, where the row is in the song (song row, chain row, step), how many times this track has
@@ -24079,7 +24103,7 @@ function makeSeq(S, mode, o){
         if (fx.TPO != null && fx.TPO >= 40) nb = fx.TPO;
         if (fx.GRV != null) T.grv = fx.GRV ? [(fx.GRV >> 4) || api.tks, (fx.GRV & 15) || api.tks] : null;
         if (fx.GGR != null) ngrv = fx.GGR ? [(fx.GGR >> 4) || api.tks, (fx.GGR & 15) || api.tks] : null;
-        if (fx.SED != null){ seeded = fx.SED ? {s:fx.SED * 2654435761 >>> 0} : null; const sd = fx.SED ? fx.SED * 2654435761 >>> 0 : null; if (t === MT) sseed = sd; else T.seed = sd; }   // (the old stream, and the chance seed: the song's from the master column, else this track's)
+        if (fx.SED != null){ seeded = fx.SED ? {s:fx.SED * 2654435761 >>> 0} : rbase; const sd = fx.SED ? fx.SED * 2654435761 >>> 0 : null; if (t === MT) sseed = sd; else T.seed = sd; }   // (the old stream, and the chance seed: the song's from the master column, else this track's)
         if (fx.TCH != null){ if (t === MT) mtch = fx.TCH; else T.tch = fx.TCH >= 255 ? null : fx.TCH; }
         if (fx.SKP != null) T.skp = fx.SKP ? 1 : 0;
         if (fx.CHD != null) T.chd = fx.CHD ? 1 : 0;
@@ -24543,7 +24567,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     const M = globalThis.__wlMods; if (!wlSent.has(ac) && !(M && M.dsp)) return null;   // the wasm isn't compiled yet
     try {
       const node = new AudioWorkletNode(ac, 'thunder-wlive', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, doc:(WV.live && WV.liveOf === WV.doc ? WV.live : WV.doc)}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});   // (WV.live: the patch with the edits the waves screen has not handed over yet)
+        processorOptions:Object.assign({p:xParams(V), cid:live ? key : null, rseed:live ? null : rsActive, doc:(WV.live && WV.liveOf === WV.doc ? WV.live : WV.doc)}, wlSent.has(ac) ? {} : {dspModule:M.dsp, tfxModule:M.tfx})});   // (WV.live: the patch with the edits the waves screen has not handed over yet)
       wlSent.add(ac);
       const g = ac.createGain(), pn = ac.createStereoPanner(), P = k => node.parameters.get(k);
       node.connect(g); g.connect(pn); pn.connect(buses[t].inp);
@@ -25796,7 +25820,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=51', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -26310,8 +26334,8 @@ function fxcBeat(at){ const B = fxcTL.beats; if (!tp.on || !B.length || at < B[0
    sent at the start. So "FLX 00 at the top, FLX on later" starts with Flex off when you start in between. */
 const CHN_RESET = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'b13', 'b14', 'b15', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8'];   // the thunder-chains params STOP hands back to the patch (BYP b1–b15, KN1–KN8 k1–k8)
 const CHASE_T = new Set(['fxc', 'chc', 'mvol', 'tvl', 'tpn', 'eng']);   // (eng: a live engine's commanded / modulated state, 10 Nov)
-function chaseEvs(row, at){
-  const pre = makeSeq(S, 'song', {row:0, once:true}); if (!pre.alive()) return [];
+function chaseEvs(row, at, seed){
+  const pre = makeSeq(S, 'song', {row:0, once:true, seed}); if (!pre.alive()) return [];
   const last = new Map(); let guard = 0;
   while (pre.alive() && guard++ < 20000){
     const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
@@ -26605,7 +26629,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'fkn1rn';
+const CORE_REV = 'lylkgy';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27636,9 +27660,9 @@ async function renderOut(stems){
   rendering = true; tStop();
   rprog.open(stems ? 'Rendering stems' : 'Rendering the song', 1);
   try {
-    const sr = ex.sr, seq = makeSeq(S, 'song', {row:S.renderFrom, once:true});
+    const sr = ex.sr, seed = rsActive = rsGet(), seq = makeSeq(S, 'song', {row:S.renderFrom, once:true, seed});   // RENDER SEED (build 824): every random source of this render comes from it
     if (!seq.alive()) return toast(`Nothing to render: row ${rS(S.renderFrom, 3)} is empty. Set RENDER FROM to the song’s first row`);
-    const evs = (S.renderFrom | 0) > 0 ? chaseEvs(S.renderFrom | 0, seq.time) : []; let guard = 0;   // CHASE: the effect commands before RENDER FROM
+    const evs = (S.renderFrom | 0) > 0 ? chaseEvs(S.renderFrom | 0, seq.time, seed) : []; let guard = 0;   // CHASE: the effect commands before RENDER FROM
     while (seq.alive() && seq.time < 1200 && guard++ < 100000){ const r = seq.step(); for (const e of r.evs) evs.push(e); }
     const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad]);   // (a slot the kit doesn't have is silent)
     if (!notes.length) return toast('Nothing to render: the song has no notes yet.');
@@ -27695,8 +27719,9 @@ async function renderOut(stems){
     if (stems) await writeOut(to, fname, zipBlob(files));
     else if (inAI) await writeOut(to, `${base} mix.zip`, zipBlob(files));
     else await writeOut(to, files[0].name, new Blob([files[0].data], {type:'audio/wav'}));
+    rsLastPut(seed); toast('Rendered with seed ' + seed);   // (a native render remembers its seed in renderNative, when the engine took it)
   } catch(err){ if (err && err.message === RENDER_CANCEL) toast('Render canceled: nothing was saved.'); else toastErr('Render failed: ' + ((err && err.message) || err)); }
-  finally { rendering = false; passProg = null; rprog.close(); draw(); }
+  finally { rendering = false; rsActive = null; passProg = null; rprog.close(); draw(); }
 }
 /* NATIVE RENDER (build 808; hello caps.nativeRender, native caps2 bit 2; CORE-BRIDGE 7.4 on `native`): in the Android and desktop apps RENDER SONG / RENDER STEMS run on the native engine's offline renderer
    (the song and pads the engine already holds, its effects, chains and mastering) and the APP writes the file: the desktop to the place the Save dialog gave, Android through its own save dialog (as a download).
@@ -27719,7 +27744,8 @@ async function renderNative(stems, o){
     if (m.pass !== pass){ pass = m.pass | 0; rprog.step(pass, pass === 0 ? 'Rendering the mix on the native engine…' : `Rendering stem ${pass} of ${st.length}: track ${d2((m.track | 0))}…`); }
     rprog.set(+m.done || 0);
   };
-  const job = C.render({stems:stems ? st.map(t => t + 1) : null, names, bits:ex.bits, norm:ex.norm && !mastered, tail, sr:o.sr, name:stems ? o.fname : `${base} mix.wav`, path:to.path || ''}, onProg);
+  const seed = rsActive != null ? rsActive : rsGet(), seeded = typeof C.renderSeedOk === 'function' && C.renderSeedOk();   // RENDER SEED (build 825): the engine gets the same seed as a page render (the client sends it only to a shell with caps.renderSeed)
+  const job = C.render({stems:stems ? st.map(t => t + 1) : null, names, bits:ex.bits, norm:ex.norm && !mastered, tail, sr:o.sr, name:stems ? o.fname : `${base} mix.wav`, path:to.path || '', seed}, onProg);
   rprog.cancelP.catch(() => { cancelled = true; try { C.renderCancel(); } catch(e){} });
   let r;
   try { r = await job; }
@@ -27732,7 +27758,9 @@ async function renderNative(stems, o){
   if (cancelled || (r && r.cancelled)) throw new Error(RENDER_CANCEL);
   lastR = null;   // (Share renders: the file is the app's, not held here)
   rprog.close();
-  if (to.path && r && r.path){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1), 'Show', () => DESK.outShow(r.path)); }
+  if (seeded) rsLastPut(seed);   // remembered like a page render (Repeat last): only when the engine took the seed; a shell without caps.renderSeed rendered unseeded
+  if (to.path && r && r.path){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1) + (seeded ? ' (seed ' + seed + ')' : ''), 'Show', () => DESK.outShow(r.path)); }
+  else if (seeded) toast('Rendered with seed ' + seed);
   return true;   // (Android: the app's own save dialog and toast follow)
 }
 /* ===== RENDER PART (21 Oct): render a phrase selection (or the whole phrase), or song rows (the selection, else the
@@ -28692,7 +28720,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 823;
+const BUILD = 826;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -29979,6 +30007,9 @@ function projRows(){
     {l:'RATE', get:() => ex.sr === 48000 ? 1 : 0, set:v => { ex.sr = v ? 48000 : 44100; exSave(); }, min:0, max:1, tog:true, d:1, fmt:v => v ? '48K' : '44.1K', info:() => 'Sample rate for renders (shared with the synth’s export)'},
     {l:'BITS', get:() => ex.bits === 24 ? 1 : 0, set:v => { ex.bits = v ? 24 : 16; exSave(); }, min:0, max:1, tog:true, d:1, fmt:v => v ? '24' : '16', info:() => 'Bit depth for renders'},
     {l:'NORMALIZE', get:() => ex.norm ? 1 : 0, set:v => { ex.norm = !!v; exSave(); }, min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Raise the mix to just under 0 dB. Stems get the same gain, so they still add up to the mix'},
+    {l:'SEED', get:() => rsGet(), set:v => rsSet(v), min:0, max:4294967295, big:100000, d:0, fmt:v => String(v), info:() => 'Render seed: every random choice of a render (HUMAN, chance, random LFOs, S&H) comes from this number, so the same song and seed render the same. A new one each time Settings opens'},
+    {l:'› NEW SEED', act:rsNew, info:() => 'A new random render seed'},
+    {l:'› REPEAT LAST SEED', act:rsRepeat, info:() => 'Put the seed of the last render back, to render it again'},
     {l:'› RENDER SONG', act:() => renderOut(false), gap:true, info:() => 'Stereo WAV of the song, from RENDER FROM to the end'},
     {l:'› RENDER STEMS', act:() => renderOut(true), info:() => 'A zip with the mix plus one stereo WAV per track, all the same length'},
     {l:'› EXPORT MIDI FILE', act:exportMidiFile, info:() => 'The song from RENDER FROM as a .mid file, a track per tracker track (drum pads on channel 10), to finish in a DAW or load on the MPC'},
@@ -31682,13 +31713,41 @@ const lenFresh = () => lenVer === songVer && lenS === S;
 // LEFT / TO while playing (9 Nov, owner: LEFT ran out about 8 patterns early): when each row starts, from one simulated pass of
 // the song, so the readout goes by the row actually playing. Timing it from the start alone lost every LOOP repeat and hop.
 let lenTab = null;
+const lenTabOk = (top, now = performance.now()) => !!(lenTab && lenTab.top === top && lenTab.S === S && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on)));   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
 function songLenTab(top){
-  const now = performance.now(), fresh = lenTab && lenTab.top === top && lenTab.S === S;
-  if (fresh && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on))) return lenTab;   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
+  const now = performance.now();
+  if (lenTabOk(top, now)) return lenTab;
   const at = new Map(); let end = 0;
   try { const seq = makeSeq(S, 'song', {row:top, once:true, sim:true}), t0 = seq.time; let g = 0;
     for (; seq.alive() && g < 200000 && end < 7200; g++){ const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line); } } catch(e){}
   return lenTab = {top, S, v:songVer, w:now, at, end};
+}
+/* NO LONG FRAME AT PLAY (15 Dec, owner, Windows desktop: one 120-240 ms main-thread frame right after PLAY): the first draw after PLAY asked songLenTab for the song's
+   row times, a whole simulated pass of the song (about 280-330 ms of the first PLAY on ELECTRO, headless; the rest of PLAY's own work is ~40 ms). The same pass now runs in
+   8 ms slices (songLenTabAsync, no sequence is booked from it, nothing audible depends on it), and it is started while STOPPED, once the screen goes quiet (lenPrewarm, from
+   tickLen), so PLAY finds the table ready. When it is not ready (another block, an edit older than 5 s) the LEFT / TO readout keeps its text until the slices finish. The
+   table is the one songLenTab makes (same loop; stamped with the songVer it started on, so an edit during the slices makes it stale the same way). */
+let lenBuild = null, lenPreT = 0;
+function songLenTabAsync(top, done){
+  if (lenBuild && lenBuild.top === top && lenBuild.S === S && lenBuild.v === songVer){ lenBuild.cbs.push(done); return; }   // (a job it replaces hands its waiters on)
+  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let end = 0, g = 0, seq = null, t0 = 0;
+  try { seq = makeSeq(S, 'song', {row:top, once:true, sim:true}); t0 = seq.time; } catch(e){ seq = null; }
+  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end}; for (const f of job.cbs) try { f(); } catch(e){} };
+  const slice = () => {
+    if (lenBuild !== job) return;   // (a newer job took over)
+    const lim = performance.now() + 8;
+    try { for (; seq && seq.alive() && g < 200000 && end < 7200; g++){
+      const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line);
+      if ((g & 3) === 3 && performance.now() > lim){ g++; return void setTimeout(slice, 0); } } } catch(e){}
+    fin();
+  };
+  setTimeout(slice, 0);
+}
+// Stopped and quiet: have the table for the block PLAY would start in worked out in the background (once the redraws and edits pause for 600 ms, at idle).
+function lenPrewarm(){
+  if (tp.on) return; const top = songBlockTop(songRow()); if (lenTabOk(top)) return;
+  clearTimeout(lenPreT); lenPreT = setTimeout(() => { lenPreT = 0; const idle = window.requestIdleCallback ? f => requestIdleCallback(f, {timeout:3000}) : f => setTimeout(f, 50);
+    idle(() => { if (tp.on) return; const t2 = songBlockTop(songRow()); if (songFilled(t2) && !lenTabOk(t2)) songLenTabAsync(t2, () => {}); }); }, 600);
 }
 function songRemain(row){
   if (!lenFresh()){ lenCache.clear(); lenVer = songVer; lenS = S; }
@@ -31724,7 +31783,7 @@ function ncLenEl(T, row0, A, P, now){
 }
 function ncLenTxt(){
   const row = tp.ncA ? tp.ncA.row : tp.row0, top = songBlockTop(row);
-  if (!tp.ncT || tp.ncT.top !== top) tp.ncT = songLenTab(top);   // once per block, as the old path works the total out once at PLAY
+  if (!tp.ncT || tp.ncT.top !== top){ if (!lenTabOk(top)){ songLenTabAsync(top, () => { if (tp.on) tickLen(true); }); return null; } tp.ncT = songLenTab(top); }   // once per block, as the old path works the total out once at PLAY (15 Dec: in slices when the table is not ready, the readout keeps its text meanwhile)
   const el = ncLenEl(tp.ncT, tp.row0, tp.ncA, tp.ncP, performance.now()); if (el == null) return null;
   return lenMode ? 'TO ' + mmss(el) : 'LEFT ' + mmss(Math.max(0, tp.ncT.end - el));
 }
@@ -31736,13 +31795,14 @@ function tickLen(now){
   } else if (tp.on){
     if (tp.mode !== 'song') txt = '—';
     else {
-      if (tp.lenTot == null){ const top = songBlockTop(tp.row0), T = songLenTab(top), a = T.at.get(tp.row0); if (a != null){ tp.lenPre = a; tp.lenTot = Math.max(0, T.end - a); } else { tp.lenTot = songRemain(tp.row0); tp.lenPre = Math.max(0, songRemain(top) - tp.lenTot); } }
+      if (tp.lenTot == null){ const top = songBlockTop(tp.row0); if (!lenTabOk(top)){ if (!tp.lenWait){ tp.lenWait = 1; songLenTabAsync(top, () => { tp.lenWait = 0; if (tp.on) tickLen(true); }); } return; } const T = songLenTab(top), a = T.at.get(tp.row0); if (a != null){ tp.lenPre = a; tp.lenTot = Math.max(0, T.end - a); } else { tp.lenTot = songRemain(tp.row0); tp.lenPre = Math.max(0, songRemain(top) - tp.lenTot); } }
       // past the end and still playing: the song went round again (a one-row song never shows a lower row; see the heard steps)
       if (tot_ok(tp) && ctx.currentTime - tp.t0 > tp.lenTot + 0.05){ tp.t0 += tp.lenTot; tp.row0 = songBlockTop(tp.row0); tp.lenTot = null; return tickLen(now); }
       const el = Math.max(0, ctx.currentTime - tp.t0), tot = tp.lenTot;
       txt = lenMode ? 'TO ' + mmss(tp.lenPre + Math.min(el, tot)) : 'LEFT ' + mmss(Math.max(0, tot - el));
     }
   } else {
+    lenPrewarm();
     const y = cs.song.y, top = songBlockTop(y);
     if (!now && !(lenFresh() && lenCache.has(y) && lenCache.has(top))) return lenSoon();   // keeps the last text until then
     const rem = songRemain(y); txt = lenMode ? 'TO ' + mmss(Math.max(0, songRemain(top) - rem)) : 'LEFT ' + mmss(rem);
@@ -39631,6 +39691,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [826, '15 Dec', ['PLAY no longer stops the screen for a moment at the start: the song-length readout (LEFT / TO in the header) was worked out as one whole pass of the song right after PLAY (about 300 ms on a full song, the long frame seen on the Windows desktop). It is now worked out in small slices while stopped, so PLAY finds it ready, and in slices after PLAY when it is not. The first note, its timing and the sound are unchanged.']],
+  [825, '15 Dec', ['The Render seed now reaches the native engine too: with the app’s own engine on, Render song and Render stems repeat exactly for the same seed (needs a native build that carries it), and the seed of a native render is remembered for Repeat last. Older native builds render as before.']],
+  [824, '15 Dec', ['Render seed: Settings → Render & export has a SEED (a new one each time the menu opens, ↻ for another, Repeat last for the previous render’s). Render song and Render stems take every random choice (HUMAN, chance, NTH, random LFO shapes, S&H, random directions) from it, so the same song and seed render the same every time. Live play is unchanged.']],
   [823, '15 Dec', ['Holding an arrow key in the Phrase / Pattern view or on Song now redraws once per frame instead of once per key repeat: smoother on a full song. The Synth page preset menu no longer makes the section shift. On the unfolded phone SONG opens Phrase with Arrange first, a second tap opens Song (as on the computer).']],
   [822, '14 Dec', ['Flat grip (Fold 8 unfolded): every side key now sits at the bottom of its column, in thumb reach, most used lowest; new ◀ SCR / SCR ▶ keys switch screens (Song, Phrase, Inst ...) without reaching for the tab bar.']],
   [821, '14 Dec', ['Passport layout: switching it on or off redraws the screen at once again (build 820 had stopped the redraw).']],
@@ -40262,10 +40325,10 @@ const SHEET_QUICK = ['TEXT SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', '
 const QUICK_VIEW = ['TEXT SIZE', 'SIMPLE PHRASE'];
 // Rows that are never drawn in the menus: the File menu's commands, the App rows (KEEP SCREEN ON, BACKGROUND PLAY and the update
 // button have their own copy under App, once), the Skin button (the Screen menu's own), and the Mixer's master level and fader.
-const MENU_SKIP = ['› SAVE', '› SAVE AS', '› LOAD PROJECT', '› EXPORT CHAINS', '› IMPORT CHAINS', '› SHARE PROJECT', '› NEW PROJECT', '› LOAD DEMO', '› LOAD ELECTRO', '› RENDER SONG', '› RENDER STEMS', '› SHARE LAST RENDER', '› EXPORT MIDI FILE', '› IMPORT MIDI FILE',
+const MENU_SKIP = ['› NEW SEED', '› REPEAT LAST SEED', '› SAVE', '› SAVE AS', '› LOAD PROJECT', '› EXPORT CHAINS', '› IMPORT CHAINS', '› SHARE PROJECT', '› NEW PROJECT', '› LOAD DEMO', '› LOAD ELECTRO', '› RENDER SONG', '› RENDER STEMS', '› SHARE LAST RENDER', '› EXPORT MIDI FILE', '› IMPORT MIDI FILE',
   '› UPDATE APP', 'KEEP SCREEN ON', 'BACKGROUND PLAY', 'SKIN', 'MASTER', 'MASTER OUT', 'INPUT', 'KEYS KEYPAD', 'BOTTOM PANEL'];   // (INPUT, KEYS KEYPAD and BOTTOM PANEL are BOTTOM's three stored settings)
 // Rows that sit in no sheet on purpose: Song's Render & export and Mastering parts, and what an old song needs.
-const MENU_LOOSE = ['RENDER FROM', 'RATE', 'BITS', 'NORMALIZE', 'LIMITER', 'FLX 11–FF'];
+const MENU_LOOSE = ['RENDER FROM', 'RATE', 'BITS', 'NORMALIZE', 'SEED', 'LIMITER', 'FLX 11–FF'];
 // Rows drawn in Settings → App → Battery.
 const MENU_APP = ['LOW POWER DISPLAY', 'METER ANIMATION QUALITY'];
 // Which menu a leftover row (in no sheet) belongs to, by its projRows section.
@@ -40543,7 +40606,7 @@ function buildProj(){
   const rx = secOf('Render & export'); song.append(rx);
   // Export's pad settings join Render (its rate, bits and level are the same ones the tracker rows set), and the
   // mastering window's button joins Mastering.
-  { const x = $('pExport'); if (x){ x.hidden = false; rx.append(x); for (const id of ['segRate', 'segBits', 'segNorm']){ const r = $(id) && $(id).closest('.segrow'); if (r) r.hidden = trk; } } }
+  { const x = $('pExport'); if (x){ x.hidden = false; rx.append(x); for (const id of ['segRate', 'segBits', 'segNorm', 'rsIn']){ const r = $(id) && $(id).closest('.segrow'); if (r) r.hidden = trk; } } }
   const mx = secOf('Mastering'); song.append(mx);   // (menu audit, 2 Nov: MASTER and OUT are the Mixer's)
   { const x = $('pMaster'); if (x){ x.hidden = false; mx.append(x); } }
   // Editing: only where there is a tracker to edit

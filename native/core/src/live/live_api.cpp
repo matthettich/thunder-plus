@@ -111,6 +111,7 @@ uint32_t thunder_live_caps2(void) {
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
+  c |= THUNDER_LIVE_CAP2_RENDER_SEED; /* bit 3, n1/render-seed: render.start seed (thunder_render_opts.has_seed / seed) */
   return c;
 }
 

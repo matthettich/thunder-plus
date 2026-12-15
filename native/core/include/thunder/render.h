@@ -108,6 +108,11 @@ typedef struct thunder_render_opts {
   /* appended in C1 (docs/port/C1-NOTES.md); an older host never sees it and renders without chains */
   int32_t chains;               /* 0 / 1: the song's chains (chainPatch / chainOn) through one chains node per heard CHN track, bus tracks included, as thunder-render --chains. No latency is added. Other values: E_ARG */
   int32_t reserved3;            /* must be 0 */
+  /* appended in n1/render-seed (THUNDER_LIVE_CAP2_RENDER_SEED); an older host never sees it and renders as before */
+  int32_t has_seed;             /* 0 / 1: 1 = the render has a SEED: `seed` is the sequencer's o.seed, as the page's render seed (build 824): it seeds the chance rolls AND the old random stream
+                                   (HUMAN, RND, RNL, ONE, NTH, DIR random, ARC random, the LFOs' S&H / random shapes) the way index.html's makeSeq rbase does, so two renders of one song with one seed are
+                                   bit-identical and the same seed gives the page's events. A song's own SED still wins. 0: as before (the fixed golden stream, a chance seed drawn from it) */
+  uint32_t seed;                /* used when has_seed = 1: 0 .. 4294967295 */
 } thunder_render_opts;
 
 /* What a render counted (RenderStats of render.h). `size` first, as in the opts. Any time; the numbers are as of now. */

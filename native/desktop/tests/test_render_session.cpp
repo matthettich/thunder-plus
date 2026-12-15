@@ -75,6 +75,7 @@ int main() {
   s.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"app\":\"x\",\"id\":1}"); s.drain();
   CHECK(host.active(), "engine up");
   CHECK(!find("\"id\":1", "\"nativeRender\":true").empty(), "hello caps say nativeRender");
+  CHECK(!find("\"id\":1", "\"renderSeed\":true").empty(), "hello caps say renderSeed (caps2 bit 3, n1/render-seed)");
   const std::string file = slurp(std::string(TPD_REPO) + "/sounds/ELECTRO.thunder");
   const std::string K(tpa::extractMember(file, "kit")), S(tpa::extractMember(file, "song"));
   CHECK(!K.empty() && !S.empty(), "ELECTRO read");
@@ -84,6 +85,9 @@ int main() {
   // 1. refusals
   s.post("{\"t\":\"render.start\",\"id\":10,\"rid\":1,\"what\":\"song\"}"); s.post("{\"t\":\"render.start\",\"id\":11,\"rid\":1,\"what\":\"mix\",\"path\":\"x\"}");
   s.post("{\"t\":\"render.start\",\"id\":12,\"rid\":1,\"what\":\"stems\",\"stems\":[1],\"path\":\"x\"}"); s.post("{\"t\":\"render.start\",\"id\":13,\"rid\":1,\"bits\":20,\"path\":\"x\"}"); s.drain();
+  s.post("{\"t\":\"render.start\",\"id\":14,\"rid\":1,\"seed\":-1,\"path\":\"x\"}"); s.post("{\"t\":\"render.start\",\"id\":15,\"rid\":1,\"seed\":1.5,\"path\":\"x\"}");
+  s.post("{\"t\":\"render.start\",\"id\":16,\"rid\":1,\"seed\":4294967296,\"path\":\"x\"}"); s.post("{\"t\":\"render.start\",\"id\":17,\"rid\":1,\"seed\":\"7\",\"path\":\"x\"}"); s.drain();
+  CHECK(!find("\"id\":14", "seed must be").empty() && !find("\"id\":15", "seed must be").empty() && !find("\"id\":16", "seed must be").empty() && !find("\"id\":17", "seed must be").empty(), "a bad render.start seed (negative, fractional, above 2^32-1, a string) is refused");
   CHECK(!find("\"t\":\"reply\"", "\"id\":10", "path").empty() && !find("\"id\":11", "what must be").empty() && !find("\"id\":12", "names").empty() && !find("\"id\":13", "bits").empty(), "bad render.start messages are refused with a reason");
   CHECK(find("\"t\":\"render\"").empty(), "nothing rendered");
 
@@ -142,7 +146,9 @@ int main() {
   CHECK(done.find("\"cancelled\":true") != std::string::npos, "render.cancel: the job says cancelled: %s", done.c_str());
   CHECK(!fs::exists(fs::u8path(cPath)) && !fs::exists(fs::u8path(cPath + ".part")) && !fs::exists(fs::u8path(cPath + "2")), "a cancelled render leaves no file");
   s.post("{\"t\":\"render.cancel\",\"rid\":9,\"id\":43}"); s.drain();
-  CHECK(!find("\"t\":\"reply\"", "\"id\":43", "no such render").empty(), "cancelling a render that ended: no such render");
+  // (15 Dec: the reply can land after drain() on a slow Windows runner: wait up to 10 s for it, as waitFor does for events; a reply with another answer still fails)
+  std::string r43; for (int i = 0; i < 1000 && (r43 = find("\"t\":\"reply\"", "\"id\":43")).empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(r43.find("no such render") != std::string::npos, "cancelling a render that ended: no such render (%s)", r43.c_str());
 
   // 5. RenderJobs directly: a cancel at a known point
   { tpa::RenderJobs jobs; jobs.blockFrames = 256; std::atomic<int64_t> seen{0};
