@@ -429,7 +429,7 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 …waves live and its edits, the scope taps, Link, Android output devices, live-pad note-on, the native render) were read at 1c3726b; the verdicts, the four findings (F1-F4) and what was fixed are in
 `docs/port/audits/thunder-plus-native-fable-review-2026-12-14.md`. Their text is in git history (`git show 1c3726b:docs/port/WORKPLAN.md`). New `[NEEDS FABLE REVIEW]` work is added below this line as before.
 
-- **[NEEDS FABLE REVIEW] Seq `settle()` under a loop: one row timeline for every track (14 Dec, owner: a track with a phrase every 3rd row played it on every pass of a loop selection).** `native/core/src/seq/seq.cpp` `Seq::settle` (audio thread, called from `Seq::step`): the loop branch used to search for THIS track's next filled cell; it now moves to the next row where ANY track has a block and, if its own cell there is empty, waits (`wr`; `Seq::wake` already honoured the loop range). Mirrors `makeSeq` in beta build 815 (`index.html`, `core/seq-core.js`); the page copy comes into `native` with the next beta sync, and `tools/seq-golden.mjs` (page side) matches `native/tests/golden/seq-edit-seed-loop.json` only after that sync (regenerated here from the patched JS: only that golden changed). Tests: `native/tests/test_seq_loop_sparse.cpp` (+ `golden/loop_sparse_song.json`), ctest `seq_takeover` with the regenerated golden. Also added `native/tests/test_song_edit_latency.cpp` (ctest `song_edit_latency`): a song_publish mid-play is heard at the next step beyond the 0.25 s look-ahead (measured 17 ms publish, ~95 ms incl. the 80 ms start offset), so a note edit does NOT wait for a loop boundary on the native side. No other native code changed.
+- (Reviewed 14 Dec night, no finding: #830 `Seq::settle` one row timeline under a loop; with beta #829, #823, #834. Second pass in the audit doc.)
 
 **Backlog (work, not reviews; kept from the old list; the items settled on 16 Nov and `kSkipShipped`, which is gone, were removed):**
 
@@ -444,8 +444,5 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
   - #186 U21: re-creating a Marbles / Tides object after a bad value allocates inside `process`.
   - #186 U21: the `modfx-ref` fixture is 257 MB with its inputs written as files; shrink it next (generate the inputs in C++).
   - Web item 4 (both instruments sound when a note's instrument number changes during playback): deferred by the owner on 16 Nov ("the dual sound bug can wait"); it needs a design first (booked-but-unstarted notes of an edited cell dropped and re-booked, in the core and in the page's player).
-  - Hardening, B1-2: `kTup[-1]` (16 Nov review queue, none blocking).
-  - Hardening, B1-5: `sinT` index 4097 (16 Nov review queue, none blocking).
-  - Hardening, B1-7: NaN-to-int casts are C++ undefined behaviour where the JS gives NaN; make them defined (16 Nov review queue, none blocking).
   - Hardening, B3-3: a `ctx.block <= 128` check (16 Nov review queue, none blocking).
   - Hardening: the swarm and drift runaway flag (`xeng_swarm.cpp:48`, `xeng_drift.cpp:51`) is tested only at the next control block, so a voice of 32 samples or fewer would render (16 Nov review queue, none blocking).
