@@ -76,15 +76,15 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
 });
 {
   const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
-  for (const [w, h] of [[1104, 884], [1000, 760]]) {
-    test(`in a real page (${w}x${h}, Flat grip): side keys bottom-aligned, no gap over 20 px, SCR switches screens; with Flat grip off the SCR keys are not shown`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
+  for (const [w, h, touch] of [[1104, 884, false], [1000, 760, false], [843, 543, true]]) {
+    test(`in a real page (${w}x${h}${touch ? ' touch, dpr 2.625, the unfolded Fold 8' : ''}, Flat grip): side keys bottom-aligned, no gap over 20 px, SCR switches screens; with Flat grip off the SCR keys are not shown`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
       process.env.PLAYWRIGHT = PW;
       const { boot, app } = await import('./sweep/ui-lib.mjs');
       const st = on => ({ 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': on ? '1' : '0', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' });
-      const B = await boot({ width: w, height: h, storage: st(true) });
+      const B = await boot({ width: w, height: h, storage: st(true), ...(touch ? { mobile: true, dpr: 2.625 } : {}) });
       try {
         assert.equal(await B.page.evaluate(() => document.documentElement.dataset.unfold), 'flatgrip');
-        for (const tab of ['song', 'phrase']) {
+        for (const tab of ['song', 'phrase', 'mixer', 'inst', 'fx', 'mod', 'project']) {
           await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(400);
           const keys = await B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim() || b.id || b.dataset.c || b.dataset.b, l: r.left, top: r.top, bot: r.bottom, w: r.width }; }));
           assert.ok(keys.length >= 24, 'side keys found: ' + JSON.stringify(keys.map(k => k.t)));
@@ -100,16 +100,19 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         const MAIN = ['up', 'left', 'down', 'right', 'sel', 'shift', 'opt', 'edit', 'play', 'song', 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute'];
         const boxes = () => B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr, #tArrZo, #tArrZf, #tArrZi, #tArr .appin, #tArr .tahd button')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => { const r = b.getBoundingClientRect(), id = b.dataset.c || b.dataset.b || b.id || b.className; return { id, key: !!b.closest('#tCmd, #tPad') || b.classList.contains('fgscr'), l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }));
         const hit = (p, q) => p.l < q.r - 0.5 && q.l < p.r - 0.5 && p.t < q.b - 0.5 && q.t < p.b - 0.5;
-        for (const tab of ['song', 'phrase']) {
+        const lists = {};
+        for (const tab of ['song', 'phrase', 'mixer', 'inst', 'fx', 'mod', 'project']) {
           await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(500);
           const bx = await boxes(), keys = bx.filter(k => k.key), Lk = keys.filter(k => k.l < w / 2), Rk = keys.filter(k => k.l >= w / 2);
           if ((Lk.length + Rk.length) % 2 === 0) assert.equal(Lk.length, Rk.length, `${tab}: equal keys per side ${Lk.map(k => k.id)} | ${Rk.map(k => k.id)}`);
           else assert.ok(Math.abs(Lk.length - Rk.length) === 1, `${tab}: odd total, differ by one ${Lk.length}/${Rk.length}`);
-          if (tab === 'phrase') assert.equal(Lk.length, Rk.length, 'Phrase has an even total: 16 / 16');
+          if (tab !== 'song') assert.equal(Lk.length, Rk.length, `${tab}: even total, 16 / 16`);
+          else assert.deepEqual([Lk.length, Rk.length], [17, 18], 'Song 17 / 18');
+          lists[tab] = { L: Lk.map(k => k.id).sort().join(), R: Rk.map(k => k.id).sort().join() };
           const ids = a => a.map(k => k.id);
           for (const k of ['shift', 'opt', 'uniq']) if (tab === 'song' || k !== 'uniq') assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
-          for (const k of ['cldn', 'mpat', 'copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right', 'fgScrPrev', 'fgScrNext']) if (tab === 'song' || !['cldn', 'mpat'].includes(k)) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
-          for (const k of ['edit', 'play', 'clr', 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'song']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
+          for (const k of ['copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right', 'fgScrPrev', 'fgScrNext']) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
+          for (const k of ['edit', 'play', 'clr', ...(tab === 'song' ? ['cldn', 'mpat', 'clone', 'lpsel', 'uniq'] : []), 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'song']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
           // SHIFT is directly left of EDIT, same row; PLAY is the bottom-right corner; ALT is the row above, near SHIFT
           const g = id => keys.find(k => k.id === id), sh = g('shift'), ed = g('edit'), pl = g('play'), alt = g('opt');
           assert.ok(Math.abs(sh.t - ed.t) < 1 && ed.l - sh.r > 0 && ed.l - sh.r < 14, `${tab}: SHIFT adjacent to EDIT`);
@@ -126,12 +129,43 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           const cor = await B.page.evaluate(() => ['tInlPad', 'fgMeters'].map(id => { const e = document.getElementById(id), r = e && e.offsetParent ? e.getBoundingClientRect() : null; return r && { id, l: r.left, t: r.top, r: r.right, b: r.bottom, n: e.children.length }; }));
           assert.ok(cor[0] && cor[0].n > 0 && cor[0].r < w / 2, 'instrument list shown top left'); assert.ok(cor[1] && cor[1].n >= 8 && cor[1].l > w / 2, 'meters shown top right');
           for (const c of cor) for (const k of keys) assert.ok(!hit(c, k), `${tab}: ${c.id} overlaps ${k.id}`);
+          // BUILD 830: nothing overlaps the tab bar or the top bar, nothing is cut off; the list has a 1 px divider at its bottom
+          const bars = await B.page.evaluate(() => ['tTabs', 'tabbar'].map(id => { const e = document.getElementById(id) || document.querySelector('.ttabbar'); const r = e.getBoundingClientRect(); return { b: r.bottom }; }).concat([{ b: document.querySelector('.top').getBoundingClientRect().bottom }]));
+          for (const bar of bars) for (const k of [...keys, ...cor]) assert.ok(k.t >= bar.b - 0.5, `${tab}: ${k.id} (top ${k.t}) overlaps a bar ending at ${bar.b}`);
+          for (const k of keys) assert.ok(k.b <= h + 0.5 && k.r <= w + 0.5 && k.l >= -0.5, `${tab}: ${k.id} is cut off`);
+          const dv = await B.page.evaluate(() => { const e = document.getElementById('tInlPad'), c = getComputedStyle(e); return { w: c.borderBottomWidth, st: c.borderBottomStyle, col: c.borderBottomColor, line: getComputedStyle(document.documentElement).getPropertyValue('--line').trim() }; });
+          assert.equal(dv.w, '1px'); assert.equal(dv.st, 'solid');
+          // Song: right command block, rows bottom to top: [MUTE PAT CLR CLN↓] under [UNIQ LOOP SEL CLN]; the step keys are on the left
+          if (tab === 'song') {
+            const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('clr'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel');
+            assert.ok(Math.abs(cd.l - cl.l) < 1 && cd.t > cl.b && cd.t - cl.b < 14, 'CLN↓ directly below CLN');
+            assert.ok(Math.abs(cr.t - cd.t) < 1 && cr.r < cd.l && cd.l - cr.r < 14, 'CLR left of CLN↓'); assert.ok(Math.abs(mp.t - cr.t) < 1 && mp.r < cr.l && cr.l - mp.r < 14, 'MUTE PAT left of CLR');
+            assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < lp.l && lp.r < cl.l, 'top row UNIQ LOOP SEL CLN');
+            for (const k of ['b:-1', 'b:1', 'prev', 'next']) assert.ok(ids(Lk).includes(k), `Song: step key ${k} on the left`);
+            assert.ok(Math.abs(g2('b:-1').t - g2('b:1').t) < 1 && Math.abs(g2('b:1').l - g2('b:-1').r) < 14, 'decrease and increase steps together');
+          } else {
+            assert.equal(lists[tab].L, lists.phrase.L, `${tab}: same left keys as Phrase`); assert.equal(lists[tab].R, lists.phrase.R, `${tab}: same right keys as Phrase`);
+            const g2 = id => keys.find(k => k.id === id), cr = g2('clr'), ed = g2('edit'), mu = g2('mute');
+            assert.ok(Math.abs(cr.l - g2('xposeUp').l) < 1, 'CLR in the same column as on Song (the middle key column)');
+          }
+        }
+        {   // the top bar: no brand; Tracker / Synth and the meter moved left into its place
+          const tb = await B.page.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width, d: getComputedStyle(e).display }; }; return { brand: r('.top .brand'), seg: r('#segView'), meter: r('#hMeter') }; });
+          assert.equal(tb.brand.d, 'none', 'THUNDER label hidden'); assert.ok(tb.seg.l < 4, 'Tracker / Synth / Chains at the left edge: ' + tb.seg.l);
+          assert.ok(tb.meter.w > 0 && tb.meter.l - tb.seg.r < 30, 'the meter follows the switch with no gap: ' + (tb.meter.l - tb.seg.r));
         }
         // the Arrange header (Phrase + Arrange): zoom circle clear of PIN; width ~25 % wider than the old 216 px, and dragging the edge changes it and it is kept
         await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(500);
         const ar = await B.page.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; }; return { arr: r('#tArr'), zf: r('#tArrZf'), pin: r('#tArr .appin'), grip: r('#tArrH') }; });
-        assert.ok(ar.arr.w >= 260 && ar.arr.w <= 280, 'Arrange default 270 px, was ' + ar.arr.w);
+        if (touch) {   // 843 px: 270 px would leave the Pattern view under 300 px, so the default is held back to what is left (and not below 190)
+          assert.ok(ar.arr.w >= 190 && ar.arr.w <= 270, 'Arrange default held back: ' + ar.arr.w);
+          const mid = await B.page.evaluate(() => document.querySelector('#tArr').parentElement.getBoundingClientRect().width - document.getElementById('tArr').getBoundingClientRect().width);
+          assert.ok(mid >= 295, 'the Pattern view keeps ~300 px: ' + mid);
+          assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+        }
+        else assert.ok(ar.arr.w >= 260 && ar.arr.w <= 280, 'Arrange default 270 px, was ' + ar.arr.w);
         if (ar.pin) assert.ok(ar.zf.r <= ar.pin.l + 0.5 || ar.pin.r <= ar.zf.l + 0.5, 'the zoom control does not overlap PIN');
+        if (!touch) {
         const x0 = ar.grip.l + ar.grip.w / 2, y0 = (ar.grip.t + ar.grip.b) / 2;
         await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 + 60, y0, { steps: 6 }); await B.page.mouse.up(); await B.page.waitForTimeout(500);
         const w1 = await B.page.evaluate(() => document.getElementById('tArr').getBoundingClientRect().width);
@@ -140,6 +174,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-arrange-w-v1')), null, 'the other layouts\' width is untouched');
         await B.page.reload(); await B.page.waitForTimeout(2500); await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(500);
         assert.ok(Math.abs(await B.page.evaluate(() => document.getElementById('tArr').getBoundingClientRect().width) - w1) <= 1.5, 'width kept after a reload');
+        }
         // SCR ▶ goes to the next visible tab, ◀ SCR back
         await app(B.page, `go('song'); 0`); await B.page.waitForTimeout(300);
         const tabs = await B.page.evaluate(() => [...document.querySelectorAll('#tTabs button')].filter(b => b.offsetParent).map(b => b.dataset.v));
