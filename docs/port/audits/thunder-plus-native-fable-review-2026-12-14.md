@@ -19,7 +19,7 @@ dispatch `native-android.yml` / `native-desktop.yml` with release=true after the
 | 1 | n1/note-on | reviewed | OK |
 | 2 | n1/note-on-bridge | reviewed | OK |
 | 3 | n1/note-on-chop | reviewed | OK |
-| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 suggested, not built |
+| 4 | n1/live-swap | reviewed | OK; answers (a)-(d) below; F2 built (n1/f2-tail-release) |
 | 5 | n1/live-fx-swap | reviewed | OK |
 | 6 | n1/live-pad-masks | reviewed | OK |
 | 7 | n1/chn-ramp | reviewed | OK |
@@ -65,6 +65,8 @@ live_pad_masks link_follow live_c`: 12 / 12 pass.
 - (b) Waiting while a tail sounds: fine as built. **F2 (suggestion, not built):** a held note with a long release keeps
   later rebuilds waiting; if the owner ever notices an edit "not taking" while a note is held, release the tail's held
   voices (`releaseHeld`) once an offer has waited more than about a second.
+  **F2 built (n1/f2-tail-release):** `adoptLivePool` counts kLiveQuantum frames per quantum while an offer waits on a tail; at >= 1 s (sample rate) it calls `Players::releaseTailHeld` once
+  (`releaseHeld` on the tail only: normal release, no cut); the counter and the once-flag reset when no offer waits, no tail exists, or a pool is adopted. Test: `live_swap` section (2b).
 - (c) Unchanged pads restarting on fresh nodes: acceptable; parameter edits go through `setParams` in place anyway.
 - (d) Two pools during a tail: bounded by the budget check in `rebuildLive` (the estimate is of the new pool only, so the
   peak can pass the budget by one pool for the length of a tail: accepted).
@@ -151,3 +153,28 @@ size keeps the tuner's room (capacity = 3 periods).
 2. Beta PR #813 (build 809): merge when its test job is green; then sync beta into `native` (merge commit) and dispatch
    `native-android.yml` and `native-desktop.yml` with release=true so the apps carry F1, F4 and build 809.
 3. HANDOVER (beta): the 14 Dec entry gets the result and the new build links.
+
+## Second pass, 14 Dec night (Fable): #830, #829, #823, #834
+
+Asked by the owner at 22:16 MST. Read at native f89305a / beta 0d71348. **No finding; nothing to fix in these four.**
+
+| PR | What | Verdict |
+|---|---|---|
+| #830 (native) | `Seq::settle` loop branch: every track follows the row where ANY track has a block; its own empty cell waits (`wr`), `wake()` brings it back | OK |
+| #829 (beta, build 816) | page client: first edit of a quiet spell sent within 20 ms (`schedPublish`); `syncLoop` arms LOOP SEL on a running song play; `makeSeq.settle` (the web core) the same change as #830 | OK |
+| #823 (beta, build 813) | Pattern view: only changed `.ln` lines swapped per cursor move, bus frames kept, `scrollTop` reset in the next frame | OK (no audio path) |
+| #834 (beta, build 819) | Pattern view: `pvSongUsed()` memo on `S` + `songVer` | OK (no audio path) |
+
+- **#830, audio thread (`native/core/src/seq/seq.cpp`, `Seq::settle`, called from `step`):** line for line the JS (`core/seq-core.js` settle; same `anyAt`, same `k` bound, same `wr = min(f, 256) + 1`). No allocation, lock or log; the lambda captures by reference and is not stored. Bound: the `while` runs at most (loop rows + 1) x 17 cell reads and the branch then returns (own cell empty) or falls to the `cid >= 0` return, so one `settle` is at most about 4.4 k reads and a row boundary with all 17 tracks about 75 k (tens of microseconds; the old search was 256 per track). `wake()` already skips its `wr` test under a loop (`!hasLoop_ && T.wr && y < T.wr`), so a waiting track comes back on the next pass: that is what `seq_loop_sparse` shows over three passes. `o_.only >> u` with u <= 16 is in range. A track with no block anywhere in the loop now waits with `wr` set instead of going off for good: harmless (wake finds nothing).
+- **`seq_loop_sparse` under UBSan:** the failure was the known vptr false positive of a `shared_ptr` control block made in the `-fno-rtti` core (as `test_seq_takeover`); the test now builds its Seq through a session and has `-fno-sanitize=vptr`. Not a defect in `settle`.
+- **#829:** page side only. `lastPubAt` is set where a publish is sent and the wait is `max(20, lastPubAt + gap - now)`, so the least gap between two sends is unchanged (120 / 300 ms) and a burst cannot flood the bridge. Known and stated in the PR: events already booked inside the runner's 0.25 s look-ahead are not re-timed (the owner's "typed less than ~0.25 s before its step" item; a design question, in the plan below).
+- **#823 / #834:** UI only; the memo keys (`S`, `songVer`) are the ones every other song cache in the page uses.
+
+### Older items still on the list (state after tonight)
+- B1-2, B1-5, B1-7: **already fixed on 17 Nov** (`docs/port/HARDENING-NOTES.md`, ctest `hardening`); the three lines in WORKPLAN section 9 were stale and are removed.
+- U21 (Marbles / Tides re-created inside `process`): **already fixed by U31 (#680, 8 Dec)**: `ModsWrap` (mod_mods.cpp) allocates its storage once in the constructor and recovery is `kill()` + `mods_*_make_at(mem_)`, a placement-new into the same memory; the stale line is removed. Left as a small to-do: no test drives the recovery under the allocation guard.
+- F2 (release a tail's held notes when an offer has waited about a second): **built** on `n1/f2-tail-release` (merged with #838); diff read by the lead (Opus; Fable unavailable after midnight), so it stays `[NEEDS FABLE REVIEW]` in WORKPLAN section 9.
+- U18, the `pump_new` gate passing one block unprocessed (a click when an effect is added mid-song): **plan, not built.** Keep the gate; make the first processed block fade in: hold the bypass for the block(s) while the instance is built, then crossfade dry to wet over one quantum (128 frames, linear) when the instance arrives, with a per-slot `fadeIn` counter owned by the audio thread. Test: add an effect mid-render, assert no sample-to-sample step above the signal's own slope at the switch, and that a slot present from the start renders bit for bit as now (goldens unchanged). One unit of work, about half a day with CI.
+- U18, `pump_io` process-global / no ThreadSanitizer run: **plan.** Add a TSan CI pass limited to the rt_* and pump tests (a fourth Linux job, about 20 minutes) before touching the global; if it is clean and every host stays on one audio thread, document the rule in `pump.h` and assert it in debug builds (thread id captured at first `process`).
+- U21, the 257 MB `modfx-ref` fixture: **plan.** Generate the inputs in C++ from the seeds the Node tool uses (same xorshift), keep only the JS outputs' hashes; no audio code changes.
+- Web item 4 (both instruments sound when a note's instrument number changes during playback): deferred by the owner on 16 Nov; needs the design first (drop and re-book the edited cell's booked-but-unstarted notes). The same mechanism would answer the "note typed less than ~0.25 s before its step" item: do them as one design.

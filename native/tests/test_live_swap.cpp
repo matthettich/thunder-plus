@@ -127,6 +127,25 @@ int main() {
     H->stop(THUNDER_LIVE_NOW); { std::vector<float> l, r; runPoll(H, l, r, (int64_t)(SR * 6), fr); }
     CHECK(!H->livePendingForTest() && H->liveAdoptedForTest() == 3, "the waiting offer was adopted once the tail was silent (%u)", H->liveAdoptedForTest());
   }
+  // ---- (2b) F2 (Fable review 14 Dec): an offer that waited about 1 s on a tail whose note is still HELD releases that note once; the tail ends after its release and the offer is adopted
+  {
+    auto held = [&](Host& H, int64_t& fr) { H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr); H.run(256, 128, fr);
+      H->noteOn(0, 0, 48, 1, 128, 0, 0, -1); H.run(4800, 128, fr);   // a hand note held on pad 0 (no note-off is ever sent)
+      H->padLive(0, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr); H.run(256, 128, fr); };   // pool B adopted: A is the tail with the held note
+    { Host H(opts(0, 4096)); H.song(text); H.loadPads(ps, 3); int64_t fr = 0; std::vector<float> l, r; held(H, fr);
+      CHECK(H->liveAdoptedForTest() == 2, "F2: B was adopted, the held note is in the tail (%u)", H->liveAdoptedForTest());
+      H->padLive(0, THUNDER_RENDER_LIVE_MACH, (const uint8_t*)kMach, std::strlen(kMach), nullptr);   // C waits on the tail
+      runPoll(H, l, r, (int64_t)(SR * 0.9), fr);
+      CHECK(H->livePendingForTest() && H->liveAdoptedForTest() == 2 && peakOf(l, l.size() - 4800, l.size()) > 0.005, "F2: under 1 s: C still waits and the tail's note still sounds (peak %g)", peakOf(l, l.size() - 4800, l.size()));
+      l.clear(); r.clear(); runPoll(H, l, r, (int64_t)(SR * 6), fr);
+      CHECK(!H->livePendingForTest() && H->liveAdoptedForTest() == 3, "F2: after 1 s the held tail note was released, the tail ended and C was adopted (%u)", H->liveAdoptedForTest());
+      CHECK(finiteAll(l), "F2: finite output");
+    }
+    { Host H(opts(0, 4096)); H.song(text); H.loadPads(ps, 3); int64_t fr = 0; std::vector<float> l, r; held(H, fr);
+      runPoll(H, l, r, (int64_t)(SR * 6), fr);   // no offer waiting: the held tail note is never force-released
+      CHECK(H->liveAdoptedForTest() == 2 && peakOf(l, l.size() - 4800, l.size()) > 0.005, "F2: no offer waiting: the held tail note still sounds after 6 s (peak %g)", peakOf(l, l.size() - 4800, l.size()));
+    }
+  }
   // ---- (3) a swap racing STOP: every order of the two within and across quanta; silent after, nothing pending, no crash
   for (int gap = 0; gap < 4; gap++) for (int order = 0; order < 2; order++) {
     Host H(opts(0, 4096)); H.song(text); H.loadPads(ps, 3); H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr);

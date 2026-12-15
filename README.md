@@ -39,7 +39,7 @@ python3 -m http.server 8734 --bind 127.0.0.1
 - **chains patch editor** (where the Vocoder and the other chains modules live): http://127.0.0.1:8734/chains/index.html
 - **waves patch editor:** http://127.0.0.1:8734/waves/index.html
 
-Open them over HTTP, not `file://` — the editors load their sound engine with `fetch`. Picking the work back up after a break? See [`HANDOVER.md`](HANDOVER.md) for the current state, how to validate (there is no test suite) and the open items.
+Open them over HTTP, not `file://` — the editors load their sound engine with `fetch`. Picking the work back up after a break? See [`HANDOVER.md`](HANDOVER.md) for the current state, how to validate and the open items. Tests: `npm test` (about 2,700 Node tests in `tests/`; browser tests run with `TP_BROWSER_TESTS=1`); the native engine has its own ctest suite under `native/` on the `native` branch.
 
 The rest of this README is ...Thunder's.
 

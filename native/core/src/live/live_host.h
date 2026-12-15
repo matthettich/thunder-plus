@@ -498,6 +498,7 @@ class LiveHost {
   std::unique_ptr<LiveWant> liveWant_[kRenderPads];
   std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
   std::atomic<uint32_t> liveAdopted_{0};
+  int64_t tailWaitF_ = 0; bool tailRelDone_ = false;   // AUDIO ONLY (F2): frames an offer has waited on a tail; whether the tail's held voices were released for it
   int rebuildLive();                                 // control: a new pool of every wanted pad, offered (E_LIMIT / E_MEMORY: nothing offered)
   // n1/live-pad-note-on (liveReady): CONTROL only. liveOffMask_: per pad, the tracks the pool offered last (seq liveSeq_) has a node on (live.h bits 0 .. 32; 0 none); liveHeldMask_: the same for the pool the audio
   // side is known to hold (seq liveHeldSeq_); liveReadyGen_ moves when liveHeldMask_ changes. liveHeldTake: the held pool is now the one offered as `seq` with masks `m`.
