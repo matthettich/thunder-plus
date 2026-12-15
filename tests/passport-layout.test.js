@@ -46,3 +46,16 @@ test('switching it on says whether it applies, and why not', () => {
   assert.match((p => (p.setPassport(true), p.toasts[0]))(page({mobile:false})), /Mobile/);
   assert.match((p => (p.setPassport(true), p.toasts[0]))(page({width:560})), /on\./, '560 px cover screen now counts');
 });
+test('the top line rules (one line, compact switch, 40 px icon buttons) exist under the passport attribute', () => {
+  const m = src.match(/:root\[data-layout="passport"\] body\.mob \.top #segView:has\(button:first-child\)\{[^}]*\}/);
+  assert.ok(m, 'segView header rule under the attribute');
+  assert.ok(/:root\[data-layout="passport"\] body\.mob \.top\{flex-wrap:nowrap/.test(src), 'the top bar does not wrap');
+  assert.ok(/:root\[data-layout="passport"\] body\.mob \.top #bFile[^{]*\{width:40px/.test(src), 'icon buttons are 40 px');
+});
+
+test('setPassport redraws (build 821: a comment had swallowed patFit / fit / draw)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const fn = src.slice(src.indexOf('function setPassport('), src.indexOf('mqPassport.addEventListener'));
+  const code = fn.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
+  assert.match(code, /patFit\(\);\s*fit\(\);\s*draw\(\);/);
+});
