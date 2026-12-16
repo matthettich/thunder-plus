@@ -90,8 +90,9 @@ object SaveNames {
         return "{\"name\":" + org.json.JSONObject.quote(n) + ",\"size\":" + (if (size != null && size >= 0) size else -1L) + "}"
     }
 
-    /** The type the save picker is given: the blob's type, else (a project file) JSON, else octet-stream. The picker only uses it to suggest an extension; a type it does not know is fine. */
+    /** The type the save picker is given: octet-stream for a project file (`.thunder`: a JSON type makes the picker append `.json`, giving song.thunder.json), else the blob's type, else octet-stream. The picker only uses it to suggest an extension; a type it does not know is fine. */
     fun mimeFor(blobMime: String?, name: String): String {
+        if (name.endsWith(".thunder", true)) return DEFAULT_MIME
         val m = mimeOnly(blobMime)
         if (m.isNotEmpty() && m.contains('/') && m != "*/*") return m
         return if (name.endsWith(".thunder", true) || name.endsWith(".json", true)) "application/json" else DEFAULT_MIME
@@ -166,6 +167,8 @@ object SaveMessages {
 object ReplaceRules {
     /** [sizeBytes]: the chosen document's size as its provider reports it (null / negative = unknown). Only a document that visibly holds data counts as "existing": a fresh one is empty, and an unknown size must not nag on every save. */
     fun needsAsk(sizeBytes: Long?): Boolean = sizeBytes != null && sizeBytes > 0
+    /** The system picker (ACTION_CREATE_DOCUMENT) already asks "replace?" itself when the typed name exists, so the shell asks only for a write that did NOT go through a system save dialog. */
+    fun shouldAsk(viaSystemPicker: Boolean, sizeBytes: Long?): Boolean = !viaSystemPicker && needsAsk(sizeBytes)
     fun title(name: String): String = "Replace ${name.take(80)}?"
     const val BODY = "A file with this name is already there. Saving puts this one over it."
 }

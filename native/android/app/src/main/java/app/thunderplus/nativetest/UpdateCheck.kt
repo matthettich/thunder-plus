@@ -13,7 +13,7 @@ import java.net.URL
  * also the APK's versionCode. Example: `native-android-beta-412`. A release is "newer" when its channel is THIS build's channel and its N is bigger than this build's BuildConfig.BUILD_NUMBER.
  * (The older N0 test releases `native-n0-android-<N>` do not match and are ignored.)
  *
- * NO NETWORK CALL unless the owner asks: [check] runs only from the menu button, or at start-up when the owner switched [checkOnStart] on (default OFF, kept in this app's own preferences). It makes ONE
+ * NO NETWORK CALL unless the owner asks: [check] runs only from the menu button, or at start-up when the owner switched [checkOnStart] on (default ON since 15 Dec, at most once per 12 h, kept in this app's own preferences). It makes ONE
  * HTTPS GET to the public releases list, sends no identifier, and installs nothing: the answer offers to OPEN the release page in the browser, where the owner downloads and installs the APK as usual
  * (same application id and signing key: it installs over this build and keeps songs and settings).
  */
@@ -70,12 +70,23 @@ object ReleaseTags {
     }
 }
 
+/** The start-up check runs at most once per [INTERVAL_MS] (12 h). A clock that went backwards counts as due. */
+object CheckThrottle {
+    const val INTERVAL_MS = 12L * 60 * 60 * 1000
+    fun due(lastCheckMs: Long, nowMs: Long, intervalMs: Long = INTERVAL_MS): Boolean = lastCheckMs <= 0L || nowMs < lastCheckMs || nowMs - lastCheckMs >= intervalMs
+}
+
 object UpdateCheck {
     private const val PREFS = "thunder_update"
     private const val KEY_ON_START = "checkOnStart"
+    private const val KEY_LAST = "lastCheckMs"
 
-    /** Off until the owner turns it on. */
-    fun checkOnStart(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON_START, false)
+    /** On unless the owner switched it off in the debug overlay. */
+    fun checkOnStart(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON_START, true)
+    /** True when the start-up check is on and the last successful check is 12 h or more ago. */
+    fun startupDue(ctx: Context, nowMs: Long = System.currentTimeMillis()): Boolean =
+        checkOnStart(ctx) && CheckThrottle.due(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST, 0L), nowMs)
+    fun markChecked(ctx: Context, nowMs: Long = System.currentTimeMillis()) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST, nowMs).apply() }
     fun setCheckOnStart(ctx: Context, on: Boolean) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON_START, on).apply() }
 
     /** Up to [ReleaseTags.MAX_PAGES] GETs on a worker thread (stops at the first page that has a build of this channel); [done] is called on that thread with the verdict, or with the error text. */

@@ -364,9 +364,9 @@ object WebFiles {
                     writer.execute {
                         t.shown = try { shownName(app, uri, "").ifBlank { null } } catch (e: Throwable) { null }   // the name the owner left in the dialog (a rename sticks: reported to the page, shown in the toast)
                         val name = nameOf(t)
-                        // the picker returned a file that already holds data (the owner picked an existing file): ask before writing over it
+                        // the system save dialog already asked "replace?" when the name existed: no second prompt here (ReplaceRules.shouldAsk)
                         val had = try { sizeOf(app, uri) } catch (e: Throwable) { null }
-                        if (ReplaceRules.needsAsk(had)) { val shown = shownName(app, uri, name); main.post { askReplace(a, t, uri, shown) }; return@execute }
+                        if (ReplaceRules.shouldAsk(true, had)) { val shown = shownName(app, uri, name); main.post { askReplace(a, t, uri, shown) }; return@execute }
                         val msg = try { copyOut(app, t.file, uri); Stats.saved++; t.reporter.report(SaveOutcome.SAVED, ""); SaveMessages.saved(name) } catch (e: Throwable) { Log.i(TAG, "write: $e"); Stats.failed++; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); SaveMessages.failed(name, SaveMessages.reason(e)) }
                         Stats.last = msg.take(100)
                         drop(t.id)

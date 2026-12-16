@@ -2,6 +2,7 @@ package app.thunderplus.nativetest
 
 import app.thunderplus.nativetest.ReleaseTags.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +61,21 @@ class UpdateCheckTest {
         assertEquals(ReleaseTags.RELEASES_PAGE, ReleaseTags.safePage("https://evil.example/releases/tag/x"))
         assertEquals(ReleaseTags.RELEASES_PAGE, ReleaseTags.safePage("https://github.com/matthettich/thunder-plus/releases.evil"))
         assertEquals(ReleaseTags.RELEASES_PAGE, ReleaseTags.safePage(""))
+    }
+
+    @Test fun startupCheckThrottleIsTwelveHours() {
+        val h = 3_600_000L
+        assertTrue(CheckThrottle.due(0, 1_000_000))              // never checked
+        assertFalse(CheckThrottle.due(1_000, 1_000 + 11 * h))    // 11 h later: not yet
+        assertTrue(CheckThrottle.due(1_000, 1_000 + 12 * h))     // exactly 12 h
+        assertTrue(CheckThrottle.due(1_000, 1_000 + 30 * h))
+        assertTrue(CheckThrottle.due(5_000_000, 1_000))          // clock went backwards
+    }
+
+    @Test fun equalOrOlderBuildIsNotOffered() {
+        val j = list(rel("native-android-beta-410"), rel("native-android-beta-409"))
+        assertEquals(Verdict.UpToDate, ReleaseTags.verdict(j, "beta", 410))
+        assertEquals(Verdict.UpToDate, ReleaseTags.verdict(j, "beta", 1200))
+        assertTrue(ReleaseTags.verdict(j, "beta", 409) is Verdict.NewBuild)
     }
 }
