@@ -32,7 +32,7 @@ test('wiring: applyPlatform sets it, the row is right under PASSPORT LAYOUT (Set
   assert.match(src, /applyPassport\(\);[^\n]*\n  applyUnfold\(\);/);
   assert.match(src, /\{l:'UNFOLDED LAYOUT', ck:'Unfolded layout: Current \/ Flat grip', get:\(\) => ufOn \? 1 : 0, set:v => setUnfold\(!!v\), min:0, max:1, tog:true, d:0, fmt:v => v \? 'FLAT GRIP' : 'CURRENT'/);
   const a = src.indexOf("l:'PASSPORT LAYOUT'"), b = src.indexOf("l:'UNFOLDED LAYOUT'"), c = src.indexOf("l:'SONG STRIP'"); assert.ok(a > 0 && b > a && c > b, 'between PASSPORT LAYOUT and the next row');
-  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'FLEX WITH ARRANGE'\]/);
+  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'ARRANGE DOCK', 'FLEX WITH ARRANGE'\]/);
   assert.match(src, /\|\| ufActive\(\), B = document\.body\.classList;/);
 });
 test('CSS: every flat grip rule sits under the attribute; no colours, no radii; nothing is placed on the crease column', () => {
