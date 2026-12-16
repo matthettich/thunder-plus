@@ -577,6 +577,11 @@ RENDER SEED: done in build 824 (entry below).
 - **Done this session:** build 840 (#877): items 1 and 2 below.
 - **Next (owner's order):** (3) Synth page refinement for Flat grip: mockups first. (4) Stars for favourite FX and tracker commands: design first. (5) INST page: easy current-instrument switch. (6) live_midi at lead 0.10. (7) FM OPL native port.
 
+### 16 Dec, afternoon: build 843, stars for tracker FX commands (owner chose the main proposal; branch `beta-fxc-stars`)
+- `favs` (key `thunderplus-favs-v1`) gets kind `fxc` (ids = 3-letter command names). "Never touched" = no `fxc` key in the stored object: `FXC_STAR_DEF` (TPO, ARP, DEL, RET) shows; the first toggle writes the key (even empty). Old data with only `fx` loads as before. Per device, not in the song.
+- `fxpOpen` builds `fxp.list`: FAVORITES first, then the groups (a starred command shows twice); highlight / Enter / letter jump / tap use that list; opening highlights the command's normal row, and scrolls to the top when FAVORITES and that row fit together. Master phrases: only master-capable favourites. A star tap toggles only the star. `*` toggles the highlighted row's star in both pickers. `fxpN` / `fxpTag` / `fxpClose` combine `fxp.list` with the INST switcher's `fxp.ip` (841).
+- Touch: picker rows 36 px, text centred; star button full row height x 48 px at the right edge, glyph 18 px (14 px desktop), also in the effect picker. Tests `tests/fxc-stars.test.js`.
+
 ### 16 Dec, afternoon: build 842, Synth page tidy for Flat grip (owner chose proposal A; branch `beta-synth-tidy`)
 - CSS block "SYNTH TIDY" inside FLAT GRIP, selectors under `:root[data-unfold="flatgrip"] body.mob.synv`: header row 1 = pad name + meter, name field, Play, Audition, engine ‹ picker ›, length / peak readout (`#wMeta` moved into `.vbar` by `ufSynthMeta()` from `applyUnfold`, put back outside Flat grip); row 2 = One-shot / Held, SLOTS − n + (40 px), pad presets, Random, Init, Copy, Paste; engine line as a caption; scope 30 px; order Level / Tune, engine card, then the Pad / Effects lines (second band `display:contents` for CSS order); pad dock 3 rows of 46 px. Other layouts unchanged. Tests `tests/synth-flatgrip.test.js` (843x543 touch dpr 2.625, 475x694, 1280x800). Uncertain: with Tone drum only the first engine slider row shows before a short scroll; other engines' cards not checked one by one. Design notes: proposals A / B / C were mockups (not in the repo).
 
@@ -2472,6 +2477,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 843 (command stars):**
+- [ ] **843, Fold + desktop:** tap an FX command cell to open the command list: FAVORITES at the top (TPO, ARP, DEL, RET at first); tap a row's star to star / unstar it (it does not pick the command); a starred command appears in FAVORITES and still in its group; picking from FAVORITES writes it into the cell; stars survive a reload. Desktop: * stars the highlighted row. The effect list's stars are easier to tap on the Fold.
 **16 Dec, build 842 (Synth page, Flat grip):**
 - [ ] **842, Fold unfolded:** Synth page: header in two rows; Level / Tune and the first engine sliders show without scrolling; all 3 pad rows (24 pads) show; Copy / Paste / Random / Init all there; nothing overlaps the pads. Try a pump synth and a layer engine too.
 **16 Dec, build 841 (INST switch):**
