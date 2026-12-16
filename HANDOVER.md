@@ -577,6 +577,9 @@ RENDER SEED: done in build 824 (entry below).
 - **Done this session:** build 840 (#877): items 1 and 2 below.
 - **Next (owner's order):** (3) Synth page refinement for Flat grip: mockups first. (4) Stars for favourite FX and tracker commands: design first. (5) INST page: easy current-instrument switch. (6) live_midi at lead 0.10. (7) FM OPL native port.
 
+### 16 Dec, afternoon: build 842, Synth page tidy for Flat grip (owner chose proposal A; branch `beta-synth-tidy`)
+- CSS block "SYNTH TIDY" inside FLAT GRIP, selectors under `:root[data-unfold="flatgrip"] body.mob.synv`: header row 1 = pad name + meter, name field, Play, Audition, engine ‹ picker ›, length / peak readout (`#wMeta` moved into `.vbar` by `ufSynthMeta()` from `applyUnfold`, put back outside Flat grip); row 2 = One-shot / Held, SLOTS − n + (40 px), pad presets, Random, Init, Copy, Paste; engine line as a caption; scope 30 px; order Level / Tune, engine card, then the Pad / Effects lines (second band `display:contents` for CSS order); pad dock 3 rows of 46 px. Other layouts unchanged. Tests `tests/synth-flatgrip.test.js` (843x543 touch dpr 2.625, 475x694, 1280x800). Uncertain: with Tone drum only the first engine slider row shows before a short scroll; other engines' cards not checked one by one. Design notes: proposals A / B / C were mockups (not in the repo).
+
 ### 16 Dec, afternoon: build 841, INST screen instrument switch (branch `beta-inst-switch`)
 - `‹ 02 Clap ›` in the INST title line (`.thd`), 40 px buttons, INST only; ‹ › step the current instrument (disabled at the ends); the name opens the instrument list in the shared FX picker overlay (`fxp.ip`, `.fxpick.inst`): number + name, NOW on the current one, ● in the song / ○ phrase-only (as the INST LIST), a pick switches and auditions. Existing shortcuts (`[` `]`, ALT+◀▶) unchanged; no side key added. Tests `tests/inst-switch.test.js` (843x543, 475x694, 1280x800). At 475x694 the list shows ~5 rows (same overlay as the FX picker).
 
@@ -2469,6 +2472,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 842 (Synth page, Flat grip):**
+- [ ] **842, Fold unfolded:** Synth page: header in two rows; Level / Tune and the first engine sliders show without scrolling; all 3 pad rows (24 pads) show; Copy / Paste / Random / Init all there; nothing overlaps the pads. Try a pump synth and a layer engine too.
 **16 Dec, build 841 (INST switch):**
 - [ ] **841, Fold (both) + desktop:** INST screen: ‹ › beside the instrument name go to the previous / next instrument (‹ greyed at 00, › at the last); tap the name: a list of instruments, the current one marked NOW, ● for ones in the song; picking one switches and plays it.
 **16 Dec, build 840 (ARRANGE DOCK):**
