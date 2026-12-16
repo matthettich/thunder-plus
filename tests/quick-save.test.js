@@ -10,6 +10,7 @@ const code = [
   line('const safe = s =>'), line('const songNameDefault ='), line('const fileSongName ='),
   'let projLoose = null;',
   block('let projUri = null;', 'const PLK ='),
+  line('const QSK ='), line('let quickSaveOn ='),
   line('const PLK ='), line('function projLooseSet('), line('try { const o = JSON.parse(localStorage.getItem(PLK)'),
   line('const projName = () =>'), line('function adoptFileName('),
   block('const quickCan = ', '// Save: back'),

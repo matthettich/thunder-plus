@@ -16786,6 +16786,8 @@ function debugSheet(){
 }
 function dbgOpen(){ dbgShell({t:'debug.open'}); debugSheet(); }
 $('dbgOpen').addEventListener('click', dbgOpen);
+const QSK = 'thunderplus-quicksave-v1';   // build 838: Settings > App > Saving (declared here: the switch below reads it at start-up)
+let quickSaveOn = (() => { try { return localStorage.getItem(QSK) !== '0'; } catch(e){ return true; } })();
 { const c = $('ckQuickSave'), r = $('quickSaveBox'), sync = () => { let on = false; try { const C = natC(); on = !!(C && C.quickSaveOn && C.quickSaveOn()); } catch(e){ tpLog('quick save switch', e); } r.hidden = !(on && !DESK); c.checked = quickSaveOn; };   // build 838: only where the app can save in place (the Android shell says so); on by default
   c.addEventListener('change', () => { quickSaveOn = c.checked; try { localStorage.setItem(QSK, quickSaveOn ? '1' : '0'); } catch(e){ tpLog('the quick save switch could not be kept', e); } toast(quickSaveOn ? 'Quick save on: SAVE writes the file without a dialog.' : 'Quick save off: SAVE asks where to save.', 3000); });
   new MutationObserver(sync).observe($('pApp'), {attributes:true, attributeFilter:['hidden']}); sync(); }
@@ -28088,8 +28090,7 @@ let projLoose = null;
 /* QUICK SAVE (build 838, Android app): the shell file this song came from / was last saved to, {u: uri, n: name, m: mtime, z: size as last seen}, kept across a relaunch. SAVE (the SAVE key, Ctrl/Cmd+S, File > Save) writes it
    back with no dialog (NC.fileSave); the first Save of a song and Save as use the system picker (NC.fileSaveAs). Any other way a song becomes current (New, an open without a uri, a download save) clears it (projLooseSet). Settings > App > Saving switches it off. */
 let projUri = null;
-const PUK = 'thunderplus-projuri-v1', QSK = 'thunderplus-quicksave-v1';
-let quickSaveOn = (() => { try { return localStorage.getItem(QSK) !== '0'; } catch(e){ return true; } })();
+const PUK = 'thunderplus-projuri-v1';
 function projUriSet(r){
   projUri = r && r.uri ? {u:String(r.uri), n:String(r.name || ''), m:+r.mtime > 0 ? +r.mtime : 0, z:+r.size >= 0 ? +r.size : -1} : null;
   try { if (projUri) localStorage.setItem(PUK, JSON.stringify(projUri)); else localStorage.removeItem(PUK); } catch(e){ tpLog('the file the song saves to could not be kept', e); }
