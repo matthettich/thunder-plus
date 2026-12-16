@@ -1181,6 +1181,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .tmap button.on{background:var(--ink); color:var(--inv)}
 .tstat{display:flex; flex-direction:column; gap:2px; font-size:var(--fs-4); font-variant-numeric:tabular-nums}
 .tmeters{display:grid; grid-template-columns:repeat(8,1fr); gap:4px}
+.fgdock{display:none}
 #fgMeters{display:none}   /* Flat grip only (build 829) */
 /* Instrument list (Settings → INST LIST): each instrument and the pad it plays. In the side panel, or in PAD mode
    between the arrows and the buttons when the side panel isn't showing and there is room. */
@@ -1621,6 +1622,31 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd{display:flex; gap:2px; padding-inline:4px}   /* build 830: at 843 px Arrange is ~200 px wide and the three-column header let the zoom circle run into PIN: a flex row where the title gives way first */
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{flex:1 1 0; min-width:0; overflow:hidden} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl b{min-width:0; overflow:hidden; white-space:nowrap; letter-spacing:0; font-size:var(--fs-2)} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{gap:2px}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
+/* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; border-top:1px solid var(--ink); background:var(--panel2, var(--panel)); color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:14px; margin-top:-4px; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
+:root[data-unfold="flatgrip"] #fgDock .fgdh{flex:none; display:flex; align-items:stretch; height:26px; border-bottom:1px solid var(--line)}
+:root[data-unfold="flatgrip"] #fgDock .fgdh button{flex:1 1 0; min-width:0; min-height:0; height:auto; display:flex; align-items:center; justify-content:center; padding:0; margin:0; border:0; border-right:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.04em}
+:root[data-unfold="flatgrip"] #fgDock .fgdh button.on{background:var(--ink); color:var(--inv)}
+:root[data-unfold="flatgrip"] #fgDock .fgdh span{flex:none; display:flex; align-items:center; padding:0 6px; font-weight:700; color:var(--muted)}
+:root[data-unfold="flatgrip"] #fgDock .fgdb{flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc{flex:none; border:1px solid var(--line); background:var(--panel); padding:3px 5px 4px; cursor:pointer}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.off{opacity:.45}
+:root[data-unfold="flatgrip"] #fgDock .fgdt{display:flex; justify-content:space-between; gap:6px; font-weight:700; letter-spacing:.03em; margin-bottom:3px; white-space:nowrap; overflow:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdt b{min-width:0; overflow:hidden; text-overflow:clip}
+:root[data-unfold="flatgrip"] #fgDock .fgdt em{font-style:normal; font-weight:400; color:var(--muted); flex:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdr{display:grid; grid-template-columns:minmax(0, 46px) minmax(0, 1fr) minmax(0, 34px); align-items:center; gap:4px; height:15px}
+:root[data-unfold="flatgrip"] #fgDock .fgdr span{overflow:hidden; white-space:nowrap}
+:root[data-unfold="flatgrip"] #fgDock .fgdr u{display:block; height:7px; border:1px solid var(--ink); position:relative; text-decoration:none; box-sizing:border-box}
+:root[data-unfold="flatgrip"] #fgDock .fgdr u i{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink)}
+:root[data-unfold="flatgrip"] #fgDock .fgdr s{text-decoration:none; text-align:right; white-space:nowrap; overflow:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdadd{flex:none; min-height:0; height:auto; margin:0; padding:5px; border:1px dashed var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.05em; text-align:center}
+:root[data-unfold="flatgrip"] #fgDock .fgdempty{flex:none; padding:4px 2px; color:var(--muted)}
+:root[data-unfold="flatgrip"] #fgDock .fgdms{flex:none; display:flex; gap:5px}
+:root[data-unfold="flatgrip"] #fgDock .fgdms button{flex:1 1 0; min-width:0; min-height:30px; height:auto; margin:0; padding:4px 0; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; text-align:center}
+:root[data-unfold="flatgrip"] #fgDock .fgdms button.on{background:var(--ink); color:var(--inv)}
 /* BUILD 831 (owner, 15 Dec): hint text hidden (the same two elements body.nohints hides); the status line stays */
 :root[data-unfold="flatgrip"] body.mob #tHint, :root[data-unfold="flatgrip"] body.mob .tafoot{display:none}
 /* BUILD 831: ONE TOP LINE. ufTopBar() moves the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) into .top after the screen switch; the line under it goes. Buttons are var(--tbh) high like Passport's */
@@ -3879,6 +3905,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="tath" id="tArrTh"></div>
       <div class="tagrid" id="tArrGrid"></div>
       <div class="tafoot"><span class="tafx">TAP: GO · tap a block to go there, twice to open its phrase · HOLD: mute or unmute that block (the phrase stays) · PINCH or + −: resize blocks, swipe sideways across tracks · ○: fit them all again · tap a row number to play from there</span></div>
+      <div class="fgdock" id="fgDock" hidden aria-label="Arrange dock: the current track's FX, MOD or MIX"><div class="fgdgrip" id="fgDockGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to move the split; double-tap for half"><i></i></div><div class="fgdh" role="tablist"><button type="button" data-k="fx" role="tab">FX</button><button type="button" data-k="mod" role="tab">MOD</button><button type="button" data-k="mix" role="tab">MIX</button><span id="fgDockT"></span></div><div class="fgdb" id="fgDockB"></div></div>
     </aside>
     <aside class="tside" aria-label="Tracker status">
       <button type="button" class="tsidex" id="tSideX" title="Hide this side panel (Settings → Screen → Show side panel brings it back)" aria-label="Hide the side panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
@@ -9021,6 +9048,18 @@ function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' 
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
 mqUnfold.addEventListener('change', () => { applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } });
+/* ARRANGE DOCK (owner, 15 Dec: "the lower part of the Arrange column becomes a dock showing the current track's FX, MOD or MIX in compact form"). Settings › Screen › ARRANGE DOCK: OFF (default) / FX / MOD / MIX, kept in
+   localStorage thunderplus-fgdock-v1; shown only in Flat grip (ufActive()) while Arrange is beside the screen (not the Song screen, where Arrange is the screen). The split is a fraction of the Arrange column's height
+   (thunderplus-fgdock-h-v1, dragged by the grip on the dock's top edge; double-tap: back to 48 %), clamped so Arrange keeps about 6 rows and the dock at least 120 px. The state is here; the DOM part is "ARRANGE DOCK: the dock" below. */
+const FGDK = 'thunderplus-fgdock-v1', FGDH = 'thunderplus-fgdock-h-v1', FGD_MODES = ['off', 'fx', 'mod', 'mix'], FGD_DEF = 0.48, FGD_MINH = 120, FGD_ROWS = 6;
+var fgdMode = (() => { try { const v = localStorage.getItem(FGDK); return FGD_MODES.includes(v) ? v : 'off'; } catch(e){ return 'off'; } })();
+var fgdFrac = (() => { try { const v = parseFloat(localStorage.getItem(FGDH)); return v > 0.05 && v < 0.95 ? v : FGD_DEF; } catch(e){ return FGD_DEF; } })();
+// the dock's height in px: h wanted, total = the Arrange column's height, top = what sits above the grid (header), rowH = one Arrange row; Arrange keeps FGD_ROWS rows, the dock FGD_MINH px
+const fgdClamp = (h, total, top, rowH) => { const hi = Math.max(FGD_MINH, total - top - FGD_ROWS * (rowH > 0 ? rowH : 14) - 2); return Math.round(Math.max(FGD_MINH, Math.min(hi, h))); };
+function setFgDock(v){ v = FGD_MODES.includes(v) ? v : 'off'; fgdMode = v; try { localStorage.setItem(FGDK, v); } catch(e){ tpLog('arrange dock setting not saved', e); } fgdApply(); }
+function setFgdFrac(f, save){ fgdFrac = f > 0.05 && f < 0.95 ? f : FGD_DEF; if (save) try { localStorage.setItem(FGDH, String(fgdFrac)); } catch(e){ tpLog('arrange dock split not saved', e); } }
+var fgdReady = false;   // set when the dock's DOM code has run (draw can be called earlier)
+/* END ARRANGE DOCK STATE */
 const noChains = () => isMobile() && !mobCh && !mqUnfolded.matches, noWaves = () => isMobile() && !mobWv;
 const noEdFor = v => v === 'chains' ? noChains() : v === 'waves' ? noWaves() : false;
 function setMobEd(kind, on){
@@ -28788,7 +28827,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 831;
+const BUILD = 832;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30003,6 +30042,8 @@ function projRows(){
       info:() => 'For the Galaxy Z Fold 8 cover screen (about 476 px wide), Phone layout only, folded only: full tab names (PROJECT, MOD), the command bar back in full (LOOP play, LP.SEL, INS), and the Pattern view with four tracks. Off: the folded layout as before. Unfolded and on a computer nothing changes.'},
     {l:'UNFOLDED LAYOUT', ck:'Unfolded layout: Current / Flat grip', get:() => ufOn ? 1 : 0, set:v => setUnfold(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'FLAT GRIP' : 'CURRENT',   // (owner, 14 Dec) Z Fold 8 unfolded, landscape
       info:() => 'For the Galaxy Z Fold 8 unfolded and held wide (landscape, as it opens), Phone layout only. FLAT GRIP: the pad\'s keys down both side edges for two thumbs (arrows, SHIFT, ALT, SEL on the left; SEMI, GEN, CLR, STOP, LOOP, EDIT, PLAY on the right), a slim Arrange column always showing and a tall Pattern view in the middle, nothing on the crease. CURRENT: the layout as before. Folded, upright and on a computer nothing changes.'},
+    {l:'ARRANGE DOCK', opts:true, get:() => FGD_MODES.indexOf(fgdMode), set:v => setFgDock(FGD_MODES[v]), tap:() => setFgDock(FGD_MODES[(FGD_MODES.indexOf(fgdMode) + 1) % 4]), min:0, max:3, d:0, fmt:v => FGD_MODES[v].toUpperCase(),   // (owner, 15 Dec) Flat grip: the current track's FX / MOD / MIX under Arrange
+      info:() => 'Flat grip only (UNFOLDED LAYOUT), on every screen but Song: the lower part of the Arrange column shows the current track\'s FX, MOD or MIX in small form (the track the bottom panel follows). FX: each effect with its first two values; + ADD FX; a tap opens it on the FX screen. MOD: the LFOs with their targets and depth; + ADD MOD. MIX: VOL, PAN, TRIM, the level and M / S buttons. FX / MOD / MIX at the top of the dock switch it; drag the grip on its top edge to move the split (double-tap: back to half). OFF: Arrange as before.'},
     {l:'FLEX WITH ARRANGE', ck:'Flex with Arrange (half-open Fold)', get:() => flxOn ? 1 : 0, set:v => setFlexArr(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 half-open (Flex mode)
       info:() => 'For the Galaxy Z Fold 8 half-open (Flex mode, the hinge across the middle), Phone layout only: above the hinge a narrow Arrange column beside the Pattern view; below it a row of mute and solo buttons for the tracks, then the pad (its keys stay where they are). Nothing sits on the hinge. Off, flat or on a computer nothing changes.'},
     {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
@@ -33798,6 +33839,7 @@ function draw(){
   const km = inMode === 'keys'; $('tKp').hidden = !km || !kpOn; $('tPad').hidden = km; $('tLegKeys').hidden = !km; $('tLegPad').hidden = km;
   // the Space line as the keys are now (27 Oct, audit K3: with a mouse in KEYS mode Space plays the song since 25 Oct)
   if (km){ const t = playKeySwap() ? 'play or stop the song from the cursor row · Shift+Space this phrase' : 'play this screen · Shift+Space the song · with Loop on, Space loops the selected rows', d = $('tLegSpace'); if (d.textContent !== t) d.textContent = t; }
+  if (fgdReady) fgdSync();   // ARRANGE DOCK (Flat grip)
   deckDraw(); if (relayout || stgReq !== stageWant()) stageLayout();
   if (stgKindNow === 'peek') stagePeek();   // SONG EXTRAS: the peek follows the cursor
   drawPat();
@@ -34010,6 +34052,7 @@ function paintMeters(){
       { const e4 = masterEls[base + 4], t4 = pk > 0.00002 ? (20 * Math.log10(pk)).toFixed(1).padStart(5) + (pk >= 0.999 ? ' CLIP' : '') : '  −∞'; if (e4.textContent !== t4) e4.textContent = t4; }
     });
   }
+  if (typeof fgdReady !== 'undefined' && fgdReady && fgdLv) fgdLevel(bs, hold, lv);   // ARRANGE DOCK: MIX shows the same levels
   if (bs) for (const b of bs) b.lvA = b.lv;   // the next paint starts from what is now
   if (rt && rt.mlA && rt.mlv && !hold){ rt.mlA[0] = rt.mlv[0]; rt.mlA[1] = rt.mlv[1]; }
 }
@@ -36928,6 +36971,117 @@ const instHue = i => `hsl(${Math.round((i * 137.508) % 360)} 52% 44%)`;
    thread's work on every row played. On a touch screen a redraw caused only by the playhead now runs about four times a second. */
 const COARSE = matchMedia('(pointer:coarse)').matches;
 let playDraw = false, arrPlayT = 0;
+/* ARRANGE DOCK: the dock (owner, 15 Dec). The element #fgDock sits last in #tArr; fgdSync (from draw) shows / hides it, sets its height, and fills it for the track the bottom panel follows (focusT / dkTrack / dkMst).
+   FX: the effects as small cards (the FX bar's own slots and values: S.tfx / S.mfx, TFX[type].ps, fbCur), + ADD FX = the bar's add, a tap = the bar's open-on-FX-screen. MOD: the LFOs of S.perf.lfo (dkModList), + ADD MOD = the
+   MOD screen's target picker. MIX: S.mix (VOL, PAN, TRIM) / S.mout, the level (paintMeters), M / S = the mixer's setMute / setSolo + mixChanged. Bars are read-only. Nothing is rebuilt unless what it shows changed (a signature);
+   values and bars are updated in place. Skin variables only. */
+const fgdEl = $('fgDock'), fgdBody = $('fgDockB'), fgdTit = $('fgDockT'), fgdGrip = $('fgDockGrip');
+let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0;
+const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
+function fgdRelayout(){ arrSig = ''; arrCurY = -1; scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
+function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
+const fgdPx = total => fgdClamp(fgdFrac * total, total, arrGrid.offsetTop, arrRowH());
+function fgdSync(){
+  const on = fgdOn();
+  if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdRelayout(); }
+  if (!on) return;
+  const total = arrEl.clientHeight, key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop;
+  if (key !== fgdKey && total > 0){ fgdKey = key; fgdEl.style.height = fgdPx(total) + 'px'; fgdRelayout(); }
+  for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')){ const o = b.dataset.k === fgdMode; if (b.classList.contains('on') !== o){ b.classList.toggle('on', o); b.setAttribute('aria-selected', String(o)); } }
+  try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
+}
+// ---- small builders: a row = label, bar, value. fgdSet updates a bar and its text in place (only when they changed)
+function fgdRow(lab, cls){ const r = el('div', 'fgdr' + (cls ? ' ' + cls : '')), u = el('u'), i = el('i'), s = el('s'); u.append(i); r.append(el('span', null, lab), u, s); return {r, i, s, f:-1, x:null}; }
+function fgdSet(o, f, x){ f = clamp(Number.isFinite(f) ? f : 0, 0, 1); const w = Math.round(f * 100); if (o.f !== w){ o.f = w; o.i.style.width = w + '%'; } if (o.x !== x){ o.x = x; o.s.textContent = x; } }
+function fgdCard(head, em, cls){ const c = el('div', 'fgdc' + (cls ? ' ' + cls : '')), t = el('div', 'fgdt'); t.append(el('b', null, head), el('em', null, em || '')); c.append(t); return c; }
+function fgdBtn(txt, f, cls){ const b = el('button', 'fgdadd' + (cls ? ' ' + cls : ''), txt); b.type = 'button'; b.addEventListener('click', f); return b; }
+function fgdOpenCard(c, f){ c.tabIndex = 0; c.setAttribute('role', 'button'); c.addEventListener('click', f); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); f(); } }); }
+const fgdLab = () => dkMst() ? 'MST' : 'T' + d2(dkTrack() + 1);
+function fgdFill(){
+  const lab = fgdLab(); setText(fgdTit, lab);
+  const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMix(lab);
+  for (const f of fgdLive) f();
+}
+function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdLive = []; fgdLv = null; fgdBody.replaceChildren(); fgdBody.scrollTop = 0; mk(); return true; }
+// ---- FX
+function fgdFx(lab){
+  const mst = dkMst(), t = mst ? NT : dkTrack(), FA = () => (mst ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
+  const sig = 'fx|' + t + '|' + lab + '|' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
+  fgdBuild(sig, () => {
+    const goFx = k => { cFxT = t; cFxS = k; cs.fx.y = FA()[k] ? FXSLOTS + 1 : k + 1; go('fx'); };
+    let n = 0;
+    for (let k = 0; k < FXSLOTS; k++){
+      const f = A[k]; if (!f) continue; n++;
+      const D = TFX[f.type]; if (!D) continue;
+      const c = fgdCard((k + 1) + ' ' + D.n, f.on ? (isPumpT(f.type) ? 'pump' : '') : 'bypassed', f.on ? '' : 'off'); c.title = D.long + ' · open it on the FX screen'; fgdOpenCard(c, () => goFx(k));
+      for (const q of D.ps.slice(0, 2)){
+        const o = fgdRow(q.l); c.append(o.r);
+        fgdLive.push(() => { const g = FA()[k]; if (!g || g.type !== f.type) return; let x, tx; try { x = fbCur(q, g, t); tx = String(q.names ? (q.names[x] ?? x) : (q.tpl || q.band) ? q.fmt(x, g) : q.fmt(x)); } catch(e){ x = q.min; tx = '?'; }
+          fgdSet(o, q.max > q.min ? (x - q.min) / (q.max - q.min) : 0, tx); });
+      }
+      fgdBody.append(c);
+    }
+    if (!n) fgdBody.append(el('div', 'fgdempty', 'No effects on ' + lab));
+    if (A.findIndex(x => !x) >= 0 || n < FXSLOTS) fgdBody.append(fgdBtn('+ ADD FX', () => {
+      const AA = FA(), k = AA.findIndex(x => !x);
+      if (k < 0){ toast('Every effect slot on ' + (mst ? 'the master' : 'track ' + d2(t + 1)) + ' is in use.'); return; }
+      fxsOpen(k, null, t); }));
+  });
+}
+// ---- MOD
+function fgdMod(lab){
+  const {t, a} = dkModList();
+  const sig = 'mod|' + t + '|' + a.map(L => L.id + '.' + L.sh + '.' + L.rt + '.' + L.dp + '.' + modShKey(L) + '.' + modRtKey(L)).join(',');
+  fgdBuild(sig, () => {
+    a.forEach((L, i) => {
+      const c = fgdCard('LFO ' + (i + 1) + ' · ' + modShName(L), modRt(L)); c.title = 'LFO ' + (i + 1) + ' · open it on the MOD screen'; fgdOpenCard(c, () => { cs.mod.y = i; dkModGo(t); });
+      const o = fgdRow('→ ' + (tgtParse(L.id).t === t ? tgtLabel(L.id, true) : tgtLabel(L.id))); c.append(o.r); fgdSet(o, L.dp / 255, Math.round(L.dp / 255 * 100) + '%');
+      fgdBody.append(c);
+    });
+    if (!a.length) fgdBody.append(el('div', 'fgdempty', 'No LFO on ' + lab));
+    fgdBody.append(fgdBtn('+ ADD MOD', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((t === MT ? 'The master' : 'Track ' + d2(t + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = t === MT ? NT : t; modPick(n); }));
+  });
+}
+// ---- MIX
+const fgdPan = v => v === 128 ? 'C' : v < 128 ? 'L' + (128 - v) : 'R' + (v - 128);
+function fgdMix(lab){
+  const mst = dkMst(), t = dkTrack(), m = mst ? null : S.mix[t];
+  fgdBuild('mix|' + (mst ? 'M' : t) + '|' + (m ? trkLab(t) + trkKind(t) : ''), () => {
+    const c = fgdCard(mst ? 'MASTER' : trkLab(t) + trkKind(t), ''); fgdBody.append(c);
+    const rows = mst ? [['MASTER', () => S.master, v => hx(v)], ['OUT', () => S.mout == null ? 255 : S.mout, v => dB(trackGain(v))]]
+      : [['VOL', () => m.vol, v => { const d = volDb(v); return d <= -999 ? '-∞' : d.toFixed(1); }], ['PAN', () => m.pan, fgdPan], ['TRIM', () => m.trim == null ? TRIM_0 : m.trim, v => hx(v)]];
+    for (const [l, get, fmt] of rows){ const o = fgdRow(l); c.append(o.r); fgdLive.push(() => { const v = get(); fgdSet(o, v / 255, fmt(v)); }); }
+    const L = fgdRow('L'), R = fgdRow('R'); c.append(L.r, R.r); fgdLv = {mst, t, L, R, tx:''};
+    if (m){
+      const row = el('div', 'fgdms'), bm = el('button', 'fgdbt', 'M'), bs = el('button', 'fgdbt', 'S'); bm.type = bs.type = 'button'; bm.title = 'Mute this track (as MUT on the mixer)'; bs.title = 'Solo this track (as SOL on the mixer)';
+      bm.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setMute(q, !q.mute); mixChanged(); draw(); });
+      bs.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setSolo(q, !q.solo); mixChanged(); draw(); });
+      row.append(bm, bs); fgdBody.append(row);
+      fgdLive.push(() => { const q = S.mix[t] || {}; for (const [b, on] of [[bm, !!q.mute], [bs, !!q.solo]]) if (b.classList.contains('on') !== on){ b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } });
+    }
+  });
+}
+// the level: from paintMeters (the side meters' values: a track's bus level, the master's L / R); the track's meter is one level, shown on both bars
+function fgdLevel(bs, hold, lv){
+  const o = fgdLv; if (!o || fgdEl.hidden) return;
+  let l = 0, r = 0, pk = 0;
+  if (o.mst){ const m = rt && rt.mlv && !hold ? [Math.max(rt.mlv[0], rt.mlA ? rt.mlA[0] : 0), Math.max(rt.mlv[1], rt.mlA ? rt.mlA[1] : 0)] : [0, 0]; l = lvl(m[0]); r = lvl(m[1]); pk = Math.max(m[0], m[1]); }
+  else { const b = bs && bs[o.t]; pk = b ? lv(b) : 0; l = r = lvl(pk); }
+  const tx = pk > 0.00002 ? (20 * Math.log10(pk)).toFixed(1) + ' dB' : '-∞ dB'; fgdSet(o.L, l, tx); fgdSet(o.R, r, '');
+}
+// the split grip: drag up / down (live, saved on release); a double tap puts it back to 48 %
+fgdGrip.addEventListener('pointerdown', e => {
+  if (e.button) return; e.preventDefault(); const y0 = e.clientY, h0 = fgdEl.offsetHeight, total = arrEl.clientHeight; let moved = false;
+  try { fgdGrip.setPointerCapture(e.pointerId); } catch(_){}
+  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total, arrGrid.offsetTop, arrRowH()); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
+  const up = () => { fgdGrip.removeEventListener('pointermove', mv); fgdGrip.removeEventListener('pointerup', up); fgdGrip.removeEventListener('pointercancel', up);
+    if (moved){ setFgdFrac(fgdFrac, true); return; }
+    const now = performance.now(); if (now - fgdTap < 400){ fgdTap = 0; setFgdFrac(FGD_DEF, true); fgdKey = ''; fgdSync(); } else fgdTap = now; };
+  fgdGrip.addEventListener('pointermove', mv); fgdGrip.addEventListener('pointerup', up); fgdGrip.addEventListener('pointercancel', up);
+});
+for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')) b.addEventListener('click', () => setFgDock(b.dataset.k));
+fgdReady = true;
+/* END ARRANGE DOCK */
 function drawArr(PH){
   if (!arrShown()) return;
   if (playDraw && COARSE){ const t = performance.now(); if (t - arrPlayT < 240) return; arrPlayT = t; }
@@ -39764,6 +39918,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [832, '15 Dec', ['Flat grip: ARRANGE DOCK (Settings › Screen, under UNFOLDED LAYOUT: OFF / FX / MOD / MIX). The lower part of the Arrange column shows the current track’s effects, MOD sources or mixer strip; its tabs switch it, its top edge drags the split (double-tap resets). M / S there mute and solo like the Mixer.']],
   [831, '15 Dec', ['Flat grip: the left keys no longer touch the panel line (more room each side of the pattern, the line sits 10 px clear of the keys). On the right every key above ALT / loop-play / LOOP moved up a little, so the gap above ALT is the same 14 px as the left side has above SEL.', 'Flat grip: the hint text under the pattern is hidden (the status line stays).', 'Flat grip: one top line. The tab bar (SONG PHR INST MIX FX MOD PROJ, short names here only), tempo, rows and REC now sit in the top bar next to TRK / SYN / CHN; HELP, the kit name and the song length are hidden there. Folding, turning the phone or switching Flat grip off puts everything back.']],
   [830, '15 Dec', ['Flat grip on every screen: Phrase, Mixer, Inst, FX, Mod and Project all use the same key layout and sizes (SHIFT and ALT on the right, the instrument list top left, the track meters top right). The instrument list now has a thin line under it, and Arrange starts a little narrower on the unfolded phone so the pattern keeps its room.', 'Song screen: under UNIQ / LOOP SEL / CLN on the right come MUTE PAT, CLR and CLN-down (CLN-down right under CLN). The step keys (-1 / +1, prev / next) moved to the left so both sides stay even.', 'Flat grip: the THUNDER label is gone from the top bar; Tracker / Synth / Chains and the level meter moved left.', 'Passport (folded): Tracker / Synth / Chains are now exactly as tall as the file, settings, play and CPU buttons on the phone (the touch screen makes those 40 px, the switch was 34).']],
   [829, '15 Dec', ['Flat grip (unfolded phone): the keys are in two sizes, as on a hardware tracker: the main keys (arrows, SEL, SHIFT, ALT, EDIT, PLAY, LOOP, CLR, SEMI, GEN, SAVE, SOLO, MUTE) stay big, the command keys (copy, cut, paste, undo, redo, INS, clones, step and screen keys) are smaller and sit together above them. Left and right hold the same number of keys (SHIFT, ALT and UNIQ moved to the right, SHIFT next to EDIT). The empty corners above the keys now show the instrument list (left) and the track meters (right). Arrange is about a quarter wider and you can drag its edge to resize it (saved for Flat grip only); the zoom circle no longer overlaps PIN.', 'Passport (folded): the Tracker / Synth / Chains buttons are as tall as the file and settings buttons.']],
@@ -40391,7 +40546,7 @@ const SHEETS = {
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
   screen:{title:'Screen', about:'Size, panels, the Song and Phrase screens, look and hints', groups:[
-    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'FLEX WITH ARRANGE']],
+    ['Size', ['TEXT SIZE', 'MIXER SIZE', 'BIGGER CELLS ON TOUCH', 'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'ARRANGE DOCK', 'FLEX WITH ARRANGE']],
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
