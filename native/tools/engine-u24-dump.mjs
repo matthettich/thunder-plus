@@ -17,7 +17,8 @@ const SR = 48000;
 const U22 = ['sine', 'tri', 'saw', 'square', 'pulse', 'white', 'pink', 'brown', 'blue', 'metal', 'lfsr', 'dust', 'grit'];
 const U23 = ['click', 'wavetable', 'pd', 'chip', 'supersaw', 'pwm', 'sample', 'grains'];   // U23's, in the fixture's allowed set so that the voices that mix U23 and U24 types are covered
 const U24 = ['fm2', 'fmfb', 'fmmetal', 'fmcross', 'fm4', 'fm6', 'genesis', 'sb', 'arcade', 'addsaw', 'addodd', 'membrane', 'bell', 'bar', 'chord', 'formant', 'karplus', 'vosim'];
-const OK_TYPES = new Set([...U22, ...U23, ...U24]), NEW = new Set(U24);
+const OPL = ['opl'];   // FM OPL (web build 837): appended AFTER the U24 types so the existing random cases do not move
+const OK_TYPES = new Set([...U22, ...U23, ...U24, ...OPL]), NEW = new Set([...U24, ...OPL]);
 const golden = path.join(ROOT, 'native/tests/golden');
 
 const sha = a => crypto.createHash('sha256').update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest('hex');
@@ -100,6 +101,25 @@ function directCases(E) {
   // several layers of one family, pitch envelope and layer low pass through them
   edge('edge_stack_fm', [L('fm2', 0.3, 0.6, { pAmt: 24, pDec: 40 }), L('fmfb', 0.5, 0.4, { lpCut: 3000, lpEnv: 0.5 }), L('fmmetal', 0.4, 0.5, { hpCut: 800 }), L('fmcross', 0.6, 0.5)], { len: 0.4 });
   edge('edge_stack_add', [L('bell', 0.6, 0.3, { burst: 3, spacing: 12 }), L('bar', 0.5, 0.4, { delay: 15 }), L('membrane', 0.5, 0.2, { tune: -12 }), L('karplus', 0.5, 0.4, { tune: 7 })], { len: 0.8, drive: 0.4 });
+  // FM OPL: every connection mode x feedback, the 8 waves, KSR / AM / VIB / deep tremolo / vibrato, sustain vs percussive, ADSR (key-off) vs AHD (never releases), pitches, 44.1 / 96 kHz, the fixed-seed random patches
+  const r2 = lcg(837), pk = a => a[Math.floor(r2() * a.length)], ri = (lo, hi) => lo + Math.floor(r2() * (hi - lo + 1));
+  for (let m = 0; m < 6; m++) for (const fb of [0, 3, 7]) edge('edge_opl_mode' + m + '_fb' + fb, [L('opl', m / 5, fb / 7, { mode: 'ADSR', sus: 1, atk: 0.5, rel: 200 })], { len: 0.5, gate: 250 }, 48000, 0.3);
+  for (let w = 0; w < 8; w++) edge('edge_opl_wave' + w, [L('opl', 0, 0.3, { mode: 'ADSR', sus: 1, o1W: w, o2W: (w + 3) % 8, o2L: 8 })], { len: 0.4, gate: 200 }, 48000, 0.2);
+  for (const t of [-48, -24, 0, 12, 24, 40]) edge('edge_opl_tune' + t, [L('opl', 0.4, 0.5, { mode: 'ADSR', sus: 1, tune: t })], { len: 0.4, gate: 200 }, 48000, 0.2);
+  for (const sr of [32000, 44100, 96000]) edge('edge_opl_sr' + sr, [L('opl', 0.6, 0.4, { mode: 'ADSR', sus: 1 })], { len: 0.3, gate: 150 }, sr, 0.15);
+  edge('edge_opl_ahd', [L('opl', 0, 0.5, { mode: 'AHD', o1E: 1, o2E: 1 })], { len: 0.6 });
+  edge('edge_opl_lfo_deep', [L('opl', 0.2, 0.2, { mode: 'ADSR', sus: 1, oAmD: 1, oVbD: 1, o1T: 1, o2T: 1, o1V: 1, o2V: 1, o1E: 1, o2E: 1 })], { len: 0.8, gate: 600 }, 48000, 0.5);
+  edge('edge_opl_ksr_ksl', [L('opl', 0.2, 0.2, { mode: 'ADSR', sus: 1, tune: 24, o1Q: 1, o2Q: 1, o1K: 3, o2K: 2, o1E: 1, o2E: 1 })], { len: 0.4, gate: 200 }, 48000, 0.2);
+  edge('edge_opl_defaults_only', [{ type: 'opl', a: 1, b: 1, seed: 5, atk: 1, dec: 400 }], { len: 0.4 });
+  edge('edge_opl_over', [L('opl', 1.8, 1.7, { mode: 'ADSR', sus: 1 })], { len: 0.3, gate: 100 }, 48000, 0.1);
+  edge('edge_opl_under', [L('opl', -0.6, -2, { mode: 'ADSR', sus: 1 })], { len: 0.3, gate: 100 }, 48000, 0.1);
+  edge('edge_opl_stack', [L('opl', 0.4, 0.4, { mode: 'ADSR', sus: 1, pAmt: 12, pDec: 40, lpCut: 3000, lpEnv: 0.4 }), L('sine', 0, 0, { tune: -12 })], { len: 0.4, gate: 200 }, 48000, 0.2);
+  for (let i = 0; i < 40; i++) {
+    const f = { type: 'opl', a: ri(0, 5) / 5, b: ri(0, 7) / 7, oAmD: ri(0, 1), oVbD: ri(0, 1), seed: 77, mode: r2() < 0.7 ? 'ADSR' : 'AHD', atk: 0.5, dec: ur(100, 600), sus: r2() < 0.5 ? 1 : r2(), rel: ur(20, 300), level: ur(0.4, 1), tune: ri(-24, 30), pAmt: r2() < 0.3 ? ri(-12, 12) : 0, pDec: 50 };
+    for (let k = 1; k <= 4; k++) Object.assign(f, { ['o' + k + 'M']: ri(0, 15), ['o' + k + 'W']: ri(0, 7), ['o' + k + 'L']: ri(0, 63), ['o' + k + 'K']: ri(0, 3), ['o' + k + 'A']: ri(0, 15), ['o' + k + 'D']: ri(0, 15), ['o' + k + 'S']: ri(0, 15), ['o' + k + 'R']: ri(0, 15), ['o' + k + 'E']: ri(0, 1), ['o' + k + 'Q']: ri(0, 1), ['o' + k + 'T']: ri(0, 1), ['o' + k + 'V']: ri(0, 1) });
+    const v = E.mkVoice('opl', [f], { len: ur(0.2, 0.9), gate: ur(80, 400) }); v.fx = [];
+    cases.push({ name: 'oplcase' + String(i).padStart(2, '0'), sr: i % 7 === 6 ? 44100 : 48000, hold: f.mode === 'ADSR' ? ur(0.05, 0.4) : 0, bpm: 120, ...slim(v, E, D) });
+  }
   return { cases };
 }
 function renderCase(E, c) { const v = build(E, c, c.name); E.setBpm(c.bpm); try { return E.renderVoice(v, c.sr, null, c.hold); } finally { E.setBpm(120); } }

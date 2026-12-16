@@ -43,7 +43,7 @@ inline double orv(double x, double d) { return (x != 0 && x == x) ? x : d; }   /
 inline float f32(double x) { return (float)x; }
 }  // namespace
 
-void eng_init() { (void)sinTable(); (void)eng_pwm_default(nullptr, nullptr); pe_prepare(); }
+void eng_init() { u24_opl_tables(); (void)sinTable(); (void)eng_pwm_default(nullptr, nullptr); pe_prepare(); }
 const float* eng_sin_table() { return sinTable().v; }
 
 double eng_sinT(double p) {
@@ -112,7 +112,7 @@ struct Osc {
   U24Osc u24;   // U24: FM / additive / karplus / vosim / formant (layer_u24.h)
   PeOsc pe;     // U25: plaits / elements: the pre-render's playback (layer_pe.h; made by renderLayer, which has the voice and the length)
 
-  void init(const EngLayer& L, double sr) {
+  void init(const EngLayer& L, double sr, double gate) {
     const double A = L.a, B = L.b; t = L.type; R.reseed(orv(L.seed, 7));   // rng(L.seed || 7)
     switch (t) {
       case LType::Sine: ph = B; g = 1 + A * A * 8; fold = A > 0.002; break;
@@ -129,7 +129,7 @@ struct Osc {
       case LType::Lfsr: mult = js_pow(2, A * 8 - 1) * 16; shortLoop = B >= 0.5; reg = 0x7fff; acc = 0; out = 1; break;
       case LType::Dust: p = A * A * 0.25 * 48000 / sr; cf = 0.03 + B * 0.97; k = 1.5 / (0.2 + cf); y = 0; break;
       case LType::Grit: mult = js_pow(2, B * 6) * 4; cg = 1 - A * 0.995; accg = 1; held = 0; y = 0; break;
-      default: if (LayerOsc::handles(t)) x.init(L, sr, R); else if (u24_is(t)) u24.init(L, sr, R); break;
+      default: if (LayerOsc::handles(t)) x.init(L, sr, R); else if (u24_is(t)) u24.init(L, sr, R, gate); break;
     }
   }
   void blk(double tm, double env, double inc) { x.blk(inc); if (u24_is(t)) u24.blk(tm, env, inc); }   // osc.blk(t, e0, inc)
@@ -264,7 +264,7 @@ void renderLayer(const EngLayer& L, const EngVoice& V, double bpm, double sr, fl
   const double nyq = sr * 0.45;
   double l1 = 0, l2 = 0, h1 = 0, h2 = 0, la1 = 0, la2 = 0, la3 = 0, lk = 2, ha1 = 0, ha2 = 0, ha3 = 0, hk = 2;
   const double tEnd = layerLen(L, V.gate) + 0.002;
-  Osc osc; osc.init(L, sr);
+  Osc osc; osc.init(L, sr, adsr ? gate : INFINITY);   // makeOsc(..., adsr ? gate : Infinity)
   if (pe_is(L.type)) osc.pe.init(peUse, L, V, sr, jmin(tEnd + 0.01, (double)N / sr), pA, ptau);   // plaitsPre / elementsPre(L, V, preDur, pA, ptau)
   const double gain = L.level * L.level, M = (double)N - d0; const int BLK = 16;
   double ePrev = ampAt(0);

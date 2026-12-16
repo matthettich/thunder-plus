@@ -1,6 +1,9 @@
 // U24: the FM layers (index.html makeOsc's fm2 / fmfb / fmmetal / fmcross and fmOsc with FM_MODELS / FM_ALGS4 / FM_ALGS6). See layer_u24.h.
 #include "engine/layer_u24.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "rt/jsmath.h"
 
 namespace thunder {
@@ -94,5 +97,119 @@ double U24FmOp::s(double inc) {
   double out = 0; for (int c = 0; c < al.nc; c++) out += o[al.cars[c]];
   return out / al.nc;
 }
+
+// ---- opl: FM OPL (index.html oplOsc / oplOut / OPL_T, web build 837) ----------------------------------------------------------------------------------------
+// Integer math (int32 phase / EG / log-sine + exp tables) exactly as the JS; the doubles (rates, LFOs, AC coupling) in the JS's order, Math.* as js_*.
+namespace {
+constexpr double kOplRate = 49716;
+const double kOplMult[16] = {0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15};
+const int kOplKsl[4] = {0, 2, 1, 4};
+// OPL_CONN: src[k] = the operator that modulates k (-1 none); out[k] = 1 when k reaches the output
+const int kOplN[6] = {2, 2, 4, 4, 4, 4};
+const int kOplSrc[6][4] = {{-1, 0, 0, 0}, {-1, -1, 0, 0}, {-1, 0, 1, 2}, {-1, -1, 1, 2}, {-1, 0, -1, 2}, {-1, -1, 1, -1}};
+const int kOplOut[6][4] = {{0, 1, 0, 0}, {1, 1, 0, 0}, {0, 0, 0, 1}, {1, 0, 0, 1}, {0, 1, 0, 1}, {1, 0, 1, 1}};
+struct OplT { int ls[256], ex[256], ksl[16]; double dc[64], at[64]; };
+OplT g_oplT; bool g_oplBuilt = false;
+void oplBuild() {
+  OplT& T = g_oplT; const double PI = 3.141592653589793;
+  for (int i = 0; i < 256; i++) { T.ls[i] = (int)js_round(-js_log2(js_sin((i + 0.5) * PI / 512)) * 256); T.ex[i] = (int)js_round(js_pow(2, (255 - i) / 256.0) * 1024); }
+  T.ksl[0] = 0;
+  for (int n = 1; n < 16; n++) T.ksl[n] = (int)js_round(32 + 8 * js_log2(n));
+  for (int R = 0; R < 64; R++) T.dc[R] = T.at[R] = 0;
+  for (int R = 1; R < 64; R++) {
+    T.dc[R] = 511 * js_pow(2, (R - 4) / 4.0) / (39.28 * kOplRate);
+    T.at[R] = R >= 60 ? 0 : js_exp(-6.24 / (2.826 * js_pow(2, -(R - 4) / 4.0) * kOplRate));
+  }
+}
+inline const OplT& oplT() { if (!g_oplBuilt) { oplBuild(); g_oplBuilt = true; } return g_oplT; }   // after eng_init() this only reads
+inline int oplQS(const OplT& T, int p) { return T.ls[(p & 256) ? 255 - (p & 255) : p & 255]; }
+// One operator's output for a 10-bit phase p and an attenuation att (EG steps, 0..511)
+int oplOut(const OplT& T, int w, int p, int att) {
+  int ls = 0, neg = 0;
+  switch (w) {
+    case 0: ls = oplQS(T, p); neg = p & 512; break;
+    case 1: if (p & 512) return 0; ls = oplQS(T, p); break;
+    case 2: ls = oplQS(T, p); break;
+    case 3: if (p & 256) return 0; ls = T.ls[p & 255]; break;
+    case 4: { if (p & 512) return 0; const int q = (p << 1) & 1023; ls = oplQS(T, q); neg = q & 512; break; }
+    case 5: if (p & 512) return 0; ls = oplQS(T, (p << 1) & 1023); break;
+    case 6: neg = p & 512; break;
+    default: if (p & 512) { ls = (1023 - p) << 3; neg = 1; } else ls = p << 3;
+  }
+  const int t = ls + (att << 3), sh = t >> 8;
+  if (sh >= 13) return 0;
+  const int v = (T.ex[t & 255] << 1) >> sh;
+  return neg ? -v : v;
+}
+inline int oplG(double v, int lo, int hi) { const double r = u24_max(lo, u24_min(hi, js_round(v))); return r == r ? (int)r : lo; }   // Math.max(lo, Math.min(hi, Math.round(v)))
+}  // namespace
+
+void u24_opl_tables() { (void)oplT(); }
+
+void U24Opl::init(const EngLayer& L, double sampleRate, double A, double B, double gate) {
+  const OplT& T = oplT(); (void)T;
+  sr = sampleRate;
+  const double ma = u24_max(0, u24_min(5, js_round((A != 0 && A == A) ? A * 5 : 0))), fbv = u24_max(0, u24_min(7, js_round((B != 0 && B == B) ? B * 7 : 0)));   // oplMode / oplFb: +A || 0
+  mode = (int)ma; fb = (int)fbv; n = kOplN[mode]; src = kOplSrc[mode]; isOut = kOplOut[mode];
+  deep = js_to_int32(L.opl.oAmD) ? 25.6 : 5.33; vibK = js_pow(2, (js_to_int32(L.opl.oVbD) ? 14 : 7) / 1200.0) - 1;
+  nc = 0;
+  for (int j = 0; j < n; j++) {
+    const double* f = L.opl.op[j];
+    m2[j] = 0; const int mi = oplG(f[0], 0, 15); const double m2d = kOplMult[mi] * 2; m2[j] = (int)m2d;   // 0.5 * 2 = 1: an integer
+    wv[j] = oplG(f[1], 0, 7); tl4[j] = oplG(f[2], 0, 63) * 4; kslS[j] = kOplKsl[oplG(f[3], 0, 3)];
+    arR[j] = oplG(f[4], 0, 15); drR[j] = oplG(f[5], 0, 15); const int sl = oplG(f[6], 0, 15); slA[j] = sl == 15 ? 496 : sl * 16; rrR[j] = oplG(f[7], 0, 15);
+    egt[j] = oplG(f[8], 0, 1); ksr[j] = oplG(f[9], 0, 1); am[j] = oplG(f[10], 0, 1); vib[j] = oplG(f[11], 0, 1);
+    if (isOut[j]) nc++;
+  }
+  gain = 1 / std::sqrt((double)(nc ? nc : 1)) / 4096;
+  for (int j = 0; j < 4; j++) { att[j] = 511; st[j] = acc[j] = pinc[j] = kslA[j] = rA[j] = rD[j] = rR[j] = out[j] = 0; }
+  lastInc = -1; fp0 = fp1 = 0; lfoA = lfoV = dcx = dcy = cnt = cph = y0 = y1 = 0; vf = 1; released = false;
+  offAt = std::isfinite(gate) ? u24_max(0, gate) * kOplRate : INFINITY; step = kOplRate / sr;
+}
+void U24Opl::setPitch(double inc) {   // block + F-number as the chip holds them, then the per-operator phase steps, key-scale values and rates
+  const OplT& T = oplT();
+  const double f = u24_max(1, u24_min(inc * sr, 12000));
+  const int b = (int)u24_max(0, u24_min(7, std::ceil(js_log2(f / 48.4))));
+  const double fnd = u24_max(1, u24_min(1023, js_round(f * (double)(1 << (20 - b)) / kOplRate)));
+  const int fn = fnd == fnd ? (int)fnd : 0;
+  const int kc = (b << 1) | (fn >> 9);
+  for (int j = 0; j < n; j++) {
+    pinc[j] = ((fn << b) * m2[j]) >> 1;
+    const int kv = std::max(0, T.ksl[fn >> 6] - 8 * (7 - b)); kslA[j] = std::min(511, kv * kslS[j]);
+    const int rof = ksr[j] ? kc : kc >> 2;
+    auto rateOf = [&](int r) { return r ? std::min(63, r * 4 + rof) : 0; };
+    rA[j] = rateOf(arR[j]); rD[j] = rateOf(drR[j]); rR[j] = rateOf(rrR[j]);
+  }
+}
+double U24Opl::chip() {
+  const OplT& T = oplT();
+  if (!released && cnt >= offAt) { released = true; for (int j = 0; j < n; j++) st[j] = 3; }
+  cnt++;
+  lfoA += 3.7 / kOplRate; if (lfoA >= 1) lfoA -= 1; lfoV += 6.1 / kOplRate; if (lfoV >= 1) lfoV -= 1;
+  const double trem = (1 - std::fabs(2 * lfoA - 1)) * deep;
+  vf = 1 + (1 - std::fabs(2 * lfoV - 1)) * 2 * vibK - vibK;
+  int sum = 0;
+  for (int j = 0; j < n; j++) {
+    double a = att[j];
+    switch (st[j]) {
+      case 0: { const int r = rA[j]; if (!r) break; if (r >= 60) a = 0; else a *= T.at[r]; if (a < 1) { a = 0; st[j] = 1; } break; }
+      case 1: { const int r = rD[j]; if (r) a += T.dc[r]; if (a >= slA[j]) { a = slA[j]; st[j] = egt[j] ? 2 : 3; } break; }
+      case 3: { const int r = rR[j]; if (r) a += T.dc[r]; if (a > 511) a = 511; break; }
+      default: break;
+    }
+    att[j] = a;
+    const int inc = vib[j] ? (int)js_round(pinc[j] * vf) : pinc[j];
+    acc[j] = (acc[j] + inc) & 0xFFFFF;
+    int p = acc[j] >> 10;
+    if (j == 0) { if (fb) p += (fp0 + fp1) >> (9 - fb); } else if (src[j] >= 0) p += out[src[j]] >> 1;
+    const int tot = std::min(511, (int)a + tl4[j] + kslA[j] + (am[j] ? (int)trem : 0));
+    const int y = oplOut(T, wv[j], p & 1023, tot);
+    out[j] = y; if (j == 0) { fp1 = fp0; fp0 = y; }
+    if (isOut[j]) sum += y;
+  }
+  const double x = sum * gain, y = x - dcx + 0.995 * dcy; dcx = x; dcy = y;   // the chip's output is AC-coupled
+  return y;
+}
+double U24Opl::s() { cph += step; while (cph >= 1) { cph -= 1; y0 = y1; y1 = chip(); } return y0 + (y1 - y0) * cph; }
 
 }  // namespace thunder

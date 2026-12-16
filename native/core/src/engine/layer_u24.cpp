@@ -13,13 +13,13 @@ namespace {
 struct Name { const char* s; LType t; };
 const Name kNames[] = {{"fm2", LType::Fm2}, {"fmfb", LType::Fmfb}, {"fmmetal", LType::Fmmetal}, {"fmcross", LType::Fmcross}, {"fm4", LType::Fm4}, {"fm6", LType::Fm6}, {"genesis", LType::Genesis},
   {"sb", LType::Sb}, {"arcade", LType::Arcade}, {"addsaw", LType::Addsaw}, {"addodd", LType::Addodd}, {"membrane", LType::Membrane}, {"bell", LType::Bell}, {"bar", LType::Bar}, {"chord", LType::Chord},
-  {"formant", LType::Formant}, {"karplus", LType::Karplus}, {"vosim", LType::Vosim}};
+  {"formant", LType::Formant}, {"karplus", LType::Karplus}, {"vosim", LType::Vosim}, {"opl", LType::Opl}};
 inline bool isFm(LType t) { return t >= LType::Fm2 && t <= LType::Fmcross; }
 inline bool isFmOp(LType t) { return t >= LType::Fm4 && t <= LType::Arcade; }
 inline bool isAdd(LType t) { return t >= LType::Addsaw && t <= LType::Chord; }
 }  // namespace
 
-bool u24_is(LType t) { return t >= LType::Fm2 && t <= LType::Vosim; }
+bool u24_is(LType t) { return t >= LType::Fm2 && t <= LType::Opl; }
 LType u24_layer_type(const char* name, size_t n) {
   for (const Name& e : kNames) if (std::strlen(e.s) == n && std::memcmp(e.s, name, n) == 0) return e.t;
   return LType::Other;
@@ -29,7 +29,7 @@ bool u24_layer_ok(const EngLayer& L) {
   return u24_add_ok(L);
 }
 
-void U24Osc::init(const EngLayer& L, double sr, EngRng&) {
+void U24Osc::init(const EngLayer& L, double sr, EngRng&, double gate) {
   t = L.type; const double A = L.a, B = L.b;
   if (isFm(t)) fm.init((int)t - (int)LType::Fm2, A, B);
   else if (isFmOp(t)) fo.init(t, A, B);
@@ -37,11 +37,13 @@ void U24Osc::init(const EngLayer& L, double sr, EngRng&) {
   else if (t == LType::Karplus) ks.init(sr, A, B);
   else if (t == LType::Formant) fmt.init(A, B);
   else if (t == LType::Vosim) vs.init(A, B);
+  else if (t == LType::Opl) opl.init(L, sr, A, B, gate);
 }
 void U24Osc::blk(double tm, double env, double inc) {
   if (isFm(t)) fm.blk(env);
   else if (isFmOp(t)) fo.blk(env);
   else if (isAdd(t)) add.blk(tm, env, inc);
+  else if (t == LType::Opl) opl.blk(inc);
 }
 double U24Osc::s(double inc, EngRng& R) {
   if (isFm(t)) return fm.s(inc);
@@ -49,6 +51,7 @@ double U24Osc::s(double inc, EngRng& R) {
   if (isAdd(t)) return add.s(inc);
   if (t == LType::Karplus) return ks.s(inc, R);
   if (t == LType::Formant) return fmt.s(inc);
+  if (t == LType::Opl) return opl.s();
   return vs.s(inc);
 }
 
