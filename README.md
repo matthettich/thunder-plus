@@ -53,7 +53,7 @@ An 8-pad drum synth and 16-track tracker for the browser, built for a Galaxy Z F
 - **Oscillators**
   - Standard: sine, triangle, saw, square, pulse, click
   - Wavetable: a morphing oscillator — Position blends sine → triangle → saw → square, Formant tilts the spectrum, Bend warps the cycle, plus up to 8-voice unison with spread, a sub and noise. All generated in-app (no bundled wave files)
-  - FM: 2-op, feedback, metal, cross-mod, plus a standardized family sharing the same core controls — Algorithm and Feedback: 4-op, 6-op, Genesis (a 4-op YM2612-style chip with its 9-bit DAC), Sound Blaster (a 4-op OPL-style chip with half-sine operators) and an arcade 4-op
+  - FM: 2-op, feedback, metal, cross-mod, plus a standardized family sharing the same core controls — Algorithm and Feedback: 4-op, 6-op, Genesis (a 4-op YM2612-style chip with its 9-bit DAC), Sound Blaster (a 4-op OPL-style chip with half-sine operators), FM OPL (a 2-op / OPL3 4-op voice with the OPL2 / OPL3 operator registers, waveforms, envelope rates and 49716 Hz chip character) and an arcade 4-op
   - Additive: harmonic, odd, membrane, bell, bar, chord
   - Noise: white, pink, brown, blue, 808 metal, digital LFSR, crackle, sample-and-hold
   - Plaits: all 24 models of Mutable Instruments Plaits (synth voices, 6-op FM, chords, speech, strings, modal, drums), run from the original code
