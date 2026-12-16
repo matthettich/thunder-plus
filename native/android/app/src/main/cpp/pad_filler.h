@@ -26,6 +26,7 @@ struct RenderedPad {
   int slot = 0;
   float* block = nullptr;     // from thunder_live_alloc, `frames` mono floats; ownership moves to the host by thunder_live_pad_take, else PadSet frees it
   int64_t frames = 0;
+  int stereo = 0;             // 1: the block holds 2 * frames floats, all of L then all of R (a stereo pump synth render; thunder_live_pad_take's `stereo`)
   int choke = 0; bool syn = false; double rel = 0;   // the kit entry (coreKitV)
   bool kitDone = false;       // thunder_live_pad_kit succeeded (set by the publishing lambda: an E_BUSY retry repeats the lambda, and a pad whose take worked but whose kit did not still needs its kit)
 };

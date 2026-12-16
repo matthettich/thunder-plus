@@ -261,7 +261,7 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
     for (auto& p : psP->pads) {
       if (p.kitDone) continue;   // an E_BUSY retry repeats the lambda from the start: a pad whose take AND kit worked is in
       if (p.block) {             // a taken pad (block == nullptr) is never taken again; only its kit may be missing
-        r = thunder_live_pad_take(L, p.slot, p.block, 0, p.frames, sr); if (r) return r;
+        r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr); if (r) return r;
         p.block = nullptr;
       }
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;

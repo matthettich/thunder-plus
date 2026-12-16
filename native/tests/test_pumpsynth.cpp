@@ -46,7 +46,7 @@ static const bool kExactHoldsHere = true;
 static const bool kExactHoldsHere = false;
 #endif
 
-struct Res { bool ran = false, exact = false, finite = true, lenOk = true; double db = -INFINITY, peak = 0, err = 0, rmsDb = 0, holdDb = 0, lenPct = 0; long n = 0, nref = 0, first = -1; double firstGot = 0, firstWant = 0; uint64_t hash = 0; std::string why; };
+struct Res { bool ran = false, stereoOk = true, exact = false, finite = true, lenOk = true; double db = -INFINITY, peak = 0, err = 0, rmsDb = 0, holdDb = 0, lenPct = 0; long n = 0, nref = 0, first = -1; double firstGot = 0, firstWant = 0; uint64_t hash = 0; std::string why; };
 
 static const char* const kAlias[][2] = {{"drive", "o_drive"}, {"tune", "o_tune"}, {"level", "o_level"}};
 static std::string padKey(const char* sym) { for (auto& a : kAlias) if (!std::strcmp(a[0], sym)) return a[1]; return sym; }
@@ -68,23 +68,31 @@ static Res runCase(const std::string& dir, const char* name, std::vector<float>*
   std::string fileBData;   // PRISM's File B (web 791: psyn_file_slot slot 1)
   if (c.obj("fileB").isObj()) { if (!readFile(dir + "/" + name + ".fileB.f32", &fileBData)) { R.why = "file B source missing"; return R; } F.b.data = (const float*)fileBData.data(); F.b.len = (double)(fileBData.size() / 4); F.b.sr = c.obj("fileB").num("sr"); pf = &F; }
   const double sr = c.num("sr"), hold = c.num("hold"), vlen = c.num("vlen"), bpm = c.num("bpm");
-  const size_t need = xeng_psyn(P, sr, hold, vlen, bpm, pf, nullptr, 0);
-  std::vector<float> out(need ? need : 1, -777.f);
-  const size_t len = xeng_psyn(P, sr, hold, vlen, bpm, pf, out.data(), out.size());
+  const size_t need = xeng_psyn_st(P, sr, hold, vlen, bpm, pf, nullptr, nullptr, 0, nullptr);
+  std::vector<float> out(need ? need : 1, -777.f), outR(need ? need : 1, -777.f); bool stereo = false;
+  const size_t len = xeng_psyn_st(P, sr, hold, vlen, bpm, pf, out.data(), outR.data(), out.size(), &stereo);
   if (len == 0) { R.why = "native render refused (0)"; return R; }
-  const size_t nref = ref.size() / 4; const float* J = (const float*)ref.data();
-  R.ran = true; R.n = (long)len; R.nref = (long)nref; R.lenOk = len == nref; R.hash = fnv(out.data(), len);
-  const size_t m = len < nref ? len : nref; double peak = 0, err = 0, sa = 0, sb = 0; bool exact = R.lenOk;
-  for (size_t i = 0; i < len; i++) if (!std::isfinite(out[i])) R.finite = false;
-  for (size_t i = 0; i < nref; i++) peak = std::fmax(peak, std::fabs((double)J[i]));
-  for (size_t i = 0; i < m; i++) { const double a = out[i], r = J[i]; sa += a * a; sb += r * r; if ((float)a == (float)r) continue; exact = false; const double d = std::fabs(a - r);
-    if (R.first < 0) { R.first = (long)i; R.firstGot = a; R.firstWant = r; } if (!(d <= err)) err = d; }
+  // the web's render: the left channel, and a right (<case>.r.f32) when the two sides differ (web build 834); both compared, one length
+  std::string refR; const bool refStereo = readFile(dir + "/" + name + ".r.f32", &refR);
+  R.stereoOk = stereo == refStereo && c.boolean("stereo") == refStereo;
+  const size_t nref = ref.size() / 4; const float* J = (const float*)ref.data(); const float* JR = refStereo ? (const float*)refR.data() : nullptr;
+  if (refStereo && refR.size() != ref.size()) { R.why = "the reference's two sides have different lengths"; return R; }
+  R.ran = true; R.n = (long)len; R.nref = (long)nref; R.lenOk = len == nref; R.hash = fnv(out.data(), len); if (stereo) R.hash ^= fnv(outR.data(), len) * 0x9e3779b97f4a7c15ull;
+  const size_t m = len < nref ? len : nref; double peak = 0, err = 0, sa = 0, sb = 0; bool exact = R.lenOk && R.stereoOk;
+  for (size_t i = 0; i < len; i++) if (!std::isfinite(out[i]) || (stereo && !std::isfinite(outR[i]))) R.finite = false;
+  for (size_t i = 0; i < nref; i++) { peak = std::fmax(peak, std::fabs((double)J[i])); if (JR) peak = std::fmax(peak, std::fabs((double)JR[i])); }
+  for (int ch = 0; ch < 2; ch++) {
+    const float* A = ch ? outR.data() : out.data(); const float* B = ch ? JR : J; if (!B || (ch && !stereo)) continue;
+    for (size_t i = 0; i < m; i++) { const double a = A[i], r = B[i]; sa += a * a; sb += r * r; if ((float)a == (float)r) continue; exact = false; const double d = std::fabs(a - r);
+      if (R.first < 0) { R.first = (long)i; R.firstGot = a; R.firstWant = r; } if (!(d <= err)) err = d; }
+  }
   R.exact = exact; R.peak = peak; R.err = err;
   R.db = exact ? -INFINITY : (peak > 0 ? 20 * std::log10(err / peak) : (err > 0 ? INFINITY : -INFINITY));
   R.rmsDb = (sa > 0 && sb > 0) ? 10 * std::log10(sa / sb) : (sa == sb ? 0 : 99);
   { // the note: the hold window (what the key is held for), the RMS of each render over it; the tail after it (where a chaotic synth rings on for a different time) is the length figure
     const PsynKind* K = psyn_kind(P.type); const double h = std::fmin(12.0, std::fmax(0.02, hold != 0 ? hold : (vlen != 0 ? vlen : K->len)));
-    const size_t w = std::min(m, (size_t)(h * sr)); double ha = 0, hb = 0; for (size_t i = 0; i < w; i++) { ha += (double)out[i] * out[i]; hb += (double)J[i] * J[i]; }
+    const size_t w = std::min(m, (size_t)(h * sr)); double ha = 0, hb = 0;
+    for (int ch = 0; ch < 2; ch++) { const float* A = ch ? outR.data() : out.data(); const float* B = ch ? JR : J; if (!B || (ch && !stereo)) continue; for (size_t i = 0; i < w; i++) { ha += (double)A[i] * A[i]; hb += (double)B[i] * B[i]; } }
     R.holdDb = (ha > 0 && hb > 0) ? 10 * std::log10(ha / hb) : (ha == hb ? 0 : 99);
     R.lenPct = nref ? 100.0 * ((double)len - (double)nref) / (double)nref : 0; }
   if (got) *got = std::vector<float>(out.begin(), out.begin() + (long)len);
@@ -149,7 +157,7 @@ int main(int argc, char** argv) {
     if (!R.ran) { std::printf("%-22s could not be run: %s  FAIL\n", nm, R.why.c_str()); fails++; failedCases++; continue; }
     ran++; hashes[nm] = R.hash; results[nm] = R;
     const LeftOut* lo = leftOut(nm); const bool wasExact = inList(kPsynGateExact, kPsynGateExactN, nm);
-    bool ok = R.finite && (lo || R.lenOk); const char* extra = ""; char db[48];
+    bool ok = R.finite && R.stereoOk && (lo || R.lenOk); const char* extra = ""; char db[48];
     // W-PUMP: hi_porbit (ORBIT, every parameter at its maximum: chaos) holds its note 3.22 dB under the reference with clang-cl and the UCRT's libm (CI of PR #397; 0.3 dB or less on the other platforms). The trajectory is another
     // one, as the case's own reason says of glibc against wasi-libc; the level check for this one named case is 4 dB on Windows only. Every other left-out case passes the 1 dB check there.
     double levelDb = kLevelDb;
@@ -160,7 +168,7 @@ int main(int argc, char** argv) {
     else { ok = ok && (R.exact || R.db <= kGateDb); if (R.exact) std::snprintf(db, sizeof db, "exact"); else std::snprintf(db, sizeof db, "%.1f dB", R.db);
       if (R.exact) exact++; else if (R.db <= kGateDb) within++; if (!R.exact && R.db > worst) { worst = R.db; worstName = nm; } }
     if (enforceExact && wasExact && !R.exact) { ok = false; regress++; extra = "  (was bit-exact: the exact list is enforced)"; }
-    std::printf("%-22s %-22s len %ld/%ld (%+.1f%%) rms %+.2f dB, held %+.2f dB, bits %016llx%s%s%s%s\n", nm, db, R.n, R.nref, R.lenPct, R.rmsDb, R.holdDb, (unsigned long long)R.hash, R.finite ? "" : " NOT FINITE", R.lenOk ? "" : " LENGTH DIFFERS", extra, ok ? "" : "  FAIL");
+    std::printf("%-22s %-22s len %ld/%ld (%+.1f%%) rms %+.2f dB, held %+.2f dB, bits %016llx%s%s%s%s%s\n", nm, db, R.n, R.nref, R.lenPct, R.rmsDb, R.holdDb, (unsigned long long)R.hash, R.finite ? "" : " NOT FINITE", R.lenOk ? "" : " LENGTH DIFFERS", R.stereoOk ? "" : " STEREO / MONO DIFFERS", extra, ok ? "" : "  FAIL");
     if (!ok || lo) std::printf("    %s: first difference at sample %ld: got %.9g want %.9g; largest %.3g against a peak of %.3g%s%s\n", lo ? "left out" : "where", R.first, R.firstGot, R.firstWant, R.err, R.peak, lo ? "; reason: " : "", lo ? lo->why : "");
     if (!ok) { fails++; failedCases++; }
   }

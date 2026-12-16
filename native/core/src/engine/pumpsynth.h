@@ -2,7 +2,7 @@
 // wasm/pump_synth.cpp: its C interface psyn_*, built STRICT by core/pump/CMakeLists.txt as thunder_pump_synth) behind two things:
 //   PumpSynth        an instance that plays MIDI events with a sample offset and renders per block through pump's handle table (offline: the rendered path, the tests)
 //   PsynLiveInst     the same outside the handle table, for the live host's audio thread (step C: the live twins, engine/live_pool.cpp)
-//   xeng_psyn        the RENDERED path: PsynCore.render of pump/synth/pump-synth-engine.js (a note into a fresh instance, held, released, rendered until it has died away, folded to mono,
+//   xeng_psyn        the RENDERED path: PsynCore.render of pump/synth/pump-synth-engine.js (a note into a fresh instance, held, released, rendered until it has died away, folded to mono when the two sides match (web build 834: left + right when they differ, see xeng_psyn_st),
 //                    the pad's Level / Drive, the silent tail trimmed, a 3 ms fade), line for line.
 // THE JS IS THE SPECIFICATION. What differs from it, and only that: the arithmetic of pump's DSP, which here is a strict build (no -ffast-math) against the web's fast-math wasm; see docs/port/U33-NOTES.md.
 // Threads: pump keeps process-global state in pump_synth.cpp (the handle table, the staging area, the two output blocks `psyn_out`): ONE thread at a time may use any of this
@@ -129,7 +129,9 @@ struct PsynPad {                        // `P` of PsynCore.render: the pad's val
 // One note rendered: `hold` (`hold || V.len || K.len`: pass V.len as `vlen`, 0 for none), `bpm` (> 0: the song's tempo, psyn_tempo: WOB's wobble, ZIP's and BREAK's clocks), `file` (the File sources: FREEZE, ZIP, PRISM A / B, BREAK). out == nullptr: only the size the caller's buffer must have (an upper bound
 // of the work area, at least 1). Otherwise the finished sound goes into out and its length is returned; 0 if `cap` is too small, 1 (a zero sample) where the JS returns Float32Array(1): an unknown type, or a
 // rate pump refuses. No allocation except what PumpSynth::make does (control thread, offline).
-size_t xeng_psyn(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap);
+size_t xeng_psyn(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap);   // the left channel only (the mid when the sides match)
+// Stereo (web build 834): PsynCore.render's left (+ .r): `out` and `outR` both `cap` >= the size query's floats (outR may be nullptr: then the right is discarded). *stereo: the sides differ by more than 2e-4 (outR is meant; else the render is the mid in `out` alone). Both sides have one length (the return).
+size_t xeng_psyn_st(const PsynPad& pad, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, float* outR, size_t cap, bool* stereo);
 // Whether xeng_psyn would really render `pad` at `sr`: pump is built in AND the instance is not refused (a type outside the table, an effective rate outside 1000..768000 Hz). Where it is false the JS gives Float32Array(1)
 // (a sound of one zero sample): the pad path refuses the voice instead (kEngUnsupported), never plays silence.
 bool xeng_psyn_accepts(const PsynPad& pad, double sr);

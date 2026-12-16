@@ -141,7 +141,9 @@ struct XengVoice {
 bool xeng_voice_from_json(XengVoice& V, Json v, Json fx);
 // renderVoice(V, sr, null, hold) for such a voice (renderX, then padFx): into `out`, its length in *n. Status as the layer engine's (kEngOk, kEngTooSmall, kEngUnsupported, kEngFxThrew).
 size_t xeng_render_bound(const XengVoice& V, const EngRenderOpts& o);   // floats the caller's buffer must hold (an upper bound), 0 if the voice cannot be rendered
-int xeng_render_voice(const XengVoice& V, const EngRenderOpts& o, float* out, size_t cap, size_t* n);
+int xeng_render_voice(const XengVoice& V, const EngRenderOpts& o, float* out, size_t cap, size_t* n);   // the left channel only
+// Stereo (web build 834: a pump synth whose sides differ renders left + right, padFx once per side): `out` and `outR` both hold `cap` floats (>= xeng_render_bound). *stereo says whether outR is meant (then both have *n floats); else `out` alone is the render.
+int xeng_render_voice_st(const XengVoice& V, const EngRenderOpts& o, float* out, float* outR, size_t cap, size_t* n, bool* stereo);
 
 }  // namespace thunder
 #endif

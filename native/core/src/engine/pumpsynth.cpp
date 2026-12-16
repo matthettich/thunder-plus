@@ -322,7 +322,8 @@ int xeng_psyn_latency(int type, double sr) {
   return s.latency();
 }
 
-size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap) {
+size_t xeng_psyn_st(const PsynPad& P, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, float* outR, size_t cap, bool* stereo) {
+  if (stereo) *stereo = false;
   const Plan q = planOf(P, sr, hold, vlen);
   if (!q.ok) { if (out && cap >= 1) out[0] = 0; return out ? (cap >= 1 ? 1 : 0) : 1; }   // Float32Array(1)
   const size_t work = (size_t)q.maxS + (size_t)kPsynBlock;   // raw = new Float32Array(maxS + BLK)
@@ -337,14 +338,20 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
   PumpSynth s;
   if (!s.make(q.K->type, q.rate, v, np)) { out[0] = 0; return 1; }   // h < 0: Float32Array(1)
   if (bpm > 0) s.tempo(bpm);                                          // the song's tempo (WOB's wobble; ZIP's / BREAK's clocks), for any instrument as the JS does
-  if (file) for (int sl = 0, ns = psyn_file_slots(q.K->type); sl < ns; sl++) {   // the File sources: the pad's own sounds (PsynCore.render: fileOf, FILE_SPEC[k].sec; FREEZE psyn_file, the rest psyn_file_slot)
+  if (file) for (int sl = 0, ns = psyn_file_slots(q.K->type); sl < ns; sl++) {   // the File sources (PsynCore.render: fileOf, FILE_SPEC[k].sec; FREEZE psyn_file, the rest psyn_file_slot)
     const PsynFileSlot* f = fileSlot(*file, sl); const int fn = fileLen(q.K->type, *f);
     if (fn > 0) s.file(f->data, fn, f->sr, sl);
   }
   const int lat = s.latency();
   s.midi(0, 0x90, q.note, q.vel);
   const double g = q.K->trim;
-  size_t n = 0; int quiet = 0; bool off = false;   // n: samples rendered so far (a multiple of BLK)
+  // STEREO RENDERS (web build 834): raw = the mid (0.5 g (L + R)), rawL = g L, rawR = g R; the two sides differ when any |g (L - R)| is above 2e-4, and then the render is (rawL, rawR), else raw. `out` holds rawL
+  // and `outR` rawR (the caller's, or ours when it passed none); the mid is ours.
+  std::vector<float> rawR_own, raw; float* rR = outR;
+  if (!rR) { rawR_own.assign(work, 0.f); rR = rawR_own.data(); }
+  raw.assign(work, 0.f);
+  std::memset(out, 0, work * sizeof(float)); std::memset(rR, 0, work * sizeof(float));
+  size_t n = 0; int quiet = 0; bool off = false; double dif = 0;   // n: samples rendered so far (a multiple of BLK)
   while ((double)n < q.maxS + lat) {
     if (!off && q.offAt < (double)n + kPsynBlock) {
       const int at = (int)mx(0, q.offAt - (double)n);
@@ -358,7 +365,10 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
     for (int i = 0; i < kPsynBlock; i++) {
       const double y = 0.5 * g * ((double)L[i] + (double)R[i]);
       const long long j = (long long)n + i - lat;
-      if (j >= 0 && (double)j < (double)work) out[j] = (float)y;
+      if (j >= 0 && (double)j < (double)work) {
+        raw[(size_t)j] = (float)y; out[j] = (float)(g * (double)L[i]); rR[j] = (float)(g * (double)R[i]);
+        const double d = g * ((double)L[i] - (double)R[i]), ad = d < 0 ? -d : d; if (ad > dif) dif = ad;
+      }
       const double a = y < 0 ? -y : y; if (a > pk) pk = a;
     }
     n += kPsynBlock;
@@ -366,9 +376,23 @@ size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double b
     if (off && (double)n > q.offAt + q.rate * 0.02 && quiet > q.rate * 0.3) break;   // released and died away
   }
   long long len = (long long)n - lat; if (len < 1) len = 1; if ((double)len > (double)work) len = (long long)work;
-  // finish(out, P, sr): Level and Drive as the other engines apply them (no normalising), the silent end trimmed, a 3 ms fade
+  const bool st = dif > 2e-4;
+  if (!st) std::memcpy(out, raw.data(), (size_t)len * sizeof(float));
+  // finish(out, P, sr, outR): Level and Drive on each side (no normalising), the silent end trimmed (both sides below 1e-4), a 3 ms fade on both
   level_drive(out, (size_t)len, P.level, P.drive, 1.0);
-  return trim_fade(out, (size_t)len, sr, 0.003);
+  if (!st) { if (stereo) *stereo = false; return trim_fade(out, (size_t)len, sr, 0.003); }
+  level_drive(rR, (size_t)len, P.level, P.drive, 1.0);
+  size_t end = (size_t)len; while (end > 1 && jabs((double)out[end - 1]) < 1e-4 && jabs((double)rR[end - 1]) < 1e-4) end--;
+  const size_t rl = end > 1 ? end : 1;
+  const double flr = js_round(sr * 0.003); const size_t fl = (double)rl < flr ? rl : (size_t)(flr > 0 ? flr : 0);
+  for (size_t i = 0; i < fl; i++) { const double k = (double)i / (double)fl; out[rl - 1 - i] = (float)((double)out[rl - 1 - i] * k); rR[rl - 1 - i] = (float)((double)rR[rl - 1 - i] * k); }
+  if (stereo) *stereo = true;
+  return rl;
+}
+
+// The mono-buffer form: the render's left channel (the mid when the two sides match), cut to the same length as the stereo render.
+size_t xeng_psyn(const PsynPad& P, double sr, double hold, double vlen, double bpm, const PsynFile* file, float* out, size_t cap) {
+  return xeng_psyn_st(P, sr, hold, vlen, bpm, file, out, nullptr, cap, nullptr);
 }
 
 }  // namespace thunder
