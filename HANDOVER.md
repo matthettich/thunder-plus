@@ -569,6 +569,9 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 RENDER SEED: done in build 824 (entry below).
 
+### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
+- On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
+- [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
 ### 16 Dec, 08:40 MST: PICK UP HERE (beta = build 837; native = 054bdd8 (web 835 + #863 + #867); Android beta 1542 out; desktop 605 = web 832)
 - **Open PRs:** #871 sync beta 837 into native (web only; merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop with release=true and send the owner the `native-android-beta-N` / `native-desktop` links). Quick save: #869 (beta, build 838) + #868 (native shell) merged 16 Dec ~09:00; needs the next native sync + APK. #874 (beta, build 839): Song keys (no ‹ ›, CLN ↓ under CLN).
 - **Merged overnight (native):** #861 Android save fixes (octet-stream MIME, one replace prompt) + update banner (checks GitHub releases at most every 12 h); #863 engine: Auto master reuse keyed on state hash (no longer starts "learned"), SPACE max 0.90, `test_live_tpo` (TPO on a normal track works in LiveHost), latency sweep (lead set by the page: 0.25 s for 1.5 s, then 0.10 s; native default stays 0.25); #867 native stereo renders (pump synths + bass, per-side pad FX) incl. the beta 835 sync (superseded #865).
