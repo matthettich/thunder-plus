@@ -9226,7 +9226,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=46';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=47';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -20242,7 +20242,7 @@ const FXI = {
   PBN:v => `Bend the pitch ${sgn(s8(v))} semitones across the step`,
   PVB:v => v ? `Vibrato: speed ${v >> 4}, depth ${v & 15}` : 'PVB XY: vibrato, X speed, Y depth',
   SED:v => v ? `Seed ${hx(v)}: chance (CHA, TCH, PRB) falls the same way every time, in renders too. In the master column: the whole song; on a track: that track only, until its next SED. RND and ARC random repeat too` : 'SED 00: in the master column, a new roll every time the song plays; on a track, back to the song’s seed',
-  TPO:v => v >= 40 ? `Set tempo to ${v} BPM from this row on` : 'Set tempo in BPM (hex, 28 = 40 BPM and up)',
+  TPO:v => v >= 40 ? `Set tempo to ${v} BPM from this row on (TPO ${hx(v)} = ${v} BPM; the value is hex)` : v ? `TPO ${hx(v)} is hex = ${v} BPM, under 40 BPM: ignored. Type the tempo in hex, 28 = 40 BPM, 78 = 120, 96 = 150, F0 = 240, FF = 255` : 'Set tempo in BPM, typed in hex: 28 = 40 BPM and up, 78 = 120, 96 = 150, F0 = 240',
   TIC:v => v ? `Set ${ticksS(clamp(v, 1, 32))} a step from this row on (DEL, RET, KIL, OFF, ARC, PSL and GRV count in ticks)` : `TIC 00: back to the project’s ${S.ticks || TICKS} ticks a step`,
   TSP:v => `Transpose this track ${sgn(s8(v))} semitones from here on`,
   VOL:v => `Volume ${dB(curve(v))} (also changes a note that is already playing)`,
@@ -28856,7 +28856,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 834;
+const BUILD = 835;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31835,10 +31835,12 @@ document.querySelectorAll('#tClk .tce').forEach(b => {
   b.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') return; const now = performance.now();
     if (last && now - last < 450){ last = null; clkEdit(b); } else last = now; });
 });
+// build 835: the tempo the header shows while a song plays is the LIVE one (a TPO command moves it; the native engine's `pos` bpm too): display only, S.bpm (what a save stores) is never written from it. One decimal when it is not whole (Link, a nudge).
+const bpmTxt = v => { v = +v; return v > 0 ? String(Math.round(v * 10) / 10) : String(S.bpm); };
 function drawPat(){
   const id = rowsId(); setText($('tRowsP'), 'ROWS'); $('tRowsV').title = 'Rows in phrase ' + hp(id) + ' · tap to type a number'; setText($('tRowsN'), plen(id));
   const live = tp.on, tk = live ? tp.tks : (S.ticks || TICKS);
-  if (!$('tClk').querySelector('input')){ setText($('tClkB'), live ? tp.bpm : S.bpm); setText($('tClkT'), S.lpb || 4); }
+  if (!$('tClk').querySelector('input')){ setText($('tClkB'), live ? bpmTxt(tp.bpm) : S.bpm); setText($('tClkT'), S.lpb || 4); }
   $('tClk').classList.toggle('live', live);
   const D = $('tDots'), n = Math.min(tk, 16);
   if (D.childElementCount !== n) D.innerHTML = '<i></i>'.repeat(n);
@@ -33909,7 +33911,7 @@ function draw(){
   $('tCmd').querySelectorAll('[data-c=uniq],[data-c=clone],[data-c=cldn],[data-c=mpat]').forEach(b => b.hidden = !onSong); $('tCmd').classList.toggle('song', onSong);    // CLN's narrow-screen hiding is in the CSS (.tcmd)
   const selB = $('tCmd').querySelector('[data-c=sel]'); if (selB) selB.classList.toggle('on', !!selA);
   { const e = $('tState'), h = tp.on ? ico('play') + 'PLAYING ' + VNAME[tp.mode] : rendering ? ico('render') + 'RENDERING' : ico('stop') + 'STOPPED'; if (e._h !== h){ e._h = h; e.innerHTML = h; } }
-  setText($('tBpm'), (tp.on ? tp.bpm : S.bpm) + ' BPM · ' + (tp.on ? tp.tks : S.ticks || TICKS) + ' TICKS' + (S.swing > 50 ? ' · SWING ' + S.swing + '%' : ''));
+  setText($('tBpm'), (tp.on ? bpmTxt(tp.bpm) : S.bpm) + ' BPM · ' + (tp.on ? tp.tks : S.ticks || TICKS) + ' TICKS' + (S.swing > 50 ? ' · SWING ' + S.swing + '%' : ''));
   document.querySelectorAll('#tMeters .mtr, #fgMeters .mtr').forEach((m, k) => { const t = m._t != null ? m._t : k; m.classList.toggle('mu', !audible(t)); m.classList.toggle('so', !!(S.mix[t] && S.mix[t].solo)); { const hd = t >= ntr(); if (m.hidden !== hd) m.hidden = hd; }   // BATTERY: write only what differs
     const c = tCol(t), tip = trkTip(t) + ' · tap mutes' + (COARSE_PT ? '' : ', right-click solos, double-click names'); if (m.title !== tip) m.title = tip; m.classList.toggle('tcl', !!c); if (c && m._tc !== c){ m._tc = c; m.style.setProperty('--tc', c); } });
   paintMeters();
@@ -39101,7 +39103,7 @@ function patFit(){
 try { new ResizeObserver(() => patFit()).observe(document.querySelector('.ttabbar')); } catch(e){ addEventListener('resize', patFit); }
 $('tRowsUp').addEventListener('click', () => setRows(plen(rowsId()) + 1));
 $('tRowsV').addEventListener('click', async () => { const id = rowsId(), n = await askText({title:`Rows in phrase ${hp(id)}`, body:`1 to ${PROWS}. The − and + beside it step by one. New phrases start at this size too.`}, plen(id), 4, 'Set'); if (n != null && Number.isFinite(+n) && n.trim() !== '') setRows(Math.round(+n)); });
-$('tClk').addEventListener('click', () => toast(`${tp.on ? tp.bpm : S.bpm} BPM, ${tp.on ? tp.tks : S.ticks || TICKS} ticks a step (Project → TEMPO, TICKS)`));
+$('tClk').addEventListener('click', () => toast(`${tp.on ? bpmTxt(tp.bpm) : S.bpm} BPM, ${tp.on ? tp.tks : S.ticks || TICKS} ticks a step (Project → TEMPO, TICKS)`));
 $('projIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProjFile(f, null, shellPickedName(f)); });   // (the shell's name is asked at once: it is the one for THIS pick)
 $('chainsIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importChainsFile(f); });
 new ResizeObserver(() => scheduleRefit(false)).observe(scr);
@@ -39947,6 +39949,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],
   [833, '15 Dec', ['Flat grip: the right keys follow the old layout’s order again: EDIT is the bottom-right corner, PLAY directly above it, SHIFT left of PLAY, ALT left of EDIT (LOOP bottom-left, the loop-play key above it). Synth page: the “used in this song” legend line is gone, SLOTS moved up under THIS PAD, and the engine line (“tone drum, rendered”) is centred under the engine picker. FX page: paging through effects no longer shifts the › button or the header (one width for the name and credit). The Low and high cut effect shows a small strip of the range it keeps. A song name coming back from the file picker as song.thunder.json no longer grows another .thunder on every save. SPACE size 100 now maps to 0.90 (it ran away on the right channel in the web effects).']],
   [832, '15 Dec', ['Flat grip: ARRANGE DOCK (Settings › Screen, under UNFOLDED LAYOUT: OFF / FX / MOD / MIX). The lower part of the Arrange column shows the current track’s effects, MOD sources or mixer strip; its tabs switch it, its top edge drags the split (double-tap resets). M / S there mute and solo like the Mixer.']],

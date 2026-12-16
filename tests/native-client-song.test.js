@@ -133,6 +133,13 @@ test('PLAY order: kit, pads, then song.load and its verdict, and only then play;
   assert.ok(r.msgs('lead').length >= 1, 'the look-ahead goes with PLAY');
   assert.equal(r.NC.state().playing, true);
 });
+test('build 835: the look-ahead is 0.25 s for the first 1.5 s of a PLAY, then 0.10 s', async () => {
+  const r = rig(); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.bump();
+  r.NC.can('song', { row: 0 }); r.NC.start('song', { row: 0 }); await r.ck.advance(50);
+  assert.deepEqual(r.msgs('lead').map(m => m.s), [0.25], 'the start boost');
+  await r.ck.advance(1600);
+  assert.deepEqual(r.msgs('lead').map(m => m.s), [0.25, 0.1], 'then the steady value');
+});
 test('PLAY waits for the verdict: nothing is played before the answer', async () => {
   let first = true; const r = rig({ verdictFor: () => { if (first) { first = false; return { ok: true, reasons: [], warn: [] }; } return { __hold: true, reply: { ok: true, rev: 2, reasons: [], warn: [] } }; } });
   await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.bump();
