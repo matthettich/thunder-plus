@@ -7,6 +7,8 @@
 //   4  plumbing     song_publish hands the song to the scheduler, spp from `row` (midi_spp_for), a host without F_MIDI has no scheduler, counters.
 // Light on purpose (the sanitizer CI job has died of heavy tests): THUNDER_SANITIZE_BUILD (CMake, as test_fx / test_live_fx) or the compilers' own macros run a reduced matrix.
 #include <algorithm>
+#include <cstdlib>
+#include <map>
 
 #include "live_common.h"
 #include "fx/fxbank.h"
@@ -30,6 +32,8 @@
 
 using namespace lt;
 typedef thunder_midi_msg Rec;
+// The runner's look-ahead both paths use (THUNDER_TEST_LEAD=0.10 forces the page's steady-state lead; default: the core's 0.25).
+static double testLead() { const char* e = std::getenv("THUNDER_TEST_LEAD"); return e && *e ? std::atof(e) : 0.25; }
 
 static std::string hexRec(const Rec& r) { char b[160]; std::snprintf(b, sizeof b, "{frame %lld port %d len %d flags %d kind %d bytes %02x %02x %02x cable %d}", (long long)r.frame, r.port, r.len, r.flags, r.kind, r.b[0], r.b[1], r.b[2], r.cable); return b; }
 static int firstDiff(const std::vector<Rec>& a, const std::vector<Rec>& b) { const size_t n = std::min(a.size(), b.size()); for (size_t i = 0; i < n; i++) if (std::memcmp(&a[i], &b[i], sizeof(Rec)) != 0) return (int)i; return a.size() == b.size() ? -1 : (int)n; }
@@ -49,7 +53,7 @@ static bool postedPath(const mdrive::Case& C, int quanta, int stopAtQ, std::vect
   Song song; JsonError je; if (!song.load(C.songText.data(), C.songText.size(), &je, /*pageS*/ true)) return false;
   SeqVars vars; RenderPads pads;
   SeqOpts so; so.once = false; so.live = false; so.sim = false; so.row = C.row; so.randomSeed = 0x2545F491u; if (C.hasLoop) { so.hasLoop = true; so.loopY0 = C.y0; so.loopY1 = C.y1; }
-  SongRenderer R(song, vars, pads, SR, 4096, so, 16);
+  SongRenderer R(song, vars, pads, SR, 4096, so, 16); R.lead = std::getenv("THUNDER_TEST_REFLEAD") ? std::atof(std::getenv("THUNDER_TEST_REFLEAD")) : testLead();
   if (!R.setSeqStart(0.08)) return false;
   thunder_midi* h = thunder_midi_create(SR, nullptr, 0); if (!h) return false;
   struct G { thunder_midi* h; ~G() { thunder_midi_free(h); } } guard{h};
@@ -83,6 +87,7 @@ static bool livePath(const mdrive::Case& C, int quanta, int stopAtQ, int cs, std
   LiveRun L(opts(THUNDER_LIVE_F_MIDI, 4096)); if (!L.H.h || !L.mh) return false;
   if (L.H.song(C.songText) != 0) return false;
   setPorts(L.mh, C);
+  if (L->lead(testLead(), -1) != 0) return false;
   thunder_live_play_opts p = L.po(C); if (L->play(p) != 0) return false;
   if (cs % 128 != 0 && stopAtQ >= 0) return false;   // (the explicit stop is placed on a quantum boundary: calls of a multiple of 128)
   int q = 0;
@@ -156,13 +161,20 @@ static void stopWhilePlaying() {
   const int stops[] = {20, 61, 150};
   int cases = 0; long recs = 0;
   for (int i = 0; i < n; i++) for (int sq : stops) {
-    mdrive::Case C; if (!mdrive::loadCase(THUNDER_ROOT, L[i], C)) { CHECK(false, "no case %s", L[i]); continue; } C.actions.clear();
+    mdrive::Case C; if (!mdrive::loadCase(THUNDER_ROOT, L[i], C)) { CHECK(false, "no case %s", L[i]); continue; } C.actions.clear(); C.lead = testLead();
     const int endQ = sq + 60; std::vector<Rec> ref, got; thunder_midi_stats rms, gms;
     if (!postedPath(C, endQ, sq, ref, nullptr, &rms) || !livePath(C, endQ, sq, 128, got, nullptr, nullptr, &gms)) { CHECK(false, "%s stop at %d: does not run", L[i], sq); continue; }
     const int d = firstDiff(ref, got);
     CHECK(d < 0 && !ref.empty(), "%s: a stop at quantum %d (while playing) differs from the posted path at record %d (%zu vs %zu: posted %s | live %s)", L[i], sq, d, ref.size(), got.size(),
           d >= 0 && (size_t)d < ref.size() ? hexRec(ref[(size_t)d]).c_str() : "(none)", d >= 0 && (size_t)d < got.size() ? hexRec(got[(size_t)d]).c_str() : "(none)");
     CHECK(gms.starts == rms.starts && gms.stops == rms.stops && gms.sent == rms.sent, "%s stop %d: counters differ", L[i], sq);
+    // the property that matters at ANY lead (the byte-equality above holds only when both paths share the lead): after the shell applies the CLEAR markers nothing is left sounding and nothing is sent after the stop
+    { std::vector<Rec> kept; for (const Rec& r : got) { if (r.flags & THUNDER_MIDI_F_CLEAR) { for (size_t k = 0; k < kept.size();) if (kept[k].cable == r.cable && kept[k].frame > r.frame) kept.erase(kept.begin() + (long)k); else k++; } else kept.push_back(r); }
+      std::map<int, int> held; int lateOn = 0; const int64_t stopF = (int64_t)sq * 128;
+      for (const Rec& r : kept) { const int st = r.b[0] & 0xF0, key = (r.cable << 16) | ((r.b[0] & 15) << 8) | r.b[1]; if (r.len < 3) continue;
+        if (st == 0x90 && r.b[2] > 0) { held[key]++; if (r.frame > stopF) lateOn++; } else if (st == 0x80 || (st == 0x90 && r.b[2] == 0)) { if (held[key] > 0) held[key]--; } }
+      int stuck = 0; for (auto& kv : held) stuck += kv.second;
+      CHECK(stuck == 0 && lateOn == 0, "%s stop %d (lead %.2f): %d notes left on after the CLEARs, %d note-ons after the stop frame", L[i], sq, testLead(), stuck, lateOn); }
     cases++; recs += (long)got.size();
   }
   std::printf("1b stop while playing: %d cases, %ld records byte-equal to a posted path that really stops\n", cases, recs);
