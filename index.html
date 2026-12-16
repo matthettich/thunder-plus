@@ -1053,7 +1053,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 /* FAVOURITES (1 Nov): the ☆ / ★ on a row of a picker */
 .pfav{flex:none; min-width:32px; min-height:0; padding:0 6px; border:0; background:none; color:var(--muted); font-size:1.05em; line-height:1; cursor:pointer}
 .pfav.fon{color:var(--ink)}
-.fpi .pfav{margin-left:auto; color:var(--ts-hint)} .fpi i + .pfav{margin-left:6px} .fpi .pfav.fon, .fpi.on .pfav{color:var(--ts-cur)}
+.fpi .pfav{margin:-.55em -10px -.55em auto; align-self:stretch; display:flex; align-items:center; justify-content:center; min-width:48px; padding:0; font-size:14px; background:none!important; box-shadow:none; color:var(--ts-hint)} .fpi i + .pfav{margin-left:6px}   /* the star is the row's right edge, the row's full height: that is its hit area */ .fpi .pfav.fon, .fpi.on .pfav{color:var(--ts-cur)}
 .fxpick .fpi{scroll-margin-top:2.4em}   /* keyboard moves keep the item clear of a pinned heading */
 .fph{position:sticky; top:0; z-index:1; padding:.8em 10px .3em; font-size:.75em; font-weight:700; letter-spacing:.1em; color:var(--ts-th); background:var(--ts-bg); border-bottom:1px solid var(--ts-ink)}   /* an effect group's heading */
 .thd{display:flex; justify-content:space-between; gap:12px; font-weight:700; line-height:1.3; flex:none}
@@ -3281,9 +3281,9 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
   .top{--tbh:40px}   /* build 830: ONE height for the top bar's buttons (the Passport segment switch uses it too) */
   .pfav, #tArr .tahd .azb{position:relative}
   .pfav::before{content:''; position:absolute; left:-4px; right:-4px; top:50%; height:40px; transform:translateY(-50%)}
-  .fpi{min-height:44px}   /* picker rows and their stars: 48 x 44 touch targets */
-  .fpi .pfav{min-width:40px}
-  .fpi .pfav::before{left:-4px; right:-4px; height:44px}
+  .fpi{min-height:36px; align-items:center}   /* picker rows 36 px; the star is the full row height x 48 px at the right edge */
+  .fpi .pfav{font-size:18px; min-height:36px}
+  .fpi .pfav::before{content:none}
   #tArr .tahd .azb::before{content:''; position:absolute; inset:-8px}
   #tArr .tahd .appin, #apStrip .appin{position:relative}
   #tArr .tahd .appin::before, #apStrip .appin::before{content:''; position:absolute; left:0; right:0; top:50%; height:40px; transform:translateY(-50%)}
@@ -30994,6 +30994,8 @@ function fxpOpen(x, y, keepF){   // keepF: a command given (a star was toggled):
   list.forEach((f, k) => { if (f < 0 || k <= nf) return; const g = fxcGroup(FXC[f]); if (k === nf + 1 || g !== fxcGroup(FXC[list[k - 1]])) heads[k] = g.toUpperCase(); });
   const fav = f => ({kind:'fxc', id:FXC[f], label:FXC[f], after:() => { const sel = fxp.list[fxp.i]; fxpOpen(x, y, sel >= 0 ? sel : null); }});
   fxpFill(list.map((f, k) => [f < 0 ? '---' : FXC[f], f < 0 ? 'No command (clear this cell)' : FXB[FXC[f]] || '', f === v, f < 0 ? null : fav(f)]), v, 'FX COMMAND', false, heads);
+  // FAVORITES in view: the highlight stays on the normal row, but if the group and that row fit on screen together, show the list from the top
+  if (nf && keepF == null){ const L = $('fxPickList'), on = L.querySelectorAll('.fpi')[fxp.i], keep = L.scrollTop; L.scrollTop = 0; if (!on || on.getBoundingClientRect().bottom - L.getBoundingClientRect().top > L.clientHeight) L.scrollTop = keep; }
 }
 // EDIT on an FX-screen slot: every effect in a list, the slot's own one marked NOW. Choosing it opens its controls.
 // FAVOURITES (1 Nov): the slot's favourite effects first, under FAVOURITES (the ones this track can take), then every

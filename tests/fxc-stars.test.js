@@ -16,7 +16,7 @@ test('source: the command picker builds FAVORITES first, a star per row, a * key
   assert.match(o[0], /heads\[1\] = 'FAVORITES'/); assert.match(o[0], /kind:'fxc'/);
   assert.match(src, /if \(k === '\*' && !fxp\.pre && !fxp\.tpre\)/);
   assert.match(src, /const f = \(fxp\.list \|\| FXLIST\)\[k\], \{x, y\} = fxp;/);
-  assert.match(src, /\.fpi \.pfav::before\{left:-4px; right:-4px; height:44px\}/);
+  assert.match(src, /\.fpi \.pfav::before\{content:none\}/);
 });
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const KEY = 'thunderplus-favs-v1';
@@ -26,7 +26,7 @@ for (const [name, opts, touch] of [['843x543 touch dpr 2.625', { width: 843, hei
     const { boot, app } = await import('./sweep/ui-lib.mjs');
     const B = await boot(opts); let P = B.page;
     const names = async () => JSON.parse(await app(P, `JSON.stringify([...$('fxPickList').children].filter(e => e.classList.contains('fph') || e.classList.contains('fpi')).map(e => e.classList.contains('fph') ? '#' + e.textContent : e.querySelector('b').textContent))`));
-    const open = async () => { await app(P, `go('phrase'); cs.phrase.x = 0; cs.phrase.y = 0; fxpOpen(PK.indexOf('fxc'), 0); 0`); await P.waitForTimeout(200); };
+    const open = async () => { await app(P, `last.fxc = FXC.indexOf('VOL'); go('phrase'); cs.phrase.x = 0; cs.phrase.y = 0; fxpOpen(PK.indexOf('fxc'), 0); 0`); await P.waitForTimeout(200); };
     try {
       await app(P, `localStorage.removeItem('${KEY}'); 0`); await P.reload(); await P.waitForTimeout(1500);
       const { dismissTour } = await import('./sweep/ui-lib.mjs'); await dismissTour(P);
@@ -34,6 +34,9 @@ for (const [name, opts, touch] of [['843x543 touch dpr 2.625', { width: 843, hei
       // a fresh profile: the defaults, that group first
       await open(); let n = await names();
       assert.deepEqual(n.slice(0, 7), ['---', '#FAVORITES', 'TPO', 'ARP', 'DEL', 'RET', '#VOLUME AND PAN']);
+      // FAVORITES in view when they fit together with the highlighted row; else the highlighted row is what is in view
+      const vis = JSON.parse(await app(P, `JSON.stringify((() => { const L = $('fxPickList'), lr = L.getBoundingClientRect(), v = e => { const r = e.getBoundingClientRect(); return r.top >= lr.top - 1 && r.bottom <= lr.bottom + 1; }, its = L.querySelectorAll('.fpi'); return {top: L.scrollTop, fav: v(its[1]), on: v(its[fxp.i]), fit: its[fxp.i].getBoundingClientRect().bottom - L.getBoundingClientRect().top + L.scrollTop <= L.clientHeight}; })())`));
+      assert.ok(vis.on, 'the highlighted row is in view'); if (vis.fit) assert.ok(vis.fav && vis.top === 0, 'FAVORITES in view when they fit with it'); if (!touch) assert.ok(vis.fit && vis.fav, 'fits on a computer');
       assert.equal(n.filter(x => x === 'TPO').length, 2, 'a starred command is also in its group');
       // keyboard: ArrowDown walks FAVORITES then the groups
       await app(P, `fxp.i = 0; fxpShow(true); 0`); await P.keyboard.press('ArrowDown'); await P.keyboard.press('ArrowDown');
@@ -42,7 +45,7 @@ for (const [name, opts, touch] of [['843x543 touch dpr 2.625', { width: 843, hei
       const star = P.locator('#fxPickList .fpi', { hasText: 'No command' }).first(); void star;
       const row = P.locator('#fxPickList .fpi').filter({ has: P.locator('b', { hasText: /^VOL$/ }) }).first();
       const sb = row.locator('.pfav'); const bx = await sb.boundingBox();
-      if (touch) { const bb = await row.evaluate(e => { const b = e.querySelector('.pfav'), s = getComputedStyle(b, '::before'); return { w: b.getBoundingClientRect().width + parseFloat(s.left) * -1 + parseFloat(s.right) * -1, h: parseFloat(s.height) }; }); assert.ok(bb.w >= 44 && bb.h >= 44, JSON.stringify(bb)); }
+      if (touch) { const bb = await row.evaluate(e => { const b = e.querySelector('.pfav').getBoundingClientRect(), r = e.getBoundingClientRect(); return { w: b.width, h: b.height, rh: r.height, edge: Math.abs(r.right - b.right) }; }); assert.ok(bb.w >= 48 && bb.h >= 36 && bb.h >= bb.rh - 1 && bb.edge < 12 && bb.rh <= 44, JSON.stringify(bb)); }
       await sb.scrollIntoViewIfNeeded(); if (touch) await sb.tap(); else await sb.click();
       await P.waitForTimeout(250);
       assert.equal(await app(P, `fxp.open`), true, 'the picker stays open'); assert.equal(await app(P, `getCell('phrase', PK.indexOf('fxc'), 0)`), -1, 'nothing written');
