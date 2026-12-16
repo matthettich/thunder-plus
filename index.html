@@ -1053,10 +1053,17 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 /* FAVOURITES (1 Nov): the ☆ / ★ on a row of a picker */
 .pfav{flex:none; min-width:32px; min-height:0; padding:0 6px; border:0; background:none; color:var(--muted); font-size:1.05em; line-height:1; cursor:pointer}
 .pfav.fon{color:var(--ink)}
-.fpi .pfav{margin-left:auto; color:var(--ts-hint)} .fpi i + .pfav{margin-left:6px} .fpi .pfav.fon, .fpi.on .pfav{color:var(--ts-cur)}
+.fpi .pfav{margin:-.55em -10px -.55em auto; align-self:stretch; display:flex; align-items:center; justify-content:center; min-width:48px; padding:0; font-size:14px; background:none!important; box-shadow:none; color:var(--ts-hint)} .fpi i + .pfav{margin-left:6px}   /* the star is the row's right edge, the row's full height: that is its hit area */ .fpi .pfav.fon, .fpi.on .pfav{color:var(--ts-cur)}
 .fxpick .fpi{scroll-margin-top:2.4em}   /* keyboard moves keep the item clear of a pinned heading */
 .fph{position:sticky; top:0; z-index:1; padding:.8em 10px .3em; font-size:.75em; font-weight:700; letter-spacing:.1em; color:var(--ts-th); background:var(--ts-bg); border-bottom:1px solid var(--ts-ink)}   /* an effect group's heading */
 .thd{display:flex; justify-content:space-between; gap:12px; font-weight:700; line-height:1.3; flex:none}
+/* INST SWITCHER (owner, 16 Dec: an easy way to change the current instrument): ‹ name › on the INST title line; touch targets 40 px */
+.instsw{display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0} .instsw[hidden]{display:none}
+.instsw button{min-width:40px; min-height:40px; padding:0 8px; font-weight:700}
+.instsw #tInstPick{flex:0 1 16em; min-width:0; max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
+.instsw #tInstPick.uOn, .instsw #tInstPick.uOff{outline:2px solid currentColor; outline-offset:-3px} .instsw #tInstPick.uOff{outline-style:dotted}
+.fpi.uOn b::after{content:"●"; margin-left:.3em} .fpi.uOff b::after{content:"○"; margin-left:.3em}
+.fxpick.inst .fpi{min-height:40px; align-items:center}
 .tsub{color:var(--ts-th); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 /* The phrase's LEN / LPB sit on the title line (smaller), so the grid keeps one more row of steps. */
 .thl{display:flex; align-items:baseline; gap:.9em; min-width:0; white-space:nowrap}
@@ -1622,7 +1629,8 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 4px var(--fgdg, 0px); border:1px solid var(--line); background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
-:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; position:relative; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; -webkit-user-select:none; user-select:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip::before{content:""; position:absolute; left:0; right:0; top:-14px; bottom:-2px; touch-action:none}   /* build 840: a finger-sized hit area (28 px) round the thin grip */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh{flex:none; display:flex; align-items:stretch; height:26px; border-bottom:1px solid var(--line)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button{flex:1 1 0; min-width:0; min-height:0; height:auto; display:flex; align-items:center; justify-content:center; padding:0; margin:0; border:0; border-right:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.04em}
@@ -1631,12 +1639,13 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdb{flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc{flex:none; border:1px solid var(--line); background:var(--panel); padding:3px 5px 4px; cursor:pointer}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.off{opacity:.45}
-/* build 836 (owner): the empty space under the cards holds the dancing dogs (the Song stage's own SVG, cloned once; fgdFun in the script). Sized to the space; hidden when it is under ~60 px high */
-:root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; padding:0 6px 4px; pointer-events:none}
+/* build 840 (owner): the empty space under the cards holds the current track's effect animations (the FX bar's own, drawn by fxAnimDraw / fxSpringDraw), one tile per animated effect. Sized to the space; hidden when it is under ~60 px high */
+:root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; gap:6px; overflow:hidden; padding:0 6px 4px; pointer-events:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdfun[hidden]{display:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdfun.sm{visibility:hidden}
-:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs{width:auto; height:100%; max-width:100%; max-height:100%; color:var(--ink); --dk-ink:var(--ink); --dk-fill:var(--panel)}
-:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs.idle :is(.bob, .tail){animation:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdan{position:relative; flex:1 1 0; min-width:0; max-width:200px; border:1px solid var(--line); background:var(--panel); color:var(--ink); overflow:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdan canvas{position:absolute; left:0; top:0; width:100%; height:100%; display:block; opacity:.6}
+:root[data-unfold="flatgrip"] #fgDock .fgdan small{position:absolute; left:3px; top:1px; max-width:calc(100% - 6px); font-size:9px; font-weight:700; letter-spacing:.03em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 :root[data-unfold="flatgrip"] #fgDock .fgdt{display:flex; justify-content:space-between; gap:6px; font-weight:700; letter-spacing:.03em; margin-bottom:3px; white-space:nowrap; overflow:hidden}
 :root[data-unfold="flatgrip"] #fgDock .fgdt b{min-width:0; overflow:hidden; text-overflow:clip}
 :root[data-unfold="flatgrip"] #fgDock .fgdt em{font-style:normal; font-weight:400; color:var(--muted); flex:none}
@@ -1676,6 +1685,58 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top .tcpu{min-width:0; padding-inline:4px; width:46px}
 :root[data-unfold="flatgrip"] body.mob .top :is(#tClk, #tRowsBar, #tRecBar){flex:none}
 :root[data-unfold="flatgrip"] body.mob:not(.trkv) .top :is(#tTabs, #tClk, #tRowsBar, #tRecBar){display:none}   /* build 833: the tracker's tabs, tempo, rows and REC only on the Tracker screen (Synth / Chains / Waves have their own), as the folded row does */
+/* SYNTH TIDY (owner, 16 Dec, proposal A): the Synth page in two header rows, a slim scope, the first engine sliders in view, all pad rows in the dock. ufSynthMeta() moves #wMeta into .vbar. */
+:root[data-unfold="flatgrip"] body.mob.synv .dock{height:calc(var(--fgph, 46px) * 3 + 2 * 5px + 12px + 1px); padding-block:6px; gap:0}
+:root[data-unfold="flatgrip"] body.mob.synv .pads{gap:5px 8px; padding-right:0}
+:root[data-unfold="flatgrip"] body.mob.synv .pad{height:var(--fgph, 46px); padding:3px 6px; font-size:var(--fs-2)}
+:root[data-unfold="flatgrip"] body.mob.synv .pad b{font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.mob.synv .pad.sel{padding:1px 4px}
+:root[data-unfold="flatgrip"] body.mob.synv .pad.syn b::after{content:""}
+:root[data-unfold="flatgrip"] body.mob.synv .pad .pm{display:none}
+:root[data-unfold="flatgrip"] body.mob.synv .main{--fgph:46px}
+:root[data-unfold="flatgrip"] body.mob.synv .main > section.band.voice:first-child{padding-block:6px 4px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar{display:grid; grid-template-columns:64px minmax(110px, 1fr) 72px 78px 200px 100px 100px; grid-template-rows:40px 40px auto; gap:6px; align-items:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(.vttl, .vid, .vkind, .vkind > .vrow, .vengine, .vact, #vKit){display:contents}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(button.sm, #vName, .seg button){min-height:40px; height:40px; box-sizing:border-box; margin:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vNum{grid-column:1; grid-row:1; font-size:var(--fs-4); white-space:nowrap}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vMeter{grid-column:1; grid-row:1; align-self:end; width:100%; height:5px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vNum{align-self:start}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vName{grid-column:2; grid-row:1; width:100%; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vPlay{grid-column:3; grid-row:1; width:100%; padding-inline:4px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vAud{grid-column:4; grid-row:1; width:100%; padding-inline:4px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .vel{display:none}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .enggrp{grid-column:5; grid-row:1; display:flex; width:100%; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .enggrp .engbtn{flex:1 1 0; width:auto; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .lbl{grid-column:1 / -1; grid-row:3; margin:0; text-align:left; font-size:var(--fs-2); height:1.3em; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #wMeta{grid-column:6 / 8; grid-row:1; display:flex; flex-wrap:wrap; gap:0 8px; height:40px; align-content:center; overflow:hidden; font-size:var(--fs-2); line-height:1.35; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #wMeta span:nth-child(3){display:none}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #wMeta span.inuse{flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vKindSeg{grid-column:1 / 3; grid-row:2; display:flex; width:100%; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vKindSeg button{flex:1 1 0; min-width:0; padding-inline:4px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vKit{display:flex; grid-column:3 / 5; grid-row:2; align-items:center; gap:4px; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(#vKit > .vel, .vkind .vel){display:none}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vKit > .grp{display:flex; width:100%}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #kSlotDn, :root[data-unfold="flatgrip"] body.mob.synv .vbar #kSlotUp{flex:none; width:40px; min-width:40px; padding-inline:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #kSlotN{flex:1 1 auto; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .vprestep{grid-column:5; grid-row:2; display:flex; width:100%; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .vprestep .presel{flex:1 1 0; min-width:0; width:auto}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .grp{display:inline-flex; grid-row:2; width:100%; min-width:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .grp:nth-of-type(2){grid-column:6}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .grp:nth-of-type(3){grid-column:7}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .grp button{flex:1 1 0; min-width:0; padding-inline:2px; font-size:var(--fs-2)}
+:root[data-unfold="flatgrip"] body.mob.synv .screen{margin-top:0}
+:root[data-unfold="flatgrip"] body.mob.synv .wave{height:30px}
+/* the second band dissolves so its parts and the engine cards can be ordered: sliders first, then the engine, then the pad / effects lines at the end */
+:root[data-unfold="flatgrip"] body.mob.synv .main > section.band.voice:nth-of-type(2){display:contents}
+:root[data-unfold="flatgrip"] body.mob.synv .main > .band:first-child{order:-3}
+:root[data-unfold="flatgrip"] body.mob.synv .main > .screen{order:-2}
+:root[data-unfold="flatgrip"] body.mob.synv .main #vRows{order:-1; margin-inline:16px; padding-top:2px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .padfold{order:5; margin-inline:16px}
+:root[data-unfold="flatgrip"] body.mob.synv .main #fxWrap{order:6}
+:root[data-unfold="flatgrip"] body.mob.synv .main #sndWrap{order:7}
+:root[data-unfold="flatgrip"] body.mob.synv .main .cardwrap{padding-block:4px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard>header{padding-block:4px}
+/* END SYNTH TIDY */
 /* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
@@ -3279,6 +3340,9 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
   .top{--tbh:40px}   /* build 830: ONE height for the top bar's buttons (the Passport segment switch uses it too) */
   .pfav, #tArr .tahd .azb{position:relative}
   .pfav::before{content:''; position:absolute; left:-4px; right:-4px; top:50%; height:40px; transform:translateY(-50%)}
+  .fpi{min-height:36px; align-items:center}   /* picker rows 36 px; the star is the full row height x 48 px at the right edge */
+  .fpi .pfav{font-size:18px; min-height:36px}
+  .fpi .pfav::before{content:none}
   #tArr .tahd .azb::before{content:''; position:absolute; inset:-8px}
   #tArr .tahd .appin, #apStrip .appin{position:relative}
   #tArr .tahd .appin::before, #apStrip .appin::before{content:''; position:absolute; left:0; right:0; top:50%; height:40px; transform:translateY(-50%)}
@@ -3902,7 +3966,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <div class="sxpk" id="tStagePk" hidden></div><!-- SONG EXTRAS: the phrase peek, and its DOGS | PEEK switch -->
         <div class="sxsw" id="tStageSw" role="group" aria-label="Beside the song" hidden><button type="button" data-k="dogs">DOGS</button><button type="button" data-k="peek">PEEK</button></div>
       </div>
-      <div class="thd"><span class="thl"><span id="tTitle">SONG</span><span class="tpset" id="tPset"></span></span><span class="tsub" id="tSub"></span><span class="pvseg phsw" id="tStagePs" role="group" aria-label="Beside the phrase" hidden><button type="button" data-k="dance" title="The dogs dance beside the phrase">DANCE</button><button type="button" data-k="drum" title="The dogs play drums and bongos to the phrase">DRUM</button><button type="button" data-k="keys" title="A piano lights the notes sounding now">KEYS</button><button type="button" data-k="hide" title="Nothing beside the phrase">HIDE</button></span></div>
+      <div class="thd"><span class="thl"><span id="tTitle">SONG</span><span class="tpset" id="tPset"></span></span><span class="instsw" id="tInstSw" role="group" aria-label="Instrument" hidden><button type="button" id="tInstPrev" aria-label="Previous instrument" title="Previous instrument ( [ or ALT+◀ )">‹</button><button type="button" id="tInstPick" aria-haspopup="listbox" title="Pick an instrument from a list"></button><button type="button" id="tInstNext" aria-label="Next instrument" title="Next instrument ( ] or ALT+▶ )">›</button></span><span class="tsub" id="tSub"></span><span class="pvseg phsw" id="tStagePs" role="group" aria-label="Beside the phrase" hidden><button type="button" data-k="dance" title="The dogs dance beside the phrase">DANCE</button><button type="button" data-k="drum" title="The dogs play drums and bongos to the phrase">DRUM</button><button type="button" data-k="keys" title="A piano lights the notes sounding now">KEYS</button><button type="button" data-k="hide" title="Nothing beside the phrase">HIDE</button></span></div>
       <div class="tgrid" id="tGrid"></div>
       <div class="tinfo"><div id="tInfo"></div><div class="thint" id="tHint"></div></div>
       <div class="fxpick" id="fxPick" hidden role="dialog" aria-label="Pick an effect command">
@@ -9219,9 +9283,12 @@ flxWeb = flxReadWeb();
 const UFK = 'thunderplus-unfold-v1', mqUnfold = matchMedia('(min-width:600px) and (orientation:landscape)');
 let ufOn = (() => { try { return localStorage.getItem(UFK) === '1'; } catch(e){ return false; } })();
 const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins
-function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); ufSynthMeta(ufActive()); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
+function ufSynthMeta(on){   // SYNTH TIDY (owner, 16 Dec): in Flat grip the length / peak readout sits in the header's first row (CSS places it); otherwise it is back above the sliders
+  const m = $('wMeta'), bar = document.querySelector('.vbar'), rows = $('vRows'); if (!m || !bar || !rows) return;
+  if (on){ if (m.parentNode !== bar) bar.appendChild(m); } else if (m.parentNode === bar) rows.before(m); }
 function ufTopBar(on){
   const top = document.querySelector('.top'), sv = $('segView'), tt = $('tTabs'), ck = $('tClk'), rw = $('tRowsBar'), rb = $('tRecBar'), tpb = $('tPat'), cp = $('tCpu'), len = $('tLen'), oct = $('tOct');
   if (!top || !sv || !tt || !ck || !rw || !rb || !tpb || !cp || !len || !oct) return;
@@ -9242,7 +9309,8 @@ const FGDK = 'thunderplus-fgdock-v1', FGDH = 'thunderplus-fgdock-h-v1', FGD_MODE
 var fgdMode = (() => { try { const v = localStorage.getItem(FGDK); return FGD_MODES.includes(v) ? v : 'off'; } catch(e){ return 'off'; } })();
 var fgdFrac = (() => { try { const v = parseFloat(localStorage.getItem(FGDH)); return v > 0.05 && v < 0.95 ? v : FGD_DEF; } catch(e){ return FGD_DEF; } })();
 // the dock's height in px: h wanted, total = the Arrange column's height, top = what sits above the grid (header), rowH = one Arrange row; Arrange keeps FGD_ROWS rows, the dock FGD_MINH px
-const fgdClamp = (h, total, top, rowH) => { const hi = Math.max(FGD_MINH, total - top - FGD_ROWS * (rowH > 0 ? rowH : 14) - 2); return Math.round(Math.max(FGD_MINH, Math.min(hi, h))); };
+// build 840: lo = the least the dock may be (default FGD_MINH; the MIX strip's measured need, when there is space): the upper limit (6 Arrange rows) always wins over lo
+const fgdClamp = (h, total, top, rowH, lo) => { const hi = Math.max(FGD_MINH, total - top - FGD_ROWS * (rowH > 0 ? rowH : 14) - 2), mn = Math.min(hi, Math.max(FGD_MINH, lo > 0 ? lo : 0)); return Math.round(Math.max(mn, Math.min(hi, h))); };
 function setFgDock(v){ v = FGD_MODES.includes(v) ? v : 'off'; fgdMode = v; try { localStorage.setItem(FGDK, v); } catch(e){ tpLog('arrange dock setting not saved', e); } fgdApply(); }
 function setFgdFrac(f, save){ fgdFrac = f > 0.05 && f < 0.95 ? f : FGD_DEF; if (save) try { localStorage.setItem(FGDH, String(fgdFrac)); } catch(e){ tpLog('arrange dock split not saved', e); } }
 var fgdReady = false;   // set when the dock's DOM code has run (draw can be called earlier)
@@ -13193,9 +13261,13 @@ function engineSheet(){
    names (a group and a name for presets), so they survive lists being regrouped. Kinds: 'p:voice', 'p:layer', 'p:<engine
    card>' (presets), 'eng' (engines), 'fx' (track and master effects). */
 const FAVK = 'thunderplus-favs-v1';
+/* COMMAND STARS (build after 839): kind 'fxc' = tracker FX command names (3 letters). NEVER TOUCHED = the stored object has no 'fxc' key at all: then FXC_STAR_DEF is the list
+   (shown, and the base the first toggle edits). The first toggle writes the key (even if it ends up empty), so from then on the user's own set is used. Old data with only 'fx' loads as before. */
+const FXC_STAR_DEF = ['TPO', 'ARP', 'DEL', 'RET'];
 const favs = (() => { let r = null; const load = () => { if (!r){ try { r = JSON.parse(localStorage.getItem(FAVK) || '{}'); } catch(e){ r = {}; } if (!r || typeof r !== 'object') r = {}; } return r; };
-  return { list:k => (load()[k] || []).slice(), has:(k, id) => (load()[k] || []).includes(id),
-    toggle:(k, id) => { const o = load(), L = o[k] || []; o[k] = L.includes(id) ? L.filter(x => x !== id) : [...L, id]; try { localStorage.setItem(FAVK, JSON.stringify(o)); } catch(e){} return o[k].includes(id); } }; })();
+  const get = k => { const o = load(); return o[k] || (k === 'fxc' && o[k] === undefined ? FXC_STAR_DEF : []); };
+  return { list:k => get(k).slice(), has:(k, id) => get(k).includes(id),
+    toggle:(k, id) => { const o = load(), L = get(k).slice(); o[k] = L.includes(id) ? L.filter(x => x !== id) : [...L, id]; try { localStorage.setItem(FAVK, JSON.stringify(o)); } catch(e){} return o[k].includes(id); } }; })();
 function favBtn(kind, id, label, after){
   const on = favs.has(kind, id), b = el('button', 'pfav' + (on ? ' fon' : ''), on ? '★' : '☆'); b.type = 'button';
   b.title = on ? 'Take it out of Favorites' : 'Add to Favorites'; b.setAttribute('aria-label', (on ? 'Unfavorite ' : 'Favorite ') + label); b.setAttribute('aria-pressed', String(on));
@@ -29099,7 +29171,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 839;
+const BUILD = 843;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30957,10 +31029,10 @@ const MST_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 
 const FXLIST_MST = [-1, ...fxcByGroup(MST_FXC).map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 let FXLIST = FXLIST_ALL;
 const fxListNow = () => (FXLIST = mstView() ? FXLIST_MST : FXLIST_ALL);
-const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1};
+const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1, list:null};   // list: the command rows now (FXC indexes, -1 = clear): FAVORITES first, then FXLIST, so a starred command shows twice
 // The picker's items now: the phrase commands, or (from an FX slot) the effects.
-const fxpN = () => fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : FXLIST.length;
-const fxpTag = k => fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : (FXLIST[k] < 0 ? '---' : FXC[FXLIST[k]]);
+const fxpN = () => fxp.ip ? fxp.ip.list.length : fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : (fxp.list || FXLIST).length;
+const fxpTag = k => fxp.ip ? fxp.ip.list[k].name : fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : ((fxp.list || FXLIST)[k] < 0 ? '---' : FXC[(fxp.list || FXLIST)[k]]);
 // heads: {item index: a heading shown above it} (the effects' groups); headings aren't items, so the keys skip them.
 function fxpFill(items, now, title, wide, heads){
   const L = $('fxPickList'); L.innerHTML = '';
@@ -30974,11 +31046,18 @@ function fxpFill(items, now, title, wide, heads){
   $('fxPickHint').textContent = coarse ? 'Tap twice or EDIT · ALT closes' : 'Click, or ▲▼ and Enter · Esc closes';
   $('fxPick').hidden = false; fxpShow(true);
 }
-function fxpOpen(x, y){
+function fxpOpen(x, y, keepF){   // keepF: a command given (a star was toggled): the list is rebuilt with that one still highlighted
   fxListNow(); const v = getCell('phrase', x, y); fxp.now = v;
-  Object.assign(fxp, {open:true, x, y, slot:-1, pre:null, i:Math.max(0, FXLIST.indexOf(v >= 0 ? v : last.fxc))});
-  const heads = {}; FXLIST.forEach((f, k) => { if (f < 0) return; const g = fxcGroup(FXC[f]); if (FXLIST[k - 1] < 0 || g !== fxcGroup(FXC[FXLIST[k - 1]])) heads[k] = g.toUpperCase(); });
-  fxpFill(FXLIST.map(f => [f < 0 ? '---' : FXC[f], f < 0 ? 'No command (clear this cell)' : FXB[FXC[f]] || '', f === v]), v, 'FX COMMAND', false, heads);
+  const FV = favs.list('fxc').map(n => FXC.indexOf(n)).filter(f => f >= 0 && FXLIST.includes(f)), list = [-1, ...FV, ...FXLIST.slice(1)], nf = FV.length;
+  // the highlight opens on the command's normal row (not its FAVORITES twin)
+  const at = f => { const j = list.indexOf(f, 1 + nf); return j >= 0 ? j : Math.max(0, list.indexOf(f)); };
+  Object.assign(fxp, {open:true, x, y, slot:-1, pre:null, list, i:keepF != null ? at(keepF) : at(v >= 0 ? v : last.fxc)});
+  const heads = {}; if (nf) heads[1] = 'FAVORITES';
+  list.forEach((f, k) => { if (f < 0 || k <= nf) return; const g = fxcGroup(FXC[f]); if (k === nf + 1 || g !== fxcGroup(FXC[list[k - 1]])) heads[k] = g.toUpperCase(); });
+  const fav = f => ({kind:'fxc', id:FXC[f], label:FXC[f], after:() => { const sel = fxp.list[fxp.i]; fxpOpen(x, y, sel >= 0 ? sel : null); }});
+  fxpFill(list.map((f, k) => [f < 0 ? '---' : FXC[f], f < 0 ? 'No command (clear this cell)' : FXB[FXC[f]] || '', f === v, f < 0 ? null : fav(f)]), v, 'FX COMMAND', false, heads);
+  // FAVORITES in view: the highlight stays on the normal row, but if the group and that row fit on screen together, show the list from the top
+  if (nf && keepF == null){ const L = $('fxPickList'), on = L.querySelectorAll('.fpi')[fxp.i], keep = L.scrollTop; L.scrollTop = 0; if (!on || on.getBoundingClientRect().bottom - L.getBoundingClientRect().top > L.clientHeight) L.scrollTop = keep; }
 }
 // EDIT on an FX-screen slot: every effect in a list, the slot's own one marked NOW. Choosing it opens its controls.
 // FAVOURITES (1 Nov): the slot's favourite effects first, under FAVOURITES (the ones this track can take), then every
@@ -31001,17 +31080,18 @@ function pumpPresetOpen(t, k){
   const heads = {}; list.forEach((p, j) => { if (!j || p.section !== list[j - 1].section) heads[j] = p.section; });
   fxpFill(list.map(p => [String(p.index).padStart(2, '0'), p.name, p.name === f.pname]), cur, 'PRESET · pump ' + pumpFx(type).name + ' · ' + fxWho(t) + ' SLOT ' + (k + 1), true, heads);
 }
-function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.tpre = null; $('fxPick').hidden = true; }
+function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.list = null; fxp.tpre = null; fxp.ip = null; $('fxPick').classList.remove('inst'); $('fxPick').hidden = true; }
 function fxpShow(jump){
   $('fxPickList').querySelectorAll('.fpi').forEach((it, k) => { const on = k === fxp.i; it.classList.toggle('on', on); it.setAttribute('aria-selected', on);
     if (on) it.scrollIntoView({block:jump ? 'center' : 'nearest'}); });
 }
 function fxpMove(d){ fxp.i = clamp(fxp.i + d, 0, fxpN() - 1); fxpShow(false); }
 function fxpChoose(k = fxp.i){
+  if (fxp.ip){ const p = fxp.ip.list[k]; fxpClose(); if (p) instSet(p.i, true); return; }   // INST SWITCHER
   if (fxp.tpre){ const {t, k:sl, list} = fxp.tpre, p = list[k]; fxpClose(); if (p) fxPreApply(t, sl, p.vals, p.name); return; }   // FX PRESETS
   if (fxp.pre){ const {t, k:sl, list} = fxp.pre, p = list[k]; fxpClose(); fxp.pre = null; if (p && PumpFX.applyPreset(t, sl, p.index)) toast('Preset: ' + p.name + (p.section !== 'FACTORY' ? ' (' + p.section.toLowerCase() + ')' : '')); draw(); return; }
   if (fxp.slot >= 0) return fxsChoose(fxp.slot, k);
-  const f = FXLIST[k], {x, y} = fxp; fxpClose();
+  const f = (fxp.list || FXLIST)[k], {x, y} = fxp; fxpClose();
   if (f < 0){ setCell('phrase', x, y, -1); setCell('phrase', x + 1, y, -1); saveS(); draw(); return; }
   setCell('phrase', x, y, f); after('fxc', 'phrase', x, y, f);
   toast(FXC[f] + ': ' + (FXB[FXC[f]] || ''));
@@ -31039,6 +31119,7 @@ function fxpKeys(e){
   if (k === 'PageUp' || k === 'PageDown'){ fxpMove(k === 'PageDown' ? 8 : -8); return true; }
   if (k === 'Home' || k === 'End'){ fxp.i = k === 'Home' ? 0 : fxpN() - 1; fxpShow(false); return true; }
   if (k === 'Enter'){ if (!e.repeat) fxpChoose(); return true; }
+  if (k === '*' && !fxp.pre && !fxp.tpre){ const it = $('fxPickList').querySelectorAll('.fpi')[fxp.i], b = it && it.querySelector('.pfav'); if (b) b.click(); return true; }   // * stars the highlighted row (commands and effects)
   if (k === 'Escape'){ fxpClose(); return true; }
   if (inMode === 'keys' && k.length === 1 && /[a-z]/i.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey){
     const L = k.toUpperCase(), n = fxpN();
@@ -31056,6 +31137,31 @@ $('fxPickList').addEventListener('pointerup', e => {
   fxp.i = d.k; fxpShow(false);
 });
 $('fxPickX').addEventListener('click', fxpClose);
+// INST SWITCHER (owner, 16 Dec: "an easy way to change the current instrument"): ‹ name › on the INST title line. ‹ › step cInst as
+// [ ] / ALT+◀▶ do (optDir); the name opens the instrument list in the same picker the FX commands use (fxp.ip). Page only.
+const instNm = i => { const I = S.insts[i]; if (!I) return ''; const v = kit.voices[I.pad], pn = (v && v.name) || 'Pad ' + (I.pad + 1), mo = I.mo | 0; return mo === 1 ? 'MIDI ' + PORTL[portOf(I)] + ' ch ' + d2((I.mch | 0) + 1) : pn + (mo === 2 ? ' +MIDI' : ''); };
+function instSet(i, aud){ i = clamp(i, 0, NI - 1); cInst = last.inst = i; instPicked = true; draw(); if (aud) inlAudition(i); }
+function instStep(d){ if (tv !== 'inst') return; if (cInst + d < 0 || cInst + d > NI - 1) return toast(`Instruments go 00–${hx(NI - 1)}.`); instSet(cInst + d); }
+function instPickOpen(){
+  const shown = instShown(), list = [];
+  for (let i = 0; i < NI; i++) if (S.insts[i] && (i < 16 || i === cInst || shown.has(i))) list.push({i, name:instNm(i)});
+  Object.assign(fxp, {open:true, slot:-1, pre:null, tpre:null, ip:{list}, i:Math.max(0, list.findIndex(p => p.i === cInst))});
+  fxpFill(list.map(p => [hx(p.i), p.name, p.i === cInst]), cInst, 'INSTRUMENT', false, null);
+  const us = list.map(p => instUseState(p.i));
+  $('fxPickList').querySelectorAll('.fpi').forEach((it, k) => { it.classList.toggle('uOn', us[k] === 1); it.classList.toggle('uOff', us[k] === 2); it.title = us[k] === 1 ? 'In use on the song' : us[k] === 2 ? 'Only in phrases not on the song' : 'Not used'; });
+  $('fxPick').classList.add('inst'); $('fxPick').setAttribute('aria-label', 'Pick an instrument');
+  $('fxPickHint').textContent += ' · ● in the song  ○ not on the song';
+}
+function instSwSync(){
+  const sw = $('tInstSw'), on = view === 'tracker' && tv === 'inst'; if (sw.hidden !== !on) sw.hidden = !on; if (!on) return;
+  const b = $('tInstPick'), t = hx(cInst) + ' ' + instNm(cInst), us = instUseState(cInst);
+  if (b.textContent !== t) b.textContent = t; b.classList.toggle('uOn', us === 1); b.classList.toggle('uOff', us === 2);
+  $('tInstPrev').disabled = cInst <= 0; $('tInstNext').disabled = cInst >= NI - 1;
+}
+$('tInstSw').addEventListener('pointerdown', e => e.stopPropagation());   // buttons, not the start of a scroll
+$('tInstPrev').addEventListener('click', e => { e.currentTarget.blur(); instStep(-1); });
+$('tInstNext').addEventListener('click', e => { e.currentTarget.blur(); instStep(1); });
+$('tInstPick').addEventListener('click', e => { e.currentTarget.blur(); if (fxp.open) fxpClose(); instPickOpen(); });
 let lastTap = {t:0, key:'', empty:false};
 let sectPicked = -1;   // a song block picked up with Enter on purpose (NEW, NOT A COPY)
 // enter: the Enter key (the computer's, or the KEYS keypad's ENT), not the EDIT button. On a filled phrase note Enter
@@ -34082,7 +34188,8 @@ function draw(){
   if (tv === 'mixer') chwSet();
   tickLen();
   mixFaders();   // MIXER FADERS
-  { const e = $('tTitle'); if (e.textContent !== title) e.textContent = title; }   // (only when it changes: an assignment makes a new text node every redraw, 10 Nov soak)
+  { const e = $('tTitle'); if (e.textContent !== title) e.textContent = title; }
+  instSwSync();   // (only when it changes: an assignment makes a new text node every redraw, 10 Nov soak)
   // TITLE LINE FIT: "TRACK 02 · MONO" gets shorter when the line is tight: TRACK 02 (f3; the phrase's note columns show
   // mono or poly anyway, owner 20 Oct), then T02 (f4).
   { const m = /^TRACK (\d+)( [^·]+?)?(?: · (MONO|POLY|BUS))?$/.exec(sub), E = $('tSub'), nm = m && m[2] ? m[2].trim() : '';   // TRACK NAMES: "TRACK 02 KICK · MONO"
@@ -34402,14 +34509,12 @@ function stageLayout(){
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
-var fgdFunSvg = null, fgdFunOn = false;   // the ARRANGE DOCK's dogs (build 836): their SVG and whether they are shown with room
+var fgdFunOn = false;   // the ARRANGE DOCK's effect animations (build 840): shown with room
 // Dogs: arms up and dancing while the song plays, a slow breath and a lazy tail when it stops.
 function dogsState(){
   const d = $('tStageDogs').querySelector('.dogs'), on = !!tp.on, dr = stgKindNow === 'drum';
   d.classList.toggle('drum', dr); d.classList.toggle('dance', on && !dr); d.classList.toggle('idle', !on);
   if (!on || dr){ dogMove = 0; dogPh = null; d.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
-  if (fgdFunSvg){ fgdFunSvg.classList.toggle('dance', on); fgdFunSvg.classList.toggle('idle', !on);   // the ARRANGE DOCK's dogs (build 836) follow the same state
-    if (!on) fgdFunSvg.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
 }
 /* Four dances, a new one each time a phrase starts (so the dogs count phrases while the hops count beats):
    ARMS UP (the original), ARMS DOWN (arms pumping at their sides), LEGS (hands on hips, alternate kicks) and
@@ -34434,15 +34539,16 @@ function dogsFollow(){
 let stgT0 = 0, stgBeat = -1, stgBpm = 120, stgSide = 1, stgOn = false, stgFrameT = 0, stgNatPend = false;   // stgNatPend: a native run waits for its first heard row (tp.nst, set by draw()'s dequeue) to anchor the beat
 function stageStart(t0){ stgNatPend = false; stgT0 = t0; stgBeat = -1; stgBpm = S.bpm; dogMove = 0; dogPh = null; dogN = 0; }
 function stageTick(now){
+  if (fgdFunOn) fgdFunFrame(now);   // the ARRANGE DOCK's effect animations (build 840)
   // FX DYNAMICS: the shown track's effects report their levels while the stage shows its chain; ~30 frames a second then
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= NT ? -1 : Math.min(cFxT, ntr() - 1);
   fxTelSet(chn ? fxDynNodeOf(ft) : dkBarTelNode);   // FX BAR: otherwise the bottom bar's track, when it shows a dynamics slot
   if (chn && meterDue(now, stgFrameT, 34, true)){ const A = ft < 0 ? S.mfx : S.tfx[ft] || []; if (A.some(f => f && fxStageLive(f.type))){ stgFrameT = now; stageCanvas(false); } }
-  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else { if (fgdFunSvg) dogsState(); if (stgKindNow) stageCanvas(true); } }
-  const stgShow = !!stgKindNow && !$('tStage').hidden;   // build 836: the ARRANGE DOCK's dogs (fgdFunOn) beat on this clock too, with or without a stage
-  if (!stgShow && !fgdFunOn) return;
-  if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } if (!fgdFunOn) return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum' && !fgdFunOn) || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
+  const stgShow = !!stgKindNow && !$('tStage').hidden;
+  if (!stgShow) return;
+  if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
   // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
   const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
   if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
@@ -34450,14 +34556,14 @@ function stageTick(now){
   const per = 60 / bpm, b = Math.floor((t - stgT0) / per);
   if (b < 0 || b === stgBeat) return; stgBeat = b;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const stgDg = stgShow && (stgKindNow === 'dogs' || stgKindNow === 'drum');
-  if (stgDg && stgKindNow === 'drum'){ drumsBeat(b % 4 === 0, per * 1000); if (!fgdFunOn) return; }
+  const stgDg = (stgKindNow === 'dogs' || stgKindNow === 'drum');
+  if (stgDg && stgKindNow === 'drum'){ drumsBeat(b % 4 === 0, per * 1000); return; }
   dogsFollow(); dogsBeat(b % 4 === 0, per * 1000);
 }
 function dogsBeat(bar, ms){
   stgSide = -stgSide; const d = Math.min(ms * 0.85, 650), mv = DOG_MOVES[dogMove], odd = (dogN++ & 1) === 1;
-  // the stage's dogs (when it shows them as dancers) and the ARRANGE DOCK's, the same moves on the same beat
-  const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); if (fgdFunOn && fgdFunSvg) roots.push(fgdFunSvg);
+  // the stage's dogs (when it shows them as dancers)
+  const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); 
   for (const root of roots) root.querySelectorAll('.dog').forEach((g, i) => {
     const sd = stgSide * (i ? -1 : 1), hop = (bar ? 15 : 8) * (mv === 'legs' ? 0.5 : 1);
     g.querySelector('.bob').animate([{transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${-hop}px) rotate(${sd * (mv === 'both' ? 2 : 5)}deg)`, offset:.35}, {transform:'translateY(0) rotate(0deg)'}], {duration:d, easing:'ease-out'});
@@ -35869,7 +35975,7 @@ function fbParse(a, q, show){
 // FX BAR meters: each slot's level where its effect node reports one (fxMeter), else nothing
 let dkBarTelNode = null;   // the node whose dynamics reports the FX BAR wants (stageTick asks for it when the stage doesn't need its own)
 function deckFxBarMeters(){
-  const bar = $('dkFxBar'); if (!bar || !deck.fxbar || !deckShown() || !deck.fx){ fxLvlSet(null); dkBarTelNode = null; return; }
+  const bar = $('dkFxBar'); if (!bar || !deck.fxbar || !deckShown() || !deck.fx){ fxLvlSet(fgdFunOn ? fgdFunNode() : null); dkBarTelNode = null; return; }   // the ARRANGE DOCK's tiles keep their own level reports
   const mst = dkMst(), t = mst ? NT : dkTrack(), node = fxDynNodeOf(mst ? -1 : t), A = (mst ? S.mfx : S.tfx[t]) || []; fxLvlSet(node);
   dkBarTelNode = A.some(f => f && isFxDyn(f.type)) ? node : null;
   const now = performance.now(), hold = meterHold();
@@ -35970,9 +36076,13 @@ function dkAnimBox(col, cv){
   if (st.left !== px(x)) st.left = px(x); if (st.top !== px(y)) st.top = px(y); if (st.width !== px(W)) st.width = px(W); if (st.height !== px(H)) st.height = px(H);
   return {W:Math.round(W), H:Math.round(H)};
 }
-function dkAnim(col, f, now, lv){
-  const A = col._spr, cv = A.cv; if (!f) return;
-  const bx = dkAnimBox(col, cv); if (!bx) return; const W = bx.W, H = bx.H;
+function dkAnim(col, f, now, lv){   // the FX BAR's card: the box in its screen, then the shared drawing
+  const A = col._spr; if (!f) return;
+  const bx = dkAnimBox(col, A.cv); if (!bx) return; fxAnimDraw(A, f, now, lv, bx.W, bx.H);
+}
+// The drawing itself (shared with the ARRANGE DOCK's tiles, build 840): A = {cv, e, t, kind, P}, drawn W x H CSS px on the canvas at the device pixel ratio.
+function fxAnimDraw(A, f, now, lv, W, H){
+  const cv = A.cv; if (!f) return;
   const dpr = devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const v = (re, d) => { const x = dkFxVal(f, re); return x == null ? d : x; }, C = fxDynPal(), ink = a => 'rgba(' + C.ink + ',' + a + ')', AC = fxAc();
@@ -36115,9 +36225,12 @@ function dkAnim(col, f, now, lv){
 // wave and dies away over DECAY. TENSION tightens the coils and speeds the wave, DRIP adds a fast shimmer, WOBBLE a slow
 // sway; MODEL's name gives how many springs (one, two or three). Drawn behind the values (a canvas in the column).
 const isSpringFx = f => !!f && !!TFX[f.type] && (/spring|sprg/i.test(f.type) || TFX[f.type].pump === 'spring' || /^S?PRG$|SPRG/.test(TFX[f.type].n || ''));
-function dkSpring(col, f, now, lv){
-  const S2 = col._spr, cv = S2.cv; if (!f) return;
-  const bx = dkAnimBox(col, cv); if (!bx) return; const W = bx.W, H = bx.H;
+function dkSpring(col, f, now, lv){   // the FX BAR's card: the box in its screen, then the shared drawing
+  const S2 = col._spr; if (!f) return;
+  const bx = dkAnimBox(col, S2.cv); if (!bx) return; fxSpringDraw(S2, f, now, lv, bx.W, bx.H);
+}
+function fxSpringDraw(S2, f, now, lv, W, H){   // shared with the ARRANGE DOCK's tiles
+  const cv = S2.cv; if (!f) return;
   const dpr = devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const v = (re, d) => { const x = dkFxVal(f, re); return x == null ? d : x; };
@@ -37262,7 +37375,14 @@ const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
 function fgdRelayout(){ arrSig = ''; arrCurY = -1; scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
 function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
-const fgdPx = total => fgdClamp(fgdFrac * total, total - fgdGapPx, arrGrid.offsetTop, arrRowH());
+/* build 840 (owner, Fold 8: "the dock cuts off the MIX strip"): the dock grows UPWARD to fit its content. fgdNeed = the content's natural height (grip + tab row + the body's scrollHeight + borders), MEASURED when the content or the column's width
+   changed (fgdSpaceDirty), never per frame. MIX: the dock is never smaller than fgdNeed (unless the 6 Arrange rows limit wins), even if the user's split is smaller. FX / MOD: with the default split they grow to fit their cards (cap: Arrange keeps 6 rows,
+   the clamp's upper limit); once the user has dragged the split (fraction != 48 %), their split is respected and the cards scroll. */
+let fgdNeed = 0, fgdW = 0;
+function fgdMeasure(){ const h = fgdEl.querySelector('.fgdh'); fgdNeed = fgdGrip.offsetHeight + (h ? h.offsetHeight : 0) + fgdBody.scrollHeight + (fgdEl.offsetHeight - fgdEl.clientHeight); }
+const fgdUser = () => Math.abs(fgdFrac - FGD_DEF) > 1e-6;
+const fgdLo = () => fgdMode === 'mix' || !fgdUser() ? fgdNeed : 0;
+const fgdPx = total => fgdClamp(fgdMode !== 'mix' && fgdUser() ? fgdFrac * total : Math.max(fgdFrac * total, fgdNeed), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdLo());
 /* BUILD 836 (owner): the dock's bottom edge sits on the line above the status line (.tinfo's top border, the line under the phrase). The lift is MEASURED (Arrange's bottom less that line's top), by a ResizeObserver on the status block and on Arrange, so it follows any screen and any line count, with no pixel constant. */
 const fgdTinfo = document.querySelector('#tScr > .tinfo');
 function fgdGap(){
@@ -37271,25 +37391,52 @@ function fgdGap(){
   if (g !== fgdGapPx){ fgdGapPx = g; arrEl.style.setProperty('--fgdg', g + 'px'); fgdKey = ''; fgdSync(); }
 }
 if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => fgdGap()); ro.observe(arrEl); if (fgdTinfo) ro.observe(fgdTinfo); }
-// THE DOGS IN THE EMPTY SPACE (owner): the Song stage's own dogs SVG, cloned once, driven by the same beat (dogsBeat / dogsState below). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
+// THE EFFECT ANIMATIONS IN THE EMPTY SPACE (owner, 16 Dec; they replaced the dogs): one tile per effect of the current track that has an animation (fxAnimKind; a spring has its own), side by side, drawn by the FX BAR's own renderers (fxAnimDraw / fxSpringDraw). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
+let fgdWantWas = null, fgdAn = [], fgdAnKey = '', fgdAnStill = false, fgdAnT = 0;
 function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+const fgdFunNode = () => { const mst = dkMst(); return fxDynNodeOf(mst ? -1 : dkTrack()); };
+const fgdAnFx = () => (dkMst() ? S.mfx : S.tfx[dkTrack()]) || [];
 function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
   const want = fgdFunWant();
   if (!want){ if (!fgdFun.hidden) fgdFun.hidden = true; fgdFunOn = false; return; }
-  if (fgdFun.hidden) fgdFun.hidden = false;
-  if (!fgdFunSvg){ fgdFunSvg = $('tStageDogs').querySelector('svg.dogs').cloneNode(true); fgdFun.append(fgdFunSvg); dogsState(); }
-  const room = fgdFun.clientHeight >= 60, sm = !room; if (fgdFun.classList.contains('sm') !== sm) fgdFun.classList.toggle('sm', sm);
-  fgdFunOn = room; fgdFunSvg.style.height = room ? Math.min(fgdFun.clientHeight - 4, 160) + 'px' : '';
+  const list = []; fgdAnFx().forEach((f, k) => { if (!f) return; const sp = isSpringFx(f), kind = sp ? '' : fxAnimKind(f); if (sp || kind) list.push({k, f, kind, sp}); });
+  const key = (dkMst() ? 'M' : dkTrack()) + '|' + list.map(x => x.k + x.f.type).join(',');
+  if (key !== fgdAnKey){ fgdAnKey = key; fgdAnStill = false; fgdFun.replaceChildren(); fgdAn = [];
+    for (const x of list){ const tile = el('div', 'fgdan'), cv = document.createElement('canvas'), nm = el('small', null, (TFX[x.f.type] && TFX[x.f.type].n) || x.f.type); cv.className = 'fspr'; tile.title = nm.textContent; tile.append(cv, nm); fgdFun.append(tile); fgdAn.push({k:x.k, kind:x.kind, sp:x.sp, cv, e:0, t:0, P:[], W:0, H:0}); } }
+  const room = fgdAn.length > 0 && fgdFun.clientHeight >= 60; fgdFun.hidden = !fgdAn.length;
+  if (fgdFun.classList.contains('sm') === room) fgdFun.classList.toggle('sm', !room);
+  fgdFunOn = room; if (!room) return;
+  const H = Math.round(Math.min(fgdFun.clientHeight - 4, 160));
+  for (const A of fgdAn){ const t = A.cv.parentNode, w = Math.round(t.clientWidth); if (t.style.height !== H + 'px') t.style.height = H + 'px'; if (w !== A.W || H !== A.H){ A.W = w; A.H = H; fgdAnStill = false; } }
+  fgdFunDraw(performance.now());
 }
+// One frame: playing, each tile is drawn about 30 times a second at the slot's own level (as the FX bar does); stopped, one still picture (level 0, a fixed moment) is drawn and then nothing until something changes.
+function fgdFunDraw(now){
+  const on = !!tp.on && fgdFunWant(), t = dkMst() ? NT : dkTrack(), FA = fgdAnFx();
+  if (on){ fgdAnStill = false; try { fxLvlSet(fgdFunNode()); } catch(e){} }
+  else { if (fgdAnStill) return; fgdAnStill = true; }
+  for (const A of fgdAn){ if (A.W < 20 || A.H < 20) continue; const f = FA[A.k]; if (!f) continue;
+    let lv = 0; if (on) try { lv = fxSlotLevel(t, A.k); } catch(e){}
+    if (!on){ A.e = 0; A.t = 0; A.P.length = 0; }
+    try { (A.sp ? fxSpringDraw : fxAnimDraw)(A, f, on ? now : 1000, lv, A.W, A.H); } catch(e){} }
+}
+function fgdFunFrame(now){
+  if (!fgdAn.length) return;
+  if (!tp.on){ if (!fgdAnStill) fgdFunDraw(now); return; }
+  if (now - fgdAnT < 33) return; fgdAnT = now; fgdFunDraw(now);
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!fgdEl.hidden && fgdAn.length) try { fgdFunSpace(); } catch(e){} }).observe(fgdFun);   // the space settles after the cards do (a card's picture sizes itself a moment later): measured again when it changes, not per frame
 function fgdSync(){
   const on = fgdOn();
   if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
   if (!on) return;
-  const total = arrEl.clientHeight, key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop;
+  try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
+  const total = arrEl.clientHeight, aw = arrEl.clientWidth; if (aw !== fgdW){ fgdW = aw; fgdSpaceDirty = true; }
+  if (fgdSpaceDirty && total > 0){ const n0 = fgdNeed; fgdMeasure(); if (fgdNeed !== n0) fgdKey = ''; }
+  const key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop + ':' + fgdNeed + ':' + fgdMode;
   if (key !== fgdKey && total > 0){ fgdKey = key; const hpx = fgdPx(total); fgdEl.style.height = hpx + 'px'; arrEl.style.setProperty('--fgdh', hpx + 'px'); fgdSpaceDirty = true; fgdRelayout(); }
   for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')){ const o = b.dataset.k === fgdMode; if (b.classList.contains('on') !== o){ b.classList.toggle('on', o); b.setAttribute('aria-selected', String(o)); } }
-  try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
-  if (fgdSpaceDirty || fgdFunWant() === fgdFun.hidden){ fgdSpaceDirty = false; try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
+  if (fgdSpaceDirty || fgdFunWant() !== fgdWantWas){ fgdSpaceDirty = false; fgdWantWas = fgdFunWant(); try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
 }
 // ---- small builders: a row = label, bar, value. fgdSet updates a bar and its text in place (only when they changed)
 function fgdRow(lab, cls){ const r = el('div', 'fgdr' + (cls ? ' ' + cls : '')), u = el('u'), i = el('i'), s = el('s'); u.append(i); r.append(el('span', null, lab), u, s); return {r, i, s, f:-1, x:null}; }
@@ -37374,12 +37521,13 @@ function fgdLevel(bs, hold, lv){
 fgdGrip.addEventListener('pointerdown', e => {
   if (e.button) return; e.preventDefault(); const y0 = e.clientY, h0 = fgdEl.offsetHeight, total = arrEl.clientHeight; let moved = false;
   try { fgdGrip.setPointerCapture(e.pointerId); } catch(_){}
-  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH()); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
+  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdMode === 'mix' ? fgdNeed : 0); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
   const up = () => { fgdGrip.removeEventListener('pointermove', mv); fgdGrip.removeEventListener('pointerup', up); fgdGrip.removeEventListener('pointercancel', up);
     if (moved){ setFgdFrac(fgdFrac, true); return; }
     const now = performance.now(); if (now - fgdTap < 400){ fgdTap = 0; setFgdFrac(FGD_DEF, true); fgdKey = ''; fgdSync(); } else fgdTap = now; };
   fgdGrip.addEventListener('pointermove', mv); fgdGrip.addEventListener('pointerup', up); fgdGrip.addEventListener('pointercancel', up);
 });
+fgdGrip.addEventListener('click', () => {});   // build 840: a click handler makes the grip a touch target in its own right, so Chrome's touch adjustment does not snap a finger on it to the tab button below
 for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')) b.addEventListener('click', () => setFgDock(b.dataset.k));
 fgdReady = true;
 /* END ARRANGE DOCK */
@@ -39969,7 +40117,7 @@ arrGrid.addEventListener('contextmenu', e => {
 function apSongItems(){ const w = it => it && (it.sub ? Object.assign({}, it, {sub:it.sub.map(w)}) : Object.assign({}, it, {f:() => apRun(it.f, [])})); return apAsSong(() => cmdItems(true)).map(w); }
 // A tap on the phrase (anywhere on the screen but the strip) gives the keys back to it.
 // Not the command bar (it acts on whatever has the keys: its tag says ARRANGE), the info and hint lines, or the stage.
-scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs')){ apFocus(null); draw(); } }, true);
+scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs, #tInstSw')){ apFocus(null); draw(); } }, true);
 // arrGo's hook: on Phrase a tap on a block moves the song cursor there and the phrase follows; a second tap on the same
 // block edits its phrase (the keys go back to the phrase). False when the setting is off or it doesn't apply.
 function apArrGo(y, t){
@@ -40221,6 +40369,10 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],
+  [842, '16 Dec', ['Flat grip, Synth page: a two-row header (pad, Play, Audition, engine on top; One-shot / Held, SLOTS, presets, Random, Init, Copy, Paste below), a slim waveform, and the sliders and all 24 pads on the first screen.']],
+  [841, '16 Dec', ['INST screen: ‹ › beside the instrument name step to the previous / next instrument; tap the name for a list of all instruments (the current one marked, ● in the song).']],
+  [840, '16 Dec', ['Flat grip, ARRANGE DOCK: grows upward so the whole MIX strip shows (M / S included); FX and MOD grow to fit their cards; the grip now drags on touch.', 'ARRANGE DOCK: the empty space shows the current track\u2019s effect animations (as the FX bar draws them) instead of the dogs.']],
   [839, '16 Dec', ['Flat grip, Song screen: no ‹ › keys (the other screens keep them); CLN ↓ sits right under CLN.']],
   [838, '16 Dec', ['Android app: SAVE (the SAVE key, Ctrl/⌘+S, File → Save) now writes the song back to its file in the background: no dialog, a short “Saved name” note. Only the first save of a new song and Save as show the system dialog; if a quiet save is not possible you get the dialog and the reason. A file changed outside the app asks Overwrite or Save as. Settings → App → Saving turns it off.']],
   [837, '16 Dec', ['New engine: FM OPL, a Yamaha OPL2 / OPL3 style FM voice: 2-op FM or AM and the four OPL3 4-op connections, op 1 feedback 0–7, each operator’s chip registers (MULT, the 8 waveforms, level, key scaling, ADSR rates, tremolo, vibrato), with the chip’s grainy output. Eight AdLib-style presets (bass, organ, e-piano, brass, bell, 4-op lead, kick, snare) under FM OPL.']],
