@@ -3281,6 +3281,9 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
   .top{--tbh:40px}   /* build 830: ONE height for the top bar's buttons (the Passport segment switch uses it too) */
   .pfav, #tArr .tahd .azb{position:relative}
   .pfav::before{content:''; position:absolute; left:-4px; right:-4px; top:50%; height:40px; transform:translateY(-50%)}
+  .fpi{min-height:44px}   /* picker rows and their stars: 48 x 44 touch targets */
+  .fpi .pfav{min-width:40px}
+  .fpi .pfav::before{left:-4px; right:-4px; height:44px}
   #tArr .tahd .azb::before{content:''; position:absolute; inset:-8px}
   #tArr .tahd .appin, #apStrip .appin{position:relative}
   #tArr .tahd .appin::before, #apStrip .appin::before{content:''; position:absolute; left:0; right:0; top:50%; height:40px; transform:translateY(-50%)}
@@ -13196,9 +13199,13 @@ function engineSheet(){
    names (a group and a name for presets), so they survive lists being regrouped. Kinds: 'p:voice', 'p:layer', 'p:<engine
    card>' (presets), 'eng' (engines), 'fx' (track and master effects). */
 const FAVK = 'thunderplus-favs-v1';
+/* COMMAND STARS (build after 839): kind 'fxc' = tracker FX command names (3 letters). NEVER TOUCHED = the stored object has no 'fxc' key at all: then FXC_STAR_DEF is the list
+   (shown, and the base the first toggle edits). The first toggle writes the key (even if it ends up empty), so from then on the user's own set is used. Old data with only 'fx' loads as before. */
+const FXC_STAR_DEF = ['TPO', 'ARP', 'DEL', 'RET'];
 const favs = (() => { let r = null; const load = () => { if (!r){ try { r = JSON.parse(localStorage.getItem(FAVK) || '{}'); } catch(e){ r = {}; } if (!r || typeof r !== 'object') r = {}; } return r; };
-  return { list:k => (load()[k] || []).slice(), has:(k, id) => (load()[k] || []).includes(id),
-    toggle:(k, id) => { const o = load(), L = o[k] || []; o[k] = L.includes(id) ? L.filter(x => x !== id) : [...L, id]; try { localStorage.setItem(FAVK, JSON.stringify(o)); } catch(e){} return o[k].includes(id); } }; })();
+  const get = k => { const o = load(); return o[k] || (k === 'fxc' && o[k] === undefined ? FXC_STAR_DEF : []); };
+  return { list:k => get(k).slice(), has:(k, id) => get(k).includes(id),
+    toggle:(k, id) => { const o = load(), L = get(k).slice(); o[k] = L.includes(id) ? L.filter(x => x !== id) : [...L, id]; try { localStorage.setItem(FAVK, JSON.stringify(o)); } catch(e){} return o[k].includes(id); } }; })();
 function favBtn(kind, id, label, after){
   const on = favs.has(kind, id), b = el('button', 'pfav' + (on ? ' fon' : ''), on ? '★' : '☆'); b.type = 'button';
   b.title = on ? 'Take it out of Favorites' : 'Add to Favorites'; b.setAttribute('aria-label', (on ? 'Unfavorite ' : 'Favorite ') + label); b.setAttribute('aria-pressed', String(on));
@@ -30960,10 +30967,10 @@ const MST_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 
 const FXLIST_MST = [-1, ...fxcByGroup(MST_FXC).map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 let FXLIST = FXLIST_ALL;
 const fxListNow = () => (FXLIST = mstView() ? FXLIST_MST : FXLIST_ALL);
-const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1};
+const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1, list:null};   // list: the command rows now (FXC indexes, -1 = clear): FAVORITES first, then FXLIST, so a starred command shows twice
 // The picker's items now: the phrase commands, or (from an FX slot) the effects.
-const fxpN = () => fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : FXLIST.length;
-const fxpTag = k => fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : (FXLIST[k] < 0 ? '---' : FXC[FXLIST[k]]);
+const fxpN = () => fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : (fxp.list || FXLIST).length;
+const fxpTag = k => fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : ((fxp.list || FXLIST)[k] < 0 ? '---' : FXC[(fxp.list || FXLIST)[k]]);
 // heads: {item index: a heading shown above it} (the effects' groups); headings aren't items, so the keys skip them.
 function fxpFill(items, now, title, wide, heads){
   const L = $('fxPickList'); L.innerHTML = '';
@@ -30977,11 +30984,16 @@ function fxpFill(items, now, title, wide, heads){
   $('fxPickHint').textContent = coarse ? 'Tap twice or EDIT · ALT closes' : 'Click, or ▲▼ and Enter · Esc closes';
   $('fxPick').hidden = false; fxpShow(true);
 }
-function fxpOpen(x, y){
+function fxpOpen(x, y, keepF){   // keepF: a command given (a star was toggled): the list is rebuilt with that one still highlighted
   fxListNow(); const v = getCell('phrase', x, y); fxp.now = v;
-  Object.assign(fxp, {open:true, x, y, slot:-1, pre:null, i:Math.max(0, FXLIST.indexOf(v >= 0 ? v : last.fxc))});
-  const heads = {}; FXLIST.forEach((f, k) => { if (f < 0) return; const g = fxcGroup(FXC[f]); if (FXLIST[k - 1] < 0 || g !== fxcGroup(FXC[FXLIST[k - 1]])) heads[k] = g.toUpperCase(); });
-  fxpFill(FXLIST.map(f => [f < 0 ? '---' : FXC[f], f < 0 ? 'No command (clear this cell)' : FXB[FXC[f]] || '', f === v]), v, 'FX COMMAND', false, heads);
+  const FV = favs.list('fxc').map(n => FXC.indexOf(n)).filter(f => f >= 0 && FXLIST.includes(f)), list = [-1, ...FV, ...FXLIST.slice(1)], nf = FV.length;
+  // the highlight opens on the command's normal row (not its FAVORITES twin)
+  const at = f => { const j = list.indexOf(f, 1 + nf); return j >= 0 ? j : Math.max(0, list.indexOf(f)); };
+  Object.assign(fxp, {open:true, x, y, slot:-1, pre:null, list, i:keepF != null ? at(keepF) : at(v >= 0 ? v : last.fxc)});
+  const heads = {}; if (nf) heads[1] = 'FAVORITES';
+  list.forEach((f, k) => { if (f < 0 || k <= nf) return; const g = fxcGroup(FXC[f]); if (k === nf + 1 || g !== fxcGroup(FXC[list[k - 1]])) heads[k] = g.toUpperCase(); });
+  const fav = f => ({kind:'fxc', id:FXC[f], label:FXC[f], after:() => { const sel = fxp.list[fxp.i]; fxpOpen(x, y, sel >= 0 ? sel : null); }});
+  fxpFill(list.map((f, k) => [f < 0 ? '---' : FXC[f], f < 0 ? 'No command (clear this cell)' : FXB[FXC[f]] || '', f === v, f < 0 ? null : fav(f)]), v, 'FX COMMAND', false, heads);
 }
 // EDIT on an FX-screen slot: every effect in a list, the slot's own one marked NOW. Choosing it opens its controls.
 // FAVOURITES (1 Nov): the slot's favourite effects first, under FAVOURITES (the ones this track can take), then every
@@ -31004,7 +31016,7 @@ function pumpPresetOpen(t, k){
   const heads = {}; list.forEach((p, j) => { if (!j || p.section !== list[j - 1].section) heads[j] = p.section; });
   fxpFill(list.map(p => [String(p.index).padStart(2, '0'), p.name, p.name === f.pname]), cur, 'PRESET · pump ' + pumpFx(type).name + ' · ' + fxWho(t) + ' SLOT ' + (k + 1), true, heads);
 }
-function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.tpre = null; $('fxPick').hidden = true; }
+function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.list = null; fxp.tpre = null; $('fxPick').hidden = true; }
 function fxpShow(jump){
   $('fxPickList').querySelectorAll('.fpi').forEach((it, k) => { const on = k === fxp.i; it.classList.toggle('on', on); it.setAttribute('aria-selected', on);
     if (on) it.scrollIntoView({block:jump ? 'center' : 'nearest'}); });
@@ -31014,7 +31026,7 @@ function fxpChoose(k = fxp.i){
   if (fxp.tpre){ const {t, k:sl, list} = fxp.tpre, p = list[k]; fxpClose(); if (p) fxPreApply(t, sl, p.vals, p.name); return; }   // FX PRESETS
   if (fxp.pre){ const {t, k:sl, list} = fxp.pre, p = list[k]; fxpClose(); fxp.pre = null; if (p && PumpFX.applyPreset(t, sl, p.index)) toast('Preset: ' + p.name + (p.section !== 'FACTORY' ? ' (' + p.section.toLowerCase() + ')' : '')); draw(); return; }
   if (fxp.slot >= 0) return fxsChoose(fxp.slot, k);
-  const f = FXLIST[k], {x, y} = fxp; fxpClose();
+  const f = (fxp.list || FXLIST)[k], {x, y} = fxp; fxpClose();
   if (f < 0){ setCell('phrase', x, y, -1); setCell('phrase', x + 1, y, -1); saveS(); draw(); return; }
   setCell('phrase', x, y, f); after('fxc', 'phrase', x, y, f);
   toast(FXC[f] + ': ' + (FXB[FXC[f]] || ''));
@@ -31042,6 +31054,7 @@ function fxpKeys(e){
   if (k === 'PageUp' || k === 'PageDown'){ fxpMove(k === 'PageDown' ? 8 : -8); return true; }
   if (k === 'Home' || k === 'End'){ fxp.i = k === 'Home' ? 0 : fxpN() - 1; fxpShow(false); return true; }
   if (k === 'Enter'){ if (!e.repeat) fxpChoose(); return true; }
+  if (k === '*' && !fxp.pre && !fxp.tpre){ const it = $('fxPickList').querySelectorAll('.fpi')[fxp.i], b = it && it.querySelector('.pfav'); if (b) b.click(); return true; }   // * stars the highlighted row (commands and effects)
   if (k === 'Escape'){ fxpClose(); return true; }
   if (inMode === 'keys' && k.length === 1 && /[a-z]/i.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey){
     const L = k.toUpperCase(), n = fxpN();
