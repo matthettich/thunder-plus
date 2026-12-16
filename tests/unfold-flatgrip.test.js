@@ -135,7 +135,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           else if ((Lk.length + Rk.length) % 2 === 0) assert.equal(Lk.length, Rk.length, `${tab}: equal keys per side ${Lk.map(k => k.id)} | ${Rk.map(k => k.id)}`);
           else assert.ok(Math.abs(Lk.length - Rk.length) === 1, `${tab}: odd total, differ by one ${Lk.length}/${Rk.length}`);
           if (tab !== 'song') assert.equal(Lk.length, Rk.length, `${tab}: even total, 16 / 16`);
-          else assert.deepEqual([Lk.length, Rk.length], [17, 18], 'Song 17 / 18');
+          else assert.deepEqual([Lk.length, Rk.length], [15, 18], 'Song 15 / 18 (owner, 16 Dec)');
           lists[tab] = { L: Lk.map(k => k.id).sort().join(), R: Rk.map(k => k.id).sort().join() };
           const ids = a => a.map(k => k.id);
           for (const k of ['shift', 'opt', 'uniq']) if (tab === 'song' || k !== 'uniq') assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
