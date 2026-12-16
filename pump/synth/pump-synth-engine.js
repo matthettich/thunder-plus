@@ -288,12 +288,14 @@ const f32 = (p, n) => new Float32Array(X.memory.buffer, p, n);
 const BLK = 4096;
 /* The pad's Level (dB) and Drive as the other engines apply them; no normalising, so the plugin's Volume is the level,
    as in a DAW. Silence at the end trimmed, a 3 ms fade. */
-function finish(out, p, sr){
+function finish(out, p, sr, outR){
   const lv = Math.pow(10, (p.level || 0) / 20), dr = (p.drive || 0) > 0.001 ? 1 + p.drive * p.drive * 10 : 0, dn = dr ? 1 / Math.tanh(dr) : 1;
-  for (let i = 0; i < out.length; i++){ let y = out[i] * lv; if (dr) y = Math.tanh(y * dr) * dn; out[i] = y; }
-  let end = out.length; while (end > 1 && Math.abs(out[end - 1]) < 1e-4) end--;
-  const res = out.slice(0, Math.max(end, 1)), fl = Math.min(res.length, Math.round(sr * 0.003)); for (let i = 0; i < fl; i++) res[res.length - 1 - i] *= i / fl;
-  return res;
+  const lvl = o => { for (let i = 0; i < o.length; i++){ let y = o[i] * lv; if (dr) y = Math.tanh(y * dr) * dn; o[i] = y; } };
+  lvl(out); if (outR) lvl(outR);
+  let end = out.length; while (end > 1 && Math.abs(out[end - 1]) < 1e-4 && (!outR || Math.abs(outR[end - 1]) < 1e-4)) end--;
+  const n = Math.max(end, 1), fl = Math.min(n, Math.round(sr * 0.003));
+  const cut = o => { const r = o.slice(0, n); for (let i = 0; i < fl; i++) r[r.length - 1 - i] *= i / fl; return r; };
+  const res = cut(out); if (outR) res.r = cut(outR); return res;   // STEREO RENDERS: the right side rides on the left as .r (the page keeps it as data2)
 }
 let bytes = null;
 const PsynCore = {
@@ -366,18 +368,21 @@ const PsynCore = {
       const holdS = Math.min(12, Math.max(0.02, hold || (V && V.len) || K.len)), offAt = Math.round(holdS * rate);
       const maxS = Math.round(Math.min(12, holdS + 8) * rate), lat = X.psyn_latency(h);
       X.psyn_midi(h, 0, 0x90, note, vel);
-      const raw = new Float32Array(maxS + BLK), g = K.trim || 1; let n = 0, quiet = 0, off = false;
+      const raw = new Float32Array(maxS + BLK), rawL = new Float32Array(maxS + BLK), rawR = new Float32Array(maxS + BLK), g = K.trim || 1; let n = 0, quiet = 0, off = false, dif = 0;
       while (n < maxS + lat){
         if (!off && offAt < n + BLK){ X.psyn_midi(h, Math.max(0, offAt - n), 0x80, note, 0); if (K.slices) X.psyn_midi(h, Math.max(0, offAt - n), 0xB0, 123, 0); off = true; }   // (a slice plays on through the break until another takes over: all notes off fades it)
         X.psyn_process(h, BLK);
         const L = f32(X.psyn_out(0), BLK), R = f32(X.psyn_out(1), BLK);
         let pk = 0;
-        for (let i = 0; i < BLK; i++){ const y = 0.5 * g * (L[i] + R[i]), j = n + i - lat; if (j >= 0 && j < raw.length) raw[j] = y; const a = y < 0 ? -y : y; if (a > pk) pk = a; }
+        for (let i = 0; i < BLK; i++){ const y = 0.5 * g * (L[i] + R[i]), j = n + i - lat; if (j >= 0 && j < raw.length){ raw[j] = y; rawL[j] = g * L[i]; rawR[j] = g * R[i]; const d = g * (L[i] - R[i]), ad = d < 0 ? -d : d; if (ad > dif) dif = ad; } const a = y < 0 ? -y : y; if (a > pk) pk = a; }
         n += BLK;
         quiet = pk < 3e-5 ? quiet + BLK : 0;
         if (off && n > offAt + rate * 0.02 && quiet > rate * 0.3) break;   // released and died away
       }
-      return finish(raw.subarray(0, Math.min(raw.length, Math.max(1, n - lat))), P, sr);
+      const m = Math.min(raw.length, Math.max(1, n - lat));
+      // STEREO RENDERS (15 Dec): a synth whose two sides differ renders both (left, right), as its live twin plays; one whose sides match stays mono, exactly as before
+      if (dif > 2e-4){ return finish(rawL.slice(0, m), P, sr, rawR.slice(0, m)); }
+      return finish(raw.subarray(0, m), P, sr);
     } finally { X.psyn_free(h); }
   },
 };
