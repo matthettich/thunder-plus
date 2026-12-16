@@ -29109,7 +29109,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 840;
+const BUILD = 841;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40297,6 +40297,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [841, '16 Dec', ['INST screen: ‹ › beside the instrument name step to the previous / next instrument; tap the name for a list of all instruments (the current one marked, ● in the song).']],
   [840, '16 Dec', ['Flat grip, ARRANGE DOCK: grows upward so the whole MIX strip shows (M / S included); FX and MOD grow to fit their cards; the grip now drags on touch.', 'ARRANGE DOCK: the empty space shows the current track\u2019s effect animations (as the FX bar draws them) instead of the dogs.']],
   [839, '16 Dec', ['Flat grip, Song screen: no ‹ › keys (the other screens keep them); CLN ↓ sits right under CLN.']],
   [838, '16 Dec', ['Android app: SAVE (the SAVE key, Ctrl/⌘+S, File → Save) now writes the song back to its file in the background: no dialog, a short “Saved name” note. Only the first save of a new song and Save as show the system dialog; if a quiet save is not possible you get the dialog and the reason. A file changed outside the app asks Overwrite or Save as. Settings → App → Saving turns it off.']],
