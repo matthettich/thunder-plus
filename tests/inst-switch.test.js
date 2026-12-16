@@ -14,7 +14,9 @@ test('source: touch targets 40 px, picker reuses the FX picker (fxp.ip) and the 
   assert.match(src, /instUseState\(p\.i\)/);
 });
 test('source: no new side key (the pad keeps its one ‹ PREV / NEXT › pair, [ ] on the keyboard)', () => {
-  assert.equal((src.match(/data-c="prev"/g) || []).length, (require('child_process').execSync('git show HEAD:index.html', {maxBuffer:1 << 28}).toString().match(/data-c="prev"/g) || []).length);
+  // build 841 added no side key: the switcher's buttons live in the INST title line (.instsw), not in the key grid
+  assert.doesNotMatch(src, /data-c="[^"]*inst(sw|prev|next)[^"]*"/i);
+  assert.doesNotMatch(src, /class="[^"]*\bkey\b[^"]*"[^>]*\binstsw/);
 });
 const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const opt = { skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 300000 };
