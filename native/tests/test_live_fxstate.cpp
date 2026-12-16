@@ -130,6 +130,22 @@ int main() {
       else CHECK(lastValid >= 0.5f && std::fabs(lastLufs - field(learned, "lufs")) < 0.002, "with pst.analysis: learned at once, loudness %g (the text says %g)", lastLufs, field(learned, "lufs"));
     }
   }
+  {   // ---- (7) the learned analysis does not carry into the next plan (FxHost::plan reused the pump instance by key and kept what it had learned: "auto master loads already learned") ----
+    std::string esc; for (char c : learned) { if (c == '"' || c == '\\') esc += '\\'; esc += c; }
+    const std::string withPst = "[{\"type\":\"pmaster\",\"on\":true,\"pst\":{\"analysis\":\"" + esc + "\"}}]";
+    Host H(opts(THUNDER_LIVE_F_EFFECTS, 4096)); H.song(text); H.loadPads(ps); H->play(playOpts(0)); int64_t fr = 0;
+    auto learnedNow = [&](const std::string& plan, float* lufs) {
+      H->fxPlan(THUNDER_LIVE_MASTER, (const uint8_t*)plan.data(), plan.size(), 120); H->fxCommit(THUNDER_LIVE_MASTER, -1);
+      H->fxTelOn(32, 0, "pmaster", 0, 0); H.run(128 * 40, 128, fr);
+      thunder_live_fx_tel h; std::memset(&h, 0, sizeof h); h.size = sizeof h; std::vector<float> t(1024); float r[1]; float v = -1; *lufs = 0;
+      while (H->fxTelPoll(&h, t.data(), 1024, r, 0) == 1) { v = t[6]; *lufs = t[7]; }
+      return v >= 0.5f; };
+    float lu = 0;
+    CHECK(learnedNow(withPst, &lu) && std::fabs(lu - field(learned, "lufs")) < 0.002, "7: a plan with the analysis: learned");
+    CHECK(!learnedNow(MST, &lu), "7: the next plan has no analysis: the same slot is NOT learned any more (a reused instance kept it)");
+    CHECK(learnedNow(withPst, &lu) && std::fabs(lu - field(learned, "lufs")) < 0.002, "7: and the analysis again: learned");
+    CHECK(learnedNow(withPst, &lu), "7: the same text again keeps it (no needless new instance)");
+  }
 #else
   std::printf("  (no effects / pump library: the call only)\n");
 #endif

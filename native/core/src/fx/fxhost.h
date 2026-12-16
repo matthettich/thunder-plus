@@ -126,6 +126,7 @@ struct FxEntry {
   int sck = 0;                 // COMP's External sidechain source: 0 none, 1..8 send n, 9 + t track t
   bool cr = false, clk = false;   // creative (gets the transport and its notes), keeps running on the clock
   const FxSlotText* pst = nullptr;   // pump: the texts to give the plugin at creation (valid during plan() only: plan() does not keep it)
+  uint64_t stH = 0;            // pump: a hash of the state texts the entry was planned with (set by plan(); an instance is reused only for the same hash, so a song with another (or no) learned analysis gets a fresh one)
   // MODFX slots (kind kModT0 + i): the controls' bytes as the slot holds them (mb, FXV moves them) and the module's values made from them (mp, the table's order); bpm: the entry's `bpm`
   double mb[kModMaxParams] = {0}, mp[kModMaxParams] = {0}; int nmp = 0; double bpm = 0;
   double lat = 0;              // the latency LATENCY COMP counts (pumpLatencyOf), samples: set by plan(), read by slotLatency()

@@ -28,7 +28,7 @@ inline double jmx(double a, double b) { return (a != a || b != b) ? kNaN : (a > 
 inline double sq01(double v) { return std::sqrt(jmx(0, jmn(1, v))); }
 inline double i32(double v) { return (double)js_to_int32(v); }                                 // `v | 0`
 inline double sgn(double v) { return v != v ? kNaN : v > 0 ? 1 : v < 0 ? -1 : v; }              // Math.sign
-constexpr double kSpaceSizeMax = 0.99;                                                           // SPACE_SIZE_MAX
+constexpr double kSpaceSizeMax = 0.90;                                                           // SPACE_SIZE_MAX
 inline double truthy(double v) { return (v == v && v != 0) ? 1 : 0; }                            // `v ? 1 : 0`
 
 enum Cls : uint8_t { kTx, kTxRaw, kCrush, kChorus, kRings, kClouds, kMod };

@@ -1563,6 +1563,8 @@ add_test(NAME live_events COMMAND test_live_events)
 thunder_live_test(test_live_pads test_live_pads.cpp)
 add_test(NAME live_pads COMMAND test_live_pads)
 # n1/live-stretch: the stretched pads in the live host (plan, bpm, asks, budget) and the allocation audit of the audio path
+thunder_live_test(test_live_tpo test_live_tpo.cpp)
+add_test(NAME live_tpo COMMAND test_live_tpo)
 thunder_live_test(test_live_stretch test_live_stretch.cpp)
 add_test(NAME live_stretch COMMAND test_live_stretch)
 thunder_live_test(test_live_threads test_live_threads.cpp)

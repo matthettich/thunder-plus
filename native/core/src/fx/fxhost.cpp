@@ -162,6 +162,14 @@ void FxHost::seedPlan(FxPlan* pl) {
   pl->rs_.rand = z; pl->rs_.stm = (uint32_t)(z >> 32); pl->rs_.daisy = (uint32_t)z;
 }
 // ---- control thread --------------------------------------------------------------------------------------------------------------------
+// FNV-1a over the state texts of a pump slot (keys and values, with separators); 0 for none. Control thread.
+static uint64_t pumpStateHash(const FxSlotText* t) {
+  if (!t || t->n <= 0) return 0;
+  uint64_t h = 1469598103934665603ull;
+  auto mix = [&](const std::string& x) { for (unsigned char c : x) { h ^= c; h *= 1099511628211ull; } h ^= 0xff; h *= 1099511628211ull; };
+  for (int k = 0; k < t->n && k < 2; k++) { mix(t->key[k]); mix(t->val[k]); }
+  return h ? h : 1;
+}
 FxPlan* FxHost::plan(const FxEntry* e, int n, modfx::Seeds* seeds) {
   std::unique_ptr<FxPlan> plp(new FxPlan); FxPlan* pl = plp.get();   // (U34a: an allocation failure part way frees the plan and the effects it has made)
   bool used[kFxSlots] = {false}; Fx* nf[kFxSlots] = {nullptr};
@@ -176,10 +184,13 @@ FxPlan* FxHost::plan(const FxEntry* e, int n, modfx::Seeds* seeds) {
     bool ll = false, llRes = false;
     if (ll_ && pmp && fx_pump_is_master(e[i].t)) { ll = true; llRes = fx_pump_master_res(e[i]); if (!llRelatch_ && j >= 0 && ctl_[j].ll) llRes = ctl_[j].llRes; }
     if (j >= 0 && pmp && (ctl_[j].ll != ll || ctl_[j].llRes != llRes)) j = -1;
+    // STATE TEXTS (MASTER's learned analysis, TUNE's notes): an instance that was given other texts (or none) is not reused: it would carry what it learned in another song (a fresh one gets giveState: empty = unlearned)
+    const uint64_t stH = pmp ? pumpStateHash(e[i].pst) : 0;
+    if (j >= 0 && pmp && ctl_[j].stH != stH) j = -1;
     const int w = pl->n_;
     if (j >= 0) { used[j] = true; pl->reuse_[w] = true; nf[w] = ctlFx_[j]; }
     else { Fx* f; if (pmp && ll) { FxEntry ce = e[i]; ce.ll = ll; ce.llRes = llRes; f = make_pump(ce, sr_); } else if (pmp) f = make_pump(e[i], sr_); else if (mdf) f = fx_make_mod(e[i], sr_, sd); else if (fx_is_core(e[i].t)) f = make_clk(e[i].t, sr_); else { if (!pl->rsUsed_) { pl->rsUsed_ = true; seedPlan(pl); } ModuleState ms(&pl->rs_.rand, &pl->rs_.stm, &pl->rs_.daisy); f = make_fx(e[i].t, (float)sr_); } if (!f) { refused_[kRefNoEngine]++; continue; } pl->fx_[w] = f; nf[w] = f; }
-    pl->e_[w] = e[i]; pl->e_[w].pst = nullptr; pl->e_[w].ll = ll; pl->e_[w].llRes = llRes; pl->n_++;
+    pl->e_[w] = e[i]; pl->e_[w].pst = nullptr; pl->e_[w].stH = stH; pl->e_[w].ll = ll; pl->e_[w].llRes = llRes; pl->n_++;
     if (pmp) {   // LATENCY COMP counts pumpLatencyOf(slot): a temporary instance with the slot's values; the one measured for the same values before is kept
       FxEntry& c = pl->e_[w]; const int jj = j;
       if (jj >= 0 && ctl_[jj].npv == c.npv && ctl_[jj].bi == c.bi && std::memcmp(ctl_[jj].pv, c.pv, sizeof(float) * (size_t)c.npv) == 0) c.lat = ctl_[jj].lat;
