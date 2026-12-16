@@ -5360,7 +5360,26 @@ function voiceAmp(V, sr, out, N){
 // Pad effects run on Layers and on every engine that always plays its render (Blip and the engines that aren't live).
 // Bass, Voice, Acid and Machine play live in the song, where pad effects couldn't follow, so they stay dry.
 const engFx = V => isBlipV(V) || (isXEngV(V) && !(XENG[V.engine] && XENG[V.engine].live));
+/* STEREO RENDERS (15 Dec): an engine whose live twin is stereo (bass, acid, machine, the pump synths) hands back the left channel
+   with the right one on it as .r (the shape the stereo samples use); a mono engine, or a render whose two sides match, has no .r. The pad
+   effects run once per side (the right with its own fresh state), so the image survives; the meters follow the left. */
+function stereoTrim(L, R, mono, sr){
+  const N = L.length; let dif = 0;
+  if (R) for (let i = 0; i < N; i++){ const d = L[i] - R[i], a = d < 0 ? -d : d; if (a > dif) dif = a; }
+  const st = !!R && dif > 2e-4, A = st ? L : mono;
+  let end = N; while (end > 1 && Math.abs(A[end-1]) < 1e-4 && (!st || Math.abs(R[end-1]) < 1e-4)) end--;
+  const n = Math.max(end, 1), fl = Math.min(n, Math.round(sr * 0.002));
+  const cut = x => { const r = x.slice(0, n); for (let i = 0; i < fl; i++) r[r.length - 1 - i] *= i / fl; return r; };
+  const res = cut(A); if (st) res.r = cut(R); return res;
+}
 function padFx(V, out, sr, stages){
+  const a = padFx1(V, out, sr, stages);
+  if (!out || !out.r || a === out) return a;
+  const b = padFx1(V, out.r, sr, null), n = Math.max(a.length, b.length);
+  const A = a.length === n ? a : (() => { const x = new Float32Array(n); x.set(a); return x; })(), B = b.length === n ? b : (() => { const x = new Float32Array(n); x.set(b); return x; })();
+  A.r = B; return A;
+}
+function padFx1(V, out, sr, stages){
   if (!(V.fx || []).some(f => f.on && fxReady(f)) || !out || !out.length) return out;
   const N = out.length, tailN = Math.round((V.tail || 0) * sr), ext = new Float32Array(Math.min(N + tailN, sr * (SMP_MAX + 12))); ext.set(out.subarray(0, Math.min(N, ext.length)));   // was 12 s in all: pad effects cut a long sample at 12 s
   let buf = ext;
@@ -5748,10 +5767,7 @@ function renderBass(V, sr, hold){
   const L = new Float32Array(N), R = new Float32Array(N);
   c.on(false); c.render(L, R, 0, hN, 1); c.off(); c.render(L, R, hN, N, 1);
   const out = new Float32Array(N); for (let i = 0; i < N; i++) out[i] = (L[i] + R[i]) * 0.5;
-  let end = N; while (end > 1 && Math.abs(out[end - 1]) < 1e-4) end--;
-  const res = out.slice(0, Math.max(end, 1)), fl = Math.min(res.length, Math.round(sr * 0.002));
-  for (let i = 0; i < fl; i++) res[res.length - 1 - i] *= i / fl;
-  return res;
+  return stereoTrim(L, R, out, sr);   // stereo when the two sides differ (its mono sum is the old render)
 }
 /* ---------- voice engine (VoxCore) ----------
    A singing robot: lyrics → phonemes (letter-to-sound rules after the public-domain 1976 US Naval Research Lab
@@ -6514,10 +6530,7 @@ function renderLiveCore(C, P, sr, hold, acc){
   const p = c.p, h = Math.max(0.05, hold || 1.5), tail = ((p.rel || 20) / 1000) * 1.6 + 0.03, N = Math.min(Math.ceil((h + tail) * sr), sr * 32), hN = Math.min(N, Math.round(h * sr));
   const L = new Float32Array(N), R = new Float32Array(N);
   c.on(false, acc); c.render(L, R, 0, hN, 1); c.off(); c.render(L, R, hN, N, 1);
-  let end = N; while (end > 1 && Math.abs(L[end - 1]) < 1e-4) end--;
-  const res = L.slice(0, Math.max(end, 1)), fl = Math.min(res.length, Math.round(sr * 0.002));
-  for (let i = 0; i < fl; i++) res[res.length - 1 - i] *= i / fl;
-  return res;
+  return stereoTrim(L, R, L, sr);   // stereo when the two sides differ
 }
 /* Tone drum: rendered one-shot. */
 class ToneDrum {
@@ -12380,6 +12393,8 @@ function varBufTrim(M, maxBytes){
   const cap = maxBytes || VARBUF_MAX_BYTES(); let bytes = 0; for (const e of M.values()) bytes += e.n || 0;
   while (M.size > 1 && (M.size > VARBUF_MAX || bytes > cap)){ const k0 = M.keys().next().value, e0 = M.get(k0); M.delete(k0); bytes -= e0.n || 0; }
 }
+/* A variation (MUT / GEN) is one channel: a stereo render (d.r, or d2) is folded to its mid. */
+function monoOf(d, d2){ const r = d2 || (d && d.r); if (!r || !d) return d; const m = new Float32Array(d.length); for (let i = 0; i < m.length; i++) m[i] = (d[i] + (r[i] || 0)) * 0.5; return m; }
 function varBuf(ev, ac){
   const sr = ac.sampleRate, live = ac === ctx, I0 = S.insts[ev.ii];
   if (I0 && ((I0.slc | 0) > 1 || I0.sync)) return null;   // sliced / synced: the pad as it is
@@ -12391,7 +12406,7 @@ function varBuf(ev, ac){
     else if (!(live && tp.on && VAR.pend.has(key))){   // (10 Nov) not when its render is on the way: don't build the voice again for every note (a MUT of a sample pad copies the whole sample each time)
       const v = varVoice(ev);
       if (v){ const hold = isSyn(ev.pad) ? v.len : 0;
-        if (!live || (!tp.on && !(PW.ready && rwCan(v)))){ rec = {sr, data:varLevel(ev, renderVoice(v, sr, null, hold))}; varPut(key, rec); }
+        if (!live || (!tp.on && !(PW.ready && rwCan(v)))){ rec = {sr, data:varLevel(ev, monoOf(renderVoice(v, sr, null, hold)))}; varPut(key, rec); }
         else varWant(ev, v); }
     }
   }
@@ -12425,8 +12440,8 @@ function varWant(ev, v0){
   const v = v0 || varVoice(ev); if (!v) return;
   const sr = padSR(); VAR.pend.add(key);
   const done = data => { VAR.pend.delete(key); if (data){ const rec = {sr, data:varLevel(ev, data)}; varPut(key, rec); coreVar(ev, rec); } };
-  if (PW.ready && rwCan(v)) renderAsync(v, sr, isSyn(ev.pad) ? v.len : 0, false).then(r => done(r && r.data), () => done(null));
-  else setTimeout(() => { try { done(renderVoice(v, sr, null, isSyn(ev.pad) ? v.len : 0)); } catch(e){ done(null); } }, 0);
+  if (PW.ready && rwCan(v)) renderAsync(v, sr, isSyn(ev.pad) ? v.len : 0, false).then(r => done(r && monoOf(r.data, r.data2)), () => done(null));
+  else setTimeout(() => { try { done(monoOf(renderVoice(v, sr, null, isSyn(ev.pad) ? v.len : 0))); } catch(e){ done(null); } }, 0);
 }
 function factoryVoicePresets(){
   const bass = o => { const p = Object.assign({}, o), dr = p.vDrive || 0; delete p.vDrive; return [normBass(Object.assign(BassCore.defaults(), p)), dr]; };
