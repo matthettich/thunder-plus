@@ -4261,6 +4261,150 @@ function fmOsc(L, A, B, m){
   };
 }
 
+/* FM OPL (16 Dec 2026): a two-operator FM voice built the way the Yamaha OPL2 (YM3812) / OPL3 (YMF262) builds one, written from the
+   chips' public datasheet facts (no emulator code). Per operator: MULT (the chip's table), one of the 8 OPL3 waves (the first four are
+   OPL2's), total level (0.75 dB steps), key-scale level, an attack / decay / sustain / release generator with the chip's rate
+   scaling (exponential attack, linear-in-dB decay, sustaining or percussive), tremolo (AM) and vibrato (VIB). The chip's own quantising
+   is kept: a log-sine table plus an exponent table with a 13-bit result (a floor near -96 dB), a 10-bit phase, a 10-bit F-number and
+   block, and the 49716 Hz sample rate, which is resampled (linear) to the context rate. a = connection (2-op FM, 2-op AM, the four OPL3
+   4-op types), b = feedback 0..7. The operators' own settings are layer fields o1M..o4V (see OPL_FIELDS); rows and presets use them. */
+const OPL_RATE = 49716;
+const OPL_MULT = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15];
+const OPL_WAVES = ['Sine', 'Half sine', 'Abs sine', 'Pulse sine', 'Alt sine', 'Camel sine', 'Square', 'Log saw'];   // 0..3 exist on the OPL2
+const OPL_MODES = ['2-op FM', '2-op AM', '4-op 1>2>3>4', '4-op 1+(2>3>4)', '4-op (1>2)+(3>4)', '4-op 1+(2>3)+4'];
+// connection: src[k] = the operator that modulates k (-1 none); out[k] = 1 when k reaches the output; every source comes earlier
+const OPL_CONN = [
+  {n:2, src:[-1, 0],         out:[0, 1]},
+  {n:2, src:[-1, -1],        out:[1, 1]},
+  {n:4, src:[-1, 0, 1, 2],   out:[0, 0, 0, 1]},
+  {n:4, src:[-1, -1, 1, 2],  out:[1, 0, 0, 1]},
+  {n:4, src:[-1, 0, -1, 2],  out:[0, 1, 0, 1]},   // OPL3 FM-AM: (1>2) + (3>4)
+  {n:4, src:[-1, -1, 1, -1], out:[1, 0, 1, 1]},
+];
+const oplMode = A => Math.max(0, Math.min(5, Math.round((+A || 0) * 5)));
+const oplFb = B => Math.max(0, Math.min(7, Math.round((+B || 0) * 7)));
+const OPL_OPK = ['M', 'W', 'L', 'K', 'A', 'D', 'S', 'R', 'E', 'Q', 'T', 'V'];   // MULT index, wave, TL, KSL, AR, DR, SL, RR, sustaining, KSR, AM, VIB
+const OPL_OPD = [  // defaults per operator: a soft FM electric-piano-ish patch
+  [2, 0, 22, 0, 15, 5, 4, 6, 0, 0, 0, 0],
+  [1, 0,  0, 0, 15, 4, 3, 6, 0, 0, 0, 0],
+  [1, 0, 20, 0, 15, 5, 4, 6, 0, 0, 0, 0],
+  [1, 0,  0, 0, 15, 4, 3, 6, 0, 0, 0, 0]];
+const OPL_FIELDS = (() => { const o = {oAmD:0, oVbD:0}; for (let k = 0; k < 4; k++) OPL_OPK.forEach((c, i) => { o['o' + (k + 1) + c] = OPL_OPD[k][i]; }); return o; })();
+// Layers carry the operator fields only once they are FM OPL (so no other layer grows by 50 keys): oplEnsure fills what is missing.
+function oplEnsure(L){ for (const k in OPL_FIELDS) if (L[k] == null) L[k] = OPL_FIELDS[k]; return L; }
+/* A patch for the presets: {a: mode, fb, am / vb: deep tremolo / vibrato, ops: [[mult, wave, tl, ksl, ar, dr, sl, rr, sustain, ksr, am, vib] ...]} as the datasheet lists them.
+   MULT here is the chip's register value 0..15 (see OPL_MULT). Returns layer fields (a, b and the operator fields). */
+function oplPatch(p){
+  const o = {type:'opl', a:p.a / 5, b:p.fb / 7, oAmD:p.am | 0, oVbD:p.vb | 0};
+  p.ops.forEach((op, k) => OPL_OPK.forEach((c, i) => { o['o' + (k + 1) + c] = op[i]; }));
+  return o;
+}
+const OPL_T = (() => {
+  const ls = new Int32Array(256), ex = new Int32Array(256), ksl = new Int32Array(16),
+        tl = new Float64Array(64), at = new Float64Array(64), dc = new Float64Array(64);
+  for (let i = 0; i < 256; i++){ ls[i] = Math.round(-Math.log2(Math.sin((i + 0.5) * Math.PI / 512)) * 256); ex[i] = Math.round(Math.pow(2, (255 - i) / 256) * 1024); }
+  for (let n = 1; n < 16; n++) ksl[n] = Math.round(32 + 8 * Math.log2(n));   // 0.375 dB steps, 3 dB per octave before the KSL scaling
+  // Rates (R = 4 x rate + key-scale offset, 0..63): every 4 R steps halve the time. A decay or release takes 39.28 s for 96 dB at R 4 (2.4 ms at R 60);
+  // an attack takes 2.83 s at R 4 and is instant at R 60 and up. dc = EG steps (0.1875 dB, 511 = silence) per chip sample; at = the attack's per-sample factor.
+  for (let R = 1; R < 64; R++){
+    dc[R] = 511 * Math.pow(2, (R - 4) / 4) / (39.28 * OPL_RATE);
+    at[R] = R >= 60 ? 0 : Math.exp(-6.24 / (2.826 * Math.pow(2, -(R - 4) / 4) * OPL_RATE));
+  }
+  return {ls, ex, ksl, dc, at};
+})();
+const oplQS = p => OPL_T.ls[(p & 256) ? 255 - (p & 255) : p & 255];
+/* One operator's output for a 10-bit phase p and an attenuation att (EG steps, 0..511): log-sine + attenuation, then the exponent table; a signed 13-bit-ish integer. */
+function oplOut(w, p, att){
+  const ls0 = OPL_T.ls; let ls = 0, neg = 0;
+  switch (w){
+    case 0: ls = oplQS(p); neg = p & 512; break;
+    case 1: if (p & 512) return 0; ls = oplQS(p); break;
+    case 2: ls = oplQS(p); break;
+    case 3: if (p & 256) return 0; ls = ls0[p & 255]; break;
+    case 4: { if (p & 512) return 0; const q = (p << 1) & 1023; ls = oplQS(q); neg = q & 512; break; }
+    case 5: if (p & 512) return 0; ls = oplQS((p << 1) & 1023); break;
+    case 6: neg = p & 512; break;
+    default: if (p & 512){ ls = (1023 - p) << 3; neg = 1; } else ls = p << 3;
+  }
+  const t = ls + (att << 3), sh = t >> 8;
+  if (sh >= 13) return 0;
+  const v = (OPL_T.ex[t & 255] << 1) >> sh;
+  return neg ? -v : v;
+}
+function oplOsc(L, sr, A, B, gate){
+  const fld = (k, c, i) => { const v = L['o' + k + c]; return v == null || v !== v ? OPL_OPD[k - 1][i] : v; };
+  const mode = oplMode(A), fb = oplFb(B), C = OPL_CONN[mode], n = C.n, src = C.src, isOut = C.out;
+  const deep = (L.oAmD | 0) ? 25.6 : 5.33, vibK = Math.pow(2, ((L.oVbD | 0) ? 14 : 7) / 1200) - 1;
+  const wv = [], tl4 = [], kslS = [], arR = [], drR = [], rrR = [], slA = [], egt = [], ksr = [], am = [], vib = [], m2 = [];
+  let nc = 0;
+  for (let j = 0; j < n; j++){
+    const k = j + 1, g = (c, i, lo, hi) => Math.max(lo, Math.min(hi, Math.round(fld(k, c, i))));
+    m2.push(OPL_MULT[g('M', 0, 0, 15)] * 2); wv.push(g('W', 1, 0, 7)); tl4.push(g('L', 2, 0, 63) * 4); kslS.push([0, 2, 1, 4][g('K', 3, 0, 3)]);
+    arR.push(g('A', 4, 0, 15)); drR.push(g('D', 5, 0, 15)); const sl = g('S', 6, 0, 15); slA.push(sl === 15 ? 496 : sl * 16); rrR.push(g('R', 7, 0, 15));
+    egt.push(g('E', 8, 0, 1)); ksr.push(g('Q', 9, 0, 1)); am.push(g('T', 10, 0, 1)); vib.push(g('V', 11, 0, 1));
+    if (isOut[j]) nc++;
+  }
+  const gain = 1 / Math.sqrt(nc || 1) / 4096;
+  const att = new Float64Array(4).fill(511), st = new Int32Array(4), acc = new Int32Array(4), pinc = new Int32Array(4), kslA = new Int32Array(4),
+        rA = new Int32Array(4), rD = new Int32Array(4), rR = new Int32Array(4), out = new Int32Array(4);
+  let lastInc = -1, fp0 = 0, fp1 = 0, lfoA = 0, lfoV = 0, dcx = 0, dcy = 0, cnt = 0, released = false, cph = 0, y0 = 0, y1 = 0, vf = 1;
+  const offAt = isFinite(gate) ? Math.max(0, gate) * OPL_RATE : Infinity, step = OPL_RATE / sr;
+  const setPitch = inc => {   // block + F-number as the chip holds them, then the per-operator phase steps, key-scale values and rates
+    const f = Math.max(1, Math.min(inc * sr, 12000));
+    const b = Math.max(0, Math.min(7, Math.ceil(Math.log2(f / 48.4)))), fn = Math.max(1, Math.min(1023, Math.round(f * (1 << (20 - b)) / OPL_RATE)));
+    const kc = (b << 1) | (fn >> 9);
+    for (let j = 0; j < n; j++){
+      pinc[j] = ((fn << b) * m2[j]) >> 1;
+      const kv = Math.max(0, OPL_T.ksl[fn >> 6] - 8 * (7 - b)); kslA[j] = Math.min(511, kv * kslS[j]);
+      const rof = ksr[j] ? kc : kc >> 2, rateOf = r => r ? Math.min(63, r * 4 + rof) : 0;
+      rA[j] = rateOf(arR[j]); rD[j] = rateOf(drR[j]); rR[j] = rateOf(rrR[j]);
+    }
+  };
+  const chip = () => {
+    if (!released && cnt >= offAt){ released = true; for (let j = 0; j < n; j++) st[j] = 3; }
+    cnt++;
+    lfoA += 3.7 / OPL_RATE; if (lfoA >= 1) lfoA -= 1; lfoV += 6.1 / OPL_RATE; if (lfoV >= 1) lfoV -= 1;
+    const trem = (1 - Math.abs(2 * lfoA - 1)) * deep;
+    vf = 1 + (1 - Math.abs(2 * lfoV - 1)) * 2 * vibK - vibK;
+    let sum = 0;
+    for (let j = 0; j < n; j++){
+      let a = att[j];
+      switch (st[j]){
+        case 0: { const r = rA[j]; if (!r) break; if (r >= 60) a = 0; else a *= OPL_T.at[r]; if (a < 1){ a = 0; st[j] = 1; } break; }
+        case 1: { const r = rD[j]; if (r) a += OPL_T.dc[r]; if (a >= slA[j]){ a = slA[j]; st[j] = egt[j] ? 2 : 3; } break; }
+        case 3: { const r = rR[j]; if (r) a += OPL_T.dc[r]; if (a > 511) a = 511; break; }
+      }
+      att[j] = a;
+      const inc = vib[j] ? Math.round(pinc[j] * vf) : pinc[j];
+      acc[j] = (acc[j] + inc) & 0xFFFFF;
+      let p = acc[j] >> 10;
+      if (j === 0){ if (fb) p += (fp0 + fp1) >> (9 - fb); } else if (src[j] >= 0) p += out[src[j]] >> 1;
+      const tot = Math.min(511, (a | 0) + tl4[j] + kslA[j] + (am[j] ? trem | 0 : 0));
+      const y = oplOut(wv[j], p & 1023, tot);
+      out[j] = y; if (j === 0){ fp1 = fp0; fp0 = y; }
+      if (isOut[j]) sum += y;
+    }
+    const x = sum * gain, y = x - dcx + 0.995 * dcy; dcx = x; dcy = y;   // the chip's output is AC-coupled: a half-sine or abs wave must not leave an offset
+    return y;
+  };
+  return {
+    blk(t, env, inc){ if (inc !== lastInc){ lastInc = inc; setPitch(inc); } },
+    s(){ cph += step; while (cph >= 1){ cph -= 1; y0 = y1; y1 = chip(); } return y0 + (y1 - y0) * cph; }
+  };
+}
+/* Classic-sounding OPL patches, as register values (see oplPatch): [name, patch, layer fields, drum?]. A drum is a one-shot (AHD) layer; the
+   rest are ADSR layers at full sustain, so the operators' own envelopes (and release) shape the note. */
+const OPL_PRESETS = [
+  ['OPL AdLib bass', {a:0, fb:5, ops:[[1, 0, 20, 0, 15, 6, 5, 5, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 3, 6, 1, 0, 0, 0]]}, {tune:-24, rel:200, level:0.85}],
+  ['OPL organ', {a:1, fb:4, ops:[[2, 0, 10, 0, 15, 0, 0, 8, 1, 0, 0, 1], [1, 0, 0, 0, 15, 0, 0, 8, 1, 0, 0, 1]]}, {rel:120, level:0.9}],
+  ['OPL e-piano', {a:0, fb:1, ops:[[3, 0, 30, 2, 15, 9, 8, 7, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 5, 6, 0, 0, 0, 0]]}, {rel:500, level:0.75}],
+  ['OPL brass', {a:0, fb:6, ops:[[1, 0, 16, 0, 7, 3, 2, 7, 1, 0, 0, 0], [1, 0, 0, 0, 8, 3, 2, 7, 1, 0, 0, 1]]}, {rel:160, level:0.7}],
+  ['OPL bell', {a:0, fb:1, ops:[[0, 0, 18, 0, 15, 5, 6, 5, 0, 0, 0, 0], [3, 0, 0, 0, 15, 4, 12, 4, 0, 0, 0, 0]]}, {tune:12, rel:900, level:0.6}],
+  ['OPL 4-op lead', {a:2, fb:5, vb:1, ops:[[1, 0, 24, 0, 12, 4, 3, 6, 1, 0, 0, 0], [2, 0, 18, 0, 12, 4, 3, 6, 1, 0, 0, 0], [1, 1, 16, 0, 11, 4, 3, 6, 1, 0, 0, 0], [1, 0, 0, 0, 11, 3, 2, 6, 1, 0, 0, 1]]}, {rel:200, level:0.65}],
+  ['OPL kick', {a:0, fb:6, ops:[[1, 0, 10, 0, 15, 9, 15, 8, 0, 0, 0, 0], [1, 0, 0, 0, 15, 7, 15, 8, 0, 0, 0, 0]]}, {tune:-16, pAmt:26, pDec:45, atk:0.1, dec:260, level:0.9}, true],
+  ['OPL snare', {a:0, fb:7, ops:[[12, 6, 4, 0, 15, 9, 15, 9, 0, 0, 0, 0], [1, 2, 0, 0, 15, 8, 15, 9, 0, 0, 0, 0]]}, {tune:2, atk:0.1, dec:220, level:0.7}, true],
+];
+
 const pct = v => Math.round(v * 100) + '%';
 const noiseRate = (a) => a < 0.01 ? 'Full' : '÷' + (1 + Math.round(a*a*63));
 const noiseBits = (b) => b < 0.01 ? 'Off' : Math.round(16 - b*14) + ' bit';
@@ -4287,6 +4431,7 @@ const TYPES = [
   {id:'genesis', name:'FM Genesis',   fam:'fm',    a:'Algorithm',b:'Feedback', fa:v=>'ALG '+fmAlg(v,'genesis'), fb:pct},
   {id:'sb',      name:'FM SoundBlaster', fam:'fm', a:'Algorithm',b:'Feedback', fa:v=>'ALG '+fmAlg(v,'sb'),      fb:pct},
   {id:'arcade',  name:'FM Arcade',    fam:'fm',    a:'Algorithm',b:'Feedback', fa:v=>'ALG '+fmAlg(v,'arcade'),  fb:pct},
+  {id:'opl',     name:'FM OPL',       fam:'fm',    a:'Connection',b:'Feedback', fa:v=>OPL_MODES[oplMode(v)],     fb:v=>'FB ' + oplFb(v)},
   {id:'addsaw',  name:'Additive',     fam:'add',   a:'Partials',b:'Tilt',   fa:v=>String(1+Math.round(v*31)), fb:pct},
   {id:'addodd',  name:'Additive odd', fam:'add',   a:'Partials',b:'Tilt',   fa:v=>String(1+Math.round(v*31)), fb:pct},
   {id:'membrane',name:'Membrane',     fam:'add',   a:'Modes',   b:'Damp',   fa:v=>String(2+Math.round(v*10)), fb:pct},
@@ -4591,7 +4736,7 @@ function newOsc(L, sr, A, B, R){
   }
   return null;
 }
-function makeOsc(L, sr, pre){
+function makeOsc(L, sr, pre, gate){
   const A = L.a, B = L.b, R = rng(L.seed || 7);
   { const n = newOsc(L, sr, A, B, R); if (n) return n; }
   switch (L.type){
@@ -4623,6 +4768,7 @@ function makeOsc(L, sr, pre){
         s(inc){ const a = sinT(p + I * pb), b = sinT(p * ratio + I * pa); pa = a; pb = b; p += inc; return (a + b) * 0.5; }}; }
     // The standardized FM models: Algorithm (a) and Feedback (b) on a shared multi-operator engine.
     case 'fm4': case 'fm6': case 'genesis': case 'sb': case 'arcade': return fmOsc(L, A, B, FM_MODELS[L.type]);
+    case 'opl': return oplOsc(L, sr, A, B, gate == null ? Infinity : gate);   // key-off at the gate (an ADSR layer); a one-shot never releases
     case 'addsaw': case 'addodd': { const n = 1 + Math.round(A*31), odd = L.type === 'addodd', rs = [], am = [], dm = [];
       for (let k = 0; k < n; k++){ const r = odd ? 2*k + 1 : k + 1; rs.push(r); am.push(Math.pow(r, -(0.4 + B*1.6))); dm.push(k * 3); }
       return addOsc(rs, am, dm); }
@@ -4753,7 +4899,7 @@ function renderLayer(L, V, sr, out, N){
   let l1 = 0, l2 = 0, h1 = 0, h2 = 0, la1 = 0, la2 = 0, la3 = 0, lk = 2, ha1 = 0, ha2 = 0, ha3 = 0, hk = 2;
   const tEnd = layerLen(L, V) + 0.002;
   const preDur = Math.min(tEnd + 0.01, N / sr);
-  const osc = makeOsc(L, sr, L.type === 'plaits' ? plaitsPre(L, V, preDur, pA, ptau) : L.type === 'elements' ? elementsPre(L, V, preDur, pA, ptau) : L.type === 'waves' ? wavesPre(L, V, preDur, pA, ptau) : null);
+  const osc = makeOsc(L, sr, L.type === 'plaits' ? plaitsPre(L, V, preDur, pA, ptau) : L.type === 'elements' ? elementsPre(L, V, preDur, pA, ptau) : L.type === 'waves' ? wavesPre(L, V, preDur, pA, ptau) : null, adsr ? gate : Infinity);
   const gain = L.level * L.level, M = N - d0, BLK = 16;
   let ePrev = ampAt(0);
   const noMod = !(V.r1amt || V.r2amt || V.r3amt || V.r4amt || V.r5amt || V.r6amt || V.r7amt);   // no route has an amount: voiceMod would add only zeros (build 658: it built an object per block)
@@ -8881,6 +9027,21 @@ const P = {
   a:{l:'A', min:0, max:1, c:'lin', d:0},
   b:{l:'B', min:0, max:1, c:'lin', d:0},
 };
+// FM OPL rows (16 Dec 2026): oAmD / oVbD for the whole voice, then 12 per operator (o1M .. o4V), named as the chip's registers are.
+{ const onoff = (a, b) => v => v ? a : b, tlF = v => v ? '-' + (v * 0.75).toFixed(2).replace(/\.?0+$/, '') + ' dB' : '0 dB',
+    rtF = v => v ? String(v) : 'Off', ks = ['Off', '3 dB/oct', '1.5 dB/oct', '6 dB/oct'];
+  P.oAmD = {l:'Tremolo depth', min:0, max:1, c:'int', d:0, f:onoff('4.8 dB', '1 dB')}; P.oVbD = {l:'Vibrato depth', min:0, max:1, c:'int', d:0, f:onoff('14 cent', '7 cent')};
+  for (let k = 1; k <= 4; k++){ const d = OPL_OPD[k - 1], p = 'o' + k, nm = 'Op ' + k + ' ';
+    P[p + 'M'] = {l:nm + 'Mult', min:0, max:15, c:'int', d:d[0], f:v => '×' + OPL_MULT[Math.round(v)]};
+    P[p + 'W'] = {l:nm + 'Wave', min:0, max:7, c:'int', d:d[1], f:v => OPL_WAVES[Math.round(v)] + (v > 3 ? ' (OPL3)' : '')};
+    P[p + 'L'] = {l:nm + 'Level (TL)', min:0, max:63, c:'int', d:d[2], f:tlF};
+    P[p + 'K'] = {l:nm + 'Key scale', min:0, max:3, c:'int', d:d[3], f:v => ks[Math.round(v)]};
+    P[p + 'A'] = {l:nm + 'Attack rate', min:0, max:15, c:'int', d:d[4], f:rtF}; P[p + 'D'] = {l:nm + 'Decay rate', min:0, max:15, c:'int', d:d[5], f:rtF};
+    P[p + 'S'] = {l:nm + 'Sustain level', min:0, max:15, c:'int', d:d[6], f:v => v >= 15 ? '-93 dB' : v ? '-' + v * 3 + ' dB' : '0 dB'};
+    P[p + 'R'] = {l:nm + 'Release rate', min:0, max:15, c:'int', d:d[7], f:rtF};
+    P[p + 'E'] = {l:nm + 'Envelope', min:0, max:1, c:'int', d:d[8], f:onoff('Sustain', 'Percussive')};
+    P[p + 'Q'] = {l:nm + 'Key-scale rate', min:0, max:1, c:'int', d:d[9], f:onoff('On', 'Off')};
+    P[p + 'T'] = {l:nm + 'Tremolo', min:0, max:1, c:'int', d:d[10], f:onoff('On', 'Off')}; P[p + 'V'] = {l:nm + 'Vibrato', min:0, max:1, c:'int', d:d[11], f:onoff('On', 'Off')}; } }
 const VP = {
   level:{l:'Level', min:-36, max:6, c:'half', d:0, f:v => (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'},
   tune:{l:'Tune', min:-24, max:24, c:'int', d:0, f:st},
@@ -10268,6 +10429,16 @@ section('Resonator', ['eGeo','eBright','eDamp','ePos','eSpace'], s => {
   const st = el('div', 'readout'); st.style.paddingLeft = '0'; st.textContent = 'Resonator plays while the pad’s Gate is held. Contour shapes the exciter envelope; Space adds its reverb. Based on Elements by Mutable Instruments (MIT).'; s.append(st);
 });
 const elResSec = secs.lastChild;
+// FM OPL: one operator's twelve registers at a time (Operator 1..4); operators 3 and 4 only matter in the 4-op connections
+let oplOp = 1, oplUpd = () => {};
+const oplMade = section('FM OPL', ['oAmD', 'oVbD'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
+  const first = s.children[1], orow = el('div', 'segrow'); orow.append(el('span', null, 'Operator')); const og = el('div', 'seg'); orow.append(og); s.insertBefore(orow, first);
+  const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => oplOp, v => { oplOp = v; oplUpd(); });
+  oplUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp; };
+  s.append(el('p', 'note', 'A Yamaha OPL2 / OPL3 style voice: Connection picks 2-op FM, 2-op AM or one of the four OPL3 4-op types; Feedback is op 1’s self-feedback. Each operator has the chip’s registers (op 1 modulates op 2; ops 3 and 4 only in the 4-op types). It runs at the chip’s 49716 Hz with its log-sine and exponent tables, so it keeps the chip’s 13-bit steps and its floor.'));
+  oplUpd();
+});
+const oplSec = secs.lastChild;
 const pitchRows = section('Pitch', ['tune','fine','pAmt','pDec'], s => { const ro = el('div', 'readout'); ro.id = 'pitchRO'; s.append(ro); });
 const ampRows = section('Amp', [], s => {
   const sr = el('div', 'segrow'); sr.append(el('span', null, 'Shape')); const sg = el('div', 'seg'); sr.append(sg); s.append(sr);
@@ -12811,6 +12982,9 @@ function factoryVoicePresets(){
     ['owls rim comb', () => PD('owls rim comb', [{type:'white', burst:2, spacing:3, atk:0.05, dec:25, hpCut:2500, lpCut:12000, level:0.7}, {type:'metal', a:0.5, b:0.5, tune:44, atk:0.05, dec:18, hpCut:2000, level:0.5}], {level:6})],
     ['owls rim blip', () => PD('owls rim blip', [{type:'square', tune:31, atk:0.05, dec:14, lpCut:6000, level:0.8}, {type:'sine', tune:43, atk:0.05, dec:10, level:0.6}], {level:6, tune:12})],
   ]],
+  // FM OPL (16 Dec 2026): classic AdLib / Sound Blaster style patches made from the chip's registers (see OPL_PRESETS), the last group so saved Recent picks keep their places
+  ['FM OPL', OPL_PRESETS.map(([n, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, oplPatch(p), x)], {len:2})
+    : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, oplPatch(p), x)], {len:6})])],
   ]);
 }
 // Layer presets: tagged with the pad pitch they were written for (vt: 0 = a drum pad, 24 = a synth slot), so a
@@ -12848,6 +13022,8 @@ function factoryLayerPresets(){
     ['Pluck string', {mode:'ADSR', type:'karplus', a:0.6, b:0.5, atk:0.5, dec:1500, sus:0.6, rel:400, level:0.8}],
     ['Air noise', {mode:'ADSR', type:'pink', atk:300, dec:800, sus:0.5, rel:800, hpCut:2000, lpCut:9000, level:0.2}],
   ].map(([n, l]) => [n, l, 24])],
+  ['FM OPL layers', OPL_PRESETS.filter(q => !q[3]).map(([n, p, x]) => [n, Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, oplPatch(p), x), 24])],
+  ['FM OPL drum layers', OPL_PRESETS.filter(q => q[3]).map(([n, p, x]) => [n, Object.assign({mode:'AHD'}, oplPatch(p), x), 0])],
   ];
 }
 let fvpCache = null, flpCache = null;
@@ -15029,6 +15205,7 @@ function refreshLayer(){
   plSec.hidden = !isPl; elExSec.hidden = elResSec.hidden = !isEl; srcRows.a.r.hidden = srcRows.b.r.hidden = isPl || isEl || isWv;
   { const two = TWO_B[L.type], rb = srcRows.b; rb.r.classList.toggle('two', !!two); rb.host.hidden = !two;
     if (two){ rb.host.setAttribute('aria-label', T.b); if (rb.kind !== L.type){ rb.kind = L.type; rb.twoNames(two); } rb.seg(); } }
+  oplSec.hidden = L.type !== 'opl'; if (L.type === 'opl'){ oplEnsure(L); oplUpd(); }
   wtSec.hidden = L.type !== 'wavetable'; vintSec.hidden = L.type !== 'sample'; lpSec.hidden = L.type !== 'sample'; $('bEditSmp').hidden = !(L.type === 'sample' && L.sample && L.sample.data); $('bSyncLines').hidden = $('bEditSmp').hidden;
   wvSec.hidden = !isWv;
   if (isWv){ $('wvBus').value = String(L.wBus || 1); $('wvStat').textContent = wvStatus(); }
@@ -15566,11 +15743,19 @@ function randLayer(L, keepOn){
   const t = pick(TYPES.filter(t => t.id !== 'sample' && t.id !== 'grains')), fam = t.fam;
   Object.assign(L, freshLayer(), {on:true, type:t.id, a:Math.random(), b:Math.random(), level:rnd(0.5, 0.9)});
   L.tune = fam === 'noise' ? rint(-12, 24) : rint(-12, 30);
+  if (t.id === 'opl') oplRandom(L);
   if (Math.random() < 0.6){ L.pAmt = Math.round(rnd(2, 36)) * (Math.random() < 0.9 ? 1 : -1); L.pDec = Math.round(logr(8, 400)); }
   lnClear(L); L.atk = Math.round(logr(0.1, 8) * 10) / 10; L.hold = Math.random() < 0.25 ? Math.round(logr(1, 80)) : 0; L.dec = Math.round(logr(25, 900));
   if (Math.random() < 0.5){ L.lpCut = Math.round(logr(300, 16000)); L.lpRes = rnd(0, 0.7); L.lpEnv = rnd(0, 0.8); L.fDec = Math.round(logr(10, 600)); }
   if (Math.random() < 0.4){ L.hpCut = Math.round(logr(40, 6000)); L.hpRes = rnd(0, 0.5); }
   if (fam === 'noise' && Math.random() < 0.2){ L.burst = rint(2, 4); L.spacing = Math.round(rnd(6, 16)); }
+}
+function oplRandom(L){   // random FM OPL: a plausible chip patch (a connection, feedback, then each operator's registers)
+  oplEnsure(L); L.a = rint(0, 5) / 5; L.b = rint(0, 7) / 7; L.oAmD = rint(0, 1); L.oVbD = rint(0, 1);
+  const four = oplMode(L.a) >= 2;
+  for (let k = 1; k <= (four ? 4 : 2); k++){ const p = 'o' + k, carrier = k === (four ? 4 : 2);
+    Object.assign(L, {[p + 'M']:pick([1, 1, 2, 2, 3, 4, 5, 6, 8, 12]), [p + 'W']:pick([0, 0, 0, 1, 2, 3, 4, 5, 6, 7]), [p + 'L']:carrier ? rint(0, 6) : rint(6, 40), [p + 'K']:pick([0, 0, 1, 2, 3]),
+      [p + 'A']:pick([15, 15, 14, 12, 9]), [p + 'D']:rint(3, 10), [p + 'S']:rint(0, 10), [p + 'R']:rint(4, 9), [p + 'E']:rint(0, 1), [p + 'Q']:rint(0, 1), [p + 'T']:Math.random() < 0.2 ? 1 : 0, [p + 'V']:Math.random() < 0.2 ? 1 : 0}); }
 }
 function randVoice(v){
   const smp = v.layers.map(l => l.sample);
@@ -40034,6 +40219,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [838, '16 Dec', ['Android app: SAVE (the SAVE key, Ctrl/⌘+S, File → Save) now writes the song back to its file in the background: no dialog, a short “Saved name” note. Only the first save of a new song and Save as show the system dialog; if a quiet save is not possible you get the dialog and the reason. A file changed outside the app asks Overwrite or Save as. Settings → App → Saving turns it off.']],
+  [837, '16 Dec', ['New engine: FM OPL, a Yamaha OPL2 / OPL3 style FM voice: 2-op FM or AM and the four OPL3 4-op connections, op 1 feedback 0–7, each operator’s chip registers (MULT, the 8 waveforms, level, key scaling, ADSR rates, tremolo, vibrato), with the chip’s grainy output. Eight AdLib-style presets (bass, organ, e-piano, brass, bell, 4-op lead, kick, snare) under FM OPL.']],
   [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.', 'Flat grip keys: SOLO / MUTE are in the GEN row (nearer the thumb) and SEMI- / SEMI+ beside SAVE; a key shown on two screens now sits in the same place on all of them (SCR, - +, ‹ ›, CLR move no more on Song; Song-only keys take the free slots).', 'Arrange dock: its own 1 px box, in from the column edges, on the page background, its bottom on the line above the status line; the Arrange focus frame goes round the part above the dock only; the empty space under the cards holds the dancing dogs (still when stopped; hidden with Show animations off, reduced motion or under 60 px of room).']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],
