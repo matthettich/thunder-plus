@@ -466,7 +466,7 @@ int thunder_live_loop(thunder_live* L, int has, int y0, int y1, int64_t at);
 /* CONTROL. The tempo (with no sequencer running the command is dropped and counted in stats.cmds_no_seq) (Seq::setBpm: a value that is not finite or not > 0 is E_ARG here; one finite and positive is clamped to [1e-3, 1e6] by the Seq and counted in Seq::badSets). Heard from the Seq's next step after `at`. */
 int thunder_live_bpm(thunder_live* L, double bpm, int64_t at);
 
-/* CONTROL. The sequencer's look-ahead in seconds, 0.05 .. 2 (SongRenderer::lead). Default 0.10 (it was 0.25: the old JS core's figure); the page currently sends 0.25, 0.6 for 1.5 s after PLAY, up to 1.2 hidden. NOT the MIDI outbox's (thunder_live_midi_lead). */
+/* CONTROL. The sequencer's look-ahead in seconds, 0.05 .. 2 (SongRenderer::lead). Default 0.25; the page sends 0.25 for the first 1.5 s of a play, then 0.10, 1.2 hidden. NOT the MIDI outbox's (thunder_live_midi_lead). */
 int thunder_live_lead(thunder_live* L, double seconds, int64_t at);
 
 /* CONTROL. PERFORM's live state (with no sequencer running the command is dropped and counted in stats.cmds_no_seq): what = THUNDER_LIVE_PERF_XF (v: the crossfader, finite), _MACRO (index 0 .. 7, v finite), _FILL (v 0 / 1). Heard from the Seq's next step after `at`. */

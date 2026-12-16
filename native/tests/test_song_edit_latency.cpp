@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
   // (song_publish ~17 ms here, 50 on a phone) and a margin; the sweep prints the smallest N heard on time. No late or dropped event at any of them.
   const double secs = noteAt0 + 2.0, kMargin = 0.060;
   const double Ns[] = {0.60, 0.40, 0.30, 0.25, 0.20, 0.17, 0.15, 0.13, 0.11, 0.09, 0.07, 0.05};
-  const double leads[] = {0.25, 0.0 /* the default */};
+  const double leads[] = {0.25, 0.10};   // set through thunder_live_lead, as the page does
   double smallest[2] = {1e9, 1e9}, defLead = 0.10; (void)defLead;
   int fail = 0;
   for (int li = 0; li < 2; li++) {
