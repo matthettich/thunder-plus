@@ -78,6 +78,8 @@ object TextCodec {
     }
 
     /** null when [text] is not valid Unicode (a lone surrogate would be written as "?" and change the song). */
+    fun hasBom(b: ByteArray): Boolean = b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte()
+
     fun encode(text: String, bom: Boolean): ByteArray? {
         val body = try {
             val enc = Charsets.UTF_8.newEncoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -106,6 +108,25 @@ data class Grant(val uri: String, val time: Long)
 object GrantRules {
     fun toRelease(grants: List<Grant>, keep: Set<String>, maxFiles: Int): List<String> =
         grants.filter { it.uri !in keep }.sortedByDescending { it.time }.drop(maxFiles).map { it.uri }
+}
+
+/**
+ * QUICK SAVE (build 836): the page saves in place (`file.save {uri,text,force,mtime,size}`) with no dialog. After an app relaunch the shell's in-memory sessions are empty, so a save opens its session lazily from the
+ * persisted URI grant; the page sends the stamp it saw when it opened / last saved the file (`mtime`, `size`) so a change made while the app was closed is still seen as a conflict. Pure (JVM-tested).
+ */
+enum class LazyOpen { OK, NO_GRANT, GONE }
+object QuickSave {
+    /** Does the persisted grant [grant] cover [uri]? The file itself, or a document inside a granted folder tree (content://auth/tree/ID covers content://auth/tree/ID/document/DOC). */
+    fun covers(grant: String, uri: String): Boolean = grant == uri || (uri.startsWith("$grant/document/") && grant.contains("/tree/") && !grant.contains("/document/"))
+
+    /** May a save with no session go on? Needs a persisted WRITE grant and a file that is still there. */
+    fun lazyOpen(writeGrant: Boolean, now: Stamp?): LazyOpen = when { !writeGrant -> LazyOpen.NO_GRANT; now == null -> LazyOpen.GONE; else -> LazyOpen.OK }
+
+    /** The stamp the lazy session starts from: what the page last saw ([hintMtime] 0 / [hintSize] -1 = unknown) so a change made while the app was closed is a conflict; else the file as it is now. */
+    fun lazyStamp(hintMtime: Long, hintSize: Long, now: Stamp): Stamp = if (hintMtime > 0 || hintSize >= 0) Stamp(if (hintMtime > 0) hintMtime else 0L, if (hintSize >= 0) hintSize else -1L) else now
+
+    /** The grants the trim must never release: the folder trees and the song the page is working on (the one a SAVE writes without asking). */
+    fun pinned(trees: Collection<String>, current: String?): Set<String> = if (current.isNullOrEmpty()) trees.toSet() else trees.toSet() + current
 }
 
 /** H3-1 .. H3-4: the limits and the decisions of a save (pure). */

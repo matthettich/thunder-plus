@@ -104,7 +104,7 @@ object SongFiles {
             "file.read" -> reply(id, readSample(ctx, j.optString("uri")))
             "file.save" -> {
                 val bad = SaveRules.refuseText(j.has("text") && !j.isNull("text"), j.optString("text"))   // H3-2
-                reply(id, if (bad != null) FileProtocol.error(bad).put("noText", true) else save(ctx, j.optString("uri"), j.optString("text"), j.optBoolean("force", false)))
+                reply(id, if (bad != null) FileProtocol.error(bad).put("noText", true) else save(ctx, j.optString("uri"), j.optString("text"), j.optBoolean("force", false), j.optLong("mtime", 0L), j.optLong("size", -1L)))
             }
             "file.saveAs" -> {
                 val bad = SaveRules.refuseText(j.has("text") && !j.isNull("text"), j.optString("text"))
@@ -178,6 +178,9 @@ object SongFiles {
         } }
     }
 
+    /** QUICK SAVE: the file the page is working on (opened or saved last): its grant is never trimmed, and it survives a relaunch (the next SAVE writes it without asking). */
+    private fun setCurrent(ctx: Context, key: String) { try { prefs(ctx).edit().putString("currentSong", key).apply() } catch (e: Exception) { Log.i(TAG, "current: $e") } }
+
     // ---- persisted grants (H3-7) -----------------------------------------------------------------------------------------------------------------------------------------------------
 
     private fun releaseTree(ctx: Context, tree: String?) {
@@ -191,7 +194,7 @@ object SongFiles {
     /** Gives back persisted grants of files opened earlier (all but the newest [MAX_FILE_GRANTS]); the songs and samples folder grants stay. */
     private fun trimGrants(ctx: Context) {
         try {
-            val keep = listOf("songsTree", "samplesTree").mapNotNull { prefs(ctx).getString(it, null) }.toSet()
+            val keep = QuickSave.pinned(listOf("songsTree", "samplesTree").mapNotNull { prefs(ctx).getString(it, null) }, prefs(ctx).getString("currentSong", null))   // QUICK SAVE: the song being worked on keeps its grant, however many files were opened since
             val all = cr(ctx).persistedUriPermissions.map { Grant(it.uri.toString(), it.persistedTime) }
             for (g in GrantRules.toRelease(all, keep, MAX_FILE_GRANTS)) try { cr(ctx).releasePersistableUriPermission(Uri.parse(g), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
         } catch (e: Exception) { Log.i(TAG, "trim: $e") }
@@ -259,6 +262,7 @@ object SongFiles {
         sessions[key] = sess
         val s = sess.stamp
         Recovery.tracker.onOpened(key)
+        setCurrent(ctx, key)
         return JSONObject().put("ok", true).put("uri", key).put("name", name).put("text", d.text).put("mtime", s.mtime).put("size", s.size)
     }
 
@@ -290,11 +294,26 @@ object SongFiles {
         } catch (e: Exception) { return Overwrite(FileProtocol.error("write failed: $e"), opened) }
     }
 
+    /** QUICK SAVE: a save for a file with no session (the app was relaunched since it was opened): the session is opened from the persisted grant and the stamp the page last saw. Pair: the session, or the error reply (`noSession`, `noGrant` / `gone`). */
+    private fun lazySession(ctx: Context, key: String, uri: Uri, hintMtime: Long, hintSize: Long): Pair<Session?, JSONObject?> {
+        val granted = try { cr(ctx).persistedUriPermissions.any { it.isWritePermission && QuickSave.covers(it.uri.toString(), key) } } catch (e: Exception) { false }
+        val now = if (granted) stampOf(ctx, uri) else null
+        when (QuickSave.lazyOpen(granted, now)) {
+            LazyOpen.NO_GRANT -> return Pair(null, FileProtocol.error("the app no longer has permission to write this file").put("noSession", true).put("noGrant", true))
+            LazyOpen.GONE -> return Pair(null, FileProtocol.error("the file is gone or cannot be read").put("noSession", true).put("gone", true))
+            LazyOpen.OK -> {}
+        }
+        val bom = try { cr(ctx).openInputStream(uri)?.use { st -> val h = ByteArray(3); val n = st.read(h); n == 3 && TextCodec.hasBom(h) } ?: false } catch (e: Exception) { false }
+        val sess = Session(QuickSave.lazyStamp(hintMtime, hintSize, now!!), bom, nameOf(ctx, uri))
+        sessions[key] = sess
+        return Pair(sess, null)
+    }
+
     /** Save in place. Refused with {changed:true} when the file is not what the page opened (unless [force]). H3-1: no verified private backup of the old content, no save (`noBackup`); not enough room (`noSpace`), no save; the new
      *  bytes are written only after the backup exists; a failed or short write puts the backup back at once (`restored`), so a song is never left truncated. */
-    private fun save(ctx: Context, key: String, text: String, force: Boolean): JSONObject {
+    private fun save(ctx: Context, key: String, text: String, force: Boolean, hintMtime: Long = 0L, hintSize: Long = -1L): JSONObject {
         val uri = Uri.parse(key)
-        val s = sessions[key] ?: return FileProtocol.error("this file was not opened through the shell (open it again, or save as)").put("noSession", true)
+        val s = sessions[key] ?: run { val g = lazySession(ctx, key, uri, hintMtime, hintSize); g.first ?: return g.second!! }
         val bytes = TextCodec.encode(text, s.bom) ?: return FileProtocol.error("the song contains text that is not valid Unicode")
         if (bytes.size > MAX_TEXT) return FileProtocol.error("the song is bigger than ${MAX_TEXT shr 20} MiB: not saved")
         val now = stampOf(ctx, uri)
@@ -314,7 +333,7 @@ object SongFiles {
         if (failure == null) {
             val after = stampOf(ctx, uri)
             if (after != null && after.size >= 0 && after.size != bytes.size.toLong()) failure = FileProtocol.error("the file on disk has ${after.size} bytes, expected ${bytes.size}: not saved completely").put("short", true)
-            else { s.stamp = after ?: Stamp(0, bytes.size.toLong()); Recovery.onSaved(ctx, key); return JSONObject().put("ok", true).put("uri", key).put("name", s.name).put("mtime", s.stamp.mtime).put("size", bytes.size) }
+            else { s.stamp = after ?: Stamp(0, bytes.size.toLong()); Recovery.onSaved(ctx, key); setCurrent(ctx, key); return JSONObject().put("ok", true).put("uri", key).put("name", s.name).put("mtime", s.stamp.mtime).put("size", bytes.size) }
         }
         // the write failed or came out short: put the previous content back now (the file may have been truncated)
         if (old != null && (w.opened || failure!!.optBoolean("short", false))) {
@@ -371,6 +390,7 @@ object SongFiles {
         val st = stampOf(ctx, uri) ?: Stamp(0, bytes.size.toLong())
         sessions[key] = Session(st, bom, name)
         Recovery.onSaved(ctx, key)
+        setCurrent(ctx, key)
         return JSONObject().put("ok", true).put("uri", key).put("name", name).put("mtime", st.mtime).put("size", bytes.size)
     }
 

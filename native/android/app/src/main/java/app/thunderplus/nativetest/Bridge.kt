@@ -116,7 +116,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
         when (j.optString("t")) {
             "hello" -> { LiveBridge.endSession(); Recovery.tracker.onHello(); Recovery.announce(activity); sendToPage(JSONObject().put("t", "reply").put("id", j.optInt("id")).put("v", 1).put("core", "n0-test")
                 .put("caps", JSONObject().put("nativeAudio", true).put("midi", false).put("link", false).put("plugins", false)
-                    .put("inputs", false).put("render", false).put("files", true)).toString()) }
+                    .put("inputs", false).put("render", false).put("files", true).put("quickSave", true)).toString()) }
             "put.header" -> { header = j; if (j.optInt("o") == 0) putStartNs = System.nanoTime() }
             "info" -> sendToPage(JSONObject().put("t", "reply").put("id", j.optInt("id")).put("info", NativeEngine.nativeInfo()).toString())
             else -> n0Cmds.execute { try { ThunderHost.command(activity, s) } catch (e: Exception) { } }   // ANR fix (25 Nov): "open" / "play" may wait for the live engine's shutdown: never on the main thread (one thread, so the order is kept)
