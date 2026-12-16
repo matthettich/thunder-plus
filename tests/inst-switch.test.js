@@ -30,13 +30,11 @@ for (const [w, h, fg, dpr, mob] of [[843, 543, '1', 2.625, true], [475, 694, '0'
       const box = id => P.evaluate(i => { const e = document.getElementById(i), r = e.getBoundingClientRect(), s = document.querySelector('.tscr').getBoundingClientRect(); return { w:r.width, h:r.height, l:r.left, r:r.right, sl:s.left, sr:s.right, vis:!!e.offsetParent }; }, id);
       for (const id of ['tInstPrev', 'tInstPick', 'tInstNext']) { const b = await box(id); assert.ok(b.vis, id + ' visible'); assert.ok(b.w >= 39.5 && b.h >= 39.5, `${id} ${b.w}x${b.h} >= 40`); assert.ok(b.l >= b.sl - 1 && b.r <= b.sr + 1, id + ' inside the screen'); }
       assert.match(await P.evaluate(() => document.getElementById('tInstPick').textContent), /^02 /);
-      await P.screenshot({ path: `/home/claude/wt-inst-shots/inst-${w}x${h}.png` });
       await P.click('#tInstNext'); assert.equal(await app(P, 'cInst'), 3); assert.match(await P.evaluate(() => document.getElementById('tInstPick').textContent), /^03 /);
       await P.click('#tInstPrev'); await P.click('#tInstPrev'); assert.equal(await app(P, 'cInst'), 1);
       await P.click('#tInstPick'); await P.waitForTimeout(150);
       const L = await P.evaluate(() => { const items = [...document.querySelectorAll('#fxPickList .fpi')]; return { n:items.length, on:items.findIndex(i => i.classList.contains('on')), now:items.findIndex(i => i.querySelector('i')), h:Math.min(...items.map(i => i.getBoundingClientRect().height)), txt:items.slice(0, 3).map(i => i.textContent), title:document.getElementById('fxPickT').textContent, open:!document.getElementById('fxPick').hidden }; });
       assert.ok(L.open && L.title === 'INSTRUMENT' && L.n >= 16, JSON.stringify(L)); assert.equal(L.on, 1); assert.equal(L.now, 1); assert.ok(L.h >= 39.5, 'rows >= 40 px: ' + L.h);
-      await P.screenshot({ path: `/home/claude/wt-inst-shots/inst-${w}x${h}-list.png` });
       await P.evaluate(() => document.querySelectorAll('#fxPickList .fpi')[5].dispatchEvent(new PointerEvent('pointerdown', { bubbles:true, pointerId:1, clientX:50, clientY:50, pointerType:'mouse' })));
       await P.evaluate(() => document.querySelectorAll('#fxPickList .fpi')[5].dispatchEvent(new PointerEvent('pointerup', { bubbles:true, pointerId:1, clientX:50, clientY:50, pointerType:'mouse' })));
       assert.equal(await app(P, 'cInst'), 5); assert.equal(await P.evaluate(() => document.getElementById('fxPick').hidden), true, 'closed after a pick');
