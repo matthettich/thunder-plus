@@ -58,3 +58,8 @@ test('SPACE size maps to at most 0.90 (index.html, chains and waves worklets)', 
   for (const f of ['chains/chains-worklet.js', 'waves/waves-worklet.js']) assert.match(require('./helpers').read(f), /const SPACE_SIZE_MAX = 0\.90;/, f);
   assert.doesNotMatch(src, /SPACE_SIZE_MAX = 0\.99/);
 });
+
+test('build 833: in Flat grip the tracker tabs / tempo / rows / REC in the top bar show only on the Tracker screen', () => {
+  const src = require('./helpers').read('index.html');
+  assert.match(src, /:root\[data-unfold="flatgrip"\] body\.mob:not\(\.trkv\) \.top :is\(#tTabs, #tClk, #tRowsBar, #tRecBar\)\{display:none\}/);
+});

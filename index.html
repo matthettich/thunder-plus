@@ -1671,6 +1671,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top #tSong{padding:0 6px; min-width:0}
 :root[data-unfold="flatgrip"] body.mob .top .tcpu{min-width:0; padding-inline:4px; width:46px}
 :root[data-unfold="flatgrip"] body.mob .top :is(#tClk, #tRowsBar, #tRecBar){flex:none}
+:root[data-unfold="flatgrip"] body.mob:not(.trkv) .top :is(#tTabs, #tClk, #tRowsBar, #tRecBar){display:none}   /* build 833: the tracker's tabs, tempo, rows and REC only on the Tracker screen (Synth / Chains / Waves have their own), as the folded row does */
 /* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
