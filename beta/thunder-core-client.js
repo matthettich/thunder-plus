@@ -393,12 +393,12 @@
     if (NC.pendBpm != null) { var b = NC.pendBpm; NC.pendBpm = null; NC.bpm(b); }
     lead(true);
   }
-  // The look-ahead as coreLead does it: 0.6 s for the first 1.5 s, then 0.25 (the screen off: growing to 1.2 s). The shell may ignore it.
+  // The look-ahead as coreLead does it: 0.25 s for the first 1.5 s, then 0.10 (build 835: was 0.6 / 0.25; the screen off: growing to 1.2 s). The shell may ignore it.
   function lead(first) {
     clearTimeout(leadT); leadT = 0; if (!playSent) return;
-    if (first) { send({ t: 'lead', s: 0.6 }); leadT = setTimeout(function () { lead(false); }, 1500); return; }
+    if (first) { send({ t: 'lead', s: 0.25 }); leadT = setTimeout(function () { lead(false); }, 1500); return; }
     var hidden = typeof document !== 'undefined' && document.hidden;
-    if (!hidden) { send({ t: 'lead', s: 0.25 }); return; }
+    if (!hidden) { send({ t: 'lead', s: 0.10 }); return; }
     var s = 0.25; (function up() { if (!playSent || !document.hidden) return; s = Math.min(1.2, s + 0.2); send({ t: 'lead', s: s }); if (s < 1.2) leadT = setTimeout(up, 200); })();
   }
   function onVisible() { quietUntil = nowMs() + 3000; if (playSent) lead(false); }
