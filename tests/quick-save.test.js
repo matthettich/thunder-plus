@@ -1,4 +1,4 @@
-// QUICK SAVE (build 837, Android app): SAVE writes the file the song came from / was last saved to with no dialog (the shell's file.save through NC.fileSave); the first save of a song and Save as use the system picker
+// QUICK SAVE (build 838, Android app): SAVE writes the file the song came from / was last saved to with no dialog (the shell's file.save through NC.fileSave); the first save of a song and Save as use the system picker
 // (NC.fileSaveAs); a conflict asks Overwrite / Save as; an old shell (no caps.quickSave) or the switch off keeps the download path. The real functions are cut out of index.html and run in a vm with a stubbed shell (tc.ask).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
@@ -33,7 +33,7 @@ function rig({ caps = { files: true, quickSave: true }, store = {}, quick = true
       return Promise.resolve({}); } };
   sb.thunderCore = tc; vm.createContext(sb); vm.runInContext(CLIENT, sb, { filename: 'thunder-core-client.js' });
   const NC = sb.__thunderClient;
-  const host = { S: () => ({ name: 'x' }), songVer: () => 1, aset: { core: 'native' }, toast() {}, tpLog() {}, pbLog() {}, now: () => 5000, prerender() {}, build: () => 837, vars: () => ({}), title: () => 'x', lxp: () => 0, perf: () => null, blocked: () => '', prep() {},
+  const host = { S: () => ({ name: 'x' }), songVer: () => 1, aset: { core: 'native' }, toast() {}, tpLog() {}, pbLog() {}, now: () => 5000, prerender() {}, build: () => 838, vars: () => ({}), title: () => 'x', lxp: () => 0, perf: () => null, blocked: () => '', prep() {},
     begin: (mode, o) => o || {}, fallback() {}, stopped() {}, row() {}, note() {}, notesWant: () => true, metro: () => ({ on: false, lvl: 0.6 }), lowLat: () => true, clkIn: () => false, fileOpened: async () => true };
   const picks2 = { yes: 0 }; let askAnswer = 0; const asks = [];
   Object.assign(sb, { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },

@@ -1739,7 +1739,7 @@
     return tc.ask({ t: 'file.open', uri: String(uri) }, 30000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
   };
 
-  /* ---- build 837: QUICK SAVE. Save in place with no dialog (the shell's file.save: conflict check, backup, size check) and Save as through the system picker (file.saveAs {dialog:true}). Behind hello caps.quickSave (an older app lacks it: the page keeps the download path). ---- */
+  /* ---- build 838: QUICK SAVE. Save in place with no dialog (the shell's file.save: conflict check, backup, size check) and Save as through the system picker (file.saveAs {dialog:true}). Behind hello caps.quickSave (an older app lacks it: the page keeps the download path). ---- */
   NC.quickSaveOn = function () { return filesCap() && !!tc && !!NC.caps && NC.caps.quickSave === true; };
   /** SAVE: the shell writes [text] over the file at [uri]. o: {force, mtime, size} (force = overwrite a changed file; mtime / size = what the page last saw, for a file saved before a relaunch). Resolves {ok, uri, name, mtime, size} or {ok:false, error, changed?, gone?, noSession?, noGrant?}. */
   NC.fileSave = function (uri, text, o) {
