@@ -810,7 +810,7 @@ MAPF(m_1raw) { (void)c; o[0] = p[0]; }
 MAPF(m_pshift) { (void)c; o[0] = i32(p[0]); o[1] = p[1]; o[2] = p[2]; o[3] = p[3]; }
 MAPF(m_ladder) { (void)c; o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = i32(p[3]); o[4] = p[4]; }
 MAPF(m_xmod) { (void)c; o[0] = p[0]; o[1] = p[1]; o[2] = p[4]; o[3] = p[5]; o[4] = i32(p[2]); o[5] = i32(p[3]); o[6] = p[6]; }
-MAPF(m_space) { (void)c; o[0] = jmin(p[0], .99); for (int k = 1; k < 8; k++) o[k] = p[k]; }
+MAPF(m_space) { (void)c; o[0] = jmin(p[0], .90); for (int k = 1; k < 8; k++) o[k] = p[k]; }
 MAPF(m_comb) { (void)c; o[0] = 440 * js_pow(2, (i32(p[0]) - 69) / 12.0); o[1] = p[1]; o[2] = p[2]; o[3] = p[3]; o[4] = p[4]; }
 MAPF(m_tgate) {
   static const double dv[6] = {0.125, 0.16666667, 0.25, 0.33333333, 0.5, 1}, pt[9] = {65535, 21845, 43690, 18761, 22235, 54749, 4879, 4353, 5193};
