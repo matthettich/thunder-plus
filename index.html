@@ -1631,12 +1631,13 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdb{flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc{flex:none; border:1px solid var(--line); background:var(--panel); padding:3px 5px 4px; cursor:pointer}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.off{opacity:.45}
-/* build 836 (owner): the empty space under the cards holds the dancing dogs (the Song stage's own SVG, cloned once; fgdFun in the script). Sized to the space; hidden when it is under ~60 px high */
-:root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; padding:0 6px 4px; pointer-events:none}
+/* build 840 (owner): the empty space under the cards holds the current track's effect animations (the FX bar's own, drawn by fxAnimDraw / fxSpringDraw), one tile per animated effect. Sized to the space; hidden when it is under ~60 px high */
+:root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; gap:6px; overflow:hidden; padding:0 6px 4px; pointer-events:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdfun[hidden]{display:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdfun.sm{visibility:hidden}
-:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs{width:auto; height:100%; max-width:100%; max-height:100%; color:var(--ink); --dk-ink:var(--ink); --dk-fill:var(--panel)}
-:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs.idle :is(.bob, .tail){animation:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdan{position:relative; flex:1 1 0; min-width:0; max-width:200px; border:1px solid var(--line); background:var(--panel); color:var(--ink); overflow:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdan canvas{position:absolute; left:0; top:0; width:100%; height:100%; display:block; opacity:.6}
+:root[data-unfold="flatgrip"] #fgDock .fgdan small{position:absolute; left:3px; top:1px; max-width:calc(100% - 6px); font-size:9px; font-weight:700; letter-spacing:.03em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 :root[data-unfold="flatgrip"] #fgDock .fgdt{display:flex; justify-content:space-between; gap:6px; font-weight:700; letter-spacing:.03em; margin-bottom:3px; white-space:nowrap; overflow:hidden}
 :root[data-unfold="flatgrip"] #fgDock .fgdt b{min-width:0; overflow:hidden; text-overflow:clip}
 :root[data-unfold="flatgrip"] #fgDock .fgdt em{font-style:normal; font-weight:400; color:var(--muted); flex:none}
@@ -34402,14 +34403,12 @@ function stageLayout(){
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
-var fgdFunSvg = null, fgdFunOn = false;   // the ARRANGE DOCK's dogs (build 836): their SVG and whether they are shown with room
+var fgdFunOn = false;   // the ARRANGE DOCK's effect animations (build 840): shown with room
 // Dogs: arms up and dancing while the song plays, a slow breath and a lazy tail when it stops.
 function dogsState(){
   const d = $('tStageDogs').querySelector('.dogs'), on = !!tp.on, dr = stgKindNow === 'drum';
   d.classList.toggle('drum', dr); d.classList.toggle('dance', on && !dr); d.classList.toggle('idle', !on);
   if (!on || dr){ dogMove = 0; dogPh = null; d.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
-  if (fgdFunSvg){ fgdFunSvg.classList.toggle('dance', on); fgdFunSvg.classList.toggle('idle', !on);   // the ARRANGE DOCK's dogs (build 836) follow the same state
-    if (!on) fgdFunSvg.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
 }
 /* Four dances, a new one each time a phrase starts (so the dogs count phrases while the hops count beats):
    ARMS UP (the original), ARMS DOWN (arms pumping at their sides), LEGS (hands on hips, alternate kicks) and
@@ -34434,15 +34433,16 @@ function dogsFollow(){
 let stgT0 = 0, stgBeat = -1, stgBpm = 120, stgSide = 1, stgOn = false, stgFrameT = 0, stgNatPend = false;   // stgNatPend: a native run waits for its first heard row (tp.nst, set by draw()'s dequeue) to anchor the beat
 function stageStart(t0){ stgNatPend = false; stgT0 = t0; stgBeat = -1; stgBpm = S.bpm; dogMove = 0; dogPh = null; dogN = 0; }
 function stageTick(now){
+  if (fgdFunOn) fgdFunFrame(now);   // the ARRANGE DOCK's effect animations (build 840)
   // FX DYNAMICS: the shown track's effects report their levels while the stage shows its chain; ~30 frames a second then
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= NT ? -1 : Math.min(cFxT, ntr() - 1);
   fxTelSet(chn ? fxDynNodeOf(ft) : dkBarTelNode);   // FX BAR: otherwise the bottom bar's track, when it shows a dynamics slot
   if (chn && meterDue(now, stgFrameT, 34, true)){ const A = ft < 0 ? S.mfx : S.tfx[ft] || []; if (A.some(f => f && fxStageLive(f.type))){ stgFrameT = now; stageCanvas(false); } }
-  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else { if (fgdFunSvg) dogsState(); if (stgKindNow) stageCanvas(true); } }
-  const stgShow = !!stgKindNow && !$('tStage').hidden;   // build 836: the ARRANGE DOCK's dogs (fgdFunOn) beat on this clock too, with or without a stage
-  if (!stgShow && !fgdFunOn) return;
-  if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } if (!fgdFunOn) return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum' && !fgdFunOn) || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
+  const stgShow = !!stgKindNow && !$('tStage').hidden;
+  if (!stgShow) return;
+  if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
   // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
   const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
   if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
@@ -34450,14 +34450,14 @@ function stageTick(now){
   const per = 60 / bpm, b = Math.floor((t - stgT0) / per);
   if (b < 0 || b === stgBeat) return; stgBeat = b;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const stgDg = stgShow && (stgKindNow === 'dogs' || stgKindNow === 'drum');
-  if (stgDg && stgKindNow === 'drum'){ drumsBeat(b % 4 === 0, per * 1000); if (!fgdFunOn) return; }
+  const stgDg = (stgKindNow === 'dogs' || stgKindNow === 'drum');
+  if (stgDg && stgKindNow === 'drum'){ drumsBeat(b % 4 === 0, per * 1000); return; }
   dogsFollow(); dogsBeat(b % 4 === 0, per * 1000);
 }
 function dogsBeat(bar, ms){
   stgSide = -stgSide; const d = Math.min(ms * 0.85, 650), mv = DOG_MOVES[dogMove], odd = (dogN++ & 1) === 1;
-  // the stage's dogs (when it shows them as dancers) and the ARRANGE DOCK's, the same moves on the same beat
-  const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); if (fgdFunOn && fgdFunSvg) roots.push(fgdFunSvg);
+  // the stage's dogs (when it shows them as dancers)
+  const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); 
   for (const root of roots) root.querySelectorAll('.dog').forEach((g, i) => {
     const sd = stgSide * (i ? -1 : 1), hop = (bar ? 15 : 8) * (mv === 'legs' ? 0.5 : 1);
     g.querySelector('.bob').animate([{transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${-hop}px) rotate(${sd * (mv === 'both' ? 2 : 5)}deg)`, offset:.35}, {transform:'translateY(0) rotate(0deg)'}], {duration:d, easing:'ease-out'});
@@ -35869,7 +35869,7 @@ function fbParse(a, q, show){
 // FX BAR meters: each slot's level where its effect node reports one (fxMeter), else nothing
 let dkBarTelNode = null;   // the node whose dynamics reports the FX BAR wants (stageTick asks for it when the stage doesn't need its own)
 function deckFxBarMeters(){
-  const bar = $('dkFxBar'); if (!bar || !deck.fxbar || !deckShown() || !deck.fx){ fxLvlSet(null); dkBarTelNode = null; return; }
+  const bar = $('dkFxBar'); if (!bar || !deck.fxbar || !deckShown() || !deck.fx){ fxLvlSet(fgdFunOn ? fgdFunNode() : null); dkBarTelNode = null; return; }   // the ARRANGE DOCK's tiles keep their own level reports
   const mst = dkMst(), t = mst ? NT : dkTrack(), node = fxDynNodeOf(mst ? -1 : t), A = (mst ? S.mfx : S.tfx[t]) || []; fxLvlSet(node);
   dkBarTelNode = A.some(f => f && isFxDyn(f.type)) ? node : null;
   const now = performance.now(), hold = meterHold();
@@ -35970,9 +35970,13 @@ function dkAnimBox(col, cv){
   if (st.left !== px(x)) st.left = px(x); if (st.top !== px(y)) st.top = px(y); if (st.width !== px(W)) st.width = px(W); if (st.height !== px(H)) st.height = px(H);
   return {W:Math.round(W), H:Math.round(H)};
 }
-function dkAnim(col, f, now, lv){
-  const A = col._spr, cv = A.cv; if (!f) return;
-  const bx = dkAnimBox(col, cv); if (!bx) return; const W = bx.W, H = bx.H;
+function dkAnim(col, f, now, lv){   // the FX BAR's card: the box in its screen, then the shared drawing
+  const A = col._spr; if (!f) return;
+  const bx = dkAnimBox(col, A.cv); if (!bx) return; fxAnimDraw(A, f, now, lv, bx.W, bx.H);
+}
+// The drawing itself (shared with the ARRANGE DOCK's tiles, build 840): A = {cv, e, t, kind, P}, drawn W x H CSS px on the canvas at the device pixel ratio.
+function fxAnimDraw(A, f, now, lv, W, H){
+  const cv = A.cv; if (!f) return;
   const dpr = devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const v = (re, d) => { const x = dkFxVal(f, re); return x == null ? d : x; }, C = fxDynPal(), ink = a => 'rgba(' + C.ink + ',' + a + ')', AC = fxAc();
@@ -36115,9 +36119,12 @@ function dkAnim(col, f, now, lv){
 // wave and dies away over DECAY. TENSION tightens the coils and speeds the wave, DRIP adds a fast shimmer, WOBBLE a slow
 // sway; MODEL's name gives how many springs (one, two or three). Drawn behind the values (a canvas in the column).
 const isSpringFx = f => !!f && !!TFX[f.type] && (/spring|sprg/i.test(f.type) || TFX[f.type].pump === 'spring' || /^S?PRG$|SPRG/.test(TFX[f.type].n || ''));
-function dkSpring(col, f, now, lv){
-  const S2 = col._spr, cv = S2.cv; if (!f) return;
-  const bx = dkAnimBox(col, cv); if (!bx) return; const W = bx.W, H = bx.H;
+function dkSpring(col, f, now, lv){   // the FX BAR's card: the box in its screen, then the shared drawing
+  const S2 = col._spr; if (!f) return;
+  const bx = dkAnimBox(col, S2.cv); if (!bx) return; fxSpringDraw(S2, f, now, lv, bx.W, bx.H);
+}
+function fxSpringDraw(S2, f, now, lv, W, H){   // shared with the ARRANGE DOCK's tiles
+  const cv = S2.cv; if (!f) return;
   const dpr = devicePixelRatio || 1; if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const v = (re, d) => { const x = dkFxVal(f, re); return x == null ? d : x; };
@@ -37271,16 +37278,41 @@ function fgdGap(){
   if (g !== fgdGapPx){ fgdGapPx = g; arrEl.style.setProperty('--fgdg', g + 'px'); fgdKey = ''; fgdSync(); }
 }
 if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => fgdGap()); ro.observe(arrEl); if (fgdTinfo) ro.observe(fgdTinfo); }
-// THE DOGS IN THE EMPTY SPACE (owner): the Song stage's own dogs SVG, cloned once, driven by the same beat (dogsBeat / dogsState below). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
+// THE EFFECT ANIMATIONS IN THE EMPTY SPACE (owner, 16 Dec; they replaced the dogs): one tile per effect of the current track that has an animation (fxAnimKind; a spring has its own), side by side, drawn by the FX BAR's own renderers (fxAnimDraw / fxSpringDraw). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
+let fgdWantWas = null, fgdAn = [], fgdAnKey = '', fgdAnStill = false, fgdAnT = 0;
 function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+const fgdFunNode = () => { const mst = dkMst(); return fxDynNodeOf(mst ? -1 : dkTrack()); };
+const fgdAnFx = () => (dkMst() ? S.mfx : S.tfx[dkTrack()]) || [];
 function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
   const want = fgdFunWant();
   if (!want){ if (!fgdFun.hidden) fgdFun.hidden = true; fgdFunOn = false; return; }
-  if (fgdFun.hidden) fgdFun.hidden = false;
-  if (!fgdFunSvg){ fgdFunSvg = $('tStageDogs').querySelector('svg.dogs').cloneNode(true); fgdFun.append(fgdFunSvg); dogsState(); }
-  const room = fgdFun.clientHeight >= 60, sm = !room; if (fgdFun.classList.contains('sm') !== sm) fgdFun.classList.toggle('sm', sm);
-  fgdFunOn = room; fgdFunSvg.style.height = room ? Math.min(fgdFun.clientHeight - 4, 160) + 'px' : '';
+  const list = []; fgdAnFx().forEach((f, k) => { if (!f) return; const sp = isSpringFx(f), kind = sp ? '' : fxAnimKind(f); if (sp || kind) list.push({k, f, kind, sp}); });
+  const key = (dkMst() ? 'M' : dkTrack()) + '|' + list.map(x => x.k + x.f.type).join(',');
+  if (key !== fgdAnKey){ fgdAnKey = key; fgdAnStill = false; fgdFun.replaceChildren(); fgdAn = [];
+    for (const x of list){ const tile = el('div', 'fgdan'), cv = document.createElement('canvas'), nm = el('small', null, (TFX[x.f.type] && TFX[x.f.type].n) || x.f.type); cv.className = 'fspr'; tile.title = nm.textContent; tile.append(cv, nm); fgdFun.append(tile); fgdAn.push({k:x.k, kind:x.kind, sp:x.sp, cv, e:0, t:0, P:[], W:0, H:0}); } }
+  const room = fgdAn.length > 0 && fgdFun.clientHeight >= 60; fgdFun.hidden = !fgdAn.length;
+  if (fgdFun.classList.contains('sm') === room) fgdFun.classList.toggle('sm', !room);
+  fgdFunOn = room; if (!room) return;
+  const H = Math.round(Math.min(fgdFun.clientHeight - 4, 160));
+  for (const A of fgdAn){ const t = A.cv.parentNode, w = Math.round(t.clientWidth); if (t.style.height !== H + 'px') t.style.height = H + 'px'; if (w !== A.W || H !== A.H){ A.W = w; A.H = H; fgdAnStill = false; } }
+  fgdFunDraw(performance.now());
 }
+// One frame: playing, each tile is drawn about 30 times a second at the slot's own level (as the FX bar does); stopped, one still picture (level 0, a fixed moment) is drawn and then nothing until something changes.
+function fgdFunDraw(now){
+  const on = !!tp.on && fgdFunWant(), t = dkMst() ? NT : dkTrack(), FA = fgdAnFx();
+  if (on){ fgdAnStill = false; try { fxLvlSet(fgdFunNode()); } catch(e){} }
+  else { if (fgdAnStill) return; fgdAnStill = true; }
+  for (const A of fgdAn){ if (A.W < 20 || A.H < 20) continue; const f = FA[A.k]; if (!f) continue;
+    let lv = 0; if (on) try { lv = fxSlotLevel(t, A.k); } catch(e){}
+    if (!on){ A.e = 0; A.t = 0; A.P.length = 0; }
+    try { (A.sp ? fxSpringDraw : fxAnimDraw)(A, f, on ? now : 1000, lv, A.W, A.H); } catch(e){} }
+}
+function fgdFunFrame(now){
+  if (!fgdAn.length) return;
+  if (!tp.on){ if (!fgdAnStill) fgdFunDraw(now); return; }
+  if (now - fgdAnT < 33) return; fgdAnT = now; fgdFunDraw(now);
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!fgdEl.hidden && fgdAn.length) try { fgdFunSpace(); } catch(e){} }).observe(fgdFun);   // the space settles after the cards do (a card's picture sizes itself a moment later): measured again when it changes, not per frame
 function fgdSync(){
   const on = fgdOn();
   if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
@@ -37289,7 +37321,7 @@ function fgdSync(){
   if (key !== fgdKey && total > 0){ fgdKey = key; const hpx = fgdPx(total); fgdEl.style.height = hpx + 'px'; arrEl.style.setProperty('--fgdh', hpx + 'px'); fgdSpaceDirty = true; fgdRelayout(); }
   for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')){ const o = b.dataset.k === fgdMode; if (b.classList.contains('on') !== o){ b.classList.toggle('on', o); b.setAttribute('aria-selected', String(o)); } }
   try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
-  if (fgdSpaceDirty || fgdFunWant() === fgdFun.hidden){ fgdSpaceDirty = false; try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
+  if (fgdSpaceDirty || fgdFunWant() !== fgdWantWas){ fgdSpaceDirty = false; fgdWantWas = fgdFunWant(); try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
 }
 // ---- small builders: a row = label, bar, value. fgdSet updates a bar and its text in place (only when they changed)
 function fgdRow(lab, cls){ const r = el('div', 'fgdr' + (cls ? ' ' + cls : '')), u = el('u'), i = el('i'), s = el('s'); u.append(i); r.append(el('span', null, lab), u, s); return {r, i, s, f:-1, x:null}; }
