@@ -675,7 +675,7 @@ const XmodFx = effect('xmod', 19, { alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], car
   p => [p.alg, p.timbre, p.clvl, p.mlvl, p.carrier | 0, p.note | 0, p.mix], 1.2);
 /* Space reverb, based on Cloud Seed (Ghost Note Audio) (MIT). */
 // Size exactly 1 (the line at the end of its shrunk buffer) never decays: it sits at 5× the input for good.
-const SPACE_SIZE_MAX = 0.99;
+const SPACE_SIZE_MAX = 0.90;
 const SpaceFx = effect('space', 20, { size:[0.5,0,1,.01], decay:[0.55,0,1,.01], diff:[0.7,0,1,.01], mod:[0.4,0,1,.01], tone:[0.6,0,1,.01], lowcut:[0.2,0,1,.01], pre:[0.1,0,1,.01], mix:[0.35,0,1,.01] },
   p => [Math.min(p.size, SPACE_SIZE_MAX), p.decay, p.diff, p.mod, p.tone, p.lowcut, p.pre, p.mix], 2, 7);   // REVERB MIX
 /* Lo-fi, based on Airwindows DeRez2 (MIT). */

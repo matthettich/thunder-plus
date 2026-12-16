@@ -828,7 +828,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
     for (auto& p : ps.pads) {
       if (p.kitDone) continue;   // an E_BUSY retry repeats the lambda from the start: the song publish is idempotent, a pad whose take AND kit worked is already in
       if (p.block) {             // not taken yet (a taken pad has block == nullptr: its take must not be repeated, only its kit may be missing)
-        r = thunder_live_pad_take(L, p.slot, p.block, 0, p.frames, sr); if (r) return r;
+        r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr); if (r) return r;
         p.block = nullptr;
       }
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
@@ -1028,7 +1028,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
     for (auto& p : psP->pads) {
       if (p.kitDone) continue;   // an E_BUSY retry repeats the lambda from the start: a pad whose take AND kit worked is in
       if (p.block) {             // a taken pad (block == nullptr) is never taken again; only its kit may be missing
-        r = thunder_live_pad_take(L, p.slot, p.block, 0, p.frames, sr); if (r) return r;
+        r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr); if (r) return r;
         p.block = nullptr;
       }
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;

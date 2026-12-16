@@ -41,12 +41,13 @@ static int renderOne(Json c, double sr, double hold, double bpm, std::string* he
   XengVoice V; if (!xeng_voice_from_json(V, c.obj("v"), c.arr("fx"))) return -100;
   *kind = std::string(c.obj("v").str("engine"));
   EngRenderOpts o; o.libFx = false; o.sr = sr; o.hold = hold; o.bpm = bpm;
-  const size_t bound = xeng_render_bound(V, o); std::vector<float> buf(bound + 8, 12345.0f);
-  *n = 0; const int st = xeng_render_voice(V, o, buf.data(), bound, n);
+  const size_t bound = xeng_render_bound(V, o); std::vector<float> buf(bound + 8, 12345.0f), bufR(bound + 8, 12345.0f); bool stereo = false;
+  *n = 0; const int st = xeng_render_voice_st(V, o, buf.data(), bufR.data(), bound, n, &stereo);
   if (st != kEngOk) return st;
   CHECK(buf[bound] == 12345.0f && buf[bound + 7] == 12345.0f, "wrote past the bound");
   CHECK(*n <= bound, "length %zu above the bound %zu", *n, bound);
-  Sha256 h; h.add((const char*)buf.data(), *n * 4); *hex = h.hex();
+  CHECK(!stereo || (bufR[bound] == 12345.0f && bufR[bound + 7] == 12345.0f), "the right side wrote past the bound");
+  Sha256 h; h.add((const char*)buf.data(), *n * 4); if (stereo) h.add((const char*)bufR.data(), *n * 4); *hex = h.hex();   // web build 834: the golden hashes L then R of a stereo render
   return kEngOk;
 }
 

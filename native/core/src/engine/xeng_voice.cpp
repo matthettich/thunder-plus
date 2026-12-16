@@ -127,7 +127,7 @@ const KindName kNames[] = {{"tone", XKind::Tone}, {"modal", XKind::Modal}, {"swa
 
 inline double holdOf(double hold, double len, double k, double m) { return orv(hold, mn(orv(len, k), m)); }   // hold || Math.min(V.len || k, m)
 
-size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* out, size_t cap) {
+size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* out, size_t cap, float* outR = nullptr, bool* stereo = nullptr) {
   const double tu = orz(V.tune), dr = orz(V.drive), lv = orz(V.level);   // xParams: tune: V.tune || 0 ...
 #define XP_VOICE(P) P.tune = tu; P.drive = dr; P.level = lv
   switch (V.kind) {
@@ -154,7 +154,7 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
     case XKind::Acid: { AcidP P = V.acid; XP_VOICE(P); return xeng_acid(P, sr, holdOf(hold, V.len, 1, 1.2), out, cap); }   // renderLiveCore(AcidCore, P, sr, hold || Math.min(V.len || 1, 1.2), false)
     case XKind::Mach: { MachP P = V.mach; XP_VOICE(P); return xeng_mach(P, sr, holdOf(hold, V.len, 2, 2), out, cap); }       // renderLiveCore(MachCore, P, sr, hold || Math.min(V.len || 2, 2))
     case XKind::Blip: return xeng_blip(V.blip, sr, V.tune, V.drive, V.level, out, cap);   // renderBlip(V, sr): no hold
-    case XKind::Bass: { BassP P = V.bass; XP_VOICE(P); return xeng_bass(P, sr, hold, V.len, bpm, out, cap); }   // renderBass(V, sr, hold): `hold || V.len || 2`, c.bpm = songBpm(); a buffer of two renders (see xeng.h)
+    case XKind::Bass: { BassP P = V.bass; XP_VOICE(P); return xeng_bass_st(P, sr, hold, V.len, bpm, out, cap, outR, stereo); }   // renderBass(V, sr, hold): `hold || V.len || 2`, c.bpm = songBpm(); a buffer of two renders (see xeng.h)
     case XKind::Vox: { VoxP P = V.vox; XP_VOICE(P); return xeng_vox(P, sr, out, cap); }
     case XKind::Lxr: {   // U04: LxrCore.render(k, P, sr, hold, V, songBpm()) through the seam; no module registered = refused (the JS has the engine: silence would be a lie)
       const ThunderLxrApi* api = thunder_lxr_api(); if (!api) return kRefuse;
@@ -169,6 +169,7 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
       PsynFile F; const PsynFile* fp = nullptr;   // the File sources (FREEZE, ZIP, PRISM A / B, BREAK): fileOf(k, V)
       if (!V.psynFile.empty()) { F.data = V.psynFile.data(); F.len = (double)V.psynFile.size(); F.sr = V.psynFileSr; fp = &F; }
       if (!V.psynFileB.empty()) { F.b.data = V.psynFileB.data(); F.b.len = (double)V.psynFileB.size(); F.b.sr = V.psynFileBSr; fp = &F; }
+      if (outR) return xeng_psyn_st(P, sr, hold, V.len, bpm, fp, out, outR, cap, stereo);   // web build 834: left + right when the sides differ
       return xeng_psyn(P, sr, hold, V.len, bpm, fp, out, cap);   // `hold || V.len || K.len` is inside
     }
     default: return 0;
@@ -273,41 +274,62 @@ size_t xeng_render_bound(const XengVoice& V, const EngRenderOpts& o) {
 }
 
 int xeng_render_voice(const XengVoice& V, const EngRenderOpts& o, float* out, size_t cap, size_t* nOut) {
+  bool st = false; return xeng_render_voice_st(V, o, out, nullptr, cap, nOut, &st);
+}
+
+int xeng_render_voice_st(const XengVoice& V, const EngRenderOpts& o, float* out, float* outR, size_t cap, size_t* nOut, bool* stereo) {
+  if (stereo) *stereo = false;
   if (V.kind == XKind::None || V.kind == XKind::Other) return kEngUnsupported;
   if (!(o.sr > 0 && o.sr <= 1e7)) return kEngUnsupported;
   const size_t bound = xeng_render_bound(V, o);
   if (bound == 0) return kEngUnsupported;   // not representable (a length the JS cannot allocate either): refused, never silence
   if (cap < bound) return kEngTooSmall;
   const double sr = o.sr;
-  size_t len = runEngine(V, sr, o.hold, o.bpm, out, cap);
+  bool st = false;
+  size_t len = runEngine(V, sr, o.hold, o.bpm, out, cap, outR, &st);
   if (len == kRefuse) return kEngUnsupported;
   if (len == 0) return kEngTooSmall;
+  if (!outR) st = false;
+  size_t lenR = len;
   if (anyFxOn(V, o)) {
-    const size_t N = len;
-    const double tailN = js_round(orz(V.tail) * sr), extN = mn((double)N + tailN, sr * (kSmpMax + 12));
-    const size_t ext = (size_t)(extN > 0 ? std::floor(extN) : 0);
-    if (ext > N) std::memset(out + N, 0, (ext - N) * sizeof(float));
-    len = ext;
-    try {
-    for (int i = 0; i < V.nFx; i++) {
-      const EngFx& f = V.fx[i]; if (!f.on || !fxReady(f, o)) continue;
-      std::vector<float> r;
-      switch (f.kind) {
-        case EngFx::Kind::Degrade: r = pad_degrade(PadDegrade{f.bits, f.rate, f.noise, f.color, f.follow, f.dry, f.wet}, out, len, sr); break;
-        case EngFx::Kind::Reson: r = pad_reson(PadReson{f.note, f.chord, f.decay, f.bright, f.mode, f.spread, f.mix}, out, len, sr); break;
-        case EngFx::Kind::PitchDelay: r = pad_pitchfx(false, PadPitchFx{f.mode, f.time, f.fb, f.pitch, f.pitch2, f.tone, f.size, f.wow, f.mix, f.sizeNull}, out, len, sr); break;
-        case EngFx::Kind::PitchReverb: r = pad_pitchfx(true, PadPitchFx{f.mode, f.time, f.fb, f.pitch, f.pitch2, f.tone, f.size, f.wow, f.mix, f.sizeNull}, out, len, sr); break;
-        case EngFx::Kind::Lib: if (!pad_fx_lib(f, out, len, sr, o.bpm, r)) r.assign(out, out + len); break;
-        default: break;
+    // padFx: the chain on the left, and on a stereo render once more on the right from fresh state (padFx1(V, out.r, sr, null)); each side is cut at its own end, then both are zero-padded to the longer
+    auto chain = [&](float* buf, size_t N, size_t* outLen) -> int {
+      const double tailN = js_round(orz(V.tail) * sr), extN = mn((double)N + tailN, sr * (kSmpMax + 12));
+      const size_t ext = (size_t)(extN > 0 ? std::floor(extN) : 0);
+      if (ext > N) std::memset(buf + N, 0, (ext - N) * sizeof(float));
+      size_t l = ext;
+      try {
+      for (int i = 0; i < V.nFx; i++) {
+        const EngFx& f = V.fx[i]; if (!f.on || !fxReady(f, o)) continue;
+        std::vector<float> r;
+        switch (f.kind) {
+          case EngFx::Kind::Degrade: r = pad_degrade(PadDegrade{f.bits, f.rate, f.noise, f.color, f.follow, f.dry, f.wet}, buf, l, sr); break;
+          case EngFx::Kind::Reson: r = pad_reson(PadReson{f.note, f.chord, f.decay, f.bright, f.mode, f.spread, f.mix}, buf, l, sr); break;
+          case EngFx::Kind::PitchDelay: r = pad_pitchfx(false, PadPitchFx{f.mode, f.time, f.fb, f.pitch, f.pitch2, f.tone, f.size, f.wow, f.mix, f.sizeNull}, buf, l, sr); break;
+          case EngFx::Kind::PitchReverb: r = pad_pitchfx(true, PadPitchFx{f.mode, f.time, f.fb, f.pitch, f.pitch2, f.tone, f.size, f.wow, f.mix, f.sizeNull}, buf, l, sr); break;
+          case EngFx::Kind::Lib: if (!pad_fx_lib(f, buf, l, sr, o.bpm, r)) r.assign(buf, buf + l); break;
+          default: break;
+        }
+        if (r.empty()) return kEngFxThrew;
+        if (r.size() > cap) return kEngTooSmall;
+        std::memcpy(buf, r.data(), r.size() * sizeof(float)); l = r.size();
       }
-      if (r.empty()) return kEngFxThrew;
-      if (r.size() > cap) return kEngTooSmall;
-      std::memcpy(out, r.data(), r.size() * sizeof(float)); len = r.size();
+      } catch (const std::bad_alloc&) { return kEngNoMemory; }   // PFX: a pad render that runs out of memory fails cleanly (the host keeps the pad dry / empty), never terminates
+      *outLen = trim_fade(buf, l, sr, 0.002);   // padFx's own tail: the last sample at or above 1e-4, a 2 ms fade into it
+      return kEngOk;
+    };
+    const size_t N = len;
+    int rc = chain(out, N, &len); if (rc != kEngOk) return rc;
+    if (st) {
+      rc = chain(outR, N, &lenR); if (rc != kEngOk) return rc;
+      const size_t n = len > lenR ? len : lenR;
+      if (len < n) std::memset(out + len, 0, (n - len) * sizeof(float));
+      if (lenR < n) std::memset(outR + lenR, 0, (n - lenR) * sizeof(float));
+      len = n;
     }
-    } catch (const std::bad_alloc&) { return kEngNoMemory; }   // PFX: a pad render that runs out of memory fails cleanly (the host keeps the pad dry / empty), never terminates
-    len = trim_fade(out, len, sr, 0.002);   // padFx's own tail: the last sample at or above 1e-4, a 2 ms fade into it
   }
   *nOut = len;
+  if (stereo) *stereo = st;
   return kEngOk;
 }
 

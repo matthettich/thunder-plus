@@ -25,6 +25,8 @@ const SR = 48000;
 const KINDS = ['bass', 'vox'];
 const KSET = new Set(KINDS);
 const GOLD = path.join(ROOT, 'native/tests/golden');
+// web build 834: a stereo render is the left channel with the right on .r; engine-golden.js hashes L then R
+const sides = r => r.r ? [r, r.r] : [r];
 const shaOf = arrs => { const h = crypto.createHash('sha256'); for (const a of arrs) h.update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)); return h.digest('hex'); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -55,7 +57,7 @@ function fixture(betaRoot) {
     if (seen.has(it.key)) throw new Error('fixture: a voice key twice: ' + it.key); seen.add(it.key);
     const s = slim(v, D);
     const r = E.renderVoice(build(E, s, 'x'), SR, null, b.hold);
-    if (shaOf([r]) !== w.sha256 || r.length !== w.len) throw new Error('fixture: the slim voice does not reproduce the golden: ' + it.key);
+    if (shaOf(sides(r)) !== w.sha256 || r.length !== w.len) throw new Error('fixture: the slim voice does not reproduce the golden: ' + it.key);
     voices.push({ k: it.key, hold: b.hold, ...s }); rows.push(`  {${JSON.stringify(it.key)}, ${JSON.stringify(w.sha256)}, ${w.len}},`); per[v.engine] = (per[v.engine] || 0) + 1;
   }
   // completeness: the listing is walked a second time and every voice of these engines it names must be in the fixture
@@ -392,7 +394,7 @@ function renderCase(E, c) {
   if (c.script) return runScript(E, c);
   if (c.parse) return c.texts.map(t => parseOne(E, t)).join('\n');
   if (c.live) return seqRender(E, c);
-  const v = E.mkVoice(c.name, [], JSON.parse(JSON.stringify(c.v))); v.fx = c.fx.map(f => ({ ...f })); E.setBpm(c.bpm); try { return [E.renderVoice(v, c.sr, null, c.hold)]; } finally { E.setBpm(120); }
+  const v = E.mkVoice(c.name, [], JSON.parse(JSON.stringify(c.v))); v.fx = c.fx.map(f => ({ ...f })); E.setBpm(c.bpm); try { return sides(E.renderVoice(v, c.sr, null, c.hold)); } finally { E.setBpm(120); }
 }
 const hashOf = r => typeof r === 'string' ? crypto.createHash('sha256').update(r, 'utf8').digest('hex') : shaOf(r);
 const lenOf = r => typeof r === 'string' ? Buffer.byteLength(r, 'utf8') : r[0].length;
@@ -410,7 +412,7 @@ function main(argv) {
   const rows = []; let bad = 0;
   if (check) { const cur = fs.existsSync(path.join(ROOT, 'native/core/src/engine/vox_tables.inc')) ? fs.readFileSync(path.join(ROOT, 'native/core/src/engine/vox_tables.inc'), 'utf8') : ''; if (cur !== tablesText(ROOT)) { bad++; console.error('vox_tables.inc is not what index.html gives: run node native/tools/u26-tables.mjs'); } }
   fx.voices.forEach((s, i) => {
-    const r = E.renderVoice(build(E, s, s.k), SR, null, s.hold), h = shaOf([r]), g = gold.get(s.k);
+    const r = E.renderVoice(build(E, s, s.k), SR, null, s.hold), h = shaOf(sides(r)), g = gold.get(s.k);
     if (check && (!g || g.sha !== h || g.len !== r.length)) { bad++; console.error('DIFFERS from the golden: ' + s.k); }
     rows.push({ k: s.k, sha256: h, len: r.length });
     if (outDir && withSamples) fs.writeFileSync(path.join(outDir, 'u' + i + '.f32'), Buffer.from(r.buffer, r.byteOffset, r.byteLength));

@@ -1,6 +1,6 @@
 // U33: THE PUMP SYNTH REFERENCE (Node only): the web app's own render path, pump/synth/pump-synth-meta.js + pump-synth-engine.js (PsynCore.render, loaded in a vm exactly as tests/pump-synth.test.js
 // loads them) with a pump-synth.wasm, dumping SAMPLES (not hashes: the wasm is built with -ffast-math, no native build reproduces its float sums bit for bit; the gate is native/tests/test_pumpsynth.cpp).
-//   node native/tools/psyn-dump.mjs [--wasm PUMP-SYNTH.wasm] [outDir]   writes <outDir>/cases.json and <outDir>/<case>.f32 (the render, mono float32)
+//   node native/tools/psyn-dump.mjs [--wasm PUMP-SYNTH.wasm] [outDir]   writes <outDir>/cases.json and <outDir>/<case>.f32 (the render's left channel, mono float32; <case>.r.f32 the right side of a stereo render)
 //   node native/tools/psyn-dump.mjs --check                              the case list (names) against native/tests/golden/psyn_cases.inc
 //   node native/tools/psyn-dump.mjs --write-cases                        writes that list (native/tests/golden/psyn_cases.inc; committed)
 // WHICH wasm: --wasm / PSYN_WASM, else the repo's shipped pump/synth/pump-synth.wasm (byte-identical to the one native/tools/build-wasm.sh builds from the pin: third_party/PINS.md).
@@ -128,9 +128,11 @@ for (const c of cases) {
   if (c.fileB) fs.writeFileSync(path.join(out, c.name + '.fileB.f32'), Buffer.from(V.layers[1].sample.data.buffer));
   const d = P.render(c.k, c.pad, c.sr, c.hold, V, c.bpm);
   fs.writeFileSync(path.join(out, c.name + '.f32'), Buffer.from(d.buffer, d.byteOffset, d.byteLength));
-  const finite = d.every(Number.isFinite); if (!finite) bad++;
+  const dr = d.r || null;   // web build 834: a stereo render (the two sides differ by more than 2e-4) carries its right side on .r; written as <case>.r.f32
+  if (dr) fs.writeFileSync(path.join(out, c.name + '.r.f32'), Buffer.from(dr.buffer, dr.byteOffset, dr.byteLength));
+  const finite = d.every(Number.isFinite) && (!dr || dr.every(Number.isFinite)); if (!finite) bad++;
   const hash = H.hashFloats(d); let gold = null; if (c.golden) { gold = c.golden === hash; if (!gold) goldenBad++; }
-  rows.push({ name: c.name, k: c.k, type: P.engines[c.k].t, pad: c.pad, sr: c.sr, hold: c.hold, vlen: c.vlen || 0, bpm: c.bpm || 0, file: c.file || null, fileB: c.fileB || null, n: d.length, hash, goldenOk: gold, finite });
+  rows.push({ name: c.name, k: c.k, type: P.engines[c.k].t, pad: c.pad, sr: c.sr, hold: c.hold, vlen: c.vlen || 0, bpm: c.bpm || 0, file: c.file || null, fileB: c.fileB || null, n: d.length, stereo: !!dr, hash, goldenOk: gold, finite });
 }
 const latency = []; for (const k of KEYS) for (const sr of [8000, 22050, 44100, 48000, 96000]) latency.push({ k, sr, lat: P.latency(k, sr) });
 fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ wasm: path.basename(WASM), cases: rows, latency, engines, meta, goldenRows: KEYS.filter(k => G[k]).length, goldenBad }));

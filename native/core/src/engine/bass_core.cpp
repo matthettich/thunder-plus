@@ -176,7 +176,8 @@ void BassCore::block(float* L, float* R, size_t len, double a, double b, double 
 // ================================================================ renderBass ==================================================================================================================
 // `const h = Math.max(0.05, hold || V.len || 2), N = Math.min(Math.ceil((h + p.rel / 1000 * 1.6 + 0.02) * sr), sr * 32), hN = Math.min(N, Math.round(h * sr)); const L = new Float32Array(N), R = new Float32Array(N)`.
 // `new Float32Array(N)` truncates N (NaN gives 0) and a negative one throws: refused, as an empty result is (the JS returns an empty sound).
-size_t xeng_bass(const BassP& P, double sr, double hold, double len, double bpm, float* out, size_t cap) {
+size_t xeng_bass_st(const BassP& P, double sr, double hold, double len, double bpm, float* out, size_t cap, float* outR, bool* stereo) {
+  if (stereo) *stereo = false;
   if (!(sr > 0 && sr <= 1e7)) return kRefuse;
   BassCore c(sr); c.set(P); c.bpm = bpm;
   const BassP& p = c.p();
@@ -191,12 +192,22 @@ size_t xeng_bass(const BassP& P, double sr, double hold, double len, double bpm,
   std::memset(out, 0, 2 * n * sizeof(float));   // new Float32Array(N) twice (a render above 2^24 floats is refused: its two arrays would be 128 MB)
   c.on(false); c.render(L, R, n, 0, hN, 1); if (c.bad()) return kRefuse;
   c.off(); c.render(L, R, n, hN, N, 1); if (c.bad()) return kRefuse;
-  // out[i] = (L[i] + R[i]) * 0.5 (a float32 store of an exact double sum), then the trim and the fade: `let end = N` is the NUMBER N (a fractional N reads undefined at end - 1 and stops the loop at once)
-  for (size_t i = 0; i < n; i++) L[i] = (float)(((double)L[i] + (double)R[i]) * 0.5);
-  size_t end = n; if (N == std::floor(N)) { while (end > 1 && jabs((double)L[end - 1]) < 1e-4) end--; }
+  // web build 834: stereoTrim(L, R, mid, sr), mid[i] = (L[i] + R[i]) * 0.5. The sides differ when any |L - R| is above 2e-4: then the render is (L, R), else the mid. The trim looks at the
+  // chosen side(s) from the end (N is L.length, a whole number), both sides cut to one length with a fade of round(sr * 0.002).
+  double dif = 0; for (size_t i = 0; i < n; i++) { const double d = (double)L[i] - (double)R[i], a = d < 0 ? -d : d; if (a > dif) dif = a; }
+  const bool st = dif > 2e-4;
+  if (!st) for (size_t i = 0; i < n; i++) L[i] = (float)(((double)L[i] + (double)R[i]) * 0.5);   // (a float32 store of an exact double sum)
+  size_t end = n; while (end > 1 && jabs((double)L[end - 1]) < 1e-4 && (!st || jabs((double)R[end - 1]) < 1e-4)) end--;
   const size_t rl = end > 1 ? end : 1; const double flr = js_round(sr * 0.002); const size_t fl = (double)rl < flr ? rl : (size_t)(flr > 0 ? flr : 0);
-  for (size_t i = 0; i < fl; i++) L[rl - 1 - i] = (float)((double)L[rl - 1 - i] * ((double)i / (double)fl));
+  for (size_t i = 0; i < fl; i++) { const double k = (double)i / (double)fl; L[rl - 1 - i] = (float)((double)L[rl - 1 - i] * k); if (st) R[rl - 1 - i] = (float)((double)R[rl - 1 - i] * k); }
+  if (st && outR) std::memcpy(outR, R, rl * sizeof(float));
+  if (stereo) *stereo = st && outR;
   return rl;
+}
+
+// The mono-buffer form: the left channel of the render (the mid when the two sides match), at the stereo render's length.
+size_t xeng_bass(const BassP& P, double sr, double hold, double len, double bpm, float* out, size_t cap) {
+  return xeng_bass_st(P, sr, hold, len, bpm, out, cap, nullptr, nullptr);
 }
 
 }  // namespace thunder

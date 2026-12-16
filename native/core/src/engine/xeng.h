@@ -117,7 +117,9 @@ size_t xeng_blip(const XBlipP& p, double sr, double tune, double vdrive, double 
 // U26: the bass engine (renderBass: one note held for `hold || V.len || 2` seconds, then released; the stereo render is mixed to mono) and the voice engine (renderVox: the whole lyric sung, one syllable per Pad step).
 // xeng_bass needs a buffer of TWO renders (the right channel lives in the second half: out[0 .. N) is the result, out[N .. 2N) the scratch): with out == nullptr it returns 2N, the buffer size to hand in. `bpm` is songBpm().
 // Neither allocates. kRefuse where the JS throws or returns an empty sound (a NaN vowel index, a lyric word `constructor`, a negative or empty Float32Array length), a render above 2^25 floats, a sample rate outside (0, 1e7].
-size_t xeng_bass(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap);   // `hold` and `len` as renderBass reads them: Math.max(0.05, hold || V.len || 2)
+size_t xeng_bass(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap);   // the left channel only (web build 834: the mid when the sides match)
+// Stereo (renderBass: stereoTrim(L, R, mid)): as xeng_bass (the buffer of two renders), and when the sides differ (> 2e-4) *stereo is set and the right side is copied to outR[0 .. n) (outR >= the returned length).
+size_t xeng_bass_st(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap, float* outR, bool* stereo);   // `hold` and `len` as renderBass reads them: Math.max(0.05, hold || V.len || 2)
 size_t xeng_vox(const VoxP& p, double sr, float* out, size_t cap);
 void xeng_scratch_release();   // gives the calling thread's scratch arena back
 
@@ -141,7 +143,9 @@ struct XengVoice {
 bool xeng_voice_from_json(XengVoice& V, Json v, Json fx);
 // renderVoice(V, sr, null, hold) for such a voice (renderX, then padFx): into `out`, its length in *n. Status as the layer engine's (kEngOk, kEngTooSmall, kEngUnsupported, kEngFxThrew).
 size_t xeng_render_bound(const XengVoice& V, const EngRenderOpts& o);   // floats the caller's buffer must hold (an upper bound), 0 if the voice cannot be rendered
-int xeng_render_voice(const XengVoice& V, const EngRenderOpts& o, float* out, size_t cap, size_t* n);
+int xeng_render_voice(const XengVoice& V, const EngRenderOpts& o, float* out, size_t cap, size_t* n);   // the left channel only
+// Stereo (web build 834: a pump synth whose sides differ renders left + right, padFx once per side): `out` and `outR` both hold `cap` floats (>= xeng_render_bound). *stereo says whether outR is meant (then both have *n floats); else `out` alone is the render.
+int xeng_render_voice_st(const XengVoice& V, const EngRenderOpts& o, float* out, float* outR, size_t cap, size_t* n, bool* stereo);
 
 }  // namespace thunder
 #endif

@@ -282,7 +282,7 @@ struct RenderCtx {
   double bpm = 120, lpb = 4, sr = 0;
   std::unique_ptr<thunder::XengVoice> xv = std::make_unique<thunder::XengVoice>();
   std::unique_ptr<thunder::EngVoice> ev = std::make_unique<thunder::EngVoice>();
-  std::vector<float> buf;
+  std::vector<float> buf, bufR;
   bool isSyn(size_t i) const { if (!vtrk && held.isArr() && held.at(i).isBool()) return held.at(i).asBool(); return i >= 8; }   // index.html:4924, NPAD = 8
 };
 
@@ -324,12 +324,16 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   }
   if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
-  size_t n = 0; int st = kEngUnsupported;
+  size_t n = 0; int st = kEngUnsupported; bool stereo = false;
   std::vector<float>& buf = c.buf;
   *c.xv = XengVoice();
   if (xeng_voice_from_json(*c.xv, v, v.arr("fx"))) {
     const size_t bound = xeng_render_bound(*c.xv, o);
-    if (bound) { buf.assign(bound, 0.f); st = xeng_render_voice(*c.xv, o, buf.data(), buf.size(), &n); }
+    if (bound) {
+      buf.assign(bound, 0.f);
+      if (c.xv->kind == XKind::Psyn || c.xv->kind == XKind::Bass) { c.bufR.assign(bound, 0.f); st = xeng_render_voice_st(*c.xv, o, buf.data(), c.bufR.data(), buf.size(), &n, &stereo); }   // web build 834: a pump synth keeps its stereo image
+      else st = xeng_render_voice(*c.xv, o, buf.data(), buf.size(), &n);
+    }
   } else if (c.xv->kind == XKind::None) {
     *c.ev = EngVoice();
     if (eng_voice_from_json(*c.ev, v, v.arr("layers"), v.arr("fx"))) {
@@ -339,12 +343,13 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
     }
   }
   if (st != kEngOk || n == 0 || n > buf.size()) { out->skipped++; out->notes.push_back(std::string(tag) + ": not rendered by the core (status " + std::to_string(st) + ")"); return; }
-  bool finite = true; for (size_t k = 0; k < n; k++) if (!std::isfinite(buf[k])) { finite = false; break; }
+  bool finite = true; for (size_t k = 0; k < n; k++) if (!std::isfinite(buf[k]) || (stereo && !std::isfinite(c.bufR[k]))) { finite = false; break; }
   if (!finite) { out->skipped++; out->notes.push_back(std::string(tag) + ": render has a non-finite sample, left empty"); return; }
-  float* b = thunder_live_alloc((int64_t)n);
+  float* b = thunder_live_alloc((int64_t)n * (stereo ? 2 : 1));
   if (!b) { out->skipped++; out->notes.push_back(std::string(tag) + ": out of memory"); return; }
   std::memcpy(b, buf.data(), sizeof(float) * n);
-  RenderedPad p; p.slot = (int)i; p.block = b; p.frames = (int64_t)n; p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
+  if (stereo) std::memcpy(b + n, c.bufR.data(), sizeof(float) * n);   // all of L, then all of R (thunder_live_pad_take stereo = 1)
+  RenderedPad p; p.slot = (int)i; p.block = b; p.stereo = stereo ? 1 : 0; p.frames = (int64_t)n; p.choke = (int)v.num("choke"); p.syn = syn; p.rel = syn ? std::fmin(60.0, relOfVoice(v)) : 0;
   out->pads.push_back(p);
   if (padFxApplies(v.str("engine")) && dryFx(v.arr("fx")) > 0) { out->dry++; out->notes.push_back(std::string(tag) + ": rendered without a pad effect the core does not have"); }
 }
@@ -508,7 +513,7 @@ int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState*
   RenderedPad* rp = nullptr; for (auto& p : ps.pads) if (p.slot == slot) rp = &p;
   if (!rp) { r = thunder_live_pad_set(L, slot, nullptr, nullptr, 0, sr); if (r) return r; }   // no render: the slot's old pad goes (its notes are silent; the page may put its own)
   else if (!rp->kitDone) {
-    if (rp->block) { r = thunder_live_pad_take(L, slot, rp->block, 0, rp->frames, sr); if (r) return r; rp->block = nullptr; }   // an E_BUSY retry repeats the call: a taken block is never taken again
+    if (rp->block) { r = thunder_live_pad_take(L, slot, rp->block, rp->stereo, rp->frames, sr); if (r) return r; rp->block = nullptr; }   // an E_BUSY retry repeats the call: a taken block is never taken again
     r = thunder_live_pad_kit(L, slot, rp->choke, rp->syn ? 1 : 0, rp->rel); if (r) return r;
     rp->kitDone = true;
   }
