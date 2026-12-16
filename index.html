@@ -1622,7 +1622,8 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 4px var(--fgdg, 0px); border:1px solid var(--line); background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
-:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; position:relative; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; -webkit-user-select:none; user-select:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip::before{content:""; position:absolute; left:0; right:0; top:-14px; bottom:-2px; touch-action:none}   /* build 840: a finger-sized hit area (28 px) round the thin grip */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh{flex:none; display:flex; align-items:stretch; height:26px; border-bottom:1px solid var(--line)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button{flex:1 1 0; min-width:0; min-height:0; height:auto; display:flex; align-items:center; justify-content:center; padding:0; margin:0; border:0; border-right:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.04em}
@@ -9242,7 +9243,8 @@ const FGDK = 'thunderplus-fgdock-v1', FGDH = 'thunderplus-fgdock-h-v1', FGD_MODE
 var fgdMode = (() => { try { const v = localStorage.getItem(FGDK); return FGD_MODES.includes(v) ? v : 'off'; } catch(e){ return 'off'; } })();
 var fgdFrac = (() => { try { const v = parseFloat(localStorage.getItem(FGDH)); return v > 0.05 && v < 0.95 ? v : FGD_DEF; } catch(e){ return FGD_DEF; } })();
 // the dock's height in px: h wanted, total = the Arrange column's height, top = what sits above the grid (header), rowH = one Arrange row; Arrange keeps FGD_ROWS rows, the dock FGD_MINH px
-const fgdClamp = (h, total, top, rowH) => { const hi = Math.max(FGD_MINH, total - top - FGD_ROWS * (rowH > 0 ? rowH : 14) - 2); return Math.round(Math.max(FGD_MINH, Math.min(hi, h))); };
+// build 840: lo = the least the dock may be (default FGD_MINH; the MIX strip's measured need, when there is space): the upper limit (6 Arrange rows) always wins over lo
+const fgdClamp = (h, total, top, rowH, lo) => { const hi = Math.max(FGD_MINH, total - top - FGD_ROWS * (rowH > 0 ? rowH : 14) - 2), mn = Math.min(hi, Math.max(FGD_MINH, lo > 0 ? lo : 0)); return Math.round(Math.max(mn, Math.min(hi, h))); };
 function setFgDock(v){ v = FGD_MODES.includes(v) ? v : 'off'; fgdMode = v; try { localStorage.setItem(FGDK, v); } catch(e){ tpLog('arrange dock setting not saved', e); } fgdApply(); }
 function setFgdFrac(f, save){ fgdFrac = f > 0.05 && f < 0.95 ? f : FGD_DEF; if (save) try { localStorage.setItem(FGDH, String(fgdFrac)); } catch(e){ tpLog('arrange dock split not saved', e); } }
 var fgdReady = false;   // set when the dock's DOM code has run (draw can be called earlier)
@@ -37262,7 +37264,14 @@ const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
 function fgdRelayout(){ arrSig = ''; arrCurY = -1; scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
 function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
-const fgdPx = total => fgdClamp(fgdFrac * total, total - fgdGapPx, arrGrid.offsetTop, arrRowH());
+/* build 840 (owner, Fold 8: "the dock cuts off the MIX strip"): the dock grows UPWARD to fit its content. fgdNeed = the content's natural height (grip + tab row + the body's scrollHeight + borders), MEASURED when the content or the column's width
+   changed (fgdSpaceDirty), never per frame. MIX: the dock is never smaller than fgdNeed (unless the 6 Arrange rows limit wins), even if the user's split is smaller. FX / MOD: with the default split they grow to fit their cards (cap: Arrange keeps 6 rows,
+   the clamp's upper limit); once the user has dragged the split (fraction != 48 %), their split is respected and the cards scroll. */
+let fgdNeed = 0, fgdW = 0;
+function fgdMeasure(){ const h = fgdEl.querySelector('.fgdh'); fgdNeed = fgdGrip.offsetHeight + (h ? h.offsetHeight : 0) + fgdBody.scrollHeight + (fgdEl.offsetHeight - fgdEl.clientHeight); }
+const fgdUser = () => Math.abs(fgdFrac - FGD_DEF) > 1e-6;
+const fgdLo = () => fgdMode === 'mix' || !fgdUser() ? fgdNeed : 0;
+const fgdPx = total => fgdClamp(fgdMode !== 'mix' && fgdUser() ? fgdFrac * total : Math.max(fgdFrac * total, fgdNeed), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdLo());
 /* BUILD 836 (owner): the dock's bottom edge sits on the line above the status line (.tinfo's top border, the line under the phrase). The lift is MEASURED (Arrange's bottom less that line's top), by a ResizeObserver on the status block and on Arrange, so it follows any screen and any line count, with no pixel constant. */
 const fgdTinfo = document.querySelector('#tScr > .tinfo');
 function fgdGap(){
@@ -37285,10 +37294,12 @@ function fgdSync(){
   const on = fgdOn();
   if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
   if (!on) return;
-  const total = arrEl.clientHeight, key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop;
+  try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
+  const total = arrEl.clientHeight, aw = arrEl.clientWidth; if (aw !== fgdW){ fgdW = aw; fgdSpaceDirty = true; }
+  if (fgdSpaceDirty && total > 0){ const n0 = fgdNeed; fgdMeasure(); if (fgdNeed !== n0) fgdKey = ''; }
+  const key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop + ':' + fgdNeed + ':' + fgdMode;
   if (key !== fgdKey && total > 0){ fgdKey = key; const hpx = fgdPx(total); fgdEl.style.height = hpx + 'px'; arrEl.style.setProperty('--fgdh', hpx + 'px'); fgdSpaceDirty = true; fgdRelayout(); }
   for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')){ const o = b.dataset.k === fgdMode; if (b.classList.contains('on') !== o){ b.classList.toggle('on', o); b.setAttribute('aria-selected', String(o)); } }
-  try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
   if (fgdSpaceDirty || fgdFunWant() === fgdFun.hidden){ fgdSpaceDirty = false; try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
 }
 // ---- small builders: a row = label, bar, value. fgdSet updates a bar and its text in place (only when they changed)
@@ -37374,12 +37385,13 @@ function fgdLevel(bs, hold, lv){
 fgdGrip.addEventListener('pointerdown', e => {
   if (e.button) return; e.preventDefault(); const y0 = e.clientY, h0 = fgdEl.offsetHeight, total = arrEl.clientHeight; let moved = false;
   try { fgdGrip.setPointerCapture(e.pointerId); } catch(_){}
-  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH()); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
+  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdMode === 'mix' ? fgdNeed : 0); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
   const up = () => { fgdGrip.removeEventListener('pointermove', mv); fgdGrip.removeEventListener('pointerup', up); fgdGrip.removeEventListener('pointercancel', up);
     if (moved){ setFgdFrac(fgdFrac, true); return; }
     const now = performance.now(); if (now - fgdTap < 400){ fgdTap = 0; setFgdFrac(FGD_DEF, true); fgdKey = ''; fgdSync(); } else fgdTap = now; };
   fgdGrip.addEventListener('pointermove', mv); fgdGrip.addEventListener('pointerup', up); fgdGrip.addEventListener('pointercancel', up);
 });
+fgdGrip.addEventListener('click', () => {});   // build 840: a click handler makes the grip a touch target in its own right, so Chrome's touch adjustment does not snap a finger on it to the tab button below
 for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')) b.addEventListener('click', () => setFgDock(b.dataset.k));
 fgdReady = true;
 /* END ARRANGE DOCK */
