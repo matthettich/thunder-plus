@@ -104,10 +104,11 @@ test('pump synths live: a poly track\'s chord takes the lanes, one note each', (
 
 test('pump synths live: plays exactly what the pad renders (same values, same note), and sleeps in silence', () => {
   for (const [k, kl] of [['pmono', 'pmonol'], ['ppoly', 'ppolyl'], ['pcoil', 'pcoill'], ['porbit', 'porbitl'], ['pfold', 'pfoldl'], ['pgloss', 'pglossl'], ['ptract', 'ptractl'], ['pstrike', 'pstrikel'], ['pboing', 'pboingl'], ['px0x', 'px0xl'], ['plife', 'plifel'], ['pfreeze', 'pfreezel'], ['pwob', 'pwobl'], ['pacid', 'pacidl'], ['pkit', 'pkitl'], ['pmodal', 'pmodall'], ['pphase', 'pphasel'], ['pprism', 'pprisml'], ['pvector', 'pvectorl'], ['pzip', 'pzipl'], ['pbreak', 'pbreakl']]) {
-    const { P, c, node } = liveNode(kl), sr = 48000, offB = 188, N = 2 * sr, L = new Float32Array(N + 128);
-    for (let b = 0; b * 128 < N; b++) { const o = block(node, { t0: [1], g0: [b < offB ? 1 : 0] }); for (let i = 0; i < 128; i++) L[b * 128 + i] = 0.5 * (o[0][i] + o[1][i]); }
+    const { P, c, node } = liveNode(kl), sr = 48000, offB = 188, N = 2 * sr, L = new Float32Array(N + 128), R = new Float32Array(N + 128);
+    for (let b = 0; b * 128 < N; b++) { const o = block(node, { t0: [1], g0: [b < offB ? 1 : 0] }); for (let i = 0; i < 128; i++) { L[b * 128 + i] = o[0][i]; R[b * 128 + i] = o[1][i]; } }
     const r = P.render(k, Object.assign(P.xeng()[k].d(), { tune: 0, level: 0, drive: 0 }), sr, offB * 128 / sr), lat = P.latency(k, sr);
-    let md = 0; for (let i = 0; i < r.length - 200; i++) md = Math.max(md, Math.abs(L[i + lat] - r[i]));
+    // (a stereo render is the left channel with the right on .r: live left = render left, live right = render right; a mono one is the mid)
+    const rr = r.r || null; let md = 0; for (let i = 0; i < r.length - 200; i++) md = Math.max(md, rr ? Math.max(Math.abs(L[i + lat] - r[i]), Math.abs(R[i + lat] - rr[i])) : Math.abs(0.5 * (L[i + lat] + R[i + lat]) - r[i]));
     assert.ok(md < 1e-5, kl + ': live and rendered differ by ' + md);
     // (FREEZE's and ZIP's grains ring on for a few seconds after the note: they get longer to go quiet)
     const nb = kl === 'pfreezel' || kl === 'pzipl' ? 3000 : 400; let calls = 0; spy(c, 'psyn_process', { push: () => calls++ });
