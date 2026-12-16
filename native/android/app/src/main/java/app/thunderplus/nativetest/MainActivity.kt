@@ -95,21 +95,40 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerBack()
         fold = FoldPosture.Tracker(this, webView); fold.start()
         webView.loadUrl(base + "index.html")
-        if (UpdateCheck.checkOnStart(this)) runUpdateCheck(false)   // only when the owner switched it on
+        if (UpdateCheck.startupDue(this)) runUpdateCheck(false)   // default on, at most once per 12 h, background thread, silent when offline
     }
 
     /** The "new build" check. [verbose]: say "up to date" too (the button); the start-up check speaks only when there IS a new build. A new build: a dialog that opens the release page in the browser. */
     private fun runUpdateCheck(verbose: Boolean) {
         UpdateCheck.check { v, text ->
+            if (v != null) UpdateCheck.markChecked(applicationContext)   // a failed (offline) check does not use up the 12 h
             ui.post {
                 if (isFinishing || isDestroyed) return@post   // H4-7: no dialog or toast on a finished activity (BadTokenException)
                 if (v is ReleaseTags.Verdict.NewBuild) {
-                    android.app.AlertDialog.Builder(this).setTitle("New build").setMessage(text + "\nSongs and settings stay when you install it over this one.")
-                        .setPositiveButton("Open download page") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ReleaseTags.safePage(v.release.pageUrl)))) } catch (e: Exception) { Toast.makeText(this, "No browser found", Toast.LENGTH_LONG).show() } }
-                        .setNegativeButton("Later", null).show()
+                    val open = { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ReleaseTags.safePage(v.release.pageUrl)))) } catch (e: Exception) { Toast.makeText(this, "No browser found", Toast.LENGTH_LONG).show() } }
+                    if (verbose) android.app.AlertDialog.Builder(this).setTitle("New build").setMessage(text + "\nSongs and settings stay when you install it over this one.")
+                        .setPositiveButton("Open download page") { _, _ -> open() }.setNegativeButton("Later", null).show()
+                    else showUpdateBanner("New ${BuildConfig.CHANNEL} build #${v.release.tag.number} is out. Tap to open the download page.", open)
                 } else if (verbose) Toast.makeText(this, text, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private var updateBanner: android.view.View? = null
+    /** A small non-blocking banner at the bottom: tap the text to open the release page, X to dismiss. Never installs anything. */
+    private fun showUpdateBanner(msg: String, open: () -> Unit) {
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        updateBanner?.let { root.removeView(it) }
+        val d = resources.displayMetrics.density
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xEE222222.toInt()); setPadding((12 * d).toInt(), (8 * d).toInt(), (4 * d).toInt(), (8 * d).toInt())
+        }
+        val text = android.widget.TextView(this).apply { this.text = msg; setTextColor(0xFFFFFFFF.toInt()); textSize = 14f; setOnClickListener { open(); root.removeView(row); updateBanner = null } }
+        val x = android.widget.TextView(this).apply { this.text = "\u2715"; setTextColor(0xFFFFFFFF.toInt()); textSize = 18f; setPadding((14 * d).toInt(), (6 * d).toInt(), (14 * d).toInt(), (6 * d).toInt()); contentDescription = "Dismiss"; setOnClickListener { root.removeView(row); updateBanner = null } }
+        row.addView(text, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); row.addView(x)
+        root.addView(row, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
+        updateBanner = row
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent) }

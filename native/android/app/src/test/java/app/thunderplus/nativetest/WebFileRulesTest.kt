@@ -79,7 +79,10 @@ class WebFileRulesTest {
     }
     @Test fun mimeForTheSavePicker() {
         assertEquals("audio/wav", SaveNames.mimeFor("audio/wav", "x.wav"))
-        assertEquals("application/json", SaveNames.mimeFor("", "song.thunder"))
+        assertEquals("application/octet-stream", SaveNames.mimeFor("", "song.thunder"))
+        assertEquals("application/octet-stream", SaveNames.mimeFor("application/json", "x.thunder"))
+        assertEquals("application/octet-stream", SaveNames.mimeFor("application/json", "X.THUNDER"))
+        assertEquals("application/json", SaveNames.mimeFor("application/json", "data.json"))
         assertEquals("application/octet-stream", SaveNames.mimeFor(null, "x.bin"))
         assertEquals("application/octet-stream", SaveNames.mimeFor("*/*", "x"))
         assertEquals("application/zip", SaveNames.mimeFor("Application/Zip; charset=x", "x.zip"))
@@ -213,6 +216,9 @@ class WebFileRulesTest {
         assertFalse(ReplaceRules.needsAsk(-1))
     }
     @Test fun theReplaceQuestionNamesTheFileAndCapsALongName() {
+        assertFalse(ReplaceRules.shouldAsk(true, 250_000))
+        assertTrue(ReplaceRules.shouldAsk(false, 250_000))
+        assertFalse(ReplaceRules.shouldAsk(false, 0))
         assertEquals("Replace song.thunder?", ReplaceRules.title("song.thunder"))
         assertEquals("Replace " + "x".repeat(80) + "?", ReplaceRules.title("x".repeat(200)))
     }
