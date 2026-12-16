@@ -135,11 +135,13 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           for (const k of ['shift', 'opt', 'uniq']) if (tab === 'song' || k !== 'uniq') assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
           for (const k of ['copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right', 'fgScrPrev', 'fgScrNext']) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
           for (const k of ['edit', 'play', 'clr', ...(tab === 'song' ? ['cldn', 'mpat', 'clone', 'lpsel', 'uniq'] : []), 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'song']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
-          // SHIFT is directly left of EDIT, same row; PLAY is the bottom-right corner; ALT is the row above, near SHIFT
+          // the old layout's order (owner, 15 Dec): EDIT is the bottom-right corner, PLAY directly above EDIT, SHIFT left of PLAY, ALT left of EDIT (so below SHIFT)
           const g = id => keys.find(k => k.id === id), sh = g('shift'), ed = g('edit'), pl = g('play'), alt = g('opt');
-          assert.ok(Math.abs(sh.t - ed.t) < 1 && ed.l - sh.r > 0 && ed.l - sh.r < 14, `${tab}: SHIFT adjacent to EDIT`);
-          assert.ok(pl.r >= Math.max(...keys.map(k => k.r)) - 1 && pl.b >= Math.max(...keys.map(k => k.b)) - 1, `${tab}: PLAY bottom-right`);
-          assert.ok(alt.b < sh.t && sh.t - alt.b < 14 && Math.abs(alt.l - sh.l) < 1, `${tab}: ALT above SHIFT`);
+          assert.ok(ed.r >= Math.max(...keys.map(k => k.r)) - 1 && ed.b >= Math.max(...keys.map(k => k.b)) - 1, `${tab}: EDIT bottom-right`);
+          assert.ok(Math.abs(pl.l - ed.l) < 1 && pl.b <= ed.t && ed.t - pl.b < 14, `${tab}: PLAY directly above EDIT`);
+          assert.ok(Math.abs(sh.t - pl.t) < 1 && pl.l - sh.r > 0 && pl.l - sh.r < 14, `${tab}: SHIFT left of PLAY`);
+          assert.ok(Math.abs(alt.t - ed.t) < 1 && ed.l - alt.r > 0 && ed.l - alt.r < 14, `${tab}: ALT left of EDIT`);
+          assert.ok(Math.abs(alt.l - sh.l) < 1 && alt.t > sh.b, `${tab}: ALT below SHIFT`);
           // two tiers: every command key shorter than every main key and at least 36 px
           const mainK = keys.filter(k => MAIN.includes(k.id)), cmdK = keys.filter(k => !MAIN.includes(k.id));
           assert.ok(cmdK.length >= 10 && mainK.length >= 16 && cmdK.some(k => k.id === 'clr'), `${tab}: tiers ${cmdK.length}/${mainK.length}`);
@@ -185,7 +187,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
               const sv = [...document.querySelectorAll('#segView button')].map(b => getComputedStyle(b, '::after').content.replace(/"/g, ''));
               const bf = getComputedStyle(document.querySelector('.trk'), '::before'), pad = s => parseFloat(s) || 0;
               return { sw: top.scrollWidth, cw: top.clientWidth, th: top.getBoundingClientRect().height, inTop: ['tTabs', 'tClk', 'tRowsBar', 'tRecBar'].map(id => document.getElementById(id).parentNode === top), tabs: r('#tTabs'), bar: r('.trk > .ttabbar'), hint: r('#tHint'), foot: r('.tafoot'), hide: ['.hmeter', '#bHelp', '#kitName', '#tLen', '.top > .sp'].map(s => r(s) && r(s).d), tr, sv, status: r('#tStatus') || r('.tstat'),
-                altT: sh('#tPad .k[data-b=opt]').t, semiB: sh('#tPad .k[data-b=xposeDn]').b, selT: sh('#tCmd button[data-c=sel]').t, pstB: sh('#tCmd button[data-c=paste]').b,
+                altT: sh('#tPad .k[data-b=shift]').t, semiB: sh('#tPad .k[data-b=xposeDn]').b, selT: sh('#tCmd button[data-c=sel]').t, pstB: sh('#tCmd button[data-c=paste]').b,
                 keyR: sh('#tPad .k[data-b=right]').r, hairL: document.querySelector('.tbody').getBoundingClientRect().left, key3R: sh('#tCmd button[data-c=paste]').r, bfMr: bf.marginRight,
                 divider: getComputedStyle(document.querySelectorAll('#tTabs button')[1]).borderLeftWidth, tbh: r('#tTabs button') && document.querySelector('#tTabs button').getBoundingClientRect().height }; });
             assert.ok(m.sw <= m.cw, `${tab}: .top does not overflow (${m.sw} > ${m.cw})`); assert.ok(m.inTop.every(Boolean), `${tab}: tabs, tempo, rows, REC are in .top`);
@@ -197,7 +199,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
             assert.ok(Math.abs((m.altT - m.semiB) - (m.selT - m.pstB)) <= 1, `${tab}: right gap ${m.altT - m.semiB} equals left gap ${m.selT - m.pstB}`);
             assert.ok(Math.abs((m.altT - m.semiB) - 14) <= 1, `${tab}: gap is 14 px, ${m.altT - m.semiB}`);
           }
-          const hl = await B.page.evaluate(() => { const t = document.querySelector('.trk'), c = document.querySelector('.tbody').getBoundingClientRect(), r = document.querySelector('#tCmd button[data-c=paste]').getBoundingClientRect(), l = document.querySelector('#tPad .k[data-b=shift]').getBoundingClientRect(); return { tbL: c.left, tbR: c.right, pasteR: r.right, shiftL: l.left, mr: getComputedStyle(t, '::before').marginRight, ml: getComputedStyle(t, '::after').marginLeft }; });
+          const hl = await B.page.evaluate(() => { const t = document.querySelector('.trk'), c = document.querySelector('.tbody').getBoundingClientRect(), r = document.querySelector('#tCmd button[data-c=paste]').getBoundingClientRect(), l = document.querySelector('#tPad .k[data-b=loop]').getBoundingClientRect(); return { tbL: c.left, tbR: c.right, pasteR: r.right, shiftL: l.left, mr: getComputedStyle(t, '::before').marginRight, ml: getComputedStyle(t, '::after').marginLeft }; });
           assert.equal(hl.mr, '-10px'); assert.equal(hl.ml, '-10px');
           // the hairline sits 10 px past the key faces (the 3D shadow reaches 5.5 px): at least 4 px clear; the middle column starts 6 px further in than before
           assert.ok(10 - 5.5 >= 4 && hl.tbL - hl.pasteR >= 13.5, `left: key face to Pattern view ${hl.tbL - hl.pasteR}`); assert.ok(hl.shiftL - hl.tbR >= 13.5, `right: ${hl.shiftL - hl.tbR}`);

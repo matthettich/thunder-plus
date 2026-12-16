@@ -6,7 +6,7 @@ function ensurePlay(){ return null; } function ensure(){ return null; } function
 let S = null, kit = {voices:[]}, TFX = {};
 const localStorage = {getItem(){ return null; }, setItem(){}};
 
-var SPACE_SIZE_MAX = 0.99;
+var SPACE_SIZE_MAX = 0.90;
 const NPAD = 8;
 let NSLOT = 16;
 const VTRK = 'thunderplus-vtrk-v1';
