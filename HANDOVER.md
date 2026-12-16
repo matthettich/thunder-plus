@@ -569,6 +569,10 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 RENDER SEED: done in build 824 (entry below).
 
+### 16 Dec, 08:50: build 838, Song keys in Flat grip (owner)
+- On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
+- [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+
 ### 16 Dec, morning: build 837, FM OPL engine (OPL2 / OPL3-style FM) (branch `beta-fm-opl`, PR into `beta`; no audio-thread code: a layer oscillator rendered by the page / Worker)
 - **Owner's ask:** "Do we have an FM synth that does OPL-style FM synthesis?" The existing "FM SoundBlaster" (`sb`) is only OPL-flavoured (a generic 4-op table, half-sine modulators). New layer type `opl`, name **FM OPL**, family FM; written from the chips' public datasheet facts, no emulator code.
 - **What it is:** `oplOsc` / `oplOut` / `OPL_*` in `index.html` next to `fmOsc` (inside the ENGINE block). Macro A = Connection (2-op FM, 2-op AM, the four OPL3 4-op types), B = Feedback 0..7 (op 1, (last two outputs) >> (9 - FB), up to about 4 pi). Per operator (own section "FM OPL", Operator 1..4 switch): MULT table, 8 waves (first four OPL2), TL (0.75 dB), KSL, AR / DR / SL / RR, sustain vs percussive, KSR, AM, VIB; global tremolo depth (1 / 4.8 dB, 3.7 Hz) and vibrato depth (7 / 14 cent, 6.1 Hz). Chip character: log-sine + exponent tables (13-bit result, floor near -96 dB), 10-bit phase, 10-bit F-number + block, native 49716 Hz resampled linearly to the context rate, AC-coupled output. Key-off at the pad's Gate (ADSR layers); a one-shot never releases.

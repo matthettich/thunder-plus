@@ -1589,7 +1589,8 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:86 / 104}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:86 / 104}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:1; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:51 / 69}   /* owner 16 Dec: CLN ↓ right under CLN */
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button:is([data-c=prev], [data-c=next]){display:none}   /* owner 16 Dec: no ‹ › on the Song screen in Flat grip (the other screens keep them in place) */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:42 / 60}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:51 / 69}
@@ -29047,7 +29048,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 837;
+const BUILD = 838;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40167,6 +40168,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [838, '16 Dec', ['Flat grip, Song screen: no ‹ › keys (the other screens keep them); CLN ↓ sits right under CLN.']],
   [837, '16 Dec', ['New engine: FM OPL, a Yamaha OPL2 / OPL3 style FM voice: 2-op FM or AM and the four OPL3 4-op connections, op 1 feedback 0–7, each operator’s chip registers (MULT, the 8 waveforms, level, key scaling, ADSR rates, tremolo, vibrato), with the chip’s grainy output. Eight AdLib-style presets (bass, organ, e-piano, brass, bell, 4-op lead, kick, snare) under FM OPL.']],
   [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.', 'Flat grip keys: SOLO / MUTE are in the GEN row (nearer the thumb) and SEMI- / SEMI+ beside SAVE; a key shown on two screens now sits in the same place on all of them (SCR, - +, ‹ ›, CLR move no more on Song; Song-only keys take the free slots).', 'Arrange dock: its own 1 px box, in from the column edges, on the page background, its bottom on the line above the status line; the Arrange focus frame goes round the part above the dock only; the empty space under the cards holds the dancing dogs (still when stopped; hidden with Show animations off, reduced motion or under 60 px of room).']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
