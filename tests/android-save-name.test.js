@@ -9,7 +9,7 @@ const block = (start, end) => { const i = src.indexOf(start); assert.ok(i >= 0, 
 const code = [
   line('const safe = s =>'),
   line('const songNameDefault ='), line('const fileSongName ='),
-  'let projLoose = null;',
+  'let projLoose = null;', block('let projUri = null;', 'const PLK ='),
   line('const PLK ='), line('function projLooseSet('), line('try { const o = JSON.parse(localStorage.getItem(PLK)'),
   line('const projName = () =>'),
   line('function adoptFileName('),
