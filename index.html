@@ -3516,6 +3516,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="btnrow" id="mobEdRow"><label class="cb" title="Shows the chains editor with Phone layout on (a big screen like the unfolded Fold has room for it). Off: the song's chains effects still play."><input type="checkbox" id="ckMobCh">Show chains editor on phone</label><label class="cb" title="Shows the waves editor with Phone layout on. Off: the kit's waves layers still play."><input type="checkbox" id="ckMobWv">Show waves editor on phone</label></div>
       <h3>Playing</h3>
       <div class="btnrow"><label class="cb" title="While the song plays, the screen doesn't time out by itself (the power button still turns it off). Also on the tracker's PROJECT screen."><input type="checkbox" id="ckWake">Keep screen awake while playing</label><label class="cb" title="While the song plays, Android shows a playback notification so the song keeps going when you switch apps. OFF: with the screen off playback breaks up and the volume keys move the ringer. Also on the tracker's PROJECT screen."><input type="checkbox" id="ckBgPlay">Play in background</label></div>
+      <div id="quickSaveBox" hidden><h3>Saving</h3>
+      <div class="btnrow"><label class="cb" title="SAVE (the SAVE key, Ctrl/⌘+S, File ▾ → Save) writes the song back to the file it came from, or was last saved as, in the background: no dialog, just a short “Saved” note. The first save of a new song, and Save as, still show the system dialog, and so does a save that can’t be done quietly (the file moved or locked), with the reason. If the file was changed outside the app it asks Overwrite or Save as first. Off: every save goes through the system dialog, as before."><input type="checkbox" id="ckQuickSave">Quick save: SAVE writes the file without a dialog</label></div></div>
       <h3>Battery</h3>
       <div id="appBatt"></div>
       <h3>Updates &amp; help</h3>
@@ -9226,7 +9228,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=47';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=48';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -16778,6 +16780,9 @@ function debugSheet(){
 }
 function dbgOpen(){ dbgShell({t:'debug.open'}); debugSheet(); }
 $('dbgOpen').addEventListener('click', dbgOpen);
+{ const c = $('ckQuickSave'), r = $('quickSaveBox'), sync = () => { let on = false; try { const C = natC(); on = !!(C && C.quickSaveOn && C.quickSaveOn()); } catch(e){ tpLog('quick save switch', e); } r.hidden = !(on && !DESK); c.checked = quickSaveOn; };   // build 836: only where the app can save in place (the Android shell says so); on by default
+  c.addEventListener('change', () => { quickSaveOn = c.checked; try { localStorage.setItem(QSK, quickSaveOn ? '1' : '0'); } catch(e){ tpLog('the quick save switch could not be kept', e); } toast(quickSaveOn ? 'Quick save on: SAVE writes the file without a dialog.' : 'Quick save off: SAVE asks where to save.', 3000); });
+  new MutationObserver(sync).observe($('pApp'), {attributes:true, attributeFilter:['hidden']}); sync(); }
 { const c = $('ckDbgTab'), r = $('dbgTabRow'), sync = () => { r.hidden = !(dbgTC() || window.thunderDesktop); c.checked = dbgTabOn; };   // the tick is only for an app shell: on the web there is no tab
   c.addEventListener('change', () => setDbgTab(c.checked));
   new MutationObserver(sync).observe($('pApp'), {attributes:true, attributeFilter:['hidden']}); sync();
@@ -26321,8 +26326,8 @@ const ncSongHost = () => ({
   askRestore:(title, when) => askPick({title:'Restore unsaved changes?', body:'The app was closed with unsaved changes to \u201c' + title + '\u201d' + (when ? ' (' + when + ')' : '') + '. Restore them? Discard throws them away.'}, ['Restore', 'Discard']),
   // build 800 (Android shell): a .thunder tapped in a file manager arrives as file.opened; it opens as Open does (Save changes? first) and goes on the Open recent list. Not in the desktop app (it has its own, by path).
   fileOpened: DESK ? null : async m => { const nm = String((m && m.name) || 'song'); if (!m || typeof m.text !== 'string') return false; if (!await okToLeave('opening ' + nm)) return false; startHow('file', nm);
-    const ok = await loadProjText(m.text, nm, {file:true}); if (ok && m.uri) recentAdd({name:nm, uri:String(m.uri)}); return ok; },
-  restore:async (text, name) => { try { await backupNow(true); } catch(e){} const keep = projLoose; const ok = await loadProjText(text, name, {dirty:true}); if (ok && keep && keep.s === S.name) projLooseSet(keep.f); return ok; },   // (build 773: opening the recovery copy dropped the file name the song came from, so Save suggested the song's own name)
+    const ok = await loadProjText(m.text, nm, {file:true}); if (ok && m.uri){ recentAdd({name:nm, uri:String(m.uri)}); projUriSet(m); } return ok; },   // build 836: Save writes this file back, quietly (QUICK SAVE)
+  restore:async (text, name) => { try { await backupNow(true); } catch(e){} const keep = projLoose; const keepU = projUri; const ok = await loadProjText(text, name, {dirty:true}); if (ok && keep && keep.s === S.name){ projLooseSet(keep.f); if (keepU) projUriSet({uri:keepU.u, name:keepU.n, mtime:keepU.m, size:keepU.z}); } return ok; },   // (build 773: opening the recovery copy dropped the file name the song came from, so Save suggested the song's own name)
   // PC7 (the shell's MIDI): the four ports as Settings > MIDI holds them, for midi.cfg (sent again when the engine comes back up)
   h7Ready:() => natAudInit(),
   midiCfg:() => ({outs:midi.outIds.slice(), clockOut:midi.clk.slice(), gearDelay:midi.lats.slice(), clockIn:!!midi.clkIn}),
@@ -28074,8 +28079,18 @@ let projFile = null, projPath = null;
 // A project opened from a file the app got no handle or path for (Android's file picker, Open with, Share): its file name, kept with the song's own name at the time, so the
 // notification's title and the window title can still say "acid" and not the song's inner default "Song 1"; dropped by projSet, and not used once the song is renamed.
 let projLoose = null;
+/* QUICK SAVE (build 836, Android app): the shell file this song came from / was last saved to, {u: uri, n: name, m: mtime, z: size as last seen}, kept across a relaunch. SAVE (the SAVE key, Ctrl/Cmd+S, File > Save) writes it
+   back with no dialog (NC.fileSave); the first Save of a song and Save as use the system picker (NC.fileSaveAs). Any other way a song becomes current (New, an open without a uri, a download save) clears it (projLooseSet). Settings > App > Saving switches it off. */
+let projUri = null;
+const PUK = 'thunderplus-projuri-v1', QSK = 'thunderplus-quicksave-v1';
+let quickSaveOn = (() => { try { return localStorage.getItem(QSK) !== '0'; } catch(e){ return true; } })();
+function projUriSet(r){
+  projUri = r && r.uri ? {u:String(r.uri), n:String(r.name || ''), m:+r.mtime > 0 ? +r.mtime : 0, z:+r.size >= 0 ? +r.size : -1} : null;
+  try { if (projUri) localStorage.setItem(PUK, JSON.stringify(projUri)); else localStorage.removeItem(PUK); } catch(e){ tpLog('the file the song saves to could not be kept', e); }
+}
+try { const o = JSON.parse(localStorage.getItem(PUK) || 'null'); if (o && typeof o.u === 'string' && o.u) projUri = {u:o.u, n:String(o.n || ''), m:+o.m || 0, z:+o.z >= 0 ? +o.z : -1}; } catch(e){ tpLog('the stored file the song saves to could not be read', e); }
 const PLK = 'thunderplus-projloose-v1';   // build 765: kept with the stored song, so a relaunch still knows the file's name
-function projLooseSet(f, keepMeta){ projLoose = f ? {f:String(f), s:S.name} : null; try { if (projLoose) localStorage.setItem(PLK, JSON.stringify(projLoose)); else localStorage.removeItem(PLK); } catch(e){ tpLog('the file name could not be kept', e); } if (!keepMeta) try { msMeta(); dirtyShow(); } catch(e){ tpLog('the title could not be refreshed', e); } }
+function projLooseSet(f, keepMeta){ projUriSet(null); projLoose = f ? {f:String(f), s:S.name} : null; try { if (projLoose) localStorage.setItem(PLK, JSON.stringify(projLoose)); else localStorage.removeItem(PLK); } catch(e){ tpLog('the file name could not be kept', e); } if (!keepMeta) try { msMeta(); dirtyShow(); } catch(e){ tpLog('the title could not be refreshed', e); } }
 try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
@@ -28149,6 +28164,39 @@ function newSong(){ return guardLeave('starting a new project', () => {
   const t = defSongTxt(); let d = null; if (t) try { d = normSong(JSON.parse(t)); d.name = freshSong().name; } catch(e){ d = null; tpLog('the default song could not be read', e); }
   setSong(d || freshSong(), d ? 'New project from your default. The kit is unchanged.' : 'New project. The kit is unchanged.'); projLooseSet(null); setDirty(false); })(); }
 let saving = false;
+/* QUICK SAVE (build 836; the shell's file.save / file.saveAs through NC.fileSave / NC.fileSaveAs). Only in the Android app, only with the switch on (Settings > App > Saving, default on) and only when the shell says caps.quickSave (an older app keeps the download path).
+   SAVE writes projUri with no dialog and toasts "Saved name". The first save of a song, Save as, and a save the shell cannot do quietly (no grant any more, the file gone or read-only, too big) show the system picker, the last ones with a short toast saying why.
+   The shell keeps its conflict check, backup and size check: a file changed outside the app asks Overwrite / Save as. true / false = saved / not; null = the shell cannot do it here (the download path goes on). */
+const quickCan = () => { if (DESK || !quickSaveOn) return false; try { const C = natC(); return !!(C && C.quickSaveOn && C.quickSaveOn()); } catch(e){ tpLog('quick save check', e); return false; } };
+const quickWhy = r => String((r && r.error) || 'the file could not be written').replace(/[:;]\s.*$/, '').slice(0, 80);
+async function quickSaveRun(as){
+  const C = natC(); let why = '';
+  if (!as && projUri){
+    let force = false;
+    for (let go = 0; go < 2; go++){
+      let r = null; try { r = await C.fileSave(projUri.u, projText(), {force, mtime:projUri.m, size:projUri.z}); } catch(e){ r = {ok:false, error:String((e && e.message) || e)}; }
+      if (r && r.ok){ const nm = r.name || projUri.n || projName(); projUriSet({uri:r.uri || projUri.u, name:nm, mtime:r.mtime, size:r.size}); setDirty(false); try { msMeta(); dirtyShow(); } catch(e){ tpLog('the title after a quick save', e); } toast('Saved ' + nm); return true; }
+      if (r && r.changed && !force){
+        const nm = projUri.n || 'The file', i = await askPick({title:'The file changed', body:'\u201c' + nm + '\u201d ' + (r.gone ? 'is gone from where it was' : 'was changed outside the app since you opened or last saved it') + '. Overwrite replaces it with this song. Save as keeps both.'}, ['Overwrite', 'Save as']);
+        if (i === 0 && !r.gone){ force = true; continue; }
+        if (i === 1 || i === 0) break;
+        return false;   // closed without an answer: nothing was written
+      }
+      why = quickWhy(r); break;
+    }
+    if (why) toastErr('Couldn\u2019t save quietly (' + why + '). Choose where to save it.', 5000);
+  }
+  let r = null; try { r = await C.fileSaveAs(projName(), projText()); } catch(e){ r = {ok:false, error:String((e && e.message) || e)}; }
+  if (r && r.cancelled) return false;
+  if (!r || !r.ok || !r.uri){ toastErr('Couldn\u2019t save with the file dialog (' + quickWhy(r) + '). The download dialog is used instead.', 5000); return null; }
+  const nm = r.name || projName();
+  if (adoptFileName(nm)){   /* the file just written holds the old default song name: once more with the new one (the shell has a session on it now) */
+    let w = null; try { w = await C.fileSave(r.uri, projText(), {}); } catch(e){ w = null; }
+    if (!w || !w.ok){ projLooseSet(nm); projUriSet({uri:r.uri, name:nm, mtime:r.mtime, size:r.size}); setDirty(true); toastErr('Couldn\u2019t save the new song name into ' + nm + '. Still unsaved.', 5000); return false; }
+    r = Object.assign({}, r, {mtime:w.mtime, size:w.size});
+  }
+  projLooseSet(nm); projUriSet({uri:r.uri, name:nm, mtime:r.mtime, size:r.size}); recentAdd({name:nm, uri:r.uri}); setDirty(false); toast('Saved ' + nm); return true;
+}
 // Save: back to the project's file (the desktop app writes it by path; Chrome / Edge through the file handle), else it asks
 // where. Elsewhere (phones) it downloads a copy. Save as always asks. True when it saved.
 async function saveProj(as){
@@ -28158,6 +28206,7 @@ async function saveProj(as){
     flushS(); await presetSmpFill();
     if (!await smpSaveGate()) return false;
     try { await projPrep(); } catch(e){ smpB64Mode = null; tpLog('could not encode the samples ahead for the save', e); }
+    if (quickCan()){ const q = await quickSaveRun(as); if (q !== null) return q; }
     if (DESK){
       if (!as && projPath){ const r = await DESK.save(projPath, projText()); if (r && r.ok){ setDirty(false); projSet(projPath, null); toast('Saved ' + projLabel()); return true; }
         toastErr('Couldn’t save to ' + projLabel() + (r && r.error ? ': ' + r.error : '') + '. Choose where to save it.', 5000); }
@@ -28197,6 +28246,7 @@ async function loadProjText(text, name, where){
     if (where && (where.file || where.path || where.h) && songNameDefault(ns.name)){ const fn = fileSongName(name); if (fn) ns.name = fn; }
     setSong(ns, 'Loaded ' + (ns.name || name));
     if (where && (where.path || where.h)){ projSet(where.path, where.h); setDirty(false); } else setDirty(!!(where && where.dirty));
+    if (!(where && (where.file || where.path || where.h))) projUriSet(null);   /* a backup or a dropped project is not the file Save writes to (build 836) */
     if (where && where.file && !where.path && !where.h && name) projLooseSet(name);   /* no handle: the file's name is all the app has of it */
     // FIX (27 Oct, audit B2): an opened project starts a fresh undo history, as in any DAW. Undo used to bring back the
     // previous project's song while the app pointed at the new file, so the next Save wrote the old song over it. (New song
@@ -28440,7 +28490,7 @@ async function openRecent(){
   if (e.uri){   /* build 800: the Android shell reads it again by its uri (a grant it kept); only in the app */
     const C = natC(), r = C && C.filesOn && C.filesOn() ? await C.fileRead(e.uri) : null;
     if (!C || !C.filesOn || !C.filesOn()) return toastErr('Couldn’t open ' + e.name + ': this list entry belongs to the Android app.', 5000);
-    if (r && r.ok && typeof r.text === 'string'){ const nm = r.name || e.name; const ok = await loadProjText(r.text, nm, {file:true}); if (ok) recentAdd({name:nm, uri:e.uri}); return ok; }
+    if (r && r.ok && typeof r.text === 'string'){ const nm = r.name || e.name; const ok = await loadProjText(r.text, nm, {file:true}); if (ok){ recentAdd({name:nm, uri:e.uri}); projUriSet({uri:e.uri, name:nm, mtime:r.mtime, size:r.size}); } return ok; }
     recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + (r && r.error ? ': ' + r.error : '') + '. It was taken off the list. Open it from Files again.', 6000); }
   if (e.h){ if (!await fsPerm(e.h, false)) return toastErr('The browser didn’t allow opening ' + e.name + '.');
     try { return await loadProjFile(await e.h.getFile(), e.h); } catch(err){ recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + ': it may have moved. It was taken off the list.', 5000); } }
@@ -28856,7 +28906,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 835;
+const BUILD = 836;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39949,6 +39999,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [836, '16 Dec', ['Android app: SAVE (the SAVE key, Ctrl/⌘+S, File → Save) now writes the song back to its file in the background: no dialog, a short “Saved name” note. Only the first save of a new song and Save as show the system dialog; if a quiet save is not possible you get the dialog and the reason. A file changed outside the app asks Overwrite or Save as. Settings → App → Saving turns it off.']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],
   [833, '15 Dec', ['Flat grip: the right keys follow the old layout’s order again: EDIT is the bottom-right corner, PLAY directly above it, SHIFT left of PLAY, ALT left of EDIT (LOOP bottom-left, the loop-play key above it). Synth page: the “used in this song” legend line is gone, SLOTS moved up under THIS PAD, and the engine line (“tone drum, rendered”) is centred under the engine picker. FX page: paging through effects no longer shifts the › button or the header (one width for the name and credit). The Low and high cut effect shows a small strip of the range it keeps. A song name coming back from the file picker as song.thunder.json no longer grows another .thunder on every save. SPACE size 100 now maps to 0.90 (it ran away on the right channel in the web effects).']],
