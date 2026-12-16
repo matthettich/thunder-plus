@@ -1748,6 +1748,21 @@
     return tc.ask({ t: 'file.open', uri: String(uri) }, 30000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
   };
 
+  /* ---- build 838: QUICK SAVE. Save in place with no dialog (the shell's file.save: conflict check, backup, size check) and Save as through the system picker (file.saveAs {dialog:true}). Behind hello caps.quickSave (an older app lacks it: the page keeps the download path). ---- */
+  NC.quickSaveOn = function () { return filesCap() && !!tc && !!NC.caps && NC.caps.quickSave === true; };
+  /** SAVE: the shell writes [text] over the file at [uri]. o: {force, mtime, size} (force = overwrite a changed file; mtime / size = what the page last saw, for a file saved before a relaunch). Resolves {ok, uri, name, mtime, size} or {ok:false, error, changed?, gone?, noSession?, noGrant?}. */
+  NC.fileSave = function (uri, text, o) {
+    if (!NC.quickSaveOn()) return Promise.resolve({ ok: false, error: 'this app cannot save in place' });
+    o = o || {}; var m = { t: 'file.save', uri: String(uri), text: String(text) };
+    if (o.force) m.force = true; if (+o.mtime > 0) m.mtime = +o.mtime; if (+o.size >= 0) m.size = +o.size;
+    return tc.ask(m, 60000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
+  };
+  /** SAVE AS: the system's save dialog (name suggested), then the file is written. Resolves {ok, uri, name, mtime, size}, {ok:false, cancelled:true}, or {ok:false, error}. The dialog can stay open a long time. */
+  NC.fileSaveAs = function (name, text) {
+    if (!NC.quickSaveOn()) return Promise.resolve({ ok: false, error: 'this app cannot save in place' });
+    return tc.ask({ t: 'file.saveAs', name: String(name), text: String(text), dialog: true }, 600000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
+  };
+
   /* ---- PC7: the desktop shell's audio devices, input / takes and MIDI (H7; docs/port/H7-NOTES.md, CORE-BRIDGE 8). Everything is behind the hello caps:
      devices -> dev.list / dev.open / the `dev` events, inputs -> rec.* / take, midi -> midi.cfg / midi.ports / midi.in, rt -> rt.*. An Android shell says none of them: no code here runs. ---- */
   var DV = { devices: [], wantOut: '', wantIn: '', audio: null, input: null, listed: false };   // the shell's truth: the last dev.list / dev.open / hello bodies
