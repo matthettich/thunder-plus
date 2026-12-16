@@ -2466,6 +2466,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 840 (ARRANGE DOCK):**
+- [ ] **840, Fold unfolded:** Settings > Screen > ARRANGE DOCK = MIX, on Phrase and Inst: the whole MIX strip shows, M and S inside the dock's frame; Arrange still shows about 6 rows.
+- [ ] **840, Fold unfolded:** drag the dock's grip with a finger: up makes the dock taller, down shorter (on MIX it stops at the strip's height); double-tap resets.
+- [ ] **840, Fold unfolded:** dock on FX for a track with one or two effects that have animations (e.g. a delay, a spring): their animations show in the space under the cards, move while playing, stand still when stopped; gone with Show animations off.
 **16 Dec, build 838 (quick save; needs the matching Android app build from the `native` PR):**
 - [ ] **838, Fold, Android app:** save a NEW song: the system dialog shows once (the name stays `song.thunder`, no `.json`, no second `.thunder`). Edit it, tap SAVE (or Ctrl+S): no dialog, a short "Saved song.thunder", and the file on disk is updated (open it in Files / another app to check).
 - [ ] **838, Fold:** close the app completely and open it again; edit and SAVE: still no dialog, the same file is written. Then File > Save as: the dialog shows; the next SAVE writes that new file.
