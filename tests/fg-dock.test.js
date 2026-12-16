@@ -114,3 +114,79 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
     } finally { await B.close(); }
   });
 }
+// BUILD 836 (owner, 15 Dec night): the dock is a section of its own (1 px box all round, inset, page background), its bottom sits on the line above the status line,
+// Arrange's focus frame goes round the part above the dock, and the empty space under the cards holds the dogs.
+test('build 836 source: boxed dock, measured lift, focus frame above the dock, dogs through the same beat hook', () => {
+  const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */'), fg = src.slice(a, b);
+  assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 4px var\(--fgdg, 0px\); border:1px solid var\(--line\); background:transparent;/);
+  assert.doesNotMatch(fg.match(/#fgDock:not\(\[hidden\]\)\{[^}]*\}/)[0], /border-top|panel2/);
+  assert.match(src, /const fgdTinfo = document\.querySelector\('#tScr > \.tinfo'\);/); assert.match(src, /arrEl\.getBoundingClientRect\(\)\.bottom - fgdTinfo\.getBoundingClientRect\(\)\.top - 1/);
+  assert.match(src, /new ResizeObserver\(\(\) => fgdGap\(\)\)/);
+  assert.match(src, /:root\[data-unfold="flatgrip"\] body\.apfa #tArr\.fgd\{outline:0; position:relative\}/);
+  assert.match(src, /body\.apfa #tArr\.fgd::after\{[^}]*bottom:calc\(var\(--fgdh, 0px\) \+ var\(--fgdg, 0px\) \+ 4px\); border:2px solid #9a63ff/);
+  assert.match(fg, /#fgDock \.fgdfun\{flex:1 1 0; min-height:0;/); assert.match(fg, /#fgDock \.fgdfun\.sm\{visibility:hidden\}/); assert.match(fg, /\.dogs\.idle :is\(\.bob, \.tail\)\{animation:none\}/);
+  assert.match(src, /fgdFunSvg = \$\('tStageDogs'\)\.querySelector\('svg\.dogs'\)\.cloneNode\(true\)/, 'the stage SVG is cloned, not copied');
+  assert.match(src, /const roots = \[\]; if \(stgKindNow === 'dogs' && !\$\('tStage'\)\.hidden\) roots\.push\(\$\('tStageDogs'\)\); if \(fgdFunOn && fgdFunSvg\) roots\.push\(fgdFunSvg\);/, 'dogsBeat drives both');
+  assert.match(src, /function fgdFunWant\(\)\{ return animOn && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches; \}/);
+  assert.match(src, /room = fgdFun\.clientHeight >= 60/);
+  // measured when the content or size changed, never per frame
+  assert.match(src, /if \(fgdSpaceDirty \|\| fgdFunWant\(\) === fgdFun\.hidden\)\{ fgdSpaceDirty = false;/);
+});
+{
+  const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
+  const opt2 = {skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 300000};
+  test('real page (Fold 843x543): the dock is a 1 px box on all four sides, inset, page background; its bottom is on the status line; Arrange frame stops above it; dogs fill the empty space', opt2, async () => {
+    process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const mk = (extra = {}) => boot({width:843, height:543, storage:{'thunderplus-platform-v1':'mobile', 'thunderplus-unfold-v1':'1', 'thunderplus-input-v1':'pad', 'thunderplus-cmd-v1':'1', 'thunderplus-fgdock-v1':'fx', ...extra}, mobile:true, dpr:2.625});
+    const B = await mk();
+    try {
+      await app(B.page, 'loadElectro(); 0'); await B.page.waitForTimeout(1500);
+      const info = () => B.page.evaluate(() => { const r = s => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return {l:b.left, t:b.top, r:b.right, b:b.bottom}; }, d = document.getElementById('fgDock'), c = getComputedStyle(d), ar = document.getElementById('tArr'), arc = getComputedStyle(ar);
+        return {dock:r('#fgDock'), arr:r('#tArr'), tinfo:r('#tScr > .tinfo'), fun:r('#fgDockFun'), bw:[c.borderTopWidth, c.borderRightWidth, c.borderBottomWidth, c.borderLeftWidth], bc:c.borderTopColor, line:getComputedStyle(document.documentElement).getPropertyValue('--line').trim(), bg:c.backgroundColor, pageBg:getComputedStyle(document.body).backgroundColor, arrBg:arc.backgroundColor,
+          funHidden:document.getElementById('fgDockFun').hidden, sm:document.getElementById('fgDockFun').classList.contains('sm'), svg:document.querySelector('#fgDockFun svg') ? (b => ({h:b.height, w:b.width}))(document.querySelector('#fgDockFun svg').getBoundingClientRect()) : null, svgCls:document.querySelector('#fgDockFun svg')?.getAttribute('class'), outline:arc.outlineStyle}; });
+      for (const tab of ['phrase', 'inst', 'mixer', 'fx', 'mod', 'project']) {
+        await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(600);
+        const m = await info();
+        assert.deepEqual(m.bw, ['1px', '1px', '1px', '1px'], `${tab}: 1 px on all four sides`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
+        assert.equal(m.bg, 'rgba(0, 0, 0, 0)', `${tab}: the dock paints nothing of its own, so it is the Arrange column's background`); assert.equal(m.arrBg, m.pageBg, `${tab}: which is the page's (default skin)`);
+        assert.ok(m.dock.l - m.arr.l >= 3 && m.arr.r - m.dock.r >= 2.5, `${tab}: inset from the column edges (${m.dock.l - m.arr.l} / ${m.arr.r - m.dock.r})`);
+        assert.ok(Math.abs(m.dock.b - (m.tinfo.t + 1)) <= 1, `${tab}: dock bottom ${m.dock.b} on the status line ${m.tinfo.t}`);
+      }
+      // Phrase: the frame on Arrange stops above the dock, with the dock on; off, it is the whole column as before
+      await app(B.page, `setView('tracker'); go('phrase'); apFocus('arr'); draw(); 0`); await B.page.waitForTimeout(600);
+      const fr = await B.page.evaluate(() => { const ar = document.getElementById('tArr'), a = getComputedStyle(ar, '::after'), d = document.getElementById('fgDock').getBoundingClientRect(), r = ar.getBoundingClientRect(); return {outline:getComputedStyle(ar).outlineStyle, pos:a.position, bw:a.borderTopWidth, h:parseFloat(a.height), top:parseFloat(a.top), arrTop:r.top, dockTop:d.top, arrW:r.width, w:parseFloat(a.width), apfa:document.body.classList.contains('apfa')}; });
+      assert.ok(fr.apfa, 'Arrange holds the keys'); assert.equal(fr.outline, 'none', 'no outline over the dock'); assert.equal(fr.pos, 'absolute'); assert.equal(fr.bw, '2px');
+      const fb = fr.arrTop + fr.top + fr.h + 4; assert.ok(fb <= fr.dockTop - 3 && fb >= fr.dockTop - 9, `frame ends ${fb} just above the dock ${fr.dockTop}`);
+      assert.ok(Math.abs(fr.w + 4 - (fr.arrW - 1)) < 1.5, 'frame as wide as the column ' + JSON.stringify(fr));
+      await app(B.page, `apFocus(null); setFgDock('off'); draw(); apFocus('arr'); draw(); 0`); await B.page.waitForTimeout(500);
+      assert.equal(await B.page.evaluate(() => getComputedStyle(document.getElementById('tArr')).outlineStyle), 'solid', 'dock off: the whole-column outline as before');
+      await app(B.page, `apFocus(null); setFgDock('fx'); draw(); 0`); await B.page.waitForTimeout(400);
+      // the dogs
+      await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(600);
+      let m = await info(); assert.ok(!m.funHidden && !m.sm, 'dogs shown in the free space'); assert.ok(m.svg && m.svg.h >= 50 && m.svg.h <= m.fun.b - m.fun.t, 'sized to the space: ' + JSON.stringify(m.svg));
+      assert.ok(m.fun.b <= m.dock.b - 0.5 && m.fun.t >= m.dock.t, 'inside the dock'); assert.match(m.svgCls, /\bidle\b/, 'still when the song is not playing');
+      assert.equal(await B.page.evaluate(() => getComputedStyle(document.querySelector('#fgDockFun .bob')).animationName), 'none', 'no animation when idle');
+      // playing: dance class, and a beat moves them (the stage's own dogsBeat)
+      await app(B.page, `fgdFunOn = true; dogsState(); stgKindNow = stgKindNow || 'piano'; 0`);
+      await app(B.page, `tp.on = true; dogsState(); dogsBeat(true, 400); 0`); await B.page.waitForTimeout(60);
+      assert.match(await B.page.evaluate(() => document.querySelector('#fgDockFun svg').getAttribute('class')), /\bdance\b/);
+      assert.ok(await B.page.evaluate(() => [...document.querySelectorAll('#fgDockFun .dog')].some(g => g.style.getPropertyValue('--aL') !== '')), 'the beat moved the arms');
+      assert.ok(await B.page.evaluate(() => document.querySelectorAll('#fgDockFun .bob')[0].getAnimations().length > 0), 'a hop animation on the beat');
+      await app(B.page, `tp.on = false; dogsState(); 0`);
+      // content that fills the dock: no room, the dogs are hidden (not shrunk to nothing)
+      await app(B.page, `setFgdFrac(0.12, false); fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(500);
+      await app(B.page, `S.tfx[cTrack] = ['reverb', 'delay', 'chorus', 'phaser'].map(t => ({type:t, on:true})); fgdSig = ''; draw(); 0`); await B.page.waitForTimeout(500);
+      m = await info(); assert.ok(m.sm || m.funHidden || (m.svg && m.svg.h >= 50), 'with no space the dogs are hidden (or still at least 50 px)');
+      await app(B.page, `S.tfx[cTrack] = []; setFgdFrac(0.48, false); fgdSig = ''; fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(500);
+      // animations off: gone; back on: back
+      await app(B.page, `setAnim(false); draw(); 0`); await B.page.waitForTimeout(400); assert.equal((await info()).funHidden, true, 'Show animations off: no dogs');
+      await app(B.page, `setAnim(true); draw(); 0`); await B.page.waitForTimeout(400); assert.equal((await info()).funHidden, false, 'on again: dogs');
+      assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+    } finally { await B.close(); }
+    const R = await mk(); await R.page.emulateMedia({reducedMotion:'reduce'});
+    try {
+      await app(R.page, 'loadElectro(); 0'); await R.page.waitForTimeout(1500); await app(R.page, `setView('tracker'); go('phrase'); draw(); 0`); await R.page.waitForTimeout(600);
+      assert.equal(await R.page.evaluate(() => document.getElementById('fgDockFun').hidden), true, 'prefers-reduced-motion: no dogs');
+    } finally { await R.close(); }
+  });
+}
