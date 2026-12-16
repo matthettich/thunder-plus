@@ -96,13 +96,14 @@ int main(int argc, char** argv) {
       const std::vector<float> a = run(songT, songT, kitT, bpm, lpb, 0.30, secs);
       double base = -1;   // the offset of the note's first sample from its step with plenty of time (the latency of the engine's own output)
       for (double N : Ns) {
+        if (cb != 128 && !(N >= L + kMargin && N <= L + kMargin + 0.11)) continue;   // the full sweep at 128 frames; the other callback sizes check the on-time edge only (CI time: GCC hit the 120 s limit)
         const std::vector<float> b = run(songT, edit, kitT, bpm, lpb, noteAt0 - N, secs);
         size_t n = std::min(a.size(), b.size()), d = n; for (size_t i = 0; i < n; i++) if (a[i] != b[i]) { d = i; break; }
         const double heard = d == n ? -1 : (double)(d / 2) / 48000.0;
         if (base < 0) { base = heard - noteAt0; if (heard < 0) { std::printf("FAIL: lead %.2f cb %d: the note typed %.2f s ahead was never heard\n", L, cb, N); fail = 1; break; } }
         const bool onTime = heard >= 0 && std::fabs(heard - noteAt0 - base) < 0.005;
         if (cb == 128) std::printf("  lead %.2f s  N %3.0f ms: %s\n", L, N * 1000, heard < 0 ? "not heard this pass" : onTime ? "heard at its step" : "heard a pass later / late");
-        if (onTime && N < smallest[li]) smallest[li] = N;
+        if (cb == 128 && onTime && N < smallest[li]) smallest[li] = N;
         if (N >= L + kMargin && !onTime) { std::printf("FAIL: lead %.2f cb %d: a note typed %.0f ms ahead (lead + %.0f ms) is not heard at its step (heard %.4f, step %.4f, base %.4f)\n", L, cb, N * 1000, (N - L) * 1000, heard, noteAt0, base); fail = 1; }
       }
       if (g_cnt.late || g_cnt.dropped || g_cnt.evDropped || g_cnt.skips || g_cnt.notesLate || g_cnt.cmdLate) { std::printf("FAIL: lead %.2f cb %d: late %llu seq_dropped %llu evt_dropped %llu skips %llu notes_late %llu cmd_late %llu\n", L, cb, (unsigned long long)g_cnt.late, (unsigned long long)g_cnt.dropped, (unsigned long long)g_cnt.evDropped, (unsigned long long)g_cnt.skips, (unsigned long long)g_cnt.notesLate, (unsigned long long)g_cnt.cmdLate); fail = 1; }
