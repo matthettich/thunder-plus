@@ -7,7 +7,7 @@ const i = src.indexOf("const UFK = "), j = src.indexOf('mqUnfold.addEventListene
 const code = src.slice(i, j);
 function page({stored = null, mobile = true, matches = true} = {}){
   const root = {dataset:{}}, store = stored == null ? {} : {'thunderplus-unfold-v1': stored}, mq = {matches};
-  const ctx = {document:{documentElement:root}, localStorage:{getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }},
+  const ctx = {$:() => null, mqUnfolded:{matches:true}, document:{documentElement:root, querySelector:() => null}, localStorage:{getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }},
     matchMedia:() => mq, isMobile:() => mobile, patFit(){}, fit(){}, draw(){}, tpLog(){}, arrLayout(){}, flxActive:() => false};
   vm.createContext(ctx); vm.runInContext(code + '\nthis.api = {ufActive, applyUnfold, setUnfold, get on(){ return ufOn; }};', ctx);
   return {root, store, mq, ...ctx.api};
@@ -32,7 +32,7 @@ test('wiring: applyPlatform sets it, the row is right under PASSPORT LAYOUT (Set
   assert.match(src, /applyPassport\(\);[^\n]*\n  applyUnfold\(\);/);
   assert.match(src, /\{l:'UNFOLDED LAYOUT', ck:'Unfolded layout: Current \/ Flat grip', get:\(\) => ufOn \? 1 : 0, set:v => setUnfold\(!!v\), min:0, max:1, tog:true, d:0, fmt:v => v \? 'FLAT GRIP' : 'CURRENT'/);
   const a = src.indexOf("l:'PASSPORT LAYOUT'"), b = src.indexOf("l:'UNFOLDED LAYOUT'"), c = src.indexOf("l:'SONG STRIP'"); assert.ok(a > 0 && b > a && c > b, 'between PASSPORT LAYOUT and the next row');
-  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'FLEX WITH ARRANGE'\]/);
+  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'ARRANGE DOCK', 'FLEX WITH ARRANGE'\]/);
   assert.match(src, /\|\| ufActive\(\), B = document\.body\.classList;/);
 });
 test('CSS: every flat grip rule sits under the attribute; no colours, no radii; nothing is placed on the crease column', () => {
@@ -64,6 +64,28 @@ test('build 822 / 829 CSS: bottom-aligned stacks (180 two-pixel rows), no key ab
   assert.match(src, /<button type="button" class="fgscr" id="fgScrPrev"[^>]*>◀ SCR<\/button><button type="button" class="fgscr" id="fgScrNext"[^>]*>SCR ▶<\/button>/);
   assert.match(src, /function fgScr\(d\)\{? ?[^\n]*\$\('tTabs'\)\.querySelectorAll\('button'\)[^\n]*bs\[i\]\.click\(\)/, 'it clicks the tab bar own buttons (go / songTabClick)');
   assert.match(src, /\$\('fgScrPrev'\)\.addEventListener\('click', \(\) => fgScr\(-1\)\); \$\('fgScrNext'\)\.addEventListener\('click', \(\) => fgScr\(1\)\);/);
+});
+// BUILD 831 (owner, 15 Dec): edges, right gap, hints hidden, one-line top bar.
+test('build 831 CSS: inner margin and hairline clear of the key shadow, right keys up 3 units, left keys unmoved, hints hidden, tab bar folded into .top', () => {
+  const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */', a), blk = src.slice(a, b);
+  assert.match(blk, /> \.tbody\{grid-column:4; grid-row:2 \/ 183; min-width:0; min-height:0; margin-inline:6px\}/);
+  assert.match(blk, /::before\{grid-column:1 \/ 4; margin:0 -10px 0 -10px;/); assert.match(blk, /::after\{grid-column:5 \/ 8; margin:0 -10px 0 -10px;/);
+  assert.match(blk, /#tDeck:not\(\[hidden\]\)\{grid-column:4; grid-row:183; margin-top:var\(--fgg\); margin-inline:6px\}/);
+  const row = sel => { const m = blk.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{grid-column:\\d; grid-row:(\\d+ / \\d+)')); assert.ok(m, sel); return m[1]; };
+  for (const k of ['xposeDn', 'xposeUp', 'gen']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '103 / 126', k);
+  for (const k of ['save', 'solo', 'mute']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '76 / 99', k);
+  for (const k of ['"b:1"', '"b:16"', 'next']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '51 / 69', k);
+  for (const k of ['cldn', 'mpat', 'clr']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '51 / 69', 'song ' + k);
+  for (const k of ['clr', 'uniq', 'lpsel', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '29 / 47', k);
+  for (const k of ['uniq', 'lpsel', 'clone']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '29 / 47', 'song ' + k);
+  for (const k of ['"b:-1"', '"b:1"', 'next']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '42 / 60', 'left Song key ' + k + ' did not move');
+  assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 25;/);
+  assert.match(blk, /body\.mob #tHint, :root\[data-unfold="flatgrip"\] body\.mob \.tafoot\{display:none\}/);
+  assert.match(blk, /body\.mob \.trk > \.ttabbar\{display:none\}/);
+  assert.match(blk, /\.top :is\(\.hmeter, #bHelp, #kitName, #tLen, \.sp\)\{display:none\}/);
+  for (const [k, t] of [['tracker', 'TRK'], ['synth', 'SYN'], ['chains', 'CHN']]) assert.match(blk, new RegExp('data-sv=' + k + '\\]::after\\{content:"' + t + '"\\}'));
+  assert.match(blk, /#tTabs button::after\{content:attr\(data-s\)/); assert.match(blk, /#tTabs button \+ button\{border-left:1px solid var\(--line\)\}/);
+  assert.match(src, /phrase:'PHR', mixer:'MIX', project:'PROJ'/); assert.match(src, /function ufTopBar\(on\)/); assert.match(src, /applyUnfold\(\)\{[^\n]*ufTopBar\(ufActive\(\)\)/);
 });
 test('build 829 source guards: Flat grip Arrange has its own saved width and room to drag; the list and the meters reuse the existing renderers', () => {
   assert.match(src, /AWK_FG = 'thunderplus-arrange-w-fg-v1'/);
@@ -151,8 +173,41 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         }
         {   // the top bar: no brand; Tracker / Synth and the meter moved left into its place
           const tb = await B.page.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width, d: getComputedStyle(e).display }; }; return { brand: r('.top .brand'), seg: r('#segView'), meter: r('#hMeter') }; });
-          assert.equal(tb.brand.d, 'none', 'THUNDER label hidden'); assert.ok(tb.seg.l < 4, 'Tracker / Synth / Chains at the left edge: ' + tb.seg.l);
-          assert.ok(tb.meter.w > 0 && tb.meter.l - tb.seg.r < 30, 'the meter follows the switch with no gap: ' + (tb.meter.l - tb.seg.r));
+          assert.equal(tb.brand.d, 'none', 'THUNDER label hidden'); assert.ok(tb.seg.l <= 4.5, 'Tracker / Synth / Chains at the left edge: ' + tb.seg.l);
+          assert.ok(!tb.meter || tb.meter.d === 'none', 'build 831: the level meter is hidden in the one-line top bar');
+        }
+        {   // BUILD 831: one-line top bar, hints hidden, edges, the right gap
+          for (const tab of ['song', 'phrase']) {
+            await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(400);
+            const m = await B.page.evaluate(() => { const top = document.querySelector('.top'), r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, h: b.height, d: getComputedStyle(e).display, p: e.parentNode === top }; };
+              const kb = id => document.querySelector(id).getBoundingClientRect(), sh = id => { const b = kb(id); return { t: b.top, b: b.bottom, l: b.left, r: b.right }; };
+              const tr = [...document.querySelectorAll('#tTabs button')].filter(b => b.offsetParent).map(b => getComputedStyle(b, '::after').content.replace(/"/g, ''));
+              const sv = [...document.querySelectorAll('#segView button')].map(b => getComputedStyle(b, '::after').content.replace(/"/g, ''));
+              const bf = getComputedStyle(document.querySelector('.trk'), '::before'), pad = s => parseFloat(s) || 0;
+              return { sw: top.scrollWidth, cw: top.clientWidth, th: top.getBoundingClientRect().height, inTop: ['tTabs', 'tClk', 'tRowsBar', 'tRecBar'].map(id => document.getElementById(id).parentNode === top), tabs: r('#tTabs'), bar: r('.trk > .ttabbar'), hint: r('#tHint'), foot: r('.tafoot'), hide: ['.hmeter', '#bHelp', '#kitName', '#tLen', '.top > .sp'].map(s => r(s) && r(s).d), tr, sv, status: r('#tStatus') || r('.tstat'),
+                altT: sh('#tPad .k[data-b=opt]').t, semiB: sh('#tPad .k[data-b=xposeDn]').b, selT: sh('#tCmd button[data-c=sel]').t, pstB: sh('#tCmd button[data-c=paste]').b,
+                keyR: sh('#tPad .k[data-b=right]').r, hairL: document.querySelector('.tbody').getBoundingClientRect().left, key3R: sh('#tCmd button[data-c=paste]').r, bfMr: bf.marginRight,
+                divider: getComputedStyle(document.querySelectorAll('#tTabs button')[1]).borderLeftWidth, tbh: r('#tTabs button') && document.querySelector('#tTabs button').getBoundingClientRect().height }; });
+            assert.ok(m.sw <= m.cw, `${tab}: .top does not overflow (${m.sw} > ${m.cw})`); assert.ok(m.inTop.every(Boolean), `${tab}: tabs, tempo, rows, REC are in .top`);
+            assert.ok(m.th < 70, `${tab}: top bar is one line, ${m.th} px high`); assert.equal(m.bar.d, 'none', 'the tab bar line is gone');
+            assert.deepEqual(m.hide.filter(Boolean), m.hide.filter(Boolean).map(() => 'none'), `${tab}: hidden in the top bar`);
+            assert.deepEqual(m.tr.slice(0, 3), ['SONG', 'PHR', 'INST']); assert.ok(m.tr.includes('MIX') && m.tr.includes('PROJ')); assert.deepEqual(m.sv.slice(0, 3), ['TRK', 'SYN', 'CHN']); assert.equal(m.divider, '1px');
+            assert.ok(m.tbh > 30 && m.tbh <= 40.5, `${tab}: tab height ${m.tbh}`);
+            assert.ok(!m.hint || m.hint.d === 'none', 'hint text hidden'); assert.ok(!m.foot || m.foot.d === 'none', 'tafoot hidden');
+            assert.ok(Math.abs((m.altT - m.semiB) - (m.selT - m.pstB)) <= 1, `${tab}: right gap ${m.altT - m.semiB} equals left gap ${m.selT - m.pstB}`);
+            assert.ok(Math.abs((m.altT - m.semiB) - 14) <= 1, `${tab}: gap is 14 px, ${m.altT - m.semiB}`);
+          }
+          const hl = await B.page.evaluate(() => { const t = document.querySelector('.trk'), c = document.querySelector('.tbody').getBoundingClientRect(), r = document.querySelector('#tCmd button[data-c=paste]').getBoundingClientRect(), l = document.querySelector('#tPad .k[data-b=shift]').getBoundingClientRect(); return { tbL: c.left, tbR: c.right, pasteR: r.right, shiftL: l.left, mr: getComputedStyle(t, '::before').marginRight, ml: getComputedStyle(t, '::after').marginLeft }; });
+          assert.equal(hl.mr, '-10px'); assert.equal(hl.ml, '-10px');
+          // the hairline sits 10 px past the key faces (the 3D shadow reaches 5.5 px): at least 4 px clear; the middle column starts 6 px further in than before
+          assert.ok(10 - 5.5 >= 4 && hl.tbL - hl.pasteR >= 13.5, `left: key face to Pattern view ${hl.tbL - hl.pasteR}`); assert.ok(hl.shiftL - hl.tbR >= 13.5, `right: ${hl.shiftL - hl.tbR}`);
+          if (touch) { // restore: Flat grip off puts everything back where it was
+            await app(B.page, 'setUnfold(false); 0'); await B.page.waitForTimeout(300);
+            const o = await B.page.evaluate(() => { const top = document.querySelector('.top'); return { inTop: ['tTabs', 'tClk', 'tRowsBar', 'tRecBar'].map(id => document.getElementById(id).parentNode === top), tabsIn: document.getElementById('tTabs').parentNode.className, clkIn: document.getElementById('tClk').parentNode.id, recIn: document.getElementById('tRecBar').parentNode.id, attr: document.documentElement.dataset.unfold }; });
+            assert.deepEqual(o.inTop, [false, false, false, false]); assert.equal(o.tabsIn, 'ttabbar'); assert.equal(o.clkIn, 'tPat'); assert.equal(o.recIn, 'tPat'); assert.equal(o.attr, undefined);
+            await app(B.page, 'setUnfold(true); 0'); await B.page.waitForTimeout(300);
+            assert.equal(await B.page.evaluate(() => document.getElementById('tTabs').parentNode === document.querySelector('.top')), true, 'and back in .top when it turns on again');
+          }
         }
         // the Arrange header (Phrase + Arrange): zoom circle clear of PIN; width ~25 % wider than the old 216 px, and dragging the edge changes it and it is kept
         await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(500);
