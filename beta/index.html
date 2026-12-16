@@ -456,7 +456,7 @@ body.mob .vbar .vrow, body.mob .vbar .vengine{width:100%; box-sizing:border-box}
 body.mob .vbar :is(button.sm, .seg button, #vName){min-height:36px; box-sizing:border-box}
 body.mob .vblk{display:flex; flex-direction:column; gap:4px; min-width:0}
 body.mob .vkind .vrow > .seg{flex:1 1 0; display:flex; flex-wrap:nowrap} body.mob .vkind .seg button{flex:1 1 0; min-width:0}
-body.mob .vengine .lbl{font-size:var(--fs-3); color:var(--muted); min-height:1.3em; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+body.mob .vengine .lbl{text-align:center; margin-left:calc(6.5 * var(--fs-2) + 8px); font-size:var(--fs-3); color:var(--muted); min-height:1.3em; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 body.mob .vbar .vengine{flex-wrap:wrap; gap:4px 8px; align-items:center}
 body.mob .vbar .vengine .enggrp{flex:1 1 0; min-width:0; display:flex}
 body.mob .vbar .vengine .enggrp .engbtn{flex:1 1 0; width:auto; min-width:0}
@@ -467,20 +467,18 @@ body.mob .vrow.vact .vprestep .presel{flex:1 1 0; min-width:0; max-width:none; w
 body.mob .vrow.vact .grp{display:grid; grid-template-columns:1fr 1fr; width:100%}
 body.mob .vrow.vact .grp button{min-width:0; padding-inline:4px}
 body.mob .vrow.vkit{flex-wrap:wrap; row-gap:4px; align-items:center}
-body.mob .vrow.vkit .padkey{flex:1 1 100%; white-space:normal; overflow:visible}
 body.mob .vrow.vkit .kslotn{min-width:44px}
 @media (min-width:600px){
   body.mob .vbar{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 22px; align-items:start}
   body.mob .vbar > .vrow.vttl{grid-column:1; grid-row:1; align-self:center} body.mob .vbar > .vrow.vid{grid-column:1; grid-row:2}
   body.mob .vbar > .vkind{grid-column:1; grid-row:3}
-  body.mob .vbar > .vengine{grid-column:2; grid-row:1 / span 2; align-self:start} body.mob .vbar > .vrow.vact{grid-column:2; grid-row:3}
-  body.mob .vbar > .vrow.vkit{grid-column:1 / -1; grid-row:4}
-  body.mob .vrow.vkit .padkey{flex:1 1 0; white-space:nowrap; overflow:hidden}
+  body.mob .vbar > .vengine{grid-column:2; grid-row:1 / span 2; align-self:start} body.mob .vbar > .vrow.vact{grid-column:2; grid-row:3 / span 2}
+  body.mob .vbar > .vrow.vkit{grid-column:1; grid-row:4}   /* SLOTS right under THIS PAD, beside the presets (owner, 15 Dec) */
 }
 /* Desktop: the pad header as before (SLOTS, THIS PAD, then the legend on a line of its own). SLOTS and THIS PAD now sit in two blocks, which are dissolved here so their parts flow in the old order. */
 body:not(.mob) #vKit, body:not(.mob) .vkind, body:not(.mob) .vkind > .vrow{display:contents}
 body:not(.mob) #vKit > .vel{order:-5} body:not(.mob) #vKit > .grp{order:-4} body:not(.mob) .vkind .vel{order:-3; color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase}
-body:not(.mob) #vKindSeg{order:-2; flex:none} body:not(.mob) #padKey{order:-1; flex:1 1 auto}
+body:not(.mob) #vKindSeg{order:-2; flex:none}
 body:not(.mob) #vKit > .vel{color:var(--muted); font-size:var(--fs-2); letter-spacing:.04em; text-transform:uppercase}
 body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-weight:600}
 .vrow.vact{flex-wrap:wrap}   /* SYNTH UX C: the buttons wrap between themselves; "Pad presets…" stays on one line */
@@ -593,7 +591,7 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .voxsyl span.w{margin-left:6px}
 .vengine{display:flex; align-items:center; gap:10px 10px; padding:0; flex-wrap:wrap; min-width:0}
 .vengine .vel{font-size:var(--fs-3); color:var(--muted); min-width:64px}
-.vengine .lbl{font-size:var(--fs-3); color:var(--muted); flex:1 1 100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:1.3em; line-height:1.3}   /* one line, whatever the engine says */
+.vengine .lbl{text-align:center; font-size:var(--fs-3); color:var(--muted); flex:1 1 100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:1.3em; line-height:1.3}   /* one line, whatever the engine says */
 /* Narrow screens: the engine buttons flowed by text width into three uneven rows (6 / 5 / 2 with a stub). An equal
    4-column grid keeps every engine one tap away, in a stable order, and a new engine just fills the next cell. */
 @media (max-width:600px){
@@ -678,9 +676,14 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .fxslot:first-child{border-top:0}
 .fxslot.off .fxgrid{opacity:.45}
 .fxhead{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px}
-.fxhead .n{font-weight:600; font-size:var(--fs-4); display:flex; align-items:center; gap:7px}
+.fxhead .n{font-weight:600; font-size:var(--fs-4); display:flex; align-items:center; gap:7px; flex:0 0 17em; min-width:0; white-space:nowrap}   /* FX PAGE STABLE (owner, 15 Dec): one width for every effect's name and credit, so › and the header's wrapping stay put when paging */
+.fxhead .n{overflow:hidden; text-overflow:ellipsis}
 .fxhead .n::before{content:""; width:9px; height:9px; background:var(--fx); flex:none}
-.fxhead .cr{font-size:var(--fs-3); color:var(--muted)}
+.fxcutv{display:flex; align-items:center; gap:10px; margin:6px 0 4px}
+.fxcutv .bar{position:relative; flex:1 1 0; min-width:0; height:10px; border:1px solid var(--line); box-sizing:border-box}
+.fxcutv i{position:absolute; top:0; bottom:0; background:var(--ink)}
+.fxcutv span{flex:none; font:500 11px/1 var(--mono, "JetBrains Mono", monospace); color:var(--muted); white-space:nowrap}
+.fxhead .cr{font-size:var(--fs-3); color:var(--muted); flex:0 1 11em; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .vmeter{position:relative; flex:0 0 140px; height:10px; margin-left:auto; border:1px solid var(--line); background:linear-gradient(90deg, transparent calc(88.9% - 1px), var(--ink) calc(88.9% - 1px) 88.9%, transparent 88.9%), var(--panel2); overflow:hidden}
 .vmeter i{position:absolute; inset:0; background:var(--meter-ok); transform:scaleX(0); transform-origin:0 50%}
 .vmeter b{position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; left:0; background:var(--ink); opacity:.7}
@@ -1557,12 +1560,12 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=sel]{grid-column:1; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=up]{grid-column:2; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:5; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:6; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:5; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){grid-column:6; grid-row:133 / 156; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:7; grid-row:133 / 156}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:5; grid-row:160 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:6; grid-row:160 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:7; grid-row:160 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:6; grid-row:133 / 156}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){grid-column:5; grid-row:133 / 156; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:5; grid-row:103 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:6; grid-row:103 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:103 / 126}
@@ -1668,6 +1671,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top #tSong{padding:0 6px; min-width:0}
 :root[data-unfold="flatgrip"] body.mob .top .tcpu{min-width:0; padding-inline:4px; width:46px}
 :root[data-unfold="flatgrip"] body.mob .top :is(#tClk, #tRowsBar, #tRecBar){flex:none}
+:root[data-unfold="flatgrip"] body.mob:not(.trkv) .top :is(#tTabs, #tClk, #tRowsBar, #tRecBar){display:none}   /* build 833: the tracker's tabs, tempo, rows and REC only on the Tracker screen (Synth / Chains / Waves have their own), as the folded row does */
 /* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
@@ -3647,7 +3651,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <span class="grp" role="group" aria-label="Make"><button class="sm" id="vRand">Random</button><button class="sm" id="vInit">Init</button></span>
         <span class="grp" role="group" aria-label="Clipboard"><button class="sm" id="vCopy">Copy</button><button class="sm" id="vPaste">Paste</button></span>
       </div>
-      <div class="vrow vkit" id="vKit"><span class="vel">Slots</span><span class="grp" role="group" aria-label="How many slots the kit has"><button type="button" class="sm" id="kSlotDn" aria-label="Fewer slots" title="8 fewer slots (the ones taken away keep their sound: more slots bring it back)">−</button><button type="button" class="sm kslotn" id="kSlotN" title="How many slots (pads) the kit has, 16 to 64. Tap to type a number">16</button><button type="button" class="sm" id="kSlotUp" aria-label="More slots" title="8 more slots">+</button></span><span class="padkey" id="padKey" hidden title="A thin line just inside a pad or slot: a note in a phrase on the song plays it. A dotted line: only phrases that are not on the song do. No line: free.">outlined = used in this song · dotted = off the song</span></div>
+      <div class="vrow vkit" id="vKit"><span class="vel">Slots</span><span class="grp" role="group" aria-label="How many slots the kit has"><button type="button" class="sm" id="kSlotDn" aria-label="Fewer slots" title="8 fewer slots (the ones taken away keep their sound: more slots bring it back)">−</button><button type="button" class="sm kslotn" id="kSlotN" title="How many slots (pads) the kit has, 16 to 64. Tap to type a number">16</button><button type="button" class="sm" id="kSlotUp" aria-label="More slots" title="8 more slots">+</button></span></div>
     </div>
   </section>
   <div class="screen"><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas></div>
@@ -4782,8 +4786,8 @@ function rvMix(m, o){ const a = (m < 0 ? 0 : m > 1 ? 1 : m) * Math.PI / 2, s = M
 const wetPct = v => Math.round(v * 100) + '% wet';
 const wetDry = v => `W ${Math.round(Math.min(1, v * 2) * 100)} · D ${Math.round(Math.min(1, 2 - v * 2) * 100)}`;
 const sq01 = v => Math.sqrt(Math.max(0, Math.min(1, v)));
-// Space reverb: Size exactly 1 (a line at the end of its shrunk buffer) never decays, so the maps stop at 0.99.
-var SPACE_SIZE_MAX = 0.99;   // var: the ENGINE block (pad FX, also in the Worker) reads it
+// Space reverb: Size exactly 1 (a line at the end of its shrunk buffer) never decays, so the maps stop at 0.90 (0.99 before 833: at size >= 0.97 the longest Cloud Seed lines exceeded their 32768-sample buffers at 48 kHz and ran away on the right channel).
+var SPACE_SIZE_MAX = 0.90;   // var: the ENGINE block (pad FX, also in the Worker) reads it
 const FX = {
   eq:{name:'EQ', tx:6, segs:[], rows:{bass:{l:'Bass', min:-12, max:12, c:'half', d:0, f:dBf}, mid:{l:'Mid', min:-12, max:12, c:'half', d:0, f:dBf},
       treble:{l:'Treble', min:-12, max:12, c:'half', d:0, f:dBf}, bfreq:{l:'Bass freq', min:30, max:1600, c:'log', d:280, f:hzf},
@@ -15098,12 +15102,23 @@ function renderFx(){
         se.value = String(f[key]); se.addEventListener('change', () => { f[key] = +se.value; changed(); }); sr.append(makePick(se));
       } else { const sg = el('div', 'seg'); sr.append(sg); makeSeg(sg, opts, () => f[key], val => { f[key] = val; changed(); }); }
     }
+    // CUT: a small strip of the 20 Hz - 20 kHz range (log, as the knobs): the part the filter keeps is solid, the cut parts are open (owner, 15 Dec)
+    let cutV = null, cutRefresh = () => {};
+    if (f.type === 'cut'){
+      cutV = el('div', 'fxcutv'); cutV.title = 'What the cut keeps: the solid part. Rumble below Low cut and hiss above High cut are taken out';
+      const bar = el('div', 'bar'), kept = el('i'), cap = el('span'); bar.append(kept); cutV.append(bar, cap);
+      cutRefresh = () => { const x = hz => Math.max(0, Math.min(1, Math.log(Math.max(20, hz) / 20) / Math.log(1000))), lo = f.low <= 20.5 ? 0 : x(f.low), hi = f.high >= 19900 ? 1 : x(f.high), fh = h => h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz';
+        kept.style.left = (lo * 100) + '%'; kept.style.width = (Math.max(0, hi - lo) * 100) + '%';
+        cap.textContent = 'keeps ' + (f.low <= 20.5 ? '20 Hz' : fh(f.low)) + ' – ' + (f.high >= 19900 ? '20 kHz' : fh(f.high)); };
+      cutRefresh();
+    }
     for (const key in d.rows){
       const def = Object.assign({f:FXFMT[key] || pct}, d.rows[key]);
-      const r = makeRow(def, key, () => f, {idp:'fx' + idx + '_', noTrack:true, on:() => changed()});
+      const r = makeRow(def, key, () => f, {idp:'fx' + idx + '_', noTrack:true, on:() => { cutRefresh(); changed(); }});
       r.refresh(); grid.append(r.r);
     }
-    slot.append(head, grid); list.append(slot);
+    if (cutV) slot.append(head, cutV, grid); else slot.append(head, grid);
+    list.append(slot);
   });
   try { ccBadges(); } catch(e){}
 }
@@ -15242,7 +15257,6 @@ function renderPads(){
     p.classList.toggle('learning', midi.learn && midi.target === i);
     p.setAttribute('aria-label', `Pad ${hx(i)}, ${v.name}${isSyn(i) ? ', synth' : ''}${p.classList.contains('uOn') ? ', in use on the song' : p.classList.contains('uOff') ? ', only in phrases not on the song' : ''}`);
   });
-  { const k = $('padKey'); if (k) k.hidden = !anyUse; }   // the legend shows only when something is outlined
 }
 function flash(i){ audioWake = performance.now(); const p = padEls[i].p; p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90); }
 function select(i){ if (i === cur) return; audDrop(); cur = i; refreshAll(); }   // audDrop: an audition waiting on the pad before must not play this one
@@ -26736,7 +26750,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'lylkgy';
+const CORE_REV = '3lrd0t';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27456,7 +27470,7 @@ function msHook(el){ try { ['playing', 'pause', 'ended', 'volumechange', 'error'
    song: the project file's name (opened or saved as a file, without .thunder) else the song's own name; set again when that changes while playing (rename, save as, open, new),
    never on a redraw. Artwork: the app's own icons, resolved against the page, so beta/ and stable/ find their own copy. (Chrome may still badge the notification with its small icon.) */
 let msTitleNow = null;
-function msTitle(){ let f = ''; try { f = (typeof projTitle === 'function' ? projTitle() : typeof projLabel === 'function' && projLabel() || '').replace(/\.(thunder|json)$/i, ''); } catch(e){} return f || S.name || 'Song'; }
+function msTitle(){ let f = ''; try { f = (typeof projTitle === 'function' ? projTitle() : typeof projLabel === 'function' && projLabel() || '').replace(/(\.(thunder|json))+$/i, ''); } catch(e){} return f || S.name || 'Song'; }
 function msIcon(p, sizes){ let u = p; try { u = new URL(p, location.href).href; } catch(e){} return {src:u, sizes, type:'image/png'}; }
 /* MediaImage src may only be http / https / data / blob: in a native shell the page is app:// (WebView2 / WKWebView), so the artwork is left out there (build 748); a browser is unchanged. */
 function msArtOk(){ try { return location.protocol === 'http:' || location.protocol === 'https:'; } catch(e){ return false; } }
@@ -28057,7 +28071,7 @@ const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? pr
    called by its default ("Song 1", "Song N", nothing) takes the name of the file it is loaded from or saved to, without .thunder / .json, so the NAME field,
    renders, MIDI, backups and the window all say "acid". A name the user chose stays. */
 const songNameDefault = n => { n = String(n == null ? '' : n).trim(); return !n || /^song(\s+\d+)?$/i.test(n); };
-const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replace(/\.(thunder|json)$/i, '').trim().slice(0, 40).trim();
+const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replace(/(\.(thunder|json))+$/i, '').trim().slice(0, 40).trim();
 function projSet(path, handle){
   projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
@@ -28827,7 +28841,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 832;
+const BUILD = 833;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39918,6 +39932,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [833, '15 Dec', ['Flat grip: the right keys follow the old layout’s order again: EDIT is the bottom-right corner, PLAY directly above it, SHIFT left of PLAY, ALT left of EDIT (LOOP bottom-left, the loop-play key above it). Synth page: the “used in this song” legend line is gone, SLOTS moved up under THIS PAD, and the engine line (“tone drum, rendered”) is centred under the engine picker. FX page: paging through effects no longer shifts the › button or the header (one width for the name and credit). The Low and high cut effect shows a small strip of the range it keeps. A song name coming back from the file picker as song.thunder.json no longer grows another .thunder on every save. SPACE size 100 now maps to 0.90 (it ran away on the right channel in the web effects).']],
   [832, '15 Dec', ['Flat grip: ARRANGE DOCK (Settings › Screen, under UNFOLDED LAYOUT: OFF / FX / MOD / MIX). The lower part of the Arrange column shows the current track’s effects, MOD sources or mixer strip; its tabs switch it, its top edge drags the split (double-tap resets). M / S there mute and solo like the Mixer.']],
   [831, '15 Dec', ['Flat grip: the left keys no longer touch the panel line (more room each side of the pattern, the line sits 10 px clear of the keys). On the right every key above ALT / loop-play / LOOP moved up a little, so the gap above ALT is the same 14 px as the left side has above SEL.', 'Flat grip: the hint text under the pattern is hidden (the status line stays).', 'Flat grip: one top line. The tab bar (SONG PHR INST MIX FX MOD PROJ, short names here only), tempo, rows and REC now sit in the top bar next to TRK / SYN / CHN; HELP, the kit name and the song length are hidden there. Folding, turning the phone or switching Flat grip off puts everything back.']],
   [830, '15 Dec', ['Flat grip on every screen: Phrase, Mixer, Inst, FX, Mod and Project all use the same key layout and sizes (SHIFT and ALT on the right, the instrument list top left, the track meters top right). The instrument list now has a thin line under it, and Arrange starts a little narrower on the unfolded phone so the pattern keeps its room.', 'Song screen: under UNIQ / LOOP SEL / CLN on the right come MUTE PAT, CLR and CLN-down (CLN-down right under CLN). The step keys (-1 / +1, prev / next) moved to the left so both sides stay even.', 'Flat grip: the THUNDER label is gone from the top bar; Tracker / Synth / Chains and the level meter moved left.', 'Passport (folded): Tracker / Synth / Chains are now exactly as tall as the file, settings, play and CPU buttons on the phone (the touch screen makes those 40 px, the switch was 34).']],
