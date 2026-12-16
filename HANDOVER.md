@@ -572,6 +572,12 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, 15:05 MST: PICK UP HERE (beta = build 843; native = web 839 + #878 (live_midi test); Android beta 1550 = web 839; desktop 624 = native 6d18019 (web 837); desktop of native 8263ab5 (web 839) still queued on macOS)
+- **Open:** #883 sync beta 843 into native (web only; song golden unchanged): merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop (release=true, ref native) and send the owner the `native-android-beta-N` / `native-desktop` links. #880 FM OPL native port (bit-exact parity 127/127 voices, 465/465 cases on Linux GCC): merge when non-Mac Core + test pass (its macOS jobs were cancelled once; re-run if they block), then it needs one more native release.
+- **Done today (owner's list 1–7):** 840 dock height + touch grip + FX animations (#877); 841 INST switch (#879); 842 Synth page tidy, owner chose proposal A (#881); 843 command stars, owner chose the main proposal (#882); live_midi at 0.10 = test-only, no MIDI-out bug (#878, merged into native: `THUNDER_TEST_LEAD` / `THUNDER_TEST_REFLEAD`, stuck-note check; native default lead is still 0.25 in `kDefaultLead`, the page sets 0.10); FM OPL native (#880, open).
+- **Owner (16 Dec, 12:22):** was on 839 in the app (dogs, grip not working); 840 has both. Dock default size stays if the grip works.
+- **Next:** wait for the owner's device notes on 840–843. Nothing else queued.
+
 ### 16 Dec, 12:30 MST: PICK UP HERE (beta = build 840 (PR #877); native = 6d18019; Android beta 1546 = native 6d18019 (web 837 + quick-save shell); desktop release of 6d18019 queued on the macOS runner; desktop 605 = web 832)
 - **Open:** #875 sync beta 839 into native: merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop (release=true, ref native) and send the owner the links. After #877 merges, a further sync (840) is needed.
 - **Done this session:** build 840 (#877): items 1 and 2 below.
@@ -2426,6 +2432,8 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
+
+**Device checks for builds 840–843 (16 Dec):** on the web beta now (reload; if it still says 839, close the tab and reopen); in the Android app from the build after native sync #883. Punch list items 840 (dock: MIX whole, touch grip, effect animations), 841 (INST ‹ name ›), 842 (Synth page), 843 (command stars). Owner said 16 Dec: if the dock grip works on 840, the default size stays.
 
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
