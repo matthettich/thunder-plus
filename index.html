@@ -1620,6 +1620,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 25; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{margin-top:6px}   /* build 836 (owner): the meters no longer touch the top bar's line */
 /* the screen switch: the tab bar's own buttons are clicked (see fgScr), so SONG / PHRASE / INST ... go exactly the way a tap on the tab bar goes. Shown only here */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tarr{width:270px}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd{display:flex; gap:2px; padding-inline:4px}   /* build 830: at 843 px Arrange is ~200 px wide and the three-column header let the zoom circle run into PIN: a flex row where the title gives way first */
@@ -1658,6 +1659,9 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top :is(.hmeter, #bHelp, #kitName, #tLen, .sp){display:none}
 :root[data-unfold="flatgrip"] body.mob .top #segView button{padding-inline:6px; font-size:0; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob .top #segView button::after{font-size:var(--fs-2); letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top :is(#segView, #tTabs) button{position:relative}   /* build 836 (owner): the short labels centred in their buttons: the full label (font-size 0) still took ~8 px before them, so the short one sits over the whole button */
+:root[data-unfold="flatgrip"] body.mob .top :is(#segView, #tTabs) button::after{position:absolute; inset:0; display:flex; align-items:center; justify-content:center}
+:root[data-unfold="flatgrip"] body.mob .top #segView button{min-width:40px}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=tracker]::after{content:"TRK"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=synth]::after{content:"SYN"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=chains]::after{content:"CHN"}
@@ -1665,6 +1669,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:1 1 auto; min-width:0; border:0}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:1 1 auto; min-width:0; padding-inline:4px; height:var(--tbh, 34px); font-size:0; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button::after{content:attr(data-s); font-size:var(--fs-2); letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button{border:0}   /* build 836: one 1 px divider between tabs (their own right border doubled it) */
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button + button{border-left:1px solid var(--line)}
 :root[data-unfold="flatgrip"] body.mob .top :is(#bFile, #bSet){width:36px; min-width:0; padding:0}
 :root[data-unfold="flatgrip"] body.mob .top :is(#bFile, #bSet, #tSong, .tcpu, #segView){height:var(--tbh, 34px); min-height:0; box-sizing:border-box}
@@ -28856,7 +28861,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 835;
+const BUILD = 836;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39949,6 +39954,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],
   [833, '15 Dec', ['Flat grip: the right keys follow the old layout’s order again: EDIT is the bottom-right corner, PLAY directly above it, SHIFT left of PLAY, ALT left of EDIT (LOOP bottom-left, the loop-play key above it). Synth page: the “used in this song” legend line is gone, SLOTS moved up under THIS PAD, and the engine line (“tone drum, rendered”) is centred under the engine picker. FX page: paging through effects no longer shifts the › button or the header (one width for the name and credit). The Low and high cut effect shows a small strip of the range it keeps. A song name coming back from the file picker as song.thunder.json no longer grows another .thunder on every save. SPACE size 100 now maps to 0.90 (it ran away on the right channel in the web effects).']],
