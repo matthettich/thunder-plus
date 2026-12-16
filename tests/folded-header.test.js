@@ -19,7 +19,7 @@ test('File menu: a Record entry on the folded phone only, doing setRec(!rec.on) 
 
 test('build 636: applyPlatform moves #tClk, #tRowsBar, #tLen into the top bar after #tCpu only when folded, and puts them back otherwise', () => {
   assert.match(src, /if \(fold\)\{ if \(ck\.parentNode !== cp\.parentNode\)\{ cp\.after\(ck\); ck\.after\(rw\); rw\.after\(len\); \} \}/, 'order in the top bar: CPU, BPM / LPB, ROWS, LEFT');
-  assert.match(src, /if \(ck\.parentNode === cp\.parentNode\)\{ tpb\.prepend\(ck\); ck\.after\(rw\); rb\.before\(len\); \}/, 'unfolded / desktop: back on the line, BPM / LPB, ROWS, LEFT, then REC');
+  assert.match(src, /if \(ck\.parentNode === cp\.parentNode && !ufActive\(\)\)\{ tpb\.prepend\(ck\); ck\.after\(rw\); rb\.before\(len\); \}/, 'unfolded / desktop: back on the line, BPM / LPB, ROWS, LEFT, then REC');
   assert.match(src, /if \(m && len\.parentNode !== fw\.parentNode\) fw\.before\(len\); else if \(!m && len\.parentNode === fw\.parentNode\) rb\.before\(len\);/, 'unfolded Mobile still has LEFT left of File');
   for (const id of ['tClk', 'tRowsBar', 'tLen', 'tDots']) assert.equal((src.match(new RegExp('id="' + id + '"', 'g')) || []).length, 1, id + ' exists once: moved, never copied');
 });

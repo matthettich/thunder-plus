@@ -41,7 +41,7 @@ test('web: two vertical viewport segments give the band; Device Posture continuo
 test('wiring and CSS: Settings row after PASSPORT LAYOUT in Screen, the hooks, every flex rule under the attribute, no colours or radii', () => {
   assert.match(src, /\{l:'FLEX WITH ARRANGE', ck:'[^']+', get:\(\) => flxOn \? 1 : 0, set:v => setFlexArr\(!!v\), min:0, max:1, tog:true, d:0/);
   assert.ok(src.indexOf("l:'FLEX WITH ARRANGE'") > src.indexOf("l:'PASSPORT LAYOUT'") && src.indexOf("l:'FLEX WITH ARRANGE'") < src.indexOf("sec:'Song'"));
-  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'FLEX WITH ARRANGE'\]/);
+  assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'ARRANGE DOCK', 'FLEX WITH ARRANGE'\]/);
   assert.match(src, /pvRoom = \(\) => \(vpW >= 600 \|\| ppActive\(\) \|\| flxActive\(\)\) && !spOn/);
   assert.match(src, /id="tFlexMS"/); assert.match(src, /\n  flxSync\(\);/);
   const a = src.indexOf('/* FLEX WITH ARRANGE (owner, 14 Dec: Z Fold 8 half-open; the switch'), b = [src.indexOf('/* FLAT GRIP (owner, 14 Dec', a), src.indexOf('/* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch', a)].filter(x => x > 0).reduce((x, y) => Math.min(x, y)); assert.ok(a > 0 && b > a);
