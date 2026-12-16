@@ -1539,18 +1539,18 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
    is the empty rest above them (row 2), where the INSTRUMENT LIST (left) and the track METERS (right) sit. LEFT, bottom to top, MAIN: arrows (◀ ▼ ▶), SEL ▲; COMMAND: steps (-16 -1 prev; Song -1 prev), COPY CUT PST, undo redo INS, ◀ SCR SCR ▶, (Song) CLN↓ MUTE PAT.
    RIGHT, MAIN: SHIFT EDIT PLAY, ALT loop-play LOOP, SEMI- SEMI+ GEN, SAVE SOLO MUTE, CLR; COMMAND: +1 +16 next (Song +1 next), (Song) UNIQ LOOP SEL CLN. Left and right hold the same number of keys on Phrase (16 / 16), 17 / 18 on Song (35 keys: odd). */
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .ttabbar{grid-column:1 / -1; grid-row:1; margin-inline:-10px; margin-bottom:var(--fgg)}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .tbody{grid-column:4; grid-row:2 / 183; min-width:0; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .tbody{grid-column:4; grid-row:2 / 183; min-width:0; min-height:0; margin-inline:6px}
 /* the two key panels: a hairline down the inner edge of each, in the skin's own line colour */
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::before, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::after{content:""; grid-row:2 / 183; pointer-events:none}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::before{grid-column:1 / 4; margin:0 -4px 0 -10px; border-right:1px solid var(--line)}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::after{grid-column:5 / 8; margin:0 -10px 0 -4px; border-left:1px solid var(--line)}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::before{grid-column:1 / 4; margin:0 -10px 0 -10px; border-right:1px solid var(--line)}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden])::after{grid-column:5 / 8; margin:0 -10px 0 -10px; border-left:1px solid var(--line)}
 :root[data-unfold="flatgrip"] body.mob.inpad .tcmd.cpad:not(.cmini):not([hidden]), :root[data-unfold="flatgrip"] body.mob.inpad .tctl, :root[data-unfold="flatgrip"] body.mob.inpad .tctl > .tpad,
 :root[data-unfold="flatgrip"] body.mob.inpad .tpad > .dpad, :root[data-unfold="flatgrip"] body.mob.inpad .tpad > .keys{display:contents}
 :root[data-unfold="flatgrip"] body.mob.inpad :is(.dpad > span, .keys > .ksp, .tcmd .cmtag){display:none}
 /* the pad's keys: the same size feel (46 px squares), SOLO / MUTE / SAVE shown as on the unfolded pad */
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k{width:auto; height:auto; min-width:0; overflow:hidden; white-space:nowrap}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad :is(#kMute, #kSolo, #kSave){display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad .tctl > #tDeck:not([hidden]){grid-column:4; grid-row:183; margin-top:var(--fgg)}
+:root[data-unfold="flatgrip"] body.mob.inpad .tctl > #tDeck:not([hidden]){grid-column:4; grid-row:183; margin-top:var(--fgg); margin-inline:6px}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=left]{grid-column:1; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=down]{grid-column:2; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:160 / 183}
@@ -1562,12 +1562,12 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:5; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){grid-column:6; grid-row:133 / 156; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:7; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:5; grid-row:106 / 129}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:6; grid-row:106 / 129}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:106 / 129}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:79 / 102}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:6; grid-row:79 / 102}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:7; grid-row:79 / 102}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:5; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:6; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:76 / 99}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:6; grid-row:76 / 99}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:7; grid-row:76 / 99}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:108 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:108 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:108 / 126}
@@ -1591,19 +1591,19 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:1"]{grid-column:2; grid-row:42 / 60}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:3; grid-row:42 / 60}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:3; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:5; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:6; grid-row:32 / 50}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:6; grid-row:54 / 72}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:32 / 50}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:32 / 50; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:32 / 50; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:32 / 50}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:32 / 50; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:32 / 50; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:5; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:6; grid-row:29 / 47}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:6; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:29 / 47; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:29 / 47; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0; min-height:0; height:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{font-size:var(--fs-2)}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
@@ -1614,13 +1614,34 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top{padding-left:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button{border:1px solid var(--line); background:var(--panel2, transparent); padding:3px 5px; min-height:max-content; font-size:var(--fs-3); line-height:1.15; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
-:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 27; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
+:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 25; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:auto; min-height:0}
 /* the screen switch: the tab bar's own buttons are clicked (see fgScr), so SONG / PHRASE / INST ... go exactly the way a tap on the tab bar goes. Shown only here */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tarr{width:270px}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd{display:flex; gap:2px; padding-inline:4px}   /* build 830: at 843 px Arrange is ~200 px wide and the three-column header let the zoom circle run into PIN: a flex row where the title gives way first */
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{flex:1 1 0; min-width:0; overflow:hidden} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl b{min-width:0; overflow:hidden; white-space:nowrap; letter-spacing:0; font-size:var(--fs-2)} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{gap:2px}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
+/* BUILD 831 (owner, 15 Dec): hint text hidden (the same two elements body.nohints hides); the status line stays */
+:root[data-unfold="flatgrip"] body.mob #tHint, :root[data-unfold="flatgrip"] body.mob .tafoot{display:none}
+/* BUILD 831: ONE TOP LINE. ufTopBar() moves the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) into .top after the screen switch; the line under it goes. Buttons are var(--tbh) high like Passport's */
+:root[data-unfold="flatgrip"] body.mob .trk > .ttabbar{display:none}
+:root[data-unfold="flatgrip"] body.mob .top{flex-wrap:nowrap; gap:4px; padding-inline:4px; align-items:center}
+:root[data-unfold="flatgrip"] body.mob .top :is(.hmeter, #bHelp, #kitName, #tLen, .sp){display:none}
+:root[data-unfold="flatgrip"] body.mob .top #segView button{padding-inline:6px; font-size:0; letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #segView button::after{font-size:var(--fs-2); letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=tracker]::after{content:"TRK"}
+:root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=synth]::after{content:"SYN"}
+:root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=chains]::after{content:"CHN"}
+:root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=waves]::after{content:"WAV"}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:1 1 auto; min-width:0; border:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:1 1 auto; min-width:0; padding-inline:4px; height:var(--tbh, 34px); font-size:0; letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button::after{content:attr(data-s); font-size:var(--fs-2); letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button + button{border-left:1px solid var(--line)}
+:root[data-unfold="flatgrip"] body.mob .top :is(#bFile, #bSet){width:36px; min-width:0; padding:0}
+:root[data-unfold="flatgrip"] body.mob .top :is(#bFile, #bSet, #tSong, .tcpu, #segView){height:var(--tbh, 34px); min-height:0; box-sizing:border-box}
+:root[data-unfold="flatgrip"] body.mob .top #tSong{padding:0 6px; min-width:0}
+:root[data-unfold="flatgrip"] body.mob .top .tcpu{min-width:0; padding-inline:4px; width:46px}
+:root[data-unfold="flatgrip"] body.mob .top :is(#tClk, #tRowsBar, #tRecBar){flex:none}
 /* END FLAT GRIP */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
@@ -8984,7 +9005,18 @@ flxWeb = flxReadWeb();
 const UFK = 'thunderplus-unfold-v1', mqUnfold = matchMedia('(min-width:600px) and (orientation:landscape)');
 let ufOn = (() => { try { return localStorage.getItem(UFK) === '1'; } catch(e){ return false; } })();
 const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins
-function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; }
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
+/* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
+   (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
+function ufTopBar(on){
+  const top = document.querySelector('.top'), sv = $('segView'), tt = $('tTabs'), ck = $('tClk'), rw = $('tRowsBar'), rb = $('tRecBar'), tpb = $('tPat'), cp = $('tCpu'), len = $('tLen'), oct = $('tOct');
+  if (!top || !sv || !tt || !ck || !rw || !rb || !tpb || !cp || !len || !oct) return;
+  if (on){ if (tt.parentNode !== top){ sv.after(tt); tt.after(ck); ck.after(rw); rw.after(rb); } }
+  else if (tt.parentNode === top){
+    const tb = document.querySelector('.ttabbar'); tb.prepend(tt); oct.before(rb);
+    if (isMobile() && !mqUnfolded.matches){ cp.after(ck); ck.after(rw); rw.after(len); }   // folded phone: its one row
+    else { tpb.prepend(ck); ck.after(rw); }
+  } }
 function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } applyUnfold();
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
@@ -9025,7 +9057,7 @@ function applyPlatform(){
     if (len && fw && rb && ck && rw && cp && tpb){
       if (fold){ if (ck.parentNode !== cp.parentNode){ cp.after(ck); ck.after(rw); rw.after(len); } }
       else {
-        if (ck.parentNode === cp.parentNode){ tpb.prepend(ck); ck.after(rw); rb.before(len); }
+        if (ck.parentNode === cp.parentNode && !ufActive()){ tpb.prepend(ck); ck.after(rw); rb.before(len); }
         if (m && len.parentNode !== fw.parentNode) fw.before(len); else if (!m && len.parentNode === fw.parentNode) rb.before(len);
       } } }
   document.title = m ? 'Thunder' : 'Thunder Plus'; try { dirtyShow(); } catch(e){}   // FILE SAFETY: • song — app
@@ -9718,7 +9750,7 @@ function makeRow(def, key, getObj, opts = {}){
 }
 function makeSeg(host, options, get, set){
   host.innerHTML = '';
-  const bs = options.map(([v, label]) => { const b = el('button', null, label); b.type = 'button';
+  const bs = options.map(([v, label]) => { const b = el('button', null, label); b.type = 'button'; b.dataset.sv = v;   // build 831: Flat grip's short labels (TRK / SYN / CHN) come from CSS
     b.addEventListener('click', () => { set(v); upd(); }); host.append(b); return [v, b]; });
   const upd = () => { const c = get(); bs.forEach(([v, b]) => { b.classList.toggle('on', v === c); b.setAttribute('aria-pressed', v === c); }); };
   upd(); return upd;
@@ -28756,7 +28788,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 830;
+const BUILD = 831;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38152,7 +38184,7 @@ function songTabClick(){
   go('song');
 }
 /* ---------- building the screen ---------- */
-VIEWS.forEach(v => { const b = el('button', null, VNAME[v]); b.type = 'button'; b.dataset.v = v; if (v === 'project'){ b.setAttribute('aria-label', 'Project'); b.title = 'Project'; } b.addEventListener('click', () => v === 'song' ? songTabClick() : go(v)); $('tTabs').append(b); });   // (PROJ when the tab row is tight: aria-label keeps the full word)
+VIEWS.forEach(v => { const b = el('button', null, VNAME[v]); b.type = 'button'; b.dataset.v = v; b.dataset.s = ({phrase:'PHR', mixer:'MIX', project:'PROJ'})[v] || VNAME[v]; b.setAttribute('aria-label', VNAME[v][0] + VNAME[v].slice(1).toLowerCase()); if (v === 'project'){ b.setAttribute('aria-label', 'Project'); b.title = 'Project'; } b.addEventListener('click', () => v === 'song' ? songTabClick() : go(v)); $('tTabs').append(b); });   // (PROJ when the tab row is tight: aria-label keeps the full word)
 $('tMap').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
 // FLAT GRIP screen switch (14 Dec night, build 822): ◀ SCR / SCR ▶ click the next / previous visible tab-bar button, so it is the tab bar's own handler (go / songTabClick), in the tab bar's order, wrapping round
 function fgScr(d){ const bs = [...$('tTabs').querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent !== null); if (!bs.length) return; let i = bs.findIndex(b => b.classList.contains('on')); i = i < 0 ? 0 : (i + d + bs.length) % bs.length; if (bs[i].dataset.v === 'song') go('song'); else bs[i].click(); }   // build 823: SONG's own first click now opens Phrase with Arrange (songTabClick), so a screen switch to SONG goes to Song itself: one press always moves on
@@ -39732,6 +39764,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [831, '15 Dec', ['Flat grip: the left keys no longer touch the panel line (more room each side of the pattern, the line sits 10 px clear of the keys). On the right every key above ALT / loop-play / LOOP moved up a little, so the gap above ALT is the same 14 px as the left side has above SEL.', 'Flat grip: the hint text under the pattern is hidden (the status line stays).', 'Flat grip: one top line. The tab bar (SONG PHR INST MIX FX MOD PROJ, short names here only), tempo, rows and REC now sit in the top bar next to TRK / SYN / CHN; HELP, the kit name and the song length are hidden there. Folding, turning the phone or switching Flat grip off puts everything back.']],
   [830, '15 Dec', ['Flat grip on every screen: Phrase, Mixer, Inst, FX, Mod and Project all use the same key layout and sizes (SHIFT and ALT on the right, the instrument list top left, the track meters top right). The instrument list now has a thin line under it, and Arrange starts a little narrower on the unfolded phone so the pattern keeps its room.', 'Song screen: under UNIQ / LOOP SEL / CLN on the right come MUTE PAT, CLR and CLN-down (CLN-down right under CLN). The step keys (-1 / +1, prev / next) moved to the left so both sides stay even.', 'Flat grip: the THUNDER label is gone from the top bar; Tracker / Synth / Chains and the level meter moved left.', 'Passport (folded): Tracker / Synth / Chains are now exactly as tall as the file, settings, play and CPU buttons on the phone (the touch screen makes those 40 px, the switch was 34).']],
   [829, '15 Dec', ['Flat grip (unfolded phone): the keys are in two sizes, as on a hardware tracker: the main keys (arrows, SEL, SHIFT, ALT, EDIT, PLAY, LOOP, CLR, SEMI, GEN, SAVE, SOLO, MUTE) stay big, the command keys (copy, cut, paste, undo, redo, INS, clones, step and screen keys) are smaller and sit together above them. Left and right hold the same number of keys (SHIFT, ALT and UNIQ moved to the right, SHIFT next to EDIT). The empty corners above the keys now show the instrument list (left) and the track meters (right). Arrange is about a quarter wider and you can drag its edge to resize it (saved for Flat grip only); the zoom circle no longer overlaps PIN.', 'Passport (folded): the Tracker / Synth / Chains buttons are as tall as the file and settings buttons.']],
   [828, '15 Dec', ['PLAY no longer re-styles the whole page: the playing look of the PLAY buttons in the three IDM skins (neon orange / pink) was keyed on a class on the page root, so every PLAY re-matched all 6,500 elements; the class now sits on the three elements it styles (the SONG button, the pad, the command bar). Every skin looks the same playing and stopped as before.']],
