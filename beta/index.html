@@ -1057,6 +1057,13 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .fxpick .fpi{scroll-margin-top:2.4em}   /* keyboard moves keep the item clear of a pinned heading */
 .fph{position:sticky; top:0; z-index:1; padding:.8em 10px .3em; font-size:.75em; font-weight:700; letter-spacing:.1em; color:var(--ts-th); background:var(--ts-bg); border-bottom:1px solid var(--ts-ink)}   /* an effect group's heading */
 .thd{display:flex; justify-content:space-between; gap:12px; font-weight:700; line-height:1.3; flex:none}
+/* INST SWITCHER (owner, 16 Dec: an easy way to change the current instrument): ‹ name › on the INST title line; touch targets 40 px */
+.instsw{display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0} .instsw[hidden]{display:none}
+.instsw button{min-width:40px; min-height:40px; padding:0 8px; font-weight:700}
+.instsw #tInstPick{flex:0 1 16em; min-width:0; max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
+.instsw #tInstPick.uOn, .instsw #tInstPick.uOff{outline:2px solid currentColor; outline-offset:-3px} .instsw #tInstPick.uOff{outline-style:dotted}
+.fpi.uOn b::after{content:"●"; margin-left:.3em} .fpi.uOff b::after{content:"○"; margin-left:.3em}
+.fxpick.inst .fpi{min-height:40px; align-items:center}
 .tsub{color:var(--ts-th); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 /* The phrase's LEN / LPB sit on the title line (smaller), so the grid keeps one more row of steps. */
 .thl{display:flex; align-items:baseline; gap:.9em; min-width:0; white-space:nowrap}
@@ -3904,7 +3911,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <div class="sxpk" id="tStagePk" hidden></div><!-- SONG EXTRAS: the phrase peek, and its DOGS | PEEK switch -->
         <div class="sxsw" id="tStageSw" role="group" aria-label="Beside the song" hidden><button type="button" data-k="dogs">DOGS</button><button type="button" data-k="peek">PEEK</button></div>
       </div>
-      <div class="thd"><span class="thl"><span id="tTitle">SONG</span><span class="tpset" id="tPset"></span></span><span class="tsub" id="tSub"></span><span class="pvseg phsw" id="tStagePs" role="group" aria-label="Beside the phrase" hidden><button type="button" data-k="dance" title="The dogs dance beside the phrase">DANCE</button><button type="button" data-k="drum" title="The dogs play drums and bongos to the phrase">DRUM</button><button type="button" data-k="keys" title="A piano lights the notes sounding now">KEYS</button><button type="button" data-k="hide" title="Nothing beside the phrase">HIDE</button></span></div>
+      <div class="thd"><span class="thl"><span id="tTitle">SONG</span><span class="tpset" id="tPset"></span></span><span class="instsw" id="tInstSw" role="group" aria-label="Instrument" hidden><button type="button" id="tInstPrev" aria-label="Previous instrument" title="Previous instrument ( [ or ALT+◀ )">‹</button><button type="button" id="tInstPick" aria-haspopup="listbox" title="Pick an instrument from a list"></button><button type="button" id="tInstNext" aria-label="Next instrument" title="Next instrument ( ] or ALT+▶ )">›</button></span><span class="tsub" id="tSub"></span><span class="pvseg phsw" id="tStagePs" role="group" aria-label="Beside the phrase" hidden><button type="button" data-k="dance" title="The dogs dance beside the phrase">DANCE</button><button type="button" data-k="drum" title="The dogs play drums and bongos to the phrase">DRUM</button><button type="button" data-k="keys" title="A piano lights the notes sounding now">KEYS</button><button type="button" data-k="hide" title="Nothing beside the phrase">HIDE</button></span></div>
       <div class="tgrid" id="tGrid"></div>
       <div class="tinfo"><div id="tInfo"></div><div class="thint" id="tHint"></div></div>
       <div class="fxpick" id="fxPick" hidden role="dialog" aria-label="Pick an effect command">
@@ -29102,7 +29109,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 840;
+const BUILD = 841;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30962,8 +30969,8 @@ let FXLIST = FXLIST_ALL;
 const fxListNow = () => (FXLIST = mstView() ? FXLIST_MST : FXLIST_ALL);
 const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1};
 // The picker's items now: the phrase commands, or (from an FX slot) the effects.
-const fxpN = () => fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : FXLIST.length;
-const fxpTag = k => fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : (FXLIST[k] < 0 ? '---' : FXC[FXLIST[k]]);
+const fxpN = () => fxp.ip ? fxp.ip.list.length : fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : FXLIST.length;
+const fxpTag = k => fxp.ip ? fxp.ip.list[k].name : fxp.tpre ? fxp.tpre.list[k].name : fxp.pre ? fxp.pre.list[k].name : fxp.slot >= 0 ? (k ? TFX[fxp.types[k]].n : '---') : (FXLIST[k] < 0 ? '---' : FXC[FXLIST[k]]);
 // heads: {item index: a heading shown above it} (the effects' groups); headings aren't items, so the keys skip them.
 function fxpFill(items, now, title, wide, heads){
   const L = $('fxPickList'); L.innerHTML = '';
@@ -31004,13 +31011,14 @@ function pumpPresetOpen(t, k){
   const heads = {}; list.forEach((p, j) => { if (!j || p.section !== list[j - 1].section) heads[j] = p.section; });
   fxpFill(list.map(p => [String(p.index).padStart(2, '0'), p.name, p.name === f.pname]), cur, 'PRESET · pump ' + pumpFx(type).name + ' · ' + fxWho(t) + ' SLOT ' + (k + 1), true, heads);
 }
-function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.tpre = null; $('fxPick').hidden = true; }
+function fxpClose(){ if (!fxp.open) return; fxp.open = false; fxp.pre = null; fxp.bt = null; fxp.tpre = null; fxp.ip = null; $('fxPick').classList.remove('inst'); $('fxPick').hidden = true; }
 function fxpShow(jump){
   $('fxPickList').querySelectorAll('.fpi').forEach((it, k) => { const on = k === fxp.i; it.classList.toggle('on', on); it.setAttribute('aria-selected', on);
     if (on) it.scrollIntoView({block:jump ? 'center' : 'nearest'}); });
 }
 function fxpMove(d){ fxp.i = clamp(fxp.i + d, 0, fxpN() - 1); fxpShow(false); }
 function fxpChoose(k = fxp.i){
+  if (fxp.ip){ const p = fxp.ip.list[k]; fxpClose(); if (p) instSet(p.i, true); return; }   // INST SWITCHER
   if (fxp.tpre){ const {t, k:sl, list} = fxp.tpre, p = list[k]; fxpClose(); if (p) fxPreApply(t, sl, p.vals, p.name); return; }   // FX PRESETS
   if (fxp.pre){ const {t, k:sl, list} = fxp.pre, p = list[k]; fxpClose(); fxp.pre = null; if (p && PumpFX.applyPreset(t, sl, p.index)) toast('Preset: ' + p.name + (p.section !== 'FACTORY' ? ' (' + p.section.toLowerCase() + ')' : '')); draw(); return; }
   if (fxp.slot >= 0) return fxsChoose(fxp.slot, k);
@@ -31059,6 +31067,31 @@ $('fxPickList').addEventListener('pointerup', e => {
   fxp.i = d.k; fxpShow(false);
 });
 $('fxPickX').addEventListener('click', fxpClose);
+// INST SWITCHER (owner, 16 Dec: "an easy way to change the current instrument"): ‹ name › on the INST title line. ‹ › step cInst as
+// [ ] / ALT+◀▶ do (optDir); the name opens the instrument list in the same picker the FX commands use (fxp.ip). Page only.
+const instNm = i => { const I = S.insts[i]; if (!I) return ''; const v = kit.voices[I.pad], pn = (v && v.name) || 'Pad ' + (I.pad + 1), mo = I.mo | 0; return mo === 1 ? 'MIDI ' + PORTL[portOf(I)] + ' ch ' + d2((I.mch | 0) + 1) : pn + (mo === 2 ? ' +MIDI' : ''); };
+function instSet(i, aud){ i = clamp(i, 0, NI - 1); cInst = last.inst = i; instPicked = true; draw(); if (aud) inlAudition(i); }
+function instStep(d){ if (tv !== 'inst') return; if (cInst + d < 0 || cInst + d > NI - 1) return toast(`Instruments go 00–${hx(NI - 1)}.`); instSet(cInst + d); }
+function instPickOpen(){
+  const shown = instShown(), list = [];
+  for (let i = 0; i < NI; i++) if (S.insts[i] && (i < 16 || i === cInst || shown.has(i))) list.push({i, name:instNm(i)});
+  Object.assign(fxp, {open:true, slot:-1, pre:null, tpre:null, ip:{list}, i:Math.max(0, list.findIndex(p => p.i === cInst))});
+  fxpFill(list.map(p => [hx(p.i), p.name, p.i === cInst]), cInst, 'INSTRUMENT', false, null);
+  const us = list.map(p => instUseState(p.i));
+  $('fxPickList').querySelectorAll('.fpi').forEach((it, k) => { it.classList.toggle('uOn', us[k] === 1); it.classList.toggle('uOff', us[k] === 2); it.title = us[k] === 1 ? 'In use on the song' : us[k] === 2 ? 'Only in phrases not on the song' : 'Not used'; });
+  $('fxPick').classList.add('inst'); $('fxPick').setAttribute('aria-label', 'Pick an instrument');
+  $('fxPickHint').textContent += ' · ● in the song  ○ not on the song';
+}
+function instSwSync(){
+  const sw = $('tInstSw'), on = view === 'tracker' && tv === 'inst'; if (sw.hidden !== !on) sw.hidden = !on; if (!on) return;
+  const b = $('tInstPick'), t = hx(cInst) + ' ' + instNm(cInst), us = instUseState(cInst);
+  if (b.textContent !== t) b.textContent = t; b.classList.toggle('uOn', us === 1); b.classList.toggle('uOff', us === 2);
+  $('tInstPrev').disabled = cInst <= 0; $('tInstNext').disabled = cInst >= NI - 1;
+}
+$('tInstSw').addEventListener('pointerdown', e => e.stopPropagation());   // buttons, not the start of a scroll
+$('tInstPrev').addEventListener('click', e => { e.currentTarget.blur(); instStep(-1); });
+$('tInstNext').addEventListener('click', e => { e.currentTarget.blur(); instStep(1); });
+$('tInstPick').addEventListener('click', e => { e.currentTarget.blur(); if (fxp.open) fxpClose(); instPickOpen(); });
 let lastTap = {t:0, key:'', empty:false};
 let sectPicked = -1;   // a song block picked up with Enter on purpose (NEW, NOT A COPY)
 // enter: the Enter key (the computer's, or the KEYS keypad's ENT), not the EDIT button. On a filled phrase note Enter
@@ -34085,7 +34118,8 @@ function draw(){
   if (tv === 'mixer') chwSet();
   tickLen();
   mixFaders();   // MIXER FADERS
-  { const e = $('tTitle'); if (e.textContent !== title) e.textContent = title; }   // (only when it changes: an assignment makes a new text node every redraw, 10 Nov soak)
+  { const e = $('tTitle'); if (e.textContent !== title) e.textContent = title; }
+  instSwSync();   // (only when it changes: an assignment makes a new text node every redraw, 10 Nov soak)
   // TITLE LINE FIT: "TRACK 02 · MONO" gets shorter when the line is tight: TRACK 02 (f3; the phrase's note columns show
   // mono or poly anyway, owner 20 Oct), then T02 (f4).
   { const m = /^TRACK (\d+)( [^·]+?)?(?: · (MONO|POLY|BUS))?$/.exec(sub), E = $('tSub'), nm = m && m[2] ? m[2].trim() : '';   // TRACK NAMES: "TRACK 02 KICK · MONO"
@@ -40011,7 +40045,7 @@ arrGrid.addEventListener('contextmenu', e => {
 function apSongItems(){ const w = it => it && (it.sub ? Object.assign({}, it, {sub:it.sub.map(w)}) : Object.assign({}, it, {f:() => apRun(it.f, [])})); return apAsSong(() => cmdItems(true)).map(w); }
 // A tap on the phrase (anywhere on the screen but the strip) gives the keys back to it.
 // Not the command bar (it acts on whatever has the keys: its tag says ARRANGE), the info and hint lines, or the stage.
-scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs')){ apFocus(null); draw(); } }, true);
+scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs, #tInstSw')){ apFocus(null); draw(); } }, true);
 // arrGo's hook: on Phrase a tap on a block moves the song cursor there and the phrase follows; a second tap on the same
 // block edits its phrase (the keys go back to the phrase). False when the setting is off or it doesn't apply.
 function apArrGo(y, t){
@@ -40263,6 +40297,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [841, '16 Dec', ['INST screen: ‹ › beside the instrument name step to the previous / next instrument; tap the name for a list of all instruments (the current one marked, ● in the song).']],
   [840, '16 Dec', ['Flat grip, ARRANGE DOCK: grows upward so the whole MIX strip shows (M / S included); FX and MOD grow to fit their cards; the grip now drags on touch.', 'ARRANGE DOCK: the empty space shows the current track\u2019s effect animations (as the FX bar draws them) instead of the dogs.']],
   [839, '16 Dec', ['Flat grip, Song screen: no ‹ › keys (the other screens keep them); CLN ↓ sits right under CLN.']],
   [838, '16 Dec', ['Android app: SAVE (the SAVE key, Ctrl/⌘+S, File → Save) now writes the song back to its file in the background: no dialog, a short “Saved name” note. Only the first save of a new song and Save as show the system dialog; if a quiet save is not possible you get the dialog and the reason. A file changed outside the app asks Overwrite or Save as. Settings → App → Saving turns it off.']],
