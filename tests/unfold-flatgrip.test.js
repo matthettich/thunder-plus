@@ -72,13 +72,18 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
   assert.match(blk, /::before\{grid-column:1 \/ 4; margin:0 -10px 0 -10px;/); assert.match(blk, /::after\{grid-column:5 \/ 8; margin:0 -10px 0 -10px;/);
   assert.match(blk, /#tDeck:not\(\[hidden\]\)\{grid-column:4; grid-row:183; margin-top:var\(--fgg\); margin-inline:6px\}/);
   const row = sel => { const m = blk.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{grid-column:\\d; grid-row:(\\d+ / \\d+)')); assert.ok(m, sel); return m[1]; };
-  for (const k of ['xposeDn', 'xposeUp', 'gen']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '103 / 126', k);
-  for (const k of ['save', 'solo', 'mute']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '76 / 99', k);
+  // build 836 (owner): SOLO / MUTE moved down beside GEN, SEMI- / SEMI+ up beside SAVE
+  for (const k of ['solo', 'mute', 'gen']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '103 / 126', k);
+  for (const k of ['save', 'xposeDn', 'xposeUp']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '76 / 99', k);
+  for (const [k, c] of [['save', 5], ['xposeDn', 6], ['xposeUp', 7], ['solo', 5], ['mute', 6], ['gen', 7]]) assert.match(blk, new RegExp('#tPad \\.k\\[data-b=' + k + '\\]\\{grid-column:' + c + ';'), k + ' column');
   for (const k of ['"b:1"', '"b:16"', 'next']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '51 / 69', k);
-  for (const k of ['cldn', 'mpat', 'clr']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '51 / 69', 'song ' + k);
-  for (const k of ['clr', 'uniq', 'lpsel', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '29 / 47', k);
-  for (const k of ['uniq', 'lpsel', 'clone']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '29 / 47', 'song ' + k);
-  for (const k of ['"b:-1"', '"b:1"', 'next']) assert.equal(row('#tCmd.song button[data-c=' + k + ']'), '42 / 60', 'left Song key ' + k + ' did not move');
+  // build 836 (owner): a key shown on two screens keeps its place, so the Song screen has NO own rule for the shared keys; its own keys take the free slots
+  for (const k of ['"b:-1"', '"b:1"', 'next', 'prev', 'clr']) assert.doesNotMatch(blk, new RegExp('#tCmd\\.song button\\[data-c=' + k.replace(/[".:-]/g, m => '\\' + m) + '\\]\\{'), 'Song has no own place for ' + k);
+  assert.doesNotMatch(blk, /:has\(> #tCmd\.song\) > #fgScr/, 'the SCR keys do not move on Song');
+  const at2 = (sel, col, rw) => assert.match(blk, new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(:not\\(\\[hidden\\]\\))?\\{grid-column:' + col + '; grid-row:' + rw.replace(/ \//, ' \\/') + '[;}]'), sel);
+  at2('#tCmd.song button[data-c=cldn]', 1, '64 / 82'); at2('#tCmd.song button[data-c=mpat]', 3, '42 / 60'); at2('#tCmd.song button[data-c=lpsel]', 6, '51 / 69');
+  at2('#tCmd.song button[data-c=uniq]', 5, '29 / 47'); at2('#tCmd.song button[data-c=clone]', 7, '29 / 47');
+  for (const k of ['clr', 'uniq', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '29 / 47', k);
   assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 25;/);
   assert.match(blk, /body\.mob #tHint, :root\[data-unfold="flatgrip"\] body\.mob \.tafoot\{display:none\}/);
   assert.match(blk, /body\.mob \.trk > \.ttabbar\{display:none\}/);
@@ -134,7 +139,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           const ids = a => a.map(k => k.id);
           for (const k of ['shift', 'opt', 'uniq']) if (tab === 'song' || k !== 'uniq') assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
           for (const k of ['copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right', 'fgScrPrev', 'fgScrNext']) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
-          for (const k of ['edit', 'play', 'clr', ...(tab === 'song' ? ['cldn', 'mpat', 'clone', 'lpsel', 'uniq'] : []), 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'song']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
+          for (const k of ['edit', 'play', 'clr', ...(tab === 'song' ? ['clone', 'lpsel', 'uniq'] : []), 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'song']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
           // the old layout's order (owner, 15 Dec): EDIT is the bottom-right corner, PLAY directly above EDIT, SHIFT left of PLAY, ALT left of EDIT (so below SHIFT)
           const g = id => keys.find(k => k.id === id), sh = g('shift'), ed = g('edit'), pl = g('play'), alt = g('opt');
           assert.ok(ed.r >= Math.max(...keys.map(k => k.r)) - 1 && ed.b >= Math.max(...keys.map(k => k.b)) - 1, `${tab}: EDIT bottom-right`);
@@ -159,18 +164,19 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           for (const k of keys) assert.ok(k.b <= h + 0.5 && k.r <= w + 0.5 && k.l >= -0.5, `${tab}: ${k.id} is cut off`);
           const dv = await B.page.evaluate(() => { const e = document.getElementById('tInlPad'), c = getComputedStyle(e); return { w: c.borderBottomWidth, st: c.borderBottomStyle, col: c.borderBottomColor, line: getComputedStyle(document.documentElement).getPropertyValue('--line').trim() }; });
           assert.equal(dv.w, '1px'); assert.equal(dv.st, 'solid');
-          // Song: right command block, rows bottom to top: [MUTE PAT CLR CLN↓] under [UNIQ LOOP SEL CLN]; the step keys are on the left
+          // Song (build 836): the shared keys sit where they do on every screen (checked across screens below); Song's own keys fill the free slots:
+          // right: [UNIQ CLR CLN] over [+ LOOP SEL ›]; left: [SCR SCR MUTE PAT] over [CLN↓ - ‹]
           if (tab === 'song') {
-            const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('clr'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel');
-            assert.ok(Math.abs(cd.l - cl.l) < 1 && cd.t > cl.b && cd.t - cl.b < 14, 'CLN↓ directly below CLN');
-            assert.ok(Math.abs(cr.t - cd.t) < 1 && cr.r < cd.l && cd.l - cr.r < 14, 'CLR left of CLN↓'); assert.ok(Math.abs(mp.t - cr.t) < 1 && mp.r < cr.l && cr.l - mp.r < 14, 'MUTE PAT left of CLR');
-            assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < lp.l && lp.r < cl.l, 'top row UNIQ LOOP SEL CLN');
-            for (const k of ['b:-1', 'b:1', 'prev', 'next']) assert.ok(ids(Lk).includes(k), `Song: step key ${k} on the left`);
-            assert.ok(Math.abs(g2('b:-1').t - g2('b:1').t) < 1 && Math.abs(g2('b:1').l - g2('b:-1').r) < 14, 'decrease and increase steps together');
+            const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('clr'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel'), nx = g2('next'), b1 = g2('b:1');
+            assert.ok(Math.abs(un.t - cl.t) < 1 && Math.abs(cr.t - un.t) < 1 && un.r < cr.l && cr.r < cl.l, 'top row UNIQ CLR CLN');
+            assert.ok(Math.abs(b1.t - lp.t) < 1 && Math.abs(lp.t - nx.t) < 1 && b1.r < lp.l && lp.r < nx.l, 'second row + LOOP SEL ›');
+            assert.ok(Math.abs(mp.t - g2('fgScrNext').t) < 1 && g2('fgScrNext').r < mp.l, 'MUTE PAT right of SCR ▶');
+            assert.ok(Math.abs(cd.t - g2('b:-1').t) < 1 && cd.r < g2('b:-1').l && g2('b:-1').r < g2('prev').l, 'CLN↓ - ‹');
+            for (const k of ['b:-1', 'b:1', 'prev', 'next']) assert.ok(ids(Lk).concat(ids(Rk)).includes(k), `Song: step key ${k}`);
           } else {
             assert.equal(lists[tab].L, lists.phrase.L, `${tab}: same left keys as Phrase`); assert.equal(lists[tab].R, lists.phrase.R, `${tab}: same right keys as Phrase`);
             const g2 = id => keys.find(k => k.id === id), cr = g2('clr'), ed = g2('edit'), mu = g2('mute');
-            assert.ok(Math.abs(cr.l - g2('xposeUp').l) < 1, 'CLR in the same column as on Song (the middle key column)');
+            assert.ok(Math.abs(cr.l - g2('xposeDn').l) < 1, 'CLR in the same column as on Song (the middle key column)');
           }
         }
         {   // the top bar: no brand; Tracker / Synth and the meter moved left into its place
@@ -187,7 +193,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
               const sv = [...document.querySelectorAll('#segView button')].map(b => getComputedStyle(b, '::after').content.replace(/"/g, ''));
               const bf = getComputedStyle(document.querySelector('.trk'), '::before'), pad = s => parseFloat(s) || 0;
               return { sw: top.scrollWidth, cw: top.clientWidth, th: top.getBoundingClientRect().height, inTop: ['tTabs', 'tClk', 'tRowsBar', 'tRecBar'].map(id => document.getElementById(id).parentNode === top), tabs: r('#tTabs'), bar: r('.trk > .ttabbar'), hint: r('#tHint'), foot: r('.tafoot'), hide: ['.hmeter', '#bHelp', '#kitName', '#tLen', '.top > .sp'].map(s => r(s) && r(s).d), tr, sv, status: r('#tStatus') || r('.tstat'),
-                altT: sh('#tPad .k[data-b=shift]').t, semiB: sh('#tPad .k[data-b=xposeDn]').b, selT: sh('#tCmd button[data-c=sel]').t, pstB: sh('#tCmd button[data-c=paste]').b,
+                altT: sh('#tPad .k[data-b=shift]').t, semiB: sh('#tPad .k[data-b=solo]').b, selT: sh('#tCmd button[data-c=sel]').t, pstB: sh('#tCmd button[data-c=paste]').b,
                 keyR: sh('#tPad .k[data-b=right]').r, hairL: document.querySelector('.tbody').getBoundingClientRect().left, key3R: sh('#tCmd button[data-c=paste]').r, bfMr: bf.marginRight,
                 divider: getComputedStyle(document.querySelectorAll('#tTabs button')[1]).borderLeftWidth, tbh: r('#tTabs button') && document.querySelector('#tTabs button').getBoundingClientRect().height }; });
             assert.ok(m.sw <= m.cw, `${tab}: .top does not overflow (${m.sw} > ${m.cw})`); assert.ok(m.inTop.every(Boolean), `${tab}: tabs, tempo, rows, REC are in .top`);
@@ -248,4 +254,33 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
       } finally { await O.close(); }
     });
   }
+}
+// BUILD 836 (owner, 15 Dec): "buttons that persist across screens should hold their positions". Every key (data-c / data-b / id) shown on two screens is in the same box on both.
+{
+  const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
+  test('real page (843x543 Fold, Flat grip): a key shown on two screens has the same box on every screen (Song, Phrase, Inst, Mixer, FX, Mod, Project, and Arrange holding the keys)', { skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 300000 }, async () => {
+    process.env.PLAYWRIGHT = PW;
+    const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const B = await boot({ width: 843, height: 543, storage: { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' }, mobile: true, dpr: 2.625 });
+    try {
+      await app(B.page, 'loadElectro(); 0'); await B.page.waitForTimeout(1500);
+      const seen = new Map();   // key id -> [{screen, box}]
+      const grab = async screen => {
+        const ks = await B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => { const r = b.getBoundingClientRect(); return { id: b.dataset.c || b.dataset.b || b.id, l: r.left, t: r.top, r: r.right, b: r.bottom }; }));
+        for (const k of ks) { if (!seen.has(k.id)) seen.set(k.id, []); seen.get(k.id).push({ screen, ...k }); }
+      };
+      for (const tab of ['song', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project']) { await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(500); await grab(tab); }
+      await app(B.page, `go('phrase'); apFocus('arr'); draw(); 0`); await B.page.waitForTimeout(500); await grab('phrase+arrange');
+      let shared = 0;
+      for (const [id, L] of seen) for (const q of L.slice(1)) { shared++; for (const e of ['l', 't', 'r', 'b']) assert.ok(Math.abs(q[e] - L[0][e]) < 0.6, `${id}: on ${q.screen} ${e}=${q[e]} but on ${L[0].screen} ${L[0][e]}`); }
+      assert.ok(shared >= 80, 'keys compared: ' + shared);
+      for (const id of ['fgScrPrev', 'fgScrNext', 'b:-1', 'b:1', 'next', 'prev', 'clr']) assert.ok((seen.get(id) || []).some(q => q.screen === 'song') && (seen.get(id) || []).some(q => q.screen === 'phrase'), id + ' is on Song and on Phrase');
+      assert.ok((seen.get('lpsel') || []).some(q => q.screen === 'song') && (seen.get('lpsel') || []).some(q => q.screen === 'phrase+arrange'), 'LOOP SEL on Song and with Arrange holding the keys');
+      // owner: SOLO / MUTE down in the GEN row, SEMI up in the SAVE row
+      const g = id => seen.get(id)[0];
+      assert.ok(Math.abs(g('save').t - g('xposeDn').t) < 1 && Math.abs(g('solo').t - g('gen').t) < 1 && g('solo').t > g('save').t, 'SAVE SEMI- SEMI+ over SOLO MUTE GEN');
+      assert.ok(g('save').l < g('xposeDn').l && g('xposeDn').l < g('xposeUp').l && g('solo').l < g('mute').l && g('mute').l < g('gen').l && Math.abs(g('solo').l - g('save').l) < 1 && Math.abs(g('gen').l - g('xposeUp').l) < 1, 'columns 5 6 7');
+      assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+    } finally { await B.close(); }
+  });
 }
