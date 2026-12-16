@@ -31,6 +31,7 @@ struct Case {
   std::vector<std::string> ports;       // "" = no cable
   std::vector<int> clk; std::vector<double> gear;
   double outLat = 0, fxLat = 0;
+  double lead = 0.25;                   // the pump's look-ahead floor (the page: 0.25 s for the first 1.5 s of a play, then 0.10; the goldens are 0.25)
   int playAt = 500, endMs = 4000, row = 0; bool hasLoop = false; int y0 = 0, y1 = 0;
   std::vector<Action> actions;
 };
@@ -107,8 +108,8 @@ inline bool run(Drive& D, const Case& C, F&& pre) {
   int pumpDue = 25, frameDue = 17;      // ms (the page's timers: the frame timer was made first)
   const auto pump = [&](double now) {
     if (!on) { sched.book(now, now, 120, false); return; }   // stopped: the outbox is still released (live keys, panic)
-    const double outLat = std::min(0.6, C.outLat), want = std::max(0.25, outLat + 0.1);
-    ahead = want <= (ahead ? ahead : 0.25) ? want : std::min(want, (ahead ? ahead : 0.25) + 0.75 * 0.025);
+    const double outLat = std::min(0.6, C.outLat), want = std::max(C.lead, outLat + 0.1);
+    ahead = want <= (ahead ? ahead : C.lead) ? want : std::min(want, (ahead ? ahead : C.lead) + 0.75 * 0.025);
     int n = 0;
     while (seq->alive() && seq->time() < now + ahead && n++ < 64) {
       const int k = seq->step(evs.data(), (int)evs.size(), &st);
