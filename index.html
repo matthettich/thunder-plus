@@ -1540,8 +1540,8 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
   grid-template-rows:auto minmax(0, 1fr) repeat(180, 2px) auto; padding-bottom:12px}
 /* BUILD 829 (owner, 15 Dec): TWO TIERS, as hardware trackers have them. MAIN keys (navigation / perform / edit) stay 46 px; COMMAND keys (clipboard, undo, clones, step and screen keys) are 36 px high, in a block above the main keys with a wider
    gap (--fgb 14 px) between the blocks. The side stacks are 180 two-pixel rows (360 px) at the bottom, so a key is placed by its bottom offset and height in px (rows 3 to 183) and the two sides need no common row tracks; what the stacks do not use
-   is the empty rest above them (row 2), where the INSTRUMENT LIST (left) and the track METERS (right) sit. LEFT, bottom to top, MAIN: arrows (◀ ▼ ▶), SEL ▲; COMMAND: steps (-16 -1 prev; Song -1 prev), COPY CUT PST, undo redo INS, ◀ SCR SCR ▶, (Song) CLN↓ MUTE PAT.
-   RIGHT, MAIN: SHIFT EDIT PLAY, ALT loop-play LOOP, SEMI- SEMI+ GEN, SAVE SOLO MUTE, CLR; COMMAND: +1 +16 next (Song +1 next), (Song) UNIQ LOOP SEL CLN. Left and right hold the same number of keys on Phrase (16 / 16), 17 / 18 on Song (35 keys: odd). */
+   is the empty rest above them (row 2), where the INSTRUMENT LIST (left) and the track METERS (right) sit. LEFT, bottom to top, MAIN: arrows (◀ ▼ ▶), SEL ▲; COMMAND: steps (-16 -1 prev), COPY CUT PST, undo redo INS, ◀ SCR SCR ▶; Song only: CLN↓ in the -16 slot, MUTE PAT beside SCR ▶.
+   RIGHT, MAIN: SHIFT EDIT PLAY, ALT loop-play LOOP, SOLO MUTE GEN, SAVE SEMI- SEMI+ (build 836, owner: SOLO / MUTE nearer the thumb), CLR; COMMAND: +1 +16 next, CLR row, Song only: UNIQ CLN, LOOP SEL in the +16 slot. BUILD 836 RULE: a key shown on two screens has the same place on all of them (the Song screen uses the other screens' places; only its own keys take free slots). Left and right hold the same number of keys on Phrase (16 / 16), 17 / 18 on Song (35 keys: odd). */
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .ttabbar{grid-column:1 / -1; grid-row:1; margin-inline:-10px; margin-bottom:var(--fgg)}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .tbody{grid-column:4; grid-row:2 / 183; min-width:0; min-height:0; margin-inline:6px}
 /* the two key panels: a hairline down the inner edge of each, in the skin's own line colour */
@@ -1566,12 +1566,12 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:6; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){grid-column:5; grid-row:133 / 156; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:5; grid-row:103 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:6; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:6; grid-row:76 / 99}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:7; grid-row:76 / 99}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:103 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:6; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:7; grid-row:76 / 99}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:5; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:6; grid-row:103 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:108 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:108 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:108 / 126}
@@ -1589,24 +1589,16 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:86 / 104}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:86 / 104}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrPrev{grid-column:1; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]):has(> #tCmd.song) > #fgScrNext{grid-column:2; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:-1"]{grid-column:1; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c="b:1"]{grid-column:2; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=next]{grid-column:3; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=prev]{grid-column:3; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:51 / 69}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:5; grid-row:51 / 69}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:1; grid-row:64 / 82}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:42 / 60}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:6; grid-row:29 / 47}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clr]{grid-column:6; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:29 / 47; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:51 / 69; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:29 / 47; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0; min-height:0; height:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{font-size:var(--fs-2)}
@@ -1628,16 +1620,22 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
-:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; border-top:1px solid var(--ink); background:var(--panel2, var(--panel)); color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
-:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:14px; margin-top:-4px; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 4px var(--fgdg, 0px); border:1px solid var(--line); background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
+:root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh{flex:none; display:flex; align-items:stretch; height:26px; border-bottom:1px solid var(--line)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button{flex:1 1 0; min-width:0; min-height:0; height:auto; display:flex; align-items:center; justify-content:center; padding:0; margin:0; border:0; border-right:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.04em}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button.on{background:var(--ink); color:var(--inv)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh span{flex:none; display:flex; align-items:center; padding:0 6px; font-weight:700; color:var(--muted)}
-:root[data-unfold="flatgrip"] #fgDock .fgdb{flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
+:root[data-unfold="flatgrip"] #fgDock .fgdb{flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc{flex:none; border:1px solid var(--line); background:var(--panel); padding:3px 5px 4px; cursor:pointer}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.off{opacity:.45}
+/* build 836 (owner): the empty space under the cards holds the dancing dogs (the Song stage's own SVG, cloned once; fgdFun in the script). Sized to the space; hidden when it is under ~60 px high */
+:root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; padding:0 6px 4px; pointer-events:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdfun[hidden]{display:none}
+:root[data-unfold="flatgrip"] #fgDock .fgdfun.sm{visibility:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs{width:auto; height:100%; max-width:100%; max-height:100%; color:var(--ink); --dk-ink:var(--ink); --dk-fill:var(--panel)}
+:root[data-unfold="flatgrip"] #fgDock .fgdfun .dogs.idle :is(.bob, .tail){animation:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdt{display:flex; justify-content:space-between; gap:6px; font-weight:700; letter-spacing:.03em; margin-bottom:3px; white-space:nowrap; overflow:hidden}
 :root[data-unfold="flatgrip"] #fgDock .fgdt b{min-width:0; overflow:hidden; text-overflow:clip}
 :root[data-unfold="flatgrip"] #fgDock .fgdt em{font-style:normal; font-weight:400; color:var(--muted); flex:none}
@@ -3362,6 +3360,9 @@ body.mob .lcell .tog::before{content:''; position:absolute; inset:-11px}
    hook lines marked "ARRANGE PAGING" in draw() and arrGo()) ===== */
 /* Arrange has the keys (on Phrase): a dark header and outline, its song cursor solid lavender... */
 body.apfa #tArr{outline:2px solid #9a63ff; outline-offset:-2px}
+/* build 836 (owner: "the arrange dock distorts the focus highlight"): with the ARRANGE DOCK on, the frame goes round the Arrange part above the dock only (--fgdh: the dock's height, --fgdg: its lift, 4 px: its top margin) */
+:root[data-unfold="flatgrip"] body.apfa #tArr.fgd{outline:0; position:relative}
+:root[data-unfold="flatgrip"] body.apfa #tArr.fgd::after{content:""; position:absolute; left:0; right:0; top:0; bottom:calc(var(--fgdh, 0px) + var(--fgdg, 0px) + 4px); border:2px solid #9a63ff; pointer-events:none; z-index:3}
 body.apfa #tArr .tahd{background:var(--ar-ink); color:var(--ar-bg)}
 body.apfa #tArr .tahd .azb, body.apfa #tArrSub{color:var(--ar-bg)} body.apfa #tArr .tahd .azb:disabled{opacity:.45} body.apfa #tArr .tahd .azb svg{color:inherit}
 body.apfa #tArr .tagrid b.c{outline:2px solid #9a63ff; background:#9a63ff !important; color:#fff !important; box-shadow:none}
@@ -3914,7 +3915,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="tath" id="tArrTh"></div>
       <div class="tagrid" id="tArrGrid"></div>
       <div class="tafoot"><span class="tafx">TAP: GO · tap a block to go there, twice to open its phrase · HOLD: mute or unmute that block (the phrase stays) · PINCH or + −: resize blocks, swipe sideways across tracks · ○: fit them all again · tap a row number to play from there</span></div>
-      <div class="fgdock" id="fgDock" hidden aria-label="Arrange dock: the current track's FX, MOD or MIX"><div class="fgdgrip" id="fgDockGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to move the split; double-tap for half"><i></i></div><div class="fgdh" role="tablist"><button type="button" data-k="fx" role="tab">FX</button><button type="button" data-k="mod" role="tab">MOD</button><button type="button" data-k="mix" role="tab">MIX</button><span id="fgDockT"></span></div><div class="fgdb" id="fgDockB"></div></div>
+      <div class="fgdock" id="fgDock" hidden aria-label="Arrange dock: the current track's FX, MOD or MIX"><div class="fgdgrip" id="fgDockGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to move the split; double-tap for half"><i></i></div><div class="fgdh" role="tablist"><button type="button" data-k="fx" role="tab">FX</button><button type="button" data-k="mod" role="tab">MOD</button><button type="button" data-k="mix" role="tab">MIX</button><span id="fgDockT"></span></div><div class="fgdb" id="fgDockB"></div><div class="fgdfun sm" id="fgDockFun" aria-hidden="true"></div></div>
     </aside>
     <aside class="tside" aria-label="Tracker status">
       <button type="button" class="tsidex" id="tSideX" title="Hide this side panel (Settings → Screen → Show side panel brings it back)" aria-label="Hide the side panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
@@ -34164,11 +34165,14 @@ function stageLayout(){
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
+var fgdFunSvg = null, fgdFunOn = false;   // the ARRANGE DOCK's dogs (build 836): their SVG and whether they are shown with room
 // Dogs: arms up and dancing while the song plays, a slow breath and a lazy tail when it stops.
 function dogsState(){
   const d = $('tStageDogs').querySelector('.dogs'), on = !!tp.on, dr = stgKindNow === 'drum';
   d.classList.toggle('drum', dr); d.classList.toggle('dance', on && !dr); d.classList.toggle('idle', !on);
   if (!on || dr){ dogMove = 0; dogPh = null; d.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
+  if (fgdFunSvg){ fgdFunSvg.classList.toggle('dance', on); fgdFunSvg.classList.toggle('idle', !on);   // the ARRANGE DOCK's dogs (build 836) follow the same state
+    if (!on) fgdFunSvg.querySelectorAll('.dog').forEach(g => { for (const k of ['--aL', '--aR', '--lL', '--lR']) g.style.removeProperty(k); }); }
 }
 /* Four dances, a new one each time a phrase starts (so the dogs count phrases while the hops count beats):
    ARMS UP (the original), ARMS DOWN (arms pumping at their sides), LEGS (hands on hips, alternate kicks) and
@@ -34197,10 +34201,11 @@ function stageTick(now){
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= NT ? -1 : Math.min(cFxT, ntr() - 1);
   fxTelSet(chn ? fxDynNodeOf(ft) : dkBarTelNode);   // FX BAR: otherwise the bottom bar's track, when it shows a dynamics slot
   if (chn && meterDue(now, stgFrameT, 34, true)){ const A = ft < 0 ? S.mfx : S.tfx[ft] || []; if (A.some(f => f && fxStageLive(f.type))){ stgFrameT = now; stageCanvas(false); } }
-  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
-  if (!stgKindNow || $('tStage').hidden) return;
-  if (stgKindNow === 'piano' || stgKindNow === 'spec'){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else { if (fgdFunSvg) dogsState(); if (stgKindNow) stageCanvas(true); } }
+  const stgShow = !!stgKindNow && !$('tStage').hidden;   // build 836: the ARRANGE DOCK's dogs (fgdFunOn) beat on this clock too, with or without a stage
+  if (!stgShow && !fgdFunOn) return;
+  if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } if (!fgdFunOn) return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum' && !fgdFunOn) || !tp.on || (!ctx && !tp.nc) || !animOn) return;
   // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
   const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
   if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
@@ -34208,12 +34213,15 @@ function stageTick(now){
   const per = 60 / bpm, b = Math.floor((t - stgT0) / per);
   if (b < 0 || b === stgBeat) return; stgBeat = b;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (stgKindNow === 'drum') return drumsBeat(b % 4 === 0, per * 1000);
+  const stgDg = stgShow && (stgKindNow === 'dogs' || stgKindNow === 'drum');
+  if (stgDg && stgKindNow === 'drum'){ drumsBeat(b % 4 === 0, per * 1000); if (!fgdFunOn) return; }
   dogsFollow(); dogsBeat(b % 4 === 0, per * 1000);
 }
 function dogsBeat(bar, ms){
   stgSide = -stgSide; const d = Math.min(ms * 0.85, 650), mv = DOG_MOVES[dogMove], odd = (dogN++ & 1) === 1;
-  $('tStageDogs').querySelectorAll('.dog').forEach((g, i) => {
+  // the stage's dogs (when it shows them as dancers) and the ARRANGE DOCK's, the same moves on the same beat
+  const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); if (fgdFunOn && fgdFunSvg) roots.push(fgdFunSvg);
+  for (const root of roots) root.querySelectorAll('.dog').forEach((g, i) => {
     const sd = stgSide * (i ? -1 : 1), hop = (bar ? 15 : 8) * (mv === 'legs' ? 0.5 : 1);
     g.querySelector('.bob').animate([{transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${-hop}px) rotate(${sd * (mv === 'both' ? 2 : 5)}deg)`, offset:.35}, {transform:'translateY(0) rotate(0deg)'}], {duration:d, easing:'ease-out'});
     g.querySelector('.head').animate([{transform:'rotate(0deg)'}, {transform:`rotate(${sd * 9}deg)`, offset:.4}, {transform:'rotate(0deg)'}], {duration:d, easing:'ease-out'});
@@ -37012,19 +37020,39 @@ let playDraw = false, arrPlayT = 0;
    MOD screen's target picker. MIX: S.mix (VOL, PAN, TRIM) / S.mout, the level (paintMeters), M / S = the mixer's setMute / setSolo + mixChanged. Bars are read-only. Nothing is rebuilt unless what it shows changed (a signature);
    values and bars are updated in place. Skin variables only. */
 const fgdEl = $('fgDock'), fgdBody = $('fgDockB'), fgdTit = $('fgDockT'), fgdGrip = $('fgDockGrip');
-let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0;
+let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0, fgdGapPx = 0, fgdSpaceDirty = true;
+const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
 function fgdRelayout(){ arrSig = ''; arrCurY = -1; scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
 function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
-const fgdPx = total => fgdClamp(fgdFrac * total, total, arrGrid.offsetTop, arrRowH());
+const fgdPx = total => fgdClamp(fgdFrac * total, total - fgdGapPx, arrGrid.offsetTop, arrRowH());
+/* BUILD 836 (owner): the dock's bottom edge sits on the line above the status line (.tinfo's top border, the line under the phrase). The lift is MEASURED (Arrange's bottom less that line's top), by a ResizeObserver on the status block and on Arrange, so it follows any screen and any line count, with no pixel constant. */
+const fgdTinfo = document.querySelector('#tScr > .tinfo');
+function fgdGap(){
+  if (!fgdOn() || !fgdTinfo || !fgdTinfo.offsetParent){ if (fgdGapPx){ fgdGapPx = 0; arrEl.style.removeProperty('--fgdg'); fgdKey = ''; } return; }
+  const g = Math.max(0, Math.round(arrEl.getBoundingClientRect().bottom - fgdTinfo.getBoundingClientRect().top - 1));
+  if (g !== fgdGapPx){ fgdGapPx = g; arrEl.style.setProperty('--fgdg', g + 'px'); fgdKey = ''; fgdSync(); }
+}
+if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => fgdGap()); ro.observe(arrEl); if (fgdTinfo) ro.observe(fgdTinfo); }
+// THE DOGS IN THE EMPTY SPACE (owner): the Song stage's own dogs SVG, cloned once, driven by the same beat (dogsBeat / dogsState below). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
+function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
+  const want = fgdFunWant();
+  if (!want){ if (!fgdFun.hidden) fgdFun.hidden = true; fgdFunOn = false; return; }
+  if (fgdFun.hidden) fgdFun.hidden = false;
+  if (!fgdFunSvg){ fgdFunSvg = $('tStageDogs').querySelector('svg.dogs').cloneNode(true); fgdFun.append(fgdFunSvg); dogsState(); }
+  const room = fgdFun.clientHeight >= 60, sm = !room; if (fgdFun.classList.contains('sm') !== sm) fgdFun.classList.toggle('sm', sm);
+  fgdFunOn = room; fgdFunSvg.style.height = room ? Math.min(fgdFun.clientHeight - 4, 160) + 'px' : '';
+}
 function fgdSync(){
   const on = fgdOn();
-  if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdRelayout(); }
+  if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
   if (!on) return;
   const total = arrEl.clientHeight, key = total + ':' + fgdFrac + ':' + arrGrid.offsetTop;
-  if (key !== fgdKey && total > 0){ fgdKey = key; fgdEl.style.height = fgdPx(total) + 'px'; fgdRelayout(); }
+  if (key !== fgdKey && total > 0){ fgdKey = key; const hpx = fgdPx(total); fgdEl.style.height = hpx + 'px'; arrEl.style.setProperty('--fgdh', hpx + 'px'); fgdSpaceDirty = true; fgdRelayout(); }
   for (const b of fgdEl.querySelectorAll('.fgdh [data-k]')){ const o = b.dataset.k === fgdMode; if (b.classList.contains('on') !== o){ b.classList.toggle('on', o); b.setAttribute('aria-selected', String(o)); } }
   try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
+  if (fgdSpaceDirty || fgdFunWant() === fgdFun.hidden){ fgdSpaceDirty = false; try { fgdFunSpace(); } catch(e){ tpLog('arrange dock animation', e); } }
 }
 // ---- small builders: a row = label, bar, value. fgdSet updates a bar and its text in place (only when they changed)
 function fgdRow(lab, cls){ const r = el('div', 'fgdr' + (cls ? ' ' + cls : '')), u = el('u'), i = el('i'), s = el('s'); u.append(i); r.append(el('span', null, lab), u, s); return {r, i, s, f:-1, x:null}; }
@@ -37038,7 +37066,7 @@ function fgdFill(){
   const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMix(lab);
   for (const f of fgdLive) f();
 }
-function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdLive = []; fgdLv = null; fgdBody.replaceChildren(); fgdBody.scrollTop = 0; mk(); return true; }
+function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdSpaceDirty = true; fgdLive = []; fgdLv = null; fgdBody.replaceChildren(); fgdBody.scrollTop = 0; mk(); return true; }
 // ---- FX
 function fgdFx(lab){
   const mst = dkMst(), t = mst ? NT : dkTrack(), FA = () => (mst ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
@@ -37109,7 +37137,7 @@ function fgdLevel(bs, hold, lv){
 fgdGrip.addEventListener('pointerdown', e => {
   if (e.button) return; e.preventDefault(); const y0 = e.clientY, h0 = fgdEl.offsetHeight, total = arrEl.clientHeight; let moved = false;
   try { fgdGrip.setPointerCapture(e.pointerId); } catch(_){}
-  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total, arrGrid.offsetTop, arrRowH()); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
+  const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH()); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
   const up = () => { fgdGrip.removeEventListener('pointermove', mv); fgdGrip.removeEventListener('pointerup', up); fgdGrip.removeEventListener('pointercancel', up);
     if (moved){ setFgdFrac(fgdFrac, true); return; }
     const now = performance.now(); if (now - fgdTap < 400){ fgdTap = 0; setFgdFrac(FGD_DEF, true); fgdKey = ''; fgdSync(); } else fgdTap = now; };
@@ -39954,7 +39982,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.']],
+  [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.', 'Flat grip keys: SOLO / MUTE are in the GEN row (nearer the thumb) and SEMI- / SEMI+ beside SAVE; a key shown on two screens now sits in the same place on all of them (SCR, - +, ‹ ›, CLR move no more on Song; Song-only keys take the free slots).', 'Arrange dock: its own 1 px box, in from the column edges, on the page background, its bottom on the line above the status line; the Arrange focus frame goes round the part above the dock only; the empty space under the cards holds the dancing dogs (still when stopped; hidden with Show animations off, reduced motion or under 60 px of room).']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],
   [833, '15 Dec', ['Flat grip: the right keys follow the old layout’s order again: EDIT is the bottom-right corner, PLAY directly above it, SHIFT left of PLAY, ALT left of EDIT (LOOP bottom-left, the loop-play key above it). Synth page: the “used in this song” legend line is gone, SLOTS moved up under THIS PAD, and the engine line (“tone drum, rendered”) is centred under the engine picker. FX page: paging through effects no longer shifts the › button or the header (one width for the name and credit). The Low and high cut effect shows a small strip of the range it keeps. A song name coming back from the file picker as song.thunder.json no longer grows another .thunder on every save. SPACE size 100 now maps to 0.90 (it ran away on the right channel in the web effects).']],
