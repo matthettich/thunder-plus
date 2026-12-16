@@ -4269,14 +4269,14 @@ function fmOsc(L, A, B, m){
 const OPL_RATE = 49716;
 const OPL_MULT = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15];
 const OPL_WAVES = ['Sine', 'Half sine', 'Abs sine', 'Pulse sine', 'Alt sine', 'Camel sine', 'Square', 'Log saw'];   // 0..3 exist on the OPL2
-const OPL_MODES = ['2-op FM', '2-op AM', '4-op 1>2>3>4', '4-op 1+(2>3>4)', '4-op (1>2>3)+4', '4-op 1+(2>3)+4'];
+const OPL_MODES = ['2-op FM', '2-op AM', '4-op 1>2>3>4', '4-op 1+(2>3>4)', '4-op (1>2)+(3>4)', '4-op 1+(2>3)+4'];
 // connection: src[k] = the operator that modulates k (-1 none); out[k] = 1 when k reaches the output; every source comes earlier
 const OPL_CONN = [
   {n:2, src:[-1, 0],         out:[0, 1]},
   {n:2, src:[-1, -1],        out:[1, 1]},
   {n:4, src:[-1, 0, 1, 2],   out:[0, 0, 0, 1]},
   {n:4, src:[-1, -1, 1, 2],  out:[1, 0, 0, 1]},
-  {n:4, src:[-1, 0, 1, -1],  out:[0, 0, 1, 1]},
+  {n:4, src:[-1, 0, -1, 2],  out:[0, 1, 0, 1]},   // OPL3 FM-AM: (1>2) + (3>4)
   {n:4, src:[-1, -1, 1, -1], out:[1, 0, 1, 1]},
 ];
 const oplMode = A => Math.max(0, Math.min(5, Math.round((+A || 0) * 5)));
@@ -29047,7 +29047,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 836;
+const BUILD = 837;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40167,6 +40167,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [837, '16 Dec', ['New engine: FM OPL, a Yamaha OPL2 / OPL3 style FM voice: 2-op FM or AM and the four OPL3 4-op connections, op 1 feedback 0–7, each operator’s chip registers (MULT, the 8 waveforms, level, key scaling, ADSR rates, tremolo, vibrato), with the chip’s grainy output. Eight AdLib-style presets (bass, organ, e-piano, brass, bell, 4-op lead, kick, snare) under FM OPL.']],
   [836, '16 Dec', ['Flat grip: TRK / SYN / CHN and the short tab names are centred in their buttons; one thin divider between the tabs; the track meters top right no longer touch the line under the top bar.', 'Flat grip keys: SOLO / MUTE are in the GEN row (nearer the thumb) and SEMI- / SEMI+ beside SAVE; a key shown on two screens now sits in the same place on all of them (SCR, - +, ‹ ›, CLR move no more on Song; Song-only keys take the free slots).', 'Arrange dock: its own 1 px box, in from the column edges, on the page background, its bottom on the line above the status line; the Arrange focus frame goes round the part above the dock only; the empty space under the cards holds the dancing dogs (still when stopped; hidden with Show animations off, reduced motion or under 60 px of room).']],
   [835, '15 Dec', ['Notes typed while a song plays are heard sooner on the native engine (shorter look-ahead). The BPM in the header follows a TPO command while the song plays, and the TPO hint tells you the value is hex (78 = 120 BPM).']],
   [834, '15 Dec', ['Rendered pads keep their stereo image: a stereo synth (pump synths, bass, acid, machine) renders left and right, and its pad FX run on both sides. Pads that are mono stay mono.']],

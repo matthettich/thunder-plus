@@ -177,3 +177,9 @@ test('cost: 4 operators, 2 s of audio render in well under real time', () => {
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.ok(finite(a)); assert.ok(ms < 600, '2 s took ' + ms.toFixed(0) + ' ms');
 });
+
+test('FM OPL: the OPL3 4-op connections are FM-FM 1>2>3>4, AM-FM 1+(2>3>4), FM-AM (1>2)+(3>4), AM-AM 1+(2>3)+4', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(src, /'4-op 1>2>3>4', '4-op 1\+\(2>3>4\)', '4-op \(1>2\)\+\(3>4\)', '4-op 1\+\(2>3\)\+4'/);
+  assert.match(src, /\{n:4, src:\[-1, 0, -1, 2\],  out:\[0, 1, 0, 1\]\}/);
+});
