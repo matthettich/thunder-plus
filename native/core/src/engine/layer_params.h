@@ -13,5 +13,11 @@ struct EngU23 {
   double lpMode = 0, lpS = 0, lpE = 1, lpX = 0.05;                               // sample: loop mode (0 none, 1 forward with crossfade, else ping-pong), start, end, crossfade
   const float* smp = nullptr; size_t smpLen = 0; double smpSr = 48000;          // L.sample.data / .sr (not owned)
 };
+// FM OPL (web build 837, index.html OPL_FIELDS / OPL_OPD): the layer fields o1M..o4V (12 per operator, in the order M W L K A D S R E Q T V) and oAmD / oVbD. An absent field keeps the web default (what
+// the JS's `fld` reads for a null / undefined / NaN one).
+struct EngOpl {
+  double oAmD = 0, oVbD = 0;
+  double op[4][12] = {{2, 0, 22, 0, 15, 5, 4, 6, 0, 0, 0, 0}, {1, 0, 0, 0, 15, 4, 3, 6, 0, 0, 0, 0}, {1, 0, 20, 0, 15, 5, 4, 6, 0, 0, 0, 0}, {1, 0, 0, 0, 15, 4, 3, 6, 0, 0, 0, 0}};
+};
 }  // namespace thunder
 #endif

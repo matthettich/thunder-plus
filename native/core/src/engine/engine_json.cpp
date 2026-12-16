@@ -26,6 +26,10 @@ void eng_layer_from_json(EngLayer& L, Json j) {
   L.aLines = unitL(j, "aU"); L.fLines = unitL(j, "fU");   // web #259: times in lines (the ms above stay as saved)
   { static const char* const kA[4] = {"atkL", "holdL", "decL", "relL"}, *const kF[2] = {"fAtkL", "fDecL"}; for (int i = 0; i < 4; i++) L.aL[i] = lnum(j, kA[i]); for (int i = 0; i < 2; i++) L.fL[i] = lnum(j, kF[i]); }
   eng_layer_u23_from_json(L, j);
+  if (L.type == LType::Opl) {   // FM OPL: o1M..o4V, oAmD, oVbD (absent keeps the web default)
+    static const char* const kK = "MWLKADSREQTV"; num(j, "oAmD", L.opl.oAmD); num(j, "oVbD", L.opl.oVbD);
+    for (int k = 0; k < 4; k++) for (int i = 0; i < 12; i++) { const char key[4] = {'o', (char)('1' + k), kK[i], 0}; num(j, key, L.opl.op[k][i]); }
+  }
   eng_layer_pe_from_json(L, j);   // U25 (a no-op without the library)
 }
 

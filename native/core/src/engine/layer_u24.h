@@ -58,10 +58,27 @@ struct U24Karplus {
 struct U24Formant { double ratio = 1, wd = 0, ph = 0; void init(double a, double b); double s(double inc); };
 struct U24Vosim { double ratio = 1, dec = 0, ph = 0, dc = 0; void init(double a, double b); double s(double inc); };
 
+// FM OPL (web build 837 oplOsc): OPL2 / OPL3-style FM at the chip's 49716 Hz, resampled linearly; integer phase / EG / log-sine + exp tables as the JS. Tables are built once (opl_tables, eng_init()).
+struct U24Opl {
+  int n = 2, nc = 1, fb = 0, mode = 0;
+  int wv[4], tl4[4], kslS[4], arR[4], drR[4], rrR[4], slA[4], egt[4], ksr[4], am[4], vib[4], m2[4];
+  const int* src = nullptr; const int* isOut = nullptr;
+  double deep = 5.33, vibK = 0, gain = 0, step = 1, offAt = INFINITY;
+  double att[4]; int st[4], acc[4], pinc[4], kslA[4], rA[4], rD[4], rR[4], out[4];
+  double lastInc = -1, lfoA = 0, lfoV = 0, dcx = 0, dcy = 0, cnt = 0, cph = 0, y0 = 0, y1 = 0, vf = 1, sr = 48000;
+  int fp0 = 0, fp1 = 0; bool released = false;
+  void init(const EngLayer& L, double sr, double a, double b, double gate);   // gate: the key-off in seconds (Infinity: never)
+  void setPitch(double inc);
+  double chip();
+  void blk(double inc) { if (inc != lastInc) { lastInc = inc; setPitch(inc); } }
+  double s();
+};
+void u24_opl_tables();   // builds the tables (idempotent, thread-safe); eng_init() calls it
+
 struct U24Osc {
   LType t = LType::Other;
-  U24Fm fm; U24FmOp fo; U24Add add; U24Karplus ks; U24Formant fmt; U24Vosim vs;
-  void init(const EngLayer& L, double sr, EngRng& R);
+  U24Fm fm; U24FmOp fo; U24Add add; U24Karplus ks; U24Formant fmt; U24Vosim vs; U24Opl opl;
+  void init(const EngLayer& L, double sr, EngRng& R, double gate = INFINITY);
   void blk(double t, double env, double inc);
   double s(double inc, EngRng& R);
 };
