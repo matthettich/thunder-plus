@@ -331,7 +331,7 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
     const size_t bound = xeng_render_bound(*c.xv, o);
     if (bound) {
       buf.assign(bound, 0.f);
-      if (c.xv->kind == XKind::Psyn) { c.bufR.assign(bound, 0.f); st = xeng_render_voice_st(*c.xv, o, buf.data(), c.bufR.data(), buf.size(), &n, &stereo); }   // web build 834: a pump synth keeps its stereo image
+      if (c.xv->kind == XKind::Psyn || c.xv->kind == XKind::Bass) { c.bufR.assign(bound, 0.f); st = xeng_render_voice_st(*c.xv, o, buf.data(), c.bufR.data(), buf.size(), &n, &stereo); }   // web build 834: a pump synth keeps its stereo image
       else st = xeng_render_voice(*c.xv, o, buf.data(), buf.size(), &n);
     }
   } else if (c.xv->kind == XKind::None) {

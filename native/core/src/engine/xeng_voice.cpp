@@ -154,7 +154,7 @@ size_t runEngine(const XengVoice& V, double sr, double hold, double bpm, float* 
     case XKind::Acid: { AcidP P = V.acid; XP_VOICE(P); return xeng_acid(P, sr, holdOf(hold, V.len, 1, 1.2), out, cap); }   // renderLiveCore(AcidCore, P, sr, hold || Math.min(V.len || 1, 1.2), false)
     case XKind::Mach: { MachP P = V.mach; XP_VOICE(P); return xeng_mach(P, sr, holdOf(hold, V.len, 2, 2), out, cap); }       // renderLiveCore(MachCore, P, sr, hold || Math.min(V.len || 2, 2))
     case XKind::Blip: return xeng_blip(V.blip, sr, V.tune, V.drive, V.level, out, cap);   // renderBlip(V, sr): no hold
-    case XKind::Bass: { BassP P = V.bass; XP_VOICE(P); return xeng_bass(P, sr, hold, V.len, bpm, out, cap); }   // renderBass(V, sr, hold): `hold || V.len || 2`, c.bpm = songBpm(); a buffer of two renders (see xeng.h)
+    case XKind::Bass: { BassP P = V.bass; XP_VOICE(P); return xeng_bass_st(P, sr, hold, V.len, bpm, out, cap, outR, stereo); }   // renderBass(V, sr, hold): `hold || V.len || 2`, c.bpm = songBpm(); a buffer of two renders (see xeng.h)
     case XKind::Vox: { VoxP P = V.vox; XP_VOICE(P); return xeng_vox(P, sr, out, cap); }
     case XKind::Lxr: {   // U04: LxrCore.render(k, P, sr, hold, V, songBpm()) through the seam; no module registered = refused (the JS has the engine: silence would be a lie)
       const ThunderLxrApi* api = thunder_lxr_api(); if (!api) return kRefuse;

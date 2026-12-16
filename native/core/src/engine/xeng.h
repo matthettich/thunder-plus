@@ -117,7 +117,9 @@ size_t xeng_blip(const XBlipP& p, double sr, double tune, double vdrive, double 
 // U26: the bass engine (renderBass: one note held for `hold || V.len || 2` seconds, then released; the stereo render is mixed to mono) and the voice engine (renderVox: the whole lyric sung, one syllable per Pad step).
 // xeng_bass needs a buffer of TWO renders (the right channel lives in the second half: out[0 .. N) is the result, out[N .. 2N) the scratch): with out == nullptr it returns 2N, the buffer size to hand in. `bpm` is songBpm().
 // Neither allocates. kRefuse where the JS throws or returns an empty sound (a NaN vowel index, a lyric word `constructor`, a negative or empty Float32Array length), a render above 2^25 floats, a sample rate outside (0, 1e7].
-size_t xeng_bass(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap);   // `hold` and `len` as renderBass reads them: Math.max(0.05, hold || V.len || 2)
+size_t xeng_bass(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap);   // the left channel only (web build 834: the mid when the sides match)
+// Stereo (renderBass: stereoTrim(L, R, mid)): as xeng_bass (the buffer of two renders), and when the sides differ (> 2e-4) *stereo is set and the right side is copied to outR[0 .. n) (outR >= the returned length).
+size_t xeng_bass_st(const BassP& p, double sr, double hold, double len, double bpm, float* out, size_t cap, float* outR, bool* stereo);   // `hold` and `len` as renderBass reads them: Math.max(0.05, hold || V.len || 2)
 size_t xeng_vox(const VoxP& p, double sr, float* out, size_t cap);
 void xeng_scratch_release();   // gives the calling thread's scratch arena back
 

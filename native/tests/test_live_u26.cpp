@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
       BassP p; if (sound == 1) { p.cut = 90; p.wRate = 7; p.wCut = 3; p.wShape = 2; } if (sound == 2) { p.atk = 40; p.glide = 100; p.rel = 300; p.parts = 24; } if (sound == 3) { p.det = 20; p.comb = 0.5; p.vowel = 2.5; p.wVowel = 0.4; p.wCut = 2; p.rel = 900; }
       const double bpm = sound == 1 ? 133 : 120;
       const size_t two = xeng_bass(p, sr, hold, 0, bpm, nullptr, 0); if (two == (size_t)-1 || two == 0) { CHECK(false, "xeng_bass refused a plain voice"); continue; }
-      std::vector<float> out(two + 8, 12345.0f); const size_t rl = xeng_bass(p, sr, hold, 0, bpm, out.data(), two); CHECK(rl > 1 && rl <= two / 2, "xeng_bass length");
+      std::vector<float> out(two + 8, 12345.0f); std::vector<float> outR(two + 8, 12345.0f); bool st = false; const size_t rl = xeng_bass_st(p, sr, hold, 0, bpm, out.data(), two, outR.data(), &st); CHECK(rl > 1 && rl <= two / 2, "xeng_bass length");
       const size_t N = two / 2; const double h = std::max(0.05, hold ? hold : 2.0), Nd = std::min(std::ceil((h + p.rel / 1000 * 1.6 + 0.02) * sr), sr * 32), hN = std::min(Nd, std::round(h * sr));
       Seq q; q.name = "rendered bass"; q.kind = "bass"; q.sr = sr; q.N = N;
       { LiveEvent e; e.type = LiveEvType::NoteOn; e.at = 0; q.ev.push_back(e); e = LiveEvent(); e.type = LiveEvType::NoteOff; e.at = (uint32_t)hN; if (e.at < N) q.ev.push_back(e); e = LiveEvent(); e.type = LiveEvType::End; e.at = (uint32_t)N; q.ev.push_back(e); }
@@ -191,8 +191,12 @@ int main(int argc, char** argv) {
         sh->process(L.data() + pos, R.data() + pos, (uint32_t)n, tmp.data(), (uint32_t)tmp.size()); pos += n; }
       delete sh;
       const size_t fl = (size_t)std::min<double>((double)rl, std::round(sr * 0.002)); size_t bad = 0;
-      for (size_t i = 0; i + fl < rl; i++) { const float m = (float)(((double)L[i + LiveBass::latency()] + (double)R[i + LiveBass::latency()]) * 0.5); if (std::memcmp(&m, &out[i], 4) != 0) bad++; }
-      for (size_t i = rl; i < N; i++) { const float m = (float)(((double)L[i + LiveBass::latency()] + (double)R[i + LiveBass::latency()]) * 0.5); if (!(std::fabs(m) < 1e-4f)) bad++; }
+      // web build 834: the render is (L, R) when the sides differ (> 2e-4), else the mid
+      const size_t la = LiveBass::latency();
+      for (size_t i = 0; i + fl < rl; i++) {
+        if (st) { if (std::memcmp(&L[i + la], &out[i], 4) != 0 || std::memcmp(&R[i + la], &outR[i], 4) != 0) bad++; }
+        else { const float m = (float)(((double)L[i + la] + (double)R[i + la]) * 0.5); if (std::memcmp(&m, &out[i], 4) != 0) bad++; } }
+      for (size_t i = rl; i < N; i++) { const float m = st ? std::fmax(std::fabs(L[i + la]), std::fabs(R[i + la])) : std::fabs((float)(((double)L[i + la] + (double)R[i + la]) * 0.5)); if (!(m < 1e-4f)) bad++; }
       CHECK(bad == 0, "bass sound %d sr %g hold %g: the live shell differs from renderBass in %zu samples", sound, sr, hold, bad); checked++;
     }
     for (double sr : {48000.0, 22050.0}) for (int sound = 0; sound < 4; sound++) {
