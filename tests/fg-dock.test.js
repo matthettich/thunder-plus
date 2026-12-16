@@ -104,6 +104,7 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
       const h1 = (await boxOf(B.page, '#fgDock')).h; assert.ok(h1 > h0 + 20, `grew ${h0} -> ${h1}`);
       const sv = +(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-h-v1'))); assert.ok(sv > 0.48 && sv < 0.95, 'saved fraction ' + sv);
       assert.ok((await boxOf(B.page, '#tArrGrid')).h >= 60, 'Arrange keeps rows');
+      await B.page.click('#fgDock .fgdh [data-k=fx]'); await B.page.waitForTimeout(300);   // build 840: MIX never goes under its content; FX respects a dragged split
       { const g = await boxOf(B.page, '#fgDockGrip'); await B.page.mouse.move(g.l + 40, g.t + 7); await B.page.mouse.down(); await B.page.mouse.move(g.l + 40, g.t + 400, {steps:6}); await B.page.mouse.up(); await B.page.waitForTimeout(400); }
       assert.ok(Math.abs((await boxOf(B.page, '#fgDock')).h - 120) <= 1, 'clamped to 120');
       { const g = await boxOf(B.page, '#fgDockGrip'); await B.page.mouse.click(g.l + 40, g.t + 7); await B.page.mouse.click(g.l + 40, g.t + 7); await B.page.waitForTimeout(400); }
@@ -188,5 +189,74 @@ test('build 836 source: boxed dock, measured lift, focus frame above the dock, d
       await app(R.page, 'loadElectro(); 0'); await R.page.waitForTimeout(1500); await app(R.page, `setView('tracker'); go('phrase'); draw(); 0`); await R.page.waitForTimeout(600);
       assert.equal(await R.page.evaluate(() => document.getElementById('fgDockFun').hidden), true, 'prefers-reduced-motion: no dogs');
     } finally { await R.close(); }
+  });
+}
+
+// BUILD 840 (owner, Fold 8: the dock cut off the MIX strip; the grip did nothing by touch): the dock grows upward to fit, a finger-sized grip.
+test('build 840 unit: fgdClamp lo (the content need) lifts the minimum, but the 6 Arrange rows limit still wins', () => {
+  const c = page().fgdClamp;
+  assert.equal(c(130, 380, 60, 14, 185), 185); assert.equal(c(130, 380, 60, 14), 130); assert.equal(c(130, 380, 60, 14, 0), 130);
+  assert.equal(c(130, 380, 60, 14, 300), 234, 'the upper limit (6 rows) wins over a big need'); assert.equal(c(300, 380, 60, 14, 185), 234);
+  assert.equal(c(20, 380, 60, 14, 50), 120, 'lo below the 120 px minimum changes nothing');
+});
+test('build 840 source: measured need (no pixel constants), MIX floor, grip is a pointer-capture touch target with a 28 px hit area', () => {
+  assert.match(src, /function fgdMeasure\(\)\{ const h = fgdEl\.querySelector\('\.fgdh'\); fgdNeed = fgdGrip\.offsetHeight[^\n]*fgdBody\.scrollHeight/);
+  assert.match(src, /if \(fgdSpaceDirty && total > 0\)\{ const n0 = fgdNeed; fgdMeasure\(\);/, 'measured only when the content or width changed');
+  assert.match(src, /const fgdLo = \(\) => fgdMode === 'mix' \|\| !fgdUser\(\) \? fgdNeed : 0;/);
+  assert.match(src, /arrRowH\(\), fgdMode === 'mix' \? fgdNeed : 0\);/, 'a drag also stops at the MIX need');
+  assert.match(src, /fgdGrip\.setPointerCapture\(e\.pointerId\)/); assert.match(src, /fgdGrip\.addEventListener\('click', \(\) => \{\}\);/);
+  const a = src.indexOf('/* ARRANGE DOCK (owner, 15 Dec): the lower part'), blk = src.slice(a, src.indexOf('/* END FLAT GRIP */'));
+  assert.match(blk, /#fgDock \.fgdgrip\{[^}]*touch-action:none/); assert.match(blk, /#fgDock \.fgdgrip::before\{content:""; position:absolute; left:0; right:0; top:-14px; bottom:-2px; touch-action:none\}/);
+});
+{
+  const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
+  const opt3 = {skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 300000};
+  const base = {'thunderplus-platform-v1':'mobile', 'thunderplus-unfold-v1':'1', 'thunderplus-input-v1':'pad', 'thunderplus-cmd-v1':'1'};
+  const geo = (page) => page.evaluate(() => { const r = e => { const q = e && e.getBoundingClientRect(); return q && {t:q.top, b:q.bottom, l:q.left, r:q.right, h:q.height}; }, g = document.getElementById('tArrGrid'), rows = g.children;
+    return {dock:r(document.getElementById('fgDock')), shown:getComputedStyle(document.getElementById('fgDock')).display !== 'none', m:r(document.querySelector('#fgDock .fgdms button:nth-child(1)')), s:r(document.querySelector('#fgDock .fgdms button:nth-child(2)')), grid:r(g), rowH:rows.length > 1 ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top : 0}; });
+  test('real page 843x543 (touch, dpr 2.625): the MIX dock shows M and S fully inside its box (Phrase, Instrument; none on Song), Arrange keeps >= 6 rows, a touch drag on the grip moves the split', opt3, async () => {
+    process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const B = await boot({width:843, height:543, storage:{...base, 'thunderplus-fgdock-v1':'mix'}, mobile:true, dpr:2.625});
+    try {
+      await app(B.page, 'loadElectro(); 0'); await B.page.waitForTimeout(1000);
+      for (const tab of ['phrase', 'inst']) {
+        await app(B.page, `setView('tracker'); go('${tab}'); cTrack = 3; draw(); 0`); await B.page.waitForTimeout(600);
+        const g = await geo(B.page);
+        for (const k of ['m', 's']) assert.ok(g[k].t >= g.dock.t && g[k].b <= g.dock.b + 0.5 && g[k].l >= g.dock.l && g[k].r <= g.dock.r, `${tab}: ${k} inside the dock ${JSON.stringify([g[k], g.dock])}`);
+        assert.ok(g.grid.h >= 5.5 * g.rowH, `${tab}: Arrange keeps 6 rows (${g.grid.h} / ${g.rowH})`);
+        const bodyCut = await B.page.evaluate(() => { const b = document.getElementById('fgDockB'); return b.scrollHeight - b.clientHeight; }); assert.ok(bodyCut <= 1, `${tab}: the MIX body is not scrolled/cut (${bodyCut})`);
+      }
+      // a tiny saved split (as a user who dragged it down): MIX still shows the whole strip
+      await app(B.page, `setFgdFrac(0.1, true); fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(500);
+      { const g = await geo(B.page); assert.ok(g.s.b <= g.dock.b + 0.5 && g.m.t >= g.dock.t, 'small split: M / S still inside'); }
+      // the content grows the dock (more FX cards, FX tab): it gets taller than 120 px up to the cap, never below 6 Arrange rows
+      await app(B.page, `setFgdFrac(0.48, true); setFgDock('fx'); S.tfx[cTrack] = ['reverb', 'delay', 'chorus', 'phaser', 'flanger'].map(t => ({type:t, on:true})); fgdSig = ''; fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(600);
+      { const g = await geo(B.page); assert.ok(g.grid.h >= 5.5 * g.rowH, `FX with many cards: Arrange keeps 6 rows (${g.grid.h} / ${g.rowH})`); }
+      await app(B.page, `S.tfx[cTrack] = []; setFgDock('mix'); fgdSig = ''; fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(500);
+      // a TOUCH drag on the grip (real touch events: pointercancel would end it if the browser took the gesture): up grows, down shrinks to the MIX need but no further
+      const cdp = await B.ctx.newCDPSession(B.page), h = async () => (await geo(B.page)).dock.h;
+      const touchDrag = async (dy) => { const g = await B.page.evaluate(() => { const r = document.getElementById('fgDockGrip').getBoundingClientRect(); return {x:r.left + r.width / 3, y:r.top + r.height / 2}; });
+        const tp = (type, y) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints:type === 'touchEnd' ? [] : [{x:g.x, y, radiusX:8, radiusY:8}]});
+        await tp('touchStart', g.y); for (let i = 1; i <= 10; i++) await tp('touchMove', g.y + dy * i / 10); await tp('touchEnd'); await B.page.waitForTimeout(350); };
+      await app(B.page, `setFgdFrac(0.3, true); fgdKey = ''; draw(); 0`); await B.page.waitForTimeout(400);
+      await app(B.page, `setFgDock('fx'); draw(); 0`); await B.page.waitForTimeout(300);
+      const h0 = await h(); await touchDrag(-40); const h1 = await h(); assert.ok(h1 > h0 + 15, `touch drag up grew ${h0} -> ${h1}`);
+      assert.ok(+(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-h-v1'))) > 0.3, 'saved');
+      await touchDrag(80); const h2 = await h(); assert.ok(h2 < h1 - 15, `touch drag down shrank ${h1} -> ${h2}`);
+      await app(B.page, `setFgDock('mix'); draw(); 0`); await B.page.waitForTimeout(400); await touchDrag(300);
+      { const g = await geo(B.page); assert.ok(g.s.b <= g.dock.b + 0.5, 'dragged right down in MIX: the strip still fits'); }
+      assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+    } finally { await B.close(); }
+  });
+  test('real page 475x694 (folded): no dock in Phone portrait, nothing breaks', opt3, async () => {
+    process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const B = await boot({width:475, height:694, storage:{...base, 'thunderplus-fgdock-v1':'mix'}, mobile:true, dpr:2.625});
+    try {
+      await app(B.page, 'loadElectro(); 0'); await B.page.waitForTimeout(1000);
+      for (const tab of ['song', 'phrase', 'mixer']) { await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(400);
+        assert.equal(await B.page.evaluate(() => getComputedStyle(document.getElementById('fgDock')).display), 'none', `${tab}: folded, no dock`); }
+      assert.equal(await B.page.evaluate(() => document.getElementById('tArr').classList.contains('fgd')), false);
+      assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+    } finally { await B.close(); }
   });
 }
