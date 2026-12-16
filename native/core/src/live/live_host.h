@@ -100,6 +100,7 @@ constexpr uint32_t kLiveCmdRing = THUNDER_LIVE_CMD_RING;       // 256: Spsc need
 constexpr int kLiveCmdWait = THUNDER_LIVE_CMD_WAIT;            // 64: timed commands waiting (audio only), ordered by `at`, equal `at` in ring order
 constexpr uint32_t kLiveFxParamRing = THUNDER_LIVE_FXPARAM_RING;   // 64
 constexpr int kLiveQuantum = kRenderQuantum;                   // 128
+constexpr double kDefaultLead = 0.25;                          // the runner's default look-ahead in seconds (thunder_live_lead sets it, 0.05 .. 2)
 
 // fx_param does not fit a LiveCmd (12 doubles): its own ring, drained in step 1 in the same pass as the commands (a param with `at` goes into FxHost::psetAt, which keeps its own 256-entry queue by time).
 struct LiveFxParam { int32_t track = 0, slot = 0; int64_t at = -1; double p[12] = {0}; };
@@ -657,7 +658,7 @@ class LiveHost {
   bool anchored_ = false, peReady_ = false;
   int64_t wallNs_ = 0;                               // process()'s wall_ns, copied into the next CLOCK record
   LiveCmd pend_[kLiveCmdWait]; int nPend_ = 0;       // timed commands waiting for their frame, in RING order (live.h TIME: commands apply in the order sent; `at` is a HOST frame); a stop or a started play clears the list (clearPend_); a 65th is applied at once and counted (cmdLate_)
-  double lead_ = 0.25;                               // the runner's look-ahead (render.h:173)
+  double lead_ = kDefaultLead;                       // the runner's look-ahead (render.h:173); the page sends its own (0.25 for the first 1.5 s of a play, then 0.10, 1.2 hidden)
   int stateA_ = THUNDER_LIVE_STATE_IDLE;             // the audio side's own copy of state_
   // CLOCK FOLLOW, AUDIO side (clockBlock): only the audio thread touches these
   struct ClockAudio { ClockEstimator est; ClockSource src; bool on = false, run = false, slave = false; uint32_t inK = 0; double inOff = 0; int inSpp = 0; double ext = 0; } ca_;

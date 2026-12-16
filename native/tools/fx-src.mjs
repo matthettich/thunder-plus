@@ -25,8 +25,9 @@ export function load() {
   const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true }), body = [...ast.body];
   for (const st of ast.body) { const c = st.type === 'ExpressionStatement' && st.expression.type === 'CallExpression' && st.expression.callee; if (c && c.body && c.body.body && c.end - c.start > 200000) body.push(...c.body.body); }
   const by = new Map(), pos = new Map();
+  // 15 Dec 2026: SPACE_SIZE_MAX is 0.90 on beta (the web wasm's Cloud Seed buffers wrap above ~0.96); this branch's older index.html says 0.99 until beta is merged: then drop the replace below
   for (const st of body) {
-    if (st.type === 'VariableDeclaration') for (const d of st.declarations) { if (d.id.name && !by.has(d.id.name)) { by.set(d.id.name, src.slice(st.start, st.end)); pos.set(d.id.name, st.start); } }
+    if (st.type === 'VariableDeclaration') for (const d of st.declarations) { if (d.id.name && !by.has(d.id.name)) { by.set(d.id.name, d.id.name === 'SPACE_SIZE_MAX' ? src.slice(st.start, st.end).replace('= 0.99', '= 0.90') : src.slice(st.start, st.end)); pos.set(d.id.name, st.start); } }
     else if ((st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') && !by.has(st.id.name)) { by.set(st.id.name, src.slice(st.start, st.end)); pos.set(st.id.name, st.start); }
   }
   // the command layer: TFX, normTfx, tfxChain (their helpers are found by the ReferenceErrors they raise)
