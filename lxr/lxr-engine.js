@@ -211,6 +211,124 @@ const PRESETS = {
   ],
 };
 
+/* ---------- build 854: more presets (our own sound design, set by reasoning about the parameters, not yet tuned by ear) ----------
+   MORE: per voice kind, [group, [name, values]]. KITS: seven coherent sounds each, in the machine's voice order (drum 1,
+   drum 2, drum 3, snare, cymbal, closed hat, open hat); a kit's values are written out per sound, so a kit can be
+   retuned without touching the single presets. The card's own list gets the same single presets after the older ones. */
+const MORE = {
+  lxdrum:[
+    ['kicks', [
+      ['Sub weight', {coarse:27, dec:46, slope:24, pAmt:40, pDec:16, pSlope:30, vol:118}],
+      ['Club punch', {coarse:35, dec:24, slope:44, pAmt:82, pDec:12, pSlope:22, tWave:5, tLvl:70, drive:78}],
+      ['Click kick', {coarse:38, dec:13, slope:50, pAmt:92, pDec:8, pSlope:20, tWave:4, tLvl:100}],
+      ['Electro stomp', {coarse:33, dec:28, slope:40, pAmt:72, pDec:16, drive:108, fdrive:55, tWave:10, tLvl:55}],
+      ['Boom tail', {coarse:28, dec:72, slope:18, pAmt:30, pDec:44, pSlope:50, vol:112}],
+      ['Tick kick', {coarse:52, dec:6, slope:60, pAmt:64, pDec:5, tWave:2, tLvl:90}],
+      ['Hard crush', {coarse:34, dec:34, slope:36, pAmt:86, pDec:14, drive:127, srate:72, vol:90}],
+      ['FM thud', {coarse:32, dec:26, slope:40, pAmt:60, pDec:14, fmAmt:34, fmFreq:58, fmWave:0, tWave:5, tLvl:40}],
+      ['Dub kick', {coarse:30, dec:34, slope:30, pAmt:48, pDec:20, ftype:0, cut:78}],
+      ['Glitch kick', {coarse:34, dec:20, pAmt:76, pDec:10, srate:56, lfoRate:96, lfoAmt:46, lfoWave:5, ldst:1, tWave:4, tLvl:60}],
+    ]],
+    ['toms & perc', [
+      ['Sub tom', {coarse:36, dec:46, pAmt:44, pDec:28, vol:116}],
+      ['Electro tom', {coarse:46, dec:28, slope:50, pAmt:78, pDec:14, tWave:12, tLvl:30}],
+      ['Pitch dive', {coarse:70, dec:22, pAmt:110, pDec:20, pSlope:50}],
+      ['Glass ping', {coarse:94, dec:30, slope:30, wave:0, pAmt:0, fmAmt:50, fmFreq:84, fmWave:0}],
+      ['Wood block', {coarse:78, dec:5, wave:1, pAmt:20, pDec:4, tWave:6, tLvl:50}],
+      ['Metal clank', {coarse:66, dec:16, wave:3, fmAmt:72, fmFreq:70, fmWave:3, ftype:2, cut:96, res:50}],
+      ['Blip stutter', {coarse:84, dec:12, wave:3, pAmt:0, lfoRate:104, lfoAmt:60, lfoWave:5, ldst:1}],
+      ['Noise burst', {coarse:60, dec:10, wave:4, ftype:2, cut:70, res:30}],
+    ]],
+  ],
+  lxsnare:[
+    ['snares', [
+      ['Crisp crack', {coarse:50, dec:9, noiseMix:82, pAmt:70, pDec:10, ftype:1, cut:36, tWave:11, tLvl:50}],
+      ['Noise wash', {dec:26, noiseMix:127, ftype:1, cut:58, slope:30}],
+      ['Metal snare', {coarse:58, wave:3, dec:12, noiseMix:60, pAmt:50, pDec:8, drive:100, ftype:2, cut:92, res:40, vol:80}],
+      ['Gate clap', {dec:30, slope:127, rpt:4, noiseMix:127, ftype:2, cut:78, res:20, tWave:9, tLvl:60}],
+      ['Tight clap', {dec:8, rpt:2, noiseMix:127, ftype:2, cut:84, res:20, tWave:9, tLvl:70}],
+      ['Rim click', {coarse:72, dec:3, noiseMix:14, pAmt:30, pDec:4, tWave:6, tLvl:90, vol:62}],
+      ['Glitch snare', {coarse:52, dec:12, noiseMix:90, pAmt:60, pDec:9, srate:44, drive:96, lfoRate:100, lfoAmt:44, lfoWave:5, ldst:20, vol:88}],
+      ['Dead snare', {coarse:42, dec:14, noiseMix:92, pAmt:44, pDec:12, ftype:0, cut:80, srate:84}],
+      ['Electro snap', {coarse:60, dec:7, noiseMix:100, pAmt:90, pDec:8, ftype:1, cut:50, tWave:13, tLvl:100, drive:80, vol:86}],
+      ['Zap snare', {coarse:56, dec:14, noiseMix:66, pAmt:120, pDec:22, pSlope:60, ftype:1, cut:30}],
+    ]],
+  ],
+  lxhat:[
+    ['hats', [
+      ['Ticker', {dec:2, ftype:1, cut:116, vol:110}],
+      ['Dry closed', {dec:5, ftype:1, cut:100, m1f:70, m2f:120}],
+      ['Steel hat', {wave:3, m1w:3, m2w:3, m1f:90, m2f:118, dec:7, ftype:1, cut:98, res:24}],
+      ['Glitch hat', {dec:4, ftype:1, cut:104, srate:46, lfoRate:110, lfoAmt:60, lfoWave:5, ldst:20}],
+      ['Fizz hat', {dec:8, ftype:2, cut:112, res:34, drive:84}],
+      ['Dark hat', {dec:5, ftype:0, cut:92, m1f:40, m2f:96}],
+      ['Half open', {open:1, decO:12, ftype:1, cut:104}],
+      ['Sizzle open', {open:1, decO:34, ftype:1, cut:100, drive:76}],
+      ['Steel open', {open:1, decO:30, wave:3, m1w:3, m2w:3, m1f:84, m2f:116, ftype:2, cut:100, res:26}],
+      ['Gated open', {open:1, decO:40, slope:127, ftype:1, cut:106}],
+    ]],
+  ],
+  lxcym:[
+    ['cymbals', [
+      ['Short crash', {dec:84, ftype:1, cut:66, vol:118}],
+      ['Dark ride', {wave:3, coarse:96, m1f:64, m1l:80, m2f:98, m2l:70, m1w:3, m2w:3, dec:100, ftype:2, cut:84, res:20}],
+      ['Reverse swell', {atk:110, dec:90, ftype:1, cut:70, vol:100}],
+      ['Gated crash', {dec:84, slope:127, ftype:1, cut:62, vol:100}],
+      ['Noise ride', {dec:96, ftype:2, cut:100, res:12, vol:108}],
+      ['Digital shatter', {dec:70, drive:110, srate:52, ftype:1, cut:60, vol:80}],
+      ['Glass bell', {wave:0, coarse:96, m1w:0, m1f:70, m1l:70, m2w:0, m2f:100, m2l:44, dec:88, ftype:7, vol:84}],
+      ['Choked crash', {dec:44, ftype:1, cut:60, vol:118}],
+    ]],
+  ],
+};
+const KITS = [
+  ['Electro', [
+    ['Kick', 'lxdrum', {coarse:34, dec:26, slope:44, pAmt:76, pDec:14, tWave:5, tLvl:60, drive:90}],
+    ['Tom', 'lxdrum', {coarse:46, dec:28, slope:50, pAmt:78, pDec:14, tWave:12, tLvl:30}],
+    ['Zap', 'lxdrum', {coarse:70, dec:22, pAmt:110, pDec:20, pSlope:50}],
+    ['Snare', 'lxsnare', {coarse:50, dec:11, noiseMix:78, pAmt:70, pDec:12, ftype:1, cut:34, tWave:11, tLvl:50, drive:82}],
+    ['Cymbal', 'lxcym', {dec:92, ftype:1, cut:64, vol:112}],
+    ['Closed hat', 'lxhat', {dec:4, ftype:1, cut:108}],
+    ['Open hat', 'lxhat', {open:1, decO:28, ftype:1, cut:104}],
+  ]],
+  ['IDM glitch', [
+    ['Kick', 'lxdrum', {coarse:38, dec:13, slope:50, pAmt:92, pDec:8, tWave:4, tLvl:100}],
+    ['Blip', 'lxdrum', {coarse:84, dec:12, wave:3, pAmt:0, lfoRate:104, lfoAmt:60, lfoWave:5, ldst:1}],
+    ['Clank', 'lxdrum', {coarse:66, dec:16, wave:3, fmAmt:72, fmFreq:70, fmWave:3, ftype:2, cut:96, res:50}],
+    ['Snare', 'lxsnare', {coarse:52, dec:12, noiseMix:90, pAmt:60, pDec:9, srate:44, drive:96, lfoRate:100, lfoAmt:44, lfoWave:5, ldst:20, vol:88}],
+    ['Shatter', 'lxcym', {dec:70, drive:110, srate:52, ftype:1, cut:60, vol:80}],
+    ['Closed hat', 'lxhat', {dec:4, ftype:1, cut:104, srate:46, lfoRate:110, lfoAmt:60, lfoWave:5, ldst:20}],
+    ['Open hat', 'lxhat', {open:1, decO:18, wave:3, m1w:3, m2w:3, m1f:84, m2f:116, ftype:2, cut:100, res:26, srate:60}],
+  ]],
+  ['Dark techno', [
+    ['Kick', 'lxdrum', {coarse:31, dec:36, slope:36, pAmt:64, pDec:20, drive:100, fdrive:40}],
+    ['Rumble tom', 'lxdrum', {coarse:38, dec:52, pAmt:40, pDec:30, ftype:0, cut:84, vol:112}],
+    ['Knock', 'lxdrum', {coarse:62, dec:14, wave:3, fmAmt:60, fmFreq:66, fmWave:3, ftype:2, cut:92, res:40}],
+    ['Snare', 'lxsnare', {coarse:44, dec:18, noiseMix:96, pAmt:50, pDec:14, ftype:0, cut:100, drive:88}],
+    ['Ride', 'lxcym', {wave:3, coarse:96, m1f:64, m1l:80, m2f:98, m2l:70, m1w:3, m2w:3, dec:100, ftype:2, cut:84, res:20}],
+    ['Closed hat', 'lxhat', {dec:5, ftype:0, cut:96, m1f:40, m2f:96}],
+    ['Open hat', 'lxhat', {open:1, decO:34, ftype:2, cut:100, res:26, drive:70}],
+  ]],
+  ['Lo-fi', [
+    ['Kick', 'lxdrum', {coarse:32, dec:30, slope:40, pAmt:50, pDec:20, ftype:0, cut:74, srate:80}],
+    ['Tom', 'lxdrum', {coarse:44, dec:30, pAmt:34, pDec:24, tWave:12, tLvl:25, ftype:0, cut:90, srate:80}],
+    ['Block', 'lxdrum', {coarse:78, dec:5, wave:1, pAmt:20, pDec:4, tWave:6, tLvl:50, srate:84}],
+    ['Snare', 'lxsnare', {coarse:42, dec:14, noiseMix:92, pAmt:44, pDec:12, ftype:0, cut:80, srate:84}],
+    ['Cymbal', 'lxcym', {dec:80, ftype:0, cut:90, res:12, srate:90, vol:110}],
+    ['Closed hat', 'lxhat', {dec:5, ftype:1, cut:92, srate:86}],
+    ['Open hat', 'lxhat', {open:1, decO:24, ftype:1, cut:94, srate:88}],
+  ]],
+  ['Minimal', [
+    ['Kick', 'lxdrum', {coarse:30, dec:30, slope:30, pAmt:56, pDec:18}],
+    ['Click', 'lxdrum', {coarse:52, dec:6, slope:60, pAmt:64, pDec:5, tWave:2, tLvl:90}],
+    ['Wood', 'lxdrum', {coarse:78, dec:5, wave:1, pAmt:20, pDec:4, tWave:6, tLvl:50}],
+    ['Rim', 'lxsnare', {coarse:72, dec:3, noiseMix:14, pAmt:30, pDec:4, tWave:6, tLvl:90, vol:62}],
+    ['Cymbal', 'lxcym', {dec:60, ftype:2, cut:100, res:12, vol:104}],
+    ['Closed hat', 'lxhat', {dec:2, ftype:1, cut:116, vol:110}],
+    ['Open hat', 'lxhat', {open:1, decO:12, ftype:1, cut:104}],
+  ]],
+];
+
 /* ---------- WebAssembly ---------- */
 let X = null, mod = null, fresh = null;
 /* The firmware keeps state between hits (filters, oscillator phases, counters its init functions leave alone), as the
@@ -237,12 +355,24 @@ const LxrCore = {
       if (k === 'lxdrum') pre.push(['Init kit drum 2', fromKit(init, 1).o], ['Init kit drum 3', fromKit(init, 2).o]);
       if (k === 'lxhat') pre.push(['Init kit open hat', {open:1}]);
       for (const [n, q] of PRESETS[k] || []) pre.push([n, named(k, q)]);
+      for (const [, list] of MORE[k] || []) for (const [n, q] of list) pre.push([n, named(k, q)]);
       o[k] = {title:VOICES[k].name, tag:VOICES[k].tag, rows:ENG[k].rows, secs:ENG[k].secs, pre,
         note:'The machine’s own 0–127 knobs, on its pages. Hit is how hard the pad is struck when it renders, for the Velocity target. The LFO and velocity reach this voice’s knobs; Volume is the voice’s own level, before the pad’s Level.'};
     }
     return o;
   },
   len: k => (VOICES[k] && VOICES[k].len) || 2,
+  // build 854: the new single presets as pad Presets groups ([group title, [[name, kind, values]]]) and the kits as groups of seven
+  sets(){
+    const g = [], one = (kind, [n, q]) => [n, kind, Object.assign({}, ENG[kind].defs, named(kind, q))];
+    for (const [title, kinds] of [['LXR kicks', [['lxdrum', 'kicks']]], ['LXR toms & perc', [['lxdrum', 'toms & perc']]], ['LXR snares & claps', [['lxsnare', 'snares']]],
+      ['LXR hats', [['lxhat', 'hats']]], ['LXR cymbals', [['lxcym', 'cymbals']]]]){
+      const items = []; for (const [k, sub] of kinds) for (const [sn, list] of MORE[k]) if (sn === sub) for (const e of list) items.push(one(k, e));
+      g.push([title, items]);
+    }
+    for (const [kn, snds] of KITS) g.push(['LXR kit · ' + kn, snds.map(([n, k, q]) => one(k, [kn + ' · ' + n, q]))]);
+    return g;
+  },
   // the firmware's init kit as seven pads (the pad Presets list)
   initKit(){ const b = new Uint8Array(NP); b.set(META.init.slice(0, NP)); return VOICE_NAMES.map((n, i) => Object.assign({name:n}, fromKit(b, i))); },
   // does a pad follow the song tempo (an LFO synced to it)?

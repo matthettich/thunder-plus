@@ -4247,7 +4247,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <script src="waves/waves-worklet.js?v=52"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
-<script src="lxr/lxr-engine.js?v=2"></script>
+<script src="lxr/lxr-engine.js?v=3"></script>
 <!-- …PUMP SYNTHS (26 Oct 2026): pump MONO, POLY and COIL as rendered synth engines (pump/synth/: the plugins' own DSP in
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
@@ -10098,7 +10098,7 @@ const pend = [], padRev = [];
 const PW = {w:null, ready:false, wv:false, lx:false, ps:false, nk:false, id:0, jobs:new Map()};
 // LXR ENGINES: the Worker loads lxr/lxr-engine.js before the engine code (so XENG has the Firmware engines there too)
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
-const LXR_JS = 'lxr/lxr-engine.js?v=2';
+const LXR_JS = 'lxr/lxr-engine.js?v=3';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
 const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=14'];
 function rwStart(plMod, txMod, lxMod, psMod, nkMod, nkoMod, nkmMod, ymfMod){
@@ -12584,6 +12584,9 @@ async function pickChopBreak(){
 // LXR ENGINES: the firmware's init kit, its seven sounds, as one group of the pad Presets list
 const lxrPresetGroup = () => ['LXR-02 firmware', LxrCore.initKit().map(({name, kind, o}) =>
   ['Init kit · ' + name, () => PE(name, kind, normX(kind, Object.assign(XENG[kind].d(), o)), {len:LxrCore.len(kind), gate:400})])];
+// build 854: our own LXR sounds: kicks, toms & perc, snares & claps, hats, cymbals, then five kits (a group of seven pads each, in the machine's voice order)
+const lxrMoreGroups = () => LxrCore.sets().map(([g, items]) => [g, items.map(([n, kind, o]) =>
+  [n, () => PE(n, kind, normX(kind, Object.assign(XENG[kind].d(), o)), {len:LxrCore.len(kind), gate:400})])]);
 // An engine's presets (its card's list, less Init) as one group of the pad Presets list.
 const engGroup = ([k, gn]) => [gn, XUI[k].pre.slice(1).map(([n, o, x, e]) =>
     [n, () => PE(n, k, normX(k, Object.assign(XENG[k].d(), o)), Object.assign({len:k === 'modal' || k === 'swarm' || k === 'drift' || k === 'piano' || k === 'ep' || k === 'strings' || k === 'partials' || k === 'vector' || k === 'scanned' || k === 'resynth' ? 6 : k === 'breath' || k === 'fmdrum' || k === 'skin' || k === 'chip' || k === 'bytebeat' ? 2 : 4, gate:400}, x || {},
@@ -13590,7 +13593,7 @@ function factoryVoicePresets(){
       {type:'sine', tune:12, atk:0.5, dec:1200, sus:0, rel:900, level:0.25}], {len:8})],
   ]],
   ...[['acid', 'Acid'], ['mach', 'Machine synth'], ['tone', 'Tone drums'], ['modal', 'Modal'], ['swarm', 'Swarm'], ['piano', 'Piano'], ['ep', 'Electric piano'], ['organ', 'Organ'], ['table', 'Table'], ['breath', 'Breath'], ['strings', 'Strings'], ['fmdrum', 'FM Drum'], ['wind', 'Wind'], ['phase', 'Phase'], ['partials', 'Partials'], ['skin', 'Skin'], ['chip', 'Chip'], ['vector', 'Vector'], ['scanned', 'Scanned'], ['resynth', 'Resynth'], ['bytebeat', 'Bytebeat']].map(engGroup),
-  ...(typeof LxrCore !== 'undefined' ? [lxrPresetGroup()] : []),   // LXR ENGINES
+  ...(typeof LxrCore !== 'undefined' ? [lxrPresetGroup(), ...lxrMoreGroups()] : []),   // LXR ENGINES
   ...(typeof PsynCore !== 'undefined' ? PsynCore.rendered.map(k => [k, PsynCore.engines[k].title]).map(engGroup) : []),   // …PUMP SYNTHS (the live twins share these)
   ['Leads', [
     ['Square lead', () => PS('Square lead', [
@@ -26988,7 +26991,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=853', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=854', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29940,7 +29943,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 853;
+const BUILD = 854;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41138,6 +41141,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],
   [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
   [852, '17 Dec', ['The chip engines can now be played live. In the engine picker (Digital, FM & wavetable), next to the rendered chips: OPL3 live (Nuked), OPN2 live (Nuked), OPM live (Nuked) and Chip live (ymfm), which has a chip switch for OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM and OPZ. Like the hardware, one chip per pad, its own channels are the voices (OPL3 18, or 6 in 4-op; OPN2 6; OPM 8), the oldest note is stolen when they run out, and the chip\u2019s LFO is shared. The patch is the pad\u2019s FM OPL / OPN / OPM layer, so every control and preset works and an edit is heard at once, with no re-render. If the device cannot keep up (OPM live and OPN2 live are heavy), the pad plays its render, as the pump live engines do. Velocity is not used yet.']],
   [851, '17 Dec', ['New layer engines from ymfm (Aaron Giles, BSD-3-Clause, one replaceable module), FM family: OPL family (OPL / OPL2 / OPL3, with the chips’ limits: OPL sine only, OPL2 four waves, both 2-op), OPLL (the 15 built-in YM2413 instruments, or a custom one), OPN family (OPN, OPNA, OPNB, OPN2, YM3438) and OPM family (OPM, and the TX81Z’s OPZ with eight waves per operator). They use the FM OPL / OPN / OPM controls plus a Chip row, and a DAC row where the chip had a floating-point DAC. In the engine picker (Digital, FM & wavetable): OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB / Neo Geo, OPN2 / Genesis, OPM and OPZ / TX81Z (ymfm). New Synth presets: OPL2 (ymfm), OPLL (ymfm), OPNA (ymfm), OPZ (ymfm).']],
