@@ -572,6 +572,9 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, evening: build 844, ARRANGE DOCK dividers instead of a box (owner, 17:54: "the box feels unrelated to the rest of the app")
+- `#fgDock` CSS: `margin:4px 0 var(--fgdg)`, `border:solid var(--line); border-width:1px 0` (was a 1 px box inset 4 px). The bottom divider is the one already measured onto the line under the phrase (`--fgdg`, build 836). Test asserts in `tests/fg-dock.test.js` updated (top / bottom only, across the column).
+
 ### 16 Dec, 17:25 MST: PICK UP HERE (beta = build 843; native = 9c95404 = web 843 + FM OPL native (#880) + live_midi test (#878); Android + desktop releases of 9c95404 dispatched 17:25 MST; newest out: Android beta 1550 = web 839, desktop 628 = web 839)
 - **Check:** the releases of 9c95404: send the owner the `native-android-beta-N` and `native-desktop-0.0.0-native.N` links (first app build with 840–843 and native FM OPL).
 - **Merged since 15:05:** #880 FM OPL native, #883 sync beta 843 into native, #884 handover, #885 inst-switch test without git (the git-based check failed in the native wasm job).
@@ -2490,6 +2493,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 844 (dock dividers):**
+- [ ] **844, Fold unfolded:** the ARRANGE DOCK has no box: one line across the Arrange column at its top, one at its bottom, the bottom one level with the line under the phrase editor. Say if it now feels part of the app.
 **16 Dec, build 843 (command stars):**
 - [ ] **843, Fold + desktop:** tap an FX command cell to open the command list: FAVORITES at the top (TPO, ARP, DEL, RET at first); tap a row's star to star / unstar it (it does not pick the command); a starred command appears in FAVORITES and still in its group; picking from FAVORITES writes it into the cell; stars survive a reload. Desktop: * stars the highlighted row. The effect list's stars are easier to tap on the Fold.
 **16 Dec, build 842 (Synth page, Flat grip):**

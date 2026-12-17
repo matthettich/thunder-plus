@@ -119,7 +119,7 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
 // Arrange's focus frame goes round the part above the dock, and the empty space under the cards holds the current track's effect animations (build 840; they replaced the dogs).
 test('build 836 / 840 source: boxed dock, measured lift, focus frame above the dock, effect animations through the FX bar renderers', () => {
   const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */'), fg = src.slice(a, b);
-  assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 4px var\(--fgdg, 0px\); border:1px solid var\(--line\); background:transparent;/);
+  assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 0 var\(--fgdg, 0px\); border:solid var\(--line\); border-width:1px 0; background:transparent;/);
   assert.doesNotMatch(fg.match(/#fgDock:not\(\[hidden\]\)\{[^}]*\}/)[0], /border-top|panel2/);
   assert.match(src, /const fgdTinfo = document\.querySelector\('#tScr > \.tinfo'\);/); assert.match(src, /arrEl\.getBoundingClientRect\(\)\.bottom - fgdTinfo\.getBoundingClientRect\(\)\.top - 1/);
   assert.match(src, /new ResizeObserver\(\(\) => fgdGap\(\)\)/);
@@ -142,7 +142,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
 {
   const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
   const opt2 = {skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 300000};
-  test('real page (Fold 843x543): the dock is a 1 px box on all four sides, inset, page background; its bottom is on the status line; Arrange frame stops above it; the effect animations fill the empty space', opt2, async () => {
+  test('real page (Fold 843x543): the dock has a divider at the top and the bottom (build 844), page background; its bottom is on the status line; Arrange frame stops above it; the effect animations fill the empty space', opt2, async () => {
     process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
     const mk = (extra = {}) => boot({width:843, height:543, storage:{'thunderplus-platform-v1':'mobile', 'thunderplus-unfold-v1':'1', 'thunderplus-input-v1':'pad', 'thunderplus-cmd-v1':'1', 'thunderplus-fgdock-v1':'fx', ...extra}, mobile:true, dpr:2.625});
     const B = await mk();
@@ -154,9 +154,9 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
       for (const tab of ['phrase', 'inst', 'mixer', 'fx', 'mod', 'project']) {
         await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(600);
         const m = await info();
-        assert.deepEqual(m.bw, ['1px', '1px', '1px', '1px'], `${tab}: 1 px on all four sides`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
+        assert.deepEqual(m.bw, ['1px', '0px', '1px', '0px'], `${tab}: build 844: a divider at the top and the bottom only`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
         assert.equal(m.bg, 'rgba(0, 0, 0, 0)', `${tab}: the dock paints nothing of its own, so it is the Arrange column's background`); assert.equal(m.arrBg, m.pageBg, `${tab}: which is the page's (default skin)`);
-        assert.ok(m.dock.l - m.arr.l >= 3 && m.arr.r - m.dock.r >= 2.5, `${tab}: inset from the column edges (${m.dock.l - m.arr.l} / ${m.arr.r - m.dock.r})`);
+        assert.ok(Math.abs(m.dock.l - m.arr.l) <= 1.5 && Math.abs(m.arr.r - m.dock.r) <= 2.5, `${tab}: the dividers run across the column (${m.dock.l - m.arr.l} / ${m.arr.r - m.dock.r})`);
         assert.ok(Math.abs(m.dock.b - (m.tinfo.t + 1)) <= 1, `${tab}: dock bottom ${m.dock.b} on the status line ${m.tinfo.t}`);
       }
       // Phrase: the frame on Arrange stops above the dock, with the dock on; off, it is the whole column as before
