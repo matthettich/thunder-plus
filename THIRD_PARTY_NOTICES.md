@@ -52,6 +52,18 @@ licence and notice (`link/NOTICE.md`), and the SDK's source is fetched at a pinn
 runs without it (the setting then says "Not available in this build"); the website never has it. "Ableton" and "Ableton
 Link" are Ableton AG's names; Thunder Plus is not affiliated with or endorsed by Ableton.
 
+## Nuked OPL3 (dsp/nuked-opl3/, LGPL-2.1-or-later, its own replaceable module)
+
+The OPL3 (Nuked) layer engine is Nuked OPL3 version 1.8, a cycle-accurate emulation of the Yamaha YMF262 (OPL3) chip by
+Nuke.YKT (https://github.com/nukeykt/Nuked-OPL3, Copyright (C) 2013-2020 Nuke.YKT). Nuked OPL3 is under the **GNU Lesser
+General Public License version 2.1 or later**; its licence text is `dsp/nuked-opl3/LICENSE`. Its source (`opl3.c`,
+`opl3.h`) ships in this repository unmodified, in `dsp/nuked-opl3/`, with a small wrapper (`nuked_wasm.c`) and the build
+script (`dsp/nuked-opl3/build.sh`). It is compiled to its **own** WebAssembly module, `nuked-opl3/nuked-opl3.wasm`, which is
+not linked into any other module: to replace it, change or swap `opl3.c` (or the wasm file), run `sh dsp/nuked-opl3/build.sh`
+and reload the app; the app calls the module only through its `nk_*` exports (chip registers, DAC mode, resampler kernel and step, render; listed in `dsp/nuked-opl3/nuked_wasm.c`). The
+app runs without the module (OPL3 (Nuked) layers are then silent). In the app: "OPL3: Nuked OPL3 by Nuke.YKT (LGPL-2.1+), a
+separate replaceable module". See HANDOVER.md, "If Thunder Plus is ever sold: LGPL obligations (Nuked OPL3)".
+
 ---
 
 The Comb resonator, Transient shaper, Trance gate, Multiband squash and Frequency shifter (`dsp/tfx/fx_extra.cc`), and the
