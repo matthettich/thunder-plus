@@ -4753,6 +4753,7 @@ function ymoEnsure(L){ oplEnsure(L); if (L.oDac == null) L.oDac = 0; if (L.yoC =
 function ymnEnsure(L){ nkoEnsure(L); if (L.ynC == null) L.ynC = 1; if (L.ynD == null) L.ynD = 0; return L; }
 function ymmEnsure(L){ nkmEnsure(L); if (L.ymC == null) L.ymC = 0; for (let k = 1; k <= 4; k++) if (L['m' + k + 'W'] == null) L['m' + k + 'W'] = 0; return L; }
 function ymEnsure(L){ return L.type === 'ymopn' ? ymnEnsure(L) : L.type === 'ymopm' ? ymmEnsure(L) : ymoEnsure(L); }   // ymopl and ymopll share the FM OPL fields
+/* global Lc */
 const ymCur = () => { try { return typeof Lc === 'function' ? Lc() : null; } catch(e){ return null; } };   // the layer the editor shows (the UI only)
 // Connection / wave labels that know the chip: OPL and OPL2 are 2-op only, OPL has only the sine, OPL2 the first four waves, OPLL a sine and a half sine
 function ymoModeName(v){
