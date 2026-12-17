@@ -594,6 +594,11 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, 23:30: build 848, ARRANGE DOCK content centred (owner: "center the mix in the new arrange panel ... horizontally and vertically. Same for anything else in the panel")
+- 846 chosen because 845 may be taken by open PR #889 (origin/beta was 844 when this was made). `#fgDock .fgdb` gets `margin-block:auto` (auto margins in the column flex: centre when there is free space, 0 when there is none, so content taller than the space scrolls from the top, never clipped; plain `center` was not used). Horizontally the cards already fill the width (equal side padding); `.fgdempty` text is centred.
+- Tiles: when the animation tiles have room (>= 60 px free) they still fill all the free space under the content (as before). When they have no room `.fgdfun.sm` now takes no space (`flex:0 0 0`), so the content centres in the whole free space; room is measured from the dock (`fgdEl.clientHeight` less grip, tab row and body) with a second ResizeObserver on `#fgDock`, since the tile box has no size while small. `fgdNeed` / `fgdPx` / the grip are untouched.
+- Measured at 843x543 (Phrase, T04, default split): MIX content centre 21 px above the body centre before, 0 after. Test: tests/fg-dock.test.js (centre within 2 px; FX / MOD overflow starts at the top).
+- [ ] **846, Fold 8 unfolded, Phrase:** ARRANGE DOCK MIX / FX / MOD content centred in the panel; long FX lists still scroll from the top.
 ### 16 Dec, night: build 846, OPL3 (Nuked) engine (branch `beta-nuked-opl3`; no audio-thread code: a layer oscillator rendered by the page / Worker through its own wasm; NOT pushed or merged by the worker, the lead reviews)
 - **What:** new layer type `nkopl`, name **OPL3 (Nuked)**, FM family, next to FM OPL. It reuses FM OPL's fields and its section ("FM OPL", Operator 1..4): Connection (a: 2-op FM, 2-op AM, four OPL3 4-op types), Feedback (b: 0..7), `o1M..o4V` (MULT, wave, TL, KSL, AR / DR / SL / RR, EG type, KSR, AM, VIB), `oAmD`, `oVbD`. The sound is **Nuked OPL3 v1.8** (Nuke.YKT, LGPL-2.1-or-later), so envelopes and waves are the real chip's. Credit (`LAYER_CREDIT.nkopl`): "OPL3: Nuked OPL3 by Nuke.YKT (LGPL-2.1+), a separate replaceable module".
 - **Where:** `dsp/nuked-opl3/` (`opl3.c`, `opl3.h`, `LICENSE` unchanged from Nuked-OPL3 267ec689; `nuked_wasm.c` wrapper: `nk_init`, `nk_write`, `nk_render`, `nk_out`; `build.sh`, freestanding clang, no sysroot) builds `nuked-opl3/nuked-opl3.wasm` (10 KB, no imports, committed). **Its own module, linked into no other wasm.** `index.html`: `nkRegs` / `nkPitch` / `nkOsc` / `nkAttach` next to `oplOsc`; the page loads the wasm like Plaits' (`NUKED_WASM`, `nkP`), hands the compiled module to the render Worker (`nk` in the init message; `PW.nk`; `rwCan` renders on the page when only the Worker lacks it). `sw.js`: in OPTIONAL (like lxr). `THIRD_PARTY_NOTICES.md`: Nuked section.
@@ -2545,6 +2550,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 848 (dock content centred):**
+- [ ] **846, Fold 8 unfolded, Phrase:** ARRANGE DOCK MIX / FX / MOD content centred in the panel; long FX lists still scroll from the top.
 **16 Dec, build 847 (FM engine shortcuts):**
 - [ ] **846, Fold 8 + desktop:** Synth → engine picker → Digital, FM & wavetable → FM OPL / FM Genesis / FM SoundBlaster: opens straight on the layer's controls (FM OPL on its operators) and sounds. Other layers on the pad are switched off, not deleted.
 **16 Dec, build 845 (OPL3 (Nuked)):**
