@@ -31,6 +31,10 @@ target_sources(thunder_core PRIVATE src/engine/bass_core.cpp src/engine/vox_core
 target_sources(thunder_core PRIVATE src/render/pads_snap.cpp)   # U37 P1: the pads-and-chop snapshot with deferred free
 target_sources(thunder_core PRIVATE src/render/stretch.cpp)     # n1/live-stretch: the synced stretch (stretchData / oldschoolData), rendered on the control side
 target_sources(thunder_core PRIVATE src/live/live_host.cpp src/live/live_api.cpp)    # U37 P2: the real-time song host (built WITH exceptions: the control side catches std::bad_alloc, see below); P5: its C API (thunder_live_*, include/thunder/live.h)
+# The chip layers (nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm): the Nuked cores as SHARED libraries (LGPL-2.1+, replaceable), ymfm static (BSD-3); see chips/CMakeLists.txt
+add_subdirectory(chips)
+target_sources(thunder_core PRIVATE src/engine/layer_chips.cpp src/engine/chip_nuked.cpp src/engine/chip_ymfm.cpp)
+target_link_libraries(thunder_core PUBLIC nuked_opl3 nuked_opn2 nuked_opm thunder_ymfm)
 target_sources(thunder_core PRIVATE src/engine/layer_u24.cpp src/engine/layer_fm.cpp src/engine/layer_add.cpp src/engine/layer_karplus.cpp src/engine/layer_formant.cpp)   # U24: FM / additive / karplus / vosim / formant layers
 # U32: the SoundFont / GM player (SF2 / SF3 parse, Vorbis decode through the pinned stb_vorbis, zones and modulators, the pad render and the live note)
 add_subdirectory(sf)
@@ -46,6 +50,9 @@ if(MSVC)
   target_compile_options(thunder_core PRIVATE /W4 /GR-)
 else()
   target_compile_options(thunder_core PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti)
+  # chip_ymfm.cpp instantiates ymfm's polymorphic classes (fm_engine_base<...>, ymfm_interface) and its COMDAT vtables / constructors can be the copies the linker keeps over the RTTI-built ones in thunder_ymfm. Built -fno-rtti
+  # those vtables have no typeinfo and UBSan's vptr check reported "object has invalid vptr" in fm_engine_base's constructor (ymfm_fm.ipp:1181, test engine_chip, "Core (Linux, sanitizers)"). RTTI on in this one file (same as thunder_ymfm); no audio change.
+  set_source_files_properties(src/engine/chip_ymfm.cpp PROPERTIES COMPILE_OPTIONS "-frtti")
   # U31: the patch-preparation boundary of the …chains engine catches std::bad_alloc (a patch that cannot be built is refused, the process goes on): this one file has exceptions. The throw comes from operator new
   # in the other (-fno-exceptions) code, which has unwind tables; a half-made patch is simply dropped (its memory leaks on that path, which is already the failure path).
   set_source_files_properties(src/chains/cengine.cpp PROPERTIES COMPILE_OPTIONS "${THUNDER_EXC_OPTS}")

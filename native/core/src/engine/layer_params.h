@@ -19,5 +19,13 @@ struct EngOpl {
   double oAmD = 0, oVbD = 0;
   double op[4][12] = {{2, 0, 22, 0, 15, 5, 4, 6, 0, 0, 0, 0}, {1, 0, 0, 0, 15, 4, 3, 6, 0, 0, 0, 0}, {1, 0, 20, 0, 15, 5, 4, 6, 0, 0, 0, 0}, {1, 0, 0, 0, 15, 4, 3, 6, 0, 0, 0, 0}};
 };
+// The chip layers (web builds 846-851: nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm; layer_chips.h). NaN = the key is absent: the JS then reads its default (OPN_OPD / OPM_OPD / OPM_VOICE / the chip default).
+// The OPL operators of nkopl / ymopl / ymopll are EngOpl's (o1M..o4V). oDac / yoC are read as the JS reads them (`L.oDac | 0`, ymInt(L.yoC, 0, 2, 2)); n* / m* are the OPN / OPM layers' fields.
+struct EngChip {
+  double oDac = NAN, yoC = NAN;                 // nkopl / ymopl: DAC (0 = the chip's, 1 = clean), the ymfm chip 0 OPL / 1 OPL2 / 2 OPL3
+  double n[4][11], nLfo = NAN, nAms = NAN, nFms = NAN, nDac = NAN, ynC = NAN, ynD = NAN;   // n1M..n4G (OPN_OPK: M D L K A R S E Q T G), nkopn2 / ymopn
+  double m[4][11], mv[10], ymC = NAN, mW[4];    // m1M..m4T (OPM_OPK: M D E L K A R S Y Q T), mChp mDac mLfr mLfw mPmd mAmd mPms mAms mNoi mNfq (mv, in that order), ymC, m1W..m4W; nkopm / ymopm
+  EngChip() { for (auto& r : n) for (double& x : r) x = NAN; for (auto& r : m) for (double& x : r) x = NAN; for (double& x : mv) x = NAN; for (double& x : mW) x = NAN; }
+};
 }  // namespace thunder
 #endif

@@ -584,6 +584,20 @@ else()
   add_test(NAME engine_u24 COMMAND test_engine_u24)   # no directory: prints FAIL and exits 1
 endif()
 
+# The chip layers (nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm; core/src/engine/layer_chips.cpp, the Nuked cores as shared libraries and ymfm static) against the real ENGINE block of the web app running its own chip wasm modules
+# (tools/engine-chip-dump.mjs --golden --web <webRoot> made golden/engine_chip_cases.json and engine_chip_golden.inc): SHA-256 of the float32 render, BIT-EXACT. The test reads the committed files only; the Node check that the
+# committed hashes still are the JS render needs a web tree with the chip modules (this repo's root once it has them: then it runs as engine_chip_golden_current on Linux).
+add_executable(test_engine_chip test_engine_chip.cpp)
+target_link_libraries(test_engine_chip PRIVATE thunder_core)
+target_include_directories(test_engine_chip PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_engine_chip PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME engine_chip COMMAND test_engine_chip ${CMAKE_CURRENT_SOURCE_DIR}/golden/engine_chip_cases.json)
+if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../ymfm/ymfm.wasm AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../nuked-opm/nuked-opm.wasm)
+  add_test(NAME engine_chip_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/engine-chip-dump.mjs --check)
+endif()
+
 # U25: the Plaits / Elements layer types against the real ENGINE block running the web's fast-math thunder-dsp.wasm (tools/engine-u25-dump.mjs): -100 dB per case, the exact cases kept exact,
 # and the native strict render pinned by committed hashes (golden/engine_u25_native.inc). Needs a PIN_WASM_DIR / waves/dsp/thunder-dsp.wasm (the file the app ships).
 add_executable(test_engine_u25 test_engine_u25.cpp)

@@ -204,6 +204,7 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "install exit $($p.ExitCode)" }
             if (-not (Test-Path "$dir\Thunder Plus.exe")) { throw "exe not installed" }
             if (-not (Test-Path "$dir\WebView2Loader.dll")) { throw "WebView2Loader.dll not installed" }
+            foreach ($d in "nuked_opl3.dll","nuked_opn2.dll","nuked_opm.dll") { if (-not (Test-Path "$dir\$d")) { throw "$d not installed (the chip layers' LGPL cores)" } }
             if (-not (Test-Path $lnk)) { throw "Start menu shortcut missing" }
             $cmd = (Get-ItemProperty "HKCU:\Software\Classes\ThunderPlus.Project\shell\open\command").'(default)'
             if ($cmd -notlike "*tp-installed*Thunder Plus.exe*") { throw "open command does not point at the installed exe: $cmd" }
@@ -271,6 +272,8 @@ jobs:
           APP="build/desktop/Thunder Plus.app"
           codesign -d --entitlements - "$APP" 2>&1 | tee ents.txt
           grep -q "com.apple.security.device.audio-input" ents.txt
+          for l in nuked_opl3 nuked_opn2 nuked_opm; do test -f "$APP/Contents/Frameworks/lib$l.dylib"; codesign --verify --strict "$APP/Contents/Frameworks/lib$l.dylib"; done
+          otool -L "$APP/Contents/MacOS/Thunder Plus" | grep -E "libnuked_(opl3|opn2|opm)\.dylib"   # linked dynamically (LGPL: replaceable)
           codesign -dv "$APP" 2>&1 | grep -E "flags=.*runtime"
       - name: Minimum macOS is 13.3 (not the runner's own; 30 Nov, the owner's Mac refused a build that said 26.0)
         run: |
