@@ -572,6 +572,20 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, evening: build 844, ARRANGE DOCK dividers instead of a box (owner, 17:54: "the box feels unrelated to the rest of the app")
+- `#fgDock` CSS: `margin:4px 0 var(--fgdg)`, `border:solid var(--line); border-width:1px 0` (was a 1 px box inset 4 px). The bottom divider is the one already measured onto the line under the phrase (`--fgdg`, build 836). Test asserts in `tests/fg-dock.test.js` updated (top / bottom only, across the column).
+
+### 16 Dec, 17:25 MST: PICK UP HERE (beta = build 843; native = 9c95404 = web 843 + FM OPL native (#880) + live_midi test (#878); Android + desktop releases of 9c95404 dispatched 17:25 MST; newest out: Android beta 1550 = web 839, desktop 628 = web 839)
+- **Check:** the releases of 9c95404: send the owner the `native-android-beta-N` and `native-desktop-0.0.0-native.N` links (first app build with 840–843 and native FM OPL).
+- **Merged since 15:05:** #880 FM OPL native, #883 sync beta 843 into native, #884 handover, #885 inst-switch test without git (the git-based check failed in the native wasm job).
+- **Next:** the owner's device notes on 840–843 (punch list). Nothing else queued.
+
+### 16 Dec, 15:05 MST: PICK UP HERE (beta = build 843; native = web 839 + #878 (live_midi test); Android beta 1550 = web 839; desktop 624 = native 6d18019 (web 837); desktop of native 8263ab5 (web 839) still queued on macOS)
+- **Open:** #883 sync beta 843 into native (web only; song golden unchanged): merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop (release=true, ref native) and send the owner the `native-android-beta-N` / `native-desktop` links. #880 FM OPL native port (bit-exact parity 127/127 voices, 465/465 cases on Linux GCC): merge when non-Mac Core + test pass (its macOS jobs were cancelled once; re-run if they block), then it needs one more native release.
+- **Done today (owner's list 1–7):** 840 dock height + touch grip + FX animations (#877); 841 INST switch (#879); 842 Synth page tidy, owner chose proposal A (#881); 843 command stars, owner chose the main proposal (#882); live_midi at 0.10 = test-only, no MIDI-out bug (#878, merged into native: `THUNDER_TEST_LEAD` / `THUNDER_TEST_REFLEAD`, stuck-note check; native default lead is still 0.25 in `kDefaultLead`, the page sets 0.10); FM OPL native (#880, open).
+- **Owner (16 Dec, 12:22):** was on 839 in the app (dogs, grip not working); 840 has both. Dock default size stays if the grip works.
+- **Next:** wait for the owner's device notes on 840–843. Nothing else queued.
+
 ### 16 Dec, 12:30 MST: PICK UP HERE (beta = build 840 (PR #877); native = 6d18019; Android beta 1546 = native 6d18019 (web 837 + quick-save shell); desktop release of 6d18019 queued on the macOS runner; desktop 605 = web 832)
 - **Open:** #875 sync beta 839 into native: merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop (release=true, ref native) and send the owner the links. After #877 merges, a further sync (840) is needed.
 - **Done this session:** build 840 (#877): items 1 and 2 below.
@@ -2427,6 +2441,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
 
+**Device checks for builds 840–843 (16 Dec):** on the web beta now (reload; if it still says 839, close the tab and reopen); in the Android app from the build after native sync #883. Punch list items 840 (dock: MIX whole, touch grip, effect animations), 841 (INST ‹ name ›), 842 (Synth page), 843 (command stars). Owner said 16 Dec: if the dock grip works on 840, the default size stays.
+
 **Settings clean-up: build 727 is up (3 Dec).** Check it with the build 727 items in the punch list (phone and computer). Build 728 adds a search box in the menu; build 729 makes the messages use the new names. Clean-up complete: only the punch-list checks are left.
 
 ~~**Master sleep, the silence floor (9 Dec, native #719)**~~ **DONE: owner said "floor on" (9 Dec); native #723 sets 1e-15 in `LiveHost::create`.** The master's suppressor now sleeps on ELECTRO too; the output differs from the unfloored engine by up to 3.5e-18.
@@ -2477,6 +2493,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 844 (dock dividers):**
+- [ ] **844, Fold unfolded:** the ARRANGE DOCK has no box: one line across the Arrange column at its top, one at its bottom, the bottom one level with the line under the phrase editor. Say if it now feels part of the app.
 **16 Dec, build 843 (command stars):**
 - [ ] **843, Fold + desktop:** tap an FX command cell to open the command list: FAVORITES at the top (TPO, ARP, DEL, RET at first); tap a row's star to star / unstar it (it does not pick the command); a starred command appears in FAVORITES and still in its group; picking from FAVORITES writes it into the cell; stars survive a reload. Desktop: * stars the highlighted row. The effect list's stars are easier to tap on the Fold.
 **16 Dec, build 842 (Synth page, Flat grip):**
