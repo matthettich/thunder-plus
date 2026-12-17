@@ -1636,13 +1636,13 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button{flex:1 1 0; min-width:0; min-height:0; height:auto; display:flex; align-items:center; justify-content:center; padding:0; margin:0; border:0; border-right:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.04em}
 :root[data-unfold="flatgrip"] #fgDock .fgdh button.on{background:var(--ink); color:var(--inv)}
 :root[data-unfold="flatgrip"] #fgDock .fgdh span{flex:none; display:flex; align-items:center; padding:0 6px; font-weight:700; color:var(--muted)}
-:root[data-unfold="flatgrip"] #fgDock .fgdb{flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px}
+:root[data-unfold="flatgrip"] #fgDock .fgdb{flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:5px 6px; display:flex; flex-direction:column; gap:5px; margin-block:auto}   /* build 846 (owner): auto margins centre the content in the free space (horizontally it fills the width); with no free space they are 0, and content taller than the space scrolls from the top, never clipped */
 :root[data-unfold="flatgrip"] #fgDock .fgdc{flex:none; border:1px solid var(--line); background:var(--panel); padding:3px 5px 4px; cursor:pointer}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.off{opacity:.45}
 /* build 840 (owner): the empty space under the cards holds the current track's effect animations (the FX bar's own, drawn by fxAnimDraw / fxSpringDraw), one tile per animated effect. Sized to the space; hidden when it is under ~60 px high */
 :root[data-unfold="flatgrip"] #fgDock .fgdfun{flex:1 1 0; min-height:0; display:flex; align-items:flex-end; justify-content:center; gap:6px; overflow:hidden; padding:0 6px 4px; pointer-events:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdfun[hidden]{display:none}
-:root[data-unfold="flatgrip"] #fgDock .fgdfun.sm{visibility:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdfun.sm{visibility:hidden; flex:0 0 0; padding:0}   /* build 846: no room for tiles: it takes no space, so the content is centred in the whole free space */
 :root[data-unfold="flatgrip"] #fgDock .fgdan{position:relative; flex:1 1 0; min-width:0; max-width:200px; border:1px solid var(--line); background:var(--panel); color:var(--ink); overflow:hidden}
 :root[data-unfold="flatgrip"] #fgDock .fgdan canvas{position:absolute; left:0; top:0; width:100%; height:100%; display:block; opacity:.6}
 :root[data-unfold="flatgrip"] #fgDock .fgdan small{position:absolute; left:3px; top:1px; max-width:calc(100% - 6px); font-size:9px; font-weight:700; letter-spacing:.03em; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -1655,7 +1655,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdr u i{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink)}
 :root[data-unfold="flatgrip"] #fgDock .fgdr s{text-decoration:none; text-align:right; white-space:nowrap; overflow:hidden}
 :root[data-unfold="flatgrip"] #fgDock .fgdadd{flex:none; min-height:0; height:auto; margin:0; padding:5px; border:1px dashed var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.05em; text-align:center}
-:root[data-unfold="flatgrip"] #fgDock .fgdempty{flex:none; padding:4px 2px; color:var(--muted)}
+:root[data-unfold="flatgrip"] #fgDock .fgdempty{flex:none; padding:4px 2px; color:var(--muted); text-align:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdms{flex:none; display:flex; gap:5px}
 :root[data-unfold="flatgrip"] #fgDock .fgdms button{flex:1 1 0; min-width:0; min-height:30px; height:auto; margin:0; padding:4px 0; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; text-align:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdms button.on{background:var(--ink); color:var(--inv)}
@@ -29171,7 +29171,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 844;
+const BUILD = 846;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37403,7 +37403,8 @@ function fgdFunSpace(){   // measured when the dock's content or size changed, n
   const key = (dkMst() ? 'M' : dkTrack()) + '|' + list.map(x => x.k + x.f.type).join(',');
   if (key !== fgdAnKey){ fgdAnKey = key; fgdAnStill = false; fgdFun.replaceChildren(); fgdAn = [];
     for (const x of list){ const tile = el('div', 'fgdan'), cv = document.createElement('canvas'), nm = el('small', null, (TFX[x.f.type] && TFX[x.f.type].n) || x.f.type); cv.className = 'fspr'; tile.title = nm.textContent; tile.append(cv, nm); fgdFun.append(tile); fgdAn.push({k:x.k, kind:x.kind, sp:x.sp, cv, e:0, t:0, P:[], W:0, H:0}); } }
-  const room = fgdAn.length > 0 && fgdFun.clientHeight >= 60; fgdFun.hidden = !fgdAn.length;
+  const hd = fgdEl.querySelector('.fgdh'), avail = fgdEl.clientHeight - fgdGrip.offsetHeight - (hd ? hd.offsetHeight : 0) - fgdBody.offsetHeight;   // build 846: the free space under the content (the content is centred in it, so the tile box's own size is not the measure)
+  const room = fgdAn.length > 0 && avail >= 60; fgdFun.hidden = !fgdAn.length;
   if (fgdFun.classList.contains('sm') === room) fgdFun.classList.toggle('sm', !room);
   fgdFunOn = room; if (!room) return;
   const H = Math.round(Math.min(fgdFun.clientHeight - 4, 160));
@@ -37425,7 +37426,7 @@ function fgdFunFrame(now){
   if (!tp.on){ if (!fgdAnStill) fgdFunDraw(now); return; }
   if (now - fgdAnT < 33) return; fgdAnT = now; fgdFunDraw(now);
 }
-if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!fgdEl.hidden && fgdAn.length) try { fgdFunSpace(); } catch(e){} }).observe(fgdFun);   // the space settles after the cards do (a card's picture sizes itself a moment later): measured again when it changes, not per frame
+if (typeof ResizeObserver === 'function'){ const fro = new ResizeObserver(() => { if (!fgdEl.hidden && fgdAn.length) try { fgdFunSpace(); } catch(e){} }); fro.observe(fgdFun); fro.observe(fgdEl); }   // build 846: the dock itself too (a small tile box has no size of its own)   // the space settles after the cards do (a card's picture sizes itself a moment later): measured again when it changes, not per frame
 function fgdSync(){
   const on = fgdOn();
   if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
@@ -40367,6 +40368,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [846, '16 Dec', ['Flat grip, ARRANGE DOCK: the MIX, FX and MOD content sits in the middle of the panel, across and up and down; long lists still scroll from the top.']],
   [844, '16 Dec', ['Flat grip, ARRANGE DOCK: no box; a divider across the column at its top and one at its bottom, on the line under the phrase.']],
   [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],
   [842, '16 Dec', ['Flat grip, Synth page: a two-row header (pad, Play, Audition, engine on top; One-shot / Held, SLOTS, presets, Random, Init, Copy, Paste below), a slim waveform, and the sliders and all 24 pads on the first screen.']],

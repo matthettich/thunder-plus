@@ -572,6 +572,12 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, 23:30: build 846, ARRANGE DOCK content centred (owner: "center the mix in the new arrange panel ... horizontally and vertically. Same for anything else in the panel")
+- 846 chosen because 845 may be taken by open PR #889 (origin/beta was 844 when this was made). `#fgDock .fgdb` gets `margin-block:auto` (auto margins in the column flex: centre when there is free space, 0 when there is none, so content taller than the space scrolls from the top, never clipped; plain `center` was not used). Horizontally the cards already fill the width (equal side padding); `.fgdempty` text is centred.
+- Tiles: when the animation tiles have room (>= 60 px free) they still fill all the free space under the content (as before). When they have no room `.fgdfun.sm` now takes no space (`flex:0 0 0`), so the content centres in the whole free space; room is measured from the dock (`fgdEl.clientHeight` less grip, tab row and body) with a second ResizeObserver on `#fgDock`, since the tile box has no size while small. `fgdNeed` / `fgdPx` / the grip are untouched.
+- Measured at 843x543 (Phrase, T04, default split): MIX content centre 21 px above the body centre before, 0 after. Test: tests/fg-dock.test.js (centre within 2 px; FX / MOD overflow starts at the top).
+- [ ] **846, Fold 8 unfolded, Phrase:** ARRANGE DOCK MIX / FX / MOD content centred in the panel; long FX lists still scroll from the top.
+
 ### 16 Dec, evening: build 844, ARRANGE DOCK dividers instead of a box (owner, 17:54: "the box feels unrelated to the rest of the app")
 - `#fgDock` CSS: `margin:4px 0 var(--fgdg)`, `border:solid var(--line); border-width:1px 0` (was a 1 px box inset 4 px). The bottom divider is the one already measured onto the line under the phrase (`--fgdg`, build 836). Test asserts in `tests/fg-dock.test.js` updated (top / bottom only, across the column).
 
@@ -2493,6 +2499,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 846 (dock content centred):**
+- [ ] **846, Fold 8 unfolded, Phrase:** ARRANGE DOCK MIX / FX / MOD content centred in the panel; long FX lists still scroll from the top.
 **16 Dec, build 844 (dock dividers):**
 - [ ] **844, Fold unfolded:** the ARRANGE DOCK has no box: one line across the Arrange column at its top, one at its bottom, the bottom one level with the line under the phrase editor. Say if it now feels part of the app.
 **16 Dec, build 843 (command stars):**
