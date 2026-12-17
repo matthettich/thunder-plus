@@ -1626,6 +1626,15 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd{display:flex; gap:2px; padding-inline:4px}   /* build 830: at 843 px Arrange is ~200 px wide and the three-column header let the zoom circle run into PIN: a flex row where the title gives way first */
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{flex:1 1 0; min-width:0; overflow:hidden} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl b{min-width:0; overflow:hidden; white-space:nowrap; letter-spacing:0; font-size:var(--fs-2)} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahl{gap:2px}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
+/* build 845 (owner): (1) Song: the ○ sits in the middle of the Arrange view (a 1fr / ○ / 1fr row), the title SONG is whole and the rows / muted line takes what is left of the right half (with …). (2) the side panel (Phrase, Inst...) leaves the same gap at the right of the grid as at the left (--arxr: arrSize counts it), so the MST column no longer runs up to the divider */
+:root[data-unfold="flatgrip"] body.arrvis.asong #tArr .tahd{display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); gap:0}
+:root[data-unfold="flatgrip"] body.arrvis.asong #tArr .tahd .tahl{flex:none; overflow:visible} :root[data-unfold="flatgrip"] body.arrvis.asong #tArr .tahd .tahl b{overflow:visible; font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.arrvis.asong #tArr .tahd #tArrZf{justify-self:center}
+:root[data-unfold="flatgrip"] body.arrvis.asong #tArr .tahd .tahr{min-width:0; justify-content:flex-end; padding-left:4px} :root[data-unfold="flatgrip"] body.arrvis.asong #tArrSub{flex:0 1 auto; min-width:0}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr{--arxr:4px}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr .tagp b.gx{margin-inline:-5px; padding:0; overflow:hidden}   /* the MST label is wider than its narrow column: it spreads 5 px to each side (into the spacer and the gap), so MST is read whole and ends the same gap from the divider as the row numbers start at the left */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong).arrsmall :is(#tArr .tath, #tArr .tagrid .ar, #tArr .tagp){padding-right:calc(6px + var(--arxr))}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong):not(.arrsmall) :is(#tArr .tath, #tArr .tagrid .ar, #tArr .tagp){padding-right:calc(8px + var(--arxr))}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 0 var(--fgdg, 0px); border:solid var(--line); border-width:1px 0; background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}   /* build 844 (owner): no box, a divider across the column at the top and at the bottom (on the line under the phrase) */
@@ -29171,7 +29180,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 844;
+const BUILD = 845;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -37751,7 +37760,8 @@ function arrSize(){
   // group gets its own box.
   const PFs = polyFrom(), SP = ms ? 12 : 4, nSp = (PFs > 0 && PFs < NA ? 1 : 0) + mx;
   const RNW = ms ? 30 : sm ? 18 : 22;   // the row-number column (wider as the Song screen: see body.asong in the CSS)
-  const W = arrGrid.clientWidth, cwFit = (W - (sm ? 12 : 16) - RNW - nSp * SP - (NA + mx + nSp) * (sm ? 1 : 2)) / (NA + mx);
+  const xr = parseFloat(getComputedStyle(arrEl).getPropertyValue('--arxr')) || 0;   // Flat grip's side panel: an extra gap at the right (CSS --arxr)
+  const W = arrGrid.clientWidth, cwFit = (W - (sm ? 12 : 16) - xr - RNW - nSp * SP - (NA + mx + nSp) * (sm ? 1 : 2)) / (NA + mx);
   arrFitW = cwFit;
   // BIGGER CELLS ON TOUCH: raise the zoom to the one that makes a cell 28 px wide, and the rows to 24 px; Off or a mouse: as before.
   const flxZ = flxActive() && !asongOn(), bigOn = (bigCellsOn && !arrDeskZ()) || flxZ;   // FLEX WITH ARRANGE: eight track columns show in the compact panel, the rest scroll sideways
@@ -40367,6 +40377,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [845, '16 Dec', ['Flat grip, Song: the ○ zoom button sits in the middle of the Arrange view, the title SONG is no longer cut, and the rows / muted line runs to the right of it. Phrase and other screens: the Arrange panel leaves the same gap at its right as at its left, so the MST column is whole.']],
   [844, '16 Dec', ['Flat grip, ARRANGE DOCK: no box; a divider across the column at its top and one at its bottom, on the line under the phrase.']],
   [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],
   [842, '16 Dec', ['Flat grip, Synth page: a two-row header (pad, Play, Audition, engine on top; One-shot / Held, SLOTS, presets, Random, Init, Copy, Paste below), a slim waveform, and the sliders and all 24 pads on the first screen.']],
