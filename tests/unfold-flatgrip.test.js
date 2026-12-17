@@ -229,6 +229,18 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         }
         else assert.ok(ar.arr.w >= 260 && ar.arr.w <= 280, 'Arrange default 270 px, was ' + ar.arr.w);
         if (ar.pin) assert.ok(ar.zf.r <= ar.pin.l + 0.5 || ar.pin.r <= ar.zf.l + 0.5, 'the zoom control does not overlap PIN');
+        if (touch) {   // build 845: the Arrange side panel leaves the same gap at the right of the grid as at the left, and MST is whole
+          const gp = await B.page.evaluate(() => { const a = document.getElementById('tArr').getBoundingClientRect(), row = document.querySelector('#tArrGrid .ar'), rn = row.children[0].getBoundingClientRect(), gx = document.querySelector('#tArr .tagp b.gx'), m = gx.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(gx); const t = r.getBoundingClientRect(), g = document.getElementById('tArrGrid'); return { aL: a.left, aR: a.right, rnL: rn.left, mL: m.left, mR: m.right, tL: t.left, tR: t.right, sw: g.scrollWidth, cw: g.clientWidth }; });
+          const leftGap = gp.rnL - gp.aL, rightGap = gp.aR - gp.mR;
+          assert.ok(Math.abs(rightGap - leftGap) <= 2, `right gap ${rightGap} is the left gap ${leftGap} (±2)`);
+          assert.ok(gp.tL >= gp.mL - 0.5 && gp.tR <= gp.mR + 0.5 && gp.mR <= gp.aR - leftGap + 2, 'the MST label is whole and inside the panel');
+          assert.ok(gp.sw <= gp.cw + 1, `no sideways clipping at fit: ${gp.sw} > ${gp.cw}`);
+          await app(B.page, `go('song'); 0`); await B.page.waitForTimeout(500);
+          const sg = await B.page.evaluate(() => { const h = document.querySelector('#tArr .tahd').getBoundingClientRect(), z = document.getElementById('tArrZf').getBoundingClientRect(), b = document.querySelector('#tArr .tahd b'), s = document.getElementById('tArrSub').getBoundingClientRect(), g = document.getElementById('tArrGrid').getBoundingClientRect(); return { hc: (h.left + h.right) / 2, gc: (g.left + g.right) / 2, zc: (z.left + z.right) / 2, sw: b.scrollWidth, cw: b.clientWidth, sL: s.left, zR: z.right, hR: h.right }; });
+          assert.ok(Math.abs(sg.zc - sg.hc) <= 4 && Math.abs(sg.zc - sg.gc) <= 4, `Song: the circle is at the centre of the Arrange view (${sg.zc} vs ${sg.hc})`);
+          assert.ok(sg.sw <= sg.cw, `Song: the title is not clipped (${sg.sw} > ${sg.cw})`); assert.ok(sg.sL >= sg.zR - 0.5 && sg.sL < sg.hR, 'Song: the subtitle sits right of the circle');
+          await app(B.page, `go('phrase'); 0`); await B.page.waitForTimeout(400);
+        }
         if (!touch) {
         const x0 = ar.grip.l + ar.grip.w / 2, y0 = (ar.grip.t + ar.grip.b) / 2;
         await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 + 60, y0, { steps: 6 }); await B.page.mouse.up(); await B.page.waitForTimeout(500);
