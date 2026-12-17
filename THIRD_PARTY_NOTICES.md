@@ -74,7 +74,17 @@ in this repository unmodified, in `dsp/nuked-opn2/`, with a small wrapper (`nuke
 module (not into Nuked OPL3's either; both include Thunder Plus's own resampler code, `dsp/chip-common/chip_resample.h`, as a copy): to replace it,
 change or swap `ym3438.c` (or the wasm file), run `sh dsp/nuked-opn2/build.sh` and reload the app. The app runs without the module (OPN2 (Nuked)
 layers are then silent). In the app: "OPN2: Nuked OPN2 by Nuke.YKT (LGPL-2.1+), a separate replaceable module". See HANDOVER.md, "If Thunder
-Plus is ever sold: LGPL obligations (Nuked OPL3 and Nuked OPN2)".
+Plus is ever sold: LGPL obligations (Nuked OPL3, OPN2 and OPM)".
+
+## Nuked OPM (dsp/nuked-opm/, LGPL-2.1-or-later, its own replaceable module)
+
+The OPM (Nuked) layer engine is Nuked OPM (version 1.0), an emulation of the Yamaha YM2151 (OPM) and YM2164 (OPP) FM chips by Nuke.YKT
+(https://github.com/nukeykt/Nuked-OPM, Copyright (C) 2020, 2026 Nuke.YKT). Nuked OPM is under the **GNU Lesser General Public License version 2.1 or later**; its
+licence text is `dsp/nuked-opm/LICENSE`. Its source (`opm.c`, `opm.h`) ships in this repository unmodified, in `dsp/nuked-opm/`, with a small wrapper
+(`nuked_wasm.c`) and the build script (`dsp/nuked-opm/build.sh`). It is compiled to its **own** WebAssembly module, `nuked-opm/nuked-opm.wasm`, which is not linked into
+any other module (not into the Nuked OPL3 or OPN2 modules; all three include Thunder Plus's own resampler code, `dsp/chip-common/chip_resample.h`, as a copy): to replace
+it, change or swap `opm.c` (or the wasm file), run `sh dsp/nuked-opm/build.sh` and reload the app. The app runs without the module (OPM (Nuked) layers are then silent).
+In the app: "OPM: Nuked OPM by Nuke.YKT (LGPL-2.1+), a separate replaceable module". See HANDOVER.md, "If Thunder Plus is ever sold: LGPL obligations (Nuked OPL3, OPN2 and OPM)".
 
 ---
 

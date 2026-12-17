@@ -238,7 +238,7 @@ test('registered: shortcut, credit, notices, cache list, Worker hand-off, one BU
   assert.match(read('sw.js'), /'\.\/nuked-opn2\/nuked-opn2\.wasm\?v=1'/);
   const tp = read('THIRD_PARTY_NOTICES.md');
   assert.match(tp, /Nuked OPN2/); assert.match(tp, /LGPL-2\.1/); assert.match(tp, /github\.com\/nukeykt\/Nuked-OPN2/); assert.match(tp, /replaceable/i);
-  const ho = read('HANDOVER.md'); assert.match(ho, /LGPL obligations \(Nuked OPL3 and Nuked OPN2\)/); assert.match(ho, /Nuked OPN2/);
+  const ho = read('HANDOVER.md'); assert.match(ho, /LGPL obligations \(Nuked OPL3(?: and Nuked OPN2|, OPN2 and OPM)\)/); assert.match(ho, /Nuked OPN2/);
   assert.equal((html.match(/^const BUILD = \d+;/gm) || []).length, 1, 'exactly one const BUILD line');
   const b = html.match(/^const BUILD = (\d+);/m)[1];
   assert.match(read('sw.js'), new RegExp("const CACHE = 'thunderplus-v" + b + "'"));
