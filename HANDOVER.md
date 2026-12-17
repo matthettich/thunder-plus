@@ -569,6 +569,19 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 RENDER SEED: done in build 824 (entry below).
 
+### QUEUED AFTER THE CURRENT THUNDER PLUS WORK: Quite Noise native Android port (owner, 16 Dec 23:28 PST)
+Not Thunder Plus work. Pick this up only once the current Thunder Plus queue is done (or when the owner says "start Quite Noise").
+Why: the Quite Noise web app (github.com/matthettich/Quite-Noise, a sleep-noise generator: noise-type dropdown, low-pass, EQ, styled like Daily meds) is inconsistent at high volumes once the phone screen is off. A native app should fix that the way native Thunder Plus fixed its screen-off dropouts.
+Plan (owner chose: lower-cost agents for the UI, CI and shell copy; the lead builds the audio path and the service, and reviews everything):
+1. Read the web app for noise types, filter / EQ ranges and defaults.
+2. New `android/` folder on a new `android` branch of Quite-Noise. Keep the web app and `main` untouched.
+3. Copy the shell from this repo's `native/android/` (not the engine): `ThunderService.kt` / `ServiceMode.kt` (foreground service, media notification, Back hides the app and keeps playing), the render-ahead output buffering, `.github/workflows/native-android.yml` (signed APK). `matthettich/thunder-resample-` is a smaller native reference.
+4. Audio (the lead): non-looping noise -> biquad low-pass -> EQ -> soft limiter (never over full scale; likely part of the "high volume" problem) -> output. Big buffer (latency doesn't matter), smoothed parameter changes. Audio focus (pause for calls / alarms, resume), lock-screen play / stop, notification named "Quite Noise" (not Chrome / "Song 1"), battery-optimization exemption if needed for all-night playback.
+5. UI (agent): Jetpack Compose, white background, pastel accents, rectangles and geometric shapes, nothing in the upper-right corner; remember last settings. Nice-to-have: sleep timer with fade-out, presets.
+6. CI: a debug APK straight away; a signed one once the owner adds the four `ANDROID_*` secrets to the Quite-Noise repo (same keystore as Thunder Plus). Switching from the debug to the signed build needs an uninstall first.
+7. Done = a test APK link plus a short check list: screen off 8+ hours, max volume with EQ boosted, a phone call mid-play, swiping the app away.
+Permissions: create branches, commit, push, open PRs into `android` and merge them when checks pass, without asking. Never touch Quite-Noise `main`. Progress notes in `android/PROGRESS.md`. Size: about 1–2 hours of lead time, most of it CI.
+
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
