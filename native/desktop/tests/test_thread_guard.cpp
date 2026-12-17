@@ -173,7 +173,7 @@ int main() {
       CHECK(!s.threadFailed(), "no failure before the fault is injected");
       if (which == 0) en->mode = 1; else pumpThrow = true;
       CHECK(waitFor([&] { return s.threadFailed(); }, 5000), "the %s failure is reported", which == 0 ? "watcher" : "pump");
-      CHECK(which == 1 || errs.load() >= 1, "the page was told with an err event (%d)", errs.load());
+      CHECK(which == 1 || waitFor([&] { return errs.load() >= 1; }, 5000), "the page was told with an err event (%d)", errs.load());   // the err line goes out through the pump thread after the failure flag is set: wait for it (raced under the sanitizers)
       CHECK(host.active(), "the live engine goes on");
       s.post("{\"t\":\"dev.list\",\"id\":2}"); s.drain();   // the worker still answers
       CHECK(s.shutdown(3000), "the session shuts down and joins both threads");
