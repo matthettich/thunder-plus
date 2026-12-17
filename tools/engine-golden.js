@@ -44,7 +44,7 @@ function engine() {
   ctx.globalThis = ctx; ctx.self = ctx;
   // `cur` / `V` / `isSyn` / `changed` / `refreshAll` are the page's; the preset functions only touch them when `quiet` is false.
   const stub = 'let __cur = null; const V = () => __cur; const cur = 0; const GM_FONT = {id:"gm"}; const sfPreparePad = () => ({then(){}});\n';
-  const tail = '\n;globalThis.__E = {XUI, XENG, TYPES, BASS_PRE, BLIP_PRE, VOX_PRE, fvp, flp, factoryKit, mkVoice, renderVoice, PD, PS, PE, normX, normBass, normBlip, normVox, oplOsc, oplOut, oplPatch, nkAttach, nkOsc, nkRegs, nkPitch, oplMode, oplFb, OPL_MULT, OPL_WAVES, OPL_MODES, OPL_PRESETS, OPL_T, OPL_RATE, makeOsc, freshLayer,\n' +
+  const tail = '\n;globalThis.__E = {XUI, XENG, TYPES, BASS_PRE, BLIP_PRE, VOX_PRE, fvp, flp, factoryKit, mkVoice, renderVoice, PD, PS, PE, normX, normBass, normBlip, normVox, oplOsc, oplOut, oplPatch, nkAttach, nkOsc, nkRegs, nkPitch, nkKernel, NK_RATE, oplMode, oplFb, OPL_MULT, OPL_WAVES, OPL_MODES, OPL_PRESETS, OPL_T, OPL_RATE, makeOsc, freshLayer,\n' +
     ' bassPreset, blipPreset, voxPreset, xPreset, ENGINE_LEVEL, moreDrumPresets, newDrumPresets: typeof moreDrumPresets2 === "function" ? moreDrumPresets2 : null, drumKits, drumKitGroups, DRUM_TYPES, kitVoices: typeof kitVoices === "function" ? kitVoices : null, setSeed: n => { _seed = n >>> 0; }, setCur: v => { __cur = v; }};';
   vm.runInContext(stub + sources() + tail, ctx, { filename: 'index.html(engine)' });
   return (_ctx = ctx.__E);

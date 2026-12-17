@@ -4356,7 +4356,7 @@ const OPL_OPD = [  // defaults per operator: a soft FM electric-piano-ish patch
   [1, 0,  0, 0, 15, 4, 3, 6, 0, 0, 0, 0]];
 const OPL_FIELDS = (() => { const o = {oAmD:0, oVbD:0}; for (let k = 0; k < 4; k++) OPL_OPK.forEach((c, i) => { o['o' + (k + 1) + c] = OPL_OPD[k][i]; }); return o; })();
 // Layers carry the operator fields only once they are FM OPL (so no other layer grows by 50 keys): oplEnsure fills what is missing.
-function oplEnsure(L){ for (const k in OPL_FIELDS) if (L[k] == null) L[k] = OPL_FIELDS[k]; return L; }
+function oplEnsure(L){ for (const k in OPL_FIELDS) if (L[k] == null) L[k] = OPL_FIELDS[k]; if (L.type === 'nkopl' && L.oDac == null) L.oDac = 0; return L; }   // oDac (OPL3 (Nuked) only): 0 = YAC512 DAC, 1 = clean
 /* A patch for the presets: {a: mode, fb, am / vb: deep tremolo / vibrato, ops: [[mult, wave, tl, ksl, ar, dr, sl, rr, sustain, ksr, am, vib] ...]} as the datasheet lists them.
    MULT here is the chip's register value 0..15 (see OPL_MULT). Returns layer fields (a, b and the operator fields). */
 function oplPatch(p){
@@ -4460,11 +4460,40 @@ function oplOsc(L, sr, A, B, gate){
 /* OPL3 (Nuked), layer type nkopl: the same layer fields as FM OPL (Connection, Feedback, o1M..o4V, oAmD, oVbD), but the sound comes from
    Nuked OPL3 v1.8 (Nuke.YKT, LGPL-2.1-or-later), run as its own WebAssembly module (nuked-opl3/nuked-opl3.wasm, built from dsp/nuked-opl3/;
    not linked into any other module, so it can be replaced). The fields become the chip's registers (nkRegs); the note's pitch becomes the
-   F-number and block (nkPitch) at the chip's 49716 Hz clock; key-on at the start, key-off at the pad's Gate (a one-shot never releases);
-   the chip's output is resampled (linear) to the context rate like FM OPL's. One chip per voice render (layers render one after another).
-   The layer is mono (the chip's left and right outputs are both enabled and averaged), as every layer is. NK is the module's instance. */
+   F-number and block (nkPitch) at the chip's own rate (14.31818 MHz / 288 = 49715.9 Hz); key-on at the start, key-off at the pad's Gate
+   (a one-shot never releases). The chip is rendered with OPL3_Generate at that rate (never the library's linear "resampled" output), each
+   sample goes through the DAC stage (layer field oDac: 0 = YAC512, the chip's floating-point DAC, the default; 1 = clean), and a
+   windowed-sinc polyphase resampler in the module (96 taps, Kaiser; the kernel is designed here, nkKernel) brings it to the context rate.
+   The layer is mono (left and right enable bits both on, mean of the two), as every layer is. NK is the module's instance. */
 let NK = null;
 function nkAttach(inst){ NK = inst || null; }
+const NK_RATE = 14318180 / 288;   // the chip's sample rate, Hz
+const NK_TAPS = 96, NK_PH = 256;   // the module's resampler: taps, and phases (the table has NK_PH + 1 rows; the module interpolates between rows)
+/* The resampler's kernel table for an output rate (float[(NK_PH + 1) * NK_TAPS], row = fractional position d = row / NK_PH after the window's tap NK_TAPS / 2 - 1): a
+   Kaiser-windowed sinc (beta 7.86, about 80 dB, transition 0.052 of the input rate with 96 taps). The stopband starts where the chip's own top band folds to
+   (output rate - chip Nyquist, 23.2 kHz at 48 kHz) so nothing the chip makes above the output's Nyquist comes back below it; where that would cut the
+   passband under 20 kHz it starts at the output's Nyquist instead (44.1 kHz: flat to about 19 kHz). At 48 kHz: flat to 20 kHz within 0.1 dB, 80 dB down from
+   23.2 kHz. Each row sums to 1 (unity at DC). Generic: any chip engine's rate (inRate) and any output rate. */
+function nkKernel(tab, outRate, inRate){
+  const rin = inRate || NK_RATE, onyq = 0.5 * Math.min(1, outRate / rin), trans = 72 / (14.36 * NK_TAPS), beta = 7.86, C = NK_TAPS / 2 - 1, W = NK_TAPS / 2;
+  const strict = Math.min(0.5, outRate / rin - 0.5), stop = Math.min(onyq, Math.max(strict, 20000 / rin + trans)), fc = Math.max(0.05, stop - trans / 2);
+  const i0 = x => { let s = 1, t = 1; for (let k = 1; k < 40; k++){ t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }, I0b = i0(beta);
+  for (let p = 0; p <= NK_PH; p++){
+    const d = p / NK_PH; let sum = 0;
+    for (let k = 0; k < NK_TAPS; k++){
+      const x = k - C - d, u = x / W, z = 2 * fc * x, sinc = Math.abs(z) < 1e-9 ? 1 : Math.sin(Math.PI * z) / (Math.PI * z);
+      const v = Math.abs(u) >= 1 ? 0 : 2 * fc * sinc * i0(beta * Math.sqrt(1 - u * u)) / I0b;
+      tab[p * NK_TAPS + k] = v; sum += v;
+    }
+    for (let k = 0; k < NK_TAPS; k++) tab[p * NK_TAPS + k] /= sum;
+  }
+}
+/* The module needs the kernel for the rate it will run at; set it up once per (module, rate) */
+const NK_SET = new WeakMap();   // module memory -> the output rate its kernel table was last designed for
+function nkSetup(x, sr){
+  if (NK_SET.get(x.memory) !== sr){ nkKernel(new Float32Array(x.memory.buffer, x.nk_kernel(), (NK_PH + 1) * NK_TAPS), sr); NK_SET.set(x.memory, sr); }
+  x.nk_step(NK_RATE / sr);
+}
 const NK_OFF = [0, 3, 8, 11];   // slot offsets of operators 1..4: channel 0 (0x00, 0x03) and, for the 4-op types, channel 3 (0x08, 0x0B)
 const NK_CNT = [[0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [1, 1]];   // connection bit of channel 0 and (4-op) channel 3, per Connection index 0..5
 function nkRegs(L){   // [[register, value]...] in the order they are written: the patch, without the pitch / key-on registers
@@ -4487,15 +4516,15 @@ function nkRegs(L){   // [[register, value]...] in the order they are written: t
 function nkPitch(f){   // frequency (Hz) -> {b: block 0..7, fn: F-number 1..1023}, as oplOsc picks them; the chip's top (block 7, F-number 1023) is 6.2 kHz
   f = Math.max(1, Math.min(f, 12000));
   const b = Math.max(0, Math.min(7, Math.ceil(Math.log2(f / 48.4))));
-  return {b, fn:Math.max(1, Math.min(1023, Math.round(f * (1 << (20 - b)) / OPL_RATE)))};
+  return {b, fn:Math.max(1, Math.min(1023, Math.round(f * (1 << (20 - b)) / NK_RATE)))};
 }
 function nkOsc(L, sr, A, B, gate){
-  const x = NK && NK.exports; if (!x || !x.nk_render) return {blk(){}, s:() => 0};   // module not loaded: silent (as Plaits without its wasm)
-  x.nk_init(OPL_RATE);
+  const x = NK && NK.exports; if (!x || !x.nk_render || !x.nk_kernel) return {blk(){}, s:() => 0};   // module not loaded: silent (as Plaits without its wasm)
+  x.nk_init(Math.round(NK_RATE)); x.nk_dac((L.oDac | 0) ? 0 : 1); nkSetup(x, sr);
   for (const [reg, v] of nkRegs(L)) x.nk_write(reg, v);
-  const nc = OPL_CONN[oplMode(A)].out.reduce((a, b) => a + b, 0), gain = 1 / Math.sqrt(nc || 1) / 4096 * 0.5;   // 4096 = the chip's full-scale operator; * 0.5 = the mean of left and right
-  const CH = 32, out = new Float32Array(CH), offAt = isFinite(gate) ? Math.max(0, gate) * OPL_RATE : Infinity, step = OPL_RATE / sr;
-  let mem = null, view = null, have = 0, idx = 0, cnt = 0, released = false, wB = -1, wF = -1, wK = -1, fHz = 261.63, dcx = 0, dcy = 0, cph = 0, y0 = 0, y1 = 0;
+  const nc = OPL_CONN[oplMode(A)].out.reduce((a, b) => a + b, 0), gain = 0.5 * 8 / Math.sqrt(nc || 1);   // mean of left and right; the chip's full-scale operator is 4096 of 32768; as FM OPL: 1 / sqrt(carriers)
+  const CH = 64, out = new Float32Array(CH), offAt = isFinite(gate) ? Math.max(0, gate) * sr : Infinity, dcR = 1 - 2 * Math.PI * 40 / sr;
+  let mem = null, view = null, have = 0, idx = 0, cnt = 0, released = false, wB = -1, wF = -1, wK = -1, fHz = 261.63, dcx = 0, dcy = 0;
   const key = () => {   // write the pitch and the key bit when either changed (the first call is the key-on)
     const p = nkPitch(fHz), kb = released ? 0 : 1;
     if (p.b !== wB || p.fn !== wF || kb !== wK){ x.nk_write(0xA0, p.fn & 255); x.nk_write(0xB0, (kb << 5) | (p.b << 2) | (p.fn >> 8)); wB = p.b; wF = p.fn; wK = kb; }
@@ -4506,14 +4535,13 @@ function nkOsc(L, sr, A, B, gate){
     let n = CH; if (!released && offAt - cnt < CH) n = Math.max(1, Math.ceil(offAt - cnt));
     x.nk_render(n);
     if (x.memory.buffer !== mem){ mem = x.memory.buffer; view = null; }
-    const o = x.nk_out(); if (!view || view.byteOffset !== o) view = new Int16Array(mem, o, CH * 2);
-    for (let i = 0; i < n; i++){ const v = (view[2 * i] + view[2 * i + 1]) * gain, y = v - dcx + 0.995 * dcy; dcx = v; dcy = y; out[i] = y; }   // AC-coupled, as FM OPL
+    const o = x.nk_out(); if (!view || view.byteOffset !== o) view = new Float32Array(mem, o, CH * 2);
+    for (let i = 0; i < n; i++){ const v = (view[2 * i] + view[2 * i + 1]) * gain, y = v - dcx + dcR * dcy; dcx = v; dcy = y; out[i] = y; }   // AC-coupled, as FM OPL
     cnt += n; have = n; idx = 0;
   };
-  const next = () => { if (idx >= have) refill(); return out[idx++]; };
   return {
     blk(t, env, inc){ fHz = inc * sr; },
-    s(){ cph += step; while (cph >= 1){ cph -= 1; y0 = y1; y1 = next(); } return y0 + (y1 - y0) * cph; }
+    s(){ if (idx >= have) refill(); return out[idx++]; }
   };
 }
 /* Classic-sounding OPL patches, as register values (see oplPatch): [name, patch, layer fields, drum?]. A drum is a one-shot (AHD) layer; the
@@ -9158,6 +9186,7 @@ const P = {
 { const onoff = (a, b) => v => v ? a : b, tlF = v => v ? '-' + (v * 0.75).toFixed(2).replace(/\.?0+$/, '') + ' dB' : '0 dB',
     rtF = v => v ? String(v) : 'Off', ks = ['Off', '3 dB/oct', '1.5 dB/oct', '6 dB/oct'];
   P.oAmD = {l:'Tremolo depth', min:0, max:1, c:'int', d:0, f:onoff('4.8 dB', '1 dB')}; P.oVbD = {l:'Vibrato depth', min:0, max:1, c:'int', d:0, f:onoff('14 cent', '7 cent')};
+  P.oDac = {l:'DAC', min:0, max:1, c:'int', d:0, f:onoff('Clean', 'YAC512')};   // OPL3 (Nuked) only: the chip's floating-point DAC, or none
   for (let k = 1; k <= 4; k++){ const d = OPL_OPD[k - 1], p = 'o' + k, nm = 'Op ' + k + ' ';
     P[p + 'M'] = {l:nm + 'Mult', min:0, max:15, c:'int', d:d[0], f:v => '×' + OPL_MULT[Math.round(v)]};
     P[p + 'W'] = {l:nm + 'Wave', min:0, max:7, c:'int', d:d[1], f:v => OPL_WAVES[Math.round(v)] + (v > 3 ? ' (OPL3)' : '')};
@@ -10563,10 +10592,10 @@ section('Resonator', ['eGeo','eBright','eDamp','ePos','eSpace'], s => {
 const elResSec = secs.lastChild;
 // FM OPL: one operator's twelve registers at a time (Operator 1..4); operators 3 and 4 only matter in the 4-op connections
 let oplOp = 1, oplUpd = () => {}, nkNote = null, nkFailed = false;
-const oplMade = section('FM OPL', ['oAmD', 'oVbD'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
+const oplMade = section('FM OPL', ['oAmD', 'oVbD', 'oDac'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
   const first = s.children[1], orow = el('div', 'segrow'); orow.append(el('span', null, 'Operator')); const og = el('div', 'seg'); orow.append(og); s.insertBefore(orow, first);
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => oplOp, v => { oplOp = v; oplUpd(); });
-  oplUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp; };
+  oplUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp; made.oDac.r.hidden = Lc().type !== 'nkopl'; };
   s.append(el('p', 'note', 'A Yamaha OPL2 / OPL3 style voice: Connection picks 2-op FM, 2-op AM or one of the four OPL3 4-op types; Feedback is op 1’s self-feedback. Each operator has the chip’s registers (op 1 modulates op 2; ops 3 and 4 only in the 4-op types). It runs at the chip’s 49716 Hz with its log-sine and exponent tables, so it keeps the chip’s 13-bit steps and its floor.'));
   nkNote = el('p', 'note', ''); nkNote.hidden = true; s.append(nkNote);   // OPL3 (Nuked) layers: which chip this is
   oplUpd();
@@ -15342,7 +15371,7 @@ function refreshLayer(){
   plSec.hidden = !isPl; elExSec.hidden = elResSec.hidden = !isEl; srcRows.a.r.hidden = srcRows.b.r.hidden = isPl || isEl || isWv;
   { const two = TWO_B[L.type], rb = srcRows.b; rb.r.classList.toggle('two', !!two); rb.host.hidden = !two;
     if (two){ rb.host.setAttribute('aria-label', T.b); if (rb.kind !== L.type){ rb.kind = L.type; rb.twoNames(two); } rb.seg(); } }
-  { const isOpl = L.type === 'opl' || L.type === 'nkopl'; oplSec.hidden = !isOpl; if (isOpl){ oplEnsure(L); oplUpd(); } nkNote.hidden = L.type !== 'nkopl'; if (L.type === 'nkopl') nkNote.textContent = NK ? 'Chip: Nuked OPL3 v1.8 by Nuke.YKT (LGPL-2.1+), run as its own replaceable module (nuked-opl3/).' : (nkFailed ? 'The Nuked OPL3 module couldn’t load in this view, so this layer is silent.' : 'Loading the Nuked OPL3 module…'); }
+  { const isOpl = L.type === 'opl' || L.type === 'nkopl'; oplSec.hidden = !isOpl; if (isOpl){ oplEnsure(L); oplUpd(); } nkNote.hidden = L.type !== 'nkopl'; if (L.type === 'nkopl') nkNote.textContent = NK ? 'Chip: Nuked OPL3 v1.8 by Nuke.YKT (LGPL-2.1+), run as its own replaceable module (nuked-opl3/), at 49716 Hz through a sinc resampler; the DAC row picks the YAC512 chip DAC or none.' : (nkFailed ? 'The Nuked OPL3 module couldn’t load in this view, so this layer is silent.' : 'Loading the Nuked OPL3 module…'); }
   wtSec.hidden = L.type !== 'wavetable'; vintSec.hidden = L.type !== 'sample'; lpSec.hidden = L.type !== 'sample'; $('bEditSmp').hidden = !(L.type === 'sample' && L.sample && L.sample.data); $('bSyncLines').hidden = $('bEditSmp').hidden;
   wvSec.hidden = !isWv;
   if (isWv){ $('wvBus').value = String(L.wBus || 1); $('wvStat').textContent = wvStatus(); }

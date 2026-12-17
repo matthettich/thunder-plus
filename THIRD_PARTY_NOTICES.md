@@ -60,7 +60,7 @@ General Public License version 2.1 or later**; its licence text is `dsp/nuked-op
 `opl3.h`) ships in this repository unmodified, in `dsp/nuked-opl3/`, with a small wrapper (`nuked_wasm.c`) and the build
 script (`dsp/nuked-opl3/build.sh`). It is compiled to its **own** WebAssembly module, `nuked-opl3/nuked-opl3.wasm`, which is
 not linked into any other module: to replace it, change or swap `opl3.c` (or the wasm file), run `sh dsp/nuked-opl3/build.sh`
-and reload the app; the app calls the module only through four exports (`nk_init`, `nk_write`, `nk_render`, `nk_out`). The
+and reload the app; the app calls the module only through its `nk_*` exports (chip registers, DAC mode, resampler kernel and step, render; listed in `dsp/nuked-opl3/nuked_wasm.c`). The
 app runs without the module (OPL3 (Nuked) layers are then silent). In the app: "OPL3: Nuked OPL3 by Nuke.YKT (LGPL-2.1+), a
 separate replaceable module". See HANDOVER.md, "If Thunder Plus is ever sold: LGPL obligations (Nuked OPL3)".
 

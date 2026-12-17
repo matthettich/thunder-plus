@@ -11,6 +11,7 @@ const SR = 48000;
 const mod = new WebAssembly.Module(fs.readFileSync(path.join(ROOT, 'nuked-opl3/nuked-opl3.wasm')));
 const inst = new WebAssembly.Instance(mod, {});
 const plain = x => JSON.parse(JSON.stringify(x));   // the engine runs in a vm context: compare plain copies
+const html0 = () => fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 // a patch as the layer holds it: ops = [mult, wave, tl, ksl, ar, dr, sl, rr, sustain, ksr, am, vib]
@@ -29,11 +30,11 @@ const peak = a => { let m = 0; for (const x of a) m = Math.max(m, Math.abs(x)); 
 const finite = a => { for (const x of a) if (!Number.isFinite(x)) return false; return true; };
 E.nkAttach(inst);
 
-test('the module is its own file: no imports, the four chip calls and its memory, nothing else', () => {
+test('the module is its own file: no imports, only the nk_* calls and its memory', () => {
   assert.deepEqual(WebAssembly.Module.imports(mod), []);
-  assert.deepEqual(WebAssembly.Module.exports(mod).map(e => e.name).sort(), ['memory', 'nk_init', 'nk_out', 'nk_render', 'nk_write']);
+  assert.deepEqual(WebAssembly.Module.exports(mod).map(e => e.name).sort(), ['memory', 'nk_chip', 'nk_chip_out', 'nk_dac', 'nk_dacq', 'nk_init', 'nk_kernel', 'nk_out', 'nk_render', 'nk_rs_block', 'nk_rs_in', 'nk_step', 'nk_write']);
   assert.ok(fs.statSync(path.join(ROOT, 'nuked-opl3/nuked-opl3.wasm')).size < 64 * 1024);
-  const x = inst.exports; x.nk_init(49716); assert.equal(typeof x.nk_out(), 'number'); x.nk_render(8);
+  const x = inst.exports; x.nk_init(49716); assert.equal(typeof x.nk_out(), 'number'); x.nk_chip(8);
 });
 
 test('Nuked is vendored unchanged, with its licence, and the wrapper sits next to it', () => {
@@ -138,7 +139,7 @@ test('stereo: the chip\'s left / right enable bits steer its two outputs; the la
   const x = inst.exports, play = bits => {
     x.nk_init(49716); const w = (r, v) => x.nk_write(r, v);
     w(0x105, 1); w(0x20, 0x21); w(0x23, 0x21); w(0x40, 0x10); w(0x43, 0); w(0x60, 0xf4); w(0x63, 0xf4); w(0x80, 0x24); w(0x83, 0x24); w(0xc0, bits); w(0xa0, 0x41); w(0xb0, 0x32);
-    x.nk_render(2048); const v = new Int16Array(x.memory.buffer, x.nk_out(), 4096); let l = 0, r = 0;
+    x.nk_chip(2048); const v = new Int16Array(x.memory.buffer, x.nk_chip_out(), 4096); let l = 0, r = 0;
     for (let i = 0; i < 2048; i++) { l = Math.max(l, Math.abs(v[2 * i])); r = Math.max(r, Math.abs(v[2 * i + 1])); } return [l, r];
   };
   const both = play(0x31), left = play(0x11), right = play(0x21), none = play(0x01);
@@ -157,8 +158,9 @@ test('pitch: F-number and block land within a few cents of the note from 55 Hz t
     assert.ok(cents < 3, `${f} Hz at ${sr}: ${got.toFixed(2)} Hz, ${cents.toFixed(2)} cents`);
   }
   assert.deepEqual(plain(E.nkPitch(220)), { b: 3, fn: 580 });
+  assert.ok(Math.abs(E.NK_RATE - 14318180 / 288) < 1e-9 && Math.abs(E.NK_RATE - 49715.9) < 0.01, 'the chip\'s real clock');
   const top = E.nkPitch(12000); assert.equal(top.b, 7); assert.equal(top.fn, 1023);   // above ~6.2 kHz the pitch stops rising (the register range)
-  assert.ok(Math.abs(1200 * Math.log2(E.nkPitch(5000).fn * 49716 / (1 << (20 - E.nkPitch(5000).b)) / 5000)) < 3);
+  assert.ok(Math.abs(1200 * Math.log2(E.nkPitch(5000).fn * E.NK_RATE / (1 << (20 - E.nkPitch(5000).b)) / 5000)) < 3);
 });
 
 test('a pitch bend moves the chip\'s pitch while the note plays (blk called with a new increment)', () => {
@@ -184,6 +186,7 @@ test('registered: FM family, "OPL3 (Nuked)", the same Connection / Feedback rows
   const t = E.TYPES.find(x => x.id === 'nkopl'), o = E.TYPES.find(x => x.id === 'opl');
   assert.ok(t && t.name === 'OPL3 (Nuked)' && t.fam === 'fm' && t.a === 'Connection' && t.b === 'Feedback');
   assert.equal(t.fa(0.4), o.fa(0.4)); assert.equal(t.fb(1), 'FB 7');
+  assert.match(html0(), /P\.oDac = \{l:'DAC'/);
   const html = read('index.html');
   assert.match(html, /nkopl:'OPL3: Nuked OPL3 by Nuke\.YKT \(LGPL-2\.1\+\), a separate replaceable module'/);
   assert.match(html, /nkAttach\(await WebAssembly\.instantiate\(m\.nk, \{\}\)\)/, 'the Worker instantiates the module');
@@ -200,4 +203,57 @@ test('cost: 2 s of a 4-op voice renders in well under real time', () => {
   const t0 = process.hrtime.bigint();
   render(layer({ a: 2, fb: 4, ops: [sine({ 2: 10 }), sine({ 2: 10 }), sine({ 2: 10 }), sine()] }), 2);
   assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 600, 'under 600 ms');
+});
+
+// ---- the DAC stage and the resampler (build 845, owner's sound requirements) ----
+test('YAC512 DAC: |x| < 512 exact, each doubling above drops one more LSB (max shift 6 from 16384), truncated in two\'s complement', () => {
+  const q = inst.exports.nk_dacq;
+  for (const [x, y] of [[511, 511], [513, 512], [1025, 1024], [-513, -514], [16385, 16384], [32767, 32704], [0, 0], [-1, -1], [-512, -512], [511, 511], [-511, -511], [1023, 1022], [2047, 2044], [4095, 4088], [8191, 8176], [-16385, -16448], [-32768, -32768], [-1025, -1028]]) assert.equal(q(x), y, `${x} -> ${y}`);
+  // floor, never toward zero: a quantised value is never above the input and is less than one step (64 at most) below it
+  for (let x = -32768; x <= 32767; x += 7) { const y = q(x); assert.ok(y <= x && x - y < 64, String(x)); if (Math.abs(x) < 512) assert.equal(y, x); }
+});
+test('the DAC switch: YAC512 (default) adds the chip\'s quantisation noise, Clean does not; both finite and the same note', () => {
+  const p = { a: 0, fb: 3, ops: [sine({ 2: 20 }), sine({ 8: 1 })] }, y = layer(p), c = Object.assign(layer(p), { oDac: 1 });
+  assert.equal(y.oDac, undefined, 'a layer without the field is YAC512');
+  const a = render(y, 0.5), b = render(c, 0.5), d = a.map((v, i) => v - b[i]);
+  assert.ok(finite(a) && finite(b) && peak(a) > 0.3 && peak(b) > 0.3);
+  const n = rms(d, 4800, 24000), s = rms(b, 4800, 24000);
+  assert.ok(n > 1e-4 && n < 0.05 * s, 'noise ' + n + ' vs ' + s);   // audible grit, but well below the tone
+  // below |x| = 512 (of 32768) the DAC is exact, so a quiet note (carrier TL 40 = -30 dB: about 130) is the same in both modes
+  const mk = o => Object.assign(layer({ a: 1, fb: 0, ops: [sine({ 2: 40 }), closed] }), o), qa = render(mk({}), 0.3), qb = render(mk({ oDac: 1 }), 0.3);
+  assert.ok(rms(qb, 4800, 14400) > 0.005 && rms(qa.map((v, i) => v - qb[i]), 4800, 14400) < 1e-6, 'a quiet note is exact in the floating-point DAC');
+});
+test('the module\'s resampler: passband flat to 20 kHz within 0.1 dB and 80 dB down at the chip\'s Nyquist (48 kHz out, where its image folds to 23.2 kHz); also at 44.1 and 96 kHz', () => {
+  const x = inst.exports, N = 2048, rate = E.NK_RATE;
+  const gainAt = (f, outRate, nOut) => {   // a sine at f (Hz) sampled at the chip's rate through the module's resampler -> amplitude ratio out / in (the tone may have folded)
+    E.nkSetupForTest = null; const mem = x.memory;
+    const tab = new Float32Array(mem.buffer, x.nk_kernel(), 257 * 96); E.nkKernel(tab, outRate);
+    x.nk_init(49716); x.nk_step(rate / outRate);
+    const inp = new Float32Array(mem.buffer, x.nk_rs_in(), N * 2), out = new Float32Array(mem.buffer, x.nk_out(), N * 2);
+    let sIn = 0, sOut = 0, cnt = 0, t = 0, ph = 0;
+    for (let blk = 0; blk < 6; blk++) {
+      for (let i = 0; i < N; i++) { const v = Math.sin(2 * Math.PI * f * (t++) / rate); inp[2 * i] = v; inp[2 * i + 1] = v; }
+      const n = x.nk_rs_block(N, 2048);   // room for every input frame (it returns when the input runs out)
+      if (blk >= 2) { for (let i = 0; i < n; i++) { sOut += out[2 * i] * out[2 * i]; cnt++; } }
+      if (blk >= 2) for (let i = 0; i < N; i++) sIn += inp[2 * i] * inp[2 * i];
+    }
+    return Math.sqrt((sOut / cnt)) / Math.sqrt(sIn / (4 * N));
+  };
+  const db = g => 20 * Math.log10(Math.max(g, 1e-12));
+  // 48 kHz
+  for (const f of [50, 440, 1000, 5000, 10000, 15000, 18000, 19000, 20000]) assert.ok(Math.abs(db(gainAt(f, 48000))) < 0.1, `48k pass ${f}: ${db(gainAt(f, 48000)).toFixed(3)} dB`);
+  const nyq = gainAt(rate / 2 - 20, 48000); assert.ok(db(nyq) < -80, 'chip Nyquist: ' + db(nyq).toFixed(1) + ' dB');
+  for (const f of [24000, 24400]) assert.ok(db(gainAt(f, 48000)) < -80, f + ' Hz: ' + db(gainAt(f, 48000)).toFixed(1));
+  // 44.1 kHz: flat to 17 kHz, the stopband starts at its Nyquist (22.05 kHz)
+  for (const f of [440, 5000, 12000, 17000]) assert.ok(Math.abs(db(gainAt(f, 44100))) < 0.1, `44.1k pass ${f}`);
+  for (const f of [22600, 23500]) assert.ok(db(gainAt(f, 44100)) < -60, `44.1k stop ${f}: ${db(gainAt(f, 44100)).toFixed(1)}`);
+  // 96 kHz (upsampling): flat to 20 kHz
+  for (const f of [440, 10000, 20000]) assert.ok(Math.abs(db(gainAt(f, 96000))) < 0.1, `96k pass ${f}`);
+});
+test('CPU: seconds of 4-op voice per second of CPU (the chip, the DAC and the sinc resampler)', () => {
+  const L = layer({ a: 2, fb: 4, ops: [sine({ 2: 10 }), sine({ 2: 10 }), sine({ 2: 10 }), sine()] });
+  render(L, 0.5);   // warm up
+  const t0 = process.hrtime.bigint(); render(L, 10); const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  console.log(`# nkopl 4-op: ${ms.toFixed(0)} ms CPU per voice-second at 48 kHz (${(ms / 10).toFixed(1)} ms per second of sound)`);
+  assert.ok(ms / 10 < 150, 'under 150 ms per voice-second: ' + ms / 10);
 });
