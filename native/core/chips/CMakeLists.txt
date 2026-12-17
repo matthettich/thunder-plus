@@ -30,6 +30,12 @@ set(YM ${TPC}/ymfm)
 add_library(thunder_ymfm STATIC ${YM}/inst_opl.cpp ${YM}/inst_opn.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ymfm_inst_opm.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ymfm_inst_opz.cpp ${CMAKE_CURRENT_SOURCE_DIR}/ymfm_inst_opll.cpp
   ${YM}/src/ymfm_adpcm.cpp ${YM}/src/ymfm_ssg.cpp ${YM}/src/ymfm_pcm.cpp)
 target_include_directories(thunder_ymfm SYSTEM PUBLIC ${YM}/src)
+# MSVC puts the access level into a member's mangled name. chip_ymfm.cpp reads the FM engines through `#define private public` /
+# `protected public`, so on MSVC the ymfm units are compiled with the same view or the protected ym2151(intf, variant) constructor
+# does not link (LNK2019). _ALLOW_KEYWORD_MACROS lets the MSVC STL accept the keyword macros. Clang / GCC (Itanium mangling) need nothing.
+if(MSVC)
+  target_compile_definitions(thunder_ymfm PRIVATE private=public protected=public _ALLOW_KEYWORD_MACROS)
+endif()
 target_compile_features(thunder_ymfm PUBLIC cxx_std_17)
 set_target_properties(thunder_ymfm PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
