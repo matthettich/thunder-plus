@@ -86,6 +86,47 @@ any other module (not into the Nuked OPL3 or OPN2 modules; all three include Thu
 it, change or swap `opm.c` (or the wasm file), run `sh dsp/nuked-opm/build.sh` and reload the app. The app runs without the module (OPM (Nuked) layers are then silent).
 In the app: "OPM: Nuked OPM by Nuke.YKT (LGPL-2.1+), a separate replaceable module". See HANDOVER.md, "If Thunder Plus is ever sold: LGPL obligations (Nuked OPL3, OPN2 and OPM)".
 
+## ymfm (dsp/ymfm/, BSD-3-Clause, its own replaceable module)
+
+The ymfm layer engines (OPL family, OPLL, OPN family, OPM family) are ymfm, a set of Yamaha FM chip emulations by Aaron Giles
+(https://github.com/aaronsgiles/ymfm, commit 7c14828549bcfc0fde5347aa32518eb25386d68b). ymfm is under the **BSD 3-Clause License** (below; also `dsp/ymfm/LICENSE`).
+Its source (`dsp/ymfm/src/`) ships in this repository unmodified, with a small wrapper (`ymfm_wasm.cpp`), minimal stand-ins for the C++ standard headers
+(`stub/`) and the build script (`dsp/ymfm/build.sh`). It is compiled to **one** WebAssembly module, `ymfm/ymfm.wasm`, for the FM parts only (no ADPCM, PCM or SSG
+output), which is not linked into any other module (the Nuked modules are separate). To replace it, change or swap the sources (or the wasm file), run
+`sh dsp/ymfm/build.sh` and reload the app; the app runs without the module (the ymfm layers are then silent). In the app: "based on ymfm by Aaron Giles (BSD-3-Clause)".
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2021, Aaron Giles
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ---
 
 The Comb resonator, Transient shaper, Trance gate, Multiband squash and Frequency shifter (`dsp/tfx/fx_extra.cc`), and the
