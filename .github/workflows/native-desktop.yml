@@ -272,7 +272,6 @@ jobs:
           APP="build/desktop/Thunder Plus.app"
           codesign -d --entitlements - "$APP" 2>&1 | tee ents.txt
           grep -q "com.apple.security.device.audio-input" ents.txt
-          grep -q "com.apple.security.cs.disable-library-validation" ents.txt   # the Nuked chip cores are replaceable dylibs
           for l in nuked_opl3 nuked_opn2 nuked_opm; do test -f "$APP/Contents/Frameworks/lib$l.dylib"; codesign --verify --strict "$APP/Contents/Frameworks/lib$l.dylib"; done
           otool -L "$APP/Contents/MacOS/Thunder Plus" | grep -E "libnuked_(opl3|opn2|opm)\.dylib"   # linked dynamically (LGPL: replaceable)
           codesign -dv "$APP" 2>&1 | grep -E "flags=.*runtime"

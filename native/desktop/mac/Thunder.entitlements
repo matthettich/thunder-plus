@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- H8: the hardened-runtime entitlements (mac/sign.sh passes this file to codesign). Under the hardened runtime macOS refuses an audio input (the interface's inputs, a microphone) unless the app carries
-     com.apple.security.device.audio-input (with NSMicrophoneUsageDescription in Info.plist, H7). The Nuked chip cores (LGPL-2.1+) are dylibs in Contents/Frameworks that the user may replace with a rebuilt copy (docs/port/IF-SOLD.md), so library validation is off
-     (com.apple.security.cs.disable-library-validation: an ad hoc build and a user's own build of one of them are not signed with this app's team). Nothing else is asked for: the app is not sandboxed, makes no JIT code
+     com.apple.security.device.audio-input (with NSMicrophoneUsageDescription in Info.plist, H7). Nothing else is asked for: the app is not sandboxed, loads no third-party libraries, makes no JIT code
      in its own process (the web content runs in WebKit's own processes) and needs no network entitlement outside a sandbox. -->
 <plist version="1.0">
 <dict>
   <key>com.apple.security.device.audio-input</key>
-  <true/>
-  <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
 </dict>
 </plist>
