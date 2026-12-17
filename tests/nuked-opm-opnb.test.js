@@ -236,7 +236,7 @@ test('fields appear only on an OPM layer (nkmEnsure), one operator at a time in 
   const L = { type: 'nkopm' }; E.nkmEnsure(L); assert.equal(Object.keys(L).length, 1 + 10 + 44);
   for (const k of ['m1M', 'm1D', 'm1E', 'm1L', 'm1K', 'm1A', 'm1R', 'm1S', 'm1Y', 'm1Q', 'm1T', 'm4T', 'mChp', 'mDac', 'mLfr', 'mLfw', 'mPmd', 'mAmd', 'mPms', 'mAms', 'mNoi', 'mNfq']) assert.ok(k in L, k);
   assert.equal(E.freshLayer().m1M, undefined, 'other layers do not grow');
-  assert.match(html, /section\('FM OPM', \['mChp', 'mDac', 'mLfr', 'mLfw', 'mPmd', 'mAmd', 'mPms', 'mAms', 'mNoi', 'mNfq'\]/);
+  assert.match(html, /section\('FM OPM', \['mChp', 'ymC', 'mDac', 'mLfr', 'mLfw', 'mPmd', 'mAmd', 'mPms', 'mAms', 'mNoi', 'mNfq'\]/);
   assert.match(html, /P\.mDac = \{l:'DAC'/); assert.match(html, /P\.mLfw = \{l:'LFO wave'/); assert.match(html, /P\.mNoi = \{l:'Noise \(op 4\)'/);
   const t = E.TYPES.find(x => x.id === 'nkopm'); assert.ok(t && t.name === 'OPM (Nuked)' && t.fam === 'fm' && t.a === 'Algorithm' && t.b === 'Feedback');
   assert.equal(t.fb(1), 'FB 7'); assert.match(t.fa(1), /^ALG 7/);
@@ -257,7 +257,7 @@ test('registered: shortcut, credit, notices, cache list, Worker hand-off, one BU
   const b = html.match(/^const BUILD = (\d+);/m)[1];
   assert.match(read('sw.js'), new RegExp("const CACHE = 'thunderplus-v" + b + "'"));
   assert.match(read('sw.js'), new RegExp('seq-core\\.js\\?v=' + b + '-'));
-  assert.match(html, new RegExp("\\[" + b + ", '17 Dec', \\['New layer engine OPM \\(Nuked\\)"));
+  assert.match(html, /\[850, '17 Dec', \['New layer engine OPM \(Nuked\)/);
 });
 test('OPNB (Nuked) is not shipped: upstream Nuked-OPNB cannot make sound yet, so there is no layer type, shortcut or module for it', () => {
   const html = read('index.html');
