@@ -4365,7 +4365,7 @@ const OPL_OPD = [  // defaults per operator: a soft FM electric-piano-ish patch
   [1, 0,  0, 0, 15, 4, 3, 6, 0, 0, 0, 0]];
 const OPL_FIELDS = (() => { const o = {oAmD:0, oVbD:0}; for (let k = 0; k < 4; k++) OPL_OPK.forEach((c, i) => { o['o' + (k + 1) + c] = OPL_OPD[k][i]; }); return o; })();
 // Layers carry the operator fields only once they are FM OPL (so no other layer grows by 50 keys): oplEnsure fills what is missing.
-function oplEnsure(L){ for (const k in OPL_FIELDS) if (L[k] == null) L[k] = OPL_FIELDS[k]; return L; }
+function oplEnsure(L){ for (const k in OPL_FIELDS) if (L[k] == null) L[k] = OPL_FIELDS[k]; if (L.type === 'nkopl' && L.oDac == null) L.oDac = 0; return L; }   // oDac (OPL3 (Nuked) only): 0 = YAC512 DAC, 1 = clean
 /* A patch for the presets: {a: mode, fb, am / vb: deep tremolo / vibrato, ops: [[mult, wave, tl, ksl, ar, dr, sl, rr, sustain, ksr, am, vib] ...]} as the datasheet lists them.
    MULT here is the chip's register value 0..15 (see OPL_MULT). Returns layer fields (a, b and the operator fields). */
 function oplPatch(p){
@@ -4466,6 +4466,93 @@ function oplOsc(L, sr, A, B, gate){
     s(){ cph += step; while (cph >= 1){ cph -= 1; y0 = y1; y1 = chip(); } return y0 + (y1 - y0) * cph; }
   };
 }
+/* OPL3 (Nuked), layer type nkopl: the same layer fields as FM OPL (Connection, Feedback, o1M..o4V, oAmD, oVbD), but the sound comes from
+   Nuked OPL3 v1.8 (Nuke.YKT, LGPL-2.1-or-later), run as its own WebAssembly module (nuked-opl3/nuked-opl3.wasm, built from dsp/nuked-opl3/;
+   not linked into any other module, so it can be replaced). The fields become the chip's registers (nkRegs); the note's pitch becomes the
+   F-number and block (nkPitch) at the chip's own rate (14.31818 MHz / 288 = 49715.9 Hz); key-on at the start, key-off at the pad's Gate
+   (a one-shot never releases). The chip is rendered with OPL3_Generate at that rate (never the library's linear "resampled" output), each
+   sample goes through the DAC stage (layer field oDac: 0 = YAC512, the chip's floating-point DAC, the default; 1 = clean), and a
+   windowed-sinc polyphase resampler in the module (96 taps, Kaiser; the kernel is designed here, nkKernel) brings it to the context rate.
+   The layer is mono (left and right enable bits both on, mean of the two), as every layer is. NK is the module's instance. */
+let NK = null;
+function nkAttach(inst){ NK = inst || null; }
+const NK_RATE = 14318180 / 288;   // the chip's sample rate, Hz
+const NK_TAPS = 96, NK_PH = 256;   // the module's resampler: taps, and phases (the table has NK_PH + 1 rows; the module interpolates between rows)
+/* The resampler's kernel table for an output rate (float[(NK_PH + 1) * NK_TAPS], row = fractional position d = row / NK_PH after the window's tap NK_TAPS / 2 - 1): a
+   Kaiser-windowed sinc (beta 7.86, about 80 dB, transition 0.052 of the input rate with 96 taps). The stopband starts where the chip's own top band folds to
+   (output rate - chip Nyquist, 23.2 kHz at 48 kHz) so nothing the chip makes above the output's Nyquist comes back below it; where that would cut the
+   passband under 20 kHz it starts at the output's Nyquist instead (44.1 kHz: flat to about 19 kHz). At 48 kHz: flat to 20 kHz within 0.1 dB, 80 dB down from
+   23.2 kHz. Each row sums to 1 (unity at DC). Generic: any chip engine's rate (inRate) and any output rate. */
+function nkKernel(tab, outRate, inRate){
+  const rin = inRate || NK_RATE, onyq = 0.5 * Math.min(1, outRate / rin), trans = 72 / (14.36 * NK_TAPS), beta = 7.86, C = NK_TAPS / 2 - 1, W = NK_TAPS / 2;
+  const strict = Math.min(0.5, outRate / rin - 0.5), stop = Math.min(onyq, Math.max(strict, 20000 / rin + trans)), fc = Math.max(0.05, stop - trans / 2);
+  const i0 = x => { let s = 1, t = 1; for (let k = 1; k < 40; k++){ t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; }, I0b = i0(beta);
+  for (let p = 0; p <= NK_PH; p++){
+    const d = p / NK_PH; let sum = 0;
+    for (let k = 0; k < NK_TAPS; k++){
+      const x = k - C - d, u = x / W, z = 2 * fc * x, sinc = Math.abs(z) < 1e-9 ? 1 : Math.sin(Math.PI * z) / (Math.PI * z);
+      const v = Math.abs(u) >= 1 ? 0 : 2 * fc * sinc * i0(beta * Math.sqrt(1 - u * u)) / I0b;
+      tab[p * NK_TAPS + k] = v; sum += v;
+    }
+    for (let k = 0; k < NK_TAPS; k++) tab[p * NK_TAPS + k] /= sum;
+  }
+}
+/* The module needs the kernel for the rate it will run at; set it up once per (module, rate) */
+const NK_SET = new WeakMap();   // module memory -> the output rate its kernel table was last designed for
+function nkSetup(x, sr){
+  if (NK_SET.get(x.memory) !== sr){ nkKernel(new Float32Array(x.memory.buffer, x.nk_kernel(), (NK_PH + 1) * NK_TAPS), sr); NK_SET.set(x.memory, sr); }
+  x.nk_step(NK_RATE / sr);
+}
+const NK_OFF = [0, 3, 8, 11];   // slot offsets of operators 1..4: channel 0 (0x00, 0x03) and, for the 4-op types, channel 3 (0x08, 0x0B)
+const NK_CNT = [[0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [1, 1]];   // connection bit of channel 0 and (4-op) channel 3, per Connection index 0..5
+function nkRegs(L){   // [[register, value]...] in the order they are written: the patch, without the pitch / key-on registers
+  const fld = (k, c, i) => { const v = L['o' + k + c]; return v == null || v !== v ? OPL_OPD[k - 1][i] : v; };
+  const mode = oplMode(L.a), fb = oplFb(L.b), n = OPL_CONN[mode].n, four = n === 4, r = [[0x105, 1]];
+  if (four) r.push([0x104, 1]);
+  r.push([0xBD, ((L.oAmD | 0) ? 0x80 : 0) | ((L.oVbD | 0) ? 0x40 : 0)]);
+  for (let j = 0; j < n; j++){
+    const k = j + 1, o = NK_OFF[j], g = (c, i, lo, hi) => Math.max(lo, Math.min(hi, Math.round(fld(k, c, i))));
+    r.push([0x20 + o, (g('T', 10, 0, 1) << 7) | (g('V', 11, 0, 1) << 6) | (g('E', 8, 0, 1) << 5) | (g('Q', 9, 0, 1) << 4) | g('M', 0, 0, 15)],
+      [0x40 + o, (g('K', 3, 0, 3) << 6) | g('L', 2, 0, 63)],
+      [0x60 + o, (g('A', 4, 0, 15) << 4) | g('D', 5, 0, 15)],
+      [0x80 + o, (g('S', 6, 0, 15) << 4) | g('R', 7, 0, 15)],
+      [0xE0 + o, g('W', 1, 0, 7)]);
+  }
+  r.push([0xC0, 0x30 | (fb << 1) | NK_CNT[mode][0]]);   // bits 4 and 5: left and right outputs on
+  if (four) r.push([0xC3, 0x30 | NK_CNT[mode][1]]);
+  return r;
+}
+function nkPitch(f){   // frequency (Hz) -> {b: block 0..7, fn: F-number 1..1023}, as oplOsc picks them; the chip's top (block 7, F-number 1023) is 6.2 kHz
+  f = Math.max(1, Math.min(f, 12000));
+  const b = Math.max(0, Math.min(7, Math.ceil(Math.log2(f / 48.4))));
+  return {b, fn:Math.max(1, Math.min(1023, Math.round(f * (1 << (20 - b)) / NK_RATE)))};
+}
+function nkOsc(L, sr, A, B, gate){
+  const x = NK && NK.exports; if (!x || !x.nk_render || !x.nk_kernel) return {blk(){}, s:() => 0};   // module not loaded: silent (as Plaits without its wasm)
+  x.nk_init(Math.round(NK_RATE)); x.nk_dac((L.oDac | 0) ? 0 : 1); nkSetup(x, sr);
+  for (const [reg, v] of nkRegs(L)) x.nk_write(reg, v);
+  const nc = OPL_CONN[oplMode(A)].out.reduce((a, b) => a + b, 0), gain = 0.5 * 8 / Math.sqrt(nc || 1);   // mean of left and right; the chip's full-scale operator is 4096 of 32768; as FM OPL: 1 / sqrt(carriers)
+  const CH = 64, out = new Float32Array(CH), offAt = isFinite(gate) ? Math.max(0, gate) * sr : Infinity, dcR = 1 - 2 * Math.PI * 40 / sr;
+  let mem = null, view = null, have = 0, idx = 0, cnt = 0, released = false, wB = -1, wF = -1, wK = -1, fHz = 261.63, dcx = 0, dcy = 0;
+  const key = () => {   // write the pitch and the key bit when either changed (the first call is the key-on)
+    const p = nkPitch(fHz), kb = released ? 0 : 1;
+    if (p.b !== wB || p.fn !== wF || kb !== wK){ x.nk_write(0xA0, p.fn & 255); x.nk_write(0xB0, (kb << 5) | (p.b << 2) | (p.fn >> 8)); wB = p.b; wF = p.fn; wK = kb; }
+  };
+  const refill = () => {
+    if (!released && cnt >= offAt) released = true;
+    key();
+    let n = CH; if (!released && offAt - cnt < CH) n = Math.max(1, Math.ceil(offAt - cnt));
+    x.nk_render(n);
+    if (x.memory.buffer !== mem){ mem = x.memory.buffer; view = null; }
+    const o = x.nk_out(); if (!view || view.byteOffset !== o) view = new Float32Array(mem, o, CH * 2);
+    for (let i = 0; i < n; i++){ const v = (view[2 * i] + view[2 * i + 1]) * gain, y = v - dcx + dcR * dcy; dcx = v; dcy = y; out[i] = y; }   // AC-coupled, as FM OPL
+    cnt += n; have = n; idx = 0;
+  };
+  return {
+    blk(t, env, inc){ fHz = inc * sr; },
+    s(){ if (idx >= have) refill(); return out[idx++]; }
+  };
+}
 /* Classic-sounding OPL patches, as register values (see oplPatch): [name, patch, layer fields, drum?]. A drum is a one-shot (AHD) layer; the
    rest are ADSR layers at full sustain, so the operators' own envelopes (and release) shape the note. */
 const OPL_PRESETS = [
@@ -4506,6 +4593,7 @@ const TYPES = [
   {id:'sb',      name:'FM SoundBlaster', fam:'fm', a:'Algorithm',b:'Feedback', fa:v=>'ALG '+fmAlg(v,'sb'),      fb:pct},
   {id:'arcade',  name:'FM Arcade',    fam:'fm',    a:'Algorithm',b:'Feedback', fa:v=>'ALG '+fmAlg(v,'arcade'),  fb:pct},
   {id:'opl',     name:'FM OPL',       fam:'fm',    a:'Connection',b:'Feedback', fa:v=>OPL_MODES[oplMode(v)],     fb:v=>'FB ' + oplFb(v)},
+  {id:'nkopl',   name:'OPL3 (Nuked)', fam:'fm',    a:'Connection',b:'Feedback', fa:v=>OPL_MODES[oplMode(v)],     fb:v=>'FB ' + oplFb(v)},
   {id:'addsaw',  name:'Additive',     fam:'add',   a:'Partials',b:'Tilt',   fa:v=>String(1+Math.round(v*31)), fb:pct},
   {id:'addodd',  name:'Additive odd', fam:'add',   a:'Partials',b:'Tilt',   fa:v=>String(1+Math.round(v*31)), fb:pct},
   {id:'membrane',name:'Membrane',     fam:'add',   a:'Modes',   b:'Damp',   fa:v=>String(2+Math.round(v*10)), fb:pct},
@@ -4533,7 +4621,8 @@ const TYPES = [
 TYPES.push({id:'waves', name:'waves patch', fam:'wv', a:'', b:'', fa:pct, fb:pct});
 const TYPE = Object.fromEntries(TYPES.map(t => [t.id, t]));
 /* The two layer types built on Mutable Instruments code have generic names in the UI; the credit shows as the family tag's tooltip. */
-const LAYER_CREDIT = {plaits:'Macro osc: based on Plaits by Mutable Instruments (MIT)', elements:'Resonator: based on Elements by Mutable Instruments (MIT)'};
+const LAYER_CREDIT = {plaits:'Macro osc: based on Plaits by Mutable Instruments (MIT)', elements:'Resonator: based on Elements by Mutable Instruments (MIT)',
+  nkopl:'OPL3: Nuked OPL3 by Nuke.YKT (LGPL-2.1+), a separate replaceable module'};
 const FAMS = {std:'Standard', fm:'FM', add:'Additive', noise:'Noise', pl:'Macro', wv:'waves', smp:'Sample'};
 
 /* Mutable Instruments Plaits, Rings, Clouds and Elements (MIT, Emilie Gillet), Airwindows Density and
@@ -4842,6 +4931,7 @@ function makeOsc(L, sr, pre, gate){
         s(inc){ const a = sinT(p + I * pb), b = sinT(p * ratio + I * pa); pa = a; pb = b; p += inc; return (a + b) * 0.5; }}; }
     // The standardized FM models: Algorithm (a) and Feedback (b) on a shared multi-operator engine.
     case 'fm4': case 'fm6': case 'genesis': case 'sb': case 'arcade': return fmOsc(L, A, B, FM_MODELS[L.type]);
+    case 'nkopl': return nkOsc(L, sr, A, B, gate == null ? Infinity : gate);
     case 'opl': return oplOsc(L, sr, A, B, gate == null ? Infinity : gate);   // key-off at the gate (an ADSR layer); a one-shot never releases
     case 'addsaw': case 'addodd': { const n = 1 + Math.round(A*31), odd = L.type === 'addodd', rs = [], am = [], dm = [];
       for (let k = 0; k < n; k++){ const r = odd ? 2*k + 1 : k + 1; rs.push(r); am.push(Math.pow(r, -(0.4 + B*1.6))); dm.push(k * 3); }
@@ -9105,6 +9195,7 @@ const P = {
 { const onoff = (a, b) => v => v ? a : b, tlF = v => v ? '-' + (v * 0.75).toFixed(2).replace(/\.?0+$/, '') + ' dB' : '0 dB',
     rtF = v => v ? String(v) : 'Off', ks = ['Off', '3 dB/oct', '1.5 dB/oct', '6 dB/oct'];
   P.oAmD = {l:'Tremolo depth', min:0, max:1, c:'int', d:0, f:onoff('4.8 dB', '1 dB')}; P.oVbD = {l:'Vibrato depth', min:0, max:1, c:'int', d:0, f:onoff('14 cent', '7 cent')};
+  P.oDac = {l:'DAC', min:0, max:1, c:'int', d:0, f:onoff('Clean', 'YAC512')};   // OPL3 (Nuked) only: the chip's floating-point DAC, or none
   for (let k = 1; k <= 4; k++){ const d = OPL_OPD[k - 1], p = 'o' + k, nm = 'Op ' + k + ' ';
     P[p + 'M'] = {l:nm + 'Mult', min:0, max:15, c:'int', d:d[0], f:v => '×' + OPL_MULT[Math.round(v)]};
     P[p + 'W'] = {l:nm + 'Wave', min:0, max:7, c:'int', d:d[1], f:v => OPL_WAVES[Math.round(v)] + (v > 3 ? ' (OPL3)' : '')};
@@ -9557,19 +9648,19 @@ function audio(){
    If the Worker can't start (or a voice needs waves and the Worker couldn't load it), everything renders here
    as before. */
 const pend = [], padRev = [];
-const PW = {w:null, ready:false, wv:false, lx:false, ps:false, id:0, jobs:new Map()};
+const PW = {w:null, ready:false, wv:false, lx:false, ps:false, nk:false, id:0, jobs:new Map()};
 // LXR ENGINES: the Worker loads lxr/lxr-engine.js before the engine code (so XENG has the Firmware engines there too)
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=2';
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
 const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=14'];
-function rwStart(plMod, txMod, lxMod, psMod){
+function rwStart(plMod, txMod, lxMod, psMod, nkMod){
   try {
     const sc = [...document.scripts].find(x => x.textContent.includes('===ENGINE ' + 'START==='));
     const t = sc.textContent, A = t.indexOf('/* ===ENGINE ' + 'START=== */'), B = t.indexOf('/* ===ENGINE ' + 'END=== */');
     if (A < 0 || B < A) return;
     const glue = `
-var S = {bpm:120, lpb:4}, WVOK = false, LXOK = false, PSOK = false;
+var S = {bpm:120, lpb:4}, WVOK = false, LXOK = false, PSOK = false, NKOK = false;
 self.onmessage = async e => {
   const m = e.data;
   if (m.op === 'init'){
@@ -9580,7 +9671,8 @@ self.onmessage = async e => {
     try { if (m.wv && m.pl && m.tx){ importScripts(m.wv); if (self.WavesDSP){ WavesDSP.wasmInit({dspModule:m.pl, tfxModule:m.tx}); WV.ready = true; WVOK = true; } } } catch(err){ why('render worker waves engine', err); }
     try { if (m.lx && self.LxrCore){ LxrCore.attachModule(m.lx); LXOK = true; } } catch(err){ why('render worker LXR engine', err); }
     try { if (m.ps && self.PsynCore){ PsynCore.attachModule(m.ps); PSOK = true; } } catch(err){ why('render worker pump synths', err); }
-    postMessage({op:'ready', wv:WVOK, pl:!!PL, tx:!!TX, lx:LXOK, ps:PSOK, errs}); return;
+    try { if (m.nk){ nkAttach(await WebAssembly.instantiate(m.nk, {})); NKOK = true; } } catch(err){ nkAttach(null); why('render worker Nuked OPL3 wasm', err); }
+    postMessage({op:'ready', wv:WVOK, pl:!!PL, tx:!!TX, lx:LXOK, ps:PSOK, nk:NKOK, errs}); return;
   }
   if (m.op === 'irs'){ self.__thunderIR = m.v; return; }   // the song's impulse responses (Convolution reverb)
   if (m.op === 'render'){
@@ -9598,12 +9690,12 @@ self.onmessage = async e => {
     const w = new Worker(url); URL.revokeObjectURL(url);
     w.onmessage = e => {
       const m = e.data;
-      if (m.op === 'ready'){ if (m.errs) for (const x of m.errs) tpLog('render worker', x); PW.ready = !!(m.pl || !plMod) && !!(m.tx || !txMod); PW.wv = !!m.wv; PW.lx = !!m.lx; PW.ps = !!m.ps; try { if ((S.irs || []).some(Boolean)) w.postMessage({op:'irs', v:irsLive()}); } catch(e){ tpLog('render worker: impulse responses not sent', e); } if (PW.ready) prerender(); return; }
+      if (m.op === 'ready'){ if (m.errs) for (const x of m.errs) tpLog('render worker', x); PW.ready = !!(m.pl || !plMod) && !!(m.tx || !txMod); PW.wv = !!m.wv; PW.lx = !!m.lx; PW.ps = !!m.ps; PW.nk = !!m.nk; try { if ((S.irs || []).some(Boolean)) w.postMessage({op:'irs', v:irsLive()}); } catch(e){ tpLog('render worker: impulse responses not sent', e); } if (PW.ready) prerender(); return; }
       const j = PW.jobs.get(m.id); if (!j) return; PW.jobs.delete(m.id);
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -9611,7 +9703,7 @@ self.onmessage = async e => {
 function rwDown(){ PW.ready = false; try { PW.w && PW.w.terminate(); } catch(e){} PW.w = null; for (const j of PW.jobs.values()) j.no(new Error('worker')); PW.jobs.clear(); }
 // Can the Worker render this voice? (It has no waves engine if loading that failed.)
 // The Worker needs the waves engine for waves layers and for the module effects (MODFX); without it, those pads render here.
-const rwCan = v => PW.ready && PW.w && v.engine !== 'sf' && !(isLxV(v) && !PW.lx) && !(isPsV(v) && !PW.ps) && !(PW.wv === false && ((WV.doc && (isWlV(v) || v.layers.some(l => l.on && l.type === 'waves'))) || (v.fx || []).some(f => f && f.on && FX[f.type] && FX[f.type].mod)));
+const rwCan = v => PW.ready && PW.w && v.engine !== 'sf' && !(isLxV(v) && !PW.lx) && !(isPsV(v) && !PW.ps) && !(NK && !PW.nk && v.layers.some(l => l.on && l.type === 'nkopl')) && !(PW.wv === false && ((WV.doc && (isWlV(v) || v.layers.some(l => l.on && l.type === 'waves'))) || (v.fx || []).some(f => f && f.on && FX[f.type] && FX[f.type].mod)));
 // Renders a voice in the Worker: resolves to {data, st:[[fx index, peaks]…]}. Rejects when the Worker can't.
 function renderAsync(v, sr, hold, stages){
   if (!rwCan(v)) return Promise.reject(new Error('no worker'));
@@ -10508,12 +10600,13 @@ section('Resonator', ['eGeo','eBright','eDamp','ePos','eSpace'], s => {
 });
 const elResSec = secs.lastChild;
 // FM OPL: one operator's twelve registers at a time (Operator 1..4); operators 3 and 4 only matter in the 4-op connections
-let oplOp = 1, oplUpd = () => {};
-const oplMade = section('FM OPL', ['oAmD', 'oVbD'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
+let oplOp = 1, oplUpd = () => {}, nkNote = null, nkFailed = false;
+const oplMade = section('FM OPL', ['oAmD', 'oVbD', 'oDac'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
   const first = s.children[1], orow = el('div', 'segrow'); orow.append(el('span', null, 'Operator')); const og = el('div', 'seg'); orow.append(og); s.insertBefore(orow, first);
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => oplOp, v => { oplOp = v; oplUpd(); });
-  oplUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp; };
+  oplUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp; made.oDac.r.hidden = Lc().type !== 'nkopl'; };
   s.append(el('p', 'note', 'A Yamaha OPL2 / OPL3 style voice: Connection picks 2-op FM, 2-op AM or one of the four OPL3 4-op types; Feedback is op 1’s self-feedback. Each operator has the chip’s registers (op 1 modulates op 2; ops 3 and 4 only in the 4-op types). It runs at the chip’s 49716 Hz with its log-sine and exponent tables, so it keeps the chip’s 13-bit steps and its floor.'));
+  nkNote = el('p', 'note', ''); nkNote.hidden = true; s.append(nkNote);   // OPL3 (Nuked) layers: which chip this is
   oplUpd();
 });
 const oplSec = secs.lastChild;
@@ -15287,7 +15380,7 @@ function refreshLayer(){
   plSec.hidden = !isPl; elExSec.hidden = elResSec.hidden = !isEl; srcRows.a.r.hidden = srcRows.b.r.hidden = isPl || isEl || isWv;
   { const two = TWO_B[L.type], rb = srcRows.b; rb.r.classList.toggle('two', !!two); rb.host.hidden = !two;
     if (two){ rb.host.setAttribute('aria-label', T.b); if (rb.kind !== L.type){ rb.kind = L.type; rb.twoNames(two); } rb.seg(); } }
-  oplSec.hidden = L.type !== 'opl'; if (L.type === 'opl'){ oplEnsure(L); oplUpd(); }
+  { const isOpl = L.type === 'opl' || L.type === 'nkopl'; oplSec.hidden = !isOpl; if (isOpl){ oplEnsure(L); oplUpd(); } nkNote.hidden = L.type !== 'nkopl'; if (L.type === 'nkopl') nkNote.textContent = NK ? 'Chip: Nuked OPL3 v1.8 by Nuke.YKT (LGPL-2.1+), run as its own replaceable module (nuked-opl3/), at 49716 Hz through a sinc resampler; the DAC row picks the YAC512 chip DAC or none.' : (nkFailed ? 'The Nuked OPL3 module couldn’t load in this view, so this layer is silent.' : 'Loading the Nuked OPL3 module…'); }
   wtSec.hidden = L.type !== 'wavetable'; vintSec.hidden = L.type !== 'sample'; lpSec.hidden = L.type !== 'sample'; $('bEditSmp').hidden = !(L.type === 'sample' && L.sample && L.sample.data); $('bSyncLines').hidden = $('bEditSmp').hidden;
   wvSec.hidden = !isWv;
   if (isWv){ $('wvBus').value = String(L.wBus || 1); $('wvStat').textContent = wvStatus(); }
@@ -15825,7 +15918,7 @@ function randLayer(L, keepOn){
   const t = pick(TYPES.filter(t => t.id !== 'sample' && t.id !== 'grains')), fam = t.fam;
   Object.assign(L, freshLayer(), {on:true, type:t.id, a:Math.random(), b:Math.random(), level:rnd(0.5, 0.9)});
   L.tune = fam === 'noise' ? rint(-12, 24) : rint(-12, 30);
-  if (t.id === 'opl') oplRandom(L);
+  if (t.id === 'opl' || t.id === 'nkopl') oplRandom(L);
   if (Math.random() < 0.6){ L.pAmt = Math.round(rnd(2, 36)) * (Math.random() < 0.9 ? 1 : -1); L.pDec = Math.round(logr(8, 400)); }
   lnClear(L); L.atk = Math.round(logr(0.1, 8) * 10) / 10; L.hold = Math.random() < 0.25 ? Math.round(logr(1, 80)) : 0; L.dec = Math.round(logr(25, 900));
   if (Math.random() < 0.5){ L.lpCut = Math.round(logr(300, 16000)); L.lpRes = rnd(0, 0.7); L.lpEnv = rnd(0, 0.8); L.fDec = Math.round(logr(10, 600)); }
@@ -20075,7 +20168,7 @@ $('midiKeysSel').addEventListener('change', e => { releaseKeys(); midi.keys = +e
 moPorts(); miPorts();
 
 /* ---------- Plaits loader ---------- */
-const WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=14';
+const NUKED_WASM = 'nuked-opl3/nuked-opl3.wasm?v=1', WASM_DSP = 'waves/dsp/thunder-dsp.wasm', WASM_TFX = 'waves/dsp/tfx.wasm', PUMP_WASM = 'pump/pump.wasm?v=14';
 // Each wasm is decoded and compiled once and shared: the synth here, the waves engine and the render Worker.
 let plFailed = false;
 (async () => {
@@ -20089,6 +20182,9 @@ let plFailed = false;
   const lxP = typeof LxrCore !== 'undefined' ? LxrCore.load('lxr/lxr.wasm?v=1').catch(e => { console.warn('LXR engines', e); return null; }) : Promise.resolve(null);
   // …PUMP SYNTHS: pump/synth/pump-synth.wasm, compiled here and handed to the render Worker (as LXR's is)
   const psP = typeof PsynCore !== 'undefined' ? PsynCore.load('pump/synth/pump-synth.wasm?v=13').catch(e => { tpLog('pump synths wasm (the pump engines will be silent)', e); return null; }) : Promise.resolve(null);
+  // OPL3 (NUKED): nuked-opl3/nuked-opl3.wasm (LGPL-2.1+, its own module), compiled and instantiated here (no imports) and handed to the render Worker
+  const nkP = bytes(NUKED_WASM).then(async b => { const m = await WebAssembly.compile(b); nkAttach(await WebAssembly.instantiate(m, {})); return m; })
+    .catch(e => { nkFailed = true; tpLog('Nuked OPL3 wasm (OPL3 (Nuked) layers will be silent)', e); return null; });
   // …PUMP: the pump mastering effects (pump/pump.wasm), fetched alongside; effect nodes that asked for it get it now
   bytes(PUMP_WASM).then(async b => {
     if (WASM_PRECOMPILE) try { pumpWasmMod = await WebAssembly.compile(b); } catch(e){ pumpWasmMod = null; }   // compiled here, before any node gets it (they pass sound until it arrives, as before)
@@ -20112,9 +20208,9 @@ let plFailed = false;
     if (plMod) globalThis.__wlMods = {dsp:plMod, tfx:txMod};   // …WAVES LIVE: its nodes get the compiled modules
     try { if (globalThis.WavesDSP && WavesDSP.modsPrepare) WavesDSP.modsPrepare(); } catch(e){ tpLog('generators wasm prepare', e); }   // the Random/Function generators' wasm: compiled in the background here (the page's thread won't compile it on the spot)
   } catch(e){ console.warn('waves WebAssembly', e); }
-  const lxMod = await lxP, psMod = await psP;
-  if (typeof Worker !== 'undefined') rwStart(plMod, txMod, lxMod, psMod);
-  for (let i = 0; i < nslots(); i++){ const v = kit.voices[i]; if (v && v.layers.some(l => l.on && (l.type === 'plaits' || l.type === 'elements' || l.type === 'waves')) || (v.fx || []).some(f => f.on) || isLxV(v) || isPsV(v)) dirty[i] = true; }
+  const lxMod = await lxP, psMod = await psP, nkMod = await nkP;
+  if (typeof Worker !== 'undefined') rwStart(plMod, txMod, lxMod, psMod, nkMod);
+  for (let i = 0; i < nslots(); i++){ const v = kit.voices[i]; if (v && v.layers.some(l => l.on && (l.type === 'plaits' || l.type === 'elements' || l.type === 'waves' || l.type === 'nkopl')) || (v.fx || []).some(f => f.on) || isLxV(v) || isPsV(v)) dirty[i] = true; }
   refreshLayer(); renderFx();
   showCur(); renderStrip();
   prerender();   // the rest of the kit in idle moments, so the first PLAY doesn't render them all at once
@@ -29180,7 +29276,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 845;
+const BUILD = 846;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40377,6 +40473,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [846, '17 Dec', ['New layer engine OPL3 (Nuked), FM family: the FM OPL layer’s controls driving a real OPL3 chip emulation (Nuked OPL3 by Nuke.YKT, LGPL-2.1+, its own replaceable module). Same Connection / Feedback / Operator 1..4 fields as FM OPL; the chip’s own envelopes and waves.']],
   [845, '16 Dec', ['Flat grip, Song: the ○ zoom button sits in the middle of the Arrange view, the title SONG is no longer cut, and the rows / muted line runs to the right of it. Phrase and other screens: the Arrange panel leaves the same gap at its right as at its left, so the MST column is whole.']],
   [844, '16 Dec', ['Flat grip, ARRANGE DOCK: no box; a divider across the column at its top and one at its bottom, on the line under the phrase.']],
   [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],
