@@ -221,7 +221,7 @@ test('fields appear only on an OPN2 layer (nkoEnsure), one operator at a time in
   const L = { type: 'nkopn2' }; E.nkoEnsure(L); assert.equal(Object.keys(L).length, 1 + 4 + 44);
   for (const k of ['n1M', 'n1D', 'n1L', 'n1K', 'n1A', 'n1R', 'n1S', 'n1E', 'n1Q', 'n1T', 'n1G', 'n4G', 'nLfo', 'nAms', 'nFms', 'nDac']) assert.ok(k in L, k);
   assert.equal(E.freshLayer().n1M, undefined, 'other layers do not grow');
-  assert.match(html, /section\('FM OPN', \['nLfo', 'nAms', 'nFms', 'nDac'\]/);
+  assert.match(html, /section\('FM OPN', \['ynC', 'nLfo', 'nAms', 'nFms', 'nDac', 'ynD'\]/);
   assert.match(html, /P\.nDac = \{l:'DAC'/);
   const t = E.TYPES.find(x => x.id === 'nkopn2'); assert.ok(t && t.name === 'OPN2 (Nuked)' && t.fam === 'fm' && t.a === 'Algorithm' && t.b === 'Feedback');
   assert.equal(t.fb(1), 'FB 7'); assert.match(t.fa(1), /^ALG 7/); assert.match(t.fa(0), /^ALG 0/);
