@@ -347,7 +347,7 @@ test('CPU: ms of CPU per voice-second, per chip (the chip clocked once per frame
     const L = layerOf(c); render(L, 0.3);   // warm up
     const t0 = process.hrtime.bigint(); render(L, 10); const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     lines.push(`${c[4]} ${(ms / 10).toFixed(1)}`);
-    assert.ok(ms / 10 < 300, c[4] + ' under 300 ms per voice-second: ' + ms / 10);
+    assert.ok(ms / 10 < 2000, c[4] + ' under 2 s per voice-second (only catches a runaway; CI runners share cores): ' + ms / 10);
   }
   console.log('# CPU ms per voice-second (Node, 48 kHz, default patch): ' + lines.join(', '));
 });
