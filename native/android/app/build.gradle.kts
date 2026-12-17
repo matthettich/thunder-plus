@@ -103,7 +103,7 @@ dependencies {
 val copyWebAssets = tasks.register<Copy>("copyWebAssets") {
     from(repoRoot) {
         include("index.html", "manifest.webmanifest", "*.js")
-        include("chains/**", "waves/**", "core/**", "fonts/**", "icons/**", "sounds/**", "wavetables/**", "pump/**", "lxr/**")
+        include("chains/**", "waves/**", "core/**", "fonts/**", "icons/**", "sounds/**", "wavetables/**", "pump/**", "lxr/**", "nuked-opl3/**", "nuked-opn2/**", "nuked-opm/**", "ymfm/**", "chiplive/**")   // chip engines (web 846-852)
         exclude("lxr/src/**", "**/*.md", "**/node_modules/**")
     }
     // the beta's art replaces the stable icons the shell shows (notification, media session): the later `from` wins

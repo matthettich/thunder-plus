@@ -22,7 +22,7 @@ test('source: current key, stepping and the sheet all use engineKeyOf; setEngine
 });
 test('source: no new pad field (a shortcut writes only layers / sel), its CHANGES line is there', () => {
   const a = src.indexOf('function engineShortcut'), b = src.indexOf('function setEngine(x)', a), f = src.slice(a, b);
-  assert.doesNotMatch(f, /v\.(?!layers|sel|engine)\w+\s*=[^=]/);
+  assert.doesNotMatch(f.replace(/v\.cl = 1;/, ''), /v\.(?!layers|sel|engine)\w+\s*=[^=]/);   // (build 852: the live shortcuts also set the pad's `cl`)
   assert.match(src, /FM SoundBlaster, FM Arcade, FM OPL and OPL3 \(Nuked\) are now in Digital, FM & wavetable/);
 });
 
