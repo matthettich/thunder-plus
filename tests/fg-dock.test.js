@@ -114,7 +114,7 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
       assert.equal(await B.page.evaluate(() => getComputedStyle(document.getElementById('fgDock')).display), 'none');
     } finally { await B.close(); }
   });
-  // build 846 (owner, 16 Dec): the content is centred in the dock's free space; content taller than the space scrolls from the top
+  // build 848 (owner, 16 Dec): the content is centred in the dock's free space; content taller than the space scrolls from the top
   test('real page: MIX at the default split is centred in the dock body; FX / MOD content bigger than the space starts at the top and is reachable', opt, async () => {
     process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
     const geo = page => page.evaluate(() => { const d = document.getElementById('fgDock'), b = d.querySelector('.fgdb'), h = d.querySelector('.fgdh'), D = d.getBoundingClientRect(), top = h.getBoundingClientRect().bottom, bot = D.bottom - 1, R = [...b.children].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
@@ -294,7 +294,7 @@ test('build 840 source: measured need (no pixel constants), MIX floor, grip is a
   });
 }
 
-test('build 846 source: the dock body centres with auto margins; the empty-tile box takes no space when small; room is measured from the dock', () => {
+test('build 848 source: the dock body centres with auto margins; the empty-tile box takes no space when small; room is measured from the dock', () => {
   assert.match(src, /#fgDock \.fgdb\{[^}]*margin-block:auto\}/); assert.doesNotMatch(src.match(/#fgDock \.fgdb\{[^}]*\}/)[0], /justify-content:center|align-items:center/);
   assert.match(src, /#fgDock \.fgdfun\.sm\{visibility:hidden; flex:0 0 0;/); assert.match(src, /avail >= 60/);
 });
