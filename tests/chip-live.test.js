@@ -22,9 +22,9 @@ const rms = (a, i0, i1) => { let s = 0; for (let i = i0; i < i1; i++) s += a[i] 
 
 test('registered: live shortcuts in the picker next to the rendered ones, the worklet, cache list, one BUILD, CHANGES', () => {
   const src = read('index.html');
-  for (const [k, name, type] of [['LL:nkopl', 'OPL3 live', 'nkopl'], ['LL:nkopn2', 'OPN2 live', 'nkopn2'], ['LL:nkopm', 'OPM live', 'nkopm'], ['LL:ym', 'Chip live (ymfm)', 'ymopl']])
-    assert.match(src, new RegExp("'" + k + "':\\{type:'" + type + "'[^\\n]*live:1, name:'" + name.replace(/[()]/g, '\\$&') + "'"), k);
-  assert.match(src, /OPM live[^\n]*heavy/); assert.match(src, /OPN2 live[^\n]*heavy/);
+  for (const [k, name, type] of [['LL:nkopl', 'OPL3 sound card · Nuked · live', 'nkopl'], ['LL:nkopn2', 'OPN2 genesis · Nuked · live', 'nkopn2'], ['LL:nkopm', 'OPM arcade · Nuked · live', 'nkopm'], ['LL:ym', 'Chip switch · any chip · ymfm · live', 'ymopl']])
+    assert.match(src, new RegExp("'" + k + "':\\{type:'" + type + "'[^\\n]*live:1, name:" + (k === 'LL:ym' ? "'" + name + "'" : "chipName\\('" + name.split(' ')[0] + "', '" + (name.includes('Nuked') ? 'Nuked' : 'ymfm') + "', 'live'\\)")), k);   // (build 853: the names are built by chipName; tests/chip-labels.test.js checks the words)
+  assert.match(src, /'LL:nkopm'[^\n]*heavy/); assert.match(src, /'LL:nkopn2'[^\n]*heavy/);
   assert.equal((src.match(/^const BUILD = \d+;/gm) || []).length, 1);
   const b = +src.match(/^const BUILD = (\d+);/m)[1];
   assert.match(src, new RegExp("const CHANGES = \\[\\n  \\[" + b + ", '"));

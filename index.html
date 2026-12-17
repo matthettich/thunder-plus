@@ -11201,30 +11201,37 @@ const BU_SECS = [
 /* FM ENGINE SHORTCUTS (build 845): the chip / multi-op FM voices exist as LAYER TYPES; these entries in the engine picker are shortcuts to
    them, not engines. Picking one puts the pad on Layers with one layer of that type (engineShortcut). The key is 'L:' + the layer type, so a
    new FM layer type is one line here. Nothing is saved for them: the pad is simply Layers, so songs and the native app see no difference. */
+/* CHIP LABELS (build 853; owner, 17 Dec: "label the different opl synths so it's easy to tell which is live and which isn't ... and add a descriptor that helps me know which was used where"):
+   EVERY chip entry reads  <chip> <where it was used> · <backend> · <live | render>  (picker rows, the pad's engine button in short form, the CHIP LIVE chip switch).
+   Labels only: layer type ids, shortcut keys and saved fields are unchanged. One table, so a chip has the same descriptor everywhere. */
+const CHIP_USE = {OPL:'sound card', OPL2:'sound card', OPL3:'sound card', OPLL:'console / home computer', OPN:'home computer / arcade', OPNA:'home computer', OPNB:'arcade', OPN2:'genesis', OPN2C:'genesis', OPM:'arcade', OPZ:'synth'};
+const chipName = (chip, backend, mode) => chip + ' ' + CHIP_USE[chip] + ' · ' + backend + ' · ' + mode;   // the picker row
+const chipUse = chip => chip + ' ' + CHIP_USE[chip];   // chip + where it was used (the CHIP LIVE chip switch: it is ymfm and live already)
+const chipShort = (chip, backend, mode) => chip + ' ' + backend + ' · ' + mode;   // the same, shorter, for the pad's engine button (no descriptor)
 const ENGINE_SHORTCUTS = {
   'L:fm4':{type:'fm4', about:'4-operator FM, algorithms · Layers shortcut'}, 'L:fm6':{type:'fm6', about:'6-operator FM, DX-style algorithms · Layers shortcut'},
   'L:genesis':{type:'genesis', about:'Sega Genesis (YM2612) style FM · Layers shortcut'}, 'L:sb':{type:'sb', about:'Sound Blaster style FM · Layers shortcut'},
   'L:arcade':{type:'arcade', about:'arcade board FM · Layers shortcut'},
-  'L:opl':{type:'opl', tab:'FM OPL', about:'Yamaha OPL2 / OPL3 operators · Layers shortcut'},
-  'L:nkopl':{type:'nkopl', tab:'FM OPL', about:'real OPL3 chip emulation (Nuked) · Layers shortcut'},
+  'L:opl':{type:'opl', name:'FM OPL sound card · built-in · render', short:'FM OPL built-in · render', tab:'FM OPL', about:'Yamaha OPL2 / OPL3 operators · Layers shortcut'},
+  'L:nkopl':{type:'nkopl', name:chipName('OPL3', 'Nuked', 'render'), short:chipShort('OPL3', 'Nuked', 'render'), tab:'FM OPL', about:'real OPL3 chip emulation (Nuked) · Layers shortcut'},
   // CHIP LIVE (build 852): `live` shortcuts make the same layer and set the pad's `cl`: the chip then runs in the audio worklet (one chip, its own channels as voices)
-  'LL:nkopl':{type:'nkopl', live:1, name:'OPL3 live', tab:'FM OPL', about:'OPL3 (Nuked) played live: 18 voices (6 in 4-op), the chip in real time · about 1/20 of a laptop core'},
-  'L:nkopn2':{type:'nkopn2', tab:'FM OPN', about:'real YM2612 / YM3438 chip emulation (Nuked) · Layers shortcut'},
-  'LL:nkopn2':{type:'nkopn2', live:1, name:'OPN2 live', tab:'FM OPN', about:'OPN2 (Nuked) played live: 6 voices, the Genesis chip in real time · heavy on a phone: about 1/12 of a laptop core'},
-  'L:nkopm':{type:'nkopm', tab:'FM OPM', about:'real YM2151 chip emulation (Nuked) · Layers shortcut'},
-  'LL:nkopm':{type:'nkopm', live:1, name:'OPM live', tab:'FM OPM', about:'OPM (Nuked) played live: 8 voices, the YM2151 in real time · heavy: about 1/5 of a laptop core, likely too much for a phone (use Chip live (ymfm) there)'},
+  'LL:nkopl':{type:'nkopl', live:1, name:chipName('OPL3', 'Nuked', 'live'), short:chipShort('OPL3', 'Nuked', 'live'), tab:'FM OPL', about:'OPL3 (Nuked) played live: 18 voices (6 in 4-op), the chip in real time · about 1/20 of a laptop core'},
+  'L:nkopn2':{type:'nkopn2', name:chipName('OPN2', 'Nuked', 'render'), short:chipShort('OPN2', 'Nuked', 'render'), tab:'FM OPN', about:'real YM2612 / YM3438 chip emulation (Nuked) · Layers shortcut'},
+  'LL:nkopn2':{type:'nkopn2', live:1, name:chipName('OPN2', 'Nuked', 'live'), short:chipShort('OPN2', 'Nuked', 'live'), tab:'FM OPN', about:'OPN2 (Nuked) played live: 6 voices, the Genesis chip in real time · heavy on a phone: about 1/12 of a laptop core'},
+  'L:nkopm':{type:'nkopm', name:chipName('OPM', 'Nuked', 'render'), short:chipShort('OPM', 'Nuked', 'render'), tab:'FM OPM', about:'real YM2151 chip emulation (Nuked) · Layers shortcut'},
+  'LL:nkopm':{type:'nkopm', live:1, name:chipName('OPM', 'Nuked', 'live'), short:chipShort('OPM', 'Nuked', 'live'), tab:'FM OPM', about:'OPM (Nuked) played live: 8 voices, the YM2151 in real time · heavy: about 1/5 of a laptop core, likely too much for a phone (use Chip live (ymfm) there)'},
   // ymfm (build 851): one layer type per chip family; `init` is the layer fields the shortcut sets (the chip), `name` the picker's label
-  'L:ym-opl':{type:'ymopl', init:{yoC:0}, name:'OPL (ymfm)', tab:'FM OPL', about:'YM3526 (OPL), sine only, 2-op · ymfm · Layers shortcut'},
-  'L:ym-opl2':{type:'ymopl', init:{yoC:1}, name:'OPL2 (ymfm)', tab:'FM OPL', about:'YM3812 (OPL2, AdLib), 4 waves, 2-op · ymfm · Layers shortcut'},
-  'L:ym-opl3':{type:'ymopl', init:{yoC:2}, name:'OPL3 (ymfm)', tab:'FM OPL', about:'YMF262 (OPL3, Sound Blaster Pro 2 / 16), 8 waves, 4-op · ymfm · Layers shortcut'},
-  'L:ym-opll':{type:'ymopll', init:{a:3 / 15, b:0}, name:'OPLL (ymfm)', tab:'FM OPL', about:'YM2413 (MSX-MUSIC, Master System FM): 15 built-in instruments · ymfm · Layers shortcut'},
-  'L:ym-opn':{type:'ymopn', init:{ynC:0}, name:'OPN (ymfm)', tab:'FM OPN', about:'YM2203 (PC-88, arcade), no LFO · ymfm · Layers shortcut'},
-  'L:ym-opna':{type:'ymopn', init:{ynC:1}, name:'OPNA (ymfm)', tab:'FM OPN', about:'YM2608 (PC-98, PC-88VA) · ymfm · Layers shortcut'},
-  'L:ym-opnb':{type:'ymopn', init:{ynC:2}, name:'OPNB / Neo Geo (ymfm)', tab:'FM OPN', about:'YM2610 (Neo Geo, 4 FM channels) · ymfm · Layers shortcut'},
-  'L:ym-opn2':{type:'ymopn', init:{ynC:3}, name:'OPN2 / Genesis (ymfm)', tab:'FM OPN', about:'YM2612 (Sega Mega Drive / Genesis) · ymfm · Layers shortcut'},
-  'L:ym-opm':{type:'ymopm', init:{ymC:0}, name:'OPM (ymfm)', tab:'FM OPM', about:'YM2151 (arcade, X68000) · ymfm · Layers shortcut'},
-  'L:ym-opz':{type:'ymopm', init:{ymC:1}, name:'OPZ / TX81Z (ymfm)', tab:'FM OPM', about:'YM2414 (Yamaha TX81Z / DX11), 8 waves per operator · ymfm · Layers shortcut'},
-  'LL:ym':{type:'ymopl', types:YM_TYPES, init:{yoC:2}, live:1, name:'Chip live (ymfm)', tab:'FM OPL', about:'ymfm played live: pick the chip (OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM, OPZ) · light on the CPU'},
+  'L:ym-opl':{type:'ymopl', init:{yoC:0}, name:chipName('OPL', 'ymfm', 'render'), short:chipShort('OPL', 'ymfm', 'render'), tab:'FM OPL', about:'YM3526 (OPL), sine only, 2-op · ymfm · Layers shortcut'},
+  'L:ym-opl2':{type:'ymopl', init:{yoC:1}, name:chipName('OPL2', 'ymfm', 'render'), short:chipShort('OPL2', 'ymfm', 'render'), tab:'FM OPL', about:'YM3812 (OPL2, AdLib), 4 waves, 2-op · ymfm · Layers shortcut'},
+  'L:ym-opl3':{type:'ymopl', init:{yoC:2}, name:chipName('OPL3', 'ymfm', 'render'), short:chipShort('OPL3', 'ymfm', 'render'), tab:'FM OPL', about:'YMF262 (OPL3, Sound Blaster Pro 2 / 16), 8 waves, 4-op · ymfm · Layers shortcut'},
+  'L:ym-opll':{type:'ymopll', init:{a:3 / 15, b:0}, name:chipName('OPLL', 'ymfm', 'render'), short:chipShort('OPLL', 'ymfm', 'render'), tab:'FM OPL', about:'YM2413 (MSX-MUSIC, Master System FM): 15 built-in instruments · ymfm · Layers shortcut'},
+  'L:ym-opn':{type:'ymopn', init:{ynC:0}, name:chipName('OPN', 'ymfm', 'render'), short:chipShort('OPN', 'ymfm', 'render'), tab:'FM OPN', about:'YM2203 (PC-88, arcade), no LFO · ymfm · Layers shortcut'},
+  'L:ym-opna':{type:'ymopn', init:{ynC:1}, name:chipName('OPNA', 'ymfm', 'render'), short:chipShort('OPNA', 'ymfm', 'render'), tab:'FM OPN', about:'YM2608 (PC-98, PC-88VA) · ymfm · Layers shortcut'},
+  'L:ym-opnb':{type:'ymopn', init:{ynC:2}, name:chipName('OPNB', 'ymfm', 'render'), short:chipShort('OPNB', 'ymfm', 'render'), tab:'FM OPN', about:'YM2610 (Neo Geo, 4 FM channels) · ymfm · Layers shortcut'},
+  'L:ym-opn2':{type:'ymopn', init:{ynC:3}, name:chipName('OPN2', 'ymfm', 'render'), short:chipShort('OPN2', 'ymfm', 'render'), tab:'FM OPN', about:'YM2612 (Sega Mega Drive / Genesis) · ymfm · Layers shortcut'},
+  'L:ym-opm':{type:'ymopm', init:{ymC:0}, name:chipName('OPM', 'ymfm', 'render'), short:chipShort('OPM', 'ymfm', 'render'), tab:'FM OPM', about:'YM2151 (arcade, X68000) · ymfm · Layers shortcut'},
+  'L:ym-opz':{type:'ymopm', init:{ymC:1}, name:chipName('OPZ', 'ymfm', 'render'), short:chipShort('OPZ', 'ymfm', 'render'), tab:'FM OPM', about:'YM2414 (Yamaha TX81Z / DX11), 8 waves per operator · ymfm · Layers shortcut'},
+  'LL:ym':{type:'ymopl', types:YM_TYPES, init:{yoC:2}, live:1, name:'Chip switch · any chip · ymfm · live', short:'Chip switch ymfm · live', tab:'FM OPL', about:'ymfm played live: pick the chip (OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM, OPZ) · light on the CPU'},
 };
 // The picker key for a pad: its engine, or (on Layers with exactly one active layer of a shortcut's type) that shortcut, else 'layers'.
 function engineKeyOf(v){
@@ -11282,6 +11289,7 @@ const ENGINE_GROUPS = [
   const rest = [...all.values()].filter(e => !used.has(e[0])); if (rest.length) out.push(['More', rest]);
   ENGINE_GROUPS.length = 0; ENGINE_GROUPS.push(...out); }
 let engFit = () => {}, engFitDue = true;
+const engineBtnName = k => { const sc = ENGINE_SHORTCUTS[k]; return sc && sc.short ? sc.short : engineName(k); };   // the pad's engine button: the short form of a chip entry
 const engineName = k => { for (const [, es] of ENGINE_GROUPS) for (const e of es) if (e[0] === k) return e[1]; return k; };
 function engineStep(d){
   const all = ENGINE_GROUPS.flatMap(([, es]) => es.map(e => e[0]));
@@ -11302,9 +11310,9 @@ const ENGINE_LEVEL = -6;   // dB: where an engine starts on a pad (its Level row
 // The pad's other layers are switched off, not deleted (stepping through the list must not eat a stack); a slot a shortcut used before is reused.
 function engineShortcut(x, live){ const sc = ENGINE_SHORTCUTS[x]; if (sc) engineMake(sc, live); }
 // CHIP LIVE's chip switch (the ymfm chips, across the four layer types): [label, layer type, the layer's chip fields]
-const CL_CHIPS = [['OPL (YM3526)', 'ymopl', {yoC:0}], ['OPL2 (YM3812)', 'ymopl', {yoC:1}], ['OPL3 (YMF262)', 'ymopl', {yoC:2}], ['OPLL (YM2413)', 'ymopll', {a:3 / 15, b:0}],
-  ['OPN (YM2203)', 'ymopn', {ynC:0}], ['OPNA (YM2608)', 'ymopn', {ynC:1}], ['OPNB (YM2610)', 'ymopn', {ynC:2}], ['OPN2 (YM2612)', 'ymopn', {ynC:3}], ['OPN2C (YM3438)', 'ymopn', {ynC:4}],
-  ['OPM (YM2151)', 'ymopm', {ymC:0}], ['OPZ (YM2414)', 'ymopm', {ymC:1}]];
+const CL_CHIPS = [[chipUse('OPL') + ' (YM3526)', 'ymopl', {yoC:0}], [chipUse('OPL2') + ' (YM3812)', 'ymopl', {yoC:1}], [chipUse('OPL3') + ' (YMF262)', 'ymopl', {yoC:2}], [chipUse('OPLL') + ' (YM2413)', 'ymopll', {a:3 / 15, b:0}],
+  [chipUse('OPN') + ' (YM2203)', 'ymopn', {ynC:0}], [chipUse('OPNA') + ' (YM2608)', 'ymopn', {ynC:1}], [chipUse('OPNB') + ' (YM2610)', 'ymopn', {ynC:2}], [chipUse('OPN2') + ' (YM2612)', 'ymopn', {ynC:3}], [chipUse('OPN2C') + ' (YM3438)', 'ymopn', {ynC:4}],
+  [chipUse('OPM') + ' (YM2151)', 'ymopm', {ymC:0}], [chipUse('OPZ') + ' (YM2414)', 'ymopm', {ymC:1}]];
 const clChipIdx = L => CL_CHIPS.findIndex(([, t, f]) => t === L.type && (t === 'ymopll' || Object.keys(f).every(k => L[k] === f[k])));
 function clChipSet(i){   // the live pad's chip: within one layer type only the chip field changes (the patch stays), across types a fresh layer of that chip
   const c = CL_CHIPS[i], L = Lc(); if (!c || !isClV(V())) return;
@@ -11420,11 +11428,11 @@ function bassRandom(){
     b.addEventListener('click', engineSheet);
     // The button is as wide as the longest engine name, measured in this skin's font (again when fonts or skins change).
     const fit = () => { const t = b.textContent; let w = 0; b.style.width = 'auto';
-      for (const [, es] of ENGINE_GROUPS) for (const e of es){ b.textContent = e[1] + ' ▾'; w = Math.max(w, b.scrollWidth); }
+      for (const [, es] of ENGINE_GROUPS) for (const e of es){ b.textContent = engineBtnName(e[0]) + ' ▾'; w = Math.max(w, b.scrollWidth); }
       b.textContent = t; b.style.width = ''; if (w) grp.style.setProperty('--engw', Math.ceil(w + 2) + 'px'); };
     engFit = () => { if (b.offsetParent) fit(); else engFitDue = true; };
     try { document.fonts.ready.then(engFit); } catch(e){}
-    vEngUpd = () => { b.textContent = engineName(engineKeyOf(V())) + ' ▾'; }; vEngUpd();
+    vEngUpd = () => { b.textContent = engineBtnName(engineKeyOf(V())) + ' ▾'; b.title = 'Choose the engine this pad runs' + (engineBtnName(engineKeyOf(V())) !== engineName(engineKeyOf(V())) ? ' (now: ' + engineName(engineKeyOf(V())) + ')' : ''); }; vEngUpd();
   } else
   vEngUpd = makeSeg($('vEngSeg'), [['layers', 'Layers'], ['bass', 'Bass'], ['vox', 'Voice'], ['blip', 'Blip'], ['acid', 'Acid'], ['mach', 'Machine'], ['tone', 'Tone drum'], ['modal', 'Modal'], ['swarm', 'Swarm'], ['drift', 'Drift'], ['piano', 'Piano'], ['ep', 'Tine EP'], ['organ', 'Organ'], ['table', 'Table'], ['breath', 'Breath'], ['strings', 'Strings'], ['fmdrum', 'FM Drum'], ['wind', 'Wind'], ['phase', 'Phase'], ['partials', 'Partials'], ['skin', 'Skin'], ['chip', 'Chip'], ['vector', 'Vector'], ['scanned', 'Scanned'], ['resynth', 'Resynth'], ['bytebeat', 'Bytebeat'], ['sf', 'SoundFont']],
     () => engineKeyOf(V()), setEngine);
@@ -26980,7 +26988,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=852', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=853', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29932,7 +29940,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 852;
+const BUILD = 853;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41130,6 +41138,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
   [852, '17 Dec', ['The chip engines can now be played live. In the engine picker (Digital, FM & wavetable), next to the rendered chips: OPL3 live (Nuked), OPN2 live (Nuked), OPM live (Nuked) and Chip live (ymfm), which has a chip switch for OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM and OPZ. Like the hardware, one chip per pad, its own channels are the voices (OPL3 18, or 6 in 4-op; OPN2 6; OPM 8), the oldest note is stolen when they run out, and the chip\u2019s LFO is shared. The patch is the pad\u2019s FM OPL / OPN / OPM layer, so every control and preset works and an edit is heard at once, with no re-render. If the device cannot keep up (OPM live and OPN2 live are heavy), the pad plays its render, as the pump live engines do. Velocity is not used yet.']],
   [851, '17 Dec', ['New layer engines from ymfm (Aaron Giles, BSD-3-Clause, one replaceable module), FM family: OPL family (OPL / OPL2 / OPL3, with the chips’ limits: OPL sine only, OPL2 four waves, both 2-op), OPLL (the 15 built-in YM2413 instruments, or a custom one), OPN family (OPN, OPNA, OPNB, OPN2, YM3438) and OPM family (OPM, and the TX81Z’s OPZ with eight waves per operator). They use the FM OPL / OPN / OPM controls plus a Chip row, and a DAC row where the chip had a floating-point DAC. In the engine picker (Digital, FM & wavetable): OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB / Neo Geo, OPN2 / Genesis, OPM and OPZ / TX81Z (ymfm). New Synth presets: OPL2 (ymfm), OPLL (ymfm), OPNA (ymfm), OPZ (ymfm).']],
   [850, '17 Dec', ['New layer engine OPM (Nuked), FM family: a Yamaha YM2151 (arcade, X68000) or YM2164 voice from Nuked OPM (Nuke.YKT, LGPL-2.1+, its own replaceable module). New section FM OPM: Algorithm and Feedback, per operator Mult, Detune 1 / 2, Level, Rate scaling, Attack, Decay 1 / 2, Sustain, Release and Tremolo; LFO rate, wave, depth and sensitivity, an optional noise operator, a chip switch and a DAC choice (YM3012 or Clean). Also in the engine picker and as an OPM preset group of eight arcade-style patches.']],
