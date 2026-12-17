@@ -1,0 +1,6 @@
+/* freestanding stand-in: only ymfm's debug logging / wav writer call these; they are never reached (the wrapper defines no-op versions) */
+#pragma once
+#include <stddef.h>
+struct FILE;
+extern "C" { int printf(const char *, ...); int snprintf(char *, __SIZE_TYPE__, const char *, ...);
+  FILE *fopen(const char *, const char *); size_t fwrite(const void *, size_t, size_t, FILE *); int fclose(FILE *); int fseek(FILE *, long, int); }

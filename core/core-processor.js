@@ -693,7 +693,7 @@ class ThunderCore extends AudioWorkletProcessor {
     const k = this.kv[pad], lk = k && k.lk; if (!lk) return null;
     const key = t + ':' + pad + ':' + lk.kind + (j ? ':' + j : ''), proc = tcNodes().get(key); if (!proc) return null;
     let L = this.lnodes.get(key); if (!L || L.proc !== proc){ const old = L; L = {key, proc, pad, kind:lk.kind, vox:!!lk.vox, ps:!!lk.ps, n:1e6 + Math.floor(Math.random() * 1e5) * 10, lastOn:-1, cur:null, sylN:0, took:false};
-      if (L.ps) L.lanes = [0, 1, 2, 3].map(q => ({L, lane:q, n:L.n + q * 1e5, lastOn:-1, cur:null}));
+      if (L.ps) L.lanes = Array.from({length:lk.nl || 4}, (_, q) => ({L, lane:q, n:L.n + q * 1e5, lastOn:-1, cur:null}));   // (a live chip node has 18 note lanes: lk.nl, build 852)
       if (old) for (const A of this.engL) if (A) A.delete(old);
       (this.engL[t] || (this.engL[t] = new Set())).add(L);   // ENGINE TARGETS: the track's live nodes
       this.lnodes.set(key, L);
