@@ -7,7 +7,7 @@
 # Usage: sh dsp/nuked-opl3/build.sh
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
-clang --target=wasm32 -nostdlib -ffreestanding -O3 -msimd128 -fno-builtin -Wno-everything -I"$D/stub" -I"$D" \
+clang --target=wasm32 -nostdlib -ffreestanding -O3 -msimd128 -fno-builtin -Wno-everything -I"$D/stub" -I"$D" -I"$D/../chip-common" \
   -Wl,--no-entry -Wl,--export=nk_init -Wl,--export=nk_write -Wl,--export=nk_dac -Wl,--export=nk_kernel -Wl,--export=nk_step -Wl,--export=nk_render -Wl,--export=nk_out -Wl,--export=nk_chip -Wl,--export=nk_chip_out -Wl,--export=nk_dacq -Wl,--export=nk_rs_in -Wl,--export=nk_rs_block -Wl,--export-memory \
   -Wl,--strip-all -Wl,-z,stack-size=65536 -Wl,--initial-memory=1048576 \
   "$D/opl3.c" "$D/nuked_wasm.c" -o "$D/../../nuked-opl3/nuked-opl3.wasm"
