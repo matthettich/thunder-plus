@@ -114,6 +114,23 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
       assert.equal(await B.page.evaluate(() => getComputedStyle(document.getElementById('fgDock')).display), 'none');
     } finally { await B.close(); }
   });
+  // build 848 (owner, 16 Dec): the content is centred in the dock's free space; content taller than the space scrolls from the top
+  test('real page: MIX at the default split is centred in the dock body; FX / MOD content bigger than the space starts at the top and is reachable', opt, async () => {
+    process.env.PLAYWRIGHT = PW; const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const geo = page => page.evaluate(() => { const d = document.getElementById('fgDock'), b = d.querySelector('.fgdb'), h = d.querySelector('.fgdh'), D = d.getBoundingClientRect(), top = h.getBoundingClientRect().bottom, bot = D.bottom - 1, R = [...b.children].filter(e => e.offsetParent).map(e => e.getBoundingClientRect());
+      return {cy:(Math.min(...R.map(r => r.top)) + Math.max(...R.map(r => r.bottom))) / 2, sy:(top + bot) / 2, cx:(Math.min(...R.map(r => r.left)) + Math.max(...R.map(r => r.right))) / 2, dx:(D.left + D.right) / 2, first:Math.min(...R.map(r => r.top)) - b.getBoundingClientRect().top, left:Math.min(...R.map(r => r.left)) - b.getBoundingClientRect().left, st:b.scrollTop, sh:b.scrollHeight, ch:b.clientHeight}; });
+    const run = async (mode, extra, fn) => { const B = await boot({width:843, height:543, storage:{...base, 'thunderplus-fgdock-v1':mode, ...extra}, mobile:true, dpr:2.625});
+      try { await app(B.page, 'loadElectro();0'); await B.page.waitForTimeout(800);
+        await app(B.page, `setView('tracker'); go('phrase'); cTrack = 3; draw(); 0`); await B.page.waitForTimeout(600); await fn(B.page); } finally { await B.close(); } };
+    await run('mix', {}, async p => { const g = await geo(p); assert.ok(Math.abs(g.cy - g.sy) <= 2, `MIX centred vertically ${JSON.stringify(g)}`); assert.ok(Math.abs(g.cx - g.dx) <= 2, 'MIX centred horizontally');
+      for (const e of await p.evaluate(() => [...document.querySelectorAll('#fgDock .fgdms button')].map(b => { const r = b.getBoundingClientRect(), d = document.getElementById('fgDock').getBoundingClientRect(); return r.bottom <= d.bottom + 0.5 && r.left >= d.left && r.right <= d.right; }))) assert.ok(e, 'M / S inside'); });
+    await run('mix', {'thunderplus-fgdock-h-v1':'0.7'}, async p => { const g = await geo(p); assert.ok(Math.abs(g.cy - g.sy) <= 2 || g.cy < g.sy, 'MIX in a taller dock: centred, or with tiles below'); assert.ok(g.first >= 0); });
+    for (const mode of ['fx', 'mod']) await run(mode, {}, async p => {
+      await app(p, `{ const P = perfOf(), L = tgtList(3); P.lfo[3] = [0,1,2,3,4,5,6,7].map(i => ({id:L[1][0], sh:0, rt:3, dp:178})); } fgdApply(); 0`); await p.waitForTimeout(500);
+      await app(p, `{ const b = document.getElementById('fgDockB'); b.style.maxHeight = '60px'; } 0`); await p.waitForTimeout(100);
+      const g = await geo(p); assert.ok(g.sh > g.ch, `${mode}: content taller than the space ${JSON.stringify(g)}`); assert.equal(g.st, 0); assert.ok(g.first >= 0, `${mode}: nothing clipped above`); assert.ok(g.left >= 0, `${mode}: nothing clipped on the left`);
+      const f = await p.evaluate(() => { const b = document.getElementById('fgDockB'), c = b.firstElementChild, r = c.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.top >= q.top - 0.5 && r.left >= q.left - 0.5; }); assert.ok(f, `${mode}: first item reachable at scrollTop 0`); });
+  });
 }
 // BUILD 836 (owner, 15 Dec night): the dock is a section of its own (1 px box all round, inset, page background), its bottom sits on the line above the status line,
 // Arrange's focus frame goes round the part above the dock, and the empty space under the cards holds the current track's effect animations (build 840; they replaced the dogs).
@@ -125,7 +142,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
   assert.match(src, /new ResizeObserver\(\(\) => fgdGap\(\)\)/);
   assert.match(src, /:root\[data-unfold="flatgrip"\] body\.apfa #tArr\.fgd\{outline:0; position:relative\}/);
   assert.match(src, /body\.apfa #tArr\.fgd::after\{[^}]*bottom:calc\(var\(--fgdh, 0px\) \+ var\(--fgdg, 0px\) \+ 4px\); border:2px solid #9a63ff/);
-  assert.match(fg, /#fgDock \.fgdfun\{flex:1 1 0; min-height:0;/); assert.match(fg, /#fgDock \.fgdfun\.sm\{visibility:hidden\}/); assert.match(fg, /#fgDock \.fgdan canvas\{position:absolute;/); assert.doesNotMatch(fg, /\.fgdfun \.dogs/);
+  assert.match(fg, /#fgDock \.fgdfun\{flex:1 1 0; min-height:0;/); assert.match(fg, /#fgDock \.fgdfun\.sm\{visibility:hidden;/); assert.match(fg, /#fgDock \.fgdan canvas\{position:absolute;/); assert.doesNotMatch(fg, /\.fgdfun \.dogs/);
   assert.doesNotMatch(src, /fgdFunSvg/, 'no dogs clone in the dock');
   assert.match(src, /roots = \[\]; if \(stgKindNow === 'dogs' && !\$\('tStage'\)\.hidden\) roots\.push\(\$\('tStageDogs'\)\);/, 'the stage dogs are as before');
   assert.match(src, /function dkAnim\(col, f, now, lv\)\{[^\n]*\n[^\n]*\n[^\n]*fxAnimDraw\(A, f, now, lv, bx\.W, bx\.H\);/, 'the FX bar draws through fxAnimDraw');
@@ -135,7 +152,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
   assert.match(src, /const sp = isSpringFx\(f\), kind = sp \? '' : fxAnimKind\(f\)/);
   assert.match(src, /if \(fgdFunOn\) fgdFunFrame\(now\);/);
   assert.match(src, /function fgdFunWant\(\)\{ return animOn && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches; \}/);
-  assert.match(src, /fgdAn\.length > 0 && fgdFun\.clientHeight >= 60/);
+  assert.match(src, /fgdAn\.length > 0 && avail >= 60/);
   // measured when the content or size changed, never per frame
   assert.match(src, /if \(fgdSpaceDirty \|\| fgdFunWant\(\) !== fgdWantWas\)\{ fgdSpaceDirty = false;/);
 });
@@ -276,3 +293,8 @@ test('build 840 source: measured need (no pixel constants), MIX floor, grip is a
     } finally { await B.close(); }
   });
 }
+
+test('build 848 source: the dock body centres with auto margins; the empty-tile box takes no space when small; room is measured from the dock', () => {
+  assert.match(src, /#fgDock \.fgdb\{[^}]*margin-block:auto\}/); assert.doesNotMatch(src.match(/#fgDock \.fgdb\{[^}]*\}/)[0], /justify-content:center|align-items:center/);
+  assert.match(src, /#fgDock \.fgdfun\.sm\{visibility:hidden; flex:0 0 0;/); assert.match(src, /avail >= 60/);
+});
