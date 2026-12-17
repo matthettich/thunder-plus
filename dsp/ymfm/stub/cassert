@@ -1,0 +1,2 @@
+/* freestanding stand-in: ymfm's assert()s are compiled out */
+#define assert(x) ((void)0)

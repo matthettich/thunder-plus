@@ -1,0 +1,13 @@
+/* freestanding stand-in: ymfm's save / restore state uses vectors (never called here) */
+#pragma once
+#include <stddef.h>
+namespace std {
+template<class T> struct vector {
+    size_t size() const { return 0; }
+    bool empty() const { return true; }
+    void resize(size_t) {}
+    void push_back(const T &) {}
+    T *data() { return nullptr; }
+    T &operator[](size_t) { static T t; return t; }
+};
+}

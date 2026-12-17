@@ -189,7 +189,7 @@ test('lazy worklets: the gate is phones only, every loader records itself, and e
   assert.match(src, /if \(wkLazy\(\) && !bassLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
   assert.match(src, /\(wkLazy\(\) \? wkLiveWanted\(\) : kit\.voices\.some\(\(v, i\) => v && isLivePad\(i\)\)\)/, 'tStart waits for the live engines only when the song plays a live pad');
   assert.match(src, /if \(ac === ctx && wkLazy\(\)\) wkLiveEnsure\(true\); return null;/, 'a live note without its module loads it and plays the render');
-  assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');
+  assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\) \|\| isClV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');
 });
 test('lazy worklets: the saved Sequencer default is not a pick on a phone (aset.corePick), and an explicit pick is honoured', () => {
   const src = H.read('index.html');
