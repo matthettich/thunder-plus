@@ -572,6 +572,11 @@ RENDER SEED: done in build 824 (entry below).
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
+### 16 Dec, 17:25 MST: PICK UP HERE (beta = build 843; native = 9c95404 = web 843 + FM OPL native (#880) + live_midi test (#878); Android + desktop releases of 9c95404 dispatched 17:25 MST; newest out: Android beta 1550 = web 839, desktop 628 = web 839)
+- **Check:** the releases of 9c95404: send the owner the `native-android-beta-N` and `native-desktop-0.0.0-native.N` links (first app build with 840–843 and native FM OPL).
+- **Merged since 15:05:** #880 FM OPL native, #883 sync beta 843 into native, #884 handover, #885 inst-switch test without git (the git-based check failed in the native wasm job).
+- **Next:** the owner's device notes on 840–843 (punch list). Nothing else queued.
+
 ### 16 Dec, 15:05 MST: PICK UP HERE (beta = build 843; native = web 839 + #878 (live_midi test); Android beta 1550 = web 839; desktop 624 = native 6d18019 (web 837); desktop of native 8263ab5 (web 839) still queued on macOS)
 - **Open:** #883 sync beta 843 into native (web only; song golden unchanged): merge when every non-Mac Core job + test pass, then dispatch Native Android + Native desktop (release=true, ref native) and send the owner the `native-android-beta-N` / `native-desktop` links. #880 FM OPL native port (bit-exact parity 127/127 voices, 465/465 cases on Linux GCC): merge when non-Mac Core + test pass (its macOS jobs were cancelled once; re-run if they block), then it needs one more native release.
 - **Done today (owner's list 1–7):** 840 dock height + touch grip + FX animations (#877); 841 INST switch (#879); 842 Synth page tidy, owner chose proposal A (#881); 843 command stars, owner chose the main proposal (#882); live_midi at 0.10 = test-only, no MIDI-out bug (#878, merged into native: `THUNDER_TEST_LEAD` / `THUNDER_TEST_REFLEAD`, stuck-note check; native default lead is still 0.25 in `kDefaultLead`, the page sets 0.10); FM OPL native (#880, open).
