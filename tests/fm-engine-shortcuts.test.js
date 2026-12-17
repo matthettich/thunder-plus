@@ -1,4 +1,4 @@
-// FM ENGINE SHORTCUTS (build 846, owner 16 Dec): the Synth page's engine picker lists FM 4-op / 6-op / Genesis / SoundBlaster / Arcade / OPL under
+// FM ENGINE SHORTCUTS (build 847, owner 16 Dec): the Synth page's engine picker lists FM 4-op / 6-op / Genesis / SoundBlaster / Arcade / OPL under
 // "Digital, FM & wavetable". They are shortcuts to LAYER TYPES (no new engine, no new pad field). Source asserts + real-page checks (TP_BROWSER_TESTS=1).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
@@ -20,11 +20,10 @@ test('source: current key, stepping and the sheet all use engineKeyOf; setEngine
   assert.match(src, /function engineStep\(d\)\{[^]*engineKeyOf\(V\(\)\) !== 'layers'/);
   assert.doesNotMatch(src, /isBassV\(V\(\)\) \? 'bass' : isVoxV\(V\(\)\) \? 'vox'/, 'no second copy of the current-engine chain');
 });
-test('source: no new pad field (a shortcut writes only layers / sel), build 846 is in BUILD, sw.js and CHANGES', () => {
+test('source: no new pad field (a shortcut writes only layers / sel), its CHANGES line is there', () => {
   const a = src.indexOf('function engineShortcut'), b = src.indexOf('function setEngine(x)', a), f = src.slice(a, b);
   assert.doesNotMatch(f, /v\.(?!layers|sel|engine)\w+\s*=[^=]/);
-  assert.match(src, /const BUILD = 846;/); assert.match(src, /\[846, '16 Dec'/);
-  const sw = require('./helpers').read('sw.js'); assert.match(sw, /thunderplus-v846/); assert.match(sw, /core\/seq-core\.js\?v=846-/);
+  assert.match(src, /FM SoundBlaster, FM Arcade, FM OPL and OPL3 \(Nuked\) are now in Digital, FM & wavetable/);
 });
 
 const st = { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' };
