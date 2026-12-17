@@ -44,7 +44,7 @@ function engine() {
   ctx.globalThis = ctx; ctx.self = ctx;
   // `cur` / `V` / `isSyn` / `changed` / `refreshAll` are the page's; the preset functions only touch them when `quiet` is false.
   const stub = 'let __cur = null; const V = () => __cur; const cur = 0; const GM_FONT = {id:"gm"}; const sfPreparePad = () => ({then(){}});\n';
-  const tail = '\n;globalThis.__E = {XUI, XENG, TYPES, BASS_PRE, BLIP_PRE, VOX_PRE, fvp, flp, factoryKit, mkVoice, renderVoice, PD, PS, PE, normX, normBass, normBlip, normVox, oplOsc, oplOut, oplPatch, oplMode, oplFb, OPL_MULT, OPL_WAVES, OPL_MODES, OPL_PRESETS, OPL_T, OPL_RATE, makeOsc, freshLayer,\n' +
+  const tail = '\n;globalThis.__E = {XUI, XENG, TYPES, BASS_PRE, BLIP_PRE, VOX_PRE, fvp, flp, factoryKit, mkVoice, renderVoice, PD, PS, PE, normX, normBass, normBlip, normVox, oplOsc, oplOut, oplPatch, nkAttach, nkOsc, nkRegs, nkPitch, oplMode, oplFb, OPL_MULT, OPL_WAVES, OPL_MODES, OPL_PRESETS, OPL_T, OPL_RATE, makeOsc, freshLayer,\n' +
     ' bassPreset, blipPreset, voxPreset, xPreset, ENGINE_LEVEL, moreDrumPresets, newDrumPresets: typeof moreDrumPresets2 === "function" ? moreDrumPresets2 : null, drumKits, drumKitGroups, DRUM_TYPES, kitVoices: typeof kitVoices === "function" ? kitVoices : null, setSeed: n => { _seed = n >>> 0; }, setCur: v => { __cur = v; }};';
   vm.runInContext(stub + sources() + tail, ctx, { filename: 'index.html(engine)' });
   return (_ctx = ctx.__E);
@@ -55,12 +55,13 @@ const DRUM_ENGINES = new Set(['tone', 'fmdrum', 'skin', 'breath', 'blip']);
 const NOT_COVERED = [
   { what: 'pump synths (pmono, ppoly, pcoil, porbit, pfold, pgloss, ptract, pstrike, pboing, px0x, plife, pfreeze, pwob, pacid, pkit, pmodal, pphase, pprism, pvector, pzip, pbreak and live twins)', reason: 'wasm (pump/synth/pump-synth.wasm); already hashed by tests/pump-synth.test.js and tests/golden/pump-synth.json' },
   { what: 'LXR drum voices (lxdrum, lxsnare, lxcym, lxhat), also inside ELECTRO.thunder', reason: 'lxr/lxr.wasm needs the lxr-engine.js glue loaded and a compiled module; no existing test loads it in Node, so it is not covered here (the sweep covers it in Chrome)' },
+  { what: 'layer type nkopl (OPL3 (Nuked))', reason: 'needs nuked-opl3/nuked-opl3.wasm attached (nkAttach); covered by tests/nuked-opl3.test.js' },
   { what: 'layer types plaits and elements, and wasm-backed layer presets', reason: 'need thunder-dsp.wasm (PL / TX), which the page instantiates; no Node loader exists in the tests' },
   { what: 'layer type waves and engine wavesl (waves live)', reason: 'need the waves engine (waves/waves-worklet.js, WavesDSP) and a patch; covered by tests/waves.test.js' },
   { what: 'engine sf (SoundFont / General MIDI)', reason: 'needs the 24 MB SF3 decoded by Web Audio decodeAudioData; the page renders it' },
   { what: 'layer types sample, grains, pwm, and resynth / table with imported data', reason: 'need sample or wavetable data from the song or a file; Resynth is covered through its built-in demo analysis, Table through its default tables' },
 ];
-const NEEDS_DATA_TYPES = new Set(['plaits', 'elements', 'waves', 'sample', 'grains', 'pwm']);
+const NEEDS_DATA_TYPES = new Set(['nkopl', 'plaits', 'elements', 'waves', 'sample', 'grains', 'pwm']);
 
 function listVoices() {
   const E = engine(), out = [], seen = new Map();
