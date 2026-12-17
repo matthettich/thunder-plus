@@ -569,6 +569,11 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 RENDER SEED: done in build 824 (entry below).
 
+### 16 Dec, evening: build 845, Flat grip Arrange header on Song + right gap in the side panel (owner; branch `beta-fg-arr-header`)
+- Song (843x543 touch): the header is a grid `1fr | 44px | 1fr` so the ○ (`#tArrZf`) is at the centre of the Arrange view (was 243–287 px, right after the title; now 400–444, centre 421.5 = view centre); the title SONG is whole (scrollWidth 29 = clientWidth); the rows / muted line sits right of the circle (448–621, ends with … because it is long). CSS in the Flat grip block after the build 830 rules (`body.arrvis.asong #tArr .tahd`).
+- Phrase / Inst (Arrange as side panel): new `--arxr:4px` on `#tArr` adds to the rows' right padding (`.tath`, `.tagrid .ar`, `.tagp`); `arrSize()` subtracts it so all columns still fit at fit zoom (scrollWidth = clientWidth). The MST label (`.tagp b.gx`) spreads 5 px each side so "MST" is whole; its right edge is 6 px from the panel edge = the left gap (row numbers start 6 px in). Before: MST text ended at 366.8 against the divider (clipped). The Phrase header (178–367) is unchanged (circle still centred, clear of PIN). Other layouts untouched (all CSS is under `data-unfold="flatgrip"`; the one arrSize change reads 0 elsewhere).
+- Tests: `tests/unfold-flatgrip.test.js` (right gap = left gap ±2, MST whole, no sideways clipping; Song circle centre ±4, title not clipped).
+- [ ] Fold 8 unfolded: Song ○ centred, title SONG not cut; Phrase: Arrange has the same gap right as left, MST column whole.
 ### 16 Dec, 08:50: build 839, Song keys in Flat grip (owner)
 - On the Song screen in Flat grip the ‹ › (prev / next) keys are gone (owner: not needed there); the other screens keep them in their places. CLN ↓ moved from the left block to the right block, right under CLN (column 7, row 51/69). Tests: tests/unfold-flatgrip.test.js Song asserts updated.
 - [ ] Fold 8 unfolded, Song: no ‹ › keys; CLN ↓ directly under CLN; nothing else moved.
