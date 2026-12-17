@@ -31,6 +31,10 @@ target_sources(thunder_core PRIVATE src/engine/bass_core.cpp src/engine/vox_core
 target_sources(thunder_core PRIVATE src/render/pads_snap.cpp)   # U37 P1: the pads-and-chop snapshot with deferred free
 target_sources(thunder_core PRIVATE src/render/stretch.cpp)     # n1/live-stretch: the synced stretch (stretchData / oldschoolData), rendered on the control side
 target_sources(thunder_core PRIVATE src/live/live_host.cpp src/live/live_api.cpp)    # U37 P2: the real-time song host (built WITH exceptions: the control side catches std::bad_alloc, see below); P5: its C API (thunder_live_*, include/thunder/live.h)
+# The chip layers (nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm): the Nuked cores as SHARED libraries (LGPL-2.1+, replaceable), ymfm static (BSD-3); see chips/CMakeLists.txt
+add_subdirectory(chips)
+target_sources(thunder_core PRIVATE src/engine/layer_chips.cpp src/engine/chip_nuked.cpp src/engine/chip_ymfm.cpp)
+target_link_libraries(thunder_core PUBLIC nuked_opl3 nuked_opn2 nuked_opm thunder_ymfm)
 target_sources(thunder_core PRIVATE src/engine/layer_u24.cpp src/engine/layer_fm.cpp src/engine/layer_add.cpp src/engine/layer_karplus.cpp src/engine/layer_formant.cpp)   # U24: FM / additive / karplus / vosim / formant layers
 # U32: the SoundFont / GM player (SF2 / SF3 parse, Vorbis decode through the pinned stb_vorbis, zones and modulators, the pad render and the live note)
 add_subdirectory(sf)

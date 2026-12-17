@@ -172,3 +172,17 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 `prepare-stb.sh` makes the patched copy the host builds compile (see `docs/port/U32-NOTES.md` for each patch and the input that triggers it; none while the file is empty of patches).
 The decoder runs at font load / preparation time, never on the audio thread; the host hands the bytes in (nothing in the core opens a file).
+
+## Chip emulators (the chip layers nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm; 17 Dec 2026)
+Copied UNCHANGED from the web app's `dsp/` folders (`origin/beta-ymfm`, web build 851), because the layers must render bit-exactly like the web app's wasm modules built from those same files. The commits are the upstream commits whose files are byte-identical
+to the copies (checked on 17 Dec by comparing the git blob hashes of every file with the upstream repository at that commit; the web repository records no commit for the Nuked cores). Not fetched by `fetch.sh`: the sources are in this repository.
+
+| Upstream | Commit (full) | Licence | Files (all in this folder, unmodified) | In `thunder_core`? |
+|---|---|---|---|---|
+| nukeykt/Nuked-OPL3 (v1.8; HEAD "mixer latch slot seem to be mixed up between left and right channels") | `267ec689abd2792469698a85bec1ebb4d57254ce` | LGPL-2.1-or-later (`nuked-opl3/LICENSE`; the file header says "version 2.1 of the License, or (at your option) any later version") | `nuked-opl3/opl3.c`, `opl3.h`, `LICENSE` | no: its own SHARED library `nuked_opl3`, linked dynamically (`core/chips/CMakeLists.txt`) |
+| nukeykt/Nuked-OPN2 (v1.0.9) | `335747d78cb0abbc3b55b004e62dad9763140115` | LGPL-2.1-or-later (`nuked-opn2/LICENSE`) | `nuked-opn2/ym3438.c`, `ym3438.h`, `LICENSE` | no: SHARED library `nuked_opn2` |
+| nukeykt/Nuked-OPM (v1.0, "lfo apply fix 2") | `f209e6ed3712032b641d53ce8fb24824eae6adc3` | LGPL-2.1-or-later (`nuked-opm/LICENSE`) | `nuked-opm/opm.c`, `opm.h`, `LICENSE` | no: SHARED library `nuked_opm` |
+| aaronsgiles/ymfm | `7c14828549bcfc0fde5347aa32518eb25386d68b` | BSD-3-Clause (`ymfm/LICENSE`: "Copyright (c) 2021, Aaron Giles") | `ymfm/src/*` (22 files), `ymfm/LICENSE`, and `ymfm/inst_opl.cpp`, `ymfm/inst_opn.cpp` (the web build's own instantiation units, copied as they are) | yes (permissive): static library `thunder_ymfm`; three small instantiation units of ours (`core/chips/ymfm_inst_opm.cpp`, `_opz.cpp`, `_opll.cpp`) |
+
+Thunder Plus's own wrappers (the web's `nuked_wasm.c` / `ymfm_wasm.cpp` / `chip_resample.h` in C++): `core/src/engine/chip_nuked.cpp`, `chip_ymfm.cpp`, `layer_chips.cpp`. Reference for every render: the web app's own `.wasm` builds of the same sources (`engine-chip-dump.mjs`,
+`tests/golden/engine_chip_golden.inc`, bit-exact). The Nuked libraries are built with `-ffp-contract=off` and without warnings-as-errors. The `THUNDER_SANITIZE` build was not run on them here: if UBSan flags the unmodified upstream code, build these targets with `-fno-sanitize=undefined` (do not edit the sources).

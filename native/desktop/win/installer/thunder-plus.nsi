@@ -1,6 +1,6 @@
 ; n1/win-installer: the per-user Windows installer for the native desktop shell (NSIS 3, Unicode). No administrator rights: everything goes under the user's profile and HKCU.
 ; Build (CI does this in .github/workflows/native-desktop.yml, windows job; makensis also runs on Linux for a syntax check):
-;   makensis -DSRC=<folder with Thunder Plus.exe, WebView2Loader.dll, web\...> -DVERSION=<text> -DOUTFILE=<setup.exe> thunder-plus.nsi
+;   makensis -DSRC=<folder with Thunder Plus.exe, WebView2Loader.dll, nuked_opl3.dll, nuked_opn2.dll, nuked_opm.dll, web\...> -DVERSION=<text> -DOUTFILE=<setup.exe> thunder-plus.nsi
 ; The .thunder association is NOT written here: the installed exe does it (`Thunder Plus.exe --register-file-type`, win/main_win.cpp + shared/file_assoc.h), so there is one source of truth for the keys.
 ; Uninstall removes the files, the Start menu shortcut and (through `--unregister-file-type`) the association; the user's data (AppData: audio.json, settings, projects) is never touched.
 ; The Microsoft Edge WebView2 Evergreen runtime is assumed present (it ships with Windows 11 and current Windows 10); only WebView2Loader.dll travels in the folder, as in the zip. The shell shows a message if the runtime is missing.
@@ -46,6 +46,9 @@ Section "Install"
   ; only the app (the build folder also holds the test programs and .lib files, which are not shipped); keep in step with the Uninstall section and the zip step in native-desktop.yml
   File "${SRC}\${EXENAME}"
   File "${SRC}\WebView2Loader.dll"
+  File "${SRC}\nuked_opl3.dll"   ; the chip layers' LGPL cores, shared libraries beside the exe (replaceable)
+  File "${SRC}\nuked_opn2.dll"
+  File "${SRC}\nuked_opm.dll"
   File /r "${SRC}\web"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -81,6 +84,9 @@ Section "Uninstall"
   ; The user's data lives in AppData and stays. Keep this list in step with the install section (the zip's contents: exe, WebView2Loader.dll, web\).
   Delete "$INSTDIR\${EXENAME}"
   Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\nuked_opl3.dll"
+  Delete "$INSTDIR\nuked_opn2.dll"
+  Delete "$INSTDIR\nuked_opm.dll"
   RMDir /r "$INSTDIR\web"
   Delete "$INSTDIR\Uninstall.exe"
   ; non-recursive: removed only if now empty

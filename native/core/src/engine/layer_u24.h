@@ -75,9 +75,12 @@ struct U24Opl {
 };
 void u24_opl_tables();   // builds the tables (idempotent, thread-safe); eng_init() calls it
 
+struct ChipLayer;   // layer_chips.h: the chip layers (nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm), heap-held (a chip is large)
 struct U24Osc {
   LType t = LType::Other;
   U24Fm fm; U24FmOp fo; U24Add add; U24Karplus ks; U24Formant fmt; U24Vosim vs; U24Opl opl;
+  ChipLayer* chip = nullptr;
+  U24Osc() = default; U24Osc(const U24Osc&) = delete; U24Osc& operator=(const U24Osc&) = delete; ~U24Osc();
   void init(const EngLayer& L, double sr, EngRng& R, double gate = INFINITY);
   void blk(double t, double env, double inc);
   double s(double inc, EngRng& R);

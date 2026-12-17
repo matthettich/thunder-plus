@@ -229,6 +229,15 @@ if(THUNDER_DESKTOP_SHELL)
     set_target_properties(ThunderPlus PROPERTIES OUTPUT_NAME "Thunder Plus" MACOSX_BUNDLE_BUNDLE_NAME "Thunder Plus" MACOSX_BUNDLE_ICON_FILE "AppIcon" MACOSX_BUNDLE_GUI_IDENTIFIER "com.matthettich.thunderplus.native"
       MACOSX_BUNDLE_SHORT_VERSION_STRING "${THUNDER_APP_VERSION}" MACOSX_BUNDLE_BUNDLE_VERSION "${THUNDER_APP_VERSION}" MACOSX_BUNDLE_INFO_STRING "Thunder Plus (native shell, unsigned)")
     tpd_bundle_web(ThunderPlus "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>/Resources/web")
+    # The chip layers' LGPL cores (nuked_opl3 / nuked_opn2 / nuked_opm, docs/port/IF-SOLD.md) are dylibs inside the bundle: Contents/Frameworks, found through @executable_path/../Frameworks (the build tree's own RPATH entry stays, for a
+    # run from the build folder). A user can swap one for a rebuilt copy (mac/Thunder.entitlements: library validation is off for that).
+    if(NOT THUNDER_CHIPS_STATIC)
+      set_property(TARGET ThunderPlus APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+      add_custom_command(TARGET ThunderPlus POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>/Frameworks"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:nuked_opl3> $<TARGET_FILE:nuked_opn2> $<TARGET_FILE:nuked_opm> "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>/Frameworks"
+        COMMENT "Frameworks: the Nuked chip cores" VERBATIM)
+    endif()
     # H7: the audio input needs NSMicrophoneUsageDescription in Info.plist (macOS asks the person the first time an input opens; without the key the open is refused). PlistBuddy runs after the plist is written.
     add_custom_command(TARGET ThunderPlus POST_BUILD
       COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/mac/add_mic_key.sh" "$<TARGET_BUNDLE_CONTENT_DIR:ThunderPlus>"

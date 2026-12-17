@@ -3,6 +3,7 @@
 
 #include <cstring>
 
+#include "engine/layer_chips.h"
 #include "rt/jsmath.h"
 
 namespace thunder {
@@ -19,8 +20,10 @@ inline bool isFmOp(LType t) { return t >= LType::Fm4 && t <= LType::Arcade; }
 inline bool isAdd(LType t) { return t >= LType::Addsaw && t <= LType::Chord; }
 }  // namespace
 
-bool u24_is(LType t) { return t >= LType::Fm2 && t <= LType::Opl; }
+bool u24_is(LType t) { return t >= LType::Fm2 && t <= LType::Ymopm; }   // (Opl, then the chip layers Nkopl .. Ymopm)
+U24Osc::~U24Osc() { chip_layer_free(chip); }
 LType u24_layer_type(const char* name, size_t n) {
+  { const LType c = chip_layer_type(name, n); if (c != LType::Other) return c; }
   for (const Name& e : kNames) if (std::strlen(e.s) == n && std::memcmp(e.s, name, n) == 0) return e.t;
   return LType::Other;
 }
@@ -38,12 +41,14 @@ void U24Osc::init(const EngLayer& L, double sr, EngRng&, double gate) {
   else if (t == LType::Formant) fmt.init(A, B);
   else if (t == LType::Vosim) vs.init(A, B);
   else if (t == LType::Opl) opl.init(L, sr, A, B, gate);
+  else if (chip_is(t)) { chip_layer_free(chip); chip = chip_layer_new(L, sr, gate); }   // (nullptr: out of memory: silent)
 }
 void U24Osc::blk(double tm, double env, double inc) {
   if (isFm(t)) fm.blk(env);
   else if (isFmOp(t)) fo.blk(env);
   else if (isAdd(t)) add.blk(tm, env, inc);
   else if (t == LType::Opl) opl.blk(inc);
+  else if (chip_is(t)) chip_layer_blk(chip, inc);
 }
 double U24Osc::s(double inc, EngRng& R) {
   if (isFm(t)) return fm.s(inc);
@@ -52,6 +57,7 @@ double U24Osc::s(double inc, EngRng& R) {
   if (t == LType::Karplus) return ks.s(inc, R);
   if (t == LType::Formant) return fmt.s(inc);
   if (t == LType::Opl) return opl.s();
+  if (chip_is(t)) return chip_layer_s(chip);
   return vs.s(inc);
 }
 

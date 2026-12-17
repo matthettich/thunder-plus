@@ -38,6 +38,18 @@ if(APPLE)
   add_compile_options(-funwind-tables)
 endif()
 
+# CHIP LAYERS: the Nuked chip cores are SHARED libraries (LGPL-2.1+, replaceable; core/chips/CMakeLists.txt). Linux and macOS find them through the build tree's RPATH (the macOS shell also copies them into its bundle's
+# Contents/Frameworks, desktop/CMakeLists.txt); Android's Gradle packages every shared library target of the CMake project. Windows finds a DLL only beside the .exe (or on PATH): every executable of this build gets
+# the three DLLs copied next to it after it is linked (and is built after them), tests and the shell alike. (CMake's own add_executable stays reachable as _add_executable.)
+if(WIN32 AND NOT THUNDER_CHIPS_STATIC)
+  function(add_executable name)
+    _add_executable(${ARGV})
+    if(NOT ARGV1 STREQUAL "IMPORTED" AND NOT ARGV1 STREQUAL "ALIAS")
+      add_dependencies(${name} nuked_opl3 nuked_opn2 nuked_opm)
+      add_custom_command(TARGET ${name} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:nuked_opl3> $<TARGET_FILE:nuked_opn2> $<TARGET_FILE:nuked_opm> $<TARGET_FILE_DIR:${name}> VERBATIM)
+    endif()
+  endfunction()
+endif()
 add_subdirectory(core)
 # W-LXR (overnight 1 Dec): the Windows desktop shell is built with cl.exe, which cannot compile the GNU C firmware, so ELECTRO's drum pads (lxsnare) made the whole song fall back to the page's engine there
 # (test_desktop_song_corpus showed it). As for the effects (W-TFX) and pump (W-PUMP): a clang-cl configure builds the module when asked (THUNDER_LXR_CLANGCL=ON; off by default, so the Core clang-cl job is

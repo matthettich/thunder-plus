@@ -15,6 +15,30 @@ inline double lnum(Json j, std::string_view k) { Json v = j.get(k); if (v.missin
 inline bool unitL(Json j, std::string_view k) { Json v = j.get(k); return v.isStr() && v.asStr() == "l"; }
 }
 
+// The chip layers' fields (index.html OPL_FIELDS / OPN_FIELDS / OPM_FIELDS, ymoEnsure / ymnEnsure / ymmEnsure). A key that is absent or null keeps the JS's default (NaN here); the few the JS reads as `+x` (ymInt: the chip
+// pickers yoC / ynC / ymC, the OPZ waves m1W..m4W) read a saved null as 0, as `+null` is.
+namespace {
+inline void numPlus(Json j, std::string_view k, double& d) { Json v = j.get(k); if (v.missing()) return; if (v.isNull()) d = 0; else if (v.isNum()) d = v.asNum(); else if (v.isBool()) d = v.asBool() ? 1 : 0; }
+}
+void eng_layer_chip_from_json(EngLayer& L, Json j) {
+  const LType t = L.type; EngChip& C = L.chip;
+  if (t == LType::Nkopl || t == LType::Ymopl || t == LType::Ymopll) {   // the FM OPL operators (o1M..o4V, oAmD, oVbD) and the DAC / chip pickers
+    static const char* const kK = "MWLKADSREQTV"; num(j, "oAmD", L.opl.oAmD); num(j, "oVbD", L.opl.oVbD);
+    for (int k = 0; k < 4; k++) for (int i = 0; i < 12; i++) { const char key[4] = {'o', (char)('1' + k), kK[i], 0}; num(j, key, L.opl.op[k][i]); }
+    num(j, "oDac", C.oDac); numPlus(j, "yoC", C.yoC);
+  }
+  if (t == LType::Nkopn2 || t == LType::Ymopn) {   // n1M..n4G (OPN_OPK), nLfo nAms nFms nDac, ynC ynD
+    static const char* const kK = "MDLKARSEQTG"; num(j, "nLfo", C.nLfo); num(j, "nAms", C.nAms); num(j, "nFms", C.nFms); num(j, "nDac", C.nDac); numPlus(j, "ynC", C.ynC); num(j, "ynD", C.ynD);
+    for (int k = 0; k < 4; k++) for (int i = 0; i < 11; i++) { const char key[4] = {'n', (char)('1' + k), kK[i], 0}; num(j, key, C.n[k][i]); }
+  }
+  if (t == LType::Nkopm || t == LType::Ymopm) {   // m1M..m4T (OPM_OPK), mChp mDac mLfr mLfw mPmd mAmd mPms mAms mNoi mNfq, ymC, m1W..m4W
+    static const char* const kK = "MDELKARSYQT", *const kV[10] = {"mChp", "mDac", "mLfr", "mLfw", "mPmd", "mAmd", "mPms", "mAms", "mNoi", "mNfq"};
+    for (int i = 0; i < 10; i++) num(j, kV[i], C.mv[i]);
+    numPlus(j, "ymC", C.ymC);
+    for (int k = 0; k < 4; k++) { for (int i = 0; i < 11; i++) { const char key[4] = {'m', (char)('1' + k), kK[i], 0}; num(j, key, C.m[k][i]); } const char w[4] = {'m', (char)('1' + k), 'W', 0}; numPlus(j, w, C.mW[k]); }
+  }
+}
+
 void eng_layer_from_json(EngLayer& L, Json j) {
   Json t = j.get("type"); if (t.isStr()) { const std::string_view s = t.asStr(); L.type = eng_layer_type(s.data(), s.size()); }
   Json on = j.get("on"); if (on.isBool()) L.on = on.asBool();
@@ -26,6 +50,7 @@ void eng_layer_from_json(EngLayer& L, Json j) {
   L.aLines = unitL(j, "aU"); L.fLines = unitL(j, "fU");   // web #259: times in lines (the ms above stay as saved)
   { static const char* const kA[4] = {"atkL", "holdL", "decL", "relL"}, *const kF[2] = {"fAtkL", "fDecL"}; for (int i = 0; i < 4; i++) L.aL[i] = lnum(j, kA[i]); for (int i = 0; i < 2; i++) L.fL[i] = lnum(j, kF[i]); }
   eng_layer_u23_from_json(L, j);
+  eng_layer_chip_from_json(L, j);   // the chip layers (nkopl nkopn2 nkopm ymopl ymopll ymopn ymopm)
   if (L.type == LType::Opl) {   // FM OPL: o1M..o4V, oAmD, oVbD (absent keeps the web default)
     static const char* const kK = "MWLKADSREQTV"; num(j, "oAmD", L.opl.oAmD); num(j, "oVbD", L.opl.oVbD);
     for (int k = 0; k < 4; k++) for (int i = 0; i < 12; i++) { const char key[4] = {'o', (char)('1' + k), kK[i], 0}; num(j, key, L.opl.op[k][i]); }

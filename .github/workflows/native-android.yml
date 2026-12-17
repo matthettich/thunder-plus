@@ -83,6 +83,7 @@ jobs:
           sha256sum out/*.apk | tee out/SHA256.txt
           ls -l out
           unzip -l out/*.apk | grep -E 'lib/|assets/index.html|assets/bridge-test|classes.*dex|\.wasm' | head -30
+          for l in nuked_opl3 nuked_opn2 nuked_opm; do unzip -l out/*.apk | grep -q "lib/arm64-v8a/lib$l.so" || { echo "lib$l.so (an LGPL chip core, a shared library by the owner's decision) is not in the APK"; exit 1; }; done
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging out/*.apk | grep -E 'package:|sdkVersion|uses-permission|native-code|service' 
       - uses: actions/upload-artifact@v4
         with:
