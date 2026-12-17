@@ -10621,6 +10621,22 @@ const BU_SECS = [
   ['Wobble', ['wCut', 'wVowel', 'wComb', 'wAmp', 'wPhase', 'wSmooth', 'wDelay', 'wFade']],
   ['Amp & play', ['atk', 'dec', 'sus', 'rel', 'glide', 'width', 'det']],
 ];
+/* FM ENGINE SHORTCUTS (build 845): the chip / multi-op FM voices exist as LAYER TYPES; these entries in the engine picker are shortcuts to
+   them, not engines. Picking one puts the pad on Layers with one layer of that type (engineShortcut). The key is 'L:' + the layer type, so a
+   new FM layer type is one line here. Nothing is saved for them: the pad is simply Layers, so songs and the native app see no difference. */
+const ENGINE_SHORTCUTS = {
+  'L:fm4':{type:'fm4', about:'4-operator FM, algorithms · Layers shortcut'}, 'L:fm6':{type:'fm6', about:'6-operator FM, DX-style algorithms · Layers shortcut'},
+  'L:genesis':{type:'genesis', about:'Sega Genesis (YM2612) style FM · Layers shortcut'}, 'L:sb':{type:'sb', about:'Sound Blaster style FM · Layers shortcut'},
+  'L:arcade':{type:'arcade', about:'arcade board FM · Layers shortcut'},
+  'L:opl':{type:'opl', tab:'FM OPL', about:'Yamaha OPL2 / OPL3 operators · Layers shortcut'},
+};
+// The picker key for a pad: its engine, or (on Layers with exactly one active layer of a shortcut's type) that shortcut, else 'layers'.
+function engineKeyOf(v){
+  if (isBassV(v)) return 'bass'; if (isVoxV(v)) return 'vox'; if (isBlipV(v)) return 'blip'; if (isXEngV(v)) return v.engine;
+  const on = (v.layers || []).filter(l => l.on);
+  if (on.length === 1) for (const k in ENGINE_SHORTCUTS) if (ENGINE_SHORTCUTS[k].type === on[0].type) return k;
+  return 'layers';
+}
 /* The engine picker: a sheet like the preset browser (groups, search, a line about each engine) instead of the
    grid of buttons — the list keeps growing. Set ENGINE_SHEET = false to get the grid back. */
 const ENGINE_SHEET = true;
@@ -10647,13 +10663,14 @@ const ENGINE_GROUPS = [
    regrouped by what an engine sounds like rather than where it came from (pump, LXR-02). Each live version sits beside
    its rendered one. Anything not named here (a new engine) lands in More, so nothing goes missing. */
 { const all = new Map(); for (const [, es] of ENGINE_GROUPS) for (const e of es) all.set(e[0], e);
+  for (const k in ENGINE_SHORTCUTS) if (TYPE[ENGINE_SHORTCUTS[k].type]) all.set(k, [k, TYPE[ENGINE_SHORTCUTS[k].type].name, ENGINE_SHORTCUTS[k].about]);
   const lxr = typeof LxrCore !== 'undefined' ? Object.keys(LxrCore.engines) : [];
   const G = [
     ['Layers', ['layers']],
     ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pkit', 'pkitl', 'pbreak', 'pbreakl', ...lxr]],
     ['Bass', ['acid', 'pacid', 'pacidl', 'bass', 'pwob', 'pwobl']],
     ['Analog', ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'mach', 'drift']],
-    ['Digital, FM & wavetable', ['table', 'phase', 'pphase', 'pphasel', 'partials', 'vector', 'pvector', 'pvectorl', 'chip', 'pgloss', 'pglossl', 'bytebeat']],
+    ['Digital, FM & wavetable', ['table', 'phase', 'pphase', 'pphasel', 'partials', 'vector', 'pvector', 'pvectorl', 'chip', 'pgloss', 'pglossl', 'bytebeat', ...Object.keys(ENGINE_SHORTCUTS)]],
     ['Physical models', ['modal', 'pmodal', 'pmodall', 'pcoil', 'pcoill', 'scanned', 'strings', 'wind']],
     ['Keys', ['piano', 'ep', 'organ']],
     ['Pads & textures', ['swarm', 'porbit', 'porbitl', 'pfreeze', 'pfreezel', 'pzip', 'pzipl', 'resynth', 'pprism', 'pprisml', 'pfold', 'pfoldl']],
@@ -10668,15 +10685,37 @@ let engFit = () => {}, engFitDue = true;
 const engineName = k => { for (const [, es] of ENGINE_GROUPS) for (const e of es) if (e[0] === k) return e[1]; return k; };
 function engineStep(d){
   const all = ENGINE_GROUPS.flatMap(([, es]) => es.map(e => e[0]));
-  const curK = isBassV(V()) ? 'bass' : isVoxV(V()) ? 'vox' : isBlipV(V()) ? 'blip' : isXEngV(V()) ? V().engine : 'layers';
-  const i = all.indexOf(curK), n = all.length;
-  setEngine(all[((i < 0 ? 0 : i + d) % n + n) % n]);
+  const curK = engineKeyOf(V());
+  const n = all.length; let i = all.indexOf(curK);
+  // A pad that is on Layers with one FM layer reads as that shortcut, not as Layers: landing on Layers that way would show the shortcut's name
+  // and the next step would go from there, so Layers is passed over (the pad is on Layers either way) and the step goes on to the next entry.
+  for (let k = 0; k < 2; k++){
+    i = ((i < 0 ? 0 : i + d) % n + n) % n; setEngine(all[i]);
+    if (!(all[i] === 'layers' && engineKeyOf(V()) !== 'layers')) break;
+  }
 }
 const bassRows = [], bassSegs = []; let vEngUpd = null;
 const BV = () => { const v = V(); if (!v.bass) v.bass = normBass(null); return v.bass; };
 function bassEdit(){ changed(cur, true); bassVizKick(); }
 const ENGINE_LEVEL = -6;   // dB: where an engine starts on a pad (its Level row still moves it)
+// A shortcut pick: the pad runs Layers with ONE active layer of the shortcut's type, made like choosing that type in the layer editor.
+// The pad's other layers are switched off, not deleted (stepping through the list must not eat a stack); a slot a shortcut used before is reused.
+function engineShortcut(x){
+  const sc = ENGINE_SHORTCUTS[x]; if (!sc || !TYPE[sc.type]) return;
+  if ((V().engine || 'layers') !== 'layers') setEngine('layers');
+  const v = V(), types = Object.values(ENGINE_SHORTCUTS).map(q => q.type), on = v.layers.map((l, i) => l.on ? i : -1).filter(i => i >= 0);
+  let i = on.length === 1 && types.includes(v.layers[on[0]].type) ? on[0] : v.layers.findIndex(l => !l.on && types.includes(l.type));
+  if (i < 0) i = v.layers.findIndex(l => !l.on);
+  if (i < 0) i = v.sel;
+  hushPad(cur);
+  v.layers.forEach((l, j) => { if (j !== i) l.on = false; });
+  const L = freshLayer({type:sc.type, on:true}); if (isSyn(cur)) Object.assign(L, {mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300});
+  if (sc.type === 'opl') oplEnsure(L);
+  v.layers[i] = L; v.sel = i; secTab = sc.tab || 'Source';
+  changed(cur); refreshAll();
+}
 function setEngine(x){
+  if (ENGINE_SHORTCUTS[x]) return engineShortcut(x);
   const v = V();
   const was = v.engine === 'bass' || v.engine === 'vox' || v.engine === 'blip' || !!XENG[v.engine];
   if (x === (v.engine || 'layers')) return;
@@ -10771,10 +10810,10 @@ function bassRandom(){
       b.textContent = t; b.style.width = ''; if (w) grp.style.setProperty('--engw', Math.ceil(w + 2) + 'px'); };
     engFit = () => { if (b.offsetParent) fit(); else engFitDue = true; };
     try { document.fonts.ready.then(engFit); } catch(e){}
-    vEngUpd = () => { b.textContent = engineName(isBassV(V()) ? 'bass' : isVoxV(V()) ? 'vox' : isBlipV(V()) ? 'blip' : isXEngV(V()) ? V().engine : 'layers') + ' ▾'; }; vEngUpd();
+    vEngUpd = () => { b.textContent = engineName(engineKeyOf(V())) + ' ▾'; }; vEngUpd();
   } else
   vEngUpd = makeSeg($('vEngSeg'), [['layers', 'Layers'], ['bass', 'Bass'], ['vox', 'Voice'], ['blip', 'Blip'], ['acid', 'Acid'], ['mach', 'Machine'], ['tone', 'Tone drum'], ['modal', 'Modal'], ['swarm', 'Swarm'], ['drift', 'Drift'], ['piano', 'Piano'], ['ep', 'Tine EP'], ['organ', 'Organ'], ['table', 'Table'], ['breath', 'Breath'], ['strings', 'Strings'], ['fmdrum', 'FM Drum'], ['wind', 'Wind'], ['phase', 'Phase'], ['partials', 'Partials'], ['skin', 'Skin'], ['chip', 'Chip'], ['vector', 'Vector'], ['scanned', 'Scanned'], ['resynth', 'Resynth'], ['bytebeat', 'Bytebeat'], ['sf', 'SoundFont']],
-    () => isBassV(V()) ? 'bass' : isVoxV(V()) ? 'vox' : isBlipV(V()) ? 'blip' : isXEngV(V()) ? V().engine : 'layers', setEngine);
+    () => engineKeyOf(V()), setEngine);
 })();
 
 /* ---------- blip engine editor ----------
@@ -13233,7 +13272,7 @@ function engShowEditor(){
 }
 function engineSheet(){
   if (pbOpen) pbOpen();
-  const curK = isBassV(V()) ? 'bass' : isVoxV(V()) ? 'vox' : isBlipV(V()) ? 'blip' : isXEngV(V()) ? V().engine : 'layers';
+  const curK = engineKeyOf(V());
   const wrap = el('div', 'pbs'), box = el('div', 'pbox'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', 'Engine');
   const hd = el('div', 'phd'), q = el('input'), close = el('button', 'sm', 'Close'); close.type = 'button';
   q.type = 'search'; q.placeholder = 'Search engines…'; q.spellcheck = false; q.setAttribute('aria-label', 'Search engines'); hd.append(el('b', null, 'Engine'), q, close);
@@ -13246,7 +13285,9 @@ function engineSheet(){
   const key = e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(); } else if (e.target === q) e.stopPropagation(); };
   const row = ([k, name, about]) => {
     const it = el('div', 'pit' + (k === curK ? ' cur' : '')), pn = el('button', 'pn eng'); pn.type = 'button'; pn.append(document.createTextNode(name), el('small', null, about));
-    pn.addEventListener('click', () => { if (early()) return; done(); if (k !== curK){ setEngine(k); engShowEditor(); } });
+    pn.addEventListener('click', () => { if (early()) return; done();
+      if (k === 'layers' && curK[0] === 'L' && curK[1] === ':') toast('Already on Layers: a single ' + engineName(curK) + ' layer. Add a layer to stack more.');   // a shortcut pad IS Layers
+      else if (k !== curK){ setEngine(k); engShowEditor(); } });
     it.append(pn, favBtn('eng', k, name, () => { const was = openCat >= 0 ? render.G[openCat] && render.G[openCat][0] : null; render(); const i = render.G.findIndex(g => g[0] === was); if (i !== openCat && was){ openCat = i; render(); } })); return it;
   };
   const render = () => {
@@ -29180,7 +29221,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 845;
+const BUILD = 846;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40377,6 +40418,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [846, '16 Dec', ['Synth page, engine picker: FM 4-op, FM 6-op, FM Genesis, FM SoundBlaster, FM Arcade and FM OPL are now in Digital, FM & wavetable. Each is a shortcut: the pad goes to Layers with one layer of that type, opened on its controls (FM OPL on its operators). Other layers on the pad are switched off, not deleted. ‹ › step through them too.']],
   [845, '16 Dec', ['Flat grip, Song: the ○ zoom button sits in the middle of the Arrange view, the title SONG is no longer cut, and the rows / muted line runs to the right of it. Phrase and other screens: the Arrange panel leaves the same gap at its right as at its left, so the MST column is whole.']],
   [844, '16 Dec', ['Flat grip, ARRANGE DOCK: no box; a divider across the column at its top and one at its bottom, on the line under the phrase.']],
   [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],

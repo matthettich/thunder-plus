@@ -569,6 +569,14 @@ are OFL, the GM SoundFont is MIT, **except `lxr/` (GPL-3.0) and `link/` (Ableton
 
 RENDER SEED: done in build 824 (entry below).
 
+### 16 Dec, evening: build 846, FM engine shortcuts in the engine picker (owner; branch `beta-fm-engine-shortcuts`)
+- Owner: reach FM OPL, Sound Blaster, Genesis etc. from the engine picker, not only as layer types. **Digital, FM & wavetable** now lists FM 4-op, FM 6-op, FM Genesis, FM SoundBlaster, FM Arcade, FM OPL (`ENGINE_SHORTCUTS`, a map `'L:<layer type>' -> {type, tab?, about}`; a later "OPL3 (Nuked)" layer type is one line there). 2-op / feedback / metal / cross stay layer-only (they are plain oscillator variants, not chips).
+- A shortcut is NOT an engine and adds NO pad field: `engineShortcut(x)` puts the pad on Layers (`setEngine('layers')` first when it was on another engine, so Tune / Level come back) and makes one layer exactly as choosing the type in the layer editor does (`freshLayer`, `oplEnsure` for OPL; ADSR 0.5 / 600 / 1 / 300 on Synth slots, the FM OPL layer presets' envelope). Other layers are switched OFF, not deleted (a stack survives stepping through the list); the slot used is the pad's only active shortcut-type layer, else an off slot a shortcut used before, else the first off slot, else the selected one (so the title can read "Layer 4"). The layer card opens on the new layer; FM OPL opens on its Operator section (`secTab`), the others on Source. Touch: `engShowEditor` scrolls to the layer card as for other engines. Saved songs are byte-identical; the native app sees only layers.
+- Current key = `engineKeyOf(v)`: the shortcut when the pad is Layers with exactly one ACTIVE layer of that type, otherwise Layers. Used by the button label, the sheet's current row and `engineStep`. Picking Layers while a shortcut is current only toasts (it already is Layers; turn on another layer to stack).
+- `engineStep` includes shortcuts in list order. Landing on Layers when the layers read as a shortcut is passed over (one more step), so ‹ › cannot stall on a label that is not Layers.
+- Tests: `tests/fm-engine-shortcuts.test.js` (source + real browser at 843x543 touch Flat grip, 475x694 touch, 1280x800).
+- [ ] **846, Fold 8 + desktop:** Synth → engine picker → Digital, FM & wavetable → FM OPL / FM Genesis / FM SoundBlaster: the pad goes to Layers with one layer of that type, the card shows its controls (FM OPL: Operator Op 1–4 switch), and it sounds (play pad / keys). The picker's current row and the engine button show the shortcut; ‹ › step through them.
+- [ ] **846:** on a pad with several layers, picking a shortcut switches the other layers off (not deleted): turn them back on in the layer card. Say if you would rather it replaced them or asked first.
 ### 16 Dec, evening: build 845, Flat grip Arrange header on Song + right gap in the side panel (owner; branch `beta-fg-arr-header`)
 - Song (843x543 touch): the header is a grid `1fr | 44px | 1fr` so the ○ (`#tArrZf`) is at the centre of the Arrange view (was 243–287 px, right after the title; now 400–444, centre 421.5 = view centre); the title SONG is whole (scrollWidth 29 = clientWidth); the rows / muted line sits right of the circle (448–621, ends with … because it is long). CSS in the Flat grip block after the build 830 rules (`body.arrvis.asong #tArr .tahd`).
 - Phrase / Inst (Arrange as side panel): new `--arxr:4px` on `#tArr` adds to the rows' right padding (`.tath`, `.tagrid .ar`, `.tagp`); `arrSize()` subtracts it so all columns still fit at fit zoom (scrollWidth = clientWidth). The MST label (`.tagp b.gx`) spreads 5 px each side so "MST" is whole; its right edge is 6 px from the panel edge = the left gap (row numbers start 6 px in). Before: MST text ended at 366.8 against the divider (clipped). The Phrase header (178–367) is unchanged (circle still centred, clear of PIN). Other layouts untouched (all CSS is under `data-unfold="flatgrip"`; the one arrSize change reads 0 elsewhere).
@@ -2506,6 +2514,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**16 Dec, build 846 (FM engine shortcuts):**
+- [ ] **846, Fold 8 + desktop:** Synth → engine picker → Digital, FM & wavetable → FM OPL / FM Genesis / FM SoundBlaster: opens straight on the layer's controls (FM OPL on its operators) and sounds. Other layers on the pad are switched off, not deleted.
 **16 Dec, build 844 (dock dividers):**
 - [ ] **844, Fold unfolded:** the ARRANGE DOCK has no box: one line across the Arrange column at its top, one at its bottom, the bottom one level with the line under the phrase editor. Say if it now feels part of the app.
 **16 Dec, build 843 (command stars):**
