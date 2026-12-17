@@ -1628,7 +1628,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd .tahr{flex:none; padding-left:0} :root[data-unfold="flatgrip"] body.arrvis #tArr .tahd #tArrZf{flex:none}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
-:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 4px var(--fgdg, 0px); border:1px solid var(--line); background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 0 var(--fgdg, 0px); border:solid var(--line); border-width:1px 0; background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}   /* build 844 (owner): no box, a divider across the column at the top and at the bottom (on the line under the phrase) */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; position:relative; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; -webkit-user-select:none; user-select:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip::before{content:""; position:absolute; left:0; right:0; top:-14px; bottom:-2px; touch-action:none}   /* build 840: a finger-sized hit area (28 px) round the thin grip */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
@@ -29171,7 +29171,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 843;
+const BUILD = 844;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -40369,6 +40369,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [844, '16 Dec', ['Flat grip, ARRANGE DOCK: no box; a divider across the column at its top and one at its bottom, on the line under the phrase.']],
   [843, '16 Dec', ['Tracker FX commands can be starred: starred commands sit in a FAVORITES group at the top of the command list (TPO, ARP, DEL, RET to start). Bigger stars on touch in the effect list too; * stars the highlighted row on a keyboard.']],
   [842, '16 Dec', ['Flat grip, Synth page: a two-row header (pad, Play, Audition, engine on top; One-shot / Held, SLOTS, presets, Random, Init, Copy, Paste below), a slim waveform, and the sliders and all 24 pads on the first screen.']],
   [841, '16 Dec', ['INST screen: ‹ › beside the instrument name step to the previous / next instrument; tap the name for a list of all instruments (the current one marked, ● in the song).']],
