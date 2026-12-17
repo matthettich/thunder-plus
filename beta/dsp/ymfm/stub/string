@@ -1,0 +1,3 @@
+/* freestanding stand-in: ymfm's debug log_keyon() functions return a std::string (never called here) */
+#pragma once
+namespace std { struct string { string() {} string(const char *) {} const char *c_str() const { return ""; } }; }

@@ -1,0 +1,10 @@
+/* freestanding stand-in: the few std:: helpers ymfm uses */
+#pragma once
+#include <stddef.h>
+namespace std {
+template<class T> constexpr const T &min(const T &a, const T &b) { return b < a ? b : a; }
+template<class T> constexpr const T &max(const T &a, const T &b) { return a < b ? b : a; }
+template<class T> constexpr T abs(T a) { return a < 0 ? -a : a; }
+template<class P, class N, class V> P fill_n(P p, N n, const V &v) { for (N i = 0; i < n; i++) *p++ = v; return p; }
+template<class S, class N, class D> D copy_n(S s, N n, D d) { for (N i = 0; i < n; i++) *d++ = *s++; return d; }
+}
