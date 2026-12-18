@@ -41,8 +41,8 @@ test('source (pump/ui/kit.js): the closing tap is swallowed; hold returns the ho
   assert.match(kit, /if \(this\.ptrDown \|\| t0 - \(this\.upAt \|\| -1e9\) < 500\) swallowAfterClose\(this\.el\.getBoundingClientRect\(\), this\.ptrId, !!this\.ptrDown\)/);
   assert.match(kit, /this\.ptrDown = true; this\.ptrId = e\.pointerId;/); assert.match(kit, /this\.upAt = performance\.now\(\); this\.ptrDown = false;/);
 });
-test('source: the vendored files carry new ?v= numbers in the page and the service worker (kit 12, master 5 since build 769), build 755 or later', () => {
-  assert.match(src, /pump\/ui\/kit\.js\?v=12/); assert.match(src, /pump\/ui\/master\.js\?v=5/); assert.match(sw, /pump\/ui\/kit\.js\?v=12/); assert.match(sw, /pump\/ui\/master\.js\?v=5/);
+test('source: the vendored files carry new ?v= numbers in the page and the service worker (kit 13 since build 856, master 5 since build 769), build 755 or later', () => {
+  assert.match(src, /pump\/ui\/kit\.js\?v=13/); assert.match(src, /pump\/ui\/master\.js\?v=5/); assert.match(sw, /pump\/ui\/kit\.js\?v=13/); assert.match(sw, /pump\/ui\/master\.js\?v=5/);
   const b = +src.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 755, 'build 755 or later (later builds stack on it)'); assert.match(sw, new RegExp('thunderplus-v' + b)); assert.match(sw, new RegExp('seq-core\\.js\\?v=' + b + '-')); assert.match(src, /\n  \[755, '5 Dec', \[/);
 });
 

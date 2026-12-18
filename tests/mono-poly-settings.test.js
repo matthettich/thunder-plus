@@ -104,7 +104,7 @@ test('a track that takes an over slot gets the voice of its own kind; a voice so
 test('undo: the change is one saveS, whose snapshot holds both counts; the code redraws the Arrange boxes (arrSig reset) after a change', async () => {
   const c = rig({ empty: [6, 7] }); c.tracksRowSet(6, 8); assert.equal(c.saves.length, 1); const s = JSON.parse(c.saves[0]); assert.equal(s.nmono, 6); assert.equal(s.ntr, 14);
   assert.equal(c.arrSig, '', 'the Arrange header re-reads polyFrom'); assert.ok(c.draws >= 1);
-  assert.match(src, /undo\.busy = true; const n = normSong\(JSON\.parse\(undo\.cur\)\)/);
+  assert.match(src, /undo\.busy = true; try \{ const n = normSong\(JSON\.parse\(undo\.cur\)\)/);
 });
 test('the help text and README no longer call the second half poly', () => {
   assert.ok(!/The second half of the tracks is polyphonic/.test(src)); assert.ok(!/The second half of the tracks is polyphonic/.test(H.read('README.md')));

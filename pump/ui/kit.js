@@ -815,6 +815,7 @@ class Win {
     // so the tap's compatibility mouse events (mousedown / mouseup / click, sent to what is now under the finger) landed on the button underneath.
     // For half a second after a close made by a tap, those events inside the window's old frame go nowhere. Pointer events are not touched.
     try { const t0 = performance.now(); if (this.ptrDown || t0 - (this.upAt || -1e9) < 500) swallowAfterClose(this.el.getBoundingClientRect(), this.ptrId, !!this.ptrDown); } catch(e){}
+    clearTimeout(this.lpT); clearTimeout(this.wheelTm); this.lp = null;   // a long press / wheel focus pending at close must not fire on the dead window
     this.finishPointer(0, 0);
     try { if (this.h.close) this.h.close(); } catch(e){}
     try { this.unsub(); } catch(e){} try { this.offChange(); } catch(e){}

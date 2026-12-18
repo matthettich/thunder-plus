@@ -2893,11 +2893,11 @@ class WavesMidi {
   _tick(){
     const now = performance.now(), dt = (now - (this._last || now)) || 16.7;
     this._last = now; this.clock.ticks++;
-    const tempo = 60000 / (dt * this.clock.ppq);
+    const tempo = Math.min(999, Math.max(20, 60000 / (dt * this.clock.ppq)));   // batched MIDI events give dt ~ 0: never an absurd tempo
     this.clock.tempo = this.clock.tempo ? this.clock.tempo * .85 + tempo * .15 : tempo;
     this.onTransport({ type:'clock', tempo:this.clock.tempo });
   }
-  _transport(kind){ setTimeout(() => this.onTransport({ type:kind }), 0); }
+  _transport(kind){ this._last = 0; setTimeout(() => this.onTransport({ type:kind }), 0); }
 }
 
 /* ---------- bridge to the audio engine ---------- */
@@ -3070,7 +3070,7 @@ function mixResize(n){
 }
 function rebuildNode(id){
   const o = nodes.get(id); if (!o) return;
-  o.el.remove(); nodes.delete(id);
+  o.el.remove(); dropTitle(o); nodes.delete(id);
   buildNode(o.m); applyGroupHides();
   syncCableEls(); markMapped(); markScene();
 }
@@ -3212,6 +3212,7 @@ const titleFit = (() => { const todo = new Set(); let raf = 0;
     for (const c of ['tt1', 'tt2', 'tt3']){ if (t.scrollWidth <= t.clientWidth + 0.5) break; hd.classList.add(c); } } todo.clear(); };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(es => { for (const e of es) todo.add(e.target); if (!raf) raf = requestAnimationFrame(run); }) : null;
   return { watch: t => { if (ro) ro.observe(t); }, drop: t => { if (ro) ro.unobserve(t); todo.delete(t); } }; })();
+const dropTitle = n => { const t = n && n.head && n.head.querySelector('.t'); if (t) titleFit.drop(t); };   // a detached module's title stays observed (and keeps its whole DOM alive) until dropped
 function buildNode(m){
   const def = MODULES[m.type]; if (!def) return null;
   const n = { m, jacks:{}, ctl:{} };
@@ -3516,7 +3517,7 @@ window.addEventListener('keydown', e => {
 });
 
 function renderAll(){
-  for (const n of nodes.values()) n.el.remove();
+  for (const n of nodes.values()){ n.el.remove(); dropTitle(n); }
   nodes.clear();
   for (const m of doc.modules) buildNode(m);
   selected = new Set([...selected].filter(id => nodes.has(id)));
@@ -3603,8 +3604,9 @@ function maxHelp(n){ const b = n.head && n.head.querySelector('.mq'); if (b) b.c
 // Alt on a title bar: help if the mouse comes up without moving, else the Alt-drag copy goes ahead (buildNode).
 function maxHelpPend(e, n){
   const sx = e.clientX, sy = e.clientY;
-  const up = ev => { window.removeEventListener('pointerup', up, true); if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) maxHelp(n); };
-  window.addEventListener('pointerup', up, true);
+  const up = ev => { window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', cx, true); if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) maxHelp(n); };
+  const cx = () => { window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', cx, true); };   // cancelled: no stray help popup from a later pointerup
+  window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', cx, true);
   return false;
 }
 window.addEventListener('keydown', e => {
@@ -4012,11 +4014,12 @@ function bendDrag(ev, c, idx, lazy){
   if (!lazy) store.snapshot();
   const mv = e => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 3) moved = true; if (moved){ if (!snapped){ snapped = true; store.snapshot(); } let P = worldPt(e); if (!e.altKey){ const en = cableEndPts(c); if (en) P = snapBendPt(en, c.pts, i, P, SNAP_PX / view().zoom); } c.pts[i] = P; } };   // (right angles: Alt-drag leaves the point where it is put)
   const up = e => {
-    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel);
     if (!moved && e.altKey){ if (!snapped) store.snapshot(); c.pts.splice(i, 1); if (!c.pts.length) delete c.pts; snapped = true; }
     if (snapped) store.touch();
   };
-  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  const cancel = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); if (snapped) store.touch(); };   // a system gesture ends the drag
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
 }
 // Option/Alt-drag on an existing cable adds a bend where you grab it.
 function cableBendAt(ev, c){
@@ -5242,7 +5245,7 @@ midi = new WavesMidi({
       markMapped();
     } else if (r.applied){ const n = nodes.get(r.id); if (n) setParam(n, r.name, r.value); }
   },
-  onTransport: t => { if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(t.tempo * 10) / 10 }); },
+  onTransport: t => { if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(Math.min(999, Math.max(20, t.tempo)) * 10) / 10 }); },
   onDevices: list => {
     midiSel.replaceChildren(h('option', {value:'all', text:'All connected MIDI inputs'}), ...list.map(i => h('option', {value: i.id, text: i.name})));
     midiSel.value = list.some(i => i.id === midi.selected) ? midi.selected : 'all';

@@ -175,7 +175,7 @@ test('undo: one saveS per change, and the snapshot before it restores the counts
   set(c, 6, 4); assert.equal(c.saves.length, 2);
   const undone = JSON.parse(c.saves[0]), S = { ntr: undone.ntr }; c.normSplit(undone, S); assert.equal(S.nmono, 5); assert.equal(S.ntr, after.ntr); assert.equal(S.hmono, after.hmono);
   const o = rig(); o.setNtr(17); assert.equal(o.saves.length, 1);
-  assert.match(src, /function snap\(\)\{[\s\S]*?JSON\.stringify\(S\)/); assert.match(src, /undo\.busy = true; const n = normSong\(JSON\.parse\(undo\.cur\)\)/);
+  assert.match(src, /function snap\(\)\{[\s\S]*?JSON\.stringify\(S\)/); assert.match(src, /undo\.busy = true; try \{ const n = normSong\(JSON\.parse\(undo\.cur\)\)/);
 });
 test('setNtr on an uneven song keeps MONO and changes POLY (MORE TRACKS grows one of each kind through setTracks)', () => {
   const c = rig({ ntr: 16, nmono: 4 }); c.setNtr(18); assert.equal(c.S.ntr, 18); assert.equal(c.S.nmono, 4); assert.equal(c.polyFrom(), 4);
