@@ -31,7 +31,7 @@ test('persistence: the pending-song flush (flushKit) logs a failed save', () => 
 /* The guard: empty catches on lines that touch saving, storage, audio or the sequencer. New ones fail this test; a justified
    one means raising the ceiling here on purpose. After the 27 Nov pass (30 sites logged) 186 remain: UI-preference writes
    (localStorage.setItem in a private window), reads, disconnect()/stop() of nodes that may be gone, and per-frame / teardown code. */
-const SILENT_CEILING = 186;
+const SILENT_CEILING = 187;   // +1 (Dec 2026): w.abort() on a file writable that already failed (the abort is best-effort, the original error is rethrown)
 test('silent catches on save / store / audio / worker / sequencer lines stay at or below the ceiling', () => {
   const re = /catch *\( *[A-Za-z_]* *\)[ ]*\{[ ]*\}/, kw = /save|store|backup|localStorage|indexedDB|kvg|smp|worker|prerender|audio|ctx|engine|seq/i;
   const n = html().split('\n').filter(l => re.test(l) && kw.test(l)).length;

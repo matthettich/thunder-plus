@@ -45,14 +45,17 @@ self.addEventListener('fetch', e => {
   const isPage = req.mode === 'navigate' || url.pathname.endsWith('/index.html');
   if (isPage){
     // no-cache: always ask the server (a quick check when nothing changed), so a reload never shows an old copy.
-    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).then(res => { if (res.ok){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; })
-      .catch(() => caches.match(req).then(hit => hit || caches.match(req, {ignoreSearch:true}))));   // (review P3-7: offline, ./?shared=1 is the precached ./)
+    // ONE CACHE KEY per page (the navigation's query string is dropped: ./?shared=1, ?utm_… each stored another multi-MB copy), and no redirected
+    // or partial response is stored (a redirected one served for a navigation fails offline). The write is held open with waitUntil.
+    const key = new URL(url.pathname.endsWith('/index.html') ? url.pathname : './', self.registration.scope).href;
+    e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).then(res => { if (res.status === 200 && !res.redirected){ const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {})); } return res; })
+      .catch(() => caches.match(key).then(hit => hit || caches.match(req, {ignoreSearch:true}))));   // (review P3-7: offline, ./?shared=1 is the precached ./)
     return;
   }
   // Everything else (icons, fonts): cache first, then the network.
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
     // (SoundFonts in sounds/ are kept in IndexedDB by the app, so they aren't copied into this cache as well.)
-    if (res.ok && !url.pathname.includes('/sounds/') && (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com/.test(url.host))){ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    if (res.status === 200 && !url.pathname.includes('/sounds/') && (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com/.test(url.host))){ const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {})); }   // 200 only: Cache.put rejects a 206
     return res;
   })));
 });

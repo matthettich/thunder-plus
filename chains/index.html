@@ -4398,11 +4398,12 @@ function bendDrag(ev, c, idx, lazy){
   if (!lazy) store.snapshot();
   const mv = e => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 3) moved = true; if (moved){ if (!snapped){ snapped = true; store.snapshot(); } let P = worldPt(e); if (!e.altKey){ const en = cableEndPts(c); if (en) P = snapBendPt(en, c.pts, i, P, SNAP_PX / view().zoom); } c.pts[i] = P; } };   // (right angles: Alt-drag leaves the point where it is put)
   const up = e => {
-    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel);
     if (!moved && e.altKey){ if (!snapped) store.snapshot(); c.pts.splice(i, 1); if (!c.pts.length) delete c.pts; snapped = true; }
     if (snapped) store.touch();
   };
-  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  const cancel = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); if (snapped) store.touch(); };   // a system gesture ends the drag
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
 }
 // Option/Alt-drag on an existing cable adds a bend where you grab it.
 function cableBendAt(ev, c){
