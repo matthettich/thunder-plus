@@ -77,7 +77,7 @@ class MainActivity : Activity() {
             // A-01: only the app's own origin loads in this WebView (the native JS interfaces are attached to it); anything else (a help link, a window.open) goes to the browser
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
-                if (u.scheme == "https" && u.host == "appassets.androidplatform.net") return false
+                if ((u.scheme != "http" && u.scheme != "https") || u.host == "appassets.androidplatform.net") return false   // (blob: / data: / about: frames keep the default)
                 try { startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 return true
             }
