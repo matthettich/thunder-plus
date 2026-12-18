@@ -3,9 +3,16 @@
 static const char* const kLxrGateExact[] = {
   "pre_lxsnare_3",
   "pre_lxsnare_5",
+  "pre_lxsnare_15",
+  "pre_lxsnare_17",
   "pre_lxcym_7",
+  "pre_lxcym_8",
+  "pre_lxcym_9",
+  "pre_lxcym_12",
+  "pre_lxcym_15",
   "pre_lxhat_3",
   "pre_lxhat_7",
+  "pre_lxhat_17",
   "lo_lxdrum",
   "mid_lxdrum",
   "hi_lxdrum",
@@ -78,4 +85,4 @@ static const char* const kLxrGateExact[] = {
   "k0_lxhat_p113",
   "vdst_lxhat_12",
 };
-static const int kLxrGateExactN = 76;
+static const int kLxrGateExactN = 83;

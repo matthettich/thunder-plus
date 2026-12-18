@@ -324,7 +324,7 @@ test('registered: shortcuts with init, credit, notices, cache list, Worker hand-
   const SC = [['ym-opl', 'ymopl', 'yoC:0', 'OPL (ymfm)'], ['ym-opl2', 'ymopl', 'yoC:1', 'OPL2 (ymfm)'], ['ym-opl3', 'ymopl', 'yoC:2', 'OPL3 (ymfm)'], ['ym-opll', 'ymopll', null, 'OPLL (ymfm)'], ['ym-opn', 'ymopn', 'ynC:0', 'OPN (ymfm)'], ['ym-opna', 'ymopn', 'ynC:1', 'OPNA (ymfm)'],
     ['ym-opnb', 'ymopn', 'ynC:2', 'OPNB / Neo Geo (ymfm)'], ['ym-opn2', 'ymopn', 'ynC:3', 'OPN2 / Genesis (ymfm)'], ['ym-opm', 'ymopm', 'ymC:0', 'OPM (ymfm)'], ['ym-opz', 'ymopm', 'ymC:1', 'OPZ / TX81Z (ymfm)']];
   for (const [k, t, init, name] of SC) {
-    assert.ok(html.includes("'L:" + k + "':{type:'" + t + "'"), k); assert.ok(html.includes("name:'" + name + "'"), name);
+    assert.ok(html.includes("'L:" + k + "':{type:'" + t + "'"), k); assert.ok(html.includes("name:chipName('" + name.split(' ')[0] + "', 'ymfm', 'render')"), name);   // (build 853: labels are built by chipName, words pinned in chip-labels.test.js)
     if (init) assert.ok(html.includes('init:{' + init + '}'), k + ' init');
   }
   for (const t of ['ymopl', 'ymopll', 'ymopn', 'ymopm']) assert.match(html, new RegExp(t + ":'OPL?[A-Z]* ?[a-z]*:? ?(family: )?based on ymfm by Aaron Giles \\(BSD-3-Clause\\)'|" + t + ":'[^']*based on ymfm by Aaron Giles \\(BSD-3-Clause\\)'"));

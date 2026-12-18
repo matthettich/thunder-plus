@@ -229,7 +229,7 @@ test('fields appear only on an OPN2 layer (nkoEnsure), one operator at a time in
 });
 test('registered: shortcut, credit, notices, cache list, Worker hand-off, one BUILD, the same build in sw.js', () => {
   const html = read('index.html');
-  assert.match(html, /'L:nkopn2':\{type:'nkopn2', tab:'FM OPN', about:'real YM2612 \/ YM3438 chip emulation \(Nuked\) · Layers shortcut'\}/);
+  assert.match(html, /'L:nkopn2':\{type:'nkopn2', name:chipName\('OPN2', 'Nuked', 'render'\), short:chipShort\('OPN2', 'Nuked', 'render'\), tab:'FM OPN', about:'real YM2612 \/ YM3438 chip emulation \(Nuked\) · Layers shortcut'\}/);
   assert.match(html, /nkopn2:'OPN2: Nuked OPN2 by Nuke\.YKT \(LGPL-2\.1\+\), a separate replaceable module'/);
   assert.match(html, /nkoAttach\(await WebAssembly\.instantiate\(m\.nko, \{\}\)\)/, 'the Worker instantiates the module');
   assert.match(html, /nko:nkoMod \|\| null/, 'the page hands the compiled module to the Worker');

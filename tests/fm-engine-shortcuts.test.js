@@ -48,8 +48,8 @@ for (const [name, w, h, touch, storage] of [['843x543 touch Flat grip', 843, 543
         await B.ev("setEngine('" + KEYS[n] + "'); 0"); await B.page.waitForTimeout(150);
         const s = JSON.parse(await B.ev(STATE));
         assert.equal(s.engine, 'layers'); assert.deepEqual(s.on, [TYPES[n]]); assert.equal(s.key, KEYS[n]); assert.equal(s.tab, KEYS[n] === 'L:opl' ? 'FM OPL' : 'Source');
-        const nm = await B.ev("TYPE['" + TYPES[n] + "'].name"); assert.equal(s.btn, nm + ' ▾');
-        const c = await sheetCur(B); assert.equal(c.cur, nm); assert.ok(c.open.includes('Digital, FM & wavetable'), 'opens on its group');
+        const nm = await B.ev("TYPE['" + TYPES[n] + "'].name"), full = await B.ev("ENGINE_SHORTCUTS['" + KEYS[n] + "'].name || null"), sh = await B.ev("ENGINE_SHORTCUTS['" + KEYS[n] + "'].short || null"); assert.equal(s.btn, (sh || nm) + ' ▾');   // (build 853: FM OPL carries a render label)
+        const c = await sheetCur(B); assert.equal(c.cur, full || nm); assert.ok(c.open.includes('Digital, FM & wavetable'), 'opens on its group');
       }
       // the OPL controls are showing for the layer
       await B.ev("setEngine('L:opl'); 0"); await B.page.waitForTimeout(200);
