@@ -75,6 +75,11 @@ class Suppressor {
     // the delayed dry signal lines up with the processed one: both are N samples late
     this.dryL = new Float32Array(this.M); this.dryR = new Float32Array(this.M); this.dw = 0;
   }
+  reset(){   // switched back on: the rings and the overlap-add held the audio from when it went off (a ~50 ms replay)
+    for (const a of [this.inL, this.inR, this.olaL, this.olaR, this.outL, this.outR, this.dryL, this.dryR, this.pw, this.red, this.redS, this.env]) a.fill(0);
+    this.w = 0; this.cnt = 0; this.rd = 0; this.stage = 0; this.rdSnap = 0; this.dw = 0;
+  }
+
   set(p){ Object.assign(this.p, p); this.setFocus(); }
   setFocus(){
     const {lo, hi} = this.p, binHz = this.sr / this.N;
@@ -218,6 +223,7 @@ class Limiter {
     this.h = [new Float32Array(4), new Float32Array(4)];   // last 4 samples per channel, for intersample peaks
   }
   set(p){ const old = this.p.look; Object.assign(this.p, p); if (this.p.look !== old) this.alloc(); }
+  reset(){ this.alloc(); this.env = 1; this.h[0].fill(0); this.h[1].fill(0); }   // switched back on: no replay of the audio from when it went off
   alloc(){
     const L = this.L = Math.max(1, Math.round(this.sr * this.p.look / 1000));
     this.dl = new Float32Array(L); this.dr = new Float32Array(L); this.di = 0;
@@ -313,9 +319,9 @@ class MasterProcessor extends AudioWorkletProcessor {
     // A NaN / Infinity setting (or a compressor ratio of 0 or less) would poison a stage's state for good, so such a value is
     // ignored and the stage keeps its previous one. Finite settings go through unchanged.
     const fin = o => { const r = {}; for (const k in o){ const v = o[k]; if (typeof v !== 'number' || (v - v) === 0) r[k] = v; } return r; };
-    if (s.sup){ this.on.sup = !!s.sup.on; const u = fin(s.sup); if (!(u.lo > 0)) delete u.lo; if (!(u.hi > 0)) delete u.hi; this.sup.set(u); }   // (lo / hi go through log2 in setFocus: zero or less is kept out too)
+    if (s.sup){ const was = this.on.sup; this.on.sup = !!s.sup.on; if (this.on.sup && !was) this.sup.reset(); const u = fin(s.sup); if (!(u.lo > 0)) delete u.lo; if (!(u.hi > 0)) delete u.hi; this.sup.set(u); }   // (lo / hi go through log2 in setFocus: zero or less is kept out too)
     if (s.comp){ this.on.comp = !!s.comp.on; const c = fin(s.comp); if (!(c.ratio > 0)) delete c.ratio; this.comp.set(c); }
-    if (s.lim){ const was = this.on.lim; this.on.lim = !!s.lim.on; this.lim.set(fin(s.lim)); if (this.on.lim && !was) this.zr = 0; }   // (review: a limiter switched on must run its lookahead empty before the silence shortcut may freeze it)
+    if (s.lim){ const was = this.on.lim; this.on.lim = !!s.lim.on; this.lim.set(fin(s.lim)); if (this.on.lim && !was){ this.zr = 0; this.lim.reset(); } }   // (review: a limiter switched on must run its lookahead empty before the silence shortcut may freeze it)
   }
   process(inputs, outputs){
     if (this.dead) return false;   // replaced by a new chain: let the browser collect this node

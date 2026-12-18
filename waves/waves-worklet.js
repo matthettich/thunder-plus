@@ -3102,7 +3102,7 @@ class RetrigCore {
    (restarted), wrapping every 16 like the player's clock, and while the song is stopped it reports "stopped" (Flex and
    Step gate then pass the sound; Retrigger still works, from its own tempo). On a pad the "song" starts with the hit. */
 const fxBeats = (st, ctx) => {
-  if (!st.bp){ st.bp = new Float32Array(ctx.block); st.stop = new Float32Array(1).fill(-1); st.beat = 0; }
+  if (!st.bp || st.bp.length < ctx.block){ st.bp = new Float32Array(Math.max(ctx.block, BLOCK)); if (!st.stop){ st.stop = new Float32Array(1).fill(-1); st.beat = 0; } }   // (review) sized by the first block: a short first block left later beats undefined (NaN)
   const t = ctx.transport || {};
   if (restarted(st, ctx)) st.beat = 0;
   if (t.playing === false) return st.stop;
@@ -5887,6 +5887,7 @@ class Graph {
   }
   disconnect(a, b){ this.cables = this.cables.filter(c => !(c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1])); this.compile(); }
   compile(){
+    if (this.hold) return;   // loadPatch compiles once at the end
     const indeg = new Map([...this.mods.keys()].map(k => [k, 0])), adj = new Map([...this.mods.keys()].map(k => [k, []]));
     this.inc = new Map([...this.mods.keys()].map(k => [k, []]));
     for (const c of srResolve(this.mods, this.cables)){   // SEND / RECEIVE: the cables as the engine runs them (the drawn ones when the patch has no pair)
@@ -5969,8 +5970,11 @@ class WavesEngine {
   dispose(){ this._reset(); this.graph = new Graph(); }
   loadPatch(doc){
     this._reset(); this.graph = new Graph(); this._cullDirty = true;
-    for (const m of doc.modules || []) this.addModule(m.id, m.type, m);
-    for (const c of doc.cables || []) this.connect(c.from, c.to, c.fb === true);
+    this.graph.hold = true;   // (review) one compile for the whole patch, not one per module and per cable (O(N²) each, on the audio thread)
+    try {
+      for (const m of doc.modules || []) if (m && m.id != null) this.addModule(m.id, m.type, m);
+      for (const c of doc.cables || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)) this.connect(c.from, c.to, c.fb === true);   // a malformed cable is skipped, not a throw that dropped every cable after it
+    } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     if (doc.transport) this.setTransport(doc.transport);
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
@@ -6342,6 +6346,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     if (this.__ov && globalThis.__tcOv) P = globalThis.__tcOv(this, P, outs[0][0].length);
     const o = outs[0], L = o[0], R = o[1] || o[0], n = L.length, e = this.e, V = e.voices;
     if (this.dead){ try { e.dispose(); } catch (_) {} return false; }
+    if (V !== this.pool){ this.pool = V; for (const l of this.lane){ l.row = -1; l.lg = false; } }   // _shed / _recover swapped the VoicePool: old rows point past it (threw and killed the node); lg off re-strikes held notes
     const t0 = Date.now();
     const bpm = P.bpm ? P.bpm[0] : 120; if (bpm !== this.bpm){ e.setTransport({ tempo:bpm }); this.bpm = bpm; }
     for (let k = 1; k <= 8; k++){ const a = P[WL_K[k]], v = a ? a[0] : -1; if (v !== e.knobs[k]){ e.knobs[k] = v; this.quiet = 0; } }   // PATCH KNOBS: KN1–KN8 (a change wakes the idle gate: CodeRabbit on #298)
