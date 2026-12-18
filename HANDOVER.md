@@ -584,6 +584,14 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 17 Dec, 17:30 PT: PICK UP HERE (beta = build 854 (#907); native = b6560fe = 281621f + #905)
+- **Done since 11:15:** #905 (thread_guard race, native) and #907 (build 854, LXR presets, beta) merged. pump #22 (pump CHIP) was merged by the owner's account at 16:37 PT before CodeRabbit reviewed 0b1a526 (CodeRabbit had hit its free review limit and paused; last reviewed 534e840; CI green, no open threads). A "@coderabbitai review" was posted on the merged PR at ~16:50; no reply by 17:20. If it later raises points, fix them on a new branch off pump main and open a PR.
+- **Releases of native 281621f published:** Android `native-n0-android-1576`, desktop `native-desktop-0.0.0-native.653`.
+- **CI:** beta Tests on 3bac3ee failed once on `tests/arrange-fast-dblclick.test.js` ("phrase with Arrange", timing in a real page; 854 is data only and passed on its branch); re-run green. Watch it: if it fails again, it is a flaky test worth hardening.
+- **macOS desktop job:** cancelled with no runner assigned three times today (848, 4807098, b6560fe), ~15 min after queueing. Runner queue, not code. Re-run of Native desktop 50138935287 (b6560fe) got a runner and was building at 17:20: send the owner the `native-desktop-0.0.0-native.N` link when it publishes.
+- **Still noted, not done:** Nuked OPM negative shifts in pump (see 11:15 entry); optional.
+- **Permissions for a session continuing this:** as in the 11:15 entry (create branches, commit, push, open PRs, comment "@coderabbitai review", dispatch workflows, re-run failed CI jobs, merge PRs when checks pass; pump needs CodeRabbit's points fixed). Never force-push another session's branch; never touch main.
+
 ### 17 Dec, 11:15 PT: PICK UP HERE (beta = build 853; native = 281621f = beta 852 + native chip layers (#901))
 - **Merged:** #903 (option 3 decision: macOS library validation ON, Nuked dylibs signed with the app identity), #900 (beta 852 into native), #901 (native chip layers; UBSan "invalid vptr" at ymfm_fm.ipp:1181 was an RTTI mismatch: thunder_core is -fno-rtti and chip_ymfm.cpp's COMDAT copies of ymfm's ctors / vtables won the link; fix: chip_ymfm.cpp built -frtti, native/core/CMakeLists.txt), #904 = build 853 chip labels ("OPN2 genesis · Nuked · live" etc., table `CHIP_USE` in index.html).
 - **Releases:** Android native-android-beta-1572 (native 4807098 = beta 852). Desktop of 4807098: macOS job cancelled at ~20 min with no failing step (same as 848); re-run dispatched. Second release dispatched on native 281621f (with #901): Native Android run 50131212239, Native desktop run 50131217121: send the owner the `native-android-beta-N` / `native-desktop-0.0.0-native.N` links when they publish. If macOS is cancelled again, it is a pattern worth a look (runner time / concurrency), not a code failure.
