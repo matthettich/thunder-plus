@@ -223,7 +223,7 @@ static tpd::ShellCore* g_dropCore = nullptr;
       else if ([args[i] isEqualToString:@"--open-log"] && i + 1 < args.count) g_openLog = S(args[++i]);
       else if ([args[i] isEqualToString:@"--allow-multiple"]) _allowMultiple = true;
       else if ([args[i] isEqualToString:@"--sweep-dir"] && i + 1 < args.count) _sweepDir = S(args[++i]);   // H9: the test-only sweep driver's command folder
-      else if ([args[i] hasSuffix:@".thunder"]) _launchArgs.push_back(S(args[i]));
+      else if ([[args[i] lowercaseString] hasSuffix:@".thunder"])   /* D-12: case-insensitive, as projectFromArgs is */ _launchArgs.push_back(S(args[i]));
     }
     if (!_sweepDir.empty()) sweepInstallDiagnostics();
     if (!_sweepDir.empty() && !_nullAudio) { std::fprintf(stderr, "--sweep-dir needs --null-audio (it is a test-only driver)\n"); std::exit(2); }
