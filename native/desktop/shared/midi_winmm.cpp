@@ -16,6 +16,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <algorithm>
 #include <memory>
 #include <windows.h>
 #include <mmsystem.h>
@@ -181,6 +182,8 @@ class WinMm : public MidiBackend {
     std::shared_ptr<InCtx> c;
     { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; parked_.push_back(c); conn_.erase(it); }   // NAT-031: park first (the only call that can throw), then erase (noexcept): a throw leaves the entry connected and owned
     stopClose(*c);   // outside the lock: midiInReset / midiInClose wait for a callback in flight
+    // D-10: midiInClose has returned, so no callback can still hold the context: free it (and its ring) instead of parking it for the whole process
+    { std::lock_guard<std::mutex> g(m_); parked_.erase(std::remove(parked_.begin(), parked_.end(), c), parked_.end()); }
   }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(handlerMutex()); handlerFn() = std::move(f); }
   bool outputStamped() const override { return false; }   // WinMM sends at once: the core tells the sender to hold each message until it is due

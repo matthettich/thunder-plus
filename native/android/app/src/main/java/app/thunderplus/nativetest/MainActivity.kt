@@ -74,6 +74,13 @@ class MainActivity : Activity() {
         val loader = WebViewAssetLoader.Builder().setDomain("appassets.androidplatform.net").addPathHandler("/", MimeAssets(this)).build()
         bridge = Bridge(this, webView)
         webView.webViewClient = object : WebViewClient() {
+            // A-01: only the app's own origin loads in this WebView (the native JS interfaces are attached to it); anything else (a help link, a window.open) goes to the browser
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url
+                if (u.scheme == "https" && u.host == "appassets.androidplatform.net") return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                return true
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted(); WebFiles.injectTracker(view, "pageStarted") }
             override fun onPageCommitVisible(view: WebView, url: String) { WebFiles.injectTracker(view, "commitVisible") }
@@ -189,7 +196,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
-        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed() } catch (e: Throwable) { }; bridge.close(); try { fold.stop() } catch (e: Throwable) { }; DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
+        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed(this); SongFiles.onActivityDestroyed(this) } catch (e: Throwable) { }; bridge.close(); try { fold.stop() } catch (e: Throwable) { }; DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
     /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */

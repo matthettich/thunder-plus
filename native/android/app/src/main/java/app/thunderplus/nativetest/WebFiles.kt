@@ -385,7 +385,15 @@ object WebFiles {
     private var replaceOpen: Pair<android.app.AlertDialog, () -> Unit>? = null
 
     /** MainActivity.onDestroy (main thread): a Replace dialog still open is removed by Android without its cancel listener, so end it here as cancelled (the page is told, the transfer is dropped). */
-    fun onActivityDestroyed() {
+    fun onActivityDestroyed(a: Activity? = null) {
+        // A-02: a save picker (or chooser) the destroyed Activity owned never delivers its result; without this `saving` stays set and every later save queues behind it for the life of the process.
+        // Only when the destroyed Activity is the attached one (a newer one may already own the pickers).
+        if (a == null || act?.get() === a) {
+            val s = saving; saving = null
+            if (s != null) { try { s.reporter.report(SaveOutcome.FAILED, "the app was closed") } catch (e: Throwable) { }; drop(s.id) }
+            while (true) { val t = ready.removeFirstOrNull() ?: break; try { t.reporter.report(SaveOutcome.FAILED, "the app was closed") } catch (e: Throwable) { }; drop(t.id) }
+            chooser?.let { chooser = null; answer(it.cb, null) }
+        }
         val r = replaceOpen ?: return
         replaceOpen = null
         try { r.first.dismiss() } catch (e: Throwable) { }

@@ -60,7 +60,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
     /** A new page load begins: the next attach counts as the first of this load. */
     fun pageStarted() { dropFile(); HelloDiag.port.onPageStarted(); EngineResume.state.onPageStarted() }
 
-    fun close() { dropFile(); ThunderHost.listeners.remove(forward); PageOutbox.shared.reachable = false; port?.close(); port = null }
+    fun close() { try { n0Cmds.shutdown() } catch (e: Throwable) { }; dropFile();   /* A-10: one idle thread per Activity otherwise; queued commands still run */ ThunderHost.listeners.remove(forward); PageOutbox.shared.reachable = false; port?.close(); port = null }
 
     /** A fresh channel; port 1 goes to the page. At most once per page load (the shim's ask or onPageFinished, whichever is first): a port the page already uses is never closed and replaced. [via]: "ask" or "pageFinished". Main thread. */
     fun attach(via: String) {
@@ -119,7 +119,7 @@ class Bridge(private val activity: Activity, private val webView: WebView) {
                     .put("inputs", false).put("render", false).put("files", true).put("quickSave", true)).toString()) }
             "put.header" -> { header = j; if (j.optInt("o") == 0) putStartNs = System.nanoTime() }
             "info" -> sendToPage(JSONObject().put("t", "reply").put("id", j.optInt("id")).put("info", NativeEngine.nativeInfo()).toString())
-            else -> n0Cmds.execute { try { ThunderHost.command(activity, s) } catch (e: Exception) { } }   // ANR fix (25 Nov): "open" / "play" may wait for the live engine's shutdown: never on the main thread (one thread, so the order is kept)
+            else -> try { n0Cmds.execute { try { ThunderHost.command(activity, s) } catch (e: Exception) { } } } catch (e: java.util.concurrent.RejectedExecutionException) { }   // ANR fix (25 Nov): "open" / "play" may wait for the live engine's shutdown: never on the main thread (one thread, so the order is kept)
         }
     }
 

@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 
 namespace tpd {
@@ -79,7 +80,8 @@ bool LinkSession::setTempo(double bpm) {
 }
 double LinkSession::start(double atUs, bool sync) {
   std::lock_guard<std::mutex> g(m_);
-  const double t = std::isfinite(atUs) && atUs > 0 ? atUs : be_->nowUs() + 100000;
+  // D-07: a finite but huge time is a float->int64 cast UB in the backend; 9e15 us (~285 years) is the clamp
+  const double t = std::isfinite(atUs) && atUs > 0 ? std::min(atUs, 9e15) : be_->nowUs() + 100000;
   be_->start(t, kLinkQuantum, sync);
   if (on_) tickLocked();
   return t;
