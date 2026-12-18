@@ -22,10 +22,11 @@ for (const screen of ['song', 'phrase']) {
       await app(B.page, `window.__seqTest.load(${JSON.stringify(song)}, 'ELECTRO.thunder')`); await B.page.waitForTimeout(600);
       await app(B.page, `S.song[1][3] = -1; S.song[2][3] = -1; setView('tracker'); go(${JSON.stringify(screen)}); cs.song.y = 0; arrSig = ''; draw(); 0`); await B.page.waitForTimeout(400);
       const cell = JSON.parse(await app(B.page, `(() => { const b = arrGrid.querySelector('b[data-y="1"][data-t="3"]'), r = b.getBoundingClientRect(); return JSON.stringify({x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height}); })()`));
+      // the grid moves under the pointer between the clicks (Arrange redrawn / scrolled by the first click): one row down. Set by the
+      // first click's own pointerup in the page (18 Dec: a round trip to the page between the clicks could outlast the 450 ms window on a busy CI runner)
+      await app(B.page, `addEventListener('pointerup', () => setTimeout(() => { arrGrid.style.transform = 'translateY(${cell.h}px)'; }, 0), {capture:true, once:true}); 0`);
       await B.page.mouse.move(cell.x, cell.y); await B.page.mouse.down({ clickCount: 1 }); await B.page.mouse.up({ clickCount: 1 });
-      // the grid moves under the pointer between the clicks (Arrange redrawn / scrolled by the first click): one row down
-      await app(B.page, `arrGrid.style.transform = 'translateY(${cell.h}px)'; 0`);
-      await B.page.waitForTimeout(80);
+      await B.page.waitForTimeout(60);
       await B.page.mouse.down({ clickCount: 2 }); await B.page.mouse.up({ clickCount: 2 }); await B.page.waitForTimeout(400);
       await app(B.page, `arrGrid.style.transform = ''; 0`);
       assert.ok(await app(B.page, `S.song[1][3] >= 0`), 'the phrase was made on the cell that was clicked');
