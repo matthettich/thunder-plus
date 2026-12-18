@@ -27818,7 +27818,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
-    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else { coreDrop(); if (coreWanted()) try { coreLoad(); } catch(e){ tpLog('core reload', e); } } };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;

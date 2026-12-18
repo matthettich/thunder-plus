@@ -66,7 +66,7 @@ test('core: a live node the page dropped is let go of', () => {
   assert.match(src, /ov\.p\.forEach\(\(A, k\) => \{ if \(!\(k in P\)\) A\.prune\(currentTime\); \}\)/, 'undeclared override timelines are pruned');
 });
 test('page: a dead core processor is noticed (processorerror)', () => {
-  assert.match(H.read('index.html'), /n\.onprocessorerror = \(\) => \{ tpLog\('core processor'[^\n]*coreFail\(\{why:'processor error'\}\); else \{ coreDrop\(\); if \(coreWanted\(\)\) try \{ coreLoad\(\); \}/);
+  assert.match(H.read('index.html'), /n\.onprocessorerror = \(\) => \{ tpLog\('core processor'[^\n]*coreFail\(\{why:'processor error'\}\); else coreDrop\(\); \};/);
 });
 
 test('master: SUPPRESSOR and LIMITER switched back on start empty (no replay of the audio from when they went off)', () => {
