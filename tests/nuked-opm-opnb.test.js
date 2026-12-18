@@ -243,7 +243,7 @@ test('fields appear only on an OPM layer (nkmEnsure), one operator at a time in 
 });
 test('registered: shortcut, credit, notices, cache list, Worker hand-off, one BUILD, the same build in sw.js', () => {
   const html = read('index.html');
-  assert.match(html, /'L:nkopm':\{type:'nkopm', tab:'FM OPM', about:'real YM2151 chip emulation \(Nuked\) · Layers shortcut'\}/);
+  assert.match(html, /'L:nkopm':\{type:'nkopm', name:chipName\('OPM', 'Nuked', 'render'\), short:chipShort\('OPM', 'Nuked', 'render'\), tab:'FM OPM', about:'real YM2151 chip emulation \(Nuked\) · Layers shortcut'\}/);
   assert.match(html, /nkopm:'OPM: Nuked OPM by Nuke\.YKT \(LGPL-2\.1\+\), a separate replaceable module'/);
   assert.match(html, /nkmAttach\(await WebAssembly\.instantiate\(m\.nkm, \{\}\)\)/, 'the Worker instantiates the module');
   assert.match(html, /nkm:nkmMod \|\| null/, 'the page hands the compiled module to the Worker');
