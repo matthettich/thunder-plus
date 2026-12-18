@@ -198,6 +198,11 @@ int main() {
     }
     CHECK("three applied, the chc for the node-less track counted", h.stats().eventsApplied == 3 && h.stats().chcNoNode == 1 && h.pendingEvents() == 0);
     CHECK("the host's transport follows", h.transport().tempo == 90 && h.transport().ticks == 5);
+    // resetSeq: Stop and Play put every BYP / KN switch back to -1 (the patch's own)
+    { chains::ChainsEngine& g = h.node(3)->engine(); g.setBypassSwitch(2, 1); g.setBypassSwitch(chains::kBypSwitches + 3, 0.2);
+      CHECK("a switch and a knob are set", g.bypassSwitchState(2) == 1 && g.bypassSwitchState(chains::kBypSwitches + 3) != -1);
+      h.stop(); CHECK("stop puts the BYP switch and the knob back to -1", g.bypassSwitchState(2) == -1 && g.bypassSwitchState(chains::kBypSwitches + 3) == -1);
+      g.setBypassSwitch(5, 2); h.play(120, 4, 6); CHECK("play starts from -1 too", g.bypassSwitchState(5) == -1); h.stop(); }
     // two events at the same time: the later one given is applied last (a stable order)
     SeqEvent s1 = t1; s1.v = 91; s1.t = 40 * 128 / kSr - 1e-9; SeqEvent s2 = s1; s2.v = 101; h.event(s1); h.event(s2); h.beginBlock(40 * 128); CHECK("same frame: the one given last wins", h.node(3)->engine().transport().tempo == 101);
     // a node that goes away after its chc was queued: counted, not applied

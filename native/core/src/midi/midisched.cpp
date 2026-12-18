@@ -97,7 +97,15 @@ void MidiSched::send(const uint8_t* b, int len, double t, bool hasT, int port, u
 }
 void MidiSched::pendInsert(const PendMsg& m0) {
   PendMsg m = m0; m.fr = frameOf(m.at);
-  if (nPend_ >= kMidiPendCap) { st_.pendFull++; emit(m); return; }
+  if (nPend_ >= kMidiPendCap) {   // full: never emit out of time order (a note-off ahead of its own on is suppressed and the on hangs). Drop the lowest-priority message, the newest of its kind, as push() does
+    st_.pendFull++;
+    int v = 0, vp = 9; for (int i = 0; i < nPend_; i++) { const int p = prioOf(pend_[i].b, pend_[i].len, pend_[i].kind, 0); if (p <= vp) { vp = p; v = i; } }
+    const int np = prioOf(m.b, m.len, m.kind, 0);
+    const int dp = np > vp ? vp : np;   // the priority of what is dropped
+    if (dp == 2) { st_.mayHang = 1; st_.dropOff++; } else if (dp == 1) { if (np > vp ? (pend_[v].b[0] & 0xF0) == 0x90 : (m.b[0] & 0xF0) == 0x90) st_.dropNoteOn++; else st_.dropStart++; } else st_.dropCtl++;
+    if (np <= vp) return;   // the new one is the lowest: it is the one dropped
+    std::memmove(pend_ + v, pend_ + v + 1, (size_t)(nPend_ - v - 1) * sizeof(PendMsg)); nPend_--;
+  }
   int lo = 0, hi = nPend_;
   while (lo < hi) { const int mid = (lo + hi) >> 1; if (pend_[mid].fr <= m.fr) lo = mid + 1; else hi = mid; }   // by frame, then creation order
   std::memmove(pend_ + lo + 1, pend_ + lo, (size_t)(nPend_ - lo) * sizeof(PendMsg));

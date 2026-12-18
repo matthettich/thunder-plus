@@ -61,6 +61,8 @@ void publish(thunder_midi* h) {
 
 void apply(thunder_midi* h, const Cmd& c, double now, bool hostFigures = false) {
   MidiSched& s = h->sched;
+  // releaseAll() (STOP / RELEASE / PANIC / CABLE) frees every live-key handle: a kept keySlot would end whichever key later gets that handle
+  if (c.op == OP_STOP || c.op == OP_RELEASE || c.op == OP_PANIC || c.op == OP_CABLE) for (int& k : h->keySlot) k = -1;
   switch (c.op) {
     case OP_SONG: { Song* old = h->cur; h->cur = static_cast<Song*>(c.p); s.setSong(h->cur); if (old) h->retire.push(old); break; }   // (control keeps <= 6 posted: the ring never fills)
     case OP_PORT: s.setPort(c.a, c.b != 0, c.c != 0, c.x, c.d); break;
