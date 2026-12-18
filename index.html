@@ -4244,7 +4244,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=52"></script>
+<script src="waves/waves-worklet.js?v=53"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
@@ -10011,7 +10011,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=48';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=49';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10145,7 +10145,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=53', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -23368,7 +23368,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=61')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=62')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -26991,9 +26991,9 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=854', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=855', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -27084,7 +27084,7 @@ function clPush(i){   // CHIP LIVE: the layer's patch (and the pad's tune and le
 function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (v && v.cl) clPush(i); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
       if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
-const MW_URL = 'master-worklet.js?v=8', mwLoad = new WeakMap();
+const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
 function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? ac.audioWorklet.addModule(MW_URL).then(() => true, () => false) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
 const mstNeedsWk = M => M.sup.on || M.comp.on || M.lim.on;
@@ -27808,7 +27808,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '47g3e5';
+const CORE_REV = 'q406ur';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27818,6 +27818,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;
@@ -29943,7 +29944,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 854;
+const BUILD = 855;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41141,6 +41142,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
   [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],
   [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
   [852, '17 Dec', ['The chip engines can now be played live. In the engine picker (Digital, FM & wavetable), next to the rendered chips: OPL3 live (Nuked), OPN2 live (Nuked), OPM live (Nuked) and Chip live (ymfm), which has a chip switch for OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM and OPZ. Like the hardware, one chip per pad, its own channels are the voices (OPL3 18, or 6 in 4-op; OPN2 6; OPM 8), the oldest note is stolen when they run out, and the chip\u2019s LFO is shared. The patch is the pad\u2019s FM OPL / OPN / OPM layer, so every control and preset works and an edit is heard at once, with no re-render. If the device cannot keep up (OPM live and OPN2 live are heavy), the pad plays its render, as the pump live engines do. Velocity is not used yet.']],
