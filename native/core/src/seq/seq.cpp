@@ -300,15 +300,15 @@ void Seq::buildPerf() {   // perfOf(S): S.perf, or freshPerf() (no scenes' value
       if (id < 0) { g.own = tgtOwnOf(g, &g.fxOk); id = internStr(k, std::move(g)); if (id < 0) return; }
       const Json va = A.get(k), vb = B.get(k); scene_.push_back({id, !va.missing(), !vb.missing(), jnum(va), jnum(vb)}); };
     eachKey(A, add); eachKey(B, add);
-    const Json mac = P.get("mac");
-    for (size_t i = 0; i < mac.size(); i++) { const Json m = mac.at(i); Macro M; M.hasV = !nullish(m.get("v")); M.v = M.hasV ? jnum(m.get("v")) : kNaN;
-      const Json tg = m.get("tg"); for (size_t j = 0; j < tg.size(); j++) { const Json g = tg.at(j); const int id = intern(g.get("id")); if (id < 0 || !ids_[(size_t)id].ok) continue; M.tg.push_back({id, jnum(g.get("lo")), jnum(g.get("hi"))}); }
+    const Json mac = P.get("mac");   // normPerf keeps PERF_MACROS macros of <= 8 targets, PLFO_MAX (8) LFOs a track: more only cost audio-thread time (lfoEvs is O(n^2) a step; kLfN is the state storage)
+    for (size_t i = 0; i < mac.size() && i < (size_t)PERF_MACROS; i++) { const Json m = mac.at(i); Macro M; M.hasV = !nullish(m.get("v")); M.v = M.hasV ? jnum(m.get("v")) : kNaN;
+      const Json tg = m.get("tg"); for (size_t j = 0; j < tg.size() && M.tg.size() < 8; j++) { const Json g = tg.at(j); const int id = intern(g.get("id")); if (id < 0 || !ids_[(size_t)id].ok) continue; M.tg.push_back({id, jnum(g.get("lo")), jnum(g.get("hi"))}); }
       macros_.push_back(std::move(M)); }
     const Json lk = P.get("lk"), lfo = P.get("lfo");
     for (int t = 0; t < kSeqTracks; t++) { char key[8]; std::snprintf(key, sizeof key, "%d", t);
       const Json l = lk.get(key); if (truthy(l)) for (size_t n = 0; n < 4; n++) { const Json id = l.isArr() ? l.at(n) : Json(); if (truthy(id)) lk_[t][n] = intern(id); }
       const Json La = lfo.get(key); if (La.isArr()) { lfoIsArr_[t] = true;
-        for (size_t i = 0; i < La.size(); i++) { const Json L = La.at(i); Lfo x; x.present = truthy(L); x.id = x.present ? intern(L.get("id")) : -1; x.ok = x.id >= 0 && ids_[(size_t)x.id].ok;
+        for (size_t i = 0; i < La.size() && i < (size_t)kLfN; i++) { const Json L = La.at(i); Lfo x; x.present = truthy(L); x.id = x.present ? intern(L.get("id")) : -1; x.ok = x.id >= 0 && ids_[(size_t)x.id].ok;
           x.sh = L.get("sh").isNum() ? L.get("sh").asNum() : kNaN; x.rt = L.get("rt").isNum() ? L.get("rt").asNum() : kNaN; x.dp = jnum(L.get("dp"));
           { const Json rm = L.get("rm"), ln = L.get("ln"); x.rm = rm.isNum() && rm.asNum() == 1; x.ln = nullish(ln) ? kNaN : cd(jint(ln, 16), 1, 256); }   // index.html normSong: rm 1 = LINES; ln clamp(int(ln, 16), 1, 256)
           { const Json md = L.get("md"), tm = L.get("tm"), tf = L.get("tf"), ph = L.get("ph"); x.md = md.isNum() && md.asNum() == 1; x.tm = tm.isNum() && (tm.asNum() == 1 || tm.asNum() == 2) ? (int)tm.asNum() : 0; x.tf = tf.isNum() && tf.asNum() == 1; x.ph = ph.isNum() && ph.asNum() == 1; }   // index.html normSong (MOD build 2)
@@ -332,7 +332,7 @@ void Seq::partEvsOf(Json mix, Json fx, bool own, std::vector<PEv>& out) const {
     const SeqTfxType* ty = V_.type(f.get("type").asStr()); if (!ty || (own && ty->pump)) return;
     for (size_t pi = 0; pi < ty->ps.size(); pi++) { const SeqTfxParam& q = ty->ps[pi]; const Json v = own ? f.get(q.k) : o.get(q.k); if (nullish(v)) continue; const double span = q.max - q.min;
       out.push_back({SEV_FXP, (int)t, (int)s, (int)pi, cd(js_round((jnum(v) - q.min) / (span != 0 && span == span ? span : 1) * 255), 0, 255)}); } };
-  if (own) { for (int t = 0; t <= NT; t++) { const Json A = t >= NT ? S_.mfx : S_.tfx.at((size_t)t); for (size_t s = 0; s < A.size(); s++) slotFx(t, (double)s, Json()); } }
+  if (own) { for (int t = 0; t <= NT; t++) { const Json A = t >= NT ? S_.mfx : S_.tfx.at((size_t)t); for (size_t s = 0; s < A.size() && s < (size_t)FXSLOTS; s++) slotFx(t, (double)s, Json()); } }   // (normChainFx: FXSLOTS slots a track)
   else eachKey(fx, [&](std::string_view key, Json o) { const size_t c = key.find(':'); if (c == std::string_view::npos) return; const size_t c2 = key.find(':', c + 1);
     const double t = strNum(key.substr(0, c)), s = strNum(key.substr(c + 1, c2 == std::string_view::npos ? std::string_view::npos : c2 - c - 1)); if (!(t >= 0) || !(s >= 0) || t != std::floor(t) || s != std::floor(s) || t > 1e6 || s > 1e6) return; slotFx(t, s, o); });
 }

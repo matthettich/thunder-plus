@@ -218,12 +218,14 @@ void ChainsHost::detach(Mixer& mix) {
   sendW_ = 0; if (sendBuf_ && !inZero_) { std::memset(sendBuf_.get(), 0, sizeof(float) * (size_t)chains::kBlock * chains::kSends); inZero_ = true; }
 }
 
+void ChainsHost::resetSwitches() { for (int t = 0; t < kSongNT; t++) if (node_[t]) for (int k = 1; k <= chains::kBypSwitches + chains::kKnobs; k++) node_[t]->engine().setBypassSwitch(k, -1); }
 void ChainsHost::applyAll() { for (int t = 0; t < kSongNT; t++) if (node_[t]) applyTransport(*node_[t]); }
 void ChainsHost::play(double tempo, double lpb, double ticks) {
   if (playing_) { playing_ = false; applyAll(); }   // the page's tStart runs tStop(true) first (chainsTempo, playing false): the nodes see the transport stop and start again (startN + 1 once more)
+  resetSwitches();   // a play starts from the patches' own switches (also with no Stop before it)
   tp_.tempo = tempo; tp_.lpb = lpb; tp_.ticks = ticks; nEv_ = 0; playing_ = true; applyAll();   // (the queue: look-ahead events of a Seq that is gone are not applied)
 }
-void ChainsHost::stop() { nEv_ = 0; playing_ = false; applyAll(); }
+void ChainsHost::stop() { nEv_ = 0; resetSwitches(); playing_ = false; applyAll(); }
 void ChainsHost::param(std::string_view id, std::string_view name, double v) { for (int t = 0; t < kSongNT; t++) if (node_[t]) node_[t]->engine().setParam(id, name, v); }
 ChainsHostStats ChainsHost::audioStats() const {
   ChainsHostStats s; s.blocks = st_.blocks; s.failedBlocks = st_.failedBlocks; s.droppedEvents = st_.droppedEvents; s.badEvents = st_.badEvents; s.eventsApplied = st_.eventsApplied; s.feedMismatch = st_.feedMismatch; s.chcNoNode = st_.chcNoNode; s.sendLong = st_.sendLong;

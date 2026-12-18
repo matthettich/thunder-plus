@@ -168,9 +168,26 @@ static void blockForwarding() {
   thunder_midi_free(h);
 }
 
+// B3 (key notes are the key-on note + the instrument transpose + 12: 60 -> 72, 62 -> 74): STOP frees every live-key handle in the scheduler; a key lifted afterwards must not end the note of a key that got the same handle.
+static int countOffOf(thunder_midi* h, int note) { thunder_midi_msg b[64]; int n = 0; for (;;) { const int64_t k = thunder_midi_drain(h, b, 64); if (k <= 0) break; for (int64_t i = 0; i < k; i++) if ((b[i].b[0] & 0xF0) == 0x80 && b[i].b[1] == note) n++; } return n; }
+static void staleKeySlot() {
+  const std::string song = readSong();
+  thunder_midi* h = thunder_midi_create(48000, nullptr, 0);
+  CHECK(h && thunder_midi_set_song(h, (const uint8_t*)song.data(), song.size()) == 0 && thunder_midi_set_port(h, 0, 1, 0, 0, 0) == 0, "B3: setup");
+  thunder_midi_process(h, 0.0, 0.0, 0.0, 120, 0);
+  CHECK(thunder_midi_key_on(h, 5, 0, 60, 100) == 0, "B3: key A on"); thunder_midi_process(h, 0.1, 0.0, 0.1, 120, 0); thunder_midi_process(h, 0.2, 0.0, 0.2, 120, 0);
+  CHECK(thunder_midi_stop(h) == 0, "B3: stop"); thunder_midi_process(h, 0.3, 0.0, 0.3, 120, 0); countOffOf(h, 72);
+  CHECK(thunder_midi_key_on(h, 6, 0, 62, 100) == 0, "B3: key B on"); thunder_midi_process(h, 0.4, 0.0, 0.4, 120, 0); thunder_midi_process(h, 0.5, 0.0, 0.5, 120, 0);
+  CHECK(thunder_midi_key_off(h, 5) == 0, "B3: key A off after the stop"); thunder_midi_process(h, 0.6, 0.0, 0.6, 120, 0); thunder_midi_process(h, 0.7, 0.0, 0.7, 120, 0);
+  CHECK(countOffOf(h, 74) == 0, "B3: lifting key A after a stop ended key B's note");
+  CHECK(thunder_midi_key_off(h, 6) == 0, "B3: key B off"); thunder_midi_process(h, 0.8, 0.0, 0.8, 120, 0); thunder_midi_process(h, 0.9, 0.0, 0.9, 120, 0);
+  { int n = countOffOf(h, 74); CHECK(n == 1, "B3: key B own off sent %d", n); }
+  thunder_midi_free(h);
+}
+
 int main(int argc, char** argv) {
   const bool tsanOnly = argc > 1 && std::string(argv[1]) == "--threads";
-  if (!tsanOnly) { hostileC(); fuzzEntryPoints(); blockForwarding(); }
+  if (!tsanOnly) { hostileC(); fuzzEntryPoints(); blockForwarding(); staleKeySlot(); }
   threads();
   std::printf("%d failures\n", fails);
   return fails ? 1 : 0;
