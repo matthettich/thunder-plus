@@ -338,9 +338,10 @@ void onControllerReady() {
   g_web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* a) -> HRESULT {
     COREWEBVIEW2_PROCESS_FAILED_KIND kind = COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE;
     if (!a || FAILED(a->get_ProcessFailedKind(&kind))) return S_OK;
-    if (kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) return S_OK;
-    if (g_core) g_core->api().onLoadStart();
-    if (g_web) g_web->Reload();
+    const bool gone = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, dead = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+    if (!gone && !dead) return S_OK;
+    if (g_core) g_core->api().onLoadStart();   // the page is gone either way: Link off, page state reset (CodeRabbit on #913)
+    if (gone && g_web) g_web->Reload();
     return S_OK; }).Get(), &tok);
   // the bootstrap goes in first; the page loads when it is in
   const std::string boot = g_core->bootstrapScript((const char*)kBootstrapJs, (size_t)kBootstrapJs_len);
