@@ -90,10 +90,12 @@
   /* ---------------------------------------------------------------- thunderDesktop */
   var dpending = {}, dnext = 1, dpush = {};
   function dsend(ch, args) { post('D:' + JSON.stringify({ ch: ch, a: args || [] })); }
+  /* D-03: these three open a modal dialog the user may keep open for minutes; a 60 s timeout would drop the reply while the file is still written. No timeout: the shell always answers (cancel included). */
+  var DIALOG_CH = { 'thunder:file-open': 1, 'thunder:file-saveas': 1, 'thunder:out-pick': 1 };
   function dinvoke(ch, args) {
     return new Promise(function (res, rej) {
       var id = dnext++;
-      dpending[id] = { res: res, rej: rej, to: setTimeout(function () { delete dpending[id]; rej(new Error('no answer from the shell: ' + ch)); }, 60000) };
+      dpending[id] = { res: res, rej: rej, to: DIALOG_CH[ch] ? null : setTimeout(function () { delete dpending[id]; rej(new Error('no answer from the shell: ' + ch)); }, 60000) };
       try { post('D:' + JSON.stringify({ ch: ch, id: id, a: args || [] })); } catch (e) { clearTimeout(dpending[id].to); delete dpending[id]; rej(e); }   /* P3-9 */
     });
   }

@@ -25,6 +25,8 @@ target_include_directories(thunder_android PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${R
 target_compile_definitions(thunder_android PRIVATE
   MA_NO_DECODING MA_NO_ENCODING MA_NO_GENERATION
   MA_ENABLE_ONLY_SPECIFIC_BACKENDS MA_ENABLE_AAUDIO)
+# A-04: 16 KB page-size devices (Android 15+ kernels, targetSdk 35) need the load segments aligned to 16384; works on any NDK (r27+ also has ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES, set in Gradle).
+target_link_options(thunder_android PRIVATE -Wl,-z,max-page-size=16384)
 target_link_libraries(thunder_android PRIVATE thunder_core log android dl amidi)
 if(TARGET thunder_lxr)
   target_link_libraries(thunder_android PRIVATE thunder_lxr)

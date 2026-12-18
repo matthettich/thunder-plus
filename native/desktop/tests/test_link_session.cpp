@@ -70,6 +70,7 @@ int main() {
     CHECK(has(out.last("thunder:link-state"), "\"playing\":true") && has(out.last("thunder:link-state"), "\"playAt\":5500000000"), "start reported playing at that time: %s", out.last("thunder:link-state").c_str());
     CHECK(ls.start(0, false) == 5e9 + 100000 && f->calls.back() == "start@5000100000", "start with no time: 100 ms from now, no play when sync is off");
     CHECK(ls.start(-3, false) == 5e9 + 100000, "start with a negative time: 100 ms from now");
+    CHECK(ls.start(1e300, false) == 9e15 && f->calls.back() == "start@9000000000000000", "D-07: a finite but huge start time is clamped before the float->int cast");
     out.clear(); CHECK(ls.stop() && f->calls.back() == "stop" && has(out.last("thunder:link-state"), "\"playing\":false"), "stop");
     CHECK(ls.now() == 5e9, "now() is Link's clock");
     CHECK(ls.setTempo(150) && f->s.tempo == 150, "setTempo reaches Link"); CHECK(!ls.setTempo(5) && !ls.setTempo(1000), "tempo outside 20..999 refused"); CHECK(!ls.setTempo(NAN), "NaN tempo refused");

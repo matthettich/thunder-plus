@@ -35,8 +35,9 @@ int64_t readMeta(const fs::path& dir) {
 }
 }  // namespace
 
-bool RecoveryStore::put(const std::string& text, int64_t nowMs) {
-  if (!enabled() || text.empty()) return false;
+bool RecoveryStore::put(const std::string& textIn, int64_t nowMs) {
+  if (!enabled() || textIn.empty()) return false;
+  const std::string text = utf8AsWebWrites(textIn);   // D-02: a lone surrogate from the page would reach the Mac web view as invalid UTF-8 and drop the whole flush
   std::lock_guard<std::mutex> g(m_);
   try {
     const fs::path dir = fs::u8path(dir_);
@@ -71,6 +72,7 @@ std::string RecoveryStore::getBody() {
     std::ifstream in(dir / kText, std::ios::binary);
     if (!in) return none;
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    text = utf8AsWebWrites(text);   // D-02: a copy stored before the fix may still hold a lone surrogate
     return "\"ok\":true,\"title\":\"\",\"time\":" + std::to_string((long long)t) + ",\"file\":null,\"source\":\"put\",\"text\":" + jsonQuote(text);
   } catch (...) { return none; }
 }
