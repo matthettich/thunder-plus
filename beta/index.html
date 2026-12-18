@@ -4244,7 +4244,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=52"></script>
+<script src="waves/waves-worklet.js?v=53"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
@@ -10011,7 +10011,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=48';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=49';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10054,7 +10054,7 @@ const CPU_PROBE = `registerProcessor('thunder-cpu', class extends AudioWorkletPr
 function cpuProbe(ac){
   if (wkOff(ac) || !ac.audioWorklet || !window.AudioWorkletNode || cpu.on) return; cpu.on = true; wkNote(ac, 'cpu');
   const url = URL.createObjectURL(new Blob([CPU_PROBE], {type:'text/javascript'}));
-  ac.audioWorklet.addModule(url).then(() => {
+  ac.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)).then(() => {
     if (ac !== ctx) return;
     const n = new AudioWorkletNode(ac, 'thunder-cpu', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[1]});
     n.port.onmessage = e => { const l = e.data && e.data.load; cpu.probe = typeof l === 'number' && isFinite(l) ? {load:l, t:performance.now()} : null; };
@@ -10145,7 +10145,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=53', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -14240,7 +14240,8 @@ function sfDb(){
 const sfTx = async (mode, f) => { const db = await sfDb(); return new Promise((res, rej) => { const t = db.transaction('fonts', mode), st = t.objectStore('fonts'), r = f(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
 async function sfList(){ try { const all = await sfTx('readonly', st => st.getAll()); SF.list = (all || []).map(f => ({id:f.id, name:f.name, size:f.bytes ? f.bytes.byteLength : 0})); } catch(e){ SF.list = []; } return SF.list; }
 async function sfPut(id, name, bytes){ await sfTx('readwrite', st => st.put({id, name, bytes})); await sfList(); }
-async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); for (const k of [...SF.smp.keys()]) if (k.startsWith(id + ':')) SF.smp.delete(k); await sfList(); }
+async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
+  for (const k of [...sfReadyPads]) if (k.includes(':' + id + ':')) sfReadyPads.delete(k); await sfList(); }
 // The GM font: fetched from the app's own folder the first time it is asked for, with progress, then kept.
 async function sfFetchGM(){
   toast(`Downloading the General MIDI sounds (${GM_FONT.mb} MB, once)…`, 4000);
@@ -14287,7 +14288,7 @@ async function sfSample(font, i){
     const n = Math.max(0, s.end - s.start), view = new DataView(font.smpl.buffer, font.smpl.byteOffset, font.smpl.byteLength); d = new Float32Array(n);
     for (let j = 0; j < n && (s.start + j) * 2 + 1 < font.smpl.byteLength; j++) d[j] = view.getInt16((s.start + j) * 2, true) / 32768;
     const r = {d, sr:s.sr, ls:s.ls - s.start, le:s.le - s.start, k:1}; SF.smp.set(key, r); return r;
-  })().catch(() => { const r = {d:new Float32Array(1), sr:48000, ls:0, le:0, k:1}; SF.smp.set(key, r); return r; });
+  })().catch(() => { SF.dec.delete(key); return {d:new Float32Array(1), sr:48000, ls:0, le:0, k:1}; });   // silent for this call only: not cached, so the next prepare retries the decode
   SF.dec.set(key, p); return p;
 }
 // Everything one preset needs, decoded (with each stereo sample's partner).
@@ -16701,10 +16702,10 @@ async function smpGet(id){
   return null;
 }
 // Fills in the samples a kit names but doesn't hold yet (after start-up or loading a kit), then re-renders those pads.
-var smpResolving = false;
+var smpResolving = false, smpAgain = false;   // smpAgain: a call that arrives mid-resolve (kit loaded / undone) makes the running one go round again
 async function resolveSamples(){
-  if (smpResolving) return; smpResolving = true;
-  try {
+  if (smpResolving){ smpAgain = true; return; } smpResolving = true;
+  try { do { smpAgain = false;
     let missing = 0, borrowed = false;
     for (let i = 0; i < kit.voices.length; i++) for (const L of kit.voices[i].layers){
       const S = L.sample; if (!S || S.data || !S.id) continue;
@@ -16720,7 +16721,7 @@ async function resolveSamples(){
     try { if ((localStorage.getItem(KEY) || '').includes('"b64"')) save(); } catch(e){ tpLog('save after moving samples out', e); }
     // Likewise song presets imported before samples-by-reference: move their audio out of the song.
     try { if (S && S.presets && JSON.stringify(S.presets).includes('"b64"')){ await Promise.all(presetsByRef(S.presets)); saveS(); } } catch(e){ tpLog('could not move preset samples out of the song', e); }
-  } finally { smpResolving = false; }
+  } while (smpAgain); } finally { smpResolving = false; }
 }
 // SAVE SAFETY: a file must not be written without the audio of a sample the user still has. A project file inlines three
 // kinds of audio that live by reference until loaded: pad layer samples (smpToJSON writes only a {ref} while data is
@@ -16924,7 +16925,7 @@ async function writeOut(to, filename, blob){
   if (to.path){ const r = await DESK.outWrite(to.path, await blob.arrayBuffer());
     if (r && r.ok){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1), 'Show', () => DESK.outShow(r.path)); }
     else toastErr('Couldn’t save: ' + ((r && r.error) || 'unknown error')); return; }
-  if (to.h){ try { const w = await to.h.createWritable(); await w.write(blob); await w.close(); toast('Saved ' + (to.h.name || filename)); } catch(e){ toastErr('Couldn’t save: ' + ((e && e.message) || e)); } return; }
+  if (to.h){ try { const w = await to.h.createWritable(); try { await w.write(blob); await w.close(); } catch(e){ try { await w.abort(); } catch(_){} throw e; } toast('Saved ' + (to.h.name || filename)); } catch(e){ toastErr('Couldn’t save: ' + ((e && e.message) || e)); } return; }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000); if (!shellSaves()) toast('Saved ' + filename + ' to Downloads', 4000);
@@ -18485,7 +18486,7 @@ async function rcdOpen1(){
   // NATIVE INPUT (desktop app, INPUT ENGINE Auto): every channel of the interface, through the helper; the browser's input otherwise
   if (IOAPI && aset.inEngine !== 'browser'){
     try {
-      if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([RCD_WORKLET], {type:'application/javascript'}))); RCD.mod = ctx; }
+      if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
       const node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
       const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
       node.port.onmessage = e => rcdMsg(e.data);
@@ -18514,7 +18515,7 @@ async function rcdOpen1(){
   if (!s){ try { s = await md.getUserMedia({audio:base}); } catch(e){ toastErr(e && e.name === 'NotAllowedError' ? 'Recording needs permission to use an audio input' : 'Couldn’t open an audio input', 5000); return false; } }
   if (gone()){ s.getTracks().forEach(t => t.stop()); return false; }   // (closed while the browser asked: CodeRabbit)
   try {
-    if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([RCD_WORKLET], {type:'application/javascript'}))); RCD.mod = ctx; }
+    if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
     if (gone()){ s.getTracks().forEach(t => t.stop()); return false; }
     const src = ctx.createMediaStreamSource(s), node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
     const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
@@ -18525,8 +18526,9 @@ async function rcdOpen1(){
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
     tr && tr.addEventListener('ended', () => { toast('Audio input lost'); rcdAbort(); rcdClose(); rcdUi(); });
     return true;
-  } catch(e){ s.getTracks().forEach(t => t.stop()); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }
+  } catch(e){ s.getTracks().forEach(t => t.stop()); if (RCD.stream === s) rcdClose(); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }   // rcdClose: a half-set RCD would make the next open report a dead input as open
 }
+async function addModuleSrc(ctx, src){ const u = URL.createObjectURL(new Blob([src], {type:'application/javascript'})); try { await ctx.audioWorklet.addModule(u); } finally { URL.revokeObjectURL(u); } }   // the blob URL is dropped once addModule settles
 function rcdClose(){ RCD.gen = (RCD.gen | 0) + 1; rcdCloseIo();   // (gen: an open still in flight sees it was closed meanwhile)
   try { if (RCD.src) RCD.src.disconnect(); if (RCD.spl) RCD.spl.disconnect(); if (RCD.mrg) RCD.mrg.disconnect(); if (RCD.mon) RCD.mon.disconnect(); if (RCD.node){ RCD.node.port.onmessage = null; } } catch(e){}
   if (RCD.stream) RCD.stream.getTracks().forEach(t => t.stop()); Object.assign(RCD, {stream:null, src:null, node:null, mon:null, spl:null, mrg:null}); }
@@ -20636,7 +20638,7 @@ async function rcdOpenIo(rec, mon){
   if (!o || !o.ok){ RCD.ioWhy = dev.name + ' wouldn’t open: ' + ((o && o.why) || 'no answer'); if (!o) iohAsk({op:'close'}); return false; }
   let node;
   try {   // (CodeRabbit, PR #14: if the worklet can't be set up after the device opened, close it in the helper too)
-    if (RCD.iomod !== ctx){ wkNote(ctx, 'io'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([IOIN_WORKLET], {type:'application/javascript'}))); RCD.iomod = ctx; }
+    if (RCD.iomod !== ctx){ wkNote(ctx, 'io'); await addModuleSrc(ctx, IOIN_WORKLET); RCD.iomod = ctx; }
     node = new AudioWorkletNode(ctx, 'thunder-io-in', {numberOfInputs:0, numberOfOutputs:2, outputChannelCount:[2, 2]});
   } catch(e){ iohAsk({op:'close'}); throw e; }
   const D = Math.min(0.5, (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + 0.12);   // the output's own latency + room for the hops (beta.4: 40 ms fell behind mid-take; D costs the take nothing, rcdLat takes it back)
@@ -23368,7 +23370,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=61')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=62')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -24398,7 +24400,7 @@ function undoStep(dir){
   const rowsWas = S.song.map(r => r.join());
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
-  undo.busy = true; const n = normSong(JSON.parse(undo.cur));
+  undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
   // ONE UNDO: an open chains editor is shown the patch put back (it was thrown away and reloaded, losing its view)
   const chWas = JSON.stringify(S.chainPatch || null);
   for (const k of Object.keys(S)) if (!(k in n)) delete S[k];
@@ -24408,7 +24410,7 @@ function undoStep(dir){
   // (31 Oct) the song as it now is: normSong can add what the stored text lacked (fxPre: {}), and a cur that differs from S
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
-  saveS(); undo.busy = false;
+  saveS(); } finally { undo.busy = false; }
   if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = cs.song.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -26991,9 +26993,9 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=854', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=856', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -27084,7 +27086,7 @@ function clPush(i){   // CHIP LIVE: the layer's patch (and the pad's tune and le
 function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (v && v.cl) clPush(i); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
       if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
-const MW_URL = 'master-worklet.js?v=8', mwLoad = new WeakMap();
+const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
 function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? ac.audioWorklet.addModule(MW_URL).then(() => true, () => false) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
 const mstNeedsWk = M => M.sup.on || M.comp.on || M.lim.on;
@@ -27808,7 +27810,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '47g3e5';
+const CORE_REV = 'q406ur';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27818,6 +27820,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;
@@ -29100,7 +29103,7 @@ async function deliverProj(){
   projLooseSet(got);
   return true;
 }
-async function writeTo(h){ const w = await h.createWritable(); await w.write(projBlob()); await w.close(); }
+async function writeTo(h){ const b = projBlob(), w = await h.createWritable(); try { await w.write(b); await w.close(); } catch(e){ try { await w.abort(); } catch(_){} throw e; } }   // abort: an open writable keeps the swap file and the lock
 // The browser's file permission: asked again after a restart (a click or Ctrl/⌘+S counts as the go-ahead).
 async function fsPerm(h, write){ try { const o = {mode:write ? 'readwrite' : 'read'}; if (await h.queryPermission(o) === 'granted') return true; return await h.requestPermission(o) === 'granted'; } catch(e){ return false; } }
 // Small key/value store for file handles, the recent list and the backups (IndexedDB: handles can't go in localStorage).
@@ -29533,8 +29536,9 @@ async function openRecent(){
     try { return await loadProjFile(await e.h.getFile(), e.h); } catch(err){ recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + ': it may have moved. It was taken off the list.', 5000); } }
 }
 // BACKUPS: song + kit, every 3 minutes while something changed (and before anything replaces the song), the last 10.
-const BK_N = 10, BK_MS = 180000; var bkBad = false;   // bkBad: the failure toast shows once, until a backup works again
-async function backupNow(force){
+const BK_N = 10, BK_MS = 180000; var bkBad = false, bkP = Promise.resolve();   // bkBad: the failure toast shows once, until a backup works again
+async function backupNow(force){ return bkP = bkP.then(() => backupNow0(force)).catch(() => {}); }   // runs are serialised: two at once both read bkIndex and the last writer orphans the other's backup text
+async function backupNow0(force){
   if (!bkDirty && !force) return;
   try { bkDirty = false; flushS(); await presetSmpFill();
     if (!await smpSaveGate(10000, true)){ bkDirty = true; return; }   // a backup without its samples is skipped; the next one is tried in 3 minutes
@@ -29943,7 +29947,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 854;
+const BUILD = 856;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -35776,7 +35780,7 @@ function openMst(stage){
   // below the top bar, so the transport (Song / Stop) stays in reach while you listen
   const tb = document.querySelector('.top'), top = tb ? Math.round(tb.getBoundingClientRect().bottom) : 0;
   $('mstWin').style.top = (top + (innerWidth > 700 ? 8 : 0)) + 'px';
-  $('mstWin').hidden = false; mwOpenNow = true; mwBuild(); mwLoop();
+  $('mstWin').hidden = false; mwOpenNow = true; mwBuild(); cancelAnimationFrame(mwRaf); mwLoop();   // (already open: no second rAF chain)
   try { gsetToggle(false); } catch(e){}
 }
 /* SWITCH TO …PUMP (owner, 3 Nov: "when i open it from the mixer it is the old one… build it"): an older song (no
@@ -35843,7 +35847,7 @@ function mwBuild(){
 const hzF = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' kHz' : Math.round(v) + ' Hz';
 function mwRows(id, k, rows, togs){
   const box = $(id); box.replaceChildren();
-  for (const [key, def] of rows){ const r = makeRow(def, key, () => S.mst[k], {idp:'mw' + k, on:() => { if (key === 'ceil') S.mst.lim.ceil = Math.round(S.mst.lim.ceil * 10) / 10; mstChanged(); }}); r.refresh(); box.append(r.r); }
+  for (const [key, def] of rows){ const r = makeRow(def, key, () => S.mst[k], {idp:'mw' + k, noTrack:true, on:() => { if (key === 'ceil') S.mst.lim.ceil = Math.round(S.mst.lim.ceil * 10) / 10; mstChanged(); }}); r.refresh(); box.append(r.r); }
   for (const [key, label] of togs || []){
     const t = el('div', 'mwtog'), b = el('button', S.mst[k][key] ? 'on' : '', S.mst[k][key] ? 'ON' : 'OFF'); b.type = 'button'; b.setAttribute('aria-pressed', String(!!S.mst[k][key]));
     b.addEventListener('click', () => { S.mst[k][key] = !S.mst[k][key]; mstChanged(); mwBuild(); }); t.append(b, el('span', null, label)); box.append(t);
@@ -36493,6 +36497,7 @@ function deckScope(now){
   g.fillText('−48 dB', 3 * dpr, yOf(-48) - 4 * dpr);
 }
 // Quick controls: the current instrument's pad (its sound, as on the synth screen) and the current track's effects.
+// (the deck / master rows are built with noTrack: the global `rows` list is only read for the layer rows, and rebuilt rows would pile up in it)
 let dkInstSig = '', dkInstRows = [], dkFxSig = '', dkFxRows = [], dkFxSel = 0;
 function deckInst(){
   if (!deckShown() || !deck.inst || dkSec('inst').hidden) return;   // BUS: hidden on a bus track
@@ -36505,20 +36510,20 @@ function deckInst(){
     const getV = () => kit.voices[S.insts[dkInst].pad], on = () => changed(S.insts[dkInst].pad, true);
     if (isXEngV(v)){
       const k = v.engine, U = XUI[k], getL = () => { const w = getV(); if (!w[k]) w[k] = normX(k, null); return w[k]; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const key of U.secs.flatMap(sc => sc[1]).filter(q => q !== 'oct').slice(0, 6)){ const r = makeRow(U.rows[key], key, getL, {idp:'dkx' + k, on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     if (isBlipV(v)){
       const getL = () => { const w = getV(); if (!w.blip) w.blip = normBlip(null); return w.blip; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['pitch', 'kick', 'fm', 'ring', 'decay', 'filt']){ const r = makeRow(BLU[k], k, getL, {idp:'dkl', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     if (isVoxV(v) && isSyn(pad)){
       // a voice: its level and character, changed live as it sings; the lyrics are on the Synth page
       const getX = () => { const w = getV(); if (!w.vox) w.vox = normVox(null); return w.vox; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['robot', 'form', 'vib', 'glide']){ const r = makeRow(VU[k], k, getX, {idp:'dkx', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       box.append(el('p', 'note', 'Lyrics are set on the Synth page, for this pad. ' + VoxCore.parse(getX().txt).length + ' syllables.'));
       dkInstRows.forEach(r => r.refresh()); return;
@@ -36526,14 +36531,14 @@ function deckInst(){
     if (isBassV(v) && isSyn(pad)){
       // a bass voice: its sound and wobble, changed live as it plays
       const getB = () => { const w = getV(); if (!w.bass) w.bass = normBass(null); return w.bass; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['cut', 'res', 'wCut', 'wRate']){
         const def = k === 'wRate' ? {l:'Wob rate', min:0, max:BASS_DIV.length - 1, c:'int', d:5, f:i => BASS_DIVN[i]} : k === 'wCut' ? Object.assign({}, BU.wCut, {l:'Wob depth'}) : BU[k];
         const r = makeRow(def, k, getB, {idp:'dkb', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     for (const [def, k] of [[VP.level, 'level'], [VP.tune, 'tune'], [VP.drive, 'drive'], [VP.gate, 'gate'], [VGP.gLpCut, 'gLpCut'], [VGP.gLpRes, 'gLpRes']]){
-      const r = makeRow(def, k, getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      const r = makeRow(def, k, getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
   }
   dkInstRows.forEach(r => r.refresh());
 }
@@ -36556,7 +36561,7 @@ function deckFx(){
     for (const q of TFX[f.type].ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
-      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on}); box.append(r.r); dkFxRows.push(r); }
+      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
     if (isPumpT(f.type)){   // …PUMP: its presets and its window
       const tt = mst ? NT : dkTrack(), sl0 = dkFxSel, bar = el('div', 'dkslots dkpump');
       const pb = el('button', null, 'PRESET ▾'); pb.type = 'button'; pb.title = 'Factory presets'; pb.addEventListener('click', () => pumpPresetOpen(tt, sl0));
@@ -36627,11 +36632,12 @@ function deckFxBar(){
           if (!dragging){ dragging = true; col.classList.add('dragging'); try { h.setPointerCapture(e.pointerId); } catch(_){} }
           const u = document.elementFromPoint(ev.clientX, ev.clientY), c = u && u.closest && u.closest('#dkFxBar .dkfc, #dkFxBar .dkadd');
           if (tgt && tgt !== c) tgt.classList.remove('droptgt'); tgt = c && c !== col ? c : null; if (tgt) tgt.classList.add('droptgt'); };
-        const up = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt');
+        const cancel = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt'); };   // a system gesture cancels the drag: no stale listeners, no move on a later pointerup
+        const up = () => { removeEventListener('pointercancel', cancel, true); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt');
           if (!dragging) return; nm._noClick = true; setTimeout(() => { nm._noClick = false; }, 0);
           const AA = FA(), last = AA.reduce((m, x, i) => x ? i : m, -1), to = tgt ? (tgt.classList.contains('dkadd') ? last : +tgt.dataset.k) : NaN;   // onto + ADD FX: the end of the chain
           if (Number.isFinite(to)) fxMove(mst ? NT : dkTrack(), k, to); };
-        addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); });
+        addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true); });
       // REMOVE AN EFFECT (14 Nov, owner): right-click, or a long press on a touch screen, anywhere on the card except a value (a value keeps its own menu) opens a small menu.
       // The on / off light, the name's click and the header drag are unchanged. Removing is one undo step (fxChanged saves).
       const rmFx = () => { const AA = FA(), g = AA[k], tt = mst ? NT : dkTrack(); if (!g) return; const nmx = (TFX[g.type] || {}).n || 'effect';
@@ -41141,6 +41147,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],
+  [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
   [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],
   [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
   [852, '17 Dec', ['The chip engines can now be played live. In the engine picker (Digital, FM & wavetable), next to the rendered chips: OPL3 live (Nuked), OPN2 live (Nuked), OPM live (Nuked) and Chip live (ymfm), which has a chip switch for OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM and OPZ. Like the hardware, one chip per pad, its own channels are the voices (OPL3 18, or 6 in 4-op; OPN2 6; OPM 8), the oldest note is stolen when they run out, and the chip\u2019s LFO is shared. The patch is the pad\u2019s FM OPL / OPN / OPM layer, so every control and preset works and an edit is heard at once, with no re-render. If the device cannot keep up (OPM live and OPN2 live are heavy), the pad plays its render, as the pump live engines do. Velocity is not used yet.']],
@@ -42882,7 +42890,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=12"></script>
+<script src="pump/ui/kit.js?v=13"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
