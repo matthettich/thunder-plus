@@ -26993,7 +26993,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=855', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=856', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29947,7 +29947,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 855;
+const BUILD = 856;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41147,6 +41147,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],
   [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
   [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],
   [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
@@ -42889,7 +42890,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=12"></script>
+<script src="pump/ui/kit.js?v=13"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
