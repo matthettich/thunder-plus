@@ -46,7 +46,9 @@ int main() {
   double maxFlx = -1; int64_t n = 0;
   for (; n < 48000 * 30 / Q; n++) { H.run(Q, Q, fr); const double v = lanesNow(32, 8); if (v >= 1) { maxFlx = v; break; } }
   CHECK(maxFlx >= 1, "a master FLX command was reached while playing (lane 8 = %g after %lld quanta)", maxFlx, (long long)n);
+  bank->ov_[0][0].mask = 5; bank->ov_[32][7].mask = 1;   // FXV overrides a song moved (resetSeq: fxOv.clear())
   H->stop(THUNDER_LIVE_NOW); H.run(Q * 8, Q, fr);
+  { int m = 0; for (int t = 0; t <= 32; t++) for (int k = 0; k < kFxSlots; k++) m += bank->ov_[t][k].mask != 0; CHECK(m == 0, "after STOP the FXV override masks are cleared (%d slots still hold one)", m); }
   int held = 0; for (int t = 0; t <= 32; t++) for (int k = 0; k < 11; k++) if (lanesNow(t, k) != -1) { held++; std::printf("  after STOP: track %d lane %d = %g\n", t, k, lanesNow(t, k)); }
   CHECK(held == 0, "after STOP every effect lane (sw0-7, flx, gat, rtg) is back to -1: %d lanes still hold a value", held);
   // a fresh host, same song, same point after PLAY: what "as if just loaded" reads (ELECTRO's master phrase starts FLX 00, so this is 0 there, not -1)

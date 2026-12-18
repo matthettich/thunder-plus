@@ -229,7 +229,7 @@ class WavesLive {
   // audio thread: no allocation, no lock. n is any number of frames
   void process(float* L, float* R, int n);
   int latency() const { return kLiveLatency; }
-  const LiveStats& stats() const { return st_; }
+  LiveStats stats() const;   // a snapshot of the counters (they are atomics: written by the control and the audio thread)
   int64_t enginePos() const { return pos_; }
   int64_t hostPos() const { return hostPos_; }   // n1/waves-live: the frames process() has been given (the live pool posts an event for this call's offset o at hostPos() + o: heard kLiveLatency samples later)
   WavesEngine& engine() { return eng_; }
@@ -245,7 +245,8 @@ class WavesLive {
   LiveEvent pend_[kLivePending]; int npend_ = 0;
   std::atomic<PatchImpl*> slot_[kLiveSlots]; std::atomic<PatchImpl*> retired_[kLiveSlots];
   int lane_[kLiveLanes]; int64_t pos_ = 0, hostPos_ = 0; double level_ = 0, drive_ = 0; int bus_ = 1;
-  float ringL_[512], ringR_[512]; LiveStats st_;
+  float ringL_[512], ringR_[512];
+  struct Ctr { std::atomic<uint64_t> blocks{0}, cutBlocks{0}, lateEvents{0}, droppedEvents{0}, refusedPatches{0}, failedBlocks{0}, nanScrubs{0}; } ctr_;
 };
 
 // ---- the web page's offline renders of a waves patch (index.html wavesPre / wavesLiveRender) ----

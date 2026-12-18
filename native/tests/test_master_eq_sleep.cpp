@@ -100,6 +100,17 @@ static void direct() {
   std::printf("direct MasterEq checks done (%d blocks to decay)\n", n);
 }
 
+// One NaN / Inf sample must not poison the EQ's biquad state: later sound still comes out (the guard after the EQ would otherwise silence the master until a reconfigure).
+static void nanRecovers() {
+  ScopedFtz ftz; MasterChain C(48000, 128); C.configure(cfg(0)); Gen g; float L[128], R[128];
+  auto block = [&](bool bad) { for (int i = 0; i < 128; i++) { double l, r; g.next(48000, &l, &r); L[i] = (float)l; R[i] = (float)r; } if (bad) { L[7] = NAN; R[9] = INFINITY; } C.process(L, R, 128); };
+  for (int b = 0; b < 8; b++) block(false);
+  block(true);
+  for (int b = 0; b < 400; b++) block(false);   // (the chain's own latency has to flush what was in it before the NaN)
+  double e = 0; bool fin = true; for (int b = 0; b < 8; b++) { block(false); for (int i = 0; i < 128; i++) { fin = fin && std::isfinite(L[i]) && std::isfinite(R[i]); e += std::fabs(L[i]) + std::fabs(R[i]); } }
+  CHECK(fin && e > 1.0, "after a NaN / Inf block the master EQ still passes sound (finite %d, energy %g)", (int)fin, e);
+}
+
 int main() {
   std::printf("N1 master EQ sleep: sleep on (A) vs off (B), bit for bit\n");
   runCase(48000, 128, true, "48k, 128, floor");
@@ -107,6 +118,7 @@ int main() {
   runCase(96000, 128, true, "96k, 128, floor");
   runCase(48000, 128, false, "48k, 128, no floor");
   direct();
+  nanRecovers();
   std::printf("%s (%d failure(s))\n", fails ? "FAILED" : "PASSED", fails);
   return fails ? 1 : 0;
 }

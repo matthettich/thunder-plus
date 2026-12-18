@@ -61,6 +61,15 @@ void FxBank::flush(int track, double now) {   // fxcFlush: booked at max(t, now)
 void FxBank::reset(int track, double t, double now) {
   if (track < 0 || track > kSongNT) return;
   const double at = std::max(t, now); h_[track]->reset(at);
+  // resetSeq: fxOv.clear() and each moved slot gets its own settings again (FXV values must not come back with the next FXV of the slot, nor into the next song)
+  FxHost& H = *h_[track];
+  for (int k = 0; k < kFxSlots; k++) {
+    Ov& o = ov_[track][k]; if (!o.mask) continue; o.mask = 0;
+    const FxEntry* c = nullptr; for (int i = 0; i < H.chainSize(); i++) if (H.chainEntry(i)->slot == k) { c = H.chainEntry(i); break; }
+    if (!c || fx_is_pump(c->t)) continue;
+    if (fx_is_mod(c->t)) { double bytes[kModMaxParams], mp[kModMaxParams]; for (int i = 0; i < c->nmp; i++) bytes[i] = c->mb[i]; fx_mod_map(c->t, bytes, mp); H.psetMod(at, k, mp, c->nmp); }
+    else { double p[12]; fx_map(c->t, c->vals, sr_, bpm_, restartN_, p); H.psetAt(at, k, p); }
+  }
   int w = 0; for (int i = 0; i < nPend_; i++) if (pend_[i].track != track) pend_[w++] = pend_[i]; nPend_ = w;
 }
 bool FxBank::event(const SeqEvent& e, double now, const Mixer& m) {

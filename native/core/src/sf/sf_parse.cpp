@@ -116,17 +116,25 @@ ParseStatus parse(const uint8_t* data, size_t n, Font& F, bool copy) {
 
   // the zones of every instrument, then of every preset with its instrument's zones under it
   const std::vector<Mod> defmods = {Mod{0x0502, 48, 960, 0, 0}, Mod{0x0102, 8, -2400, 0x0D02, 0}};
+  // legit fonts have monotonic bags, so the instruments' bag spans sum to <= ibag.size(); overlapping ranges would build ~spans x instruments zone lists
+  { uint64_t span = 0; for (size_t i = 0; i + 1 < inst.size(); i++) { const uint64_t a = std::min<uint64_t>(inst[i].bag, ibag.size()), b = std::min<uint64_t>(inst[i + 1].bag, ibag.size()); if (b > a) span += b - a; }
+    if (span > std::max<uint64_t>(ibag.size(), kMaxZones)) return kParseTooBig; }
   std::vector<ZSet> instZones; if (inst.size() > 1) instZones.resize(inst.size() - 1);
   for (size_t i = 0; i + 1 < inst.size(); i++) zonesOf(ibag, igen, imod, inst[i].bag, inst[i + 1].bag, 53, instZones[i]);
   struct TmpP { Preset p; };
   std::vector<Preset> presets;
-  size_t work = 0;
+  size_t work = 0, pwork = 0;   // pwork: preset-zone setup (global generators / modulators walked and copied), which `work` does not see
+  { uint64_t span = 0; for (size_t i = 0; i + 1 < phdr.size(); i++) { const uint64_t a = std::min<uint64_t>(phdr[i].bag, pbag.size()), b = std::min<uint64_t>(phdr[i + 1].bag, pbag.size()); if (b > a) span += b - a; }
+    if (span > std::max<uint64_t>(pbag.size(), kMaxZones)) return kParseTooBig; }
   for (size_t p = 0; p + 1 < phdr.size(); p++) {
     ZSet pz; zonesOf(pbag, pgen, pmod, phdr[p].bag, phdr[p + 1].bag, 41, pz);
     Preset P; std::memcpy(P.name, phdr[p].name, 21); P.bank = phdr[p].bank; P.prog = phdr[p].prog; P.z0 = (uint32_t)F.zones.size(); P.nz = 0;
     for (const Zl& z : pz.out) {
       if (z.t >= instZones.size()) continue;
       const ZSet& iz = instZones[z.t];
+      if (iz.out.empty()) continue;   // nothing to build under it (and nothing below would count work)
+      pwork += 1 + (pz.gg1 - pz.gg0) + (pz.gm1 - pz.gm0) + (z.g1 - z.g0) + (z.m1 - z.m0);
+      if (pwork > 16 * kMaxWork) return kParseTooBig;
       int pk0 = 0, pk1 = 127, pv0 = 0, pv1 = 127; int32_t padd[kGenN]; uint64_t pset = 0;
       auto preGen = [&](const Gen& g) {
         if (g.op == 43) { pk0 = g.lo; pk1 = g.hi; } else if (g.op == 44) { pv0 = g.lo; pv1 = g.hi; }

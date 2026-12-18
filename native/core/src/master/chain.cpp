@@ -102,6 +102,7 @@ void MasterChain::process(float* L, float* R, int frames) {
       bool low = true; for (int i = 0; i < frames; i++) if (!(std::fabs((double)L[i]) <= floor_ && std::fabs((double)R[i]) <= floor_)) { low = false; break; }
       if (low) { std::memset(L, 0, sizeof(float) * (size_t)frames); std::memset(R, 0, sizeof(float) * (size_t)frames); }
     }
+    for (int i = 0; i < frames; i++) { if (!std::isfinite(L[i])) L[i] = 0; if (!std::isfinite(R[i])) R[i] = 0; }   // one NaN / Inf would sit in a biquad's state for good (y1, y2); the guard after the EQ then keeps the master silent
     eq_.process(L, R, frames);
   }
   if (wkOn_) mst_->process(L, R, frames);
