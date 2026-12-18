@@ -47,7 +47,7 @@ self.addEventListener('fetch', e => {
     // no-cache: always ask the server (a quick check when nothing changed), so a reload never shows an old copy.
     // ONE CACHE KEY per page (the navigation's query string is dropped: ./?shared=1, ?utm_… each stored another multi-MB copy), and no redirected
     // or partial response is stored (a redirected one served for a navigation fails offline). The write is held open with waitUntil.
-    const key = new URL(url.pathname.endsWith('/index.html') ? url.pathname : './', self.registration.scope).href;
+    const key = url.origin + url.pathname;   // (the path alone: beta/ and stable/ pages under this scope keep their own entries)
     e.respondWith(fetch(req.url, {cache:'no-cache', credentials:'same-origin'}).then(res => { if (res.status === 200 && !res.redirected){ const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {})); } return res; })
       .catch(() => caches.match(key).then(hit => hit || caches.match(req, {ignoreSearch:true}))));   // (review P3-7: offline, ./?shared=1 is the precached ./)
     return;

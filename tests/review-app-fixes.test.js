@@ -74,7 +74,7 @@ test('electron updater cancels the reader on failure', () => {
   assert.match(upd, /\} finally \{ try \{ await rd\.cancel\(\); \} catch \(e3\) \{\}/);
 });
 test('sw: one cache key per page, only 200 non-redirected responses are stored, writes held by waitUntil', () => {
-  assert.match(sw, /const key = new URL\(url\.pathname\.endsWith\('\/index\.html'\) \? url\.pathname : '\.\/', self\.registration\.scope\)\.href;/);
+  assert.match(sw, /const key = url\.origin \+ url\.pathname;/);
   assert.match(sw, /res\.status === 200 && !res\.redirected\)\{ const copy = res\.clone\(\); e\.waitUntil\(caches\.open\(CACHE\)\.then\(c => c\.put\(key, copy\)\)/);
   assert.match(sw, /if \(res\.status === 200 && !url\.pathname\.includes\('\/sounds\/'\)[^\n]*e\.waitUntil\(/);
   assert.doesNotMatch(sw, /c\.put\(req, copy\)\)\; \}\s*return res; \}\)\s*\.catch/);
