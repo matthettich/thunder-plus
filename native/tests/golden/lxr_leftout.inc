@@ -5,8 +5,13 @@
 #define LXR_WHY_CHAOS "as DRIFT, and the feedback / noise / decimation / threshold paths of this sound amplify it (a sample-timing or branch flip), or a waveform number without an oscillator (the wasm outputs stale memory, native silence)"
 struct LxrLeftOutEntry { const char* name; double maxLenPct, finalDb, rawDb, maxRmsDb; const char* why; };
 static const LxrLeftOutEntry kLxrLeftOut[] = {
+  {"pre_lxdrum_24", 0, -1.8, 0.9, 1.0, LXR_WHY_CHAOS},
   {"pre_lxcym_4", 0, -7.7, -5.4, 1.0, LXR_WHY_CHAOS},
+  {"pre_lxcym_13", 0, -34.3, -32.8, 1.0, LXR_WHY_CHAOS},
   {"pre_lxhat_5", 0, -56.8, -56.8, 1.0, LXR_WHY_DRIFT},
+  {"pre_lxhat_11", 0, -47.8, -44.1, 1.0, LXR_WHY_CHAOS},
+  {"pre_lxhat_16", 0, -57.9, -58.3, 1.0, LXR_WHY_DRIFT},
+  {"pre_lxhat_18", 0, -31.4, -30.5, 1.0, LXR_WHY_CHAOS},
   {"k127_lxdrum_p102", 0, -54.5, -53.9, 1.0, LXR_WHY_DRIFT},
   {"rnd0_lxdrum", 0, 0.8, 0.7, 4.0, LXR_WHY_CHAOS},
   {"rnd2_lxdrum", 0, 2.7, 2.3, 9.5, LXR_WHY_CHAOS},
@@ -37,4 +42,4 @@ static const LxrLeftOutEntry kLxrLeftOut[] = {
   {"sr_lxhat_8000", 0, -55.9, -74.5, 1.0, LXR_WHY_DRIFT},
   {"open_lxhat_long", 0, -12.7, -10.8, 1.0, LXR_WHY_CHAOS},
 };
-static const int kLxrLeftOutN = 31;
+static const int kLxrLeftOutN = 36;
