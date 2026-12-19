@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = require('./helpers').read('index.html');
 test('source: one Presets button, the scope selector, the scope lines and the stay-open sheet CSS', () => {
   assert.match(src, /id="vPre"[^>]*>Presets…<\/button>/);
-  assert.match(src, /\[\['pad', 'Pad'\], \['engine', 'Engine'\], \['layer', 'Layer'\]\]/);
+  assert.match(src, /\['pad', 'Pad'\], \['engine', 'Engine'\], \['layer', 'Layer'\]/);
   assert.match(src, /Replaces everything on this pad: name, engine, layers, effects\./);
   assert.match(src, /\.pbs\.pbsheet \.pbox\{[^}]*height:50dvh/);
   assert.match(src, /\.pbs\.pbside \.pbox\{/);
@@ -33,7 +33,7 @@ for (const [name, opts, cls] of [['computer 1440x900', { width: 1440, height: 90
       assert.equal(await p.locator('.pbs.' + cls).count(), 1);
       assert.match(await p.locator('.pscl').first().textContent(), /Replaces everything on this pad/);
       const sc = await p.$$eval('.pscope .seg button', bs => bs.map(b => [b.textContent, b.disabled]));
-      assert.deepEqual(sc, [['Pad', false], ['Engine', false], ['Layer', true]], 'Tone drum pad: Layer is greyed');
+      assert.deepEqual(sc, [['Pad', false], ['Engine', false], ['Layer', true], ['Kit', false]], 'Tone drum pad: Layer is greyed');
       assert.match(await p.locator('.pscn').textContent(), /Layers engine/);
       await p.locator('.pbs .pit .pn').nth(2).click(); await p.waitForTimeout(400);
       assert.equal(await p.locator('.pbs').count(), 1, 'stays open after a pick');
@@ -56,7 +56,7 @@ for (const [name, opts, cls] of [['computer 1440x900', { width: 1440, height: 90
       const l0 = await app(p, `JSON.stringify(Lc().type)`); await p.locator('.vprestep .engstep').nth(1).click(); await p.waitForTimeout(300);
       assert.match(await app(p, `$('vPre').textContent`), /^Layer: /);
       await p.click('#vPre'); await p.waitForTimeout(400);
-      assert.deepEqual(await p.$$eval('.pscope .seg button', bs => bs.map(b => b.disabled)), [false, true, false]);
+      assert.deepEqual(await p.$$eval('.pscope .seg button', bs => bs.map(b => b.disabled)), [false, true, false, false]);
       await p.locator('.pbs .pcat.open').first().waitFor();
       await p.locator('.pbs .pit .pn').nth(1).click(); await p.waitForTimeout(300);
       assert.equal(await p.locator('.pbs').count(), 1);
