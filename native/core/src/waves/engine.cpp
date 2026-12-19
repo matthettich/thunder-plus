@@ -160,13 +160,13 @@ bool readPatchDoc(Json doc, PatchImpl& P, bool chains) {
   Json mj = isObj ? doc.get("modules") : Json(), cj = isObj ? doc.get("cables") : Json();
   size_t nm = 0, nc = 0; const bool hasM = mj.isArr(), hasC = cj.isArr();
   if (truthyJs(mj)) { if (mj.isArr()) nm = mj.size(); else if (!mj.isStr()) return false; }   // a string: its characters are not modules; a number / true / object: not iterable
-  if (truthyJs(cj)) { if (cj.isArr()) nc = cj.size(); else return false; }   // (a non-empty string: its first character is a cable that is not an object: the JS throws)
+  if (truthyJs(cj)) { if (cj.isArr()) nc = cj.size(); else if (!cj.isStr()) return false; }   // (a non-empty string: its characters are not cables since beta #910 -- skipped like a malformed cable, not a throw; a number / true / object: not iterable)
   if (nm > (size_t)kMaxModules || nc > (size_t)kMaxCables) return false;
   P.nMods = (int)nm; P.nCables = (int)nc;
   for (size_t i = 0; i < nm; i++) {
     Json m = mj.at(i);
-    if (m.isNull()) return false;   // m.id of null
-    if (!m.isObj()) continue;
+    if (!m.isObj()) continue;   // beta #910 (loadPatch): `m && m.id != null`: a null / number / string module has no id and is skipped, not a throw
+    { Json idj = m.get("id"); if (idj.isNull() || idj.missing()) continue; }   // a module without an id (or a null one) is skipped
     std::string tn; bool throws = false; const bool isT = typeOf(m, tn, throws);
     if (throws) return false;   // MODULES["constructor"] and the like: the JS throws
     if (!isT || !P.tab->info(tn)) continue;
@@ -174,13 +174,14 @@ bool readPatchDoc(Json doc, PatchImpl& P, bool chains) {
   }
   for (size_t i = 0; i < nc; i++) {
     Json c = cj.at(i);
-    if (!c.isObj()) return false;   // null / a number / a string / an array: c.from is undefined or c is null: the JS throws in connect
+    if (!c.isObj()) continue;   // beta #910: `c && Array.isArray(c.from) && Array.isArray(c.to)`: a malformed cable is skipped, not a throw that dropped every cable after it
     Json f = c.get("from"), t = c.get("to");
+    if (!f.isArr() || !t.isArr()) continue;
     JV a0, b0, a1, b1;
-    if (!jvIdx(f, 0, a0)) return false;
+    if (!jvIdx(f, 0, a0)) continue;
     CableRec r; r.a0 = keyOf(a0);
-    if (!P.find(r.a0)) continue;   // Graph.connect: `!this.mods.has(a[0]) || !this.mods.has(b[0])`: returns before `to` is touched
-    if (!jvIdx(t, 0, b0)) return false;
+    if (!P.find(r.a0)) continue;   // Graph.connect: `!this.mods.has(a[0]) || !this.mods.has(b[0])`
+    if (!jvIdx(t, 0, b0)) continue;
     r.b0 = keyOf(b0); if (!P.find(r.b0)) continue;
     jvIdx(f, 1, a1); jvIdx(t, 1, b1); r.a1 = portOf(a1); r.b1 = portOf(b1);
     P.addCable(r, c.get("fb").isBool() && c.get("fb").asBool());

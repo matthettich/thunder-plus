@@ -86,6 +86,14 @@ class Suppressor {
     p = np; setFocus();
     if (!same) { fixedA_ = false; rz_ = false; }   // (SLEEP: a changed setting wakes it; the analysis has to settle again under it)
   }
+  // review (beta #910): switched back on, the rings and the overlap-add held the audio from when it went off (a ~50 ms replay): start empty. Same state as master-worklet.js Suppressor.reset();
+  // the sleep bookkeeping goes back to "not proven zero" (exact: it only ever skips work that is an identity).
+  void reset() {
+    for (auto* v : {&inL_, &inR_, &olaL_, &olaR_, &dryL_, &dryR_, &redS_, &red_}) std::fill(v->begin(), v->end(), 0.0f);
+    std::fill(pw_.begin(), pw_.end(), 0.0); std::fill(env_.begin(), env_.end(), 0.0f);
+    w_ = 0; cnt_ = 0; rd_ = 0; stage_ = 0; rdSnap_ = 0; dw_ = 0;
+    zrun_ = 0; nextTry_ = 0; fixedA_ = false; rz_ = false;
+  }
   void setFocus() {
     const double lo = p.lo, hi = p.hi, binHz = sr_ / N;
     for (int k = 0; k < K; k++) {
@@ -285,6 +293,7 @@ class Limiter {
   Limiter(double sr, double maxLookMs) : sr_(sr), cap_(std::max(1, (int)js_round(sr * maxLookMs / 1000))),
       dl_((size_t)cap_), dr_((size_t)cap_), qv_((size_t)cap_ + 4), qi_((size_t)cap_ + 4), box_((size_t)cap_) { alloc(); }
   void set(const P& np) { const double old = p.look; p = np; if (p.look != old) alloc(); }
+  void reset() { alloc(); env = 1; for (auto& c : h_) for (float& v : c) v = 0; }   // review (beta #910): switched back on, no replay of the audio from when it went off (JS Limiter.reset(): alloc + env 1 + the history)
   void alloc() {
     L = (int)std::min((double)cap_, std::max(1.0, js_round(sr_ * p.look / 1000)));   // (a look-ahead longer than the storage is cut to it)
     std::fill(dl_.begin(), dl_.end(), 0.0f); std::fill(dr_.begin(), dr_.end(), 0.0f); di_ = 0;
@@ -383,7 +392,7 @@ MasterProcessor::~MasterProcessor() = default;
 
 void MasterProcessor::set(const MasterSet& s) {
   if (s.hasSup) {
-    on_sup_ = s.sup.on; Suppressor::P q = sup_->p; const SupSet& u = s.sup;
+    const bool wasSup = on_sup_; on_sup_ = s.sup.on; if (on_sup_ && !wasSup) sup_->reset(); Suppressor::P q = sup_->p; const SupSet& u = s.sup;
     auto take = [](MOpt v, double& d) { if (v && finite(*v)) d = *v; };
     take(u.depth, q.depth); take(u.sharp, q.sharp); take(u.sel, q.sel); take(u.atk, q.atk); take(u.rel, q.rel); take(u.mix, q.mix);
     if (u.lo && finite(*u.lo) && *u.lo > 0) q.lo = *u.lo;   // lo / hi go through log2: zero or less is kept out
@@ -406,7 +415,7 @@ void MasterProcessor::set(const MasterSet& s) {
     take(u.drive, q.drive); take(u.ceil, q.ceil); take(u.rel, q.rel); take(u.look, q.look);
     if (u.tp) q.tp = *u.tp;
     lim_->set(q);
-    if (on_lim_ && !was) zr_ = 0;
+    if (on_lim_ && !was) { zr_ = 0; lim_->reset(); }
   }
 }
 

@@ -313,11 +313,15 @@ bool ChainsEngine::render(int frames) {
   ctx.lpb = transport_.lpb; ctx.ticks = transport_.ticks; ctx.playing = transport_.playing; ctx.startN = transport_.startN; ctx.fail = false;
   ctx.inL = trackL_; ctx.inR = trackR_; ctx.inChans = trackChans_;
   const bool tel = telemetryOn_ || telRt_.load(std::memory_order_relaxed);   // n1/chains-readouts: the worklet's `meter` (telemetry === true): the telemetry run list, the jack peaks
+  const int64_t blk = ++blk_;
   const char* act = nullptr; if (focus_ >= 0) act = (tel ? G.actTel : G.act).data();
   for (ModNode* mp : G.order) {
     ModNode& m = *mp; if (act && !act[(size_t)m.idx]) continue;
     Slot& s = m.slots[0];
-    if (m.nanDead && !remakeNow(m)) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // W-3: live, waiting for its fresh state: silent
+    // review (beta #910): a module that is non-finite block after block rests for a second (silent, not remade every 2.9 ms); the bypass path of the worklet still runs (and remakes) its state
+    bool resting = m.nanHold > blk;
+    if (resting && m.bypOk) { const int bn = G.bn[(size_t)m.idx]; const double sw = bn ? bsw_[bn] : -1; const bool own = m.bypP >= .5; if (m.bypassed || (sw < -.5 ? own : sw >= 1.5 ? !own : sw >= .5)) resting = false; }
+    if (m.nanDead && !resting && !remakeNow(m)) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // W-3: live, waiting for its fresh state: silent
     G.gather(m, s, -1); G.arm(s);
     if (!s.mod) continue;
     IO io; for (int k = 0; k < m.wi->nin; k++) { io.in[k] = s.in[k]; io.linked[k] = m.linked[k]; } for (int k = 0; k < m.wi->nout; k++) io.out[k] = s.out[k]; io.p = s.p;
@@ -343,11 +347,13 @@ bool ChainsEngine::render(int frames) {
         continue;
       }
     }
+    if (m.nanHold > blk) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // NaN every block: silent for a second, not rebuilt every block (JS: io.nanHold > blk)
     s.mod->run(io, ctx);
     if (ctx.fail) { stats_.failedBlocks++; std::memset(busesL_.get(), 0, sizeof(float) * kChannels * kBlock); std::memset(busesR_.get(), 0, sizeof(float) * kChannels * kBlock); return false; }
     // W-3 (chains-worklet.js _scrub): any non-finite sample in its outputs (first `frames`) zeroes all of them and marks the module for a fresh state
     { const int no = m.wi->nout; bool bad = false; for (int k = 0; k < no && !bad; k++) { const float* o = s.out[k]; for (int i = 0; i < frames; i++) { const float a = o[i]; if (a - a != 0) { bad = true; break; } } }
-      if (bad) { for (int k = 0; k < no; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); m.nanDead = true; stats_.nanScrubs++; } }
+      if (bad) { for (int k = 0; k < no; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); m.nanDead = true; stats_.nanScrubs++;
+        m.nanN = m.nanAt >= blk - 1 ? m.nanN + 1 : 1; m.nanAt = blk; if (m.nanN > 3) { m.nanHold = blk + (int64_t)std::ceil(sr_ / kBlock); m.nanN = 0; } } }
     if (tel) telJacks(G, m, s, frames, true);
   }
   return true;

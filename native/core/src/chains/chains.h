@@ -218,6 +218,7 @@ class ChainsEngine {
   uint64_t nanRemakes() const { return nanRemakes_.load(); }   // module states remade after non-finite output
  private:
   std::atomic<uint64_t> nanRemakes_{0};
+  int64_t blk_ = 0;   // render() calls so far (the worklet's _blk): the clock of the modules' NaN rest
 };
 void chains_free_patch(waves::PatchImpl* p);   // deletes a patch preparePatch / swapPatch handed out (PatchImpl is private to the engines)
 

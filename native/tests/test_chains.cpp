@@ -243,7 +243,7 @@ static void runGolden(const std::string& golden, const std::string& effectsFile,
     ran, skipped, nPlain, nScn, nProc, nExact, nWithin, nBeyond, nStruct, worst, worstName.c_str(), nLeftOut, leftOut.empty() ? "" : " (Scope rows: audio exact, show() list not ported: ", leftOut.empty() ? "" : (leftOut + ")").c_str(), bad);
 }
 
-// documents at which the JS THROWS in loadPatch (a cable that is null or a number, a null `from` / `to` that is reached, a null module, a `cables` that is not iterable): the engine refuses and is left as it was; the documents the JS
+// documents at which the JS THROWS in loadPatch (a `modules` / `cables` that is not iterable): the engine refuses and is left as it was. Since beta #910 (loadPatch: `m && m.id != null`, `c && Array.isArray(c.from) && Array.isArray(c.to)`) a null / number module and a malformed cable are SKIPPED, not a throw: they load. The documents the JS
 // plays (the 'mal/' scenarios of the golden file) load, see runGolden. A cable whose `from` module is missing is skipped BEFORE `to` is read, so a null `to` after it is no error (as the JS).
 static void testRefusals() {
   const char* m = "{\"id\":\"a\",\"type\":\"trackIn\",\"params\":{\"track\":1}},{\"id\":\"v\",\"type\":\"vca\"},{\"id\":\"c\",\"type\":\"chainOut\",\"params\":{\"track\":1}}";
@@ -251,12 +251,12 @@ static void testRefusals() {
   struct T { std::string doc; bool loads; const char* what; };
   const std::vector<T> ts = {
     {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + "]}", true, "plain"},
-    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",{\"from\":[\"a\",\"out\"],\"to\":null}]}", false, "to: null (a is a module)"},
+    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",{\"from\":[\"a\",\"out\"],\"to\":null}]}", true, "to: null (a is a module)"},
     {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",{\"from\":[\"zz\",\"out\"],\"to\":null}]}", true, "to: null after a missing from"},
-    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",null]}", false, "cable null"},
-    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",7]}", false, "cable number"},
-    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",{\"to\":[\"v\",\"in\"]}]}", false, "from missing"},
-    {std::string("{\"modules\":[") + m + ",null],\"cables\":[" + good + "]}", false, "module null"},
+    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",null]}", true, "cable null"},
+    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",7]}", true, "cable number"},
+    {std::string("{\"modules\":[") + m + "],\"cables\":[" + good + ",{\"to\":[\"v\",\"in\"]}]}", true, "from missing"},
+    {std::string("{\"modules\":[") + m + ",null],\"cables\":[" + good + "]}", true, "module null"},
     {std::string("{\"modules\":[") + m + "],\"cables\":{}}", false, "cables an object"},
     {std::string("{\"modules\":5,\"cables\":[]}"), false, "modules a number"},
     {std::string("{\"modules\":\"abc\",\"cables\":[]}"), true, "modules a string (characters are not modules)"},

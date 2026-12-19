@@ -33,7 +33,7 @@ static const MasterGolden kMasterGolden[] = {
   {"hpf_off", 0xf7de31ec24833e90ull, 96000},
   {"lim_look1", 0x7f364517ce7ae67full, 96000},
   {"lim_look10", 0x8d45043c42956edfull, 96000},
-  {"mid_toggle", 0x53ff1be64495314cull, 288000},
+  {"mid_toggle", 0x519b31355488021bull, 288000},
   {"mid_params", 0x20efd8b937092a82ull, 288000},
   {"mid_junk", 0x3443c6af4f97abdfull, 192000},
   {"mid_stage_missing", 0xf86af20d15256962ull, 96000},
