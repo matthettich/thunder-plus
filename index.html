@@ -13810,6 +13810,11 @@ function normPresets(j){
   const o = {voices:[], layers:[]};
   if (j && Array.isArray(j.voices)) for (const p of j.voices.slice(0, 500)) if (p && typeof p.name === 'string' && p.v && typeof p.v === 'object') o.voices.push({name:p.name.slice(0, 60), v:p.v});
   if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0});
+  // (19 Dec) optional keys, only present when something is saved, so older builds read the file and ignore them:
+  // engines [{name, engine, p, drive, bb}], fx {type: [{name, f}]}, kits [{name, kit}]
+  if (j && Array.isArray(j.engines)){ const e = []; for (const p of j.engines.slice(0, 500)) if (p && typeof p.name === 'string' && typeof p.engine === 'string' && p.p && typeof p.p === 'object') e.push({name:p.name.slice(0, 60), engine:p.engine.slice(0, 32), p:p.p, drive:+p.drive || 0, bb:typeof p.bb === 'string' ? p.bb.slice(0, 4000) : undefined}); if (e.length) o.engines = e; }
+  if (j && j.fx && typeof j.fx === 'object' && !Array.isArray(j.fx)){ const f = {}; for (const t of Object.keys(j.fx).slice(0, 200)) if (Array.isArray(j.fx[t])){ const l = j.fx[t].slice(0, 100).filter(p => p && typeof p.name === 'string' && p.f && typeof p.f === 'object').map(p => ({name:p.name.slice(0, 60), f:p.f})); if (l.length) f[t] = l; } if (Object.keys(f).length) o.fx = f; }
+  if (j && Array.isArray(j.kits)){ const k = []; for (const p of j.kits.slice(0, 24)) if (p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)) k.push({name:p.name.slice(0, 60), kit:p.kit}); if (k.length) o.kits = k; }
   return o;
 }
 const SP = () => S.presets || (S.presets = {voices:[], layers:[]});
@@ -13871,6 +13876,54 @@ async function onLayerPreset(val){
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; applyLayerPreset(JSON.parse(JSON.stringify(p.l)), p.vt); return toast('Layer: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = flp()[g] && flp()[g][1][i]; if (!it) return; applyLayerPreset(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2]); return toast('Layer: ' + it[0]); }
 }
+// SAVEABLE PRESETS (owner, 19 Dec): the engine's settings (S.presets.engines), a pad effect's settings (S.presets.fx[type]) and the whole kit
+// (S.presets.kits), next to pad and layer presets. All live in the song (optional keys), travel in preset export / import.
+const engUserAt = new Map();   // pad|engine kind -> name of the user's engine preset it last took (as preAt holds the factory index)
+const SP_LIST = k => { const P = SP(); return P[k] || (P[k] = []); };
+function engineSnap(){ const v = V(), k = v.engine; if (!engKindOf(v) || !v[k]) return null; return {engine:k, p:JSON.parse(JSON.stringify(v[k])), drive:v.drive || 0, bb:k === 'bytebeat' && typeof v.bbExpr === 'string' ? v.bbExpr : undefined}; }
+function applyEnginePreset(p, quiet){
+  const v = V(), k = v.engine; if (k !== p.engine) return toast('That preset is for the ' + p.engine + ' engine');
+  const c = JSON.parse(JSON.stringify(p.p));
+  v[k] = k === 'bass' ? normBass(Object.assign(BassCore.defaults(), c)) : k === 'blip' ? normBlip(Object.assign(BlipVoice.defaults(), c)) : k === 'vox' ? normVox(Object.assign(VoxCore.defaults(), c)) : normX(k, Object.assign(XENG[k].d(), c));
+  v.drive = p.drive || 0; if (k === 'bytebeat' && typeof p.bb === 'string') v.bbExpr = p.bb;
+  if (!quiet){ changed(cur); refreshAll(); toast('Engine: ' + p.name); }
+}
+async function onEnginePreset(val){
+  const mine = SP_LIST('engines');
+  if (val === 'save'){
+    const snap = engineSnap(); if (!snap) return toast('Engine presets need an engine with its own settings (not Layers).');
+    const same = mine.filter(p => p.engine === snap.engine), n = await askText({title:'Save engine preset', body:'The ' + ((XUI[snap.engine] && XUI[snap.engine].title) || snap.engine) + ' settings only. Saved in this project.'}, V().name || 'Preset', 60, 'Save'); if (n == null) return;
+    const nm = uniqName(same, n.trim().slice(0, 60) || 'Preset'); mine.push(Object.assign({name:nm}, snap)); saveS();
+    const key = preKey(engKindOf(V())); preAt.delete(key); engUserAt.set(key, nm); vPreLabel(); return toast('Saved engine preset “' + nm + '”.');
+  }
+}
+async function onKitPreset(val){
+  const mine = SP_LIST('kits');
+  if (val === 'save'){
+    if (mine.length >= 24) return toast('A song keeps up to 24 kit presets. Delete one first.');
+    const n = await askText({title:'Save kit preset', body:'All ' + nslots() + ' slots, with their samples. Saved in this project.'}, kit.name || 'Kit', 60, 'Save'); if (n == null) return;
+    const nm = uniqName(mine, n.trim().slice(0, 60) || 'Kit'); mine.push({name:nm, kit:JSON.parse(JSON.stringify(kitToJSON('ref')))}); saveS(); return toast('Saved kit preset “' + nm + '”.');
+  }
+}
+async function applyKitPreset(p){
+  let k; try { k = kitFromJSON(JSON.parse(JSON.stringify(p.kit))); } catch(e){ return toastErr('Couldn’t read that kit preset'); }
+  if (!await askYes({title:'Load kit “' + p.name + '”?', body:'Replaces all ' + nslots() + ' pads and their sounds. Undo brings the old kit back.'}, 'Load')) return false;
+  if (!await kitReplaceOk(k, 'Load kit “' + p.name + '”?')) return false;
+  setKit(k); try { resolveSamples(); } catch(e){} toast('Kit: ' + p.name); return true;
+}
+// An effect's own settings: every number / string the effect has, bar its type and on / off.
+function fxSnap(f){ const d = freshFx(f.type), o = {}; for (const k in d) if (k !== 'type' && k !== 'on' && typeof f[k] === typeof d[k] && (typeof f[k] !== 'number' || isFinite(f[k]))) o[k] = f[k]; return o; }
+async function fxPresetMenu(f){
+  const mine = SP().fx && SP().fx[f.type] || [], nm = (FX[f.type] || {}).name || f.type;
+  const labels = ['＋ Save these settings…', ...mine.map(p => p.name), ...(mine.length ? ['✕ Delete a preset…'] : [])];
+  const i = await askPick({title:nm + ' presets', body:mine.length ? 'Yours, saved in this song. Tap one to load it.' : 'None saved yet. Save these settings to reuse them on any pad.'}, labels); if (i < 0) return;
+  const P = SP(); P.fx = P.fx || {}; const L = P.fx[f.type] = P.fx[f.type] || [];
+  if (i === 0){ const n = await askText({title:'Save ' + nm + ' preset', body:'Saved in this project.'}, nm, 60, 'Save'); if (n == null) return; const name = uniqName(L, n.trim().slice(0, 60) || nm); L.push({name, f:fxSnap(f)}); saveS(); return toast('Saved ' + nm + ' preset “' + name + '”.'); }
+  if (i === labels.length - 1 && mine.length){ const j = await pickDel(L, nm); if (j < 0) return; const n = L.splice(j, 1)[0].name; if (!L.length) delete P.fx[f.type]; saveS(); return toast('Deleted preset “' + n + '”.'); }
+  const p = L[i - 1]; if (!p) return; const d = freshFx(f.type);
+  for (const k in p.f) if (k in d && typeof p.f[k] === typeof d[k] && (typeof p.f[k] !== 'number' || isFinite(p.f[k]))) f[k] = p.f[k];
+  renderFx(); changed(); try { audition(cur); } catch(e){} toast(nm + ': ' + p.name);
+}
 // Exported presets carry their samples (looked up in the kit by id), so they work on another device.
 function smpById(id){ for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.id === id && L.sample.data) return L.sample; const h = smpHeld.get(id); return h && h.data ? h : null; }
 function fullSmp(l){ const s = l && l.sample; if (!s || !s.ref || s.b64) return l; const f = smpById(s.ref); return Object.assign({}, l, {sample:f ? smpToJSON(f) : null}); }
@@ -13879,6 +13932,7 @@ async function presetSmpFill(){
   try { const P = SP(), refs = new Set();
     for (const p of P.voices) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) refs.add(l.sample.ref);
     for (const p of P.layers) if (p.l && p.l.sample && p.l.sample.ref) refs.add(p.l.sample.ref);
+    for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) refs.add(l.sample.ref);
     for (const id of refs) if (!smpById(id)){ const r = await smpGet(id); if (r && r.pcm){ const f32 = b => { const q = new Int16Array(b), d = new Float32Array(q.length); for (let k = 0; k < q.length; k++) d[k] = q[k] / 32767; return d; }; const h = {sr:r.sr || 48000, name:r.name, id, data:f32(r.pcm)}; if (r.pcm2) h.data2 = f32(r.pcm2); smpHeld.set(id, h); } }
   } catch(e){}
 }
@@ -13889,13 +13943,17 @@ function presetsByRef(P){
   const keep = L => { const S = L.sample; if (S && S.data){ if (!S.id) S.id = smpId(); smpHeld.set(S.id, S); if (byRef) puts.push(smpPut(S)); } };
   for (const p of P.voices){ if (!JSON.stringify(p.v).includes('"b64"')) continue; const v = voiceFromJSON(p.v); v.layers.forEach(keep); p.v = voiceToJSON(v, byRef ? 'ref' : false); }
   for (const p of P.layers){ if (!JSON.stringify(p.l).includes('"b64"')) continue; const l = layerFromJSON(p.l); keep(l); p.l = layerToJSON(l, byRef ? 'ref' : false); }
+  for (const p of P.kits || []){ if (!JSON.stringify(p.kit).includes('"b64"')) continue; p.kit.voices = p.kit.voices.map(vj => { const v = voiceFromJSON(vj); v.layers.forEach(keep); return voiceToJSON(v, byRef ? 'ref' : false); }); }
   return puts;
 }
-const fullPresets = () => { const P = SP(); return {voices:P.voices.map(p => Object.assign({}, p, {v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({}, p, {l:fullSmp(p.l)}))}; };
+const fullKitPre = p => ({name:p.name, kit:Object.assign({}, p.kit, {voices:p.kit.voices.map(v => Object.assign({}, v, {layers:(v.layers || []).map(fullSmp)}))})});
+const fullPresets = () => { const P = SP(), o = {voices:P.voices.map(p => Object.assign({}, p, {v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({}, p, {l:fullSmp(p.l)}))};
+  if (P.engines && P.engines.length) o.engines = P.engines; if (P.fx && Object.keys(P.fx).length) o.fx = P.fx; if (P.kits && P.kits.length) o.kits = P.kits.map(fullKitPre); return o; };
 async function exportPresets(){
-  const P = SP(); if (!P.voices.length && !P.layers.length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
+  const P = SP(); if (!P.voices.length && !P.layers.length && !(P.engines || []).length && !Object.keys(P.fx || {}).length && !(P.kits || []).length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
   await presetSmpFill();
   const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => ({name:p.name, vt:p.vt, l:fullSmp(p.l)}))};
+  { const fp = fullPresets(); for (const k of ['engines', 'fx', 'kits']) if (fp[k]) out[k] = fp[k]; }   // (19 Dec) optional keys, ignored by older builds
   await deliver(`${safe(S.name || 'Song')} presets.json`, new Blob([JSON.stringify(out)], {type:'application/json'}));
 }
 async function importPresetsFile(f){
@@ -13908,8 +13966,12 @@ async function importPresetsFile(f){
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
+    let c = 0;
+    if (n.engines){ P.engines = P.engines || []; for (const p of n.engines){ p.name = uniqName(P.engines.filter(x => x.engine === p.engine), p.name); P.engines.push(p); c++; } }
+    if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
+    if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.`);
+    saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 /* ---------- the preset browser ----------
@@ -14006,12 +14068,22 @@ function enginePresetEntries(kind){
     : kind === 'vox' ? {title:'Voice presets', list:VOX_PRE, fn:voxPreset} : {title:(XUI[k] ? XUI[k].title : 'Engine') + ' presets', list:(XUI[k] && XUI[k].pre) || [], fn:xPreset};
   const es = spec.list.map((pr, i) => ({key:'e' + i, name:pr[0], apply:() => { prePick(kind, i); spec.fn(i); }, make:() => onVoiceCopy(() => spec.fn(i, true))}));
   const rk = kind === 'x' ? 'x:' + k : kind, rec = recentPresets.list(rk).map(key => es.find(e => e.key === key)).filter(Boolean);
-  const groups = [[spec.title.replace(/ presets$/, ''), es]]; if (rec.length) groups.unshift(['Recent', rec]);
+  // (19 Dec) the song's own engine presets for this engine: a group of their own, before the factory list
+  const own = (SP().engines || []).map((p, i) => ({p, i})).filter(x => x.p.engine === k).map(({p, i}) => ({key:'u:' + p.name, name:p.name, own:i, apply:() => { engUserAt.set(preKey(kind), p.name); preAt.delete(preKey(kind)); applyEnginePreset(p); }, make:() => onVoiceCopy(() => applyEnginePreset(p, true))}));
+  const recAll = recentPresets.list(rk).map(key => es.concat(own).find(e => e.key === key)).filter(Boolean);
+  const groups = [['This song', own], [spec.title.replace(/ presets$/, ''), es]]; if (recAll.length) groups.unshift(['Recent', recAll]);
   for (const e of es) e.fid = e.name;   // FAVOURITES
-  const fv = favs.list('p:' + rk).map(id => es.find(e => e.fid === id)).filter(Boolean); if (fv.length) groups.unshift(['Favorites', fv]);
+  for (const e of own) e.fid = e.key;
+  const fv = favs.list('p:' + rk).map(id => es.concat(own).find(e => e.fid === id)).filter(Boolean); if (fv.length) groups.unshift(['Favorites', fv]);
   return {title:spec.title, groups, rk};
 }
 function presetEntries(kind){
+  if (kind === 'kit'){   // (19 Dec) the song's own kit presets; a pick replaces every pad (it asks first)
+    const own = SP_LIST('kits').map((p, i) => ({key:'u:' + p.name, name:p.name, own:i, fid:'u:' + p.name, apply:() => applyKitPreset(p), make:null, prev:() => toast('Kits replace every pad: pick it to hear it.')}));
+    const G = [['This song', own]], rec = recentPresets.list('kit').map(k => own.find(e => e.key === k)).filter(Boolean); if (rec.length) G.unshift(['Recent', rec]);
+    const fv = favs.list('p:kit').map(id => own.find(e => e.fid === id)).filter(Boolean); if (fv.length) G.unshift(['Favorites', fv]);
+    return G;
+  }
   if (kind !== 'voice' && kind !== 'layer') return enginePresetEntries(kind).groups;
   const G = [], mine = kind === 'voice' ? SP().voices : SP().layers;
   const vt = V().tune || 0;
@@ -14036,7 +14108,7 @@ function presetEntries(kind){
 const preAt = new Map();
 const preSpec = kind => { const k = V().engine; return kind === 'bass' ? [BASS_PRE, bassPreset] : kind === 'blip' ? [BLIP_PRE, blipPreset] : kind === 'vox' ? [VOX_PRE, voxPreset] : [(XUI[k] && XUI[k].pre) || [], xPreset]; };
 const preKey = kind => cur + '|' + (kind === 'x' ? V().engine : kind);
-function prePick(kind, i){ preAt.set(preKey(kind), i); }
+function prePick(kind, i){ preAt.set(preKey(kind), i); engUserAt.delete(preKey(kind)); }
 function preStep(kind, d){
   const [L, fn] = preSpec(kind), n = L.length; if (!n) return;
   const at = preAt.get(preKey(kind)), i = at == null ? (d > 0 ? 1 % n : n - 1) : ((at + d) % n + n) % n;   // the first step from nothing skips Init
@@ -14051,7 +14123,7 @@ function vPreStep(d){
 function vPreLabel(){ const b = $('vPre'); if (!b) return;
   const ek = engKindOf(V()), vv = V(), lay = !vv.engine || vv.engine === 'layers', sc = ek ? 'engine' : lay ? 'layer' : 'pad';
   let nm = '', pre = sc === 'engine' ? 'Engine:' : sc === 'layer' ? 'Layer:' : 'Pad:';
-  if (sc === 'engine'){ const [L] = preSpec(ek), i = preAt.get(preKey(ek)); nm = i != null && L[i] ? L[i][0] : ''; }
+  if (sc === 'engine'){ const [L] = preSpec(ek), i = preAt.get(preKey(ek)); nm = engUserAt.get(preKey(ek)) || (i != null && L[i] ? L[i][0] : ''); }
   else if (sc === 'layer'){ const at = layAt.get(cur + '|' + (vv.sel || 0)); nm = at ? at.name : ''; }
   if (!nm){ const at = preAt.get(cur + '|voice'); if (at){ nm = at.name; pre = 'Pad:'; } }
   const sig = pre + '|' + nm + '|' + sc; if (b.dataset.sig !== sig){ b.dataset.sig = sig;
@@ -14061,11 +14133,12 @@ function vPreLabel(){ const b = $('vPre'); if (!b) return;
 function preLabels(){ vPreLabel(); }
 // Presets keyed by what a pick replaces (owner, 19 Dec): the engine kind a pad's engine card uses, the scope of a browser kind, the row marked as current.
 const engKindOf = v => { const k = v && v.engine; if (!k || k === 'layers') return null; if (k === 'bass' || k === 'blip' || k === 'vox') return k; return XUI[k] && XUI[k].pre && XUI[k].pre.length ? 'x' : null; };
-const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : 'engine';
+const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : kind === 'kit' ? 'kit' : 'engine';
 const layAt = new Map();   // pad|layer -> the layer preset it last took {key, name}
 function presetCurKey(scope, kind){
   if (scope === 'pad'){ const at = preAt.get(cur + '|voice'); return at ? at.key : null; }
   if (scope === 'layer'){ const at = layAt.get(cur + '|' + (V().sel || 0)); return at ? at.key : null; }
+  const u = engUserAt.get(preKey(kind)); if (u != null) return 'u:' + u;
   const i = preAt.get(preKey(kind)); return i != null ? 'e' + i : null;
 }
 // ◀ ▶ (owner, 19 Dec): the least-impact kind. Engine presets (they keep the engine, name, level and effects), within this engine's list; a Layers pad
@@ -14099,12 +14172,12 @@ function presetSheet(kind0){
   let scope = scopeOf(kind0);
   const avail = () => { const v = V(), lay = !v.engine || v.engine === 'layers', ut = (XUI[v.engine] && XUI[v.engine].title) || v.engine;
     return {pad:'', engine:engKindOf(v) ? '' : (lay ? 'Engine: needs an engine other than Layers.' : 'Engine: ' + ut + ' has no presets of its own.'),
-      layer:lay ? '' : 'Layer: needs the Layers engine (this pad uses ' + ut + ').'}; };
+      layer:lay ? '' : 'Layer: needs the Layers engine (this pad uses ' + ut + ').', kit:''}; };
   if (avail()[scope]) scope = 'pad';
   let kind, song, eng, rkind, G, openName, curKey, total;
   const curEngKind = () => engKindOf(V());
   const loadScope = () => {
-    kind = scope === 'pad' ? 'voice' : scope === 'layer' ? 'layer' : curEngKind(); song = scope !== 'engine'; eng = song ? null : enginePresetEntries(kind); rkind = song ? kind : eng.rk;
+    kind = scope === 'pad' ? 'voice' : scope === 'layer' ? 'layer' : scope === 'kit' ? 'kit' : curEngKind(); song = scope !== 'engine'; eng = song ? null : enginePresetEntries(kind); rkind = song ? kind : eng.rk;
     G = presetEntries(kind); total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length;
     const first = song ? (G[0] && G[0][1].length ? 0 : (G[1] ? 1 : 0)) : G.length - 1; openName = G[first] ? G[first][0] : null;
     curKey = presetCurKey(scope, kind);
@@ -14115,7 +14188,7 @@ function presetSheet(kind0){
   const hd = el('div', 'phd'), ttl = el('b', null, 'Presets'), q = el('input'), close = el('button', 'sm', 'Close'); close.type = 'button';
   q.type = 'search'; q.spellcheck = false; q.setAttribute('aria-label', 'Search presets'); hd.append(ttl, q, close);
   const sc = el('div', 'pscope'), seg = el('div', 'seg'), scl = el('div', 'pscl'), scn = el('div', 'pscl pscn'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What a pick replaces');
-  const segB = {}; for (const [s, t] of [['pad', 'Pad'], ['engine', 'Engine'], ['layer', 'Layer']]){ const b = el('button', null, t); b.type = 'button'; b.dataset.scope = s; segB[s] = b; seg.append(b); b.addEventListener('click', () => setScope(s)); }
+  const segB = {}; for (const [s, t] of [['pad', 'Pad'], ['engine', 'Engine'], ['layer', 'Layer'], ['kit', 'Kit']]){ const b = el('button', null, t); b.type = 'button'; b.dataset.scope = s; segB[s] = b; seg.append(b); b.addEventListener('click', () => setScope(s)); }
   sc.append(seg, scl, scn);
   const list = el('div', 'plist'), ft = el('div', 'pft'), save = el('button', 'sm', ''), imp = el('button', 'sm', 'Import…'), fnote = el('span', 'lbl', ''); save.type = imp.type = 'button';
   ft.append(save, fnote, el('span', 'sp'), imp);
@@ -14123,13 +14196,14 @@ function presetSheet(kind0){
   const scopeLine = () => { const v = V();
     return scope === 'pad' ? 'Replaces everything on this pad: name, engine, layers, effects.'
       : scope === 'engine' ? 'Replaces only the ' + (eng ? eng.title.replace(/ presets$/, '') : 'engine') + ' settings; name, level, effects stay.'
+      : scope === 'kit' ? 'Replaces the whole kit: all ' + nslots() + ' pads (it asks first).'
       : 'Replaces layer ' + ((v.sel || 0) + 1) + ' only.'; };
   const scopeUi = () => { const a = avail(); const why = [];
     for (const s in segB){ const b = segB[s]; b.classList.toggle('on', s === scope); b.disabled = !!a[s]; b.setAttribute('aria-pressed', String(s === scope)); b.title = a[s] || ''; if (a[s]) why.push(a[s]); }
     scl.textContent = scopeLine(); scn.textContent = why.join(' '); scn.hidden = !why.length;
     q.placeholder = `Search ${total} presets…`;
-    save.textContent = scope === 'pad' ? '＋ Save this pad as a preset' : scope === 'layer' ? '＋ Save this layer as a preset' : '＋ Save this engine as a preset'; save.hidden = scope === 'engine'; imp.hidden = scope === 'engine';
-    fnote.textContent = scope === 'engine' ? 'To keep a sound of your own, save the pad as a preset.' : ''; fnote.hidden = scope !== 'engine'; };
+    save.textContent = scope === 'pad' ? '＋ Save this pad' : scope === 'layer' ? '＋ Save this layer' : scope === 'kit' ? '＋ Save this kit' : '＋ Save this engine'; save.disabled = scope === 'engine' && !!a.engine;
+    fnote.hidden = true; };
   const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); clearInterval(poll); wrap.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); };
   // A tap that lands in the first moments after the sheet opens is the tap that opened it (or a double tap): ignore it,
   // so the sheet stays open until a preset is chosen on purpose.
@@ -14143,15 +14217,16 @@ function presetSheet(kind0){
     const it = el('div', 'pit' + (curKey != null && e.key === curKey ? ' cur' : '')), pn = el('button', 'pn', e.name), pp = el('button', 'pp'); pn.type = pp.type = 'button'; pn.title = 'Use this preset';
     pp.innerHTML = '<svg class="ic" aria-hidden="true" style="width:12px;height:12px;fill:currentColor"><use href="#ic-play"/></svg>'; pp.title = 'Preview this preset'; pp.setAttribute('aria-label', 'Preview ' + e.name);
     pn.addEventListener('click', () => { if (early()) return; recentPresets.add(rkind, e.key);
-      if (scope === 'pad'){ for (const k of [...preAt.keys()]) if (k.startsWith(cur + '|') && k !== cur + '|voice') preAt.delete(k); for (const k of [...layAt.keys()]) if (k.startsWith(cur + '|')) layAt.delete(k); preAt.set(cur + '|voice', {key:e.key, name:e.name}); }   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
+      if (scope === 'pad'){ for (const k of [...preAt.keys()]) if (k.startsWith(cur + '|') && k !== cur + '|voice') preAt.delete(k); for (const k of [...layAt.keys()]) if (k.startsWith(cur + '|')) layAt.delete(k); for (const k of [...engUserAt.keys()]) if (k.startsWith(cur + '|')) engUserAt.delete(k); preAt.set(cur + '|voice', {key:e.key, name:e.name}); }   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
       else if (scope === 'layer') layAt.set(cur + '|' + (V().sel || 0), {key:e.key, name:e.name});
-      e.apply(); curKey = e.key; vPreLabel(); try { audition(cur); } catch(_){}   // stays open: the next tap tries the next one
-      keep(() => { G = presetEntries(kind); render(); }); });
+      const fin = () => { curKey = e.key; vPreLabel(); try { audition(cur); } catch(_){}   // stays open: the next tap tries the next one
+        keep(() => { G = presetEntries(kind); render(); }); };
+      const r = e.apply(); if (r && r.then) r.then(ok => { if (ok !== false) fin(); }); else fin(); });
     pp.addEventListener('click', () => { if (e.prev) return e.prev(pp); try { previewVoice(e.make(), pp); } catch(err){ toastErr('Couldn’t preview that preset'); } });
     it.append(pn, pp);
     if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => keep(() => { G = presetEntries(kind); render(); })));   // FAVOURITES
     if (e.own != null){ const px = el('button', 'px', '✕'); px.type = 'button'; px.title = 'Delete this preset'; px.setAttribute('aria-label', 'Delete ' + e.name);
-      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = kind === 'voice' ? SP().voices : SP().layers; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = presetEntries(kind); render(); }); });
+      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = presetEntries(kind); render(); }); });
       it.append(px); }
     return it;
   };
@@ -14163,7 +14238,7 @@ function presetSheet(kind0){
       const op = gn === openName, c = el('button', 'pcat' + (op ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(op));
       c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openName = openName === gn ? null : gn; }, render); });
       list.append(c);
-      if (op){ if (!es.length) list.append(el('div', 'pempty', scope === 'pad' ? 'No presets saved in this project yet. Use ＋ Save below to keep this pad.' : 'No layer presets saved in this project yet.')); for (const e of es) list.append(row(e)); }
+      if (op){ if (!es.length) list.append(el('div', 'pempty', 'Nothing saved in this project yet. Use ＋ Save below to keep this ' + (scope === 'pad' ? 'pad' : scope === 'layer' ? 'layer' : scope === 'kit' ? 'kit' : 'engine setup') + '.')); for (const e of es) list.append(row(e)); }
     });
   };
   const toCur = () => { try { const o = list.querySelector('.pcat.open'), r = list.querySelector('.pit.cur'); list.scrollTop = 0; if (o) list.scrollTop += o.getBoundingClientRect().top - list.getBoundingClientRect().top;
@@ -14171,7 +14246,8 @@ function presetSheet(kind0){
   const setScope = s => { if (avail()[s] || s === scope) return; scope = s; q.value = ''; loadScope(); scopeUi(); render(); if (curKey != null) toCur(); else list.scrollTop = 0; };
   q.addEventListener('input', render);
   close.addEventListener('click', done);
-  save.addEventListener('click', async () => { done(); await (scope === 'pad' ? onVoicePreset('save') : onLayerPreset('save')); });
+  save.addEventListener('click', async () => { await (scope === 'pad' ? onVoicePreset('save') : scope === 'layer' ? onLayerPreset('save') : scope === 'kit' ? onKitPreset('save') : onEnginePreset('save'));
+    G = presetEntries(kind); keep(render); vPreLabel(); curKey = presetCurKey(scope, kind); keep(render); });
   imp.addEventListener('click', () => { done(); $('presetIn').click(); });
   document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', outside, true);
   // The browser stays open while you work, so it follows the pad: another pad (or engine, or layer) re-reads what it can show.
@@ -16144,6 +16220,7 @@ function renderFx(){
     head.append(nm, pr, el('span', 'cr', FX_CREDIT[f.type]), el('div', 'sp'));
     nm.tabIndex = 0; nm.title = 'Focus here, then ← → page through the effects';
     for (const b of [pl, nm, pr]) b.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ e.preventDefault(); e.stopPropagation(); pg(e.key === 'ArrowLeft' ? -1 : 1, b === nm); } });
+    const prB = mk('Presets', () => fxPresetMenu(f), 'Presets for this effect: save or load its settings'); prB.className = 'sm fxpre';
     const onB = mk(f.on ? 'On' : 'Off', () => { f.on = !f.on; renderFx(); changed(); }); onB.classList.toggle('on', f.on);
     const up = mk('', () => { v.fx.splice(idx - 1, 0, v.fx.splice(idx, 1)[0]); renderFx(); changed(); }, 'Move up'); up.disabled = idx === 0;
     const dn = mk('', () => { v.fx.splice(idx + 1, 0, v.fx.splice(idx, 1)[0]); renderFx(); changed(); }, 'Move down'); dn.disabled = idx === v.fx.length - 1;
@@ -16849,7 +16926,7 @@ function smpTidy(){
   for (const id of smpHeld.keys()) used.add(id);
   for (const r of smbRecent()) used.add(r.id);   // SAMPLE BROWSER: RECENT keeps its samples
   try { for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) used.add(c.ref); } catch(e){}
-  try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); } catch(e){}
+  try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); } catch(e){}
   try { for (const k of [KEY, TK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
   otherTabs().then(busy => { if (busy) return;
     Promise.all([kvGet('bkIndex'), kvGet('rescueIndex')]).then(ix => { for (const l of ix) for (const e of l || []) for (const id of (e && e.refs) || []) used.add(id); return smpDb(); }).then(db => { const tx = db.transaction('smp', 'readwrite'), st = tx.objectStore('smp'), q = st.getAllKeys();

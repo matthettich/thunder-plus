@@ -2670,6 +2670,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (saveable presets at every scope):**
+- [ ] **Fold 8 + desktop, Synth page:** Presets browser has Pad | Engine | Layer | Kit. On a Bass / Acid pad: Engine > ＋ Save this engine: name it; it shows under "This song" in the Engine list, and the Presets button reads "Engine: <name>". Change a knob, pick it: the engine settings come back, the pad name / level / effects stay.
+- [ ] **same:** Kit > ＋ Save this kit, change some pads, pick it: it asks, then all pads come back (Undo works). A kit with a recorded sample brings the sample back.
+- [ ] **same:** a pad effect (Effects card): new **Presets** button in the effect's header: save these settings, load them on another pad's same effect, delete one.
+- [ ] **desktop:** save a song, reload it: the saved engine / effect / kit presets are still there. Presets export / Import… brings them into another song. (An older build should still open the song.)
 **19 Dec (one Presets browser: Pad | Engine | Layer):**
 - [ ] **Fold 8 folded + unfolded (Flat grip), Synth page:** one **Presets** button by the pad name (the Engine card and Layer card no longer have their own). It opens a half-height sheet at the bottom: Pad | Engine | Layer buttons, a line saying what a pick replaces (Pad: name, engine, layers, effects). Tap a preset: the sound loads, Audition plays it, the sheet **stays open**, the row is marked. Close / Esc / a tap above the sheet closes it (Play, Audition and the pads do not close it).
 - [ ] **same:** a Layers-engine pad: Engine is greyed with the reason; a Tone drum / Bass pad: Layer is greyed. Switch pad in the dock with the sheet open: it follows.
