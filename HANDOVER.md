@@ -2670,6 +2670,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (folded phone header):**
+- [ ] **Fold 8 folded, Synth page:** the header is 4 rows (title + meter, name / Play / Audition, This pad + Engine, then Presets with **Pad ⋯** beside it). Pad ⋯ opens a menu: Copy pad, Paste pad, Init pad, Random sound, Slots 8 more / 8 fewer / type a number: each does what the old button did. Unfolded (Flat grip) and desktop headers are unchanged. The waveform scrolls away as before (no pinned strip, as you chose).
 **19 Dec (saveable presets at every scope):**
 - [ ] **Fold 8 + desktop, Synth page:** Presets browser has Pad | Engine | Layer | Kit. On a Bass / Acid pad: Engine > ＋ Save this engine: name it; it shows under "This song" in the Engine list, and the Presets button reads "Engine: <name>". Change a knob, pick it: the engine settings come back, the pad name / level / effects stay.
 - [ ] **same:** Kit > ＋ Save this kit, change some pads, pick it: it asks, then all pads come back (Undo works). A kit with a recorded sample brings the sample back.
