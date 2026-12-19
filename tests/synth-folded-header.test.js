@@ -24,8 +24,8 @@ test('folded phone: four header rows, Pad ⋯ menu does Slots / Copy / Paste / I
     assert.deepEqual(await p.$$eval('.sxmenu button', b => b.map(x => x.textContent.replace(/\d+/, 'N'))), ['Copy pad', 'Paste pad', 'Init pad', 'Random sound', 'Slots: N · 8 more', 'Slots: N fewer', 'Slots: type a number…']);
     const n0 = await app(p, 'nslots()'); await p.locator('.sxmenu button', { hasText: '8 more' }).click(); await p.waitForTimeout(400);
     assert.equal(await app(p, 'nslots()'), n0 + 8);
-    await app(p, `V().name = 'ZZ'; 0`); await p.click('#vMore'); await p.locator('.sxmenu button', { hasText: 'Init pad' }).click(); await p.waitForTimeout(400);
-    assert.notEqual(await app(p, 'V().name'), 'ZZ', 'Init ran');
+    await app(p, `V().tune = 7; 0`); await p.click('#vMore'); await p.locator('.sxmenu button', { hasText: 'Init pad' }).click(); await p.waitForTimeout(400);
+    assert.notEqual(await app(p, 'V().tune'), 7, 'Init ran');
     assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
   } finally { await B.close(); }
 });
