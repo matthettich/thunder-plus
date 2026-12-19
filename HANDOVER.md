@@ -2670,6 +2670,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (EDIT + arrows sound fast on native):**
+- [ ] **Fold 8, native Android app, Phrase screen:** hold EDIT and press ◀▶ / ▲▼ on a note cell: the new note sounds right away (before: the page's own audio engine played it, late). Held down, it keeps up. Pass: no lag you can feel; the sound goes through the track's strip / effects. If it is still slow, say whether the first press after a pause is the slow one (the page engine falling back while the song is re-sent, 250 ms after the last edit).
 **19 Dec (pad-wide sections fold on phones):**
 - [ ] **Fold 8 folded + Flat grip, Synth page, Layers pad:** below Effects, "Pitch, filter & amp", "Envelopes", "LFOs & modulation" and "Tuning (song)" are closed folds, each with a one-line summary (e.g. "Pitch env 0 st · Cutoff Open · Amp env off"). Tap one: it opens; reload: it stays as you left it. The page is far shorter than before.
 - [ ] **same:** MIDI learn on (Audio & MIDI > learn): every fold shows so any slider can be tapped; leaving learn puts them back. **Desktop:** the three groups open by default as before, nothing else moved.
