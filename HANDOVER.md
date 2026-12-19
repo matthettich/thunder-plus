@@ -2670,6 +2670,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (one Presets browser: Pad | Engine | Layer):**
+- [ ] **Fold 8 folded + unfolded (Flat grip), Synth page:** one **Presets** button by the pad name (the Engine card and Layer card no longer have their own). It opens a half-height sheet at the bottom: Pad | Engine | Layer buttons, a line saying what a pick replaces (Pad: name, engine, layers, effects). Tap a preset: the sound loads, Audition plays it, the sheet **stays open**, the row is marked. Close / Esc / a tap above the sheet closes it (Play, Audition and the pads do not close it).
+- [ ] **same:** a Layers-engine pad: Engine is greyed with the reason; a Tone drum / Bass pad: Layer is greyed. Switch pad in the dock with the sheet open: it follows.
+- [ ] **Desktop:** the browser is a panel on the right; same behaviour. Does it cover something you need (File / Edit menus stay visible)?
+- [ ] **◀ ▶ by the Presets button (and Ctrl/⌘+◀ ▶ on the Synth page):** on a Bass / Acid / etc. pad they step **Engine** presets (name, level, effects stay), Audition plays each; on a Layers pad they step the layer's presets. The button reads "Engine: Acid 12" / "Layer: Warm pad" / "Pad: …" with the prefix dim; on the folded phone it must not wrap or look awkward (say if it does).
 **19 Dec (preset sheets stop jumping; Synth audit):**
 - [ ] **Fold 8 + desktop, Synth page:** open Pad presets…, scroll down, tap a group: it opens where your finger was, its first rows showing; tap another: same. Engine… sheet too.
 - [ ] **same:** pick a pad preset, open Pad presets… again: it opens on that preset's group with the preset highlighted (not on Kicks).
