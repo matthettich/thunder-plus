@@ -375,7 +375,7 @@
   }
   function settleV(v, ok, reasons, warn) {
     v.ok = ok; v.pending = false; v.reasons = reasons; v.warn = warn;
-    if (!(reasons[0] === 'no-verdict' || reasons[0] === 'no-kit')) { CK.fit = { sref: v.sref, ok: !!ok }; try { ckNote(); } catch (e) { /* ignore */ } }   // MIDI CLOCK FOLLOW: the song's latest settled fit (a timeout or a missing kit is no answer)
+    if (v === verdict && !(reasons[0] === 'no-verdict' || reasons[0] === 'no-kit')) { CK.fit = { sref: v.sref, ok: !!ok }; try { ckNote(); } catch (e) { /* ignore */ } }   // MIDI CLOCK FOLLOW: the song's latest settled fit (a timeout or a missing kit is no answer; a superseded ask's late answer is none either)
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
@@ -1867,7 +1867,8 @@
       var msg = { t: 'take', take: id, ch: o.ch, off: o.off, n: o.n }, parts = [];
       var onChunk = function (m) { if (m && msg.id != null && m.rid === msg.id) parts.push(m); };   // (ask sets msg.id before any port message can arrive)
       tc.on('take.chunk', onChunk);
-      tc.ask(msg, 120000).then(function (r) {
+      var asked; try { asked = tc.ask(msg, 120000); } catch (e) { if (typeof tc.off === 'function') tc.off('take.chunk', onChunk); throw e; }   // (review) a throw from ask left onChunk on for good
+      asked.then(function (r) {
         if (typeof tc.off === 'function') tc.off('take.chunk', onChunk);
         if (!r || !r.ok) { rej(new Error((r && (r.error || r.err)) || 'take refused')); return; }
         var nch = r.nch | 0, n = r.frames | 0, data = [], c, i, k;

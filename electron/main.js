@@ -132,8 +132,8 @@ function createWindow(){
   // a reload: wait for the page again. ABLETON LINK goes off with the page (a reload turns it on again from its own setting)
   // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
   // navigation only: the chains / waves editors are frames and their loads must not drop it).
-  win.webContents.on('did-start-loading', () => { pageReady = false; if (link) link.off(); });
-  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { setPlaying(false); closeAsk = 0; clearTimeout(ackT); } });
+  // (not did-start-loading: it fires for any frame, so opening Waves / Chains (iframes) left pageReady false for good: no close prompt, no queued file, no Link)
+  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { pageReady = false; if (link) link.off(); setPlaying(false); closeAsk = 0; clearTimeout(ackT); } });
   win.webContents.on('render-process-gone', () => { pageReady = false; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); });
   // CLOSE (audit L-1, L-3): the page is asked first (unsaved work). No ack in 3 s: it is wedged, close anyway. An ack means a dialog may
   // be up (a person can take their time), so a longer watchdog replaces the 3 s one rather than cancelling it, and closing again 5 s

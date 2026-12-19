@@ -170,6 +170,7 @@ globalThis.__tcOv = (proc, P, n) => {
     let i = 0; for (; i < n && currentTime + i * dt < A.from; i++) b[i] = src.length > 1 ? src[i] : src[0];
     A.fill(b, currentTime, dt, n, i);
     Q[k] = b; }
+  if (((ov.pc = (ov.pc | 0) + 1) & 63) === 0) ov.p.forEach((A, k) => { if (!(k in P)) A.prune(currentTime); });   // (review) a timeline the node never declares (a …waves lane fed CUT / RES / env commands) was never pruned: it grew all session (every 64 blocks)
   for (const k in Q) if (!(k in P)) delete Q[k];
   return Q;
 };
@@ -691,7 +692,7 @@ class ThunderCore extends AudioWorkletProcessor {
   /* ---- live engines: makePlayer's bassNode / bassNote / polyVox / polyPs, driving the registered nodes ---- */
   lnode(t, pad, j){
     const k = this.kv[pad], lk = k && k.lk; if (!lk) return null;
-    const key = t + ':' + pad + ':' + lk.kind + (j ? ':' + j : ''), proc = tcNodes().get(key); if (!proc) return null;
+    const key = t + ':' + pad + ':' + lk.kind + (j ? ':' + j : ''), proc = tcNodes().get(key); if (!proc){ const o = this.lnodes.get(key); if (o){ this.lnodes.delete(key); for (const A of this.engL) if (A) A.delete(o); } return null; }   // (review) the page dropped that node: let go of the dead processor
     let L = this.lnodes.get(key); if (!L || L.proc !== proc){ const old = L; L = {key, proc, pad, kind:lk.kind, vox:!!lk.vox, ps:!!lk.ps, n:1e6 + Math.floor(Math.random() * 1e5) * 10, lastOn:-1, cur:null, sylN:0, took:false};
       if (L.ps) L.lanes = Array.from({length:lk.nl || 4}, (_, q) => ({L, lane:q, n:L.n + q * 1e5, lastOn:-1, cur:null}));   // (a live chip node has 18 note lanes: lk.nl, build 852)
       if (old) for (const A of this.engL) if (A) A.delete(old);
@@ -775,6 +776,9 @@ class ThunderCore extends AudioWorkletProcessor {
     else { const w = Date.now(); if (w - this.ckW >= 1000){ const r = (currentTime - this.ckA) / ((w - this.ckW) / 1000); this.ckW = w; this.ckA = currentTime;
       if (r < 0.8 || r > 1.25){ if (++this.ckBad >= 2) why = 'clock ' + r.toFixed(2); } else this.ckBad = 0; } }
     if (!why) return false;
+    return this.letGo(why);
+  }
+  letGo(why){   // the hand-over stop of the watchdog (and of a song step that threw): every voice ends now, the page is told ('self')
     const at = currentTime; this.seq = null; this.hold = false; this.stopAll(at); this.release(at); this.clkOn = false; this.clk.cancel(at); this.clk.set(0, at);
     this.port.postMessage({op:'self', gen:this.gen, why, t:at});
     return true;
@@ -790,13 +794,13 @@ class ThunderCore extends AudioWorkletProcessor {
       if (s.alive() && s.base != null && s.time < currentTime - 0.03){ this.skips = (this.skips || 0) + 1; const d = currentTime + 0.02 - s.time; s.base += d; s.time += d; if (s.btT != null) s.btT += d; }
       let rows = null, n = 0, held = null;   // (rows: made at the first step of the block; most blocks step nothing, so no array)
       while (s.alive() && s.time < currentTime + this.LEAD && n++ < 3){   // at most 3 steps a block: a longer LEAD (screen off) fills over a few blocks, not in one burst that overruns it
-        const r = s.step();
+        let r; try { r = s.step(); } catch (err){ this.letGo('error: ' + String(err && err.message || err).slice(0, 120)); break; }   // a throw here ended the processor for good (no catch in process()): hand the song back to the page instead
         // EXACT STOP (6 Nov): the pattern edge (a new song row, or the same one again) is where a held STOP ends the song:
         // that step isn't played, every voice lets go at its time, and the page is told
         if (r.pos){ let row = -1, st = -1; for (const p of r.pos) if (p){ if (p.row > row) row = p.row; if (p.step > st) st = p.step; }
           if (row >= 0){ const edge = this.lr != null && (row !== this.lr || st < this.ls); this.lr = row; this.ls = st;
             if (edge && this.hold){ held = {t:r.t, pos:r.pos}; this.hold = false; this.seq = null; this.stopAll(r.t); this.clkOn = false; this.clk.cancel(r.t); this.clk.set(0, r.t); break; } } }
-        for (const e of r.evs) if (this.ev(e)) e.core = true;
+        for (const e of r.evs){ try { if (this.ev(e)) e.core = true; } catch (err){ if (!this.evErr){ this.evErr = 1; this.port.postMessage({op:'error', where:'ev:' + e.type, message:String(err && err.message || err)}); } } }   // one bad event is skipped (reported once), not the whole core
         if (!rows) rows = [];
         rows.push({t:r.t, evs:r.evs, pos:r.pos, tks:r.tks, line:r.line, bpm:s.bpm});
       }

@@ -83,7 +83,7 @@ function setupUpdates({ name, page, repo }){
           if (!out.write(Buffer.from(value))) await new Promise(res => { const go = () => { out.off('drain', go); out.off('error', go); res(); }; out.on('drain', go); out.on('error', go); });
           if (total){ const f = Math.min(.99, got / total); if (f - shown >= .01){ shown = f; state.dl = f; send(); bar(f); } }
         }
-      } finally { await new Promise(res => { if (werr) return res(); out.once('error', res); out.end(res); }); }
+      } finally { try { await rd.cancel(); } catch (e3) {} await new Promise(res => { if (werr) return res(); out.once('error', res); out.end(res); }); }   // cancel: a failed download must not leave the response open
       if (werr) throw werr;
       if (total && got < total) throw new Error('cut short');
       // The file must be the one GitHub lists. A mismatch is a corrupt or swapped download: it is deleted and never opened.

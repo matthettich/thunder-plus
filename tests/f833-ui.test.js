@@ -4,10 +4,10 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const src = require('./helpers').read('index.html');
 const fg = src.slice(src.indexOf('/* FLAT GRIP (owner, 14 Dec'), src.indexOf('/* END FLAT GRIP */'));
 
-test('Flat grip key order: LOOP · ALT · EDIT on the bottom row, loop-play · SHIFT · PLAY above', () => {
+test('Flat grip key order: LOOP · ALT · EDIT on the bottom row, GEN · SHIFT · PLAY above (owner 19 Dec: GEN in loop play\'s place)', () => {
   const at = (sel, col, row) => assert.ok(fg.includes(sel + '{grid-column:' + col + '; grid-row:' + row + '}') || fg.includes(sel + ':not([hidden]){grid-column:' + col + '; grid-row:' + row + ';'), sel);
   at('#tPad .k[data-b=loop]', 5, '160 / 183'); at('#tPad .k[data-b=opt]', 6, '160 / 183'); at('#tPad .k[data-b=edit]', 7, '160 / 183');
-  at('#tCmd button[data-c=song]', 5, '133 / 156'); at('#tPad .k[data-b=shift]', 6, '133 / 156'); at('#tPad .k[data-b=play]', 7, '133 / 156');
+  at('#tPad .k[data-b=gen]', 5, '133 / 156'); assert.ok(fg.includes('#tCmd button[data-c=song]{display:none}'), 'no loop play key'); at('#tPad .k[data-b=shift]', 6, '133 / 156'); at('#tPad .k[data-b=play]', 7, '133 / 156');
 });
 test('Synth page: no "outlined" legend, SLOTS under THIS PAD, engine line centred', () => {
   assert.doesNotMatch(src, /id="padKey"/); assert.doesNotMatch(src, /outlined = used in this song/i);

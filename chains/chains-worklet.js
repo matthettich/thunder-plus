@@ -3210,7 +3210,7 @@ class RetrigCore {
    (restarted), wrapping every 16 like the player's clock, and while the song is stopped it reports "stopped" (Flex and
    Step gate then pass the sound; Retrigger still works, from its own tempo). On a pad the "song" starts with the hit. */
 const fxBeats = (st, ctx) => {
-  if (!st.bp){ st.bp = new Float32Array(ctx.block); st.stop = new Float32Array(1).fill(-1); st.beat = 0; }
+  if (!st.bp || st.bp.length < ctx.block){ st.bp = new Float32Array(Math.max(ctx.block, BLOCK)); if (!st.stop){ st.stop = new Float32Array(1).fill(-1); st.beat = 0; } }   // (review) sized by the first block: a short first block left later beats undefined (NaN)
   const t = ctx.transport || {};
   if (restarted(st, ctx)) st.beat = 0;
   if (t.playing === false) return st.stop;
@@ -6131,6 +6131,7 @@ class Graph {
   }
   disconnect(a, b){ this.cables = this.cables.filter(c => !(c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1])); this.compile(); }
   compile(){
+    if (this.hold) return;   // loadPatch compiles once at the end
     const indeg = new Map([...this.mods.keys()].map(k => [k, 0])), adj = new Map([...this.mods.keys()].map(k => [k, []]));
     this.inc = new Map([...this.mods.keys()].map(k => [k, []]));
     for (const c of srResolve(this.mods, this.cables)){   // SEND / RECEIVE: the cables as the engine runs them (the drawn ones when the patch has no pair)
@@ -6279,8 +6280,11 @@ class ChainsEngine {
     // looked unchanged (a Track In that was unpatched before and patched now stayed switched off: the chain was silent). The
     // count now carries on from the old graph's.
     const ver = this.graph.ver; this._reset(); this.graph = new Graph(); this.graph.ver = ver + 1; this._actKey = -1; this._bnKey = -1;
-    for (const m of doc.modules || []) this.addModule(m.id, m.type, m);
-    for (const c of doc.cables || []) this.connect(c.from, c.to, c.fb === true);
+    this.graph.hold = true;   // (review) one compile for the whole patch, not one per module and per cable (O(N²) each, on the audio thread)
+    try {
+      for (const m of doc.modules || []) if (m && m.id != null) this.addModule(m.id, m.type, m);
+      for (const c of doc.cables || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)) this.connect(c.from, c.to, c.fb === true);   // a malformed cable is skipped, not a throw that dropped every cable after it
+    } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     for (const c of trackInStereoCables(doc)) this.connect(c.from, c.to);   // TRACK IN STEREO: the same for a Track In's right side
     if (doc.transport) this.setTransport(doc.transport);
@@ -6359,7 +6363,7 @@ class ChainsEngine {
     const ctx = this._ctx;
     ctx.block = frames; ctx.quality = this.quality; ctx.transport = this.transport;
     ctx._inL = this.trackInL; ctx._inR = this.trackInR;
-    const act = this._active(), meter = this.telemetryOn === true;
+    const act = this._active(), meter = this.telemetryOn === true, blk = this._blk = (this._blk | 0) + 1;
     for (const id of this.graph.order){
       if (act && !act.has(id)) continue;
       const m = this.graph.mods.get(id);
@@ -6369,6 +6373,7 @@ class ChainsEngine {
         const want = sw < -.5 ? own : sw >= 1.5 ? !own : sw >= .5;
         if (want || io.byp){ this._bypRun(m, io, ctx, want); if (meter) this._jackPeaks(io, frames); continue; }
       }
+      if (io.nanHold > blk){ for (const k in io.out) io.out[k].fill(0, 0, frames); continue; }   // NaN every block: silent for a second, not rebuilt every block (see _nan)
       m.def.process(this._state(m), io, ctx);
       this._scrub(m, io, frames);
       if (meter){ this._jackPeaks(io, frames); if (m.def.inputs && m.def.inputs.sc) this._scPeak(m, io, frames); }
@@ -6383,6 +6388,8 @@ class ChainsEngine {
   }
   _nan(m, io){
     for (const k in io.out) io.out[k].fill(0);
+    const b = this._blk | 0; io.nanN = io.nanAt >= b - 1 ? (io.nanN | 0) + 1 : 1; io.nanAt = b;
+    if (io.nanN > 3){ io.nanHold = b + Math.ceil(this.sr / BLOCK); io.nanN = 0; }   // (review) a module that is NaN block after block (a bad setting) rested a second at a time instead of re-creating its delay lines / FFTs every 2.9 ms
     const s = this._states.get(m.id); if (s){ this._destroy(s); this._states.delete(m.id); }
     this.nanScrubs++; this.nanLast = m.id;
   }
