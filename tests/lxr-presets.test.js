@@ -48,11 +48,11 @@ test('presets differ from each other (no two single sounds with identical values
   const seen = new Map();
   for (const { n, k, o } of items){ const key = k + JSON.stringify(Object.entries(o).sort()); if (seen.has(key) && !/ · /.test(n) && !/ · /.test(seen.get(key))) assert.fail(n + ' = ' + seen.get(key)); seen.set(key, n); }
 });
-test('page wiring: the pad Presets list adds the LXR groups after the init kit; build 854 everywhere', () => {
+test('page wiring: the pad Presets list adds the LXR groups after the init kit; build 854 or later everywhere', () => {
   const h = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   assert.match(h, /\[lxrPresetGroup\(\), \.\.\.lxrMoreGroups\(\)\]/);
-  assert.match(h, /const BUILD = 854;/);
-  assert.match(sw, /thunderplus-v854/);
+  const b = +(h.match(/const BUILD = (\d+);/) || [])[1]; assert.ok(b >= 854);   // (any later build: the cache and CHANGES follow BUILD)
+  assert.match(sw, new RegExp('thunderplus-v' + b));
   assert.match(h, /\[854, '17 Dec'/);
   const v = /lxr-engine\.js\?v=(\d+)/;
   assert.equal(h.match(v)[1], sw.match(v)[1]);

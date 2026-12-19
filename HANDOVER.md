@@ -584,6 +584,12 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 18 Dec: builds 855 + 856, full code review (owner: "thorough review ... bugs, errors, spaghetti code, and memory leaks")
+- **How:** 7 Sonnet reviewers (core, …chains, …waves, index.html in thirds, Electron / sw / pump / LXR), reports in the session only; the lead verified every finding before fixing. Full unit suite + all 477 browser tests (`TP_BROWSER_TESTS=1`, Playwright) passed on beta 854 before any change.
+- **855 (#910, audio thread, lead-built):** waves live lanes reset when `_shed` / `_recover` swap the VoicePool (the node threw and died); core `process1` catches a throwing song step (hands over via `letGo`, the watchdog's 'self' path) and per event; page `onprocessorerror` on the core (playing: `coreFail`; stopped: `coreDrop`, PLAY uses Classic until reload; CodeRabbit's "reload it" was tried and reverted: CI's Arrange double-click browser tests failed twice with it, which suggests the core worklet errors in headless Chrome and the reload kept re-running: worth a look); Suppressor / Limiter `reset()` on switch-on; …chains `_nan` rests a module 1 s after 3 NaN blocks in a row; `loadPatch` skips malformed cables / modules and compiles once (`graph.hold`); `fxBeats` buffer grows with the block; `__tcOv` prunes undeclared timelines every 64 blocks; `lnode` releases dropped nodes; client `settleV` only records the current verdict's fit; `takeOne` removes its listener if `ask` throws. Tests: `tests/review-audio-fixes.test.js`.
+- **856 (app / shell, Sonnet-built, lead-reviewed):** serialised `backupNow` (bkP); `resolveSamples` re-runs (smpAgain); undo 'S' branch try/finally; writables aborted on failure; recorder failure calls `rcdClose`; blob URLs revoked (`addModuleSrc`, CPU probe); `sfDelete` clears smp / dec / bufs / ready pads; failed SF decode not cached; deck / master rows `noTrack`; pointercancel on FX-bar header drag, …waves bend drag, help press; master window single rAF; …waves title observers dropped; MIDI clock tempo clamped 20–999; Electron page reset only on main-frame navigation (was `did-start-loading`, which iframes fire); sw.js one cache entry per path (query dropped), 200 + non-redirected only, `waitUntil`; pump kit close clears timers; updater cancels the reader. Tests: `tests/review-app-fixes.test.js`.
+- **Not done (noted, low value or needs a decision):** CodeRabbit on #910: `coreFail` (watchdog too) restarts only Song mode and needs `tp.pos` (phrase / section plays stop instead of moving to Classic): pre-existing, follow-up. …chains `loadPatch` applies the patch's own transport over the host's tempo (unconfirmed whether the host re-sends). …chains `setParam` doesn't clamp NaN / range. Bypass path skips the NaN scrub. Unbounded bridge queues if an engine never comes up. MIDI export stops at 20 min with no warning; tracks 16+ share MIDI channels. `previewVoice` plays mono and skips the pad limiter. Worker death re-renders pending pads on the UI thread. Duplicated "ago" formatters.
+
 ### 17 Dec, 17:30 PT: PICK UP HERE (beta = build 854 (#907); native = b6560fe = 281621f + #905)
 - **Done since 11:15:** #905 (thread_guard race, native) and #907 (build 854, LXR presets, beta) merged. pump #22 (pump CHIP) was merged by the owner's account at 16:37 PT before CodeRabbit reviewed 0b1a526 (CodeRabbit had hit its free review limit and paused; last reviewed 534e840; CI green, no open threads). A "@coderabbitai review" was posted on the merged PR at ~16:50; no reply by 17:20. If it later raises points, fix them on a new branch off pump main and open a PR.
 - **Releases of native 281621f published:** Android `native-n0-android-1576`, desktop `native-desktop-0.0.0-native.653`.
@@ -2675,6 +2681,27 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (saveable presets at every scope):**
+- [ ] **Fold 8 + desktop, Synth page:** Presets browser has Pad | Engine | Layer | Kit. On a Bass / Acid pad: Engine > ＋ Save this engine: name it; it shows under "This song" in the Engine list, and the Presets button reads "Engine: <name>". Change a knob, pick it: the engine settings come back, the pad name / level / effects stay.
+- [ ] **same:** Kit > ＋ Save this kit, change some pads, pick it: it asks, then all pads come back (Undo works). A kit with a recorded sample brings the sample back.
+- [ ] **same:** a pad effect (Effects card): new **Presets** button in the effect's header: save these settings, load them on another pad's same effect, delete one.
+- [ ] **desktop:** save a song, reload it: the saved engine / effect / kit presets are still there. Presets export / Import… brings them into another song. (An older build should still open the song.)
+**19 Dec (one Presets browser: Pad | Engine | Layer):**
+- [ ] **Fold 8 folded + unfolded (Flat grip), Synth page:** one **Presets** button by the pad name (the Engine card and Layer card no longer have their own). It opens a half-height sheet at the bottom: Pad | Engine | Layer buttons, a line saying what a pick replaces (Pad: name, engine, layers, effects). Tap a preset: the sound loads, Audition plays it, the sheet **stays open**, the row is marked. Close / Esc / a tap above the sheet closes it (Play, Audition and the pads do not close it).
+- [ ] **same:** a Layers-engine pad: Engine is greyed with the reason; a Tone drum / Bass pad: Layer is greyed. Switch pad in the dock with the sheet open: it follows.
+- [ ] **Desktop:** the browser is a panel on the right; same behaviour. Does it cover something you need (File / Edit menus stay visible)?
+- [ ] **◀ ▶ by the Presets button (and Ctrl/⌘+◀ ▶ on the Synth page):** on a Bass / Acid / etc. pad they step **Engine** presets (name, level, effects stay), Audition plays each; on a Layers pad they step the layer's presets. The button reads "Engine: Acid 12" / "Layer: Warm pad" / "Pad: …" with the prefix dim; on the folded phone it must not wrap or look awkward (say if it does).
+**19 Dec (preset sheets stop jumping; Synth audit):**
+- [ ] **Fold 8 + desktop, Synth page:** open Pad presets…, scroll down, tap a group: it opens where your finger was, its first rows showing; tap another: same. Engine… sheet too.
+- [ ] **same:** pick a pad preset, open Pad presets… again: it opens on that preset's group with the preset highlighted (not on Kicks).
+- Synth page audit for the owner to read: `docs/SYNTH-AUDIT-DEC.md` (section 8 has 6 questions to answer before the bigger preset / layout changes are built).
+**19 Dec (Flat grip: GEN / CLR / loop play):**
+- [ ] **Fold 8 unfolded, Flat grip:** the loop play key is gone (LOOP + PLAY, or Ctrl+Space on a keyboard, does the same); GEN sits in its place, left of SHIFT; CLR sits where GEN was (right column, beside MUTE, now a full-size key); the cell CLR left (top of the right block, middle) is empty. Every key works and nothing overlaps on Song, Phrase, Mixer, INST, FX, MOD, PROJECT.
+**18 Dec, builds 855 + 856 (code review fixes):**
+- [ ] **855, Fold 8:** a …waves live pad on a busy song (CPU high enough to shed a voice) keeps playing; no pad that goes silent until reload.
+- [ ] **855, desktop:** Mixer master: SUPPRESSOR off, play something loud, stop, turn it back on: no blip of the old audio.
+- [ ] **856, desktop app:** open …waves or …chains, edit the song, close the window: the "Save changes?" prompt still comes up; Ableton Link stays on.
+- [ ] **856, any:** save over an existing file a few times in a row (File > Save): no "can't save" after the first.
 **17 Dec, build 854 (more LXR presets):**
 - [ ] **854, Fold 8 + desktop:** Synth page, pad Presets: after "LXR-02 firmware" come LXR kicks, toms & perc, snares & claps, hats, cymbals and five "LXR kit" groups; each sound loads on a pad and plays (none silent, none harshly clipped). Say which to tune.
 - [ ] **854, same:** the five kits (Electro, IDM glitch, Dark techno, Lo-fi, Minimal) as pads 1 to 7: do they sit together and feel like their name?

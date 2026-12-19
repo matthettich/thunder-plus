@@ -968,11 +968,21 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs .pcat small{font-weight:400; color:var(--muted); margin-left:auto} .pbs .pcat::after{content:'▸'; color:var(--muted)} .pbs .pcat.open::after{content:'▾'}
 .pbs .pit{display:flex; align-items:center; gap:6px; padding:0 8px 0 24px; border-bottom:1px solid color-mix(in srgb, var(--line) 35%, transparent); min-height:44px}
 .pbs .pit .pn{flex:1; min-width:0; text-align:left !important; justify-content:flex-start; border:0; background:none; color:inherit; padding:10px 0; min-height:44px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.pbs .pit.cur{background:var(--ink); color:var(--inv)} .pbs .pit.cur .pn{color:inherit; background:transparent}
+.pbs .pit.cur{background:var(--ink); color:var(--inv)} .pbs .pit.cur .pn{color:inherit; background:transparent} .pbs .pit.cur .pfav{color:inherit; background:transparent}   /* (18 Dec) the star on the marked row: no light box */
 .pbs .pit .pp, .pbs .pit .px{flex:none; min-width:38px; min-height:34px; padding:0 8px; border:1px solid var(--line); background:var(--panel); color:var(--ink)}
 .pbs .pit .pp.busy{opacity:.5} .pbs .pit .px{color:var(--rec)}
 .pbs .pft{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:center} .pbs .pft .sp{flex:1}
 .pbs .pempty{padding:18px 14px; color:var(--muted)}
+/* ONE PRESETS BROWSER (owner, 19 Dec): stays open after a pick, so it does not dim the page or take the touches around it. Touch: a bottom sheet, half the screen; computer: a panel on the right. */
+.pbs.pbdock{background:none; pointer-events:none; padding:0; align-items:flex-end; justify-content:center}
+.pbs.pbdock .pbox{pointer-events:auto}
+.pbs.pbsheet .pbox{width:100%; height:50vh; height:50dvh; max-height:50%; border-width:1px 0 0; box-shadow:0 -4px 18px rgba(0,0,0,.3)}
+.pbs.pbside{justify-content:flex-end; align-items:stretch; padding-top:52px}
+.pbs.pbside .pbox{width:min(380px, 100%); height:100%; max-height:none; border-width:0 0 0 1px; box-shadow:-4px 0 18px rgba(0,0,0,.25)}
+.pbs .pscope{padding:6px 12px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:4px; align-items:flex-start}
+.pbs .pscope .seg{display:flex; align-self:stretch} .pbs .pscope .seg button{flex:1 1 0; min-height:36px} .pbs .pscope .seg button:disabled{opacity:.4}
+.pbs .pscl{font-size:var(--fs-2); color:var(--ink); line-height:1.3} .pbs .pscn{color:var(--muted)}
+.presel .psc{color:var(--muted); font-weight:400} #vPre.presel{text-align:left; justify-content:flex-start} #vPre .plab{display:block; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}   /* left-aligned so the dim prefix stays put when the name changes length */
 
 /* SETTINGS SHEETS: Screen…, Input…, Song… (settings rows in groups) and Skin… (a gallery). The rows inside carry the
    menu's own .gset styles. */
@@ -1571,11 +1581,11 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:6; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:7; grid-row:160 / 183}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:6; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]:not([hidden]){grid-column:5; grid-row:133 / 156; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]{display:none}   /* owner 19 Dec: no loop play key in Flat grip (LOOP + PLAY does the same); GEN takes its place */
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:133 / 156}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:6; grid-row:76 / 99}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:7; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:7; grid-row:103 / 126}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:5; grid-row:133 / 156}   /* owner 19 Dec: in loop play's old place, beside SHIFT (18 Dec it had swapped with CLR; CLR stays in GEN's old place) */
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:76 / 99}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:5; grid-row:103 / 126}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:6; grid-row:103 / 126}
@@ -1602,7 +1612,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:51 / 69}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:51 / 69}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:6; grid-row:29 / 47}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:103 / 126}   /* owner 18 Dec: CLR in GEN's old place */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:51 / 69; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
@@ -3729,7 +3739,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="vblk vkind" id="vKind"><div class="vrow"><span class="vel">This pad</span><div class="seg" id="vKindSeg" role="group" aria-label="How this pad plays"></div></div><span class="lbl" id="vKindLbl"></span></div>
       <div class="vengine" id="vEngine" hidden><span class="vel">Engine</span><div class="seg" id="vEngSeg"></div><span class="lbl" id="vEngLbl"></span></div>   <!-- SYNTH UX A: the engine picker sits right under the name row, above the waveform -->
       <div class="vrow vact">
-        <button type="button" id="vPre" class="sm presel" title="Presets: factory sounds and your own, saved in this project.">Pad presets…</button>
+        <button type="button" id="vPre" class="sm presel" title="Presets: factory sounds and your own, saved in this project.">Presets…</button>
         <span class="grp" role="group" aria-label="Make"><button class="sm" id="vRand">Random</button><button class="sm" id="vInit">Init</button></span>
         <span class="grp" role="group" aria-label="Clipboard"><button class="sm" id="vCopy">Copy</button><button class="sm" id="vPaste">Paste</button></span>
       </div>
@@ -4244,7 +4254,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=52"></script>
+<script src="waves/waves-worklet.js?v=53"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
@@ -10011,7 +10021,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=48';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=49';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10054,7 +10064,7 @@ const CPU_PROBE = `registerProcessor('thunder-cpu', class extends AudioWorkletPr
 function cpuProbe(ac){
   if (wkOff(ac) || !ac.audioWorklet || !window.AudioWorkletNode || cpu.on) return; cpu.on = true; wkNote(ac, 'cpu');
   const url = URL.createObjectURL(new Blob([CPU_PROBE], {type:'text/javascript'}));
-  ac.audioWorklet.addModule(url).then(() => {
+  ac.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)).then(() => {
     if (ac !== ctx) return;
     const n = new AudioWorkletNode(ac, 'thunder-cpu', {numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[1]});
     n.port.onmessage = e => { const l = e.data && e.data.load; cpu.probe = typeof l === 'number' && isFinite(l) ? {load:l, t:performance.now()} : null; };
@@ -10145,7 +10155,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=52', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=53', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -13800,6 +13810,11 @@ function normPresets(j){
   const o = {voices:[], layers:[]};
   if (j && Array.isArray(j.voices)) for (const p of j.voices.slice(0, 500)) if (p && typeof p.name === 'string' && p.v && typeof p.v === 'object') o.voices.push({name:p.name.slice(0, 60), v:p.v});
   if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0});
+  // (19 Dec) optional keys, only present when something is saved, so older builds read the file and ignore them:
+  // engines [{name, engine, p, drive, bb}], fx {type: [{name, f}]}, kits [{name, kit}]
+  if (j && Array.isArray(j.engines)){ const e = []; for (const p of j.engines.slice(0, 500)) if (p && typeof p.name === 'string' && typeof p.engine === 'string' && p.p && typeof p.p === 'object') e.push({name:p.name.slice(0, 60), engine:p.engine.slice(0, 32), p:p.p, drive:+p.drive || 0, bb:typeof p.bb === 'string' ? p.bb.slice(0, 4000) : undefined}); if (e.length) o.engines = e; }
+  if (j && j.fx && typeof j.fx === 'object' && !Array.isArray(j.fx)){ const f = {}; for (const t of Object.keys(j.fx).slice(0, 200)) if (Array.isArray(j.fx[t])){ const l = j.fx[t].slice(0, 100).filter(p => p && typeof p.name === 'string' && p.f && typeof p.f === 'object').map(p => ({name:p.name.slice(0, 60), f:p.f})); if (l.length) f[t] = l; } if (Object.keys(f).length) o.fx = f; }
+  if (j && Array.isArray(j.kits)){ const k = []; for (const p of j.kits.slice(0, 24)) if (p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)) k.push({name:p.name.slice(0, 60), kit:p.kit}); if (k.length) o.kits = k; }
   return o;
 }
 const SP = () => S.presets || (S.presets = {voices:[], layers:[]});
@@ -13861,6 +13876,54 @@ async function onLayerPreset(val){
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; applyLayerPreset(JSON.parse(JSON.stringify(p.l)), p.vt); return toast('Layer: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = flp()[g] && flp()[g][1][i]; if (!it) return; applyLayerPreset(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2]); return toast('Layer: ' + it[0]); }
 }
+// SAVEABLE PRESETS (owner, 19 Dec): the engine's settings (S.presets.engines), a pad effect's settings (S.presets.fx[type]) and the whole kit
+// (S.presets.kits), next to pad and layer presets. All live in the song (optional keys), travel in preset export / import.
+const engUserAt = new Map();   // pad|engine kind -> name of the user's engine preset it last took (as preAt holds the factory index)
+const SP_LIST = k => { const P = SP(); return P[k] || (P[k] = []); };
+function engineSnap(){ const v = V(), k = v.engine; if (!engKindOf(v) || !v[k]) return null; return {engine:k, p:JSON.parse(JSON.stringify(v[k])), drive:v.drive || 0, bb:k === 'bytebeat' && typeof v.bbExpr === 'string' ? v.bbExpr : undefined}; }
+function applyEnginePreset(p, quiet){
+  const v = V(), k = v.engine; if (k !== p.engine) return toast('That preset is for the ' + p.engine + ' engine');
+  const c = JSON.parse(JSON.stringify(p.p));
+  v[k] = k === 'bass' ? normBass(Object.assign(BassCore.defaults(), c)) : k === 'blip' ? normBlip(Object.assign(BlipVoice.defaults(), c)) : k === 'vox' ? normVox(Object.assign(VoxCore.defaults(), c)) : normX(k, Object.assign(XENG[k].d(), c));
+  v.drive = p.drive || 0; if (k === 'bytebeat' && typeof p.bb === 'string') v.bbExpr = p.bb;
+  if (!quiet){ changed(cur); refreshAll(); toast('Engine: ' + p.name); }
+}
+async function onEnginePreset(val){
+  const mine = SP_LIST('engines');
+  if (val === 'save'){
+    const snap = engineSnap(); if (!snap) return toast('Engine presets need an engine with its own settings (not Layers).');
+    const same = mine.filter(p => p.engine === snap.engine), n = await askText({title:'Save engine preset', body:'The ' + ((XUI[snap.engine] && XUI[snap.engine].title) || snap.engine) + ' settings only. Saved in this project.'}, V().name || 'Preset', 60, 'Save'); if (n == null) return;
+    const nm = uniqName(same, n.trim().slice(0, 60) || 'Preset'); mine.push(Object.assign({name:nm}, snap)); saveS();
+    const key = preKey(engKindOf(V())); preAt.delete(key); engUserAt.set(key, nm); vPreLabel(); return toast('Saved engine preset “' + nm + '”.');
+  }
+}
+async function onKitPreset(val){
+  const mine = SP_LIST('kits');
+  if (val === 'save'){
+    if (mine.length >= 24) return toast('A song keeps up to 24 kit presets. Delete one first.');
+    const n = await askText({title:'Save kit preset', body:'All ' + nslots() + ' slots, with their samples. Saved in this project.'}, kit.name || 'Kit', 60, 'Save'); if (n == null) return;
+    const nm = uniqName(mine, n.trim().slice(0, 60) || 'Kit'); mine.push({name:nm, kit:JSON.parse(JSON.stringify(kitToJSON('ref')))}); saveS(); return toast('Saved kit preset “' + nm + '”.');
+  }
+}
+async function applyKitPreset(p){
+  let k; try { k = kitFromJSON(JSON.parse(JSON.stringify(p.kit))); } catch(e){ return toastErr('Couldn’t read that kit preset'); }
+  if (!await askYes({title:'Load kit “' + p.name + '”?', body:'Replaces all ' + nslots() + ' pads and their sounds. Undo brings the old kit back.'}, 'Load')) return false;
+  if (!await kitReplaceOk(k, 'Load kit “' + p.name + '”?')) return false;
+  setKit(k); try { resolveSamples(); } catch(e){} toast('Kit: ' + p.name); return true;
+}
+// An effect's own settings: every number / string the effect has, bar its type and on / off.
+function fxSnap(f){ const d = freshFx(f.type), o = {}; for (const k in d) if (k !== 'type' && k !== 'on' && typeof f[k] === typeof d[k] && (typeof f[k] !== 'number' || isFinite(f[k]))) o[k] = f[k]; return o; }
+async function fxPresetMenu(f){
+  const mine = SP().fx && SP().fx[f.type] || [], nm = (FX[f.type] || {}).name || f.type;
+  const labels = ['＋ Save these settings…', ...mine.map(p => p.name), ...(mine.length ? ['✕ Delete a preset…'] : [])];
+  const i = await askPick({title:nm + ' presets', body:mine.length ? 'Yours, saved in this song. Tap one to load it.' : 'None saved yet. Save these settings to reuse them on any pad.'}, labels); if (i < 0) return;
+  const P = SP(); P.fx = P.fx || {}; const L = P.fx[f.type] = P.fx[f.type] || [];
+  if (i === 0){ const n = await askText({title:'Save ' + nm + ' preset', body:'Saved in this project.'}, nm, 60, 'Save'); if (n == null) return; const name = uniqName(L, n.trim().slice(0, 60) || nm); L.push({name, f:fxSnap(f)}); saveS(); return toast('Saved ' + nm + ' preset “' + name + '”.'); }
+  if (i === labels.length - 1 && mine.length){ const j = await pickDel(L, nm); if (j < 0) return; const n = L.splice(j, 1)[0].name; if (!L.length) delete P.fx[f.type]; saveS(); return toast('Deleted preset “' + n + '”.'); }
+  const p = L[i - 1]; if (!p) return; const d = freshFx(f.type);
+  for (const k in p.f) if (k in d && typeof p.f[k] === typeof d[k] && (typeof p.f[k] !== 'number' || isFinite(p.f[k]))) f[k] = p.f[k];
+  renderFx(); changed(); try { audition(cur); } catch(e){} toast(nm + ': ' + p.name);
+}
 // Exported presets carry their samples (looked up in the kit by id), so they work on another device.
 function smpById(id){ for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.id === id && L.sample.data) return L.sample; const h = smpHeld.get(id); return h && h.data ? h : null; }
 function fullSmp(l){ const s = l && l.sample; if (!s || !s.ref || s.b64) return l; const f = smpById(s.ref); return Object.assign({}, l, {sample:f ? smpToJSON(f) : null}); }
@@ -13869,6 +13932,7 @@ async function presetSmpFill(){
   try { const P = SP(), refs = new Set();
     for (const p of P.voices) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) refs.add(l.sample.ref);
     for (const p of P.layers) if (p.l && p.l.sample && p.l.sample.ref) refs.add(p.l.sample.ref);
+    for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) refs.add(l.sample.ref);
     for (const id of refs) if (!smpById(id)){ const r = await smpGet(id); if (r && r.pcm){ const f32 = b => { const q = new Int16Array(b), d = new Float32Array(q.length); for (let k = 0; k < q.length; k++) d[k] = q[k] / 32767; return d; }; const h = {sr:r.sr || 48000, name:r.name, id, data:f32(r.pcm)}; if (r.pcm2) h.data2 = f32(r.pcm2); smpHeld.set(id, h); } }
   } catch(e){}
 }
@@ -13879,13 +13943,17 @@ function presetsByRef(P){
   const keep = L => { const S = L.sample; if (S && S.data){ if (!S.id) S.id = smpId(); smpHeld.set(S.id, S); if (byRef) puts.push(smpPut(S)); } };
   for (const p of P.voices){ if (!JSON.stringify(p.v).includes('"b64"')) continue; const v = voiceFromJSON(p.v); v.layers.forEach(keep); p.v = voiceToJSON(v, byRef ? 'ref' : false); }
   for (const p of P.layers){ if (!JSON.stringify(p.l).includes('"b64"')) continue; const l = layerFromJSON(p.l); keep(l); p.l = layerToJSON(l, byRef ? 'ref' : false); }
+  for (const p of P.kits || []){ if (!JSON.stringify(p.kit).includes('"b64"')) continue; p.kit.voices = p.kit.voices.map(vj => { const v = voiceFromJSON(vj); v.layers.forEach(keep); return voiceToJSON(v, byRef ? 'ref' : false); }); }
   return puts;
 }
-const fullPresets = () => { const P = SP(); return {voices:P.voices.map(p => Object.assign({}, p, {v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({}, p, {l:fullSmp(p.l)}))}; };
+const fullKitPre = p => ({name:p.name, kit:Object.assign({}, p.kit, {voices:p.kit.voices.map(v => Object.assign({}, v, {layers:(v.layers || []).map(fullSmp)}))})});
+const fullPresets = () => { const P = SP(), o = {voices:P.voices.map(p => Object.assign({}, p, {v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({}, p, {l:fullSmp(p.l)}))};
+  if (P.engines && P.engines.length) o.engines = P.engines; if (P.fx && Object.keys(P.fx).length) o.fx = P.fx; if (P.kits && P.kits.length) o.kits = P.kits.map(fullKitPre); return o; };
 async function exportPresets(){
-  const P = SP(); if (!P.voices.length && !P.layers.length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
+  const P = SP(); if (!P.voices.length && !P.layers.length && !(P.engines || []).length && !Object.keys(P.fx || {}).length && !(P.kits || []).length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
   await presetSmpFill();
   const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => ({name:p.name, vt:p.vt, l:fullSmp(p.l)}))};
+  { const fp = fullPresets(); for (const k of ['engines', 'fx', 'kits']) if (fp[k]) out[k] = fp[k]; }   // (19 Dec) optional keys, ignored by older builds
   await deliver(`${safe(S.name || 'Song')} presets.json`, new Blob([JSON.stringify(out)], {type:'application/json'}));
 }
 async function importPresetsFile(f){
@@ -13898,8 +13966,12 @@ async function importPresetsFile(f){
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
+    let c = 0;
+    if (n.engines){ P.engines = P.engines || []; for (const p of n.engines){ p.name = uniqName(P.engines.filter(x => x.engine === p.engine), p.name); P.engines.push(p); c++; } }
+    if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
+    if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.`);
+    saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 /* ---------- the preset browser ----------
@@ -13919,6 +13991,15 @@ function engShowEditor(){
     const c = ['bassCard', 'blipCard', 'xCard', 'voxCard', 'layerCard'].map(i => document.getElementById(i)).find(e => e && !e.hidden && e.offsetParent);
     if (c) c.scrollIntoView({block:'start', behavior:'smooth'});
   } catch(_){} });
+}
+/* PRESET SHEET JUMP (owner, 18 Dec: "selecting things within them causes the menu to jump around"; audit docs/SYNTH-AUDIT-DEC.md 3.1):
+   a group header tap re-renders the list, so the tapped button is gone and the old scrollIntoView did nothing while the group above
+   folded away. Now the NEW header is put back where the finger was, then nudged up just enough to show the group's first rows. */
+function pcatToggle(list, c, gi, flip, render){
+  const y0 = c.getBoundingClientRect().top; flip(); render();
+  const n = list.querySelectorAll('.pcat')[gi]; if (!n) return;
+  list.scrollTop += n.getBoundingClientRect().top - y0;
+  if (n.classList.contains('open')){ const lr = list.getBoundingClientRect(), nr = n.getBoundingClientRect(), want = Math.min(nr.top - lr.top, Math.max(0, nr.bottom + 3 * nr.height - lr.bottom)); if (want > 0) list.scrollTop += want; }
 }
 function engineSheet(){
   if (pbOpen) pbOpen();
@@ -13947,7 +14028,7 @@ function engineSheet(){
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.')); return; }
     render.G.forEach(([gn, es], gi) => {
       const c = el('button', 'pcat' + (gi === openCat ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(gi === openCat));
-      c.addEventListener('click', () => { if (early()) return; openCat = openCat === gi ? -1 : gi; render(); if (openCat === gi) c.scrollIntoView({block:'nearest'}); });
+      c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openCat = openCat === gi ? -1 : gi; }, render); });
       list.append(c); if (gi === openCat) for (const e of es) list.append(row(e));
     });
   };
@@ -13987,12 +14068,22 @@ function enginePresetEntries(kind){
     : kind === 'vox' ? {title:'Voice presets', list:VOX_PRE, fn:voxPreset} : {title:(XUI[k] ? XUI[k].title : 'Engine') + ' presets', list:(XUI[k] && XUI[k].pre) || [], fn:xPreset};
   const es = spec.list.map((pr, i) => ({key:'e' + i, name:pr[0], apply:() => { prePick(kind, i); spec.fn(i); }, make:() => onVoiceCopy(() => spec.fn(i, true))}));
   const rk = kind === 'x' ? 'x:' + k : kind, rec = recentPresets.list(rk).map(key => es.find(e => e.key === key)).filter(Boolean);
-  const groups = [[spec.title.replace(/ presets$/, ''), es]]; if (rec.length) groups.unshift(['Recent', rec]);
+  // (19 Dec) the song's own engine presets for this engine: a group of their own, before the factory list
+  const own = (SP().engines || []).map((p, i) => ({p, i})).filter(x => x.p.engine === k).map(({p, i}) => ({key:'u:' + p.name, name:p.name, own:i, apply:() => { engUserAt.set(preKey(kind), p.name); preAt.delete(preKey(kind)); applyEnginePreset(p); }, make:() => onVoiceCopy(() => applyEnginePreset(p, true))}));
+  const recAll = recentPresets.list(rk).map(key => es.concat(own).find(e => e.key === key)).filter(Boolean);
+  const groups = [['This song', own], [spec.title.replace(/ presets$/, ''), es]]; if (recAll.length) groups.unshift(['Recent', recAll]);
   for (const e of es) e.fid = e.name;   // FAVOURITES
-  const fv = favs.list('p:' + rk).map(id => es.find(e => e.fid === id)).filter(Boolean); if (fv.length) groups.unshift(['Favorites', fv]);
+  for (const e of own) e.fid = e.key;
+  const fv = favs.list('p:' + rk).map(id => es.concat(own).find(e => e.fid === id)).filter(Boolean); if (fv.length) groups.unshift(['Favorites', fv]);
   return {title:spec.title, groups, rk};
 }
 function presetEntries(kind){
+  if (kind === 'kit'){   // (19 Dec) the song's own kit presets; a pick replaces every pad (it asks first)
+    const own = SP_LIST('kits').map((p, i) => ({key:'u:' + p.name, name:p.name, own:i, fid:'u:' + p.name, apply:() => applyKitPreset(p), make:null, prev:() => toast('Kits replace every pad: pick it to hear it.')}));
+    const G = [['This song', own]], rec = recentPresets.list('kit').map(k => own.find(e => e.key === k)).filter(Boolean); if (rec.length) G.unshift(['Recent', rec]);
+    const fv = favs.list('p:kit').map(id => own.find(e => e.fid === id)).filter(Boolean); if (fv.length) G.unshift(['Favorites', fv]);
+    return G;
+  }
   if (kind !== 'voice' && kind !== 'layer') return enginePresetEntries(kind).groups;
   const G = [], mine = kind === 'voice' ? SP().voices : SP().layers;
   const vt = V().tune || 0;
@@ -14017,7 +14108,7 @@ function presetEntries(kind){
 const preAt = new Map();
 const preSpec = kind => { const k = V().engine; return kind === 'bass' ? [BASS_PRE, bassPreset] : kind === 'blip' ? [BLIP_PRE, blipPreset] : kind === 'vox' ? [VOX_PRE, voxPreset] : [(XUI[k] && XUI[k].pre) || [], xPreset]; };
 const preKey = kind => cur + '|' + (kind === 'x' ? V().engine : kind);
-function prePick(kind, i){ preAt.set(preKey(kind), i); }
+function prePick(kind, i){ preAt.set(preKey(kind), i); engUserAt.delete(preKey(kind)); }
 function preStep(kind, d){
   const [L, fn] = preSpec(kind), n = L.length; if (!n) return;
   const at = preAt.get(preKey(kind)), i = at == null ? (d > 0 ? 1 % n : n - 1) : ((at + d) % n + n) % n;   // the first step from nothing skips Init
@@ -14029,12 +14120,38 @@ function vPreStep(d){
   const j = at == null || was < 0 ? (d > 0 ? 0 : n - 1) : ((was + d) % n + n) % n, e = L[j];
   preAt.set(k, {key:e.key, name:e.name}); e.apply(); vPreLabel();
 }
-function vPreLabel(){ const b = $('vPre'); if (!b) return; const at = preAt.get(cur + '|voice'), t = at ? at.name : 'Pad presets…';
-  if (b.textContent !== t){ b.textContent = t; b.title = at ? 'Pad preset: ' + t + ' (tap for the list)' : 'Presets: factory sounds and your own, saved in this project.'; } }
-function preLabels(){
-  vPreLabel();
-  for (const [id, kind] of [['bassPre', 'bass'], ['blipPre', 'blip'], ['voxPre', 'vox'], ['xPre', 'x']]){ const b = $(id + 'Btn'); if (!b) continue;
-    const [L] = preSpec(kind), i = preAt.get(preKey(kind)), t = i != null && L[i] ? L[i][0] : 'Engine presets…'; if (b.textContent !== t){ b.textContent = t; b.title = i != null ? 'Preset: ' + t + ' (tap for the list)' : 'Presets for this engine'; } }
+function vPreLabel(){ const b = $('vPre'); if (!b) return;
+  const ek = engKindOf(V()), vv = V(), lay = !vv.engine || vv.engine === 'layers', sc = ek ? 'engine' : lay ? 'layer' : 'pad';
+  let nm = '', pre = sc === 'engine' ? 'Engine:' : sc === 'layer' ? 'Layer:' : 'Pad:';
+  if (sc === 'engine'){ const [L] = preSpec(ek), i = preAt.get(preKey(ek)); nm = engUserAt.get(preKey(ek)) || (i != null && L[i] ? L[i][0] : ''); }
+  else if (sc === 'layer'){ const at = layAt.get(cur + '|' + (vv.sel || 0)); nm = at ? at.name : ''; }
+  if (!nm){ const at = preAt.get(cur + '|voice'); if (at){ nm = at.name; pre = 'Pad:'; } }
+  const sig = pre + '|' + nm + '|' + sc; if (b.dataset.sig !== sig){ b.dataset.sig = sig;
+    const lb = el('span', 'plab'); lb.append(el('span', 'psc', pre), document.createTextNode(' ' + (nm || 'Presets…'))); b.replaceChildren(lb);
+    b.title = (nm ? pre.replace(':', '') + ' preset: ' + nm + '. ' : '') + 'Presets: tap for the browser (Pad, Engine, Layer). ◀ ▶ step ' + (sc === 'engine' ? 'this engine’s presets' : sc === 'layer' ? 'this layer’s presets' : 'the pad presets') + '.';
+    const w = b.parentElement && b.parentElement.querySelectorAll('.engstep'); if (w && w.length === 2){ const nn = sc === 'engine' ? 'engine' : sc === 'layer' ? 'layer' : 'pad'; w[0].title = 'Previous ' + nn + ' preset'; w[1].title = 'Next ' + nn + ' preset'; w[0].setAttribute('aria-label', w[0].title); w[1].setAttribute('aria-label', w[1].title); } } }
+function preLabels(){ vPreLabel(); }
+// Presets keyed by what a pick replaces (owner, 19 Dec): the engine kind a pad's engine card uses, the scope of a browser kind, the row marked as current.
+const engKindOf = v => { const k = v && v.engine; if (!k || k === 'layers') return null; if (k === 'bass' || k === 'blip' || k === 'vox') return k; return XUI[k] && XUI[k].pre && XUI[k].pre.length ? 'x' : null; };
+const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : kind === 'kit' ? 'kit' : 'engine';
+const layAt = new Map();   // pad|layer -> the layer preset it last took {key, name}
+function presetCurKey(scope, kind){
+  if (scope === 'pad'){ const at = preAt.get(cur + '|voice'); return at ? at.key : null; }
+  if (scope === 'layer'){ const at = layAt.get(cur + '|' + (V().sel || 0)); return at ? at.key : null; }
+  const u = engUserAt.get(preKey(kind)); if (u != null) return 'u:' + u;
+  const i = preAt.get(preKey(kind)); return i != null ? 'e' + i : null;
+}
+// ◀ ▶ (owner, 19 Dec): the least-impact kind. Engine presets (they keep the engine, name, level and effects), within this engine's list; a Layers pad
+// steps the selected layer's presets within the group it is in. Audition plays each step.
+function presetStep(d){
+  const ek = engKindOf(V()), v = V();
+  if (ek) preStep(ek, d);
+  else if (!v.engine || v.engine === 'layers'){
+    const F = flp(); if (!F.length) return; const at = layAt.get(cur + '|' + (v.sel || 0)), m = at && /^f(\d+):(\d+)$/.exec(at.key), gi = m ? +m[1] : 0, n = F[gi][1].length;
+    const i = m ? ((+m[2] + d) % n + n) % n : (d > 0 ? 0 : n - 1);
+    layAt.set(cur + '|' + (v.sel || 0), {key:'f' + gi + ':' + i, name:F[gi][1][i][0]}); onLayerPreset('f' + gi + ':' + i);
+  } else vPreStep(d);
+  vPreLabel(); try { audition(cur); } catch(_){}
 }
 let pbOpen = null, pbPreview = null;
 function stopPreview(){ if (pbPreview){ try { pbPreview.stop(); } catch(e){} pbPreview = null; } }
@@ -14048,74 +14165,108 @@ async function previewVoice(v, btn){
     stopPreview(); const b = ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
 }
-function presetSheet(kind){
+function presetSheet(kind0){
   if (pbOpen) pbOpen();
-  if (kind === 'layer' && V().engine && V().engine !== 'layers') return toast('Layer presets need the Layers engine');
-  const song = kind === 'voice' || kind === 'layer', eng = song ? null : enginePresetEntries(kind), rkind = song ? kind : eng.rk;
-  const title = kind === 'voice' ? 'Pad presets' : kind === 'layer' ? 'Layer presets' : eng.title;
-  const wrap = el('div', 'pbs'), box = el('div', 'pbox'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', title);
-  const hd = el('div', 'phd'), ttl = el('b', null, title), q = el('input'), close = el('button', 'sm', 'Close'); close.type = 'button';
-  q.type = 'search'; q.placeholder = 'Search…'; q.spellcheck = false; q.setAttribute('aria-label', 'Search presets'); hd.append(ttl, q, close);
-  const list = el('div', 'plist'), ft = el('div', 'pft'), save = el('button', 'sm', kind === 'voice' ? '＋ Save this pad as a preset' : '＋ Save this layer as a preset'), imp = el('button', 'sm', 'Import…'); save.type = imp.type = 'button';
-  // Engine cards' lists are the factory list only: their sounds are saved as pad presets (the pad's Presets… button).
-  if (song) ft.append(save, el('span', 'sp'), imp); else ft.append(el('span', 'lbl', 'To keep a sound of your own, save the pad as a preset.'), el('span', 'sp'));
-  box.append(hd, list, ft); wrap.append(box);
-  let G = presetEntries(kind); let total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length; q.placeholder = `Search ${total} presets…`;
-  let openCat = song ? (G[0] && G[0][1].length ? 0 : (G[1] ? 1 : 0)) : G.length - 1, hadFav = !!(G[0] && G[0][0] === 'Favorites');
-  const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); wrap.remove(); document.removeEventListener('keydown', key, true); };
+  // ONE PRESETS BROWSER (owner, 19 Dec; audit docs/SYNTH-AUDIT-DEC.md section 7): scope Pad | Engine | Layer, stays open after a pick.
+  // kind0: 'voice' / 'pad', 'layer', or an engine card's kind ('bass', 'blip', 'vox', 'x' = the Engine scope).
+  let scope = scopeOf(kind0);
+  const avail = () => { const v = V(), lay = !v.engine || v.engine === 'layers', ut = (XUI[v.engine] && XUI[v.engine].title) || v.engine;
+    return {pad:'', engine:engKindOf(v) ? '' : (lay ? 'Engine: needs an engine other than Layers.' : 'Engine: ' + ut + ' has no presets of its own.'),
+      layer:lay ? '' : 'Layer: needs the Layers engine (this pad uses ' + ut + ').', kit:''}; };
+  if (avail()[scope]) scope = 'pad';
+  let kind, song, eng, rkind, G, openName, curKey, total;
+  const curEngKind = () => engKindOf(V());
+  const loadScope = () => {
+    kind = scope === 'pad' ? 'voice' : scope === 'layer' ? 'layer' : scope === 'kit' ? 'kit' : curEngKind(); song = scope !== 'engine'; eng = song ? null : enginePresetEntries(kind); rkind = song ? kind : eng.rk;
+    G = presetEntries(kind); total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length;
+    const first = song ? (G[0] && G[0][1].length ? 0 : (G[1] ? 1 : 0)) : G.length - 1; openName = G[first] ? G[first][0] : null;
+    curKey = presetCurKey(scope, kind);
+    if (curKey != null){ const g = G.find(([gn, es]) => gn !== 'Recent' && gn !== 'Favorites' && es.some(e => e.key === curKey)); if (g) openName = g[0]; }
+  };
+  loadScope();
+  const wrap = el('div', 'pbs pbdock ' + (touchUi() ? 'pbsheet' : 'pbside')), box = el('div', 'pbox'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'false'); wrap.setAttribute('aria-label', 'Presets');
+  const hd = el('div', 'phd'), ttl = el('b', null, 'Presets'), q = el('input'), close = el('button', 'sm', 'Close'); close.type = 'button';
+  q.type = 'search'; q.spellcheck = false; q.setAttribute('aria-label', 'Search presets'); hd.append(ttl, q, close);
+  const sc = el('div', 'pscope'), seg = el('div', 'seg'), scl = el('div', 'pscl'), scn = el('div', 'pscl pscn'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What a pick replaces');
+  const segB = {}; for (const [s, t] of [['pad', 'Pad'], ['engine', 'Engine'], ['layer', 'Layer'], ['kit', 'Kit']]){ const b = el('button', null, t); b.type = 'button'; b.dataset.scope = s; segB[s] = b; seg.append(b); b.addEventListener('click', () => setScope(s)); }
+  sc.append(seg, scl, scn);
+  const list = el('div', 'plist'), ft = el('div', 'pft'), save = el('button', 'sm', ''), imp = el('button', 'sm', 'Import…'), fnote = el('span', 'lbl', ''); save.type = imp.type = 'button';
+  ft.append(save, fnote, el('span', 'sp'), imp);
+  box.append(hd, sc, list, ft); wrap.append(box);
+  const scopeLine = () => { const v = V();
+    return scope === 'pad' ? 'Replaces everything on this pad: name, engine, layers, effects.'
+      : scope === 'engine' ? 'Replaces only the ' + (eng ? eng.title.replace(/ presets$/, '') : 'engine') + ' settings; name, level, effects stay.'
+      : scope === 'kit' ? 'Replaces the whole kit: all ' + nslots() + ' pads (it asks first).'
+      : 'Replaces layer ' + ((v.sel || 0) + 1) + ' only.'; };
+  const scopeUi = () => { const a = avail(); const why = [];
+    for (const s in segB){ const b = segB[s]; b.classList.toggle('on', s === scope); b.disabled = !!a[s]; b.setAttribute('aria-pressed', String(s === scope)); b.title = a[s] || ''; if (a[s]) why.push(a[s]); }
+    scl.textContent = scopeLine(); scn.textContent = why.join(' '); scn.hidden = !why.length;
+    q.placeholder = `Search ${total} presets…`;
+    save.textContent = scope === 'pad' ? '＋ Save this pad' : scope === 'layer' ? '＋ Save this layer' : scope === 'kit' ? '＋ Save this kit' : '＋ Save this engine'; save.disabled = scope === 'engine' && !!a.engine;
+    fnote.hidden = true; };
+  const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); clearInterval(poll); wrap.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); };
   // A tap that lands in the first moments after the sheet opens is the tap that opened it (or a double tap): ignore it,
   // so the sheet stays open until a preset is chosen on purpose.
   const born = performance.now(), early = () => performance.now() - born < 350;
   const key = e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(); } else if (e.target === q) e.stopPropagation(); };
+  // A tap outside closes it, except on the things you use to listen and to change pad: Play, Audition, the pads, the waveform, and dialogs / toasts.
+  const outside = e => { if (early()) return; const t = e.target; if (!t || !t.closest || box.contains(t)) return;
+    if (t.closest('#vPlay, #vAud, #dock, #wave, .ask, [role=dialog], [role=menu], .toast, #toast')) return; done(); };
+  const keep = fn => { const y = list.scrollTop; fn(); list.scrollTop = y; };
   const row = e => {
-    const it = el('div', 'pit'), pn = el('button', 'pn', e.name), pp = el('button', 'pp'); pn.type = pp.type = 'button'; pn.title = 'Use this preset';
+    const it = el('div', 'pit' + (curKey != null && e.key === curKey ? ' cur' : '')), pn = el('button', 'pn', e.name), pp = el('button', 'pp'); pn.type = pp.type = 'button'; pn.title = 'Use this preset';
     pp.innerHTML = '<svg class="ic" aria-hidden="true" style="width:12px;height:12px;fill:currentColor"><use href="#ic-play"/></svg>'; pp.title = 'Preview this preset'; pp.setAttribute('aria-label', 'Preview ' + e.name);
-    pn.addEventListener('click', () => { if (early()) return; recentPresets.add(rkind, e.key); done(); if (kind === 'voice'){ preAt.set(cur + '|voice', {key:e.key, name:e.name}); } e.apply(); if (kind === 'voice') vPreLabel(); });   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
+    pn.addEventListener('click', () => { if (early()) return; recentPresets.add(rkind, e.key);
+      if (scope === 'pad'){ for (const k of [...preAt.keys()]) if (k.startsWith(cur + '|') && k !== cur + '|voice') preAt.delete(k); for (const k of [...layAt.keys()]) if (k.startsWith(cur + '|')) layAt.delete(k); for (const k of [...engUserAt.keys()]) if (k.startsWith(cur + '|')) engUserAt.delete(k); preAt.set(cur + '|voice', {key:e.key, name:e.name}); }   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
+      else if (scope === 'layer') layAt.set(cur + '|' + (V().sel || 0), {key:e.key, name:e.name});
+      const fin = () => { curKey = e.key; vPreLabel(); try { audition(cur); } catch(_){}   // stays open: the next tap tries the next one
+        keep(() => { G = presetEntries(kind); render(); }); };
+      const r = e.apply(); if (r && r.then) r.then(ok => { if (ok !== false) fin(); }); else fin(); });
     pp.addEventListener('click', () => { if (e.prev) return e.prev(pp); try { previewVoice(e.make(), pp); } catch(err){ toastErr('Couldn’t preview that preset'); } });
     it.append(pn, pp);
-    if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => { G = presetEntries(kind); const fo = G[0] && G[0][0] === 'Favorites'; if (fo !== hadFav){ openCat += fo ? 1 : -1; hadFav = fo; } render(); }));   // FAVOURITES
+    if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => keep(() => { G = presetEntries(kind); render(); })));   // FAVOURITES
     if (e.own != null){ const px = el('button', 'px', '✕'); px.type = 'button'; px.title = 'Delete this preset'; px.setAttribute('aria-label', 'Delete ' + e.name);
-      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = kind === 'voice' ? SP().voices : SP().layers; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); render(); });
+      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = presetEntries(kind); render(); }); });
       it.append(px); }
     return it;
   };
   const render = () => {
-    list.replaceChildren(); const f = q.value.trim().toLowerCase(); const G2 = f ? presetEntries(kind) : (G.length ? G : presetEntries(kind));
-    if (f){ let n = 0; for (const [gn, es] of G2){ if (gn === 'Recent' || gn === 'Favorites') continue; for (const e of es) if (e.name.toLowerCase().includes(f)){ const it = row(e); it.title = gn; list.append(it); n++; } }
+    list.replaceChildren(); const f = q.value.trim().toLowerCase();
+    if (f){ let n = 0; for (const [gn, es] of presetEntries(kind)){ if (gn === 'Recent' || gn === 'Favorites') continue; for (const e of es) if (e.name.toLowerCase().includes(f)){ const it = row(e); it.title = gn; list.append(it); n++; } }
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.')); return; }
-    G2.forEach(([gn, es], gi) => {
-      const c = el('button', 'pcat' + (gi === openCat ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(gi === openCat));
-      c.addEventListener('click', () => { if (early()) return; openCat = openCat === gi ? -1 : gi; render(); if (openCat === gi) c.scrollIntoView({block:'nearest'}); });
+    G.forEach(([gn, es], gi) => {
+      const op = gn === openName, c = el('button', 'pcat' + (op ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(op));
+      c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openName = openName === gn ? null : gn; }, render); });
       list.append(c);
-      if (gi === openCat){ if (!es.length) list.append(el('div', 'pempty', kind === 'voice' ? 'No presets saved in this project yet. Use ＋ Save below to keep this pad.' : 'No layer presets saved in this project yet.')); for (const e of es) list.append(row(e)); }
+      if (op){ if (!es.length) list.append(el('div', 'pempty', 'Nothing saved in this project yet. Use ＋ Save below to keep this ' + (scope === 'pad' ? 'pad' : scope === 'layer' ? 'layer' : scope === 'kit' ? 'kit' : 'engine setup') + '.')); for (const e of es) list.append(row(e)); }
     });
   };
+  const toCur = () => { try { const o = list.querySelector('.pcat.open'), r = list.querySelector('.pit.cur'); list.scrollTop = 0; if (o) list.scrollTop += o.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (r){ const lr = list.getBoundingClientRect(), rr = r.getBoundingClientRect(); if (rr.bottom > lr.bottom) list.scrollTop += rr.bottom - lr.bottom + rr.height; } } catch(e){} };
+  const setScope = s => { if (avail()[s] || s === scope) return; scope = s; q.value = ''; loadScope(); scopeUi(); render(); if (curKey != null) toCur(); else list.scrollTop = 0; };
   q.addEventListener('input', render);
   close.addEventListener('click', done);
-  save.addEventListener('click', async () => { done(); await (kind === 'voice' ? onVoicePreset('save') : onLayerPreset('save')); });
+  save.addEventListener('click', async () => { await (scope === 'pad' ? onVoicePreset('save') : scope === 'layer' ? onLayerPreset('save') : scope === 'kit' ? onKitPreset('save') : onEnginePreset('save'));
+    G = presetEntries(kind); keep(render); vPreLabel(); curKey = presetCurKey(scope, kind); keep(render); });
   imp.addEventListener('click', () => { done(); $('presetIn').click(); });
-  wrap.addEventListener('pointerdown', e => { if (e.target === wrap){ e.preventDefault(); done(); } });
-  document.addEventListener('keydown', key, true);
-  pbOpen = done; render(); document.body.append(wrap);
+  document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', outside, true);
+  // The browser stays open while you work, so it follows the pad: another pad (or engine, or layer) re-reads what it can show.
+  let sig = cur + '|' + V().engine + '|' + V().sel;
+  const poll = setInterval(() => { const s = cur + '|' + V().engine + '|' + V().sel; if (s === sig) return; const pad = s.split('|')[0] !== sig.split('|')[0], eng2 = s.split('|')[1] !== sig.split('|')[1]; sig = s;
+    if (avail()[scope]) scope = 'pad'; if (pad || eng2 || scope === 'layer' || scope === 'engine'){ loadScope(); scopeUi(); keep(render); } else scopeUi(); }, 400);
+  pbOpen = done; scopeUi(); render(); document.body.append(wrap);
+  if (curKey != null) toCur();
 }
 (function presetInit(){
   $('vPre').addEventListener('click', () => presetSheet('voice'));
-  // PAD PRESET STEP (26 Nov, build 686; owner: "navigation arrows to the pad presets menu, like the other presets menus"): ◀ ▶ step through
-  // every pad preset (this song's, then the factory groups; Recent / Favorites skipped so nothing repeats), wrapping, remembered per pad.
-  { const vp = $('vPre'), arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => vPreStep(d)); return a; };
-    const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous pad preset'), vp, arr(1, '▶', 'Next pad preset')); }
-  $('lPre').addEventListener('click', () => presetSheet('layer'));
+  // ◀ ▶ beside the one Presets button (owner, 19 Dec): they step the least-impact kind of preset without opening the browser (presetStep).
+  { const vp = $('vPre'), arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => presetStep(d)); return a; };
+    const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous preset'), vp, arr(1, '▶', 'Next preset')); }
   $('clChip').addEventListener('change', e => clChipSet(+e.target.value));   // CHIP LIVE: the live ymfm pad's chip
-  // Each engine card's <select> is hidden behind a button that opens the sheet on click, like vPre / lPre. (It used to
-  // open on pointerdown over the select: on touch the tap's click then landed on whichever row of the new sheet was
-  // under the finger, so the sheet took a preset and closed at once — the Piano / EP / Organ lists are tall enough to
-  // reach the card header.)
-  if (ENGINE_PRESET_SHEET) for (const [id, kind] of [['bassPre', 'bass'], ['blipPre', 'blip'], ['voxPre', 'vox'], ['xPre', 'x']]){ const sel = $(id); if (!sel) continue;
-    const b = el('button', 'sm presel engpre', 'Engine presets…'); b.type = 'button'; b.id = id + 'Btn'; b.title = 'Presets for this engine'; b.setAttribute('aria-haspopup', 'dialog');
-    sel.hidden = true; b.addEventListener('click', () => presetSheet(kind));
-    // PRESET STEP (owner, 24 Oct): ◀ ▶ either side step through this engine's presets (wrapping), as the engine's ◀ ▶ do
-    const arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => preStep(kind, d)); return a; };
-    const grp = el('span', 'enggrp prestep'); grp.append(arr(-1, '◀', 'Previous preset'), b, arr(1, '▶', 'Next preset')); sel.after(grp); }
+  // The engine cards' and the layer card's own preset buttons are gone from the page (one Presets button, 19 Dec); their <select>s
+  // and #lPre stay in the DOM (hidden) so code and tests that look them up still find them.
+  $('lPre').hidden = true; $('lPre').addEventListener('click', () => presetSheet('layer'));
+  for (const id of ['bassPre', 'blipPre', 'voxPre', 'xPre']){ const sel = $(id); if (sel) sel.hidden = true; }
   $('presetIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPresetsFile(f); });
 })();
 /* ---------- the Acid, Machine, Tone drum and Modal cards (one card, built for whichever engine the pad uses) ---------- */
@@ -14240,7 +14391,8 @@ function sfDb(){
 const sfTx = async (mode, f) => { const db = await sfDb(); return new Promise((res, rej) => { const t = db.transaction('fonts', mode), st = t.objectStore('fonts'), r = f(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
 async function sfList(){ try { const all = await sfTx('readonly', st => st.getAll()); SF.list = (all || []).map(f => ({id:f.id, name:f.name, size:f.bytes ? f.bytes.byteLength : 0})); } catch(e){ SF.list = []; } return SF.list; }
 async function sfPut(id, name, bytes){ await sfTx('readwrite', st => st.put({id, name, bytes})); await sfList(); }
-async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); for (const k of [...SF.smp.keys()]) if (k.startsWith(id + ':')) SF.smp.delete(k); await sfList(); }
+async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
+  for (const k of [...sfReadyPads]) if (k.includes(':' + id + ':')) sfReadyPads.delete(k); await sfList(); }
 // The GM font: fetched from the app's own folder the first time it is asked for, with progress, then kept.
 async function sfFetchGM(){
   toast(`Downloading the General MIDI sounds (${GM_FONT.mb} MB, once)…`, 4000);
@@ -14287,7 +14439,7 @@ async function sfSample(font, i){
     const n = Math.max(0, s.end - s.start), view = new DataView(font.smpl.buffer, font.smpl.byteOffset, font.smpl.byteLength); d = new Float32Array(n);
     for (let j = 0; j < n && (s.start + j) * 2 + 1 < font.smpl.byteLength; j++) d[j] = view.getInt16((s.start + j) * 2, true) / 32768;
     const r = {d, sr:s.sr, ls:s.ls - s.start, le:s.le - s.start, k:1}; SF.smp.set(key, r); return r;
-  })().catch(() => { const r = {d:new Float32Array(1), sr:48000, ls:0, le:0, k:1}; SF.smp.set(key, r); return r; });
+  })().catch(() => { SF.dec.delete(key); return {d:new Float32Array(1), sr:48000, ls:0, le:0, k:1}; });   // silent for this call only: not cached, so the next prepare retries the decode
   SF.dec.set(key, p); return p;
 }
 // Everything one preset needs, decoded (with each stereo sample's partner).
@@ -16068,6 +16220,7 @@ function renderFx(){
     head.append(nm, pr, el('span', 'cr', FX_CREDIT[f.type]), el('div', 'sp'));
     nm.tabIndex = 0; nm.title = 'Focus here, then ← → page through the effects';
     for (const b of [pl, nm, pr]) b.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ e.preventDefault(); e.stopPropagation(); pg(e.key === 'ArrowLeft' ? -1 : 1, b === nm); } });
+    const prB = mk('Presets', () => fxPresetMenu(f), 'Presets for this effect: save or load its settings'); prB.className = 'sm fxpre';
     const onB = mk(f.on ? 'On' : 'Off', () => { f.on = !f.on; renderFx(); changed(); }); onB.classList.toggle('on', f.on);
     const up = mk('', () => { v.fx.splice(idx - 1, 0, v.fx.splice(idx, 1)[0]); renderFx(); changed(); }, 'Move up'); up.disabled = idx === 0;
     const dn = mk('', () => { v.fx.splice(idx + 1, 0, v.fx.splice(idx, 1)[0]); renderFx(); changed(); }, 'Move down'); dn.disabled = idx === v.fx.length - 1;
@@ -16262,6 +16415,7 @@ function refreshAll(){
 }
 document.addEventListener('keydown', e => {
   if (view === 'tracker' || typing(e) || e.repeat) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && view === 'synth' && !pbOpen){ e.preventDefault(); presetStep(e.key === 'ArrowRight' ? 1 : -1); return; }   // PRESET STEP key (owner, 19 Dec): the same as ◀ ▶ beside Presets
   if (e.ctrlKey || e.metaKey){ if (soloMuteKey(e)) e.preventDefault(); return; }   // (only the solo keys, Ctrl/⌘+/ \, are used with Ctrl here)
   // SPACE (owner, 27 Oct, Phase 2): Space plays or stops the song on every screen; Shift+Space plays this screen, which on
   // the Synth page is the selected pad (it was Space there, and Shift+Space the song).
@@ -16701,10 +16855,10 @@ async function smpGet(id){
   return null;
 }
 // Fills in the samples a kit names but doesn't hold yet (after start-up or loading a kit), then re-renders those pads.
-var smpResolving = false;
+var smpResolving = false, smpAgain = false;   // smpAgain: a call that arrives mid-resolve (kit loaded / undone) makes the running one go round again
 async function resolveSamples(){
-  if (smpResolving) return; smpResolving = true;
-  try {
+  if (smpResolving){ smpAgain = true; return; } smpResolving = true;
+  try { do { smpAgain = false;
     let missing = 0, borrowed = false;
     for (let i = 0; i < kit.voices.length; i++) for (const L of kit.voices[i].layers){
       const S = L.sample; if (!S || S.data || !S.id) continue;
@@ -16720,7 +16874,7 @@ async function resolveSamples(){
     try { if ((localStorage.getItem(KEY) || '').includes('"b64"')) save(); } catch(e){ tpLog('save after moving samples out', e); }
     // Likewise song presets imported before samples-by-reference: move their audio out of the song.
     try { if (S && S.presets && JSON.stringify(S.presets).includes('"b64"')){ await Promise.all(presetsByRef(S.presets)); saveS(); } } catch(e){ tpLog('could not move preset samples out of the song', e); }
-  } finally { smpResolving = false; }
+  } while (smpAgain); } finally { smpResolving = false; }
 }
 // SAVE SAFETY: a file must not be written without the audio of a sample the user still has. A project file inlines three
 // kinds of audio that live by reference until loaded: pad layer samples (smpToJSON writes only a {ref} while data is
@@ -16772,7 +16926,7 @@ function smpTidy(){
   for (const id of smpHeld.keys()) used.add(id);
   for (const r of smbRecent()) used.add(r.id);   // SAMPLE BROWSER: RECENT keeps its samples
   try { for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) used.add(c.ref); } catch(e){}
-  try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); } catch(e){}
+  try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); } catch(e){}
   try { for (const k of [KEY, TK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
   otherTabs().then(busy => { if (busy) return;
     Promise.all([kvGet('bkIndex'), kvGet('rescueIndex')]).then(ix => { for (const l of ix) for (const e of l || []) for (const id of (e && e.refs) || []) used.add(id); return smpDb(); }).then(db => { const tx = db.transaction('smp', 'readwrite'), st = tx.objectStore('smp'), q = st.getAllKeys();
@@ -16924,7 +17078,7 @@ async function writeOut(to, filename, blob){
   if (to.path){ const r = await DESK.outWrite(to.path, await blob.arrayBuffer());
     if (r && r.ok){ const nm = r.path.split(/[\\/]/).pop(); toastAct('Saved ' + nm + ' in ' + r.path.slice(0, r.path.length - nm.length - 1), 'Show', () => DESK.outShow(r.path)); }
     else toastErr('Couldn’t save: ' + ((r && r.error) || 'unknown error')); return; }
-  if (to.h){ try { const w = await to.h.createWritable(); await w.write(blob); await w.close(); toast('Saved ' + (to.h.name || filename)); } catch(e){ toastErr('Couldn’t save: ' + ((e && e.message) || e)); } return; }
+  if (to.h){ try { const w = await to.h.createWritable(); try { await w.write(blob); await w.close(); } catch(e){ try { await w.abort(); } catch(_){} throw e; } toast('Saved ' + (to.h.name || filename)); } catch(e){ toastErr('Couldn’t save: ' + ((e && e.message) || e)); } return; }
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000); if (!shellSaves()) toast('Saved ' + filename + ' to Downloads', 4000);
@@ -18485,7 +18639,7 @@ async function rcdOpen1(){
   // NATIVE INPUT (desktop app, INPUT ENGINE Auto): every channel of the interface, through the helper; the browser's input otherwise
   if (IOAPI && aset.inEngine !== 'browser'){
     try {
-      if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([RCD_WORKLET], {type:'application/javascript'}))); RCD.mod = ctx; }
+      if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
       const node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
       const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
       node.port.onmessage = e => rcdMsg(e.data);
@@ -18514,7 +18668,7 @@ async function rcdOpen1(){
   if (!s){ try { s = await md.getUserMedia({audio:base}); } catch(e){ toastErr(e && e.name === 'NotAllowedError' ? 'Recording needs permission to use an audio input' : 'Couldn’t open an audio input', 5000); return false; } }
   if (gone()){ s.getTracks().forEach(t => t.stop()); return false; }   // (closed while the browser asked: CodeRabbit)
   try {
-    if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([RCD_WORKLET], {type:'application/javascript'}))); RCD.mod = ctx; }
+    if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
     if (gone()){ s.getTracks().forEach(t => t.stop()); return false; }
     const src = ctx.createMediaStreamSource(s), node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
     const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
@@ -18525,8 +18679,9 @@ async function rcdOpen1(){
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
     tr && tr.addEventListener('ended', () => { toast('Audio input lost'); rcdAbort(); rcdClose(); rcdUi(); });
     return true;
-  } catch(e){ s.getTracks().forEach(t => t.stop()); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }
+  } catch(e){ s.getTracks().forEach(t => t.stop()); if (RCD.stream === s) rcdClose(); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }   // rcdClose: a half-set RCD would make the next open report a dead input as open
 }
+async function addModuleSrc(ctx, src){ const u = URL.createObjectURL(new Blob([src], {type:'application/javascript'})); try { await ctx.audioWorklet.addModule(u); } finally { URL.revokeObjectURL(u); } }   // the blob URL is dropped once addModule settles
 function rcdClose(){ RCD.gen = (RCD.gen | 0) + 1; rcdCloseIo();   // (gen: an open still in flight sees it was closed meanwhile)
   try { if (RCD.src) RCD.src.disconnect(); if (RCD.spl) RCD.spl.disconnect(); if (RCD.mrg) RCD.mrg.disconnect(); if (RCD.mon) RCD.mon.disconnect(); if (RCD.node){ RCD.node.port.onmessage = null; } } catch(e){}
   if (RCD.stream) RCD.stream.getTracks().forEach(t => t.stop()); Object.assign(RCD, {stream:null, src:null, node:null, mon:null, spl:null, mrg:null}); }
@@ -20636,7 +20791,7 @@ async function rcdOpenIo(rec, mon){
   if (!o || !o.ok){ RCD.ioWhy = dev.name + ' wouldn’t open: ' + ((o && o.why) || 'no answer'); if (!o) iohAsk({op:'close'}); return false; }
   let node;
   try {   // (CodeRabbit, PR #14: if the worklet can't be set up after the device opened, close it in the helper too)
-    if (RCD.iomod !== ctx){ wkNote(ctx, 'io'); await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([IOIN_WORKLET], {type:'application/javascript'}))); RCD.iomod = ctx; }
+    if (RCD.iomod !== ctx){ wkNote(ctx, 'io'); await addModuleSrc(ctx, IOIN_WORKLET); RCD.iomod = ctx; }
     node = new AudioWorkletNode(ctx, 'thunder-io-in', {numberOfInputs:0, numberOfOutputs:2, outputChannelCount:[2, 2]});
   } catch(e){ iohAsk({op:'close'}); throw e; }
   const D = Math.min(0.5, (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + 0.12);   // the output's own latency + room for the hops (beta.4: 40 ms fell behind mid-take; D costs the take nothing, rcdLat takes it back)
@@ -23368,7 +23523,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=61')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=62')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -24398,7 +24553,7 @@ function undoStep(dir){
   const rowsWas = S.song.map(r => r.join());
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
-  undo.busy = true; const n = normSong(JSON.parse(undo.cur));
+  undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
   // ONE UNDO: an open chains editor is shown the patch put back (it was thrown away and reloaded, losing its view)
   const chWas = JSON.stringify(S.chainPatch || null);
   for (const k of Object.keys(S)) if (!(k in n)) delete S[k];
@@ -24408,7 +24563,7 @@ function undoStep(dir){
   // (31 Oct) the song as it now is: normSong can add what the stored text lacked (fxPre: {}), and a cur that differs from S
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
-  saveS(); undo.busy = false;
+  saveS(); } finally { undo.busy = false; }
   if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = cs.song.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -26991,9 +27146,9 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=854', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=856', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=52', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -27084,7 +27239,7 @@ function clPush(i){   // CHIP LIVE: the layer's patch (and the pad's tune and le
 function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (v && v.cl) clPush(i); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
       if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
-const MW_URL = 'master-worklet.js?v=8', mwLoad = new WeakMap();
+const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
 function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? ac.audioWorklet.addModule(MW_URL).then(() => true, () => false) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
 const mstNeedsWk = M => M.sup.on || M.comp.on || M.lim.on;
@@ -27808,7 +27963,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '47g3e5';
+const CORE_REV = 'q406ur';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -27818,6 +27973,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;
@@ -29100,7 +29256,7 @@ async function deliverProj(){
   projLooseSet(got);
   return true;
 }
-async function writeTo(h){ const w = await h.createWritable(); await w.write(projBlob()); await w.close(); }
+async function writeTo(h){ const b = projBlob(), w = await h.createWritable(); try { await w.write(b); await w.close(); } catch(e){ try { await w.abort(); } catch(_){} throw e; } }   // abort: an open writable keeps the swap file and the lock
 // The browser's file permission: asked again after a restart (a click or Ctrl/⌘+S counts as the go-ahead).
 async function fsPerm(h, write){ try { const o = {mode:write ? 'readwrite' : 'read'}; if (await h.queryPermission(o) === 'granted') return true; return await h.requestPermission(o) === 'granted'; } catch(e){ return false; } }
 // Small key/value store for file handles, the recent list and the backups (IndexedDB: handles can't go in localStorage).
@@ -29533,8 +29689,9 @@ async function openRecent(){
     try { return await loadProjFile(await e.h.getFile(), e.h); } catch(err){ recentL.splice(k, 1); kvSet('recent', recentL); return toastErr('Couldn’t open ' + e.name + ': it may have moved. It was taken off the list.', 5000); } }
 }
 // BACKUPS: song + kit, every 3 minutes while something changed (and before anything replaces the song), the last 10.
-const BK_N = 10, BK_MS = 180000; var bkBad = false;   // bkBad: the failure toast shows once, until a backup works again
-async function backupNow(force){
+const BK_N = 10, BK_MS = 180000; var bkBad = false, bkP = Promise.resolve();   // bkBad: the failure toast shows once, until a backup works again
+async function backupNow(force){ return bkP = bkP.then(() => backupNow0(force)).catch(() => {}); }   // runs are serialised: two at once both read bkIndex and the last writer orphans the other's backup text
+async function backupNow0(force){
   if (!bkDirty && !force) return;
   try { bkDirty = false; flushS(); await presetSmpFill();
     if (!await smpSaveGate(10000, true)){ bkDirty = true; return; }   // a backup without its samples is skipped; the next one is tried in 3 minutes
@@ -29943,7 +30100,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 854;
+const BUILD = 856;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -35776,7 +35933,7 @@ function openMst(stage){
   // below the top bar, so the transport (Song / Stop) stays in reach while you listen
   const tb = document.querySelector('.top'), top = tb ? Math.round(tb.getBoundingClientRect().bottom) : 0;
   $('mstWin').style.top = (top + (innerWidth > 700 ? 8 : 0)) + 'px';
-  $('mstWin').hidden = false; mwOpenNow = true; mwBuild(); mwLoop();
+  $('mstWin').hidden = false; mwOpenNow = true; mwBuild(); cancelAnimationFrame(mwRaf); mwLoop();   // (already open: no second rAF chain)
   try { gsetToggle(false); } catch(e){}
 }
 /* SWITCH TO …PUMP (owner, 3 Nov: "when i open it from the mixer it is the old one… build it"): an older song (no
@@ -35843,7 +36000,7 @@ function mwBuild(){
 const hzF = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' kHz' : Math.round(v) + ' Hz';
 function mwRows(id, k, rows, togs){
   const box = $(id); box.replaceChildren();
-  for (const [key, def] of rows){ const r = makeRow(def, key, () => S.mst[k], {idp:'mw' + k, on:() => { if (key === 'ceil') S.mst.lim.ceil = Math.round(S.mst.lim.ceil * 10) / 10; mstChanged(); }}); r.refresh(); box.append(r.r); }
+  for (const [key, def] of rows){ const r = makeRow(def, key, () => S.mst[k], {idp:'mw' + k, noTrack:true, on:() => { if (key === 'ceil') S.mst.lim.ceil = Math.round(S.mst.lim.ceil * 10) / 10; mstChanged(); }}); r.refresh(); box.append(r.r); }
   for (const [key, label] of togs || []){
     const t = el('div', 'mwtog'), b = el('button', S.mst[k][key] ? 'on' : '', S.mst[k][key] ? 'ON' : 'OFF'); b.type = 'button'; b.setAttribute('aria-pressed', String(!!S.mst[k][key]));
     b.addEventListener('click', () => { S.mst[k][key] = !S.mst[k][key]; mstChanged(); mwBuild(); }); t.append(b, el('span', null, label)); box.append(t);
@@ -36493,6 +36650,7 @@ function deckScope(now){
   g.fillText('−48 dB', 3 * dpr, yOf(-48) - 4 * dpr);
 }
 // Quick controls: the current instrument's pad (its sound, as on the synth screen) and the current track's effects.
+// (the deck / master rows are built with noTrack: the global `rows` list is only read for the layer rows, and rebuilt rows would pile up in it)
 let dkInstSig = '', dkInstRows = [], dkFxSig = '', dkFxRows = [], dkFxSel = 0;
 function deckInst(){
   if (!deckShown() || !deck.inst || dkSec('inst').hidden) return;   // BUS: hidden on a bus track
@@ -36505,20 +36663,20 @@ function deckInst(){
     const getV = () => kit.voices[S.insts[dkInst].pad], on = () => changed(S.insts[dkInst].pad, true);
     if (isXEngV(v)){
       const k = v.engine, U = XUI[k], getL = () => { const w = getV(); if (!w[k]) w[k] = normX(k, null); return w[k]; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const key of U.secs.flatMap(sc => sc[1]).filter(q => q !== 'oct').slice(0, 6)){ const r = makeRow(U.rows[key], key, getL, {idp:'dkx' + k, on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     if (isBlipV(v)){
       const getL = () => { const w = getV(); if (!w.blip) w.blip = normBlip(null); return w.blip; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['pitch', 'kick', 'fm', 'ring', 'decay', 'filt']){ const r = makeRow(BLU[k], k, getL, {idp:'dkl', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     if (isVoxV(v) && isSyn(pad)){
       // a voice: its level and character, changed live as it sings; the lyrics are on the Synth page
       const getX = () => { const w = getV(); if (!w.vox) w.vox = normVox(null); return w.vox; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['robot', 'form', 'vib', 'glide']){ const r = makeRow(VU[k], k, getX, {idp:'dkx', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       box.append(el('p', 'note', 'Lyrics are set on the Synth page, for this pad. ' + VoxCore.parse(getX().txt).length + ' syllables.'));
       dkInstRows.forEach(r => r.refresh()); return;
@@ -36526,14 +36684,14 @@ function deckInst(){
     if (isBassV(v) && isSyn(pad)){
       // a bass voice: its sound and wobble, changed live as it plays
       const getB = () => { const w = getV(); if (!w.bass) w.bass = normBass(null); return w.bass; };
-      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      { const r = makeRow(VP.level, 'level', getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       for (const k of ['cut', 'res', 'wCut', 'wRate']){
         const def = k === 'wRate' ? {l:'Wob rate', min:0, max:BASS_DIV.length - 1, c:'int', d:5, f:i => BASS_DIVN[i]} : k === 'wCut' ? Object.assign({}, BU.wCut, {l:'Wob depth'}) : BU[k];
         const r = makeRow(def, k, getB, {idp:'dkb', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
       dkInstRows.forEach(r => r.refresh()); return;
     }
     for (const [def, k] of [[VP.level, 'level'], [VP.tune, 'tune'], [VP.drive, 'drive'], [VP.gate, 'gate'], [VGP.gLpCut, 'gLpCut'], [VGP.gLpRes, 'gLpRes']]){
-      const r = makeRow(def, k, getV, {idp:'dki', on}); box.append(r.r); dkInstRows.push(r); }
+      const r = makeRow(def, k, getV, {idp:'dki', on, noTrack:true}); box.append(r.r); dkInstRows.push(r); }
   }
   dkInstRows.forEach(r => r.refresh());
 }
@@ -36556,7 +36714,7 @@ function deckFx(){
     for (const q of TFX[f.type].ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
-      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on}); box.append(r.r); dkFxRows.push(r); }
+      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
     if (isPumpT(f.type)){   // …PUMP: its presets and its window
       const tt = mst ? NT : dkTrack(), sl0 = dkFxSel, bar = el('div', 'dkslots dkpump');
       const pb = el('button', null, 'PRESET ▾'); pb.type = 'button'; pb.title = 'Factory presets'; pb.addEventListener('click', () => pumpPresetOpen(tt, sl0));
@@ -36627,11 +36785,12 @@ function deckFxBar(){
           if (!dragging){ dragging = true; col.classList.add('dragging'); try { h.setPointerCapture(e.pointerId); } catch(_){} }
           const u = document.elementFromPoint(ev.clientX, ev.clientY), c = u && u.closest && u.closest('#dkFxBar .dkfc, #dkFxBar .dkadd');
           if (tgt && tgt !== c) tgt.classList.remove('droptgt'); tgt = c && c !== col ? c : null; if (tgt) tgt.classList.add('droptgt'); };
-        const up = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt');
+        const cancel = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt'); };   // a system gesture cancels the drag: no stale listeners, no move on a later pointerup
+        const up = () => { removeEventListener('pointercancel', cancel, true); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt');
           if (!dragging) return; nm._noClick = true; setTimeout(() => { nm._noClick = false; }, 0);
           const AA = FA(), last = AA.reduce((m, x, i) => x ? i : m, -1), to = tgt ? (tgt.classList.contains('dkadd') ? last : +tgt.dataset.k) : NaN;   // onto + ADD FX: the end of the chain
           if (Number.isFinite(to)) fxMove(mst ? NT : dkTrack(), k, to); };
-        addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); });
+        addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true); });
       // REMOVE AN EFFECT (14 Nov, owner): right-click, or a long press on a touch screen, anywhere on the card except a value (a value keeps its own menu) opens a small menu.
       // The on / off light, the name's click and the header drag are unchanged. Removing is one undo step (fxChanged saves).
       const rmFx = () => { const AA = FA(), g = AA[k], tt = mst ? NT : dkTrack(); if (!g) return; const nmx = (TFX[g.type] || {}).n || 'effect';
@@ -41143,6 +41302,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],
+  [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
   [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],
   [853, '17 Dec', ['Every chip FM entry in the engine picker now says what it is: chip, where it was used (sound card, console, arcade, home computer, genesis, synth), Nuked or ymfm, and live or render. For example OPN2 genesis · Nuked · live, OPNB arcade · ymfm · render. The pad\u2019s engine button and the chip switch on a live pad use the same words.']],
   [852, '17 Dec', ['The chip engines can now be played live. In the engine picker (Digital, FM & wavetable), next to the rendered chips: OPL3 live (Nuked), OPN2 live (Nuked), OPM live (Nuked) and Chip live (ymfm), which has a chip switch for OPL, OPL2, OPL3, OPLL, OPN, OPNA, OPNB, OPN2, OPM and OPZ. Like the hardware, one chip per pad, its own channels are the voices (OPL3 18, or 6 in 4-op; OPN2 6; OPM 8), the oldest note is stolen when they run out, and the chip\u2019s LFO is shared. The patch is the pad\u2019s FM OPL / OPN / OPM layer, so every control and preset works and an edit is heard at once, with no re-render. If the device cannot keep up (OPM live and OPN2 live are heavy), the pad plays its render, as the pump live engines do. Velocity is not used yet.']],
@@ -42884,7 +43045,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=12"></script>
+<script src="pump/ui/kit.js?v=13"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
