@@ -2670,6 +2670,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**18 Dec (Flat grip: GEN / CLR swapped):**
+- [ ] **Fold 8 unfolded, Flat grip:** GEN sits where CLR was (top row of the right block, middle column) and CLR where GEN was (right column, beside MUTE); both work and fit their cells.
 **18 Dec, builds 855 + 856 (code review fixes):**
 - [ ] **855, Fold 8:** a …waves live pad on a busy song (CPU high enough to shed a voice) keeps playing; no pad that goes silent until reload.
 - [ ] **855, desktop:** Mixer master: SUPPRESSOR off, play something loud, stop, turn it back on: no blip of the old audio.
