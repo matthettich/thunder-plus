@@ -2670,6 +2670,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (Flat grip: Arrange dock to the bottom):**
+- [ ] **Fold 8 unfolded, Flat grip, any screen but Song:** the FX / MOD / MIX panel under Arrange runs to the bottom of the column, with a line on top only (no gap and no line under it); dragging its grip still resizes it.
 **19 Dec (pad-wide sections fold on phones):**
 - [ ] **Fold 8 folded + Flat grip, Synth page, Layers pad:** below Effects, "Pitch, filter & amp", "Envelopes", "LFOs & modulation" and "Tuning (song)" are closed folds, each with a one-line summary (e.g. "Pitch env 0 st · Cutoff Open · Amp env off"). Tap one: it opens; reload: it stays as you left it. The page is far shorter than before.
 - [ ] **same:** MIDI learn on (Audio & MIDI > learn): every fold shows so any slider can be tapped; leaving learn puts them back. **Desktop:** the three groups open by default as before, nothing else moved.
