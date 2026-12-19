@@ -2670,6 +2670,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (preset sheets stop jumping; Synth audit):**
+- [ ] **Fold 8 + desktop, Synth page:** open Pad presets…, scroll down, tap a group: it opens where your finger was, its first rows showing; tap another: same. Engine… sheet too.
+- [ ] **same:** pick a pad preset, open Pad presets… again: it opens on that preset's group with the preset highlighted (not on Kicks).
+- Synth page audit for the owner to read: `docs/SYNTH-AUDIT-DEC.md` (section 8 has 6 questions to answer before the bigger preset / layout changes are built).
 **19 Dec (Flat grip: GEN / CLR / loop play):**
 - [ ] **Fold 8 unfolded, Flat grip:** the loop play key is gone (LOOP + PLAY, or Ctrl+Space on a keyboard, does the same); GEN sits in its place, left of SHIFT; CLR sits where GEN was (right column, beside MUTE, now a full-size key); the cell CLR left (top of the right block, middle) is empty. Every key works and nothing overlaps on Song, Phrase, Mixer, INST, FX, MOD, PROJECT.
 **18 Dec, builds 855 + 856 (code review fixes):**
