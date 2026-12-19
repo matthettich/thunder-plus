@@ -29,6 +29,7 @@ static std::string patchOf(double freq, int extra, bool hostile = false) {
   std::string m = "{\"id\":\"i1\",\"type\":\"trackIn\",\"params\":{\"track\":1,\"pre\":0}},{\"id\":\"osc1\",\"type\":\"osc\",\"params\":{\"wave\":1,\"freq\":" + std::to_string(freq) + ",\"fm\":0,\"level\":0.5}},"
     "{\"id\":\"mA\",\"type\":\"smixer\",\"params\":{\"chans\":2,\"level\":1,\"l1\":1,\"p1\":0,\"l2\":1,\"p2\":0}},{\"id\":\"o2\",\"type\":\"chainOut\",\"params\":{\"track\":2,\"level\":1}}";
   for (int k = 1; k <= extra; k++) m += ",{\"id\":\"z" + std::to_string(k) + "\",\"type\":\"vca\",\"params\":{\"gain\":1}}";
+  if (hostile) m += ",{\"id\":\"zz\",\"type\":\"constructor\"}";   // beta #910: a null cable is skipped now; MODULES["constructor"] still throws, so the patch is refused
   std::string c = hostile ? "null" : "{\"from\":[\"osc1\",\"out\"],\"to\":[\"mA\",\"in1\"]},{\"from\":[\"osc1\",\"out\"],\"to\":[\"mA\",\"in1R\"]},{\"from\":[\"i1\",\"out\"],\"to\":[\"mA\",\"in2\"]},{\"from\":[\"i1\",\"outR\"],\"to\":[\"mA\",\"in2R\"]},"
     "{\"from\":[\"mA\",\"out\"],\"to\":[\"o2\",\"in\"]},{\"from\":[\"mA\",\"outR\"],\"to\":[\"o2\",\"inR\"]}";
   return "{\"format\":\"chains.patch\",\"version\":1,\"modules\":[" + m + "],\"cables\":[" + c + "]}";
