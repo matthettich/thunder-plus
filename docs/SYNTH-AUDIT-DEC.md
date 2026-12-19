@@ -133,3 +133,12 @@ Findings:
 4. Folded phone: OK to hide Slots, Copy, Paste, Init and Random behind one "Pad ⋯" menu to take the header from 7 rows to ~3, and to pin the waveform + Play + Audition at the top while you scroll?
 5. Should the pad-wide Envelopes / LFOs / Mod matrix / Tuning sections be **closed by default** (one-line summaries) on phones, or all open as now?
 6. Do you want **Engine** and **Effect** presets you can save yourself (today only whole pads and layers can be saved), and a Kit-level preset on this page?
+
+### Owner's answers (19 Dec 2026)
+
+1. **One Presets button**, one browser with a Pad / Engine / Layer scope selector (section 7).
+2. **A Pad preset replaces everything as now** (name, engine, layers, effects). No "keep" toggles; the scope line just states it.
+3. **The browser stays open after a pick** (half-height bottom sheet on touch, docked side panel on desktop; Audition plays each pick).
+4. **Folded header:** move Slots, Copy, Paste, Init and Random into one "Pad ⋯" menu. **No** pinned / sticky waveform strip.
+5. **Pad-wide Envelopes / LFOs / Mod matrix / Tuning: closed on phones** (folded and Flat grip) with one-line summaries; desktop stays open.
+6. **Saveable presets for everything:** Engine presets, Effect presets and Kit presets on the Synth page, as well as Pad and Layer (optional new keys in the song file, ignored by older builds).
