@@ -712,6 +712,9 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .secgrp+.secgrp{border-top:1px solid var(--line)}
 .secgh{font-size:var(--fs-3); font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); padding:9px 12px 0}
 .secgrp .secs{padding-top:8px}
+.secgrp>.secfold{margin:0; padding:0 12px} .secgrp>.secfold>h3.fh{padding:0} .secgrp>.secfold>.foldh{text-transform:uppercase; letter-spacing:.04em; font-size:var(--fs-3); color:var(--muted); min-height:40px}
+.secgrp>.secfold>.foldh .fsum{text-transform:none; letter-spacing:0} .secgrp>.secfold>.foldb{margin:0 -12px} .secgrp>.secfold.open>.foldb>.secs{padding-top:2px}
+body.mob .secgrp:has(#voiceTuneSecs)>.secgh{display:none}   /* the Tuning fold below has its own title */
 /* Narrow screens: the sections (Source, Pitch, Amp, Filter, and the layer type's own) are tabs, one showing at a
    time, instead of one long column of sliders. Wide screens keep the grid with every section visible. */
 .sectabs{display:none}
@@ -10809,6 +10812,9 @@ function makePick(sel, o = {}){
    folds; closed, fold.sum(text) shows a one-line summary of what is inside. The controls inside stay in the page (ids, MIDI learn). */
 const SYNFOLD_KEY = 'thunderplus-synfold-v1';
 const synFoldSt = (() => { try { const j = JSON.parse(localStorage.getItem(SYNFOLD_KEY)); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch(e){ return {}; } })();
+const foldReg = [], foldLearn = new Set();
+// MIDI learn picks a slider by tapping it: while it is on, every closed fold is shown (and put back after).
+function learnFolds(on){ for (const f of foldReg){ if (on && !f.box.classList.contains('open')){ foldLearn.add(f); f.set(true, false); } else if (!on && foldLearn.has(f)){ foldLearn.delete(f); f.set(false, false); } } }
 function makeFold(id, title, o = {}){
   const box = el('div', 'fold' + (o.cls ? ' ' + o.cls : '')), h = el('h3', 'fh'), b = el('button', 'foldh'); b.type = 'button';
   const gl = el('span', 'fgl'), sm = el('span', 'fsum'); gl.setAttribute('aria-hidden', 'true');
@@ -10818,8 +10824,9 @@ function makeFold(id, title, o = {}){
   const set = (open, keep) => { box.classList.toggle('open', open); body.hidden = !open; b.setAttribute('aria-expanded', open ? 'true' : 'false'); gl.textContent = open ? '▾' : '▸';
     if (keep){ synFoldSt[id] = open ? 1 : 0; try { localStorage.setItem(SYNFOLD_KEY, JSON.stringify(synFoldSt)); } catch(e){} } };
   b.addEventListener('click', () => set(!box.classList.contains('open'), true));
-  set(!!synFoldSt[id], false);
-  return {box, body, btn:b, sum:t => { sm.textContent = t; }};
+  set(synFoldSt[id] != null ? !!synFoldSt[id] : !!o.def, false);   // o.def: where nobody has opened or closed it yet
+  foldReg.push({box, set});
+  return {box, body, btn:b, set, sum:t => { sm.textContent = t; }};
 }
 
 /* ---------- voice card ---------- */
@@ -15999,6 +16006,24 @@ function refreshVoiceGlobals(){
   for (const f of vmSelUpd) f();
   for (const r of vgRows) r.refresh();
   if (typeof vAmpUnit !== 'undefined' && vAmpUnit) vAmpUnit.upd();
+  vgSums();
+}
+/* PAD-WIDE SECTIONS FOLD (owner, 19 Dec; audit proposal 4): Pad pitch / filter / amp, Envelopes and LFOs & modulation are folds with a one-line summary
+   (Tuning already is one). Closed on phones (folded and Flat grip: the Mobile setup), open on a computer, until you open or close one (remembered). While MIDI learn
+   is on they all show, so every slider can be picked (CSS body.mlearn). */
+const vgFolds = {};
+(function wrapVoiceGroups(){
+  for (const [host, id, title] of [['voiceSecs', 'vg-pad', 'Pitch, filter & amp'], ['voiceEnvSecs', 'vg-env', 'Envelopes'], ['voiceModSecs', 'vg-mod', 'LFOs & modulation']]){
+    const secs = $(host), grp = secs && secs.parentElement; if (!grp) continue;
+    const f = makeFold(id, title, {cls:'secfold', def:!isMobile()}); const gh = grp.querySelector('.secgh'); if (gh) gh.remove();
+    f.body.append(secs); grp.append(f.box); vgFolds[host] = f; }
+})();
+function vgSums(){
+  try { const v = V(), g = (def, k) => { try { return def.f ? def.f(v[k]) : v[k]; } catch(e){ return v[k]; } };
+    if (vgFolds.voiceSecs) vgFolds.voiceSecs.sum('Pitch env ' + g(VGP.gPAmt, 'gPAmt') + ' · Cutoff ' + g(VGP.gLpCut, 'gLpCut') + ' · Amp env ' + (v.gAmpOn ? v.gMode : 'off') + (v.mono ? ' · Mono' : ''));
+    if (vgFolds.voiceEnvSecs) vgFolds.voiceEnvSecs.sum('Env 1: A ' + g(VM.env1A, 'env1A') + ' · D ' + g(VM.env1D, 'env1D') + ' · S ' + g(VM.env1S, 'env1S') + ' · R ' + g(VM.env1R, 'env1R'));
+    if (vgFolds.voiceModSecs){ const n = MOD_SRC.filter(([key]) => +v[key + 'amt']).length; vgFolds.voiceModSecs.sum('LFO 1 ' + g(VM.lfo1Rate, 'lfo1Rate') + ' · depth ' + g(VM.lfo1Depth, 'lfo1Depth') + ' · ' + n + ' matrix route' + (n === 1 ? '' : 's')); }
+  } catch(e){}
 }
 (function buildVoiceGlobals(){
   const host = $('voiceSecs');
@@ -16114,6 +16139,7 @@ function modSelect(host, label, key){
   const ms = vsec('Matrix', 'voiceModSecs');
   for (const [key, label] of MOD_SRC){ modSelect(ms, label, key); const rr = makeRow(VM[key + 'amt'], key + 'amt', V, {idp:'vg'}); ms.append(rr.r); vgRows.push(rr); }
   vmSelUpd.push(() => { const v = V(), steps = Array.isArray(v.seq) ? v.seq : []; for (let i = 0; i < 32; i++) stepEls[i].value = String(steps[i] || 0); seqSum(); });
+  $('voiceCard').addEventListener('input', () => vgSums()); $('voiceCard').addEventListener('change', () => vgSums());
 })();
 
 function pitchReadout(){
@@ -19648,7 +19674,7 @@ function ccBadges(){
   for (const k in midi.cc){ const e = document.getElementById(midi.cc[k]), r = e && e.closest('.row'), l = r && r.querySelector('label');
     if (l){ l.dataset.cc = ccName(k).replace(' ch ', '/'); l.title = l.textContent + ' · ' + ccName(k); } }
   if (midi.learn && midi.ccTarget){ const e = document.getElementById(midi.ccTarget), r = e && e.closest('.row'); if (r) r.classList.add('mtarget'); }
-  document.body.classList.toggle('mlearn', midi.learn);
+  document.body.classList.toggle('mlearn', midi.learn); try { learnFolds(midi.learn); } catch(e){}
 }
 // A knob moved: set the slider it's learned to (if it's on screen right now) exactly as dragging it would.
 function ccMove(k, v){
