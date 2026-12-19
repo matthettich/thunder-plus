@@ -968,7 +968,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs .pcat small{font-weight:400; color:var(--muted); margin-left:auto} .pbs .pcat::after{content:'▸'; color:var(--muted)} .pbs .pcat.open::after{content:'▾'}
 .pbs .pit{display:flex; align-items:center; gap:6px; padding:0 8px 0 24px; border-bottom:1px solid color-mix(in srgb, var(--line) 35%, transparent); min-height:44px}
 .pbs .pit .pn{flex:1; min-width:0; text-align:left !important; justify-content:flex-start; border:0; background:none; color:inherit; padding:10px 0; min-height:44px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.pbs .pit.cur{background:var(--ink); color:var(--inv)} .pbs .pit.cur .pn{color:inherit; background:transparent}
+.pbs .pit.cur{background:var(--ink); color:var(--inv)} .pbs .pit.cur .pn{color:inherit; background:transparent} .pbs .pit.cur .pfav{color:inherit; background:transparent}   /* (18 Dec) the star on the marked row: no light box */
 .pbs .pit .pp, .pbs .pit .px{flex:none; min-width:38px; min-height:34px; padding:0 8px; border:1px solid var(--line); background:var(--panel); color:var(--ink)}
 .pbs .pit .pp.busy{opacity:.5} .pbs .pit .px{color:var(--rec)}
 .pbs .pft{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:center} .pbs .pft .sp{flex:1}
@@ -13920,6 +13920,15 @@ function engShowEditor(){
     if (c) c.scrollIntoView({block:'start', behavior:'smooth'});
   } catch(_){} });
 }
+/* PRESET SHEET JUMP (owner, 18 Dec: "selecting things within them causes the menu to jump around"; audit docs/SYNTH-AUDIT-DEC.md 3.1):
+   a group header tap re-renders the list, so the tapped button is gone and the old scrollIntoView did nothing while the group above
+   folded away. Now the NEW header is put back where the finger was, then nudged up just enough to show the group's first rows. */
+function pcatToggle(list, c, gi, flip, render){
+  const y0 = c.getBoundingClientRect().top; flip(); render();
+  const n = list.querySelectorAll('.pcat')[gi]; if (!n) return;
+  list.scrollTop += n.getBoundingClientRect().top - y0;
+  if (n.classList.contains('open')){ const lr = list.getBoundingClientRect(), nr = n.getBoundingClientRect(), want = Math.min(nr.top - lr.top, Math.max(0, nr.bottom + 3 * nr.height - lr.bottom)); if (want > 0) list.scrollTop += want; }
+}
 function engineSheet(){
   if (pbOpen) pbOpen();
   const curK = engineKeyOf(V());
@@ -13947,7 +13956,7 @@ function engineSheet(){
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.')); return; }
     render.G.forEach(([gn, es], gi) => {
       const c = el('button', 'pcat' + (gi === openCat ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(gi === openCat));
-      c.addEventListener('click', () => { if (early()) return; openCat = openCat === gi ? -1 : gi; render(); if (openCat === gi) c.scrollIntoView({block:'nearest'}); });
+      c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openCat = openCat === gi ? -1 : gi; }, render); });
       list.append(c); if (gi === openCat) for (const e of es) list.append(row(e));
     });
   };
@@ -14062,13 +14071,16 @@ function presetSheet(kind){
   box.append(hd, list, ft); wrap.append(box);
   let G = presetEntries(kind); let total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length; q.placeholder = `Search ${total} presets…`;
   let openCat = song ? (G[0] && G[0][1].length ? 0 : (G[1] ? 1 : 0)) : G.length - 1, hadFav = !!(G[0] && G[0][0] === 'Favorites');
+  // (18 Dec, audit 3.2) the pad sheet opens on the group of the preset this pad came from (not Kicks every time), that row marked
+  const curPre = kind === 'voice' ? preAt.get(cur + '|voice') : null, curKey = curPre && curPre.key;
+  if (curKey != null){ const gi = G.findIndex(([gn, es]) => gn !== 'Recent' && gn !== 'Favorites' && es.some(e => e.key === curKey)); if (gi >= 0) openCat = gi; }
   const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); wrap.remove(); document.removeEventListener('keydown', key, true); };
   // A tap that lands in the first moments after the sheet opens is the tap that opened it (or a double tap): ignore it,
   // so the sheet stays open until a preset is chosen on purpose.
   const born = performance.now(), early = () => performance.now() - born < 350;
   const key = e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); done(); } else if (e.target === q) e.stopPropagation(); };
   const row = e => {
-    const it = el('div', 'pit'), pn = el('button', 'pn', e.name), pp = el('button', 'pp'); pn.type = pp.type = 'button'; pn.title = 'Use this preset';
+    const it = el('div', 'pit' + (curKey != null && e.key === curKey ? ' cur' : '')), pn = el('button', 'pn', e.name), pp = el('button', 'pp'); pn.type = pp.type = 'button'; pn.title = 'Use this preset';
     pp.innerHTML = '<svg class="ic" aria-hidden="true" style="width:12px;height:12px;fill:currentColor"><use href="#ic-play"/></svg>'; pp.title = 'Preview this preset'; pp.setAttribute('aria-label', 'Preview ' + e.name);
     pn.addEventListener('click', () => { if (early()) return; recentPresets.add(rkind, e.key); done(); if (kind === 'voice'){ preAt.set(cur + '|voice', {key:e.key, name:e.name}); } e.apply(); if (kind === 'voice') vPreLabel(); });   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
     pp.addEventListener('click', () => { if (e.prev) return e.prev(pp); try { previewVoice(e.make(), pp); } catch(err){ toastErr('Couldn’t preview that preset'); } });
@@ -14085,7 +14097,7 @@ function presetSheet(kind){
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.')); return; }
     G2.forEach(([gn, es], gi) => {
       const c = el('button', 'pcat' + (gi === openCat ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(gi === openCat));
-      c.addEventListener('click', () => { if (early()) return; openCat = openCat === gi ? -1 : gi; render(); if (openCat === gi) c.scrollIntoView({block:'nearest'}); });
+      c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openCat = openCat === gi ? -1 : gi; }, render); });
       list.append(c);
       if (gi === openCat){ if (!es.length) list.append(el('div', 'pempty', kind === 'voice' ? 'No presets saved in this project yet. Use ＋ Save below to keep this pad.' : 'No layer presets saved in this project yet.')); for (const e of es) list.append(row(e)); }
     });
@@ -14097,6 +14109,7 @@ function presetSheet(kind){
   wrap.addEventListener('pointerdown', e => { if (e.target === wrap){ e.preventDefault(); done(); } });
   document.addEventListener('keydown', key, true);
   pbOpen = done; render(); document.body.append(wrap);
+  if (curKey != null) try { const o = list.querySelector('.pcat.open'), r = list.querySelector('.pit.cur'); if (o) list.scrollTop += o.getBoundingClientRect().top - list.getBoundingClientRect().top; if (r){ const lr = list.getBoundingClientRect(), rr = r.getBoundingClientRect(); if (rr.bottom > lr.bottom) list.scrollTop += rr.bottom - lr.bottom + rr.height; } } catch(e){}
 }
 (function presetInit(){
   $('vPre').addEventListener('click', () => presetSheet('voice'));
