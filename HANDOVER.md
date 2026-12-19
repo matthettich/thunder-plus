@@ -2670,6 +2670,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (Flat grip: GEN / CLR / loop play):**
+- [ ] **Fold 8 unfolded, Flat grip:** the loop play key is gone (LOOP + PLAY, or Ctrl+Space on a keyboard, does the same); GEN sits in its place, left of SHIFT; CLR sits where GEN was (right column, beside MUTE, now a full-size key); the cell CLR left (top of the right block, middle) is empty. Every key works and nothing overlaps on Song, Phrase, Mixer, INST, FX, MOD, PROJECT.
 **18 Dec, builds 855 + 856 (code review fixes):**
 - [ ] **855, Fold 8:** a …waves live pad on a busy song (CPU high enough to shed a voice) keeps playing; no pad that goes silent until reload.
 - [ ] **855, desktop:** Mixer master: SUPPRESSOR off, play something loud, stop, turn it back on: no blip of the old audio.
