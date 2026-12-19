@@ -7,7 +7,7 @@ const H = require('./helpers');
 const src = H.read('index.html');
 const fn = n => { const m = src.match(new RegExp('function ' + n + '\\([^)]*\\)\\{[\\s\\S]*?\\n\\}\\n')); assert.ok(m, n); return m[0]; };
 function rig(o = {}) {
-  const c = Object.assign({ tp: { on: true, mode: 'song', loopV: '', seq: { calls: [], setLoop(l) { this.calls.push(l); } } }, loopSel: true, lsLock: false, loopPat: false, loopArm: null, tv: 'song', selA: { v: 'song' }, S: { song: Array.from({ length: 20 }, () => [1]) },
+  const c = Object.assign({ tp: { on: true, mode: 'song', loopV: '', seq: { calls: [], setLoop(l) { this.calls.push(l); } } }, loopSel: true, lsLock: false, loopPat: false, loopQ: false, loopArm: null, tv: 'song', selA: { v: 'song' }, S: { song: Array.from({ length: 20 }, () => [1]) },
     selRect: () => ({ y0: 4, y1: 7 }), onPset: () => false, patLoopRow: () => 0, toast() {}, tpLog() {}, hx: n => n.toString(16), lpSelClear() { c.loopSel = false; c.loopArm = null; } }, o);
   vm.createContext(c); vm.runInContext(fn('lpSelHeld') + fn('syncLoop') + '\nthis.f = syncLoop;', c); return c;
 }

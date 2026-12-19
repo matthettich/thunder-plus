@@ -1334,6 +1334,8 @@ body:not(.legon) .tside .tlegend{display:none}
 #tPad #kMute.any:not(.lt):not(#zz):not(#zz), #tPad #kSolo.any:not(.lt):not(#zz):not(#zz){outline:3px solid currentColor; outline-offset:-5px}
 /* LOOP and PLAY when engaged (owner, 9 Nov): lit the same way as MUTE and SOLO, each its own colour, on every skin */
 /* (14 Nov, owner: "make the control bar stop button look like the skin") only the PAD's LOOP and PLAY keep their own colours: the control bar's STOP (.tcmd [data-c=song].on) is a plain control-bar button now, lit by the skin's own on state (.tcmd button.on, .cmini's inverted ink, and the skins' PLAYING accent below), flat, with no colour or shadow of its own */
+@keyframes lqBlink{50%{opacity:.45}}
+#kLoop.lq,#tLoop.lq{animation:lqBlink .7s steps(2,jump-none) infinite}
 #tPad #kLoop.on:not(#zz):not(#zz):not(#zz){background:#7cecff !important; color:#06384a !important; border:4px solid #0a6a8c !important; box-shadow:4px 4px 0 0 #0a6a8c !important; font-weight:800; text-shadow:none !important}
 #tPad #kPlay.on:not(#zz):not(#zz):not(#zz){background:#ffc23d !important; color:#3a2200 !important; border:4px solid #a85f00 !important; box-shadow:4px 4px 0 0 #a85f00 !important; font-weight:800; text-shadow:none !important}
 .k.dn,.k.on{background:var(--ink); color:var(--inv)}
@@ -27529,7 +27531,7 @@ const ncSongHost = () => ({
   // The page's own PLAY work for a native run: the run before ends, RESUME restarts the row (owner, 25 Nov), tp says playing with the stand-in sequencer; returns the options to play.
   begin:(mode, o, seq) => {
     const wasOn = tp.on; o = o || {};
-    if (mode === 'song' && loopPat && !o.loop && !o._adopt){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
+    if (mode === 'song' && loopPat && !o.loop && !o._adopt){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
     if (lk) lk.restart = true; try { tStop(true); } catch(e){ tpLog('native PLAY: stop', e); } finally { if (lk) lk.restart = false; }   // build 805: a restart is no STOP for the Link peers (the engine's own Link follow tells them nothing either)
     stageStart(0); stgNatPend = true;   // the dogs' beat is anchored on the first heard row (tp.nst)
     const pz = tp.paused; tp.paused = null;
@@ -27618,7 +27620,7 @@ function tStart(mode, o){
   if (!(o && o._warm) && !tp.on){ const slept = !!ctx && bgSus && ctx.state !== 'running'; rtInit(); const live = !bassOK.has(ctx) && (wkLazy() ? wkLiveWanted() : kit.voices.some((v, i) => v && isLivePad(i))), pend = playWaitFor(o), wake = slept ? ctx.resume().catch(() => {}) : null; if (live || pend || wake){ if (warmTok) return; const oo = Object.assign({}, o, {_warm:true}), tok = warmTok = {};
     Promise.race([Promise.all([...(live ? [bassReady(ctx)] : []), ...(pend || []), ...(wake ? [wake] : [])]), new Promise(r => setTimeout(r, pend ? FIRST_PLAY_WAIT_MS : 600))]).then(() => { if (warmTok === tok){ warmTok = null; if (!tp.on) tStart(mode, oo); } }); return; } }
   if (typeof varPrefetch === 'function') varPrefetch();   // MUT / GEN
-  if (mode === 'song' && loopPat && !(o && o.loop)){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; }   // LOOP: the pattern
+  if (mode === 'song' && loopPat && !(o && o.loop)){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
   const wasOn = tp.on;   // REC: no count-in when PLAY jumps somewhere else mid-song
   if (!wasOn) try { llwLatch(); } catch(e){ tpLog('low latency latch', e); }   // LOW LATENCY (web, build 777): taken here, from stopped, and never mid-song
   if (lk) lk.restart = true; try { tStop(true); } finally { if (lk) lk.restart = false; }   // ABLETON LINK: a restart is no STOP for the peers
@@ -28426,7 +28428,7 @@ function panic(){
   toast('Panic: every note let go' + (ports ? ' (and All Notes Off on ' + ports + ' MIDI port' + (ports > 1 ? 's' : '') + ')' : '') + '.', 3000);
 }
 function tStop(quiet){
-  warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
+  loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
   const G = (what, f) => { try { f(); } catch(e){ tpLog('STOP: ' + what, e); } };
@@ -32668,13 +32670,19 @@ let loopSel = false, loopArm = null, xposeArm = false;
 // moves when you go to another row (the Song cursor, or the phrase / pattern you open): the tracks get there as their
 // phrases end. A phrase played on its own repeats anyway. LOOP SEL (the selection loop below) wins where it applies.
 let loopPat = false, patRow = -1, patCur = -1;
+// QUEUED LOOP (owner, 19 Dec: "I'd like loop to take effect once the playhead hits the currently playing pattern"; Elektron-style): LOOP pressed while the song plays does not loop the row that is playing
+// (that jumped the playhead and, through FOLLOW, the cursor). It queues the pattern under the cursor: the song plays on until a track's playhead is on that song row, then that row loops (syncLoop). Already on it: it loops at its end.
+let loopQ = false;
+function loopQTarget(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
+function loopQReached(y){ const P = tp.pos; return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
 function patPlayRow(){ const P = tp.pos; if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
   loopPat = !loopPat;
-  if (loopPat){ patRow = tp.on && tp.mode === 'song' ? patPlayRow() : -1; patCur = cs.song.y; }
+  loopQ = false;
+  if (loopPat){ patRow = -1; patCur = cs.song.y; loopQ = tp.on && tp.mode === 'song' && tp.loopV !== 'bus' && tp.loopV !== 'song'; }
   draw();
-  toast(loopPat ? (tp.on && tp.mode === 'song' ? `Looping row ${rS(patRow, 3)}: move to loop another` : 'Loop on: repeats the row you are on') : 'Loop off');
+  toast(loopPat ? (loopQ ? (loopQReached(loopQTarget()) ? `Looping row ${rS(loopQTarget(), 3)} at its end` : `Loop queued: row ${rS(loopQTarget(), 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on') : 'Loop off');
 }
 // Ctrl/⌘+Space (owner, 20 Oct): play just this pattern, round and round. LOOP goes on (if it was off) and the song plays
 // from the cursor's row, every track, repeating that row; pressed again it stops, like Space. LOOP stays on (Alt+L turns it off).
@@ -32685,7 +32693,7 @@ function toggleLoopPat(){
 // stops it (this button, STOP, Space, the song ending) puts LOOP back as it was before, by the check at the top of draw() (lpW). This SUPERSEDES the 30 Oct
 // rule ("stopping turns LOOP off too"), which is the same unless LOOP was already on before the loop play.
 let lpW = null;   // {was: LOOP before, seen: tp.on has been true since}
-function lpRestore(){ if (!lpW) return; const was = lpW.was; lpW = null; if (loopPat !== was){ loopPat = was; if (was){ patRow = -1; patCur = cs.song.y; } } }
+function lpRestore(){ if (!lpW) return; const was = lpW.was; lpW = null; loopQ = false; if (loopPat !== was){ loopPat = was; if (was){ patRow = -1; patCur = cs.song.y; } } }
 function playPatLoop(){
   if (tp.on){ tStopUser(); return; }   // the restore is in draw(), which tStop runs
   const r = S.song[cs.song.y], full = !!(r && r.some(v => v >= 0)), at = full ? cs.song.y : songRow();
@@ -32785,6 +32793,11 @@ function syncLoop(){
   if (!tp.on || !tp.seq || !tp.seq.setLoop) return;
   if (tp.loopV === 'bus') return;   // BUS PLAY: its row loops until stopped
   // LOOP (the pattern): on a song play without a selection loop, the row it is on (and the row you move to)
+  if (loopQ && (!loopPat || !tp.on || tp.mode !== 'song' || tp.loopV)) loopQ = false;
+  if (loopQ){   // queued: nothing loops until the playhead is on the cursor's song row (the cursor may move meanwhile: the target follows it)
+    const y = loopQTarget(); if (!loopQReached(y)) return;
+    loopQ = false; patRow = y; patCur = cs.song.y; tp.loopV = 'pat'; tp.seq.setLoop({v:'pat', y0:y, y1:y}); keyVis(); return;
+  }
   if (tp.mode === 'song' && (tp.loopV === 'pat' || (!tp.loopV && loopPat))){
     if (!loopPat){ tp.seq.setLoop(null); tp.loopV = ''; return; }
     tp.loopV = 'pat'; const y = patLoopRow(); tp.seq.setLoop({v:'pat', y0:y, y1:y}); return;
@@ -33633,7 +33646,7 @@ function takeLatch(){ const l = {shift:latch.shift, opt:latch.opt}; latch.shift 
 function setLatch(on){ latchOn = on; try { localStorage.setItem(LK, on ? '1' : '0'); } catch(e){} takeLatch(); }
 let rep = 0;
 function keyVis(){ document.querySelectorAll('#trk .k[data-b]').forEach(k => { const b = k.dataset.b; if (b in held){ k.classList.toggle('dn', held[b]); k.classList.toggle('lt', !held[b] && !!latch[b]); } });
-  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat || (isMobile() && loopSel));   // (build 760: the phone has no LOOP SEL button; its lit LOOP key shows LOOP SEL is on)
+  const lp = $('kLoop'); if (lp) lp.classList.toggle('on', loopPat || (isMobile() && loopSel)); if (lp) lp.classList.toggle('lq', loopQ);   // (build 760: the phone has no LOOP SEL button; its lit LOOP key shows LOOP SEL is on)
   const xp = $('tKeyTrans'); if (xp) xp.classList.toggle('on', xposeArm); }
 function dirPress(b, l = {}){
   for (const k in held) if (held[k]) used[k] = true;
@@ -35206,7 +35219,7 @@ function draw(){
   syncLoop();   // before the labels below, so they show the range that is actually looping
   const tLoopTop = $('tLoopTop'); if (tLoopTop) tLoopTop.classList.toggle('on', loopSel);
   topSelVis();
-  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); const n = $('tLoopN'); if (n) setText(n, loopPat ? (tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
+  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); tLoop.classList.toggle('lq', loopQ); const n = $('tLoopN'); if (n) setText(n, loopPat ? (loopQ ? 'Q' + rS(loopQTarget(), 3) : tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
   const tLs = $('tLoopSel'); if (tLs){ tLs.classList.toggle('on', loopSel); const n = $('tLoopSelN'); if (n) setText(n, loopSel ? (loopArm ? hx(loopArm.y0) + '–' + hx(loopArm.y1) : 'ARM') : 'OFF'); }
   // KEYS mode with the COMMAND BAR on: the thin bar; otherwise the COMMANDS row (both modes) as before.
   { const mini = cmdMini(), show = mini || cmdOn; if ($('tCmd').classList.contains('cmini') !== mini) applyCmdOrder();
