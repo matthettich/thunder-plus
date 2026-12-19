@@ -2676,6 +2676,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **19 Dec (LOOP queues the cursor's pattern):**
 - [ ] **Computer + Fold, Song playing, LOOP off:** put the cursor on a later song row and press LOOP. Pass: the song plays on (LOOP key blinks, Q+row on the tab-bar LOOP), then loops that row once the playhead reaches it; the playhead and cursor do not jump. LOOP on the row that is playing: it loops at its end. Move the cursor to another row before it arrives: the queue follows. LOOP again: the song carries on. STOP, then PLAY with LOOP on: starts at the cursor (and loops it). (Native engine: same, page-side logic.)
+**19 Dec (Flat grip: Arrange dock to the bottom):**
+- [ ] **Fold 8 unfolded, Flat grip, any screen but Song:** the FX / MOD / MIX panel under Arrange runs to the bottom of the column, with a line on top only (no gap and no line under it); dragging its grip still resizes it.
 **19 Dec (pad-wide sections fold on phones):**
 - [ ] **Fold 8 folded + Flat grip, Synth page, Layers pad:** below Effects, "Pitch, filter & amp", "Envelopes", "LFOs & modulation" and "Tuning (song)" are closed folds, each with a one-line summary (e.g. "Pitch env 0 st · Cutoff Open · Amp env off"). Tap one: it opens; reload: it stays as you left it. The page is far shorter than before.
 - [ ] **same:** MIDI learn on (Audio & MIDI > learn): every fold shows so any slider can be tapped; leaving learn puts them back. **Desktop:** the three groups open by default as before, nothing else moved.
