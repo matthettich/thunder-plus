@@ -1675,7 +1675,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong):not(.arrsmall) :is(#tArr .tath, #tArr .tagrid .ar, #tArr .tagp){padding-right:calc(8px + var(--arxr))}
 /* ARRANGE DOCK (owner, 15 Dec): the lower part of the Arrange column shows the current track's FX / MOD / MIX (Settings › ARRANGE DOCK). Skin variables only. Shown by code (fgdSync) in Flat grip, never on Song. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr.fgd .tafoot{display:none}
-:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 0 var(--fgdg, 0px); border:solid var(--line); border-width:1px 0; background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}   /* build 844 (owner): no box, a divider across the column at the top and at the bottom (on the line under the phrase) */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) #tArr > #fgDock:not([hidden]){display:flex; flex-direction:column; flex:none; min-height:0; box-sizing:border-box; margin:4px 0 var(--fgdg, 0px); border:solid var(--line); border-width:1px 0 0; background:transparent; color:var(--ink); font-family:var(--mono); font-size:var(--fs-2); line-height:1.2}   /* build 844 (owner): no box, a divider across the column at the top and at the bottom (on the line under the phrase) */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip{flex:none; height:12px; margin-top:0; position:relative; display:flex; align-items:center; justify-content:center; cursor:ns-resize; touch-action:none; -webkit-user-select:none; user-select:none}
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip::before{content:""; position:absolute; left:0; right:0; top:-14px; bottom:-2px; touch-action:none}   /* build 840: a finger-sized hit area (28 px) round the thin grip */
 :root[data-unfold="flatgrip"] #fgDock .fgdgrip i{display:block; width:34px; height:3px; background:var(--muted)}
@@ -38406,8 +38406,10 @@ const fgdLo = () => fgdMode === 'mix' || !fgdUser() ? fgdNeed : 0;
 const fgdPx = total => fgdClamp(fgdMode !== 'mix' && fgdUser() ? fgdFrac * total : Math.max(fgdFrac * total, fgdNeed), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdLo());
 /* BUILD 836 (owner): the dock's bottom edge sits on the line above the status line (.tinfo's top border, the line under the phrase). The lift is MEASURED (Arrange's bottom less that line's top), by a ResizeObserver on the status block and on Arrange, so it follows any screen and any line count, with no pixel constant. */
 const fgdTinfo = document.querySelector('#tScr > .tinfo');
+/* (owner, 19 Dec: "unless something else can go in the gap below, I think it's odd looking ... move that panel down and get rid of the bottom dividing line"): no lift any more, the dock runs to the bottom of the Arrange column with a top divider only. fgdGap() keeps its shape (lift 0) so build 836's frame / size maths stay as they are. */
+const FGD_LIFT = false;
 function fgdGap(){
-  if (!fgdOn() || !fgdTinfo || !fgdTinfo.offsetParent){ if (fgdGapPx){ fgdGapPx = 0; arrEl.style.removeProperty('--fgdg'); fgdKey = ''; } return; }
+  if (!FGD_LIFT || !fgdOn() || !fgdTinfo || !fgdTinfo.offsetParent){ if (fgdGapPx){ fgdGapPx = 0; arrEl.style.removeProperty('--fgdg'); fgdKey = ''; } return; }
   const g = Math.max(0, Math.round(arrEl.getBoundingClientRect().bottom - fgdTinfo.getBoundingClientRect().top - 1));
   if (g !== fgdGapPx){ fgdGapPx = g; arrEl.style.setProperty('--fgdg', g + 'px'); fgdKey = ''; fgdSync(); }
 }
