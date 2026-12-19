@@ -105,7 +105,7 @@ int main() {
   // ---- (0) caps and arguments
   CHECK((thunder_live_caps() & THUNDER_LIVE_CAP_WAVESL) != 0, "CAP_WAVESL is set in every build");
   { LivePadConfig c;
-    const std::string noDoc = "{\"engine\":\"wavesl\",\"wavesl\":{\"bus\":1}}", bass = "{\"engine\":\"bass\",\"bass\":{},\"waves\":" + kPlain + "}", bad = voiceJson("{\"modules\":[null]}");
+    const std::string noDoc = "{\"engine\":\"wavesl\",\"wavesl\":{\"bus\":1}}", bass = "{\"engine\":\"bass\",\"bass\":{},\"waves\":" + kPlain + "}", bad = voiceJson("{\"modules\":5}");
     CHECK(live_pad_config(THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)noDoc.data(), noDoc.size(), nullptr, &c) == LiveCfgErr::Arg, "no patch: E_ARG (the pad keeps its rendered twin)");
     CHECK(live_pad_config(THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)bass.data(), bass.size(), nullptr, &c) == LiveCfgErr::Arg, "another engine is not kind 6");
     CHECK(live_pad_config(THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)bad.data(), bad.size(), nullptr, &c) == LiveCfgErr::Arg, "a patch the engine refuses: E_ARG");

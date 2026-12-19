@@ -140,7 +140,7 @@ int main() {
 
   // 3. a hostile patch: refused, the playing patch stays; a fresh node for a hostile patch is no node (the track plays dry, no bus)
   {
-    Doc pa(patchA()); Doc bad(std::string(kHead) + "\"modules\":[" + kMods + "],\"cables\":[null]}");
+    Doc pa(patchA()); Doc bad(std::string(kHead) + "\"modules\":[" + kMods + "],\"cables\":{}}");
     ChainsHost h(kSr); auto mix = mkMixer(); std::unique_ptr<ChainsPlan> p1(planOf(h, pa)); adopt(h, p1.get(), *mix);
     std::vector<float> L, R; Ref ref(131, 8, 6); ref.setup(pa, 131, 8, 6); bool ok = true;
     for (int q = 0; q < 10; q++) { hookRun(h, sig, q, L, R, q * 128 / kSr); ref.run(sig, q); }
@@ -151,7 +151,7 @@ int main() {
     for (int q = 10; q < 30; q++) { hookRun(h, sig, q, L, R, q * 128 / kSr); ref.run(sig, q); const bool s = same(L, ref.L) && same(R, ref.R); if (!s && ok) std::printf("  first difference at quantum %d\n", q); ok = ok && s; }
     CHECK("hostile: the playing patch goes on, state kept", ok);
     {   // a refused document with ANOTHER bus plan (one feed) must not reach the mixer or the node's map
-      std::string e = patchE(); e.insert(e.find("\"cables\":[") + 10, "null,"); Doc bad2(e); CHECK("bad2 parses", bad2.r.isObj());
+      std::string e = patchE(); e.replace(e.find("\"cables\":[") + 9, 1, "{},\"cabx\":["); Doc bad2(e); CHECK("bad2 parses", bad2.r.isObj());
       std::unique_ptr<ChainsPlan> pb2(planOf(h, bad2)); CHECK("hostile 2: refused", pb2 && pb2->refused() == 1 && pb2->noop()); adopt(h, pb2.get(), *mix);
       CHECK("hostile 2: the mixer's bus plan and the node's map are the playing patch's", mix->plan().nFeeds[3] == 2 && h.node(3)->engine().busMap() == std::vector<int>({0, 1})); }
     ChainsHost h2(kSr); auto mix2 = mkMixer(); std::unique_ptr<ChainsPlan> q1(planOf(h2, bad)); CHECK("fresh hostile: refused", q1 && q1->refused() == 1 && q1->nodeMask() == 0);

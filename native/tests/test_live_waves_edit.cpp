@@ -208,7 +208,7 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
       int64_t fr = 0; std::vector<float> l0, r0; H.run(l0, r0, (int64_t)(SR * 1), 480, fr);
       CHECK(H->liveAdoptedForTest() == 1 && peak(l0) > 1e-3, "plays live (peak %g)", peak(l0));
       CHECK(edit(H, "{\"op\":\"bogus\"}") == THUNDER_LIVE_E_ARG && edit(H, "[1]") == THUNDER_LIVE_E_ARG && edit(H, "{\"op\":\"params\"}") == THUNDER_LIVE_E_ARG && edit(H, sEd) == THUNDER_LIVE_E_ARG
-            && edit(H, sEd, "{\"modules\":[null]}") == THUNDER_LIVE_E_ARG && H->wavesEdit(nullptr, 3, nullptr, 0) == THUNDER_LIVE_E_ARG, "refusals: another op, not an object, params without a list, a structural edit without the patch or with one the engine refuses, NULL");
+            && edit(H, sEd, "{\"modules\":5}") == THUNDER_LIVE_E_ARG && H->wavesEdit(nullptr, 3, nullptr, 0) == THUNDER_LIVE_E_ARG, "refusals: another op, not an object, params without a list, a structural edit without the patch or with one the engine refuses, NULL");
       CHECK(edit(H, pEd) == 0 && !H->livePendingForTest(), "a param edit while playing: no rebuild");
       std::vector<float> l1, r1; H.run(l1, r1, 4800, 480, fr);
       CHECK(H->wavesEditsAppliedForTest() == 1, "applied at the next quantum (%u)", H->wavesEditsAppliedForTest());

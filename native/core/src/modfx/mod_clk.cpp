@@ -1,6 +1,7 @@
 // MODFX tempo-locked wrappers (chains-worklet.js 2919 to 2963): Flex, Step gate and Retrigger as modules. They wrap the track effects' cores (FlexCore, StepGateCore, RetrigCore: U15's
 // fx/clkcores.*) and make their own beat clock (`fxBeats`): the beat count at the song tempo from the start of the song, wrapping every 16, "stopped" (-1) when the transport is not playing.
-// The clock array is made on the first block with that block's length, as the JS makes it (`new Float32Array(ctx.block)`): a first block shorter than later ones leaves the core a shorter clock.
+// The clock array is at least one whole block long and is made again when a later block is longer (as the JS, since beta #910).
+#include <algorithm>
 #include <vector>
 
 #include "fx/clkcores.h"
@@ -20,7 +21,9 @@ class BeatClock {
   BeatClock() : bp_(new float[kBlock]()) {}
   // returns the clock array and its length (what `bp` and `bp.length` are)
   const float* run(const Ctx& c, int* len) {
-    if (!made_) { made_ = true; n_ = c.block; beat_ = 0; }
+    // review (beta #910): the array is made at least a whole block long (`Math.max(ctx.block, BLOCK)`), and made again (zeroed) when a later block is longer than it; the beat and the
+    // stop marker are only set up the first time. (A first block shorter than later ones used to leave the core a short clock: undefined, NaN beats.)
+    if (!made_ || n_ < c.block) { n_ = c.block > kBlock ? c.block : kBlock; if (n_ > cap_) { bp_.reset(new float[n_]()); cap_ = n_; } else std::fill(bp_.get(), bp_.get() + cap_, 0.0f); if (!made_) beat_ = 0; made_ = true; }
     if (rs_(c)) beat_ = 0;
     if (!c.playing) { *len = 1; return &stop_; }
     const double inc = (truthy(c.tempo) ? c.tempo : 120) / 60 / c.sr;
@@ -28,7 +31,7 @@ class BeatClock {
     *len = n_; return bp_.get();
   }
  private:
-  std::unique_ptr<float[]> bp_; int n_ = 0; bool made_ = false; double beat_ = 0; Restart rs_; const float stop_ = -1;
+  std::unique_ptr<float[]> bp_; int n_ = 0, cap_ = kBlock; bool made_ = false; double beat_ = 0; Restart rs_; const float stop_ = -1;
 };
 inline void fxPass(const IO& io) { const In a = inp(io, 0), b = inR(io, 0, 1); const Out L = outp(io, 0), R = outp(io, 1); for (int i = 0; i < kBlock; i++) { L[i] = a[i]; R[i] = b[i]; } }
 
