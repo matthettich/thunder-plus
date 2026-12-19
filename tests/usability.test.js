@@ -375,7 +375,7 @@ test('build 394: slow double-click, Shift+Up wrap, Alt+B / Alt+S, stop cursor st
 
 test('build 395: Enter on a song block picks it up', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(src, /if \(tv === 'song' && enter && v >= 0\)\{[^\n]*\n[^\n]*\n\s*else \{ last\.sect = v;/);
+  assert.match(src, /if \(tv === 'song' && v >= 0\)\{[^\n]*\n[^\n]*\n\s*else \{ last\.sect = v;/);
 });
 
 test('build 398: …waves live engine', () => {
@@ -502,7 +502,7 @@ test('U16: under-contrast text in IDM, IDM pink & green, IDM pink paper and 909 
   const html = H.read('index.html'), at = html.indexOf('/* CONTRAST (usability audit U16)'); assert.ok(at > 0, 'the U16 block');
   const css = html.slice(at, html.indexOf('</style>', at));
   assert.match(css, /\.tclk\.live b\{color:var\(--mx\)\}/, 'BPM / LPB while playing');
-  assert.match(css, /idmpink"\]\.tpon[^{]*\{color:#0a1a12!important\}/, 'Stop on pink paper');
+  assert.match(css, /idmpink"\] :is\(#tSong[^{]*\{color:#0a1a12!important\}/, 'Stop on pink paper');
   assert.match(css, /\.stgph\{color:var\(--ts-rn\)\}/, 'the stage label');
   assert.match(css, /tr909"\] :is\(\.tagp b\.gp, \.tgrid span\.pvh\.gp\)\{color:var\(--mxon\)\}/, 'POLY labels on the 909');
   assert.ok(!/background/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'colour only: no background is changed');

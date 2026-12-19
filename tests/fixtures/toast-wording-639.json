@@ -207,7 +207,7 @@
   "id": "T382",
   "file": "index.html",
   "old": "'A kit slot per track is on (Settings → Kit): the kit has a slot for every track. Turn it off to set SLOTS.'",
-  "new": "'SLOTS is locked: a kit slot per track is on (Settings → Kit)'"
+  "new": "'Slots are locked while a kit slot per track is on (Settings → Kit).'"
  },
  {
   "id": "T385",
@@ -525,25 +525,25 @@
   "id": "T778",
   "file": "index.html",
   "old": "'Worklets are off for testing (Settings › Audio), so track effects and chains are silent.'",
-  "new": "'Worklets are off (Settings › Audio): track effects and chains are silent'"
+  "new": "'Effects processing is off (Settings → Sound → Advanced): track effects and chains are silent.'"
  },
  {
   "id": "T784",
   "file": "index.html",
   "old": "'The audio-thread sequencer didn’t load on this device, so playback is using the Page sequencer.'",
-  "new": "'Audio-thread sequencer didn’t load: playback uses the Page sequencer'"
+  "new": "'Tight timing didn’t load, so playback uses Classic.'"
  },
  {
   "id": "T788",
   "file": "index.html",
   "old": "'The audio-thread sequencer here is out of date. Reload the app to use it. Until then, playback uses the Page sequencer.'",
-  "new": "'Audio-thread sequencer is out of date: reload to use it (playback uses the Page sequencer until then)'"
+  "new": "'Tight timing is out of date. Reload the app to use it; Classic plays until then.'"
  },
  {
   "id": "T790",
   "file": "index.html",
   "old": "'Background play off: with the screen off, playback will break up. For testing only.'",
-  "new": "'Background play off: playback breaks up with the screen off. Testing only'"
+  "new": "'Play in background is off, so playback may break up with the screen off.'"
  },
  {
   "id": "T822",
@@ -885,7 +885,7 @@
   "id": "T314",
   "file": "index.html",
   "old": "' stopped working and was bypassed. Change",
-  "new": "' stopped and is bypassed. Change"
+  "new": "' stopped. Change a setting"
  },
  {
   "id": "T321",
@@ -1047,7 +1047,7 @@
   "id": "T406",
   "file": "index.html",
   "old": "'A kit slot per track is on (Settings → Kit), so the kit can’t take new slots: free up ' + grow + ' slot' + (grow > 1 ? 's' : '') + ' first.' : 'Not enough room: the kit is at '",
-  "new": "'Kit is locked: free up ' + grow + ' slot' + (grow > 1 ? 's' : '') + ' first (kit slot per track is on in Settings → Kit)' : 'No room: kit is at '"
+  "new": "'Kit is locked: free up ' + grow + ' slot' + (grow > 1 ? 's' : '') + ' first (a kit slot per track is on in Settings → Kit)' : 'No room: kit is at '"
  },
  {
   "id": "T412",
@@ -1089,7 +1089,7 @@
   "id": "T436",
   "file": "index.html",
   "old": "`${RCD.io.dev.name} runs at ${dr / 1000} kHz and the app at ${ar / 1000} kHz: the input is converted. Set them the same (Settings › Audio › Rate, or the interface) for a clean take.`",
-  "new": "`${RCD.io.dev.name} is ${dr / 1000} kHz, the app ${ar / 1000} kHz: the take is converted. Match them (Settings › Audio › Rate) for a clean take.`"
+  "new": "`${RCD.io.dev.name} is ${dr / 1000} kHz, the app ${ar / 1000} kHz: the take is converted. Match them (Settings → Sound → Sample rate) for a clean take.`"
  },
  {
   "id": "T439",
@@ -1479,25 +1479,25 @@
   "id": "T743",
   "file": "index.html",
   "old": "`Latency comp AUTO: the other tracks wait ${ms} ms while the song plays, to line up with the slowest one` : 'Latency comp AUTO: lines tracks up only when an effect has look-ahead. None does right now.'",
-  "new": "`Latency comp AUTO: other tracks wait ${ms} ms to line up with the slowest.` : 'Latency comp AUTO: no effect has look-ahead, nothing to align.'"
+  "new": "`Delay compensation Auto: other tracks wait ${ms} ms to line up with the slowest.` : 'Delay compensation Auto: no effect has look-ahead, nothing to align.'"
  },
  {
   "id": "T743",
   "file": "index.html",
   "old": "`Latency comp ON: every track waits ${ms} ms to line up with the slowest one, also while stopped` : 'Latency comp ON. No track has latency right now.'",
-  "new": "`Latency comp ON: every track waits ${ms} ms, also while stopped.` : 'Latency comp ON: no track has latency.'"
+  "new": "`Delay compensation On: every track waits ${ms} ms, also while stopped.` : 'Delay compensation On: no track has latency.'"
  },
  {
   "id": "T743",
   "file": "index.html",
   "old": "'Latency comp OFF: a track or bus with a look-ahead effect plays late'",
-  "new": "'Latency comp OFF: a look-ahead effect plays late.'"
+  "new": "'Delay compensation Off: a look-ahead effect plays late.'"
  },
  {
   "id": "T744",
   "file": "index.html",
   "old": "so the other tracks now wait ${ms(T)} ms` : `An effect with look-ahead makes the other tracks wait ${ms(T)} ms`) + ' while the song plays, to stay in time. Audio",
-  "new": "so other tracks wait ${ms(T)} ms` : `An effect with look-ahead makes other tracks wait ${ms(T)} ms`) + ' to stay in time. Audio"
+  "new": "so other tracks wait ${ms(T)} ms` : `An effect with look-ahead makes other tracks wait ${ms(T)} ms`) + ' to stay in time. Settings"
  },
  {
   "id": "T751",
@@ -1551,13 +1551,13 @@
   "id": "T779",
   "file": "index.html",
   "old": "'The pump and waves live engines are using pre-rendered sound for now: ' + why + '. Settings → Audio → Live engines: tap Auto to try live again.'",
-  "new": "'pump and waves live use pre-rendered sound for now: ' + why + '. Settings → Audio → Live engines → Auto retries live'"
+  "new": "'Pump and waves are using prerendered sound for now: ' + why + '. Settings → Sound → Advanced → Pump and waves → Live tries live again.'"
  },
  {
   "id": "T791",
   "file": "index.html",
   "old": "'Background play is off, so playback breaks up",
-  "new": "'Background play is off: playback breaks up"
+  "new": "'Play in background is off, so playback may break up"
  },
  {
   "id": "T792",
@@ -1587,13 +1587,13 @@
   "id": "T794",
   "file": "index.html",
   "old": "Set Latency to Safest for a bigger audio buffer. The app reloads and keeps your project.'",
-  "new": "Set Latency to Safest (bigger buffer)? The app reloads and keeps your project'"
+  "new": "Set Audio buffer to Safest (bigger buffer)? The app reloads and keeps your project'"
  },
  {
   "id": "T795",
   "file": "index.html",
   "old": "'Mobile (Thunder): PAD input.'",
-  "new": "'Mobile: PAD input.'"
+  "new": "'Phone layout on: Pad at the bottom of the screen.'"
  },
  {
   "id": "T795",
@@ -1617,7 +1617,7 @@
   "id": "T795",
   "file": "index.html",
   "old": "'Desktop (Thunder Plus): the waves",
-  "new": "'Desktop: the waves"
+  "new": "'Phone layout off: the waves"
  },
  {
   "id": "T567b",

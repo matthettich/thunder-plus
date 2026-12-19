@@ -19,7 +19,7 @@ test('File menu: a Record entry on the folded phone only, doing setRec(!rec.on) 
 
 test('build 636: applyPlatform moves #tClk, #tRowsBar, #tLen into the top bar after #tCpu only when folded, and puts them back otherwise', () => {
   assert.match(src, /if \(fold\)\{ if \(ck\.parentNode !== cp\.parentNode\)\{ cp\.after\(ck\); ck\.after\(rw\); rw\.after\(len\); \} \}/, 'order in the top bar: CPU, BPM / LPB, ROWS, LEFT');
-  assert.match(src, /if \(ck\.parentNode === cp\.parentNode\)\{ tpb\.prepend\(ck\); ck\.after\(rw\); rb\.before\(len\); \}/, 'unfolded / desktop: back on the line, BPM / LPB, ROWS, LEFT, then REC');
+  assert.match(src, /if \(ck\.parentNode === cp\.parentNode && !ufActive\(\)\)\{ tpb\.prepend\(ck\); ck\.after\(rw\); rb\.before\(len\); \}/, 'unfolded / desktop: back on the line, BPM / LPB, ROWS, LEFT, then REC');
   assert.match(src, /if \(m && len\.parentNode !== fw\.parentNode\) fw\.before\(len\); else if \(!m && len\.parentNode === fw\.parentNode\) rb\.before\(len\);/, 'unfolded Mobile still has LEFT left of File');
   for (const id of ['tClk', 'tRowsBar', 'tLen', 'tDots']) assert.equal((src.match(new RegExp('id="' + id + '"', 'g')) || []).length, 1, id + ' exists once: moved, never copied');
 });
@@ -31,9 +31,7 @@ test('build 636 CSS: the top-bar rules are inside max-width:599px and body.mob o
   for (const r of rules.filter(x => !x.startsWith('}'))) assert.match(r, /^body\.mob/, 'every selector starts with body.mob: ' + r.slice(0, 60));
   assert.ok(blk.includes('body.mob .top #tClk, body.mob .top #tRowsBar{order:0}'), 'the 631 order:-2 / -1 are for the line; in the top bar the order is the DOM order');
   assert.ok(blk.includes('body.mob:not(.trkv) .top #tClk, body.mob:not(.trkv) .top #tRowsBar{display:none}'), 'not on the Synth page');
-  assert.ok(blk.includes('body.mob.trkv .top:not(:has(#segView button:nth-child(3))){flex-wrap:nowrap}'), 'Tracker / Synth only: one row');
-  assert.ok(!/body\.mob\.trkv \.top\{[^}]*nowrap/.test(blk), 'with Chains / Waves shown (three or four tabs) the switch keeps its own row and the rest wrap under it; the squeeze is only for two tabs');
-  assert.ok(blk.includes('body.mob.trkv .top:not(:has(#segView button:nth-child(3))) #segView button{'), 'the narrower tabs, File, Settings, Play and CPU are for the two-tab bar only');
+  assert.ok(!blk.includes(":not(:has(#segView button:nth-child(3)))"), "build 715: nothing is squeezed for two tabs; Tracker / Synth have their own row like three or four tabs");
   assert.match(blk, /body\.mob\.inpad \.ttabbar \.tpat\{width:0; height:0; overflow:hidden; border:0; padding:0\}/, 'no height, no border when empty');
   assert.doesNotMatch(blk, /\.tpat\{[^}]*display:none/, 'display:none would make patFit() return early (offsetParent) and PROJ would not shorten');
   assert.match(blk, /body\.mob\.inpad \.ttabbar \.ttabs\{border-bottom:0\}/, 'one bottom line, not two');
@@ -41,7 +39,7 @@ test('build 636 CSS: the top-bar rules are inside max-width:599px and body.mob o
   assert.match(blk, /#tClk \.tcin\{width:3ch;/, 'the typing box is no wider than the digits');
 });
 
-test('build 637: three or more tabs keep their own row through the whole folded range (to 599 px); the two-tab bar stays out of it', () => {
-  assert.match(src, /@media \(max-width:599px\)\{ body\.mob \.top\{flex-wrap:wrap\}\n  body\.mob \.top #segView:has\(button:nth-child\(3\)\)\{flex:1 1 100%; min-width:0; overflow:visible\}/, 'the own-row block is max-width:599px, not 460');
+test('build 637: two or more tabs keep their own row through the whole folded range (to 599 px)', () => {
+  assert.match(src, /@media \(max-width:599px\)\{ body\.mob \.top\{flex-wrap:wrap\}\n  body\.mob \.top #segView:has\(button:first-child\)\{flex:1 1 100%; min-width:0; overflow:visible\}/, 'the own-row block is max-width:599px, not 460');
   assert.doesNotMatch(src, /@media \(max-width:460px\)\{ body\.mob \.top\{flex-wrap:wrap\}/, 'the old 460 px bound is gone (461-520 px overflowed with four tabs)');
 });

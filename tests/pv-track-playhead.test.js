@@ -35,3 +35,15 @@ test('look (17 Nov): the skin\'s own ink and screen colour only (Low power stays
   assert.match(m[1], /background:var\(--ts-ink\)/); assert.match(m[1], /color:var\(--ts-bg\)/); assert.doesNotMatch(m[1], /animation|transition|#[0-9a-f]{3,6}|blur/i);
   assert.match(src, /span\.pvpl\.cur:not\(#zz\)\{outline:2px solid var\(--ts-bg\)/);
 });
+test('GHOST (1 Dec): song playing, a track on the shown song row is bright; the same phrase played on another song row is dim (pvgh); stopped or phrase playback stays bright', () => {
+  const gh = (c, t, r) => c.lines[3 + r].sp[t].some(e => e.classList.has('pvgh'));
+  const c = rig(); c.tp = { on: true }; c.set({ y: 18, song: true, top: 0, n: 16, cols: [{ t: 0, ph: 5, len: 16 }, { t: 1, ph: 21, len: 16 }] });
+  c.pvPlayMark([{ row: 18, phrase: 5, step: 4 }, { row: 18, phrase: 21, step: 4 }]); assert.ok(lit(c, 0, 4) && lit(c, 1, 4) && !gh(c, 1, 4));
+  c.pvPlayMark([{ row: 19, phrase: 9, step: 0 }, { row: 19, phrase: 21, step: 0 }]);   // the song moved on: track 0 plays another phrase (nothing), track 1 the same phrase on row 19 (dim)
+  assert.ok(!lit(c, 0, 0) && !lit(c, 0, 4) && !lit(c, 1, 4)); assert.ok(gh(c, 1, 0) && !lit(c, 1, 0));
+  c.pvPlayMark([{ row: 18, phrase: 5, step: 0 }, { row: 18, phrase: 21, step: 0 }]); assert.ok(lit(c, 1, 0) && !gh(c, 1, 0), 'back on the shown row: bright again, the dim mark gone');
+  c.tp = { on: false }; c.pvPlayMark([null, { row: 19, phrase: 21, step: 2 }]); assert.ok(lit(c, 1, 2) && !gh(c, 1, 2), 'stopped: the stopped spot stays bright');
+  c.tp = { on: true }; c.set({ y: 18, song: false, top: 0, n: 16, cols: [{ t: 1, ph: 21, len: 16 }] }); c.pvPlayMark([null, { row: 0, phrase: 21, step: 3 }]); assert.ok(lit(c, 1, 3), 'phrase playback: bright');
+  c.pvPlayMark(null); assert.equal(c.size(), 0);
+  assert.match(src, /span\.pvgh:not\(\.pvpl\):not\(\.cur\):not\(\.sel\):not\(#zz\)\{background:color-mix\(in srgb, var\(--ts-ink\) 22%, transparent\)\}/);
+});

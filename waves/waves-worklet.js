@@ -98,7 +98,7 @@ const VCO = {
   type:'vco', scope:'poly', cost:1,
   inputs:{ pitch:'cv', fm:'cv' }, outputs:{ out:'audio' },
   params:{ wave:[1,0,3,1], tune:[0,-24,24,1], fine:[0,-100,100,1] },
-  create:() => ({ phase:Math.random() }),
+  create:() => ({ phase:globalThis.__wlRseed == null ? Math.random() : rng((globalThis.__wlRseed ^ nextSeed()) >>> 0)() }),   // RENDER SEED (build 824): a render's worklet gets rseed, so its voices start at the same phases every render; live: Math.random
   process(st, io, ctx){
     const v = Math.pow(2, (io.p.tune + io.p.fine / 100) / 12), w = io.p.wave | 0;
     for (let i = 0; i < ctx.block; i++){
@@ -567,7 +567,7 @@ const XmodFx = effect('xmod', 19, { alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], car
   p => [p.alg, p.timbre, p.clvl, p.mlvl, p.carrier | 0, p.note | 0, p.mix], 1.2);
 /* Space reverb, based on Cloud Seed (Ghost Note Audio) (MIT). */
 // Size exactly 1 (the line at the end of its shrunk buffer) never decays: it sits at 5× the input for good.
-const SPACE_SIZE_MAX = 0.99;
+const SPACE_SIZE_MAX = 0.90;
 const SpaceFx = effect('space', 20, { size:[0.5,0,1,.01], decay:[0.55,0,1,.01], diff:[0.7,0,1,.01], mod:[0.4,0,1,.01], tone:[0.6,0,1,.01], lowcut:[0.2,0,1,.01], pre:[0.1,0,1,.01], mix:[0.35,0,1,.01] },
   p => [Math.min(p.size, SPACE_SIZE_MAX), p.decay, p.diff, p.mod, p.tone, p.lowcut, p.pre, p.mix], 2, 7);   // REVERB MIX
 /* Lo-fi, based on Airwindows DeRez2 (MIT). */
@@ -3102,7 +3102,7 @@ class RetrigCore {
    (restarted), wrapping every 16 like the player's clock, and while the song is stopped it reports "stopped" (Flex and
    Step gate then pass the sound; Retrigger still works, from its own tempo). On a pad the "song" starts with the hit. */
 const fxBeats = (st, ctx) => {
-  if (!st.bp){ st.bp = new Float32Array(ctx.block); st.stop = new Float32Array(1).fill(-1); st.beat = 0; }
+  if (!st.bp || st.bp.length < ctx.block){ st.bp = new Float32Array(Math.max(ctx.block, BLOCK)); if (!st.stop){ st.stop = new Float32Array(1).fill(-1); st.beat = 0; } }   // (review) sized by the first block: a short first block left later beats undefined (NaN)
   const t = ctx.transport || {};
   if (restarted(st, ctx)) st.beat = 0;
   if (t.playing === false) return st.stop;
@@ -5789,16 +5789,17 @@ withLevels(Comp);   // METERING: Pressure shows its levels in and out
    period long, losing a little each pass (Decay) and its top end faster (the damping filter, also Bright). The delay
    is shortened by the filter's own delay so it stays in tune. A new pluck adds to a string that's still ringing.
    Self-contained: one copy in the pads' engine (the "Pluck string" layer) and one in …waves (the String module). */
+const KS_EX = new Float32Array(4096), KS_SRC = new Float32Array(4096);   // = KSString.N: one pluck's excitation and its pre-notch copy
 class KSString {
   constructor(sr){ this.sr = sr; this.N = 4096; this.b = new Float32Array(this.N); this.w = 0; this.lp = 0; this.dc = 0; this.dx = 0; this.on = false; }
   // rnd: a function returning 0…1 (the caller's seeded random, so renders repeat exactly)
   pluck(P, bright, pos, amp, rnd){
     P = Math.max(2, Math.min(this.N - 4, P));
-    const n = Math.ceil(P) + 2, k = 0.04 + 0.96 * bright * bright, ex = new Float32Array(n); let lp = 0, pk = 1e-9;
+    const n = Math.ceil(P) + 2, k = 0.04 + 0.96 * bright * bright, ex = KS_EX; let lp = 0, pk = 1e-9;   // KS_EX/KS_SRC: scratch made once (no allocation per pluck on the audio thread)
     for (let i = 0; i < n; i++){ lp += (rnd() * 2 - 1 - lp) * k; ex[i] = lp; }
     // the pick position: less a copy delayed by pos × period, which notches the harmonics a pluck there wouldn't excite
     const d = Math.max(1, Math.round(pos * P));
-    if (pos > 0.01){ const src = ex.slice(), L = Math.max(2, Math.round(P)); for (let i = 0; i < n; i++) ex[i] = src[i] - src[((i - d) % L + L) % L]; }   // round the period, as the string is
+    if (pos > 0.01){ const src = KS_SRC; src.set(ex.subarray(0, n)); const L = Math.max(2, Math.round(P)); for (let i = 0; i < n; i++) ex[i] = src[i] - src[((i - d) % L + L) % L]; }   // round the period, as the string is
     let m = 0; for (let i = 0; i < n; i++) m += ex[i]; m /= n;
     for (let i = 0; i < n; i++){ ex[i] -= m; pk = Math.max(pk, Math.abs(ex[i])); }
     const g = amp / pk, B = this.b, N = this.N;
@@ -5886,6 +5887,7 @@ class Graph {
   }
   disconnect(a, b){ this.cables = this.cables.filter(c => !(c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1])); this.compile(); }
   compile(){
+    if (this.hold) return;   // loadPatch compiles once at the end
     const indeg = new Map([...this.mods.keys()].map(k => [k, 0])), adj = new Map([...this.mods.keys()].map(k => [k, []]));
     this.inc = new Map([...this.mods.keys()].map(k => [k, []]));
     for (const c of srResolve(this.mods, this.cables)){   // SEND / RECEIVE: the cables as the engine runs them (the drawn ones when the patch has no pair)
@@ -5968,8 +5970,11 @@ class WavesEngine {
   dispose(){ this._reset(); this.graph = new Graph(); }
   loadPatch(doc){
     this._reset(); this.graph = new Graph(); this._cullDirty = true;
-    for (const m of doc.modules || []) this.addModule(m.id, m.type, m);
-    for (const c of doc.cables || []) this.connect(c.from, c.to, c.fb === true);
+    this.graph.hold = true;   // (review) one compile for the whole patch, not one per module and per cable (O(N²) each, on the audio thread)
+    try {
+      for (const m of doc.modules || []) if (m && m.id != null) this.addModule(m.id, m.type, m);
+      for (const c of doc.cables || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)) this.connect(c.from, c.to, c.fb === true);   // a malformed cable is skipped, not a throw that dropped every cable after it
+    } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     if (doc.transport) this.setTransport(doc.transport);
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
@@ -6277,6 +6282,7 @@ class WavesProcessor extends AudioWorkletProcessor {
       for (let i = 0; i < L.length; i++){ L[i] += e.busesL[o + i]; if (R !== L) R[i] += e.busesR[o + i]; }
     }
     for (let i = 0; i < L.length; i++){ L[i] = soft(L[i]); if (R !== L) R[i] = soft(R[i]); }
+    for (let i = 0, n = L.length; i < n; i++){ const a = L[i], b = R[i]; if (a - a !== 0) L[i] = 0; if (b - b !== 0) R[i] = 0; }   // a non-finite sample never reaches the output
     if (e.telemetryOn && (++this._blocks % 12) === 0) this.port.postMessage({ target:TARGET, op:OP.meter, value:e.telemetry() });
     else if (!e.telemetryOn) this._blocks++;
     return true;
@@ -6315,6 +6321,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     if (o.cid){ this.__cid = o.cid; (globalThis.__tcNodes || (globalThis.__tcNodes = new Map())).set(o.cid, this); }
     if (!globalThis.__wlInit && (o.dspModule || o.dspBytes)){ wasmInit(o); globalThis.__wlInit = true; }
     this.p = o.p || {}; this.dead = false;
+    globalThis.__wlRseed = o.rseed == null ? null : o.rseed >>> 0;   // (null in live play)
     this.e = new WavesEngine(sampleRate, { hosted:false, maxVoices:8, transport:{ tempo:120, lpb:4, ticks:6, playing:false } });
     try { if (o.doc) this.e.loadPatch(o.doc); } catch (_) {}
     this.e.setOnly(this.busOf());   // only what feeds this pad's Bus runs
@@ -6339,6 +6346,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     if (this.__ov && globalThis.__tcOv) P = globalThis.__tcOv(this, P, outs[0][0].length);
     const o = outs[0], L = o[0], R = o[1] || o[0], n = L.length, e = this.e, V = e.voices;
     if (this.dead){ try { e.dispose(); } catch (_) {} return false; }
+    if (V !== this.pool){ this.pool = V; for (const l of this.lane){ l.row = -1; l.lg = false; } }   // _shed / _recover swapped the VoicePool: old rows point past it (threw and killed the node); lg off re-strikes held notes
     const t0 = Date.now();
     const bpm = P.bpm ? P.bpm[0] : 120; if (bpm !== this.bpm){ e.setTransport({ tempo:bpm }); this.bpm = bpm; }
     for (let k = 1; k <= 8; k++){ const a = P[WL_K[k]], v = a ? a[0] : -1; if (v !== e.knobs[k]){ e.knobs[k] = v; this.quiet = 0; } }   // PATCH KNOBS: KN1–KN8 (a change wakes the idle gate: CodeRabbit on #298)
@@ -6375,7 +6383,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
     let pk = 0;
     for (let i = 0; i < n; i++){
       let a = e.busesL[off + i] * g, b = e.busesR[off + i] * g; if (dr){ a = Math.tanh(a * dr) * dn; b = Math.tanh(b * dr) * dn; }
-      a = soft(a); b = soft(b); L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; }
+      a = soft(a); b = soft(b); if (a - a !== 0) a = 0; if (b - b !== 0) b = 0; L[i] = a; if (R !== L) R[i] = b; const m = (a < 0 ? -a : a) + (b < 0 ? -b : b); if (m > pk) pk = m; }
     this.quiet = held || pk > 2e-5 ? 0 : this.quiet + n;
     this.ms += Date.now() - t0; this.fr += n;
     if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, outs[0]);

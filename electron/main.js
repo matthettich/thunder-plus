@@ -47,7 +47,7 @@ function setPlaying(on){
 }
 
 // Web MIDI, the save/open dialogs, the output device list and audio are allowed; nothing else is asked for.
-const ALLOW = new Set(['midi', 'midiSysex', 'fileSystem', 'clipboard-sanitized-write', 'clipboard-read', 'speaker-selection']);
+const ALLOW = new Set(['midi', 'midiSysex', 'fileSystem', 'clipboard-sanitized-write', 'speaker-selection']);   // no 'clipboard-read' (audit S-3: the page only ever writes text to the clipboard; a paste into a field needs no grant)
 // RECORD INTO A PAD (5 Nov): the sampler's recorder needs an audio input, so 'media' is allowed for audio only (never the camera)
 const audioOnly = d => !!d && ((Array.isArray(d.mediaTypes) && d.mediaTypes.length > 0 && d.mediaTypes.every(t => t === 'audio')) || d.mediaType === 'audio');
 
@@ -93,7 +93,9 @@ const allow = createAllowList({ file: path.join(app.getPath('userData'), 'allowe
 const fromApp = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && isAppUrl(f.url); } catch (_) { return false; } };
 const NOT_APP = 'not allowed: not called from the app page';
 const argPath = argv => (argv || []).slice(1).find(a => /\.thunder$/i.test(a) && fs.existsSync(a)) || null;
-let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null;
+let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = 0;
+const ACK_WATCHDOG_MS = 5 * 60 * 1000;
+function forceClose(){ closeOk = true; closeAsk = 0; if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
 const sendPath = p => { allow.allow(p); if (pageReady && win) win.webContents.send('thunder:open-path', p); else pendingPath = p; };
 app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', () => { quitting = true; });
@@ -123,15 +125,27 @@ function createWindow(){
     webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') }   // keep playing when the window is in the back
   });
   closeOk = false; pageReady = false;
+  // KEYS BACK AFTER ANOTHER APP (14 Dec, owner, Windows: after switching to another window and back, Space and other keys were often ignored): the window getting focus does not always give the page's
+  // webContents the keyboard focus, so it is handed over here (the page lets go of a focused select as well: keysBack in index.html).
+  win.on('focus', () => { try { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.focus(); } catch(e){} });
   win.loadURL('app://thunder/index.html');
   // a reload: wait for the page again. ABLETON LINK goes off with the page (a reload turns it on again from its own setting)
-  win.webContents.on('did-start-loading', () => { pageReady = false; if (link) link.off(); });
-  win.webContents.on('render-process-gone', () => { pageReady = false; if (link) link.off(); });
+  // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
+  // navigation only: the chains / waves editors are frames and their loads must not drop it).
+  // (not did-start-loading: it fires for any frame, so opening Waves / Chains (iframes) left pageReady false for good: no close prompt, no queued file, no Link)
+  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { pageReady = false; if (link) link.off(); setPlaying(false); closeAsk = 0; clearTimeout(ackT); } });
+  win.webContents.on('render-process-gone', () => { pageReady = false; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); });
+  // CLOSE (audit L-1, L-3): the page is asked first (unsaved work). No ack in 3 s: it is wedged, close anyway. An ack means a dialog may
+  // be up (a person can take their time), so a longer watchdog replaces the 3 s one rather than cancelling it, and closing again 5 s
+  // after the ask forces it, so a page that acked and then hung can still be closed (Cmd-W again, or Cmd-Q again).
   win.on('close', e => {
     if (closeOk || !pageReady) return;
+    if (closeAsk && Date.now() - closeAsk > 5000){ closeOk = true; clearTimeout(ackT); closeAsk = 0; if (quitting) setImmediate(() => app.quit()); return; }
     e.preventDefault();
+    if (closeAsk) return;   // already asked: the dialog is up
+    closeAsk = Date.now();
     win.webContents.send('thunder:close-ask');
-    clearTimeout(ackT); ackT = setTimeout(() => { closeOk = true; if (win) win.close(); }, 3000);
+    clearTimeout(ackT); ackT = setTimeout(forceClose, 3000);
   });
   // Links (help, licences) open in the normal browser rather than inside the app.
   // Never opens a window of its own (a new window would have no guard): http(s) goes to the browser, everything else is dropped.
@@ -140,14 +154,14 @@ function createWindow(){
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); });
   // ... and neither may a frame inside it (the chains / waves editors are app:// frames): only the app's own pages load there.
   win.webContents.on('will-frame-navigate', (e, url) => { if (e.isMainFrame) return; if (!isAppUrl(url) && url !== 'about:blank') { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; if (link) link.off(); ioStop(); });
+  win.on('closed', () => { win = null; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); ioStop(); });
 }
 
 app.on('second-instance', (e, argv) => { if (win){ if (win.isMinimized()) win.restore(); win.focus(); } const p = argPath(argv); if (p) sendPath(p); });
 
 app.whenReady().then(() => {
   protocol.handle('app', req => {
-    let p = decodeURIComponent(new URL(req.url).pathname);
+    let p; try { p = decodeURIComponent(new URL(req.url).pathname); } catch (_) { return new Response('Not found', { status:404 }); }   // malformed %-encoding (audit S-7)
     if (p === '' || p.endsWith('/')) p += 'index.html';
     const file = path.normalize(path.join(ROOT, p));
     if (!file.startsWith(ROOT + path.sep)) return new Response('Not found', { status:404 });
@@ -162,9 +176,9 @@ app.whenReady().then(() => {
   try { for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => { if (win && !win.isDestroyed()) win.webContents.send('thunder:power', ev); }); } catch (e) {}
   // New versions come from the GitHub Releases page (see updater.js). The page asks through preload.js.
   const updates = setupUpdates({ name: 'Thunder Plus', page: 'https://github.com/matthettich/thunder-plus/releases/latest', repo: 'matthettich/thunder-plus' });
-  ipcMain.handle('thunder:upd-state', () => updates.state());
-  ipcMain.handle('thunder:upd-check', () => updates.check());
-  ipcMain.handle('thunder:upd-act', () => updates.act());
+  ipcMain.handle('thunder:upd-state', e => fromApp(e) ? updates.state() : null);
+  ipcMain.handle('thunder:upd-check', e => fromApp(e) ? updates.check() : false);
+  ipcMain.handle('thunder:upd-act', e => fromApp(e) ? updates.act() : false);
   // FILE SAFETY: the page's project files and the close / open hand-off.
   ipcMain.handle('thunder:file-read', (e, p) => fromApp(e) ? readProj(p) : { error: NOT_APP });
   ipcMain.handle('thunder:file-save', (e, p, text) => fromApp(e) ? writeProj(p, text) : { error: NOT_APP });
@@ -213,13 +227,13 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('thunder:out-show', (e, f) => { if (fromApp(e) && allow.has(f) && fs.existsSync(f)) shell.showItemInFolder(f); return true; });
   // ABLETON LINK: the session (link-session.js) and the page's calls. Every handler answers safely without the addon.
-  ipcMain.on('thunder:link-avail', e => { e.returnValue = { available: !!link, why: link ? '' : LINK_WHY || 'not built' }; });
-  ipcMain.handle('thunder:link-enable', (e, on, bpm) => link ? link.enable(on, bpm) : false);
-  ipcMain.handle('thunder:link-sync', (e, on) => link ? link.sync(on) : false);
-  ipcMain.handle('thunder:link-tempo', (e, bpm) => link ? link.setTempo(bpm) : false);
-  ipcMain.handle('thunder:link-start', (e, at, sync) => link ? link.start(at, sync) : 0);
-  ipcMain.handle('thunder:link-stop', () => link ? link.stop() : false);
-  ipcMain.handle('thunder:link-now', () => LINK_ADDON ? LINK_ADDON.now() : 0);   // Link's clock now (µs): the page's clock ping
+  ipcMain.on('thunder:link-avail', e => { e.returnValue = !fromApp(e) ? { available: false, why: NOT_APP } : { available: !!link, why: link ? '' : LINK_WHY || 'not built' }; });
+  ipcMain.handle('thunder:link-enable', (e, on, bpm) => fromApp(e) && link ? link.enable(on, bpm) : false);
+  ipcMain.handle('thunder:link-sync', (e, on) => fromApp(e) && link ? link.sync(on) : false);
+  ipcMain.handle('thunder:link-tempo', (e, bpm) => fromApp(e) && link ? link.setTempo(bpm) : false);
+  ipcMain.handle('thunder:link-start', (e, at, sync) => fromApp(e) && link ? link.start(at, sync) : 0);
+  ipcMain.handle('thunder:link-stop', e => fromApp(e) && link ? link.stop() : false);
+  ipcMain.handle('thunder:link-now', e => fromApp(e) && LINK_ADDON ? LINK_ADDON.now() : 0);   // Link's clock now (µs): the page's clock ping
   app.on('will-quit', () => { if (link) link.off(); ioStop(); });
   // NATIVE I/O HELPER: fork on the first start; every start (also a page reload) hands both ends a fresh MessagePort. One restart
   // if it died, then {ok:false}. The helper's own hello (available or not, and why) comes to the page over the port.
@@ -244,8 +258,9 @@ app.whenReady().then(() => {
   // RESET (review P2-6): Settings → Audio → Reset audio engine gives a helper that died twice another go; the next start forks it again.
   ipcMain.handle('thunder:io-reset', async e => { if (!fromApp(e)) return { ok: false, why: NOT_APP }; const was = ioGate.deaths(); ioGate.reset(); return { ok: true, deaths: was }; });
   // THE MICROPHONE (phase B): asked for when the recorder opens an input, not when the helper starts (it also runs for MIDI)
-  ipcMain.handle('thunder:io-mic', async () => {
+  ipcMain.handle('thunder:io-mic', async e => {
     try {
+      if (!fromApp(e)) return { ok: false, why: NOT_APP };
       if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('microphone') !== 'granted') {
         if (!(await systemPreferences.askForMediaAccess('microphone'))) return { ok: false, why: 'microphone access is off for Thunder Plus (System Settings › Privacy & Security › Microphone)' };
       }
@@ -254,15 +269,15 @@ app.whenReady().then(() => {
   });
   // WHEEL DIRECTION (owner, 7 Nov: Arrange went up while the Mixer went down): macOS Natural scrolling flips the wheel's deltaY.
   // Scrolled content follows it already; the page flips its cursor and value wheels to match. No key = Natural (macOS default).
-  ipcMain.handle('thunder:natural-scroll', () => process.platform !== 'darwin' ? false : new Promise(res =>
+  ipcMain.handle('thunder:natural-scroll', e => !fromApp(e) || process.platform !== 'darwin' ? false : new Promise(res =>
     require('child_process').execFile('defaults', ['read', '-g', 'com.apple.swipescrolldirection'], { timeout: 2000 }, (err, out) => res(err ? true : String(out).trim() !== '0'))));
   // "Apply (reload) did nothing" (8 Nov): the page's location.reload() raises will-navigate, which createWindow() preventDefaults for every
   // URL (so a dropped file can't replace the app). The shell reloads the sender's own window instead; webContents.reload() doesn't go through it.
   ipcMain.on('thunder:reload', e => { try { if (fromApp(e) && !e.sender.isDestroyed()) e.sender.reload(); } catch (_) {} });
-  ipcMain.on('thunder:playing', (e, on) => setPlaying(!!on));   // APP NAP: held while the song plays
-  ipcMain.on('thunder:page-ready', () => { pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
-  ipcMain.on('thunder:close-ack', () => clearTimeout(ackT));
-  ipcMain.on('thunder:close-reply', (e, ok) => { clearTimeout(ackT); if (!ok){ quitting = false; return; } closeOk = true; if (win) win.close(); if (quitting) app.quit(); });
+  ipcMain.on('thunder:playing', (e, on) => { if (fromApp(e)) setPlaying(!!on); });   // APP NAP: held while the song plays
+  ipcMain.on('thunder:page-ready', e => { if (!fromApp(e)) return; pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
+  ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); if (closeAsk) ackT = setTimeout(forceClose, ACK_WATCHDOG_MS); });
+  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; clearTimeout(ackT); closeAsk = 0; if (!ok){ quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 function ioStop(){ const c = ioChild; ioChild = null; if (c){ try { c.kill(); } catch (e) {} } }

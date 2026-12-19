@@ -159,23 +159,23 @@ test('index.html: the Electron helper path is not taken on the desktop shell (IO
 test('index.html: Settings > Audio offers only the device\'s own rates (naRate is built from devRates and nothing else) and the old Rate row is hidden on the shell', () => {
   assert.ok(/fill\(\$\('naRate'\), \[\[0, 'Device'\]\]\.concat\(rates\.map\(r => \[r, naFmt\(r, 'Hz'\)\]\)\)/.test(src), 'naRate = Device + rates');
   assert.ok(/const rates = C\.devRates\(\$\('naOut'\)\.value\)/.test(src));
-  assert.ok(/for \(const el of \[\$\('audOutRow'\), \$\('segLat'\)\.parentElement, \$\('segARate'\)\.parentElement\]\) if \(el\) el\.hidden = !!C;/.test(src), 'the web context\'s Output / Latency / Rate rows (44.1 k / 48 k) are hidden');
+  assert.ok(/const web = !C, dsk = [^\n]*?, ids = \[\['audWebOut', web\], \['naOut', !web\], \['segARate', web\], \['naRate', !web\], \['segLat', web\], \['naBuf', !web\]/.test(src), 'the web context\'s Output / Audio buffer / Sample rate controls (44.1 k / 48 k) are hidden and the native ones shown in the same rows');
   assert.equal((src.match(/natSr/g) || []).length >= 3, true);
   assert.ok(!/naRate[^\n]*(44100|48000|96000)/.test(src), 'no rate number is written next to naRate');
 });
 test('index.html: every PC7 entry point is behind natDev() / natIn() / natMidi() (the hello caps); the old paths keep their text', () => {
-  assert.ok(/const natDev = \(\) => \{ const c = natC\(\); return c && c\.devOn && c\.devOn\(\) \? c : null; \};/.test(src));
+  assert.ok(/const natDev = \(\) => \{ const c = natC\(\); return c && \(c\.outOn \? c\.outOn\(\) : \(c\.devOn && c\.devOn\(\)\)\) \? c : null; \};/.test(src));
   assert.ok(/if \(natIn\(\)\)\{ const okN = await rcdOpenNat\(\);/.test(src), 'rcdOpen1');
   assert.ok(/if \(natMidi\(\)\)\{ const acc = await ncMidiConnect\(\);/.test(src), 'connectMidi1');
   assert.ok(/function audStatus\(\)\{\n  const st = \$\('audStat'\); if \(!st\) return;\n  if \(natDev\(\)\)\{ natAudSync\(\); return; \}/.test(src), 'audStatus');
   assert.ok(/keys:midi\.keys, names:midi\.names\}\)\); \} catch\(e\)\{\} try \{ midiCfgPush\(\); \} catch\(e\)\{\} \};/.test(src), 'saveMidi pushes midi.cfg');
   assert.ok(/\n  if \(natIn\(\) && !E\)\{ ?/.test(src) || /if \(natIn\(\) && !E\)\{/.test(src), 'the Record window\'s input list');
   assert.ok(/h7Ready:\(\) => natAudInit\(\)/.test(src) && /midiCfg:\(\) => \(\{outs:midi\.outIds\.slice\(\)/.test(src), 'the host gives the client its two hooks');
-  assert.ok(/if \(rcdSet\.mode === 'free' \|\| \(RCD\.io && RCD\.io\.nat\)\)/.test(src), 'pattern mode records free on the native input');
+  assert.ok(/if \(rcdSet\.mode === 'free'\)\{ RCD\.on = true;/.test(src) && /nat:!!\(RCD\.io && RCD\.io\.nat\)/.test(src), 'REC-NATIVE (b): a pattern take on the native input is armed (R.nat), not turned into a free one');
   // the page never writes a PC7 message itself: only the client does
   for (const t of ['dev.open', 'dev.list', 'rec.arm', 'rec.start', 'rec.stop', 'midi.cfg']) assert.ok(!new RegExp("t:\\s*'" + t.replace('.', '\\.') + "'").test(src), t + ' is sent by the client only');
 });
 test('the client file and the service worker name the same ?v=', () => {
-  const sw = H.read('sw.js'); assert.ok(sw.includes("'./thunder-core-client.js?v=11'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=11'"));
+  const sw = H.read('sw.js'); assert.ok(sw.includes("'./thunder-core-client.js?v=49'")); assert.ok(src.includes("s.src = 'thunder-core-client.js?v=49'"));
   const b = (src.match(/const BUILD = (\d+);/) || [])[1]; assert.ok(+b >= 688); assert.ok(sw.includes("'thunderplus-v" + b + "'"), 'sw.js cache names BUILD');   // (any later build: the cache follows BUILD)
 });

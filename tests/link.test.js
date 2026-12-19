@@ -53,7 +53,7 @@ test('link: main.js loads the addon optionally, and every handler answers withou
   const src = H.read('electron/main.js');
   assert.match(src, /try \{ LINK_ADDON = require\(/, 'the addon is required inside a try');
   for (const ch of ['link-enable', 'link-sync', 'link-tempo', 'link-start', 'link-stop', 'link-now'])
-    assert.match(src, new RegExp(`'thunder:${ch}'[^\\n]*=> (link|LINK_ADDON) \\?`), ch + ' is guarded');
+    assert.match(src, new RegExp(`'thunder:${ch}'[^\\n]*=> (fromApp\\(e\\) && )?(link|LINK_ADDON) \\?`), ch + ' is guarded');
   const pkg = JSON.parse(H.read('electron/package.json'));
   assert.ok(pkg.build.files.includes('link/**/*') && pkg.build.files.includes('link-session.js'), 'packaged when present');
   assert.ok((pkg.build.asarUnpack || []).some(p => /link/.test(p)), 'the .node file is unpacked from the asar');

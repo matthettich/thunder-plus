@@ -7,7 +7,7 @@ const src = require('./helpers').read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ' in index.html; this test needs updating'); return m[0]; };
 const helpers = cut(/const songNameDefault = [^\n]*\nconst fileSongName = [^\n]*\n/, 'songNameDefault / fileSongName');
 const adopt = cut(/function adoptFileName\(fname\)\{[^\n]*\n/, 'adoptFileName');
-const loaders = cut(/async function loadProjText\(text, name, where\)\{[\s\S]*?\n\}\nasync function loadProjFile\(f, h\)\{[\s\S]*?\n\}\n/, 'loadProjText / loadProjFile');
+const loaders = cut(/async function loadProjText\(text, name, where\)\{[\s\S]*?\n\}\nasync function loadProjFile\(f, h(?:, picked)?\)\{[\s\S]*?\n\}\n/, 'loadProjText / loadProjFile');
 
 function rig(cur = 'Song 1') {
   const ev = { saveS: 0, setSong: [], dirty: [], toasts: [], titles: 0 };
@@ -18,6 +18,7 @@ function rig(cur = 'Song 1') {
     const kitFromJSON = k => k, kitReplaceOk = async () => true, setKit = () => {}, presetsByRef = () => {}, undoReset = () => {};
     const setSong = (s) => { ev.setSong.push(s.name); S = s; projLoose = null; };
     const projSet = (p, h) => { projP = p || null; projH = h || null; projLoose = null; };
+    const projLooseSet = f => { projLoose = f ? {f:String(f), s:S.name} : null; };   // build 765: the real one also keeps it in storage
     const setDirty = on => { projDirty = !!on; ev.dirty.push(!!on); };
     const saveS = () => { ev.saveS = (ev.saveS || 0) + 1; projDirty = true; }, draw = () => {}, msMeta = () => {}, dirtyShow = () => {};
     const toast = m => ev.toasts.push(m), toastErr = m => ev.toasts.push(m), tpLog = () => {};

@@ -77,6 +77,24 @@ jobs:
         continue-on-error: true
         shell: bash
         run: node io/build.js
+      # AUDIT L-6 (4 Dec): the two steps above may fail without stopping the job (so Linux, which has no ALSA headers, still builds), which
+      # used to let a node-gyp / Visual Studio mismatch ship a release with no helper and no failure anywhere. Now Windows and macOS FAIL
+      # here when an addon that has a build script is missing; Linux's skip is explicit (a warning in the run, not silence).
+      - name: Check the native addons were built
+        shell: bash
+        run: |
+          missing=0
+          for pair in "link/build.js:electron/link/thunder_link.node" "io/build.js:electron/io/thunder_io.node"; do
+            script="${pair%%:*}"; addon="${pair##*:}"
+            [ -f "$script" ] || { echo "::notice::$script is not in the repo: $addon is intentionally left out"; continue; }
+            if [ -f "$addon" ]; then echo "ok: $addon ($(wc -c < "$addon") bytes)"; continue; fi
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              echo "::warning::SKIPPED on Linux: $addon was not built (no ALSA headers in CI; owner's decision, 7 Nov). This AppImage has no native helper / Link."
+            else
+              echo "::error::$addon was NOT built on $RUNNER_OS: the release would ship without it. Read the addon step's log above (node-gyp / compiler / vendored files)."; missing=1
+            fi
+          done
+          exit $missing
       - name: Build
         working-directory: ${{ env.APP_DIR }}
         shell: bash

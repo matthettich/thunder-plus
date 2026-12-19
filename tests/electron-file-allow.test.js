@@ -140,3 +140,38 @@ test('page: a refused recent file stays on the list with a "use Open" message; o
   assert.match(H.read('electron/preload.js'), /thunder:path-drop/);
   assert.ok(JSON.parse(H.read('electron/package.json')).build.files.includes('path-allow.js'), 'packaged with the app');
 });
+
+// Audit wave 6 (4 Dec): S-1 (every channel checks the sender), S-3 (no clipboard-read), S-7 (bad %-encoding), A-8, A-11.
+test('S-1: the update, Link, mic, wheel, playing and close channels refuse a sender that is not the app page', async () => {
+  const m = boot(), bad = { sender: m.sender, senderFrame: { url: 'https://evil.example/' } }, child = { sender: m.sender, senderFrame: { url: 'app://thunder/waves/index.html' } };
+  for (const e of [bad, child]) {
+    assert.equal(await m.handlers['thunder:upd-state'](e), null); assert.equal(await m.handlers['thunder:upd-check'](e), false); assert.equal(await m.handlers['thunder:upd-act'](e), false);
+    for (const c of ['link-enable', 'link-sync', 'link-tempo', 'link-stop', 'link-now']) assert.ok(!(await m.handlers['thunder:' + c](e, true, 120)), c);
+    assert.equal((await m.handlers['thunder:io-mic'](e)).ok, false); assert.equal(await m.handlers['thunder:natural-scroll'](e), false);
+    const r = {}; m.on['thunder:link-avail']({ ...e, returnValue: 0, set returnValue(v) { r.v = v; } }); assert.equal(r.v.available, false);
+    m.on['thunder:close-reply'](e, true); m.on['thunder:playing'](e, true); m.on['thunder:close-ack'](e); m.on['thunder:page-ready'](e);   // refused: nothing may throw (powerSaveBlocker is {} here, so a granted playing would throw into the catch)
+  }
+  assert.ok(await m.handlers['thunder:io-mic'](m.ev), 'the app page itself still gets an answer');
+});
+test('S-3 / S-7 / A-8 / A-11: no clipboard-read grant, a malformed %-path is a 404 not a throw, the harness is off in the desktop app, the I/O port needs the page\'s own origin', () => {
+  const main = H.read('electron/main.js'), html = H.read('index.html');
+  assert.doesNotMatch(main.match(/const ALLOW = new Set\(\[[^\]]*\]/)[0], /clipboard-read/);
+  assert.doesNotMatch(html, /navigator\.clipboard\.read\b/);
+  assert.match(main, /try \{ p = decodeURIComponent\(new URL\(req\.url\)\.pathname\); \} catch \(_\) \{ return new Response\('Not found'/);
+  assert.match(html, /if \(\(!window\.thunderDesktop \|\| window\.thunderDesktop\.sweep === true\) && new URLSearchParams\(location\.search\)\.has\('seqtest'\)\) window\.__seqTest/);
+  assert.match(html, /addEventListener\('message', e => \{ if \(e\.source !== window \|\| e\.origin !== location\.origin\) return;/);
+});
+
+test('A-8 opt-in: the harness gate is off with thunderDesktop, on only when thunderDesktop.sweep === true (native test shells)', () => {
+  const html = H.read('index.html'), m = html.match(/if \((\(!window\.thunderDesktop \|\| window\.thunderDesktop\.sweep === true\) && new URLSearchParams\(location\.search\)\.has\('seqtest'\))\) window\.__seqTest/);
+  assert.ok(m, 'gate present');
+  const gate = (td, search) => new Function('window', 'URLSearchParams', 'location', 'return ' + m[1])({ thunderDesktop: td }, URLSearchParams, { search });
+  assert.equal(gate(undefined, '?seqtest'), true, 'plain browser test checkout');
+  assert.equal(gate(undefined, ''), false, 'no query, no harness');
+  assert.equal(gate({}, '?seqtest'), false, 'Electron / a normal native launch');
+  assert.equal(gate({ sweep: false }, '?seqtest'), false);
+  assert.equal(gate({ sweep: 'true' }, '?seqtest'), false, 'only the boolean true');
+  assert.equal(gate({ sweep: true }, '?seqtest'), true, 'native shell launched for a sweep');
+  assert.equal(gate({ sweep: true }, ''), false);
+  assert.doesNotMatch(H.read('electron/main.js') + H.read('electron/preload.js'), /sweep/, 'Electron never sets it');
+});

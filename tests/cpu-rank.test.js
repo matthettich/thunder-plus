@@ -28,8 +28,8 @@ test('keep-up sentence: dropouts, late notes, over 100%, quiet, stopped, not sta
   assert.equal(rank({ ...base, playing: false, engine: false }).keep, 'The audio engine has not started yet.');
 });
 test('the tip follows from what is measured', () => {
-  assert.match(rank({ ...base, drops: 2, latency: 'interactive' }).tip, /Latency → Balanced/);
-  assert.match(rank({ ...base, drops: 2, latency: 'balanced' }).tip, /Latency → Safest/);
+  assert.match(rank({ ...base, drops: 2, latency: 'interactive' }).tip, /Audio buffer → Balanced/);
+  assert.match(rank({ ...base, drops: 2, latency: 'balanced' }).tip, /Audio buffer → Safest/);
   assert.match(rank({ ...base, drops: 2, latency: 'playback', parts: [{ name: 'Master effects', v: 0.3 }] }).tip, /Master effects is the heaviest/);
   assert.match(rank({ ...base, drops: 2, latency: 'playback' }).tip, /Reset audio engine/);
   assert.match(rank({ ...base, stalls: 3 }).tip, /Low power mode/); assert.doesNotMatch(rank({ ...base, stalls: 3, lowPower: true }).tip, /Low power/);
@@ -46,7 +46,7 @@ test('overloaded with no single heavy part and no dropouts counted: a suggestion
 test('THE SCREEN (13 Nov): drawing and the page sequencer are their own short section, a share of the page’s time, never added to the audio list', () => {
   assert.deepEqual(rank(base).screen, []); assert.equal(rank(base).screenHead, '');
   const r = rank({ ...base, screen: { ms: 0.126, n: 17.4 }, seqPage: { ms: 0.004, n: 40 } });
-  assert.deepEqual(r.screen.map(x => [x.name, x.share, x.extra]), [['Screen drawing', '13% of the page’s time', '17 screen updates a second'], ['Sequencer (page)', '<1% of the page’s time', '']]);
+  assert.deepEqual(r.screen.map(x => [x.name, x.share, x.extra]), [['Screen drawing', '13% of the page’s time', '17 screen updates a second'], ['Classic timing (page)', '<1% of the page’s time', '']]);
   assert.match(r.screenHead, /separate budget/); assert.doesNotMatch(r.list.map(x => x.name).join(), /Screen/);
   assert.equal(r.head, 'Audio engine: 40% of its time');
 });

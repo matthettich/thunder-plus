@@ -40,6 +40,33 @@ test('perform: targets, own values, labels and the song fields survive a save an
   assert.equal(c.normPerf(null).sc.length, 16); assert.equal(c.normParts('x').length, 16);
 });
 
+test('perform: eight LFOs a track, RATE SYNC | LINES (build 734): fields, validation, old songs unchanged, beats a cycle follow the LPB', () => {
+  const c = perfCtx(), P = c.S.perf; assert.equal(c.PLFO_MAX, 8);
+  P.lfo[0] = Array.from({ length: 12 }, (_, i) => ({ id: 'pan:1', sh: 0, rt: 3, dp: 100 + i }));
+  P.lfo[1] = [{ id: 'pan:1', sh: 2, rt: 4, dp: 80 }, { id: 'pan:1', sh: 2, rt: 4, dp: 80, rm: 1, ln: 12 }, { id: 'pan:1', rm: 1 }, { id: 'pan:1', rm: 1, ln: 9999 }, { id: 'pan:1', rm: 0, ln: -5 }, { id: 'pan:1', rm: 7, ln: 'x' }];
+  const back = JSON.parse(JSON.stringify(c.normPerf(JSON.parse(JSON.stringify(P)))));
+  assert.equal(back.lfo[0].length, 8, 'at most eight');
+  const L = back.lfo[1];
+  assert.deepEqual(L[0], { id: 'pan:1', sh: 2, rt: 4, dp: 80 }, 'an old LFO gains no fields: SYNC');
+  assert.deepEqual([L[1].rm, L[1].ln], [1, 12]);
+  assert.deepEqual([L[2].rm, L[2].ln], [1, undefined], 'LINES without ln: the default (16) is applied where it is read');
+  assert.deepEqual([L[3].rm, L[3].ln], [1, 256], 'ln clamps to 256');
+  assert.deepEqual([L[4].rm, L[4].ln], [undefined, 1], 'rm 0 is SYNC; ln clamps up to 1 (kept for switching back)');
+  assert.deepEqual([L[5].rm, L[5].ln], [undefined, 16], 'an rm that is not 1 is SYNC; a junk ln is 16');
+  // beats a cycle: SYNC = PLFO_RATES[rt]; LINES = ln / lpb
+  assert.equal(c.lfoBpc({ rt: 3 }, 8), 1); assert.equal(c.lfoBpc({ rt: 5 }, 2), 4, 'SYNC ignores the LPB');
+  assert.equal(c.lfoBpc({ rm: 1, ln: 16 }, 4), 4); assert.equal(c.lfoBpc({ rm: 1, ln: 16 }, 8), 2, 'LINES: twice the lines a beat, half the beats');
+  assert.equal(c.lfoBpc({ rm: 1 }, 4), 4, 'no ln: 16'); assert.equal(c.lfoBpc({ rm: 1, ln: 3 }, 0), 0.75, 'no LPB: 4');
+});
+test('perform: MOD build 2 fields md / tm / tf / ph are validated and an old LFO gains none', () => {
+  const c = perfCtx(), P = c.S.perf;
+  P.lfo[0] = [{ id: 'pan:1', sh: 0, rt: 3, dp: 100, md: 1, tm: 2, tf: 1, ph: 1 }, { id: 'pan:1', md: 0, tm: 3, tf: 2, ph: 'x' }, { id: 'pan:1', tm: 1 }, { id: 'pan:1', sh: 1, rt: 3, dp: 9 }];
+  const L = JSON.parse(JSON.stringify(c.normPerf(JSON.parse(JSON.stringify(P))))).lfo[0];
+  assert.deepEqual([L[0].md, L[0].tm, L[0].tf, L[0].ph], [1, 2, 1, 1]);
+  assert.deepEqual([L[1].md, L[1].tm, L[1].tf, L[1].ph], [undefined, undefined, undefined, undefined], 'anything else is the default: loop, no trigger, SYNC');
+  assert.deepEqual([L[2].tm, L[2].tf], [1, undefined]);
+  assert.deepEqual(L[3], { id: 'pan:1', sh: 1, rt: 3, dp: 9 }, 'an old LFO gains no fields');
+});
 test('perform: the crossfader morphs A to B (from the song’s own where a scene lacks a target) and macros win', () => {
   const c = perfCtx(), P = c.S.perf;
   P.xa = 0; P.xb = 1; P.sc[0].v = { 'vol:0': 0 }; P.sc[1].v = { 'vol:0': 200, 'pan:1': 0 };
@@ -101,13 +128,13 @@ test('bus groups: every source takes its bus’s colour, a send too (5 Nov: send
   assert.equal(g.get(1), '#111111', 'a send: its bus’s colour (drawn striped)');
 });
 
-test('perform: a track holds up to four LFOs; the old single object still loads', () => {
+test('perform: a track holds up to eight LFOs; the old single object still loads', () => {
   const c = perfCtx(), J = o => JSON.parse(JSON.stringify(o)), L = (id, o) => Object.assign({ id, sh: 1, rt: 2, dp: 90 }, o);
-  assert.equal(c.PLFO_MAX, 4);
+  assert.equal(c.PLFO_MAX, 8);
   let b = c.normPerf({ lfo: { 1: { id: 'pan:1', sh: 2, rt: 4, dp: 70 } } });
   assert.deepEqual(J(b.lfo[1]), [{ id: 'pan:1', sh: 2, rt: 4, dp: 70 }], 'the old object is a one-entry array');
-  b = c.normPerf({ lfo: { 0: Array.from({ length: 7 }, (_, i) => L('vol:' + (i % 4))) } });
-  assert.equal(b.lfo[0].length, 4, 'capped at four');
+  b = c.normPerf({ lfo: { 0: Array.from({ length: 11 }, (_, i) => L('vol:' + (i % 4))) } });
+  assert.equal(b.lfo[0].length, 8, 'capped at eight');
   b = c.normPerf({ lfo: { 0: [L('bogus'), null, 5, L('vol:0'), { sh: 1 }, L('cut:1')], 1: [L('bogus')], 2: [], 3: { id: 'x' } } });
   assert.deepEqual(J(b.lfo[0].map(l => l.id)), ['vol:0', 'cut:1'], 'bad entries dropped');
   assert.ok(!(1 in b.lfo) && !(2 in b.lfo) && !(3 in b.lfo), 'no empty array is stored');
@@ -119,7 +146,7 @@ test('perform: the sequencer (index.html and the audio-thread core) plays every 
   for (const f of ['index.html', 'core/seq-core.js']){
     const t = H.read(f), i = t.indexOf('const La = PFS.lfo[t]'); assert.ok(i > 0, f + ': iterates the LFO array');
     const blk = t.slice(i, i + 1500);
-    assert.match(blk, /Array\.isArray\(La\)/); assert.match(blk, /j < La\.length/, f + ': sums every LFO on a target'); assert.match(blk, /v \+= lfoAt\(M\.sh/, f + ': adds, not overwrites');
+    assert.match(blk, /Array\.isArray\(La\)/); assert.match(blk, /j < La\.length/, f + ': sums every LFO on a target'); assert.match(blk, /v \+= lfoVal\(M, /, f + ': adds, not overwrites');
     assert.doesNotMatch(t, /PFS\.lfo\[t\];\s*if \(L && /, f + ': no single-object reader left');
   }
 });

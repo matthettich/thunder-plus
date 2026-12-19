@@ -50,8 +50,8 @@ test('thunder-wlive {ed}: an op that is not a patch edit is ignored; a {doc} sti
 const cut = name => { const a = src.indexOf('function ' + name + '('); assert.ok(a >= 0, name + ' not found'); let i = src.indexOf('{', a), n = 0; for (; i < src.length; i++) { if (src[i] === '{') n++; else if (src[i] === '}' && --n === 0) break; } return src.slice(a, i + 1); };
 const page = () => {
   const sent = { ed: [], doc: [] };
-  const ctx = vm.createContext({ JSON, Object, Array, String, Math, WV: { doc: null }, kit: { waves: null, voices: [] }, rt: { pl: { wlEd: m => sent.ed.push(m), wlDoc: d => sent.doc.push(d) } }, markChange() {}, tpLog() {}, nslots: () => 0, usesWaves: () => false, dirty: [], cache: [], save() {}, sTimer: 0, setTimeout: () => 0, clearTimeout() {} });
-  vm.runInContext(['wvAudioKey', 'wvLiveDoc', 'wvLiveMod', 'wavesChanged'].map(cut).join('\n'), ctx);
+  const ctx = vm.createContext({ JSON, Object, Array, String, Math, WV: { doc: null }, kit: { waves: null, voices: [] }, rt: { pl: { wlEd: m => sent.ed.push(m), wlDoc: d => sent.doc.push(d) } }, markChange() {}, tpLog() {}, tp: { nc: false }, nslots: () => 0, usesWaves: () => false, dirty: [], cache: [], save() {}, sTimer: 0, setTimeout: () => 0, clearTimeout() {} });
+  vm.runInContext(['wvAudioKey', 'wvLiveDoc', 'wvLiveMod', 'ncWavesEdit', 'wavesChanged'].map(cut).join('\n'), ctx);
   return { ctx, sent, run: s => vm.runInContext(s, ctx) };
 };
 

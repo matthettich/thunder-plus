@@ -186,8 +186,8 @@ test('speed and the honest note', () => {
   const big = new Float32Array(10 * sr).map((_, i) => Math.sin(i * 0.01)), t0 = performance.now();
   const o = E.oldschoolData(big, sr, 10, { bpm: 120, beats: 16, gs: 0.012, rp: 0, x: 25, pt: 5 }); const ms = performance.now() - t0;
   assert.equal(o.length, 8 * sr); assert.ok(ms < 1500, '10 s in, 8 s out, pitched and smoothed: ' + ms.toFixed(0) + ' ms');
-  assert.match(src, /On the Audio thread sequencer the sample plays unsynced for now; that is being worked on\. Settings › Audio › Sequencer › Page plays it synced\./g);
-  assert.ok((src.match(/On the Audio thread sequencer the sample plays unsynced for now/g) || []).length >= 2, 'in the sheet and in the SYNC row’s note');
+  assert.match(src, /With Tight timing the sample plays unsynced for now; that is being worked on\. Settings → Sound → Advanced → Engine → Classic plays it synced\./g);
+  assert.ok((src.match(/With Tight timing the sample plays unsynced for now/g) || []).length >= 2, 'in the sheet and in the SYNC row’s note');
   assert.match(src, /\{l:'LOOP BY', opts:true/); assert.match(src, /\{l:'RAMP', opts:true/); assert.match(src, /\{l:'SMOOTH', get:/); assert.match(src, /\{l:'PITCH', get:\(\) => I\.opt/);
   assert.match(src, /\.\.\.\(syPick\(I\) === 4 \? \[/, 'the rows show only for OLDSCHOOL, and GRAIN only for the others');
 });

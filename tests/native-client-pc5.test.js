@@ -13,7 +13,7 @@ const i0 = src.indexOf('    while (tp.q.length && tp.q[0].t <= hear){'), i1 = sr
 assert.ok(i0 > 0 && i1 > i0, 'the drain loop not found');
 const DRAIN = src.slice(i0, i1);
 function page() {   // a fake page: tp, the row hook as shipped, the drain as shipped (hear given by the test)
-  const sb = { performance: { now: () => 0 }, document: { hidden: false }, view: 'tracker', NT: 32, MT: 32, Array, tp: { on: true, nc: true, q: [], pos: null, mode: 'song', hiRow: null, loopV: '', row0: 0, t0: 0, lenTot: null }, sndKeep() {}, hear: 0 };
+  const sb = { performance: { now: () => 0 }, document: { hidden: false }, view: 'tracker', NT: 32, MT: 32, Array, rec: { on: false }, RCD: { sync: null }, rcdStep() { throw new Error('rcdStep with no PATTERN take') }, recHistNat() { throw new Error('REC is off: not called'); }, tp: { on: true, nc: true, q: [], pos: null, mode: 'song', hiRow: null, loopV: '', row0: 0, t0: 0, lenTot: null }, sndKeep() {}, hear: 0 };
   vm.createContext(sb);
   vm.runInContext('const host = {' + ROW.replace(/,\s*$/, '') + '};\nfunction drain(){ let ch = false;\n' + DRAIN + '\nreturn ch; }', sb);
   return sb;
@@ -55,6 +55,22 @@ test('a rows event becomes a tp.q item {t, pos[], bpm, tks, line}: t = wall(f) +
   assert.deepEqual(JSON.parse(JSON.stringify(it.pos[2])), { row: 0, cr: 1, step: 4, sect: 5, phrase: 7 }, 'sect comes from the song grid');
   assert.equal(it.pos[32].phrase, -1); assert.equal(it.pos[32].sect, -1, 'master column: its grid cell is empty');
   assert.deepEqual(r.pg.tp.q.map(x => x.t), [it.t], 'the page queue holds it');
+});
+test('t = wall + offset + (outLat + fxLat) / sr: the core\'s own delay (master chain + PDC) moves rows and note flashes together; an older shell without fxLat is unchanged', async () => {
+  const r = await playing();
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480, fxLat: 2400 });   // 50 ms of master look-ahead
+  r.emit('rows', ev(52800, [E(0, 0, 4)]));
+  assert.ok(Math.abs(r.rows[0].t - (5000 + 100 + 10 + 50) / 1000) < 1e-9, 'due ' + r.rows[0].t);
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480 });   // no fxLat: 0
+  r.emit('rows', ev(57600, [E(0, 0, 8)]));
+  assert.ok(Math.abs(r.rows[1].t - (5000 + 200 + 10) / 1000) < 1e-9, 'due ' + r.rows[1].t);
+});
+test('nowNs (the shell clock at the event) sets the offset when present: a wallNs ahead of now by the ring depth does not make the rows early', async () => {
+  const r = await playing();   // first pairs: wallNs 100e9 at page time 5000
+  r.setNow(5100); r.emit('clock', { f: 60000, wallNs: 100.3e9, sr: 48000, outLat: 480, nowNs: 100.1e9 });   // wallNs is 200 ms ahead of the shell's now
+  // offset from nowNs: 5100 - 100100 = -95000 (same as before); from wallNs it would be -95200 and every row 200 ms early
+  r.emit('rows', ev(60000, [E(0, 0, 0)]));
+  assert.ok(Math.abs(r.rows[0].t - (100300 - 95000 + 10) / 1000) < 1e-9, 'due ' + r.rows[0].t);
 });
 test('the offset is a lower envelope: a late clock event does not move it, a quicker one does', async () => {
   const r = await playing();
@@ -128,4 +144,31 @@ test('a page run is untouched: without a native engine the client registers noth
 test('keeping the old countdown handler and the build bookkeeping', () => {
   assert.match(CLIENT, /on\('pos', function \(m\) \{ if \(playSent && host\.pos\)/);
   assert.match(src, /const BUILD = \d+;/); assert.match(H.read('sw.js'), /thunderplus-v\d+/);   // (a pin on one number went stale with every build)
+});
+test('CPU meter (build 717): every clock event with a numeric load reaches host.cpuIn; a host without the hook, a throwing hook and a missing load are all harmless', async () => {
+  const r = await up(); const got = []; r.host.cpuIn = l => got.push(l);
+  r.emit('clock', { f: 48000, wallNs: 100e9, sr: 48000, outLat: 480, load: 0.25 }); r.emit('clock', { f: 96000, wallNs: 101e9, sr: 48000, outLat: 480 });
+  assert.deepEqual(got, [0.25], 'only the event that carries a number');
+  r.host.cpuIn = () => { throw new Error('x'); }; r.emit('clock', { f: 144000, wallNs: 102e9, sr: 48000, outLat: 480, load: 0.5 });
+  delete r.host.cpuIn; r.emit('clock', { f: 192000, wallNs: 103e9, sr: 48000, outLat: 480, load: 0.5 });
+});
+test('CPU meter (build 717): the page hook eases the load, and ncCpu() answers only for a playing native run', () => {
+  const HK = (src.match(/\n  cpuIn:\(l, a\) => \{[^\n]*\n/) || [])[0], FN = (src.match(/\nfunction ncCpu\(\)\{[^\n]*\n/) || [])[0]; assert.ok(HK && FN);
+  let t = 0; const sb = { performance: { now: () => t }, isFinite, tp: { on: true, nc: true }, cpu: { nat: null } }; vm.createContext(sb);
+  vm.runInContext('const host = {' + HK.replace(/,\s*$/, '') + '};' + FN, sb);
+  assert.equal(vm.runInContext('ncCpu()', sb), null, 'nothing yet');
+  vm.runInContext('host.cpuIn(0.5)', sb); assert.equal(vm.runInContext('ncCpu()', sb), 0.5, 'the first reading is taken as is');
+  t = 500; vm.runInContext('host.cpuIn(1.0)', sb); assert.ok(Math.abs(vm.runInContext('ncCpu()', sb) - 0.65) < 1e-9, 'then eased 0.3 of the way');
+  vm.runInContext('host.cpuIn(NaN); host.cpuIn(-1); host.cpuIn("x")', sb); assert.ok(Math.abs(vm.runInContext('ncCpu()', sb) - 0.65) < 1e-9, 'junk is ignored');
+  t = 2100; assert.equal(vm.runInContext('ncCpu()', sb), null, 'stale after 1.5 s');
+  t = 2200; vm.runInContext('host.cpuIn(0.2)', sb); sb.tp.nc = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'not a native run: the web meter');
+  sb.tp.nc = true; sb.tp.on = false; assert.equal(vm.runInContext('ncCpu()', sb), null, 'stopped');
+});
+
+test('clockInfo (build 761, playback report): ahead = the newest queued item\'s due time minus now, and it is read-only', async () => {
+  const r = await playing();
+  r.emit('rows', ev(52800, [E(0, 0, 4, 2)]));
+  const i = r.NC.clockInfo(); assert.equal(i.aheadMs, r.rows[0].t * 1000 - r.now); assert.ok(Math.abs(i.aheadMs - 110) < 1e-6, 'due 110 ms ahead: ' + i.aheadMs);
+  r.setNow(5300); assert.ok(Math.abs(r.NC.clockInfo().aheadMs - (-190)) < 1e-6); assert.ok(Math.abs(r.NC.clockInfo().aheadAtSendMs - 110) < 1e-6);
+  assert.equal(r.rows.length, 1, 'asking changed nothing');
 });

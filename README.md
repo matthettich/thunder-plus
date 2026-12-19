@@ -39,7 +39,7 @@ python3 -m http.server 8734 --bind 127.0.0.1
 - **chains patch editor** (where the Vocoder and the other chains modules live): http://127.0.0.1:8734/chains/index.html
 - **waves patch editor:** http://127.0.0.1:8734/waves/index.html
 
-Open them over HTTP, not `file://` — the editors load their sound engine with `fetch`. Picking the work back up after a break? See [`HANDOVER.md`](HANDOVER.md) for the current state, how to validate (there is no test suite) and the open items.
+Open them over HTTP, not `file://` — the editors load their sound engine with `fetch`. Picking the work back up after a break? See [`HANDOVER.md`](HANDOVER.md) for the current state, how to validate and the open items. Tests: `npm test` (about 2,700 Node tests in `tests/`; browser tests run with `TP_BROWSER_TESTS=1`); the native engine has its own ctest suite under `native/` on the `native` branch.
 
 The rest of this README is ...Thunder's.
 
@@ -53,7 +53,7 @@ An 8-pad drum synth and 16-track tracker for the browser, built for a Galaxy Z F
 - **Oscillators**
   - Standard: sine, triangle, saw, square, pulse, click
   - Wavetable: a morphing oscillator — Position blends sine → triangle → saw → square, Formant tilts the spectrum, Bend warps the cycle, plus up to 8-voice unison with spread, a sub and noise. All generated in-app (no bundled wave files)
-  - FM: 2-op, feedback, metal, cross-mod, plus a standardized family sharing the same core controls — Algorithm and Feedback: 4-op, 6-op, Genesis (a 4-op YM2612-style chip with its 9-bit DAC), Sound Blaster (a 4-op OPL-style chip with half-sine operators) and an arcade 4-op
+  - FM: 2-op, feedback, metal, cross-mod, plus a standardized family sharing the same core controls — Algorithm and Feedback: 4-op, 6-op, Genesis (a 4-op YM2612-style chip with its 9-bit DAC), Sound Blaster (a 4-op OPL-style chip with half-sine operators), FM OPL (a 2-op / OPL3 4-op voice with the OPL2 / OPL3 operator registers, waveforms, envelope rates and 49716 Hz chip character) and an arcade 4-op
   - Additive: harmonic, odd, membrane, bell, bar, chord
   - Noise: white, pink, brown, blue, 808 metal, digital LFSR, crackle, sample-and-hold
   - Plaits: all 24 models of Mutable Instruments Plaits (synth voices, 6-op FM, chords, speech, strings, modal, drums), run from the original code
@@ -241,7 +241,7 @@ Both are on by default on touch screens and can be turned off in Project (COMMAN
 
 **Two input modes** (⚙ Settings → Input, or Project → INPUT):
 
-- **PAD** – a d-pad plus SHIFT, PLAY, ALT and EDIT, used like this: SHIFT+arrows changes screen, EDIT adds (twice for a new chain or phrase), EDIT+arrows changes a value, ALT+EDIT clears, SHIFT+ALT selects, SHIFT+EDIT pastes, and ALT+arrows go to the nearest block that way on the song (on the Song screen, in Arrange, and from a phrase, which then opens that block's phrase; Settings → PATTERN NAV off gives the old ALT+arrows back). On a computer keyboard: arrows, Shift, Z = Option, X = Edit; Space plays the song and Shift+Space this screen (as in KEYS mode).
+- **PAD** – a d-pad plus SHIFT, PLAY, ALT and EDIT, used like this: SHIFT+arrows changes screen, EDIT adds (twice for a new chain or phrase), EDIT+arrows changes a value, ALT+EDIT clears, SHIFT+ALT selects, SHIFT+EDIT pastes, and ALT+arrows move around the song one cell at a time, empty cells too, on every screen (build 732, from 705): the screen follows the cell (Phrase opens its pattern, FX / MOD / Mixer show its track, INST its instrument, Sect its sect); on the Mixer's FX row EDIT+arrows turn effects on and off. Settings → PATTERN NAV off gives the old ALT+arrows back. KEYS mode is unchanged. On a computer keyboard: arrows, Shift, Z = Option, X = Edit; Space plays the song and Shift+Space this screen (as in KEYS mode).
 - **KEYS** – direct entry. On a keyboard: notes on Z–M and Q–I, `-`/`=` octave, `1` note off, 0–F for hex, letters for effects, Enter to add or open (on a phrase row it also picks up what's there as the current values: the row's instrument, plus the note, volume, or effect and its value under the cursor, which new entries then use; the hint line shows them after NOW; on an empty effect cell Enter writes the current effect, and twice opens the list), Delete to clear, Ctrl/⌘+arrows to change values, `[` `]` for the previous/next chain or phrase, Ctrl/⌘ B, C, X, V to select, copy, cut and paste. On a touch screen the dock turns into a keypad that follows the cursor: a piano in the note column, 0–F in hex columns, effect names in effect columns.
 
 **Computer keyboard** (KEYS mode):

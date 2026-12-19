@@ -92,13 +92,12 @@ test('source: the key is the value key (bump) on a row with pstep; only ◀▶; 
   const row = cut(/rows\.push\(\{l:'› PRESET' \+ \(f\.pname[^\n]*fxPresetOpen[^\n]*\n/, 'the preset row');
   assert.match(row, /MODK \+ '\+◀▶' \) \? ?|MODK \+ '\+◀▶'/, 'the hint names the key');
 });
-test('source: Ctrl/Cmd+◀▶ in the slot (parameter rows too) steps the preset; Shift keeps the value nudge; slot list, ACTIVE, other screens keep theirs', () => {
+test('source: Ctrl/Cmd+◀▶ steps the preset on the › PRESET row only (build 814: parameter rows change their value, see fx-ctrl-arrows-param.test.js); slot list, ACTIVE, other screens keep theirs', () => {
   const k = cut(/function keysDown\(e, pad\)\{[\s\S]*?\n\}\n/, 'keysDown');
   assert.match(k, /if \(tv === 'fx' && \(k === 'ArrowLeft' \|\| k === 'ArrowRight'\) && !e\.shiftKey && !e\.altKey\)\{ const r = rowsOf\('fx'\)\[cs\.fx\.y\]; if \(r && r\.pslot\)\{ r\.pslot\(k === 'ArrowRight' \? 1 : -1\); return true; \} \}/);
   assert.ok(k.indexOf("r.pslot") < k.indexOf("bump(a === 'right'"), 'before the value bump');
   const fr = cut(/function fxRows\(\)\{[\s\S]*?\n\}\n/, 'fxRows');
-  assert.equal((fr.match(/pslot:d => fxPresetStep\(t, k, d\)/g) || []).length, 1, 'only the parameter rows');
-  assert.match(fr, /for \(const q of TFX\[f\.type\]\.ps\) rows\.push\(\{l:q\.l, lfo:tgtRowId\(t, k, f, q\), pslot:/);
+  assert.equal((fr.match(/pslot:d => fxPresetStep\(t, k, d\)/g) || []).length, 0, 'no parameter row steps presets any more (build 814)');
   assert.ok(!/pslot/.test(fr.split("l:'ACTIVE'")[0]), 'the TRACK and SLOT rows keep Ctrl/Cmd+◀▶ (track, effect)');
 });
 test('stepping from a parameter row leaves the cursor and the row alone: only the slot\'s values and pname change', async () => {
@@ -106,14 +105,14 @@ test('stepping from a parameter row leaves the cursor and the row alone: only th
   assert.equal(f.pname, 'Hall'); assert.equal(f.big, 200); assert.equal(f.on, true);
 });
 test('source: text fields never reach it (typing() returns before fileKeys / keysDown) and the handler prevents the browser default', () => {
-  const h = cut(/document\.addEventListener\('keydown', e0 => \{[\s\S]*?\n\}\);\n/, 'the tracker key handler');
+  const h = cut(/function trackerKeyDown\(e0\)\{[\s\S]*?\n\}\n/, 'the tracker key handler');
   assert.ok(h.indexOf('if (typing(e)) return;') >= 0 && h.indexOf('if (typing(e)) return;') < h.indexOf('keysDown('), 'typing first');
   assert.match(h, /if \(keysDown\(e, inMode === 'pad'\)\)\{ e\.preventDefault\(\); return; \}/, 'history back / forward is cancelled where the key is handled');
   assert.match(h, /if \(view !== 'tracker'\) return;/, 'other screens (the Synth page) are untouched');
   assert.match(src, /function typing\(e\)\{[\s\S]{0,400}input:not\(\[type=range\]\)[\s\S]{0,120}textarea,select/, 'inputs, textareas, selects');
 });
 test('source: Help & keys and the build', () => {
-  assert.match(src, /<td>FX presets<\/td><td><kbd>Ctrl\/⌘<\/kbd> <kbd>◀▶<\/kbd> with the cursor anywhere in an effect slot’s controls/);
+  assert.match(src, /<td>FX presets<\/td><td><kbd>Ctrl\/⌘<\/kbd> <kbd>◀▶<\/kbd> with the cursor on an effect slot’s › PRESET row/);
   assert.match(src, /EDIT \+ ◀▶ on a › PRESET row/); assert.ok(+/const BUILD = (\d+);/.exec(src)[1] >= 653, 'BUILD is this build or a later one'); assert.match(src, /\[653, '19 Nov'/);
   assert.ok(+/thunderplus-v(\d+)/.exec(H.read('sw.js'))[1] >= 653, 'sw cache is this build or a later one');
 });

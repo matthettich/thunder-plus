@@ -22,7 +22,7 @@ function rig({ active = true } = {}) {
   const code = active ? m[0] : m[0].replace('const MS_ACTIVE = true', 'const MS_ACTIVE = false');
   const ctx = vm.createContext({ Math, Promise, console, performance: { now: () => 5000 }, Audio: FakeAudio, URL: Object.assign(function (p, base) { this.href = new globalThis.URL(p, base).href; }, { createObjectURL: b => (blobs.push(b), 'blob:x') }),
     Blob: function (parts) { this.parts = parts; }, ArrayBuffer, DataView, localStorage: { getItem: () => '1', setItem() {} },
-    navigator: { userAgent: 'Android', mediaSession: ms }, MediaMetadata: function (o) { Object.assign(this, o); }, S: { name: 'My Song' }, tp, location: { href: 'https://x.example/beta/index.html' }, projLabel: () => proj.label,
+    navigator: { userAgent: 'Android', mediaSession: ms }, MediaMetadata: function (o) { Object.assign(this, o); }, S: { name: 'My Song' }, tp, location: { href: 'https://x.example/beta/index.html', protocol: 'https:' }, projLabel: () => proj.label,
     tStop: () => { tp.on = false; ctx.bgPlay(false); }, playCtx() {}, pbLog: s => log.push(s), pbState: () => 'state', setTimeout: () => 0,
     document: { hidden: false, addEventListener() {} } });
   vm.runInContext(code.replace(/\/\* ===== END BACKGROUND PLAY$/, ''), ctx);
@@ -92,7 +92,7 @@ test('title (14 Nov): a project opened without a file handle shows the file name
   vm.runInContext('projLoose = null', R.ctx); R.ctx.msMeta(); assert.equal(R.ms.metadata.title, 'Song 1', 'new project (projSet drops it): the song name');
   assert.equal(R.ms.metadata.artist, 'Thunder Plus'); assert.ok(R.ms.metadata.artwork.every(a => /^https:\/\/x\.example\/beta\/icons\/plus-icon-\d+\.png/.test(a.src)), 'the app\'s own icons');
   // the wiring: every place that opens / replaces / renames refreshes it
-  assert.match(src, /projLoose = null;\n/); assert.match(src, /function projSet\([^)]*\)\{[^}]*projLoose = null/, 'projSet drops it');
+  assert.match(src, /let projLoose = null;\n/); assert.match(src, /function projSet\([^)]*\)\{[^}]*projLooseSet\(null, true\)/, 'projSet drops it (build 765: through projLooseSet, which also forgets the stored name)');
   assert.match(src, /t = \(projDirty \? '• ' : ''\) \+ \(\(typeof msTitle === 'function' && msTitle\(\)\) \|\| S\.name/, 'the window title is worked out from the same name as the notification');
   assert.match(src, /function projSet\([^)]*\)\{[\s\S]{0,700}?dirtyShow\(\)/, 'projSet refreshes the window title (Save as)');
 });

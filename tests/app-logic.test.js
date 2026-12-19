@@ -19,6 +19,8 @@ test('page logger: dedupes identical messages, caps a flood, survives odd inputs
   for (let i = 0; i < 1000; i++) c.tpLog('flood', 'msg' + i);
   assert.ok(warns.length <= 200 && c.tpLogs.length <= 200, 'a flood is capped at 200 (got ' + warns.length + ')');
   assert.equal(typeof on.error, 'function'); assert.equal(typeof on.unhandledrejection, 'function');
+  assert.equal(c.tpLogs.length, 200, 'the list holds the newest 200'); c.tpLog('late', 'after the flood'); assert.equal(c.tpLogs[c.tpLogs.length - 1].msg, 'after the flood', 'a new message is still recorded after 200 (audit A-1)');
+  c.tpLog('flood', 'msg0'); assert.equal(c.tpLogs[c.tpLogs.length - 1].msg, 'msg0', 'one that fell off the end can be recorded again');
   const before = warns.length; on.unhandledrejection({ reason: new Error('late') }); assert.equal(warns.length, before, 'the cap also holds for handler-driven logs');
 });
 
@@ -187,16 +189,16 @@ test('lazy worklets: the gate is phones only, every loader records itself, and e
   assert.match(src, /if \(wkLazy\(\) && !bassLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
   assert.match(src, /\(wkLazy\(\) \? wkLiveWanted\(\) : kit\.voices\.some\(\(v, i\) => v && isLivePad\(i\)\)\)/, 'tStart waits for the live engines only when the song plays a live pad');
   assert.match(src, /if \(ac === ctx && wkLazy\(\)\) wkLiveEnsure\(true\); return null;/, 'a live note without its module loads it and plays the render');
-  assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');
+  assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\) \|\| isClV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');
 });
 test('lazy worklets: the saved Sequencer default is not a pick on a phone (aset.corePick), and an explicit pick is honoured', () => {
   const src = H.read('index.html');
   assert.doesNotMatch(src, /corePick:\s*(true|1)\b/, 'not set by default');
   assert.match(src, /function coreWanted\(\)\{ return aset\.core === 'core' && \(!wkLazy\(\) \|\| !!aset\.corePick\); \}/);
-  assert.match(src, /aset\.core = v; aset\.corePick = true; asetSave\(\);/, 'the Settings handler marks the pick (as aset.latPick does)');
+  assert.match(src, /aset\.core = v; aset\.corePick = true; \}\n\s*asetSave\(\);/, 'the Settings handler marks the pick (as aset.latPick does)');
   assert.equal((src.match(/aset\.core === 'core'/g) || []).length, 1, 'only coreWanted reads the raw setting: every loader asks it');
   assert.match(src, /if \(coreWanted\(\) && core\.ready && !core\.bad && !\(o && o\.page\)\) coreStart\(/);
-  assert.match(src, /plays on the Page unless you pick Audio thread here/, 'the Sequencer row says so');
+  assert.match(src, /plays Classic unless you pick Tight timing here/, 'the Sequencer row says so');
   const c = sandbox({ aset: { core: 'core' }, wkLazy: () => true });
   vm.runInContext(cut('index.html', /function coreWanted\(\)\{[^\n]*\n/, 'coreWanted') + '\nthis.coreWanted = coreWanted;', c);
   assert.equal(c.coreWanted(), false, 'phone, saved default: Page');
@@ -269,7 +271,7 @@ function planOf(mods, cables, onTracks, NT = 16) {
   const S = { chainPatch: { format: 'chains.patch', modules: mods, cables }, chainOn: new Array(NT).fill(0) };
   for (const t of onTracks) S.chainOn[t - 1] = 1;
   const c = sandbox({ S, NT, int: (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }, busPlanVal: null, busPlanH: 0 });
-  vm.runInContext(cut('index.html', /function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut('index.html', /const chainsFeed = [^\n]*\n/, 'chainsFeed') + cut('index.html', /function busPlan\(\)\{[\s\S]*?\n\}\n/, 'busPlan') + '\nthis.plan=busPlan;', c);
+  vm.runInContext(cut('index.html', /function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut('index.html', /function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut('index.html', /const chainsFeed = [^\n]*\n/, 'chainsFeed') + cut('index.html', /function busPlan\(\)\{[\s\S]*?\n\}\n/, 'busPlan') + '\nthis.plan=busPlan;', c);
   const P = c.plan();
   // Host-realm copies (Array.from), not the vm's arrays: deepStrictEqual also compares prototypes, and a cross-realm array
   // has a different Array.prototype, which fails even when the contents are identical.
@@ -371,4 +373,15 @@ test('phone resync: kill switch, scope (phones only, Page sequencer, no take-ups
   assert.ok(pump.includes('rsTick(s)') && pump.indexOf('rsTick(s)') < pump.indexOf('PB.pg.re++'), 'the hold runs before the moved-on rule');
   assert.match(pump, /document\.hidden && !\(tp\.rsUntil > performance\.now\(\)\) \? 1\.2/, 'the hidden look-ahead stays short for a few seconds after a hold');
   assert.match(src, /held \$\{P\.rs \|\| 0\}× \(\$\{\(P\.rsS \|\| 0\)\.toFixed\(2\)\} s\)/, 'the report line counts holds');
+});
+
+/* ───────── new songs: 32-step patterns at 8 lines per beat (owner, 6 Dec); saved songs load as they were ───────── */
+test('a new empty song has 32-step patterns and LPB 8; a saved song without those fields still loads at 16 / LPB 4', () => {
+  const song = cut('index.html', /function freshSong\(\)\{[\s\S]*?\n\}\n/, 'freshSong');
+  assert.match(song, /lpb:8, ticks:TICKS, dlen:32, plen:new Array\(NPH\)\.fill\(32\)/, 'a new song: LPB 8, default pattern length 32 for the song and every pattern');
+  const c = sandbox({ NT: 16, NI: 4, NPH: 4, TICKS: 6, PERF_PARTS: 1, freshInst: () => ({}), freshMix: () => ({}), freshChainFx: () => ({}), mstPumpFresh: () => ({}), freshMst: () => ({}), freshPerf: () => ({}) });
+  vm.runInContext(song + '\nthis.S = freshSong();', c);
+  assert.equal(c.S.dlen, 32); assert.equal(c.S.lpb, 8); assert.ok(c.S.plen.length === 4 && c.S.plen.every(v => v === 32), 'every pattern is 32 steps');
+  const norm = cut('index.html', /  S\.lpb = clamp\(int\(j\.lpb, 4\), 1, 16\); S\.ticks = [^\n]*\n/, 'normSong timing line');
+  assert.match(norm, /int\(j\.lpb, 4\)/); assert.match(norm, /int\(j\.dlen, 16\)/, 'a saved song without these fields keeps the old 16 / LPB 4');
 });

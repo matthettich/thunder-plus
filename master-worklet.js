@@ -75,6 +75,11 @@ class Suppressor {
     // the delayed dry signal lines up with the processed one: both are N samples late
     this.dryL = new Float32Array(this.M); this.dryR = new Float32Array(this.M); this.dw = 0;
   }
+  reset(){   // switched back on: the rings and the overlap-add held the audio from when it went off (a ~50 ms replay)
+    for (const a of [this.inL, this.inR, this.olaL, this.olaR, this.outL, this.outR, this.dryL, this.dryR, this.pw, this.red, this.redS, this.env]) a.fill(0);
+    this.w = 0; this.cnt = 0; this.rd = 0; this.stage = 0; this.rdSnap = 0; this.dw = 0;
+  }
+
   set(p){ Object.assign(this.p, p); this.setFocus(); }
   setFocus(){
     const {lo, hi} = this.p, binHz = this.sr / this.N;
@@ -153,8 +158,8 @@ class Suppressor {
     for (let i = 0; i < N; i++){ const j = (this.rdSnap + this.D + i) % M; this.olaL[j] += reL[i] * w[i] * 0.5; this.olaR[j] += reR[i] * w[i] * 0.5; }
   }
   // the reduction now, in dB, as `bands` log-spaced bands from 20 Hz to 20 kHz (for the display)
-  bands(n){
-    const out = new Float32Array(n), binHz = this.sr / this.N;
+  bands(n, into){
+    const out = into || new Float32Array(n), binHz = this.sr / this.N;
     for (let b = 0; b < n; b++){
       const f0 = 20 * Math.pow(1000, b / n), f1 = 20 * Math.pow(1000, (b + 1) / n);
       const k0 = Math.max(1, Math.floor(f0 / binHz)), k1 = Math.min(this.K - 1, Math.max(k0, Math.ceil(f1 / binHz)));
@@ -218,6 +223,7 @@ class Limiter {
     this.h = [new Float32Array(4), new Float32Array(4)];   // last 4 samples per channel, for intersample peaks
   }
   set(p){ const old = this.p.look; Object.assign(this.p, p); if (this.p.look !== old) this.alloc(); }
+  reset(){ this.alloc(); this.env = 1; this.h[0].fill(0); this.h[1].fill(0); }   // switched back on: no replay of the audio from when it went off
   alloc(){
     const L = this.L = Math.max(1, Math.round(this.sr * this.p.look / 1000));
     this.dl = new Float32Array(L); this.dr = new Float32Array(L); this.di = 0;
@@ -305,6 +311,7 @@ class MasterProcessor extends AudioWorkletProcessor {
     this.on = {sup:false, comp:false, lim:false}; this.meters = o.meters !== false;
     this.L = new Float32Array(128); this.R = new Float32Array(128);
     this.inPk = 0; this.outPk = 0; this.tpMax = 0; this.compGr = 0; this.n = 0; this.zr = 0; this.sk = 0;
+    this.mtBands = new Float32Array(48);   // the suppressor display's band array, made once
     if (o.set) this.apply(o.set);
     this.port.onmessage = e => { const d = e.data || {}; if (d.set) this.apply(d.set); if (d.resetPeak) this.tpMax = 0; if (d.dispose) this.dead = true; };
   }
@@ -312,9 +319,9 @@ class MasterProcessor extends AudioWorkletProcessor {
     // A NaN / Infinity setting (or a compressor ratio of 0 or less) would poison a stage's state for good, so such a value is
     // ignored and the stage keeps its previous one. Finite settings go through unchanged.
     const fin = o => { const r = {}; for (const k in o){ const v = o[k]; if (typeof v !== 'number' || (v - v) === 0) r[k] = v; } return r; };
-    if (s.sup){ this.on.sup = !!s.sup.on; const u = fin(s.sup); if (!(u.lo > 0)) delete u.lo; if (!(u.hi > 0)) delete u.hi; this.sup.set(u); }   // (lo / hi go through log2 in setFocus: zero or less is kept out too)
+    if (s.sup){ const was = this.on.sup; this.on.sup = !!s.sup.on; if (this.on.sup && !was) this.sup.reset(); const u = fin(s.sup); if (!(u.lo > 0)) delete u.lo; if (!(u.hi > 0)) delete u.hi; this.sup.set(u); }   // (lo / hi go through log2 in setFocus: zero or less is kept out too)
     if (s.comp){ this.on.comp = !!s.comp.on; const c = fin(s.comp); if (!(c.ratio > 0)) delete c.ratio; this.comp.set(c); }
-    if (s.lim){ const was = this.on.lim; this.on.lim = !!s.lim.on; this.lim.set(fin(s.lim)); if (this.on.lim && !was) this.zr = 0; }   // (review: a limiter switched on must run its lookahead empty before the silence shortcut may freeze it)
+    if (s.lim){ const was = this.on.lim; this.on.lim = !!s.lim.on; this.lim.set(fin(s.lim)); if (this.on.lim && !was){ this.zr = 0; this.lim.reset(); } }   // (review: a limiter switched on must run its lookahead empty before the silence shortcut may freeze it)
   }
   process(inputs, outputs){
     if (this.dead) return false;   // replaced by a new chain: let the browser collect this node
@@ -354,7 +361,7 @@ class MasterProcessor extends AudioWorkletProcessor {
       if ((this.n += n / 128) >= Math.round(sampleRate / 128 / 20)){
         this.n = 0;
         this.port.postMessage({meter:{inPk:this.inPk, outPk:this.outPk, tp:this.tpMax, inLu:this.inLu.shortTerm(), outLu:this.outLu.shortTerm(),
-          load:this.load || 0, comp:this.compGr, compIn:this.on.comp ? this.comp.detMax : -200, lim:this.on.lim ? linToDb(this.lim.grMin) : 0, sup:this.on.sup ? this.sup.bands(48) : null}});
+          load:this.load || 0, comp:this.compGr, compIn:this.on.comp ? this.comp.detMax : -200, lim:this.on.lim ? linToDb(this.lim.grMin) : 0, sup:this.on.sup ? this.sup.bands(48, this.mtBands) : null}});   // (bands fills one kept array; postMessage copies it. The small message object stays fresh: reusing it would also change what a recorder holding the message sees)
         this.inPk = 0; this.outPk = 0; this.compGr = 0; this.lim.grMin = 1; this.comp.detMax = -200;
       }
     }

@@ -188,5 +188,5 @@ test('F3: SYNC TO LINES also writes the nearest whole BEATS for a build without 
 
 test('F2: a recorder take kept into a slot on another engine restores the Layers tune first; F6: the audio-thread line is calm', () => {
   assert.match(src, /if \(eng\)\{ v\.engine = 'layers'; if \(typeof v\.tuneL === 'number'\) v\.tune = v\.tuneL; \}/);
-  assert.match(src, /On the Audio thread sequencer the sample plays unsynced for now; that is being worked on\./); assert.doesNotMatch(src, /known open bug: sliced/);
+  assert.match(src, /With Tight timing the sample plays unsynced for now; that is being worked on\./); assert.doesNotMatch(src, /known open bug: sliced/);
 });

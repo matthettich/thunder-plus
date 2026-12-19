@@ -26,6 +26,6 @@ test('the control bar STOP is lit by the bar\'s own on state, in the thin bar an
   assert.match(src, /sb\.classList\.toggle\('on', tp\.on\)/, 'the song button still gets "on" while playing (what it does is unchanged)');
 });
 test('the skins\' own PLAYING accents still reach the control bar STOP (IDM, IDM pink, IDM pink & green)', () => {
-  for (const k of ['idm', 'idmpink', 'idmpg']) assert.ok(rules.some(([s, b]) => s.includes('data-skin="' + k + '"') && s.includes('.tcmd button[data-c=song]') && /background:/.test(b)), k);
+  for (const k of ['idm', 'idmpink', 'idmpg']) assert.ok(rules.some(([s, b]) => s.includes('data-skin="' + k + '"') && s.includes('.tcmd.tpon button[data-c=song]') && /background:/.test(b)), k);
 });
 

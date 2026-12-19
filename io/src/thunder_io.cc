@@ -85,7 +85,8 @@ static ma_result SharedCtx(napi_env env) {
 struct Rec {
   bool hasIn, hasOut;
   ma_device_info in, out;  // the enumeration entries (ids, names, defaults)
-  ma_uint32 inCh, outCh;   // widest channel count seen (2 = unknown)
+  ma_uint32 inCh, outCh;   // widest channel count seen (0 = none, or unknown: see inUnk / outUnk)
+  bool inUnk, outUnk;      // the count could not be read: inCh / outCh are 0, NOT a guessed 2 (I-2)
   ma_uint32 rates[64 * 2];
   int nRates;
 };
@@ -96,11 +97,14 @@ static void AddRate(Rec* r, ma_uint32 hz) {
   if (r->nRates < (int)(sizeof(r->rates) / sizeof(r->rates[0]))) r->rates[r->nRates++] = hz;
 }
 
-// Reads nativeDataFormats of one side. Channel count 0 means "any" in miniaudio: unknown, reported as 2.
-static ma_uint32 ReadSide(ma_context* ctx, ma_device_type type, const ma_device_info* e, Rec* r) {
+// Reads nativeDataFormats of one side. Channel count 0 means "any" in miniaudio: unknown. Unknown is reported as 0 with *unk set
+// (never a guessed 2: the page would offer 2 inputs of a 28-input interface as if that were real, I-2). openInput's
+// `channels` is the authoritative count once a device is open.
+static ma_uint32 ReadSide(ma_context* ctx, ma_device_type type, const ma_device_info* e, Rec* r, bool* unk) {
   ma_device_info info;
   memset(&info, 0, sizeof(info));
-  if (ma_context_get_device_info(ctx, type, &e->id, &info) != MA_SUCCESS) return 2;
+  *unk = false;
+  if (ma_context_get_device_info(ctx, type, &e->id, &info) != MA_SUCCESS) { *unk = true; return 0; }
   ma_uint32 ch = 0;
   bool any = false;
   for (ma_uint32 i = 0; i < info.nativeDataFormatCount && i < 64; i++) {
@@ -108,7 +112,8 @@ static ma_uint32 ReadSide(ma_context* ctx, ma_device_type type, const ma_device_
     if (c == 0) any = true; else if (c > ch) ch = c;
     AddRate(r, info.nativeDataFormats[i].sampleRate);
   }
-  if (ch == 0) ch = (any || info.nativeDataFormatCount == 0) ? 2 : ch;
+  if (ch == 0) *unk = true;   // "any" only, or no formats listed
+  (void)any;
   return ch;
 }
 
@@ -150,8 +155,8 @@ static napi_value Fail(napi_env env, const char* what, ma_result res) {
 }
 
 // devices([{backend:'null'}]) -> [{id, inId, outId, name, backend, inputs, outputs, rates, isDefaultIn, isDefaultOut}]
-//   inputs / outputs: the widest channel count the device reports on that side, 0 when it has no such side, 2 when
-//   miniaudio says "any" or cannot tell. A capture and a playback entry are one record only when both the name and the raw
+//   inputs / outputs: the widest channel count the device reports on that side, 0 when it has no such side or the count
+//   is unknown (miniaudio says "any" or cannot tell): then inputsUnknown / outputsUnknown is true (I-2, never a guessed 2). A capture and a playback entry are one record only when both the name and the raw
 //   device id bytes are equal; if unsure they stay separate. id is inId when there is a capture side, else outId.
 static napi_value Devices(napi_env env, napi_callback_info info) {
   size_t argc = 1;
@@ -230,8 +235,9 @@ static napi_value Devices(napi_env env, napi_callback_info info) {
   const char* backendName = ma_get_backend_name(ctx->backend);
   for (size_t i = 0; i < n; i++) {
     Rec* rc = &recs[i];
-    rc->inCh = rc->hasIn ? ReadSide(ctx, ma_device_type_capture, &rc->in, rc) : 0;
-    rc->outCh = rc->hasOut ? ReadSide(ctx, ma_device_type_playback, &rc->out, rc) : 0;
+    rc->inUnk = rc->outUnk = false;
+    rc->inCh = rc->hasIn ? ReadSide(ctx, ma_device_type_capture, &rc->in, rc, &rc->inUnk) : 0;
+    rc->outCh = rc->hasOut ? ReadSide(ctx, ma_device_type_playback, &rc->out, rc, &rc->outUnk) : 0;
     qsort(rc->rates, (size_t)rc->nRates, sizeof(ma_uint32), CmpU32);
 
     napi_value o, v, rates;
@@ -249,6 +255,8 @@ static napi_value Devices(napi_env env, napi_callback_info info) {
     napi_set_named_property(env, o, "backend", v);
     SetNum(env, o, "inputs", rc->inCh);
     SetNum(env, o, "outputs", rc->outCh);
+    SetBool(env, o, "inputsUnknown", rc->inUnk);    // true: `inputs` is 0 because the count could not be read
+    SetBool(env, o, "outputsUnknown", rc->outUnk);
     napi_create_array_with_length(env, (size_t)rc->nRates, &rates);
     for (int k = 0; k < rc->nRates; k++) {
       napi_create_double(env, rc->rates[k], &v);

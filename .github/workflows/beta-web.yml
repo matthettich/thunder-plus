@@ -26,6 +26,8 @@ jobs:
       - name: Copy the beta branch into beta/
         run: |
           git fetch origin beta
+          # (audit R-2: a "main has app commits beta lacks" guard was tried and removed: beta -> main merges / squashes are commits beta lacks, so it refused every publish. Deferred.)
+          # GUARD (audit R-1): the stamp names a real commit; a push pins the sha that triggered the run (a later push has its own run)
           bash tools/make-channel.sh origin/beta beta thunderbeta- beta
       - name: Commit to main (beta/ only)
         run: |
