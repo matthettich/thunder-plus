@@ -31,6 +31,8 @@ for (const [name, opts, cls] of [['computer 1440x900', { width: 1440, height: 90
       await app(p, `setView('synth'); 0`); await p.waitForTimeout(500);
       await p.click('#vPre'); await p.waitForTimeout(500);
       assert.equal(await p.locator('.pbs.' + cls).count(), 1);
+      assert.equal(await p.locator('.pscope .seg button.on').textContent(), 'Engine', 'an engine with presets of its own opens on them (19 Dec, engine-aware presets)');
+      await p.locator('.pscope .seg button', { hasText: 'Pad' }).click(); await p.waitForTimeout(500);
       assert.match(await p.locator('.pscl').first().textContent(), /Replaces everything on this pad/);
       const sc = await p.$$eval('.pscope .seg button', bs => bs.map(b => [b.textContent, b.disabled]));
       assert.deepEqual(sc, [['Pad', false], ['Engine', false], ['Layer', true], ['Kit', false]], 'Tone drum pad: Layer is greyed');
