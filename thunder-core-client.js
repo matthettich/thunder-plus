@@ -484,7 +484,7 @@
         lastRun = null;
         engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown(); lpAsk();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
-        MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
+        MET.sent = null; LL.sent = null; IFD.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
         var rate = m.sr && m.sr > 0 && m.sr !== NC.sr; if (rate) NC.sr = m.sr;
         if (rate) { try { host.prerender && host.prerender(); } catch (e) { /* ignore */ } }
@@ -1068,6 +1068,20 @@
     var v = w ? 1 : 0; if (!force && LL.sent === v) return;
     LL.sent = v; send({ t: 'lowlat.set', on: v });
   }
+  /* FADE OUT WHEN IDLE (hello caps.idleFade; native live.h thunder_live_idle_fade): the page's wish host.idleFade() (seconds: 0 Off, 30, 60, 300; 0 too while the page is recording or monitoring) goes as ONE
+     `idlefade.set {s}` when it differs from the last one sent (at every watch tick, at once from Settings by NC.idleFadeSync(), and again after the engine is rebuilt). The same message sent again is
+     the engine's "the user did something" ping: NC.idleTouch(), from the page's key / pointer / touch / MIDI listeners, at most once a second (the engine also sees its own notes, plays and MIDI).
+     With the song stopped and no input for s seconds the engine fades its output out over 2 s and puts its effects to sleep; any input brings it back at once. A shell without caps.idleFade is never sent it. */
+  var IFD = { sent: null, t: 0 };
+  function idleFadeCap() { return !!(NC.on && NC.caps && NC.caps.idleFade === true); }
+  function ifNote(touch) {
+    if (!idleFadeCap() || !tc || down()) return;
+    var w; try { w = host && typeof host.idleFade === 'function' ? host.idleFade() : null; } catch (e) { w = null; }
+    if (w === null || w === undefined) return;
+    var v = Math.max(0, Math.round(+w) || 0), now = Date.now();
+    if (IFD.sent === v && !(touch && now - IFD.t >= 1000)) return;
+    IFD.sent = v; IFD.t = now; send({ t: 'idlefade.set', s: v });
+  }
   /* MIDI CLOCK FOLLOW (hello caps.clockFollow; native live.h section 10, docs/port/CLOCK-FOLLOW-NOTES.md "`clock.follow {on}`" on `native`): `clock.follow {on:true}` is sent while ALL hold: the shell says caps.clockFollow, the page's
      MIDI clock in setting is on (host.clkIn()), native is the wanted engine (wanted()), nothing else forces the old engine (host.blocked()), and the song's latest settled fit is ok (it would play natively). It does NOT wait for a play:
      the external Start must reach the core itself (the shell stops sending clock bytes to the page while follow is on), so the core starts the play as the clock's slave. `{on:false}` as soon as any of them stops holding (the setting off, a
@@ -1420,7 +1434,7 @@
     try { host.chTelIn({ mods: ar(m.mods), shows: ar(m.shows), jacks: ar(m.jacks), byp: ar(m.byp) }); } catch (e) { log('native core client: chTelIn failed', e); }
   }
   function mtrNote(force) {
-    ckNote(); metNote(false); llNote(false); chTelNote();
+    ckNote(); metNote(false); llNote(false); ifNote(false); chTelNote();
     if (!mtrAny() || !tc || down()) return;   // (an engine that is down hears nothing: engine {up:true} sends it all again)
     var sg = mtrSig(mtrState());
     if (!force && sg === MTR.sig) return;
@@ -1435,7 +1449,7 @@
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
     MTR.sent = sg; NT.wants++; if (m.notes) NT.wantNotes++; if (m.fx.length || m.dyn.length) NT.wantFx++; send(m);
   }
-  function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; CK.sent = false; LF.sent = false; LF.keep = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
+  function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; IFD.sent = null; CK.sent = false; LF.sent = false; LF.keep = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
     var i = list.indexOf(tr);
     if (on) { if (list.length === 1 && i === 0) return false; list.length = 0; list.push(tr); return true; }   // ONE track at a time (ruling 3)
@@ -1542,6 +1556,11 @@
   /** LOW LATENCY (live): the engine has it (hello caps.lowLat): Settings shows its row. lowLatSync sends a changed setting at once (the engine takes it at the next PLAY). */
   NC.lowLatOk = function () { return lowLatCap(); };
   NC.lowLatSync = function () { llNote(false); };
+  /** FADE OUT WHEN IDLE: the engine has it (hello caps.idleFade). idleFadeSync sends a changed setting at once; idleTouch is the user-input ping. */
+  NC.idleFadeOk = function () { return idleFadeCap(); };
+  NC.idleFadeSync = function () { ifNote(false); };
+  NC.idleTouch = function () { ifNote(true); };
+  try { if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('tp-input', function () { ifNote(true); }); } catch (e) { /* ignore */ }   // the page's key / pointer / touch / MIDI ping (idleFadeWake)
   /** REC-NATIVE: the engine can play the REC count-in (`play` {ci}: hello caps.countIn, which needs the engine's click, caps.metro). False: the page keeps handing a count-in PLAY to the old engine. */
   /** MIDI CLOCK FOLLOW: the shell can follow the external clock on the native engine (hello caps.clockFollow): the page lifts its "MIDI clock follow needs the old engine" block. clockFollowSync sends a changed state at once (the setting toggled while a native PLAY runs). */
   NC.clockFollowOk = function () { return clockFollowCap() && !!tc; };
