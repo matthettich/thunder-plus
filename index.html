@@ -3744,6 +3744,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="audrow" id="audOutRow" title="Where everything plays: the synth, the tracker and previews"><span>Output</span><span id="audWebOut"><select id="audOut" aria-label="Audio output device"><option value="">System default</option></select>
         <button class="sm" id="audNames" hidden>Show names</button><button class="sm" id="audTest" title="Plays a short beep through the output">Test</button></span><select id="naOut" aria-label="Desktop audio output device" title="The interface the desktop app plays through. System default follows the computer’s choice" hidden></select></div>
       <div class="audrow" title="The overall volume after the tracker’s master"><span>Volume</span><input type="range" id="audLvl" min="0" max="100" step="1" aria-label="Output volume"><output id="audLvlV"></output></div>
+      <div class="segrow" id="idleFadeRow" title="With the song stopped and nothing played, pressed or received for this long, the output fades to silence over 2 seconds and the effects go to sleep, so an effect that keeps making a little noise cannot run for hours. Any key, pad, touch, MIDI note or PLAY brings it back at once. Never while playing, recording or monitoring"><span>Fade out when idle</span><div class="seg" id="segIdleFade"></div></div>
       <h3>Format</h3>
       <div class="segrow" id="audRateRow" title="Device uses the output’s own rate. Changes when audio restarts"><span>Sample rate</span><div class="seg" id="segARate"></div><select id="naRate" aria-label="Sample rate (the device’s own rates)" title="Only the rates this device runs at, or Device (its own current rate). Any other rate would be converted, which makes the timing uneven" hidden></select></div>
       <div class="segrow" id="audBufRow" title="Lowest answers the pads fastest; Safest uses a bigger buffer if you hear crackles. Changes when audio restarts. On the desktop app: frames per audio callback, Device keeps the interface’s own buffer (smaller answers faster; larger is safer)"><span>Audio buffer</span><div class="seg" id="segLat"></div><select id="naBuf" aria-label="Audio buffer size" hidden></select></div>
@@ -10004,7 +10005,7 @@ const Lc = () => V().layers[V().sel];
 // Output device, level, latency and sample rate. Latency and rate are fixed when the AudioContext is made,
 // so changing them asks for a restart; the output device and level change live.
 const AUK = 'thunderplus-audio-v1';
-const aset = (() => { const d = {sink:'', lat:'interactive', rate:0, vol:90, psLive:'auto', pdc:false, core:'core', link:false, linkSync:true, inEngine:'auto', midiEngine:'native'};   // midiEngine: NATIVE MIDI (desktop app, helper phase B), 'native' or 'browser' (Web MIDI)   // link, linkSync: ABLETON LINK (desktop app), off by default   // core: THUNDER CORE, 'core' (default from build 362, owner) or 'page' (the old pump)   // psLive: …PUMP SYNTHS live, 'auto' or 'render' (this device)
+const aset = (() => { const d = {sink:'', lat:'interactive', rate:0, vol:90, psLive:'auto', pdc:false, core:'core', link:false, linkSync:true, inEngine:'auto', midiEngine:'native', idleFade:60};   // idleFade: FADE OUT WHEN IDLE, seconds (0 Off, 30, 60, 300)   // midiEngine: NATIVE MIDI (desktop app, helper phase B), 'native' or 'browser' (Web MIDI)   // link, linkSync: ABLETON LINK (desktop app), off by default   // core: THUNDER CORE, 'core' (default from build 362, owner) or 'page' (the old pump)   // psLive: …PUMP SYNTHS live, 'auto' or 'render' (this device)
   try { const o = JSON.parse(localStorage.getItem(AUK) || '{}'); return Object.assign(d, o && typeof o === 'object' ? o : {}); } catch(e){ return d; } })();
 // Latency: what the person picked, else Balanced in the Mobile setup (phones click at Lowest when busy) and Lowest on desktop.
 // The desktop app starts on Balanced too (owner, 31 Oct: playback stuttered in the desktop app and not in the browser on the
@@ -10124,6 +10125,7 @@ function audio(){
     prerender();   // ensure() re-renders only the pads whose rate differs from this context's
   }
   if (ctx.state !== 'running' && ctx.state !== 'closed' && !rkKick){ bgSus = false; ctx.resume().catch(() => {}); }   // (RUNAWAY KICK: not while its short pause runs) (10 Nov: not only 'suspended': newer Chrome reports 'interrupted' after a call or a device switch)
+  idleFadeWake();   // FADE OUT WHEN IDLE: the output is back before the sound is voiced
   bgArm(); hmWake(); idleWake();   // BATTERY: a sound restarts the hidden-idle countdown and wakes the header meter and the sleeping timers at once
   return ctx;
 }
@@ -17829,7 +17831,7 @@ async function audRefresh(){
   $('audNames').hidden = !sinkOk || !audDevs.length || audDevs.every(d => d.label);
   if (!sinkOk) $('audOutRow').title = 'This browser can’t pick the output. On Android, use the system’s media output switcher or plug in the interface. On a computer, Chrome, Edge and the desktop app can choose it here.';
   $('audLvl').value = aset.vol; audLvlShow();
-  updLat(); updARate(); updPdc(); lowLatRow(); audRestartRow(); audStatus(); natAudSync();
+  updLat(); updIdleFade(); updARate(); updPdc(); lowLatRow(); audRestartRow(); audStatus(); natAudSync();
 }
 function audLvlShow(){ const v = aset.vol; $('audLvlV').textContent = v <= 0 ? '−∞ dB' : (20 * Math.log10(v / 100)).toFixed(1) + ' dB'; }
 function audRestartRow(){ const need = !!((ctx && aLive && (aLive.lat !== latOf() || aLive.rate !== aset.rate)) || NOWK !== !!aset.noWk); $('audRestartRow').hidden = !need; if (need){ const adv = $('audAdv'); if (adv) adv.open = true; } }   // (Apply (reload) sits in Advanced: it opens by itself when a change needs it)
@@ -17941,6 +17943,7 @@ function natAudInit(){   // the client calls this once the shell's hello is answ
   natAudSync();
   if (natMidi() && (midi.want || midi.on) && !midi.access) connectMidi();   // (the start-up connect ran before the shell answered)
 }
+const updIdleFade = makeSeg($('segIdleFade'), [[0, 'Off'], [30, '30 s'], [60, '1 min'], [300, '5 min']], () => aset.idleFade, v => { aset.idleFade = v; asetSave(); idleFadeBump(); try { window.dispatchEvent(new Event('tp-input')); } catch(e){ tpLog('idle fade', e); } });
 const updLat = makeSeg($('segLat'), [['interactive', 'Lowest'], ['balanced', 'Balanced'], ['playback', 'Safest']], () => latOf(), v => { aset.lat = v; aset.latPick = true; asetSave(); audRestartRow(); });
 // LATENCY COMPENSATION (owner, 1 Nov): this device's choice (AUTO by default since build 615); the live player re-times at once.
 // (3 Nov, ports table pass: a switch, not an Off / On pair; makeCk is makeSeg for one checkbox.)
@@ -19777,6 +19780,7 @@ function clkFrom(src){
 }
 function onMidi(e, src){
   const [st, d1, d2] = e.data; if (!st) return;
+  idleFadeWake();   // FADE OUT WHEN IDLE: any MIDI message is input
   src = src || '';
   if (st >= 0xF8){ if (st !== 0xFE && st !== 0xFF && clkFrom(src)) clkIn(st, e.timeStamp || performance.now()); return; }   // clock, Start, Continue, Stop
   if (st === 0xF2){ if (clkFrom(src)) mx.inSpp = (d1 & 127) | ((d2 & 127) << 7); return; }   // Song Position Pointer (16ths), for Continue
@@ -23350,7 +23354,7 @@ class ThunderFx extends AudioWorkletProcessor {
       // On or off: the slot's own setting, unless an FXO switch is holding it. Changes fade over 5 ms.
       const sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1, tg = (sv < -0.5 ? s.on : sv > 0.5) ? 1 : 0;
       // …PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
-      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
+      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ const gs = s.clk || pqOn ? 0 : this.gateIn(s, n, tr); if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); } } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
       if (s.g === undefined) s.g = tg;
       if (!tg && s.g <= 0){ if (s.js && s.js.feed){ tr.sw = sv; s.js.feed(this.L, this.R, n, tr); } return; }
       const fade = s.g !== tg; if (fade){ this.dL.set(this.L); this.dR.set(this.R); }
@@ -23358,7 +23362,8 @@ class ThunderFx extends AudioWorkletProcessor {
       const lvm = this.tel && !s.def && !s.js && (s.t === 7 || s.t === 26 || s.t === 28);
       if (lvm){ const a = this.pk(n); if (!(s.lip > a)) s.lip = a; }
       if (fade){ s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep (review, #130)
-      tr.sw = sv; if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr);   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+      const gs = fade ? this.gateOff(s) : this.gateIn(s, n, tr);   // IDLE GATE: a slot whose input has been silent for a long time with the clock stopped fades out and rests, whatever it is still making (noise, DC, a feedback loop)
+      tr.sw = sv; if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); }   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
       if (lvm){ const a = this.pk(n); if (!(s.lop > a)) s.lop = a; }
       if (fade){ const L = this.L, R = this.R, d = 1 / (sampleRate * 0.005); let g = s.g;
         for (let k = 0; k < n; k++){ g = tg ? Math.min(1, g + d) : Math.max(0, g - d); L[k] = this.dL[k] + (L[k] - this.dL[k]) * g; R[k] = this.dR[k] + (R[k] - this.dR[k]) * g; }
@@ -23492,6 +23497,28 @@ class ThunderFx extends AudioWorkletProcessor {
     for (let k = 0; k < n; k++){ bl[w] = L[k]; br[w] = R[k]; rL[k] = bl[r]; rR[k] = br[r]; if (++w === m) w = 0; if (++r === m) r = 0; }
     D.w = w;
   }
+  /* IDLE GATE (19 Dec, owner: a track "kept making a slight noise for a long time" after the song stopped). Some effects never fall silent on silent
+     input: Vintage sampler and Degrade (their hiss and hum), Vinyl and pump CRUSH (their own crackle), Lo-fi / DeRez2 (a DC offset of about 1e-2 from
+     the dither-level input), Cabinet (a limit cycle at -74 dB), Tape at high settings, a feedback loop held at self-oscillation. slotNap waits for
+     output under 1e-9 for 30 s, so they never napped, and the node's own sleep (output under 1e-6) and the page's idle sleep (master under -80 dB)
+     never came either. Now: with the clock stopped and this slot's INPUT under 1e-6 for 20 s (a 12 s reverb is -100 dB by then) it fades its
+     output out over 1 s and rests (zeros, not run); input over 1e-6 or the clock running wakes it at once. Never for the tempo-locked cores
+     (Retrigger, Step gate, Flex, Grains, Scramble, Glitch: they hold and loop by design). A playing song is never touched. */
+  gateOff(s){ s.gq = 0; if (s.gz || s.gm < 1){ s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
+  gateIn(s, n, tr){
+    if (s.js && (s.jt === 93 || s.jt === 94 || s.jt === 95 || (s.jt >= 100 && s.jt <= 102))) return 0;
+    const bp = tr.bp;
+    if (s.gm === undefined){ s.gm = 1; s.gq = 0; s.gz = false; }
+    if (s.clk || !bp || (bp[0] >= 0 && bp[bp.length - 1] >= 0)) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
+    const L = this.L, R = this.R; let ip = 0;
+    for (let k = 0; k < n; k++){ const a = L[k] < 0 ? -L[k] : L[k], b = R[k] < 0 ? -R[k] : R[k]; if (a > ip) ip = a; if (b > ip) ip = b; }
+    if (ip >= 1e-6) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
+    if ((s.gq += n) < sampleRate * 20) return 0;
+    if (s.gz) return 2;
+    s.gm -= n / sampleRate; if (s.gm <= 0){ s.gm = 0; s.gz = true; return 2; }
+    return 1;
+  }
+  gateRamp(s, n){ const L = this.L, R = this.R, g1 = s.gm, g0 = Math.min(1, g1 + n / sampleRate); for (let k = 0; k < n; k++){ const g = g0 + (g1 - g0) * (k + 1) / n; L[k] *= g; R[k] *= g; } }
   slotNap(s, n, tr){
     if (s.nn === undefined) s.nn = /vinyl|pcrush/.test(String(s.key));
     if (s.nn){ this.slotRun(s, n, tr); return; }
@@ -27675,6 +27702,7 @@ const ncSongHost = () => ({
   // NC (build 724): the metronome click is rendered by the engine on a native run; its setting as the page has it (the client sends it when it changes, and before PLAY)
   metro:() => ({on:metOn(), lvl:clamp(recS.lvl, 0, 100) / 100}),
   clkIn:() => !!midi.clkIn,   // MIDI CLOCK FOLLOW: the client sends clock.follow {on} while the native engine plays and this is on (only with hello caps.clockFollow)
+  idleFade:() => idleFadeBusy() ? 0 : (aset.idleFade | 0),   // FADE OUT WHEN IDLE: the client sends it as idlefade.set (only with hello caps.idleFade); 0 while recording or monitoring
   lowLat:() => lowLatOn(),   // LOW LATENCY (live): the client sends it as lowlat.set (only with hello caps.lowLat)
   notesWant:() => !document.hidden && tp.on && tp.nc && (view === 'synth' || (view === 'tracker' && inlWant())),
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
@@ -27889,6 +27917,36 @@ document.addEventListener('visibilitychange', () => {
   if (bgSus){ bgSus = false; if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }   // (10 Nov: 'interrupted' too)
   if ((lpOn || IDLE_SLEEP) && ctx) bgSusT = setTimeout(bgIdle, bgWait());
 });
+/* FADE OUT WHEN IDLE (19 Dec, owner: a track kept making a slight noise for a long time after the song stopped, and the engine's own idle sleep
+   never came because it needs the master under -80 dB). aset.idleFade seconds (0 Off, 30, 60 = default, 300) after the last key, pad, touch, MIDI
+   message, sound or PLAY with the song stopped, the output fades to silence over 2 s and, once faded, the engine sleeps the same way as the idle
+   sleep above (ctx.suspend: every effect chain stops with it; the track-FX nodes' idle gate does the same inside a running engine). Input of any
+   kind (idleFadeWake: the page's listeners and audio()) puts the output back at once, before the note is voiced. Never while playing, rendering,
+   recording or monitoring, with MIDI clock in, or notes held. lastIn is any input; lastSnd / audioWake are the sound's own. */
+var idleFadeT = 0, idleFaded = false, idleFadeS = 2, lastIn = performance.now();
+function idleFadeWake(){
+  lastIn = performance.now(); try { window.dispatchEvent(new Event('tp-input')); } catch(e){ tpLog('idle fade', e); }   // (the native-engine client listens: it pings the engine)
+  if (idleFaded){ idleFaded = false; try { if (master){ master.gain.cancelScheduledValues(0); master.gain.value = clamp(aset.vol, 0, 100) / 100; } } catch(e){ tpLog('idle fade', e); } }
+  if (!idleFadeT && ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50);
+}
+function idleFadeBump(){ clearTimeout(idleFadeT); idleFadeT = 0; if (idleFaded) idleFadeWake(); else if (ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50); }
+function idleFadeBusy(){ try { return !!(tp.on || rendering || midi.clkIn || midiHeld.size || kb.held.size || synHeld.some(Boolean)
+  || (typeof RCD !== 'undefined' && (RCD.on || RCD.sync || RCD.mon || RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size) || sndPH.length); } catch(e){ return true; } }
+function idleFadeCheck(){
+  idleFadeT = 0;
+  const S_ = aset.idleFade; if (!ctx || !master || !(S_ > 0) || ctx.state !== 'running' || idleFaded) return;
+  const left = Math.max(lastIn, lastSnd, audioWake) + S_ * 1000 - performance.now();
+  if (idleFadeBusy()){ lastIn = performance.now(); idleFadeT = setTimeout(idleFadeCheck, S_ * 1000 + 50); return; }
+  if (left > 0){ idleFadeT = setTimeout(idleFadeCheck, left + 50); return; }
+  idleFaded = true;
+  try { const g = master.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + idleFadeS); } catch(e){ tpLog('idle fade', e); }
+  try { pbLog('output faded after ' + S_ + ' s idle'); } catch(e){ tpLog('idle fade', e); }
+  setTimeout(() => {   // faded: put the engine to sleep as the idle sleep does (not with the screens / devices it refuses: they keep it awake, silent)
+    if (!idleFaded || !ctx || ctx.state !== 'running') return;
+    if (!idleFadeBusy() && !idleHold() && !bgSus){ bgSus = true; ctx.suspend().catch(() => { bgSus = false; }); }
+  }, idleFadeS * 1000 + 150);
+}
+for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(ev, () => idleFadeWake(), {capture:true, passive:true});
 /* DEVICE RECOVERY (10 Nov): the output goes away or changes (interface unplugged, the system switches its default, the computer
    sleeps and wakes) and nothing reopened it: silent until a reload. devRecover(why) is the one place that puts it right, from
    'devicechange', a context that stopped by itself, the context's 'sinkchange', a wake (a jump in the clock, the desktop app's
