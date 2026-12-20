@@ -23,11 +23,11 @@ test('split: default 48 %, saved as a fraction, junk falls back; clamp keeps 120
   assert.equal(p.fgdClamp(20, 380, 60, 14), 120); assert.equal(p.fgdClamp(300, 380, 60, 14), 234); assert.equal(p.fgdClamp(180, 380, 60, 14), 180);
   assert.equal(p.fgdClamp(50, 200, 60, 14), 120, 'a tiny column: the dock minimum wins');
 });
-test('Settings: ARRANGE DOCK row right after UNFOLDED LAYOUT, also in the Screen › Size tree; OFF / FX / MOD / MIX, default 0', () => {
-  assert.match(src, /\{l:'ARRANGE DOCK', opts:true, get:\(\) => FGD_MODES\.indexOf\(fgdMode\), set:v => setFgDock\(FGD_MODES\[v\]\), tap:[^\n]*min:0, max:3, d:0, fmt:v => FGD_MODES\[v\]\.toUpperCase\(\)/);
+test('Settings: ARRANGE DOCK row right after UNFOLDED LAYOUT, also in the Screen › Size tree; OFF / FX / MOD / MIX / CHN, default 0', () => {
+  assert.match(src, /\{l:'ARRANGE DOCK', opts:true, get:\(\) => FGD_MODES\.indexOf\(fgdMode\), set:v => setFgDock\(FGD_MODES\[v\]\), tap:[^\n]*min:0, max:4, d:0, fmt:v => FGD_MODES\[v\]\.toUpperCase\(\)/);
   const a = src.indexOf("l:'UNFOLDED LAYOUT'"), b = src.indexOf("l:'ARRANGE DOCK'"), c = src.indexOf("l:'FLEX WITH ARRANGE'"); assert.ok(a > 0 && b > a && c > b);
   assert.match(src, /'PASSPORT LAYOUT', 'UNFOLDED LAYOUT', 'ARRANGE DOCK', 'FLEX WITH ARRANGE'\]/);
-  assert.match(src, /FGD_MODES = \['off', 'fx', 'mod', 'mix'\]/);
+  assert.match(src, /FGD_MODES = \['off', 'fx', 'mod', 'mix', 'chn'\]/);
 });
 test('wiring: the dock is last in #tArr and hidden by default; the draw and paintMeters hooks; only Flat grip (ufActive), only beside the screen', () => {
   assert.match(src, /\n\.fgdock\{display:none\}/);
@@ -137,7 +137,7 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
 test('build 836 / 840 source: boxed dock, measured lift, focus frame above the dock, effect animations through the FX bar renderers', () => {
   const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */'), fg = src.slice(a, b);
   assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 0 var\(--fgdg, 0px\); border:solid var\(--line\); border-width:1px 0 0; background:transparent;/);   // owner 19 Dec: top divider only
-  assert.match(src, /const FGD_LIFT = false;/, 'owner 19 Dec: the dock runs to the bottom of the column');
+  assert.match(src, /const FGD_LIFT = true;/, 'owner 19 Dec (newer): the dock ends on the line above the status line, as the phrase pane does');
   assert.doesNotMatch(fg.match(/#fgDock:not\(\[hidden\]\)\{[^}]*\}/)[0], /border-top|panel2/);
   assert.match(src, /const fgdTinfo = document\.querySelector\('#tScr > \.tinfo'\);/); assert.match(src, /arrEl\.getBoundingClientRect\(\)\.bottom - fgdTinfo\.getBoundingClientRect\(\)\.top - 1/);
   assert.match(src, /new ResizeObserver\(\(\) => fgdGap\(\)\)/);
@@ -175,7 +175,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
         assert.deepEqual(m.bw, ['1px', '0px', '0px', '0px'], `${tab}: owner 19 Dec: a divider at the top only`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
         assert.equal(m.bg, 'rgba(0, 0, 0, 0)', `${tab}: the dock paints nothing of its own, so it is the Arrange column's background`); assert.equal(m.arrBg, m.pageBg, `${tab}: which is the page's (default skin)`);
         assert.ok(Math.abs(m.dock.l - m.arr.l) <= 1.5 && Math.abs(m.arr.r - m.dock.r) <= 2.5, `${tab}: the dividers run across the column (${m.dock.l - m.arr.l} / ${m.arr.r - m.dock.r})`);
-        assert.ok(Math.abs(m.dock.b - m.arr.b) <= 1.5, `${tab}: owner 19 Dec: dock bottom ${m.dock.b} at the bottom of the Arrange column ${m.arr.b}`);
+        assert.ok(Math.abs(m.dock.b - m.tinfo.t) <= 2.5, `${tab}: owner 19 Dec (newer): dock bottom ${m.dock.b} on the line above the status line ${m.tinfo.t}`);
       }
       // Phrase: the frame on Arrange stops above the dock, with the dock on; off, it is the whole column as before
       await app(B.page, `setView('tracker'); go('phrase'); apFocus('arr'); draw(); 0`); await B.page.waitForTimeout(600);
