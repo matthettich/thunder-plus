@@ -275,6 +275,9 @@ jobs:
           for l in nuked_opl3 nuked_opn2 nuked_opm; do test -f "$APP/Contents/Frameworks/lib$l.dylib"; codesign --verify --strict "$APP/Contents/Frameworks/lib$l.dylib"; done
           otool -L "$APP/Contents/MacOS/Thunder Plus" | grep -E "libnuked_(opl3|opn2|opm)\.dylib"   # linked dynamically (LGPL: replaceable)
           codesign -dv "$APP" 2>&1 | grep -E "flags=.*runtime"
+          grep -q "com.apple.security.cs.disable-library-validation" ents.txt
+          if otool -l "$APP/Contents/MacOS/Thunder Plus" | grep -E "path .*(/Users/|/home/|/build/)"; then echo "absolute build path in the RPATH"; exit 1; fi
+          codesign --verify --deep --strict --verbose=2 "$APP"
       - name: Minimum macOS is 13.3 (not the runner's own; 30 Nov, the owner's Mac refused a build that said 26.0)
         run: |
           APP="build/desktop/Thunder Plus.app"
@@ -374,6 +377,28 @@ jobs:
           if [ -f selftest-macos.txt ]; then cp selftest-macos.txt out/; fi
           cp sweep-*-macos.txt shell-*.txt hang-*.txt out/ 2>/dev/null || true
           if [ -d tests/sweep/out ]; then mkdir -p out/sweep-shots && cp tests/sweep/out/*.png tests/sweep/out/*.json out/sweep-shots/ 2>/dev/null || true; fi
+      # 20 Dec: test the SHIPPED zip, not the build tree (native.683 passed CI but died on a Mac with no build folder: "Library not loaded: @rpath/libnuked_opl3.dylib").
+      - name: Shipped zip starts (fresh dir, build tree hidden, dyld loads every library)
+        timeout-minutes: 5
+        run: |
+          set -e
+          Z="$PWD/out/thunder-plus-macos-arm64-unsigned.zip"
+          mv build build-hidden
+          rm -rf "$RUNNER_TEMP/shipped" && mkdir -p "$RUNNER_TEMP/shipped"
+          ditto -x -k "$Z" "$RUNNER_TEMP/shipped"
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" "$RUNNER_TEMP/shipped/Thunder Plus.app" || true
+          APP="$RUNNER_TEMP/shipped/Thunder Plus.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          if otool -l "$APP/Contents/MacOS/Thunder Plus" | grep -E "path .*(/Users/|/home/|/build/)"; then exit 1; fi
+          otool -l "$APP/Contents/MacOS/Thunder Plus" | grep -A2 LC_RPATH
+          set +e
+          "$APP/Contents/MacOS/Thunder Plus" --selftest --null-audio > shipped.txt 2>&1 &
+          P=$!
+          for i in $(seq 1 90); do kill -0 $P 2>/dev/null || break; sleep 1; done
+          kill $P 2>/dev/null
+          cat shipped.txt
+          grep -q "^SELFTEST PASS" shipped.txt || { echo "the shipped app did not start"; mv build-hidden build; exit 1; }
+          mv build-hidden build
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

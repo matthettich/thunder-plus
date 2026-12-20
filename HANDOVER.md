@@ -584,6 +584,12 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 20 Dec: Mac build crashed at launch (native.683, "Library not loaded: @rpath/libnuked_opl3.dylib"; branch `fix-mac-dylib-sign`; packaging only, no audio-thread code)
+
+- **Cause:** the app was signed ad hoc with the hardened runtime, which turns on library validation; an ad hoc app has no Team ID, so dyld refused the (also ad hoc) Nuked dylibs ("different Team IDs"). `mac/Thunder.entitlements` already claimed library validation was off but did not say so. The build tree's absolute RPATH was also still in the shipped binary. CI missed it because every check ran in the build tree.
+- **Fix:** `Thunder.entitlements` gets `com.apple.security.cs.disable-library-validation`; `mac/sign.sh` deletes every RPATH but `@executable_path/../Frameworks`, signs each dylib first, then the app (no `--deep`). CI: the macOS job checks the entitlement, no absolute RPATH and `codesign --verify --deep --strict`, then a new step unzips the SHIPPED zip into `$RUNNER_TEMP`, hides `build/`, and runs `--selftest --null-audio` from it.
+- Windows was checked: the job already verifies the three DLLs beside the exe; nothing changed.
+
 ### 19 Dec: native catches up with beta #910 (branch `native-review-audio-fixes`; AUDIO-THREAD paths, no Fable marking per the 15 Dec rule)
 - **Why:** the #922 sync brought beta's review fixes (#910) into the reference JS, so 5 ctest tests went red on every Core job: `master`, `master_golden_current`, `modfx`, `modfx_golden_current`, `chains_golden_current`.
 - **Master:** `Suppressor` / `Limiter` start empty when switched back on (`reset()` as in master-worklet.js): `native/core/src/master/master.cpp`. Golden `master_golden.inc`: only `mid_toggle` changed (re-made with `master-dump.mjs --golden`).

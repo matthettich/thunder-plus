@@ -7,5 +7,8 @@
 <dict>
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- 20 Dec: the bundled Nuked chip dylibs (LGPL, replaceable) load only with library validation off; with it on an ad hoc app cannot load an ad hoc dylib ("different Team IDs"). -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
 </dict>
 </plist>
