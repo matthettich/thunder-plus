@@ -622,6 +622,14 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 /* The layer card's action buttons are one group, so they never split across lines, and the family tag
    shrinks (ellipsis) instead of pushing them — the long "Mutable Instruments" tag used to force a wrap for
    Plaits and squeeze the panel below. */
+/* THE LIVE CHIP HEADER on ONE line (owner, 19 Dec): title, layer type, On, LIVE, ◀ chip ▶ and the buttons share a row; the type and the chip name shrink with an ellipsis (full name in the tooltip). */
+.clgrp{display:inline-flex; align-items:stretch; flex:1 1 auto; min-width:0} .clgrp[hidden]{display:none}
+.clgrp>button{margin:0; flex:none} .layercard>header .clgrp>select{flex:1 1 0; width:0; min-width:0; max-width:none; margin:0; border-left:0; border-right:0; text-overflow:ellipsis}
+.layercard>header.clh{flex-wrap:nowrap}
+.layercard>header.clh>.pkw>.pickbtn{flex:0 1 auto; min-width:0; max-width:7.5em}
+.layercard>header.clh>:is(#lTitle, #lOn, #clTag){flex:none} .layercard>header.clh #lFam, .layercard>header.clh>.sp{display:none}
+.layercard>header.clh .acts{flex:1 1 0; min-width:0; margin-left:0}
+.layercard>header.clh .acts>button{flex:none; white-space:nowrap}
 .acts{display:flex; align-items:center; gap:8px; flex:none; margin-left:auto}
 .famtag{font-size:var(--fs-3); color:var(--muted); min-width:0; max-width:32vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 /* On phones / small tablets keep the layer header to one row (it fit two only because of long tags). */
@@ -638,6 +646,12 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
   .layercard>header, .fxcard>header, section.band>header{flex-wrap:wrap}
   .acts{flex:1 1 100%; flex-wrap:wrap; justify-content:flex-start; margin-left:0}
   .layercard>header select{max-width:46vw}
+  /* folded phone, live chip: row 1 title / type / On / LIVE, row 2 ◀ chip ▶ (the whole width), row 3 the four buttons side by side */
+  .layercard>header.clh{flex-wrap:wrap}
+  .layercard>header.clh>.pkw>.pickbtn{flex:1 1 0; max-width:none}
+  .layercard>header.clh .acts{flex:1 1 100%; flex-wrap:wrap}
+  .layercard>header.clh .clgrp{flex:1 1 100%}
+  .layercard>header.clh .acts>button{flex:1 1 0}
 }
 /* The engine cards' Presets button (it stands in for their hidden <select>) reads as a picker: chevron at the right. */
 .engpre{justify-content:space-between; text-align:left}
@@ -984,6 +998,9 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs .pit .pp.busy{opacity:.5} .pbs .pit .px{color:var(--rec)}
 .pbs .pft{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:center} .pbs .pft .sp{flex:1}
 .pbs .pempty{padding:18px 14px; color:var(--muted)}
+.pbs .pdiv{padding:8px 14px 6px; font-size:var(--fs-3); color:var(--muted); text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); border-top:2px solid var(--line); background:var(--panel2)}
+.pbs .pit .peng{flex:none; font-size:var(--fs-3); color:var(--muted); white-space:nowrap; max-width:42%; overflow:hidden; text-overflow:ellipsis; opacity:.85}
+.pbs .pit.cur .peng{color:inherit}
 /* ONE PRESETS BROWSER (owner, 19 Dec): stays open after a pick, so it does not dim the page or take the touches around it. Touch: a bottom sheet, half the screen; computer: a panel on the right. */
 .pbs.pbdock{background:none; pointer-events:none; padding:0; align-items:flex-end; justify-content:center}
 .pbs.pbdock .pbox{pointer-events:auto}
@@ -3847,7 +3864,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <span class="famtag" id="clTag" title="This layer runs live in the audio worklet: one chip, its own channels as voices. The Amp and Filter sections do not apply (the chip has its own envelopes)." hidden>LIVE</span>
       <div class="sp"></div>
       <div class="acts">
-        <select id="clChip" aria-label="Live chip" title="Which ymfm chip this live pad runs (the patch stays when the chip is in the same family)" hidden></select>
+        <span class="clgrp" id="clGrp" hidden><button type="button" class="sm engstep" id="clPrev" title="Previous chip (plays it)" aria-label="Previous chip">◀</button><select id="clChip" aria-label="Live chip" title="Which ymfm chip this live pad runs (the patch stays when the chip is in the same family)" hidden></select><button type="button" class="sm engstep" id="clNext" title="Next chip (plays it)" aria-label="Next chip">▶</button></span>
         <button type="button" id="lPre" class="sm presel" title="Layer presets: replace this layer">Layer presets…</button>
         <button class="sm" id="bLoad">Load sample</button>
         <button class="sm" id="bRecSmp" title="Record a sample into this pad (free, or synced to the pattern)">Record…</button>
@@ -14111,8 +14128,8 @@ function presetEntries(kind){
   const fac = kind === 'voice' ? fvp() : flp();
   const all = new Map(); own.forEach(e => all.set(e.key, e));
   fac.forEach(([gn, list], gi) => { const es = list.map((it, i) => { const key = 'f' + gi + ':' + i, e = kind === 'voice'
-      ? {key, name:it[0], apply:() => onVoicePreset(key), make:() => facVoice(it)}
-      : {key, name:it[0], apply:() => onLayerPreset(key), make:() => layerVoice(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2])}; all.set(key, e); return e; }); G.push([gn, es]); });
+      ? {key, name:it[0], itm:it, apply:() => onVoicePreset(key), make:() => facVoice(it)}
+      : {key, name:it[0], itm:it, apply:() => onLayerPreset(key), make:() => layerVoice(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2])}; all.set(key, e); return e; }); G.push([gn, es]); });
   const rec = recentPresets.list(kind).map(k => all.get(k)).filter(Boolean); if (rec.length) G.splice(1, 0, ['Recent', rec]);
   // FAVOURITES: a group and a name each (the song's own: u:name), first in the list when there are any
   const byF = new Map(); for (const [gn, es] of G){ if (gn === 'Recent') continue; for (const e of es){ e.fid = e.own != null ? e.key : gn + '|' + e.name; byF.set(e.fid, e); } }
@@ -14181,21 +14198,43 @@ async function previewVoice(v, btn){
     stopPreview(); const b = ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
 }
-function presetSheet(kind0){
+/* ENGINE-AWARE PRESETS (owner, 19 Dec: "too easy to accidentally change pad presets to the wrong engine"): the engine a Pad preset puts on the pad
+   is READ FROM THE DATA (the picker key of the voice it builds), never from a hand list, so every engine, the FM chips included, follows by itself. */
+const padEngCache = new WeakMap();
+function padEngOf(it){ let k = padEngCache.get(it); if (k === undefined){ try { k = engineKeyOf(it[1]()); } catch(_){ k = 'layers'; } padEngCache.set(it, k); } return k; }
+// Re-orders the browser's groups: the groups that suit the pad's current engine (Pad scope) or the selected layer's type (Layer scope) first,
+// the rest after a divider. Returns the groups and a Map group name -> divider label to print above it. Nothing changes if no group suits.
+function engineAwareGroups(G, kind){
+  const marks = new Map(); if (kind !== 'voice' && kind !== 'layer') return {G, marks};
+  const ck = engineKeyOf(V()), lt = (typeof Lc === 'function' && Lc()) ? Lc().type : null, mine = [], tg = [], og = [];
+  for (const g of G){ const es = g[1];
+    if (!es.length || !es[0].itm){ mine.push(g); continue; }   // Favorites, Recent, This song: as they are
+    const n = es.filter(e => kind === 'voice' ? padEngOf(e.itm) === ck : e.itm[1].type === lt).length;
+    ((kind === 'voice' && ck !== 'layers' ? n > 0 : n >= es.length / 2 && n > 0) ? tg : og).push(g); }
+  if (!tg.length) return {G, marks};
+  const nm = kind === 'voice' ? engineBtnName(ck) : ((TYPE[lt] && TYPE[lt].name) || 'layer');
+  marks.set(tg[0][0], kind === 'voice' ? 'This engine · ' + nm : 'This layer type · ' + nm);
+  if (og.length) marks.set(og[0][0], kind === 'voice' ? 'Other engines (replaces ' + nm + ')' : 'Other layer types');
+  return {G:[...mine, ...tg, ...og], marks};
+}
+function presetSheet(kind0, follow){
   if (pbOpen) pbOpen();
   // ONE PRESETS BROWSER (owner, 19 Dec; audit docs/SYNTH-AUDIT-DEC.md section 7): scope Pad | Engine | Layer, stays open after a pick.
   // kind0: 'voice' / 'pad', 'layer', or an engine card's kind ('bass', 'blip', 'vox', 'x' = the Engine scope).
   let scope = scopeOf(kind0);
+  if (follow && scope === 'pad' && engKindOf(V())) scope = 'engine';   // opened from the Presets button: an engine with presets of its own opens on them
   const avail = () => { const v = V(), lay = !v.engine || v.engine === 'layers', ut = (XUI[v.engine] && XUI[v.engine].title) || v.engine;
     return {pad:'', engine:engKindOf(v) ? '' : (lay ? 'Engine: needs an engine other than Layers.' : 'Engine: ' + ut + ' has no presets of its own.'),
       layer:lay ? '' : 'Layer: needs the Layers engine (this pad uses ' + ut + ').', kit:''}; };
   if (avail()[scope]) scope = 'pad';
-  let kind, song, eng, rkind, G, openName, curKey, total;
+  let kind, song, eng, rkind, G, openName, curKey, total, marks = new Map(), ckNow = null, selfEng = false;
+  const entries = () => { const r = engineAwareGroups(presetEntries(kind), kind); marks = r.marks; ckNow = engineKeyOf(V()); return r.G; };
   const curEngKind = () => engKindOf(V());
   const loadScope = () => {
     kind = scope === 'pad' ? 'voice' : scope === 'layer' ? 'layer' : scope === 'kit' ? 'kit' : curEngKind(); song = scope !== 'engine'; eng = song ? null : enginePresetEntries(kind); rkind = song ? kind : eng.rk;
-    G = presetEntries(kind); total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length;
+    G = entries(); total = 0; for (const [gn, es] of G) if (gn !== 'Favorites' && gn !== 'Recent') total += es.length;
     const first = song ? (G[0] && G[0][1].length ? 0 : (G[1] ? 1 : 0)) : G.length - 1; openName = G[first] ? G[first][0] : null;
+    if (marks.size){ const tg = [...marks.keys()][0]; if (G.some(g => g[0] === tg)) openName = tg; }   // the first group that suits the engine
     curKey = presetCurKey(scope, kind);
     if (curKey != null){ const g = G.find(([gn, es]) => gn !== 'Recent' && gn !== 'Favorites' && es.some(e => e.key === curKey)); if (g) openName = g[0]; }
   };
@@ -14235,14 +14274,17 @@ function presetSheet(kind0){
     pn.addEventListener('click', () => { if (early()) return; recentPresets.add(rkind, e.key);
       if (scope === 'pad'){ for (const k of [...preAt.keys()]) if (k.startsWith(cur + '|') && k !== cur + '|voice') preAt.delete(k); for (const k of [...layAt.keys()]) if (k.startsWith(cur + '|')) layAt.delete(k); for (const k of [...engUserAt.keys()]) if (k.startsWith(cur + '|')) engUserAt.delete(k); preAt.set(cur + '|voice', {key:e.key, name:e.name}); }   // PAD PRESET STEP: ◀ ▶ carry on from the one picked
       else if (scope === 'layer') layAt.set(cur + '|' + (V().sel || 0), {key:e.key, name:e.name});
+      if (scope === 'pad') selfEng = true;
       const fin = () => { curKey = e.key; vPreLabel(); try { audition(cur); } catch(_){}   // stays open: the next tap tries the next one
-        keep(() => { G = presetEntries(kind); render(); }); };
+        keep(() => { G = entries(); render(); }); };
       const r = e.apply(); if (r && r.then) r.then(ok => { if (ok !== false) fin(); }); else fin(); });
     pp.addEventListener('click', () => { if (e.prev) return e.prev(pp); try { previewVoice(e.make(), pp); } catch(err){ toastErr('Couldn’t preview that preset'); } });
-    it.append(pn, pp);
-    if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => keep(() => { G = presetEntries(kind); render(); })));   // FAVOURITES
+    it.append(pn);
+    if (scope === 'pad' && e.itm){ const k = padEngOf(e.itm); if (k !== ckNow){ const t = el('span', 'peng', '→ ' + engineBtnName(k)); t.title = 'Picking this changes the pad’s engine to ' + engineName(k); it.append(t); } }   // never a surprise
+    it.append(pp);
+    if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => keep(() => { G = entries(); render(); })));   // FAVOURITES
     if (e.own != null){ const px = el('button', 'px', '✕'); px.type = 'button'; px.title = 'Delete this preset'; px.setAttribute('aria-label', 'Delete ' + e.name);
-      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = presetEntries(kind); render(); }); });
+      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = entries(); render(); }); });
       it.append(px); }
     return it;
   };
@@ -14251,6 +14293,7 @@ function presetSheet(kind0){
     if (f){ let n = 0; for (const [gn, es] of presetEntries(kind)){ if (gn === 'Recent' || gn === 'Favorites') continue; for (const e of es) if (e.name.toLowerCase().includes(f)){ const it = row(e); it.title = gn; list.append(it); n++; } }
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.')); return; }
     G.forEach(([gn, es], gi) => {
+      if (marks.has(gn)) list.append(el('div', 'pdiv', marks.get(gn)));
       const op = gn === openName, c = el('button', 'pcat' + (op ? ' open' : '')); c.type = 'button'; c.append(document.createTextNode(gn), el('small', null, String(es.length))); c.setAttribute('aria-expanded', String(op));
       c.addEventListener('click', () => { if (early()) return; pcatToggle(list, c, gi, () => { openName = openName === gn ? null : gn; }, render); });
       list.append(c);
@@ -14263,18 +14306,21 @@ function presetSheet(kind0){
   q.addEventListener('input', render);
   close.addEventListener('click', done);
   save.addEventListener('click', async () => { await (scope === 'pad' ? onVoicePreset('save') : scope === 'layer' ? onLayerPreset('save') : scope === 'kit' ? onKitPreset('save') : onEnginePreset('save'));
-    G = presetEntries(kind); keep(render); vPreLabel(); curKey = presetCurKey(scope, kind); keep(render); });
+    G = entries(); keep(render); vPreLabel(); curKey = presetCurKey(scope, kind); keep(render); });
   imp.addEventListener('click', () => { done(); $('presetIn').click(); });
   document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', outside, true);
   // The browser stays open while you work, so it follows the pad: another pad (or engine, or layer) re-reads what it can show.
-  let sig = cur + '|' + V().engine + '|' + V().sel;
-  const poll = setInterval(() => { const s = cur + '|' + V().engine + '|' + V().sel; if (s === sig) return; const pad = s.split('|')[0] !== sig.split('|')[0], eng2 = s.split('|')[1] !== sig.split('|')[1]; sig = s;
+  const sigOf = () => cur + '|' + engineKeyOf(V()) + '|' + V().sel + '|' + ((typeof Lc === 'function' && Lc()) ? Lc().type : '');
+  let sig = sigOf();
+  const poll = setInterval(() => { const s = sigOf(); if (s === sig) return; const pad = s.split('|')[0] !== sig.split('|')[0], eng2 = s.split('|')[1] !== sig.split('|')[1]; sig = s;
+    // an engine picked elsewhere (the picker, its ◀ ▶): the browser follows to that engine's own presets. A Pad preset that changed the engine does not move the scope.
+    if (eng2 && !pad && !selfEng && engKindOf(V())) scope = 'engine'; if (eng2 || pad) selfEng = false;
     if (avail()[scope]) scope = 'pad'; if (pad || eng2 || scope === 'layer' || scope === 'engine'){ loadScope(); scopeUi(); keep(render); } else scopeUi(); }, 400);
   pbOpen = done; scopeUi(); render(); document.body.append(wrap);
   if (curKey != null) toCur();
 }
 (function presetInit(){
-  $('vPre').addEventListener('click', () => presetSheet('voice'));
+  $('vPre').addEventListener('click', () => presetSheet('voice', true));
   // "Pad ⋯" (folded phone header): the pad's housekeeping buttons in the app's one menu; each item clicks the real (hidden) button.
   $('vMore').addEventListener('click', () => { const r = $('vMore').getBoundingClientRect(), hit = id => () => $(id).click(), off = id => !!$(id).disabled;
     sxMenu(r.right - 220, r.bottom + 4, 'THIS PAD', [{l:'Copy pad', f:hit('vCopy')}, {l:'Paste pad', f:hit('vPaste'), off:off('vPaste')}, {l:'Init pad', f:hit('vInit')}, {l:'Random sound', f:hit('vRand')},
@@ -14282,7 +14328,10 @@ function presetSheet(kind0){
   // ◀ ▶ beside the one Presets button (owner, 19 Dec): they step the least-impact kind of preset without opening the browser (presetStep).
   { const vp = $('vPre'), arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => presetStep(d)); return a; };
     const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous preset'), vp, arr(1, '▶', 'Next preset')); }
-  $('clChip').addEventListener('change', e => clChipSet(+e.target.value));   // CHIP LIVE: the live ymfm pad's chip
+  $('clChip').addEventListener('change', e => clChipSet(+e.target.value));
+  // ◀ ▶ either side of the chip chooser (owner, 19 Dec): step through the chips in the list's order, wrapping at the ends, and play each (Audition)
+  { const step = d => { const L = Lc(), n = CL_CHIPS.length, i = clChipIdx(L); clChipSet(i < 0 ? (d > 0 ? 0 : n - 1) : ((i + d) % n + n) % n); try { audition(cur); } catch(_){} };
+    $('clPrev').addEventListener('click', () => step(-1)); $('clNext').addEventListener('click', () => step(1)); }   // CHIP LIVE: the live ymfm pad's chip
   // The engine cards' and the layer card's own preset buttons are gone from the page (one Presets button, 19 Dec); their <select>s
   // and #lPre stay in the DOM (hidden) so code and tests that look them up still find them.
   $('lPre').hidden = true; $('lPre').addEventListener('click', () => presetSheet('layer'));
@@ -16160,7 +16209,9 @@ function refreshLayer(){
   $('lFam').textContent = T.fam === 'pl' ? 'Macro' : FAMS[T.fam];   // short tag so the header row never wraps
   $('lFam').title = LAYER_CREDIT[L.type] || FAMS[T.fam];
   { const cl = isClV(v), cs = $('clChip');   // CHIP LIVE: the LIVE tag, the ymfm chip switch, and no Amp / Filter (the chip's operators have their own envelopes)
-    $('clTag').hidden = !cl; cs.hidden = !(cl && YM_TYPES.includes(L.type)); if (!cs.hidden){ if (!cs.options.length) CL_CHIPS.forEach(([n], i) => cs.append(new Option(n, String(i)))); cs.value = String(clChipIdx(L)); }
+    $('clTag').hidden = !cl; cs.hidden = !(cl && YM_TYPES.includes(L.type)); $('clGrp').hidden = cs.hidden; $('layerCard').firstElementChild.classList.toggle('clh', !cs.hidden);   // clh: the header fits one line (folded: tidy rows)
+    $('bLoad').hidden = $('bRecSmp').hidden = cl;   // a live chip has no sample to load or record
+    if (!cs.hidden){ if (!cs.options.length) CL_CHIPS.forEach(([n], i) => cs.append(new Option(n, String(i)))); cs.value = String(clChipIdx(L)); cs.title = cs.options[cs.selectedIndex] ? cs.options[cs.selectedIndex].text + ' (the chip this live pad runs; ◀ ▶ step through the chips)' : cs.title; }
     if (ampSec) ampSec.hidden = cl; if (fltSec) fltSec.hidden = cl; }
   srcRows.a.lab.textContent = T.a; srcRows.a.fmt = T.fa;
   srcRows.b.lab.textContent = T.b; srcRows.b.fmt = T.fb;

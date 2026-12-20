@@ -2670,6 +2670,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (engine-aware presets + live chip header):**
+- [ ] **Fold 8 folded, Synth page, a Tone drum / Bass pad:** tap Presets… : it opens on the **Engine** scope (that engine's presets). Pick another engine (picker or ◀ ▶) with the browser still open: it follows to the new engine's presets.
+- [ ] **same, pick an FM chip engine (e.g. FM OPL built-in) then Presets…:** Pad scope shows "THIS ENGINE · …" with that chip's group (FM OPL) first and open, then "OTHER ENGINES (replaces …)". Open Kicks: rows from other engines show a dim "→ Tone drum" tag; the FM group's rows have none. Picking one still switches the pad (as before), but you saw it coming.
+- [ ] **Live ymfm engine (Chip switch · any chip · live):** the chip chooser has ◀ ▶ either side: each press moves to the next chip and plays it, wrapping at both ends. **Header:** desktop and Flat grip show title, layer type, On, LIVE, ◀ chip ▶ and Random / Copy / Paste / Clear on ONE line (chip name may end in …; tap/hover shows it all); folded phone is three tidy rows (title row, ◀ chip ▶, four buttons). Load sample / Record are hidden on a live chip pad.
 **19 Dec (SEMI keys order):**
 - [ ] **Phone pad (folded and unfolded):** SEMI − is left of SEMI +, like every other − / + pair; each still transposes the right way.
 **19 Dec (EDIT + arrows sound fast on native):**
