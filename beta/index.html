@@ -16266,7 +16266,31 @@ function secTabsUpd(){
     for (const n of names){ const b = el('button', n === secTab ? 'on' : '', n); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(n === secTab)); b.addEventListener('click', () => { secTab = n; secTabsUpd(); }); host.append(b); } }
   host.hidden = names.length < 2; secs.classList.toggle('tabbed', names.length >= 2);
   for (const sc of vis) sc.classList.toggle('on', sc.querySelector('h3').textContent === secTab);
+  secsPack();
 }
+/* NO GAP BESIDE A TALL SECTION (19 Dec, owner, flight: "Large gap on Synth page in unfolded mode using new FM engine"). The layer card's sections fill a two-column grid row by row, so a chip engine's very tall
+   section (a dozen rows per operator) made its row as tall as itself and left a hole under the short one beside it (Source), with Pitch pushed below the hole. When two columns are showing and stacking the
+   short sections in the left column is shorter than the row-by-row flow, the tallest section takes the right column from top to bottom and the rest stack on the left. Same elements, only placed (inline
+   grid-column / grid-row / grid-template-rows, cleared on every pass). Tabbed (narrow) view and one-column layouts are untouched. To undo: delete secsPack and its three calls. */
+function secsPack(){
+  if (!secs) return;
+  const vis = [...secs.children].filter(sc => sc.classList.contains('sec') && !sc.hidden);
+  const clear = () => { for (const sc of secs.children){ sc.style.gridColumn = sc.style.gridRow = sc.style.alignSelf = ''; } secs.style.gridTemplateRows = ''; };
+  clear();
+  const cs_ = getComputedStyle(secs);
+  if (cs_.display !== 'grid' || cs_.gridTemplateColumns.trim().split(/\s+/).length !== 2 || vis.length < 3 || !secs.offsetWidth) return;
+  for (const sc of vis) sc.style.alignSelf = 'start';
+  const h = vis.map(sc => sc.offsetHeight);
+  for (const sc of vis) sc.style.alignSelf = '';
+  let ti = 0; h.forEach((v, i) => { if (v > h[ti]) ti = i; });
+  const rest = h.reduce((a, v, i) => i === ti ? a : a + v, 0);
+  let flow = 0; for (let i = 0; i < h.length; i += 2) flow += Math.max(h[i], h[i + 1] || 0);
+  if (!(Math.max(h[ti], rest) < flow - 40)) return;
+  const k = vis.length - 1;
+  vis.forEach((sc, i) => { if (i === ti){ sc.style.gridColumn = '2'; sc.style.gridRow = '1 / span ' + (k + 1); } else sc.style.gridColumn = '1'; });
+  secs.style.gridTemplateRows = 'repeat(' + k + ', auto) 1fr';
+}
+try { let w0 = 0; new ResizeObserver(() => { const w = secs.offsetWidth; if (w !== w0){ w0 = w; secsPack(); } }).observe(secs); } catch(e){}
 srcRows.burst.inp.addEventListener('input', () => { srcRows.spacing.r.hidden = !(Lc().burst > 0); });
 
 /* ---------- effects card ---------- */
@@ -34985,6 +35009,9 @@ function arrHostSync(){
   const t = focusT(), prev = arrHostSeen; arrHostSeen = {v:tv, t};
   if (!prev || prev.v !== tv || prev.t === t || cs.song.x === t) return;
   cs.song.x = t; arrSig = '';
+  /* (19 Dec, owner, flight: "Arrange and the phrase got out of alignment if I chose a new track while on a screen like FX") the track chosen on FX / MOD / Mixer moved Arrange's cursor
+     but not the phrase (cTrack, cPhrase): back on Phrase it showed the old track. The phrase follows the cursor as it does for ALT+arrows (apFollow as this screen). */
+  if (tv === 'fx' || tv === 'mod' || tv === 'mixer'){ const h = apHost; apHost = tv; apLastKey = ''; try { apFollow(); } finally { apHost = h; } }
 }
 /* KEY AUTO-REPEAT (15 Dec, build 823, owner: a held arrow drew ~30 times a second): a repeated plain / Shift arrow on the Phrase or Song screen applies its change at once (cursor, value:
    nothing dropped or reordered) but draw() only books one redraw for the next animation frame while keyCo is on (set around that keydown by the handler below). Any other caller of
@@ -41039,6 +41066,10 @@ function apFollow(){
   else if (apHost === 'mixer'){ if (t === MT) cs.mixer.y = 7; else { cs.mixer.x = Math.min(t, ntr() - 1); if (cs.mixer.y === 7) cs.mixer.y = 0; } }
   if (apPin) return hm;   /* MIXER FOLLOWS ARRANGE (build 609): PIN keeps the phrase only; FX and the Mixer above still follow the song cursor's track */
   const r = S.song[cs.song.y], cid = r ? r[cs.song.x] : -1, p = cid >= 0 ? firstPhrase(cid) : -1;
+  /* EMPTY CELL ON FX / MOD / MIXER (19 Dec, owner, flight: ALT+▶ from FX walked onto an empty track beside a bus and the phrase / EDIT still belonged to the last track with notes).
+     The song cursor moved but cTrack stayed, so Phrase showed the old track's pattern, Arrange and the phrase disagreed, and EDIT / GEN edited that old pattern instead of starting a new one.
+     Now the track follows too and a fresh pending phrase waits there, as on the Phrase screen (it joins the song with its first note). Undo: delete this block. */
+  if (cid < 0 && hm && !pvActive() && cs.song.x !== MT && cs.song.x < ntr() && !isBusT(cs.song.x)){ cTrack = cs.song.x; phraseToCursor(); return true; }
   if (cid < 0 && tv === 'phrase' && !pvActive() && t !== MT && !isBusT(t)){ cTrack = t; phraseToCursor(); return true; }   // (9 Nov, owner: a generated line and notes went into the last phrase, not this empty block)
   if (p < 0 || (p === cPhrase && cTrack === cs.song.x)) return hm;
   cPhrase = p; cTrack = cs.song.x; cSect = cid;
