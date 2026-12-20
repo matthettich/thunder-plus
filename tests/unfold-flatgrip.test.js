@@ -58,7 +58,7 @@ test('build 822 / 829 CSS: bottom-aligned stacks (180 two-pixel rows), no key ab
   let n = 0;
   for (const m of blk.matchAll(/(button\[data-c[^\]]*\]|\.k\[data-b=\w+\]|#fgScr\w+)[^{]*\{[^}]*grid-row:(\d+) \/ (\d+)/g)) { n++; assert.ok(+m[2] >= 3 && +m[3] <= 183, m[1]); assert.ok([18, 23, 27].includes(+m[3] - +m[2]), m[1] + ' height ' + (+m[3] - +m[2]) * 2); }
   assert.ok(n >= 40, 'keys placed: ' + n);
-  assert.match(blk, /> #fgScrPrev\{grid-column:1;/); assert.match(blk, /> #fgScrNext\{grid-column:2;/); assert.match(blk, /> \.fgscr\{display:inline-flex;/);
+  assert.doesNotMatch(blk, /> #fgScrPrev\{/); assert.match(blk, /> \.fgscr\{display:none;/, 'owner 19 Dec: the SCR keys are gone in Flat grip');
   assert.match(src, /\n\.fgscr\{display:none\}/, 'hidden unless Flat grip');
   assert.match(src, /\n#fgMeters\{display:none\}/, 'meters bank hidden unless Flat grip');
   assert.match(src, /<button type="button" class="fgscr" id="fgScrPrev"[^>]*>◀ SCR<\/button><button type="button" class="fgscr" id="fgScrNext"[^>]*>SCR ▶<\/button>/);
@@ -83,7 +83,7 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
   for (const k of ['"b:-1"', '"b:1"', 'next', 'prev', 'clr']) assert.doesNotMatch(blk, new RegExp('#tCmd\\.song button\\[data-c=' + k.replace(/[".:-]/g, m => '\\' + m) + '\\]\\{'), 'Song has no own place for ' + k);
   assert.doesNotMatch(blk, /:has\(> #tCmd\.song\) > #fgScr/, 'the SCR keys do not move on Song');
   const at2 = (sel, col, rw) => assert.match(blk, new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(:not\\(\\[hidden\\]\\))?\\{grid-column:' + col + '; grid-row:' + rw.replace(/ \//, ' \\/') + '[;}]'), sel);
-  at2('#tCmd.song button[data-c=cldn]', 7, '39 / 57'); at2('#tCmd.song button[data-c=mpat]', 3, '30 / 48'); at2('#tCmd.song button[data-c=lpsel]', 6, '39 / 57');
+  at2('#tCmd.song button[data-c=cldn]', 7, '39 / 57'); at2('#tCmd.song button[data-c=mpat]', 3, '17 / 35'); at2('#tCmd.song button[data-c=lpsel]', 6, '39 / 57');
   at2('#tCmd.song button[data-c=uniq]', 5, '17 / 35'); at2('#tCmd.song button[data-c=clone]', 7, '17 / 35');
   for (const k of ['uniq', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '17 / 35', k);
   assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 15;/);
@@ -97,7 +97,7 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
 test('build 829 source guards: Flat grip Arrange has its own saved width and room to drag; the list and the meters reuse the existing renderers', () => {
   assert.match(src, /AWK_FG = 'thunderplus-arrange-w-fg-v1'/);
   assert.match(src, /localStorage\.setItem\(arrWKey\(\), String\(arrW\)\)/);
-  assert.match(src, /ufActive\(\) \? room - 300/);
+  assert.match(src, /ufActive\(\) \? Math\.max\(room - 300, fgDefW\(room\)\)/);
   assert.match(src, /\.tarr\{width:270px\}/);
   assert.match(src, /const inlWant = \(\) => inlOn \|\| ufActive\(\);/);
   assert.match(src, /for \(const host of \['tMeters', 'fgMeters'\]\) for \(let t = 0; t < NT; t\+\+\)/);
@@ -134,15 +134,15 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         for (const tab of ['song', 'phrase', 'mixer', 'inst', 'fx', 'mod', 'project']) {
           await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(500);
           const bx = await boxes(), keys = bx.filter(k => k.key), Lk = keys.filter(k => k.l < w / 2), Rk = keys.filter(k => k.l >= w / 2);
-          if (tab === 'song') assert.ok(Lk.length === 15 && Rk.length === 17, `song: 15 / 17 (owner, 16 Dec: no ‹ ›, CLN ↓ under CLN; 19 Dec: no loop play key) ${Lk.length}/${Rk.length}`);
+          if (tab === 'song') assert.ok(Lk.length === 13 && Rk.length === 17, `song: 13 / 17 (owner, 16 Dec: no ‹ ›, CLN ↓ under CLN; 19 Dec: no loop play key, no SCR keys) ${Lk.length}/${Rk.length}`);
           else if ((Lk.length + Rk.length) % 2 === 0) assert.equal(Lk.length, Rk.length, `${tab}: equal keys per side ${Lk.map(k => k.id)} | ${Rk.map(k => k.id)}`);
           else assert.ok(Math.abs(Lk.length - Rk.length) === 1, `${tab}: odd total, differ by one ${Lk.length}/${Rk.length}`);
-          if (tab !== 'song') assert.deepEqual([Lk.length, Rk.length], [16, 15], `${tab}: 16 / 15 (owner 19 Dec: the loop play key is gone)`);
-          else assert.deepEqual([Lk.length, Rk.length], [15, 17], 'Song 15 / 17 (owner, 16 Dec; 19 Dec no loop play)');
+          if (tab !== 'song') assert.deepEqual([Lk.length, Rk.length], [14, 15], `${tab}: 14 / 15 (owner 19 Dec: no loop play key, no SCR keys)`);
+          else assert.deepEqual([Lk.length, Rk.length], [13, 17], 'Song 13 / 17 (owner, 16 Dec; 19 Dec no loop play, no SCR keys)');
           lists[tab] = { L: Lk.map(k => k.id).sort().join(), R: Rk.map(k => k.id).sort().join() };
           const ids = a => a.map(k => k.id);
           for (const k of ['shift', 'opt', 'uniq']) if (tab === 'song' || k !== 'uniq') assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
-          for (const k of ['copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right', 'fgScrPrev', 'fgScrNext']) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
+          for (const k of ['copy', 'cut', 'paste', 'undo', 'redo', 'ins', 'sel', 'up', 'left', 'down', 'right']) assert.ok(ids(Lk).includes(k), `${tab}: ${k} on the left`);
           for (const k of ['edit', 'play', 'clr', ...(tab === 'song' ? ['clone', 'lpsel', 'uniq'] : []), 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute']) assert.ok(ids(Rk).includes(k), `${tab}: ${k} on the right`);
           // the old layout's order (owner, 15 Dec): EDIT is the bottom-right corner, PLAY directly above EDIT, SHIFT left of PLAY, ALT left of EDIT (so below SHIFT)
           const g = id => keys.find(k => k.id === id), sh = g('shift'), ed = g('edit'), pl = g('play'), alt = g('opt');
@@ -180,7 +180,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
             const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('gen'), sh = g2('shift'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel'), b1 = g2('b:1');
             assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < cl.l && Math.abs(cr.b - sh.b) < 1 && cr.r < sh.l && !keys.find(k => k.id === 'song'), 'top row UNIQ · CLN; GEN left of SHIFT; no loop play key');
             assert.ok(Math.abs(b1.t - lp.t) < 1 && Math.abs(lp.t - cd.t) < 1 && b1.r < lp.l && lp.r < cd.l && Math.abs(cd.l - cl.l) < 1, 'second row + LOOP SEL CLN↓, CLN↓ right under CLN');
-            assert.ok(Math.abs(mp.t - g2('fgScrNext').t) < 1 && g2('fgScrNext').r < mp.l, 'MUTE PAT right of SCR ▶');
+            assert.ok(Math.abs(mp.t - cl.t) < 1 && Math.abs(mp.t - un.t) < 1, 'owner 19 Dec: MUTE PAT mirrors UNIQ / CLN on the top row');
             for (const k of ['b:-1', 'b:1']) assert.ok(ids(Lk).concat(ids(Rk)).includes(k), `Song: step key ${k}`);
             for (const k of ['prev', 'next']) assert.ok(!ids(Lk).concat(ids(Rk)).includes(k), `Song: no ${k} key (owner, 16 Dec)`);
           } else {
@@ -233,10 +233,10 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         if (touch) {   // 843 px: 270 px would leave the Pattern view under 300 px, so the default is held back to what is left (and not below 190)
           assert.ok(ar.arr.w >= 190 && ar.arr.w <= 270, 'Arrange default held back: ' + ar.arr.w);
           const mid = await B.page.evaluate(() => document.querySelector('#tArr').parentElement.getBoundingClientRect().width - document.getElementById('tArr').getBoundingClientRect().width);
-          assert.ok(mid >= 235, 'the Pattern view keeps its room beside the wider side columns: ' + mid);
+          assert.ok(mid >= 168, 'the phrase pane keeps room for its header beside the wider side columns (owner 19 Dec: it is as wide as the phrase text, at least 168): ' + mid);
           assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
         }
-        else assert.ok(ar.arr.w >= 260 && ar.arr.w <= 280, 'Arrange default 270 px, was ' + ar.arr.w);
+        else assert.ok(ar.arr.w >= 260, 'Arrange takes the room the phrase pane (as wide as its text) leaves, was ' + ar.arr.w);
         if (ar.pin) assert.ok(ar.zf.r <= ar.pin.l + 0.5 || ar.pin.r <= ar.zf.l + 0.5, 'the zoom control does not overlap PIN');
         if (touch) {   // build 845: the Arrange side panel leaves the same gap at the right of the grid as at the left, and MST is whole
           const gp = await B.page.evaluate(() => { const a = document.getElementById('tArr').getBoundingClientRect(), row = document.querySelector('#tArrGrid .ar'), rn = row.children[0].getBoundingClientRect(), gx = document.querySelector('#tArr .tagp b.gx'), m = gx.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(gx); const t = r.getBoundingClientRect(), g = document.getElementById('tArrGrid'); return { aL: a.left, aR: a.right, rnL: rn.left, mL: m.left, mR: m.right, tL: t.left, tR: t.right, sw: g.scrollWidth, cw: g.clientWidth }; });
@@ -252,9 +252,9 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         }
         if (!touch) {
         const x0 = ar.grip.l + ar.grip.w / 2, y0 = (ar.grip.t + ar.grip.b) / 2;
-        await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 + 60, y0, { steps: 6 }); await B.page.mouse.up(); await B.page.waitForTimeout(500);
+        await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 - 60, y0, { steps: 6 }); await B.page.mouse.up(); await B.page.waitForTimeout(500);
         const w1 = await B.page.evaluate(() => document.getElementById('tArr').getBoundingClientRect().width);
-        assert.ok(w1 > ar.arr.w + 20, `dragging the edge widens Arrange: ${ar.arr.w} -> ${w1}`);
+        assert.ok(w1 < ar.arr.w - 20 && w1 >= 190, `dragging the edge towards Arrange narrows it (owner 19 Dec: the default already gives it all the room the phrase text leaves): ${ar.arr.w} -> ${w1}`);
         assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-arrange-w-fg-v1')), String(Math.round(w1)), 'saved for Flat grip');
         assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-arrange-w-v1')), null, 'the other layouts\' width is untouched');
         await B.page.reload(); await B.page.waitForTimeout(2500); await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(500);
@@ -296,7 +296,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
       let shared = 0;
       for (const [id, L] of seen) for (const q of L.slice(1)) { shared++; for (const e of ['l', 't', 'r', 'b']) assert.ok(Math.abs(q[e] - L[0][e]) < 0.6, `${id}: on ${q.screen} ${e}=${q[e]} but on ${L[0].screen} ${L[0][e]}`); }
       assert.ok(shared >= 80, 'keys compared: ' + shared);
-      for (const id of ['fgScrPrev', 'fgScrNext', 'b:-1', 'b:1', 'clr']) assert.ok((seen.get(id) || []).some(q => q.screen === 'song') && (seen.get(id) || []).some(q => q.screen === 'phrase'), id + ' is on Song and on Phrase');
+      for (const id of ['b:-1', 'b:1', 'clr']) assert.ok((seen.get(id) || []).some(q => q.screen === 'song') && (seen.get(id) || []).some(q => q.screen === 'phrase'), id + ' is on Song and on Phrase');
       assert.ok((seen.get('lpsel') || []).some(q => q.screen === 'song') && (seen.get('lpsel') || []).some(q => q.screen === 'phrase+arrange'), 'LOOP SEL on Song and with Arrange holding the keys');
       // owner: SOLO / MUTE down in the GEN row, SEMI up in the SAVE row
       const g = id => seen.get(id)[0];
