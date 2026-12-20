@@ -93,11 +93,12 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
       assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-v1')), 'mod'); assert.equal(await q('#fgDock .fgdc'), 1, 'one LFO'); assert.match(await B.page.evaluate(() => document.querySelector('#fgDock .fgdadd').textContent), /ADD MOD/);
       await B.page.click('#fgDock .fgdh [data-k=mix]'); await B.page.waitForTimeout(300);
       assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-v1')), 'mix');
-      assert.ok(await q('#fgDock .fgdr') >= 5, 'VOL PAN TRIM L R');
+      assert.ok(await q('#fgDock .fgdr') >= 2 && await q('#fgDock .fgds') >= 3, 'VOL PAN TRIM sliders (owner 20 Dec) and the L R meters');
       const st = async () => JSON.parse(await app(B.page, `JSON.stringify({m:!!S.mix[3].mute, s:!!S.mix[3].solo, bm:document.querySelector('#fgDock .fgdms button:nth-child(1)').classList.contains('on'), bs:document.querySelector('#fgDock .fgdms button:nth-child(2)').classList.contains('on')})`));
       await B.page.click('#fgDock .fgdms button:nth-child(1)'); await B.page.waitForTimeout(200); assert.deepEqual(await st(), {m:true, s:false, bm:true, bs:false});
       await B.page.click('#fgDock .fgdms button:nth-child(2)'); await B.page.waitForTimeout(200); assert.deepEqual(await st(), {m:false, s:true, bm:false, bs:true}, 'solo clears mute, as the mixer');
       await B.page.click('#fgDock .fgdms button:nth-child(2)'); await B.page.waitForTimeout(200); assert.deepEqual(await st(), {m:false, s:false, bm:false, bs:false});
+      await app(B.page, "setFgDock('chn'); setFgdFrac(0.48, true); fgdKey = ''; fgdSig = ''; draw(); 0"); await B.page.waitForTimeout(400);   // (20 Dec: the MIX tab's sliders need the room, so the split is tried on CHN)
       // the split: a drag up grows the dock and is saved; far down is clamped to 120 px; a double tap goes back to 48 %
       const gb = await boxOf(B.page, '#fgDockGrip'), h0 = (await boxOf(B.page, '#fgDock')).h;
       await B.page.mouse.move(gb.l + 40, gb.t + 7); await B.page.mouse.down(); await B.page.mouse.move(gb.l + 40, gb.t - 60, {steps:6}); await B.page.mouse.up(); await B.page.waitForTimeout(400);

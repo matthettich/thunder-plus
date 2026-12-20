@@ -124,8 +124,8 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       assert.equal(await B.page.evaluate(() => document.querySelectorAll('#fgDock .fgdc').length), 1); assert.equal(await B.page.evaluate(() => document.querySelectorAll('#fgDock .fgdc.off').length), 0);
       await app(B.page, 'S.tfx[1][0].on = false; draw(); 0'); await B.page.waitForTimeout(300); assert.equal(await B.page.evaluate(() => document.querySelectorAll('#fgDock .fgdc.off').length), 1, 'bypass shows');
       await app(B.page, `setFgDock('mix'); S.mix[1].vol = 100; draw(); 0`); await B.page.waitForTimeout(300);
-      const v0 = await B.page.evaluate(() => document.querySelector('#fgDockB .fgdr s').textContent); await app(B.page, 'S.mix[1].vol = 200; draw(); 0'); await B.page.waitForTimeout(300);
-      assert.notEqual(await B.page.evaluate(() => document.querySelector('#fgDockB .fgdr s').textContent), v0, 'a mix value shows');
+      const v0 = await B.page.evaluate(() => document.querySelector('#fgDockB .fgds output').textContent); await app(B.page, 'S.mix[1].vol = 200; draw(); 0'); await B.page.waitForTimeout(300);
+      assert.notEqual(await B.page.evaluate(() => document.querySelector('#fgDockB .fgds output').textContent), v0, 'a mix value shows');
       await B.page.click('#fgDockB .fgdms button:first-child'); await B.page.waitForTimeout(250); assert.equal(await app(B.page, '!!S.mix[1].mute'), true, 'M mutes');
       await app(B.page, 'S.mix[1].mute = false; S.chainPatch = {modules:[], cables:[]}; dkChnSig = \'\'; setFgDock(\'chn\'); draw(); 0'); await B.page.waitForTimeout(300);
       assert.match(await B.page.evaluate(() => document.getElementById('fgDockB').textContent), /No chains on T02/); assert.ok(await B.page.evaluate(() => !!document.querySelector('#fgDockB .fgdadd')), 'an open …chains action');
