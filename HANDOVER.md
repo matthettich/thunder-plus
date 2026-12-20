@@ -2653,6 +2653,24 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
    (3) tests and a punch-list item. Mostly delegable; the lead reads the re-pin. **DONE by build 707 (29 Nov):** pump `main` a4635be has BOUNCE, the web app is re-pinned to it (the `native` re-pin is still open; see the 29 Nov build 707 entry).
 10. **Put off for now, in one bucket:** sampler key zones, velocity layers and round robin (5 Nov); pump AMP (on hold); porting pump TABLE (skipped).
 11. **Native input monitoring (owner decision, 12 Dec: future work, not now).** For now the native apps (Android, Mac, Windows) use the interface's direct (hardware) monitoring; the recorder's MONITOR ON does nothing on the native input (PARITY-AUDIT row "(B) Monitoring the input through the output", REC-NATIVE.md B3). When built: (a) desktop, input and output on the same device (the Cranborne): open a duplex device so both run on one clock, route the input into the output with a level, muted when not recording (~a day of agent work + Fable review, audio thread); (b) different input / output devices: needs a drift buffer and resampler between the two clocks (top-model work, about double); (c) Android: like (a), but phone-mic latency to wired headphones will be tens of ms and Bluetooth is unusable for monitoring. Suggested first cut: (a) only, with the recorder saying "use your interface's direct monitoring" in the other cases. Until then the native recorder should say that text (a small page change, not yet made).
+12. **Possible future plan, not decided (owner, 20 Dec): M-VAVE FM-1 companion and firmware ports.** The owner is thinking of buying an
+   FM-1 (about $70 pocket 6-op FM synth, 12 voices, touch screen, 4 knobs, battery, speaker). M-VAVE publishes its firmware as
+   github.com/m-vave/fm1_open (checked 20 Dec at FM-1 firmware v15): APP code GPL-3.0-only with a linking exception for their closed
+   binary SDK (`sdk/lib/libfm1_engine.a`, usable only on FM-1 devices); JieLi Windows toolchain (`build.bat`), so firmware builds go on
+   the owner's Windows PC. **USB audio is in the SDK:** `sdk/include/fm1_audio_io.h` (`fm1_usb_audio_read` / `fm1_usb_audio_write`),
+   stereo each way only, 44.1 kHz, Q23 (24-bit), 128-frame blocks; `app/audio_output.c` mixes host playback into the output and
+   sends the final output to the host for recording. MIDI: DIN / USB / BLE in, USB / BLE out. Not tested: whether the Fold sees it
+   as a class-compliant USB audio device (needs the hardware). Newer units with the M-VAVE front logo reportedly use a different
+   flash chip; check before flashing.
+   Ideas, in suggested order: (a) **no firmware:** a Thunder Plus MIDI-learn profile for the stock FM-1 (transport, LOOP / LP.SEL,
+   knobs on the focused FX / MOD LFO / live-engine CUT RES ATK REL), plus the FM-1 as an external MIDI track and recording its USB
+   audio straight into the sampler; (b) **companion firmware** on fm1_open: page-aware knobs, Thunder Plus status on its screen
+   (song, BPM, pattern, track), DX7-style patch sync; (c) **ports into the firmware:** ymfm chip engines (BSD, fits under GPL),
+   the tracker with chance / trig commands (PRB / SKP / CND / SED), the pattern generators (Acid, Euclidean, Mutate, Drum), one
+   very low-CPU reverb, Flex-style pattern FX. pump's mastering chain and …chains are likely too heavy. **Licence:** anything put in
+   the firmware becomes GPL there; keep Thunder Plus's own copy separate (sellability), and keep the LGPL Nuked cores out of it.
+   Suggested first step if the owner says go: a cheap agent builds fm1_open unchanged on the Windows PC, then a ymfm proof of
+   concept to measure CPU headroom. Nothing built.
 
 ### Pump re-pin: DONE in build 707 (29 Nov; first made in the unmerged PR #353, build number 690 there)
 
