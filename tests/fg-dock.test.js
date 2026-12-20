@@ -136,7 +136,8 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
 // Arrange's focus frame goes round the part above the dock, and the empty space under the cards holds the current track's effect animations (build 840; they replaced the dogs).
 test('build 836 / 840 source: boxed dock, measured lift, focus frame above the dock, effect animations through the FX bar renderers', () => {
   const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */'), fg = src.slice(a, b);
-  assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 0 var\(--fgdg, 0px\); border:solid var\(--line\); border-width:1px 0; background:transparent;/);
+  assert.match(fg, /#fgDock:not\(\[hidden\]\)\{[^}]*margin:4px 0 var\(--fgdg, 0px\); border:solid var\(--line\); border-width:1px 0 0; background:transparent;/);   // owner 19 Dec: top divider only
+  assert.match(src, /const FGD_LIFT = false;/, 'owner 19 Dec: the dock runs to the bottom of the column');
   assert.doesNotMatch(fg.match(/#fgDock:not\(\[hidden\]\)\{[^}]*\}/)[0], /border-top|panel2/);
   assert.match(src, /const fgdTinfo = document\.querySelector\('#tScr > \.tinfo'\);/); assert.match(src, /arrEl\.getBoundingClientRect\(\)\.bottom - fgdTinfo\.getBoundingClientRect\(\)\.top - 1/);
   assert.match(src, /new ResizeObserver\(\(\) => fgdGap\(\)\)/);
@@ -171,10 +172,10 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
       for (const tab of ['phrase', 'inst', 'mixer', 'fx', 'mod', 'project']) {
         await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(600);
         const m = await info();
-        assert.deepEqual(m.bw, ['1px', '0px', '1px', '0px'], `${tab}: build 844: a divider at the top and the bottom only`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
+        assert.deepEqual(m.bw, ['1px', '0px', '0px', '0px'], `${tab}: owner 19 Dec: a divider at the top only`); assert.ok(m.bc.replace(/\s/g, '') === 'rgb(20,20,20)' || m.line, `${tab}: line colour`);
         assert.equal(m.bg, 'rgba(0, 0, 0, 0)', `${tab}: the dock paints nothing of its own, so it is the Arrange column's background`); assert.equal(m.arrBg, m.pageBg, `${tab}: which is the page's (default skin)`);
         assert.ok(Math.abs(m.dock.l - m.arr.l) <= 1.5 && Math.abs(m.arr.r - m.dock.r) <= 2.5, `${tab}: the dividers run across the column (${m.dock.l - m.arr.l} / ${m.arr.r - m.dock.r})`);
-        assert.ok(Math.abs(m.dock.b - (m.tinfo.t + 1)) <= 1, `${tab}: dock bottom ${m.dock.b} on the status line ${m.tinfo.t}`);
+        assert.ok(Math.abs(m.dock.b - m.arr.b) <= 1.5, `${tab}: owner 19 Dec: dock bottom ${m.dock.b} at the bottom of the Arrange column ${m.arr.b}`);
       }
       // Phrase: the frame on Arrange stops above the dock, with the dock on; off, it is the whole column as before
       await app(B.page, `setView('tracker'); go('phrase'); apFocus('arr'); draw(); 0`); await B.page.waitForTimeout(600);
@@ -198,7 +199,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
       await app(B.page, fx(['reverb', 'vinyl'])); await B.page.waitForTimeout(500);
       m = await tiles(); assert.ok(!m.hidden && !m.sm, 'tiles shown in the free space ' + JSON.stringify(m)); assert.equal(m.n, 2, 'one tile per animated effect');
       for (const t of m.t){ assert.ok(t.h >= 50 && t.h <= m.fun.b - m.fun.t, 'sized to the space: ' + JSON.stringify(t)); assert.ok(t.w >= 30, 'has a width'); assert.equal(t.cw, Math.round(Math.round(t.w - 2) * m.dpr), 'canvas width at the device pixel ratio'); assert.ok(t.sum > 0, 'something is drawn (a still picture)'); }
-      assert.equal(m.dpr, 2.625); assert.ok(m.fun.b <= m.dock.b - 0.5 && m.fun.t >= m.dock.t, 'inside the dock');
+      assert.equal(m.dpr, 2.625); assert.ok(m.fun.b <= m.dock.b + 0.5 && m.fun.t >= m.dock.t, 'inside the dock');
       await app(B.page, fx(['reverb', 'flex', 'pmeter'])); await B.page.waitForTimeout(400); m = await tiles(); assert.equal(m.n, 1, 'effects with no animation kind get no tile');
       await app(B.page, fx(['reverb', 'vinyl'])); await B.page.waitForTimeout(400);
       // stopped: the picture does not move
