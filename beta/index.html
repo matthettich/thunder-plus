@@ -31893,7 +31893,7 @@ function newMidiInst(){
 let audKey = null;
 const audHeld = new Map();
 function aud(r){ const ii = r[IC] >= 0 ? r[IC] : defInst(), poly = polyView(), hs = [];
-  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey); if (h) hs.push(h); }
+  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey, -1, true); if (h) hs.push(h); }   // hand: true (19 Dec, owner: EDIT + arrows on the phone were slow to sound): without it ncHandNote had no track and always handed the note to the page's AudioContext (asleep after IDLE SLEEP, a long output latency on Android) even with the native core up; now it sounds through the core on the instrument's first track
   if (audKey && hs.length){ const old = audHeld.get(audKey); if (old) old.forEach(h => previewOff(h)); audHeld.set(audKey, hs); } }
 const audRelease = code => { const hs = audHeld.get(code); if (hs){ audHeld.delete(code); hs.forEach(h => previewOff(h)); } };
 document.addEventListener('keyup', e => audRelease(e.code));
