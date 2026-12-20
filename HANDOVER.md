@@ -591,6 +591,11 @@ RENDER SEED: done in build 824 (entry below).
 - **…chains:** a module that is non-finite block after block rests silent for one second instead of being remade every block (`cengine.cpp`, fields in `waves/graph.h`); `loadPatch` skips a null / id-less module and a cable whose `from` / `to` is not an array instead of refusing the patch (`waves/engine.cpp`, shared with …waves, whose JS changed the same way). `chains_cases.json` re-made (`chains-dump.mjs --golden`: `over/*` and `malx/*` cases).
 - **Tests whose expectation was "the JS throws" on a null module / cable** (`test_chains`, `test_waves`, `test_chains_host`, `test_chains_live`, `test_live_waves*`) now expect the load, and use a non-iterable `modules` / `cables` for the refusal case.
 - **Audio-thread paths:** `master.cpp` (Suppressor/Limiter reset on `set`), `mod_clk.cpp` (BeatClock::run), `cengine.cpp` (ChainsEngine::render).
+### 19 Dec: Flat grip bigger navigation keys + old unfolded command bar (owner, flight notes; branch `flatgrip-bigger-nav`)
+- **Flat grip:** side columns 46 → 54 px (`--fgk`); arrows, EDIT, SHIFT, ALT, PLAY, LOOP are 54 px squares (were 46; `--fgn`), SEL beside ▲ shares the nav row height. GEN / SOLO / MUTE / CLR / SAVE / SEMI keep 46 px (`--fgm`, owner: "may want GEN, SOLO and MUTE larger later"). Command keys stay 36 px but moved up: 26 px gap between the nav group and the COPY block on the left, the right command rows (+1 +16 ›, UNIQ / CLN) start at 252 px above the bottom. Instrument list and meters in the corners got shorter (rows 2/27 and 2/15). Middle (phrase + Arrange) is 60 px narrower; Arrange keeps its 190 px minimum.
+- **Possible next step (owner):** make GEN, SOLO, MUTE larger. Keys are placed by 2 px grid rows (`grid-row: top / bottom`, 23 rows = 46 px, 27 = 54 px); to enlarge, change the three rules (GEN `131 / 154`, SOLO / MUTE `97 / 120`) and shift the rows above them (SAVE / SEMI `70 / 93`, command rows `39 / 57`, `17 / 35`) by the same amount; there is about 28 px of spare stack height (360 px stack, top key at 332 px).
+- **Old unfolded layout (Phone setup, 600 px+, Flat grip off):** command bar buttons 44 px tall (were ~30), text `--fs-4`. The Song grid shows one row fewer at 843x543. Rule sits right before the "Phones: taller buttons" media block.
+- Tests: tests/unfold-flatgrip.test.js (new sizes, gaps, old layout test), tests/f833-ui.test.js.
 
 ### 18 Dec: builds 855 + 856, full code review (owner: "thorough review ... bugs, errors, spaghetti code, and memory leaks")
 - **How:** 7 Sonnet reviewers (core, …chains, …waves, index.html in thirds, Electron / sw / pump / LXR), reports in the session only; the lead verified every finding before fixing. Full unit suite + all 477 browser tests (`TP_BROWSER_TESTS=1`, Playwright) passed on beta 854 before any change.
@@ -2692,13 +2697,23 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+- [ ] **Flat grip bigger keys (19 Dec, Fold 8 unfolded):** arrows, EDIT, SHIFT, ALT, PLAY, LOOP are larger (54 px squares) in wider side columns; the command keys (COPY/CUT/PST, undo/redo/INS, steps, SCR, +1/+16) sit higher with a clear gap above the navigation keys. Pass: nothing overlaps or is cut off on Song, Phrase, INST, MIX, FX, MOD, PROJECT; Phrase N V I FX1 and Arrange still fit; thumbs reach the nav keys at the bottom corners.
+- [ ] **Old unfolded layout (Flat grip off, Fold 8 unfolded):** the command bar buttons on Song / Phrase are taller (44 px) with larger text and easier to hit; nothing overlaps.
+
+**19 Dec (flight bugs, branch flight-bugs):**
+- [ ] **Fold 8 folded (passport), pad mode, FX screen, song with an empty track next to a bus:** ALT+▶ walks every track one by one (bus and empty ones too, no sticking). On an empty track, SHIFT back to Phrase: it shows a new empty pattern on THAT track (not the last track with notes), and EDIT / GEN there starts a pattern at once.
+- [ ] **Any phone layout, FX / MOD / Mixer with Arrange beside Phrase:** pick another track on the screen (its TRACK row, or ALT+◀▶), go back to Phrase: Arrange's cursor and the phrase are on the same track and row.
+- [ ] **Fold 8 unfolded, Flat grip AND the older unfolded layout, Synth page, an FM chip engine pad (FM OPL / OPN / OPM, live ymfm):** no big hole under Source; Pitch sits directly beneath it, the FM section runs down the right.
+- Note (no change): in the older unfolded layout the Song command bar shows the same buttons as a week ago (CLN stays hidden under 1000 px since build 352; REMOVE and the ±16 keys are hidden there as before). Flat grip hides ‹ › and the loop-play key by owner decision (19 Dec).
 
 **19 Dec (LOOP queues the cursor's pattern):**
 - [ ] **Computer + Fold, Song playing, LOOP off:** put the cursor on a later song row and press LOOP. Pass: the song plays on (LOOP key blinks, Q+row on the tab-bar LOOP), then loops that row once the playhead reaches it; the playhead and cursor do not jump. LOOP on the row that is playing: it loops at its end. Move the cursor to another row before it arrives: the queue follows. LOOP again: the song carries on. STOP, then PLAY with LOOP on: starts at the cursor (and loops it). (Native engine: same, page-side logic.)
+
 **19 Dec (engine-aware presets + live chip header):**
 - [ ] **Fold 8 folded, Synth page, a Tone drum / Bass pad:** tap Presets… : it opens on the **Engine** scope (that engine's presets). Pick another engine (picker or ◀ ▶) with the browser still open: it follows to the new engine's presets.
 - [ ] **same, pick an FM chip engine (e.g. FM OPL built-in) then Presets…:** Pad scope shows "THIS ENGINE · …" with that chip's group (FM OPL) first and open, then "OTHER ENGINES (replaces …)". Open Kicks: rows from other engines show a dim "→ Tone drum" tag; the FM group's rows have none. Picking one still switches the pad (as before), but you saw it coming.
 - [ ] **Live ymfm engine (Chip switch · any chip · live):** the chip chooser has ◀ ▶ either side: each press moves to the next chip and plays it, wrapping at both ends. **Header:** desktop and Flat grip show title, layer type, On, LIVE, ◀ chip ▶ and Random / Copy / Paste / Clear on ONE line (chip name may end in …; tap/hover shows it all); folded phone is three tidy rows (title row, ◀ chip ▶, four buttons). Load sample / Record are hidden on a live chip pad.
+
 **19 Dec (SEMI keys order):**
 - [ ] **Phone pad (folded and unfolded):** SEMI − is left of SEMI +, like every other − / + pair; each still transposes the right way.
 **19 Dec (EDIT + arrows sound fast on native):**
