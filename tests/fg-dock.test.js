@@ -93,7 +93,19 @@ test('CSS: the dock group sits just before END FLAT GRIP, every rule under the a
       assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-v1')), 'mod'); assert.equal(await q('#fgDock .fgdc'), 1, 'one LFO'); assert.match(await B.page.evaluate(() => document.querySelector('#fgDock .fgdadd').textContent), /ADD MOD/);
       await B.page.click('#fgDock .fgdh [data-k=mix]'); await B.page.waitForTimeout(300);
       assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-fgdock-v1')), 'mix');
-      assert.ok(await q('#fgDock .fgdr') >= 2 && await q('#fgDock .fgds') >= 3, 'VOL PAN TRIM sliders (owner 20 Dec) and the L R meters');
+      assert.ok(await q('#fgDock .fgds') >= 3 && await q('#fgLv .fgdr') === 2, 'VOL PAN TRIM sliders (owner 20 Dec); the L R meters are in the band under the dock');
+      { // owner 20 Dec (variant A): compact MIX. M / S in the title row, meters in the band under the dock (bars only, full width), no dB text, slider drags change VOL
+        const g = await B.page.evaluate(() => { const r = e => { const q = document.querySelector(e); return q && q.getBoundingClientRect(); }, d = r('#fgDock'), t = r('#fgDock .fgdt'), m = [...document.querySelectorAll('#fgDock .fgdms button')].map(b => b.getBoundingClientRect()), lv = r('#fgLv'), a = r('#tArr'), u = [...document.querySelectorAll('#fgLv .fgdr u')].map(x => x.getBoundingClientRect());
+          return {dh:d.height, dbot:d.bottom, tt:t.top, tb:t.bottom, m:m.map(x => [x.top, x.bottom, x.width, x.height]), lv:lv && [lv.top, lv.bottom, lv.left, lv.right, lv.height], abot:a.bottom, al:a.left, ar:a.right, u:u.map(x => [x.left, x.right]), inDock:document.querySelectorAll('#fgDock .fgdr').length, txt:document.getElementById('fgLv').textContent, disp:getComputedStyle(document.getElementById('fgLv')).display, dockTxt:document.getElementById('fgDock').textContent}; });
+        assert.ok(g.dh <= 182, 'dock height ' + g.dh); assert.equal(g.inDock, 0, 'no meters in the dock'); assert.notEqual(g.disp, 'none', 'meter strip shown on MIX');
+        assert.equal(g.m.length, 2); for (const m of g.m){ assert.ok(m[0] >= g.tt - 1 && m[1] <= g.tb + 1 && m[2] >= 32 && m[3] >= 32, 'M / S in the title row, >= 32px ' + JSON.stringify(m)); }
+        assert.ok(g.lv[0] >= g.dbot - 1 && g.lv[1] <= g.abot + 1 && g.lv[4] >= 16, 'meters in the band under the dock ' + JSON.stringify(g.lv));
+        assert.equal(g.u.length, 2); for (const u of g.u) assert.ok(u[1] - u[0] > (g.ar - g.al) * 0.7, 'bars fill the width');
+        assert.ok(!/dB/i.test(g.txt) && !/-9\.4/.test(g.txt), 'no dB readout on the meters');
+        const sl = await B.page.evaluate(() => { const i = document.querySelector('#fgDock .fgds input[type=range]'), r = i.getBoundingClientRect(); return {x:r.left, y:r.top + r.height / 2, w:r.width, h:r.height}; }); sl.v0 = await app(B.page, 'S.mix[3].vol'); assert.ok(sl.h >= 24, 'slider touch area >= 24px');
+        await B.page.mouse.click(sl.x + sl.w * 0.3, sl.y); await B.page.waitForTimeout(200); const v1 = await app(B.page, 'S.mix[3].vol'); assert.notEqual(v1, sl.v0, 'a press on the VOL slider sets it');
+        await B.page.mouse.move(sl.x + sl.w * 0.3, sl.y); await B.page.mouse.down(); await B.page.mouse.move(sl.x + sl.w * 0.8, sl.y, {steps:6}); await B.page.mouse.up(); await B.page.waitForTimeout(200); assert.ok(await app(B.page, 'S.mix[3].vol') > v1, 'a drag changes VOL');
+      }
       const st = async () => JSON.parse(await app(B.page, `JSON.stringify({m:!!S.mix[3].mute, s:!!S.mix[3].solo, bm:document.querySelector('#fgDock .fgdms button:nth-child(1)').classList.contains('on'), bs:document.querySelector('#fgDock .fgdms button:nth-child(2)').classList.contains('on')})`));
       await B.page.click('#fgDock .fgdms button:nth-child(1)'); await B.page.waitForTimeout(200); assert.deepEqual(await st(), {m:true, s:false, bm:true, bs:false});
       await B.page.click('#fgDock .fgdms button:nth-child(2)'); await B.page.waitForTimeout(200); assert.deepEqual(await st(), {m:false, s:true, bm:false, bs:true}, 'solo clears mute, as the mixer');

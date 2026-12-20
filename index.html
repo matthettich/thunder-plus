@@ -1229,7 +1229,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .tmap button.on{background:var(--ink); color:var(--inv)}
 .tstat{display:flex; flex-direction:column; gap:2px; font-size:var(--fs-4); font-variant-numeric:tabular-nums}
 .tmeters{display:grid; grid-template-columns:repeat(8,1fr); gap:4px}
-.fgdock{display:none}
+.fgdock, .fglv{display:none}
 #fgMeters{display:none}   /* Flat grip only (build 829) */
 /* Instrument list (Settings → INST LIST): each instrument and the pad it plays. In the side panel, or in PAD mode
    between the arrows and the buttons when the side panel isn't showing and there is room. */
@@ -1735,9 +1735,26 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdst button:active, :root[data-unfold="flatgrip"] #fgDock .fgdtg:active{background:var(--ink); color:var(--inv)}
 :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> span + button:only-of-type){grid-template-columns:minmax(0, 11ch) minmax(0, 1fr)}
 :root[data-unfold="flatgrip"] #fgDock .fgdtg{width:100%; text-align:left; padding:0 8px}
+/* build (owner, 20 Dec, variant A): MIX is compact. M / S are small square buttons (32 px) at the right of the title row; VOL / PAN / TRIM are one-line rows (30 px, label · slider · value); the L / R meters live in the band under the dock (#fgLv), full width, no dB text */
 :root[data-unfold="flatgrip"] #fgDock .fgdms{flex:none; display:flex; gap:5px}
-:root[data-unfold="flatgrip"] #fgDock .fgdms button{flex:1 1 0; min-width:0; min-height:30px; height:auto; margin:0; padding:4px 0; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; text-align:center}
+:root[data-unfold="flatgrip"] #fgDock .fgdms button{flex:1 1 0; min-width:0; min-height:30px; height:auto; margin:0; padding:4px 0; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; text-align:center; cursor:pointer}
 :root[data-unfold="flatgrip"] #fgDock .fgdms button.on{background:var(--ink); color:var(--inv)}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgdms{gap:4px; margin:0}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgdms button{flex:none; width:32px; height:32px; min-height:0; padding:0; line-height:1; box-sizing:border-box}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx{padding:2px 5px 3px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgdt{height:32px; margin-bottom:0}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgdps{gap:0; margin-top:0}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgds.row{min-height:30px; height:30px; grid-template-columns:5ch minmax(0, 1fr) 5ch; gap:6px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgds.row input[type=range]{height:28px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgds.row output{min-height:28px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx.mst .fgds.row{grid-template-columns:7ch minmax(0, 1fr) 9ch}
+:root[data-unfold="flatgrip"] #tArr.fgd{position:relative}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv:not([hidden]){position:absolute; left:0; right:0; bottom:0; height:var(--fgdg, 0px); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:3px; padding:0 6px; overflow:hidden; font-family:var(--mono); font-size:var(--fs-2); color:var(--ink); pointer-events:none}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr{display:flex; align-items:center; gap:6px; height:9px; min-width:0}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr span{flex:none; width:1.2ch; font-weight:700; font-size:11px; line-height:9px}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr u{display:block; flex:1 1 0; min-width:0; height:9px; border:1px solid var(--ink); position:relative; text-decoration:none; box-sizing:border-box}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr u i{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink)}
+:root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr s{display:none}
 /* BUILD 831 (owner, 15 Dec): hint text hidden (the same two elements body.nohints hides); the status line stays */
 :root[data-unfold="flatgrip"] body.mob #tHint, :root[data-unfold="flatgrip"] body.mob .tafoot{display:none}
 /* BUILD 831: ONE TOP LINE. ufTopBar() moves the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) into .top after the screen switch; the line under it goes. Buttons are var(--tbh) high like Passport's */
@@ -38559,6 +38576,7 @@ let playDraw = false, arrPlayT = 0;
    values and bars are updated in place. Skin variables only. */
 const fgdEl = $('fgDock'), fgdBody = $('fgDockB'), fgdTit = $('fgDockT'), fgdGrip = $('fgDockGrip');
 fgdBody.classList.add('rlock');   // the app's touch slider handling (barDrag: press sets, drag scrubs, double tap resets, a vertical swipe scrolls) covers the dock's sliders
+const fgdStrip = el('div', 'fglv'), fgdLR = [fgdRow('L'), fgdRow('R')]; fgdStrip.hidden = true; fgdStrip.id = 'fgLv'; fgdStrip.setAttribute('aria-hidden', 'true'); fgdStrip.append(fgdLR[0].r, fgdLR[1].r); arrEl.append(fgdStrip);
 let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0, fgdGapPx = 0, fgdSpaceDirty = true;
 const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
@@ -38642,6 +38660,7 @@ function fgdFill(){
   const lab = fgdLab(); setText(fgdTit, lab);
   const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMode === 'chn' ? fgdChn(lab) : fgdMix(lab);
   for (const f of fgdLive) f();
+  { const show = fgdMode === 'mix' && fgdGapPx >= 16; if (fgdStrip.hidden === show) fgdStrip.hidden = !show; }
 }
 function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdSpaceDirty = true; fgdLive = []; fgdLv = null; fgdBody.replaceChildren(); fgdBody.scrollTop = 0; mk(); return true; }
 // ---- FX
@@ -38748,7 +38767,7 @@ const fgdPan = v => v === 128 ? 'C' : v < 128 ? 'L' + (128 - v) : 'R' + (v - 128
 function fgdMix(lab){
   const mst = dkMst(), t = dkTrack(), m = mst ? null : S.mix[t];
   fgdBuild('mix|' + (mst ? 'M' : t) + '|' + (m ? trkLab(t) + trkKind(t) : ''), () => {
-    const c = fgdCard(mst ? 'MASTER' : trkLab(t) + trkKind(t), ''); fgdBody.append(c);
+    const c = fgdCard(mst ? 'MASTER' : trkLab(t) + trkKind(t), '', 'fgdmx' + (mst ? ' mst' : '')); fgdBody.append(c);
     const rows = mst ? [['MASTER', () => S.master, v => hx(v)], ['OUT', () => S.mout == null ? 255 : S.mout, v => dB(trackGain(v))]]
       : [['VOL', () => m.vol, v => { const d = volDb(v); return d <= -999 ? '-∞' : d.toFixed(1); }], ['PAN', () => m.pan, fgdPan], ['TRIM', () => m.trim == null ? TRIM_0 : m.trim, v => hx(v)]];
     // VOL / PAN / TRIM (MASTER / OUT) are the app's touch sliders, written as the mixer writes them (raw 0-255, then mixChanged / rtRoute / moApply)
@@ -38759,12 +38778,12 @@ function fgdMix(lab){
     if (m && m.trim == null) m.trim = TRIM_0;
     for (const [l, key, d, f, on] of defs){ const row = fgdSlider({l, min:0, max:255, c:'int', d, f}, key, () => OB, on, 'x' + key); sb.append(row.r); }
     c.addEventListener('keydown', e => e.stopPropagation());
-    const L = fgdRow('L'), R = fgdRow('R'); c.append(L.r, R.r); fgdLv = {mst, t, L, R, tx:''};
+    fgdLv = {mst, t, L:fgdLR[0], R:fgdLR[1], tx:''};
     if (m){
       const row = el('div', 'fgdms'), bm = el('button', 'fgdbt', 'M'), bs = el('button', 'fgdbt', 'S'); bm.type = bs.type = 'button'; bm.title = 'Mute this track (as MUT on the mixer)'; bs.title = 'Solo this track (as SOL on the mixer)';
       bm.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setMute(q, !q.mute); mixChanged(); draw(); });
       bs.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setSolo(q, !q.solo); mixChanged(); draw(); });
-      row.append(bm, bs); fgdBody.append(row);
+      row.append(bm, bs); c.querySelector('.fgdt').append(row);
       fgdLive.push(() => { const q = S.mix[t] || {}; for (const [b, on] of [[bm, !!q.mute], [bs, !!q.solo]]) if (b.classList.contains('on') !== on){ b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } });
     }
   });
@@ -38775,7 +38794,7 @@ function fgdLevel(bs, hold, lv){
   let l = 0, r = 0, pk = 0;
   if (o.mst){ const m = rt && rt.mlv && !hold ? [Math.max(rt.mlv[0], rt.mlA ? rt.mlA[0] : 0), Math.max(rt.mlv[1], rt.mlA ? rt.mlA[1] : 0)] : [0, 0]; l = lvl(m[0]); r = lvl(m[1]); pk = Math.max(m[0], m[1]); }
   else { const b = bs && bs[o.t]; pk = b ? lv(b) : 0; l = r = lvl(pk); }
-  const tx = pk > 0.00002 ? (20 * Math.log10(pk)).toFixed(1) + ' dB' : '-∞ dB'; fgdSet(o.L, l, tx); fgdSet(o.R, r, '');
+  fgdSet(o.L, l, ''); fgdSet(o.R, r, '');   // owner, 20 Dec: bars only, no dB text
 }
 // the split grip: drag up / down (live, saved on release); a double tap puts it back to 48 %
 fgdGrip.addEventListener('pointerdown', e => {
