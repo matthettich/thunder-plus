@@ -2676,6 +2676,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **19 Dec (LOOP queues the cursor's pattern):**
 - [ ] **Computer + Fold, Song playing, LOOP off:** put the cursor on a later song row and press LOOP. Pass: the song plays on (LOOP key blinks, Q+row on the tab-bar LOOP), then loops that row once the playhead reaches it; the playhead and cursor do not jump. LOOP on the row that is playing: it loops at its end. Move the cursor to another row before it arrives: the queue follows. LOOP again: the song carries on. STOP, then PLAY with LOOP on: starts at the cursor (and loops it). (Native engine: same, page-side logic.)
+**19 Dec (SEMI keys order):**
+- [ ] **Phone pad (folded and unfolded):** SEMI − is left of SEMI +, like every other − / + pair; each still transposes the right way.
 **19 Dec (EDIT + arrows sound fast on native):**
 - [ ] **Fold 8, native Android app, Phrase screen:** hold EDIT and press ◀▶ / ▲▼ on a note cell: the new note sounds right away (before: the page's own audio engine played it, late). Held down, it keeps up. Pass: no lag you can feel; the sound goes through the track's strip / effects. If it is still slow, say whether the first press after a pause is the slow one (the page engine falling back while the song is re-sent, 250 ms after the last edit).
 **19 Dec (Flat grip: Arrange dock to the bottom):**
