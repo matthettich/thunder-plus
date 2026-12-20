@@ -1622,23 +1622,22 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:96 / 114}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:96 / 114}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:96 / 114}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:74 / 92}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:74 / 92}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:74 / 92}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:1; grid-row:52 / 70}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:2; grid-row:52 / 70}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:3; grid-row:52 / 70}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrPrev{grid-column:1; grid-row:30 / 48}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrNext{grid-column:2; grid-row:30 / 48}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:70 / 88}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:70 / 88}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:70 / 88}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:2; grid-row:39 / 57}   /* owner 19 Dec: the left row on the right row's line (39 / 57) and mirrored: ‹  --  -, ‹ outermost, as + ++ › on the right */
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:3; grid-row:39 / 57}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:1; grid-row:39 / 57}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:none}   /* owner 19 Dec: no ◀ SCR / SCR ▶ keys in Flat grip (the tabs switch screens) */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=copy]{grid-column:1; grid-row:96 / 114}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cut]{grid-column:2; grid-row:96 / 114}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=paste]{grid-column:3; grid-row:96 / 114}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:74 / 92}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:74 / 92}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:70 / 88}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:70 / 88}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:70 / 88}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:39 / 57}   /* owner 16 Dec: CLN ↓ right under CLN */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button:is([data-c=prev], [data-c=next]){display:none}   /* owner 16 Dec: no ‹ › on the Song screen in Flat grip (the other screens keep them in place) */
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:30 / 48}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:17 / 35}   /* 19 Dec: the steps row moved up to 39 / 57; MUTE PAT mirrors CLN on the right (17 / 35) */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:39 / 57}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:39 / 57}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:39 / 57}
@@ -1650,10 +1649,10 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:17 / 35; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0; min-height:0; height:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{font-size:var(--fs-2)}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:none; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
 /* the empty rest above the stacks: LEFT the instrument list (#tInlPad, the pad's own list: a tap picks the instrument as everywhere), RIGHT the track meters (#fgMeters, the same bars as the side panel's, painted by paintMeters) */
 :root[data-unfold="flatgrip"] body.mob.inpad .tbody > .tside{display:none}   /* its meters and instrument list now sit in the corners; the middle keeps all its width */
-:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 27; border-bottom:1px solid var(--line); box-sizing:border-box; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 3px 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
+:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 15; border-bottom:1px solid var(--line); box-sizing:border-box; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 3px 0; margin:0 0 6px; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
 :root[data-unfold="flatgrip"] body.mob .top .brand{display:none}   /* build 830 (owner): no THUNDER label in Flat grip; Tracker / Synth / Chains and the L / R meter move left into its place */
 :root[data-unfold="flatgrip"] body.mob .top{padding-left:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button{border:1px solid var(--line); background:var(--panel2, transparent); padding:3px 5px; min-height:max-content; font-size:var(--fs-3); line-height:1.15; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
@@ -1703,6 +1702,10 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdr u{display:block; height:7px; border:1px solid var(--ink); position:relative; text-decoration:none; box-sizing:border-box}
 :root[data-unfold="flatgrip"] #fgDock .fgdr u i{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ink)}
 :root[data-unfold="flatgrip"] #fgDock .fgdr s{text-decoration:none; text-align:right; white-space:nowrap; overflow:hidden}
+:root[data-unfold="flatgrip"] #fgDock .fgdrail{flex:none; height:auto; flex-flow:column nowrap; background:transparent; padding:2px 2px 10px; overflow:visible}
+:root[data-unfold="flatgrip"] #fgDock .fgdrail .dkcb{width:auto; max-width:calc(100% - 8px)}
+:root[data-unfold="flatgrip"] .tscr .pstail{display:none}   /* owner 19 Dec: no "1/32 song" label; the PHRASE / PATTERN switch takes its place right after LPB */
+:root[data-unfold="flatgrip"] body.arrvis .tarrh{width:26px}   /* a 26 px hit area (>= 24) on the Arrange | phrase divider */
 :root[data-unfold="flatgrip"] #fgDock .fgdadd{flex:none; min-height:0; height:auto; margin:0; padding:5px; border:1px dashed var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.05em; text-align:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdempty{flex:none; padding:4px 2px; color:var(--muted); text-align:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdms{flex:none; display:flex; gap:5px}
@@ -4040,7 +4043,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="tath" id="tArrTh"></div>
       <div class="tagrid" id="tArrGrid"></div>
       <div class="tafoot"><span class="tafx">TAP: GO · tap a block to go there, twice to open its phrase · HOLD: mute or unmute that block (the phrase stays) · PINCH or + −: resize blocks, swipe sideways across tracks · ○: fit them all again · tap a row number to play from there</span></div>
-      <div class="fgdock" id="fgDock" hidden aria-label="Arrange dock: the current track's FX, MOD or MIX"><div class="fgdgrip" id="fgDockGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to move the split; double-tap for half"><i></i></div><div class="fgdh" role="tablist"><button type="button" data-k="fx" role="tab">FX</button><button type="button" data-k="mod" role="tab">MOD</button><button type="button" data-k="mix" role="tab">MIX</button><span id="fgDockT"></span></div><div class="fgdb" id="fgDockB"></div><div class="fgdfun sm" id="fgDockFun" aria-hidden="true"></div></div>
+      <div class="fgdock" id="fgDock" hidden aria-label="Arrange dock: the current track's FX, MOD or MIX"><div class="fgdgrip" id="fgDockGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to move the split; double-tap for half"><i></i></div><div class="fgdh" role="tablist"><button type="button" data-k="fx" role="tab">FX</button><button type="button" data-k="mod" role="tab">MOD</button><button type="button" data-k="mix" role="tab">MIX</button><button type="button" data-k="chn" role="tab">CHN</button><span id="fgDockT"></span></div><div class="fgdb" id="fgDockB"></div><div class="fgdfun sm" id="fgDockFun" aria-hidden="true"></div></div>
     </aside>
     <aside class="tside" aria-label="Tracker status">
       <button type="button" class="tsidex" id="tSideX" title="Hide this side panel (Settings → Screen → Show side panel brings it back)" aria-label="Hide the side panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
@@ -9899,7 +9902,7 @@ mqUnfold.addEventListener('change', () => { applyUnfold(); patFit(); fit(); draw
 /* ARRANGE DOCK (owner, 15 Dec: "the lower part of the Arrange column becomes a dock showing the current track's FX, MOD or MIX in compact form"). Settings › Screen › ARRANGE DOCK: OFF (default) / FX / MOD / MIX, kept in
    localStorage thunderplus-fgdock-v1; shown only in Flat grip (ufActive()) while Arrange is beside the screen (not the Song screen, where Arrange is the screen). The split is a fraction of the Arrange column's height
    (thunderplus-fgdock-h-v1, dragged by the grip on the dock's top edge; double-tap: back to 48 %), clamped so Arrange keeps about 6 rows and the dock at least 120 px. The state is here; the DOM part is "ARRANGE DOCK: the dock" below. */
-const FGDK = 'thunderplus-fgdock-v1', FGDH = 'thunderplus-fgdock-h-v1', FGD_MODES = ['off', 'fx', 'mod', 'mix'], FGD_DEF = 0.48, FGD_MINH = 120, FGD_ROWS = 6;
+const FGDK = 'thunderplus-fgdock-v1', FGDH = 'thunderplus-fgdock-h-v1', FGD_MODES = ['off', 'fx', 'mod', 'mix', 'chn'], FGD_DEF = 0.48, FGD_MINH = 120, FGD_ROWS = 6;
 var fgdMode = (() => { try { const v = localStorage.getItem(FGDK); return FGD_MODES.includes(v) ? v : 'off'; } catch(e){ return 'off'; } })();
 var fgdFrac = (() => { try { const v = parseFloat(localStorage.getItem(FGDH)); return v > 0.05 && v < 0.95 ? v : FGD_DEF; } catch(e){ return FGD_DEF; } })();
 // the dock's height in px: h wanted, total = the Arrange column's height, top = what sits above the grid (header), rowH = one Arrange row; Arrange keeps FGD_ROWS rows, the dock FGD_MINH px
@@ -31437,7 +31440,7 @@ function projRows(){
       info:() => 'For the Galaxy Z Fold 8 cover screen (about 476 px wide), Phone layout only, folded only: full tab names (PROJECT, MOD), the command bar back in full (LOOP play, LP.SEL, INS), and the Pattern view with four tracks. Off: the folded layout as before. Unfolded and on a computer nothing changes.'},
     {l:'UNFOLDED LAYOUT', ck:'Unfolded layout: Current / Flat grip', get:() => ufOn ? 1 : 0, set:v => setUnfold(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'FLAT GRIP' : 'CURRENT',   // (owner, 14 Dec) Z Fold 8 unfolded, landscape
       info:() => 'For the Galaxy Z Fold 8 unfolded and held wide (landscape, as it opens), Phone layout only. FLAT GRIP: the pad\'s keys down both side edges for two thumbs (arrows, SHIFT, ALT, SEL on the left; SEMI, GEN, CLR, STOP, LOOP, EDIT, PLAY on the right), a slim Arrange column always showing and a tall Pattern view in the middle, nothing on the crease. CURRENT: the layout as before. Folded, upright and on a computer nothing changes.'},
-    {l:'ARRANGE DOCK', opts:true, get:() => FGD_MODES.indexOf(fgdMode), set:v => setFgDock(FGD_MODES[v]), tap:() => setFgDock(FGD_MODES[(FGD_MODES.indexOf(fgdMode) + 1) % 4]), min:0, max:3, d:0, fmt:v => FGD_MODES[v].toUpperCase(),   // (owner, 15 Dec) Flat grip: the current track's FX / MOD / MIX under Arrange
+    {l:'ARRANGE DOCK', opts:true, get:() => FGD_MODES.indexOf(fgdMode), set:v => setFgDock(FGD_MODES[v]), tap:() => setFgDock(FGD_MODES[(FGD_MODES.indexOf(fgdMode) + 1) % FGD_MODES.length]), min:0, max:4, d:0, fmt:v => FGD_MODES[v].toUpperCase(),   // (owner, 15 Dec) Flat grip: the current track's FX / MOD / MIX under Arrange
       info:() => 'Flat grip only (UNFOLDED LAYOUT), on every screen but Song: the lower part of the Arrange column shows the current track\'s FX, MOD or MIX in small form (the track the bottom panel follows). FX: each effect with its first two values; + ADD FX; a tap opens it on the FX screen. MOD: the LFOs with their targets and depth; + ADD MOD. MIX: VOL, PAN, TRIM, the level and M / S buttons. FX / MOD / MIX at the top of the dock switch it; drag the grip on its top edge to move the split (double-tap: back to half). OFF: Arrange as before.'},
     {l:'FLEX WITH ARRANGE', ck:'Flex with Arrange (half-open Fold)', get:() => flxOn ? 1 : 0, set:v => setFlexArr(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'ON' : 'OFF',   // (owner, 14 Dec) Z Fold 8 half-open (Flex mode)
       info:() => 'For the Galaxy Z Fold 8 half-open (Flex mode, the hinge across the middle), Phone layout only: above the hinge a narrow Arrange column beside the Pattern view; below it a row of mute and solo buttons for the tracks, then the pad (its keys stay where they are). Nothing sits on the hinge. Off, flat or on a computer nothing changes.'},
@@ -34873,6 +34876,15 @@ function fit(){
   } else { phraseFitBase = null; phraseFitScale = -1; }
   scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
 }
+// FLAT GRIP DEFAULT SPLIT: the plain Phrase text's width (see fgDefW); read after the grid is drawn and sized. A change re-runs the layout, which sets Arrange's default width.
+function fgPhMeasure(){
+  if (tv !== 'phrase' || !ufActive() || pvActive()) return;
+  const lns = grid.querySelectorAll(':scope > .ln'); if (!lns.length) return;
+  const g = grid.getBoundingClientRect(), rg = document.createRange(); let right = 0;
+  lns.forEach(l => { rg.selectNodeContents(l); right = Math.max(right, rg.getBoundingClientRect().right); });
+  const w = right - g.left - grid.clientLeft + grid.scrollLeft; if (!(w > 20) || Math.abs(w - fgPhW) < 2) return;
+  fgPhW = w; requestAnimationFrame(() => arrLayout(false));
+}
 // Song shows 16 rows, more when the screen is tall (unfolded in portrait).
 function songRows(){ const fs = parseFloat(scr.style.fontSize) || 14, h = grid.clientHeight - (grid.classList.contains('grp') ? fs * 1.15 + fs * .12 + 3 : fs * .25); return h > 0 ? clamp(Math.floor(h / (fs * 1.3) + 0.02) - 1, 8, 48) : 16; }
 // After drawing: if the last line (or the MONO / POLY outline) pokes out of the bottom of the grid, take the
@@ -35281,6 +35293,8 @@ function draw(){
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
   const relayout = rebuilt || lsig !== layoutSig; layoutSig = lsig;
   if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } }
+  if (ufActive()){ const f = (tv === 'phrase' && pvActive() ? 'p' : 'n'); if (f !== fgPvWas){ fgPvWas = f; requestAnimationFrame(() => arrLayout(false)); } }   // Pattern view <-> the plain phrase: another default split
+  if (relayout) fgPhMeasure();
   drawArr(PH);
   const km = inMode === 'keys'; $('tKp').hidden = !km || !kpOn; $('tPad').hidden = km; $('tLegKeys').hidden = !km; $('tLegPad').hidden = km;
   // the Space line as the keys are now (27 Oct, audit K3: with a mouse in KEYS mode Space plays the song since 25 Oct)
@@ -38206,19 +38220,25 @@ function setArrLeft(on){ arrLeft = !!on; try { localStorage.setItem('thunderplus
 const SONG_MIN = () => Math.round(BASEW * CW * 12 + 24);
 // FOLDED PHONE (owner, 8 Nov): under 600 px the song's own minimum left no range at all (max = min = 200), so the grip moved nothing.
 // There the panel goes from 120 px to whatever leaves the screen 170 px.
+/* FLAT GRIP DEFAULT SPLIT (owner, 19 Dec): the phrase pane is as wide as the phrase's own text (row numbers, N V I FX1..FX3) plus an even border (24 px: 12 each side, as the grid's own padding), and Arrange takes
+   all the rest. fgPhW is that text's width, MEASURED in fit() each time the plain Phrase view is laid out (kept for the other screens, so Arrange does not jump between them); Pattern view is wider and keeps the old
+   270 px default. Dragging the divider saves a width; a double tap on it goes back to this. Never narrower than the pane's header needs (FGD_PANE_MIN). */
+const FG_PANE_MIN = 168; let fgPhW = 0, fgPvWas = 'n';
+const fgDefW = room => { const pv = tv === 'phrase' && typeof pvActive === 'function' && pvActive(); if (pv || !(fgPhW > 0) || !(room > 0)) return Math.min(270, Math.max(0, room - 300));
+  return Math.max(0, room - Math.max(FG_PANE_MIN, Math.ceil(fgPhW) + 24)); };
 const arrMin = () => innerWidth < 600 ? 120 : ufActive() ? 190 : 200;
 const arrMax = () => { const side = document.querySelector('.tside'), sw = side && side.offsetParent ? side.offsetWidth : 0, room = (arrEl.parentElement.clientWidth || innerWidth) - sw;
-  return Math.max(arrMin(), innerWidth < 600 ? room - 170 : ufActive() ? room - 300 : room - SONG_MIN()); };   // Flat grip: the Pattern view keeps 300 px (its text goes down to 9 px)
+  return Math.max(arrMin(), innerWidth < 600 ? room - 170 : ufActive() ? Math.max(room - 300, fgDefW(room)) : room - SONG_MIN()); };   // Flat grip: the Pattern view keeps 300 px (its text goes down to 9 px)
 // Works out whether ARRANGE shows and how wide it is from the window's size right now. Called on every resize
 // (and once a second as a backstop), so it follows the Fold opening and closing with the app already running.
 function arrLayout(force){
   const de = document.documentElement, w = Math.max(innerWidth, de.clientWidth), h = Math.max(innerHeight, de.clientHeight);
   { const k = arrWKey(); if (k !== arrWKnow){ arrWKnow = k; arrW = arrWRead(k); } }   // Flat grip on / off: its own saved width
-  const fx = flxActive(), key = [w, h, arrMode, arrW, view, fx ? JSON.stringify(flxBand()) : ''].join(':'); if (!force && key === arrKey) return false; arrKey = key;
+  const fx = flxActive(), key = [w, h, arrMode, arrW, ufActive() ? Math.round(fgPhW) + (tv === 'phrase' && pvActive() ? 'p' : '') : '', view, fx ? JSON.stringify(flxBand()) : ''].join(':'); if (!force && key === arrKey) return false; arrKey = key;
   if (fx) flxBodyH();   // FLEX WITH ARRANGE: the body ends at the hinge
   const vis = fx || arrMode === 2 || (arrMode === 1 && w >= 600 && h >= 500) || ufActive(), B = document.body.classList;   // (owner, 14 Dec) flat grip: the slim Arrange column always shows
   B.toggle('arrvis', vis); B.toggle('arrnarrow', vis && w < 1100); B.toggle('arrsmall', w < 900); B.toggle('arrtiny', w < 600);
-  arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : ufActive() ? Math.min(270, arrMax()) + 'px' : '';   // build 830: Flat grip's 270 px default is held to what the screen leaves the Pattern view (the unfolded Fold 8 is 843 px wide: 270 left it 221)
+  arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : ufActive() ? Math.max(arrMin(), Math.min(fgDefW(arrEl.parentElement.clientWidth || innerWidth), arrMax())) + 'px' : '';   // build 830: Flat grip's 270 px default is held to what the screen leaves the Pattern view (the unfolded Fold 8 is 843 px wide: 270 left it 221)
   arrSig = ''; arrCurY = -1; fit(); draw(); return true;
 }
 // Every "the page changed shape" signal (window, visual viewport, the screen element, fonts arriving) lands here and
@@ -38313,7 +38333,8 @@ const arrGripUp = e => {
   if (!arrDrag || e.pointerId !== arrDrag.id) return;
   const d = arrDrag; arrDrag = null; $('tArrH').classList.remove('dn');
   if (!d.moved && e.type === 'pointerup'){ const now = performance.now();
-    if (now - arrGripT < 380){ arrGripT = 0; arrW = arrW && arrW > arrMax() * 0.5 ? 0 : Math.round(arrMax() * 0.85); toast(arrW ? 'Arrange: big. Double-tap the grip again for normal.' : 'Arrange: normal size.'); }
+    if (now - arrGripT < 380 && ufActive()){ arrGripT = 0; arrW = 0; toast('Arrange: default size (the phrase pane fits its text).'); }
+    else if (now - arrGripT < 380){ arrGripT = 0; arrW = arrW && arrW > arrMax() * 0.5 ? 0 : Math.round(arrMax() * 0.85); toast(arrW ? 'Arrange: big. Double-tap the grip again for normal.' : 'Arrange: normal size.'); }
     else arrGripT = now; }
   try { localStorage.setItem(arrWKey(), String(arrW)); } catch(_){}
   arrLayout(true);
@@ -38449,11 +38470,12 @@ let fgdNeed = 0, fgdW = 0;
 function fgdMeasure(){ const h = fgdEl.querySelector('.fgdh'); fgdNeed = fgdGrip.offsetHeight + (h ? h.offsetHeight : 0) + fgdBody.scrollHeight + (fgdEl.offsetHeight - fgdEl.clientHeight); }
 const fgdUser = () => Math.abs(fgdFrac - FGD_DEF) > 1e-6;
 const fgdLo = () => fgdMode === 'mix' || !fgdUser() ? fgdNeed : 0;
-const fgdPx = total => fgdClamp(fgdMode !== 'mix' && fgdUser() ? fgdFrac * total : Math.max(fgdFrac * total, fgdNeed), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdLo());
+/* (owner, 19 Dec: "shrink the top of that section ... so that Arrange has more space, but leave it resizable"): by default the dock is as tall as its content (tabs right above it, no empty band); a dragged split (fraction != 48 %) is respected as before */
+const fgdPx = total => fgdClamp(fgdUser() && fgdMode !== 'mix' ? fgdFrac * total : fgdUser() ? Math.max(fgdFrac * total, fgdNeed) : fgdNeed, total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdLo());
 /* BUILD 836 (owner): the dock's bottom edge sits on the line above the status line (.tinfo's top border, the line under the phrase). The lift is MEASURED (Arrange's bottom less that line's top), by a ResizeObserver on the status block and on Arrange, so it follows any screen and any line count, with no pixel constant. */
 const fgdTinfo = document.querySelector('#tScr > .tinfo');
 /* (owner, 19 Dec: "unless something else can go in the gap below, I think it's odd looking ... move that panel down and get rid of the bottom dividing line"): no lift any more, the dock runs to the bottom of the Arrange column with a top divider only. fgdGap() keeps its shape (lift 0) so build 836's frame / size maths stay as they are. */
-const FGD_LIFT = false;
+const FGD_LIFT = true;   // (owner, 19 Dec, newer: "align the bottom of the mix screen with the phrase divider": the dock ends on the line above the status line again; nothing below it)
 function fgdGap(){
   if (!FGD_LIFT || !fgdOn() || !fgdTinfo || !fgdTinfo.offsetParent){ if (fgdGapPx){ fgdGapPx = 0; arrEl.style.removeProperty('--fgdg'); fgdKey = ''; } return; }
   const g = Math.max(0, Math.round(arrEl.getBoundingClientRect().bottom - fgdTinfo.getBoundingClientRect().top - 1));
@@ -38517,7 +38539,7 @@ function fgdOpenCard(c, f){ c.tabIndex = 0; c.setAttribute('role', 'button'); c.
 const fgdLab = () => dkMst() ? 'MST' : 'T' + d2(dkTrack() + 1);
 function fgdFill(){
   const lab = fgdLab(); setText(fgdTit, lab);
-  const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMix(lab);
+  const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMode === 'chn' ? fgdChn(lab) : fgdMix(lab);
   for (const f of fgdLive) f();
 }
 function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdSpaceDirty = true; fgdLive = []; fgdLv = null; fgdBody.replaceChildren(); fgdBody.scrollTop = 0; mk(); return true; }
@@ -38558,6 +38580,20 @@ function fgdMod(lab){
     });
     if (!a.length) fgdBody.append(el('div', 'fgdempty', 'No LFO on ' + lab));
     fgdBody.append(fgdBtn('+ ADD MOD', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((t === MT ? 'The master' : 'Track ' + d2(t + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = t === MT ? NT : t; modPick(n); }));
+  });
+}
+// ---- CHN: the track's …chains patch as the FX bar's rail does it (dkChnRail: IN, the modules in signal order with their on / bypassed lights, OUT; a tap opens the module in chains)
+function fgdChn(lab){
+  const mst = dkMst(), t = mst ? -1 : dkTrack();
+  const act = mst ? new Set() : chainMods(t), feed = !mst && !act.size ? chainFeed(t) : null;
+  const sig = 'chn|' + t + '|' + (mst ? 'M' : dkChnRailSig(t, feed ? feed.act : act, feed));
+  fgdBuild(sig, () => {
+    if (mst || (!act.size && !feed)){
+      fgdBody.append(el('div', 'fgdempty', mst ? 'No chains on the master' : 'No chains on ' + lab));
+      if (!noChains()) fgdBody.append(fgdBtn('OPEN …CHAINS', () => openChains()));
+      return; }
+    const rl = dkChnRail(t, feed ? feed.act : act, false, feed); rl.classList.add('fgdrail'); fgdBody.append(rl);
+    queueMicrotask(() => dkcWire(rl));
   });
 }
 // ---- MIX
@@ -41192,7 +41228,7 @@ arrGrid.addEventListener('contextmenu', e => {
 function apSongItems(){ const w = it => it && (it.sub ? Object.assign({}, it, {sub:it.sub.map(w)}) : Object.assign({}, it, {f:() => apRun(it.f, [])})); return apAsSong(() => cmdItems(true)).map(w); }
 // A tap on the phrase (anywhere on the screen but the strip) gives the keys back to it.
 // Not the command bar (it acts on whatever has the keys: its tag says ARRANGE), the info and hint lines, or the stage.
-scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs, #tInstSw')){ apFocus(null); draw(); } }, true);
+scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs, #tInstSw, #fxPick')){ apFocus(null); draw(); } }, true);   // #fxPick: the effect list the Arrange dock's + ADD FX opens is inside this screen; a tap on it used to give the keys back to the phrase, which closed the list before the pick (19 Dec)
 // arrGo's hook: on Phrase a tap on a block moves the song cursor there and the phrase follows; a second tap on the same
 // block edits its phrase (the keys go back to the phrase). False when the setting is off or it doesn't apply.
 function apArrGo(y, t){
