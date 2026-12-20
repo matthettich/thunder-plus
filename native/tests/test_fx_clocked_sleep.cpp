@@ -165,9 +165,9 @@ int main() {
     // differ in the silence, and the sound after it by an ulp). So the host sleeps only once the delay naps: later than 14 s, and bit for bit.
     const std::vector<Seg> tail = {{2.0, true, true, 0}, {1.0, true, false, 0}, {100.0, false, false, 0}, {1.5, true, false, 0}, {3.0, true, true, 0}};
     Verdict v = play({pdelay(0.9), glitch()}, tail, "Pitch delay (long tail) + glitch", true);
-    CHECK(v.firstSleepAfterSilence >= 30.0, "slept %.1f s into the silence: before the pitch delay's own nap (30 s)", v.firstSleepAfterSilence);
+    CHECK(v.firstSleepAfterSilence >= 21.0, "slept %.1f s into the silence: before the idle gate has rested the pitch delay (20 s of silent input + its 1 s fade; its own nap is 30 s)", v.firstSleepAfterSilence);
     v = play({glitch(), pdelay(0.9)}, tail, "Glitch + pitch delay (long tail)", true);
-    CHECK(v.firstSleepAfterSilence >= 30.0, "slept %.1f s into the silence: before the pitch delay's own nap (30 s)", v.firstSleepAfterSilence);
+    CHECK(v.firstSleepAfterSilence >= 21.0, "slept %.1f s into the silence: before the idle gate has rested the pitch delay (20 s of silent input + its 1 s fade; its own nap is 30 s)", v.firstSleepAfterSilence);
     // a short tail; sound, a clock start and a parameter change out of that sleep
     const std::vector<Seg> nap = {{2.0, true, true, 0}, {1.0, true, false, 0}, {60.0, false, false, 0}, {1.5, true, false, 0}, {60.0, false, false, 0}, {3.0, true, true, 0}, {1.0, true, false, 0}, {60.0, false, false, 0}, {1.5, true, false, 1}};
     play({pdelay(0.3), glitch()}, nap, "Pitch delay (napping) + glitch", true);

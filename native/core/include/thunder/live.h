@@ -567,6 +567,12 @@ int thunder_live_pdc_set(thunder_live* L, int mode);
    fx_lat and stats.latency_frames report follows exactly. Track effects, the PDC between tracks and the song's own mastering stages are not touched. A render (thunder_render_*) never has it: exports
    keep the full look-ahead. 48 kHz, BETA-TESTING-ELECTRO: 8763 -> 4379 frames. Errors: E_ARG (on not 0 / 1). Allocates nothing; any time, also while playing (then from the next play). */
 int thunder_live_low_latency(thunder_live* L, int on);
+/* FADE OUT WHEN IDLE (19 Dec; the page's Settings -> Sound row, shell message idlefade.set {s}). seconds: 0 off, else 1 .. 3600 (the page sends 30, 60 or 300). With the state IDLE (no play), no voice sounding and no
+   input for that long, the master output fades to exact silence over 2 s and, once silent, every effect host (the tracks' and the master's) is put to rest (FxHost::setRest: its node hears silence, the sleep rules stop the
+   work), so an effect that makes noise on silence cannot run for hours. Any input brings it all back AT ONCE, before the quantum in which the note is voiced: a note on / off, a stop-track, a play, a stop, or this call again
+   (the page sends it again, at most once a second, for a key, a touch or a MIDI message of its own; it is the page's "the user did something"). Never while a play runs (also a held or ended one) and never with seconds 0
+   (the page sends 0 while it records or monitors an input). Any time; allocates nothing. Errors: E_ARG (seconds out of range). There is no capability bit (all 32 are used): the shells say `idleFade` in their hello. */
+int thunder_live_idle_fade(thunder_live* L, int seconds);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
 #define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 26 (25 NOTE_ON) */

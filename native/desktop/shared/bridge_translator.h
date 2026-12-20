@@ -16,7 +16,7 @@ constexpr size_t kRecoveryMaxChars = 24000000;   // the page's RCV_MAX
 constexpr int64_t kNow = -1;   // THUNDER_LIVE_NOW as the translator uses it: absent or null `at`
 
 enum class Op {
-  SongLoad, KitLoad, PadSet, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, LowLat, Metro, EngineReset,
+  SongLoad, KitLoad, PadSet, Play, Stop, Hold, Bpm, Loop, Lead, Perf, MixSet, FxPlan, FxCommit, FxParam, MasterConfig, ChainEdit, MetersWant, PadsCommit, PadChop, PdcSet, LowLat, IdleFade, Metro, EngineReset,
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, LinkFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff, WavesEdit, ChainsTel,   // LinkFollow: n1/link-engine; WavesEdit: n1/waves-live-edits; ChainsTel: n1/chains-readouts. ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
   NoteOn, NoteOff,   // n1/note-on-bridge

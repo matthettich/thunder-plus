@@ -320,6 +320,11 @@ class LiveHost {
   int pdcSet(int mode);
   // LOW LATENCY (thunder_live_low_latency): the control side's wish, taken by the next play() (FxHost::setLowLatency on the master's host before it is planned, PlayPlan::lowLat for the master chain).
   int lowLatency(int on);
+  // FADE OUT WHEN IDLE (thunder_live_idle_fade): control side stores the wish and counts the input; the audio side (idleBegin / idleApply, in quantum / render) does the fade and the rest.
+  int idleFade(int seconds);
+  void idleTouch() { act_.fetch_add(1, std::memory_order_relaxed); }   // ANY thread: the user did something (a note, a play, the page's ping)
+  double idleGainForTest() const { return idleG_; }   // TEST ONLY (audio side's value, read with no audio thread running)
+  bool idleRestForTest() const { return idleRest_; }
   bool lowLatencyWanted() const { return lowLat_; }
   // fxPlan(): FxBank::host(t).planFromSong(Json slots, bpm, 0) (fxhost.h:130) with the slots JSON parsed into a JsonDoc kept until the commit; the FxPlan is staged in stagedFx_[t]. fxCommit(): LiveCmd::FxCommit with the plan.
   // NO C++ SUPPORT FOR THE WHOLE PATH: FxBank::load (fxbank.h:25) commits "now" (offline); the live path calls host(t).plan / commit directly (both public through FxBank::host, fxbank.h:21). FxHost::plan reuses objects of the
@@ -462,6 +467,12 @@ class LiveHost {
   std::shared_ptr<SeqSession> sess_;                 // THIS play's session; null while idle
   void (*testSeam_)(void*) = nullptr; void* testSeamUser_ = nullptr;   // TEST ONLY: called in play() between the two statements of F9
   bool lowLat_ = false;                              // LOW LATENCY (control thread): lowLatency()
+  std::atomic<uint32_t> act_{0};                     // FADE OUT WHEN IDLE: input counter (any thread, relaxed); the audio side compares it with actSeen_ at the start of each quantum
+  std::atomic<int> idleSec_{0};                      // FADE OUT WHEN IDLE: the wish, seconds (0 off: the default until a shell says)
+  uint32_t actSeen_ = 0; int64_t idleQ_ = 0; double idleG_ = 1, idleG0_ = 1; bool idleRest_ = false;   // AUDIO side: input seen, idle frames, the fade's gain (end / start of this quantum), the hosts at rest
+  void idleBegin(double t0);                         // AUDIO, start of quantum()
+  void idleApply(float* l, float* r, int n);         // AUDIO, in render(): the fade's gain on the quantum
+  void idleRest(bool on, double t0);                 // AUDIO: every effect host's rest on / off
   bool controlPlaying_ = false;                      // control's view: a play was issued and no stop
   std::shared_ptr<const Song> chainsSong_;           // C2 CONTROL: the song whose chain patch and CHN flags the audio side has, or will have once what is in flight lands (moves forward only when a call returns OK)
   BusPlan chainsBus_; uint32_t chainsFeed_ = 0;      // C2 CONTROL: bus_plan(chainsSong_) and chains_feed(chainsSong_); a host that never planned: the default plan, 0

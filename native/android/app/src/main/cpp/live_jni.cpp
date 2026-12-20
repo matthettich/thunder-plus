@@ -1341,6 +1341,7 @@ JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeEngineO
 
 
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLowLat(JNIEnv*, jobject, jint on) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_low_latency(L, on); }, 10000);  TPA_JNI_CATCH("nativeLowLat", THUNDER_LIVE_E_MEMORY) }   // LOW LATENCY (live pads), taken at the next play
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeIdleFade(JNIEnv*, jobject, jint seconds) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_idle_fade(L, seconds); }, 10000);  TPA_JNI_CATCH("nativeIdleFade", THUNDER_LIVE_E_MEMORY) }   // FADE OUT WHEN IDLE
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePdcSet(JNIEnv*, jobject, jint mode) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_pdc_set(L, mode); }, 10000);  TPA_JNI_CATCH("nativePdcSet", THUNDER_LIVE_E_MEMORY) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeMetro(JNIEnv*, jobject, jint on, jfloat level, jint every) { TPA_JNI_TRY   // NC
   auto eng = g.eng.get(); if (!eng) return -2;
