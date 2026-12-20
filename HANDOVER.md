@@ -2682,12 +2682,20 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 - [ ] **Flat grip bigger keys (19 Dec, Fold 8 unfolded):** arrows, EDIT, SHIFT, ALT, PLAY, LOOP are larger (54 px squares) in wider side columns; the command keys (COPY/CUT/PST, undo/redo/INS, steps, SCR, +1/+16) sit higher with a clear gap above the navigation keys. Pass: nothing overlaps or is cut off on Song, Phrase, INST, MIX, FX, MOD, PROJECT; Phrase N V I FX1 and Arrange still fit; thumbs reach the nav keys at the bottom corners.
 - [ ] **Old unfolded layout (Flat grip off, Fold 8 unfolded):** the command bar buttons on Song / Phrase are taller (44 px) with larger text and easier to hit; nothing overlaps.
 
+**19 Dec (flight bugs, branch flight-bugs):**
+- [ ] **Fold 8 folded (passport), pad mode, FX screen, song with an empty track next to a bus:** ALT+▶ walks every track one by one (bus and empty ones too, no sticking). On an empty track, SHIFT back to Phrase: it shows a new empty pattern on THAT track (not the last track with notes), and EDIT / GEN there starts a pattern at once.
+- [ ] **Any phone layout, FX / MOD / Mixer with Arrange beside Phrase:** pick another track on the screen (its TRACK row, or ALT+◀▶), go back to Phrase: Arrange's cursor and the phrase are on the same track and row.
+- [ ] **Fold 8 unfolded, Flat grip AND the older unfolded layout, Synth page, an FM chip engine pad (FM OPL / OPN / OPM, live ymfm):** no big hole under Source; Pitch sits directly beneath it, the FM section runs down the right.
+- Note (no change): in the older unfolded layout the Song command bar shows the same buttons as a week ago (CLN stays hidden under 1000 px since build 352; REMOVE and the ±16 keys are hidden there as before). Flat grip hides ‹ › and the loop-play key by owner decision (19 Dec).
+
 **19 Dec (LOOP queues the cursor's pattern):**
 - [ ] **Computer + Fold, Song playing, LOOP off:** put the cursor on a later song row and press LOOP. Pass: the song plays on (LOOP key blinks, Q+row on the tab-bar LOOP), then loops that row once the playhead reaches it; the playhead and cursor do not jump. LOOP on the row that is playing: it loops at its end. Move the cursor to another row before it arrives: the queue follows. LOOP again: the song carries on. STOP, then PLAY with LOOP on: starts at the cursor (and loops it). (Native engine: same, page-side logic.)
+
 **19 Dec (engine-aware presets + live chip header):**
 - [ ] **Fold 8 folded, Synth page, a Tone drum / Bass pad:** tap Presets… : it opens on the **Engine** scope (that engine's presets). Pick another engine (picker or ◀ ▶) with the browser still open: it follows to the new engine's presets.
 - [ ] **same, pick an FM chip engine (e.g. FM OPL built-in) then Presets…:** Pad scope shows "THIS ENGINE · …" with that chip's group (FM OPL) first and open, then "OTHER ENGINES (replaces …)". Open Kicks: rows from other engines show a dim "→ Tone drum" tag; the FM group's rows have none. Picking one still switches the pad (as before), but you saw it coming.
 - [ ] **Live ymfm engine (Chip switch · any chip · live):** the chip chooser has ◀ ▶ either side: each press moves to the next chip and plays it, wrapping at both ends. **Header:** desktop and Flat grip show title, layer type, On, LIVE, ◀ chip ▶ and Random / Copy / Paste / Clear on ONE line (chip name may end in …; tap/hover shows it all); folded phone is three tidy rows (title row, ◀ chip ▶, four buttons). Load sample / Record are hidden on a live chip pad.
+
 **19 Dec (SEMI keys order):**
 - [ ] **Phone pad (folded and unfolded):** SEMI − is left of SEMI +, like every other − / + pair; each still transposes the right way.
 **19 Dec (EDIT + arrows sound fast on native):**
