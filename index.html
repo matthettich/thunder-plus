@@ -23515,7 +23515,7 @@ class ThunderFx extends AudioWorkletProcessor {
     if (ip >= 1e-6) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
     if ((s.gq += n) < sampleRate * 20) return 0;
     if (s.gz) return 2;
-    s.gm -= n / sampleRate; if (s.gm <= 0){ s.gm = 0; s.gz = true; return 2; }
+    s.gm -= n / sampleRate; if (s.gm <= 0){ s.gm = 0; s.gz = true; s.zz = true; return 2; }
     return 1;
   }
   gateRamp(s, n){ const L = this.L, R = this.R, g1 = s.gm, g0 = Math.min(1, g1 + n / sampleRate); for (let k = 0; k < n; k++){ const g = g0 + (g1 - g0) * (k + 1) / n; L[k] *= g; R[k] *= g; } }
