@@ -75,7 +75,7 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
   // build 836 (owner): SOLO / MUTE moved down beside GEN, SEMI- / SEMI+ up beside SAVE
   for (const k of ['solo', 'mute']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '97 / 120', k);
   // owner 18 Dec: GEN and CLR swapped places (GEN up in CLR's old cell, CLR down beside MUTE)
-  assert.equal(row('#tPad .k[data-b=gen]'), '131 / 154', 'gen'); assert.equal(row('#tCmd button[data-c=clr]'), '97 / 120', 'clr');
+  assert.equal(row('#tPad .k[data-b=gen]'), '127 / 154', 'gen'); assert.equal(row('#tCmd button[data-c=clr]'), '97 / 120', 'clr');
   for (const k of ['save', 'xposeDn', 'xposeUp']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '70 / 93', k);
   for (const [k, c] of [['save', 5], ['xposeDn', 6], ['xposeUp', 7], ['solo', 5], ['mute', 6], ['gen', 5]]) assert.match(blk, new RegExp('#tPad \\.k\\[data-b=' + k + '\\]\\{grid-column:' + c + ';'), k + ' column');
   for (const k of ['"b:1"', '"b:16"', 'next']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '39 / 57', k);
@@ -83,9 +83,9 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
   for (const k of ['"b:-1"', '"b:1"', 'next', 'prev', 'clr']) assert.doesNotMatch(blk, new RegExp('#tCmd\\.song button\\[data-c=' + k.replace(/[".:-]/g, m => '\\' + m) + '\\]\\{'), 'Song has no own place for ' + k);
   assert.doesNotMatch(blk, /:has\(> #tCmd\.song\) > #fgScr/, 'the SCR keys do not move on Song');
   const at2 = (sel, col, rw) => assert.match(blk, new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(:not\\(\\[hidden\\]\\))?\\{grid-column:' + col + '; grid-row:' + rw.replace(/ \//, ' \\/') + '[;}]'), sel);
-  at2('#tCmd.song button[data-c=cldn]', 7, '39 / 57'); at2('#tCmd.song button[data-c=mpat]', 3, '17 / 35'); at2('#tCmd.song button[data-c=lpsel]', 6, '39 / 57');
-  at2('#tCmd.song button[data-c=uniq]', 5, '17 / 35'); at2('#tCmd.song button[data-c=clone]', 7, '17 / 35');
-  for (const k of ['uniq', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '17 / 35', k);
+  at2('#tCmd.song button[data-c=cldn]', 7, '39 / 57'); at2('#tCmd.song button[data-c=mpat]', 2, '39 / 57'); at2('#tCmd.song button[data-c=lpsel]', 6, '17 / 35');
+  at2('#tCmd.song button[data-c=uniq]', 6, '39 / 57'); at2('#tCmd.song button[data-c=clone]', 7, '17 / 35');
+  for (const k of ['clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '17 / 35', k);
   assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 15;/);
   assert.match(blk, /body\.mob #tHint, :root\[data-unfold="flatgrip"\] body\.mob \.tafoot\{display:none\}/);
   assert.match(blk, /body\.mob \.trk > \.ttabbar\{display:none\}/);
@@ -158,7 +158,8 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           for (const m of mainK) assert.ok(m.h >= 45.9, `${tab}: main ${m.id} ${m.h}`);
           // build 856 (owner, 19 Dec): wider side columns; arrows, EDIT, SHIFT, ALT, PLAY, LOOP are 54 px squares (were 46); GEN / SOLO / MUTE keep 46 px
           for (const id of NAV) { const k = keys.find(q => q.id === id); assert.ok(k.h >= 53.9 && k.w >= 53.9, `${tab}: nav ${id} ${k.w}x${k.h} is 54 px`); }
-          for (const id of ['gen', 'solo', 'mute', 'save']) { const k = keys.find(q => q.id === id); assert.ok(k.h >= 45.9 && k.h < 50, `${tab}: ${id} keeps its size ${k.h}`); }
+          { const g = keys.find(q => q.id === 'gen'), sh = keys.find(q => q.id === 'shift'); assert.ok(g.h >= 53.5 && Math.abs(g.h - sh.h) < 1 && Math.abs(g.t - sh.t) < 1 && Math.abs(g.b - sh.b) < 1, `${tab}: GEN is SHIFT's size and row (owner 20 Dec): ${g.h} / ${sh.h}`); }
+          for (const id of ['solo', 'mute', 'save']) { const k = keys.find(q => q.id === id); assert.ok(k.h >= 45.9 && k.h < 50, `${tab}: ${id} keeps its size ${k.h}`); }
           { const g2 = id => keys.find(k => k.id === id);   // the command group sits up, a clear gap above the navigation group (left: COPY row over SEL ▲, right: SOLO row over the nav rows)
             assert.ok(g2('up').t - g2('copy').b >= 24, `${tab}: gap between COPY row and the nav group ${g2('up').t - g2('copy').b}`);
             assert.ok(g2('b:1').t < g2('solo').t - 20 && g2('shift').t - g2('solo').b >= 12, `${tab}: right command row up, gap ${g2('shift').t - g2('solo').b}`); }
@@ -173,14 +174,14 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           for (const bar of bars) for (const k of [...keys, ...cor]) assert.ok(k.t >= bar.b - 0.5, `${tab}: ${k.id} (top ${k.t}) overlaps a bar ending at ${bar.b}`);
           for (const k of keys) assert.ok(k.b <= h + 0.5 && k.r <= w + 0.5 && k.l >= -0.5, `${tab}: ${k.id} is cut off`);
           const dv = await B.page.evaluate(() => { const e = document.getElementById('tInlPad'), c = getComputedStyle(e); return { w: c.borderBottomWidth, st: c.borderBottomStyle, col: c.borderBottomColor, line: getComputedStyle(document.documentElement).getPropertyValue('--line').trim() }; });
-          assert.equal(dv.w, '1px'); assert.equal(dv.st, 'solid');
+          assert.equal(dv.w, '9px', 'owner 20 Dec: a 9 px (8 padding + the 1 px line, drawn as the background) band under the list'); assert.equal(dv.st, 'solid');
           // Song (build 836): the shared keys sit where they do on every screen (checked across screens below); Song's own keys fill the free slots:
           // right: [UNIQ GEN CLN] (owner 18 Dec: GEN and CLR swapped) over [+ LOOP SEL CLN↓]; left: [SCR SCR MUTE PAT] over [- ]; no ‹ › on Song (owner, 16 Dec)
           if (tab === 'song') {
             const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('gen'), sh = g2('shift'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel'), b1 = g2('b:1');
-            assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < cl.l && Math.abs(cr.b - sh.b) < 1 && cr.r < sh.l && !keys.find(k => k.id === 'song'), 'top row UNIQ · CLN; GEN left of SHIFT; no loop play key');
-            assert.ok(Math.abs(b1.t - lp.t) < 1 && Math.abs(lp.t - cd.t) < 1 && b1.r < lp.l && lp.r < cd.l && Math.abs(cd.l - cl.l) < 1, 'second row + LOOP SEL CLN↓, CLN↓ right under CLN');
-            assert.ok(Math.abs(mp.t - cl.t) < 1 && Math.abs(mp.t - un.t) < 1, 'owner 19 Dec: MUTE PAT mirrors UNIQ / CLN on the top row');
+            assert.ok(Math.abs(cr.b - sh.b) < 1 && cr.r < sh.l && !keys.find(k => k.id === 'song'), 'GEN left of SHIFT, same bottom; no loop play key');
+            assert.ok(Math.abs(b1.t - un.t) < 1 && Math.abs(un.t - cd.t) < 1 && b1.r < un.l && un.r < cd.l && Math.abs(cd.l - cl.l) < 1 && Math.abs(lp.t - cl.t) < 1 && lp.r < cl.l, 'owner 20 Dec: UNIQ on the + row (steps row), CLN↓ right under CLN, LOOP SEL up beside CLN');
+            { const mi = g2('b:-1'); assert.ok(Math.abs(mp.t - mi.t) < 1 && Math.abs(mp.t - un.t) < 1 && mp.r < mi.l, 'owner 20 Dec: MUTE PAT on the - row, beside -, level with UNIQ'); }
             for (const k of ['b:-1', 'b:1']) assert.ok(ids(Lk).concat(ids(Rk)).includes(k), `Song: step key ${k}`);
             for (const k of ['prev', 'next']) assert.ok(!ids(Lk).concat(ids(Rk)).includes(k), `Song: no ${k} key (owner, 16 Dec)`);
           } else {
