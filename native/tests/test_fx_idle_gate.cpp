@@ -25,10 +25,11 @@ static const Kind kKinds[] = {
 };
 
 struct Node {
-  FxHost H{kSr}; long blk = 0; std::vector<float> L, R, bp;
+  FxHost H{kSr}; long blk = 0; bool present = true; std::vector<float> L, R, bp;
   explicit Node(const Kind& k) : L(kBlk), R(kBlk), bp(kBlk) {
     FxEntry e; std::snprintf(e.key, kFxKey, "0:x%d", k.t); e.t = k.t; e.slot = 0; e.on = true; for (int i = 0; i < 12; i++) e.p[i] = k.p[i];
     FxPlan* p = H.plan(&e, 1); H.commit(p); delete p;
+    present = H.chainSize() > 0;   // a build without the wasm effects (the MSVC core job) has no Lo-fi: the slot is left out and the sound passes
   }
   // one block: tone or silence; play: the beat clock runs. Returns the block's peak
   double step(bool tone, bool play) {
@@ -43,6 +44,7 @@ int main() {
   ScopedFtz ftz;
   for (const Kind& k : kKinds) {
     std::printf("-- %s\n", k.name);
+    { Node N0(k); if (!N0.present) { std::printf("skipped: this build has no such effect\n"); continue; } }
     { Node N(k); N.run(1, true, false);
       const double early = N.run(10, false, false); CHECK(early > k.noisy, "still making sound 1-11 s after the input stopped: %g", early);
       const double mid = N.run(8, false, false); CHECK(mid > k.noisy, "and at 19 s: %g", mid);
