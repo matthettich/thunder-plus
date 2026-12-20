@@ -1580,7 +1580,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
    Every rule is under :root[data-unfold="flatgrip"], so CURRENT, a computer, folded and upright change nothing. Only the skin's own variables, no colours, no rounded corners. The pad's keys and the command bar's buttons are
    the SAME elements with the same handlers, only moved: the tracker becomes one grid, 3 key columns | Arrange + screen | 3 key columns, and the bars between (.tcmd, .tctl, .tpad, .dpad, .keys) stop being boxes
    (display: contents) so their buttons are placed straight into it. The middle (Arrange + the Pattern view) spans the crease; no key sits on it. Pad input only (body.inpad); the Keys input is as before. */
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]){--fgk:46px; --fgc:36px; --fgg:8px; --fgb:14px; display:grid; padding-inline:10px; column-gap:var(--fgg); row-gap:0;
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]){--fgk:54px; --fgn:54px; --fgm:46px; --fgc:36px; --fgg:8px; --fgb:14px; display:grid; padding-inline:10px; column-gap:var(--fgg); row-gap:0;
   grid-template-columns:repeat(3, var(--fgk)) minmax(0, 1fr) repeat(3, var(--fgk));
   grid-template-rows:auto minmax(0, 1fr) repeat(180, 2px) auto; padding-bottom:12px}
 /* BUILD 829 (owner, 15 Dec): TWO TIERS, as hardware trackers have them. MAIN keys (navigation / perform / edit) stay 46 px; COMMAND keys (clipboard, undo, clones, step and screen keys) are 36 px high, in a block above the main keys with a wider
@@ -1600,63 +1600,63 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad .k{width:auto; height:auto; min-width:0; overflow:hidden; white-space:nowrap}
 :root[data-unfold="flatgrip"] body.mob.inpad #tPad :is(#kMute, #kSolo, #kSave){display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad .tctl > #tDeck:not([hidden]){grid-column:4; grid-row:183; margin-top:var(--fgg); margin-inline:6px}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=left]{grid-column:1; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=down]{grid-column:2; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=sel]{grid-column:1; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=up]{grid-column:2; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:5; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:6; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:7; grid-row:160 / 183}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:6; grid-row:133 / 156}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=left]{grid-column:1; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=down]{grid-column:2; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=right]{grid-column:3; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=sel]{grid-column:1; grid-row:127 / 154}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=up]{grid-column:2; grid-row:127 / 154}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=loop]{grid-column:5; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=opt]{grid-column:6; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=edit]{grid-column:7; grid-row:156 / 183}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=shift]{grid-column:6; grid-row:127 / 154}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=song]{display:none}   /* owner 19 Dec: no loop play key in Flat grip (LOOP + PLAY does the same); GEN takes its place */
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:133 / 156}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:6; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:7; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:5; grid-row:133 / 156}   /* owner 19 Dec: in loop play's old place, beside SHIFT (18 Dec it had swapped with CLR; CLR stays in GEN's old place) */
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:76 / 99}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:5; grid-row:103 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:6; grid-row:103 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:1; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:2; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:3; grid-row:64 / 82}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrPrev{grid-column:1; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrNext{grid-column:2; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=copy]{grid-column:1; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cut]{grid-column:2; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=paste]{grid-column:3; grid-row:108 / 126}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:86 / 104}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:51 / 69}   /* owner 16 Dec: CLN ↓ right under CLN */
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=play]{grid-column:7; grid-row:127 / 154}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeDn]{grid-column:6; grid-row:70 / 93}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=xposeUp]{grid-column:7; grid-row:70 / 93}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=gen]{grid-column:5; grid-row:131 / 154}   /* owner 19 Dec: in loop play's old place, beside SHIFT (18 Dec it had swapped with CLR; CLR stays in GEN's old place) */
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=save]{grid-column:5; grid-row:70 / 93}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=solo]{grid-column:5; grid-row:97 / 120}
+:root[data-unfold="flatgrip"] body.mob.inpad #tPad .k[data-b=mute]{grid-column:6; grid-row:97 / 120}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=copy]{grid-column:1; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=cut]{grid-column:2; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=paste]{grid-column:3; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=undo]{grid-column:1; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=redo]{grid-column:2; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=ins]{grid-column:3; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-16"]{grid-column:1; grid-row:52 / 70}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:-1"]{grid-column:2; grid-row:52 / 70}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=prev]{grid-column:3; grid-row:52 / 70}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrPrev{grid-column:1; grid-row:30 / 48}
+:root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > #fgScrNext{grid-column:2; grid-row:30 / 48}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=copy]{grid-column:1; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cut]{grid-column:2; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=paste]{grid-column:3; grid-row:96 / 114}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=undo]{grid-column:1; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=redo]{grid-column:2; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=ins]{grid-column:3; grid-row:74 / 92}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=cldn]{grid-column:7; grid-row:39 / 57}   /* owner 16 Dec: CLN ↓ right under CLN */
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button:is([data-c=prev], [data-c=next]){display:none}   /* owner 16 Dec: no ‹ › on the Song screen in Flat grip (the other screens keep them in place) */
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:42 / 60}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:51 / 69}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:51 / 69}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:51 / 69}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:103 / 126}   /* owner 18 Dec: CLR in GEN's old place */
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:51 / 69; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:29 / 47}
-:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:29 / 47; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=mpat]{grid-column:3; grid-row:30 / 48}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:1"]{grid-column:5; grid-row:39 / 57}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c="b:16"]{grid-column:6; grid-row:39 / 57}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=next]{grid-column:7; grid-row:39 / 57}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clr]{grid-column:7; grid-row:97 / 120}   /* owner 18 Dec: CLR in GEN's old place */
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=uniq]{grid-column:5; grid-row:17 / 35}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=lpsel]:not([hidden]){grid-column:6; grid-row:39 / 57; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd.song button[data-c=clone]:not([hidden]){grid-column:7; grid-row:17 / 35; display:inline-flex}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=uniq]{grid-column:5; grid-row:17 / 35}
+:root[data-unfold="flatgrip"] body.mob.inpad #tCmd button[data-c=clone]:not([hidden]){grid-column:7; grid-row:17 / 35; display:inline-flex}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button{min-width:0; min-height:0; height:auto}
 :root[data-unfold="flatgrip"] body.mob.inpad #tCmd button, :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{font-size:var(--fs-2)}
 :root[data-unfold="flatgrip"] body.mob.inpad .trk:not([hidden]) > .fgscr{display:inline-flex; align-items:center; justify-content:center; min-width:0; min-height:0; height:auto; padding:0 2px; overflow:hidden; white-space:nowrap; font-weight:600; letter-spacing:.03em; touch-action:manipulation}
 /* the empty rest above the stacks: LEFT the instrument list (#tInlPad, the pad's own list: a tap picks the instrument as everywhere), RIGHT the track meters (#fgMeters, the same bars as the side panel's, painted by paintMeters) */
 :root[data-unfold="flatgrip"] body.mob.inpad .tbody > .tside{display:none}   /* its meters and instrument list now sit in the corners; the middle keeps all its width */
-:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 39; border-bottom:1px solid var(--line); box-sizing:border-box; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 3px 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
+:root[data-unfold="flatgrip"] body.mob.inpad #tInlPad:not([hidden]){display:grid; grid-column:1 / 4; grid-row:2 / 27; border-bottom:1px solid var(--line); box-sizing:border-box; grid-template-columns:minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; grid-auto-flow:row; align-content:start; gap:3px; padding:0 4px 3px 0; margin:0; max-width:none; flex:none; overflow-y:auto; overflow-x:hidden; min-height:0; align-self:stretch}
 :root[data-unfold="flatgrip"] body.mob .top .brand{display:none}   /* build 830 (owner): no THUNDER label in Flat grip; Tracker / Synth / Chains and the L / R meter move left into its place */
 :root[data-unfold="flatgrip"] body.mob .top{padding-left:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button{border:1px solid var(--line); background:var(--panel2, transparent); padding:3px 5px; min-height:max-content; font-size:var(--fs-3); line-height:1.15; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #tInlPad button.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
-:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 25; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
+:root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{display:grid; grid-column:5 / 8; grid-row:2 / 15; align-self:stretch; grid-template-columns:repeat(6, minmax(0,1fr)); grid-template-rows:repeat(3, minmax(0,1fr)); gap:4px; min-width:0; margin-bottom:6px}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters .mtr{height:auto; min-height:0}
 :root[data-unfold="flatgrip"] body.mob.inpad #fgMeters{margin-top:6px}   /* build 836 (owner): the meters no longer touch the top bar's line */
 /* the screen switch: the tab bar's own buttons are clicked (see fgScr), so SONG / PHRASE / INST ... go exactly the way a tap on the tab bar goes. Shown only here */
@@ -1852,6 +1852,12 @@ body.trkv .toast{bottom:calc(var(--k) * 2 + 40px + env(safe-area-inset-bottom,0p
     border-width:1.5px; box-shadow:2px 2px 0 0 var(--ink); cursor:pointer; display:flex; align-items:center; gap:8px; overflow:hidden; max-height:calc(2.5em + 10px)}
   .toast[hidden]{display:none}
   .toast .tact{flex:none; min-height:32px; padding:0 12px; margin:-2px 0 -2px 4px!important; font-size:var(--fs-2)}
+}
+/* OLD UNFOLDED LAYOUT, bigger command bar buttons (owner, 19 Dec: "Command bar buttons in Arrange could be bigger to make them easier to hit while in old unfolded mode"). Phone setup, 600 px or wider (the unfolded Fold), not Flat grip
+   (its keys are placed by the Flat grip block): 44 px tall tap targets (they were ~30 px), larger text. The label fitting (.cl) still shrinks a long label to fit its button. */
+@media (min-width:600px){
+  :root:not([data-unfold="flatgrip"]) body.mob .tcmd.cpad:not(.cmini) button{min-height:44px; font-size:var(--fs-4)}
+  :root:not([data-unfold="flatgrip"]) body.mob .tcmd.cpad:not(.cmini) button[data-c=song]{font-size:var(--fs-5)}
 }
 /* Phones: taller buttons under the screen, easier to hit with a thumb (the screen's text shrinks to keep 16 rows in view). */
 @media (pointer:coarse) and (max-width:760px){

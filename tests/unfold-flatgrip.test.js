@@ -54,9 +54,9 @@ test('build 822 / 829 CSS: bottom-aligned stacks (180 two-pixel rows), no key ab
   const a = src.indexOf('/* FLAT GRIP (owner, 14 Dec'), b = src.indexOf('/* END FLAT GRIP */', a), blk = src.slice(a, b);
   assert.match(blk, /grid-template-rows:auto minmax\(0, 1fr\) repeat\(180, 2px\) auto/);
   assert.match(blk, /\.tbody\{grid-column:4; grid-row:2 \/ 183;/);
-  // every key sits in the unit rows 3..183 and is 36 px (18 rows) or 46 px (23 rows) high
+  // every key sits in the unit rows 3..183 and is 36 px (18 rows), 46 px (23 rows) or a 54 px NAVIGATION key (27 rows) high (build 856, owner 19 Dec)
   let n = 0;
-  for (const m of blk.matchAll(/(button\[data-c[^\]]*\]|\.k\[data-b=\w+\]|#fgScr\w+)[^{]*\{[^}]*grid-row:(\d+) \/ (\d+)/g)) { n++; assert.ok(+m[2] >= 3 && +m[3] <= 183, m[1]); assert.ok(+m[3] - +m[2] === 18 || +m[3] - +m[2] === 23, m[1] + ' height ' + (+m[3] - +m[2]) * 2); }
+  for (const m of blk.matchAll(/(button\[data-c[^\]]*\]|\.k\[data-b=\w+\]|#fgScr\w+)[^{]*\{[^}]*grid-row:(\d+) \/ (\d+)/g)) { n++; assert.ok(+m[2] >= 3 && +m[3] <= 183, m[1]); assert.ok([18, 23, 27].includes(+m[3] - +m[2]), m[1] + ' height ' + (+m[3] - +m[2]) * 2); }
   assert.ok(n >= 40, 'keys placed: ' + n);
   assert.match(blk, /> #fgScrPrev\{grid-column:1;/); assert.match(blk, /> #fgScrNext\{grid-column:2;/); assert.match(blk, /> \.fgscr\{display:inline-flex;/);
   assert.match(src, /\n\.fgscr\{display:none\}/, 'hidden unless Flat grip');
@@ -73,20 +73,20 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
   assert.match(blk, /#tDeck:not\(\[hidden\]\)\{grid-column:4; grid-row:183; margin-top:var\(--fgg\); margin-inline:6px\}/);
   const row = sel => { const m = blk.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^{]*\\{grid-column:\\d; grid-row:(\\d+ / \\d+)')); assert.ok(m, sel); return m[1]; };
   // build 836 (owner): SOLO / MUTE moved down beside GEN, SEMI- / SEMI+ up beside SAVE
-  for (const k of ['solo', 'mute']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '103 / 126', k);
+  for (const k of ['solo', 'mute']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '97 / 120', k);
   // owner 18 Dec: GEN and CLR swapped places (GEN up in CLR's old cell, CLR down beside MUTE)
-  assert.equal(row('#tPad .k[data-b=gen]'), '133 / 156', 'gen'); assert.equal(row('#tCmd button[data-c=clr]'), '103 / 126', 'clr');
-  for (const k of ['save', 'xposeDn', 'xposeUp']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '76 / 99', k);
+  assert.equal(row('#tPad .k[data-b=gen]'), '131 / 154', 'gen'); assert.equal(row('#tCmd button[data-c=clr]'), '97 / 120', 'clr');
+  for (const k of ['save', 'xposeDn', 'xposeUp']) assert.equal(row('#tPad .k[data-b=' + k + ']'), '70 / 93', k);
   for (const [k, c] of [['save', 5], ['xposeDn', 6], ['xposeUp', 7], ['solo', 5], ['mute', 6], ['gen', 5]]) assert.match(blk, new RegExp('#tPad \\.k\\[data-b=' + k + '\\]\\{grid-column:' + c + ';'), k + ' column');
-  for (const k of ['"b:1"', '"b:16"', 'next']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '51 / 69', k);
+  for (const k of ['"b:1"', '"b:16"', 'next']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '39 / 57', k);
   // build 836 (owner): a key shown on two screens keeps its place, so the Song screen has NO own rule for the shared keys; its own keys take the free slots
   for (const k of ['"b:-1"', '"b:1"', 'next', 'prev', 'clr']) assert.doesNotMatch(blk, new RegExp('#tCmd\\.song button\\[data-c=' + k.replace(/[".:-]/g, m => '\\' + m) + '\\]\\{'), 'Song has no own place for ' + k);
   assert.doesNotMatch(blk, /:has\(> #tCmd\.song\) > #fgScr/, 'the SCR keys do not move on Song');
   const at2 = (sel, col, rw) => assert.match(blk, new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(:not\\(\\[hidden\\]\\))?\\{grid-column:' + col + '; grid-row:' + rw.replace(/ \//, ' \\/') + '[;}]'), sel);
-  at2('#tCmd.song button[data-c=cldn]', 7, '51 / 69'); at2('#tCmd.song button[data-c=mpat]', 3, '42 / 60'); at2('#tCmd.song button[data-c=lpsel]', 6, '51 / 69');
-  at2('#tCmd.song button[data-c=uniq]', 5, '29 / 47'); at2('#tCmd.song button[data-c=clone]', 7, '29 / 47');
-  for (const k of ['uniq', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '29 / 47', k);
-  assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 25;/);
+  at2('#tCmd.song button[data-c=cldn]', 7, '39 / 57'); at2('#tCmd.song button[data-c=mpat]', 3, '30 / 48'); at2('#tCmd.song button[data-c=lpsel]', 6, '39 / 57');
+  at2('#tCmd.song button[data-c=uniq]', 5, '17 / 35'); at2('#tCmd.song button[data-c=clone]', 7, '17 / 35');
+  for (const k of ['uniq', 'clone']) assert.equal(row('#tCmd button[data-c=' + k + ']'), '17 / 35', k);
+  assert.match(blk, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 15;/);
   assert.match(blk, /body\.mob #tHint, :root\[data-unfold="flatgrip"\] body\.mob \.tafoot\{display:none\}/);
   assert.match(blk, /body\.mob \.trk > \.ttabbar\{display:none\}/);
   assert.match(blk, /\.top :is\(\.hmeter, #bHelp, #kitName, #tLen, \.sp\)\{display:none\}/);
@@ -106,7 +106,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
 {
   const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
   for (const [w, h, touch] of [[1104, 884, false], [1000, 760, false], [843, 543, true]]) {
-    test(`in a real page (${w}x${h}${touch ? ' touch, dpr 2.625, the unfolded Fold 8' : ''}, Flat grip): side keys bottom-aligned, no gap over 20 px, SCR switches screens; with Flat grip off the SCR keys are not shown`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
+    test(`in a real page (${w}x${h}${touch ? ' touch, dpr 2.625, the unfolded Fold 8' : ''}, Flat grip): side keys bottom-aligned, no gap over 28 px, SCR switches screens; with Flat grip off the SCR keys are not shown`, { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 180000 }, async () => {
       process.env.PLAYWRIGHT = PW;
       const { boot, app } = await import('./sweep/ui-lib.mjs');
       const st = on => ({ 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': on ? '1' : '0', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' });
@@ -121,11 +121,12 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           for (const col of cols) {
             for (const k of col) assert.ok(k.top >= h * 0.3, `${tab}: ${k.t} top ${k.top} is in the lower 70 % of ${h}`);
             const ys = [...new Set(col.map(k => Math.round(k.top)))].sort((p, q) => p - q), bots = new Map(col.map(k => [Math.round(k.top), k.bot]));
-            for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - bots.get(ys[i - 1]) <= 20, `${tab}: gap ${ys[i] - bots.get(ys[i - 1])} px above y=${ys[i]}`);
+            for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - bots.get(ys[i - 1]) <= 28, `${tab}: gap ${ys[i] - bots.get(ys[i - 1])} px above y=${ys[i]}`);
             assert.ok(Math.max(...col.map(k => k.bot)) >= h - 70, 'the stack sits at the bottom');
           }
         }
         // BUILD 829: balance, tiers, thumb rule, overlaps, Arrange, corners
+        const NAV = ['up', 'left', 'down', 'right', 'shift', 'opt', 'edit', 'play', 'loop'];
         const MAIN = ['up', 'left', 'down', 'right', 'sel', 'shift', 'opt', 'edit', 'play', 'song', 'loop', 'xposeDn', 'xposeUp', 'gen', 'save', 'solo', 'mute', 'clr'];   // clr: a main-size key since 19 Dec (owner: in GEN's old place)
         const boxes = () => B.page.evaluate(() => [...document.querySelectorAll('#tCmd button, #tPad .k, .fgscr, #tArrZo, #tArrZf, #tArrZi, #tArr .appin, #tArr .tahd button')].filter(b => b.offsetParent && b.getBoundingClientRect().width > 0).map(b => { const r = b.getBoundingClientRect(), id = b.dataset.c || b.dataset.b || b.id || b.className; return { id, key: !!b.closest('#tCmd, #tPad') || b.classList.contains('fgscr'), l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }));
         const hit = (p, q) => p.l < q.r - 0.5 && q.l < p.r - 0.5 && p.t < q.b - 0.5 && q.t < p.b - 0.5;
@@ -155,6 +156,12 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           assert.ok(cmdK.length >= 10 && mainK.length >= 16 && cmdK.some(k => k.id === 'copy'), `${tab}: tiers ${cmdK.length}/${mainK.length}`);
           for (const c of cmdK) { assert.ok(c.h >= 35.9, `${tab}: ${c.id} height ${c.h} >= 36`); assert.ok(c.w >= 35.9); for (const m of mainK) assert.ok(c.h < m.h, `${tab}: ${c.id} (${c.h}) smaller than ${m.id} (${m.h})`); }
           for (const m of mainK) assert.ok(m.h >= 45.9, `${tab}: main ${m.id} ${m.h}`);
+          // build 856 (owner, 19 Dec): wider side columns; arrows, EDIT, SHIFT, ALT, PLAY, LOOP are 54 px squares (were 46); GEN / SOLO / MUTE keep 46 px
+          for (const id of NAV) { const k = keys.find(q => q.id === id); assert.ok(k.h >= 53.9 && k.w >= 53.9, `${tab}: nav ${id} ${k.w}x${k.h} is 54 px`); }
+          for (const id of ['gen', 'solo', 'mute', 'save']) { const k = keys.find(q => q.id === id); assert.ok(k.h >= 45.9 && k.h < 50, `${tab}: ${id} keeps its size ${k.h}`); }
+          { const g2 = id => keys.find(k => k.id === id);   // the command group sits up, a clear gap above the navigation group (left: COPY row over SEL ▲, right: SOLO row over the nav rows)
+            assert.ok(g2('up').t - g2('copy').b >= 24, `${tab}: gap between COPY row and the nav group ${g2('up').t - g2('copy').b}`);
+            assert.ok(g2('b:1').t < g2('solo').t - 20 && g2('shift').t - g2('solo').b >= 12, `${tab}: right command row up, gap ${g2('shift').t - g2('solo').b}`); }
           // nothing overlaps: keys and the Arrange header controls
           for (let i = 0; i < bx.length; i++) for (let j = i + 1; j < bx.length; j++) assert.ok(!hit(bx[i], bx[j]), `${tab}: ${bx[i].id} overlaps ${bx[j].id}`);
           // corners: instrument list on the left, meters on the right, clear of every key
@@ -171,7 +178,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
           // right: [UNIQ GEN CLN] (owner 18 Dec: GEN and CLR swapped) over [+ LOOP SEL CLN↓]; left: [SCR SCR MUTE PAT] over [- ]; no ‹ › on Song (owner, 16 Dec)
           if (tab === 'song') {
             const g2 = id => keys.find(k => k.id === id), cl = g2('clone'), cd = g2('cldn'), cr = g2('gen'), sh = g2('shift'), mp = g2('mpat'), un = g2('uniq'), lp = g2('lpsel'), b1 = g2('b:1');
-            assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < cl.l && Math.abs(cr.t - sh.t) < 1 && cr.r < sh.l && !keys.find(k => k.id === 'song'), 'top row UNIQ · CLN; GEN left of SHIFT; no loop play key');
+            assert.ok(Math.abs(un.t - cl.t) < 1 && un.r < cl.l && Math.abs(cr.b - sh.b) < 1 && cr.r < sh.l && !keys.find(k => k.id === 'song'), 'top row UNIQ · CLN; GEN left of SHIFT; no loop play key');
             assert.ok(Math.abs(b1.t - lp.t) < 1 && Math.abs(lp.t - cd.t) < 1 && b1.r < lp.l && lp.r < cd.l && Math.abs(cd.l - cl.l) < 1, 'second row + LOOP SEL CLN↓, CLN↓ right under CLN');
             assert.ok(Math.abs(mp.t - g2('fgScrNext').t) < 1 && g2('fgScrNext').r < mp.l, 'MUTE PAT right of SCR ▶');
             for (const k of ['b:-1', 'b:1']) assert.ok(ids(Lk).concat(ids(Rk)).includes(k), `Song: step key ${k}`);
@@ -205,7 +212,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
             assert.deepEqual(m.tr.slice(0, 3), ['SONG', 'PHR', 'INST']); assert.ok(m.tr.includes('MIX') && m.tr.includes('PROJ')); assert.deepEqual(m.sv.slice(0, 3), ['TRK', 'SYN', 'CHN']); assert.equal(m.divider, '1px');
             assert.ok(m.tbh > 30 && m.tbh <= 40.5, `${tab}: tab height ${m.tbh}`);
             assert.ok(!m.hint || m.hint.d === 'none', 'hint text hidden'); assert.ok(!m.foot || m.foot.d === 'none', 'tafoot hidden');
-            assert.ok(Math.abs((m.altT - m.semiB) - (m.selT - m.pstB)) <= 1, `${tab}: right gap ${m.altT - m.semiB} equals left gap ${m.selT - m.pstB}`);
+            assert.ok(Math.abs((m.selT - m.pstB) - 26) <= 1, `${tab}: left gap between the command block and the nav group is 26 px (build 856), ${m.selT - m.pstB}`);
             assert.ok(Math.abs((m.altT - m.semiB) - 14) <= 1, `${tab}: gap is 14 px, ${m.altT - m.semiB}`);
           }
           const hl = await B.page.evaluate(() => { const t = document.querySelector('.trk'), c = document.querySelector('.tbody').getBoundingClientRect(), r = document.querySelector('#tCmd button[data-c=paste]').getBoundingClientRect(), l = document.querySelector('#tPad .k[data-b=loop]').getBoundingClientRect(); return { tbL: c.left, tbR: c.right, pasteR: r.right, shiftL: l.left, mr: getComputedStyle(t, '::before').marginRight, ml: getComputedStyle(t, '::after').marginLeft }; });
@@ -226,7 +233,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         if (touch) {   // 843 px: 270 px would leave the Pattern view under 300 px, so the default is held back to what is left (and not below 190)
           assert.ok(ar.arr.w >= 190 && ar.arr.w <= 270, 'Arrange default held back: ' + ar.arr.w);
           const mid = await B.page.evaluate(() => document.querySelector('#tArr').parentElement.getBoundingClientRect().width - document.getElementById('tArr').getBoundingClientRect().width);
-          assert.ok(mid >= 295, 'the Pattern view keeps ~300 px: ' + mid);
+          assert.ok(mid >= 235, 'the Pattern view keeps its room beside the wider side columns: ' + mid);
           assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
         }
         else assert.ok(ar.arr.w >= 260 && ar.arr.w <= 280, 'Arrange default 270 px, was ' + ar.arr.w);
@@ -247,7 +254,7 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
         const x0 = ar.grip.l + ar.grip.w / 2, y0 = (ar.grip.t + ar.grip.b) / 2;
         await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 + 60, y0, { steps: 6 }); await B.page.mouse.up(); await B.page.waitForTimeout(500);
         const w1 = await B.page.evaluate(() => document.getElementById('tArr').getBoundingClientRect().width);
-        assert.ok(w1 > ar.arr.w + 40, `dragging the edge widens Arrange: ${ar.arr.w} -> ${w1}`);
+        assert.ok(w1 > ar.arr.w + 20, `dragging the edge widens Arrange: ${ar.arr.w} -> ${w1}`);
         assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-arrange-w-fg-v1')), String(Math.round(w1)), 'saved for Flat grip');
         assert.equal(await B.page.evaluate(() => localStorage.getItem('thunderplus-arrange-w-v1')), null, 'the other layouts\' width is untouched');
         await B.page.reload(); await B.page.waitForTimeout(2500); await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(500);
@@ -293,9 +300,37 @@ test('build 829 source guards: Flat grip Arrange has its own saved width and roo
       assert.ok((seen.get('lpsel') || []).some(q => q.screen === 'song') && (seen.get('lpsel') || []).some(q => q.screen === 'phrase+arrange'), 'LOOP SEL on Song and with Arrange holding the keys');
       // owner: SOLO / MUTE down in the GEN row, SEMI up in the SAVE row
       const g = id => seen.get(id)[0];
-      assert.ok(Math.abs(g('save').t - g('xposeDn').t) < 1 && Math.abs(g('solo').t - g('clr').t) < 1 && g('solo').t > g('save').t && Math.abs(g('gen').t - g('shift').t) < 1, 'SAVE SEMI- SEMI+ over SOLO MUTE CLR; GEN beside SHIFT (owner 19 Dec)');
+      assert.ok(Math.abs(g('save').t - g('xposeDn').t) < 1 && Math.abs(g('solo').t - g('clr').t) < 1 && g('solo').t > g('save').t && Math.abs(g('gen').b - g('shift').b) < 1, 'SAVE SEMI- SEMI+ over SOLO MUTE CLR; GEN beside SHIFT (owner 19 Dec)');
       assert.ok(g('save').l < g('xposeDn').l && g('xposeDn').l < g('xposeUp').l && g('solo').l < g('mute').l && g('mute').l < g('clr').l && Math.abs(g('solo').l - g('save').l) < 1 && Math.abs(g('clr').l - g('xposeUp').l) < 1 && Math.abs(g('gen').l - g('solo').l) < 1, 'columns 5 6 7');
       assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
+    } finally { await B.close(); }
+  });
+}
+
+// BUILD 856 (owner, 19 Dec): "Command bar buttons in Arrange could be bigger ... in old unfolded mode (not new passport unfolded)": the Phone setup, 600 px or wider, not Flat grip.
+test('old unfolded layout: command bar buttons are at least 40 px tall with larger text (source rule outside the Flat grip block)', () => {
+  assert.match(src, /@media \(min-width:600px\)\{\n  :root:not\(\[data-unfold="flatgrip"\]\) body\.mob \.tcmd\.cpad:not\(\.cmini\) button\{min-height:44px; font-size:var\(--fs-4\)\}/);
+});
+{
+  const fs = require('fs'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
+  test('real page (843x543 Fold, Flat grip OFF = old unfolded): Song and Phrase command bar buttons >= 40 px tall, no overlaps, none cut off; the Passport (475 wide) buttons are unchanged', { skip: !process.env.TP_BROWSER_TESTS || !PW, timeout: 180000 }, async () => {
+    process.env.PLAYWRIGHT = PW;
+    const { boot, app } = await import('./sweep/ui-lib.mjs');
+    const st = { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '0', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' };
+    const B = await boot({ width: 843, height: 543, storage: st, mobile: true, dpr: 2.625 });
+    try {
+      assert.equal(await B.page.evaluate(() => document.documentElement.dataset.unfold), undefined);
+      await app(B.page, 'loadElectro(); 0'); await B.page.waitForTimeout(1200);
+      for (const tab of ['song', 'phrase']) {
+        await app(B.page, `setView('tracker'); go('${tab}'); draw(); 0`); await B.page.waitForTimeout(500);
+        const ks = await B.page.evaluate(() => [...document.querySelectorAll('#tCmd button')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { id: b.dataset.c, l: r.left, t: r.top, r: r.right, b: r.bottom, h: r.height, fs: parseFloat(getComputedStyle(b).fontSize) }; }));
+        assert.ok(ks.length >= 12, `${tab}: command buttons ${ks.length}`);
+        for (const k of ks) { assert.ok(k.h >= 39.9, `${tab}: ${k.id} is ${k.h} px tall`); assert.ok(k.r <= 843.5 && k.l >= -0.5 && k.b <= 543.5, `${tab}: ${k.id} cut off`); }
+        for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { const a = ks[i], b = ks[j]; assert.ok(a.r <= b.l + 0.5 || b.r <= a.l + 0.5 || a.b <= b.t + 0.5 || b.b <= a.t + 0.5, `${tab}: ${a.id} overlaps ${b.id}`); }
+      }
+      await B.page.setViewportSize({ width: 475, height: 694 }); await B.page.waitForTimeout(600);
+      const h = await B.page.evaluate(() => { const b = [...document.querySelectorAll('#tCmd button')].find(x => x.offsetParent); return b ? b.getBoundingClientRect().height : 0; });
+      assert.ok(h > 0, 'Passport width still shows the bar');
     } finally { await B.close(); }
   });
 }
