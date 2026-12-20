@@ -592,6 +592,12 @@ RENDER SEED: done in build 824 (entry below).
 - AUDIO-THREAD PATHS: `TFX_SRC` `ThunderFx.runOne` (the `gateIn` call and its zero / ramp), `gateIn`, `gateOff`, `gateRamp`, the pump branch of `runOne`. No master-worklet or core change.
 - Tests: `tests/idle-gate.test.js` (real ThunderFx + tfx.wasm: Vintage sampler, Degrade and Lo-fi keep sounding on silent input, fade and rest at 20 s, wake on input, untouched while playing), `tests/sweep/idle-fade.mjs` (browser: the Settings row, saved, faded, engine asleep, key and audio() restore, never while playing, Off).
 
+### 20 Dec: Flat grip polish 4 (owner; branch `flatgrip-polish-4`; page only, no audio-thread code)
+- **List:** `#tInlPad` has 8 px transparent top / bottom borders (the 1 px divider is its background, so a clipped row never shows in the band) and 8 px sides; `fgListFit()` (draw + ResizeObserver) sets `--fglx` on `.trk` = space under the last whole row, taken off the list and the meters (`#fgMeters` margin-top 8). Scroll-snap keeps whole rows at rest. At 843x543 four rows show.
+- **Song:** M.PAT col 2 / UNIQ col 6 on the steps row (39 / 57), LOOP SEL moved up to 17 / 35 col 6. **GEN** 127 / 154 (SHIFT's size, 54 px).
+- **Dock FX:** `.fgdx` ✕ per card (calls `fxDelSlot`, undoable), 32 px hit area with a 20 px square; row label column 11ch, value 7ch (ellipsis only if still too long).
+- Tests: tests/fg-polish4.test.js (new), unfold-flatgrip, f833-ui updated.
+
 ### 19 Dec (evening): Flat grip polish 3 + Arrange dock CHN tab (owner, flight notes; branch `flatgrip-polish-3`; page only, no audio-thread code)
 - **Owner's tests (tick when checked on the Fold 8, Flat grip):**
   - [ ] Phrase header: no "1/32 song"; PHR | PAT sits right after LPB, whole.
@@ -2700,6 +2706,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+- [ ] **Flat grip polish 4 (20 Dec, Fold 8):** instrument list has 8 px padding round it, first instrument clear of the header line, whole rows only (no sliver), bottom level with the meters; Song: MUTE PAT on the - row, UNIQ on the + row; GEN same size / row as SHIFT; dock FX tab: ✕ (32 px target) removes an effect (FX screen updates), slots span the dock, names whole.
 - [ ] **Fade out when idle (19 Dec, any device, web or the new build):** Settings -> Sound shows "Fade out when idle" Off / 30 s / 1 min / 5 min, 1 min picked by default. Put a Vintage sampler (or Degrade / Lo-fi / Vinyl) on a track, play a bit, STOP and leave it alone: after the time you picked the output fades to silence over about 2 s (and on the web the engine sleeps; the CPU meter reads 0). Press a key, tap a pad or PLAY: the sound is back at once and the first note is not late or cut. It never fades while the song plays, while recording or with a sound still playing.
 - [ ] **Noisy effects go quiet (19 Dec):** Vintage sampler with NOISE up on a track whose song is stopped: its hiss and hum stop by themselves about 20 s after the last sound (listen with the master fade set to Off); they come back with the next note. With the song PLAYING the hiss stays (it is the effect's sound).
 - [ ] **Flat grip bigger keys (19 Dec, Fold 8 unfolded):** arrows, EDIT, SHIFT, ALT, PLAY, LOOP are larger (54 px squares) in wider side columns; the command keys (COPY/CUT/PST, undo/redo/INS, steps, SCR, +1/+16) sit higher with a clear gap above the navigation keys. Pass: nothing overlaps or is cut off on Song, Phrase, INST, MIX, FX, MOD, PROJECT; Phrase N V I FX1 and Arrange still fit; thumbs reach the nav keys at the bottom corners.
