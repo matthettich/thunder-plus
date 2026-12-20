@@ -657,7 +657,7 @@
   "id": "T075",
   "file": "index.html",
   "old": "`Looping song row ${rS(patRow, 3)}: move to another row to loop that one` : 'Loop on: the song repeats the row (pattern) it is on'",
-  "new": "`Looping row ${rS(patRow, 3)}: move to loop another` : 'Loop on: repeats the row you are on'"
+  "new": "`Loop queued: row ${rS(loopQTarget(), 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on'"
  },
  {
   "id": "T088",
