@@ -358,6 +358,24 @@ void FxHost::slotRun(Slot& s, int n) {
 }
 constexpr float kCabFloor = 1e-4f;   // -80 dB: over the limit cycle seen (1.4e-5), under any tail worth hearing
 constexpr double kCabNapS = 1.0;
+// IDLE GATE (19 Dec; the worklet's gateIn, index.html TFX_SRC): a slot whose INPUT has been under 1e-6 for 20 s with the clock stopped fades its output out over 1 s and rests (zeros, not run), whatever it is still making
+// (Vintage sampler / Degrade hiss and hum, Vinyl and pump CRUSH crackle, Lo-fi's DC offset, the Cabinet's limit cycle, a feedback loop at self-oscillation). Input over 1e-6 or the clock running wakes it at once.
+// Never the tempo-locked cores (93..95, 100..102) and never a clocked pump slot. A playing song is never touched.
+int FxHost::gateOff(Slot& s) { s.gq = 0; if (s.gz || s.gm < 1) { s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
+int FxHost::gateIn(Slot& s, int n) {
+  if (fx_is_clocked(s.t) || (s.t >= 100 && s.t <= 102)) return 0;
+  const float* bp = tr_.bp; const int bpn = tr_.bpn;
+  if ((s.pu && s.pu->clk) || !bp || bpn <= 0 || (bp[0] >= 0 && bp[bpn - 1] >= 0)) return (s.gq != 0 || s.gz || s.gm < 1) ? gateOff(s) : 0;
+  float ip = 0;
+  for (int k = 0; k < n; k++) { const float a = Lb_[k] < 0 ? -Lb_[k] : Lb_[k], b = Rb_[k] < 0 ? -Rb_[k] : Rb_[k]; if (a > ip) ip = a; if (b > ip) ip = b; }
+  if (ip >= 1e-6f) return (s.gq != 0 || s.gz || s.gm < 1) ? gateOff(s) : 0;
+  s.gq += n;
+  if (s.gq < sr_ * 20) return 0;
+  if (s.gz) return 2;
+  s.gm -= n / sr_; if (s.gm <= 0) { s.gm = 0; s.gz = true; s.zz = true; return 2; }   // (zz too: a gate-rested slot is a napping one for clkChainRest: zeros out, not run)
+  return 1;
+}
+void FxHost::gateRamp(Slot& s, int n) { const double g1 = s.gm, g0 = std::min(1.0, g1 + n / sr_); for (int k = 0; k < n; k++) { const float g = (float)(g0 + (g1 - g0) * (k + 1) / n); Lb_[k] *= g; Rb_[k] *= g; } }
 void FxHost::slotNap(Slot& s, int n) {
   if (s.nn) { slotRun(s, n); return; }
   float ip = 0;
@@ -436,6 +454,7 @@ bool FxHost::clkChainRest(const ClkTr& pr) const {
     if (s.g != (tg ? 1.0 : 0.0)) return false;
     if (!tg) { if (s.t == 95) return false; continue; }
     if (s.t == 93 || s.t == 101 || s.t == 102) { if (!clkRest(s, pr)) return false; continue; }
+    if (s.gz) continue;   // IDLE GATE: resting, zeros out (a napping slot's output; gateIn wakes it only for input over 1e-6, which the host's dither is not)
     if (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98)) return false;   // (runSlot runs these every block)
     if (s.nn || !s.zz) return false;
   }
@@ -473,7 +492,7 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
     PumpSlot& u = *s.pu; if (sv >= -0.5f) u.fxo = true;
     if (!pumpRest(s, n, tg != 0, pqOn)) {
       if (u.byp != !tg) { u.byp = !tg; u.dirty = true; s.zq = 0; s.zz = false; }
-      if (!(u.bi < 0 && u.byp)) { if (u.clk || pqOn) slotRun(s, n); else slotNap(s, n); }
+      if (!(u.bi < 0 && u.byp)) { const int gs = (u.clk || pqOn) ? 0 : gateIn(s, n); if (gs == 2) { std::memset(Lb_, 0, sizeof(float) * (size_t)n); std::memset(Rb_, 0, sizeof(float) * (size_t)n); } else { if (u.clk || pqOn) slotRun(s, n); else slotNap(s, n); if (gs == 1) gateRamp(s, n); } }
     }
     if (meter && lvl_ && tg && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }
     return;
@@ -486,7 +505,9 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
   const bool lvm = tel_ && (s.t == 7 || s.t == 26 || s.t == 28);
   if (lvm) { const float a = pk(n); if (!(s.lip > a)) s.lip = a; }
   if (fade) { s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep
-  if (fade || (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98))) slotRun(s, n); else slotNap(s, n);   // (the JS cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+  const int gs = fade ? gateOff(s) : gateIn(s, n);   // IDLE GATE
+  if (gs == 2) { std::memset(Lb_, 0, sizeof(float) * (size_t)n); std::memset(Rb_, 0, sizeof(float) * (size_t)n); }
+  else { if (fade || (fx_is_core(s.t) && !(s.t >= 96 && s.t <= 98))) slotRun(s, n); else slotNap(s, n); if (gs == 1) gateRamp(s, n); }   // (the JS cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
   if (lvm) { const float a = pk(n); if (!(s.lop > a)) s.lop = a; }
   if (fade) { const double d = 1 / (sr_ * 0.005); double g = s.g;
     for (int k = 0; k < n; k++) { g = tg ? std::min(1.0, g + d) : std::max(0.0, g - d); L[k] = (float)((double)dL_[k] + ((double)L[k] - (double)dL_[k]) * g); R[k] = (float)((double)dR_[k] + ((double)R[k] - (double)dR_[k]) * g); }

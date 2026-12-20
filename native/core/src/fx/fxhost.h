@@ -289,6 +289,7 @@ class FxHost {
     int t = -1, slot = -1, wi = -1;       // wi: the REVERB MIX parameter index (8: 4, 20: 7, 24: 3), else -1
     bool on = true, gset = false, zz = false, nn = false;
     double g = 0, zq = 0, rvDry = 1, rvWet = 0;
+    double gq = 0, gm = 1; bool gz = false;   // IDLE GATE (19 Dec): silent-input samples counted, the fade-out gain, resting (see FxHost::gateIn)
     double xg = 1;                        // SWAP FADE: the slot's weight against its dry input (0 -> 1 after a commit made it fresh while sounding)
     int xw = 0;                           // SWAP FADE: samples the ramp waits first: a fresh pump slot's latency (its output is silence until its own delay line has filled)
     float lip = 0, lop = 0;
@@ -328,6 +329,9 @@ class FxHost {
   bool clkChainRest(const ClkTr& pr) const;       // CLOCKED SLEEP: every slot is off, a clocked core at rest, or napping: a block of zeros run in full would only write the cores' rings
   void clkSleepBlock(const float* bp, int bpn, int n);   // CLOCKED SLEEP: a slept block of such a chain: the rings written and the stopped clock taken, as the run would
   void slotNap(Slot& s, int n);
+  int gateIn(Slot& s, int n);            // IDLE GATE (the worklet's gateIn): 0 run, 1 run and fade out, 2 rest (zeros)
+  int gateOff(Slot& s);
+  void gateRamp(Slot& s, int n);
   float pk(int n) const;
   void finalizeTel();
 

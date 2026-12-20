@@ -256,6 +256,7 @@ Translation translate(const std::string& raw) {
     return callOf(std::move(c));
   }
   if (t == "lowlat.set") { c.op = Op::LowLat; const Json v = j.get("on"); const double on = v.isNum() ? v.asNum() : -1; if (on != 0 && on != 1) return refuse("lowlat.set on must be 0 or 1"); c.mode = (int)on; return callOf(std::move(c)); }   // (exactly 0 or 1: 1.5 is refused, not truncated)   // LOW LATENCY (live pads): thunder_live_low_latency, taken at the next play
+  if (t == "idlefade.set") { c.op = Op::IdleFade; const int s = ival(j, "s", -1); if (s < 0 || s > 3600) return refuse("idlefade.set s must be 0 .. 3600"); c.mode = s; return callOf(std::move(c)); }   // FADE OUT WHEN IDLE: seconds, 0 off; the same message again is the page's "the user did something" ping
   if (t == "pdc.set") { c.op = Op::PdcSet; const int m = ival(j, "mode", -1); if (m < 0 || m > 2) return refuse("pdc.set mode must be 0, 1 or 2"); c.mode = m; return callOf(std::move(c)); }
   if (t == "metro") {   // NC: the core-rendered click. {on: bool|0|1, lvl: 0..1 (the page's CLICK LEVEL / 100), every?: accent period in beats, default 4}
     c.op = Op::Metro; double lv = 0;

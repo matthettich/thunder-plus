@@ -882,6 +882,7 @@ void LiveHost::stretchPublish() {
 // =========================================================================================================================================================================================================
 int LiveHost::push(const LiveCmd& c) {
   if (c.type != LiveCmdType::Play && c.type != LiveCmdType::SongAck && c.at > kMaxHostFrame) return THUNDER_LIVE_E_ARG;   // live.h TIME: frames above 2^62
+  switch (c.type) { case LiveCmdType::NoteOn: case LiveCmdType::NoteOff: case LiveCmdType::StopTrack: case LiveCmdType::Play: case LiveCmdType::Stop: idleTouch(); break; default: break; }   // FADE OUT WHEN IDLE: input, counted BEFORE the push (the audio side sees it with, or before, the command)
   if (!cmds_.push(c)) { cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }   // changed nothing, lost nothing: the caller owns the retry
   return THUNDER_LIVE_OK;
 }
@@ -1073,6 +1074,39 @@ int LiveHost::lowLatency(int on) {
   if (on != 0 && on != 1) return THUNDER_LIVE_E_ARG;
   lowLat_ = on != 0;   // taken by the next play(): nothing is sent now (the latency must not move mid-song)
   return THUNDER_LIVE_OK;
+}
+int LiveHost::idleFade(int seconds) {
+  if (seconds < 0 || seconds > 3600) return THUNDER_LIVE_E_ARG;
+  idleSec_.store(seconds, std::memory_order_relaxed);
+  idleTouch();
+  return THUNDER_LIVE_OK;
+}
+// FADE OUT WHEN IDLE, audio side. busy = anything that is not "stopped, silent and left alone": a play (also held / ended), a voice, input since the last quantum, or the wish off. Busy puts everything back at once (the
+// quantum that voices the note starts here, before any command of it is applied); otherwise the idle time counts, and past it the gain goes down over 2 s; at zero the effect hosts rest (their nodes hear silence).
+void LiveHost::idleBegin(double t0) {
+  const uint32_t a = act_.load(std::memory_order_relaxed);
+  const int sec = idleSec_.load(std::memory_order_relaxed);
+  const bool busy = a != actSeen_ || stateA_ != THUNDER_LIVE_STATE_IDLE || players_->voices() > 0 || sec <= 0;
+  actSeen_ = a;
+  if (busy) {
+    idleQ_ = 0; idleG_ = idleG0_ = 1;
+    if (idleRest_) { idleRest(false, t0); idleRest_ = false; }
+    return;
+  }
+  idleQ_ += kLiveQuantum; idleG0_ = idleG_;
+  if (idleQ_ >= (int64_t)((double)sec * sr_)) {
+    idleG_ = std::max(0.0, idleG_ - (double)kLiveQuantum / (2.0 * sr_));
+    if (idleG_ <= 0 && !idleRest_) { idleRest(true, t0); idleRest_ = true; }
+  }
+}
+void LiveHost::idleRest(bool on, double t0) {
+  if (!fxBank_) return;
+  for (int t = 0; t <= kSongNT; t++) fxBank_->host(t).setRest(on, t0);
+}
+void LiveHost::idleApply(float* l, float* r, int n) {
+  if (idleG_ >= 1 && idleG0_ >= 1) return;
+  if (idleG_ <= 0 && idleG0_ <= 0) { std::memset(l, 0, sizeof(float) * (size_t)n); std::memset(r, 0, sizeof(float) * (size_t)n); return; }
+  for (int i = 0; i < n; i++) { const float g = (float)(idleG0_ + (idleG_ - idleG0_) * (double)(i + 1) / (double)n); l[i] *= g; r[i] *= g; }
 }
 int LiveHost::pdcSet(int mode) {
   if (mode < 0 || mode > 2) return THUNDER_LIVE_E_ARG;
@@ -1816,6 +1850,7 @@ void LiveHost::quantum() {
   PF_MARK;
   const int64_t qStart = qFrame_;
   const double t0 = (double)qStart / sr_;
+  idleBegin(t0);   // FADE OUT WHEN IDLE: before the commands, so that a note's own quantum already has the output back
   // 1. APPLY COMMANDS
   const uint32_t nChainParams = chainParams_.avail();   // C2 L1: the snapshot of the edit ring BEFORE the command loop
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values
@@ -2564,6 +2599,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   PF_LAP(PF_MIX);
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
+  idleApply(qL, qR, kLiveQuantum);   // FADE OUT WHEN IDLE: the gain (1: nothing is touched)
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
   if (tsActive_) trackScopeTaps(qStart);   // n1/track-analysers: the watched tracks' post-pan strips (off: this one branch)
   if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)
