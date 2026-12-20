@@ -2670,6 +2670,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+**19 Dec (flight bugs, branch flight-bugs):**
+- [ ] **Fold 8 folded (passport), pad mode, FX screen, song with an empty track next to a bus:** ALT+▶ walks every track one by one (bus and empty ones too, no sticking). On an empty track, SHIFT back to Phrase: it shows a new empty pattern on THAT track (not the last track with notes), and EDIT / GEN there starts a pattern at once.
+- [ ] **Any phone layout, FX / MOD / Mixer with Arrange beside Phrase:** pick another track on the screen (its TRACK row, or ALT+◀▶), go back to Phrase: Arrange's cursor and the phrase are on the same track and row.
+- [ ] **Fold 8 unfolded, Flat grip AND the older unfolded layout, Synth page, an FM chip engine pad (FM OPL / OPN / OPM, live ymfm):** no big hole under Source; Pitch sits directly beneath it, the FM section runs down the right.
+- Note (no change): in the older unfolded layout the Song command bar shows the same buttons as a week ago (CLN stays hidden under 1000 px since build 352; REMOVE and the ±16 keys are hidden there as before). Flat grip hides ‹ › and the loop-play key by owner decision (19 Dec).
+
 **19 Dec (engine-aware presets + live chip header):**
 - [ ] **Fold 8 folded, Synth page, a Tone drum / Bass pad:** tap Presets… : it opens on the **Engine** scope (that engine's presets). Pick another engine (picker or ◀ ▶) with the browser still open: it follows to the new engine's presets.
 - [ ] **same, pick an FM chip engine (e.g. FM OPL built-in) then Presets…:** Pad scope shows "THIS ENGINE · …" with that chip's group (FM OPL) first and open, then "OTHER ENGINES (replaces …)". Open Kicks: rows from other engines show a dim "→ Tone drum" tag; the FM group's rows have none. Picking one still switches the pad (as before), but you saw it coming.
