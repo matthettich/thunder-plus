@@ -347,7 +347,7 @@ function effect(type, id, params, map, cost, wetAt){
   return {
     type, scope:'mono', cost: cost || 1, effect:true,
     inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' }, params,
-    create(sr){ const x = WASM.tfxX; if (!x) return { h:-1 }; const h = x.tfx_new(id, sr); return { h, x }; },
+    create(sr){ const x = WASM.tfxX; if (!x) return { h:-1 }; const h = x.tfx_new(id, id === 20 ? Math.min(sr, 48000) : sr); return { h, x }; },   // SPACE (20): delay lines sized for 48 kHz (above it the reverb never died away)
     destroy(st){ if (st.x && st.h >= 0) st.x.tfx_free(st.h); },
     process(st, io, ctx){
       const L0 = io.in.in, R0 = linked(io, 'inR') ? io.in.inR : io.in.in;
@@ -373,7 +373,7 @@ function effect(type, id, params, map, cost, wetAt){
       if (st.buf !== x.memory.buffer){ st.buf = x.memory.buffer; st.P = new Float32Array(st.buf, x.tfx_params(st.h), 12); st.L = new Float32Array(st.buf, x.tfx_l(), 128); st.R = new Float32Array(st.buf, x.tfx_r(), 128); }   // the memory grew inside process
       const L2 = st.L, R2 = st.R;
       let bad = false; for (let i = 0; i < ctx.block; i++){ const a = L2[i], b = R2[i]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
-      if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
+      if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, id === 20 ? Math.min(ctx.sr, 48000) : ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
       if (wm >= 0){ const [dg, wg] = rvMix(wm, RVO), oL = io.out.out, oR = io.out.outR; for (let i = 0; i < ctx.block; i++){ oL[i] = L0[i] * dg + L2[i] * wg; oR[i] = R0[i] * dg + R2[i] * wg; } return; }
       cpTo(io.out.out, 0, L2, 0, ctx.block); cpTo(io.out.outR, 0, R2, 0, ctx.block);
     }
@@ -6330,7 +6330,11 @@ class WavesLiveProc extends AudioWorkletProcessor {
     this.quiet = 1e9; this.ms = 0; this.fr = 0; this.bpm = 0;
     this.port.onmessage = ev => { const d = ev.data || {};
       if (d.set){ this.p = d.set; this.e.setOnly(this.busOf()); }
-      if (d.doc){ try { this.e.loadPatch(d.doc); for (const l of this.lane) l.row = -1; } catch (_) {} }
+      if (d.doc){
+        /* (review, 21 Dec) the lanes let go of their rows AND the rows of their gates, before the patch is swapped: a lane that only forgot its row left the
+           gate on, so the note droned on after its note-off (and _recover never grew the pool back); lg off, so a note still held strikes again on the new patch */
+        try { const V = this.e.voices; for (let j = 0; j < this.lane.length; j++){ const l = this.lane[j]; if (l.row >= 0 && V && V.rows[l.row]){ const rw = V.rows[l.row]; if (rw.gate && rw.lane === j){ rw.gate = 0; rw.offAt = V.now; } } l.row = -1; l.lg = false; } } catch (_) {}
+        try { this.e.loadPatch(d.doc); } catch (_) {} }
       // LIVE EDITS (29 Nov): one edit from the waves screen, applied IN PLACE as the editor's own engine applies it (no reload: held notes keep sounding, a turned control is heard as it moves).
       // Only the patch-editing ops; a cable or module change re-reads which modules feed this pad's Bus. The whole patch still arrives as {doc} when the app's copy and this one differ.
       if (d.ed){ try { const m = d.ed, op = m && m.op;

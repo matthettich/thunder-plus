@@ -1322,7 +1322,7 @@ class ThunderCore extends AudioWorkletProcessor {
           return out; });
         this.port.postMessage({op:'test', id:d.id, rows}); return; }
       case 'prep': return this.prep(d);
-      case 'play': return this.play(d);
+      case 'play': try { return this.play(d); } catch (err){ this.gen = d.gen | 0; this.chase = null; this.letGo('error: ' + String(err && err.message || err).slice(0, 120)); return; }   // (review, 21 Dec) a PLAY that threw (the RESUME replay, makeSeq) left the page's transport running over a silent core: now it gets 'self' and plays on
       case 'hold': this.hold = true; return;   // EXACT STOP (6 Nov): stop at the next pattern edge, tell the page {op:'held', t, pos}
       case 'stop': { this.seq = null; const at = d.at == null ? currentTime : d.at; this.stopAll(at); this.clkOn = false; this.clk.cancel(at); this.clk.set(0, at);
         if (d.rel) this.release(at);   // HAND-OVER (7 Nov): the page plays on from `at`, so the live engines are its own from then
@@ -1760,7 +1760,7 @@ class ThunderCore extends AudioWorkletProcessor {
   }
   process1(inputs, outputs){
     this.watchdog();
-    if (this.chase && !this.chase.done) this.chaseRun(this.chase, CHASE_MS);   // a prepared RESUME replay, a millisecond a block
+    if (this.chase && !this.chase.done){ try { this.chaseRun(this.chase, CHASE_MS); } catch (err){ this.chase = null; } }   // (review, 21 Dec) a step that throws in the RESUME replay ended the processor, as a live step did before build 855; 'play' meets it again and hands over   // a prepared RESUME replay, a millisecond a block
     // 1. step the song up to LEAD ahead: the core books its own notes, the rows go up for the page's part
     const s = this.seq;
     if (s){
@@ -1769,7 +1769,7 @@ class ThunderCore extends AudioWorkletProcessor {
       if (s.alive() && s.base != null && s.time < currentTime - 0.03){ this.skips = (this.skips || 0) + 1; const d = currentTime + 0.02 - s.time; s.base += d; s.time += d; if (s.btT != null) s.btT += d; }
       let rows = null, n = 0, held = null;   // (rows: made at the first step of the block; most blocks step nothing, so no array)
       while (s.alive() && s.time < currentTime + this.LEAD && n++ < 3){   // at most 3 steps a block: a longer LEAD (screen off) fills over a few blocks, not in one burst that overruns it
-        let r; try { r = s.step(); } catch (err){ this.letGo('error: ' + String(err && err.message || err).slice(0, 120)); break; }   // a throw here ended the processor for good (no catch in process()): hand the song back to the page instead
+        let r; try { r = s.step(); } catch (err){ this.letGo('error: ' + String(err && err.message || err).slice(0, 120)); rows = null; break; }   // a throw here ended the processor for good (no catch in process()): hand the song back to the page instead
         // EXACT STOP (6 Nov): the pattern edge (a new song row, or the same one again) is where a held STOP ends the song:
         // that step isn't played, every voice lets go at its time, and the page is told
         if (r.pos){ let row = -1, st = -1; for (const p of r.pos) if (p){ if (p.row > row) row = p.row; if (p.step > st) st = p.step; }
