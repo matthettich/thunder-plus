@@ -90,6 +90,9 @@ function handRig({ ready = { 40: [2, 7] }, chopCap = true, hasLive = true, track
     loopSecs: (pad, d, sr) => d.length / sr, slicePoints: (pad, I, d, sr) => Array.from({ length: I.slc }, (_, k) => d.length / sr * k / I.slc), instBeats: I => I.beats || 4,
     NCON: () => true, NC: () => nc };
   vm.createContext(sb); vm.runInContext(cut('applyChop') + '\n' + cut('ncHandNote'), sb);
+  // the page's own isClV / clLayer (a live chip pad is played as its render; native-note-on.test.js): no pad here is one
+  sb.kit = { voices: [] }; sb.CL_TYPES = ['nkopl', 'nkopn2', 'nkopm', 'ymopl', 'ymopll', 'ymopn', 'ymopm'];
+  vm.runInContext(cut('clLayer') + '\n' + PAGE.match(/^const isClV = [^\n]*$/m)[0], sb);
   const go = (I, o = {}) => vm.runInContext('ncHandNote(0, I, ev, 48, -1, false, hold, trk, hand, 0)', Object.assign(sb, { I: Object.assign({ pad: 40, tsp: 0, pan: 128, vol: 255 }, I), ev: { gain: 0.7, ofs: I.ofs || 0 }, hold: !!o.hold, trk: o.trk == null ? 2 : o.trk, hand: !!o.hand }));
   return { sent, go };
 }
