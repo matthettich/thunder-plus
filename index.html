@@ -14510,11 +14510,11 @@ function stopPreview(){ if (pbPreview){ try { pbPreview.stop(); } catch(e){} pbP
 async function previewVoice(v, btn){
   audio(); stopPreview(); if (btn) btn.classList.add('busy');
   try {
-    const sr = padSR(), hold = isSyn(cur) ? (v.len || 0) : 0; let data;
+    const sr = padSR(), hold = isSyn(cur) ? (v.len || 0) : 0; let data, data2;
     if (v.engine === 'sf'){ toast('SoundFont presets can’t preview. Put one on a pad and play it.'); return; }
-    try { data = (await renderAsync(v, sr, hold, false)).data; } catch(e){ data = renderVoice(v, sr, null, hold); }
+    try { const r = await renderAsync(v, sr, hold, false); data = r.data; data2 = r.data2; } catch(e){ data = renderVoice(v, sr, null, hold); data2 = data && data.r; }
     if (!data || !data.length) return;
-    stopPreview(); const b = ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
+    stopPreview(); const b = stBuf(ctx, data, data2 || null, sr); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
 }
 /* ENGINE-AWARE PRESETS (owner, 19 Dec: "too easy to accidentally change pad presets to the wrong engine"): the engine a Pad preset puts on the pad
@@ -18596,6 +18596,8 @@ function skinFrame(f){
     else if (s) s.remove();
   } catch(e){}
 }
+/* An editor frame's clicks, keys, wheel and touches never reach this window: they are input too (fade out when idle). On each load of the frame. */
+function idleFrame(f){ try { idleListen(f.contentWindow); } catch(e){ tpLog('idle fade', e); } }
 function skinFrames(){ try { skinFrame(WV.frame); skinFrame(CH.frame); } catch(e){} }
 for (const sk of SKINS){
   const b = el('button', 'skin'); b.type = 'button'; b.dataset.id = sk.id; b.setAttribute('role', 'radio');
@@ -18987,7 +18989,7 @@ async function smbOpen(row){
 function smbStop(){ if (SMB.prev){ try { SMB.prev.stop(); } catch(e){} SMB.prev = null; } }
 async function smbAudition(i){
   const row = smbRows()[i]; if (!row) return; smbStop();
-  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.start(); SMB.prev = src; }
+  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; }
   catch(e){ toastErr('Couldn’t read ' + row.name); }
 }
 async function smbLoad(i){
@@ -20128,15 +20130,15 @@ function clkFrom(src){
 }
 function onMidi(e, src){
   const [st, d1, d2] = e.data; if (!st) return;
-  idleFadeWake();   // FADE OUT WHEN IDLE: any MIDI message is input
   src = src || '';
-  if (st >= 0xF8){ if (st !== 0xFE && st !== 0xFF && clkFrom(src)) clkIn(st, e.timeStamp || performance.now()); return; }   // clock, Start, Continue, Stop
+  if (st >= 0xF8){ if (st !== 0xFE && st !== 0xFF && clkFrom(src)){ if (st === 0xFA || st === 0xFB) idleFadeWake(); clkIn(st, e.timeStamp || performance.now()); } return; }   // clock, Start, Continue, Stop
   if (st === 0xF2){ if (clkFrom(src)) mx.inSpp = (d1 & 127) | ((d2 & 127) << 7); return; }   // Song Position Pointer (16ths), for Continue
   if (st >= 0xF0) return;   // system exclusive and the rest: nothing here uses them
   // NOTES IN: only the input and channel picked in Settings → MIDI play notes and move knobs.
   if (midi.inId && src !== midi.inId) return;
   const ty = st & 0xf0, ch = st & 0x0f;
   if (midi.inCh >= 0 && ch !== midi.inCh) return;
+  idleFadeWake();   // FADE OUT WHEN IDLE: input is what gets this far (and Start / Continue above); not clock, active sensing or another port / channel
   if (ty === 0xb0){
     const k = ch + ':' + d1;
     if (midi.learn && midi.ccTarget){
@@ -21556,14 +21558,14 @@ function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const ha
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
-  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } },
+  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
-  save: d => { const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
+  save: d => { idleFadeWake(); const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
     // (a hand-off that only moved the view, or the first one, the editor's starter patch, is no step: review, 27 Oct)
     // (nor the hand-off as it opens)
     if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)){ undo.past.push({k:'W', j:was}); undoTrim(); undo.future = []; }
@@ -21573,7 +21575,7 @@ window.thunderWaves = {
 };
 const wvApi = () => { try { return WV.frame && WV.frame.contentWindow && WV.frame.contentWindow.wavesEmbed; } catch(e){ return null; } };
 function showWaves(){
-  if (!WV.frame){ WV.born = performance.now(); WV.frame = document.createElement('iframe'); WV.frame.title = 'waves'; WV.frame.allow = 'midi; autoplay'; WV.frame.src = 'waves/index.html'; WV.frame.addEventListener('load', () => skinFrame(WV.frame)); $('wvView').append(WV.frame); }
+  if (!WV.frame){ WV.born = performance.now(); WV.frame = document.createElement('iframe'); WV.frame.title = 'waves'; WV.frame.allow = 'midi; autoplay'; WV.frame.src = 'waves/index.html'; WV.frame.addEventListener('load', () => { skinFrame(WV.frame); idleFrame(WV.frame); }); $('wvView').append(WV.frame); }
   else { const a = wvApi(); if (a) a.resume(); }
   setTimeout(() => { try { WV.frame.contentWindow.focus(); } catch(e){} }, 0);   // keys go to waves, not the pads
 }
@@ -21634,6 +21636,7 @@ window.thunderChains = {
   load: () => S.chainPatch ? JSON.parse(JSON.stringify(S.chainPatch)) : null,
   save: d => {
     if (CH.dropping) return;
+    idleFadeWake();   // an edit in the editor is input (fade out when idle)
     // ONE UNDO: a hand-off that only moved the view (or saved its time), or the first (the starter patch), is no step
     if (!S.chainPatch || patchKey(S.chainPatch) === patchKey(d) || (CH.born && performance.now() - CH.born < 3000)) undoQuiet = true;
     const had = !!S.chainPatch, before = chainsAutoTracks(); S.chainPatch = d;
@@ -21643,6 +21646,7 @@ window.thunderChains = {
   /* A single slider: update the patch and push JUST that param to the live engines.
      No structural diff, no native-FX rebuild — smooth while dragging. */
   param(id, name, value){
+    idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
     const before = name === 'track' ? chainsAutoTracks() : null;
     const m = d.modules.find(x => x.id === id); if (m) (m.params = m.params || {})[name] = value;
@@ -21665,6 +21669,7 @@ window.thunderChains = {
      the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded. */
   mod(op){
     if (CH.dropping || !S.chainPatch || !op) return;
+    idleFadeWake();
     const before = chainsAutoPairs(chainsTracks());
     patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveS();
     if (rt && rt.pl){
@@ -21692,7 +21697,7 @@ let chMeterWanted = false;
 function chainsTelemetry(full){ try { if (rt) for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send({target:'chains-host', op:'telemetry', value:full ? true : 'load'}); } catch(e){} }
 function showChains(){
   chMeterWanted = true; chainsTelemetry(true);
-  if (!CH.frame){ CH.born = performance.now(); CH.frame = document.createElement('iframe'); CH.frame.title = 'chains'; CH.frame.allow = 'midi; autoplay'; CH.frame.src = 'chains/index.html'; CH.frame.addEventListener('load', () => skinFrame(CH.frame)); $('chView').append(CH.frame); }
+  if (!CH.frame){ CH.born = performance.now(); CH.frame = document.createElement('iframe'); CH.frame.title = 'chains'; CH.frame.allow = 'midi; autoplay'; CH.frame.src = 'chains/index.html'; CH.frame.addEventListener('load', () => { skinFrame(CH.frame); idleFrame(CH.frame); }); $('chView').append(CH.frame); }
   else { const a = chApi(); if (a) a.resume(); }
   setTimeout(() => { try { CH.frame.contentWindow.focus(); } catch(e){} }, 0);   // keys go to chains, not the pads
 }
@@ -28264,6 +28269,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden){ if (ctx) bgSusT = setTimeout(bgIdle, 20000); return; }
   if (bgSus){ bgSus = false; if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }   // (10 Nov: 'interrupted' too)
   if ((lpOn || IDLE_SLEEP) && ctx) bgSusT = setTimeout(bgIdle, bgWait());
+  if (!idleFadeT && ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50);   // the fade timer stops while the engine isn't running: armed again here
 });
 /* FADE OUT WHEN IDLE (19 Dec, owner: a track kept making a slight noise for a long time after the song stopped, and the engine's own idle sleep
    never came because it needs the master under -80 dB). aset.idleFade seconds (0 Off, 30, 60 = default, 300) after the last key, pad, touch, MIDI
@@ -28279,7 +28285,8 @@ function idleFadeWake(){
 }
 function idleFadeBump(){ clearTimeout(idleFadeT); idleFadeT = 0; if (idleFaded) idleFadeWake(); else if (ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50); }
 function idleFadeBusy(){ try { return !!(tp.on || rendering || midi.clkIn || midiHeld.size || kb.held.size || synHeld.some(Boolean)
-  || (typeof RCD !== 'undefined' && (RCD.on || RCD.sync || RCD.mon || RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size) || sndPH.length); } catch(e){ return true; } }
+  || (typeof RCD !== 'undefined' && (RCD.on || RCD.sync || RCD.mon || RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size) || sndPH.length
+  || rcdPrev || (RCD.kv && RCD.kv.size) || SMB.prev || pbPreview); } catch(e){ return true; } }   // and the page's own players: a take, the sample browser, a preset preview (each clears itself when it ends)
 function idleFadeCheck(){
   idleFadeT = 0;
   const S_ = aset.idleFade; if (!ctx || !master || !(S_ > 0) || ctx.state !== 'running' || idleFaded) return;
@@ -28294,7 +28301,8 @@ function idleFadeCheck(){
     if (!idleFadeBusy() && !idleHold() && !bgSus){ bgSus = true; ctx.suspend().catch(() => { bgSus = false; }); }
   }, idleFadeS * 1000 + 150);
 }
-for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(ev, () => idleFadeWake(), {capture:true, passive:true});
+function idleListen(w){ for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) w.addEventListener(ev, () => idleFadeWake(), {capture:true, passive:true}); }
+idleListen(window);
 /* DEVICE RECOVERY (10 Nov): the output goes away or changes (interface unplugged, the system switches its default, the computer
    sleeps and wakes) and nothing reopened it: silent until a reload. devRecover(why) is the one place that puts it right, from
    'devicechange', a context that stopped by itself, the context's 'sinkchange', a wake (a jump in the clock, the desktop app's
@@ -28501,7 +28509,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
-    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported. Playing: the page takes the song over (coreFail). Stopped: the next PLAY is Classic, the STOP after it loads a fresh core, the PLAY after that uses it
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;
@@ -28780,9 +28788,10 @@ function coreFail(self){
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
   if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
   const moved = row >= 0 && mode === 'song';
-  const back = core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
+  const err = !!(self && /^error:|^processor error$/.test(self.why)); if (err) core.err = true;   // a fault in the sequencer, not the clock: no coming back this session
+  const back = !err && core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
   const went = (moved ? 'the song moved to Classic timing. ' : 'playback stopped. ') + back;
-  toast((self && self.why === 'deaf' ? 'The device couldn’t keep up, so ' : 'The audio clock went out of step, so ') + went, 5000); }
+  toast((err ? 'The tight-timing sequencer hit an error, so ' : self && self.why === 'deaf' ? 'The device couldn’t keep up, so ' : 'The audio clock went out of step, so ') + went, 5000); }
 /* THE CORE COMES BACK (12 Nov, owner's Balanced report, build 572: the phone's audio clock dipped to 0.83x and caught up at 1.4x for about
    5 s, twice in ten minutes, and was steady again each time; the watchdog rightly let go of the song, but the audio thread sequencer then
    stayed off until a reload, so the rest of the session ran on the Page sequencer). While it is off, the audio clock is compared with the
@@ -28795,6 +28804,7 @@ function coreHealStep(c, w, a){   // pure: c {hk:{w,a}|null, okN}; true when the
   const r = (a - h.a) / (w - h.w); c.okN = r > 0.97 && r < 1.03 ? (c.okN || 0) + 1 : 0;
   return c.okN >= CORE_OK_N; }
 function coreHeal(){ if (!core.bad || (core.badN || 0) >= CORE_BAD_MAX) return;
+  if (core.err) return;   // the sequencer itself threw: a steady clock does not bring it back
   if (!ctx || ctx.state !== 'running'){ core.hk = null; core.okN = 0; return; }
   if (!coreHealStep(core, performance.now() / 1000, ctx.currentTime)) return;
   core.bad = false; core.hk = null; core.okN = 0; pbLog('audio clock steady again: the audio thread sequencer is back from the next PLAY (let go ' + core.badN + '× this session)');
