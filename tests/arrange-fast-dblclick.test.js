@@ -25,9 +25,12 @@ for (const screen of ['song', 'phrase']) {
       // the grid moves under the pointer between the clicks (Arrange redrawn / scrolled by the first click): one row down. Set by the
       // first click's own pointerup in the page (18 Dec: a round trip to the page between the clicks could outlast the 450 ms window on a busy CI runner)
       await app(B.page, `addEventListener('pointerup', () => setTimeout(() => { arrGrid.style.transform = 'translateY(${cell.h}px)'; }, 0), {capture:true, once:true}); 0`);
+      // the page's clock is held still across the two presses and moved 60 ms between them, so the 450 ms window does not depend on how fast this runner relays the mouse calls (20 Dec)
+      await app(B.page, `(() => { const real = performance.now.bind(performance); window.__pnReal = performance.now; window.__pnT = real(); performance.now = () => window.__pnT; })()`);
       await B.page.mouse.move(cell.x, cell.y); await B.page.mouse.down({ clickCount: 1 }); await B.page.mouse.up({ clickCount: 1 });
-      await B.page.waitForTimeout(60);
-      await B.page.mouse.down({ clickCount: 2 }); await B.page.mouse.up({ clickCount: 2 }); await B.page.waitForTimeout(400);
+      await app(B.page, `window.__pnT += 60; 0`);
+      await B.page.mouse.down({ clickCount: 2 }); await B.page.mouse.up({ clickCount: 2 });
+      await app(B.page, `performance.now = window.__pnReal; 0`); await B.page.waitForTimeout(400);
       await app(B.page, `arrGrid.style.transform = ''; 0`);
       assert.ok(await app(B.page, `S.song[1][3] >= 0`), 'the phrase was made on the cell that was clicked');
       assert.equal(await app(B.page, `S.song[2][3]`), -1, 'and not on the cell that slid under the pointer');

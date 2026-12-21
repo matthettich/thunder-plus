@@ -55,7 +55,9 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 - 30, y0, {steps: 5}); await B.page.mouse.up(); await B.page.waitForTimeout(500);
       const g1 = await geo(); assert.ok(g1.arr < g0.arr - 15 && g1.arr >= 190, `dragged: ${g0.arr} -> ${g1.arr}`); assert.equal(g1.store, String(Math.round(g1.arr)), 'remembered');
       const gr = await box(B.page, '#tArrH'), x1 = gr.l + gr.w / 2, y1 = (gr.t + gr.b) / 2;
-      for (let i = 0; i < 2; i++) { await B.page.mouse.move(x1, y1); await B.page.mouse.down(); await B.page.mouse.up(); await B.page.waitForTimeout(80); }
+      // both taps go into the page in ONE evaluate (the grip's own pointerdown/pointerup handlers run; 20 Dec: two mouse round trips could outlast the page's 380 ms double-tap window on a slow CI runner)
+      await B.page.evaluate(([x, y]) => { const g = document.getElementById('tArrH'); const ev = (t) => g.dispatchEvent(new PointerEvent(t, {pointerId: 71, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: t === 'pointerdown' ? 1 : 0}));
+        for (let i = 0; i < 2; i++) { ev('pointerdown'); ev('pointerup'); } }, [x1, y1]);
       await B.page.waitForTimeout(500); const g2 = await geo(); assert.ok(Math.abs(g2.arr - g0.arr) <= 3, `double tap: back to the default ${g0.arr} (was ${g2.arr})`); assert.equal(g2.store, '0');
       // 3: no SCR keys; the list ends where the meters end
       assert.equal(await B.page.evaluate(() => [...document.querySelectorAll('.fgscr')].filter(e => e.offsetParent).length), 0);
@@ -84,7 +86,7 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       const it = (await B.page.$$('#fxPickList .fpi'))[4], r = await it.boundingBox(), px = r.x + r.width / 2, py = r.y + r.height / 2;
       await B.page.touchscreen.tap(px, py); await B.page.waitForTimeout(350);
       assert.equal(await app(B.page, 'fxp.open'), true, 'the first tap only highlights; the list stays open (it used to close)');
-      await B.page.touchscreen.tap(px, py); await B.page.waitForTimeout(500);
+      await B.page.touchscreen.tap(px, py); await B.page.waitForFunction(() => window.__seqTest.ev('!fxp.open && !!(S.tfx[2][0] && S.tfx[2][0].type)'), null, { timeout: 15000 }).catch(() => {}); await B.page.waitForTimeout(100);
       assert.equal(await app(B.page, 'fxp.open'), false);
       const t = await app(B.page, 'S.tfx[2][0] && S.tfx[2][0].type'); assert.ok(t, 'an effect is in slot 1 of track 3');
       assert.equal(await app(B.page, 'S.tfx[0].some(Boolean)'), false, 'and not on track 1');
