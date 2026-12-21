@@ -11243,7 +11243,7 @@ function fmSecUI(s, made, orow, c){
   grid.append(el('div', 'fmcorner')); for (let k = 1; k <= 4; k++){ const b = el('button', 'fmh'); b.type = 'button'; b.dataset.op = k; const i = el('i', null, 'OUT');
     b.append(el('b', null, 'OP ' + k), i); b.addEventListener('click', () => { c.setOp(k); c.upd(); }); grid.append(b); heads.push(b); }
   for (const ch of letters){ const def0 = P[c.pre + '1' + ch]; if (!def0) continue; const lab = el('div', 'fml', String(def0.l).replace(/^Op \d /, '').replace(/ \(OPZ\)$/, '')); lab.dataset.k = ch; grid.append(lab); labs.push(lab);
-    for (let k = 1; k <= 4; k++){ const key = c.pre + k + ch, r = makeRow(P[key], key, Lc, {idp:'x', on:() => changed()}), cell = r.r; cell.classList.add('fmc'); cell.dataset.op = k; cell.dataset.k = ch; cell.title = 'Op ' + k + ' · ' + def0.l.replace(/^Op \d /, '') + ' (drag, or double-click to type)';
+    for (let k = 1; k <= 4; k++){ const key = c.pre + k + ch, r = makeRow(P[key], key, Lc, {idp:'x', on:() => changed()}), cell = r.r; cell.classList.add('fmc'); r.lab.textContent = def0.l.replace(/^Op \d /, '').replace(/ \(OPZ\)$/, '') + ' (op ' + k + ')'; cell.dataset.op = k; cell.dataset.k = ch; cell.title = 'Op ' + k + ' · ' + def0.l.replace(/^Op \d /, '') + ' (drag, or double-click to type)';
       const rf = r.refresh; r.refresh = function(){ rf.call(this); cell.style.setProperty('--p', (r.inp.value / 10) + '%'); }; r.inp.addEventListener('input', () => cell.style.setProperty('--p', (r.inp.value / 10) + '%')); r.inp.setAttribute('aria-label', 'Op ' + k + ' ' + def0.l.replace(/^Op \d /, ''));
       grid.append(cell); cells.push(r); } }
   const ui = {sec:s, upd(){
