@@ -614,6 +614,32 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .basscard .selrow>span{font-size:var(--fs-3); color:var(--muted); width:var(--lblw); flex:none; white-space:normal; overflow-wrap:anywhere; line-height:1.15}
 .basscard .selrow select{flex:1; min-width:0}
 .basscard .note{font-size:var(--fs-3); color:var(--muted); margin:6px 0 0}
+/* FM EDITOR (20 Dec 2026): summary line, algorithm diagram, ONE OP | ALL OPS grid, and the ? / ABOUT button that holds the long descriptions */
+.fmsum{font-size:var(--fs-3); color:var(--muted); margin:0 0 4px; letter-spacing:.02em}
+.fmdiag{margin:2px 0 6px} .fmdiag[hidden]{display:none}
+.fmdiag svg.fmd{display:block; width:100%; height:auto; max-height:170px}
+.fmd .fmbox{fill:var(--panel2); stroke:var(--ink); stroke-width:1.5} .fmd .fmop.car .fmbox{fill:var(--ink)}
+.fmd text{fill:var(--ink); font:600 12px var(--mono, monospace); pointer-events:none} .fmd .fmop.car text{fill:var(--bench)}
+.fmd .fmring{fill:none; stroke:var(--fam, var(--ink)); stroke-width:2.5} .fmd .fmop:focus{outline:none} .fmd .fmop:focus-visible .fmring, .fmd .fmop:focus-visible .fmbox{stroke:var(--fam, var(--ink)); stroke-width:3}
+.fmd .fmlnk{stroke:var(--ink); stroke-width:1.5; fill:none} .fmd .fmarr{fill:var(--ink)} .fmd .fmout{stroke:var(--ink); stroke-width:3} .fmd .fmoutt{font:600 9px var(--mono, monospace); letter-spacing:.08em; fill:var(--muted)}
+.fmd .fmfb{stroke-dasharray:none}
+.fmscroll{overflow-x:auto; margin:2px 0 8px; -webkit-overflow-scrolling:touch} .fmscroll[hidden]{display:none}
+.fmgrid{--lw:76px; --cw:68px; display:grid; grid-template-columns:var(--lw) repeat(var(--n,4), minmax(var(--cw), 1fr)); min-width:calc(var(--lw) + var(--n,4) * var(--cw)); gap:2px; align-items:stretch; font-size:var(--fs-3)}
+.fmgrid>[hidden]{display:none}
+.fmgrid .fml{position:sticky; left:0; z-index:1; background:var(--panel); color:var(--muted); display:flex; align-items:center; line-height:1.1; padding-right:4px; overflow-wrap:anywhere}
+.fmgrid .fmh{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:0; min-height:34px; padding:2px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; cursor:pointer}
+.fmgrid .fmh i{font-style:normal; font-size:var(--fs-1); letter-spacing:.08em; visibility:hidden} .fmgrid .fmh.car i{visibility:visible}
+.fmgrid .fmh.car{background:var(--ink); color:var(--bench)} .fmgrid .fmh.on{outline:2px solid var(--fam, var(--ink)); outline-offset:1px}
+.fmgrid .fmc{display:block; position:relative; min-height:34px; padding:0; background:linear-gradient(90deg, color-mix(in srgb, var(--fam, var(--ink)) 30%, transparent) var(--p, 0%), transparent var(--p, 0%)), var(--panel2); border:1px solid var(--line); touch-action:pan-y}
+.fmgrid .fmc.car{border-color:var(--ink)} .fmgrid .fmc.on{box-shadow:inset 0 0 0 1px var(--fam, var(--ink))}
+.fmgrid .fmc label{display:none}
+.fmgrid .fmc output{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; font-size:var(--fs-3); pointer-events:none; white-space:normal; line-height:1.05}
+.fmgrid .fmc input[type=range]{position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize}
+.fmgrid .fmc:focus-within{outline:2px solid var(--ink); outline-offset:-2px}
+@media (pointer:coarse){ .fmgrid .fmc, .fmgrid .fmh{min-height:40px} }
+@media (max-width:520px){ .fmgrid{--lw:62px; --cw:58px; gap:2px} .fmgrid .fml{font-size:var(--fs-2)} }
+.layercard .note.hn{display:none} .layercard #lAbout{min-width:30px; padding-left:6px; padding-right:6px}
+
 /* The engine card's footnote sits in the grid after the sections: give it a full row, their inset (the text lines up
    with the slider labels instead of touching the card's border) and a hairline like theirs above it. */
 .basscard .secs>.note{grid-column:1 / -1; margin:0; max-width:none; padding:10px max(12px, calc(100% - 68ch - 12px)) 2px 12px; border-top:1px solid var(--line); line-height:1.45}   /* the hairline spans the card; the text keeps .note's 68ch measure */
@@ -4218,7 +4244,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </div>
     </div>
   </div>
-  <input type="file" id="projIn" accept=".thunder,.json,application/json,text/plain,application/octet-stream" hidden><input type="file" id="presetIn" accept=".json,application/json" hidden>
+  <input type="file" id="projIn" accept=".thunder,.json,application/json,text/plain,application/octet-stream" hidden><input type="file" id="presetIn" accept=".json,.syx,.opm,.tfi,.dmp,.fui,.wopn,.opni,.wopl,.opli,application/json" hidden>
   <input type="file" id="chainsIn" accept=".json,application/json" hidden>
   <input type="file" id="midIn" accept=".mid,.midi,.smf,audio/midi,audio/x-midi" hidden>
 </div>
@@ -4341,6 +4367,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
 <script src="waves/waves-worklet.js?v=53"></script>
+<!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
+<script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
@@ -5003,6 +5031,54 @@ function ymNoteText(L, loaded, failed){   // the editor's note under a ymfm laye
   return base + [' OPM (YM2151): as OPM (Nuked), on the 8th channel (noise replaces operator 4); DAC: the YM3012 floating-point DAC, or Clean.', ' OPZ (YM2414, TX81Z / DX11): the OPM’s registers plus eight waves per operator (Wave rows; ymfm’s model is partly guessed: the squared-sine waves especially).'][ymmChip(L)].replace(/^ /, '');
 }
 const YML_PRESETS = YM_OPLL_NAMES.slice(1).map((n, i) => ['OPLL ' + n.toLowerCase(), i + 1]);
+/* FM chip presets, our own (20 Dec 2026): lush pads, dirty leads, basses, keys and bells, percussion, written as register values for the ymfm chips (BSD, so they stay when the Nuked modules are removed):
+   [group, name, chip, patch, layer fields, drum?]. chip: opn2 / opna / opnb (ymopn, nkoPatch format), opm (ymopm, nkmPatch format), opl3 / opl2 (ymopl, oplPatch format). Not game data, not copied from any bank. */
+const FM_NEW = [
+  ['FM Lush', 'Glass Pad', 'opn2', {a:4, fb:2, lfo:3, fms:2, ops:[[1, 0, 30, 0, 16, 0, 0, 0, 5, 0, 0], [1, -1, 6, 0, 14, 0, 0, 0, 5, 0, 0], [3, 0, 36, 0, 16, 0, 0, 0, 5, 0, 0], [1, 1, 8, 0, 14, 0, 0, 0, 5, 0, 0]]}, {atk:60, rel:600, level:0.9}],
+  ['FM Lush', 'Warm Strings', 'opn2', {a:7, fb:3, lfo:2, fms:2, ops:[[1, -2, 8, 0, 12, 0, 0, 0, 5, 0, 0], [1, 2, 8, 0, 12, 0, 0, 0, 5, 0, 0], [2, -1, 16, 0, 12, 0, 0, 0, 5, 0, 0], [1, 1, 12, 0, 12, 0, 0, 0, 5, 0, 0]]}, {atk:80, rel:500, level:0.9}],
+  ['FM Lush', 'Choir Ah', 'opn2', {a:5, fb:4, lfo:2, fms:1, ops:[[1, 0, 38, 0, 13, 0, 0, 0, 6, 0, 0], [1, 0, 2, 0, 13, 0, 0, 0, 6, 0, 0], [2, 1, 12, 0, 13, 0, 0, 0, 6, 0, 0], [3, -1, 22, 0, 13, 0, 0, 0, 6, 0, 0]]}, {atk:90, rel:500, level:0.9}],
+  ['FM Lush', 'Slow Swell', 'opn2', {a:2, fb:1, ops:[[1, 0, 44, 0, 9, 0, 0, 0, 5, 0, 0], [2, 0, 30, 0, 9, 0, 0, 0, 5, 0, 0], [1, 1, 28, 0, 9, 0, 0, 0, 5, 0, 0], [1, 0, 4, 0, 10, 0, 0, 0, 5, 0, 0]]}, {atk:200, rel:800, level:0.9}],
+  ['FM Lush', 'PC-98 Air', 'opna', {a:4, fb:0, lfo:3, fms:3, ops:[[3, 0, 34, 0, 15, 0, 0, 0, 6, 0, 0], [1, 0, 2, 0, 14, 0, 0, 0, 6, 0, 0], [5, 1, 40, 0, 15, 0, 0, 0, 6, 0, 0], [1, -1, 10, 0, 14, 0, 0, 0, 6, 0, 0]]}, {atk:40, rel:500, level:0.62}],
+  ['FM Lush', 'OPM Crystal Pad', 'opm', {a:4, fb:1, lfr:0xB0, lfw:2, pmd:12, pms:2, ops:[[2, 0, 0, 32, 0, 14, 0, 0, 0, 6, 0], [1, 1, 0, 4, 0, 13, 0, 0, 0, 6, 0], [4, 0, 0, 40, 0, 14, 0, 0, 0, 6, 0], [1, -1, 0, 8, 0, 13, 0, 0, 0, 6, 0]]}, {atk:50, rel:600, level:0.67}],
+  ['FM Lush', 'OPM Chorale', 'opm', {a:5, fb:3, lfr:0xA8, lfw:2, pmd:8, pms:1, ops:[[1, 0, 0, 36, 0, 13, 0, 0, 0, 6, 0], [1, 0, 0, 12, 0, 13, 0, 0, 0, 6, 0], [2, 1, 0, 24, 0, 13, 0, 0, 0, 6, 0], [3, -1, 1, 30, 0, 13, 0, 0, 0, 6, 0]]}, {atk:90, rel:500, level:0.9}],
+  ['FM Lush', 'OPL3 Shimmer', 'opl3', {a:2, fb:3, vb:1, ops:[[2, 0, 38, 0, 10, 0, 0, 6, 1, 0, 0, 1], [1, 0, 30, 0, 10, 0, 0, 6, 1, 0, 0, 0], [1, 0, 28, 0, 10, 0, 0, 6, 1, 0, 0, 1], [1, 0, 0, 0, 10, 0, 0, 6, 1, 0, 0, 1]]}, {atk:60, rel:600, level:0.38}],
+  ['FM Lush', 'OPL3 Soft Choir', 'opl3', {a:3, fb:2, ops:[[1, 0, 14, 0, 9, 0, 0, 6, 1, 0, 0, 0], [1, 0, 34, 0, 9, 0, 0, 6, 1, 0, 0, 1], [2, 1, 30, 0, 9, 0, 0, 6, 1, 0, 0, 0], [1, 0, 2, 0, 9, 0, 0, 6, 1, 0, 0, 1]]}, {atk:100, rel:600, level:0.56}],
+  ['FM Lush', 'OPL2 Breath Pad', 'opl2', {a:0, fb:1, vb:1, ops:[[3, 0, 36, 0, 8, 0, 0, 5, 1, 0, 0, 1], [1, 0, 0, 0, 8, 0, 0, 5, 1, 0, 0, 1]]}, {atk:120, rel:600, level:0.41}],
+  ['FM Dirty leads', 'Gritty Square', 'opn2', {a:4, fb:7, lfo:5, fms:2, ops:[[1, 0, 18, 0, 31, 0, 0, 0, 8, 0, 0], [1, 0, 0, 0, 31, 0, 0, 0, 8, 0, 0], [2, 2, 30, 0, 31, 0, 0, 0, 8, 0, 0], [2, -2, 6, 0, 31, 0, 0, 0, 8, 0, 0]]}, {rel:160, level:0.71}],
+  ['FM Dirty leads', 'Detuned Genesis Saw', 'opn2', {a:5, fb:7, lfo:4, fms:2, ops:[[1, 0, 16, 0, 31, 0, 0, 0, 8, 0, 0], [1, -2, 2, 0, 31, 0, 0, 0, 8, 0, 0], [1, 2, 2, 0, 31, 0, 0, 0, 8, 0, 0], [1, 0, 10, 0, 31, 0, 0, 0, 8, 0, 0]]}, {rel:200, level:0.62}],
+  ['FM Dirty leads', 'Screamer', 'opn2', {a:3, fb:7, ops:[[2, 0, 20, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 16, 0, 31, 4, 0, 2, 8, 0, 0], [3, 1, 34, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 0, 0, 31, 2, 0, 1, 8, 0, 0]]}, {rel:140, level:0.46}],
+  ['FM Dirty leads', 'Zap Lead', 'opn2', {a:0, fb:6, ops:[[4, 0, 30, 0, 31, 8, 0, 4, 9, 0, 0], [2, 0, 24, 0, 31, 6, 0, 3, 9, 0, 0], [1, 0, 16, 0, 31, 4, 0, 2, 9, 0, 0], [1, 1, 0, 0, 31, 2, 0, 1, 9, 0, 0]]}, {rel:120, level:0.47}],
+  ['FM Dirty leads', 'OPM Overdrive Lead', 'opm', {a:4, fb:7, lfr:0xC8, lfw:2, pmd:20, pms:3, ops:[[1, 0, 0, 20, 0, 31, 0, 0, 0, 7, 0], [1, 0, 0, 0, 0, 31, 2, 0, 1, 7, 0], [2, 0, 1, 30, 0, 31, 0, 0, 0, 7, 0], [1, 1, 0, 4, 0, 31, 2, 0, 1, 7, 0]]}, {rel:160, level:0.55}],
+  ['FM Dirty leads', 'OPM Bite Lead', 'opm', {a:2, fb:6, ops:[[2, 0, 0, 22, 0, 31, 6, 0, 3, 8, 0], [1, 0, 0, 18, 0, 31, 6, 0, 3, 8, 0], [3, 0, 2, 32, 0, 31, 6, 0, 3, 8, 0], [1, 0, 0, 0, 0, 31, 3, 0, 2, 8, 0]]}, {rel:140, level:0.45}],
+  ['FM Dirty leads', 'OPL3 Buzz Lead', 'opl3', {a:0, fb:6, vb:1, ops:[[1, 6, 14, 0, 15, 0, 0, 6, 1, 0, 0, 1], [1, 0, 0, 0, 15, 0, 0, 6, 1, 0, 0, 1]]}, {rel:140, level:0.45}],
+  ['FM Dirty leads', 'OPL3 Saw Stack', 'opl3', {a:4, fb:6, ops:[[2, 7, 28, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 0, 0, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 7, 30, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 6, 8, 0, 15, 0, 0, 6, 1, 0, 0, 1]]}, {rel:150, level:0.34}],
+  ['FM Dirty leads', 'Neo Geo Dirty Lead', 'opnb', {a:4, fb:6, lfo:5, fms:3, ops:[[1, 0, 22, 0, 31, 0, 0, 0, 7, 0, 0], [1, 0, 0, 0, 30, 2, 0, 1, 7, 0, 0], [3, 1, 32, 0, 31, 0, 0, 0, 7, 0, 0], [1, -1, 4, 0, 30, 2, 0, 1, 7, 0, 0]]}, {rel:150, level:0.67}],
+  ['FM Bass', 'Slap Bass', 'opn2', {a:4, fb:5, ops:[[1, 0, 24, 0, 31, 14, 6, 4, 7, 0, 0], [1, 0, 0, 0, 31, 8, 3, 3, 7, 0, 0], [4, 0, 34, 0, 31, 22, 12, 10, 8, 0, 0], [1, 0, 6, 0, 31, 10, 4, 4, 7, 0, 0]]}, {tune:-24, rel:140, level:0.71}],
+  ['FM Bass', 'Sub Pressure', 'opn2', {a:4, fb:3, ops:[[1, 0, 40, 0, 31, 6, 0, 2, 7, 0, 0], [1, 0, 0, 0, 31, 2, 0, 2, 7, 0, 0], [1, 0, 127, 0, 31, 0, 0, 0, 15, 0, 0], [1, 0, 127, 0, 31, 0, 0, 0, 15, 0, 0]]}, {tune:-24, rel:200, level:0.74}],
+  ['FM Bass', 'Growl Bass', 'opn2', {a:0, fb:6, lfo:4, fms:1, ops:[[1, 0, 30, 0, 31, 6, 0, 2, 8, 0, 0], [2, 0, 24, 0, 31, 6, 0, 2, 8, 0, 0], [1, 0, 20, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 0, 0, 31, 2, 0, 1, 8, 0, 0]]}, {tune:-24, rel:160, level:0.49}],
+  ['FM Bass', 'OPM Rubber Bass', 'opm', {a:4, fb:5, ops:[[1, 0, 0, 22, 0, 31, 10, 3, 3, 7, 0], [1, 0, 0, 0, 0, 31, 6, 2, 3, 7, 0], [2, 0, 0, 36, 0, 31, 14, 6, 6, 7, 0], [1, 0, 0, 8, 0, 31, 8, 3, 3, 7, 0]]}, {tune:-24, rel:140, level:0.9}],
+  ['FM Bass', 'OPL3 Wobble Bass', 'opl3', {a:0, fb:5, vb:1, ops:[[1, 6, 18, 0, 15, 3, 2, 6, 1, 0, 0, 1], [1, 0, 0, 0, 15, 2, 2, 6, 1, 0, 0, 1]]}, {tune:-24, rel:160, level:0.42}],
+  ['FM Bass', 'AdLib Pluck Bass', 'opl2', {a:0, fb:4, ops:[[1, 0, 22, 0, 15, 4, 5, 5, 0, 0, 0, 0], [1, 0, 0, 0, 15, 3, 6, 6, 0, 0, 0, 0]]}, {tune:-24, rel:180, level:0.46}],
+  ['FM Bass', 'Funk Bass', 'opna', {a:4, fb:6, ops:[[1, 0, 20, 1, 31, 16, 8, 5, 7, 0, 0], [1, 0, 0, 1, 31, 10, 4, 3, 7, 0, 0], [2, 0, 38, 1, 31, 24, 14, 10, 8, 0, 0], [1, 0, 8, 1, 31, 12, 6, 4, 7, 0, 0]]}, {tune:-24, rel:130, level:0.73}],
+  ['FM Keys & bells', 'Tine E-Piano', 'opn2', {a:4, fb:4, ops:[[14, 0, 36, 1, 31, 22, 8, 8, 8, 0, 0], [1, 0, 8, 0, 31, 10, 4, 5, 7, 0, 0], [1, 0, 28, 0, 31, 12, 4, 6, 7, 0, 0], [1, 0, 0, 0, 31, 8, 3, 5, 6, 0, 0]]}, {rel:420, level:0.75}],
+  ['FM Keys & bells', 'Glass Bells', 'opn2', {a:4, fb:2, ops:[[7, 0, 32, 0, 31, 8, 3, 10, 5, 0, 0], [3, 0, 0, 0, 31, 5, 2, 10, 5, 0, 0], [9, 0, 38, 0, 31, 9, 4, 10, 5, 0, 0], [1, 1, 8, 0, 31, 4, 2, 10, 5, 0, 0]]}, {tune:12, rel:1100, level:0.62}],
+  ['FM Keys & bells', 'Dream Marimba', 'opn2', {a:4, fb:0, ops:[[4, 0, 30, 0, 31, 20, 10, 15, 8, 0, 0], [1, 0, 0, 0, 31, 12, 6, 15, 8, 0, 0], [10, 0, 50, 0, 31, 31, 20, 15, 12, 0, 0], [1, 0, 12, 0, 31, 14, 8, 15, 9, 0, 0]]}, {rel:300, level:0.75}],
+  ['FM Keys & bells', 'OPM Vibraphone', 'opm', {a:4, fb:1, lfr:0x90, lfw:2, amd:30, ams:2, ops:[[1, 0, 0, 36, 0, 31, 6, 3, 8, 5, 0], [1, 0, 0, 0, 0, 31, 5, 2, 6, 5, 1], [4, 0, 0, 50, 0, 31, 12, 6, 12, 6, 0], [1, 0, 0, 6, 0, 31, 6, 2, 8, 5, 1]]}, {rel:800, level:0.9}],
+  ['FM Keys & bells', 'OPM Clav', 'opm', {a:4, fb:6, ops:[[2, 0, 0, 18, 1, 31, 18, 10, 10, 9, 0], [1, 0, 0, 0, 1, 31, 14, 8, 8, 9, 0], [4, 0, 0, 30, 1, 31, 22, 14, 12, 9, 0], [1, 0, 0, 6, 1, 31, 16, 10, 9, 9, 0]]}, {rel:200, level:0.83}],
+  ['FM Keys & bells', 'OPL3 Rhodes', 'opl3', {a:0, fb:2, ops:[[14, 0, 30, 1, 15, 8, 6, 6, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 5, 6, 0, 0, 0, 0]]}, {rel:450, level:0.67}],
+  ['FM Keys & bells', 'OPL3 Music Box', 'opl3', {a:0, fb:0, ops:[[5, 0, 24, 0, 15, 6, 8, 5, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 8, 5, 0, 0, 0, 0]]}, {tune:12, rel:900, level:0.66}],
+  ['FM Keys & bells', 'Neo Geo Kalimba', 'opnb', {a:4, fb:1, ops:[[3, 0, 28, 0, 31, 14, 8, 15, 8, 0, 0], [1, 0, 0, 0, 31, 9, 5, 15, 7, 0, 0], [7, 0, 46, 0, 31, 24, 14, 15, 10, 0, 0], [1, 1, 8, 0, 31, 10, 6, 15, 7, 0, 0]]}, {tune:12, rel:600, level:0.53}],
+  ['FM Keys & bells', 'PC-98 Harpsichord', 'opna', {a:4, fb:5, ops:[[2, 0, 22, 0, 31, 18, 12, 8, 10, 0, 0], [1, 0, 0, 0, 31, 12, 8, 6, 9, 0, 0], [5, 0, 36, 1, 31, 24, 16, 10, 11, 0, 0], [1, 0, 6, 0, 31, 14, 8, 6, 9, 0, 0]]}, {rel:160, level:0.59}],
+  ['FM Percussion', 'FM Tom', 'opn2', {a:4, fb:6, ops:[[1, 0, 22, 0, 31, 22, 14, 15, 8, 0, 0], [1, 0, 0, 0, 31, 18, 10, 15, 8, 0, 0], [3, 0, 50, 0, 31, 31, 24, 15, 15, 0, 0], [1, 0, 30, 0, 31, 31, 24, 15, 15, 0, 0]]}, {tune:-6, pAmt:12, pDec:80, atk:0.1, dec:380, level:0.9}, true],
+  ['FM Percussion', 'OPM FM Clave', 'opm', {a:4, fb:3, ops:[[6, 0, 0, 20, 0, 31, 28, 22, 15, 12, 0], [1, 0, 0, 0, 0, 31, 26, 20, 15, 12, 0], [5, 0, 0, 30, 0, 31, 30, 24, 15, 12, 0], [1, 0, 0, 10, 0, 31, 28, 22, 15, 12, 0]]}, {tune:14, atk:0.1, dec:120, level:0.9}, true],
+  ['FM Percussion', 'OPL3 FM Rim', 'opl3', {a:0, fb:7, ops:[[11, 2, 8, 0, 15, 12, 15, 9, 0, 0, 0, 0], [1, 0, 0, 0, 15, 11, 15, 9, 0, 0, 0, 0]]}, {tune:10, atk:0.1, dec:110, level:0.7}, true],
+  ['FM Percussion', 'Metal Hit', 'opna', {a:5, fb:7, ops:[[13, 0, 24, 0, 31, 22, 16, 15, 9, 0, 0], [5, 0, 10, 0, 31, 20, 14, 15, 9, 0, 0], [8, 3, 12, 0, 31, 22, 16, 15, 9, 0, 0], [3, -3, 14, 0, 31, 20, 14, 15, 9, 0, 0]]}, {tune:6, atk:0.1, dec:300, level:0.9}, true],
+  ['FM Percussion', 'Neo Geo Zap', 'opnb', {a:4, fb:7, ops:[[2, 0, 10, 0, 31, 24, 18, 15, 9, 0, 0], [1, 0, 0, 0, 31, 22, 16, 15, 9, 0, 0], [7, 2, 16, 0, 31, 26, 20, 15, 10, 0, 0], [1, 0, 6, 0, 31, 24, 18, 15, 10, 0, 0]]}, {tune:0, pAmt:30, pDec:40, atk:0.1, dec:200, level:0.9}, true],
+];
+const FM_NEW_GROUPS = ['FM Lush', 'FM Dirty leads', 'FM Bass', 'FM Keys & bells', 'FM Percussion'];
+const FM_NEW_PATCH = {opn2:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:3, ynD:0}), opna:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:1, ynD:0}), opnb:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:2, ynD:0}),
+  opm:p => Object.assign(ymmPatch(p), {ymC:0}), opl3:p => Object.assign(oplPatch(p), {type:'ymopl', yoC:2, oDac:0}), opl2:p => Object.assign(oplPatch(p), {type:'ymopl', yoC:1, oDac:0})};
+const fmNewPatch = (chip, p) => FM_NEW_PATCH[chip](p);
 /* CHIP LIVE (build 852; owner, 16 Dec: "I definitely want the option to run a live version"): the chip layers played LIVE, in the audio worklet
    (chiplive/chip-live-worklet.js), ONE chip per pad, polyphonic over the chip's own channels. A live pad is a pad on Layers with ONE active layer of a chip type
    (CL_TYPES) and the pad field `cl` set (engineShortcut 'LL:...' does both): the layer IS the patch, so every section, preset and field of the layer editor works
@@ -10800,7 +10876,7 @@ function askSheet(msg, opts){
     if (opts.list){ const ul = el('div', 'asklist'); let n = 0;
       opts.list.forEach(label => { if (label && typeof label === 'object' && label.head != null){ ul.append(el('div', 'askhead', label.head)); return; }
         const i = n++, b = el('button', 'askitem' + (i === opts.cur ? ' on' : ''), label); b.type = 'button'; if (i === opts.cur) b.setAttribute('aria-current', 'true'); b.addEventListener('click', () => done(i)); ul.append(b); }); box.append(ul); }
-    const row = el('div', 'btnrow'), no = el('button', null, opts.no || 'Cancel'), ok = el('button', 'ok', opts.ok || 'OK'); no.type = ok.type = 'button'; row.append(no); if (!opts.list) row.append(ok); box.append(row); wrap.append(box);
+    const row = el('div', 'btnrow'), no = el('button', null, opts.no || 'Cancel'), ok = el('button', 'ok', opts.ok || 'OK'); no.type = ok.type = 'button'; if (!opts.info) row.append(no); if (!opts.list) row.append(ok); box.append(row); wrap.append(box);
     const done = v => { if (askOpen !== done) return; askOpen = null; wrap.remove(); document.removeEventListener('keydown', key, true); res(v); };
     // Every key stays in the dialog (Space, letters and Delete used to reach the tracker behind it: play, notes, clear).
     // Tab, Space and Enter still work its own buttons and text box.
@@ -11014,7 +11090,7 @@ const secs = $('secs');
 function section(title, keys, extra){
   const s = el('div', 'sec'); s.append(el('h3', null, title));
   const made = {};
-  for (const k of keys){ const r = makeRow(P[k], k, Lc, {idp:'l', on:() => { changed(); if (k === 'tune' || k === 'fine') pitchReadout(); }}); s.append(r.r); made[k] = r; }
+  for (const k of keys){ const r = makeRow(P[k], k, Lc, {idp:'l', on:() => { changed(); if (k === 'tune' || k === 'fine') pitchReadout(); if (k === 'a') fmDiagUpd(); }}); s.append(r.r); made[k] = r; }
   if (extra) extra(s, made);
   secs.append(s); return made;
 }
@@ -11084,7 +11160,9 @@ function envUnitUI(o){
 /* clearing a layer's line times: a new model, Clear and Random start from plain ms (build 658) */
 const lnClear = L => { for (const [u, ks] of ENVL_LAYER){ delete L[u]; for (const k of ks) delete L[k + 'L']; } };
 let ampModeUpd, plStrikeUpd, plAuxUpd;
+let fmSrcDiag = null;
 const srcRows = section('Source', ['a','b','level','delay','burst','spacing']);
+fmSrcDiag = el('div', 'fmdiag fmsrc'); fmSrcDiag.hidden = true; srcRows.level.r.before(fmSrcDiag);   // the macro FM engines' algorithm diagram (fmDiagUpd)
 // SYNTH UX B (13 Nov): where Source's second control is a switch (Sample: Reverse; Digital: Loop) it shows as two buttons, not a slider.
 // Same field (the layer's b, 0 or 1) and the same handler (changed()); the slider stays in the page, hidden (its id, MIDI learn, Reset).
 const TWO_B = {sample:['Off', 'On'], lfsr:['Long', 'Short']};
@@ -11150,6 +11228,94 @@ section('Resonator', ['eGeo','eBright','eDamp','ePos','eSpace'], s => {
   const st = el('div', 'readout'); st.style.paddingLeft = '0'; st.textContent = 'Resonator plays while the pad’s Gate is held. Contour shapes the exciter envelope; Space adds its reverb. Based on Elements by Mutable Instruments (MIT).'; s.append(st);
 });
 const elResSec = secs.lastChild;
+/* FM EDITOR HELPERS (20 Dec 2026; owner: "see all operator settings", "show what the algorithm looks like", "remove the text that takes up so much room"):
+   ONE data-driven algorithm table per family (fmTopo: ops, who modulates whom, which operators are heard), ONE diagram drawer (fmDrawDiagram) used by the chip
+   sections, the macro FM engines (FM 4-op / 6-op / Genesis / SoundBlaster / Arcade) and the FM Drum card, and ONE all-operators grid (fmSecUI). The sound is not touched:
+   these only read the layer's fields. */
+const FM_NKO_TOPO = [   // OPN / OPM algorithms 0..7 (NKO_ALG_NAMES): mods[k] = operators that modulate op k (0-based), cars = the operators that are heard
+  {mods:[[], [0], [1], [2]], cars:[3]}, {mods:[[], [], [0, 1], [2]], cars:[3]}, {mods:[[], [], [1], [0, 2]], cars:[3]}, {mods:[[], [0], [], [1, 2]], cars:[3]},
+  {mods:[[], [0], [], [2]], cars:[1, 3]}, {mods:[[], [0], [0], [0]], cars:[1, 2, 3]}, {mods:[[], [0], [], []], cars:[1, 2, 3]}, {mods:[[], [], [], []], cars:[0, 1, 2, 3]}];
+const FM_DRUM_TOPO = [{mods:[[1], [], [0]], cars:[2]}, {mods:[[], [], [0, 1]], cars:[2]}, {mods:[[1], [], [0, 1]], cars:[2]}];   // FM Drum, ops [1, 2, C]: Serial 2>1>C, Parallel 1+2>C, Branch 2>1>C and 2>C (feedback on op 2)
+const fmTopo = L => {
+  const t = L.type, A = +L.a || 0; let m, c, n, name, fb = 0;
+  if (t === 'opl' || t === 'nkopl' || t === 'ymopl'){ let md = oplMode(A); if (t === 'ymopl' && ymoChip(L) < 2 && md > 1) md = 0; const C = OPL_CONN[md];
+    m = C.src.map(s => s < 0 ? [] : [s]); c = []; C.out.forEach((o, k) => { if (o) c.push(k); }); n = C.n; name = OPL_MODES[md]; }
+  else if (t === 'ymopll'){ m = [[], [0]]; c = [1]; n = 2; name = '2-op FM'; }
+  else if (t === 'nkopn2' || t === 'ymopn' || t === 'nkopm' || t === 'ymopm'){ const a = nkoAlg(A), T = FM_NKO_TOPO[a]; m = T.mods; c = T.cars; n = 4; name = 'ALG ' + a + ': ' + NKO_ALG_NAMES[a]; }
+  else if (FM_MODELS[t]){ const M = FM_MODELS[t], ai = Math.max(0, Math.min(M.algs.length - 1, Math.round(A * (M.algs.length - 1)))), g = M.algs[ai]; m = g.mods; c = g.cars; n = M.n; name = 'ALG ' + (ai + 1) + ' of ' + M.algs.length; }
+  else return null;
+  return {n, mods:m, cars:c, fb, name};
+};
+// The diagram: a row per modulation depth (carriers at the bottom, feeding an OUT bar), square operator boxes numbered 1..n, arrows for modulation, a loop on the feedback operator.
+function fmDrawDiagram(host, T, sel, onSel, labels){
+  const NS = 'http://www.w3.org/2000/svg', mk = (tag, at, par) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.append(e); return e; };
+  host.replaceChildren(); if (!T) return;
+  const n = T.mods.length, users = Array.from({length:n}, () => []); T.mods.forEach((ms, k) => ms.forEach(q => users[q].push(k)));
+  const depth = new Array(n).fill(-1), dp = k => depth[k] >= 0 ? depth[k] : (depth[k] = users[k].length ? 1 + Math.max(...users[k].map(dp)) : 0);
+  for (let k = 0; k < n; k++) dp(k);
+  const rowsN = Math.max(...depth) + 1, perRow = Array.from({length:rowsN}, () => []); for (let k = 0; k < n; k++) perRow[rowsN - 1 - depth[k]].push(k);
+  const B = 24, GX = 16, RH = 36, top = 12, maxC = Math.max(...perRow.map(r => r.length)), W = Math.max(maxC * (B + GX) - GX + 36, 120), H = top + rowsN * RH + 8;
+  const pos = []; perRow.forEach((r, ri) => { const w = r.length * (B + GX) - GX, x0 = (W - w) / 2; r.forEach((k, i) => { pos[k] = {x:x0 + i * (B + GX), y:top + ri * RH}; }); });
+  const svg = mk('svg', {viewBox:'0 0 ' + W + ' ' + H, class:'fmd', role:'group', 'aria-label':'Algorithm diagram: ' + (T.name || '')});
+  svg.style.maxWidth = Math.min(W * 1.6, 360) + 'px';
+  const mid = 'fmArr' + (++fmDiagN), defs = mk('defs', {}, svg), mkr = mk('marker', {id:mid, viewBox:'0 0 8 8', refX:'7', refY:'4', markerWidth:'6', markerHeight:'6', orient:'auto-start-reverse'}, defs); mk('path', {d:'M0 0 L8 4 L0 8 z', class:'fmarr'}, mkr);
+  const outY = H - 5; mk('line', {x1:6, x2:W - 6, y1:outY, y2:outY, class:'fmout'}, svg); const ot = mk('text', {x:W - 6, y:outY - 3, 'text-anchor':'end', class:'fmoutt'}, svg); ot.textContent = 'OUT';
+  for (let k = 0; k < n; k++) for (const s of T.mods[k]){ const a = pos[s], b = pos[k], x1 = a.x + B / 2, y1 = a.y + B, x2 = b.x + B / 2, y2 = b.y - 1;
+    mk('line', {x1, y1, x2, y2, class:'fmlnk', 'marker-end':'url(#' + mid + ')'}, svg); }
+  for (const k of T.cars){ const a = pos[k], deep = perRow.findIndex(r => r.includes(k)) < rowsN - 1;
+    if (!deep) mk('line', {x1:a.x + B / 2, y1:a.y + B, x2:a.x + B / 2, y2:outY, class:'fmlnk'}, svg);
+    else mk('path', {d:'M' + (a.x + B) + ' ' + (a.y + B / 2) + ' h6 V' + outY, class:'fmlnk', fill:'none'}, svg); }
+  if (T.fb != null && T.fb >= 0 && pos[T.fb]){ const a = pos[T.fb]; mk('path', {d:'M' + (a.x + B) + ' ' + (a.y + B * 0.35) + ' h8 v-' + (B * 0.35 + 8) + ' h-' + (B / 2 + 8) + ' V' + (a.y - 5), class:'fmlnk fmfb', fill:'none', 'marker-end':'url(#' + mid + ')'}, svg); }
+  for (let k = 0; k < n; k++){ const a = pos[k], car = T.cars.includes(k), on = sel === k + 1;
+    const g = mk('g', {class:'fmop' + (car ? ' car' : '') + (on ? ' sel' : ''), 'data-op':String(k + 1)}, svg);
+    if (on) mk('rect', {x:a.x - 3.5, y:a.y - 3.5, width:B + 7, height:B + 7, class:'fmring'}, g);
+    mk('rect', {x:a.x, y:a.y, width:B, height:B, class:'fmbox'}, g); const t = mk('text', {x:a.x + B / 2, y:a.y + B / 2 + 4.5, 'text-anchor':'middle'}, g); t.textContent = labels ? labels[k] : String(k + 1);
+    const tt = mk('title', {}, g); tt.textContent = (labels ? 'Operator ' + labels[k] : 'Operator ' + (k + 1)) + (car ? ' (heard)' : ' (modulator)');
+    if (onSel){ g.style.cursor = 'pointer'; g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); g.setAttribute('aria-label', 'Select operator ' + (k + 1));
+      g.addEventListener('click', () => onSel(k + 1)); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); onSel(k + 1); } }); } }
+  host.append(svg);
+}
+let fmDiagN = 0;
+const FM_ALLOPS_KEY = 'thunderplus-fm-allops-v1', fmUIs = [];
+let fmAll = (() => { try { return localStorage.getItem(FM_ALLOPS_KEY) === '1'; } catch(e){ return false; } })();
+const FM_CHIPNAME = {opl:'OPL2 / OPL3 style · built-in', nkopl:'YMF262 OPL3 · Nuked', nkopn2:'YM2612 OPN2 · Nuked', nkopm:'YM2151 OPM · Nuked', ymopll:'YM2413 OPLL · ymfm'};
+const fmChipText = L => { const t = L.type; return FM_CHIPNAME[t] || (t === 'ymopl' ? YMO_CHIPS[ymoChip(L)] : t === 'ymopn' ? YMN_CHIPS[ymnChip(L)] : t === 'ymopm' ? YMM_CHIPS[ymmChip(L)] : '') + (YM_TYPES.includes(t) ? ' · ymfm' : ''); };
+const fmSumText = L => { const T = fmTopo(L), t = L.type, opl = t === 'opl' || t === 'nkopl' || t === 'ymopl' || t === 'ymopll';
+  return fmChipText(L) + ' · ' + T.n + '-op · ' + (opl ? (t === 'ymopll' ? '1 connection' : (t === 'ymopl' && ymoChip(L) < 2 ? 2 : 6) + ' connections') : '8 algorithms'); };
+/* One section's extras: summary line, diagram, ONE OP | ALL OPS switch (remembered), and the all-operators grid (one column per operator, one row per register, a drag cell each:
+   the same fields and the same rows as the one-operator view, built with makeRow, so typing, reset, MIDI learn and refresh all work). c: {pre, opk (letters), extra (letters), getOp, setOp, upd, rowVis(letter, L)} */
+function fmSecUI(s, made, orow, c){
+  const sum = el('div', 'fmsum'), dg = el('div', 'fmdiag'), vr = el('div', 'segrow fmview'), vg = el('div', 'seg'); vr.append(el('span', null, 'View'), vg);
+  makeSeg(vg, [[0, 'ONE OP'], [1, 'ALL OPS']], () => fmAll ? 1 : 0, v => { fmAll = !!v; try { localStorage.setItem(FM_ALLOPS_KEY, v ? '1' : '0'); } catch(e){ tpLog('FM view not saved', e); } fmUIs.forEach(f => f.upd()); });
+  s.insertBefore(sum, orow); s.insertBefore(dg, orow); s.insertBefore(vr, orow);
+  const scr = el('div', 'fmscroll'), grid = el('div', 'fmgrid'), letters = c.opk.concat(c.extra || []), cells = [], heads = [], labs = [];
+  scr.append(grid); orow.after(scr);
+  grid.append(el('div', 'fmcorner')); for (let k = 1; k <= 4; k++){ const b = el('button', 'fmh'); b.type = 'button'; b.dataset.op = k; const i = el('i', null, 'OUT');
+    b.append(el('b', null, 'OP ' + k), i); b.addEventListener('click', () => { c.setOp(k); c.upd(); }); grid.append(b); heads.push(b); }
+  for (const ch of letters){ const def0 = P[c.pre + '1' + ch]; if (!def0) continue; const lab = el('div', 'fml', String(def0.l).replace(/^Op \d /, '').replace(/ \(OPZ\)$/, '')); lab.dataset.k = ch; grid.append(lab); labs.push(lab);
+    for (let k = 1; k <= 4; k++){ const key = c.pre + k + ch, r = makeRow(P[key], key, Lc, {idp:'x', on:() => changed()}), cell = r.r; cell.classList.add('fmc'); r.lab.textContent = def0.l.replace(/^Op \d /, '').replace(/ \(OPZ\)$/, '') + ' (op ' + k + ')'; cell.dataset.op = k; cell.dataset.k = ch; cell.title = 'Op ' + k + ' · ' + def0.l.replace(/^Op \d /, '') + ' (drag, or double-click to type)';
+      const rf = r.refresh; r.refresh = function(){ rf.call(this); cell.style.setProperty('--p', (r.inp.value / 10) + '%'); }; r.inp.addEventListener('input', () => cell.style.setProperty('--p', (r.inp.value / 10) + '%')); r.inp.setAttribute('aria-label', 'Op ' + k + ' ' + def0.l.replace(/^Op \d /, ''));
+      grid.append(cell); cells.push(r); } }
+  const ui = {sec:s, upd(){
+    const L = Lc(), T = fmTopo(L); if (!T) return; const op = c.getOp(), cars = T.cars.map(k => k + 1);
+    sum.textContent = fmSumText(L);
+    fmDrawDiagram(dg, T, op, k => { c.setOp(k); c.upd(); });
+    for (const b of vg.children) b.classList.toggle('on', (b.dataset.sv === '1') === fmAll), b.setAttribute('aria-pressed', String((b.dataset.sv === '1') === fmAll));
+    orow.hidden = fmAll; scr.hidden = !fmAll;
+    if (fmAll){ for (let k = 1; k <= 4; k++) for (const ch of letters) if (made[c.pre + k + ch]) made[c.pre + k + ch].r.hidden = true; }
+    else { for (const ch of c.opk) if (made[c.pre + op + ch]) made[c.pre + op + ch].refresh(); }   // the operator shown now: its sliders jump to its stored values
+    grid.style.setProperty('--n', String(T.n));
+    heads.forEach((b, i) => { b.hidden = i >= T.n; b.classList.toggle('car', cars.includes(i + 1)); b.classList.toggle('on', i + 1 === op); b.setAttribute('aria-pressed', String(i + 1 === op)); b.title = 'Operator ' + (i + 1) + (cars.includes(i + 1) ? ' (heard)' : ' (modulator)') + ': show only this one'; });
+    for (const lab of labs) lab.hidden = c.rowVis ? !c.rowVis(lab.dataset.k, L) : false;
+    for (const r of cells){ const cell = r.r, k = +cell.dataset.op; cell.hidden = k > T.n || (c.rowVis ? !c.rowVis(cell.dataset.k, L) : false); cell.classList.toggle('car', cars.includes(k)); cell.classList.toggle('on', k === op); if (!cell.hidden) r.refresh(); }
+  }};
+  fmUIs.push(ui); return ui;
+}
+// The macro FM engines (no per-operator fields): the same diagram under Algorithm / Feedback in Source; FM Drum: under its Algorithm row
+function fmDiagUpd(){
+  for (const f of fmUIs) if (!f.sec.hidden) f.upd();
+  if (fmSrcDiag){ const L = Lc(), M = FM_MODELS[L.type]; fmSrcDiag.hidden = !M; if (M) fmDrawDiagram(fmSrcDiag, fmTopo(L), 0, null); }
+}
 // FM OPL: one operator's twelve registers at a time (Operator 1..4); operators 3 and 4 only matter in the 4-op connections
 let oplOp = 1, oplUpd = () => {}, nkNote = null, ymoNote = null, nkFailed = false, nkoFailed = false;
 const oplMade = section('FM OPL', ['yoC', 'oAmD', 'oVbD', 'oDac'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
@@ -11157,7 +11323,8 @@ const oplMade = section('FM OPL', ['yoC', 'oAmD', 'oVbD', 'oDac'].concat(...[1, 
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => oplOp, v => { oplOp = v; oplUpd(); });
   oplUpd = () => { const t = Lc().type, ll = t === 'ymopll'; if (ll && oplOp > 2) oplOp = 2; segUpd(); og.children[2].hidden = og.children[3].hidden = ll;   // OPLL has two operators
     for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp;
-    made.oDac.r.hidden = !(t === 'nkopl' || t === 'ymopl'); made.yoC.r.hidden = t !== 'ymopl'; made.oAmD.r.hidden = made.oVbD.r.hidden = ll; };
+    made.oDac.r.hidden = !(t === 'nkopl' || t === 'ymopl'); made.yoC.r.hidden = t !== 'ymopl'; made.oAmD.r.hidden = made.oVbD.r.hidden = ll; oplUI.upd(); };
+  const oplUI = fmSecUI(s, made, orow, {pre:'o', opk:OPL_OPK, getOp:() => oplOp, setOp:v => { oplOp = v; }, upd:() => oplUpd()});
   s.append(el('p', 'note', 'A Yamaha OPL2 / OPL3 style voice: Connection picks 2-op FM, 2-op AM or one of the four OPL3 4-op types; Feedback is op 1’s self-feedback. Each operator has the chip’s registers (op 1 modulates op 2; ops 3 and 4 only in the 4-op types). It runs at the chip’s 49716 Hz with its log-sine and exponent tables, so it keeps the chip’s 13-bit steps and its floor.'));
   nkNote = el('p', 'note', ''); nkNote.hidden = true; s.append(nkNote);   // OPL3 (Nuked) layers: which chip this is
   ymoNote = el('p', 'note', ''); ymoNote.hidden = true; s.append(ymoNote);   // ymfm OPL / OPLL layers
@@ -11171,7 +11338,8 @@ section('FM OPN', ['ynC', 'nLfo', 'nAms', 'nFms', 'nDac', 'ynD'].concat(...[1, 2
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => opnOp, v => { opnOp = v; opnUpd(); });
   opnUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPN_OPK) made['n' + k + c].r.hidden = k !== opnOp;
     const L = Lc(), ym = L.type === 'ymopn', ch = ym ? ymnChip(L) : -1;   // ymfm: the YM2203 has no LFO / AMS / FMS; the YM2612 / YM3438 have their DAC in the chip type
-    made.ynC.r.hidden = !ym; made.nDac.r.hidden = ym; made.ynD.r.hidden = !ym || ch > 2 || ch < 0; made.nLfo.r.hidden = made.nAms.r.hidden = made.nFms.r.hidden = ym && ch === 0; };
+    made.ynC.r.hidden = !ym; made.nDac.r.hidden = ym; made.ynD.r.hidden = !ym || ch > 2 || ch < 0; made.nLfo.r.hidden = made.nAms.r.hidden = made.nFms.r.hidden = ym && ch === 0; opnUI.upd(); };
+  const opnUI = fmSecUI(s, made, orow, {pre:'n', opk:OPN_OPK, getOp:() => opnOp, setOp:v => { opnOp = v; }, upd:() => opnUpd()});
   s.append(el('p', 'note', 'A Yamaha YM2612 / YM3438 voice (Sega Mega Drive / Genesis FM). The Algorithm macro picks how the four operators connect (' + NKO_ALG_NAMES.map((n, i) => i + ' = ' + n).join(', ') + '; op 4 is always heard; op 1 has the feedback), then each operator has the chip’s registers: Mult, Detune, Level (TL), Rate scaling, Attack, Decay 1 / 2, Sustain (D1L), Release, Tremolo and SSG-EG. LFO, AMS and FMS (tremolo / vibrato depth) are for the whole voice. DAC: YM2612 is the Mega Drive 1 chip with its ladder (crossover) distortion near zero, which you hear on quiet tails; YM3438 is the clean CMOS version; Clean also takes the chip’s constant offset out.'));
   nkoNote = el('p', 'note', ''); s.append(nkoNote);
   ymnNote = el('p', 'note', ''); ymnNote.hidden = true; s.append(ymnNote);
@@ -11186,7 +11354,8 @@ section('FM OPM', ['mChp', 'ymC', 'mDac', 'mLfr', 'mLfw', 'mPmd', 'mAmd', 'mPms'
   opmUpd = () => { segUpd(); for (let k = 1; k <= 4; k++){ for (const c of OPM_OPK) made['m' + k + c].r.hidden = k !== opmOp; }
     const L = Lc(), ym = L.type === 'ymopm';
     made.mChp.r.hidden = ym; made.ymC.r.hidden = !ym;
-    for (let k = 1; k <= 4; k++) made['m' + k + 'W'].r.hidden = !(ym && ymmChip(L) === 1 && k === opmOp); };
+    for (let k = 1; k <= 4; k++) made['m' + k + 'W'].r.hidden = !(ym && ymmChip(L) === 1 && k === opmOp); opmUI.upd(); };
+  const opmUI = fmSecUI(s, made, orow, {pre:'m', opk:OPM_OPK, extra:['W'], getOp:() => opmOp, setOp:v => { opmOp = v; }, upd:() => opmUpd(), rowVis:(ch, L) => ch !== 'W' || (L.type === 'ymopm' && ymmChip(L) === 1)});
   s.append(el('p', 'note', 'A Yamaha YM2151 (OPM: arcade boards, X68000, Sharp) or YM2164 (OPP) voice. The Algorithm macro picks how the four operators connect (' + NKO_ALG_NAMES.map((n, i) => i + ' = ' + n).join(', ') + '; op 4 is always heard; op 1 has the feedback), then each operator has the chip’s registers: Mult, Detune 1 and 2, Level (TL), Rate scaling, Attack, Decay 1 / 2, Sustain (D1L), Release and Tremolo. LFO rate and wave, Vibrato / Tremolo depth (PMD / AMD) and their sensitivities (PMS / AMS) are for the whole voice: the LFO only moves the sound with a depth above Off and a sensitivity above 0. Noise replaces operator 4 with the chip’s noise generator (Noise frequency 0..31; its envelope is operator 4’s). DAC: YM3012 is the chip’s floating-point DAC (10-bit mantissa, 3-bit exponent: loud notes lose their low bits, a faint grit about 54 dB down; quiet tails are exact); Clean skips that truncation.'));
   nkmNote = el('p', 'note', ''); s.append(nkmNote);
   ymmNote = el('p', 'note', ''); ymmNote.hidden = true; s.append(ymmNote);
@@ -13842,6 +14011,9 @@ function factoryVoicePresets(){
     : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymnPatch(p), x)], {len:6})])],
   ['OPZ (ymfm)', YMM_PRESETS.map(([n, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, ymmPatch(p), x)], {len:2})
     : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymmPatch(p), x)], {len:6})])],
+  // FM chip presets (20 Dec 2026): lush, dirty leads, bass, keys and bells, percussion on the ymfm chips (FM_NEW), after OPZ so saved Recent picks keep their places
+  ...FM_NEW_GROUPS.map(g => [g, FM_NEW.filter(q => q[0] === g).map(([, n, chip, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, fmNewPatch(chip, p), x)], {len:2})
+    : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, fmNewPatch(chip, p), x)], {len:6})])]),
   ]);
 }
 // Layer presets: tagged with the pad pitch they were written for (vt: 0 = a drum pad, 24 = a synth slot), so a
@@ -13892,6 +14064,8 @@ function factoryLayerPresets(){
   ['OPNA (ymfm) drum layers', YMN_PRESETS.filter(q => q[3]).map(([n, p, x]) => [n, Object.assign({mode:'AHD'}, ymnPatch(p), x), 0])],
   ['OPZ (ymfm) layers', YMM_PRESETS.filter(q => !q[3]).map(([n, p, x]) => [n, Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymmPatch(p), x), 24])],
   ['OPZ (ymfm) drum layers', YMM_PRESETS.filter(q => q[3]).map(([n, p, x]) => [n, Object.assign({mode:'AHD'}, ymmPatch(p), x), 0])],
+  ...FM_NEW_GROUPS.map(g => ['FM chips: ' + g, FM_NEW.filter(q => q[0] === g).map(([, n, chip, p, x, drum]) => drum ? [n, Object.assign({mode:'AHD'}, fmNewPatch(chip, p), x), 0]
+    : [n, Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, fmNewPatch(chip, p), x), 24])]),
   ];
 }
 let fvpCache = null, flpCache = null;
@@ -13900,7 +14074,7 @@ const flp = () => flpCache || (flpCache = factoryLayerPresets());
 function normPresets(j){
   const o = {voices:[], layers:[]};
   if (j && Array.isArray(j.voices)) for (const p of j.voices.slice(0, 500)) if (p && typeof p.name === 'string' && p.v && typeof p.v === 'object') o.voices.push({name:p.name.slice(0, 60), v:p.v});
-  if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0});
+  if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push(Object.assign({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0}, typeof p.grp === 'string' && p.grp ? {grp:p.grp.slice(0, 60)} : {}));
   // (19 Dec) optional keys, only present when something is saved, so older builds read the file and ignore them:
   // engines [{name, engine, p, drive, bb}], fx {type: [{name, f}]}, kits [{name, kit}]
   if (j && Array.isArray(j.engines)){ const e = []; for (const p of j.engines.slice(0, 500)) if (p && typeof p.name === 'string' && typeof p.engine === 'string' && p.p && typeof p.p === 'object') e.push({name:p.name.slice(0, 60), engine:p.engine.slice(0, 32), p:p.p, drive:+p.drive || 0, bb:typeof p.bb === 'string' ? p.bb.slice(0, 4000) : undefined}); if (e.length) o.engines = e; }
@@ -14043,7 +14217,7 @@ const fullPresets = () => { const P = SP(), o = {voices:P.voices.map(p => Object
 async function exportPresets(){
   const P = SP(); if (!P.voices.length && !P.layers.length && !(P.engines || []).length && !Object.keys(P.fx || {}).length && !(P.kits || []).length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
   await presetSmpFill();
-  const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => ({name:p.name, vt:p.vt, l:fullSmp(p.l)}))};
+  const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({name:p.name, vt:p.vt, l:fullSmp(p.l)}, p.grp ? {grp:p.grp} : {}))};
   { const fp = fullPresets(); for (const k of ['engines', 'fx', 'kits']) if (fp[k]) out[k] = fp[k]; }   // (19 Dec) optional keys, ignored by older builds
   await deliver(`${safe(S.name || 'Song')} presets.json`, new Blob([JSON.stringify(out)], {type:'application/json'}));
 }
@@ -14065,6 +14239,41 @@ async function importPresetsFile(f){
     saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
+
+/* ===== FM PATCH IMPORT (20 Dec 2026) -- REMOVABLE =====
+   Other people's FM patch files (MEGAfm .syx, VOPM .opm, TFI, DMP, Furnace .fui, WOPN, WOPL) become LAYER presets for the chip engines, kept in the song
+   (S.presets.layers, with a `grp` = the file's name, so a bank is a group in the Layer scope of the Presets browser). The parsing is all in fm-import/fm-import.js;
+   this block is the file picker / drop, the "which engine" question and the store. Imported patches are the user's own library, never factory presets.
+   To remove: delete this block, the fm-import/ folder, its <script> tag, the sw.js entry and the two FMI_EXT / fmImportFile mentions (drop, presetIn). */
+const FMI_EXT = /\.(syx|opm|tfi|dmp|fui|wopn|opni|wopl|opli)$/i;
+function fmiCurTarget(){   // the engine of the selected layer, as an FMI target id (so a pad already on OPN2 (ymfm) offers that first)
+  try { const L = Lc(); if (!L) return null; const t = L.type, id = t === 'ymopn' ? 'ymopn:' + ymnChip(L) : t === 'ymopm' ? 'ymopm:' + ymmChip(L) : t === 'ymopl' ? 'ymopl:' + ymoChip(L) : t;
+    return FMI.TARGETS[id] ? id : null; } catch(e){ return null; }
+}
+async function fmImportFile(f, target){
+  if (typeof FMI === 'undefined') return toast('The FM patch importer (fm-import/) isn’t installed in this build.');
+  let r; try { r = FMI.parse(new Uint8Array(await f.arrayBuffer()), f.name); } catch(e){ return toastErr('Couldn’t read ' + f.name); }
+  if (!r.presets.length) return toast(f.name + ': ' + (r.skipped[0] || 'no patches found') + '.');
+  const fam = r.presets[0].fam; let list = FMI.targetsFor(fam);
+  if (!target){
+    const cur = fmiCurTarget(), i0 = list.findIndex(t => t.id === cur); if (i0 > 0) list = [list[i0], ...list.slice(0, i0), ...list.slice(i0 + 1)];
+    const pick = await askPick({title:'Import ' + r.presets.length + ' patch' + (r.presets.length === 1 ? '' : 'es') + ' from ' + r.format, body:'Which engine should they play on? Imported patches are kept in this song (Presets → Layer).'}, list.map(t => t.name + (t.fam !== fam ? ' (loses some settings)' : '')));
+    if (pick < 0) return; target = list[pick].id;
+  }
+  const P = SP(), room = Math.max(0, 1000 - P.layers.length), pre = r.presets.slice(0, room), grpDef = f.name.replace(/\.[^.]*$/, '').slice(0, 60) || 'Imported';
+  const notes = new Set(); let n = 0;
+  for (const p of pre){
+    let l; try { l = FMI.layerOf(p, target); } catch(e){ continue; }
+    P.layers.push({name:uniqName(P.layers, (p.name || 'Patch').slice(0, 60)), l, vt:p.drum ? 0 : 24, grp:(p.group || grpDef).slice(0, 60)}); n++;
+    const q = p.fam !== FMI.TARGETS[target].fam ? FMI.convert(p, FMI.TARGETS[target].fam) : p; for (const t of (q ? q.notes : p.notes)) notes.add(t);
+  }
+  saveS(); presetUI();
+  const msg = 'Imported ' + n + ' patch' + (n === 1 ? '' : 'es') + ' from ' + f.name + ' (Presets → Layer).' + (pre.length < r.presets.length ? ' The song holds 1000 layer presets: ' + (r.presets.length - pre.length) + ' left out.' : '')
+    + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 2).join('; ') + '.' : '') + (notes.size ? ' Note: ' + [...notes].slice(0, 2).join('; ') + '.' : '')
+    + (r.format === 'MEGAfm SysEx' ? ' Not mapped: ' + FMI.MEGAFM_LOST.slice(0, 4).join(', ') + '…' : '');
+  toast(msg, 9000); return {n, target, skipped:r.skipped, notes:[...notes]};
+}
+/* ===== end FM PATCH IMPORT ===== */
 /* ---------- the preset browser ----------
    kind 'voice' (pad presets) or 'layer'. Entries carry an apply() and a make() (the preset as a voice, for the ▶
    preview, rendered in the background and played once without touching the pad). Recent picks are kept per kind. */
@@ -14182,7 +14391,9 @@ function presetEntries(kind){
   const own = mine.map((p, i) => kind === 'voice'
     ? {key:'u:' + p.name, name:p.name, own:i, apply:() => onVoicePreset('u' + i), make:() => voiceFromJSON(JSON.parse(JSON.stringify(p.v)))}
     : {key:'u:' + p.name, name:p.name, own:i, apply:() => onLayerPreset('u' + i), make:() => layerVoice(JSON.parse(JSON.stringify(p.l)), p.vt)});
-  G.push(['This song', own]);
+  own.forEach((e, i) => { if (mine[i].grp) e.grp = mine[i].grp; });   // FM PATCH IMPORT: imported banks are groups of their own, named after the file
+  G.push(['This song', own.filter(e => !e.grp)]);
+  for (const gn of [...new Set(own.filter(e => e.grp).map(e => e.grp))]) G.push([gn, own.filter(e => e.grp === gn)]);
   const fac = kind === 'voice' ? fvp() : flp();
   const all = new Map(); own.forEach(e => all.set(e.key, e));
   fac.forEach(([gn, list], gi) => { const es = list.map((it, i) => { const key = 'f' + gi + ':' + i, e = kind === 'voice'
@@ -14394,7 +14605,7 @@ function presetSheet(kind0, follow){
   // and #lPre stay in the DOM (hidden) so code and tests that look them up still find them.
   $('lPre').hidden = true; $('lPre').addEventListener('click', () => presetSheet('layer'));
   for (const id of ['bassPre', 'blipPre', 'voxPre', 'xPre']){ const sel = $(id); if (sel) sel.hidden = true; }
-  $('presetIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPresetsFile(f); });
+  $('presetIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) (typeof FMI_EXT !== 'undefined' && FMI_EXT.test(f.name) ? fmImportFile(f) : importPresetsFile(f)); });
 })();
 /* ---------- the Acid, Machine, Tone drum and Modal cards (one card, built for whichever engine the pad uses) ---------- */
 const nameOf = list => v => list[Math.max(0, Math.min(list.length - 1, Math.round(v)))];
@@ -15621,6 +15832,8 @@ const XUI = {
   ...(typeof PsynCore !== 'undefined' ? PsynCore.xui() : {}),
 };
 const xRows = []; let xKind = '';
+let xDiag = null;   // FM Drum: the algorithm diagram under its Algorithm row
+function xDiagUpd(){ if (!xDiag || xKind !== 'fmdrum') return; const a = Math.max(0, Math.min(2, Math.round(+XEV().alg || 0))); fmDrawDiagram(xDiag, Object.assign({n:3, fb:1, name:FmDrumCore.ALGS[a]}, FM_DRUM_TOPO[a]), 0, null, ['1', '2', 'C']); }
 const XEV = () => { const v = V(), k = v.engine; if (!v[k]) v[k] = normX(k, null); return v[k]; };
 function xPreset(i, quiet){
   const v = V(), k = v.engine, pr = XUI[k] && XUI[k].pre[i]; if (!pr) return;
@@ -16020,9 +16233,10 @@ function xBuild(){
   for (const [title, keys, kd] of U.secs){
     const sc = el('div', 'sec'); sc.append(el('h3', null, title)); host.append(sc);
     if (kd != null) sc.dataset.kd = kd;   // …PUMP DRUM MACHINES: one drum's page, shown when it is the pad's Drum (xKitVis)
-    for (const key of keys){ const on = () => { changed(cur, true); if (key === 'kd'){ xKitVis(); renderPads(); bassUI(); } };
+    for (const key of keys){ const on = () => { changed(cur, true); if (key === 'alg') xDiagUpd(); if (key === 'kd'){ xKitVis(); renderPads(); bassUI(); } };
       const r = makeRow(U.rows[key], key, XEV, {idp:'x' + k, noTrack:true, on}); if (twoOf(U.rows[key])) twoStateRow(r, on); sc.append(r.r); xRows.push(r); }
   }
+  xDiag = null; if (k === 'fmdrum'){ const ar = xRows.find(r => r.key === 'alg'); if (ar){ xDiag = el('div', 'fmdiag'); ar.r.after(xDiag); } }
   xKitVis();
   if (U.rows && U.rows.kd){   // KIT TO SLOTS: on a drum machine's Drum section
     const sec = host.querySelector('.sec'), bt = el('button', 'sm', 'Put the whole kit on free slots…'); bt.type = 'button';
@@ -16056,7 +16270,7 @@ function bassUI(){
   // Effects: Layers, and the engines whose render is what plays (engFx); live engines stay dry.
   const fxe = (bl || xe) && engFx(v); $('fxWrap').hidden = on || vx || ((bl || xe) && !fxe);
   $('fxAfter').textContent = fxe ? 'run top to bottom, after the engine' : 'run top to bottom, after the layers';
-  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); seqPanel(); }
+  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xDiagUpd(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); seqPanel(); }
   if (on){ for (const r of bassRows) r.refresh(); for (const f of bassSegs) f(); bassVizKick(); }
   if (vx){ for (const r of voxRows) r.refresh(); const ta = $('voxTxt'); if (document.activeElement !== ta) ta.value = XV().txt; voxSylShow(); }
   if (bl) for (const r of blipRows) r.refresh();
@@ -16304,7 +16518,32 @@ function refreshLayer(){
   renderStrip();
   secTabsUpd();
   try { ccBadges(); } catch(e){}
+  fmDiagUpd(); aboutSync();
 }
+/* ABOUT / ? (20 Dec 2026, owner: the engine cards' long descriptions "eat the screen"): a note longer than 90 characters is hidden on the layer, Bass, Blip, Engine and Voice cards
+   (class hn) and read from the card's ? button instead (the app's own dialog, askSheet). Licence credits (ymfm BSD-3, Nuked LGPL) live in those notes, so they stay one tap away.
+   A status note (loading / could not load / silent) stays visible. Same elements and text, only hidden. To undo: delete aboutSync's class toggle. */
+const ABOUT_CARDS = ['layerCard', 'bassCard', 'blipCard', 'xCard', 'voxCard'];
+function aboutTitle(card){
+  if (card.id === 'layerCard'){ const T = TYPE[Lc().type]; return (T && T.name) || 'Layer'; }
+  const t = card.querySelector(':scope > header .ttl'); return t ? t.textContent.trim() : 'Engine';
+}
+function aboutTexts(card){
+  const out = []; for (const n of card.querySelectorAll('.note.hn')){ if (n.hidden || n.closest('[hidden]')) continue; const t = n.textContent.trim(); if (t && !out.includes(t)) out.push(t); }
+  if (card.id === 'layerCard'){ const cr = LAYER_CREDIT[Lc().type]; if (cr && !out.some(t => t.includes(cr))) out.push(cr + '.'); }
+  return out;
+}
+function aboutSync(){
+  for (const id of ABOUT_CARDS){ const card = document.getElementById(id); if (!card) continue;
+    for (const n of card.querySelectorAll('.note')){ const t = n.textContent.trim(); n.classList.toggle('hn', t.length > 90 && !/couldn.t load|Loading|silent/i.test(t)); }
+    const b = card.querySelector(':scope > header .aboutbtn'); if (b) b.hidden = !aboutTexts(card).length; }
+}
+(function aboutInit(){
+  for (const id of ABOUT_CARDS){ const card = document.getElementById(id), h = card && card.querySelector(':scope > header'); if (!h) continue;
+    const b = el('button', 'sm aboutbtn', '?'); b.type = 'button'; b.hidden = true; if (id === 'layerCard') b.id = 'lAbout'; b.title = 'About this engine: what it is, how it works, credits and licences'; b.setAttribute('aria-label', 'About this engine');
+    b.addEventListener('click', () => { const tx = aboutTexts(card); askSheet({title:'About ' + aboutTitle(card), body:tx.join('\n\n')}, {ok:'Close', info:true}); setTimeout(() => { const bx = document.querySelector('.ask .askbox'); if (bx) bx.scrollTop = 0; }, 40); });
+    const sp = h.querySelector(':scope > .sp'); if (sp) h.insertBefore(b, sp); else h.append(b); }
+})();
 // The layer card's section tabs (narrow screens): built from the sections that are showing for this layer type.
 let secTab = 'Source';
 function secTabsUpd(){
@@ -16582,6 +16821,7 @@ function refreshAll(){
   refreshLayer(); renderPads(); renderFx(); try { preLabels(); } catch(e){}
   usedUI();
   bassUI();
+  aboutSync();
   showCur();
   try { ccBadges(); } catch(e){}   // sliders may have been rebuilt (another layer type or effect)
 }
@@ -17653,7 +17893,7 @@ function fileItems(){
       ...(noChains() ? [] : [null, {l:'Chains…', f:exportChains}])]},
     {l:'Import', sub:[
       {l:'MIDI file…', f:() => $('midIn').click()},
-      {l:'Presets…', f:() => $('presetIn').click()},
+      {l:'Presets and FM patches…', f:() => $('presetIn').click()},
       ...(typeof LxrCore !== 'undefined' ? [{l:'LXR kit (.snd)…', f:pickLxrKit}] : []),
       ...(noChains() ? [] : [{l:'Chains…', f:() => $('chainsIn').click()}]),
       ...(hasThunderWork() ? [null, {l:'Thunder’s saved work…', f:guardLeave('opening Thunder’s saved work', () => thunderImport(false))}] : [])]},
@@ -19748,6 +19988,7 @@ addEventListener('drop', async e => {
     const nm = f.name.toLowerCase();
     if (/\.(wav|wave|aif|aiff|flac|mp3|ogg|oga|m4a|aac|opus|webm)$/.test(nm) || /^audio\//.test(f.type)){ await loadAudioInto(f, pad); if (pd) pad = Math.min(pad + 1, nslots() - 1); continue; }
     if (/\.midi?$/.test(nm)){ importMidiFile(f); continue; }
+    if (FMI_EXT.test(nm)){ fmImportFile(f); continue; }   // FM patch files (FM PATCH IMPORT)
     if (/\.(thunder|json)$/.test(nm)){
       let j = null; try { j = JSON.parse(await f.text()); } catch(err){ toastErr('Couldn’t read ' + f.name + '.'); continue; }
       if (j && (j.app === 'thunder-project' || j.song || j.app === 'thunder-song')){
@@ -38449,13 +38690,14 @@ $('tArrH').addEventListener('pointermove', e => {
 });
 const arrGripUp = e => {
   if (!arrDrag || e.pointerId !== arrDrag.id) return;
-  const d = arrDrag; arrDrag = null; $('tArrH').classList.remove('dn');
+  const d = arrDrag; arrDrag = null; $('tArrH').classList.remove('dn'); let stamp = false;
   if (!d.moved && e.type === 'pointerup'){ const now = performance.now();
     if (now - arrGripT < 380 && ufActive()){ arrGripT = 0; arrW = 0; toast('Arrange: default size (the phrase pane fits its text).'); }
     else if (now - arrGripT < 380){ arrGripT = 0; arrW = arrW && arrW > arrMax() * 0.5 ? 0 : Math.round(arrMax() * 0.85); toast(arrW ? 'Arrange: big. Double-tap the grip again for normal.' : 'Arrange: normal size.'); }
-    else arrGripT = now; }
+    else { arrGripT = now; stamp = true; } }
   try { localStorage.setItem(arrWKey(), String(arrW)); } catch(_){}
   arrLayout(true);
+  if (stamp) arrGripT = performance.now();   // 20 Dec: the double-tap window runs from the END of the first tap's relayout (fit + draw: 150 ms on a phone, seconds on a loaded CI runner), so a slow relayout cannot eat the 380 ms
 };
 $('tArrH').addEventListener('pointerup', arrGripUp); $('tArrH').addEventListener('pointercancel', arrGripUp);
 /* ---------- Phrases list (File ▾ → Phrases…) ---------- */

@@ -257,3 +257,7 @@ Released under the MIT license (see `sounds/FluidR3Mono_License.md`).
 
 The SoundFont player itself (the .sf2/.sf3 parser and voice code in `index.html`) is original code written from the
 SoundFont 2.04 specification. The Piano, Tine EP, Organ and Swarm engines are original code with no third-party sources.
+
+## FM patch importers (fm-import/, our own code)
+
+Written from the published file-format documentation / source of: Twisted Electrons MEGAfm firmware (ISC), libOPNMIDI / libADLMIDI WOPN / WOPL specs, Furnace instrument format, DefleMask TFI / DMP, VOPM. No third-party code or banks are included or bundled.
