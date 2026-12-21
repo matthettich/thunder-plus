@@ -614,6 +614,32 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .basscard .selrow>span{font-size:var(--fs-3); color:var(--muted); width:var(--lblw); flex:none; white-space:normal; overflow-wrap:anywhere; line-height:1.15}
 .basscard .selrow select{flex:1; min-width:0}
 .basscard .note{font-size:var(--fs-3); color:var(--muted); margin:6px 0 0}
+/* FM EDITOR (20 Dec 2026): summary line, algorithm diagram, ONE OP | ALL OPS grid, and the ? / ABOUT button that holds the long descriptions */
+.fmsum{font-size:var(--fs-3); color:var(--muted); margin:0 0 4px; letter-spacing:.02em}
+.fmdiag{margin:2px 0 6px} .fmdiag[hidden]{display:none}
+.fmdiag svg.fmd{display:block; width:100%; height:auto; max-height:170px}
+.fmd .fmbox{fill:var(--panel2); stroke:var(--ink); stroke-width:1.5} .fmd .fmop.car .fmbox{fill:var(--ink)}
+.fmd text{fill:var(--ink); font:600 12px var(--mono, monospace); pointer-events:none} .fmd .fmop.car text{fill:var(--bench)}
+.fmd .fmring{fill:none; stroke:var(--fam, var(--ink)); stroke-width:2.5} .fmd .fmop:focus{outline:none} .fmd .fmop:focus-visible .fmring, .fmd .fmop:focus-visible .fmbox{stroke:var(--fam, var(--ink)); stroke-width:3}
+.fmd .fmlnk{stroke:var(--ink); stroke-width:1.5; fill:none} .fmd .fmarr{fill:var(--ink)} .fmd .fmout{stroke:var(--ink); stroke-width:3} .fmd .fmoutt{font:600 9px var(--mono, monospace); letter-spacing:.08em; fill:var(--muted)}
+.fmd .fmfb{stroke-dasharray:none}
+.fmscroll{overflow-x:auto; margin:2px 0 8px; -webkit-overflow-scrolling:touch} .fmscroll[hidden]{display:none}
+.fmgrid{--lw:76px; --cw:68px; display:grid; grid-template-columns:var(--lw) repeat(var(--n,4), minmax(var(--cw), 1fr)); min-width:calc(var(--lw) + var(--n,4) * var(--cw)); gap:2px; align-items:stretch; font-size:var(--fs-3)}
+.fmgrid>[hidden]{display:none}
+.fmgrid .fml{position:sticky; left:0; z-index:1; background:var(--panel); color:var(--muted); display:flex; align-items:center; line-height:1.1; padding-right:4px; overflow-wrap:anywhere}
+.fmgrid .fmh{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:0; min-height:34px; padding:2px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; cursor:pointer}
+.fmgrid .fmh i{font-style:normal; font-size:var(--fs-1); letter-spacing:.08em; visibility:hidden} .fmgrid .fmh.car i{visibility:visible}
+.fmgrid .fmh.car{background:var(--ink); color:var(--bench)} .fmgrid .fmh.on{outline:2px solid var(--fam, var(--ink)); outline-offset:1px}
+.fmgrid .fmc{display:block; position:relative; min-height:34px; padding:0; background:linear-gradient(90deg, color-mix(in srgb, var(--fam, var(--ink)) 30%, transparent) var(--p, 0%), transparent var(--p, 0%)), var(--panel2); border:1px solid var(--line); touch-action:pan-y}
+.fmgrid .fmc.car{border-color:var(--ink)} .fmgrid .fmc.on{box-shadow:inset 0 0 0 1px var(--fam, var(--ink))}
+.fmgrid .fmc label{display:none}
+.fmgrid .fmc output{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; font-size:var(--fs-3); pointer-events:none; white-space:normal; line-height:1.05}
+.fmgrid .fmc input[type=range]{position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize}
+.fmgrid .fmc:focus-within{outline:2px solid var(--ink); outline-offset:-2px}
+@media (pointer:coarse){ .fmgrid .fmc, .fmgrid .fmh{min-height:40px} }
+@media (max-width:520px){ .fmgrid{--lw:62px; --cw:58px; gap:2px} .fmgrid .fml{font-size:var(--fs-2)} }
+.layercard .note.hn{display:none} .layercard #lAbout{min-width:30px; padding-left:6px; padding-right:6px}
+
 /* The engine card's footnote sits in the grid after the sections: give it a full row, their inset (the text lines up
    with the slider labels instead of touching the card's border) and a hairline like theirs above it. */
 .basscard .secs>.note{grid-column:1 / -1; margin:0; max-width:none; padding:10px max(12px, calc(100% - 68ch - 12px)) 2px 12px; border-top:1px solid var(--line); line-height:1.45}   /* the hairline spans the card; the text keeps .note's 68ch measure */
@@ -10800,7 +10826,7 @@ function askSheet(msg, opts){
     if (opts.list){ const ul = el('div', 'asklist'); let n = 0;
       opts.list.forEach(label => { if (label && typeof label === 'object' && label.head != null){ ul.append(el('div', 'askhead', label.head)); return; }
         const i = n++, b = el('button', 'askitem' + (i === opts.cur ? ' on' : ''), label); b.type = 'button'; if (i === opts.cur) b.setAttribute('aria-current', 'true'); b.addEventListener('click', () => done(i)); ul.append(b); }); box.append(ul); }
-    const row = el('div', 'btnrow'), no = el('button', null, opts.no || 'Cancel'), ok = el('button', 'ok', opts.ok || 'OK'); no.type = ok.type = 'button'; row.append(no); if (!opts.list) row.append(ok); box.append(row); wrap.append(box);
+    const row = el('div', 'btnrow'), no = el('button', null, opts.no || 'Cancel'), ok = el('button', 'ok', opts.ok || 'OK'); no.type = ok.type = 'button'; if (!opts.info) row.append(no); if (!opts.list) row.append(ok); box.append(row); wrap.append(box);
     const done = v => { if (askOpen !== done) return; askOpen = null; wrap.remove(); document.removeEventListener('keydown', key, true); res(v); };
     // Every key stays in the dialog (Space, letters and Delete used to reach the tracker behind it: play, notes, clear).
     // Tab, Space and Enter still work its own buttons and text box.
@@ -11014,7 +11040,7 @@ const secs = $('secs');
 function section(title, keys, extra){
   const s = el('div', 'sec'); s.append(el('h3', null, title));
   const made = {};
-  for (const k of keys){ const r = makeRow(P[k], k, Lc, {idp:'l', on:() => { changed(); if (k === 'tune' || k === 'fine') pitchReadout(); }}); s.append(r.r); made[k] = r; }
+  for (const k of keys){ const r = makeRow(P[k], k, Lc, {idp:'l', on:() => { changed(); if (k === 'tune' || k === 'fine') pitchReadout(); if (k === 'a') fmDiagUpd(); }}); s.append(r.r); made[k] = r; }
   if (extra) extra(s, made);
   secs.append(s); return made;
 }
@@ -11084,7 +11110,9 @@ function envUnitUI(o){
 /* clearing a layer's line times: a new model, Clear and Random start from plain ms (build 658) */
 const lnClear = L => { for (const [u, ks] of ENVL_LAYER){ delete L[u]; for (const k of ks) delete L[k + 'L']; } };
 let ampModeUpd, plStrikeUpd, plAuxUpd;
+let fmSrcDiag = null;
 const srcRows = section('Source', ['a','b','level','delay','burst','spacing']);
+fmSrcDiag = el('div', 'fmdiag fmsrc'); fmSrcDiag.hidden = true; srcRows.level.r.before(fmSrcDiag);   // the macro FM engines' algorithm diagram (fmDiagUpd)
 // SYNTH UX B (13 Nov): where Source's second control is a switch (Sample: Reverse; Digital: Loop) it shows as two buttons, not a slider.
 // Same field (the layer's b, 0 or 1) and the same handler (changed()); the slider stays in the page, hidden (its id, MIDI learn, Reset).
 const TWO_B = {sample:['Off', 'On'], lfsr:['Long', 'Short']};
@@ -11150,6 +11178,94 @@ section('Resonator', ['eGeo','eBright','eDamp','ePos','eSpace'], s => {
   const st = el('div', 'readout'); st.style.paddingLeft = '0'; st.textContent = 'Resonator plays while the pad’s Gate is held. Contour shapes the exciter envelope; Space adds its reverb. Based on Elements by Mutable Instruments (MIT).'; s.append(st);
 });
 const elResSec = secs.lastChild;
+/* FM EDITOR HELPERS (20 Dec 2026; owner: "see all operator settings", "show what the algorithm looks like", "remove the text that takes up so much room"):
+   ONE data-driven algorithm table per family (fmTopo: ops, who modulates whom, which operators are heard), ONE diagram drawer (fmDrawDiagram) used by the chip
+   sections, the macro FM engines (FM 4-op / 6-op / Genesis / SoundBlaster / Arcade) and the FM Drum card, and ONE all-operators grid (fmSecUI). The sound is not touched:
+   these only read the layer's fields. */
+const FM_NKO_TOPO = [   // OPN / OPM algorithms 0..7 (NKO_ALG_NAMES): mods[k] = operators that modulate op k (0-based), cars = the operators that are heard
+  {mods:[[], [0], [1], [2]], cars:[3]}, {mods:[[], [], [0, 1], [2]], cars:[3]}, {mods:[[], [], [1], [0, 2]], cars:[3]}, {mods:[[], [0], [], [1, 2]], cars:[3]},
+  {mods:[[], [0], [], [2]], cars:[1, 3]}, {mods:[[], [0], [0], [0]], cars:[1, 2, 3]}, {mods:[[], [0], [], []], cars:[1, 2, 3]}, {mods:[[], [], [], []], cars:[0, 1, 2, 3]}];
+const FM_DRUM_TOPO = [{mods:[[1], [], [0]], cars:[2]}, {mods:[[], [], [0, 1]], cars:[2]}, {mods:[[1], [], [0, 1]], cars:[2]}];   // FM Drum, ops [1, 2, C]: Serial 2>1>C, Parallel 1+2>C, Branch 2>1>C and 2>C (feedback on op 2)
+const fmTopo = L => {
+  const t = L.type, A = +L.a || 0; let m, c, n, name, fb = 0;
+  if (t === 'opl' || t === 'nkopl' || t === 'ymopl'){ let md = oplMode(A); if (t === 'ymopl' && ymoChip(L) < 2 && md > 1) md = 0; const C = OPL_CONN[md];
+    m = C.src.map(s => s < 0 ? [] : [s]); c = []; C.out.forEach((o, k) => { if (o) c.push(k); }); n = C.n; name = OPL_MODES[md]; }
+  else if (t === 'ymopll'){ m = [[], [0]]; c = [1]; n = 2; name = '2-op FM'; }
+  else if (t === 'nkopn2' || t === 'ymopn' || t === 'nkopm' || t === 'ymopm'){ const a = nkoAlg(A), T = FM_NKO_TOPO[a]; m = T.mods; c = T.cars; n = 4; name = 'ALG ' + a + ': ' + NKO_ALG_NAMES[a]; }
+  else if (FM_MODELS[t]){ const M = FM_MODELS[t], ai = Math.max(0, Math.min(M.algs.length - 1, Math.round(A * (M.algs.length - 1)))), g = M.algs[ai]; m = g.mods; c = g.cars; n = M.n; name = 'ALG ' + (ai + 1) + ' of ' + M.algs.length; }
+  else return null;
+  return {n, mods:m, cars:c, fb, name};
+};
+// The diagram: a row per modulation depth (carriers at the bottom, feeding an OUT bar), square operator boxes numbered 1..n, arrows for modulation, a loop on the feedback operator.
+function fmDrawDiagram(host, T, sel, onSel, labels){
+  const NS = 'http://www.w3.org/2000/svg', mk = (tag, at, par) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (par) par.append(e); return e; };
+  host.replaceChildren(); if (!T) return;
+  const n = T.mods.length, users = Array.from({length:n}, () => []); T.mods.forEach((ms, k) => ms.forEach(q => users[q].push(k)));
+  const depth = new Array(n).fill(-1), dp = k => depth[k] >= 0 ? depth[k] : (depth[k] = users[k].length ? 1 + Math.max(...users[k].map(dp)) : 0);
+  for (let k = 0; k < n; k++) dp(k);
+  const rowsN = Math.max(...depth) + 1, perRow = Array.from({length:rowsN}, () => []); for (let k = 0; k < n; k++) perRow[rowsN - 1 - depth[k]].push(k);
+  const B = 24, GX = 16, RH = 36, top = 12, maxC = Math.max(...perRow.map(r => r.length)), W = Math.max(maxC * (B + GX) - GX + 36, 120), H = top + rowsN * RH + 8;
+  const pos = []; perRow.forEach((r, ri) => { const w = r.length * (B + GX) - GX, x0 = (W - w) / 2; r.forEach((k, i) => { pos[k] = {x:x0 + i * (B + GX), y:top + ri * RH}; }); });
+  const svg = mk('svg', {viewBox:'0 0 ' + W + ' ' + H, class:'fmd', role:'group', 'aria-label':'Algorithm diagram: ' + (T.name || '')});
+  svg.style.maxWidth = Math.min(W * 1.6, 360) + 'px';
+  const mid = 'fmArr' + (++fmDiagN), defs = mk('defs', {}, svg), mkr = mk('marker', {id:mid, viewBox:'0 0 8 8', refX:'7', refY:'4', markerWidth:'6', markerHeight:'6', orient:'auto-start-reverse'}, defs); mk('path', {d:'M0 0 L8 4 L0 8 z', class:'fmarr'}, mkr);
+  const outY = H - 5; mk('line', {x1:6, x2:W - 6, y1:outY, y2:outY, class:'fmout'}, svg); const ot = mk('text', {x:W - 6, y:outY - 3, 'text-anchor':'end', class:'fmoutt'}, svg); ot.textContent = 'OUT';
+  for (let k = 0; k < n; k++) for (const s of T.mods[k]){ const a = pos[s], b = pos[k], x1 = a.x + B / 2, y1 = a.y + B, x2 = b.x + B / 2, y2 = b.y - 1;
+    mk('line', {x1, y1, x2, y2, class:'fmlnk', 'marker-end':'url(#' + mid + ')'}, svg); }
+  for (const k of T.cars){ const a = pos[k], deep = perRow.findIndex(r => r.includes(k)) < rowsN - 1;
+    if (!deep) mk('line', {x1:a.x + B / 2, y1:a.y + B, x2:a.x + B / 2, y2:outY, class:'fmlnk'}, svg);
+    else mk('path', {d:'M' + (a.x + B) + ' ' + (a.y + B / 2) + ' h6 V' + outY, class:'fmlnk', fill:'none'}, svg); }
+  if (T.fb != null && T.fb >= 0 && pos[T.fb]){ const a = pos[T.fb]; mk('path', {d:'M' + (a.x + B) + ' ' + (a.y + B * 0.35) + ' h8 v-' + (B * 0.35 + 8) + ' h-' + (B / 2 + 8) + ' V' + (a.y - 5), class:'fmlnk fmfb', fill:'none', 'marker-end':'url(#' + mid + ')'}, svg); }
+  for (let k = 0; k < n; k++){ const a = pos[k], car = T.cars.includes(k), on = sel === k + 1;
+    const g = mk('g', {class:'fmop' + (car ? ' car' : '') + (on ? ' sel' : ''), 'data-op':String(k + 1)}, svg);
+    if (on) mk('rect', {x:a.x - 3.5, y:a.y - 3.5, width:B + 7, height:B + 7, class:'fmring'}, g);
+    mk('rect', {x:a.x, y:a.y, width:B, height:B, class:'fmbox'}, g); const t = mk('text', {x:a.x + B / 2, y:a.y + B / 2 + 4.5, 'text-anchor':'middle'}, g); t.textContent = labels ? labels[k] : String(k + 1);
+    const tt = mk('title', {}, g); tt.textContent = (labels ? 'Operator ' + labels[k] : 'Operator ' + (k + 1)) + (car ? ' (heard)' : ' (modulator)');
+    if (onSel){ g.style.cursor = 'pointer'; g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); g.setAttribute('aria-label', 'Select operator ' + (k + 1));
+      g.addEventListener('click', () => onSel(k + 1)); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); onSel(k + 1); } }); } }
+  host.append(svg);
+}
+let fmDiagN = 0;
+const FM_ALLOPS_KEY = 'thunderplus-fm-allops-v1', fmUIs = [];
+let fmAll = (() => { try { return localStorage.getItem(FM_ALLOPS_KEY) === '1'; } catch(e){ return false; } })();
+const FM_CHIPNAME = {opl:'OPL2 / OPL3 style · built-in', nkopl:'YMF262 OPL3 · Nuked', nkopn2:'YM2612 OPN2 · Nuked', nkopm:'YM2151 OPM · Nuked', ymopll:'YM2413 OPLL · ymfm'};
+const fmChipText = L => { const t = L.type; return FM_CHIPNAME[t] || (t === 'ymopl' ? YMO_CHIPS[ymoChip(L)] : t === 'ymopn' ? YMN_CHIPS[ymnChip(L)] : t === 'ymopm' ? YMM_CHIPS[ymmChip(L)] : '') + (YM_TYPES.includes(t) ? ' · ymfm' : ''); };
+const fmSumText = L => { const T = fmTopo(L), t = L.type, opl = t === 'opl' || t === 'nkopl' || t === 'ymopl' || t === 'ymopll';
+  return fmChipText(L) + ' · ' + T.n + '-op · ' + (opl ? (t === 'ymopll' ? '1 connection' : (t === 'ymopl' && ymoChip(L) < 2 ? 2 : 6) + ' connections') : '8 algorithms'); };
+/* One section's extras: summary line, diagram, ONE OP | ALL OPS switch (remembered), and the all-operators grid (one column per operator, one row per register, a drag cell each:
+   the same fields and the same rows as the one-operator view, built with makeRow, so typing, reset, MIDI learn and refresh all work). c: {pre, opk (letters), extra (letters), getOp, setOp, upd, rowVis(letter, L)} */
+function fmSecUI(s, made, orow, c){
+  const sum = el('div', 'fmsum'), dg = el('div', 'fmdiag'), vr = el('div', 'segrow fmview'), vg = el('div', 'seg'); vr.append(el('span', null, 'View'), vg);
+  makeSeg(vg, [[0, 'ONE OP'], [1, 'ALL OPS']], () => fmAll ? 1 : 0, v => { fmAll = !!v; try { localStorage.setItem(FM_ALLOPS_KEY, v ? '1' : '0'); } catch(e){ tpLog('FM view not saved', e); } fmUIs.forEach(f => f.upd()); });
+  s.insertBefore(sum, orow); s.insertBefore(dg, orow); s.insertBefore(vr, orow);
+  const scr = el('div', 'fmscroll'), grid = el('div', 'fmgrid'), letters = c.opk.concat(c.extra || []), cells = [], heads = [], labs = [];
+  scr.append(grid); orow.after(scr);
+  grid.append(el('div', 'fmcorner')); for (let k = 1; k <= 4; k++){ const b = el('button', 'fmh'); b.type = 'button'; b.dataset.op = k; const i = el('i', null, 'OUT');
+    b.append(el('b', null, 'OP ' + k), i); b.addEventListener('click', () => { c.setOp(k); c.upd(); }); grid.append(b); heads.push(b); }
+  for (const ch of letters){ const def0 = P[c.pre + '1' + ch]; if (!def0) continue; const lab = el('div', 'fml', String(def0.l).replace(/^Op \d /, '').replace(/ \(OPZ\)$/, '')); lab.dataset.k = ch; grid.append(lab); labs.push(lab);
+    for (let k = 1; k <= 4; k++){ const key = c.pre + k + ch, r = makeRow(P[key], key, Lc, {idp:'x', on:() => changed()}), cell = r.r; cell.classList.add('fmc'); cell.dataset.op = k; cell.dataset.k = ch; cell.title = 'Op ' + k + ' · ' + def0.l.replace(/^Op \d /, '') + ' (drag, or double-click to type)';
+      const rf = r.refresh; r.refresh = function(){ rf.call(this); cell.style.setProperty('--p', (r.inp.value / 10) + '%'); }; r.inp.addEventListener('input', () => cell.style.setProperty('--p', (r.inp.value / 10) + '%')); r.inp.setAttribute('aria-label', 'Op ' + k + ' ' + def0.l.replace(/^Op \d /, ''));
+      grid.append(cell); cells.push(r); } }
+  const ui = {sec:s, upd(){
+    const L = Lc(), T = fmTopo(L); if (!T) return; const op = c.getOp(), cars = T.cars.map(k => k + 1);
+    sum.textContent = fmSumText(L);
+    fmDrawDiagram(dg, T, op, k => { c.setOp(k); c.upd(); });
+    for (const b of vg.children) b.classList.toggle('on', (b.dataset.sv === '1') === fmAll), b.setAttribute('aria-pressed', String((b.dataset.sv === '1') === fmAll));
+    orow.hidden = fmAll; scr.hidden = !fmAll;
+    if (fmAll){ for (let k = 1; k <= 4; k++) for (const ch of letters) if (made[c.pre + k + ch]) made[c.pre + k + ch].r.hidden = true; }
+    else { for (const ch of c.opk) if (made[c.pre + op + ch]) made[c.pre + op + ch].refresh(); }   // the operator shown now: its sliders jump to its stored values
+    grid.style.setProperty('--n', String(T.n));
+    heads.forEach((b, i) => { b.hidden = i >= T.n; b.classList.toggle('car', cars.includes(i + 1)); b.classList.toggle('on', i + 1 === op); b.setAttribute('aria-pressed', String(i + 1 === op)); b.title = 'Operator ' + (i + 1) + (cars.includes(i + 1) ? ' (heard)' : ' (modulator)') + ': show only this one'; });
+    for (const lab of labs) lab.hidden = c.rowVis ? !c.rowVis(lab.dataset.k, L) : false;
+    for (const r of cells){ const cell = r.r, k = +cell.dataset.op; cell.hidden = k > T.n || (c.rowVis ? !c.rowVis(cell.dataset.k, L) : false); cell.classList.toggle('car', cars.includes(k)); cell.classList.toggle('on', k === op); if (!cell.hidden) r.refresh(); }
+  }};
+  fmUIs.push(ui); return ui;
+}
+// The macro FM engines (no per-operator fields): the same diagram under Algorithm / Feedback in Source; FM Drum: under its Algorithm row
+function fmDiagUpd(){
+  for (const f of fmUIs) if (!f.sec.hidden) f.upd();
+  if (fmSrcDiag){ const L = Lc(), M = FM_MODELS[L.type]; fmSrcDiag.hidden = !M; if (M) fmDrawDiagram(fmSrcDiag, fmTopo(L), 0, null); }
+}
 // FM OPL: one operator's twelve registers at a time (Operator 1..4); operators 3 and 4 only matter in the 4-op connections
 let oplOp = 1, oplUpd = () => {}, nkNote = null, ymoNote = null, nkFailed = false, nkoFailed = false;
 const oplMade = section('FM OPL', ['yoC', 'oAmD', 'oVbD', 'oDac'].concat(...[1, 2, 3, 4].map(k => OPL_OPK.map(c => 'o' + k + c))), (s, made) => {
@@ -11157,7 +11273,8 @@ const oplMade = section('FM OPL', ['yoC', 'oAmD', 'oVbD', 'oDac'].concat(...[1, 
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => oplOp, v => { oplOp = v; oplUpd(); });
   oplUpd = () => { const t = Lc().type, ll = t === 'ymopll'; if (ll && oplOp > 2) oplOp = 2; segUpd(); og.children[2].hidden = og.children[3].hidden = ll;   // OPLL has two operators
     for (let k = 1; k <= 4; k++) for (const c of OPL_OPK) made['o' + k + c].r.hidden = k !== oplOp;
-    made.oDac.r.hidden = !(t === 'nkopl' || t === 'ymopl'); made.yoC.r.hidden = t !== 'ymopl'; made.oAmD.r.hidden = made.oVbD.r.hidden = ll; };
+    made.oDac.r.hidden = !(t === 'nkopl' || t === 'ymopl'); made.yoC.r.hidden = t !== 'ymopl'; made.oAmD.r.hidden = made.oVbD.r.hidden = ll; oplUI.upd(); };
+  const oplUI = fmSecUI(s, made, orow, {pre:'o', opk:OPL_OPK, getOp:() => oplOp, setOp:v => { oplOp = v; }, upd:() => oplUpd()});
   s.append(el('p', 'note', 'A Yamaha OPL2 / OPL3 style voice: Connection picks 2-op FM, 2-op AM or one of the four OPL3 4-op types; Feedback is op 1’s self-feedback. Each operator has the chip’s registers (op 1 modulates op 2; ops 3 and 4 only in the 4-op types). It runs at the chip’s 49716 Hz with its log-sine and exponent tables, so it keeps the chip’s 13-bit steps and its floor.'));
   nkNote = el('p', 'note', ''); nkNote.hidden = true; s.append(nkNote);   // OPL3 (Nuked) layers: which chip this is
   ymoNote = el('p', 'note', ''); ymoNote.hidden = true; s.append(ymoNote);   // ymfm OPL / OPLL layers
@@ -11171,7 +11288,8 @@ section('FM OPN', ['ynC', 'nLfo', 'nAms', 'nFms', 'nDac', 'ynD'].concat(...[1, 2
   const segUpd = makeSeg(og, [[1, 'Op 1'], [2, 'Op 2'], [3, 'Op 3'], [4, 'Op 4']], () => opnOp, v => { opnOp = v; opnUpd(); });
   opnUpd = () => { segUpd(); for (let k = 1; k <= 4; k++) for (const c of OPN_OPK) made['n' + k + c].r.hidden = k !== opnOp;
     const L = Lc(), ym = L.type === 'ymopn', ch = ym ? ymnChip(L) : -1;   // ymfm: the YM2203 has no LFO / AMS / FMS; the YM2612 / YM3438 have their DAC in the chip type
-    made.ynC.r.hidden = !ym; made.nDac.r.hidden = ym; made.ynD.r.hidden = !ym || ch > 2 || ch < 0; made.nLfo.r.hidden = made.nAms.r.hidden = made.nFms.r.hidden = ym && ch === 0; };
+    made.ynC.r.hidden = !ym; made.nDac.r.hidden = ym; made.ynD.r.hidden = !ym || ch > 2 || ch < 0; made.nLfo.r.hidden = made.nAms.r.hidden = made.nFms.r.hidden = ym && ch === 0; opnUI.upd(); };
+  const opnUI = fmSecUI(s, made, orow, {pre:'n', opk:OPN_OPK, getOp:() => opnOp, setOp:v => { opnOp = v; }, upd:() => opnUpd()});
   s.append(el('p', 'note', 'A Yamaha YM2612 / YM3438 voice (Sega Mega Drive / Genesis FM). The Algorithm macro picks how the four operators connect (' + NKO_ALG_NAMES.map((n, i) => i + ' = ' + n).join(', ') + '; op 4 is always heard; op 1 has the feedback), then each operator has the chip’s registers: Mult, Detune, Level (TL), Rate scaling, Attack, Decay 1 / 2, Sustain (D1L), Release, Tremolo and SSG-EG. LFO, AMS and FMS (tremolo / vibrato depth) are for the whole voice. DAC: YM2612 is the Mega Drive 1 chip with its ladder (crossover) distortion near zero, which you hear on quiet tails; YM3438 is the clean CMOS version; Clean also takes the chip’s constant offset out.'));
   nkoNote = el('p', 'note', ''); s.append(nkoNote);
   ymnNote = el('p', 'note', ''); ymnNote.hidden = true; s.append(ymnNote);
@@ -11186,7 +11304,8 @@ section('FM OPM', ['mChp', 'ymC', 'mDac', 'mLfr', 'mLfw', 'mPmd', 'mAmd', 'mPms'
   opmUpd = () => { segUpd(); for (let k = 1; k <= 4; k++){ for (const c of OPM_OPK) made['m' + k + c].r.hidden = k !== opmOp; }
     const L = Lc(), ym = L.type === 'ymopm';
     made.mChp.r.hidden = ym; made.ymC.r.hidden = !ym;
-    for (let k = 1; k <= 4; k++) made['m' + k + 'W'].r.hidden = !(ym && ymmChip(L) === 1 && k === opmOp); };
+    for (let k = 1; k <= 4; k++) made['m' + k + 'W'].r.hidden = !(ym && ymmChip(L) === 1 && k === opmOp); opmUI.upd(); };
+  const opmUI = fmSecUI(s, made, orow, {pre:'m', opk:OPM_OPK, extra:['W'], getOp:() => opmOp, setOp:v => { opmOp = v; }, upd:() => opmUpd(), rowVis:(ch, L) => ch !== 'W' || (L.type === 'ymopm' && ymmChip(L) === 1)});
   s.append(el('p', 'note', 'A Yamaha YM2151 (OPM: arcade boards, X68000, Sharp) or YM2164 (OPP) voice. The Algorithm macro picks how the four operators connect (' + NKO_ALG_NAMES.map((n, i) => i + ' = ' + n).join(', ') + '; op 4 is always heard; op 1 has the feedback), then each operator has the chip’s registers: Mult, Detune 1 and 2, Level (TL), Rate scaling, Attack, Decay 1 / 2, Sustain (D1L), Release and Tremolo. LFO rate and wave, Vibrato / Tremolo depth (PMD / AMD) and their sensitivities (PMS / AMS) are for the whole voice: the LFO only moves the sound with a depth above Off and a sensitivity above 0. Noise replaces operator 4 with the chip’s noise generator (Noise frequency 0..31; its envelope is operator 4’s). DAC: YM3012 is the chip’s floating-point DAC (10-bit mantissa, 3-bit exponent: loud notes lose their low bits, a faint grit about 54 dB down; quiet tails are exact); Clean skips that truncation.'));
   nkmNote = el('p', 'note', ''); s.append(nkmNote);
   ymmNote = el('p', 'note', ''); ymmNote.hidden = true; s.append(ymmNote);
@@ -15621,6 +15740,8 @@ const XUI = {
   ...(typeof PsynCore !== 'undefined' ? PsynCore.xui() : {}),
 };
 const xRows = []; let xKind = '';
+let xDiag = null;   // FM Drum: the algorithm diagram under its Algorithm row
+function xDiagUpd(){ if (!xDiag || xKind !== 'fmdrum') return; const a = Math.max(0, Math.min(2, Math.round(+XEV().alg || 0))); fmDrawDiagram(xDiag, Object.assign({n:3, fb:1, name:FmDrumCore.ALGS[a]}, FM_DRUM_TOPO[a]), 0, null, ['1', '2', 'C']); }
 const XEV = () => { const v = V(), k = v.engine; if (!v[k]) v[k] = normX(k, null); return v[k]; };
 function xPreset(i, quiet){
   const v = V(), k = v.engine, pr = XUI[k] && XUI[k].pre[i]; if (!pr) return;
@@ -16020,9 +16141,10 @@ function xBuild(){
   for (const [title, keys, kd] of U.secs){
     const sc = el('div', 'sec'); sc.append(el('h3', null, title)); host.append(sc);
     if (kd != null) sc.dataset.kd = kd;   // …PUMP DRUM MACHINES: one drum's page, shown when it is the pad's Drum (xKitVis)
-    for (const key of keys){ const on = () => { changed(cur, true); if (key === 'kd'){ xKitVis(); renderPads(); bassUI(); } };
+    for (const key of keys){ const on = () => { changed(cur, true); if (key === 'alg') xDiagUpd(); if (key === 'kd'){ xKitVis(); renderPads(); bassUI(); } };
       const r = makeRow(U.rows[key], key, XEV, {idp:'x' + k, noTrack:true, on}); if (twoOf(U.rows[key])) twoStateRow(r, on); sc.append(r.r); xRows.push(r); }
   }
+  xDiag = null; if (k === 'fmdrum'){ const ar = xRows.find(r => r.key === 'alg'); if (ar){ xDiag = el('div', 'fmdiag'); ar.r.after(xDiag); } }
   xKitVis();
   if (U.rows && U.rows.kd){   // KIT TO SLOTS: on a drum machine's Drum section
     const sec = host.querySelector('.sec'), bt = el('button', 'sm', 'Put the whole kit on free slots…'); bt.type = 'button';
@@ -16056,7 +16178,7 @@ function bassUI(){
   // Effects: Layers, and the engines whose render is what plays (engFx); live engines stay dry.
   const fxe = (bl || xe) && engFx(v); $('fxWrap').hidden = on || vx || ((bl || xe) && !fxe);
   $('fxAfter').textContent = fxe ? 'run top to bottom, after the engine' : 'run top to bottom, after the layers';
-  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); seqPanel(); }
+  if (xe){ xBuild(); for (const r of xRows) r.refresh(); xDiagUpd(); xKitVis(); if (v.engine === 'sf') sfPanel(); if (v.engine === 'bytebeat') bbPanel(); if (v.engine === 'resynth') rsPanel(); if (v.engine === 'table') wtPanel(); if (isFrzV(v)) frzPanel(); seqPanel(); }
   if (on){ for (const r of bassRows) r.refresh(); for (const f of bassSegs) f(); bassVizKick(); }
   if (vx){ for (const r of voxRows) r.refresh(); const ta = $('voxTxt'); if (document.activeElement !== ta) ta.value = XV().txt; voxSylShow(); }
   if (bl) for (const r of blipRows) r.refresh();
@@ -16304,7 +16426,32 @@ function refreshLayer(){
   renderStrip();
   secTabsUpd();
   try { ccBadges(); } catch(e){}
+  fmDiagUpd(); aboutSync();
 }
+/* ABOUT / ? (20 Dec 2026, owner: the engine cards' long descriptions "eat the screen"): a note longer than 90 characters is hidden on the layer, Bass, Blip, Engine and Voice cards
+   (class hn) and read from the card's ? button instead (the app's own dialog, askSheet). Licence credits (ymfm BSD-3, Nuked LGPL) live in those notes, so they stay one tap away.
+   A status note (loading / could not load / silent) stays visible. Same elements and text, only hidden. To undo: delete aboutSync's class toggle. */
+const ABOUT_CARDS = ['layerCard', 'bassCard', 'blipCard', 'xCard', 'voxCard'];
+function aboutTitle(card){
+  if (card.id === 'layerCard'){ const T = TYPE[Lc().type]; return (T && T.name) || 'Layer'; }
+  const t = card.querySelector(':scope > header .ttl'); return t ? t.textContent.trim() : 'Engine';
+}
+function aboutTexts(card){
+  const out = []; for (const n of card.querySelectorAll('.note.hn')){ if (n.hidden || n.closest('[hidden]')) continue; const t = n.textContent.trim(); if (t && !out.includes(t)) out.push(t); }
+  if (card.id === 'layerCard'){ const cr = LAYER_CREDIT[Lc().type]; if (cr && !out.some(t => t.includes(cr))) out.push(cr + '.'); }
+  return out;
+}
+function aboutSync(){
+  for (const id of ABOUT_CARDS){ const card = document.getElementById(id); if (!card) continue;
+    for (const n of card.querySelectorAll('.note')){ const t = n.textContent.trim(); n.classList.toggle('hn', t.length > 90 && !/couldn.t load|Loading|silent/i.test(t)); }
+    const b = card.querySelector(':scope > header .aboutbtn'); if (b) b.hidden = !aboutTexts(card).length; }
+}
+(function aboutInit(){
+  for (const id of ABOUT_CARDS){ const card = document.getElementById(id), h = card && card.querySelector(':scope > header'); if (!h) continue;
+    const b = el('button', 'sm aboutbtn', '?'); b.type = 'button'; b.hidden = true; if (id === 'layerCard') b.id = 'lAbout'; b.title = 'About this engine: what it is, how it works, credits and licences'; b.setAttribute('aria-label', 'About this engine');
+    b.addEventListener('click', () => { const tx = aboutTexts(card); askSheet({title:'About ' + aboutTitle(card), body:tx.join('\n\n')}, {ok:'Close', info:true}); setTimeout(() => { const bx = document.querySelector('.ask .askbox'); if (bx) bx.scrollTop = 0; }, 40); });
+    const sp = h.querySelector(':scope > .sp'); if (sp) h.insertBefore(b, sp); else h.append(b); }
+})();
 // The layer card's section tabs (narrow screens): built from the sections that are showing for this layer type.
 let secTab = 'Source';
 function secTabsUpd(){
@@ -16582,6 +16729,7 @@ function refreshAll(){
   refreshLayer(); renderPads(); renderFx(); try { preLabels(); } catch(e){}
   usedUI();
   bassUI();
+  aboutSync();
   showCur();
   try { ccBadges(); } catch(e){}   // sliders may have been rebuilt (another layer type or effect)
 }
