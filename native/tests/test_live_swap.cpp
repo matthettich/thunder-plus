@@ -152,20 +152,28 @@ int main() {
   if (psyn_live_available()) {
     const char* kOrbit = "{\"engine\":\"porbitl\",\"level\":0,\"tune\":0,\"drive\":0,\"porbitl\":{\"release\":10000}}";
     const std::string one = "{\"v\":6,\"bpm\":40,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[32],\"insts\":[{\"pad\":0,\"tsp\":0,\"slc\":0,\"sync\":0,\"mo\":0}],\"phrases\":[[[48,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]]]}";   // one note, then nothing for 12 s
+    for (int late = 0; late < 2; late++) {   // late: the note is let go 4.5 s BEFORE the swap (the limit has passed: the replaced pool counts no voice, but is still heard)
     Host H(opts(0, 4096)); H.song(one); H.loadPads(ps, 3); int64_t fr = 0; std::vector<float> l, r;
     CHECK(H->padLive(0, THUNDER_RENDER_LIVE_PSYN, (const uint8_t*)kOrbit, std::strlen(kOrbit), nullptr) == 0, "tail end: an ORBIT twin"); H.run(256, 128, fr); H.poll();
     H->play(playOpts(THUNDER_LIVE_NOW)); H.run(24000, 128, fr);
-    H->padLive(0, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr); H.run(256, 128, fr); H.poll();
-    CHECK(H->liveAdoptedForTest() == 2, "tail end: the swap was adopted, the held note is in the tail (%u)", H->liveAdoptedForTest());
-    H->noteOff(0, 0, THUNDER_LIVE_NOW); runPoll(H, l, r, (int64_t)(SR * 6), fr);
+    if (late) { H->noteOff(0, 0, THUNDER_LIVE_NOW); H.run((int64_t)(SR * 4.5), 128, fr); }
+    H->padLive(0, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr); H.run(l, r, late ? 9600 : 256, 128, fr); H.poll();
+    CHECK(H->liveAdoptedForTest() == 2, "tail end: the swap was adopted, late %d (%u)", late, H->liveAdoptedForTest());
+    if (!late) { l.clear(); r.clear(); H->noteOff(0, 0, THUNDER_LIVE_NOW); runPoll(H, l, r, (int64_t)(SR * 6), fr); }
+    else CHECK(peakOf(l, 0, 256) > 2e-3, "tail end: still heard at the swap (peak %g)", peakOf(l, 0, 256));
     size_t end = l.size(); while (end > 0 && l[end - 1] == 0.f) end--;   // one past the last sample of the tail
-    CHECK(end >= (size_t)(SR * 4) && end <= (size_t)(SR * 4.1), "tail end: it ends 4 s after the note-off (%.3f s)", (double)end / SR);
-    if (end >= 4800) {
+    if (!late) CHECK(end >= (size_t)(SR * 4) && end <= (size_t)(SR * 4.1), "tail end: it ends 4 s after the note-off (%.3f s)", (double)end / SR);
+    else CHECK(end >= 900 && end <= 1200, "tail end: it fades out over 20 ms at the swap (%zu samples)", end);
+    if (!late && end >= 4800) {
       const double before = peakOf(l, end - 4800, end - 1200), last = peakOf(l, end - 48, end);   // before the 20 ms fade; its last millisecond
       double sb = 0, se = 0; for (size_t i = end - 4800; i < end - 1200; i++) sb = std::max(sb, (double)std::fabs(l[i] - l[i - 1])); for (size_t i = end - 1200; i <= end && i < l.size(); i++) se = std::max(se, (double)std::fabs(l[i] - l[i - 1]));
       CHECK(before > 2e-3, "tail end: still audible when the limit came (peak %g)", before);
       CHECK(last < 0.08 * before, "tail end: faded out, not cut (last ms %g, before the fade %g)", last, before);
       CHECK(se <= 1.05 * sb, "tail end: no sample-to-sample step above the sound's own (%g, before the fade %g)", se, sb);
+    } else if (late && end >= 900) {
+      double st = 0; for (size_t i = 1; i <= end && i < l.size(); i++) st = std::max(st, (double)std::fabs(l[i] - l[i - 1]));
+      CHECK(peakOf(l, end - 48, end) < 0.1 * peakOf(l, 0, 256) && st < 0.2 * peakOf(l, 0, 256), "tail end: no step at the swap (last ms %g, step %g, level %g)", peakOf(l, end - 48, end), st, peakOf(l, 0, 256));
+    }
     }
     // the players' OWN pool as the tail: faded, retired, adopted again: its next note is at full level (the fade does not stay on)
     {
