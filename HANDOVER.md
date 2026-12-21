@@ -586,6 +586,9 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 20 Dec: CI stability, native (branch `harden-flaky-native`; render thread only, no audio-thread code)
+- `desktop_render_session` (Core Linux sanitizers, line 151 "cancelling a render that ended: no such render" got ok:true): REAL race in `RenderJobs` (`render_job.cpp`): the job queued its final event, then freed the snapshot (slow under ASan), and only then dropped `running_`, so a `render.cancel` in between answered ok:true for a render that had ended (and a new start in that window said busy). `cancel()` now answers false once the job has set `ended` (just before its final event). The web-side flakes (fg-polish3, lpsel-persist, synth-flatgrip, arrange-fast-dblclick) are fixed on beta (PR #947) and arrive with the next sync.
+
 ### 20 Dec: Mac build crashed at launch (native.683, "Library not loaded: @rpath/libnuked_opl3.dylib"; branch `fix-mac-dylib-sign`; packaging only, no audio-thread code)
 
 - **Cause:** the app was signed ad hoc with the hardened runtime, which turns on library validation; an ad hoc app has no Team ID, so dyld refused the (also ad hoc) Nuked dylibs ("different Team IDs"). `mac/Thunder.entitlements` already claimed library validation was off but did not say so. The build tree's absolute RPATH was also still in the shipped binary. CI missed it because every check ran in the build tree.
