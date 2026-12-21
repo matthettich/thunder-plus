@@ -83,7 +83,7 @@ class Players {
   // If the old pool has no voice sounding it is simply replaced and returned in *retired (nullptr when it was the players' own) for the control thread to free. Otherwise it becomes the TAIL: it keeps rendering
   // and gets off / mod / stp / tempo / eng / stop, and every note of a pad it has taken over still reaches it only as a takeover (a new note on its track lets its voices go, as the JS's one voice list does), so a
   // sounding note keeps the OLD parameters until it is released and every new note plays the new pool. Refused (false, nothing done) while a tail still sounds: the offer waits.
-  // retireTail(&r): once the tail is silent it is dropped and returned in *r (nullptr if it was the players' own); true when one was dropped. liveSounding(): voices of both live pools (the host's "silent" test).
+  // retireTail(&r): once the tail is silent (a voice the 4 s limit ended while still audible is faded out first: LivePool::tailEnded) it is dropped and returned in *r (nullptr if it was the players' own); true when one was dropped. liveSounding(): voices of both live pools (the host's "silent" test).
   bool swapLive(LivePool* p, LivePool** retired) {
     if (tail_ || !p) return false;
     p->inheritState(*live_);
@@ -91,7 +91,7 @@ class Players {
     if (o->active() == 0) { *retired = (o == &liveOwn_) ? nullptr : o; return true; }
     tail_ = o; *retired = nullptr; return true;
   }
-  bool retireTail(LivePool** r) { if (!tail_ || tail_->active() != 0) return false; *r = tail_ == &liveOwn_ ? nullptr : tail_; tail_ = nullptr; return true; }
+  bool retireTail(LivePool** r) { if (!tail_ || tail_->active() != 0 || !tail_->tailEnded()) return false; *r = tail_ == &liveOwn_ ? nullptr : tail_; tail_ = nullptr; return true; }
   bool hasTail() const { return tail_ != nullptr; }
   void releaseTailHeld(double at) { if (tail_) tail_->releaseHeld(at); }   // F2: the tail's held voices let go (their release), nothing cut
   LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)

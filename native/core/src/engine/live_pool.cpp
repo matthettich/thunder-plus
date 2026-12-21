@@ -808,6 +808,15 @@ void LivePool::releaseOldest(int track, double t) {
 }
 void LivePool::bookEnd(int64_t T) { for (Node* n : active_) { TEv e; e.T = T; e.type = LiveEvType::End; book(*n, e); } }
 int LivePool::active() const { int c = 0; for (const Node* n : active_) if (n->curLive && !n->done) c++; return c; }
+bool LivePool::tailEnded() {
+  if (fadeN_ > 0) return fadeLeft_ <= 0;
+  bool cut = false; for (const Node* n : active_) if (n->curLive && n->done && n->quiet < 4096) cut = true;   // done by the 4 s limit, not by silence
+  if (!cut) return true;
+  fadeN_ = fadeLeft_ = std::max(1, (int)(0.02 * sr_)); return false;
+}
+void LivePool::tailFade(float* L, float* R, int frames) const {
+  for (int i = 0; i < frames; i++) { const float g = (float)std::max(0, fadeLeft_ - 1 - i) / (float)fadeN_; L[i] *= g; R[i] *= g; }
+}
 void LivePool::releaseHeld(double at) { for (Node* n : active_) if (n->curLive && !n->curStop) kill(*n, at); }
 
 void LivePool::kill(Node& n, double at) {   // kill(v, at) for a live voice: the gate goes low at `at`; a stop before a booked later note takes that note back
@@ -877,6 +886,7 @@ void LivePool::runNode(Node& n, int64_t q0, int frames, float* const* inL, float
     double rv; const int64_t t0 = (int64_t)eng.clock() - 2 * (int64_t)(lat + 1);
     if (n.rate.constFrom(t0 > 0 ? (double)t0 / sr_ : 0.0, &rv)) { n.skip = true; skipped_++; }
   }
+  if (fadeN_ > 0) tailFade(sL, sR, frames);
   // the page's GainNode and StereoPanner after the node (__tcPost), then into the track's input
   float* oL = inL ? inL[n.track] : nullptr; float* oR = inR ? inR[n.track] : nullptr; if (!oL) return;
   const double dt = 1 / sr_, tb0 = (double)q0 / sr_, tb1 = tb0 + frames * dt;
@@ -933,6 +943,7 @@ void LivePool::runPsyn(Node& n, int64_t q0, int frames, float* const* inL, float
     PsynLiveInst* p = pe.unbind(); for (size_t i = 0; i < ps.psi.size(); i++) if (ps.psi[i].get() == p) ps.psiOwner[i] = nullptr;
   }
   if (idleSkip_ && quiet && eng.idle()) { n.skip = true; skipped_++; }
+  if (fadeN_ > 0) tailFade(sL, sR, frames);
   float* oL = inL ? inL[n.track] : nullptr; float* oR = inR ? inR[n.track] : nullptr; if (!oL) return;
   const double dt = 1 / sr_, tb0 = (double)q0 / sr_, tb1 = tb0 + frames * dt;
   for (Node* l : n.grp) if (l) pruneLanes(*l, q0);
@@ -983,6 +994,7 @@ void LivePool::runWaves(Node& n, int64_t q0, int frames, float* const* inL, floa
   }
   if (quiet && eng.idle() && we.bound()) { waves::WavesLive* w = we.unbind(); for (size_t i = 0; i < ps.wli.size(); i++) if (ps.wli[i].get() == w) ps.wliOwner[i] = nullptr; }
   if (idleSkip_ && quiet && (eng.idle() || !we.bound())) { n.skip = true; skipped_++; }
+  if (fadeN_ > 0) tailFade(sL, sR, frames);
   mixOut(n, q0, frames, sL, sR, inL, inR);
 }
 
@@ -1020,6 +1032,7 @@ void LivePool::render(float* const* inL, float* const* inR, int frames, int64_t 
   if (frames <= 0 || frames > kQuantum) return;
   { int k = 0; while (k < nsq_ && sq_[k].T <= frame0) sqApply(sq_[k++]); if (k) { for (int i = k; i < nsq_; i++) sq_[i - k] = sq_[i]; nsq_ -= k; } }   // BUILT-IN SEQUENCERS: the starts / stops due at this quantum
   for (Node* n : active_) runNode(*n, frame0, frames, inL, inR);
+  if (fadeLeft_ > 0) fadeLeft_ -= frames;
   qEnd_ = frame0 + frames; lastQ0_ = frame0;
 }
 

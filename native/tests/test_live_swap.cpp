@@ -42,6 +42,7 @@ static int g_on = 0; static unsigned long g_cnt = 0; static char g_first[1]; sta
 #endif
 
 #include "live_common.h"
+#include "engine/pumpsynth.h"
 #include "render/live_cfg.h"
 #include "render/render.h"
 using namespace lt;
@@ -146,6 +147,26 @@ int main() {
       CHECK(H->liveAdoptedForTest() == 2 && peakOf(l, l.size() - 4800, l.size()) > 0.005, "F2: no offer waiting: the held tail note still sounds after 6 s (peak %g)", peakOf(l, l.size() - 4800, l.size()));
     }
   }
+  // ---- (2c) a tail whose voice is still audible 4 s after its note-off (C4's limit; ORBIT with a 10 s release) is faded out, not cut with a step
+  if (psyn_live_available()) {
+    const char* kOrbit = "{\"engine\":\"porbitl\",\"level\":0,\"tune\":0,\"drive\":0,\"porbitl\":{\"release\":10000}}";
+    const std::string one = "{\"v\":6,\"bpm\":40,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[32],\"insts\":[{\"pad\":0,\"tsp\":0,\"slc\":0,\"sync\":0,\"mo\":0}],\"phrases\":[[[48,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]]]}";   // one note, then nothing for 12 s
+    Host H(opts(0, 4096)); H.song(one); H.loadPads(ps, 3); int64_t fr = 0; std::vector<float> l, r;
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_PSYN, (const uint8_t*)kOrbit, std::strlen(kOrbit), nullptr) == 0, "tail end: an ORBIT twin"); H.run(256, 128, fr); H.poll();
+    H->play(playOpts(THUNDER_LIVE_NOW)); H.run(24000, 128, fr);
+    H->padLive(0, THUNDER_RENDER_LIVE_ACID, (const uint8_t*)kAcid, std::strlen(kAcid), nullptr); H.run(256, 128, fr); H.poll();
+    CHECK(H->liveAdoptedForTest() == 2, "tail end: the swap was adopted, the held note is in the tail (%u)", H->liveAdoptedForTest());
+    H->noteOff(0, 0, THUNDER_LIVE_NOW); runPoll(H, l, r, (int64_t)(SR * 6), fr);
+    size_t end = l.size(); while (end > 0 && l[end - 1] == 0.f) end--;   // one past the last sample of the tail
+    CHECK(end >= (size_t)(SR * 4) && end <= (size_t)(SR * 4.1), "tail end: it ends 4 s after the note-off (%.3f s)", (double)end / SR);
+    if (end >= 4800) {
+      const double before = peakOf(l, end - 4800, end - 1200), last = peakOf(l, end - 48, end);   // before the 20 ms fade; its last millisecond
+      double sb = 0, se = 0; for (size_t i = end - 4800; i < end - 1200; i++) sb = std::max(sb, (double)std::fabs(l[i] - l[i - 1])); for (size_t i = end - 1200; i <= end && i < l.size(); i++) se = std::max(se, (double)std::fabs(l[i] - l[i - 1]));
+      CHECK(before > 2e-3, "tail end: still audible when the limit came (peak %g)", before);
+      CHECK(last < 0.08 * before, "tail end: faded out, not cut (last ms %g, before the fade %g)", last, before);
+      CHECK(se <= 1.05 * sb, "tail end: no sample-to-sample step above the sound's own (%g, before the fade %g)", se, sb);
+    }
+  } else std::printf("live_swap: tail end part skipped (no pump library in this build)\n");
   // ---- (3) a swap racing STOP: every order of the two within and across quanta; silent after, nothing pending, no crash
   for (int gap = 0; gap < 4; gap++) for (int order = 0; order < 2; order++) {
     Host H(opts(0, 4096)); H.song(text); H.loadPads(ps, 3); H->padLive(0, THUNDER_RENDER_LIVE_BASS, (const uint8_t*)kBass, std::strlen(kBass), nullptr);

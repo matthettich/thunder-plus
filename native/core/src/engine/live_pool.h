@@ -144,6 +144,9 @@ class LivePool {
   void releaseOldest(int track, double t);                    // T.shift(): its gate goes low at t, it leaves T
   void stamp(uint64_t serial) { nextSerial_ = serial; }       // the serial the next live note's voice gets (one counter for all pools)
   int active() const;                                         // C4: live voices sounding: from the note-on until the gate is off and the node has been quiet (< 1e-5) for 4096 samples, or 4 s since the off
+  // AUDIO, only for a pool that is the TAIL of a swap with no active() voice left (Players::retireTail): may it be dropped now? true at once when every voice ended quiet. A voice that C4's 4 s limit ended while it
+  // was still audible first fades out: the first call starts a linear fade of the whole pool's output (20 ms, from the next render on), true once that has been rendered. Never called for a pool in normal play.
+  bool tailEnded();
   void releaseHeld(double at);                                // C4: the song is over: every live voice still held lets go at `at`
   // The events that reach a track's live voices (the JS's off / mod / stp handlers of ev(), the live branch of kill / modVoice): `off` (all of the track's voices, or the columns of e.cols), `mod`, `stp` (e.flag: every track),
   // SEV_TEMPO (every bass node's bpm), and stopAll(at) (every node's gate low at `at`, booked notes taken back, syllable counters and voxG reset: for a live host).
@@ -243,6 +246,8 @@ class LivePool {
   void runNode(Node& n, int64_t q0, int frames, float* const* inL, float* const* inR);
   void wake(Node& n);   // the idle skip ends: the node is brought to where processing it would have left it (before anything is booked on it)
   void pruneLanes(Node& n, int64_t q0);
+  int fadeN_ = 0, fadeLeft_ = 0;     // tailEnded: the fade's length in samples (0: none) and what is left of it
+  void tailFade(float* L, float* R, int frames) const;   // the fade on a node's output (one ramp for every node of the quantum; render() moves it on)
   bool idleSkip_ = true; int64_t qEnd_ = 0, lastQ0_ = 0; uint32_t skipped_ = 0;
   void deliver(Node& n, uint32_t count, LiveEvent* out, uint32_t* nout);
 
