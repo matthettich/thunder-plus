@@ -1861,6 +1861,58 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob.synv .main .basscard>header{padding-block:4px}
 /* END SYNTH TIDY */
 /* END FLAT GRIP */
+/* PAD HEADER (owner, 21 Dec; mockups in the HANDOVER entry). The pad label ("Pad 08") sits in the grey above the waveform, the level meter in the grey below it, the length / peak readout top right.
+   Folded phone (under 600 px): variant A, the header in rows under the waveform's own strip: name; Play / Audition / Pad ⋯; presets; engine; This pad. 600 px and wider (Flat grip, the current unfolded layout, the computer):
+   variant B, the controls in a left column, the waveform and Level / Tune in a right one. Slots, Random, Init, Copy and Paste live in "Pad ⋯" everywhere. Same elements and handlers as before, only placed. */
+html body .vbar{display:grid!important; gap:8px; align-items:center; grid-template-rows:none!important; grid-auto-rows:auto!important}
+html body .vbar :is(.vttl,.vid,.vkind,.vkind > .vrow,.vengine,.vact){display:contents!important}
+html body .vbar :is(#vKit,#vKindLbl,.vact > .grp,.vkind .vel,#vEngine > .vel,#vUsed,#vEngLbl){display:none!important}
+html body .vbar :is(button.sm,#vName,.seg button){height:auto!important; min-height:44px!important; box-sizing:border-box; margin:0!important}
+html body .vbar #vName{width:100%; min-width:0; font-size:var(--fs-4)}
+html body .vbar #vPlay, html body .vbar #vAud{width:100%; min-height:52px!important; font-size:var(--fs-4); align-self:stretch}
+html body .vbar #vAud{font-weight:700}
+html body .vbar #vMore{display:inline-flex!important; justify-content:center; align-items:center; width:100%; white-space:nowrap; padding-inline:6px; align-self:stretch; min-height:52px!important}
+html body .vbar #vEngine > .enggrp, html body .vbar .vact > .vprestep{display:flex!important; width:100%; min-width:0; max-width:none}
+html body .vbar .vact > .vprestep{flex:none}
+html body .vbar :is(.enggrp .engbtn,.vprestep .presel){flex:1 1 0; min-width:0; width:auto; max-width:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
+html body .vbar .vact > .vprestep .presel{font-size:var(--fs-4)}
+html body .vbar #vKindSeg{display:flex; width:100%; min-width:0} html body .vbar #vKindSeg button{flex:1 1 0; min-width:0; padding-inline:4px}
+html body .vbar #vName{grid-row:1!important} html body .vbar #vPlay{grid-row:2!important} html body .vbar #vAud{grid-row:2!important} html body .vbar #vMore{grid-row:2!important}
+html body .vbar .vact > .vprestep{grid-row:3!important} html body .vbar #vEngine > .enggrp{grid-row:4!important} html body .vbar #vKindSeg{grid-row:5!important}
+.vright{min-width:0}
+.screen{display:flex; flex-direction:column}
+.screen .scrtop{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:5px 8px 2px; min-width:0}
+.screen .scrtop #vNum{font-size:var(--fs-4); line-height:1.2; color:var(--screen-ink,var(--ink)); flex:none}
+.screen .scrtop .wmeta{flex:0 1 auto; min-width:0; height:auto; font-size:var(--fs-2); color:var(--muted); pointer-events:none; gap:0 10px}
+.screen .scrtop .wmeta span:nth-child(3){display:none}
+.screen .scrbot{padding:3px 8px 6px}
+.screen .scrbot .vmeter{display:block; flex:none; width:100%; height:6px; margin:0}
+#vRows{margin:0}
+#vPre .plab{display:flex} #vPre .plab .psc{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:3} #vPre .plab .pnm{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:pre}
+html body .vright #vRows{order:0!important}
+.layhead{display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:0 12px; font:inherit; background:var(--panel2,transparent); color:var(--ink); border:1px solid var(--line); box-sizing:border-box; text-align:left; cursor:pointer}
+.layhead .lg{font-size:var(--fs-4)} .layhead .lt{font-weight:700; letter-spacing:.08em} .layhead .lc{color:var(--accent,#ff2d8a); font-weight:700} .layhead .ln{color:var(--muted); font-size:var(--fs-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+#layersBand .layhead{margin-bottom:8px} #strip[hidden]{display:none}
+@media (max-width:599px){
+  html body .vbar{grid-template-columns:repeat(12,minmax(0,1fr))!important}
+  html body .vbar #vName{grid-column:1/13!important}
+  html body .vbar #vPlay{grid-column:1/5!important} html body .vbar #vAud{grid-column:5/10!important} html body .vbar #vMore{grid-column:10/13!important}
+  html body .vbar .vact > .vprestep, html body .vbar #vEngine > .enggrp, html body .vbar #vKindSeg{grid-column:1/13!important}
+  .screen{margin-inline:-16px} .vright .wave{height:90px!important}
+  .vright{margin-top:8px} .screen .scrtop .wmeta span.inuse{display:none}
+  #vRows{margin-top:8px}
+}
+@media (min-width:600px){
+  html body .main > section.band.voice.synhdr{display:grid; grid-template-columns:minmax(0,46fr) minmax(0,54fr); gap:14px; align-items:start}
+  html body .vbar{grid-column:1!important; grid-row:1!important; grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  html body .vbar #vName{grid-column:1/5!important}
+  html body .vbar #vPlay{grid-column:1/2!important} html body .vbar #vAud{grid-column:2/4!important} html body .vbar #vMore{grid-column:4!important}
+  html body .vbar .vact > .vprestep, html body .vbar #vEngine > .enggrp, html body .vbar #vKindSeg{grid-column:1/5!important}
+  .vright{grid-column:2; grid-row:1; display:flex; flex-direction:column; gap:6px}
+  .vright .screen{margin:0!important; border:1px solid var(--line)} html body .vright .wave{height:150px!important}
+  html body .vright #vRows{padding:0!important; margin:0!important} html body .vright .row{grid-template-columns:3.2em minmax(0,1fr) 4.5em!important}
+}
+/* END PAD HEADER */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
    (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
@@ -3843,9 +3895,9 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </div>
   </section>
 
-  <section class="band voice">
+  <section class="band voice synhdr">
     <div class="bar vbar">
-      <div class="vrow vttl"><span class="ttl" id="vNum">Pad 1</span><span class="lbl vused" id="vUsed" aria-live="off"></span><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div>
+      <div class="vrow vttl"><span class="lbl vused" id="vUsed" aria-live="off"></span></div>
       <div class="vrow vid"><input id="vName" type="text" aria-label="Pad name" spellcheck="false"><button class="sm play" id="vPlay" title="Play this pad (Shift+Space)"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg>Play</button><button type="button" class="sm" id="vAud" aria-pressed="true" title="Audition: play this pad after each change you make to it, so you hear the edit. Turn it off to edit in silence.">Audition</button></div>
       <div class="vblk vkind" id="vKind"><div class="vrow"><span class="vel">This pad</span><div class="seg" id="vKindSeg" role="group" aria-label="How this pad plays"></div></div><span class="lbl" id="vKindLbl"></span></div>
       <div class="vengine" id="vEngine" hidden><span class="vel">Engine</span><div class="seg" id="vEngSeg"></div><span class="lbl" id="vEngLbl"></span></div>   <!-- SYNTH UX A: the engine picker sits right under the name row, above the waveform -->
@@ -3857,11 +3909,11 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       </div>
       <div class="vrow vkit" id="vKit"><span class="vel">Slots</span><span class="grp" role="group" aria-label="How many slots the kit has"><button type="button" class="sm" id="kSlotDn" aria-label="Fewer slots" title="8 fewer slots (the ones taken away keep their sound: more slots bring it back)">−</button><button type="button" class="sm kslotn" id="kSlotN" title="How many slots (pads) the kit has, 16 to 64. Tap to type a number">16</button><button type="button" class="sm" id="kSlotUp" aria-label="More slots" title="8 more slots">+</button></span></div>
     </div>
-  </section>
-  <div class="screen"><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas></div>
-  <section class="band voice">
-    <div class="wmeta" id="wMeta"></div>
-    <div class="vrows" id="vRows"></div>
+    <!-- PAD HEADER (owner, 21 Dec): the pad label sits in the grey above the waveform, the level meter in the grey below it; beside the controls (wide) or under them (folded) -->
+    <div class="vright" id="vRight">
+      <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
+      <div class="vrows" id="vRows"></div>
+    </div>
   </section>
 
   <div class="cardwrap" id="bassWrap" hidden>
@@ -3933,7 +3985,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
   </div>
 
   <section class="band" id="layersBand">
-    <div class="bar" style="margin-bottom:8px"><span class="ttl">Layers</span><span class="lbl">tap to edit, tick to turn on</span></div>
+    <button type="button" class="layhead" id="layHead" aria-expanded="true" aria-controls="strip" title="Show or hide the eight layer boxes"><b class="lg">▾</b><span class="lt">LAYERS</span><span class="lc" id="layCnt"></span><span class="ln" id="layNm"></span></button>
     <div class="strip" id="strip"></div>
   </section>
 
@@ -10005,9 +10057,7 @@ const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();  
 function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); ufSynthMeta(ufActive()); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
-function ufSynthMeta(on){   // SYNTH TIDY (owner, 16 Dec): in Flat grip the length / peak readout sits in the header's first row (CSS places it); otherwise it is back above the sliders
-  const m = $('wMeta'), bar = document.querySelector('.vbar'), rows = $('vRows'); if (!m || !bar || !rows) return;
-  if (on){ if (m.parentNode !== bar) bar.appendChild(m); } else if (m.parentNode === bar) rows.before(m); }
+function ufSynthMeta(on){ /* PAD HEADER (owner, 21 Dec): #wMeta now always sits in the waveform's top strip (.scrtop); nothing moves any more */ }
 function ufTopBar(on){
   const top = document.querySelector('.top'), sv = $('segView'), tt = $('tTabs'), ck = $('tClk'), rw = $('tRowsBar'), rb = $('tRecBar'), tpb = $('tPat'), cp = $('tCpu'), len = $('tLen'), oct = $('tOct');
   if (!top || !sv || !tt || !ck || !rw || !rb || !tpb || !cp || !len || !oct) return;
@@ -14424,13 +14474,13 @@ function vPreStep(d){
 }
 function vPreLabel(){ const b = $('vPre'); if (!b) return;
   const ek = engKindOf(V()), vv = V(), lay = !vv.engine || vv.engine === 'layers', sc = ek ? 'engine' : lay ? 'layer' : 'pad';
-  let nm = '', pre = sc === 'engine' ? 'Engine:' : sc === 'layer' ? 'Layer:' : 'Pad:';
+  let nm = '', pre = engineBtnName(engineKeyOf(vv)) + ':';   // PAD HEADER (owner, 21 Dec): "FM OPM: OPZ glass", the engine's own name in front
   if (sc === 'engine'){ const [L] = preSpec(ek), i = preAt.get(preKey(ek)); nm = engUserAt.get(preKey(ek)) || (i != null && L[i] ? L[i][0] : ''); }
   else if (sc === 'layer'){ const at = layAt.get(cur + '|' + (vv.sel || 0)); nm = at ? at.name : ''; }
-  if (!nm){ const at = preAt.get(cur + '|voice'); if (at){ nm = at.name; pre = 'Pad:'; } }
-  const sig = pre + '|' + nm + '|' + sc; if (b.dataset.sig !== sig){ b.dataset.sig = sig;
-    const lb = el('span', 'plab'); lb.append(el('span', 'psc', pre), document.createTextNode(' ' + (nm || 'Presets…'))); b.replaceChildren(lb);
-    b.title = (nm ? pre.replace(':', '') + ' preset: ' + nm + '. ' : '') + 'Presets: tap for the browser (Pad, Engine, Layer). ◀ ▶ step ' + (sc === 'engine' ? 'this engine’s presets' : sc === 'layer' ? 'this layer’s presets' : 'the pad presets') + '.';
+  if (!nm){ const at = preAt.get(cur + '|voice'); if (at) nm = at.name; }
+  const pn = sc === 'engine' ? 'Engine' : sc === 'layer' ? 'Layer' : 'Pad', sig = pre + '|' + nm + '|' + sc; if (b.dataset.sig !== sig){ b.dataset.sig = sig;
+    const lb = el('span', 'plab'); lb.append(el('span', 'psc', pre), el('span', 'pnm', ' ' + (nm || 'Presets…'))); b.replaceChildren(lb);
+    b.title = (nm ? pn + ' preset: ' + nm + '. ' : '') + 'Presets: tap for the browser (Pad, Engine, Layer). ◀ ▶ step ' + (sc === 'engine' ? 'this engine’s presets' : sc === 'layer' ? 'this layer’s presets' : 'the pad presets') + '.';
     const w = b.parentElement && b.parentElement.querySelectorAll('.engstep'); if (w && w.length === 2){ const nn = sc === 'engine' ? 'engine' : sc === 'layer' ? 'layer' : 'pad'; w[0].title = 'Previous ' + nn + ' preset'; w[1].title = 'Next ' + nn + ' preset'; w[0].setAttribute('aria-label', w[0].title); w[1].setAttribute('aria-label', w[1].title); } } }
 function preLabels(){ vPreLabel(); }
 // Presets keyed by what a pick replaces (owner, 19 Dec): the engine kind a pad's engine card uses, the scope of a browser kind, the row marked as current.
@@ -16685,7 +16735,16 @@ function renderStrip(){
     c.addEventListener('click', () => { v.sel = i; refreshLayer(); });
     host.append(c);
   });
+  layHeadUpd();
 }
+/* LAYERS line (owner, 21 Dec): the Layers header is one button that folds the eight boxes away. Kept per device (thunderplus-layfold-v1: 'open' / 'closed');
+   until the owner picks, it is open when two or more layers are on and closed when there is one. Closed, it still says how many layers are on and which one is selected. */
+const LAYFK = 'thunderplus-layfold-v1';
+const layOpen = () => { let o = null; try { o = localStorage.getItem(LAYFK); } catch(e){ tpLog('layers fold setting not read', e); } if (o === 'open' || o === 'closed') return o === 'open'; return V().layers.filter(l => l.on).length > 1; };
+function layHeadUpd(){ const h = $('layHead'); if (!h) return; const v = V(), n = v.layers.filter(l => l.on).length, o = layOpen(), T = TYPE[(v.layers[v.sel] || v.layers[0]).type];
+  h.setAttribute('aria-expanded', o); h.firstElementChild.textContent = o ? '▾' : '▸'; $('layCnt').textContent = n + '/' + v.layers.length + ' on';
+  $('layNm').textContent = o ? 'tap a layer to edit, tick to turn on' : '· ' + (T ? T.name : ''); $('strip').hidden = !o; }
+$('layHead').addEventListener('click', () => { try { localStorage.setItem(LAYFK, layOpen() ? 'closed' : 'open'); } catch(e){ tpLog('layers fold setting not saved', e); } layHeadUpd(); });
 // The screens' pastels (Song, Sect, Phrase, Inst, Mixer, FX, Project): the colourful boxes at the bottom.
 const BOXPAL = ['#dbe6f8', '#e9e0f8', '#d8f0e2', '#fbe2d2', '#f6edc8', '#f8dce8', '#d5eef2'], BOXGREEN = '#d8f0e2';
 const padEls = [];
