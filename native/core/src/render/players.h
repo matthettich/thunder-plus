@@ -78,7 +78,7 @@ class Players {
   const LivePool& live() const { return *live_; }
   // LIVE ENGINES IN THE LIVE HOST (n1/live-engines-host). adoptLive(p): the players use pool `p` from now on (nullptr: back to their own, empty-of-pads pool) and the pool they used is returned (nullptr when it was
   // their own): the caller owns it and frees it on the CONTROL thread. Audio thread, between quanta, only while no live voice of the old pool sounds (the live host checks active() == 0 and IDLE). Allocation-free.
-  LivePool* adoptLive(LivePool* p) { LivePool* o = live_; live_ = p ? p : &liveOwn_; return o == &liveOwn_ ? nullptr : o; }
+  LivePool* adoptLive(LivePool* p) { LivePool* o = live_; live_ = p ? p : &liveOwn_; live_->tailFadeClear(); return o == &liveOwn_ ? nullptr : o; }
   // n1/live-swap (CAP_LIVE_SWAP). swapLive(p): a live pool offered DURING a play (audio thread, between quanta, allocation-free). The new pool inherits the old one's clock and engine-target state (LivePool::inheritState).
   // If the old pool has no voice sounding it is simply replaced and returned in *retired (nullptr when it was the players' own) for the control thread to free. Otherwise it becomes the TAIL: it keeps rendering
   // and gets off / mod / stp / tempo / eng / stop, and every note of a pad it has taken over still reaches it only as a takeover (a new note on its track lets its voices go, as the JS's one voice list does), so a
@@ -87,14 +87,14 @@ class Players {
   bool swapLive(LivePool* p, LivePool** retired) {
     if (tail_ || !p) return false;
     p->inheritState(*live_);
-    LivePool* o = live_; live_ = p;
+    LivePool* o = live_; live_ = p; p->tailFadeClear();
     if (o->active() == 0) { *retired = (o == &liveOwn_) ? nullptr : o; return true; }
     tail_ = o; *retired = nullptr; return true;
   }
   bool retireTail(LivePool** r) { if (!tail_ || tail_->active() != 0 || !tail_->tailEnded()) return false; *r = tail_ == &liveOwn_ ? nullptr : tail_; tail_ = nullptr; return true; }
   bool hasTail() const { return tail_ != nullptr; }
   void releaseTailHeld(double at) { if (tail_) tail_->releaseHeld(at); }   // F2: the tail's held voices let go (their release), nothing cut
-  LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)
+  LivePool* takeTailForce() { LivePool* t = tail_; tail_ = nullptr; if (t) t->tailFadeClear(); return t == &liveOwn_ ? nullptr : t; }   // the destructor's path (no audio thread)
   int liveSounding() const { return live_->active() + (tail_ ? tail_->active() : 0); }
   // Fable review 14 Dec (F4): a …waves structural edit's crossfade on EITHER pool. The old runners belong to the edit's message; a lead of the pool that became the tail still reads them until its fade ends.
   bool wavesFading(int pad) const { return live_->wavesFading(pad) || (tail_ && tail_->wavesFading(pad)); }

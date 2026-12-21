@@ -809,7 +809,7 @@ void LivePool::releaseOldest(int track, double t) {
 void LivePool::bookEnd(int64_t T) { for (Node* n : active_) { TEv e; e.T = T; e.type = LiveEvType::End; book(*n, e); } }
 int LivePool::active() const { int c = 0; for (const Node* n : active_) if (n->curLive && !n->done) c++; return c; }
 bool LivePool::tailEnded() {
-  if (fadeN_ > 0) return fadeLeft_ <= 0;
+  if (fadeN_ > 0) { if (fadeLeft_ > 0) return false; tailFadeClear(); return true; }   // (cleared: the players' own pool is used again)
   bool cut = false; for (const Node* n : active_) if (n->curLive && n->done && n->quiet < 4096) cut = true;   // done by the 4 s limit, not by silence
   if (!cut) return true;
   fadeN_ = fadeLeft_ = std::max(1, (int)(0.02 * sr_)); return false;

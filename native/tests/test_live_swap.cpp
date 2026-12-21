@@ -44,6 +44,7 @@ static int g_on = 0; static unsigned long g_cnt = 0; static char g_first[1]; sta
 #include "live_common.h"
 #include "engine/pumpsynth.h"
 #include "render/live_cfg.h"
+#include "render/players.h"
 #include "render/render.h"
 using namespace lt;
 
@@ -165,6 +166,22 @@ int main() {
       CHECK(before > 2e-3, "tail end: still audible when the limit came (peak %g)", before);
       CHECK(last < 0.08 * before, "tail end: faded out, not cut (last ms %g, before the fade %g)", last, before);
       CHECK(se <= 1.05 * sb, "tail end: no sample-to-sample step above the sound's own (%g, before the fade %g)", se, sb);
+    }
+    // the players' OWN pool as the tail: faded, retired, adopted again: its next note is at full level (the fade does not stay on)
+    {
+      RenderPads rp; PadSet ps2; fillRenderPads(rp, ps2); const std::unique_ptr<Players> P(new Players(&rp, SR, 16)); P->setLiveOverridesRoute(true); const std::unique_ptr<Song> sg(new Song());
+      LivePadConfig c; CHECK(live_pad_config(THUNDER_RENDER_LIVE_PSYN, (const uint8_t*)kOrbit, std::strlen(kOrbit), nullptr, &c) == LiveCfgErr::Ok && P->live().addPad(0, c), "own pool: an ORBIT pad");
+      static float inL[kVoiceTracks][128], inR[kVoiceTracks][128]; float* pl[kVoiceTracks]; float* pr[kVoiceTracks]; for (int t = 0; t < kVoiceTracks; t++) { pl[t] = inL[t]; pr[t] = inR[t]; }
+      int64_t f0 = 0; LivePool* back = nullptr; bool retired = false;
+      auto quantum = [&] { std::memset(inL, 0, sizeof inL); std::memset(inR, 0, sizeof inR); const double t = (double)f0 / SR; if (P->hasTail() && P->retireTail(&back)) retired = true; P->setTime(t, f0); P->render(pl, pr, 128, t, f0); f0 += 128; double p = 0; for (float x : inL[0]) p = std::max(p, (double)std::fabs(x)); return p; };
+      auto hit = [&] { SeqEvent e; e.type = SEV_NOTE; e.t = (double)f0 / SR; e.track = 0; e.pad = 0; e.ii = -1; e.rate = 1; e.mn = 60; e.vel = 1; e.gain = 1; e.vc = -1; e.pan = 128; e.col = 0; P->handNote(e, 120, *sg); double p = 0; for (int i = 0; i < 188; i++) p = std::max(p, quantum()); return p; };
+      auto off = [&] { SeqEvent e; e.type = SEV_OFF; e.t = (double)f0 / SR; e.track = 0; P->handOff(e); };
+      const double first = hit(); off(); CHECK(first > 0.02, "own pool: the first note sounds (%g)", first);
+      LivePool* fresh = new LivePool(SR); LivePool* r0 = nullptr; CHECK(P->swapLive(fresh, &r0) && r0 == nullptr && P->hasTail(), "own pool: it is the tail");
+      for (int i = 0; i < 1600 && !retired; i++) quantum();   // 4.27 s
+      CHECK(retired && back == nullptr, "own pool: faded and retired (it is not handed back)");
+      LivePool* o = P->adoptLive(nullptr); CHECK(o == fresh, "own pool: live again"); delete o;
+      const double again = hit(); CHECK(again > 0.8 * first, "own pool: its next note is at full level (%g, the first %g)", again, first);
     }
   } else std::printf("live_swap: tail end part skipped (no pump library in this build)\n");
   // ---- (3) a swap racing STOP: every order of the two within and across quanta; silent after, nothing pending, no crash
