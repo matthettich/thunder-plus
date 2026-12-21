@@ -394,11 +394,14 @@
     lead(true);
   }
   // The look-ahead as coreLead does it: 0.25 s for the first 1.5 s, then 0.10 (build 835: was 0.6 / 0.25; the screen off: growing to 1.2 s). The shell may ignore it.
+  // A port's Output delay sends its notes that much early, so the steady value covers the largest one (+ 50 ms HUMAN TIME + 50 ms), at most 0.30.
+  var gearMs = 0;
+  function steadyLead() { return gearMs > 0 ? Math.min(0.30, (gearMs + 100) / 1000) : 0.10; }
   function lead(first) {
     clearTimeout(leadT); leadT = 0; if (!playSent) return;
-    if (first) { send({ t: 'lead', s: 0.25 }); leadT = setTimeout(function () { lead(false); }, 1500); return; }
+    if (first) { send({ t: 'lead', s: Math.max(0.25, steadyLead()) }); leadT = setTimeout(function () { lead(false); }, 1500); return; }
     var hidden = typeof document !== 'undefined' && document.hidden;
-    if (!hidden) { send({ t: 'lead', s: 0.10 }); return; }
+    if (!hidden) { send({ t: 'lead', s: steadyLead() }); return; }
     var s = 0.25; (function up() { if (!playSent || !document.hidden) return; s = Math.min(1.2, s + 0.2); send({ t: 'lead', s: s }); if (s < 1.2) leadT = setTimeout(up, 200); })();
   }
   function onVisible() { quietUntil = nowMs() + 3000; if (playSent) lead(false); }
@@ -1943,7 +1946,9 @@
     for (i = 0; i < 4; i++) { outs.push(c.outs && typeof c.outs[i] === 'string' ? c.outs[i] : ''); ck.push(!!(c.clockOut && c.clockOut[i])); gd.push(Math.max(-50, Math.min(200, Math.round(+(c.gearDelay && c.gearDelay[i]) || 0)))); }
     var m = { t: 'midi.cfg', outs: outs, clockOut: ck, gearDelay: gd, clockIn: !!c.clockIn }, sig = JSON.stringify(m);
     if (sig === MI.cfg) return false;
-    MI.cfg = sig; send(m); return true;
+    MI.cfg = sig; send(m);
+    var g = Math.max.apply(null, gd.concat(0)); if (g !== gearMs) { gearMs = g; if (playSent && !leadT) lead(false); }   // (in the first 1.5 s the timer picks it up)
+    return true;
   };
   /** Listen to 'dev', 'rec', 'rec.done', 'midi.ports' (changed, devs, ins, ports, late, sent) or 'midi.in' ({port, bytes, ts}); returns the function that stops it. */
   NC.listen = function (t, fn) {
