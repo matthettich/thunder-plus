@@ -14,7 +14,7 @@ try {
   await page.evaluate(() => { for (const b of document.querySelectorAll('#segIdleFade button')) if (b.textContent === '30 s') b.click(); });
   say(await app(page, 'aset.idleFade') === 30 && JSON.parse(await app(page, 'localStorage.getItem(AUK)')).idleFade === 30, 'picking 30 s is saved with the audio settings');
   // a short idle time for the test, then a real gesture and a sound so the engine is running
-  await app(page, 'aset.idleFade = 1; 1'); await page.mouse.click(700, 5); await app(page, 'audio(); idleFadeBump(); 1'); await wait(800);
+  await app(page, 'aset.idleFade = 1; 1'); await page.mouse.click(700, 5); await app(page, 'audio(); idleFadeBump(); 1'); await wait(500);   // (well inside the 1 s idle time)
   say(await app(page, "ctx && ctx.state") === 'running', 'engine running');
   say(Math.abs(await gain() - 0.9) < 0.01, 'output at the volume setting: ' + await gain());
   await wait(1400);   // idle: 1 s + the check
