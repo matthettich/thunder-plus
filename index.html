@@ -6171,7 +6171,7 @@ function chunked(a, chunk, inPtr, proc, outPtrs){
 }
 let TX = null;
 function txRun(f, a, sr){
-  const d = FX[f.type], x = TX.exports, h = x.tfx_new(d.tx, sr); if (h < 0) return a;
+  const d = FX[f.type], x = TX.exports, h = x.tfx_new(d.tx, d.tx === 20 ? Math.min(sr, 48000) : sr); if (h < 0) return a;   /* SPACE (20): its delay lines are sized for 48 kHz; above that they left their buffers and the reverb never died away (review, 21 Dec) */
   const out = new Float32Array(a.length);
   try {
     const p = new Array(12).fill(0); d.map(f, sr).forEach((v, i) => p[i] = v);
@@ -23459,6 +23459,7 @@ const hasTail = A => (A || []).some(f => f && f.on && TAILS.has(f.type));
 const hasTailAny = A => (A || []).some(f => f && TAILS.has(f.type));
 
 const TFX_SRC = `
+const tfxSr = t => t === 20 ? Math.min(sampleRate, 48000) : sampleRate;   /* SPACE (20): its delay lines are sized for 48 kHz; at 88.2 / 96 kHz they left their buffers and the reverb never died away (review, 21 Dec) */
 /* HOT, NOT BROKEN (sweep, 4 Nov; owner: effects "cut out instead of clipping"): a pump effect or a chains-style module whose
    output went past ±8 was started afresh every block, so a loud signal through a lot of Output or Makeup gain was heard
    as dropouts. Now only a real runaway does that: a NaN, an infinity, or a sample past ±64 (+36 dB over full scale, more
@@ -23581,7 +23582,7 @@ class ThunderFx extends AudioWorkletProcessor {
       const q = this.pq;
       if (q && q.length){ const end = currentTime + n / sampleRate;
         for (let j = 0; j < q.length; j++){ const m = q[j]; if (m[1] >= end) break;
-          if (m[0] === s.slot){ P.pump_midi(s.pu, Math.max(0, Math.min(n - 1, Math.round((m[1] - currentTime) * sampleRate))), m[2], m[3], m[4]); q.splice(j--, 1); } } }   /* (notes are not shifted by s.up: they are booked a block ahead at most; left as it was) */
+          if (m[0] === s.slot){ P.pump_midi(s.pu, Math.max(0, Math.min(n - 1, Math.round((m[1] - currentTime) * sampleRate))), m[2], m[3], m[4]); { const st = m[2] & 0xF0; if (st === 0x90 && m[4] > 0) s.nh = (s.nh | 0) + 1; else if (st === 0x80 || st === 0x90) s.nh = s.nh > 0 ? s.nh - 1 : 0; else if (st === 0xB0 && (m[3] === 120 || m[3] === 123)) s.nh = 0; this.gateOff(s); } q.splice(j--, 1); } } }   /* IDLE GATE (review, 21 Dec): a note of NOTES FROM is input too (s.nh: the notes it holds); the gate used to zero the slot about 10 ms into each note */   /* (notes are not shifted by s.up: they are booked a block ahead at most; left as it was) */
     }
     if (s.pso && s.pso.length && ((s.psN = (s.psN | 0) + 1) % 192) === 0){   // …PUMP STATE: about twice a second, has the plugin changed its own (MASTER learned)?
       for (const key of s.pso) try { const tx = this.pumpStateGet(P, s, key); if (tx !== s.psIn[key]){ s.psIn[key] = tx; this.port.postMessage({pst:[[s.slot, s.key, key, tx]]}); } } catch (e){} }
@@ -23679,7 +23680,7 @@ class ThunderFx extends AudioWorkletProcessor {
         const q = c.p; s.dp = c.t === 99 ? {bits:q[0], rate:q[1], noise:q[2], color:q[3], follow:q[4], dry:q[5], wet:q[6]} : {note:q[0], chord:q[1], mode:q[2], decay:q[3], bright:q[4], spread:q[5], mix:q[6]};
         s.on = on; s.slot = slot; next.push(s); continue;
       }
-      if (i >= 0){ s = old[i]; old.splice(i, 1); if (s.h < 0){ s.h = x.tfx_new(c.t, sampleRate); if (s.h < 0) continue; } } else { const h = x.tfx_new(c.t, sampleRate); if (h < 0) continue; s = {key:c.key, h}; }
+      if (i >= 0){ s = old[i]; old.splice(i, 1); if (s.h < 0){ s.h = x.tfx_new(c.t, tfxSr(c.t)); if (s.h < 0) continue; } } else { const h = x.tfx_new(c.t, tfxSr(c.t)); if (h < 0) continue; s = {key:c.key, h}; }
       // REVERB MIX: Galactic (8), Space (20) and Room (24) run fully wet; slotRun blends them with rvMix
       s.t = c.t; s.wi = c.t === 8 ? 4 : c.t === 20 ? 7 : c.t === 24 ? 3 : -1; s.p = c.p;
       if (s.wi >= 0){ s.wm = c.p[s.wi]; s.p = c.p.slice(); s.p[s.wi] = 1; s.rv = rvMix(s.wm); }
@@ -23702,7 +23703,7 @@ class ThunderFx extends AudioWorkletProcessor {
       // On or off: the slot's own setting, unless an FXO switch is holding it. Changes fade over 5 ms.
       const sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1, tg = (sv < -0.5 ? s.on : sv > 0.5) ? 1 : 0;
       // …PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
-      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ const gs = s.clk || pqOn ? 0 : this.gateIn(s, n, tr); if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); } } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
+      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ const gs = s.clk || pqOn || s.nh > 0 ? 0 : this.gateIn(s, n, tr); if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); else if (gs === 3) this.gateLv(s, n); } } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
       if (s.g === undefined) s.g = tg;
       if (!tg && s.g <= 0){ if (s.js && s.js.feed){ tr.sw = sv; s.js.feed(this.L, this.R, n, tr); } return; }
       const fade = s.g !== tg; if (fade){ this.dL.set(this.L); this.dR.set(this.R); }
@@ -23711,7 +23712,7 @@ class ThunderFx extends AudioWorkletProcessor {
       if (lvm){ const a = this.pk(n); if (!(s.lip > a)) s.lip = a; }
       if (fade){ s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep (review, #130)
       const gs = fade ? this.gateOff(s) : this.gateIn(s, n, tr);   // IDLE GATE: a slot whose input has been silent for a long time with the clock stopped fades out and rests, whatever it is still making (noise, DC, a feedback loop)
-      tr.sw = sv; if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); }   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+      tr.sw = sv; if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); else if (gs === 3) this.gateLv(s, n); }   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
       if (lvm){ const a = this.pk(n); if (!(s.lop > a)) s.lop = a; }
       if (fade){ const L = this.L, R = this.R, d = 1 / (sampleRate * 0.005); let g = s.g;
         for (let k = 0; k < n; k++){ g = tg ? Math.min(1, g + d) : Math.max(0, g - d); L[k] = this.dL[k] + (L[k] - this.dL[k]) * g; R[k] = this.dR[k] + (R[k] - this.dR[k]) * g; }
@@ -23852,20 +23853,28 @@ class ThunderFx extends AudioWorkletProcessor {
      never came either. Now: with the clock stopped and this slot's INPUT under 1e-6 for 20 s (a 12 s reverb is -100 dB by then) it fades its
      output out over 1 s and rests (zeros, not run); input over 1e-6 or the clock running wakes it at once. Never for the tempo-locked cores
      (Retrigger, Step gate, Flex, Grains, Scramble, Glitch: they hold and loop by design). A playing song is never touched. */
-  gateOff(s){ s.gq = 0; if (s.gz || s.gm < 1){ s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
+  gateOff(s){ s.gq = 0; s.gp = 0; if (s.gz || s.gm < 1){ s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
   gateIn(s, n, tr){
     if (s.js && (s.jt === 93 || s.jt === 94 || s.jt === 95 || (s.jt >= 100 && s.jt <= 102))) return 0;
     const bp = tr.bp;
-    if (s.gm === undefined){ s.gm = 1; s.gq = 0; s.gz = false; }
+    if (s.gm === undefined){ s.gm = 1; s.gq = 0; s.gz = false; s.gp = 0; s.gn = !!((s.js && (s.jt === 99 || s.jt === 103)) || (!s.js && !s.def && s.pu === undefined && (s.t === 21 || s.t === 30)) || /vinyl|pcrush/.test(String(s.key))); }   /* gn: the effects that make their OWN sound on silence at any level (Degrade, Vintage sampler, Lo-fi, Vinyl, pump CRUSH): gated however loud */
     if (s.clk || !bp || (bp[0] >= 0 && bp[bp.length - 1] >= 0)) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
     const L = this.L, R = this.R; let ip = 0;
     for (let k = 0; k < n; k++){ const a = L[k] < 0 ? -L[k] : L[k], b = R[k] < 0 ? -R[k] : R[k]; if (a > ip) ip = a; if (b > ip) ip = b; }
     if (ip >= 1e-6) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
-    if ((s.gq += n) < sampleRate * 20) return 0;
+    /* (review, 21 Dec) ONLY A QUIET SLOT IS GATED. The gate is for what an effect leaves behind (hiss, hum, DC, a limit cycle), not for a sound held on
+       purpose: a frozen reverb, a Hold, a delay kept in self-oscillation were cut to zero after 21 s whatever "Fade out when idle" said, and a loop
+       gated while still loud came back at full level with the next note. So the slot's own output is watched over the last 5 s of the wait (3: run,
+       then gateLv): at or above -34 dB it is left alone and looked at again 5 s later; the page's fade (the setting, user input) owns the loud ones.
+       The effects whose own noise floor can be that loud (s.gn) are gated as before. */
+    const q = (s.gq += n);
+    if (q < sampleRate * 15) return 0;
     if (s.gz) return 2;
+    if (s.gm >= 1){ if (q < sampleRate * 20) return s.gn ? 0 : 3; if (!s.gn && s.gp >= 0.02){ s.gq = sampleRate * 15; s.gp = 0; return 3; } }
     s.gm -= n / sampleRate; if (s.gm <= 0){ s.gm = 0; s.gz = true; s.zz = true; return 2; }
     return 1;
   }
+  gateLv(s, n){ const L = this.L, R = this.R; let p = s.gp; for (let k = 0; k < n; k++){ const a = L[k] < 0 ? -L[k] : L[k], b = R[k] < 0 ? -R[k] : R[k]; if (a > p) p = a; if (b > p) p = b; } s.gp = p; }
   gateRamp(s, n){ const L = this.L, R = this.R, g1 = s.gm, g0 = Math.min(1, g1 + n / sampleRate); for (let k = 0; k < n; k++){ const g = g0 + (g1 - g0) * (k + 1) / n; L[k] *= g; R[k] *= g; } }
   slotNap(s, n, tr){
     if (s.nn === undefined) s.nn = /vinyl|pcrush/.test(String(s.key));
@@ -23894,7 +23903,7 @@ class ThunderFx extends AudioWorkletProcessor {
     // Its state went bad (NaN, or a runaway): pass this block through and start the effect afresh with its settings.
     const L = this.L, R = this.R; let bad = false;
     for (let k = 0; k < n; k++){ const a = L[k], b = R[k]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
-    if (bad){ try { x.tfx_free(s.h); s.h = x.tfx_new(s.t, sampleRate); if (s.h >= 0 && s.p) new Float32Array(x.memory.buffer, x.tfx_params(s.h), 12).set(s.p); } catch (e){ s.h = -1; }
+    if (bad){ try { x.tfx_free(s.h); s.h = x.tfx_new(s.t, tfxSr(s.t)); if (s.h >= 0 && s.p) new Float32Array(x.memory.buffer, x.tfx_params(s.h), 12).set(s.p); } catch (e){ s.h = -1; }
       if (this.buf !== x.memory.buffer){ this.buf = x.memory.buffer; this.L = new Float32Array(this.buf, x.tfx_l(), 128); this.R = new Float32Array(this.buf, x.tfx_r(), 128); }
       this.L.set(this.cL); this.R.set(this.cR); return; }
     if (s.wi >= 0){ const dg = s.rv[0], wg = s.rv[1], cL = this.cL, cR = this.cR; for (let k = 0; k < n; k++){ L[k] = cL[k] * dg + L[k] * wg; R[k] = cR[k] * dg + R[k] * wg; } }   // REVERB MIX
@@ -28491,7 +28500,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'q406ur';
+const CORE_REV = '16hcsy6';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)

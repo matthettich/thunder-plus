@@ -278,7 +278,7 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       const tr = chip.cfg.out; let pk = 0, sm = 0;
       for (let i = 0; i < n; i++) { let y = mono[i] * tr; const a = y < 0 ? -y : y; if (a > 0.75) { const e = Math.exp(-2 * (a - 0.75) / 0.25), z = 0.75 + 0.25 * (1 - e) / (1 + e); y = y < 0 ? -z : z; } L[i] = y; if (R !== L) R[i] = y; const m = y < 0 ? -y : y; if (m > pk) pk = m; sm += y; }
       this.quiet = held || ne || pk > 2e-5 ? 0 : this.quiet + n;
-      if (!(sm - sm === 0)) { L.fill(0); if (R !== L) R.fill(0); this.nBad++; try { this.port.postMessage({ nan: this.nBad }); } catch (e2) {} if (this.nBad >= 8) this.fail('the output was not finite (8 resets)'); return true; }
+      if (!(sm - sm === 0)) { L.fill(0); if (R !== L) R.fill(0); chip.dcx = 0; chip.dcy = 0; chip.first = true; this.nBad++;   /* (review, 21 Dec) the AC coupling kept the NaN: one bad block left the node silent until its 8th "reset" failed it */ try { this.port.postMessage({ nan: this.nBad }); } catch (e2) {} if (this.nBad >= 8) this.fail('the output was not finite (8 resets)'); return true; }
       if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, o);
       this.ms += Date.now() - t0; this.fr += n;
       if (this.fr >= sampleRate / 2) { this.port.postMessage({ load: this.ms / (this.fr / sampleRate * 1000) }); this.ms = 0; this.fr = 0; }
