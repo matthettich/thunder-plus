@@ -80,17 +80,21 @@ class ChipLive {
     for (const [reg, val] of g.regs) {
       const r = this.remap(reg, c); if (r < 0) continue;
       if (diff && this.old && this.old.get(reg) === val) continue;
-      this.w(r, val);
+      this.w(r, g.opz && reg === 0x20 + g.tch && this.state[v] === 1 && this.pendAt[v] < 0 ? val | 0x40 : val);   // (review, 21 Dec) OPZ: 0x20 + channel also carries the key bit: a Feedback / Algorithm edit keyed a held note off
     }
     this.vver[v] = this.ver;
   }
-  flush() { if (this.cfg.flush && this.x.nk_flush) this.x.nk_flush(); }   // the Nuked OPN2 / OPM clock the chip during a write: drop the frames the writes made, so the note starts at once
+  /* The Nuked OPN2 / OPM clock the chip during a write (2 chip frames a write) and keep those frames. They are REAL audio of the voices already sounding:
+     (review, 21 Dec) dropping them after every note, pitch step and edit made slides, vibrato and arpeggios play 20 to 38 cents sharp, click and decay
+     fast. Only the frames of a chip reset (silence) are dropped now; a new note's writes cost under a millisecond of delay, and nothing is lost. */
+  flush(hard) { if (hard && this.cfg.flush && this.x.nk_flush) this.x.nk_flush(); }
   /* cfg (from the page, index.html clCfg): {sig, mod, fam, initArg, dac, rate, regs: [[reg, value]...] (one channel's patch), tch (the channel those registers are for),
      gain, four, vmap (the chip channels the voices use), opz, alg, flush, ymfm, f0 (Hz at C-4)} */
   configure(cfg) {
     const prev = this.cfg, hard = !prev || prev.sig !== cfg.sig;
     this.old = prev && !hard ? new Map(prev.regs) : null;
-    this.cfg = cfg; this.gain = cfg.gain; this.nv = cfg.vmap.length;
+    this.cfg = cfg; this.gain = cfg.gain - cfg.gain === 0 ? cfg.gain : 0; this.nv = cfg.vmap.length;
+    this.rt = Math.max(2, Math.ceil(1.5 * this.sr / cfg.rate));   // (review) a key-off and its key-on must be a whole chip frame apart: 2 output frames were half a chip frame at 192 kHz (lost retriggers)
     const x = this.x;
     if (hard) {
       x.nk_init(cfg.initArg); x.nk_dac(cfg.dac);
@@ -101,13 +105,14 @@ class ChipLive {
       this.laneV.fill(-1);
       this.ver++; this.globals();
       for (let v = 0; v < this.nv; v++) this.patchVoice(v, false);
-      this.flush();
+      this.flush(true);
     } else {
       x.nk_dac(cfg.dac); this.ver++; this.globals();
       for (let v = 0; v < this.nv; v++) if (this.state[v] !== 0) this.patchVoice(v, true);   // the sounding voices hear the edit now, the others when they are used
       this.flush();
     }
   }
+  hush() { const c = this.cfg; if (!c) return; this.cfg = null; this.configure(c); }   // the chip reset to silence with the same patch (STOP on a patch that never dies away)
   // ---- voices ----
   alloc() {
     let best = -1, bt = Infinity;
@@ -134,7 +139,7 @@ class ChipLive {
     const g = this.cfg, c = this.chan[v];
     if (g.fam === 'opn') this.w(0x28, (on ? 0xF0 : 0) | (c % 3) | (c >= 3 ? 4 : 0));
     else if (g.fam === 'opm') {
-      if (g.opz) { if (on) { this.w(0x08, c); this.w(0x20 + c, g.alg | 0x40); } else this.w(0x20 + c, g.alg); }
+      if (g.opz) { this.w(0x08, c); this.w(0x20 + c, on ? g.alg | 0x40 : g.alg); }   // (review, 21 Dec) the chip takes 0x20 + channel as a key change only for the channel last named in 0x08: without it only the LAST note keyed could be released (chords rang on, also after STOP)
       else this.w(0x08, (on ? 0x78 : 0) | c);
     }
   }
@@ -151,7 +156,7 @@ class ChipLive {
     if (this.vver[v] !== this.ver) this.patchVoice(v, false);
     if (sounding) this.keyOff(v);
     this.vlane[v] = lane; this.laneV[lane] = v; this.state[v] = 1; this.t0[v] = ++this.seq; this.vf[v] = f;
-    if (sounding) this.pendAt[v] = this.t + 2;   // a key-off and a key-on with no chip time between them are one write: the key-on follows 2 frames later
+    if (sounding) this.pendAt[v] = this.t + this.rt;   // a key-off and a key-on with no chip time between them are one write: the key-on follows 2 frames later
     else { this.pendAt[v] = -1; this.keyOn(v); }
     this.flush();
   }
@@ -224,9 +229,11 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       this.lt = new Float64Array(LANES); this.lg = new Uint8Array(LANES);
       this.evS = new Int32Array(1024); this.evK = new Int32Array(1024); this.ne = 0;
       this.mono = new Float32Array(4096); this.quiet = 1e9; this.ms = 0; this.fr = 0; this.nBad = 0;
+      this.rel = 0; this.wq = false; this.fq = -1;   // HUSH: frames since the last held note, STOP asked for quiet, the fade's gain (-1: none)
       try { if (op.module && op.kernel) this.chip = new ChipLive(op.module, sampleRate, op.kernel); } catch (e) { this.fail(e); }
       this.port.onmessage = e => { const d = e.data || {};
-        if (d.cfg) this.next = d.cfg;
+        if (d.cfg) { this.next = d.cfg; if (this.failed && this.chip) { this.failed = false; this.nBad = 0; this.chip.cfg = null; } }   // (review) a good patch after a bad one starts the node afresh
+        if (d.quiet) this.wq = true;   // STOP: see HUSH in p1
         if (d.dispose) { if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); this.dead = true; } };
     }
     fail(e) { this.failed = true; try { this.port.postMessage({ failed: 'chip live: ' + (e && e.message != null ? e.message : e) }); } catch (e2) {} }
@@ -240,11 +247,12 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       if (this.__ov && globalThis.__tcOv) P = globalThis.__tcOv(this, P, L.length);   // THUNDER CORE drives this node
       const n = L.length, chip = this.chip, t0 = Date.now();
       if (n > 4096) { L.fill(0); if (R !== L) R.fill(0); return true; }
-      if (this.next) { const c = this.next; this.next = null; chip.configure(c); this.f0 = c.f0; }
+      let ne = 0; const evS = this.evS, evK = this.evK;
+      if (this.next) { const c = this.next, hard = !chip.cfg || chip.cfg.sig !== c.sig; this.next = null; chip.configure(c); this.f0 = c.f0;
+        if (hard) for (let j = 0; j < this.nl; j++) if (this.lg[j]) { evS[ne] = 0; evK[ne++] = j * 2 + 1; } }   // (review, 21 Dec) an edit that resets the chip (2-op to 4-op, the Chip row) left held notes silent: they strike again
       if (!chip.cfg) { L.fill(0); if (R !== L) R.fill(0); return true; }
       const f0 = chip.cfg.f0, mono = this.mono, nl = this.nl;
       // the lanes' note-ons and note-offs in this block (a lane that did not change costs a compare)
-      let ne = 0; const evS = this.evS, evK = this.evK;
       for (let j = 0; j < nl; j++) {
         const T = P[LN_T[j]], G = P[LN_G[j]];
         if (T.length === 1 && G.length === 1 && T[0] === this.lt[j] && (G[0] >= 0.5 ? 1 : 0) === this.lg[j]) continue;
@@ -253,15 +261,22 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
           const tg = psAt(T, i), ga = psAt(G, i) >= 0.5 ? 1 : 0;
           if (tg === this.lt[j] && ga === this.lg[j]) continue;
           if (ga && (tg !== this.lt[j] || !this.lg[j])) {
-            const leg = tg !== this.lt[j] && this.lg[j] && psAt(Lg, i) >= 0.5;   // a slide into the next note: the pitch follows (the rate), no new key-on
+            const leg = tg !== this.lt[j] && this.lg[j] && psAt(Lg, i) >= 0.5 && chip.laneV[j] >= 0;   // (a lane whose channel was stolen has nothing to slide: the note strikes)   // a slide into the next note: the pitch follows (the rate), no new key-on
             if (!leg && ne < 1023) { evS[ne] = i; evK[ne++] = j * 2 + 1; }
           } else if (!ga && this.lg[j] && ne < 1023) { evS[ne] = i; evK[ne++] = j * 2; }
           this.lt[j] = tg; this.lg[j] = ga;
         }
       }
       // sorted by frame (insertion sort: a few events)
-      for (let a = 1; a < ne; a++) { const s = evS[a], k = evK[a]; let b = a - 1; while (b >= 0 && evS[b] > s) { evS[b + 1] = evS[b]; evK[b + 1] = evK[b]; b--; } evS[b + 1] = s; evK[b + 1] = k; }
+      for (let a = 1; a < ne; a++) { const s = evS[a], k = evK[a]; let b = a - 1; while (b >= 0 && (evS[b] > s || (evS[b] === s && (evK[b] & 1) > (k & 1)))) {   /* at one frame the note-offs go first: a note-on used to steal the oldest held note although a channel was freed on that very frame */ evS[b + 1] = evS[b]; evK[b + 1] = evK[b]; b--; } evS[b + 1] = s; evK[b + 1] = k; }
       let held = 0; for (let j = 0; j < nl; j++) held |= this.lg[j];
+      /* HUSH (review, 21 Dec): the live path has no Amp envelope, so a patch with Release 0 rang on for good after its note-off and after STOP (which only
+         drops the gates), and the node never slept. With no note held and the chip still sounding, STOP ({quiet} from the page) or 20 s fades the output
+         out over 30 ms and resets the chip to silence (same patch). A new note during the fade resets it at once and plays. */
+      { let on = 0; for (let a = 0; a < ne; a++) on |= evK[a] & 1;
+        if (on) { if (this.fq >= 0) chip.hush(); this.wq = false; this.fq = -1; }   // (a note-off does not cancel the STOP's ask: it usually arrives with it)
+        if (held || ne) this.rel = 0;
+        else { this.rel += n; if (this.fq < 0 && this.quiet === 0 && (this.wq || this.rel > sampleRate * 20)) this.fq = 1; else if (this.fq < 0 && this.quiet > 0) this.wq = false; } }
       if (!ne && !held && this.quiet > sampleRate) { mono.fill(0, 0, n); chip.t += n; }   // asleep: nothing held and silent for a second: the chip is not run until a note comes
       else {
       let cur = 0;
@@ -275,9 +290,10 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       // the held notes' pitch at the end of the block (slides, bends, vibrato, arpeggios)
       for (let j = 0; j < nl; j++) if (this.lg[j]) { const Rr = P[LN_R[j]]; chip.pitch(j, f0 * (Rr.length > 1 ? Rr[n - 1] : Rr[0])); }
       // out: the pad's level (the layer's and the pad's), a soft limit
-      const tr = chip.cfg.out; let pk = 0, sm = 0;
-      for (let i = 0; i < n; i++) { let y = mono[i] * tr; const a = y < 0 ? -y : y; if (a > 0.75) { const e = Math.exp(-2 * (a - 0.75) / 0.25), z = 0.75 + 0.25 * (1 - e) / (1 + e); y = y < 0 ? -z : z; } L[i] = y; if (R !== L) R[i] = y; const m = y < 0 ? -y : y; if (m > pk) pk = m; sm += y; }
-      this.quiet = held || ne || pk > 2e-5 ? 0 : this.quiet + n;
+      const tr = chip.cfg.out - chip.cfg.out === 0 ? chip.cfg.out : 0, fd = this.fq >= 0 ? 1 / (0.03 * sampleRate) : 0; let pk = 0, sm = 0, fg = this.fq;
+      for (let i = 0; i < n; i++) { let y = mono[i] * tr; const a = y < 0 ? -y : y; if (a > 0.75) { const e = Math.exp(-2 * (a - 0.75) / 0.25), z = 0.75 + 0.25 * (1 - e) / (1 + e); y = y < 0 ? -z : z; } if (fd) { y *= fg; fg = fg > fd ? fg - fd : 0; } L[i] = y; if (R !== L) R[i] = y; const m = y < 0 ? -y : y; if (m > pk) pk = m; sm += y; }
+      this.quiet = held || ne || pk > Math.max(2e-5, 3 * chip.gain * tr / 32768) ? 0 : this.quiet + n;   // (review) one LSB of the chip's own idle toggling kept the Nuked OPL3 awake all session
+      if (fd) { this.fq = fg; if (fg <= 0) { chip.hush(); this.fq = -1; this.wq = false; this.rel = 0; this.quiet = 1e9; } }
       if (!(sm - sm === 0)) { L.fill(0); if (R !== L) R.fill(0); chip.dcx = 0; chip.dcy = 0; chip.first = true; this.nBad++;   /* (review, 21 Dec) the AC coupling kept the NaN: one bad block left the node silent until its 8th "reset" failed it */ try { this.port.postMessage({ nan: this.nBad }); } catch (e2) {} if (this.nBad >= 8) this.fail('the output was not finite (8 resets)'); return true; }
       if (this.__ov && globalThis.__tcPost) globalThis.__tcPost(this, o);
       this.ms += Date.now() - t0; this.fr += n;

@@ -5152,7 +5152,7 @@ function clCfg(V, L){
     o.vmap = o.four ? CL_FOUR : CL_N(18); o.gain = 0.5 * 8 / Math.sqrt(nc || 1); }
   else if (t === 'nkopn2'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nko', fam:'opn', initArg:0, dac:Math.max(0, Math.min(2, L.nDac | 0)), rate:NKO_RATE, regs:nkoRegs(L, 0), flush:true, vmap:CL_N(6), id:0});
     o.gain = 0.9 * (32768 / 768) * 0.5 / Math.sqrt(nc); }
-  else if (t === 'nkopm'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nkm', fam:'opm', initArg:(+L.mChp | 0) ? 1 : 0, dac:(+L.mDac | 0) ? 1 : 0, rate:NKM_RATE, regs:nkmRegs(L), tch:NKM_CH, flush:true, vmap:CL_N(8), id:0});
+  else if (t === 'nkopm'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nkm', fam:'opm', initArg:(+L.mChp | 0) ? 1 : 0, dac:(+L.mDac | 0) ? 1 : 0, rate:NKM_RATE, regs:nkmRegs(L), tch:NKM_CH, flush:true, vmap:(+L.mNoi | 0) ? [NKM_CH] : CL_N(8), id:0});   /* (review, 21 Dec) Noise replaces operator 4 of channel 8 only: live, 7 of 8 voices of a noise patch played a tone. One voice, on that channel, as the render */
     o.gain = 0.9 * (32768 / 8176) * 0.5 / Math.sqrt(nc); }
   else {   // ymfm: one module for every chip
     const ym = {mod:'ymf', ymfm:true, flush:false};
@@ -5160,11 +5160,11 @@ function clCfg(V, L){
       Object.assign(ym, {fam:'opl', id, initArg:id, regs:ymoRegs(L, c), four:id === YM_ID.opl3 && C.n === 4, dac:(L.oDac | 0) ? 1 : 0}); ym.vmap = ym.four ? CL_FOUR : CL_N(c < 2 ? 9 : 18); }
     else if (t === 'ymopll'){ Object.assign(ym, {fam:'opll', id:YM_ID.opll, initArg:YM_ID.opll, regs:ymlRegs(L), dac:0, vmap:CL_N(9)}); }
     else if (t === 'ymopn'){ const c = ymnChip(L), id = YM_ID.opn + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(ym, {fam:'opn', id, initArg:id, regs:ymnRegs(L, c), tch:YMN_CH[c], dac:(L.ynD | 0) ? 1 : 0, vmap:CL_YMN_VMAP[c]}); }
-    else { const c = ymmChip(L), id = YM_ID.opm + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; const regs = ymmRegs(L, c); Object.assign(ym, {fam:'opm', id, initArg:id, regs, tch:NKM_CH, opz:c === 1, alg:(regs.find(q => q[0] === 0x20 + NKM_CH) || [0, 0])[1], dac:(L.mDac | 0) ? 1 : 0, vmap:CL_N(8)}); }
+    else { const c = ymmChip(L), id = YM_ID.opm + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; const regs = ymmRegs(L, c); Object.assign(ym, {fam:'opm', id, initArg:id, regs, tch:NKM_CH, opz:c === 1, alg:(regs.find(q => q[0] === 0x20 + NKM_CH) || [0, 0])[1], dac:(L.mDac | 0) ? 1 : 0, vmap:(+L.mNoi | 0) ? [NKM_CH] : CL_N(8)}); }
     ym.rate = YM_RATES[ym.id]; ym.gain = YM_LV[ym.id] * 0.5 / Math.sqrt(nc || 1); Object.assign(o, ym); }
   o.sig = [o.mod, o.fam, o.initArg, o.id, o.four ? 1 : 0, o.vmap.join(',')].join(':');
   o.f0 = BASE * Math.pow(2, ((+V.tune || 0) + (+L.tune || 0) + (+L.fine || 0) / 100) / 12);   // Hz at C-4, as the pad's render plays it (pitchReadout)
-  const lv = L.level == null ? 1 : +L.level;
+  const lv = L.level == null ? 1 : (+L.level - +L.level === 0 ? +L.level : 1);
   o.out = 0.7 * lv * lv * Math.pow(10, (+V.level || 0) / 20);   // the layer's gain (level squared, as renderLayer) and the pad's Level; 0.7: room for chords on the chip's own mix
   o.nv = o.vmap.length;
   return o;
@@ -28925,6 +28925,7 @@ function panic(){
 }
 function tStop(quiet){
   loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
+  if (!quiet) try { for (const b of bassLive) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
   const G = (what, f) => { try { f(); } catch(e){ tpLog('STOP: ' + what, e); } };
@@ -29289,7 +29290,7 @@ let pvHoldN = 0;
 function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
   try {
     const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1) return null;
-    const live = isLivePad(I.pad);
+    const live = isLivePad(I.pad) && !isClV(kit.voices[I.pad]);   // (review, 21 Dec) the native engine has no live chips yet: its song plays the pad's render, so the keys do too (they played the page's live chip, another sound, past the native track's effects)
     if (live ? !C.livePadOk : !C.noteOnOk(I.pad)) return null;
     const chop = (I.slc | 0) > 1 || !!I.sync, ofs = +I.ofs > 0, short = isSyn(I.pad) && !hold;
     if ((chop || ofs || short) && !(C.noteChopOk && C.noteChopOk())) return null;   // build 806: a shaped note needs caps.noteChop
