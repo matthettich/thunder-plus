@@ -4218,7 +4218,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </div>
     </div>
   </div>
-  <input type="file" id="projIn" accept=".thunder,.json,application/json,text/plain,application/octet-stream" hidden><input type="file" id="presetIn" accept=".json,application/json" hidden>
+  <input type="file" id="projIn" accept=".thunder,.json,application/json,text/plain,application/octet-stream" hidden><input type="file" id="presetIn" accept=".json,.syx,.opm,.tfi,.dmp,.fui,.wopn,.opni,.wopl,.opli,application/json" hidden>
   <input type="file" id="chainsIn" accept=".json,application/json" hidden>
   <input type="file" id="midIn" accept=".mid,.midi,.smf,audio/midi,audio/x-midi" hidden>
 </div>
@@ -4341,6 +4341,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
 <script src="waves/waves-worklet.js?v=53"></script>
+<!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
+<script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
@@ -5003,6 +5005,54 @@ function ymNoteText(L, loaded, failed){   // the editor's note under a ymfm laye
   return base + [' OPM (YM2151): as OPM (Nuked), on the 8th channel (noise replaces operator 4); DAC: the YM3012 floating-point DAC, or Clean.', ' OPZ (YM2414, TX81Z / DX11): the OPM’s registers plus eight waves per operator (Wave rows; ymfm’s model is partly guessed: the squared-sine waves especially).'][ymmChip(L)].replace(/^ /, '');
 }
 const YML_PRESETS = YM_OPLL_NAMES.slice(1).map((n, i) => ['OPLL ' + n.toLowerCase(), i + 1]);
+/* FM chip presets, our own (20 Dec 2026): lush pads, dirty leads, basses, keys and bells, percussion, written as register values for the ymfm chips (BSD, so they stay when the Nuked modules are removed):
+   [group, name, chip, patch, layer fields, drum?]. chip: opn2 / opna / opnb (ymopn, nkoPatch format), opm (ymopm, nkmPatch format), opl3 / opl2 (ymopl, oplPatch format). Not game data, not copied from any bank. */
+const FM_NEW = [
+  ['FM Lush', 'Glass Pad', 'opn2', {a:4, fb:2, lfo:3, fms:2, ops:[[1, 0, 30, 0, 16, 0, 0, 0, 5, 0, 0], [1, -1, 6, 0, 14, 0, 0, 0, 5, 0, 0], [3, 0, 36, 0, 16, 0, 0, 0, 5, 0, 0], [1, 1, 8, 0, 14, 0, 0, 0, 5, 0, 0]]}, {atk:60, rel:600, level:0.9}],
+  ['FM Lush', 'Warm Strings', 'opn2', {a:7, fb:3, lfo:2, fms:2, ops:[[1, -2, 8, 0, 12, 0, 0, 0, 5, 0, 0], [1, 2, 8, 0, 12, 0, 0, 0, 5, 0, 0], [2, -1, 16, 0, 12, 0, 0, 0, 5, 0, 0], [1, 1, 12, 0, 12, 0, 0, 0, 5, 0, 0]]}, {atk:80, rel:500, level:0.9}],
+  ['FM Lush', 'Choir Ah', 'opn2', {a:5, fb:4, lfo:2, fms:1, ops:[[1, 0, 38, 0, 13, 0, 0, 0, 6, 0, 0], [1, 0, 2, 0, 13, 0, 0, 0, 6, 0, 0], [2, 1, 12, 0, 13, 0, 0, 0, 6, 0, 0], [3, -1, 22, 0, 13, 0, 0, 0, 6, 0, 0]]}, {atk:90, rel:500, level:0.9}],
+  ['FM Lush', 'Slow Swell', 'opn2', {a:2, fb:1, ops:[[1, 0, 44, 0, 9, 0, 0, 0, 5, 0, 0], [2, 0, 30, 0, 9, 0, 0, 0, 5, 0, 0], [1, 1, 28, 0, 9, 0, 0, 0, 5, 0, 0], [1, 0, 4, 0, 10, 0, 0, 0, 5, 0, 0]]}, {atk:200, rel:800, level:0.9}],
+  ['FM Lush', 'PC-98 Air', 'opna', {a:4, fb:0, lfo:3, fms:3, ops:[[3, 0, 34, 0, 15, 0, 0, 0, 6, 0, 0], [1, 0, 2, 0, 14, 0, 0, 0, 6, 0, 0], [5, 1, 40, 0, 15, 0, 0, 0, 6, 0, 0], [1, -1, 10, 0, 14, 0, 0, 0, 6, 0, 0]]}, {atk:40, rel:500, level:0.62}],
+  ['FM Lush', 'OPM Crystal Pad', 'opm', {a:4, fb:1, lfr:0xB0, lfw:2, pmd:12, pms:2, ops:[[2, 0, 0, 32, 0, 14, 0, 0, 0, 6, 0], [1, 1, 0, 4, 0, 13, 0, 0, 0, 6, 0], [4, 0, 0, 40, 0, 14, 0, 0, 0, 6, 0], [1, -1, 0, 8, 0, 13, 0, 0, 0, 6, 0]]}, {atk:50, rel:600, level:0.67}],
+  ['FM Lush', 'OPM Chorale', 'opm', {a:5, fb:3, lfr:0xA8, lfw:2, pmd:8, pms:1, ops:[[1, 0, 0, 36, 0, 13, 0, 0, 0, 6, 0], [1, 0, 0, 12, 0, 13, 0, 0, 0, 6, 0], [2, 1, 0, 24, 0, 13, 0, 0, 0, 6, 0], [3, -1, 1, 30, 0, 13, 0, 0, 0, 6, 0]]}, {atk:90, rel:500, level:0.9}],
+  ['FM Lush', 'OPL3 Shimmer', 'opl3', {a:2, fb:3, vb:1, ops:[[2, 0, 38, 0, 10, 0, 0, 6, 1, 0, 0, 1], [1, 0, 30, 0, 10, 0, 0, 6, 1, 0, 0, 0], [1, 0, 28, 0, 10, 0, 0, 6, 1, 0, 0, 1], [1, 0, 0, 0, 10, 0, 0, 6, 1, 0, 0, 1]]}, {atk:60, rel:600, level:0.38}],
+  ['FM Lush', 'OPL3 Soft Choir', 'opl3', {a:3, fb:2, ops:[[1, 0, 14, 0, 9, 0, 0, 6, 1, 0, 0, 0], [1, 0, 34, 0, 9, 0, 0, 6, 1, 0, 0, 1], [2, 1, 30, 0, 9, 0, 0, 6, 1, 0, 0, 0], [1, 0, 2, 0, 9, 0, 0, 6, 1, 0, 0, 1]]}, {atk:100, rel:600, level:0.56}],
+  ['FM Lush', 'OPL2 Breath Pad', 'opl2', {a:0, fb:1, vb:1, ops:[[3, 0, 36, 0, 8, 0, 0, 5, 1, 0, 0, 1], [1, 0, 0, 0, 8, 0, 0, 5, 1, 0, 0, 1]]}, {atk:120, rel:600, level:0.41}],
+  ['FM Dirty leads', 'Gritty Square', 'opn2', {a:4, fb:7, lfo:5, fms:2, ops:[[1, 0, 18, 0, 31, 0, 0, 0, 8, 0, 0], [1, 0, 0, 0, 31, 0, 0, 0, 8, 0, 0], [2, 2, 30, 0, 31, 0, 0, 0, 8, 0, 0], [2, -2, 6, 0, 31, 0, 0, 0, 8, 0, 0]]}, {rel:160, level:0.71}],
+  ['FM Dirty leads', 'Detuned Genesis Saw', 'opn2', {a:5, fb:7, lfo:4, fms:2, ops:[[1, 0, 16, 0, 31, 0, 0, 0, 8, 0, 0], [1, -2, 2, 0, 31, 0, 0, 0, 8, 0, 0], [1, 2, 2, 0, 31, 0, 0, 0, 8, 0, 0], [1, 0, 10, 0, 31, 0, 0, 0, 8, 0, 0]]}, {rel:200, level:0.62}],
+  ['FM Dirty leads', 'Screamer', 'opn2', {a:3, fb:7, ops:[[2, 0, 20, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 16, 0, 31, 4, 0, 2, 8, 0, 0], [3, 1, 34, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 0, 0, 31, 2, 0, 1, 8, 0, 0]]}, {rel:140, level:0.46}],
+  ['FM Dirty leads', 'Zap Lead', 'opn2', {a:0, fb:6, ops:[[4, 0, 30, 0, 31, 8, 0, 4, 9, 0, 0], [2, 0, 24, 0, 31, 6, 0, 3, 9, 0, 0], [1, 0, 16, 0, 31, 4, 0, 2, 9, 0, 0], [1, 1, 0, 0, 31, 2, 0, 1, 9, 0, 0]]}, {rel:120, level:0.47}],
+  ['FM Dirty leads', 'OPM Overdrive Lead', 'opm', {a:4, fb:7, lfr:0xC8, lfw:2, pmd:20, pms:3, ops:[[1, 0, 0, 20, 0, 31, 0, 0, 0, 7, 0], [1, 0, 0, 0, 0, 31, 2, 0, 1, 7, 0], [2, 0, 1, 30, 0, 31, 0, 0, 0, 7, 0], [1, 1, 0, 4, 0, 31, 2, 0, 1, 7, 0]]}, {rel:160, level:0.55}],
+  ['FM Dirty leads', 'OPM Bite Lead', 'opm', {a:2, fb:6, ops:[[2, 0, 0, 22, 0, 31, 6, 0, 3, 8, 0], [1, 0, 0, 18, 0, 31, 6, 0, 3, 8, 0], [3, 0, 2, 32, 0, 31, 6, 0, 3, 8, 0], [1, 0, 0, 0, 0, 31, 3, 0, 2, 8, 0]]}, {rel:140, level:0.45}],
+  ['FM Dirty leads', 'OPL3 Buzz Lead', 'opl3', {a:0, fb:6, vb:1, ops:[[1, 6, 14, 0, 15, 0, 0, 6, 1, 0, 0, 1], [1, 0, 0, 0, 15, 0, 0, 6, 1, 0, 0, 1]]}, {rel:140, level:0.45}],
+  ['FM Dirty leads', 'OPL3 Saw Stack', 'opl3', {a:4, fb:6, ops:[[2, 7, 28, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 0, 0, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 7, 30, 0, 15, 0, 0, 6, 1, 0, 0, 0], [1, 6, 8, 0, 15, 0, 0, 6, 1, 0, 0, 1]]}, {rel:150, level:0.34}],
+  ['FM Dirty leads', 'Neo Geo Dirty Lead', 'opnb', {a:4, fb:6, lfo:5, fms:3, ops:[[1, 0, 22, 0, 31, 0, 0, 0, 7, 0, 0], [1, 0, 0, 0, 30, 2, 0, 1, 7, 0, 0], [3, 1, 32, 0, 31, 0, 0, 0, 7, 0, 0], [1, -1, 4, 0, 30, 2, 0, 1, 7, 0, 0]]}, {rel:150, level:0.67}],
+  ['FM Bass', 'Slap Bass', 'opn2', {a:4, fb:5, ops:[[1, 0, 24, 0, 31, 14, 6, 4, 7, 0, 0], [1, 0, 0, 0, 31, 8, 3, 3, 7, 0, 0], [4, 0, 34, 0, 31, 22, 12, 10, 8, 0, 0], [1, 0, 6, 0, 31, 10, 4, 4, 7, 0, 0]]}, {tune:-24, rel:140, level:0.71}],
+  ['FM Bass', 'Sub Pressure', 'opn2', {a:4, fb:3, ops:[[1, 0, 40, 0, 31, 6, 0, 2, 7, 0, 0], [1, 0, 0, 0, 31, 2, 0, 2, 7, 0, 0], [1, 0, 127, 0, 31, 0, 0, 0, 15, 0, 0], [1, 0, 127, 0, 31, 0, 0, 0, 15, 0, 0]]}, {tune:-24, rel:200, level:0.74}],
+  ['FM Bass', 'Growl Bass', 'opn2', {a:0, fb:6, lfo:4, fms:1, ops:[[1, 0, 30, 0, 31, 6, 0, 2, 8, 0, 0], [2, 0, 24, 0, 31, 6, 0, 2, 8, 0, 0], [1, 0, 20, 0, 31, 4, 0, 2, 8, 0, 0], [1, 0, 0, 0, 31, 2, 0, 1, 8, 0, 0]]}, {tune:-24, rel:160, level:0.49}],
+  ['FM Bass', 'OPM Rubber Bass', 'opm', {a:4, fb:5, ops:[[1, 0, 0, 22, 0, 31, 10, 3, 3, 7, 0], [1, 0, 0, 0, 0, 31, 6, 2, 3, 7, 0], [2, 0, 0, 36, 0, 31, 14, 6, 6, 7, 0], [1, 0, 0, 8, 0, 31, 8, 3, 3, 7, 0]]}, {tune:-24, rel:140, level:0.9}],
+  ['FM Bass', 'OPL3 Wobble Bass', 'opl3', {a:0, fb:5, vb:1, ops:[[1, 6, 18, 0, 15, 3, 2, 6, 1, 0, 0, 1], [1, 0, 0, 0, 15, 2, 2, 6, 1, 0, 0, 1]]}, {tune:-24, rel:160, level:0.42}],
+  ['FM Bass', 'AdLib Pluck Bass', 'opl2', {a:0, fb:4, ops:[[1, 0, 22, 0, 15, 4, 5, 5, 0, 0, 0, 0], [1, 0, 0, 0, 15, 3, 6, 6, 0, 0, 0, 0]]}, {tune:-24, rel:180, level:0.46}],
+  ['FM Bass', 'Funk Bass', 'opna', {a:4, fb:6, ops:[[1, 0, 20, 1, 31, 16, 8, 5, 7, 0, 0], [1, 0, 0, 1, 31, 10, 4, 3, 7, 0, 0], [2, 0, 38, 1, 31, 24, 14, 10, 8, 0, 0], [1, 0, 8, 1, 31, 12, 6, 4, 7, 0, 0]]}, {tune:-24, rel:130, level:0.73}],
+  ['FM Keys & bells', 'Tine E-Piano', 'opn2', {a:4, fb:4, ops:[[14, 0, 36, 1, 31, 22, 8, 8, 8, 0, 0], [1, 0, 8, 0, 31, 10, 4, 5, 7, 0, 0], [1, 0, 28, 0, 31, 12, 4, 6, 7, 0, 0], [1, 0, 0, 0, 31, 8, 3, 5, 6, 0, 0]]}, {rel:420, level:0.75}],
+  ['FM Keys & bells', 'Glass Bells', 'opn2', {a:4, fb:2, ops:[[7, 0, 32, 0, 31, 8, 3, 10, 5, 0, 0], [3, 0, 0, 0, 31, 5, 2, 10, 5, 0, 0], [9, 0, 38, 0, 31, 9, 4, 10, 5, 0, 0], [1, 1, 8, 0, 31, 4, 2, 10, 5, 0, 0]]}, {tune:12, rel:1100, level:0.62}],
+  ['FM Keys & bells', 'Dream Marimba', 'opn2', {a:4, fb:0, ops:[[4, 0, 30, 0, 31, 20, 10, 15, 8, 0, 0], [1, 0, 0, 0, 31, 12, 6, 15, 8, 0, 0], [10, 0, 50, 0, 31, 31, 20, 15, 12, 0, 0], [1, 0, 12, 0, 31, 14, 8, 15, 9, 0, 0]]}, {rel:300, level:0.75}],
+  ['FM Keys & bells', 'OPM Vibraphone', 'opm', {a:4, fb:1, lfr:0x90, lfw:2, amd:30, ams:2, ops:[[1, 0, 0, 36, 0, 31, 6, 3, 8, 5, 0], [1, 0, 0, 0, 0, 31, 5, 2, 6, 5, 1], [4, 0, 0, 50, 0, 31, 12, 6, 12, 6, 0], [1, 0, 0, 6, 0, 31, 6, 2, 8, 5, 1]]}, {rel:800, level:0.9}],
+  ['FM Keys & bells', 'OPM Clav', 'opm', {a:4, fb:6, ops:[[2, 0, 0, 18, 1, 31, 18, 10, 10, 9, 0], [1, 0, 0, 0, 1, 31, 14, 8, 8, 9, 0], [4, 0, 0, 30, 1, 31, 22, 14, 12, 9, 0], [1, 0, 0, 6, 1, 31, 16, 10, 9, 9, 0]]}, {rel:200, level:0.83}],
+  ['FM Keys & bells', 'OPL3 Rhodes', 'opl3', {a:0, fb:2, ops:[[14, 0, 30, 1, 15, 8, 6, 6, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 5, 6, 0, 0, 0, 0]]}, {rel:450, level:0.67}],
+  ['FM Keys & bells', 'OPL3 Music Box', 'opl3', {a:0, fb:0, ops:[[5, 0, 24, 0, 15, 6, 8, 5, 0, 0, 0, 0], [1, 0, 0, 0, 15, 5, 8, 5, 0, 0, 0, 0]]}, {tune:12, rel:900, level:0.66}],
+  ['FM Keys & bells', 'Neo Geo Kalimba', 'opnb', {a:4, fb:1, ops:[[3, 0, 28, 0, 31, 14, 8, 15, 8, 0, 0], [1, 0, 0, 0, 31, 9, 5, 15, 7, 0, 0], [7, 0, 46, 0, 31, 24, 14, 15, 10, 0, 0], [1, 1, 8, 0, 31, 10, 6, 15, 7, 0, 0]]}, {tune:12, rel:600, level:0.53}],
+  ['FM Keys & bells', 'PC-98 Harpsichord', 'opna', {a:4, fb:5, ops:[[2, 0, 22, 0, 31, 18, 12, 8, 10, 0, 0], [1, 0, 0, 0, 31, 12, 8, 6, 9, 0, 0], [5, 0, 36, 1, 31, 24, 16, 10, 11, 0, 0], [1, 0, 6, 0, 31, 14, 8, 6, 9, 0, 0]]}, {rel:160, level:0.59}],
+  ['FM Percussion', 'FM Tom', 'opn2', {a:4, fb:6, ops:[[1, 0, 22, 0, 31, 22, 14, 15, 8, 0, 0], [1, 0, 0, 0, 31, 18, 10, 15, 8, 0, 0], [3, 0, 50, 0, 31, 31, 24, 15, 15, 0, 0], [1, 0, 30, 0, 31, 31, 24, 15, 15, 0, 0]]}, {tune:-6, pAmt:12, pDec:80, atk:0.1, dec:380, level:0.9}, true],
+  ['FM Percussion', 'OPM FM Clave', 'opm', {a:4, fb:3, ops:[[6, 0, 0, 20, 0, 31, 28, 22, 15, 12, 0], [1, 0, 0, 0, 0, 31, 26, 20, 15, 12, 0], [5, 0, 0, 30, 0, 31, 30, 24, 15, 12, 0], [1, 0, 0, 10, 0, 31, 28, 22, 15, 12, 0]]}, {tune:14, atk:0.1, dec:120, level:0.9}, true],
+  ['FM Percussion', 'OPL3 FM Rim', 'opl3', {a:0, fb:7, ops:[[11, 2, 8, 0, 15, 12, 15, 9, 0, 0, 0, 0], [1, 0, 0, 0, 15, 11, 15, 9, 0, 0, 0, 0]]}, {tune:10, atk:0.1, dec:110, level:0.7}, true],
+  ['FM Percussion', 'Metal Hit', 'opna', {a:5, fb:7, ops:[[13, 0, 24, 0, 31, 22, 16, 15, 9, 0, 0], [5, 0, 10, 0, 31, 20, 14, 15, 9, 0, 0], [8, 3, 12, 0, 31, 22, 16, 15, 9, 0, 0], [3, -3, 14, 0, 31, 20, 14, 15, 9, 0, 0]]}, {tune:6, atk:0.1, dec:300, level:0.9}, true],
+  ['FM Percussion', 'Neo Geo Zap', 'opnb', {a:4, fb:7, ops:[[2, 0, 10, 0, 31, 24, 18, 15, 9, 0, 0], [1, 0, 0, 0, 31, 22, 16, 15, 9, 0, 0], [7, 2, 16, 0, 31, 26, 20, 15, 10, 0, 0], [1, 0, 6, 0, 31, 24, 18, 15, 10, 0, 0]]}, {tune:0, pAmt:30, pDec:40, atk:0.1, dec:200, level:0.9}, true],
+];
+const FM_NEW_GROUPS = ['FM Lush', 'FM Dirty leads', 'FM Bass', 'FM Keys & bells', 'FM Percussion'];
+const FM_NEW_PATCH = {opn2:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:3, ynD:0}), opna:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:1, ynD:0}), opnb:p => Object.assign(nkoPatch(p), {type:'ymopn', ynC:2, ynD:0}),
+  opm:p => Object.assign(ymmPatch(p), {ymC:0}), opl3:p => Object.assign(oplPatch(p), {type:'ymopl', yoC:2, oDac:0}), opl2:p => Object.assign(oplPatch(p), {type:'ymopl', yoC:1, oDac:0})};
+const fmNewPatch = (chip, p) => FM_NEW_PATCH[chip](p);
 /* CHIP LIVE (build 852; owner, 16 Dec: "I definitely want the option to run a live version"): the chip layers played LIVE, in the audio worklet
    (chiplive/chip-live-worklet.js), ONE chip per pad, polyphonic over the chip's own channels. A live pad is a pad on Layers with ONE active layer of a chip type
    (CL_TYPES) and the pad field `cl` set (engineShortcut 'LL:...' does both): the layer IS the patch, so every section, preset and field of the layer editor works
@@ -13842,6 +13892,9 @@ function factoryVoicePresets(){
     : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymnPatch(p), x)], {len:6})])],
   ['OPZ (ymfm)', YMM_PRESETS.map(([n, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, ymmPatch(p), x)], {len:2})
     : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymmPatch(p), x)], {len:6})])],
+  // FM chip presets (20 Dec 2026): lush, dirty leads, bass, keys and bells, percussion on the ymfm chips (FM_NEW), after OPZ so saved Recent picks keep their places
+  ...FM_NEW_GROUPS.map(g => [g, FM_NEW.filter(q => q[0] === g).map(([, n, chip, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, fmNewPatch(chip, p), x)], {len:2})
+    : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, fmNewPatch(chip, p), x)], {len:6})])]),
   ]);
 }
 // Layer presets: tagged with the pad pitch they were written for (vt: 0 = a drum pad, 24 = a synth slot), so a
@@ -13892,6 +13945,8 @@ function factoryLayerPresets(){
   ['OPNA (ymfm) drum layers', YMN_PRESETS.filter(q => q[3]).map(([n, p, x]) => [n, Object.assign({mode:'AHD'}, ymnPatch(p), x), 0])],
   ['OPZ (ymfm) layers', YMM_PRESETS.filter(q => !q[3]).map(([n, p, x]) => [n, Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, ymmPatch(p), x), 24])],
   ['OPZ (ymfm) drum layers', YMM_PRESETS.filter(q => q[3]).map(([n, p, x]) => [n, Object.assign({mode:'AHD'}, ymmPatch(p), x), 0])],
+  ...FM_NEW_GROUPS.map(g => ['FM chips: ' + g, FM_NEW.filter(q => q[0] === g).map(([, n, chip, p, x, drum]) => drum ? [n, Object.assign({mode:'AHD'}, fmNewPatch(chip, p), x), 0]
+    : [n, Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, fmNewPatch(chip, p), x), 24])]),
   ];
 }
 let fvpCache = null, flpCache = null;
@@ -13900,7 +13955,7 @@ const flp = () => flpCache || (flpCache = factoryLayerPresets());
 function normPresets(j){
   const o = {voices:[], layers:[]};
   if (j && Array.isArray(j.voices)) for (const p of j.voices.slice(0, 500)) if (p && typeof p.name === 'string' && p.v && typeof p.v === 'object') o.voices.push({name:p.name.slice(0, 60), v:p.v});
-  if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0});
+  if (j && Array.isArray(j.layers)) for (const p of j.layers.slice(0, 1000)) if (p && typeof p.name === 'string' && p.l && typeof p.l === 'object') o.layers.push(Object.assign({name:p.name.slice(0, 60), l:p.l, vt:+p.vt || 0}, typeof p.grp === 'string' && p.grp ? {grp:p.grp.slice(0, 60)} : {}));
   // (19 Dec) optional keys, only present when something is saved, so older builds read the file and ignore them:
   // engines [{name, engine, p, drive, bb}], fx {type: [{name, f}]}, kits [{name, kit}]
   if (j && Array.isArray(j.engines)){ const e = []; for (const p of j.engines.slice(0, 500)) if (p && typeof p.name === 'string' && typeof p.engine === 'string' && p.p && typeof p.p === 'object') e.push({name:p.name.slice(0, 60), engine:p.engine.slice(0, 32), p:p.p, drive:+p.drive || 0, bb:typeof p.bb === 'string' ? p.bb.slice(0, 4000) : undefined}); if (e.length) o.engines = e; }
@@ -14043,7 +14098,7 @@ const fullPresets = () => { const P = SP(), o = {voices:P.voices.map(p => Object
 async function exportPresets(){
   const P = SP(); if (!P.voices.length && !P.layers.length && !(P.engines || []).length && !Object.keys(P.fx || {}).length && !(P.kits || []).length) return toast('No song presets. Use “＋ Save this as a preset…” in a pad’s Presets list.');
   await presetSmpFill();
-  const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => ({name:p.name, vt:p.vt, l:fullSmp(p.l)}))};
+  const out = {app:'thunder-presets', v:1, voices:P.voices.map(p => ({name:p.name, v:Object.assign({}, p.v, {layers:(p.v.layers || []).map(fullSmp)})})), layers:P.layers.map(p => Object.assign({name:p.name, vt:p.vt, l:fullSmp(p.l)}, p.grp ? {grp:p.grp} : {}))};
   { const fp = fullPresets(); for (const k of ['engines', 'fx', 'kits']) if (fp[k]) out[k] = fp[k]; }   // (19 Dec) optional keys, ignored by older builds
   await deliver(`${safe(S.name || 'Song')} presets.json`, new Blob([JSON.stringify(out)], {type:'application/json'}));
 }
@@ -14065,6 +14120,41 @@ async function importPresetsFile(f){
     saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
+
+/* ===== FM PATCH IMPORT (20 Dec 2026) -- REMOVABLE =====
+   Other people's FM patch files (MEGAfm .syx, VOPM .opm, TFI, DMP, Furnace .fui, WOPN, WOPL) become LAYER presets for the chip engines, kept in the song
+   (S.presets.layers, with a `grp` = the file's name, so a bank is a group in the Layer scope of the Presets browser). The parsing is all in fm-import/fm-import.js;
+   this block is the file picker / drop, the "which engine" question and the store. Imported patches are the user's own library, never factory presets.
+   To remove: delete this block, the fm-import/ folder, its <script> tag, the sw.js entry and the two FMI_EXT / fmImportFile mentions (drop, presetIn). */
+const FMI_EXT = /\.(syx|opm|tfi|dmp|fui|wopn|opni|wopl|opli)$/i;
+function fmiCurTarget(){   // the engine of the selected layer, as an FMI target id (so a pad already on OPN2 (ymfm) offers that first)
+  try { const L = Lc(); if (!L) return null; const t = L.type, id = t === 'ymopn' ? 'ymopn:' + ymnChip(L) : t === 'ymopm' ? 'ymopm:' + ymmChip(L) : t === 'ymopl' ? 'ymopl:' + ymoChip(L) : t;
+    return FMI.TARGETS[id] ? id : null; } catch(e){ return null; }
+}
+async function fmImportFile(f, target){
+  if (typeof FMI === 'undefined') return toast('The FM patch importer (fm-import/) isn’t installed in this build.');
+  let r; try { r = FMI.parse(new Uint8Array(await f.arrayBuffer()), f.name); } catch(e){ return toastErr('Couldn’t read ' + f.name); }
+  if (!r.presets.length) return toast(f.name + ': ' + (r.skipped[0] || 'no patches found') + '.');
+  const fam = r.presets[0].fam; let list = FMI.targetsFor(fam);
+  if (!target){
+    const cur = fmiCurTarget(), i0 = list.findIndex(t => t.id === cur); if (i0 > 0) list = [list[i0], ...list.slice(0, i0), ...list.slice(i0 + 1)];
+    const pick = await askPick({title:'Import ' + r.presets.length + ' patch' + (r.presets.length === 1 ? '' : 'es') + ' from ' + r.format, body:'Which engine should they play on? Imported patches are kept in this song (Presets → Layer).'}, list.map(t => t.name + (t.fam !== fam ? ' (loses some settings)' : '')));
+    if (pick < 0) return; target = list[pick].id;
+  }
+  const P = SP(), room = Math.max(0, 1000 - P.layers.length), pre = r.presets.slice(0, room), grpDef = f.name.replace(/\.[^.]*$/, '').slice(0, 60) || 'Imported';
+  const notes = new Set(); let n = 0;
+  for (const p of pre){
+    let l; try { l = FMI.layerOf(p, target); } catch(e){ continue; }
+    P.layers.push({name:uniqName(P.layers, (p.name || 'Patch').slice(0, 60)), l, vt:p.drum ? 0 : 24, grp:(p.group || grpDef).slice(0, 60)}); n++;
+    const q = p.fam !== FMI.TARGETS[target].fam ? FMI.convert(p, FMI.TARGETS[target].fam) : p; for (const t of (q ? q.notes : p.notes)) notes.add(t);
+  }
+  saveS(); presetUI();
+  const msg = 'Imported ' + n + ' patch' + (n === 1 ? '' : 'es') + ' from ' + f.name + ' (Presets → Layer).' + (pre.length < r.presets.length ? ' The song holds 1000 layer presets: ' + (r.presets.length - pre.length) + ' left out.' : '')
+    + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 2).join('; ') + '.' : '') + (notes.size ? ' Note: ' + [...notes].slice(0, 2).join('; ') + '.' : '')
+    + (r.format === 'MEGAfm SysEx' ? ' Not mapped: ' + FMI.MEGAFM_LOST.slice(0, 4).join(', ') + '…' : '');
+  toast(msg, 9000); return {n, target, skipped:r.skipped, notes:[...notes]};
+}
+/* ===== end FM PATCH IMPORT ===== */
 /* ---------- the preset browser ----------
    kind 'voice' (pad presets) or 'layer'. Entries carry an apply() and a make() (the preset as a voice, for the ▶
    preview, rendered in the background and played once without touching the pad). Recent picks are kept per kind. */
@@ -14182,7 +14272,9 @@ function presetEntries(kind){
   const own = mine.map((p, i) => kind === 'voice'
     ? {key:'u:' + p.name, name:p.name, own:i, apply:() => onVoicePreset('u' + i), make:() => voiceFromJSON(JSON.parse(JSON.stringify(p.v)))}
     : {key:'u:' + p.name, name:p.name, own:i, apply:() => onLayerPreset('u' + i), make:() => layerVoice(JSON.parse(JSON.stringify(p.l)), p.vt)});
-  G.push(['This song', own]);
+  own.forEach((e, i) => { if (mine[i].grp) e.grp = mine[i].grp; });   // FM PATCH IMPORT: imported banks are groups of their own, named after the file
+  G.push(['This song', own.filter(e => !e.grp)]);
+  for (const gn of [...new Set(own.filter(e => e.grp).map(e => e.grp))]) G.push([gn, own.filter(e => e.grp === gn)]);
   const fac = kind === 'voice' ? fvp() : flp();
   const all = new Map(); own.forEach(e => all.set(e.key, e));
   fac.forEach(([gn, list], gi) => { const es = list.map((it, i) => { const key = 'f' + gi + ':' + i, e = kind === 'voice'
@@ -14394,7 +14486,7 @@ function presetSheet(kind0, follow){
   // and #lPre stay in the DOM (hidden) so code and tests that look them up still find them.
   $('lPre').hidden = true; $('lPre').addEventListener('click', () => presetSheet('layer'));
   for (const id of ['bassPre', 'blipPre', 'voxPre', 'xPre']){ const sel = $(id); if (sel) sel.hidden = true; }
-  $('presetIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPresetsFile(f); });
+  $('presetIn').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) (typeof FMI_EXT !== 'undefined' && FMI_EXT.test(f.name) ? fmImportFile(f) : importPresetsFile(f)); });
 })();
 /* ---------- the Acid, Machine, Tone drum and Modal cards (one card, built for whichever engine the pad uses) ---------- */
 const nameOf = list => v => list[Math.max(0, Math.min(list.length - 1, Math.round(v)))];
@@ -17653,7 +17745,7 @@ function fileItems(){
       ...(noChains() ? [] : [null, {l:'Chains…', f:exportChains}])]},
     {l:'Import', sub:[
       {l:'MIDI file…', f:() => $('midIn').click()},
-      {l:'Presets…', f:() => $('presetIn').click()},
+      {l:'Presets and FM patches…', f:() => $('presetIn').click()},
       ...(typeof LxrCore !== 'undefined' ? [{l:'LXR kit (.snd)…', f:pickLxrKit}] : []),
       ...(noChains() ? [] : [{l:'Chains…', f:() => $('chainsIn').click()}]),
       ...(hasThunderWork() ? [null, {l:'Thunder’s saved work…', f:guardLeave('opening Thunder’s saved work', () => thunderImport(false))}] : [])]},
@@ -19748,6 +19840,7 @@ addEventListener('drop', async e => {
     const nm = f.name.toLowerCase();
     if (/\.(wav|wave|aif|aiff|flac|mp3|ogg|oga|m4a|aac|opus|webm)$/.test(nm) || /^audio\//.test(f.type)){ await loadAudioInto(f, pad); if (pd) pad = Math.min(pad + 1, nslots() - 1); continue; }
     if (/\.midi?$/.test(nm)){ importMidiFile(f); continue; }
+    if (FMI_EXT.test(nm)){ fmImportFile(f); continue; }   // FM patch files (FM PATCH IMPORT)
     if (/\.(thunder|json)$/.test(nm)){
       let j = null; try { j = JSON.parse(await f.text()); } catch(err){ toastErr('Couldn’t read ' + f.name + '.'); continue; }
       if (j && (j.app === 'thunder-project' || j.song || j.app === 'thunder-song')){
