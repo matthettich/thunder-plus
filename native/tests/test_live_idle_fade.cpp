@@ -4,6 +4,7 @@
 //   3. a hand-played note brings it all back AT ONCE: the first quantum of the note already sounds (before it is voiced), the gain is 1 and the hosts are awake.
 //   4. never while a play runs (the song keeps its full level for longer than the idle time); never with seconds 0; calling it again (the page's input ping) restarts the count.
 //   5. a note pushed just after the quantum looked for input (the seam) and popped in that same quantum is heard from its first sample: not a muted quantum, then a step.
+//   6. the same for a note sent long before, with a time: it comes due after the fade.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -70,6 +71,22 @@ int main() {
     }
     CHECK(g_seamHost == nullptr && peakOf(out[0], 0, 128) > 1e-3, "the seam ran; the note sounds in its first quantum (peak %g)", peakOf(out[0], 0, 128));
     CHECK(out[0] == out[1], "a note pushed just after idleBegin sounds like one pushed before the quantum (first quantum peak %g, expected %g)", peakOf(out[1], 0, 128), peakOf(out[0], 0, 128));
+  }
+  // 6. a note with a time, due after the output has faded: as if a ping had woken the output a quantum before
+  {
+    std::vector<float> out[2];
+    for (int ping = 0; ping < 2; ping++) {
+      Host K(opts(THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_MASTER, 4096)); if (!K.h) return 1;
+      int64_t f = 0; std::vector<float> a, b; K.song(electro()); K.loadPads(ps); K.run(a, b, 4096, 512, f); K->idleFade(1);
+      const int64_t due = 4096 + 128 * 1500;   // 4 s on
+      CHECK(K->noteOn(0, 0, 60, 1, 128, 0, 0, due) == 0, "a note with a time");
+      K.run(a, b, due - 128 - f, 128, f); CHECK(K->idleGainForTest() == 0.0 && K->idleRestForTest(), "faded and resting before it is due");
+      if (ping) K->idleFade(1);
+      K.run(a, b, 128, 128, f); K.run(out[ping], b, 128, 128, f);
+      CHECK(K->idleGainForTest() == 1.0 && !K->idleRestForTest(), "ping %d: awake in the quantum it is due", ping);
+      K.run(out[ping], b, 128 * 200, 128, f);
+    }
+    CHECK(out[0] == out[1] && peakOf(out[0], 0, out[0].size()) > 1e-3, "heard from its first sample (first quantum peak %g, expected %g)", peakOf(out[0], 0, 128), peakOf(out[1], 0, 128));
   }
   std::printf(g_fail ? "FAILED: %d of %d\n" : "all %d ok\n", g_fail ? g_fail : g_checks, g_checks);
   return g_fail ? 1 : 0;

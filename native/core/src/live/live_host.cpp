@@ -1103,9 +1103,10 @@ void LiveHost::idleBegin(double t0) {
   }
 }
 // AUDIO, after the commands and before the sound: input counted since idleBegin (its command may have been popped in this very quantum) puts everything back now, not a quantum late.
+// So does a note sent long before with a time (`at`), which starts in this quantum: a voice while the output is down.
 void LiveHost::idleInput(double t0) {
   const uint32_t a = act_.load(std::memory_order_relaxed);
-  if (a == actSeen_) return;
+  if (a == actSeen_ && (idleG_ >= 1 || players_->voices() == 0)) return;
   actSeen_ = a; idleQ_ = 0; idleG_ = idleG0_ = 1;
   if (idleRest_) { idleRest(false, t0); idleRest_ = false; }
 }
