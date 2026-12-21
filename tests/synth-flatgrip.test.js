@@ -14,6 +14,8 @@ async function open(w, h, touch, storage = st) {
 test('843x543 touch Flat grip: two header rows, sliders in the top half, 24 pads visible, no overlap, every function present, 40 px targets', { skip, timeout: 120000 }, async () => {
   const B = await open(843, 543, true);
   try {
+    // the saved kit loads after boot and may switch on a slot per track (16 -> 24 pads, loadJSON): wait for the settled pad count (20 Dec: CI read 16 once)
+    await B.page.waitForFunction(() => document.querySelectorAll('#pads .pad').length === 24, null, { timeout: 20000 }).catch(() => {});
     const r = await B.page.evaluate(() => {
       const box = e => { const q = e.getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom, w: q.width, h: q.height }; };
       const bar = document.querySelector('.vbar'), ctl = [...bar.querySelectorAll('button, input')].filter(e => e.offsetParent !== null || getComputedStyle(e).display !== 'none').filter(e => e.getBoundingClientRect().width > 0);
