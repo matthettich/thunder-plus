@@ -119,6 +119,10 @@ test('in a real page: LP.SEL on, STOP, the pad PLAY loops the same rows; off, it
   const ELECTRO = fs.readFileSync(require('path').join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8');
   const B = await boot({ width: 1600, height: 1000, storage: { 'thunderplus-platform-v1': 'desktop' } });
   const J = async e => JSON.parse(await app(B.page, `JSON.stringify(${e})`));
+  // wait for the real state (20 Dec: fixed sleeps after PLAY / STOP failed once on a slow runner): playing / stopped, up to 15 s; the asserts after it still check the state
+  const playing = on => B.page.waitForFunction(on => window.__seqTest.ev('!!tp.on') === on, on, { timeout: 15000 }).catch(() => {});
+  // the state at the moment playback is looping from the first held row (row0 moves on as the loop runs, so a read after a sleep can see row 1 on a slow runner); '' if it never gets there in 15 s
+  const looping = async y0 => { try { const h = await B.page.waitForFunction(y => { const s = window.__seqTest.ev('JSON.stringify({on: tp.on, loopV: tp.loopV, row0: tp.row0, arm: loopArm})'); const o = JSON.parse(s); return o.on && o.loopV === 'song' && o.row0 === y ? s : false; }, y0, { timeout: 15000 }); return JSON.parse(await h.jsonValue()); } catch (e) { return J(`({on: tp.on, loopV: tp.loopV, row0: tp.row0, arm: loopArm})`); } };
   try {
     await B.page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), ELECTRO); await B.page.waitForTimeout(500);
     await app(B.page, `(document.querySelectorAll('.ask').forEach(e => e.remove()), askOpen = null, $('toast').hidden = true, 1)`);
@@ -126,23 +130,22 @@ test('in a real page: LP.SEL on, STOP, the pad PLAY loops the same rows; off, it
     const rows = await J(`(() => { const r = []; for (let y = 0; y < 256 && r.length < 3; y++) if (S.song[y].some(v => v >= 0)) r.push(y); return r; })()`);
     const y0 = rows[0], y1 = rows[1]; assert.ok(rows.length >= 2, 'the demo song has two rows with blocks');
     await app(B.page, `tStop(true), go('song'), selA = {x:0, y:${y0}, v:'song'}, cs.song.x = 0, cs.song.y = ${y1}, draw()`);
-    await app(B.page, `lpSelPlay(), 1`); await B.page.waitForTimeout(1200);
+    await app(B.page, `lpSelPlay(), 1`); await playing(true); await B.page.waitForTimeout(300);
     let r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, lock: lsLock, arm: loopArm, row0: tp.row0})`);
     assert.ok(r.on && r.sel && r.lock, 'LP.SEL plays and holds'); assert.equal(r.arm.y0, y0); assert.equal(r.arm.y1, y1);
-    await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(400);
+    await app(B.page, `tStopUser(), 1`); await playing(false);
     r = await J(`({on: tp.on, sel: loopSel, lock: lsLock, arm: loopArm, lit: $('tLoopSel').classList.contains('on'), lp: document.querySelector('[data-c=lpsel]').classList.contains('on')})`);
     assert.ok(!r.on && r.sel && r.lock && r.arm.y0 === y0 && r.arm.y1 === y1, 'STOP leaves LOOP SEL on, locked, with its rows'); assert.ok(r.lit && r.lp, 'its buttons stay lit while stopped');
     // the pad's PLAY on another screen (the folded phone with the FX screen up): loops the same rows
     for (const scr of ['fx', 'mixer', 'song']) {
       await app(B.page, `go('${scr}'), 1`);
-      await app(B.page, `press('play'), 1`); await B.page.waitForTimeout(1200);
-      r = await J(`({on: tp.on, loopV: tp.loopV, row0: tp.row0, arm: loopArm})`);
-      assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, scr + ': the pad PLAY loops the held rows from the first'); assert.equal(r.arm.y1, y1);
-      await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(300);
+      await app(B.page, `press('play'), 1`); r = await looping(y0);
+      assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, scr + ': the pad PLAY loops the held rows from the first ' + JSON.stringify({r, y0, y1})); assert.equal(r.arm.y1, y1);
+      await app(B.page, `tStopUser(), 1`); await playing(false);
     }
     // the control bar's Play (playPatLoop) and the header Play loop the same rows
-    await app(B.page, `playPatLoop(), 1`); await B.page.waitForTimeout(1000); r = await J(`({on: tp.on, loopV: tp.loopV, row0: tp.row0})`); assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, 'control bar Play'); await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(300);
-    await app(B.page, `$('tSong').click(), 1`); await B.page.waitForTimeout(1000); r = await J(`({on: tp.on, loopV: tp.loopV, row0: tp.row0})`); assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, 'header Play'); await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(300);
+    await app(B.page, `playPatLoop(), 1`); r = await looping(y0); assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, 'control bar Play'); await app(B.page, `tStopUser(), 1`); await playing(false);
+    await app(B.page, `$('tSong').click(), 1`); r = await looping(y0); assert.ok(r.on && r.loopV === 'song' && r.row0 === y0, 'header Play'); await app(B.page, `tStopUser(), 1`); await playing(false);
     // the native engine is sent the same loop range (a stub client that takes the PLAY)
     await app(B.page, `(window.__nat = [], window.__thunderClient = {on:true, can:() => true, start:(m, o) => { window.__nat.push({m, loop:o.loop && {y0:o.loop.y0, y1:o.loop.y1}, row:o.row}); return true; }, hush(){}, stop(){}, why:() => ''}, 1)`);
     await app(B.page, `go('fx'), press('play'), 1`);
@@ -160,7 +163,7 @@ test('in a real page: LP.SEL on, STOP, the pad PLAY loops the same rows; off, it
     r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, lock: lsLock, arm: loopArm, same: tp.seq.__same})`); assert.ok(r.on && r.loopV === 'song' && r.sel && r.lock, 'on, mid-play, still playing'); assert.equal(r.arm.y0, y0); assert.equal(r.arm.y1, y1); assert.equal(r.same, 1, 'not restarted');
     await B.page.waitForTimeout(2500); r = await J(`tp.pos.filter(Boolean).map(p => p.row)`); assert.ok(r.every(x => x >= y0 && x <= y1), 'the tracks stay inside the rows: ' + r);
     await app(B.page, `lpSelPlay(), 1`); await B.page.waitForTimeout(300);
-    r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, same: tp.seq.__same})`); assert.ok(r.on && !r.loopV && !r.sel && r.same === 1, 'off, mid-play: plays on'); await app(B.page, `tStopUser(), 1`); await B.page.waitForTimeout(300);
+    r = await J(`({on: tp.on, loopV: tp.loopV, sel: loopSel, same: tp.seq.__same})`); assert.ok(r.on && !r.loopV && !r.sel && r.same === 1, 'off, mid-play: plays on'); await app(B.page, `tStopUser(), 1`); await playing(false);
     // a new song clears it
     await app(B.page, `tStop(true), go('song'), selA = {x:0, y:${y0}, v:'song'}, cs.song.y = ${y1}, lpSelPlay(), 1`); await B.page.waitForTimeout(800); await app(B.page, `tStopUser(), 1`);
     assert.equal(await J(`loopSel`), true); await app(B.page, `setSong(freshSong(), 'x'), 1`); await B.page.waitForTimeout(300);

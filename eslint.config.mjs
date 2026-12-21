@@ -4,7 +4,7 @@ import globals from 'globals';
 const rules = { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'no-fallthrough': 'error', 'no-dupe-else-if': 'error', 'no-self-assign': 'error' };
 const pageGlobals = { ...globals.browser,
   tpLog: 'readonly', tpLogs: 'readonly',                     // the first inline script puts these on window (index.html, the logger)
-  PsynCore: 'readonly', LxrCore: 'readonly', WavesDSP: 'readonly',   // classic scripts the page loads before the app (pump synth, lxr, waves)
+  PsynCore: 'readonly', LxrCore: 'readonly', WavesDSP: 'readonly', FMI: 'readonly',   // classic scripts the page loads before the app (pump synth, lxr, waves)
   S: 'readonly',   // the ENGINE block also runs in the render worker, whose glue declares S; on the page those reads are try-guarded
   PAGE_USE: 'readonly', PAGE_EXAMPLES: 'readonly', TRK_N: 'readonly' };   // waves / chains: optional per-page names, read behind typeof checks
 export default [
