@@ -56,6 +56,7 @@ struct RenderJobState {
   RenderSpec spec;
   thunder_live_render_snap* snap = nullptr;
   std::atomic<bool> cancel{false};
+  std::atomic<bool> ended{false};   // set just before the job's final event is queued: a cancel after that is "no such render" (running_ drops a little later, after the snapshot is freed: slow under ASan)
   ~RenderJobState() { thunder_live_render_snap_free(snap); }
 };
 
@@ -210,7 +211,7 @@ std::string RenderJobs::poll() {
 bool RenderJobs::cancel(int64_t rid) {
   std::shared_ptr<RenderJobState> st;
   { std::lock_guard<std::mutex> g(m_); st = cur_; }
-  if (!st || !running_.load() || (rid >= 0 && st->spec.rid != rid)) return false;
+  if (!st || !running_.load() || st->ended.load() || (rid >= 0 && st->spec.rid != rid)) return false;
   st->cancel.store(true);
   return true;
 }
@@ -433,6 +434,7 @@ void RenderJobs::run(std::shared_ptr<RenderJobState> st) {
   if (tf.is_open()) tf.close();
   removeQuiet(tmp);
   if (!ok) { out.close(); removeQuiet(part); }
+  st->ended.store(true);
   ev(doneJson, true);
   thunder_live_render_snap_free(st->snap); st->snap = nullptr;   // the pads' copy goes now, not when the shell next starts a render
   if (onDone) { try { onDone(S, ok, "{\"t\":\"render\",\"rid\":" + std::to_string(S.rid) + "," + doneJson + "}"); } catch (...) {} }
