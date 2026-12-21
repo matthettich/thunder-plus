@@ -290,7 +290,7 @@ class FxHost {
     bool on = true, gset = false, zz = false, nn = false;
     double g = 0, zq = 0, rvDry = 1, rvWet = 0;
     double gq = 0, gm = 1; bool gz = false;   // IDLE GATE (19 Dec): silent-input samples counted, the fade-out gain, resting (see FxHost::gateIn)
-    float gp = 0; int nh = 0;             // IDLE GATE (21 Dec): the slot's own output peak over the last 5 s of the wait; the notes of NOTES FROM it holds
+    float gp = 0; int nh = 0; bool tpl = false;             // IDLE GATE (21 Dec): the slot's own output peak over the last 5 s of the wait; the notes of NOTES FROM it holds
     double xg = 1;                        // SWAP FADE: the slot's weight against its dry input (0 -> 1 after a commit made it fresh while sounding)
     int xw = 0;                           // SWAP FADE: samples the ramp waits first: a fresh pump slot's latency (its output is silence until its own delay line has filled)
     float lip = 0, lop = 0;

@@ -383,6 +383,7 @@ void FxHost::pumpRun(Slot& s, int n) {
     // (build 616) up: the sound reaches this slot that much late, so its song position is that much earlier (a GATE after CALM closed 2048 samples early)
     const double lag = u.up * tempo_ / 60 / sr_, pp = ppq_ == ppq_ && ppq_ != 0 ? ppq_ : 0;   // (this.ppq || 0)
     pump::transport(u.h, tempo_, playing_ ? jsMax(0, pp - lag) : 0, playing_ ? 1 : 0);
+    if (s.tpl && !playing_) s.nh = 0; s.tpl = playing_;   // IDLE GATE: STOP ends the notes the song held (a note with no end never sends its note-off), as the worklet
     if (pqn_) { const double end = t0_ + n / sr_;
       for (int j = 0; j < pqn_; j++) { const PumpMidi m = pq_[j]; if (m.at >= end) break;
         if (m.slot == s.slot) {
