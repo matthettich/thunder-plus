@@ -112,7 +112,7 @@ class ChipLive {
       this.flush();
     }
   }
-  hush() { const c = this.cfg; if (!c) return; this.cfg = null; this.configure(c); }   // the chip reset to silence with the same patch (STOP on a patch that never dies away)
+  hush() { const c = this.cfg; if (!c) return; this.cfg = null; this.configure(c); this.dcx = 0; this.dcy = 0; }   // the chip reset to silence with the same patch (STOP on a patch that never dies away)
   // ---- voices ----
   alloc() {
     let best = -1, bt = Infinity;
@@ -249,7 +249,7 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       if (n > 4096) { L.fill(0); if (R !== L) R.fill(0); return true; }
       let ne = 0; const evS = this.evS, evK = this.evK;
       if (this.next) { const c = this.next, hard = !chip.cfg || chip.cfg.sig !== c.sig; this.next = null; chip.configure(c); this.f0 = c.f0;
-        if (hard) for (let j = 0; j < this.nl; j++) if (this.lg[j]) { evS[ne] = 0; evK[ne++] = j * 2 + 1; } }   // (review, 21 Dec) an edit that resets the chip (2-op to 4-op, the Chip row) left held notes silent: they strike again
+        if (hard) for (let j = 0; j < this.nl; j++) if (this.lg[j] && psAt(P[LN_G[j]], 0) >= 0.5) {   /* (only a lane whose gate is still up at this block's first frame: one released right now would be struck with no note-off to follow) */ evS[ne] = 0; evK[ne++] = j * 2 + 1; } }   // (review, 21 Dec) an edit that resets the chip (2-op to 4-op, the Chip row) left held notes silent: they strike again
       if (!chip.cfg) { L.fill(0); if (R !== L) R.fill(0); return true; }
       const f0 = chip.cfg.f0, mono = this.mono, nl = this.nl;
       // the lanes' note-ons and note-offs in this block (a lane that did not change costs a compare)

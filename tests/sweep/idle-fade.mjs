@@ -42,7 +42,7 @@ try {
   const players = [
     ['a take playing back', `RCD.take = {data:${tone}, sr:48000}; RCD.sel = null; RCD.cursor = 0; rcdPlay(); 1`, '!!rcdPrev'],
     ['a sample browser audition', `smbRows = () => [{name:'t'}]; smbOpen = async () => ({buf:stBuf(ctx, ${tone}, null, 48000)}); SMB.sel = 0; SMB.ui = {}; smbAudition(0); 1`, '!!SMB.prev'],
-    ['a preset preview', `renderAsync = async () => ({data:${tone}, data2:null}); previewVoice(kit.voices[0]); 1`, '!!pbPreview']];
+    ['a preset preview', `renderAsync = async (v, sr) => ({data:Float32Array.from({length:(sr || 48000) * 5}, (_, i) => 0.05 * Math.sin(i / 20)), data2:null}); previewVoice(kit.voices[0]); 1`, '!!pbPreview']];
   for (const [name, start, on] of players){
     await fresh(); await app(page, start); await wait(3500);
     say(await app(page, on) === true && await gain() > 0.8 && await app(page, 'idleFaded') === false, `never during ${name}: ${await gain()}`);

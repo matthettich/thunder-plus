@@ -23583,7 +23583,7 @@ class ThunderFx extends AudioWorkletProcessor {
       if (s.bi >= 0 && s.bi < nn) v[s.bi] = s.byp ? 1 : 0;
       P.pump_commit(s.pu); s.dirty = false; }
     if (s.cr){   // …PUMP CREATIVE: the song's tempo and position, and the notes of NOTES FROM that fall in this block
-      const T = this.mctx.transport, lag = (s.up || 0) * T.tempo / 60 / sampleRate; P.pump_transport(s.pu, T.tempo, T.playing ? Math.max(0, (this.ppq || 0) - lag) : 0, T.playing ? 1 : 0);   /* (build 616) s.up: the latency of the pump slots before this one: the sound reaches it that much late, so its song position is that much earlier (a GATE after CALM closed 2048 samples early) */
+      const T = this.mctx.transport, lag = (s.up || 0) * T.tempo / 60 / sampleRate; P.pump_transport(s.pu, T.tempo, T.playing ? Math.max(0, (this.ppq || 0) - lag) : 0, T.playing ? 1 : 0); if (s.tpl && !T.playing) s.nh = 0; s.tpl = !!T.playing;   /* IDLE GATE: STOP ends the notes the song held (a note with no end never sends its note-off, and the slot would never rest again) */   /* (build 616) s.up: the latency of the pump slots before this one: the sound reaches it that much late, so its song position is that much earlier (a GATE after CALM closed 2048 samples early) */
       const q = this.pq;
       if (q && q.length){ const end = currentTime + n / sampleRate;
         for (let j = 0; j < q.length; j++){ const m = q[j]; if (m[1] >= end) break;

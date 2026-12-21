@@ -50,7 +50,7 @@ Sizes are lead-plus-agents working days for web and native together, with tests;
 | F-2 One patch module | Edit ops, adjacency with Send / Receive resolved, reachability: one pure file used by the host page, both editors and the worklets. Removes the ten page walkers. | 3 to 5 |
 | F-3 One module descriptor | Ports, parameters, scope, UI and text for a type declared once; the editor and the native generator read it. Today a parameter list is hand-typed three times. | 5 to 8 |
 | F-4 One editor | `chains/index.html` and `waves/index.html` are about 88% the same by hand. Merge the identical 477 functions into the shared block, a group at a time. | 5 to 8 |
-| F-5 One pitch scale | Pick the scale for control cables (keep the shared one), convert at Host In / VCO / String, migrate old patches by version. Fixes M-a. Sound-changing only for patches that relied on the fault. | 2 |
+| F-5 One pitch scale | Pick the scale for control cables (keep the shared one), convert at every semitone endpoint (sources: Host In, the …waves sequencer; sinks: VCO, FM, Additive, String and the two macro-oscillator modules), migrate old patches by version. Fixes M-a. Sound-changing only for patches that relied on the fault. | 2 |
 
 F-1 and F-2 are also stage 2 of the code-quality plan. F-3 and F-4 are its stage 4. They are listed here because the modular work multiplies their value: every item below touches module definitions or the editor.
 
