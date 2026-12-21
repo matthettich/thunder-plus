@@ -179,7 +179,7 @@ function effect(type, id, params, map, cost, wetAt){
   return {
     type, scope:'mono', cost: cost || 1, effect:true,
     inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' }, params,
-    create(sr){ const x = WASM.tfxX; if (!x) return { h:-1 }; const h = x.tfx_new(id, sr); return { h, x }; },
+    create(sr){ const x = WASM.tfxX; if (!x) return { h:-1 }; const h = x.tfx_new(id, id === 20 ? Math.min(sr, 48000) : sr); return { h, x }; },   // SPACE (20): delay lines sized for 48 kHz (above it the reverb never died away)
     destroy(st){ if (st.x && st.h >= 0) st.x.tfx_free(st.h); },
     process(st, io, ctx){
       const L0 = io.in.in, R0 = linked(io, 'inR') ? io.in.inR : io.in.in;
@@ -207,7 +207,7 @@ function effect(type, id, params, map, cost, wetAt){
       if (st.buf !== x.memory.buffer){ st.buf = x.memory.buffer; st.P = new Float32Array(st.buf, x.tfx_params(st.h), 12); st.L = new Float32Array(st.buf, x.tfx_l(), 128); st.R = new Float32Array(st.buf, x.tfx_r(), 128); }   // the memory grew inside process
       const L2 = st.L, R2 = st.R;
       let bad = false; for (let i = 0; i < ctx.block; i++){ const a = L2[i], b = R2[i]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
-      if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
+      if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, id === 20 ? Math.min(ctx.sr, 48000) : ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
       if (wm >= 0){ const [dg, wg] = rvMix(wm, RVO), oL = io.out.out, oR = io.out.outR; for (let i = 0; i < ctx.block; i++){ oL[i] = L0[i] * dg + L2[i] * wg; oR[i] = R0[i] * dg + R2[i] * wg; } return; }
       cpTo(io.out.out, 0, L2, 0, ctx.block); cpTo(io.out.outR, 0, R2, 0, ctx.block);
     }

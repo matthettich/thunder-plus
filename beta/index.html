@@ -4418,7 +4418,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=53"></script>
+<script src="waves/waves-worklet.js?v=54"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
 <script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
@@ -5152,7 +5152,7 @@ function clCfg(V, L){
     o.vmap = o.four ? CL_FOUR : CL_N(18); o.gain = 0.5 * 8 / Math.sqrt(nc || 1); }
   else if (t === 'nkopn2'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nko', fam:'opn', initArg:0, dac:Math.max(0, Math.min(2, L.nDac | 0)), rate:NKO_RATE, regs:nkoRegs(L, 0), flush:true, vmap:CL_N(6), id:0});
     o.gain = 0.9 * (32768 / 768) * 0.5 / Math.sqrt(nc); }
-  else if (t === 'nkopm'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nkm', fam:'opm', initArg:(+L.mChp | 0) ? 1 : 0, dac:(+L.mDac | 0) ? 1 : 0, rate:NKM_RATE, regs:nkmRegs(L), tch:NKM_CH, flush:true, vmap:CL_N(8), id:0});
+  else if (t === 'nkopm'){ nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(o, {mod:'nkm', fam:'opm', initArg:(+L.mChp | 0) ? 1 : 0, dac:(+L.mDac | 0) ? 1 : 0, rate:NKM_RATE, regs:nkmRegs(L), tch:NKM_CH, flush:true, vmap:(+L.mNoi | 0) ? [NKM_CH] : CL_N(8), id:0});   /* (review, 21 Dec) Noise replaces operator 4 of channel 8 only: live, 7 of 8 voices of a noise patch played a tone. One voice, on that channel, as the render */
     o.gain = 0.9 * (32768 / 8176) * 0.5 / Math.sqrt(nc); }
   else {   // ymfm: one module for every chip
     const ym = {mod:'ymf', ymfm:true, flush:false};
@@ -5160,11 +5160,11 @@ function clCfg(V, L){
       Object.assign(ym, {fam:'opl', id, initArg:id, regs:ymoRegs(L, c), four:id === YM_ID.opl3 && C.n === 4, dac:(L.oDac | 0) ? 1 : 0}); ym.vmap = ym.four ? CL_FOUR : CL_N(c < 2 ? 9 : 18); }
     else if (t === 'ymopll'){ Object.assign(ym, {fam:'opll', id:YM_ID.opll, initArg:YM_ID.opll, regs:ymlRegs(L), dac:0, vmap:CL_N(9)}); }
     else if (t === 'ymopn'){ const c = ymnChip(L), id = YM_ID.opn + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; Object.assign(ym, {fam:'opn', id, initArg:id, regs:ymnRegs(L, c), tch:YMN_CH[c], dac:(L.ynD | 0) ? 1 : 0, vmap:CL_YMN_VMAP[c]}); }
-    else { const c = ymmChip(L), id = YM_ID.opm + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; const regs = ymmRegs(L, c); Object.assign(ym, {fam:'opm', id, initArg:id, regs, tch:NKM_CH, opz:c === 1, alg:(regs.find(q => q[0] === 0x20 + NKM_CH) || [0, 0])[1], dac:(L.mDac | 0) ? 1 : 0, vmap:CL_N(8)}); }
+    else { const c = ymmChip(L), id = YM_ID.opm + c; nc = NKO_CARRIERS[nkoAlg(L.a)]; const regs = ymmRegs(L, c); Object.assign(ym, {fam:'opm', id, initArg:id, regs, tch:NKM_CH, opz:c === 1, alg:(regs.find(q => q[0] === 0x20 + NKM_CH) || [0, 0])[1], dac:(L.mDac | 0) ? 1 : 0, vmap:(+L.mNoi | 0) ? [NKM_CH] : CL_N(8)}); }
     ym.rate = YM_RATES[ym.id]; ym.gain = YM_LV[ym.id] * 0.5 / Math.sqrt(nc || 1); Object.assign(o, ym); }
   o.sig = [o.mod, o.fam, o.initArg, o.id, o.four ? 1 : 0, o.vmap.join(',')].join(':');
   o.f0 = BASE * Math.pow(2, ((+V.tune || 0) + (+L.tune || 0) + (+L.fine || 0) / 100) / 12);   // Hz at C-4, as the pad's render plays it (pitchReadout)
-  const lv = L.level == null ? 1 : +L.level;
+  const lv = L.level == null ? 1 : (+L.level - +L.level === 0 ? +L.level : 1);
   o.out = 0.7 * lv * lv * Math.pow(10, (+V.level || 0) / 20);   // the layer's gain (level squared, as renderLayer) and the pad's Level; 0.7: room for chords on the chip's own mix
   o.nv = o.vmap.length;
   return o;
@@ -6171,7 +6171,7 @@ function chunked(a, chunk, inPtr, proc, outPtrs){
 }
 let TX = null;
 function txRun(f, a, sr){
-  const d = FX[f.type], x = TX.exports, h = x.tfx_new(d.tx, sr); if (h < 0) return a;
+  const d = FX[f.type], x = TX.exports, h = x.tfx_new(d.tx, d.tx === 20 ? Math.min(sr, 48000) : sr); if (h < 0) return a;   /* SPACE (20): its delay lines are sized for 48 kHz; above that they left their buffers and the reverb never died away (review, 21 Dec) */
   const out = new Float32Array(a.length);
   try {
     const p = new Array(12).fill(0); d.map(f, sr).forEach((v, i) => p[i] = v);
@@ -10233,7 +10233,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=49';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=50';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10368,7 +10368,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=53', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=54', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -14510,11 +14510,11 @@ function stopPreview(){ if (pbPreview){ try { pbPreview.stop(); } catch(e){} pbP
 async function previewVoice(v, btn){
   audio(); stopPreview(); if (btn) btn.classList.add('busy');
   try {
-    const sr = padSR(), hold = isSyn(cur) ? (v.len || 0) : 0; let data;
+    const sr = padSR(), hold = isSyn(cur) ? (v.len || 0) : 0; let data, data2;
     if (v.engine === 'sf'){ toast('SoundFont presets can’t preview. Put one on a pad and play it.'); return; }
-    try { data = (await renderAsync(v, sr, hold, false)).data; } catch(e){ data = renderVoice(v, sr, null, hold); }
+    try { const r = await renderAsync(v, sr, hold, false); data = r.data; data2 = r.data2; } catch(e){ data = renderVoice(v, sr, null, hold); data2 = data && data.r; }
     if (!data || !data.length) return;
-    stopPreview(); const b = ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
+    stopPreview(); const b = stBuf(ctx, data, data2 || null, sr); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
 }
 /* ENGINE-AWARE PRESETS (owner, 19 Dec: "too easy to accidentally change pad presets to the wrong engine"): the engine a Pad preset puts on the pad
@@ -18596,6 +18596,8 @@ function skinFrame(f){
     else if (s) s.remove();
   } catch(e){}
 }
+/* An editor frame's clicks, keys, wheel and touches never reach this window: they are input too (fade out when idle). On each load of the frame. */
+function idleFrame(f){ try { idleListen(f.contentWindow); } catch(e){ tpLog('idle fade', e); } }
 function skinFrames(){ try { skinFrame(WV.frame); skinFrame(CH.frame); } catch(e){} }
 for (const sk of SKINS){
   const b = el('button', 'skin'); b.type = 'button'; b.dataset.id = sk.id; b.setAttribute('role', 'radio');
@@ -18987,7 +18989,7 @@ async function smbOpen(row){
 function smbStop(){ if (SMB.prev){ try { SMB.prev.stop(); } catch(e){} SMB.prev = null; } }
 async function smbAudition(i){
   const row = smbRows()[i]; if (!row) return; smbStop();
-  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.start(); SMB.prev = src; }
+  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; }
   catch(e){ toastErr('Couldn’t read ' + row.name); }
 }
 async function smbLoad(i){
@@ -20128,15 +20130,15 @@ function clkFrom(src){
 }
 function onMidi(e, src){
   const [st, d1, d2] = e.data; if (!st) return;
-  idleFadeWake();   // FADE OUT WHEN IDLE: any MIDI message is input
   src = src || '';
-  if (st >= 0xF8){ if (st !== 0xFE && st !== 0xFF && clkFrom(src)) clkIn(st, e.timeStamp || performance.now()); return; }   // clock, Start, Continue, Stop
+  if (st >= 0xF8){ if (st !== 0xFE && st !== 0xFF && clkFrom(src)){ if (st === 0xFA || st === 0xFB) idleFadeWake(); clkIn(st, e.timeStamp || performance.now()); } return; }   // clock, Start, Continue, Stop
   if (st === 0xF2){ if (clkFrom(src)) mx.inSpp = (d1 & 127) | ((d2 & 127) << 7); return; }   // Song Position Pointer (16ths), for Continue
   if (st >= 0xF0) return;   // system exclusive and the rest: nothing here uses them
   // NOTES IN: only the input and channel picked in Settings → MIDI play notes and move knobs.
   if (midi.inId && src !== midi.inId) return;
   const ty = st & 0xf0, ch = st & 0x0f;
   if (midi.inCh >= 0 && ch !== midi.inCh) return;
+  idleFadeWake();   // FADE OUT WHEN IDLE: input is what gets this far (and Start / Continue above); not clock, active sensing or another port / channel
   if (ty === 0xb0){
     const k = ch + ':' + d1;
     if (midi.learn && midi.ccTarget){
@@ -21556,14 +21558,14 @@ function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const ha
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
-  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } },
+  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
-  save: d => { const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
+  save: d => { idleFadeWake(); const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
     // (a hand-off that only moved the view, or the first one, the editor's starter patch, is no step: review, 27 Oct)
     // (nor the hand-off as it opens)
     if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)){ undo.past.push({k:'W', j:was}); undoTrim(); undo.future = []; }
@@ -21573,7 +21575,7 @@ window.thunderWaves = {
 };
 const wvApi = () => { try { return WV.frame && WV.frame.contentWindow && WV.frame.contentWindow.wavesEmbed; } catch(e){ return null; } };
 function showWaves(){
-  if (!WV.frame){ WV.born = performance.now(); WV.frame = document.createElement('iframe'); WV.frame.title = 'waves'; WV.frame.allow = 'midi; autoplay'; WV.frame.src = 'waves/index.html'; WV.frame.addEventListener('load', () => skinFrame(WV.frame)); $('wvView').append(WV.frame); }
+  if (!WV.frame){ WV.born = performance.now(); WV.frame = document.createElement('iframe'); WV.frame.title = 'waves'; WV.frame.allow = 'midi; autoplay'; WV.frame.src = 'waves/index.html'; WV.frame.addEventListener('load', () => { skinFrame(WV.frame); idleFrame(WV.frame); }); $('wvView').append(WV.frame); }
   else { const a = wvApi(); if (a) a.resume(); }
   setTimeout(() => { try { WV.frame.contentWindow.focus(); } catch(e){} }, 0);   // keys go to waves, not the pads
 }
@@ -21634,6 +21636,7 @@ window.thunderChains = {
   load: () => S.chainPatch ? JSON.parse(JSON.stringify(S.chainPatch)) : null,
   save: d => {
     if (CH.dropping) return;
+    idleFadeWake();   // an edit in the editor is input (fade out when idle)
     // ONE UNDO: a hand-off that only moved the view (or saved its time), or the first (the starter patch), is no step
     if (!S.chainPatch || patchKey(S.chainPatch) === patchKey(d) || (CH.born && performance.now() - CH.born < 3000)) undoQuiet = true;
     const had = !!S.chainPatch, before = chainsAutoTracks(); S.chainPatch = d;
@@ -21643,6 +21646,7 @@ window.thunderChains = {
   /* A single slider: update the patch and push JUST that param to the live engines.
      No structural diff, no native-FX rebuild — smooth while dragging. */
   param(id, name, value){
+    idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
     const before = name === 'track' ? chainsAutoTracks() : null;
     const m = d.modules.find(x => x.id === id); if (m) (m.params = m.params || {})[name] = value;
@@ -21665,6 +21669,7 @@ window.thunderChains = {
      the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded. */
   mod(op){
     if (CH.dropping || !S.chainPatch || !op) return;
+    idleFadeWake();
     const before = chainsAutoPairs(chainsTracks());
     patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveS();
     if (rt && rt.pl){
@@ -21692,7 +21697,7 @@ let chMeterWanted = false;
 function chainsTelemetry(full){ try { if (rt) for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send({target:'chains-host', op:'telemetry', value:full ? true : 'load'}); } catch(e){} }
 function showChains(){
   chMeterWanted = true; chainsTelemetry(true);
-  if (!CH.frame){ CH.born = performance.now(); CH.frame = document.createElement('iframe'); CH.frame.title = 'chains'; CH.frame.allow = 'midi; autoplay'; CH.frame.src = 'chains/index.html'; CH.frame.addEventListener('load', () => skinFrame(CH.frame)); $('chView').append(CH.frame); }
+  if (!CH.frame){ CH.born = performance.now(); CH.frame = document.createElement('iframe'); CH.frame.title = 'chains'; CH.frame.allow = 'midi; autoplay'; CH.frame.src = 'chains/index.html'; CH.frame.addEventListener('load', () => { skinFrame(CH.frame); idleFrame(CH.frame); }); $('chView').append(CH.frame); }
   else { const a = chApi(); if (a) a.resume(); }
   setTimeout(() => { try { CH.frame.contentWindow.focus(); } catch(e){} }, 0);   // keys go to chains, not the pads
 }
@@ -23459,6 +23464,7 @@ const hasTail = A => (A || []).some(f => f && f.on && TAILS.has(f.type));
 const hasTailAny = A => (A || []).some(f => f && TAILS.has(f.type));
 
 const TFX_SRC = `
+const tfxSr = t => t === 20 ? Math.min(sampleRate, 48000) : sampleRate;   /* SPACE (20): its delay lines are sized for 48 kHz; at 88.2 / 96 kHz they left their buffers and the reverb never died away (review, 21 Dec) */
 /* HOT, NOT BROKEN (sweep, 4 Nov; owner: effects "cut out instead of clipping"): a pump effect or a chains-style module whose
    output went past ±8 was started afresh every block, so a loud signal through a lot of Output or Makeup gain was heard
    as dropouts. Now only a real runaway does that: a NaN, an infinity, or a sample past ±64 (+36 dB over full scale, more
@@ -23577,11 +23583,11 @@ class ThunderFx extends AudioWorkletProcessor {
       if (s.bi >= 0 && s.bi < nn) v[s.bi] = s.byp ? 1 : 0;
       P.pump_commit(s.pu); s.dirty = false; }
     if (s.cr){   // …PUMP CREATIVE: the song's tempo and position, and the notes of NOTES FROM that fall in this block
-      const T = this.mctx.transport, lag = (s.up || 0) * T.tempo / 60 / sampleRate; P.pump_transport(s.pu, T.tempo, T.playing ? Math.max(0, (this.ppq || 0) - lag) : 0, T.playing ? 1 : 0);   /* (build 616) s.up: the latency of the pump slots before this one: the sound reaches it that much late, so its song position is that much earlier (a GATE after CALM closed 2048 samples early) */
+      const T = this.mctx.transport, lag = (s.up || 0) * T.tempo / 60 / sampleRate; P.pump_transport(s.pu, T.tempo, T.playing ? Math.max(0, (this.ppq || 0) - lag) : 0, T.playing ? 1 : 0); if (s.tpl && !T.playing) s.nh = 0; s.tpl = !!T.playing;   /* IDLE GATE: STOP ends the notes the song held (a note with no end never sends its note-off, and the slot would never rest again) */   /* (build 616) s.up: the latency of the pump slots before this one: the sound reaches it that much late, so its song position is that much earlier (a GATE after CALM closed 2048 samples early) */
       const q = this.pq;
       if (q && q.length){ const end = currentTime + n / sampleRate;
         for (let j = 0; j < q.length; j++){ const m = q[j]; if (m[1] >= end) break;
-          if (m[0] === s.slot){ P.pump_midi(s.pu, Math.max(0, Math.min(n - 1, Math.round((m[1] - currentTime) * sampleRate))), m[2], m[3], m[4]); q.splice(j--, 1); } } }   /* (notes are not shifted by s.up: they are booked a block ahead at most; left as it was) */
+          if (m[0] === s.slot){ P.pump_midi(s.pu, Math.max(0, Math.min(n - 1, Math.round((m[1] - currentTime) * sampleRate))), m[2], m[3], m[4]); { const st = m[2] & 0xF0; if (st === 0x90 && m[4] > 0) s.nh = (s.nh | 0) + 1; else if (st === 0x80 || st === 0x90) s.nh = s.nh > 0 ? s.nh - 1 : 0; else if (st === 0xB0 && (m[3] === 120 || m[3] === 123)) s.nh = 0; this.gateOff(s); } q.splice(j--, 1); } } }   /* IDLE GATE (review, 21 Dec): a note of NOTES FROM is input too (s.nh: the notes it holds); the gate used to zero the slot about 10 ms into each note */   /* (notes are not shifted by s.up: they are booked a block ahead at most; left as it was) */
     }
     if (s.pso && s.pso.length && ((s.psN = (s.psN | 0) + 1) % 192) === 0){   // …PUMP STATE: about twice a second, has the plugin changed its own (MASTER learned)?
       for (const key of s.pso) try { const tx = this.pumpStateGet(P, s, key); if (tx !== s.psIn[key]){ s.psIn[key] = tx; this.port.postMessage({pst:[[s.slot, s.key, key, tx]]}); } } catch (e){} }
@@ -23679,7 +23685,7 @@ class ThunderFx extends AudioWorkletProcessor {
         const q = c.p; s.dp = c.t === 99 ? {bits:q[0], rate:q[1], noise:q[2], color:q[3], follow:q[4], dry:q[5], wet:q[6]} : {note:q[0], chord:q[1], mode:q[2], decay:q[3], bright:q[4], spread:q[5], mix:q[6]};
         s.on = on; s.slot = slot; next.push(s); continue;
       }
-      if (i >= 0){ s = old[i]; old.splice(i, 1); if (s.h < 0){ s.h = x.tfx_new(c.t, sampleRate); if (s.h < 0) continue; } } else { const h = x.tfx_new(c.t, sampleRate); if (h < 0) continue; s = {key:c.key, h}; }
+      if (i >= 0){ s = old[i]; old.splice(i, 1); if (s.h < 0){ s.h = x.tfx_new(c.t, tfxSr(c.t)); if (s.h < 0) continue; } } else { const h = x.tfx_new(c.t, tfxSr(c.t)); if (h < 0) continue; s = {key:c.key, h}; }
       // REVERB MIX: Galactic (8), Space (20) and Room (24) run fully wet; slotRun blends them with rvMix
       s.t = c.t; s.wi = c.t === 8 ? 4 : c.t === 20 ? 7 : c.t === 24 ? 3 : -1; s.p = c.p;
       if (s.wi >= 0){ s.wm = c.p[s.wi]; s.p = c.p.slice(); s.p[s.wi] = 1; s.rv = rvMix(s.wm); }
@@ -23702,7 +23708,7 @@ class ThunderFx extends AudioWorkletProcessor {
       // On or off: the slot's own setting, unless an FXO switch is holding it. Changes fade over 5 ms.
       const sv = s.slot >= 0 && s.slot < 8 ? swv[s.slot] : -1, tg = (sv < -0.5 ? s.on : sv > 0.5) ? 1 : 0;
       // …PUMP: on / off is the plugin's own bypass (latency-matched, crossfaded), so the timing never jumps; METER just stops
-      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ const gs = s.clk || pqOn ? 0 : this.gateIn(s, n, tr); if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); } } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
+      if (s.pu !== undefined){ if (sv >= -0.5) s.fxo = true; if (!this.pumpRest(s, n, tr, tg, pqOn)){ if (s.byp !== !tg){ s.byp = !tg; s.dirty = true; s.zq = 0; s.zz = false; } if (!(s.bi < 0 && s.byp)){ const gs = s.clk || pqOn || s.nh > 0 ? 0 : this.gateIn(s, n, tr); if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (s.clk || pqOn) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); else if (gs === 3) this.gateLv(s, n); } } } if (meter && this.lvl && tg && s.slot >= 0 && s.slot < 8){ const a = this.pk(n); if (a > this.lvlP[s.slot]) this.lvlP[s.slot] = a; } return; }
       if (s.g === undefined) s.g = tg;
       if (!tg && s.g <= 0){ if (s.js && s.js.feed){ tr.sw = sv; s.js.feed(this.L, this.R, n, tr); } return; }
       const fade = s.g !== tg; if (fade){ this.dL.set(this.L); this.dR.set(this.R); }
@@ -23711,7 +23717,7 @@ class ThunderFx extends AudioWorkletProcessor {
       if (lvm){ const a = this.pk(n); if (!(s.lip > a)) s.lip = a; }
       if (fade){ s.zz = false; s.zq = 0; }   // a forced run must not leave the slot asleep (review, #130)
       const gs = fade ? this.gateOff(s) : this.gateIn(s, n, tr);   // IDLE GATE: a slot whose input has been silent for a long time with the clock stopped fades out and rests, whatever it is still making (noise, DC, a feedback loop)
-      tr.sw = sv; if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); }   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
+      tr.sw = sv; if (gs === 2){ this.L.fill(0, 0, n); this.R.fill(0, 0, n); } else { if (fade || (s.js && !(s.jt === 96 || s.jt === 97 || s.jt === 98))) this.slotRun(s, n, tr); else this.slotNap(s, n, tr); if (gs === 1) this.gateRamp(s, n); else if (gs === 3) this.gateLv(s, n); }   // (the tempo-locked cores keep their own time and rings, and the Vintage sampler and Degrade make their own noise: they always run; Pitch delay, Pitch reverb and the Resonator nap like the rest)
       if (lvm){ const a = this.pk(n); if (!(s.lop > a)) s.lop = a; }
       if (fade){ const L = this.L, R = this.R, d = 1 / (sampleRate * 0.005); let g = s.g;
         for (let k = 0; k < n; k++){ g = tg ? Math.min(1, g + d) : Math.max(0, g - d); L[k] = this.dL[k] + (L[k] - this.dL[k]) * g; R[k] = this.dR[k] + (R[k] - this.dR[k]) * g; }
@@ -23852,20 +23858,28 @@ class ThunderFx extends AudioWorkletProcessor {
      never came either. Now: with the clock stopped and this slot's INPUT under 1e-6 for 20 s (a 12 s reverb is -100 dB by then) it fades its
      output out over 1 s and rests (zeros, not run); input over 1e-6 or the clock running wakes it at once. Never for the tempo-locked cores
      (Retrigger, Step gate, Flex, Grains, Scramble, Glitch: they hold and loop by design). A playing song is never touched. */
-  gateOff(s){ s.gq = 0; if (s.gz || s.gm < 1){ s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
+  gateOff(s){ s.gq = 0; s.gp = 0; if (s.gz || s.gm < 1){ s.gz = false; s.gm = 1; s.zz = false; s.zq = 0; } return 0; }
   gateIn(s, n, tr){
     if (s.js && (s.jt === 93 || s.jt === 94 || s.jt === 95 || (s.jt >= 100 && s.jt <= 102))) return 0;
     const bp = tr.bp;
-    if (s.gm === undefined){ s.gm = 1; s.gq = 0; s.gz = false; }
+    if (s.gm === undefined){ s.gm = 1; s.gq = 0; s.gz = false; s.gp = 0; s.gn = !!((s.js && (s.jt === 99 || s.jt === 103)) || (!s.js && !s.def && s.pu === undefined && (s.t === 21 || s.t === 30)) || /vinyl|pcrush/.test(String(s.key))); }   /* gn: the effects that make their OWN sound on silence at any level (Degrade, Vintage sampler, Lo-fi, Vinyl, pump CRUSH): gated however loud */
     if (s.clk || !bp || (bp[0] >= 0 && bp[bp.length - 1] >= 0)) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
     const L = this.L, R = this.R; let ip = 0;
     for (let k = 0; k < n; k++){ const a = L[k] < 0 ? -L[k] : L[k], b = R[k] < 0 ? -R[k] : R[k]; if (a > ip) ip = a; if (b > ip) ip = b; }
     if (ip >= 1e-6) return s.gq || s.gz || s.gm < 1 ? this.gateOff(s) : 0;
-    if ((s.gq += n) < sampleRate * 20) return 0;
+    /* (review, 21 Dec) ONLY A QUIET SLOT IS GATED. The gate is for what an effect leaves behind (hiss, hum, DC, a limit cycle), not for a sound held on
+       purpose: a frozen reverb, a Hold, a delay kept in self-oscillation were cut to zero after 21 s whatever "Fade out when idle" said, and a loop
+       gated while still loud came back at full level with the next note. So the slot's own output is watched over the last 5 s of the wait (3: run,
+       then gateLv): at or above -34 dB it is left alone and looked at again 5 s later; the page's fade (the setting, user input) owns the loud ones.
+       The effects whose own noise floor can be that loud (s.gn) are gated as before. */
+    const q = (s.gq += n);
+    if (q < sampleRate * 15) return 0;
     if (s.gz) return 2;
+    if (s.gm >= 1){ if (q < sampleRate * 20) return s.gn ? 0 : 3; if (!s.gn && s.gp >= 0.02){ s.gq = sampleRate * 15; s.gp = 0; return 3; } }
     s.gm -= n / sampleRate; if (s.gm <= 0){ s.gm = 0; s.gz = true; s.zz = true; return 2; }
     return 1;
   }
+  gateLv(s, n){ const L = this.L, R = this.R; let p = s.gp; for (let k = 0; k < n; k++){ const a = L[k] < 0 ? -L[k] : L[k], b = R[k] < 0 ? -R[k] : R[k]; if (a > p) p = a; if (b > p) p = b; } s.gp = p; }
   gateRamp(s, n){ const L = this.L, R = this.R, g1 = s.gm, g0 = Math.min(1, g1 + n / sampleRate); for (let k = 0; k < n; k++){ const g = g0 + (g1 - g0) * (k + 1) / n; L[k] *= g; R[k] *= g; } }
   slotNap(s, n, tr){
     if (s.nn === undefined) s.nn = /vinyl|pcrush/.test(String(s.key));
@@ -23894,7 +23908,7 @@ class ThunderFx extends AudioWorkletProcessor {
     // Its state went bad (NaN, or a runaway): pass this block through and start the effect afresh with its settings.
     const L = this.L, R = this.R; let bad = false;
     for (let k = 0; k < n; k++){ const a = L[k], b = R[k]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
-    if (bad){ try { x.tfx_free(s.h); s.h = x.tfx_new(s.t, sampleRate); if (s.h >= 0 && s.p) new Float32Array(x.memory.buffer, x.tfx_params(s.h), 12).set(s.p); } catch (e){ s.h = -1; }
+    if (bad){ try { x.tfx_free(s.h); s.h = x.tfx_new(s.t, tfxSr(s.t)); if (s.h >= 0 && s.p) new Float32Array(x.memory.buffer, x.tfx_params(s.h), 12).set(s.p); } catch (e){ s.h = -1; }
       if (this.buf !== x.memory.buffer){ this.buf = x.memory.buffer; this.L = new Float32Array(this.buf, x.tfx_l(), 128); this.R = new Float32Array(this.buf, x.tfx_r(), 128); }
       this.L.set(this.cL); this.R.set(this.cR); return; }
     if (s.wi >= 0){ const dg = s.rv[0], wg = s.rv[1], cL = this.cL, cR = this.cR; for (let k = 0; k < n; k++){ L[k] = cL[k] * dg + L[k] * wg; R[k] = cR[k] * dg + R[k] * wg; } }   // REVERB MIX
@@ -24020,7 +24034,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=62')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=63')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -27643,9 +27657,9 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=857', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=858', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=54', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -28264,6 +28278,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden){ if (ctx) bgSusT = setTimeout(bgIdle, 20000); return; }
   if (bgSus){ bgSus = false; if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }   // (10 Nov: 'interrupted' too)
   if ((lpOn || IDLE_SLEEP) && ctx) bgSusT = setTimeout(bgIdle, bgWait());
+  if (!idleFadeT && ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50);   // the fade timer stops while the engine isn't running: armed again here
 });
 /* FADE OUT WHEN IDLE (19 Dec, owner: a track kept making a slight noise for a long time after the song stopped, and the engine's own idle sleep
    never came because it needs the master under -80 dB). aset.idleFade seconds (0 Off, 30, 60 = default, 300) after the last key, pad, touch, MIDI
@@ -28279,7 +28294,8 @@ function idleFadeWake(){
 }
 function idleFadeBump(){ clearTimeout(idleFadeT); idleFadeT = 0; if (idleFaded) idleFadeWake(); else if (ctx && aset.idleFade > 0) idleFadeT = setTimeout(idleFadeCheck, aset.idleFade * 1000 + 50); }
 function idleFadeBusy(){ try { return !!(tp.on || rendering || midi.clkIn || midiHeld.size || kb.held.size || synHeld.some(Boolean)
-  || (typeof RCD !== 'undefined' && (RCD.on || RCD.sync || RCD.mon || RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size) || sndPH.length); } catch(e){ return true; } }
+  || (typeof RCD !== 'undefined' && (RCD.on || RCD.sync || RCD.mon || RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size) || sndPH.length
+  || rcdPrev || (RCD.kv && RCD.kv.size) || SMB.prev || pbPreview); } catch(e){ return true; } }   // and the page's own players: a take, the sample browser, a preset preview (each clears itself when it ends)
 function idleFadeCheck(){
   idleFadeT = 0;
   const S_ = aset.idleFade; if (!ctx || !master || !(S_ > 0) || ctx.state !== 'running' || idleFaded) return;
@@ -28294,7 +28310,8 @@ function idleFadeCheck(){
     if (!idleFadeBusy() && !idleHold() && !bgSus){ bgSus = true; ctx.suspend().catch(() => { bgSus = false; }); }
   }, idleFadeS * 1000 + 150);
 }
-for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(ev, () => idleFadeWake(), {capture:true, passive:true});
+function idleListen(w){ for (const ev of ['keydown', 'pointerdown', 'touchstart', 'wheel']) w.addEventListener(ev, () => idleFadeWake(), {capture:true, passive:true}); }
+idleListen(window);
 /* DEVICE RECOVERY (10 Nov): the output goes away or changes (interface unplugged, the system switches its default, the computer
    sleeps and wakes) and nothing reopened it: silent until a reload. devRecover(why) is the one place that puts it right, from
    'devicechange', a context that stopped by itself, the context's 'sinkchange', a wake (a jump in the clock, the desktop app's
@@ -28491,7 +28508,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'q406ur';
+const CORE_REV = '16hcsy6';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -28501,7 +28518,7 @@ function coreLoad(){
   wkNote(ctx, 'core'); core.loading = ctx.audioWorklet.addModule(CORE_URL()).then(() => {
     const n = new AudioWorkletNode(ctx, 'thunder-core', {numberOfInputs:0, numberOfOutputs:NT + 5, outputChannelCount:[...new Array(NT).fill(2), 1, NT, NT, 1, 1]});   // + the mix outputs (coreMixT)
     n.port.onmessage = e => { try { coreMsg(e.data || {}); } catch(err){ tpLog('core message', err); } };
-    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported; now the page plays on and the next PLAY loads a fresh one
+    n.onprocessorerror = () => { tpLog('core processor', new Error('processorerror')); if (core.node !== n) return; if (tp.on && tp.core) coreFail({why:'processor error'}); else coreDrop(); };   // a dead core used to stay core.ready, silent, unreported. Playing: the page takes the song over (coreFail). Stopped: the next PLAY is Classic, the STOP after it loads a fresh core, the PLAY after that uses it
     core.node = n; core.ready = true; core.sent.clear(); coreSyncAll(); return true;
   }, err => { tpLog('core load', err); core.loading = null; toastErr('Tight timing didn’t load, so playback uses Classic.', 3500); return false; });
   return core.loading;
@@ -28780,9 +28797,10 @@ function coreFail(self){
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
   if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
   const moved = row >= 0 && mode === 'song';
-  const back = core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
+  const err = !!(self && /^error:|^processor error$/.test(self.why)); if (err) core.err = true;   // a fault in the sequencer, not the clock: no coming back this session
+  const back = !err && core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
   const went = (moved ? 'the song moved to Classic timing. ' : 'playback stopped. ') + back;
-  toast((self && self.why === 'deaf' ? 'The device couldn’t keep up, so ' : 'The audio clock went out of step, so ') + went, 5000); }
+  toast((err ? 'The tight-timing sequencer hit an error, so ' : self && self.why === 'deaf' ? 'The device couldn’t keep up, so ' : 'The audio clock went out of step, so ') + went, 5000); }
 /* THE CORE COMES BACK (12 Nov, owner's Balanced report, build 572: the phone's audio clock dipped to 0.83x and caught up at 1.4x for about
    5 s, twice in ten minutes, and was steady again each time; the watchdog rightly let go of the song, but the audio thread sequencer then
    stayed off until a reload, so the rest of the session ran on the Page sequencer). While it is off, the audio clock is compared with the
@@ -28795,6 +28813,7 @@ function coreHealStep(c, w, a){   // pure: c {hk:{w,a}|null, okN}; true when the
   const r = (a - h.a) / (w - h.w); c.okN = r > 0.97 && r < 1.03 ? (c.okN || 0) + 1 : 0;
   return c.okN >= CORE_OK_N; }
 function coreHeal(){ if (!core.bad || (core.badN || 0) >= CORE_BAD_MAX) return;
+  if (core.err) return;   // the sequencer itself threw: a steady clock does not bring it back
   if (!ctx || ctx.state !== 'running'){ core.hk = null; core.okN = 0; return; }
   if (!coreHealStep(core, performance.now() / 1000, ctx.currentTime)) return;
   core.bad = false; core.hk = null; core.okN = 0; pbLog('audio clock steady again: the audio thread sequencer is back from the next PLAY (let go ' + core.badN + '× this session)');
@@ -28916,6 +28935,7 @@ function panic(){
 }
 function tStop(quiet){
   loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
+  if (!quiet) try { for (const b of bassLive) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
   const G = (what, f) => { try { f(); } catch(e){ tpLog('STOP: ' + what, e); } };
@@ -29280,7 +29300,7 @@ let pvHoldN = 0;
 function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
   try {
     const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1) return null;
-    const live = isLivePad(I.pad);
+    const live = isLivePad(I.pad) && !isClV(kit.voices[I.pad]);   // (review, 21 Dec) the native engine has no live chips yet: its song plays the pad's render, so the keys do too (they played the page's live chip, another sound, past the native track's effects)
     if (live ? !C.livePadOk : !C.noteOnOk(I.pad)) return null;
     const chop = (I.slc | 0) > 1 || !!I.sync, ofs = +I.ofs > 0, short = isSyn(I.pad) && !hold;
     if ((chop || ofs || short) && !(C.noteChopOk && C.noteChopOk())) return null;   // build 806: a shaped note needs caps.noteChop
@@ -30628,7 +30648,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 857;
+const BUILD = 858;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41953,6 +41973,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [858, '21 Dec', ['Fixes from a review of the last week of audio work. Live chips: OPZ chords release (they rang on, also after STOP); slides, vibrato and arpeggios on OPN2 live and OPM live stay in tune and no longer click; an OPM or OPZ patch with Noise on plays noise on every note (one voice, as the chip has one noise channel); STOP silences a live chip patch that never dies away; a held note survives a Feedback, Algorithm or 2-op / 4-op change. Idle: an effect that is still loud (a frozen reverb, a Hold, a delay kept ringing) is no longer cut after 20 seconds, only the hiss and hum effects leave behind; a pump effect played from NOTES FROM is no longer cut 10 ms into each note; Fade out when idle waits for a take, a sample audition or a preset preview to finish, and counts work in the …chains and …waves screens as input. SPACE reverb dies away at 88.2 and 96 kHz (it rang for good). A …waves pad no longer drones after a patch reload while a note is held. Preset previews play in stereo.']],
   [857, '21 Dec', ['…chains and …waves on a touch screen: a cable you have picked up stays in your hand while you pan and zoom (a Cancel chip lets go), tap any module for a list of its jacks, a one-finger drag moves a selected module from anywhere on it (an unselected one pans the view), modules are wider so sliders have more travel, new modules land in free space, Fit stops at 50%, and the Flat grip gets the one-row bar.']],
   [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],
   [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
