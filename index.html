@@ -27643,7 +27643,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=856', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=857', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=53', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30628,7 +30628,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 856;
+const BUILD = 857;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -41953,6 +41953,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [857, '21 Dec', ['…chains and …waves on a touch screen: a cable you have picked up stays in your hand while you pan and zoom (a Cancel chip lets go), tap any module for a list of its jacks, a one-finger drag moves a selected module from anywhere on it (an unselected one pans the view), modules are wider so sliders have more travel, new modules land in free space, Fit stops at 50%, and the Flat grip gets the one-row bar.']],
   [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],
   [855, '18 Dec', ['Fixes from a full code review: a …waves pad no longer goes silent for good when the phone sheds a voice under load; the audio-thread sequencer hands playback back instead of dying when a song step fails; SUPPRESSOR and the limiter no longer replay a blip of old audio when switched back on; a …chains module stuck on NaN no longer rebuilds itself every block (CPU spikes); a damaged cable in a patch no longer drops the rest of the patch.']],
   [854, '17 Dec', ['More LXR sounds in the pad Presets list: LXR kicks (10), LXR toms & perc (8), LXR snares & claps (10), LXR hats (10), LXR cymbals (8), and five kits of seven pads each (LXR kit \u00b7 Electro, IDM glitch, Dark techno, Lo-fi, Minimal), after the firmware\u2019s init kit. The same single sounds are in each LXR engine card\u2019s list. Set by reasoning about the parameters, not by ear yet: tell me what to tune.']],

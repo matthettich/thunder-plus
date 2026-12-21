@@ -36,7 +36,7 @@ for (const [ed, src] of Object.entries(ED)) {
     assert.match(src, /\.row \.val\{padding:10px 0 10px 10px/);
     assert.match(src, /id="morebtn"/); assert.match(src, /id="morepop"/);
     for (const id of ['helpbtn', 'midilearn', 'selbtn', 'cpuv']) assert.ok(src.includes("'" + id + "'"), id + ' is moved, not removed');
-    assert.match(src, /@media \(max-width: 640px\)\{\s*\.bar\{flex-wrap:nowrap; gap:6px; padding:6px 8px; min-width:0; z-index:30\}/);
+    assert.match(src, /@media \(max-width: 640px\)(?:, \(pointer: coarse\) and \(max-width: 1100px\))?\{[^\n]*\n\s*\.bar\{flex-wrap:nowrap; gap:6px; padding:6px 8px; min-width:0; z-index:30\}/);
   });
   test(ed + ' T14: sections live in the view (optional view.sec), never in a module', () => {
     assert.match(src, /function secPlan\(/); assert.match(src, /view\(\)\.sec/);
