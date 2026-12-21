@@ -27,7 +27,7 @@ test('in a real page: save / load an engine, an effect and a kit preset; export 
     await app(p, `(async () => { askSheet = async (m, o) => o.list ? globalThis.__pick : o.text !== undefined ? globalThis.__txt : true; globalThis.__txt = 'Mine'; V().bass.cut = 123; await onEnginePreset('save'); V().bass.cut = 777; return 0; })()`);
     assert.equal(await app(p, `SP().engines.length + ':' + SP().engines[0].engine + ':' + SP().engines[0].p.cut`), '1:bass:123');
     assert.equal(await app(p, `applyEnginePreset(SP().engines[0]); V().bass.cut`), 123);
-    assert.match(await app(p, `$('vPre').textContent`), /Engine: Mine/);
+    assert.match(await app(p, `$('vPre').textContent`), /Bass: Mine/);
     await p.click('#vPre'); await p.waitForTimeout(400);
     await p.locator('.pscope .seg button', { hasText: 'Engine' }).click(); await p.waitForTimeout(300);
     assert.ok(await p.locator('.pbs .pcat', { hasText: 'This song' }).count(), 'the song group lists it');

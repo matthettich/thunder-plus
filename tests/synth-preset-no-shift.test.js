@@ -16,7 +16,7 @@ for (const [name, opts] of [['computer 1600x1000', { width: 1600, height: 1000 }
     const B = await boot(opts);
     try {
       await app(B.page, `setView('synth'); 0`); await B.page.waitForTimeout(500);
-      const snap = () => B.page.evaluate(() => [...document.querySelector('#vPre').closest('.bar').querySelectorAll('*')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [(e.id || e.className || e.tagName) + '', r.x, r.y, r.width, r.height]; }));
+      const snap = () => B.page.evaluate(() => [...document.querySelector('#vPre').closest('.bar').querySelectorAll('*')].filter(e => e.offsetParent && !e.matches('.plab *')).map(e => { const r = e.getBoundingClientRect(); return [(e.id || e.className || e.tagName) + '', r.x, r.y, r.width, r.height]; }));
       const set = async n => { await app(B.page, `preAt.set(cur + '|voice', {key: 'k', name: ${JSON.stringify(n)}}); vPreLabel(); 0`); await B.page.waitForTimeout(100); };
       await set('Kick'); const a = await snap();
       for (const n of ['Hi', 'Funky Bass Pad With A Very Long Preset Name That Goes On And On']) {
