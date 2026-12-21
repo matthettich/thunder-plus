@@ -457,7 +457,7 @@ body.selmode .ws{cursor:crosshair}
 .morepop .zrow{display:flex; gap:6px} .morepop .zrow .tb{flex:1; justify-content:center}
 .morepop .fps{justify-self:start}
 .bar .tb svg{display:block; flex:none}
-@media (max-width: 640px){
+@media (max-width: 640px), (pointer: coarse) and (max-width: 1100px){   /* (21 Dec, Flat grip: a finger on a screen up to 1100 px gets the one-row bar too) */
   .bar{flex-wrap:nowrap; gap:6px; padding:6px 8px; min-width:0; z-index:30}   /* (z-index: the overflow menu opens over the module-list strip; the body is a grid: without this the bar would keep the width its name field wants and push the buttons off the screen) */
   .bar h1, .bar .vsep, .bar .spacer{display:none}
   .bar .pname{flex:1 1 40px; width:auto; min-width:0; padding:5px 6px}
@@ -477,6 +477,20 @@ body{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
 /* ═══ PASS 4 (14 Nov 2026): desktop feel ═══ */
 .row.sl input.wheelon{outline:2px solid var(--selc); outline-offset:2px}   /* the wheel changes this slider now (it has been rested on) */
 .node:focus:not(:focus-visible){outline:none}
+/* ═══ TOUCH PASS (21 Dec 2026): armed cable chip, jack picker, wider modules, 40 px menu rows ═══ */
+.cablechip{position:absolute; left:8px; top:8px; z-index:1000003; display:flex; align-items:center; gap:8px; max-width:calc(100% - 16px); padding:4px 4px 4px 10px; background:var(--ink); color:var(--panel); font-size:14px}
+.cablechip[hidden]{display:none}
+.cablechip .cct{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cablechip .cccancel{flex:none; min-height:36px; background:var(--panel); color:var(--ink); border:1px solid var(--panel)}
+body.armed .hint{display:none !important}
+body.armed .toast{top:62px}
+.jpick{position:fixed; z-index:2000002; width:min(300px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow-y:auto; background:var(--panel); color:var(--ink); border:2px solid var(--ink); display:grid}
+.jpick .jph{padding:8px 12px; font-size:12.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+.jprow{display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 12px; border:0; border-top:1px solid color-mix(in srgb, var(--edge) 30%, transparent); background:none; color:inherit; text-align:left; font-size:14px}
+.jprow .jpn{flex:1; min-width:0} .jprow .jpw{flex:none; font-size:11px; opacity:.7}
+.jprow .jpk{flex:none; width:12px; height:12px; border-radius:50%; background:var(--audio)}
+.jprow .jpk[data-kind="mod"]{background:var(--mod)} .jprow .jpk[data-kind="gate"]{background:var(--gate)}
+@media (pointer: coarse){ .node:not(.nwd){width:300px} .ctxitem{min-height:40px} }   /* modules 300 px wide on a finger: the slider track gets more travel (owner, 21 Dec) */
 .cabread{position:fixed; z-index:2000000; pointer-events:none; max-width:340px; padding:5px 9px; background:var(--panel); color:var(--ink); border:1px solid var(--edge); font-size:12.5px; line-height:1.35; white-space:pre-wrap}
 #notes{position:absolute; left:0; top:0; width:0; height:0}
 .cmt{border:1px dashed var(--muted); background:var(--panel-2); color:var(--ink); pointer-events:auto}
@@ -2154,7 +2168,7 @@ function playBlocked(){ if (!playMode) return false; toast('Play mode: tap Edit 
 // or a second finger lands, and it never fires in Play.
 const LP_MS = 500, LP_SLOP = 8, TOUCH_SLIDE_PX = 8;
 const JACK_TAP_PX = 16;   // build 764: a finger's tap on a port may wander this far (screen px) and still be a tap; past it, the cable is a drag
-let lpState = null, lpFiredAt = -1e9;
+let lpState = null, lpFiredAt = -1e9, typeBoxAt = -1e9;
 const lpCancel = () => { if (lpState){ clearTimeout(lpState.t); lpState = null; } };
 window.addEventListener('pointerdown', e => {
   lpCancel();
@@ -2302,8 +2316,10 @@ function fitNodes(list, maxZ){
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of list){ x0 = Math.min(x0, n.m.pos[0]); y0 = Math.min(y0, n.m.pos[1]); x1 = Math.max(x1, n.m.pos[0] + n.el.offsetWidth); y1 = Math.max(y1, n.m.pos[1] + n.el.offsetHeight); }
   const pad = 40, W = ws.clientWidth - pad * 2, H = ws.clientHeight - pad * 2, v = view();
-  v.zoom = Math.max(FIT_MIN, Math.min(maxZ || 1.5, W / (x1 - x0), H / (y1 - y0)));
-  v.x = pad + (W - (x1 - x0) * v.zoom) / 2 - x0 * v.zoom; v.y = pad + (H - (y1 - y0) * v.zoom) / 2 - y0 * v.zoom;
+  const floor = isCoarse() ? FIT_TOUCH_MIN : FIT_MIN;   // (21 Dec: 50% on a finger)
+  v.zoom = Math.max(floor, Math.min(maxZ || 1.5, W / (x1 - x0), H / (y1 - y0)));
+  const cw = (x1 - x0) * v.zoom, chh = (y1 - y0) * v.zoom, ox = floor === FIT_TOUCH_MIN && cw > W ? 0 : (W - cw) / 2, oy = floor === FIT_TOUCH_MIN && chh > H ? 0 : (H - chh) / 2;
+  v.x = pad + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
   applyPan(); store.touch(); return true;
 }
 function zoomToSel(){ const list = [...selected].map(id => nodes.get(id)).filter(Boolean); if (!list.length){ toast('Pick a module first (click it), then zoom to it.'); return false; } return fitNodes(list, 1.5); }
@@ -3065,6 +3081,7 @@ function starterDoc(){
     { from:['m3','out'],  to:['m4','in'], bend:0 },
     { from:['m3','outR'], to:['m4','inR'], bend:0 }
   ];
+  if (isCoarse()) for (const m of d.modules) m.pos[0] = Math.round(24 + (m.pos[0] - 24) * 1.2);   // (21 Dec: modules are 300 px wide on a finger: the starter keeps its gaps)
   return d;
 }
 function normalize(d){
@@ -3239,6 +3256,7 @@ function slider(n, key, spec){
   n.ctl[key] = { show, range:{min, max, step} };
   const typeBox = () => {
     if (out.querySelector('input')) return;
+    typeBoxAt = performance.now();   // (21 Dec: a contextmenu right after this, from the same touch, must not also open the slider's menu)
     const shown = fmt(+n.m.params[key]), num = (shown.match(/[-−]?\d+(\.\d+)?/) || [''])[0].replace('−', '-');
     const ed = h('input', {type:'text', class:'valedit', 'aria-label': label + ' value', inputmode:'decimal'});
     ed.value = num; ed.style.width = Math.max(48, out.offsetWidth) + 'px'; ed.style.maxWidth = '100%'; out.replaceChildren(ed); ed.focus(); ed.select();   // fixed to the cell it replaces: the typing box can't widen the value column
@@ -3628,6 +3646,9 @@ function buildNode(m){
     if (e.altKey && maxHelpPend(e, n)) return;   // MAX: Alt-click (no drag) opens its help; Alt-drag still copies
     if (e.shiftKey || selMode){ setSel(m.id, !selected.has(m.id)); return; }   // (T8: the Select button makes a plain tap do what Shift-click does)
     if (!selected.has(m.id)){ clearSel(); setSel(m.id, true); }
+    moveDrag(e, head);
+  });
+  const moveDrag = (e, head, bodyMode) => {   // (21 Dec: shared by the title bar and, on a finger, the body of a selected module)
     head.setPointerCapture(e.pointerId); const tDown = performance.now();
     // Dragging a selected module moves the whole selection.
     const group = [...selected].map(id => nodes.get(id)).filter(Boolean);
@@ -3650,9 +3671,10 @@ function buildNode(m){
     let pend = 0;
     const mv = ev => { lastEv = ev; if (moved || Math.hypot(ev.clientX - sx, ev.clientY - sy) > thr) autoPanAt(ev); markScene();   // (a press near the window's edge does not start the auto-pan until it is a real drag)
  if (!pend) pend = requestAnimationFrame(() => { pend = 0; place(); }); };
-    const up = ev => { if (ev) lastEv = ev; if (pend){ cancelAnimationFrame(pend); pend = 0; } place(); nodeDragging = null; autoPanV = [0, 0]; head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); if (!moved && ev && ev.type === 'pointerup' && ev.pointerType === 'touch' && lpFiredAt < tDown) headTap(n, ev); if (moved) store.touch(); };
+    const up = ev => { if (ev) lastEv = ev; if (pend){ cancelAnimationFrame(pend); pend = 0; } place(); nodeDragging = null; autoPanV = [0, 0]; head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); if (!moved && ev && ev.type === 'pointerup' && ev.pointerType === 'touch' && lpFiredAt < tDown && !bodyMode) headTap(n, ev); if (moved) store.touch(); };
     head.addEventListener('pointermove', mv); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
-  });
+  };
+  n.moveDrag = moveDrag;
   if (m.collapsed) setView(n, viewOf(m), true);
   if (selected.has(m.id)) n.el.classList.add('selected');
   world.append(n.el);
@@ -3923,8 +3945,39 @@ function askRemoveMany(ids){
   if (list.length < 2) return list.length ? askRemove(list[0], (nodes.get(list[0]).m.label || MODULES[nodes.get(list[0]).m.type].label)) : undefined;
   askDialog('Remove ' + list.length + ' modules? Undo brings them back.', { ok:'Remove' }).then(yes => { const live = list.filter(id => nodes.has(id)); if (yes && live.length){ store.snapshot(); for (const id of live) removeModule(id); clearSel(); } });
 }
+// FREE SPOT (21 Dec, owner: "modules spawn on top of each other"): on a finger a new module lands in free space nearest the middle of the view
+function freeSpot(type, cx, cy, hh = 230, skipId = null){
+  const w = widthOf(type) === NODE_W && isCoarse() ? 300 : widthOf(type), gap = 24;
+  const boxes = [...nodes.values()].filter(n => !n.gcol && n.m.id !== skipId).map(n => [n.m.pos[0], n.m.pos[1], n.m.pos[0] + n.el.offsetWidth, n.m.pos[1] + n.el.offsetHeight]);
+  const free = (x, y) => !boxes.some(b => x < b[2] + gap && x + w > b[0] - gap && y < b[3] + gap && y + hh > b[1] - gap);
+  const x0 = cx - w / 2, y0 = cy - hh / 2;
+  if (free(x0, y0)) return [Math.round(x0), Math.round(y0)];
+  const stepX = w + gap, stepY = 120;
+  let best = null, bd = Infinity;
+  for (let ring = 1; ring <= 40 && !best; ring++){
+    for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++){
+      if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+      const x = x0 + i * stepX / 2, y = y0 + j * stepY, d = Math.hypot(x - x0, (y - y0) * 1.5);
+      if (d < bd && free(x, y)){ bd = d; best = [Math.round(x), Math.round(y)]; }
+    }
+  }
+  return best || [Math.round(x0), Math.round(y0)];
+}
 function addAtCenter(type){
   const v = view();
+  if (isCoarse()){
+    const cx = (-v.x + ws.clientWidth / 2) / v.zoom, cy = (-v.y + ws.clientHeight / 2) / v.zoom, [fx, fy] = freeSpot(type, cx, cy);
+    addItem(type, fx, fy);
+    // the module's real height is known only now: if it reaches into a neighbour, look again with the real size
+    if (selected.size === 1){
+      const n = nodes.get([...selected][0]), w = n && n.el.offsetWidth, hh = n && n.el.offsetHeight;
+      if (n && [...nodes.values()].some(o => o !== n && !o.gcol && n.m.pos[0] < o.m.pos[0] + o.el.offsetWidth + 12 && n.m.pos[0] + w > o.m.pos[0] - 12 && n.m.pos[1] < o.m.pos[1] + o.el.offsetHeight + 12 && n.m.pos[1] + hh > o.m.pos[1] - 12)){
+        const [nx, ny] = freeSpot(type, cx, cy, hh, n.m.id);
+        n.m.pos = [snapV(nx), snapV(ny)]; n.el.style.left = n.m.pos[0] + 'px'; n.el.style.top = n.m.pos[1] + 'px'; groupsFollow([n.m.id]); store.touch(); afterAdd([n.m.id]);
+      }
+    }
+    return;
+  }
   const x = Math.round((-v.x + ws.clientWidth / 2) / v.zoom - widthOf(type) / 2 + (Math.random() * 80 - 40));
   const y = Math.round((-v.y + ws.clientHeight / 2) / v.zoom - 120 + (Math.random() * 80 - 40));
   addItem(type, x, y);
@@ -3949,6 +4002,7 @@ function knobToDeck(m){
 const narrowWs = () => ws.clientWidth < 760;
 function afterAdd(ids){
   if (narrowWs() && !drawer.classList.contains('collapsed')) setDrawer(false);
+  else if (isCoarse() && !drawer.classList.contains('collapsed')) setDrawer(false);   // (21 Dec: on a finger at every width: the Flat grip's list covered 300 px)
   const ns = ids.map(id => nodes.get(id)).filter(Boolean); if (!ns.length) return;
   const v = view(), W = ws.clientWidth, H = ws.clientHeight, pad = 12;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -3966,6 +4020,7 @@ function afterAdd(ids){
    Alt/⌥-click opens its help; Delete or Backspace removes the selection. */
 const maxOperate = e => e.pointerType === 'mouse' && (MAC ? e.metaKey : e.ctrlKey);
 function maxBodyDown(e, n){
+  if (e.pointerType !== 'mouse' && bodyTouchDown(e, n)) return;   // (21 Dec: a finger on the body moves a selected module or pans)
   if (e.button !== 0 || (n.head && n.head.contains(e.target)) || e.target.closest('input, select, textarea, button, .jack, .row, .hit, [contenteditable], canvas, svg, .knob, .ctl') || maxOperate(e)) return;   // (the title bar has its own)
   if (e.altKey){ maxHelp(n); return; }
   if (e.shiftKey || selMode) setSel(n.m.id, !selected.has(n.m.id));
@@ -4056,14 +4111,14 @@ function syncCableEls(){
       if (ev.button !== 0 || (MAC && ev.ctrlKey && ev.pointerType !== 'touch')) return;   // a right-click (Ctrl+click on a Mac) is the menu
       ev.stopPropagation();
       // A cable lying over a jack shouldn't block it: pass the press through to the jack.
-      const jack = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList && x.classList.contains('jack'));
+      const jack = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList && x.classList.contains('jack')) || (ev.pointerType === 'touch' && !drag ? nearestJack(ev.clientX, ev.clientY, null, 10) : null);   // (21 Dec: a finger within 10 px of a jack's centre takes the jack, not the cable; a short cable keeps its middle)
       if (jack){ onJackDown(ev, jack); return; }
       selectCable(c);
       if (ev.altKey){ ev.preventDefault(); cableBendAt(ev, c); return; }
       if (ev.pointerType === 'touch'){
         const now = performance.now(), lt = hit._tap;
         if (lt && now - lt.t < 450 && Math.hypot(ev.clientX - lt.x, ev.clientY - lt.y) < 30){ hit._tap = null; cableDblAt = performance.now(); store.snapshot(); disconnect(c); toast('Cable removed'); }
-        else { hit._tap = { t:now, x:ev.clientX, y:ev.clientY }; toast('Double-tap a cable to remove it.'); }
+        else { hit._tap = { t:now, x:ev.clientX, y:ev.clientY }; dragToPan(ev, () => toast('Double-tap a cable to remove it.'), () => { hit._tap = null; }); }   // (21 Dec: a drag that starts on a cable pans the view)
       }
     });
     hit.addEventListener('dblclick', ev => { ev.stopPropagation(); ev.preventDefault(); cableDblAt = performance.now(); if (!doc.cables.includes(c)) return; store.snapshot(); disconnect(c); });   // (round 2, 13 Nov: this gesture ends here; it must not reach the background's quick-add)
@@ -4277,6 +4332,83 @@ function disconnect(c, quiet){
 
 /* ----- patching by dragging between jacks ----- */
 let drag = null;
+function isCoarse(){ return matchMedia('(pointer: coarse)').matches; }
+// TOUCH TARGETS (21 Dec): the nearest jack by its centre within JACK_FLOOR_PX screen px (a 28 px target whatever the zoom; the nearest centre wins, so neighbours never overlap)
+const JACK_FLOOR_PX = 14;
+function nearestJack(x, y, want, r, skipId){
+  let best = null, bd = r == null ? JACK_FLOOR_PX : r;
+  for (const j of document.querySelectorAll('.jack')){
+    if (!j.dataset.id || !j.dataset.kind || (want && j.dataset.dir !== want)) continue;
+    if (skipId && j.dataset.id === skipId) continue;
+    const q = j.getBoundingClientRect(); if (!q.width) continue;
+    const d = Math.hypot(q.left + q.width / 2 - x, q.top + q.height / 2 - y);
+    if (d <= bd){ bd = d; best = j; }
+  }
+  return best;
+}
+function jackLabel(type, dir, port){ return typeof port === 'string' && port.startsWith('p:') ? plabel(type, port.slice(2)) + ' (control)' : portName(type, port, dir); }
+let jpickEl = null;
+function closePicker(){ if (jpickEl){ jpickEl.remove(); jpickEl = null; } }
+function showArmChip(){
+  let c = document.getElementById('cablechip');
+  if (!c){
+    c = h('div', {class:'cablechip', id:'cablechip', role:'status'}, h('span', {class:'cct'}), h('button', {type:'button', class:'tb cccancel', text:'Cancel'}));
+    c.addEventListener('pointerdown', e => e.stopPropagation());
+    c.querySelector('.cccancel').addEventListener('click', e => { e.stopPropagation(); if (drag && drag.cancel) drag.cancel(); });
+    ws.append(c);
+  }
+  const d = drag, n = d && nodes.get(d.anchor.id);
+  c.querySelector('.cct').textContent = n ? 'Patching from ' + (n.m.label || n.title || MODULES[n.m.type].label) + ' · ' + jackLabel(n.m.type, d.anchor.dir, d.anchor.port) : 'Patching';
+  c.hidden = false; document.body.classList.add('armed');
+}
+function hideArmChip(){ const c = document.getElementById('cablechip'); if (c) c.hidden = true; document.body.classList.remove('armed'); }
+// JACK PICKER (21 Dec): with a cable armed, a tap anywhere on a module lists its jacks that the cable can go to, by name, in big rows
+function openJackPicker(nodeEl, x, y){
+  closePicker();
+  const d = drag, n = d && nodes.get(nodeEl.dataset.id); if (!n || n.gcol) return;
+  if (n.m.id === d.anchor.id){ toast('That is the module the cable starts from. Tap another module.'); return; }
+  const want = d.anchor.dir === 'out' ? 'in' : 'out', rows = [], pickAt = performance.now();
+  for (const key of Object.keys(n.jacks)){
+    if (!key.startsWith(want + ':')) continue;
+    const j = n.jacks[key], port = key.slice(want.length + 1), kind = j.dataset.kind;
+    const b = h('button', {type:'button', class:'jprow', 'data-port': port}, h('i', {class:'jpk', 'data-kind':kind}), h('span', {class:'jpn', text: jackLabel(n.m.type, want, port)}), h('span', {class:'jpw', text: KIND_WORD[kind] || kind}));
+    b.addEventListener('click', ev => { ev.stopPropagation(); if (performance.now() - pickAt < 400) return; if (drag && drag.pick) drag.pick(j); });   // (the click that follows the tap that opened the list is not a choice)
+    rows.push(b);
+  }
+  if (!rows.length){ toast('Nothing on that module to connect to.'); return; }
+  const el = h('div', {class:'jpick', role:'dialog', 'aria-label':'Connect to ' + (n.title || '')}, h('div', {class:'jph', text:'Connect to ' + (n.m.label || n.title || MODULES[n.m.type].label)}), ...rows);
+  el.addEventListener('pointerdown', ev => ev.stopPropagation());
+  document.body.append(el); jpickEl = el;
+  const r = el.getBoundingClientRect();
+  el.style.left = Math.max(8, Math.min(x - r.width / 2, innerWidth - r.width - 8)) + 'px';
+  el.style.top = Math.max(8, y + 12 + r.height <= innerHeight - 8 ? y + 12 : y - 12 - r.height >= 8 ? y - 12 - r.height : Math.min(y + 12, innerHeight - r.height - 8)) + 'px';   // (below the finger, else above it)
+}
+// A touch DRAG that starts on a module body or a cable pans the view (the slider hand-off's way); a tap is a tap (onTap).
+function dragToPan(e, onTap, onPan){
+  if (!e.isPrimary) return;
+  const sx = e.clientX, sy = e.clientY, id = e.pointerId, t0 = performance.now();
+  const off = () => { window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true); };
+  const mv = ev => { if (ev.pointerId !== id) return; if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > TOUCH_SLIDE_PX){ off(); if (onPan) onPan(); if (touches.size <= 1) startPan(id, sx, sy); } };
+  const up = ev => { if (ev.pointerId !== id) return; off(); if (ev.type === 'pointerup' && onTap && !(lpFiredAt >= t0)) onTap(ev); };
+  window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+}
+// A finger on a module's body (not a control): a selected module moves with the finger, an unselected one lets the view pan; a tap on it selects it.
+const BODY_CTL = 'input, select, textarea, button, .jack, .port, .hit, [contenteditable], canvas, svg, .knob, .ctl, .val, .presel, .sechd, .valedit';
+function bodyTouchDown(e, n){
+  if (e.button !== 0 || !e.isPrimary || playMode || selMode) return false;
+  const t = e.target; if (!t.closest || (n.head && n.head.contains(t)) || t.closest(BODY_CTL)) return false;
+  if (selected.has(n.m.id) && n.moveDrag){ n.moveDrag(e, n.el, true); return true; }
+  dragToPan(e, () => { if (!selected.has(n.m.id)){ clearSel(); setSel(n.m.id, true); } });
+  return true;
+}
+// TOUCH: a finger that lands within 14 px of a jack's centre (on the module's padding) takes that jack, at any zoom
+ws.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' || playMode || drag || !e.isPrimary || e.button !== 0) return;
+  if (e.target.closest && e.target.closest('.jack, .port, input, select, textarea, button, .val, .hit, .bend, .sechd, header, .dock, .hint, .cablechip, .valedit')) return;
+  if (e.target.closest && e.target.closest('.node') && !e.target.classList.contains('node')) return;   // (a press on a module's own body is the body's: only the background and a module's edge take the nearest jack)
+  const j = nearestJack(e.clientX, e.clientY, null, JACK_FLOOR_PX);
+  if (j) onJackDown(e, j);
+}, true);
 function onJackDown(e, jack){
   if (playMode) return;   // PLAY: a jack is not a control; the press goes on to the background, which pans
   e.stopPropagation(); e.preventDefault();
@@ -4291,6 +4423,9 @@ function onJackDown(e, jack){
   }
   const el = cableGroup(anchor.kind); el.g.style.opacity = .8; svg.append(el.g);
   drag = { anchor, el, x: e.clientX, y: e.clientY, pts: [] };
+  const gt = { n:0, multi:false, moved:false, sx:0, sy:0 };   // TOUCH: what the fingers do while the cable stays armed (a pan or a pinch keeps it)
+  const gdown = ev => { if (ev.pointerType === 'mouse' || !drag || !drag.armed) return; if (gt.n === 0){ gt.multi = false; gt.moved = false; gt.sx = ev.clientX; gt.sy = ev.clientY; } gt.n++; if (gt.n > 1) gt.multi = true; };
+  window.addEventListener('pointerdown', gdown, true);
   if (e.pointerType !== 'touch'){ try { jack.setPointerCapture(e.pointerId); } catch(_){} }   // keeps the drag when the pointer leaves the frame (3 Nov)
   const want = anchor.dir === 'out' ? 'in' : 'out';
   document.querySelectorAll('.jack[data-dir="' + want + '"]').forEach(j => { if (j.dataset.id !== anchor.id) j.classList.add('target'); });
@@ -4298,11 +4433,14 @@ function onJackDown(e, jack){
     // RELEASED OUTSIDE (3 Nov): a mouse let go outside the editor sent no pointerup here, so the cable stayed and the
     // canvas kept panning at the edge: back with no button down, the drag is cancelled.
     if (ev.pointerType === 'mouse' && ev.buttons === 0 && !drag.drawing && !drag.armed){ up({ type:'pointercancel', manual:true }); return; }
+    if (drag.armed && ev.pointerType !== 'mouse'){ if (Math.hypot(ev.clientX - gt.sx, ev.clientY - gt.sy) > JACK_TAP_PX) gt.moved = true; autoPanV = [0, 0]; return; }   // armed: the view pans and zooms freely, no edge scrolling
     drag.x = ev.clientX; drag.y = ev.clientY; drag.shift = ev.shiftKey;
     // ON A JACK THE CANVAS STAYS STILL (round 2, 13 Nov): within 36 px of the window's edge the canvas scrolls, which slid the jack away from a pointer
     // held on it, so the first drop missed and the second (the canvas had moved by then) hit. Over a jack there is nothing to scroll toward.
     if (findTarget(ev)) autoPanV = [0, 0]; else autoPanAt(ev); };
   const findTarget = ev => {
+    if (ev.jack) return ev.jack;   // (the jack picker's choice)
+    if (touch){ const nj = nearestJack(ev.clientX, ev.clientY, want, JACK_FLOOR_PX, anchor.id); if (nj) return nj; }
     for (const x of document.elementsFromPoint(ev.clientX, ev.clientY)){
       if (!x.closest) continue;
       const j = x.closest('.jack'); if (j) return j;
@@ -4316,15 +4454,33 @@ function onJackDown(e, jack){
     if (drag.drawing && ev.type === 'pointercancel' && !ev.manual) return;
     // Touch: a tap on a jack (no drag) picks the cable up; the next tap on a jack plugs it in, a tap anywhere else drops it.
     if (touch && !drag.armed && ev.type === 'pointerup' && Math.hypot(ev.clientX - sx, ev.clientY - sy) < JACK_TAP_PX){
-      drag.armed = true; toast(snapped ? 'Tap a jack to move the cable there, or empty space to remove it.' : 'Now tap the jack to connect to.'); return;
+      drag.armed = true; gt.n = 0; gt.multi = false; gt.moved = false; showArmChip(); toast(snapped ? 'Tap a jack or a module to move the cable there. Pan and zoom freely; Cancel or empty space lets go.' : 'Now tap the jack, or any part of a module, to connect. Pan and zoom freely; Cancel lets go.', 3600); return;
     }
-    if (drag.armed && ev.type === 'pointercancel' && !ev.manual) return;
+    if (drag.armed && ev.type === 'pointercancel' && !ev.manual){ if (gt.n > 0) gt.n--; return; }
+    if (drag.armed && ev.type === 'pointerup' && ev.pointerType !== 'mouse'){
+      // ARMED (21 Dec): one finger's pan, or any pinch, keeps the cable in the hand; only a tap lands it (a jack, or a module's picker) or lets go (empty background)
+      if (gt.n > 0) gt.n--;
+      if (gt.n > 0) return;
+      if (gt.multi || gt.moved){ gt.multi = gt.moved = false; return; }
+      const tg = ev.target && ev.target.closest ? ev.target : document.body;
+      if (tg.closest('.cablechip, .jpick')) return;
+      const wasPick = !!jpickEl; closePicker();
+      if (tg.closest('input, select, textarea, button, .val, .sechd, .valedit')) return;
+      const t0 = findTarget(ev);
+      if (!t0 || t0.dataset.dir === drag.anchor.dir){
+        const nd = tg.closest('.node');
+        if (nd){ openJackPicker(nd, ev.clientX, ev.clientY); return; }
+        if (tg.closest('.hit, .bend')) return;
+        if (wasPick) return;   // a tap on the background first closes the picker
+      }
+    }
     if (ev.type !== 'pointercancel' && (ev.altKey || drag.drawing) && !drag.armed && !findTarget(ev)){
       // Drawing by hand: each click on empty space becomes a bend; click a jack to finish, Escape to cancel.
       drag.pts.push(snapBend(drag, worldPt(ev), ev.shiftKey)); drag.drawing = true; return;
     }
     window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); window.removeEventListener('keydown', esc);
     document.querySelectorAll('.jack.target').forEach(j => j.classList.remove('target'));
+    closePicker(); hideArmChip(); window.removeEventListener('pointerdown', gdown, true);
     const d = drag; drag = null; d.el.g.remove(); autoPanV = [0, 0];
     try {   // (the layout waits until the cable has landed or gone: the jack must still be there for findTarget)
       if (ev.type === 'pointercancel') return;
@@ -4336,6 +4492,8 @@ function onJackDown(e, jack){
       connect([out.id, out.port], [inp.id, inp.port], d.anchor.dir === 'out' ? d.pts : d.pts.slice().reverse(), !snapped);   // (the undo step is taken inside, once the cable is accepted: a refused one leaves none)
     } finally { compactHold = false; compactAll(); }
   };
+  drag.cancel = () => up({ type:'pointercancel', manual:true });
+  drag.pick = j => up({ type:'pickjack', jack:j, manual:true });
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('keydown', esc);
 }
 function worldPt(ev){ const wr = world.getBoundingClientRect(), z = view().zoom; return [Math.round((ev.clientX - wr.left) / z), Math.round((ev.clientY - wr.top) / z)]; }
@@ -4446,9 +4604,26 @@ function autoPanStep(){
 
 /* ----- pan and zoom ----- */
 const zoomVal = document.getElementById('zoomval');
-const ZMIN = 0.25, ZMAX = 2.5, FIT_MIN = 0.1;
+const ZMIN = 0.25, ZMAX = 2.5, FIT_MIN = 0.1, FIT_TOUCH_MIN = 0.5;
 let sceneHot = 0, cableLast = 0, hostLast = 0;
-function markScene(){ sceneHot = performance.now() + 300; }
+function markScene(){ sceneHot = performance.now() + 300; hintSoon(); }
+// The Tips pill (touch) sits in the first corner that has no jack under it (21 Dec: it covered a jack in the bottom left)
+let hintQ = 0;
+function hintSoon(){ if (hintQ || !isCoarse()) return; hintQ = requestAnimationFrame(() => { hintQ = 0; hintAvoid(); }); }
+function hintAvoid(){
+  const hb = document.getElementById('hint'); if (!hb || hb.hidden || !hb.offsetParent) return;
+  const wr = ws.getBoundingClientRect(), pw = Math.max(hb.offsetWidth, 56), ph = Math.max(hb.offsetHeight, 40), m = 10;
+  const obst = [...document.querySelectorAll('.jack, .dock, .cablechip')].map(j => j.getBoundingClientRect()).filter(r => r.width && r.right > wr.left && r.left < wr.right && r.bottom > wr.top && r.top < wr.bottom);
+  const corners = [['left', 'bottom'], ['right', 'bottom'], ['left', 'top'], ['right', 'top']];
+  for (const [cx, cy] of corners){
+    const l = cx === 'left' ? wr.left + m : wr.right - m - pw, t = cy === 'top' ? wr.top + m + 46 : wr.bottom - m - ph;
+    if (!obst.some(r => l - 6 < r.right && l + pw + 6 > r.left && t - 6 < r.bottom && t + ph + 6 > r.top)){
+      hb.style.left = cx === 'left' ? '' : 'auto'; hb.style.right = cx === 'right' ? m + 'px' : '';
+      hb.style.top = cy === 'top' ? (m + 46) + 'px' : ''; hb.style.bottom = cy === 'top' ? 'auto' : '';
+      return;
+    }
+  }
+}
 function applyPan(){
   markScene();
   const v = view();
@@ -4514,8 +4689,10 @@ function fitAll(maxZ = 1.5){
   for (const g of doc.groups){ x0 = Math.min(x0, g.bounds[0]); y0 = Math.min(y0, g.bounds[1]); x1 = Math.max(x1, g.bounds[0] + g.bounds[2]); y1 = Math.max(y1, g.bounds[1] + g.bounds[3]); }
   const hb = document.getElementById('hint'), pad = 40, hintH = hb && !hb.hidden && !matchMedia('(pointer: coarse)').matches ? Math.max(0, ws.getBoundingClientRect().bottom - hb.getBoundingClientRect().top + 8) : 0;   // the tip box sits bottom-left on a mouse: leave room under the patch for it
   const W = ws.clientWidth - pad * 2, H = ws.clientHeight - pad - Math.max(pad, hintH), v = view();
-  v.zoom = Math.max(FIT_MIN, Math.min(maxZ, W / (x1 - x0), H / (y1 - y0)));   // FIT_MIN: Fit shows the whole patch even where that is below the 25% zoom floor (a long patch on a phone)
-  v.x = pad + (W - (x1 - x0) * v.zoom) / 2 - x0 * v.zoom; v.y = pad + (H - (y1 - y0) * v.zoom) / 2 - y0 * v.zoom;
+  const floor = isCoarse() ? FIT_TOUCH_MIN : FIT_MIN;   // (21 Dec, owner: on a finger Fit stops at 50%: a jack at 25% is 5 px; the rest of the patch is panned to)
+  v.zoom = Math.max(floor, Math.min(maxZ, W / (x1 - x0), H / (y1 - y0)));   // FIT_MIN: Fit shows the whole patch even where that is below the 25% zoom floor (a long patch on a phone)
+  const cw = (x1 - x0) * v.zoom, chh = (y1 - y0) * v.zoom, ox = floor === FIT_TOUCH_MIN && cw > W ? 0 : (W - cw) / 2, oy = floor === FIT_TOUCH_MIN && chh > H ? 0 : (H - chh) / 2;
+  v.x = pad + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
   applyPan(); store.touch();
 }
 /* T1 (13 Nov, audit T1): A PATCH OPENS READABLE ON A SMALL SCREEN. Fitting a patch of eight or more modules into a 306 px phone screen
@@ -4560,7 +4737,7 @@ window.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return;
   touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (nodeDragging && touches.size === 2 && nodeDragging.still && nodeDragging.still()) nodeDragging.stop();   // T4: a second finger on a title bar that has not moved yet turns the touch into a pinch
-  if (touches.size !== 2 || drag || (nodeDragging && !nodeDragging.still()) || ctlTouch.size) { pinch = null; return; }
+  if (touches.size !== 2 || (drag && !drag.armed) || (nodeDragging && !nodeDragging.still()) || ctlTouch.size) { pinch = null; return; }
   const [[ax, ay], [bx, by]] = [...touches.values()], d = Math.hypot(bx - ax, by - ay), cx = (ax + bx) / 2, cy = (ay + by) / 2;
   if (!pinch){ pinch = { d, cx, cy }; return; }
   const v = view(); v.x += cx - pinch.cx; v.y += cy - pinch.cy;
@@ -4570,8 +4747,8 @@ const touchEnd = e => { touches.delete(e.pointerId); ctlTouch.delete(e.pointerId
 window.addEventListener('pointerup', touchEnd, true); window.addEventListener('pointercancel', touchEnd, true);
 
 ws.addEventListener('pointerdown', e => {
-  if (drag) return;
-  if (e.button !== 1 && e.target.closest('.node, .hint, .hit, .decor, .dock, .bend') && !(playMode && !e.target.closest(PLAY_CTL + ', .hint, .dock'))) return;   // a middle-drag pans over anything (3 Nov); PLAY: a press on anything that is not a control pans
+  if (drag && !drag.armed) return;   // (an armed cable lets the view pan; the tap that ends the pan decides)
+  if (e.button !== 1 && e.target.closest('.node, .hint, .hit, .decor, .dock, .bend, .cablechip') && !(playMode && !e.target.closest(PLAY_CTL + ', .hint, .dock'))) return;   // a middle-drag pans over anything (3 Nov); PLAY: a press on anything that is not a control pans
   if (e.button === 2 || (MAC && e.ctrlKey && e.pointerType === 'mouse')) return;   // the menu (Ctrl+click on a Mac, 3 Nov)
   // MAX (Thunder Plus owner, 27 Oct, Phase 2): with a mouse, a drag on the background draws a selection box, as in Max's
   // edit mode (it replaces the selection; with Shift it adds). The wheel or a two-finger swipe pans, and so does a
@@ -4859,6 +5036,7 @@ window.addEventListener('pointerdown', e => { if (!ctx.hidden && !ctx.contains(e
 ws.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });   // a middle-drag pans: no autoscroll cursor (3 Nov)
 ws.addEventListener('contextmenu', e => {
   e.preventDefault();
+  if (performance.now() - typeBoxAt < 300 && fingerNow(e)) return;   // the touch that opened the type box also sent a contextmenu: ignore it (21 Dec)
   if (playMode || performance.now() - lpFiredAt < 1500) return;   // PLAY: no menus; a long press that already opened one (the browser's own contextmenu follows it)
   if (e.target.closest && e.target.closest('.jack, .port') && fingerNow(e)) return;   // the browser's own contextmenu from a finger held on a port (before our 500 ms long press, which skips ports): no menu, the tap is a tap
   ctxMenu(e.target, e.clientX, e.clientY, { touch: isFinger(e) || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) });
@@ -5588,7 +5766,7 @@ function setSelMode(on, quiet){
 selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!selMode); });
 /* THE NARROW BAR (T12): at 640 px and below, File, Settings, Help, MIDI learn, Select, the CPU readout and the zoom buttons move into the overflow menu (the same elements, so their handlers and ids stay). */
 {
-  const bar = document.querySelector('.bar'), pop = document.getElementById('morepop'), moreBtn = document.getElementById('morebtn'), mq = matchMedia('(max-width: 640px)');
+  const bar = document.querySelector('.bar'), pop = document.getElementById('morepop'), moreBtn = document.getElementById('morebtn'), mq = matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 1100px)');
   const zrow = h('div', { class:'zrow' });
   const items = [...bar.querySelectorAll(':scope > .setwrap')].concat(['helpbtn', 'midilearn', 'selbtn', 'cpuv'].map(id => document.getElementById(id)));
   const zoom = ['zoomout', 'zoomval', 'zoomin'].map(id => document.getElementById(id));
