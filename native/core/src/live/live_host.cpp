@@ -1993,7 +1993,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       // 0.01 of a sample earlier is the same frame in every case and immune to that rounding.
       SeqEvent e; e.type = SEV_NOTE; e.t = ((double)atF - 0.01) / sr_; e.track = c.i0; e.pad = (double)c.i1; e.ii = -1;
       const double rel = c.x - 48;                                  // seq.cpp ROOT = 48: the pad as recorded
-      e.rate = std::pow(2.0, rel / 12); e.mn = c.x + 12; e.vel = c.y; e.gain = c.y;
+      e.rate = std::pow(2.0, rel / 12); e.mn = c.x + 12; e.vel = c.y; e.gain = c.y; e.vc = -1;   // vc: no VOL column (0 is a column at 0: a pump synth or …waves live pad would play it silent)
       e.poly = (c.i2 & 1) != 0; e.rev = (c.i2 & 2) != 0; e.col = ((c.i2 >> 8) & 15) - 1; e.acc = c.y >= 0.75;
       const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
       const double bpm = runner_.seq() ? runner_.seq()->bpm() : 120.0;
