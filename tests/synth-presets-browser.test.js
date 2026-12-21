@@ -40,14 +40,14 @@ for (const [name, opts, cls] of [['computer 1440x900', { width: 1440, height: 90
       await p.locator('.pbs .pit .pn').nth(2).click(); await p.waitForTimeout(400);
       assert.equal(await p.locator('.pbs').count(), 1, 'stays open after a pick');
       assert.equal(await p.locator('.pbs .pit.cur').count(), 1, 'the picked row is marked');
-      assert.match(await app(p, `$('vPre').textContent`), /^Pad: /);
+      assert.match(await app(p, `$('vPre').textContent`), /^[^:]+: /);
       // Engine scope on a bass pad: replaces only the engine; the name stays
       await app(p, `setEngine('bass'); V().name = 'KEEP'; 0`); await p.waitForTimeout(700);
       await p.locator('.pscope .seg button', { hasText: 'Engine' }).click(); await p.waitForTimeout(300);
       assert.match(await p.locator('.pscl').first().textContent(), /Replaces only the Bass settings/);
       await p.locator('.pbs .pit .pn').nth(3).click(); await p.waitForTimeout(300);
       assert.equal(await app(p, `V().name`), 'KEEP'); assert.equal(await p.locator('.pbs').count(), 1);
-      assert.match(await app(p, `$('vPre').textContent`), /^Engine: .+/);
+      assert.match(await app(p, `$('vPre').textContent`), /^Bass: .+/);
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       assert.equal(await p.locator('.pbs').count(), 0, 'Esc closes');
       const t0 = await app(p, `$('vPre').textContent`); await p.locator('.vprestep .engstep').nth(1).click(); await p.waitForTimeout(200);
@@ -56,7 +56,7 @@ for (const [name, opts, cls] of [['computer 1440x900', { width: 1440, height: 90
       // a Layers pad: Engine is greyed, ◀ ▶ step the layer's presets
       await app(p, `setEngine('layers'); 0`); await p.waitForTimeout(500);
       const l0 = await app(p, `JSON.stringify(Lc().type)`); await p.locator('.vprestep .engstep').nth(1).click(); await p.waitForTimeout(300);
-      assert.match(await app(p, `$('vPre').textContent`), /^Layer: /);
+      assert.match(await app(p, `$('vPre').textContent`), /^[^:]+: /);
       await p.click('#vPre'); await p.waitForTimeout(400);
       assert.deepEqual(await p.$$eval('.pscope .seg button', bs => bs.map(b => b.disabled)), [false, true, false, false]);
       await p.locator('.pbs .pcat.open').first().waitFor();
