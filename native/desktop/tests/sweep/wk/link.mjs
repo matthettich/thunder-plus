@@ -10,7 +10,8 @@ export class Link {
     run('bash', ['-c', 'for f in shell-*.txt; do echo "--- $f (tail)"; tail -15 "$f"; done']);   // what the shell itself last said (a shell that was killed from outside says so here)
     run('sudo', ['-n', 'sample', pid, '3', '-file', `hang-sample-shell-${process.pid}.txt`]);   // (sudo: the shell is ad-hoc signed with the hardened runtime, which refuses a plain sample)
     spawnSync('sudo', ['-n', 'chmod', 'a+r', `hang-sample-shell-${process.pid}.txt`]);
-    const w = [];
+    const w = spawnSync('pgrep', ['-f', 'com.apple.WebKit.WebContent'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).slice(0, 3);   // the page's own process is where a hung eval lives
+    for (const p of w) { run('sudo', ['-n', 'sample', p, '2', '-file', `hang-sample-web-${p}-${process.pid}.txt`]); spawnSync('sudo', ['-n', 'chmod', 'a+r', `hang-sample-web-${p}-${process.pid}.txt`]); }
     console.log(`HANG in '${op}': sampled the shell (${pid}) and web content processes ${w.join(',')}`);
     for (const f of fs.readdirSync('.').filter(n => n.startsWith('hang-sample-') && n.endsWith(`-${process.pid}.txt`))) {   // the busiest part of each sample into the log (the files go to the artifact)
       const t = fs.readFileSync(f, 'utf8').split('\n'), i = t.findIndex(l => l.includes('Call graph')); console.log(`--- ${f}`); console.log(t.slice(i < 0 ? 0 : i, (i < 0 ? 0 : i) + 45).join('\n')); }

@@ -13,16 +13,22 @@ export TPD_SWEEP_DIR="$(mktemp -d)" TPD_SWEEP_SHIM=wk SWEEP_LIVE=1
 export TPD_SHELL_PID=$!
 if ! node native/desktop/tests/sweep/wk/ready.mjs; then cat "shell-$NAME.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; fi
 node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
-if ! grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt" || grep -q "the shell did not answer in\|shell timed out" "sweep-$NAME-macos.txt"; then   # the sweep never reached its summary, or the shell stopped answering the driver (a hang of the shell, not a check; CI 5 Dec: the probe's first `info` got no answer while the shell sat idle): once more with a fresh shell, and say so. A second failure stands.
-  echo "RETRY: $NAME did not finish; starting a fresh shell and running it once more (the first attempt's log is kept above)"
-  echo "--- the first shell's output:"; tail -60 "shell-$NAME.txt"; kill -0 $TPD_SHELL_PID 2>/dev/null && echo "(the first shell is still running)" || echo "(the first shell is GONE: it exited or crashed on its own)"; crashes
+CARRY=$(mktemp)
+for TRY in 1 2; do   # up to two retries, each with a fresh shell
+  if grep -q -- "-- [0-9]* checks," "sweep-$NAME-macos.txt" && ! grep -q "the shell did not answer in\|shell timed out" "sweep-$NAME-macos.txt"; then break; fi   # (the sweep reached its summary and the shell never stopped answering the driver)
+  echo "RETRY $TRY: $NAME did not finish; starting a fresh shell (the first attempt's log is kept above)"
+  echo "--- the shell's output:"; tail -60 "shell-$NAME.txt"; kill -0 $TPD_SHELL_PID 2>/dev/null && echo "(the shell is still running)" || echo "(the shell is GONE: it exited or crashed on its own)"; crashes
+  RESUME=""; if [ "$NAME" = layout ]; then RESUME=$(node native/desktop/tests/sweep/wk/resume-point.mjs "sweep-$NAME-macos.txt" "$CARRY.$TRY"); fi   # the layout sweep resumes at the size that hung (a re-run from the start meets the hang again)
+  cp "sweep-$NAME-macos.txt" "sweep-$NAME-macos-attempt$TRY.txt"
   kill $TPD_SHELL_PID 2>/dev/null; sleep 2
   export TPD_SWEEP_DIR="$(mktemp -d)"
-  "$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > "shell-$NAME-2.txt" 2>&1 &
+  "$APP" --null-audio --sweep-dir "$TPD_SWEEP_DIR" > "shell-$NAME-$((TRY+1)).txt" 2>&1 &
   export TPD_SHELL_PID=$!
-  node native/desktop/tests/sweep/wk/ready.mjs || { cat "shell-$NAME-2.txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; }
-  node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"
-fi
+  node native/desktop/tests/sweep/wk/ready.mjs || { cat "shell-$NAME-$((TRY+1)).txt"; kill $TPD_SHELL_PID 2>/dev/null; exit 2; }
+  if [ -n "$RESUME" ]; then echo "RESUME: $NAME continues with $RESUME"; node --import ./native/desktop/tests/sweep/register.mjs "$@" "$RESUME" 2>&1 | tee "sweep-$NAME-macos.txt"
+  else node --import ./native/desktop/tests/sweep/register.mjs "$@" 2>&1 | tee "sweep-$NAME-macos.txt"; fi
+  [ -s "$CARRY.$TRY" ] && { echo "carried from the attempt before the hang:"; cat "$CARRY.$TRY"; cat "$CARRY.$TRY" >> "sweep-$NAME-macos.txt"; }   # (rows that failed before the hang count in the gate: they come after the final table, where the gate reads FAIL rows)
+done
 node native/desktop/tests/sweep/wk/gate.mjs "sweep-$NAME-macos.txt" | tee -a "sweep-$NAME-macos.txt"
 CODE=${PIPESTATUS[0]}   # the gate's: the sweep ran to its end and every FAIL is in known-fails.txt
 node native/desktop/tests/sweep/wk/quit.mjs 0
