@@ -471,6 +471,7 @@ class LiveHost {
   std::atomic<int> idleSec_{0};                      // FADE OUT WHEN IDLE: the wish, seconds (0 off: the default until a shell says)
   uint32_t actSeen_ = 0; int64_t idleQ_ = 0; double idleG_ = 1, idleG0_ = 1; bool idleRest_ = false;   // AUDIO side: input seen, idle frames, the fade's gain (end / start of this quantum), the hosts at rest
   void idleBegin(double t0);                         // AUDIO, start of quantum()
+  void idleInput(double t0);                         // AUDIO, after the command loop: input since idleBegin
   void idleApply(float* l, float* r, int n);         // AUDIO, in render(): the fade's gain on the quantum
   void idleRest(bool on, double t0);                 // AUDIO: every effect host's rest on / off
   bool controlPlaying_ = false;                      // control's view: a play was issued and no stop

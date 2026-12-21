@@ -30,6 +30,9 @@
 #include "rt/num.h"
 #include "waves/waves.h"   // n1/waves-live-edits: the runner sets an edit message carries are made and freed here
 
+#ifdef THUNDER_TEST_IDLE_SEAM
+void thunder_test_idle_seam();   // TEST ONLY: see quantum()
+#endif
 namespace thunder {
 
 static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 56 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8
@@ -882,7 +885,7 @@ void LiveHost::stretchPublish() {
 // =========================================================================================================================================================================================================
 int LiveHost::push(const LiveCmd& c) {
   if (c.type != LiveCmdType::Play && c.type != LiveCmdType::SongAck && c.at > kMaxHostFrame) return THUNDER_LIVE_E_ARG;   // live.h TIME: frames above 2^62
-  switch (c.type) { case LiveCmdType::NoteOn: case LiveCmdType::NoteOff: case LiveCmdType::StopTrack: case LiveCmdType::Play: case LiveCmdType::Stop: idleTouch(); break; default: break; }   // FADE OUT WHEN IDLE: input, counted BEFORE the push (the audio side sees it with, or before, the command)
+  switch (c.type) { case LiveCmdType::NoteOn: case LiveCmdType::NoteOff: case LiveCmdType::StopTrack: case LiveCmdType::Play: case LiveCmdType::Stop: idleTouch(); break; default: break; }   // FADE OUT WHEN IDLE: input, counted BEFORE the push: the audio side reads the count at the start of a quantum and again after it has popped the commands (idleInput), so whoever pops the command also sees the input
   if (!cmds_.push(c)) { cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }   // changed nothing, lost nothing: the caller owns the retry
   return THUNDER_LIVE_OK;
 }
@@ -1082,7 +1085,7 @@ int LiveHost::idleFade(int seconds) {
   return THUNDER_LIVE_OK;
 }
 // FADE OUT WHEN IDLE, audio side. busy = anything that is not "stopped, silent and left alone": a play (also held / ended), a voice, input since the last quantum, or the wish off. Busy puts everything back at once (the
-// quantum that voices the note starts here, before any command of it is applied); otherwise the idle time counts, and past it the gain goes down over 2 s; at zero the effect hosts rest (their nodes hear silence).
+// quantum that voices the note starts here, or in idleInput for a command that came in just after); otherwise the idle time counts, and past it the gain goes down over 2 s; at zero the effect hosts rest (their nodes hear silence).
 void LiveHost::idleBegin(double t0) {
   const uint32_t a = act_.load(std::memory_order_relaxed);
   const int sec = idleSec_.load(std::memory_order_relaxed);
@@ -1098,6 +1101,13 @@ void LiveHost::idleBegin(double t0) {
     idleG_ = std::max(0.0, idleG_ - (double)kLiveQuantum / (2.0 * sr_));
     if (idleG_ <= 0 && !idleRest_) { idleRest(true, t0); idleRest_ = true; }
   }
+}
+// AUDIO, after the commands and before the sound: input counted since idleBegin (its command may have been popped in this very quantum) puts everything back now, not a quantum late.
+void LiveHost::idleInput(double t0) {
+  const uint32_t a = act_.load(std::memory_order_relaxed);
+  if (a == actSeen_) return;
+  actSeen_ = a; idleQ_ = 0; idleG_ = idleG0_ = 1;
+  if (idleRest_) { idleRest(false, t0); idleRest_ = false; }
 }
 void LiveHost::idleRest(bool on, double t0) {
   if (!fxBank_) return;
@@ -1851,6 +1861,9 @@ void LiveHost::quantum() {
   const int64_t qStart = qFrame_;
   const double t0 = (double)qStart / sr_;
   idleBegin(t0);   // FADE OUT WHEN IDLE: before the commands, so that a note's own quantum already has the output back
+#ifdef THUNDER_TEST_IDLE_SEAM
+  thunder_test_idle_seam();   // TEST ONLY: compiled only into test_live_idle_fade's own copy of this file
+#endif
   // 1. APPLY COMMANDS
   const uint32_t nChainParams = chainParams_.avail();   // C2 L1: the snapshot of the edit ring BEFORE the command loop
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values
@@ -1861,6 +1874,7 @@ void LiveHost::quantum() {
   if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }   // (a stalled play that started now)
   if (nHoldWait_) retryHolds();                         // ML: holds that met the pump gate closed, before the new commands (their order is kept)
   applyCommands(qStart, qStart + kLiveQuantum);
+  idleInput(t0);   // FADE OUT WHEN IDLE: a command that came in after idleBegin
   if (testFxSeam_) testFxSeam_(testFxSeamUser_);   // TEST ONLY (null in a product): between the command loop and the effects drain
   applyFxParams(qStart, nFxParams);
   applyFxValues(qStart, nFxValues);                      // PP
