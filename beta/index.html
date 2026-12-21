@@ -38690,13 +38690,14 @@ $('tArrH').addEventListener('pointermove', e => {
 });
 const arrGripUp = e => {
   if (!arrDrag || e.pointerId !== arrDrag.id) return;
-  const d = arrDrag; arrDrag = null; $('tArrH').classList.remove('dn');
+  const d = arrDrag; arrDrag = null; $('tArrH').classList.remove('dn'); let stamp = false;
   if (!d.moved && e.type === 'pointerup'){ const now = performance.now();
     if (now - arrGripT < 380 && ufActive()){ arrGripT = 0; arrW = 0; toast('Arrange: default size (the phrase pane fits its text).'); }
     else if (now - arrGripT < 380){ arrGripT = 0; arrW = arrW && arrW > arrMax() * 0.5 ? 0 : Math.round(arrMax() * 0.85); toast(arrW ? 'Arrange: big. Double-tap the grip again for normal.' : 'Arrange: normal size.'); }
-    else arrGripT = now; }
+    else { arrGripT = now; stamp = true; } }
   try { localStorage.setItem(arrWKey(), String(arrW)); } catch(_){}
   arrLayout(true);
+  if (stamp) arrGripT = performance.now();   // 20 Dec: the double-tap window runs from the END of the first tap's relayout (fit + draw: 150 ms on a phone, seconds on a loaded CI runner), so a slow relayout cannot eat the 380 ms
 };
 $('tArrH').addEventListener('pointerup', arrGripUp); $('tArrH').addEventListener('pointercancel', arrGripUp);
 /* ---------- Phrases list (File ▾ → Phrases…) ---------- */
