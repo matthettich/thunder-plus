@@ -73,12 +73,12 @@ function listVoices() {
   // 1. the preset sheet's factory voices (drum kits, drum types, synth groups, engine presets, hack, owls...)
   const groups = E.fvp();
   for (const [g, list] of groups) for (const [name, make] of list) {
-    if (/^(OPN2|OPM|OPL2 \(ymfm\)|OPLL \(ymfm\)|OPNA \(ymfm\)|OPZ \(ymfm\))/.test(g)) continue;   // OPN2 (Nuked) presets need nuked-opn2.wasm: covered by tests/nuked-opn2.test.js and tests/nuked-opm-opnb.test.js
+    if (/^(OPN2|OPM|OPL2 \(ymfm\)|OPLL \(ymfm\)|OPNA \(ymfm\)|OPZ \(ymfm\)|FM chips: |FM (Lush|Dirty leads|Bass|Keys & bells|Percussion)$)/.test(g)) continue;   // OPN2 (Nuked) presets need nuked-opn2.wasm: covered by tests/nuked-opn2.test.js and tests/nuked-opm-opnb.test.js
     add('voice|' + g + '|' + name, () => { const v = make(); return { v, hold: holdOf(v) }; });
   }
   // 2. the layer presets, each alone on a pad (drum layers on a drum pad, synth layers on a synth slot)
   for (const [g, list] of E.flp()) for (const [name, l, vt] of list) {
-    if (/^(OPN2|OPM|OPL2 \(ymfm\)|OPLL \(ymfm\)|OPNA \(ymfm\)|OPZ \(ymfm\))/.test(g)) continue;
+    if (/^(OPN2|OPM|OPL2 \(ymfm\)|OPLL \(ymfm\)|OPNA \(ymfm\)|OPZ \(ymfm\)|FM chips: |FM (Lush|Dirty leads|Bass|Keys & bells|Percussion)$)/.test(g)) continue;
     add('layerpreset|' + g + '|' + name, () => { const v = (vt ? E.PS : E.PD)(name, [Object.assign({}, l)], {}); return { v, hold: vt ? 1 : 0 }; });
   }
   // 3. every layer oscillator type on its own, at its defaults
