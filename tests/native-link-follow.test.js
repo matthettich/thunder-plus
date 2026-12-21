@@ -130,7 +130,7 @@ test('lkFollows: false for a run of the page engine, true when stopped or on a n
 test('build 805 pins: BUILD, sw cache, CHANGES, client v=44 (since 806)', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 805); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.ok(/\[805, '11 Dec', \['Ableton Link can now run on the native engine/.test(PAGE));
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=49'") && H.read('sw.js').includes("'./thunder-core-client.js?v=49'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=50'") && H.read('sw.js').includes("'./thunder-core-client.js?v=50'"));
 });
 
 // build 809 (Fable review 14 Dec, F3): the page's own engine takes a PLAY while link.follow is on. With start / stop sync the page's own Link start would reach the core as a peer's start and both engines would play.
@@ -154,5 +154,5 @@ test('build 809 pins: BUILD, sw cache, CHANGES, the host hook, client v=44', () 
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 809); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[809, '14 Dec', \['Ableton Link in the desktop app/);
   assert.ok(PAGE.includes('pagePlaying:() => !!(tp.on && !tp.nc)'));
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=49'") && H.read('sw.js').includes("'./thunder-core-client.js?v=49'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=50'") && H.read('sw.js').includes("'./thunder-core-client.js?v=50'"));
 });
