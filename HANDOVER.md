@@ -594,6 +594,12 @@ RENDER SEED: done in build 824 (entry below).
 - AUDIO-THREAD PATHS: `TFX_SRC` `ThunderFx.runOne` (the `gateIn` call and its zero / ramp), `gateIn`, `gateOff`, `gateRamp`, the pump branch of `runOne`. No master-worklet or core change.
 - Tests: `tests/idle-gate.test.js` (real ThunderFx + tfx.wasm: Vintage sampler, Degrade and Lo-fi keep sounding on silent input, fade and rest at 20 s, wake on input, untouched while playing), `tests/sweep/idle-fade.mjs` (browser: the Settings row, saved, faded, engine asleep, key and audio() restore, never while playing, Off).
 
+### 20 Dec: CI stability: flaky tests hardened (branch `harden-flaky-web`; tests + one page fix, no audio-thread code)
+- `tests/arrange-fast-dblclick.test.js` (still failed on 17-20 Dec after the 18 Dec change): the page's clock is held still across the two presses (+60 ms between), so the 450 ms window no longer depends on the runner relaying mouse calls. Failed 2 of 4 runs under CPU load before, 0 of 8 after.
+- `tests/fg-polish3.test.js` "double tap: back to the default": REAL page race, fixed in `index.html` (`arrGripUp`): the 380 ms double-tap window was stamped before the first tap's relayout (fit + draw, 150 ms on a phone, seconds on a loaded runner), so a slow relayout ate it. It is now stamped after `arrLayout`. The test sends both taps in one evaluate. Also the TOUCH pick of + ADD FX waits for the effect instead of a 500 ms sleep.
+- `tests/lpsel-persist.test.js` (real page, LP.SEL): waits for `tp.on` true / false after every PLAY / STOP instead of 300-1200 ms sleeps (a stop that had not landed made the next pad PLAY a stop).
+- `tests/synth-flatgrip.test.js`: waits for the 24 pads (the saved kit's load can switch on a slot per track after boot: 16 pads once).
+
 ### 20 Dec: Arrange dock editing (owner; branch `flatgrip-dock-fxparams`; page only, no audio-thread code)
 - `fbParamRow(ctx, q)` was cut out of `deckFxBar` (the FX bar's value row: drag, wheel, Alt-reset, pop-up slider, menu) and is used by the bar and the dock (`h:true` = sideways drag, `dock:true` = no bar key focus). Dock FX: `fgdOpenFx` ('t:k'), one open at a time; rows 40 px, `--pf` fill. Pump: PRESET / OPEN.
 - MOD / MIX: `fgdSlider` = `makeRow` (the app's slider) inside `#fgDockB.rlock` (the Settings sliders' touch handler `barDrag`: press, scrub, double tap resets, vertical swipe scrolls); `fgdStep` for shape / rate. Values go through the mixer's / MOD screen's own setters (`mixChanged`, `rtRoute`, `moApply`, `modShSet`, `saveS`).
