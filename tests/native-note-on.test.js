@@ -88,7 +88,7 @@ test('an older shell that refuses note.on ("not in the live API"): no more note.
 });
 test('index.html: the hook is in preview(), the page keeps MIDI-only / live / timed notes (and, without caps.noteChop, sliced / offset / short-synth ones), and previewOff lets the core\'s voice go', () => {
   assert.match(PAGE, /function ncHandNote\(ii, I, ev, note, vol, poly, hold, trk, hand, when\)/);
-  assert.match(PAGE, /if \(!C \|\| !C\.noteOn \|\| when \|\| \(I\.mo \| 0\) === 1\) return null;\n\s*const live = isLivePad\(I\.pad\);\n\s*if \(live \? !C\.livePadOk : !C\.noteOnOk\(I\.pad\)\) return null;/);   // build 807: a live pad goes by the shell's live.ready report (tests/native-live-pad.test.js)
+  assert.match(PAGE, /if \(!C \|\| !C\.noteOn \|\| when \|\| \(I\.mo \| 0\) === 1\) return null;\n\s*const live = isLivePad\(I\.pad\) && !isClV\(kit\.voices\[I\.pad\]\);[^\n]*\n\s*if \(live \? !C\.livePadOk : !C\.noteOnOk\(I\.pad\)\) return null;/);   // build 807: a live pad goes by the shell's live.ready report (tests/native-live-pad.test.js)
   assert.match(PAGE, /const chop = \(I\.slc \| 0\) > 1 \|\| !!I\.sync, ofs = \+I\.ofs > 0, short = isSyn\(I\.pad\) && !hold;\n\s*if \(\(chop \|\| ofs \|\| short\) && !\(C\.noteChopOk && C\.noteChopOk\(\)\)\) return null;/);
   assert.match(PAGE, /const nh = I\.mo === 1 \? null : ncHandNote\([^)]*\);[^\n]*\n\s*if \(nh\)\{ if \(h\) h\.nc = nh; return h; \}/);
   assert.match(PAGE, /if \(h\.nc\)\{ try \{ NC\(\)\.noteOff\(h\.nc\); \} catch\(e\)\{\} return; \}/);
@@ -136,6 +136,9 @@ function handRig({ chopCap = true } = {}) {
     loopSecs: (pad, d, sr) => d.length / sr, slicePoints: (pad, I, d, sr) => Array.from({ length: I.slc }, (_, k) => d.length / sr * k / I.slc), instBeats: I => I.beats || 4,
     NCON: () => true, NC: () => ({ noteOn: o => { sent.push(o); return { h: 1 }; }, noteOnOk: () => true, noteChopOk: () => chopCap }) };
   vm.createContext(sb); vm.runInContext(cut('applyChop') + '\n' + cut('ncHandNote'), sb);
+  // the page's own isClV / clLayer: a pad is a live chip when its voice says cl (no pad here does, unless a test sets it)
+  sb.kit = { voices: [] }; sb.CL_TYPES = ['nkopl', 'nkopn2', 'nkopm', 'ymopl', 'ymopll', 'ymopn', 'ymopm'];
+  vm.runInContext(cut('clLayer') + '\n' + PAGE.match(/^const isClV = [^\n]*$/m)[0], sb);
   const ev = { gain: 0.7, ofs: 0 };
   const go = (I, note = 48, o = {}) => vm.runInContext('ncHandNote(0, I, ev, note, -1, false, hold, 2, false, when)', Object.assign(sb, { I: Object.assign({ pad: 0, tsp: 0, pan: 128, vol: 255 }, I), ev: Object.assign({}, ev, { ofs: I.ofs || 0 }), note, hold: !!o.hold, when: o.when || 0 }));
   return { sb, sent, go };
@@ -160,6 +163,20 @@ test('build 806: ncHandNote keeps on the page: no caps.noteChop for a shaped key
   assert.equal(r.go({ slc: 4 }), null); assert.equal(r.go({ ofs: 10 }), null); assert.equal(r.go({ pad: 9 }), null); assert.ok(r.go({}), 'a plain key still goes');
   const q = handRig();
   assert.equal(q.go({ slc: 4 }, 48, { when: 3 }), null); assert.equal(q.go({ pad: 40 }), null); assert.equal(q.go({ mo: 1 }), null); assert.equal(q.go({ pad: 1, slc: 4 }), null);
+});
+// CHIP LIVE (review, 21 Dec): the native engine has no live chips yet; its song plays the pad's render, so a hand-played key must too
+test('a hand-played key on a live-chip pad goes to the native client as note.on (the pad\'s render), not kept on the page', async () => {
+  const r = await up({ caps: { noteOn: true } });
+  const h = handRig();
+  h.sb.NC = () => r.NC; h.sb.isLivePad = p => p === 3;   // a chip pad counts as live on the page; the shell's live.ready never lists it
+  const I = { pad: 3 }, cl = { engine: 'layers', cl: 1, layers: [{ type: 'nkopn2', on: true }] };
+  h.sb.kit.voices[3] = cl;
+  assert.equal(vm.runInContext('isClV(kit.voices[3])', h.sb), true);
+  assert.ok(h.go(I, 53), 'a handle: the page does not play it');
+  assert.deepEqual(notes(r), [{ t: 'note.on', track: 2, pad: 3, note: 53, vel: 0.7, pan: 128, col: -1, flags: 0 }]);
+  assert.ok(h.go(I, 48, { hold: true })); assert.equal(notes(r).length, 2); assert.equal(notes(r)[1].col, 0, 'a held key takes a column');
+  h.sb.kit.voices[3] = Object.assign({}, cl, { cl: 0, engine: 'bass' });   // any other live engine the shell has not reported stays on the page
+  assert.equal(h.go(I, 53), null); assert.equal(notes(r).length, 2);
 });
 test('build 806 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 806); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
