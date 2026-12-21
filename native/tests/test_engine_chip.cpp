@@ -64,6 +64,19 @@ int main(int argc, char** argv) {
       if (!eng_type_supported(eng_layer_type(t, std::strlen(t)))) { std::printf("FAIL: %s is not a supported layer type\n", t); fails++; }
     }
   }
+  //  3. a pitch that is not finite (the JSON reader gives infinity for 1e999; +inf and -inf add up to NaN) plays the lowest pitch: finite output, inside every table (a sanitizer build sees the rest)
+  if (filter.empty()) {
+    static const char* const all[] = {"nkopl", "nkopn2", "nkopm", "ymopl", "ymopll", "ymopn", "ymopm"};
+    static const char* const bad[] = {"\"tune\":1e999", "\"tune\":-1e999", "\"tune\":1e999,\"fine\":-1e999"};
+    for (const char* t : all) for (const char* b : bad) {
+      const std::string js = std::string("{\"v\":{\"gate\":60,\"len\":0.1},\"L\":[{\"on\":true,\"type\":\"") + t + "\",\"level\":1,\"mode\":\"ADSR\",\"dec\":100,\"sus\":1,\"rel\":50," + b + "}],\"fx\":[]}";
+      JsonDoc d; EngVoice V; if (!d.parse(js) || !eng_voice_from_json(V, d.root().obj("v"), d.root().arr("L"), d.root().arr("fx"))) { std::printf("FAIL: %s {%s}: not loaded\n", t, b); fails++; continue; }
+      EngRenderOpts o; o.libFx = false; o.sr = 48000; o.hold = 0.05; o.bpm = 120;
+      const size_t bound = eng_render_bound(V, o); std::vector<float> buf(bound + 8, 0.0f); size_t n = 0; const int st = eng_render_voice(V, o, buf.data(), bound, &n);
+      bool fin = true; for (size_t i = 0; i < n; i++) if (!std::isfinite(buf[i])) fin = false;
+      if (st != kEngOk || !n || !fin) { std::printf("FAIL: %s {%s}: status %d, %zu samples, finite %d\n", t, b, st, n, (int)fin); fails++; }
+    }
+  }
   std::printf("engine chip: %d of %d cases bit-exact against the JS render (the web app's chip wasm modules); %d failed\n", exact, ran, fails);
   if (exact != ran) fails++;
   if (!fails) std::printf("PASS test_engine_chip\n");

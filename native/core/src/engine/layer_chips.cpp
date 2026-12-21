@@ -349,7 +349,7 @@ ChipLayer* chip_layer_new(const EngLayer& L, double sr, double gate) {
   return c.release();
 }
 void chip_layer_free(ChipLayer* c) { delete c; }
-void chip_layer_blk(ChipLayer* c, double inc) { if (c) c->fHz = inc * c->sr; }
+void chip_layer_blk(ChipLayer* c, double inc) { if (!c) return; const double f = inc * c->sr; c->fHz = std::isfinite(f) ? f : 1; }   // (an infinite or NaN tune from a damaged song: the pitch functions turn it into table indexes)
 double chip_layer_s(ChipLayer* c) {
   if (!c) return 0;
   if (c->idx >= c->have) c->refill();
