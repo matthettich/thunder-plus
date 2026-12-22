@@ -21461,7 +21461,7 @@ let plFailed = false;
 })();
 
 // A patch as undo sees it: without its view (pan, zoom) and its save time, which every hand-off from an editor carries.
-function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({}, d, {view:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); return JSON.stringify(c); } catch(e){ return String(Math.random()); } }
+function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({version:null}, d, {view:null, version:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); return JSON.stringify(c); } catch(e){ return String(Math.random()); } }   // (version: an editor writes its own number into an older patch as it opens, which is no edit: build 861)
 /* APP KEYS (owner, 27 Oct, Phase 2): the keys the waves and chains screens pass up, as they work on every other screen:
    Space and Shift+Space the song, F2–F4 the tracker's screens, F5–F8 the transport, F9 REC, Ctrl/⌘+S / Shift+S / O / N the
    project (they acted on the patch). True when the key was used. */
