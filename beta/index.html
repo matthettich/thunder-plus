@@ -20674,6 +20674,20 @@ function moStart(row){
   mx.spp = 0; if (row != null && row >= 0 && clkWanted()) try { mx.spp = sppFor(row); } catch(e){}
 }
 
+/* WALK THE SONG (audit D5, build 866): runs the sequencer from a song row to the end of its block, once. The two renders, the MIDI file and the three length readouts each had a loop of
+   their own; what differs between them is given here, each keeping its own limits: S (another song: a part render's stand-in), row, sim (no chops rendered: nothing will be heard), seed (a
+   render's), and where it stops if the song doesn't: maxTime (the sequencer's time, s), maxEnd (the end of the last line played, s from the start) and maxSteps. Returns {seq, t0, end, steps,
+   run}: nothing is stepped before run(onStep, pause), so a caller can look at the start first. onStep gets each step; pause(steps) true stops there (run gives false; run again goes on). */
+function walkSong(o){
+  const seq = makeSeq(o.S || S, 'song', {row:o.row, once:true, sim:o.sim, seed:o.seed});
+  const w = {seq, t0:seq.time, end:0, steps:0, run(onStep, pause){
+    while (seq.alive() && (o.maxTime == null || seq.time < o.maxTime) && (o.maxEnd == null || w.end < o.maxEnd) && w.steps < o.maxSteps){
+      const r = seq.step(); w.steps++; w.end = Math.max(w.end, r.t - w.t0 + r.line);   // (the sequencer's time stops at the start of the last row it played: the end is that row's start plus its line)
+      onStep(r); if (pause && pause(w.steps)) return false;
+    }
+    return true; }};
+  return w;
+}
 /* ---------- song position (SPP) ----------
    Clock out: a song started partway through a block of song rows (a section) sends Song Position Pointer (16ths from
    the block's top row, as the sequencer plays it: phrase lengths, LPB and TPO all count) and Continue instead of
@@ -25116,7 +25130,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveS(); } finally { undo.busy = false; }
-  if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
+  if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = cs.song.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
     if (ch.length && !ch.some(y => y >= top && y < top + VR)){ cs.song.top = clamp(ch[0] - 2, 0, Math.max(0, 256 - VR)); arrKeepOff = 2; } } catch(_){}
@@ -27701,7 +27715,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=864', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=865', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=56', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -27887,6 +27901,14 @@ function rtFx(t){
   else if (rt.mfx){ rt.mfx.port.postMessage(null); try { rt.mfx.disconnect(); } catch(e){} rt.mfx = null; rt.pl.setMfx(null); rtRoute(); }
 }
 function rtAllFx(){ for (let t = 0; t <= NT; t++) rtFx(t); }
+/* THE WHOLE SONG TO THE LIVE ENGINE AGAIN (audit D5, build 866), after S was replaced or renumbered under it: every track's and the master's effects and the mix always, and as the caller asks:
+   patch (every chains node forgets the patch it has, so it gets the song's whole), pump (…pump effects re-read first, each track on its own), route (the master's wiring and levels), master (mastering).
+   Only with an engine: the callers check rt. */
+function rtResync({patch, pump, route, master}){
+  if (patch) rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; });
+  if (pump) for (let t = 0; t <= NT; t++){ try { pumpSyncT(t); } catch(e){} }
+  rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
+}
 function fxChanged(t){ pumpSyncT(t); saveS(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
@@ -29578,6 +29600,48 @@ function stemName(t, notes){
   const n = new Array(nslots()).fill(0); for (const e of notes) if (e.track === t && e.pad < n.length) n[e.pad]++;
   const p = n.indexOf(Math.max(...n)); return (kit.voices[p] && kit.voices[p].name) || 'Pad ' + (p + 1);
 }
+/* ONE OFFLINE RENDER (audit D5, build 866): RENDER SONG / STEMS and RENDER PART were two copies of this that had drifted apart. The song is walked, the pads its notes play are rendered, the
+   player plays the events through pass(), and the result is cut where the effect tails end and levelled. What the two do differently is given, not hidden:
+     S, row, maxTime   the song (a part: its stand-in), the first row and how many seconds at most        seed        the render's seed (undefined: Math.random, as in live play)
+     chase             the effect commands of the rows before `row` are sent at the start (CHASE)          only        the tracks whose events count (none: all)
+     master            through the master's effects, mastering and limiter                                 keepMastered  with the mastering limiter on, its ceiling is the level: no Normalise
+     progress          report to the progress window, which can cancel                                     plan(notes, alive, sr)   the tracks to hear, or nothing to stop here (it says why)
+   Returns null when plan stopped it, else {sr, evs, notes, tracks, N, getB, chs (the mix, cut and levelled), pk (its peak before), cut, scale (the same two for a stem of the same length)}. */
+async function renderPipe(o){
+  const sr = ex.sr, w = walkSong({S:o.S, row:o.row, seed:o.seed, maxTime:o.maxTime, maxSteps:100000}), alive = w.seq.alive(), pg = o.progress ? rprog : null;
+  const evs = alive && o.chase && (o.row | 0) > 0 ? chaseEvs(o.row | 0, w.t0, o.seed) : [];   // CHASE: the effect commands before RENDER FROM
+  w.run(r => { for (const e of r.evs) evs.push(e); });
+  const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad] && (!o.only || o.only.includes(e.track)));   // (a slot the kit doesn't have is silent)
+  const tracks = await o.plan(notes, alive, sr); if (!tracks) return null;
+  const pads = new Map(), pads2 = new Map(); let pi = 0; const pN = new Set(notes.map(e => e.pad)).size;
+  // In the Worker when it can (the page stays responsive), here otherwise. STEREO SAMPLES: a stereo pad keeps its right channel (pads2).
+  for (const e of notes) if (!pads.has(e.pad)){ const v = kit.voices[e.pad], hold = isSyn(e.pad) ? v.len : 0;
+    const r = await padRender(v, sr, hold); pads.set(e.pad, r.d); if (r.d2) pads2.set(e.pad, r.d2); if (pg){ pg.set(0.15 * ++pi / pN); pg.check(); } }
+  const getB = renderGetB(pads, pads2, sr);
+  let end = w.seq.time;
+  for (const e of notes){ const len = (e.st ? e.st.beats * 60 / e.st.bpm : pads.get(e.pad).length / sr) / Math.min(e.rate, e.slide ? e.slide.from : e.rate); end = Math.max(end, e.cut != null ? Math.min(e.t + len, e.cut + 0.06) : e.t + len); }
+  // Reverb, delay and resonator tails ring past the last note: render extra, then trim the silence.
+  const tail = tracks.some(t => hasTailAny(S.tfx[t]) || chainsFeed(t)) || (o.master && hasTailAny(S.mfx)) ? 8 : 0;
+  const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr);
+  if (pg){ pg.step(0.15, `Rendering the mix (${(N0 / sr).toFixed(1)} s${tail ? ' + effect tails' : ''})…`); await idle(); pg.check(); passProg = f => pg.set(f); }
+  let chs; try { chs = await pass(o.only ? evs.filter(e => e.track == null || o.only.includes(e.track) || e.track === MT) : evs, new Set(tracks), N, sr, getB, o.master && S.limiter, o.master); } finally { passProg = null; }
+  let len = N;
+  if (tail){
+    let pk0 = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
+    const th = Math.max(pk0 * 1e-4, 1e-6); let last = N0;
+    for (const ch of chs) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > th){ last = i; break; }
+    len = Math.min(N, last + Math.round(sr * 0.05));
+  }
+  const cut = c => { if (len === N) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * 0.02));
+    for (const ch of out) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; return out; };
+  chs = cut(chs);
+  let pk = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
+  // With the mastering limiter on, its ceiling is the level: Normalise would undo it, so the mix stays as mastered.
+  const mastered = o.keepMastered && !!(S.mst && S.mst.on && S.mst.lim.on);
+  const g = ex.norm && !mastered ? (pk > 0 ? 0.966 / pk : 1) : (pk > 1 ? 0.999 / pk : 1);
+  const scale = c => { if (g !== 1) for (const ch of c) for (let i = 0; i < ch.length; i++) ch[i] *= g; return c; };
+  return {sr, evs, notes, tracks, N, getB, chs:scale(chs), pk, cut, scale};
+}
 async function renderOut(stems){
   if (rendering) return toast('Already rendering…');
   // RENDER TO: where it goes is asked first (the file's name is known: the song's name)
@@ -29586,50 +29650,25 @@ async function renderOut(stems){
   rendering = true; tStop();
   rprog.open(stems ? 'Rendering stems' : 'Rendering the song', 1);
   try {
-    const sr = ex.sr, seed = rsActive = rsGet(), seq = makeSeq(S, 'song', {row:S.renderFrom, once:true, seed});   // RENDER SEED (build 824): every random source of this render comes from it
-    if (!seq.alive()) return toast(`Nothing to render: row ${rS(S.renderFrom, 3)} is empty. Set RENDER FROM to the song’s first row`);
-    const evs = (S.renderFrom | 0) > 0 ? chaseEvs(S.renderFrom | 0, seq.time, seed) : []; let guard = 0;   // CHASE: the effect commands before RENDER FROM
-    while (seq.alive() && seq.time < 1200 && guard++ < 100000){ const r = seq.step(); for (const e of r.evs) evs.push(e); }
-    const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad]);   // (a slot the kit doesn't have is silent)
-    if (!notes.length) return toast('Nothing to render: the song has no notes yet.');
-    const keepT = []; for (let t = 0; t < NT; t++) if (audible(t) && notes.some(e => e.track === t)) keepT.push(t);
-    // BUS (20 Oct): a bus track renders even with no notes of its own when a source plays into it; a source heard only
-    // through its bus has no stem of its own: it is in the bus's stem (so the stems still add up to the mix).
-    const BP = busPlan();
-    const inBus = busStemPlan(keepT, BP, audible);   // keepT gains the buses that only buses feed, sorted; inBus(t): the track is in its bus's stem
-    if (!keepT.length) return toast('Nothing to render: every track with notes is muted');
-    if (await renderNative(stems, {to, fname, sr, keepT, inBus, BP, notes})) return;   // NATIVE RENDER (build 808): the engine renders and the shell writes the file; false: the page renders, as before
-    const nStem = stems ? keepT.filter(t => !inBus(t)).length : 0; rprog.n = 1.15 + nStem; rprog.step(0, 'Rendering the pads…'); await idle();
-    const pads = new Map(), pads2 = new Map(); let pi = 0; const pN = new Set(notes.map(e => e.pad)).size;
-    // In the Worker when it can (the page stays responsive), here otherwise. STEREO SAMPLES: a stereo pad keeps its right channel (pads2).
-    for (const e of notes) if (!pads.has(e.pad)){ const v = kit.voices[e.pad], hold = isSyn(e.pad) ? v.len : 0;
-      const r = await padRender(v, sr, hold); pads.set(e.pad, r.d); if (r.d2) pads2.set(e.pad, r.d2); rprog.set(0.15 * ++pi / pN); rprog.check(); }
-    const getB = renderGetB(pads, pads2, sr);
-    let end = seq.time;
-    for (const e of notes){ const len = (e.st ? e.st.beats * 60 / e.st.bpm : pads.get(e.pad).length / sr) / Math.min(e.rate, e.slide ? e.slide.from : e.rate); end = Math.max(end, e.cut != null ? Math.min(e.t + len, e.cut + 0.06) : e.t + len); }
-    // Reverb, delay and resonator tails ring past the last note: render extra, then trim the silence.
-    const tail = keepT.some(t => hasTailAny(S.tfx[t])) || hasTailAny(S.mfx) || keepT.some(t => chainsFeed(t)) ? 8 : 0;
-    const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr), secs = (N0 / sr).toFixed(1);
-    rprog.step(0.15, `Rendering the mix (${secs} s${tail ? ' + effect tails' : ''})…`); await idle(); rprog.check();
-    passProg = f => rprog.set(f);
-    let mix; try { mix = await pass(evs, new Set(keepT), N, sr, getB, S.limiter, true); } finally { passProg = null; }
-    let len = N;
-    if (tail){
-      let pk0 = 0; for (const ch of mix) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
-      const th = Math.max(pk0 * 1e-4, 1e-6); let last = N0;
-      for (const ch of mix) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > th){ last = i; break; }
-      len = Math.min(N, last + Math.round(sr * 0.05));
-    }
-    const cut = chs => { if (len === N) return chs; const out = chs.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * 0.02));
-      for (const ch of out) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; return out; };
-    mix = cut(mix);
-    let pk = 0; for (const ch of mix) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
-    // With the mastering limiter on, its ceiling is the level: Normalise would undo it, so the mix stays as mastered.
-    const mastered = !!(S.mst && S.mst.on && S.mst.lim.on);
-    const g = ex.norm && !mastered ? (pk > 0 ? 0.966 / pk : 1) : (pk > 1 ? 0.999 / pk : 1);
-    const scale = chs => { if (g !== 1) for (const ch of chs) for (let i = 0; i < ch.length; i++) ch[i] *= g; return chs; };
+    const seed = rsActive = rsGet();   // RENDER SEED (build 824): every random source of this render comes from it
+    let BP = null, inBus = null, nStem = 0;
+    const R = await renderPipe({S, row:S.renderFrom, seed, chase:true, maxTime:1200, master:true, keepMastered:true, progress:true, plan:async (notes, alive, sr) => {
+      if (!alive) return void toast(`Nothing to render: row ${rS(S.renderFrom, 3)} is empty. Set RENDER FROM to the song’s first row`);
+      if (!notes.length) return void toast('Nothing to render: the song has no notes yet.');
+      const keepT = []; for (let t = 0; t < NT; t++) if (audible(t) && notes.some(e => e.track === t)) keepT.push(t);
+      // BUS (20 Oct): a bus track renders even with no notes of its own when a source plays into it; a source heard only
+      // through its bus has no stem of its own: it is in the bus's stem (so the stems still add up to the mix).
+      BP = busPlan();
+      inBus = busStemPlan(keepT, BP, audible);   // keepT gains the buses that only buses feed, sorted; inBus(t): the track is in its bus's stem
+      if (!keepT.length) return void toast('Nothing to render: every track with notes is muted');
+      if (await renderNative(stems, {to, fname, sr, keepT, inBus, BP, notes})) return null;   // NATIVE RENDER (build 808): the engine renders and the shell writes the file; false: the page renders, as before
+      nStem = stems ? keepT.filter(t => !inBus(t)).length : 0; rprog.n = 1.15 + nStem; rprog.step(0, 'Rendering the pads…'); await idle();
+      return keepT;
+    }});
+    if (!R) return;
+    const {sr, evs, notes, tracks:keepT, N, getB, cut, scale} = R;
     const base = safe(S.name || 'Song');
-    const files = [{name:`${base} mix.wav`, data:wavN(scale(mix), sr, ex.bits)}];
+    const files = [{name:`${base} mix.wav`, data:wavN(R.chs, sr, ex.bits)}];
     if (stems){
       for (const t of keepT){
         if (inBus(t)) continue;   // BUS: it is in its bus's stem
@@ -29748,33 +29787,13 @@ async function renderPart(dest){
   }
   rendering = true; tStop();
   try {
-    const sr = ex.sr, seq = makeSeq(part.S, 'song', {row:0, once:true});
-    const evs = []; let guard = 0;
-    while (seq.alive() && seq.time < 600 && guard++ < 100000){ const r = seq.step(); for (const e of r.evs) evs.push(e); }
-    const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad] && part.tracks.includes(e.track));
-    if (!notes.length) return toast('Nothing to render: ' + part.label + ' plays no notes.');
-    toast('Rendering ' + part.label + '…'); await idle();
-    const pads = new Map(), pads2 = new Map();
-    for (const e of notes) if (!pads.has(e.pad)){ const v = kit.voices[e.pad], hold = isSyn(e.pad) ? v.len : 0;
-      const r = await padRender(v, sr, hold); pads.set(e.pad, r.d); if (r.d2) pads2.set(e.pad, r.d2); }
-    const getB = renderGetB(pads, pads2, sr);
-    let end = seq.time;
-    for (const e of notes){ const len = (e.st ? e.st.beats * 60 / e.st.bpm : pads.get(e.pad).length / sr) / Math.min(e.rate, e.slide ? e.slide.from : e.rate); end = Math.max(end, e.cut != null ? Math.min(e.t + len, e.cut + 0.06) : e.t + len); }
-    const tail = part.tracks.some(t => hasTailAny(S.tfx[t]) || chainsFeed(t)) || (part.master && hasTailAny(S.mfx)) ? 8 : 0;
-    const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr);
-    let chs = await pass(evs.filter(e => e.track == null || part.tracks.includes(e.track) || e.track === MT), new Set(part.tracks), N, sr, getB, part.master && S.limiter, part.master);
-    let len = N;
-    if (tail){
-      let pk0 = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
-      const th = Math.max(pk0 * 1e-4, 1e-6); let lastI = N0;
-      for (const ch of chs) for (let i = ch.length - 1; i > lastI; i--) if (Math.abs(ch[i]) > th){ lastI = i; break; }
-      len = Math.min(N, lastI + Math.round(sr * 0.05));
-    }
-    if (len < N){ chs = chs.map(ch => ch.slice(0, len)); const fl = Math.min(len, Math.round(sr * 0.02)); for (const ch of chs) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; }
-    let pk = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
-    if (pk < 1e-5) return toast('Render is silent: check for muted tracks or empty instruments');
-    const g = ex.norm ? 0.966 / pk : (pk > 1 ? 0.999 / pk : 1);
-    for (const ch of chs) for (let i = 0; i < ch.length; i++) ch[i] *= g;
+    // (seed and chase: not given, as this always was; so is Normalise with the mastering limiter on, which RENDER SONG leaves alone)
+    const R = await renderPipe({S:part.S, row:0, seed:undefined, chase:false, maxTime:600, only:part.tracks, master:part.master, keepMastered:false, progress:false, plan:async notes => {
+      if (!notes.length) return void toast('Nothing to render: ' + part.label + ' plays no notes.');
+      toast('Rendering ' + part.label + '…'); await idle(); return part.tracks;
+    }});
+    if (!R) return;
+    const {sr, chs} = R; if (R.pk < 1e-5) return toast('Render is silent: check for muted tracks or empty instruments');
     const secs = (chs[0].length / sr).toFixed(2);
     if (dest === 'wav'){
       const fname = `${safe(S.name || 'Song')} ${safe(part.name)}.wav`, data = wavN(chs, sr, ex.bits);
@@ -30339,16 +30358,15 @@ const MID_PPQ = 480;
 // A drum pad's note in a MIDI file: the note it answers to in Settings → MIDI, else 36 up from pad 00.
 const drumNote = pad => clamp(midi.notes[pad] >= 0 ? midi.notes[pad] : 36 + (pad % 92), 0, 127);
 function songMidiEvents(){
-  const seq = makeSeq(S, 'song', {row:S.renderFrom, once:true, sim:true});
+  const w = walkSong({row:S.renderFrom, sim:true, maxTime:1200, maxSteps:200000}), seq = w.seq;
   if (!seq.alive()) return null;
   const tempo = [], tr = Array.from({length:NT}, () => []), open = Array.from({length:NT}, () => []);
-  let lb = {t:seq.time, b:0, bpm:seq.bpm}, guard = 0, lastB = 0;
+  let lb = {t:seq.time, b:0, bpm:seq.bpm}, bpm0 = seq.bpm, lastB = 0;   // bpm0: the tempo a step starts at
   const bOf = t => lb.b + (t - lb.t) * lb.bpm / 60, tk = b => Math.max(0, Math.round(b * MID_PPQ));
   const close = (t, o, b) => { const end = Math.min(b, o.max); tr[t].push({k:tk(Math.max(end, o.b + 1 / MID_PPQ)), o:0, d:[0x80 | o.ch, o.n, 0]}); };
   const closeIf = (t, b, f) => { const keep = []; for (const o of open[t]) if (f(o)) close(t, o, b); else keep.push(o); open[t] = keep; };
   tempo.push({k:0, bpm:seq.bpm});
-  while (seq.alive() && seq.time < 1200 && guard++ < 200000){
-    const bpm0 = seq.bpm, r = seq.step();
+  w.run(r => {
     for (const e of r.evs){
       if (e.type === 'beat'){ lb = {t:e.t, b:e.b, bpm:bpm0}; continue; }
       if (e.type === 'tempo'){ tempo.push({k:tk(bOf(e.t)), bpm:e.bpm}); continue; }
@@ -30379,7 +30397,8 @@ function songMidiEvents(){
       open[t].push({n, ch, col:e.col, b, max});
     }
     lastB = Math.max(lastB, bOf(r.t + r.line), seq.alive() ? bOf(seq.time) : 0);   // the last row's end (the sequencer's time stops at its start)
-  }
+    bpm0 = seq.bpm;
+  });
   for (let t = 0; t < NT; t++) closeIf(t, lastB, () => true);
   return {tempo, tr, lastB};
 }
@@ -30633,7 +30652,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -30691,7 +30710,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 864;
+const BUILD = 865;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31109,7 +31128,7 @@ function setTracks(mono, poly){
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
   if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
-    if (rt){ try { rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); for (let t = 0; t <= NT; t++){ try { pumpSyncT(t); } catch(e){} } rtAllFx(); rtRoute(); rt.pl.applyMix(); } catch(e){ tpLog('tracks: re-routing the sound', e); } }
+    if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
     try { CH.doc = S.chainPatch || null; chainsDropFrame(); } catch(e){}
     try { PumpFX._notifyAll('load'); } catch(e){} }
     if (ck.plan.h1 != null) S.hmono = ck.plan.h1; }
@@ -33747,13 +33766,14 @@ const lenFresh = () => lenVer === songVer && lenS === S;
 // the song, so the readout goes by the row actually playing. Timing it from the start alone lost every LOOP repeat and hop.
 let lenTab = null;
 const lenTabOk = (top, now = performance.now()) => !!(lenTab && lenTab.top === top && lenTab.S === S && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on)));   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
+const lenWalk = row => walkSong({row, sim:true, maxEnd:7200, maxSteps:200000});   // the readouts' walk (LEFT / TO, and the total in songRemain)
+const lenMark = (at, w) => r => { let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, r.t - w.t0); };
 function songLenTab(top){
   const now = performance.now();
   if (lenTabOk(top, now)) return lenTab;
-  const at = new Map(); let end = 0;
-  try { const seq = makeSeq(S, 'song', {row:top, once:true, sim:true}), t0 = seq.time; let g = 0;
-    for (; seq.alive() && g < 200000 && end < 7200; g++){ const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line); } } catch(e){}
-  return lenTab = {top, S, v:songVer, w:now, at, end};
+  const at = new Map(); let w = null;
+  try { w = lenWalk(top); w.run(lenMark(at, w)); } catch(e){}
+  return lenTab = {top, S, v:songVer, w:now, at, end:w ? w.end : 0};
 }
 /* NO LONG FRAME AT PLAY (15 Dec, owner, Windows desktop: one 120-240 ms main-thread frame right after PLAY): the first draw after PLAY asked songLenTab for the song's
    row times, a whole simulated pass of the song (about 280-330 ms of the first PLAY on ELECTRO, headless; the rest of PLAY's own work is ~40 ms). The same pass now runs in
@@ -33763,15 +33783,13 @@ function songLenTab(top){
 let lenBuild = null, lenPreT = 0;
 function songLenTabAsync(top, done){
   if (lenBuild && lenBuild.top === top && lenBuild.S === S && lenBuild.v === songVer){ lenBuild.cbs.push(done); return; }   // (a job it replaces hands its waiters on)
-  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let end = 0, g = 0, seq = null, t0 = 0;
-  try { seq = makeSeq(S, 'song', {row:top, once:true, sim:true}); t0 = seq.time; } catch(e){ seq = null; }
-  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end}; for (const f of job.cbs) try { f(); } catch(e){} };
+  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let w = null;
+  try { w = lenWalk(top); } catch(e){}
+  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end:w ? w.end : 0}; for (const f of job.cbs) try { f(); } catch(e){} };
   const slice = () => {
     if (lenBuild !== job) return;   // (a newer job took over)
     const lim = performance.now() + 8;
-    try { for (; seq && seq.alive() && g < 200000 && end < 7200; g++){
-      const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line);
-      if ((g & 3) === 3 && performance.now() > lim){ g++; return void setTimeout(slice, 0); } } } catch(e){}
+    try { if (w && !w.run(lenMark(at, w), n => !(n & 3) && performance.now() > lim)) return void setTimeout(slice, 0); } catch(e){}
     fin();
   };
   setTimeout(slice, 0);
@@ -33786,12 +33804,7 @@ function songRemain(row){
   if (!lenFresh()){ lenCache.clear(); lenVer = songVer; lenS = S; }
   if (lenCache.has(row)) return lenCache.get(row);
   let secs = 0;
-  try {
-    const seq = makeSeq(S, 'song', {row, once:true, sim:true}), t0 = seq.time; let end = t0;
-    // The sequencer's time stops at the start of the last row it played, so the end is that row's start plus its line.
-    for (let g = 0; seq.alive() && g < 200000 && end - t0 < 7200; g++){ const r = seq.step(); end = Math.max(end, r.t + r.line); }
-    secs = Math.max(0, end - t0);
-  } catch(e){ secs = 0; }
+  try { const w = lenWalk(row); w.run(() => {}); secs = w.end; } catch(e){ secs = 0; }
   lenCache.set(row, secs); return secs;
 }
 // Stopped, after an edit: work the times out once the edits pause, not on every keystroke.
@@ -36930,7 +36943,7 @@ function perfSongIn(txt){
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){} if (!ok) chainsDropFrame(); }
   saveS();
-  if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
+  if (rt) rtResync({patch:true, route:true, master:true});
   draw();
 }
 function perfReloadSet(){ flushS(); reloadPt = JSON.stringify(songOut(S)); toast('Reload point set. RELOAD returns the song to this state (the kit stays).', 3000); perfDraw(); }
@@ -36946,7 +36959,7 @@ function partLoad(k){
   S.insts = JSON.parse(JSON.stringify(p.insts));
   p.mix.forEach(([vol, pan], t) => { if (S.mix[t]){ S.mix[t].vol = clamp(int(vol, 224), 0, 255); S.mix[t].pan = clamp(int(pan, 128), 0, 255); } });
   for (const key in p.fx){ const [t, s] = key.split(':').map(Number), o = p.fx[key], A = t >= MT ? S.mfx : S.tfx[t], f = A && A[s]; if (!f || f.type !== o.type) continue; for (const q of TFX[f.type].ps) if (o[q.k] != null) f[q.k] = o[q.k]; }
-  saveS(); if (rt){ rtAllFx(); rt.pl.applyMix(); } draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
+  saveS(); if (rt) rtResync({}); draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
 }
 // A list of choices in a sheet: groups [[name, [{l, id, sub}]]], pick(id)
 function perfPick(title, groups, pick, openFirst){
@@ -42009,6 +42022,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [865, '22 Dec', ['Housekeeping, no change you should notice: Render song, Render part, MIDI export and the song length readouts now walk the song with one shared piece of code.']],
   [864, '22 Dec', ['Housekeeping, no change in sound: the effect cores that …chains and …waves share with the app (Degrade, Resonator, Chaos, the pitch effects, the Blip drum voice, the formula reader) are now made from one copy.']],
   [863, '22 Dec', ['Housekeeping, no change you should notice: the rules for how a …chains / …waves edit changes a patch, and for how sound gets through a patch to a bus, now live in one place instead of several.']],
   [862, '22 Dec', ['The song\'s tempo is the tempo for …waves and …chains. A patch kept a tempo of its own (120 unless you had set it in its editor) and that could win over the song\'s: a …waves pad\'s synced LFOs, clocks, sequencers and delays were rendered at the patch\'s tempo, and a track\'s chain fell back to it after undo, redo or an import until the next PLAY. Now they follow the song, a …waves pad with something synced renders again when the tempo changes, and the editors inside the app show the song\'s tempo. Songs that are not at 120 and use synced …waves modules will sound different (as they were meant to). The editors on their own still use the patch\'s tempo.']],
