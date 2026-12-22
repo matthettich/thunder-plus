@@ -43177,7 +43177,7 @@ function buildPatch(){
   cb.addEventListener('change', () => a.setPatchSetting('tips', cb.checked));
   tips.append(cb, document.createTextNode('Show tips'));
   box.append(row('Quality', q), row('Tempo', tp), tips);
-  if (s.macros != null){   // MACROS (M3): …chains only for now; off until macros are finished
+  if (s.macros != null){   // MACROS (M3): in both patch editors; off until macros are finished
     const ms = el('label', 'cb'), mb = el('input'); mb.type = 'checkbox'; mb.checked = !!s.macros; mb.id = 'psMacros';
     mb.addEventListener('change', () => a.setPatchSetting('macros', mb.checked));
     ms.append(mb, document.createTextNode('Macros (being tested)')); ms.title = 'Put a few modules in one box and use it again'; box.append(ms);

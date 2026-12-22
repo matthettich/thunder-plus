@@ -1,5 +1,5 @@
 /* MACROS IN THE EDITOR (docs/plans/MACROS-DESIGN.md section 5, stage M3): make a macro, its box, open it, edit one or all, detach. One file for both editors, a plain
-   script (global ThunderMacroUI; node tests require() it). …chains loads it now; …waves is the next part and needs only its own `ed` (below).
+   script (global ThunderMacroUI; node tests require() it), loaded by both. What differs between them is in their own `ed` (below).
 
    HOW IT HOLDS A PATCH. The editor's `doc` stays one object. While the open patch has macros (MX.on):
      - doc.modules / cables / groups / notes / view are the OPEN SHEET: the patch's own, or a definition's (then the patch's own are kept in S.root).
@@ -12,6 +12,7 @@
 
    ed, what an editor gives (the seams): M (ThunderMacro), MODULES, format, leave (type -> name: stays outside a macro), doc(), store(), nodes, ws, bar, split, selected(),
    play(), picking() (Select is on), playBlocked(), setting(), h, toast, ask, showMenu, modName, plabel, portName, deckDesc, deckKeys, summaryKeys, namedFmt(fk), newId, srKey(m), learn(), learned(),
+   voices(type) (only where modules run once per held note, which a badge then says: 'root', 'poly' or 'mono', the engine's own scope of that type), byp (false: no BYP numbers in this product), keepOrder (true: the flat lists keep their order),
    jackDown(e, jack), renderAll, syncCables, clearSel, setSel, fitAll, applyPan, paintByp, groupBox(g), kindWord, send: {param, params, op, deck}. */
 (function (root) {
 'use strict';
@@ -60,7 +61,7 @@ const SAY = { cycle:'A macro can’t hold itself.', depth:'Macros can sit inside
 const sentence = errs => SAY[errs[0].code] || 'That can’t be done with this macro.';
 
 function make(ed) {
-  const M = ed.M, H = ed.h, S = { on:false, flat:null, path:[], root:null, driven:new Map(), pend:false, raf:0, known:new Set(), uses:new Map(), tel:new Map(), types:new Set() };
+  const M = ed.M, H = ed.h, S = { on:false, flat:null, path:[], root:null, driven:new Map(), pend:false, raf:0, known:new Set(), uses:new Map(), tel:new Map(), types:new Set(), poly:new Set() };
   const doc = () => ed.doc(), inside = () => S.path.length > 0, defs = () => arr(doc().macro && doc().macro.defs), defOf = id => defs().find(d => d && d.id === id) || null;
   const curDef = () => inside() ? defOf(S.path[S.path.length - 1].ref) : null, prefix = () => S.path.map(p => p.id + '/').join('');
   const modOf = id => doc().modules.find(m => m.id === id);
@@ -128,14 +129,24 @@ function make(ed) {
     for (const m of doc().modules) if (isMac(m.type)) { const d = D.get(refOf(m)); if (!d) continue;
       for (const side of ['in', 'out']) for (const p of arr(d.ports && d.ports[side])) for (const k of res(d, P + m.id + '/', side, p.id, 0)) tel.set(side + '\n' + k, [m.id, p.id]);
       for (const k of arr(d.knobs)) { const t = arr(k.to)[0]; if (arr(k.to).length === 1 && +t.same >= .5) tel.set('p\n' + P + m.id + '/' + t.id + '\n' + t.p, [m.id, k.id]); } }
-    S.uses = uses; S.tel = tel;
+    S.uses = uses; S.tel = tel; if (ed.voices) S.poly = perVoice(S.flat);
+  }
+  // PER VOICE (3.9): the ids of the flat modules the engine runs once per held note: Notes In, and what can run per voice and has a cable from one that does (Graph.compile in
+  // waves-worklet.js; a feedback cable does not count, and a Receive passes on what goes into its Sends). Only for the badge: the engine decides for itself.
+  function perVoice(flat) {
+    const by = new Map(arr(flat.modules).map(m => [m.id, m])), scope = m => ed.voices(m.type), sr = m => m.type === 'send' || m.type === 'recv', out = new Map(), on = new Set();
+    const go = (a, b) => { if (!out.has(a)) out.set(a, []); out.get(a).push(b); }; for (const c of arr(flat.cables)) if (c.fb !== true) go(c.from[0], c.to[0]);
+    const recv = arr(flat.modules).filter(m => m.type === 'recv'); for (const m of arr(flat.modules)) if (m.type === 'send') { const k = ed.srKey(m); if (k) for (const q of recv) if (ed.srKey(q) === k) go(m.id, q.id); }
+    const todo = arr(flat.modules).filter(m => scope(m) === 'root').map(m => m.id);
+    while (todo.length) { const id = todo.pop(); if (on.has(id)) continue; on.add(id); for (const t of out.get(id) || []) { const m = by.get(t); if (m && (scope(m) === 'poly' || sr(m))) todo.push(t); } }
+    for (const id of on) if (sr(by.get(id))) on.delete(id); return on;
   }
   const places = ref => (S.uses.get(ref) || []).length;
 
   /* ── load: after the editor's own normalize, on every open, undo, redo, import. same: the open macro may stay open ── */
   function adopt(same) {
     const d = doc(), was = S.on && same ? { path:S.path, sig:sig(S.flat), meta:S.flat.meta } : null;
-    cancelAnimationFrame(S.raf); S.raf = 0; S.pend = false; S.on = false; S.flat = null; S.path = []; S.root = null; S.driven.clear(); S.known.clear(); S.uses.clear(); S.tel.clear();
+    cancelAnimationFrame(S.raf); S.raf = 0; S.pend = false; S.on = false; S.flat = null; S.path = []; S.root = null; S.driven.clear(); S.known.clear(); S.uses.clear(); S.tel.clear(); S.poly.clear();
     if (M.status(d) !== 'ok') { describeAll(); chrome(); return; }   // (no macros, or a later build's: played and kept from the flat copy, as before)
     const msg = M.say(M.migrate(d, ed.MODULES)); if (msg) setTimeout(() => ed.toast(msg, 7000), 0);
     if (!arr(d.macro.defs).length && !arr(d.macro.inst).length) { describeAll(); chrome(); return; }
@@ -163,6 +174,15 @@ function make(ed) {
     for (const id of ids) { const m = arr(L).find(x => x.id === id); if (!m) return null; const r = isMac(m.type) ? refOf(m) : m.ref; p.push({ id, ref:r }); L = (defOf(r) || {}).modules; } return p; }
 
   /* ── commit ── */
+  const packOpt = () => ({ table:ed.byp === false ? {} : ed.MODULES, lenient:true });   // (pack reads the table for BYP numbers only)
+  // pack puts what macros make after the ordinary modules and cables. KEEP ORDER (…waves): the flat lists keep the order they had instead, new ones last. A pad's render starts its
+  // fixed random sequence anew each time and the modules take from it in patch order: a Noise that only moved to the end of the list came out as other noise. (…chains can't:
+  // its BYP numbers follow the order pack gives. The order is not part of what verify compares.)
+  function packDoc(src, prev) {
+    const r = M.pack(src, prev, packOpt()); if (!r.ok || !ed.keepOrder || !prev) return r;
+    const by = (L, was, key) => { const at = new Map(arr(was).map((x, i) => [key(x), i])), n = at.size; return L.map((x, i) => [at.has(key(x)) ? at.get(key(x)) : n + i, x]).sort((a, b) => a[0] - b[0]).map(q => q[1]); };
+    r.doc.modules = by(r.doc.modules, prev.modules, m => m.id); r.doc.cables = by(r.doc.cables, prev.cables, ckey); return r;
+  }
   const errKey = e => e.code + '|' + (e.def || '') + '|' + (e.inst || '') + '|' + (e.knob || '');
   const renamed = (flat, ren) => { if (!ren || !ren.size) return flat; const f = clone(flat), nm = e => ren.has(e[0]) ? [ren.get(e[0])].concat(e.slice(1)) : e; for (const m of f.modules) if (ren.has(m.id)) m.id = ren.get(m.id); for (const c of f.cables) { c.from = nm(c.from); c.to = nm(c.to); } return f; };
   function edit() { if (S.pend) return; S.pend = true; queueMicrotask(() => { if (S.pend) commit(); }); }
@@ -175,6 +195,7 @@ function make(ed) {
   }
   // BYP NUMBERS (3.7): every module that had a tracker number keeps it: written down when a commit would move one, and always when modules change their place (make, detach)
   function pin(prev, next, force) {
+    if (ed.byp === false) return false;
     const a = M.bnMap(prev, ed.MODULES), b = M.bnMap(next, ed.MODULES); let need = false; for (const [id, n] of a) if (b.has(id) || next.modules.some(m => m.id === id)) if (b.get(id) !== n || force) need = true;
     if (!need) return false;
     const L = inside() ? S.root.modules : doc().modules, by = new Map(L.map(m => [m.id, m])), have = new Set(next.modules.map(m => m.id));
@@ -187,9 +208,9 @@ function make(ed) {
     cancelAnimationFrame(S.raf); S.raf = 0; S.pend = false; if (!S.on) return true;
     { const c = curDef(), f = c && arr(S.flat.macro && S.flat.macro.defs).find(x => x.id === c.id); if (f && body(defPart(c, here())) !== body(f)) c.rev = (f.rev | 0) + 1; }   // (rev counts edits: the library's, 5.8)
     let src = source(); const bad = M.check(src).filter(e => !S.known.has(errKey(e))); if (bad.length) return refuse(bad);
-    const prev = renamed(S.flat, ren), o = { table:ed.MODULES, lenient:true };
-    let r = M.pack(src, prev, o); if (!r.ok) return refuse(r.errs);
-    if (pin(prev, r.doc, !!(ren && ren.size))) { src = source(); r = M.pack(src, prev, o); if (!r.ok) return refuse(r.errs); }
+    const prev = renamed(S.flat, ren);
+    let r = packDoc(src, prev); if (!r.ok) return refuse(r.errs);
+    if (pin(prev, r.doc, !!(ren && ren.size))) { src = source(); r = packDoc(src, prev); if (!r.ok) return refuse(r.errs); }
     { const L = new Map((inside() ? S.root.modules : doc().modules).map(m => [m.id, m])); for (const m of r.doc.modules) if (m.params && num(m.params._bn) && L.has(m.id) && !isMac(L.get(m.id).type)) L.get(m.id).params._bn = m.params._bn; }   // (numbers pack itself wrote down: the host put a module after the generated ones)
     const ops = []; if (ren) for (const [from, to] of ren) ops.push({ op:'rename', from, to });
     for (const e of M.diff(prev, r.doc, ed.MODULES)) ops.push(e);
@@ -199,7 +220,7 @@ function make(ed) {
     ed.paintByp(); return true;
   }
   // The stored patch as it is this moment (places on the sheet and names included): what is saved, exported and put on the undo list
-  function stored() { flush(); if (!S.on) return doc(); const r = M.pack(source(), S.flat, { table:ed.MODULES, lenient:true }); if (r.ok) S.flat = r.doc; return S.flat; }
+  function stored() { flush(); if (!S.on) return doc(); const r = packDoc(source(), S.flat); if (r.ok) S.flat = r.doc; return S.flat; }
 
   // FEEDBACK (3.3): a drawn cable is marked when any flat cable it stands for is
   function marks(quiet) {
@@ -367,7 +388,7 @@ function make(ed) {
     ed.store().snapshot(); flush();
     // the open sheet as a small patch of its own, so one tested function does it on every sheet (the strips stand in as modules)
     const q = split(here(), false, defOf), ends = [IN, OUT].map(e => ({ id:e, type:'@', params:{} })), kid = q.ends.filter(c => q.inst.some(I => I.id === c.from[0] || I.id === c.to[0])), other = q.ends.filter(c => !kid.includes(c));
-    const pk = M.pack({ format:ed.format, modules:q.modules.concat(ends), cables:q.cables, groups:arr(d.groups), macro:{ v:M.V, xv:M.XV, defs:source().macro.defs, inst:q.inst, cables:q.macCables.concat(kid) } }, null, { table:ed.MODULES, lenient:true });
+    const pk = M.pack({ format:ed.format, modules:q.modules.concat(ends), cables:q.cables, groups:arr(d.groups), macro:{ v:M.V, xv:M.XV, defs:source().macro.defs, inst:q.inst, cables:q.macCables.concat(kid) } }, null, packOpt());
     if (!pk.ok) { ed.toast(sentence(pk.errs)); return false; }
     const ren = M.detach(pk.doc, [id]), U = M.unpack(pk.doc), nid = new Map(); for (const v of ren.values()) nid.set(v, root ? v : nextId());
     const nm = e => nid.has(e[0]) ? [nid.get(e[0]), e[1]] : e, old = new Map([...ren].map(([a, b]) => [nid.get(b), a.slice(id.length + 1)])), P = m.pos, flatOld = new Map([...ren].map(([a, b]) => [nid.get(b), a]));
@@ -450,6 +471,8 @@ function make(ed) {
   /* ── what is drawn ── */
   const CSS = `.node.mac{border-top:7px double var(--gate)!important}
 .node > header .mcnt{flex:none; font-size:12px; font-weight:700; color:var(--gate)}
+.node > header .mtag{flex:none; display:flex; flex-direction:column; align-items:center; gap:1px; line-height:1.1}
+.node > header .mpoly{padding:0 3px; border:1px solid var(--gate); font-size:10px; font-weight:700; line-height:12px} .node > header .mpoly[hidden]{display:none}
 .node > header .mopen{flex:none; height:24px; padding:0 7px; border:1px solid var(--edge); background:var(--panel); color:var(--ink); font-size:11px; font-weight:700; letter-spacing:.05em; line-height:1}
 .node > header .mopen:hover{background:var(--panel-2)}
 .node.mac > .body > .status{padding-top:5px; border-top:1px solid color-mix(in srgb, var(--edge) 25%, transparent)}
@@ -470,11 +493,14 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
 .embed .mstrip, .mstrip{touch-action:pan-y}
 .mkbtn{display:none} body.mkable .mkbtn{display:inline-flex; border-color:var(--gate)!important; border-width:2px; font-weight:700}
 .mkchip{display:none}
-.inmac .hint:not(.min){margin-left:116px} .inmac .cablechip{top:auto; bottom:12px}
+.inmac .hint{margin-left:116px} .inmac .cablechip{top:auto; bottom:12px}
 .mksheet{width:min(520px, 94vw); max-height:min(760px, 92vh); display:flex; flex-direction:column; gap:0; padding:0; border:2px solid var(--edge)}
 .mksheet h2{margin:0; padding:10px 14px; font-size:16px; border-bottom:2px solid var(--gate)} .mksheet .mkb{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 14px; display:grid; gap:6px; align-content:start}
 .mksheet h3{margin:12px 0 0; font-size:13px} .mksheet .mks{font-size:12.5px; color:var(--muted); line-height:1.35} .mksheet .mks.warn{color:var(--ink); border-left:3px solid var(--gate); padding-left:8px}
-.mkr{display:grid; grid-template-columns:28px minmax(0,1fr) auto auto; align-items:center; gap:6px; min-height:36px} .mkr input[type=checkbox]{width:20px; height:20px; margin:0 4px} .mkr input[type=text], .mksheet .dlginput{width:100%; min-width:0; height:32px; padding:4px 8px; border:1px solid var(--edge); background:var(--panel); color:var(--ink)}
+.mkr{display:grid; grid-template-columns:28px minmax(0,1fr) auto auto; align-items:center; gap:6px; min-height:36px} .mkr input[type=checkbox]{-webkit-appearance:none; appearance:none; width:20px; height:20px; margin:0 4px; padding:0; border:1.5px solid var(--edge); border-radius:0; background:var(--panel); position:relative; cursor:pointer}
+.mkr input[type=checkbox]:checked{background:var(--ink); border-color:var(--ink)} .mkr input[type=checkbox]:checked::after{content:''; position:absolute; left:5px; top:1px; width:5px; height:10px; border:solid var(--panel); border-width:0 2px 2px 0; transform:rotate(45deg)}
+.mkr input[type=checkbox]:disabled{opacity:.5; cursor:default} .mkr input[type=checkbox]:focus-visible{outline:2px solid var(--gate); outline-offset:2px}
+.mkr input[type=text], .mksheet .dlginput{width:100%; min-width:0; height:32px; padding:4px 8px; border:1px solid var(--edge); background:var(--panel); color:var(--ink)}
 .mkr .mkw{font-size:11.5px; color:var(--muted); white-space:nowrap} .mkr .mku{display:flex; gap:4px} .mkr .mku button{width:32px; height:32px; padding:0; border:1px solid var(--edge); background:var(--panel)} .mkr .mku button:disabled{opacity:.3}
 .mkr.off input[type=text]{opacity:.45} .mksheet .dlgbtns{padding:10px 14px; border-top:1px solid var(--edge)}
 @media (pointer:coarse){ .node > header .mopen{height:40px; min-width:44px} .mstrip .port{min-height:40px} .mnote .tb{min-height:36px} .mkr{min-height:42px} .mkr .mku button, .mkr input[type=text], .mksheet .dlginput{height:38px} .mkr .mku button{width:38px} }
@@ -486,10 +512,13 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkmany .mkchip{display:flex; position:absolute; left:50%; bottom:14px; width:max-content; max-width:calc(100% - 16px); transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
   .mkchip .tb{border-color:var(--gate)!important; border-width:2px; font-weight:700}
   .mcrumb{flex:0 1 auto} .mcrumb .up, .mcrumb .sl{display:none} .mcrumb .tb{max-width:150px; padding-left:9px; padding-right:9px}
-  .inmac .hint:not(.min), .inmac .hint{margin-left:28px}
+  .inmac .hint{margin-left:28px} body.inmac.armed #toast{left:calc(50% - 48px)}   /* (clear of the open strip's jacks) */
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
 @media (max-width:400px){ .inmac .bar #zoomfit{display:none} .mcrumb .tb.here{padding-left:6px; padding-right:6px} .bar{gap:5px} }   /* (the name of the open macro needs the room; Fit is in the menu of the background) */
+/* …waves' on-screen keys stand at the bottom: what is at the bottom edge goes above them */
+:root:has(#keysdock:not([hidden])) :is(.mkchip, .inmac .cablechip){bottom:calc(var(--keysh, 150px) + 20px)!important} :root:has(#keysdock:not([hidden])) .mstrip.out{bottom:calc(var(--keysh, 60px) + 18px); border-bottom:2px solid var(--gate)}
+@media (max-width:640px){ :root:has(#keysdock:not([hidden])) .mstrip.in{bottom:calc(var(--keysh, 150px) + 18px); border-bottom:2px solid var(--gate)} }
 @media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100vh; height:100dvh; border:0} }`;
   const strips = {}; let crumb = null, note = null, mk = null, chip = null, handOpen = '';
   function shell() {
@@ -534,7 +563,8 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   // A box on the sheet: buildNode asks for its title-bar parts, and hands the finished node over
   function head(m) {
     if (!isMac(m.type)) return []; const D = ed.MODULES[m.type], cnt = H('span', { class:'mcnt', title:'How many copies of this macro the patch has' });
-    return [cnt, H('button', { type:'button', class:'mopen', text:'Open', 'aria-label':'Open ' + ed.modName(m), title:'Go inside this macro', ...(D && D.missing ? { disabled:true } : {}), onclick:e => { e.stopPropagation(); open(m.id); } })];
+    const vc = ed.voices ? H('span', { class:'mpoly', text:'poly', hidden:true }) : null;
+    return [H('span', { class:'mtag' }, cnt, vc), H('button', { type:'button', class:'mopen', text:'Open', 'aria-label':'Open ' + ed.modName(m), title:'Go inside this macro', ...(D && D.missing ? { disabled:true } : {}), onclick:e => { e.stopPropagation(); open(m.id); } })];
   }
   function dress(n) {
     const m = n.m;
@@ -548,7 +578,10 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
     if (inside()) for (const key in n.ctl) { const k = driver(m.id, key), r = k && n.ctl[key].row; if (!r) continue; r.classList.add('setby'); r.append(H('span', { class:'setn', text:'Set by ' + k.n })); for (const x of r.querySelectorAll('input, select')) x.disabled = true;
       r.title = 'The macro’s knob “' + k.n + '” sets this. Click for its name and to change that.'; r.addEventListener('click', e => { if (e.target.closest('.jack') || ed.play()) return; e.preventDefault(); e.stopPropagation(); ed.showMenu(e.clientX, e.clientY, knobItems(driver(m.id, key))); }); n.ctl[key].typeBox = () => {}; n.ctl[key].reset = null; }
   }
-  function badge(n) { const D = defOf(refOf(n.m)), k = D ? places(D.id) : 0, c = n.el.querySelector('.mcnt'); if (c) c.textContent = k > 1 ? '×' + k : ''; if (n.foot) n.foot.textContent = D ? plural(arr(D.modules).length, 'module') + ' inside' + (k > 1 ? ' · used in ' + k + ' places' : '') : 'Missing macro'; }
+  function badge(n) { const D = defOf(refOf(n.m)), k = D ? places(D.id) : 0, c = n.el.querySelector('.mcnt'); if (c) c.textContent = k > 1 ? '×' + k : ''; let some = '';
+    const v = n.el.querySelector('.mpoly'); if (v) { const P = prefix() + n.m.id + '/', L = arr(S.flat.modules).filter(m => m.id.startsWith(P) && !/(^|\/)_/.test(m.id.slice(P.length)) && m.type !== 'send' && m.type !== 'recv'), on = L.filter(m => S.poly.has(m.id)), off = L.filter(m => !S.poly.has(m.id)), names = Q => { const u = [...new Set(Q.map(m => (ed.MODULES[m.type] || {}).label || m.type))]; return u.slice(0, 5).join(', ') + (u.length > 5 ? ' and more' : ''); };
+      v.hidden = !on.length; if (on.length) { v.title = 'Runs once for every note you hold: ' + names(on) + '.' + (off.length ? ' Shared by all the notes: ' + names(off) + '.' : ''); some = ' · ' + (off.length ? on.length : 'all') + ' per voice'; } }
+    if (n.foot) n.foot.textContent = D ? plural(arr(D.modules).length, 'module') + ' inside' + (k > 1 ? ' · used in ' + k + ' places' : '') + some : 'Missing macro'; }
   function badges() { for (const n of ed.nodes.values()) if (isMac(n.m.type)) badge(n); }
 
   const side = () => S.on && inside() && !narrow() ? 100 : 0;   // room Fit leaves for the strips on each side, over its own margin
@@ -601,7 +634,14 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
     endKind:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.kind : null; }, endName:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.n : 'New jack'; }, isEnd,
     cable, chrome, sel, side, head, dress, menu, bgMenu, telIds, telMods, telJacks, local, bnMap, bnUsed, reveal, places };
 }
-const api = { make, instToMod, modToInst, split, PRE, IN, OUT, NEW };
+/* THE SETTING is one for both editors ('macros' on this device; inside Thunder Plus under its own name, as all the editors' keys). Read at the start and written by either; the other
+   one, if it is open, hears of it through the storage event. Build 874 kept it in …chains' own settings: that value counts until the switch is used again. */
+function setting(embed, on) {
+  const p = embed ? 'thunderplus.' : '', k = p + 'macros';
+  try { if (on !== undefined) { localStorage.setItem(k, on ? '1' : '0'); return !!on; } const v = localStorage.getItem(k); return v !== null ? v === '1' : !!(JSON.parse(localStorage.getItem(p + 'chains.settings') || '{}') || {}).macros; } catch (e) { return !!on; }
+}
+function onSetting(embed, fn) { addEventListener('storage', e => { if (e.key === (embed ? 'thunderplus.' : '') + 'macros') fn(e.newValue === '1'); }); }
+const api = { make, setting, onSetting, instToMod, modToInst, split, PRE, IN, OUT, NEW };
 if (typeof module === 'object' && module && module.exports) module.exports = api;
 root.ThunderMacroUI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
