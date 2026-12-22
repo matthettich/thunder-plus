@@ -2,7 +2,7 @@
 // the reason a refused growth shows, and the voice of a track that takes an over slot. Cut out of index.html and run in a vm, as mono-poly-counts.test.js does.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, 'moved: ' + a); return src.slice(i, j); };
 const line = a => { const i = src.indexOf(a); assert.ok(i >= 0, 'moved: ' + a); return src.slice(i, src.indexOf('\n', i)); };
@@ -19,7 +19,7 @@ function rig(o = {}) {
     toasts: [], briefs: [], asks: [], answer: true, toast(m) { c.toasts.push(m); }, toastBrief(k, m) { c.briefs.push(m); }, buildProj() {},
     askYes(msg, ok) { c.asks.push({ msg, ok }); return Promise.resolve(c.answer); } };
   vm.createContext(c);
-  vm.runInContext(line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.polyFrom = polyFrom; this.ntr = ntr; this.setTracks = setTracks; this.setNtr = setNtr; this.tracksRowSet = tracksRowSet; this.tracksLimits = tracksLimits; this.tracksSay = tracksSay; this.trackHolds = trackHolds; this.tracksHiddenAll = tracksHiddenAll; this.ROWS = () => [' + rowsCode + '];', c);
+  vm.runInContext(EDIT + line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.polyFrom = polyFrom; this.ntr = ntr; this.setTracks = setTracks; this.setNtr = setNtr; this.tracksRowSet = tracksRowSet; this.tracksLimits = tracksLimits; this.tracksSay = tracksSay; this.trackHolds = trackHolds; this.tracksHiddenAll = tracksHiddenAll; this.ROWS = () => [' + rowsCode + '];', c);
   const S = { ntr: o.ntr || 16, song: [], smute: [], tfx: Array.from({ length: NT }, () => []), mfx: [], chainOn: new Array(NT).fill(false), chains: [], phrases: [], chainPatch: null, perf: null, parts: [],
     mix: Array.from({ length: NT }, () => c.freshMix()) };
   const empty = new Set(o.empty || []);

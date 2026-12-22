@@ -4,7 +4,7 @@
 // Convention pinned: a phrase also played by a block OUTSIDE the selection is edited in place (the outside block changes too) and ONE toast says how many are shared.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\n(?:\/\*[\s\S]*?\*\/\n)?function xposeBlocks\(\)\{[\s\S]*?\n\}\nfunction xposeTitles\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find the transpose functions: the code moved, this test needs updating');
@@ -29,7 +29,7 @@ function rig({ cells = [], chains = {}, phrases = {}, sel = null, picks = [], cu
     apAsSong: fn => { const t0 = c.tv, s0 = c.selA; c.tv = 'song'; c.selA = c.apSel; try { return fn(); } finally { c.tv = t0; c.selA = s0; } },
     apRun: (fn, a) => (c.apF && c.tv !== 'song') ? c.apAsSong(() => fn(...a)) : fn(...a) };
   if (sel) { const s = Object.assign({ v: 'song' }, sel); if (side) c.apSel = s; else c.selA = s; }
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.transposeSel = transposeSel; this.xposeTitles = xposeTitles; this.xposeBlocks = xposeBlocks;', c);
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.transposeSel = transposeSel; this.xposeTitles = xposeTitles; this.xposeBlocks = xposeBlocks;', c);
   return { c, log, els, notes: p => c.S.phrases[p].map(r => r.slice(0, 4)), click: (d) => c.apRun(c.transposeSel, [d, true]) };
 }
 

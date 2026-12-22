@@ -3,7 +3,7 @@
 // song row, every track, and the cursor on it.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const m = src.match(/function cloneDown\(\)\{[\s\S]*?\n\}\n/); assert.ok(m, 'cloneDown not found');
 function rig({ bus = [], free = true } = {}) {
@@ -14,7 +14,7 @@ function rig({ bus = [], free = true } = {}) {
     busNo: (x, id) => bus.includes(x), songRowsInsert: (at, h) => { log.push('insert ' + at); song.splice(at, 0, new Array(NT + 1).fill(-1)); song.length = 256; return true; },
     songRowsRemove: (at, h) => { log.push('remove ' + at); song.splice(at, h); song.push(new Array(NT + 1).fill(-1)); },
     newBlock: (p, v) => { if (free) song[p.y][p.x] = 100 + v; } };
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.cloneDown = cloneDown;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.cloneDown = cloneDown;', c); return c;
 }
 test('a refused bus block inserts no row and does not move the cursor', () => {
   const c = rig({ bus: [0] }); c.cloneDown();
@@ -43,7 +43,7 @@ function rigSel({ rows = 8, below = 20 } = {}) {
     songRowsInsert: (at, h) => { for (let y = 256 - h; y < 256; y++) if (song[y].some(v => v >= 0)) return false; song.splice(at, 0, ...Array.from({ length: h }, () => new Array(NT + 1).fill(-1))); song.length = 256; return true; },
     songRowsRemove: (at, h) => { song.splice(at, h); while (song.length < 256) song.push(new Array(NT + 1).fill(-1)); },
     newBlock: (p, v) => { song[p.y][p.x] = next++; c.cloneOf = (c.cloneOf || {}); c.cloneOf[song[p.y][p.x]] = v; } };
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.cloneDown = cloneDown;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.cloneDown = cloneDown;', c); return c;
 }
 test('an 8-row selection cloned down 6 times with the song below it: each pass is 8 new filled rows, the song below keeps its order, the selection follows', () => {
   const c = rigSel(), tail = []; for (let y = 8; y < 28; y++) tail.push(y + 1);

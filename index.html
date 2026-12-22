@@ -10882,7 +10882,7 @@ function setToastsOn(on){ toastsOn = !!on; try { localStorage.setItem(TOK, on ? 
 // gets cells at least 28 px wide and 24 px high, via arrSize() below; the grid then scrolls sideways. Off (the default): nothing changes. Not the Mixer, not the classic text Song grid.
 const BCK = 'thunderplus-bigcells-v1';
 let bigCellsOn = (() => { try { return localStorage.getItem(BCK) === '1'; } catch(e){ return false; } })();
-function setBigCells(on){ bigCellsOn = !!on; try { localStorage.setItem(BCK, on ? '1' : '0'); } catch(e){} try { arrSig = ''; arrLayout(true); draw(); } catch(e){} }
+function setBigCells(on){ bigCellsOn = !!on; try { localStorage.setItem(BCK, on ? '1' : '0'); } catch(e){} try { arrInvalidate(); arrLayout(true); draw(); } catch(e){} }
 const toastErr = (msg, ms) => toast(msg, ms, 'err');
 function toast(msg, ms, sev){ const t = $('toast'); let top = 2000;
   if (!toastsOn && sev !== 'err') return;
@@ -11079,7 +11079,7 @@ function slotVoice(i){
   return isSyn(i) ? mkVoice('Synth ' + (i + 1), [{type:'saw', mode:'ADSR', atk:2, dec:400, sus:0.7, rel:200, lpCut:3000, level:0.7}], {tune:24, len:6, gate:400})
     : mkVoice('Pad ' + (i + 1), [{type:'sine', b:0.25, pAmt:24, pDec:50, atk:0.1, dec:400}]);
 }
-function kitStep(){ markKit(); try { kitFlush(); undo.past.push({k:'K', j:kitUndoJSON()}); undoTrim(); undo.future = []; } catch(e){} }
+function kitStep(){ markKit(); try { kitFlush(); undoPush('K', kitUndoJSON()); } catch(e){} }
 function setSlots(n){
   if (vtrk) return toast('Slots are locked while a kit slot per track is on (Settings → Kit).', 5000);
   n = clamp(Math.round(n), 16, MAXSLOT); if (n === NSLOT){ slotsUI(); return; }
@@ -12773,7 +12773,7 @@ async function pickBreak(){
     toast(`${b[0]}: ${b[1]} BPM, ${kitTag(b[3]).toLowerCase()} kit on pads 1–8. Press play.`);
   } else if (how === 1){
     if (y >= 255 || !placeBreak(S, i, y)) return toast('No room: needs six free sects and up to sixteen free phrases.');
-    saveS(); draw(); toast(`${b[0]} added at row ${rS(y, 3)} on tracks 1–6.`);
+    songEdit(); toast(`${b[0]} added at row ${rS(y, 3)} on tracks 1–6.`);
   }
 }
 /* CHOP BREAKS (owner, 30 Oct): pump BREAK's fourteen built-in breaks (plugins/break/BreakParams.hpp kBreaks and
@@ -17428,7 +17428,7 @@ function kitUndoJSON(){ for (const v of kit.voices) try { vSnap(v); } catch(e){}
 // grows to fit, so every pad the song plays exists.
 function setKit(k, noUndo){
   try { markChange(); } catch(e){}   // (a project being opened sets it back to saved right after)
-  if (!noUndo) try { kitFlush(); undo.past.push({k:'K', j:kitUndoJSON()}); undoTrim(); undo.future = []; } catch(e){}
+  if (!noUndo) try { kitFlush(); undoPush('K', kitUndoJSON()); } catch(e){}
   NSLOT = k.slots = kitSlots(k);   // SLOTS: the new kit's count
   setTimeout(() => sfPrepare(null), 0); kit = k; syncHeld(); setTimeout(() => { for (let i = 0; i < kit.voices.length; i++) try { bassPush(i); } catch(e){} }, 0);
   setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.frame.remove(); WV.frame = null; } cur = 0;
@@ -17686,7 +17686,7 @@ async function purgePhrases(){
   for (const v of dropC){ S.chains[v] = null; if (S.bcol) delete S.bcol[v]; }
   for (const id of dropP){ S.phrases[id] = null; if (S.plen) S.plen[id] = S.dlen || 16; if (S.plpb) S.plpb[id] = 0; }
   if (clip && clip.v === 'song') clip = null;   // a copied block could point at one of them
-  saveS(); arrSig = ''; draw();
+  songEdit(null, {arr:true});
   toast(`Cleared ${nP} phrase${nP === 1 ? '' : 's'} and ${dropC.length} block${dropC.length === 1 ? '' : 's'} not on the song.`, 4000);
 }
 // Keep a dropdown inside the window: it hangs from its button's left edge, and moves left if it would run off.
@@ -21566,7 +21566,7 @@ window.thunderWaves = {
   save: d => { idleFadeWake(); const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
     // (a hand-off that only moved the view, or the first one, the editor's starter patch, is no step: review, 27 Oct)
     // (nor the hand-off as it opens)
-    if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)){ undo.past.push({k:'W', j:was}); undoTrim(); undo.future = []; }
+    if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)) undoPush('W', was);
     kit.waves = d; wavesChanged(edit); },
   undo: dir => undoStep(dir), canUndo: () => undo.past.length > 0, canRedo: () => undo.future.length > 0,
   close: () => closeWaves()
@@ -24702,7 +24702,7 @@ function resetTrack(t){
   saveS();   // (one undo step: snap() settles every saveS of this event into one)
   // The audio-thread sequencer gets the song at once (not in 100 ms), then lets this track's voices go
   try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); corePost({op:'stp', track:t}); } } catch(e){ tpLog('reset track: core', e); }
-  arrSig = ''; dkFbSig = ''; draw();
+  arrInvalidate(); dkFbSig = ''; draw();
   const sh = r.blocksShared.length;
   toast(`Track ${d2(t + 1)} reset · ${keyHint('mod+Z')} brings it back` + (r.chnKept ? (bus ? ' · bus: CHN stays on' : ` · CHN kept: it feeds the bus on track ${fd.map(u => d2(u + 1)).join(', ')}`) : '') + (sh ? ` · ${sh} shared block${sh === 1 ? '' : 's'} kept` : ''), 4000);
 }
@@ -25041,6 +25041,8 @@ var recTake = false;   // REC: a live take is under way; its notes become one un
 let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use cs.song.top as set */   /* UNDO KEEPS ARRANGE'S VIEW (build 609): undoStep's redraw does not scroll Arrange back to the selection / cursor */
 const UNDO_MAX = 200, UNDO_BYTES = 32e6;   /* UNDO BYTE BUDGET: the 200-step count cap stays; also drop the oldest steps while the past stack's JSON is over ~32 MB (always keeping the newest) */
 function undoTrim(){ const p = undo.past; while (p.length > UNDO_MAX) p.shift(); let n = 0; for (const e of p) n += e && e.j ? e.j.length : 0; while (p.length > 1 && n > UNDO_BYTES){ const e = p.shift(); n -= e && e.j ? e.j.length : 0; } }
+// One step onto the history (build 865, D1): k is the kind (S song, K kit, V pad i, W waves patch), j the state to go back to. A new step ends what could be redone.
+function undoPush(k, j, i){ undo.past.push(i == null ? {k, j} : {k, i, j}); undoTrim(); undo.future = []; }
 function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); try { kitUndoBase(); } catch(e){} }
 /* ONE UNDO STEP PER GESTURE (27 Oct, Phase 2): while a pointer is down (a fader, a value or a selection being dragged), the
    changes it makes wait, and become one step when it lets go. A drag of the Mixer's faders made a step per mouse move. */
@@ -25060,7 +25062,7 @@ function snap(){
     undo.pend = false;
     const j = JSON.stringify(S);
     if (undoQuiet) undoQuiet = false;
-    else if (undo.cur !== null && j !== undo.cur){ undo.past.push({k:'S', j:undo.cur}); undoTrim(); undo.future = []; }
+    else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur);
     undo.cur = j;
   });
 }
@@ -25081,7 +25083,7 @@ function vSnap(v){ for (const L of v.layers) if (L.sample && L.sample.data){ if 
 function kitSettle(i){
   if (undoHeld){ clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); return; }   // ONE GESTURE: not while the pointer is down
   const v = kit.voices[i]; if (!v) return; const j = vSnap(v), prev = vUndo.cur[i];
-  if (prev != null && j !== prev){ undo.past.push({k:'V', i, j:prev}); undoTrim(); undo.future = []; }
+  if (prev != null && j !== prev)undoPush('V', prev, i);
   vUndo.cur[i] = j;
 }
 function kitSnap(i){
@@ -25090,7 +25092,7 @@ function kitSnap(i){
 function kitFlush(){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i); } }); }
 function undoStep(dir){
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
-  if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur){ undo.past.push({k:'S', j:undo.cur}); undoTrim(); undo.future = []; } undo.cur = j; }
+  if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; }
   try { recEndTake(); } catch(e){}   // REC: the take so far is a step of its own (recording goes on as a new take)
   kitFlush();
   const from = dir < 0 ? undo.past : undo.future, to = dir < 0 ? undo.future : undo.past;
@@ -29099,7 +29101,7 @@ $('tMet').addEventListener('click', () => setMet((recS.met + 1) % 3));
 function recEndTake(){
   if (!recTake) return; recTake = false;
   // at once, not in snap()'s microtask: an undo straight after must find the take as its own step
-  try { const j = JSON.stringify(S); if (undo.cur !== null && j !== undo.cur){ undo.past.push({k:'S', j:undo.cur}); undoTrim(); undo.future = []; } undo.cur = j; } catch(e){}
+  try { const j = JSON.stringify(S); if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; } catch(e){}
 }
 // The track REC writes into: the one under the cursor (the Song screen's column, else the open phrase's track).
 const recTrack = () => tv === 'song' ? (cs.song.x < MT ? cs.song.x : -1) : (cTrack < MT ? cTrack : -1);
@@ -30512,7 +30514,7 @@ async function importMidiFile(f){
     }
   });
   if (songEmpty && m.tempo > 0){ S.bpm = clamp(Math.round(m.tempo), 40, 300); rtAllFx(); chainsTempo(); }
-  saveS(); draw();
+  songEdit();
   const tempoNote = m.tempo > 0 ? (songEmpty ? ` Tempo ${S.bpm} BPM from the file.` : ` (the file is at ${Math.round(m.tempo)} BPM; the song stays at ${S.bpm})`) : '';
   toast(`Imported ${tracks.length} MIDI track${tracks.length === 1 ? '' : 's'} to tracks ${d2(t0 + 1)}–${d2(t0 + tracks.length)} from row ${rS(y0, 3)}: ${placed} blocks, instrument ${hx(clamp(last.inst, 0, NI - 1))}${tracks.length > 1 ? ' and up' : ''}.` + tempoNote
     + (m.tracks.length > tracks.length ? ` ${m.tracks.length - tracks.length} more didn’t fit (MONO TRACKS and POLY TRACKS).` : '') + (out ? ' Ran out of phrases or sects: the rest was left out.' : ''), 8000);
@@ -30684,7 +30686,7 @@ const spCols = () => rS(0).length + 1 + (cTrack < MT && isPolyT(cTrack) ? NCOL :
 const SGK = 'thunderplus-songgrid-v1';
 let songGrid = (() => { try { return localStorage.getItem(SGK) === '1'; } catch(e){ return false; } })();
 const asongOn = () => !songGrid && view === 'tracker' && tv === 'song';
-function setSongGrid(on){ songGrid = !!on; try { localStorage.setItem(SGK, songGrid ? '1' : '0'); } catch(e){} arrSig = ''; gridHTML = null; gridLines = null; layoutSig = ''; arrLayout(true); }   // null: the text grid is rebuilt (or emptied) on the next draw
+function setSongGrid(on){ songGrid = !!on; try { localStorage.setItem(SGK, songGrid ? '1' : '0'); } catch(e){} arrInvalidate(); gridHTML = null; gridLines = null; layoutSig = ''; arrLayout(true); }   // null: the text grid is rebuilt (or emptied) on the next draw
 const midList = () => sectsOn ? MID : MID.filter(v => v !== 'sect');
 function sectVis(){
   document.querySelectorAll('#tTabs [data-v="sect"], #tMap [data-v="sect"]').forEach(b => b.hidden = !sectsOn);
@@ -30932,7 +30934,7 @@ let navT = -1e9;
    Arrange's view the page turns, for the playhead (arrPageTop) and for the cursor moved down by key or wheel (arrKeepRow). Default 16; never more than half the view (a view under 16 rows keeps its quarter). */
 const ARR_AHEADS = [4, 8, 12, 16, 24, 32], ARR_AHEAD_K = 'thunderplus-arrahead-v1';
 let arrAhead = (() => { try { const v = +localStorage.getItem(ARR_AHEAD_K); return ARR_AHEADS.includes(v) ? v : 16; } catch(e){ return 16; } })();
-function setArrAhead(i){ arrAhead = ARR_AHEADS[clamp(i | 0, 0, ARR_AHEADS.length - 1)]; try { localStorage.setItem(ARR_AHEAD_K, String(arrAhead)); } catch(e){} arrSig = ''; draw(); }
+function setArrAhead(i){ arrAhead = ARR_AHEADS[clamp(i | 0, 0, ARR_AHEADS.length - 1)]; try { localStorage.setItem(ARR_AHEAD_K, String(arrAhead)); } catch(e){} arrInvalidate(); draw(); }
 const ARR_KEEP = 4;
 /* (build 628, owner: "Can song and arrange page down sooner?") a view under 16 rows turns when the playhead is a third of it (rounded up) from the bottom, not a quarter: 14 rows at 5 from the bottom (was 3), 8 at 3 (was 2). From 16 rows the setting rules as before (16 by default: half of a 32-row view, never more than half). Arrange, the Song screen and the cursor's own page turn (arrKeepRow) all read this. */
 const arrAheadFor = VR => { VR = Math.max(2, VR | 0); return VR < 16 ? Math.min(arrAhead, Math.max(1, Math.ceil(VR / 3))) : clamp(arrAhead, 1, VR >> 1); };
@@ -31145,7 +31147,7 @@ function setTracks(mono, poly){
      song plays means that note is silent (owner, 15 Nov: "added a new poly track with an instrument, but when I played it nothing
      played until second pass"). Start the renders now, in the Worker. */
   if (vtrk && (n1 !== n0 || m1 !== m0)) try { prerender(); } catch(e){ tpLog('prerender after track change', e); }
-  if (cFxT < NT && cFxT >= n) cFxT = 0; arrSig = ''; saveS(); draw();
+  if (cFxT < NT && cFxT >= n) cFxT = 0; songEdit(null, {arr:true});
   return {why:'', tN:tOut || (x => x)};
 }
 // setNtr(v): the old TRACKS entry point, for callers that only know a total (MORE TRACKS, the TRACKS row). A song on the half rule stays on it (today's permutation exactly); a song with an uneven split keeps its
@@ -31281,10 +31283,10 @@ function tabAlign(){
 }
 try { const ro = new ResizeObserver(() => tabAlign()); ro.observe($('tTabs')); ro.observe($('segView'));
   new MutationObserver(() => tabAlign()).observe($('tTabs'), {childList:true}); } catch(e){}
-function setStepDec(on){ stepDec = on; try { localStorage.setItem(SDK, on ? '1' : '0'); } catch(e){} arrSig = ''; draw(); }
+function setStepDec(on){ stepDec = on; try { localStorage.setItem(SDK, on ? '1' : '0'); } catch(e){} arrInvalidate(); draw(); }
 function setTScale(v){ tScale = clamp(Math.round(v / 10) * 10, 60, 200); try { localStorage.setItem(TSK, String(tScale)); } catch(e){} fit(); draw(); }
 function setMixScale(v){ mixScale = clamp(Math.round(v / 10) * 10, 60, 200); try { localStorage.setItem(MSK, String(mixScale)); } catch(e){} fit(); draw(); }
-function setArr(m){ arrMode = m; try { localStorage.setItem(ARK, String(m)); } catch(e){} arrBody(); arrSig = ''; draw(); fit(); draw(); }
+function setArr(m){ arrMode = m; try { localStorage.setItem(ARK, String(m)); } catch(e){} arrBody(); arrInvalidate(); draw(); fit(); draw(); }
 const cs = {song:{x:0, y:0, top:0}, sect:{x:0, y:0}, phrase:{x:0, y:0, top:0}, inst:{x:0, y:0}, mixer:{x:0, y:0}, fx:{x:0, y:0}, mod:{x:0, y:0}, project:{x:0, y:0}};
 let fxOpenedOnce = false;   // not saved: has FX been opened since the session / the last new song or load
 let cSect = 0, cPhrase = 0, cInst = 0, cTrack = 0, cFxT = 0, cFxS = 0, lastFxType = 'eq', selA = null, clip = null;
@@ -31328,12 +31330,11 @@ function getCell(v, x, y){
      there (mstUniq), so the master and the tracks never share a phrase from now on;
    - typing into a phrase the master column shares with tracks (an older song) says so once (mstShareWarn). */
 const mstShared = new Set();   // phrases already warned about this session
-let mstUniqIn = false;
 // UNIQUE PER TRACK (owner, 3 Nov: "make a unique pattern if copying from one track to another, I'll probably mess that up
 // all the time… Maybe we make it a setting"): with SX.uniq on (the default) a block also gets its own copy when another
 // TRACK already uses it. The same block down its own track (repeats) stays shared. 10 Nov: and only the first time (below).
-let uniqVac = [];   // 10 Nov, owner: [row, track, cid] of cells a move has just emptied; they still count as "this track held it"
-function blockMixed(cid, x, y){
+// vac (10 Nov, owner): [row, track, cid] of cells a move has just emptied; they still count as "this track held it"
+function blockMixed(cid, x, y, vac){
   // 10 Nov, owner: only the FIRST time a block comes onto a track is copied. A block this track already holds (in another
   // row) can be repeated or moved up and down it with no copy, even if another track also holds it.
   const isM = x === MT, uq = !isM && SX.uniq; let other = false, here = false;
@@ -31342,7 +31343,7 @@ function blockMixed(cid, x, y){
     else { if (row[MT] === cid && r !== y) return true;
       if (uq){ if (r !== y && row[x] === cid) here = true;
         for (let t = 0; t < MT; t++) if (t !== x && row[t] === cid) other = true; } } }
-  if (!here && uq && uniqVac.some(q => q[1] === x && q[2] === cid)) here = true;
+  if (!here && uq && vac && vac.some(q => q[1] === x && q[2] === cid)) here = true;
   return other && !here;
 }
 const blockOnMst = cid => S.song.some(r => r && r[MT] === cid);
@@ -31377,18 +31378,42 @@ function mstShareWarn(p){
     ? `Phrase ${hp(p)} also plays on track${k.trk.size > 1 ? 's' : ''} ${ts}: edits here change those too (VOL turns their notes down). UNIQ gives the master its own copy.`
     : `Phrase ${hp(p)} also plays in the master column, where VOL is the song’s level and FLX / FXO the master’s effects. UNIQ gives the track its own copy.`), 60);
 }
-function setCell(v, x, y, val){
-  if (v === 'song' && x < NT && val >= 0 && busNo(x, val)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
+/* THE SONG'S EDIT API (build 865, code-quality plan D1). Every edit of the song goes through these two, so the rules live here and not in each caller.
+   songSet(y, t, v, o) writes block v (-1: empty) into song row y, track t (MT: the master column). It does not save or draw: songEdit does. Its rules: no notes into a bus (busNo: returns false, nothing written);
+   a block new to this track, or shared between the master and the tracks, comes in as its own copy (blockMixed, mstUniq); a cell that empties loses its mute. Returns the block written, which may be the copy.
+     o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
+     o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
+     o.raw   no bus or unique check: the caller has made sure (rows moving within one track), or see sxApply */
+function songSet(y, t, v, o = {}){
+  if (v >= 0 && !o.raw){
+    if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
+    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = mstUniq(v); if (nc >= 0){ const was = v; v = nc;
+      setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
+        : `Block ${hp(songShown(was))} is also used ${blockOnMst(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMst(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
+  S.song[y][t] = v;
+  if (typeof o.mute === 'boolean') setBlockMute(y, t, o.mute); else if (v < 0 && o.mute !== 'keep') setBlockMute(y, t, false);
+  return v;
+}
+/* songEdit(fn, o) runs a group of writes (cells, blocks, phrases, mutes, rows), then saves once (saveS: the undo step, the file, the running sequencer) and draws once. fn returning false means nothing was
+   written: no save, no draw. An edit inside another joins it. If fn throws, what it wrote is still saved, so Undo can take it back. Without fn: the writes were made just before.
+     o.draw  false: the caller draws, or its caller does     o.arr  true: Arrange is built again too (colours and other things its signature does not hold) */
+let songEdN = 0, songEdDraw = false, songEdArr = false;
+function songEdit(fn, o = {}){
+  if (!songEdN) songEdDraw = songEdArr = false;
+  if (o.draw !== false) songEdDraw = true; if (o.arr) songEdArr = true;
+  if (songEdN) return fn && fn();
+  let r; songEdN++;
+  try { r = fn && fn(); } finally { songEdN--; if (r !== false){ saveS(); if (songEdArr) arrInvalidate(); if (songEdDraw) draw(); } }
+  return r;
+}
+// One cell of the screen v (Song, Sect or Phrase), saved. false: refused. o: songSet's
+function setCell(v, x, y, val, o){
   if (v === 'phrase' && val >= 0 && x < FX0 && busTrack(cTrack) && busNoteNo()) return false;
-  if (v === 'song'){
-    if (val >= 0 && !mstUniqIn && S.song[y][x] !== val && blockMixed(val, x, y)){
-      mstUniqIn = true; try { const nc = mstUniq(val); if (nc >= 0){ const was = val; val = nc;
-        setTimeout(() => toastBrief('uniq', x === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
-          : `Block ${hp(songShown(was))} is also used ${blockOnMst(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMst(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } finally { mstUniqIn = false; } }
-    S.song[y][x] = val; if (val < 0 && x <= MT) setBlockMute(y, x, false); }
-  else if (v === 'sect'){ sectRowEdit(cSect, y)[x] = val; }
-  else { if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase(); S.phrases[cPhrase][y][x] = val; if (val >= 0) mstShareWarn(cPhrase); }
-  saveS();
+  return songEdit(() => {
+    if (v === 'song'){ if (songSet(y, x, val, o) === false) return false; }
+    else if (v === 'sect') sectRowEdit(cSect, y)[x] = val;
+    else { if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase(); S.phrases[cPhrase][y][x] = val; if (val >= 0) mstShareWarn(cPhrase); }
+  }, {draw:false});
 }
 // REPITCH's effect on this instrument, from the real sample length and the length it must fill (shown in the SYNC and BEATS rows' notes)
 function syRepitchRow(I){ const c = ensure(I.pad), loop = loopSecs(I.pad, c.data, c.sr), t = instBeats(I) * 60 / S.bpm, x = syRepitchText(loop, t); return x ? 'the loop is ' + loop.toFixed(2) + ' s and the length ' + t.toFixed(2) + ' s, so it ' + x : ''; }
@@ -32838,7 +32863,7 @@ function newBlock(c, src){
   } else {
     // The cell we are about to fill must not count as used: the first EDIT of the double press has already
     // written the "current" number into it, which would push a new song's very first block along to 01.
-    S.song[c.y][c.x] = -1;
+    songSet(c.y, c.x, -1, {mute:'keep'});
     [cid, pid] = freePair();
   }
   if (cid < 0) return toast('No free sects left');
@@ -32879,7 +32904,7 @@ function newBlock(c, src){
 //     (muted and bus tracks too, as they draw), and one on the master. Tracks past MONO + POLY keep their data and get nothing. All or nothing: with fewer
 //     free numbers than cells it changes nothing and says how many are needed and free.
 //   CASE A, anything else: only the master block (newBlock's, with its own toast).
-// All the writes happen in one go before one saveS(), so Undo is one step and a playing sequencer is told once, as for any song-grid edit.
+// All the writes are one songEdit, so Undo is one step and a playing sequencer is told once, as for any song-grid edit.
 function masterDrop(y){
   const row = S.song[y]; if (!row || row[MT] >= 0) return false;
   const NA = ntr(), c = cs.song; let any = false;
@@ -32894,13 +32919,13 @@ function masterDrop(y){
   if (free < need){ c.x = MT; c.y = y; draw();
     toast(`Row ${rS(y, 3)} needs ${need} new phrases (${NA} tracks and the master) but only ${free} ${free === 1 ? 'is' : 'are'} free · nothing changed · CLEAR UNUSED PHRASES frees numbers`, 3200); return true; }
   sectPicked = -1;
-  for (let k = 0; k < need; k++){
+  songEdit(() => { for (let k = 0; k < need; k++){
     const t = k < NA ? k : MT, [cid, pid] = freePair(); if (cid < 0 || pid < 0) break;   // (cannot happen after the count above)
     S.chains[cid] = freshSect(); S.chains[cid][0][0] = pid;
     S.phrases[pid] = freshPhrase(); S.plen[pid] = S.dlen || 16; S.plpb[pid] = 0;
-    row[t] = cid;
+    songSet(y, t, cid);
   }
-  c.x = MT; c.y = y; saveS(); draw();
+  c.x = MT; c.y = y; });
   toast(`Row ${rS(y, 3)}: an empty phrase on ${NA} track${NA === 1 ? '' : 's'} and the master · ${MODK}+Z undoes`, 2400);
   return true;
 }
@@ -32915,9 +32940,8 @@ function makeUnique(){
   const c = cs.song, sel = selA && selA.v === 'song', r = sel ? selRect() : null;
   const cells = sxPicks.length ? sxPicks.map(p => [p.y, p.t]) : r ? sxCols(r).flatMap(t => Array.from({length:r.y1 - r.y0 + 1}, (_, k) => [r.y0 + k, t])) : [[c.y, c.x]];
   let n = 0, made = 0;
-  for (const [y, t] of cells){ const v = S.song[y] ? S.song[y][t] : -1; if (v < 0) continue; n++; newBlock({x:t, y}, v); if (getCell('song', t, y) !== v) made++; }
+  songEdit(() => { for (const [y, t] of cells){ const v = S.song[y] ? S.song[y][t] : -1; if (v < 0) continue; n++; newBlock({x:t, y}, v); if (getCell('song', t, y) !== v) made++; } });
   /* (build 625, owner: "pressing make unique removes selection") the selection, the picks and the cursor stay: the blocks keep their places, only their numbers change */
-  saveS(); draw();
   if (!n) return toast('Nothing to make unique here.');
   toast(made === n ? `Made ${n} block${n > 1 ? 's' : ''} unique` : `Made ${made} of ${n} unique: no free phrases`);
 }
@@ -32953,26 +32977,23 @@ function insertPaste(){
   if (at > 255) return toast('No room below the last row.');
   if (!songRowsInsert(at, h)) return toast(`No room: the song’s last ${h > 1 ? h + ' rows aren’t' : 'row isn’t'} empty`);
   if (r) c.x = r.x0; selA = null; sxPicks = []; c.y = at;
-  if (clip.picks) pastePicks(); else if (clip.uniq) pasteClone(); else paste();
-  const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (c.top || 0) + VR - 1) c.top = Math.min(256 - VR, c.y - VR + 1);
-  saveS(); draw();
+  if (clip.picks) pastePicks(); else if (clip.uniq) pasteClone(); else paste();   // (an edit of its own, not inside the one below: its draw settles c.top, which the next line reads)
+  songEdit(() => { const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (c.top || 0) + VR - 1) c.top = Math.min(256 - VR, c.y - VR + 1); });
   toast(`Inserted ${h} row${h > 1 ? 's' : ''} at ${rS(at, 3)}${h > 1 ? '–' + rS(at + h - 1, 3) : ''} and pasted · the rows below moved down`);
 }
 function pastePicks(){
   const c = cs.song, u0 = sxU(c.x), n0 = ntr(); let n = 0, out = 0;
-  for (const p of clip.picks){ const y = c.y + p.dy, u = u0 + p.du, t = sxT(u);
+  songEdit(() => { for (const p of clip.picks){ const y = c.y + p.dy, u = u0 + p.du, t = sxT(u);
     if (p.id < 0) continue; if (y > 255 || u > n0 || (u === n0 && t !== MT)){ out++; continue; }
-    if (setCell('song', t, y, p.id) === false) continue; if (t === MT || t < NT) setBlockMute(y, t, !!p.mu); n++; }
-  saveS(); draw();
+    if (songSet(y, t, p.id, {mute:!!p.mu}) !== false) n++; } });
   toast(out ? `Pasted ${n} blocks, ${out} past the end left out` : `Pasted ${n} block${n === 1 ? '' : 's'}`);
 }
 function pasteClone(){
   const c = cs.song, r = selA ? selRect() : null, y0 = r ? r.y0 : c.y, x0 = r ? r.x0 : c.x; selA = null;
   let want = 0, made = 0, last = -1;
-  clip.d.forEach((row, j) => row.forEach((v, i) => {
+  songEdit(() => clip.d.forEach((row, j) => row.forEach((v, i) => {
     const x = x0 + i, y = y0 + j; if (v < 0 || y > 255 || (x >= ntr() && x !== MT)) return;
-    want++; newBlock({x, y}, v); const id = getCell('song', x, y); if (id >= 0 && id !== v){ made++; last = id; if (x === MT || x < NT) setBlockMute(y, x, !!(clip.mu && clip.mu[j] && clip.mu[j][i])); } }));
-  saveS(); draw();
+    want++; newBlock({x, y}, v); const id = getCell('song', x, y); if (id >= 0 && id !== v){ made++; last = id; if (x === MT || x < NT) setBlockMute(y, x, !!(clip.mu && clip.mu[j] && clip.mu[j][i])); } })));
   if (!want) return toast('Nothing to paste here.');
   if (made < want) return toast(`Pasted ${made} of ${want} clones: no free sects or phrases left.`);
   const ph = firstPhrase(last);
@@ -32999,10 +33020,11 @@ function dupPattern(){
   if (!src.length) return toast(h > 1 ? 'Nothing on those rows to duplicate.' : 'Nothing on this row to duplicate.');
   if (!songRowsInsert(at, h)) return toast(`No room: the song’s last ${h > 1 ? h + ' rows aren’t' : 'row isn’t'} empty`);
   let made = 0, last = -1;
+  songEdit(() => {
   for (const [x, y, v, mu] of src){ const ny = y + h; newBlock({x, y:ny}, v); const id = S.song[ny][x]; if (id >= 0 && id !== v){ made++; last = id; if (mu) setBlockMute(ny, x, true); } }
   c.y += h; if (sel) selA.y += h; if (pk) for (const q of sxPicks) q.y += h;
   const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (c.top || 0) + VR - 1) c.top = Math.min(256 - VR, c.y - VR + 1);
-  saveS(); draw();
+  });
   if (made < src.length) return toast(`Duplicated ${made} of ${src.length} blocks: no free sects or phrases left.`);
   toast(`Duplicated ${made} block${made > 1 ? 's' : ''} as unique copies, row${h > 1 ? 's ' + rS(at, 3) + '–' + rS(at + h - 1, 3) : ' ' + rS(at, 3)} · rows below moved down`);
 }
@@ -33029,8 +33051,8 @@ function dupTrack(notes, tAt){
   const a = S.mix[t], b = S.mix[to]; b.vol = a.vol; b.trim = a.trim; b.pan = a.pan; b.sc = a.sc;   // trim: GAIN STAGING
   S.tfx[to] = clone(S.tfx[t] || freshChainFx());
   let want = 0, made = 0;
-  if (notes) for (let y = 0; y < 256; y++){ const v = S.song[y][t]; if (v < 0) continue; want++; newBlock({x:to, y}, v);
-    const id = S.song[y][to]; if (id >= 0 && id !== v){ made++; if (bmu(y, t)) setBlockMute(y, to, true); } }
+  if (notes) songEdit(() => { for (let y = 0; y < 256; y++){ const v = S.song[y][t]; if (v < 0) continue; want++; newBlock({x:to, y}, v);
+    const id = S.song[y][to]; if (id >= 0 && id !== v){ made++; if (bmu(y, t)) setBlockMute(y, to, true); } } return want > 0; }, {draw:false});
   mixChanged(); rtFx(to);
   // The cursor goes to the new track, as in Renoise.
   if (tv === 'mixer') cs.mixer.x = to;
@@ -33070,13 +33092,15 @@ function cloneDown(){
   const clash = src.some(([x, y]) => getCell('song', x, d0 + y - r.y0) >= 0);
   if (clash && !songRowsInsert(d0, h)) return toast(`No room: the song’s last ${h > 1 ? h + ' rows aren’t' : 'row isn’t'} empty`);
   let made = 0, lastId = -1;
-  for (const [x, y, v, mu] of src){
-    const p = {x, y:d0 + y - r.y0}; newBlock(p, v);
-    const id = getCell('song', p.x, p.y); if (id < 0) break; made++; lastId = id; setBlockMute(p.y, p.x, mu);
-  }
-  if (!made){ if (clash) songRowsRemove(d0, h); return; }   // nothing written: take the rows we put in out again (newBlock has said why)
-  if (sel){ selA.y += h; c.y += h; } else c.y = d0;
-  saveS(); draw();
+  songEdit(() => {
+    for (const [x, y, v, mu] of src){
+      const p = {x, y:d0 + y - r.y0}; newBlock(p, v);
+      const id = getCell('song', p.x, p.y); if (id < 0) break; made++; lastId = id; setBlockMute(p.y, p.x, mu);
+    }
+    if (!made){ if (clash) songRowsRemove(d0, h); return false; }   // nothing written: take the rows we put in out again (newBlock has said why)
+    if (sel){ selA.y += h; c.y += h; } else c.y = d0;
+  });
+  if (!made) return;
   if (made < src.length) return toast(`Cloned ${made} of ${src.length}: no free sects or phrases left.`);
   const ph = firstPhrase(lastId);
   return toast(made === 1 ? 'Cloned down: phrase ' + hp(ph) + (ph !== lastId ? ' (block ' + hp(lastId) + ')' : '') : `Cloned ${made} blocks down`);
@@ -33091,7 +33115,7 @@ function cloneDown(){
 function songRowInsert(){
   if (tv !== 'song') return toast('Insert row works on the SONG screen.');
   if (!songRowsInsert(cs.song.y, 1)) return toast('The last song row has blocks, so nothing can move down.');
-  saveS(); draw(); toast(`Inserted row ${rS(cs.song.y, 3)} · the rows below moved down`);
+  songEdit(); toast(`Inserted row ${rS(cs.song.y, 3)} · the rows below moved down`);
 }
 // INS / INSERT ROW BELOW (12 Nov, owner: "Add an 'ins' button to the control bar that inserts an empty row below it and drops the rest of the rows down one. Add menu
 // command for the same on desktop."): the row BELOW the cursor's, the cursor stays on its row. (Insert and Ctrl/⌘+Shift+Enter above put the empty row AT the cursor.)
@@ -33103,7 +33127,7 @@ function insRowBelow(){
   if (tv === 'song'){
     const c = cs.song, at = c.y + 1;
     if (at >= 256 || !songRowsInsert(at, 1)) return toast('Song full: its last row has blocks, so nothing can move down');
-    saveS(); draw(); return toast(`Inserted an empty row below ${rS(c.y, 3)} · rows below moved down`);
+    songEdit(); return toast(`Inserted an empty row below ${rS(c.y, 3)} · rows below moved down`);
   }
   if (tv !== 'phrase' && tv !== 'sect') return toast('INS works on the Song, Sect and Phrase screens.');
   if (selA && selA.v === tv) return toast('INS inserts below the cursor’s row: drop the selection first (Esc).');
@@ -33119,16 +33143,16 @@ function songRowRemove(rr){
   if (tv !== 'song') return toast('Remove row works on the SONG screen.');
   const c = cs.song, sel = !!(rr && rr.y1 >= rr.y0) || !!(selA && selA.v === 'song'), r = rr && rr.y1 >= rr.y0 ? {y0:rr.y0, y1:rr.y1} : sel ? selRect() : {y0:c.y, y1:c.y}, h = r.y1 - r.y0 + 1;
   songRowsRemove(r.y0, h); selA = null; c.y = Math.min(c.y, 255); if (sel) c.y = r.y0;
-  saveS(); draw(); toast(h > 1 ? `Removed rows ${rS(r.y0, 3)}–${rS(r.y1, 3)} · rows below moved up` : `Removed row ${rS(r.y0, 3)} · rows below moved up`);
+  songEdit(); toast(h > 1 ? `Removed rows ${rS(r.y0, 3)}–${rS(r.y1, 3)} · rows below moved up` : `Removed row ${rS(r.y0, 3)} · rows below moved up`);
 }
 function songCells(){ const c = cs.song; if (!(selA && selA.v === 'song')) return [[c.y, c.x]]; const r = selRect(), out = []; for (let y = r.y0; y <= r.y1; y++) for (const t of sxCols(r)) out.push([y, t]); return out; }
 function songDelete(cells, keep){
   const gone = new Map(); let n = 0;
-  for (const [y, t] of cells){ const v = S.song[y] ? S.song[y][t] : -1; if (v < 0) continue; if (!gone.has(v)) gone.set(v, songShown(v)); setCell('song', t, y, -1); n++; }
+  songEdit(() => { for (const [y, t] of cells){ const v = S.song[y] ? S.song[y][t] : -1; if (v < 0) continue; if (!gone.has(v)) gone.set(v, songShown(v)); songSet(y, t, -1); n++; } return n > 0; }, {draw:false});
   selA = null;
   if (!n){ draw(); return toast('Nothing to delete here.'); }
   const undoK = keyHint('mod+Z') || 'Undo';
-  if (keep){ saveS(); draw(); return toast(n > 1 ? `Removed ${n} blocks, phrases kept` : `Removed block ${hp([...gone.values()][0])}, phrase kept`); }
+  if (keep){ draw(); return toast(n > 1 ? `Removed ${n} blocks, phrases kept` : `Removed block ${hp([...gone.values()][0])}, phrase kept`); }
   const uses = new Map(); for (const r of S.song) for (const v of r) if (v >= 0) uses.set(v, (uses.get(v) || 0) + 1);
   const erased = [], kept = [];
   for (const [cid, shown] of gone){
@@ -33140,7 +33164,7 @@ function songDelete(cells, keep){
       S.phrases[p] = freshPhrase(); S.plen[p] = S.dlen || 16; S.plpb[p] = 0; erased.push(p);
     }
   }
-  saveS(); draw();
+  songEdit();
   const kp = kept.length === 1 ? `phrase ${hp(kept[0][0])} is still used in ${kept[0][1]} more place${kept[0][1] > 1 ? 's' : ''} in the song, so it stays` : kept.length ? `${kept.length} phrases still on the song elsewhere stay` : '';
   if (n === 1 && erased.length <= 1) return toast(erased.length ? `Deleted block ${hp([...gone.values()][0])} and its phrase · ${undoK} brings it back` : `Removed the block: ${kp}`);
   toast(`Deleted ${n} block${n > 1 ? 's' : ''} and ${erased.length} phrase${erased.length === 1 ? '' : 's'}` + (kp ? ` (${kp})` : '') + ` · ${undoK} undoes it`);
@@ -33192,15 +33216,12 @@ function rowOp(op){
     if (op === 'clear') col[c.y] = -1;
     else if (op === 'insert'){ col.splice(c.y, 0, -1); col.length = 256; }
     else { col.splice(c.y, 1); col.push(-1); }
-    col.forEach((v, y) => S.song[y][c.x] = v);
-    // block mutes move with their blocks (the master column has no mute bits)
-    if (c.x <= MT){   // (12 Nov: the master column's too)
-      const mb = S.smute.map((m, y) => bmu(y, c.x));
-      if (op === 'clear') mb[c.y] = false;
-      else if (op === 'insert'){ mb.splice(c.y, 0, false); mb.length = 256; }
-      else { mb.splice(c.y, 1); mb.push(false); }
-      mb.forEach((b, y) => setBlockMute(y, c.x, !!b));
-    }
+    // block mutes move with their blocks (12 Nov: the master column's too)
+    const mb = S.smute.map((m, y) => bmu(y, c.x));
+    if (op === 'clear') mb[c.y] = false;
+    else if (op === 'insert'){ mb.splice(c.y, 0, false); mb.length = 256; }
+    else { mb.splice(c.y, 1); mb.push(false); }
+    col.forEach((v, y) => songSet(y, c.x, v, {raw:true, mute:!!mb[y]}));   // (raw: they stay on their own track)
   } else if (tv === 'sect' || tv === 'phrase'){
     // FIX (27 Oct, audit K2): rows move within the phrase's own length (its LEN; a sect's 16), as in Renoise: the row pushed
     // past the end goes, and the rows a phrase keeps past its LEN stay where they are. Insert cut every phrase to 16 rows
@@ -33212,7 +33233,7 @@ function rowOp(op){
     else { A.splice(c.y, 1); A.splice(L - 1, 0, rowBlank(tv)); }
   } else return del();
   if (op === 'clear') down1();
-  saveS(); draw();
+  songEdit();
 }
 /* REMOVE ROWS (owner, 3 Nov: 'add a "remove" to the small control bar that "removes these rows" to selections'): the
    selected rows (or the cursor's row) go and the rows below move up. Phrase: whole lines of this phrase, within its LEN
@@ -33232,7 +33253,7 @@ function rowsRemove(){
   } else { const A = rowsArr(tv); h = one(A, A.length); }
   selA = null; c.y = r.y0;
   if (!h){ draw(); return toast('Nothing to remove here.'); }
-  saveS(); draw(); toast((h > 1 ? `Removed rows ${rS(r.y0)}–${rS(r.y0 + h - 1)}` : `Removed row ${rS(r.y0)}`) + (pat ? ' in every track' : '') + ' · the rows below moved up');
+  songEdit(); toast((h > 1 ? `Removed rows ${rS(r.y0)}–${rS(r.y0 + h - 1)}` : `Removed row ${rS(r.y0)}`) + (pat ? ' in every track' : '') + ' · the rows below moved up');
 }
 function toggleSel(){
   if (onPset()) return;
@@ -33508,7 +33529,7 @@ function transposeSel(d, needSel, songOk){
     for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++){ const row = P[y]; if (!row) continue;
       for (const x of q.cols){ const v = row[x]; if (v >= 0 && v < 120){ const nv = clamp(v + d, 0, 119); if (nv !== v){ row[x] = nv; moved++; per.set(q.p, (per.get(q.p) || 0) + 1); } } } } }
   if (!moved) return toast('Nothing to transpose: no notes in ' + sc.where + '.');
-  saveS(); draw();   // ONE undo step for all of it (saveS), the selection stays; a playing song is told as for a phrase (saveS → coreSong)
+  songEdit();   // ONE undo step for all of it (saveS), the selection stays; a playing song is told as for a phrase (saveS → coreSong)
   if (sc.song){ const n = per.size, el = [...per.keys()].filter(p => sc.also.has(p)).length;   // (12 Nov) the Song / Arrange: patterns, not notes, and the ones other blocks play too
     return toast(`Transposed ${n} pattern${n > 1 ? 's' : ''} ${d > 0 ? '+' : '−'}${Math.abs(d)}` + (el ? ` · ${el} ${el > 1 ? 'are' : 'is'} also used elsewhere` : ''), el ? 3000 : 1800); }
   const a = Math.abs(d);
@@ -33610,7 +33631,7 @@ const pasteKey = () => inMode === 'keys' ? MODK + '+V' : 'SHIFT+EDIT';
 function clearSel(){
   const r = selRect(); let n = 0;
   if (tv === 'phrase' && selA.pat){ for (const {p} of patParts()){ const P = S.phrases[p], L = plen(p); for (let y = r.y0; y <= Math.min(r.y1, L - 1); y++) if (P[y]) P[y].fill(-1); } saveS(); }   // TRACKER KEYS: the pattern
-  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++){ setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); n++; }
+  songEdit(() => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++){ setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); n++; } }, {draw:false});
   const line = !!selA.line, rows = r.y1 - r.y0 + 1; selA = null;
   toast(`Cleared ${line ? rows + ' line' + (rows > 1 ? 's' : '') : n + ' cell' + (n > 1 ? 's' : '')} · ${keyHint('mod+Z') || 'Undo'} brings ${(line ? rows : n) === 1 ? 'it' : 'them'} back`); draw();
 }
@@ -33622,7 +33643,7 @@ function copySel(cut){
   // so a selection that takes in the master column copies it, and pastes it back on the master (it used to fall off the end).
   const xs = tv === 'song' ? sxCols(r) : Array.from({length:r.x1 - r.x0 + 1}, (_, i) => r.x0 + i);
   const mu = [];
-  for (let y = r.y0; y <= r.y1; y++){ const row = [], mr = []; for (const x of xs){ row.push(getCell(tv, x, y)); mr.push(tv === 'song' && songMu(x, y)); if (cut) setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); } d.push(row); mu.push(mr); }
+  songEdit(() => { for (let y = r.y0; y <= r.y1; y++){ const row = [], mr = []; for (const x of xs){ row.push(getCell(tv, x, y)); mr.push(tv === 'song' && songMu(x, y)); if (cut) setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); } d.push(row); mu.push(mr); } return !!cut; }, {draw:false});
   clip = {v:tv, x0:r.x0, d, line, ...(tv === 'song' ? {mu} : {})}; selA = null;
   const n = line ? d.length : d.length * d[0].length, what = line ? ' line' : ' cell';
   toast(`${cut ? 'Cut' : 'Copied'} ${n}${what}${n > 1 ? 's' : ''}. ${pasteKey()} pastes at the cursor.`); draw();
@@ -33648,7 +33669,7 @@ function copyHere(cut){
   if (tv === 'phrase' && (k === 'fxc' || k === 'fxv')){ x0 = k === 'fxc' ? c.x : c.x - 1; row = [getCell(tv, x0, c.y), getCell(tv, x0 + 1, c.y)]; }
   if (row.every(q => q < 0) && kindAt(tv, x0) !== 'tsp') return toast('Nothing under the cursor to ' + (cut ? 'cut' : 'copy'));
   clip = {v:tv, x0, d:[row], line:false, ...(tv === 'song' ? {mu:[[songMu(c.x, c.y)]]} : {})};
-  if (cut) row.forEach((_, i) => setCell(tv, x0 + i, c.y, kindAt(tv, x0 + i) === 'tsp' ? 0 : -1));
+  if (cut) songEdit(() => row.forEach((_, i) => setCell(tv, x0 + i, c.y, kindAt(tv, x0 + i) === 'tsp' ? 0 : -1)), {draw:false});
   const what = tv === 'song' ? 'block ' + hp(v) : tv === 'sect' ? 'sect row' : 'cell';
   toast(`${cut ? 'Cut' : 'Copied'} ${what}. ${pasteKey()} pastes it.`); draw();
 }
@@ -33664,8 +33685,8 @@ function paste(){
   if (y0 < 0) return toast('Move to a row first');
   let n = 0, put = 0; const fxOnly = tv === 'phrase' && busTrack(cTrack); let cut = 0;   // BUS FX ONLY: a paste keeps its FX columns
   const colAt = i => { if (tv !== 'song') return x0 + i; const u = sxU(x0) + i, n0 = ntr(); return u === n0 ? MT : u < n0 ? u : -1; };   // SONG: by screen column, the master after the last track
-  clip.d.forEach((row, j) => { const y = y0 + j; if (y < dm.h) n++; row.forEach((val, i) => { const x = colAt(i); if (val !== undefined && x >= 0 && (x < dm.w || (tv === 'song' && x === MT)) && y < dm.h){ if (fxOnly && x < FX0){ if (val >= 0) cut++; return; } if (setCell(tv, x, y, val) === false) return; put++;
-    if (tv === 'song' && val >= 0 && (x === MT || x < NT)) setBlockMute(y, x, !!(clip.mu && clip.mu[j] && clip.mu[j][i])); } }); });   // MUTED BLOCKS COPY
+  songEdit(() => { clip.d.forEach((row, j) => { const y = y0 + j; if (y < dm.h) n++; row.forEach((val, i) => { const x = colAt(i); if (val !== undefined && x >= 0 && (x < dm.w || (tv === 'song' && x === MT)) && y < dm.h){ if (fxOnly && x < FX0){ if (val >= 0) cut++; return; }
+    if (setCell(tv, x, y, val, {mute:val >= 0 ? !!(clip.mu && clip.mu[j] && clip.mu[j][i]) : null}) !== false) put++; } }); }); return put > 0; }, {draw:false});   // MUTED BLOCKS COPY
   if (cut) return (toast(put ? 'Notes left out · this is a bus track' : 'A bus track takes commands, not notes · nothing pasted'), draw());   // (12 Nov, owner: a notes-only paste changes nothing)
   toast(clip.line ? `Pasted ${n} line${n > 1 ? 's' : ''}` + (n < clip.d.length ? ` (${clip.d.length - n} past the end were left out)` : '') : 'Pasted'); draw();
 }
@@ -33869,7 +33890,7 @@ function psetSet(x, v){ if (x === 0){ const n = clamp(v, 1, PROWS); S.plen[cPhra
 // Mutes or unmutes one song block (Alt-click, a long press in ARRANGE, or M on the song in KEYS mode).
 function toggleBlockMute(y, t){
   if (y < 0 || y > 255 || S.song[y][t] < 0) return toast('Nothing there to mute.');
-  setBlockMute(y, t, !bmu(y, t)); saveS(); draw();   // (12 Nov, owner: the master column's blocks too; the sound is not muted yet, the sequencer is to skip the master phrase)
+  setBlockMute(y, t, !bmu(y, t)); songEdit();   // (12 Nov, owner: the master column's blocks too; the sound is not muted yet, the sequencer is to skip the master phrase)
   toast((bmu(y, t) ? 'Muted' : 'Unmuted') + ` row ${rS(y, 3)} · ${t === MT ? 'master' : 'track ' + d2(t + 1)}`);
 }
 let instViaTrk = false;   // Inst was opened from Song, Sect or Phrase (go: Mixer and FX then follow the song track)
@@ -34556,7 +34577,7 @@ async function euclidFill(){
   let y0 = c.y, y1 = L - 1; if (selA){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, L - 1); selA = null; }
   const src = P[c.y], note = src[col] >= 0 && src[col] < 120 ? src[col] : last.note, ins = insPick != null ? insPick : src[IC] >= 0 ? src[IC] : defInst(), pat = euclid(k, n, rot);
   for (let y = y0; y <= y1; y++){ const r = P[y]; if (pat[(y - y0) % n]){ r[col] = note; if (r[IC] < 0 || insPick != null) r[IC] = ins; } else r[col] = -1; }
-  saveS(); draw(); toast(`Euclidean ${k} in ${n}${rot ? ', rotated ' + rot : ''}: rows ${rS(y0)}–${rS(y1)}, ${noteS(note)}`);
+  songEdit(); toast(`Euclidean ${k} in ${n}${rot ? ', rotated ' + rot : ''}: rows ${rS(y0)}–${rS(y1)}, ${noteS(note)}`);
 }
 
 /* ===== GENERATORS: MUTATE and DRUM PATTERN (owner, 6 Nov: "let's do it", the picks from the generator list) =====
@@ -34621,9 +34642,9 @@ function mutatePhrase(){
       for (let y = y0; y <= y1; y++){ const r = P[y]; if (isNoteV(r[0])){ prev = {n:r[0], i:r[IC] >= 0 ? r[IC] : prev && prev.i}; continue; }
         const off = Math.floor((y - y0) / spr) % 2 === 1;
         if (prev && emptyRow(r) && r[0] !== OFF && rnd() < a * (off ? 0.2 : 0.07)){ r[0] = keyOn(mutSet, kG) ? keySnap(kG, prev.n) : prev.n; { const ii = mutIns >= 0 ? mutIns : prev.i; if (ii != null && ii >= 0) r[IC] = ii; } r[VC] = 0x50 + Math.floor(rnd() * 0x40); nA++; } } }
-    saveS(); draw();
+    songEdit();
     toast(`Mutated rows ${rS(y0)}–${rS(y1)}: ${nP} pitch, ${nD} dropped, ${nA} added, ${nT} moved, ${nV} volumes` + (found ? ' · in ' + found.name : ''), 3500); };
-  const original = () => { if (S.phrases[ph0] !== P) return; orig.forEach((r, y) => { P[y] = r.slice(); }); saveS(); draw(); toast('Back to the phrase as it was'); };
+  const original = () => { if (S.phrases[ph0] !== P) return; orig.forEach((r, y) => { P[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was'); };
   genPanel('Mutate', `A variation of rows ${rS(y0)}–${rS(y1)} of this phrase` + (found ? `, in ${found.name} (${found.from})` : ', in steps and octaves (no key found in the song yet)') + '. Each press varies what is there now; Original puts it back.',
     ({field, slider}) => {
       slider('Amount', () => mutSet.amt, v => { mutSet.amt = v; });
@@ -34685,7 +34706,7 @@ function drumPattern(){
       if (isBusT(t) || t === MT) continue;
       // SHARED (stability pass): a block or phrase that also plays elsewhere gets a unique copy here first (UNIQUE), so the beat
       // only lands on this row; REWRITE changes it everywhere, as before
-      if (drumSet.uniq && blockShared(t, y)){ const nc = mstUniq(S.song[y][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } S.song[y][t] = nc; wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
+      if (drumSet.uniq && blockShared(t, y)){ const nc = mstUniq(S.song[y][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } songSet(y, t, nc); wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
       let cid = S.song[y] ? S.song[y][t] : -1, p = cid >= 0 ? firstPhrase(cid) : -1;
       if (p < 0){ p = freePhrase(); if (p < 0){ toast('No free phrases left'); break; } S.phrases[p] = freshPhrase(); if (S.plen) S.plen[p] = L0; setSongPhrase(t, y, p); }
       if (!S.phrases[p]) S.phrases[p] = freshPhrase();
@@ -34698,7 +34719,7 @@ function drumPattern(){
       wrote.push(`${nm} ${d2(t + 1)} (${hits})`); }
     const full = wrote.full ? ` · ${wrote.full} shared block${wrote.full > 1 ? 's' : ''} left alone: no room for a copy (pick “Rewrite it everywhere it plays”)` : '';
     if (!wrote.length) return toast(wrote.full ? full.slice(3) : 'Give at least one part a track and an instrument.', wrote.full ? 4000 : undefined);
-    saveS(); draw(); toast(`${DRUM_STYLES[st]} on song row ${rS(y, 3)}: ` + wrote.join(', ') + (wrote.uq ? ` · ${wrote.uq} shared block${wrote.uq > 1 ? 's' : ''} made unique` : '') + full, 3500); };
+    songEdit(); toast(`${DRUM_STYLES[st]} on song row ${rS(y, 3)}: ` + wrote.join(', ') + (wrote.uq ? ` · ${wrote.uq} shared block${wrote.uq > 1 ? 's' : ''} made unique` : '') + full, 3500); };
   genPanel('Drum pattern', `Writes a beat on song row ${rS(y, 3)}, one track per part. A track with nothing on this row gets a new ${L0}-row phrase there; one with a phrase has its first note column rewritten.`,
     ({field, slider}) => {
       const sel = (opts, val, set) => { const s = el('select'); opts.forEach(([v2, t]) => s.append(new Option(t, v2))); s.value = val; s.addEventListener('change', () => set(+s.value)); return s; };
@@ -34775,7 +34796,7 @@ function ratchetGen(){
       if (ratSet.lanes.roll && rnd() < a * (off ? 0.8 : 0.6)){ const yv = ratSet.speed ? ratSet.speed : 1 + Math.floor(rnd() * 3); if (fxPut(r, 'RET', (ratSet.fade & 15) * 16 + yv)) nR++; }
       else if (ratSet.lanes.del && rnd() < a * 0.5){ if (fxPut(r, 'DEL', 1 + Math.floor(rnd() * 3))) nD++; } }
     if (!hits) return toast('No notes in ' + genRange(G) + ': Ratchet rolls the hits that are there.');
-    saveS(); draw(); toast(`Ratchet: ${nR} roll${nR === 1 ? '' : 's'}, ${nD} delay${nD === 1 ? '' : 's'} on ${hits} hit${hits === 1 ? '' : 's'} · ${genRange(G)}`); };
+    songEdit(); toast(`Ratchet: ${nR} roll${nR === 1 ? '' : 's'}, ${nD} delay${nD === 1 ? '' : 's'} on ${hits} hit${hits === 1 ? '' : 's'} · ${genRange(G)}`); };
   genPanel('Ratchet', `Rolls on the hits in ${genRange(G)} of this phrase: RET (retrigger) and DEL (late by a few ticks). Rolling again replaces the ones it wrote.`,
     ({field, slider}) => {
       slider('Amount', () => ratSet.amt, v => { ratSet.amt = v; });
@@ -34800,7 +34821,7 @@ function probFill(){
       const w = !onRow ? 0.15 : k % 4 === 0 ? 0.08 : k % 2 === 0 ? 0.35 : 0.6;
       if (rnd() < w * d * 1.4){ const src = prev || {n:G.curNote != null ? G.curNote : ROOT + G.root, i:G.ins};
         const setI = r[IC] < 0, si = G.pick ? G.ins : src.i; r[0] = src.n; if (si != null && si >= 0 && setI) r[IC] = si; r[VC] = 0x28 + Math.floor(rnd() * 0x40); if (fillSet.mode) fxPut(r, 'CHA', 0x40 + Math.floor(rnd() * 0x70)); mine.set(y, {n:r[0], v:r[VC], i:setI}); n++; } }
-    saveS(); draw(); toast(`Probability fill: ${n} ghost note${n === 1 ? '' : 's'}` + (fillSet.mode ? ' (each plays by chance: CHA)' : '') + ' · ' + genRange(G)); };
+    songEdit(); toast(`Probability fill: ${n} ghost note${n === 1 ? '' : 's'}` + (fillSet.mode ? ' (each plays by chance: CHA)' : '') + ' · ' + genRange(G)); };
   genPanel('Probability fill', `Ghost notes on the empty rows of ${genRange(G)}, offbeats likelier, quiet (volume 28–67).`,
     ({field, slider}) => {
       slider('Density', () => fillSet.dens, v => { fillSet.dens = v; });
@@ -34827,7 +34848,7 @@ function arpGen(){
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; r[0] = -1; if (rowEmpty(r)) r[VC] = -1; }
     for (let y = G.y0; y <= G.y1; y += every){ const r = P[y]; r[0] = seq ? seq[k++ % seq.length] : N[Math.floor(Math.random() * N.length)]; r[IC] = G.ins; n++;
       if (arpSet.gate && every > 1 && y + Math.max(1, Math.floor(every / 2)) <= G.y1){ const q = P[y + Math.max(1, Math.floor(every / 2))]; if (q[0] < 0) q[0] = OFF; } }
-    saveS(); draw(); toast(`Arp: ${n} note${n === 1 ? '' : 's'}, ${ARP_SHAPES[arpSet.shape][0]} on ${noteS(arpSet.root)} · ${genRange(G)}`); };
+    songEdit(); toast(`Arp: ${n} note${n === 1 ? '' : 's'}, ${ARP_SHAPES[arpSet.shape][0]} on ${noteS(arpSet.root)} · ${genRange(G)}`); };
   genPanel('Arp', `A chord written out as notes, in the first note column of ${genRange(G)}, instrument ${hx(G.ins)}.`,
     ({field}) => {
       genInsField(G, field); genKeyField(G, arpSet, field);
@@ -34866,7 +34887,7 @@ function chordGen(){
       const kOn = keyOn(chordSet, G), sn = x => kOn && isNoteV(x) ? keySnap(G, x) : x;   // FOLLOW SONG KEY
       const r = P[y], notes = ch.map(x => sn(base + x)).filter(isNoteV).slice(0, cols); if (cols === 1) notes.splice(0, notes.length, sn(base + deg(0) - 12));
       notes.forEach((x, c) => { r[c] = x; }); r[IC] = G.ins; n++; }
-    saveS(); draw(); toast(`Chords: ${n} in ${ROOTS[chordSet.root]} ${minor ? 'minor' : 'major'} (${M[0]})` + (cols === 1 ? ' · a mono track: roots only' : '') + ' · ' + genRange(G)); };
+    songEdit(); toast(`Chords: ${n} in ${ROOTS[chordSet.root]} ${minor ? 'minor' : 'major'} (${M[0]})` + (cols === 1 ? ' · a mono track: roots only' : '') + ' · ' + genRange(G)); };
   genPanel('Chords', `A progression in the note columns of ${genRange(G)}` + (isPolyT(cTrack) ? ` (track ${d2(cTrack + 1)} is poly: up to four notes a chord)` : ` (track ${d2(cTrack + 1)} is mono: the roots only)`) + (G.key ? `; the song is in ${G.key.name}.` : '.'),
     ({field}) => {
       genInsField(G, field); genKeyField(G, chordSet, field);
@@ -34891,7 +34912,7 @@ function polyGen(){
     let n = 0, h = 0;
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; r[0] = -1; if (rowEmpty(r)) r[VC] = -1; }
     for (let s = 0; G.y0 + s * G.spr <= G.y1; s++){ if (!rh[s % N]) continue; const r = P[G.y0 + s * G.spr], x = tones[h++ % M]; if (!isNoteV(x)) continue; r[0] = x; r[IC] = G.ins; n++; }
-    saveS(); draw(); toast(`Polymeter: ${K} in ${N} against ${M} notes · ${n} notes · ${genRange(G)}`); };
+    songEdit(); toast(`Polymeter: ${K} in ${N} against ${M} notes · ${n} notes · ${genRange(G)}`); };
   genPanel('Polymeter', `A ${polySet.steps}-step rhythm and a pitch cycle repeated over ${genRange(G)}, drifting against the bar.`,
     ({field}) => {
       genInsField(G, field); genKeyField(G, polySet, field);
@@ -34922,7 +34943,7 @@ function markovGen(){
       // (a song's lines repeat a note a lot: a repeat is taken half the time, so the walk moves)
       const nx = T.get(n); let m = n; for (let t = 0; t < 3 && m === n; t++) m = nx && nx.length && rnd() >= nov ? nx[Math.floor(rnd() * nx.length)] : scaleStep(G, n, rnd() < 0.5 ? 1 : -1); if (m === n && rnd() < 0.5) m = scaleStep(G, n, rnd() < 0.5 ? 1 : -1); n = m;
       const gp = gaps.length && rnd() >= nov * 0.6 ? gaps[Math.floor(rnd() * gaps.length)] : G.spr * (1 + Math.floor(rnd() * 3)); y += Math.max(1, Math.min(4 * G.spr, gp)); }
-    saveS(); draw(); toast(`Markov melody: ${k} notes from ${tot} in the song · ${genRange(G)}`); };
+    songEdit(); toast(`Markov melody: ${k} notes from ${tot} in the song · ${genRange(G)}`); };
   genPanel('Markov melody', `A new line in ${genRange(G)} that moves the way the song’s melodies do (learned from ${tot} notes, ${T.size} of which lead to another note).`,
     ({field, slider}) => {
       genInsField(G, field); genKeyField(G, markSet, field);
@@ -35180,7 +35201,7 @@ function acidLine(){
     if (mut){ const j0 = JSON.stringify(st0); for (let k = 0; k < 8; k++){ st.splice(0, st.length, ...st0.map(q => Object.assign({}, q))); only = acidMutate(st, Ls, lanes, R(), Math.random, inten); if (JSON.stringify(st) !== j0) break; } }   // a press always changes something, if it can
     else acidRoll(st, Ls, lanes, R(), Math.random);
     if (!S.phrases[cPhrase] && cPhrase === ph0) S.phrases[cPhrase] = P0;
-    const wm = mut ? acidWriteMut(P(), y0, acidSet.base, st0, st, ins, spr, only) : null, over = mut ? wm.over : acidWrite(P(), y0, Ls, acidSet.base, st, ins, spr); saveS(); draw();
+    const wm = mut ? acidWriteMut(P(), y0, acidSet.base, st0, st, ins, spr, only) : null, over = mut ? wm.over : acidWrite(P(), y0, Ls, acidSet.base, st, ins, spr); songEdit();
     const nN = st.filter(s => s.gate === ACID_NOTE).length;
     toast(`${mut ? 'Mutated ' + wm.rows + ' of ' + Ls + ' steps (' + inten + '%)' : 'Generated'}: ${nN} note${nN === 1 ? '' : 's'}, ${st.filter(s => s.accent).length} accent${st.filter(s => s.accent).length === 1 ? '' : 's'}, ${st.filter(s => s.slide).length} slide${st.filter(s => s.slide).length === 1 ? '' : 's'} · rows ${rS(y0)}–${rS(y0 + L - 1)}` + (over ? ` · ${over} slide${over === 1 ? '' : 's'} replaced FX3 on a full row` : ''), over ? 3000 : 1600);
   };
@@ -35226,7 +35247,7 @@ function acidLine(){
   const original = () => { const T = S.phrases[ph0];
     if (cPhrase !== ph0 || (T && T.length !== orig.length)) return toast('The phrase changed: close Acid line and open it again');
     if (!T) return toast('Nothing to go back to: the phrase is still as it was.');
-    orig.forEach((r, y) => { T[y] = r.slice(); }); saveS(); draw(); toast('Back to the phrase as it was'); };
+    orig.forEach((r, y) => { T[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was'); };
   mk('▶ / ■', () => playCtx()); mk('Original (O)', original); mk('Mutate (M)', () => roll(true)); const go = mk('Generate (G)', () => roll(false), 'ok'); mk('Done', done);
   box.append(row);
   // Keys stay in the panel: R rolls, M mutates, O puts the phrase back, Space plays or stops the phrase, Esc / Enter close.
@@ -35510,7 +35531,7 @@ function arrHostSync(){
   if (tv === 'song' || apHold || (apReady && apF)){ arrHostSeen = null; return; }
   const t = focusT(), prev = arrHostSeen; arrHostSeen = {v:tv, t};
   if (!prev || prev.v !== tv || prev.t === t || cs.song.x === t) return;
-  cs.song.x = t; arrSig = '';
+  cs.song.x = t; arrInvalidate();
   /* (19 Dec, owner, flight: "Arrange and the phrase got out of alignment if I chose a new track while on a screen like FX") the track chosen on FX / MOD / Mixer moved Arrange's cursor
      but not the phrase (cTrack, cPhrase): back on Phrase it showed the old track. The phrase follows the cursor as it does for ALT+arrows (apFollow as this screen). */
   if (tv === 'fx' || tv === 'mod' || tv === 'mixer'){ const h = apHost; apHost = tv; apLastKey = ''; try { apFollow(); } finally { apHost = h; } }
@@ -38651,6 +38672,8 @@ function dkMoreDue(){ if (!dkMoreRaf) dkMoreRaf = requestAnimationFrame(dkMore);
 // SECT shown); muted blocks are hatched and keep their number, so the structure stays readable.
 // A tap on an ARRANGE block goes to it (a second tap opens its phrase); holding one mutes or unmutes just
 // that block. A tap can never mute, and the track-number row is a label, so a slip cannot silence a track.
+// Arrange is built again on the next draw, whatever its signature says; cur: and its cursor is put in view again (build 865, D2: the one place its caches are dropped)
+function arrInvalidate(cur){ arrSig = ''; if (cur) arrCurY = -1; }
 let arrLit = [], arrSig = '', arrTap = {t:0, k:''}, arrCurY = -1;
 let arrFast = false, arrFastKey = '', arrFastN = 0, arrFastR = -1, arrSoon = 0;   // (12 Nov) a cursor move redraws Arrange without rebuilding its blocks; while a song plays, one redraw a frame
 // ARRANGE zoom (see "ARRANGE zoom" below).
@@ -38678,7 +38701,7 @@ function arrPlace(){
   const on = asongOn(); document.body.classList.toggle('asong', on);
   if (arrEl.parentElement === (on ? scr : arrHome)) return false;
   if (on) scr.insertBefore(arrEl, scrInfo); else arrHome.insertBefore(arrEl, arrHomeNext);
-  arrSig = ''; arrCurY = -1; return true;
+  arrInvalidate(true); return true;
 }
 // MASTER IN ARRANGE (owner, 19 Oct: "a master track so that we can navigate to it and edit the master phrase"): the
 // side panel beside the Phrase screen shows the MST column too, so a master phrase can be opened and reached from the
@@ -38724,7 +38747,7 @@ function arrLayout(force){
   const vis = fx || arrMode === 2 || (arrMode === 1 && w >= 600 && h >= 500) || ufActive(), B = document.body.classList;   // (owner, 14 Dec) flat grip: the slim Arrange column always shows
   B.toggle('arrvis', vis); B.toggle('arrnarrow', vis && w < 1100); B.toggle('arrsmall', w < 900); B.toggle('arrtiny', w < 600);
   arrEl.style.width = arrW ? clamp(arrW, arrMin(), arrMax()) + 'px' : ufActive() ? Math.max(arrMin(), Math.min(fgDefW(arrEl.parentElement.clientWidth || innerWidth), arrMax())) + 'px' : '';   // build 830: Flat grip's 270 px default is held to what the screen leaves the Pattern view (the unfolded Fold 8 is 843 px wide: 270 left it 221)
-  arrSig = ''; arrCurY = -1; fit(); draw(); return true;
+  arrInvalidate(true); fit(); draw(); return true;
 }
 // Every "the page changed shape" signal (window, visual viewport, the screen element, fonts arriving) lands here and
 // runs ONE layout pass in the next frame: a fold/unfold used to run fit()+draw() four times over (~0.5 s on the phone).
@@ -38812,7 +38835,7 @@ $('tArrH').addEventListener('pointermove', e => {
   arrW = clamp(Math.round(arrDrag.w0 + dx), arrMin(), arrMax()); arrEl.style.width = arrW + 'px';
   // The panel's width follows the finger every frame; the song's text is re-fitted at most ~8 times a second while
   // dragging (fit()+draw() is ~150 ms on a phone, which made the drag crawl) and once more on release.
-  const now = performance.now(); if (!arrDrag.t || now - arrDrag.t > 120){ arrDrag.t = now; arrSig = ''; fit(); draw(); }
+  const now = performance.now(); if (!arrDrag.t || now - arrDrag.t > 120){ arrDrag.t = now; arrInvalidate(); fit(); draw(); }
 });
 const arrGripUp = e => {
   if (!arrDrag || e.pointerId !== arrDrag.id) return;
@@ -38949,7 +38972,7 @@ const fgdStrip = el('div', 'fglv'), fgdLR = [fgdRow('L'), fgdRow('R')]; fgdStrip
 let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0, fgdGapPx = 0, fgdSpaceDirty = true;
 const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
-function fgdRelayout(){ arrSig = ''; arrCurY = -1; scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
+function fgdRelayout(){ arrInvalidate(true); scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
 function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
 /* build 840 (owner, Fold 8: "the dock cuts off the MIX strip"): the dock grows UPWARD to fit its content. fgdNeed = the content's natural height (grip + tab row + the body's scrollHeight + borders), MEASURED when the content or the column's width
    changed (fgdSpaceDirty), never per frame. MIX: the dock is never smaller than fgdNeed (unless the 6 Arrange rows limit wins), even if the user's split is smaller. FX / MOD: with the default split they grow to fit their cards (cap: Arrange keeps 6 rows,
@@ -39452,7 +39475,7 @@ function arrSetZoom(z, fx, cx){
   arrHSync(); arrAlign();
 }
 // The view stays where the pinch left it: following the cursor only resumes when the cursor changes track.
-function arrZoomDone(){ try { localStorage.setItem(AZK, String(arrBigPre != null ? arrBigPre : arrZoom)); } catch(_){} arrSig = ''; arrCurX = cs.song.x; draw(); }
+function arrZoomDone(){ try { localStorage.setItem(AZK, String(arrBigPre != null ? arrBigPre : arrZoom)); } catch(_){} arrInvalidate(); arrCurX = cs.song.x; draw(); }
 // Zoomed, the song cursor's block is kept in view when the cursor changes track (Song screen, keys, a tap).
 function arrFollowX(){
   if (arrZoom <= 1 || cs.song.x === arrCurX) return;
@@ -39602,7 +39625,7 @@ const sxGet = (k, d) => { try { const v = localStorage.getItem(SXK[k]); return v
 // SECTIONS BESIDE PHRASE (owner, 3 Nov: an option, off by default): the SECT lane in Arrange beside the phrase too.
 // ROW COLOUR IN PATTERN (owner, 3 Nov: an option, on by default): right-click Pattern view's row numbers colours its song row.
 const SX = {mouse:sxGet('mouse', true), secs:sxGet('secs', true), loop:sxGet('loop', true), peek:sxGet('peek', false), side:sxGet('side', false), pvcol:sxGet('pvcol', true), uniq:sxGet('uniq', true)};   // UNIQUE PER TRACK (owner, 3 Nov), on
-function sxSet(k, on){ SX[k] = !!on; try { localStorage.setItem(SXK[k], on ? '1' : '0'); } catch(e){} arrSig = ''; arrBoxKey = ''; layoutSig = ''; arrLayout(true); draw(); stageLayout(); }
+function sxSet(k, on){ SX[k] = !!on; try { localStorage.setItem(SXK[k], on ? '1' : '0'); } catch(e){} arrInvalidate(); arrBoxKey = ''; layoutSig = ''; arrLayout(true); draw(); stageLayout(); }
 const sxRect = () => selA && selA.v === 'song' ? selRect() : null;
 const sxIn = (r, y, t) => !!r && y >= r.y0 && y <= r.y1 && t >= r.x0 && t <= r.x1;
 // The columns a song rectangle covers that exist on screen: the tracks in use, and the master column when it reaches it.
@@ -39743,11 +39766,13 @@ function sxApply(d){
   let ref = 0; for (let y = r.y0; y <= r.y1; y++) for (const t of p.cols){ const v = S.song[y][t]; if (v < 0) continue; if (t !== MT && busNo(sxT(sxU(t) + d.du), v)){ ref++; continue; } src.push([t, y, v, bmu(y, t)]); }   // (12 Nov, owner: a block with notes stays out of a bus)
   if (ref && !d.copy) return;   // (12 Nov, review) a MOVE with a refused block changes nothing: the block kept back sat where a neighbour was about to land and was overwritten (busNo has said why). A copy leaves its sources, so the rest still copies
   if (!src.length) return toast('Nothing to move: the selection is empty.');
-  if (!d.copy) for (const [t, y] of src){ S.song[y][t] = -1; setBlockMute(y, t, false); }
-  for (const [t, y, v, mu] of src){ const nt = sxT(sxU(t) + d.du), ny = y + d.dy; S.song[ny][nt] = v; setBlockMute(ny, nt, !!mu); }
-  const x0 = sxT(p.u0), x1 = sxT(p.u1);
-  selA = {x:x0, y:r.y0 + d.dy, v:'song'}; cs.song.x = x1; cs.song.y = r.y1 + d.dy; cTrack = x1 === MT ? cTrack : x1;
-  saveS(); draw();
+  const x0 = sxT(p.u0), x1 = sxT(p.u1), vac = d.copy ? [] : src.filter(q => q[0] !== MT).map(([t, y, v]) => [y, t, v]);
+  songEdit(() => {
+    if (!d.copy) for (const [t, y] of src) songSet(y, t, -1);
+    // raw: owner decision pending (22 Dec). A block dragged or Alt-dragged here onto another track stays SHARED, with UNIQUE PER TRACK on too, unlike every other way to copy one. To make it unique: delete raw:true
+    for (const [t, y, v, mu] of src) songSet(y + d.dy, sxT(sxU(t) + d.du), v, {raw:true, vac, mute:!!mu});
+    selA = {x:x0, y:r.y0 + d.dy, v:'song'}; cs.song.x = x1; cs.song.y = r.y1 + d.dy; cTrack = x1 === MT ? cTrack : x1;
+  });
   toast(`${d.copy ? 'Copied' : 'Moved'} ${src.length} block${src.length > 1 ? 's' : ''} to ${x0 === MT ? 'MST' : 'track ' + d2(sxU(x0) + 1)} · row ${rS(r.y0 + d.dy, 3)}`);
 }
 arrGrid.addEventListener('pointermove', sxMove);
@@ -39785,7 +39810,7 @@ function swapDialog(t, y){
     const a = +src.value, b = +dst.value, ids = sc.value === 'block' ? here : all; close();
     if (a === b) return toast('Pick two different instruments');
     let n = 0; for (const p of ids) for (const r of S.phrases[p] || []) if (r[IC] === a){ r[IC] = b; n++; }
-    if (n){ saveS(); draw(); }
+    if (n) songEdit();
     toast(n ? `Swapped ${n} note${n === 1 ? '' : 's'} ${hx(a)} → ${hx(b)} in track ${d2(t + 1)}` : `No notes on ${hx(a)} to swap`);
   });
   cancel.addEventListener('click', close);
@@ -39851,8 +39876,7 @@ function sxMuteCells(all){
   const cells = all.filter(([y, t]) => S.song[y] && S.song[y][t] >= 0);
   if (!cells.length) return toast('Nothing to mute here.');
   const mute = cells.some(([y, t]) => !bmu(y, t));
-  for (const [y, t] of cells) setBlockMute(y, t, mute);
-  saveS(); draw(); toast(`${mute ? 'Muted' : 'Unmuted'} ${cells.length} block${cells.length > 1 ? 's' : ''}`);
+  songEdit(() => { for (const [y, t] of cells) setBlockMute(y, t, mute); }); toast(`${mute ? 'Muted' : 'Unmuted'} ${cells.length} block${cells.length > 1 ? 's' : ''}`);
 }
 function sxClearRect(r, keep){ const cells = []; for (let y = r.y0; y <= r.y1; y++) for (const t of sxCols(r)) cells.push([y, t]); songDelete(cells, keep); }
 function sxLoopRows(y0, y1){
@@ -39877,7 +39901,7 @@ async function rowColour(y){
   if (ok == null) return;
   if (!S.rcol) S.rcol = {};
   if (sw.sel) S.rcol[y] = sw.sel; else delete S.rcol[y];
-  saveS(); arrSig = ''; gridHTML = null; gridLines = null; draw();
+  gridHTML = null; gridLines = null; songEdit(null, {arr:true});
 }
 arrGrid.addEventListener('contextmenu', e => {
   if (e.pointerType && e.pointerType === 'touch') return;
@@ -39900,7 +39924,7 @@ async function sxColour(r){
   if (ok == null) return;
   if (!S.bcol) S.bcol = {};
   for (const v of ids){ if (sw.sel) S.bcol[v] = sw.sel; else delete S.bcol[v]; }
-  saveS(); arrSig = ''; draw();
+  songEdit(null, {arr:true});
 }
 // The Song screen's menu for the block (or the selection) at y, t: {title, items}. The side Arrange panel uses it too, run
 // as the Song screen (its contextmenu handler in ARRANGE PAGING), so the two menus are the same.
@@ -39955,9 +39979,9 @@ async function sxSecEdit(y){
   if (n == null) return;
   const name = String(n).trim().slice(0, 16);
   S.secs = (S.secs || []).filter(q => q.y !== y); if (name) S.secs.push({y, n:name});
-  saveS(); draw(); toast(name ? `Section ${name} starts at row ${rS(y, 3)}` : 'Section removed');
+  songEdit(); toast(name ? `Section ${name} starts at row ${rS(y, 3)}` : 'Section removed');
 }
-function sxSecRemove(y){ S.secs = (S.secs || []).filter(q => q.y !== y); saveS(); draw(); toast('Section removed'); }
+function sxSecRemove(y){ S.secs = (S.secs || []).filter(q => q.y !== y); songEdit(); toast('Section removed'); }
 let sxLane = null, sxLaneKey = '';
 // (owner, 2 Dec, Fold beta 1113: "SECT is showing on the phone although it is turned off") the lane is the SECT page's companion: with Settings → SECT on HIDDEN
 // (the default) there is no lane either, so nothing called SECT shows; SECTIONS (the lane's own switch) still has to be on too.
@@ -40492,7 +40516,7 @@ function interpSel(){
     for (let y = q.y0 + 1; y < q.y1; y++){ P[y][x] = Math.round(a + (b - a) * (y - q.y0) / (q.y1 - q.y0)); if (fx) P[y][x - 1] = cmd; n++; }
   }
   if (!n) return toast(cols.size ? 'Interpolate: put a value on the first and last selected rows (the same effect at both ends).' : 'Interpolate: select a volume or effect column too.');
-  saveS(); draw();
+  songEdit();
   toast(`Interpolated ${n} value${n > 1 ? 's' : ''} over ${q.y1 - q.y0 + 1} rows` + (miss ? ` (${miss} column${miss > 1 ? 's' : ''} had no end value)` : ''));
 }
 // VOLUME: scale, fade in, fade out or set the volume of every row with a note (an empty volume counts as FF).
@@ -40512,7 +40536,7 @@ async function volSel(){
     const v0 = r[VC] >= 0 ? r[VC] : 255, f = (y - q.y0) / span;
     r[VC] = clamp(Math.round(i === 0 ? v0 * pct / 100 : i === 1 ? v0 * f : i === 2 ? v0 * (1 - f) : setv), 0, 255); n++; }
   if (!n) return toast('Volume: no notes in ' + q.where + '.');
-  saveS(); draw(); toast(`${['Scaled', 'Faded in', 'Faded out', 'Set'][i]} the volume of ${n} note${n > 1 ? 's' : ''}`);
+  songEdit(); toast(`${['Scaled', 'Faded in', 'Faded out', 'Set'][i]} the volume of ${n} note${n > 1 ? 's' : ''}`);
 }
 // INSTRUMENT: every note in the scope onto one instrument, or two instruments swapped.
 async function instSel(){
@@ -40527,12 +40551,12 @@ async function instSel(){
     const v = hexIn(a); if (v < 0) return toast(`Type an instrument in hex, 00 to ${hx(NI - 1)}.`);
     for (let y = q.y0; y <= q.y1; y++) if (rowNote(P[y]) && P[y][IC] !== v){ P[y][IC] = v; n++; }
     if (!n) return toast('Instrument: nothing to change in ' + q.where + '.');
-    saveS(); draw(); return toast(`${n} note${n > 1 ? 's' : ''} now play instrument ${hx(v)}`); }
+    songEdit(); return toast(`${n} note${n > 1 ? 's' : ''} now play instrument ${hx(v)}`); }
   const a = await askText({title:'Swap two instruments', body:'Two in hex, like 01 03: every 01 becomes 03 and every 03 becomes 01.'}, '', 5, 'Swap'); if (a == null) return;
   const w = a.trim().split(/[\s,/:]+/).map(hexIn); if (w.length < 2 || w[0] < 0 || w[1] < 0 || w[0] === w[1]) return toast('Type two different instruments in hex, like 01 03.');
   for (let y = q.y0; y <= q.y1; y++){ const r = P[y]; if (r[IC] === w[0]){ r[IC] = w[1]; n++; } else if (r[IC] === w[1]){ r[IC] = w[0]; n++; } }
   if (!n) return toast(`Neither ${hx(w[0])} nor ${hx(w[1])} is in ${q.where}.`);
-  saveS(); draw(); toast(`Swapped ${hx(w[0])} and ${hx(w[1])} on ${n} row${n > 1 ? 's' : ''}`);
+  songEdit(); toast(`Swapped ${hx(w[0])} and ${hx(w[1])} on ${n} row${n > 1 ? 's' : ''}`);
 }
 // SHRINK / EXPAND: the rows close up to every other one (half time → double time) or spread out to every other one,
 // inside the selection (its columns) or the whole phrase. What would land past the end is left out, and the toast says so.
@@ -40547,7 +40571,7 @@ function stretchSel(expand){
     const ny = expand ? q.y0 + j * 2 : (j % 2 ? -1 : q.y0 + j / 2);
     if (ny < 0 || ny > q.y1){ lost++; return; }
     cols.forEach((x, i) => { P[ny][x] = row[i]; }); });
-  saveS(); draw();
+  songEdit();
   toast(`${expand ? 'Expanded' : 'Shrank'} ${q.where}` + (lost ? ` · ${lost} row${lost > 1 ? 's' : ''} ${expand ? 'past the end' : 'between the kept ones'} left out (${keyHint('mod+Z')} undoes it)` : ''));
 }
 // MIX-PASTE: like paste, but only into empty cells (what is there stays).
@@ -40560,10 +40584,10 @@ function pasteMix(){
   let n = 0;
   const fxOnly = tv === 'phrase' && busTrack(cTrack);   // BUS FX ONLY
   const colAt = i => { if (tv !== 'song') return x0 + i; const u = sxU(x0) + i, n0 = ntr(); return u === n0 ? MT : u < n0 ? u : -1; };   // SONG: by screen column (the master too)
-  clip.d.forEach((row, j) => row.forEach((val, i) => { const x = colAt(i), y = y0 + j;
+  songEdit(() => { clip.d.forEach((row, j) => row.forEach((val, i) => { const x = colAt(i), y = y0 + j;
     if (val === undefined || x < 0 || (x >= dm.w && !(tv === 'song' && x === MT)) || y >= dm.h || (fxOnly && x < FX0)) return;
     const empty = kindAt(tv, x) === 'tsp' ? !getCell(tv, x, y) : getCell(tv, x, y) < 0, has = kindAt(tv, x) === 'tsp' ? !!val : val >= 0;
-    if (empty && has){ if (setCell(tv, x, y, val) !== false) n++; } }));
+    if (empty && has){ if (setCell(tv, x, y, val) !== false) n++; } })); return n > 0; }, {draw:false});
   if (fxOnly && clip.d.some((row, j) => row.some((val, i) => { const x = colAt(i); return x >= 0 && x < FX0 && val >= 0; }))) return (toast(n ? 'Notes left out · this is a bus track' : 'A bus track takes commands, not notes · nothing pasted'), draw());   // (12 Nov, review: the FX cells it did write were not drawn)
   toast(n ? `Mix-pasted ${n} cell${n > 1 ? 's' : ''} into empty ones` : 'Mix-paste: nothing empty to fill'); draw();
 }
@@ -40677,11 +40701,10 @@ function mselApply(m, copy){
   const bad = (x, y, v) => tv === 'song' ? x !== MT && x < NT && v >= 0 && busNo(x, v) : tv === 'phrase' && v >= 0 && x < FX0 && busTrack(cTrack) && busNoteNo();   // NO NOTES INTO A BUS (12 Nov): refused cells stay where they were
   if (!copy && D.some((row, j) => row.some((v, i) => bad(r.x0 + i + dx, r.y0 + j + dy, v)))) return draw();   // (12 Nov, review) a MOVE with a refused cell changes nothing: the cell kept back was overwritten by its neighbour's move (the toast has said why). A copy leaves its sources
   const vac = [];   // a move empties its cells first, then writes: UNIQUE PER TRACK must still see that this track held the block (10 Nov, owner)
+  songEdit(() => {
   if (!copy) for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++){ if (tv === 'song' && x !== MT){ const v0 = S.song[y][x]; if (v0 >= 0) vac.push([y, x, v0]); } if (bad(x + dx, y + dy, D[y - r.y0][x - r.x0])) continue; setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); }
-  const d = dims(tv); uniqVac = vac;
-  try { D.forEach((row, j) => row.forEach((v, i) => { const x = r.x0 + i + dx, y = r.y0 + j + dy; if (y < 0 || y >= d.h || x < 0 || (x >= d.w && x !== MT) || bad(x, y, v)) return;
-    setCell(tv, x, y, v); if (tv === 'song' && v >= 0) setBlockMute(y, x, !!mu[j][i]); })); } finally { uniqVac = []; }
-  saveS(); draw();
+  const d = dims(tv); D.forEach((row, j) => row.forEach((v, i) => { const x = r.x0 + i + dx, y = r.y0 + j + dy; if (y < 0 || y >= d.h || x < 0 || (x >= d.w && x !== MT) || bad(x, y, v)) return;
+    setCell(tv, x, y, v, {vac, mute:v >= 0 ? !!mu[j][i] : null}); })); });
   const n = m.line ? (r.y1 - r.y0 + 1) + ' line' + (r.y1 > r.y0 ? 's' : '') : mselN(r) + ' cells';
   toast(`${copy ? 'Copied' : 'Moved'} ${n} · ${keyHint('mod+Z')} undoes it`);
 }

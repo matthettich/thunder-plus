@@ -3,7 +3,7 @@
 // cursor; each pattern once; the pattern itself changes (so other blocks playing it do too, and the toast says so); one saveS (= one undo step); the selection stays.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find xposeScope / transposeSel: the code moved, this test needs updating');
@@ -18,7 +18,7 @@ function rig({ cells = [], chains = {}, phrases = {}, sel = null, picks = [], cu
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), hp: n => n.toString(16).toUpperCase().padStart(2, '0'), keyHint: s => s, onPset: () => false, mstView: () => false, busTrack: () => false, busSay: () => true,
     songCells: () => { const r = { x0: Math.min(sel.x, cursor[1]), x1: Math.max(sel.x, cursor[1]), y0: Math.min(sel.y, cursor[0]), y1: Math.max(sel.y, cursor[0]) }, o = []; for (let y = r.y0; y <= r.y1; y++) for (let t = r.x0; t <= r.x1; t++) o.push([y, t]); return o; },
     toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => { log.draws++; } };
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.transposeSel = transposeSel;', c);
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.transposeSel = transposeSel;', c);
   return { c, log, notes: p => c.S.phrases[p].map(r => r.slice(0, 4)) };
 }
 const P = (...rows) => rows.map(r => [...r, -1, -1, -1, -1].slice(0, 4).concat([-1, -1]));   // a phrase of rows with up to 4 note columns
