@@ -184,4 +184,15 @@ function randomSource(seed){
   return source('chains', { name: 'random ' + seed, modules: extra, cables: own, defs, inst: insts, drawn: [...new Set(drawn)] });
 }
 
-module.exports = { TM, KINDS, CASES, pairs, kindsOf, source, packed, lean, byHand, render, table, randomSource, copy, C, M, def, port, inst, rng };
+/* The host's bottom panel for patch controls (deckChains in index.html), run against a stand-in page: `source` is the function's text (today's, or build 857's
+   from the fixture), `patch` the song's chains patch. Returns the texts it set and how many control rows it made; the patch is the caller's to compare. */
+function deckRun(source, patch){
+  const vm = require('vm'), texts = {}, any = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : any(), apply: () => any(), construct: () => any(), set: () => true });
+  const scope = { S: { chainPatch: patch }, deck: { chn: true, fxbar: false }, deckShown: () => true, dkSec: () => ({ hidden: false }), dkTrack: () => 0, deckChnFold() {}, chainMods: () => new Set(patch.modules.map(m => m.id)), chainFeed: () => null,
+    $: id => ({ id, replaceChildren() {}, classList: { toggle() {} }, append() {} }), setText: (e, t) => { texts[e.id] = t; }, d2: n => String(n).padStart(2, '0'), dkChnSig: '', dkChnT: 0, dkChnRows: [] };
+  const ctx = vm.createContext(new Proxy(scope, { has: () => true, get: (t, k) => k in t ? t[k] : k === Symbol.unscopables ? undefined : (k in globalThis ? globalThis[k] : any()) }));
+  vm.runInContext(source + '\ndeckChains();', ctx);
+  return { texts, rows: scope.dkChnRows.length };
+}
+
+module.exports = { deckRun, TM, KINDS, CASES, pairs, kindsOf, source, packed, lean, byHand, render, table, randomSource, copy, C, M, def, port, inst, rng };

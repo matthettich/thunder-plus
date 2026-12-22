@@ -344,10 +344,11 @@ function pack(src, prev, o) {
   const mixed = d => { let g = false; for (const m of arr(d && d.modules)) if (isObj(m)) { if (isGen(m.id)) g = true; else if (g) return true; } return false; };
   const pin = !!prev && mixed(prev); if (pin && !table) errs.push({ code:'table' });
   if (errs.length) return { ok:false, errs };
-  const doc = {}, own = clone(arr(src.modules)), cables = clone(arr(src.cables)).concat(E.cables), groups = clone(arr(src.groups)).filter(g => !genGroup(g)).concat(E.groups);
+  const ids = ordinaryIds(src), made = E.cables.filter(c => live(c, ids));   // (a drawn cable to a module that is not in the patch makes nothing)
+  const doc = {}, own = clone(arr(src.modules)), cables = clone(arr(src.cables)).concat(made), groups = clone(arr(src.groups)).filter(g => !genGroup(g)).concat(E.groups);
   if (pin) { const was = bnMap(prev, table); for (const m of own) if (isObj(m) && was.has(m.id)) { if (!isObj(m.params)) m.params = {}; m.params._bn = was.get(m.id); } }
   // FEEDBACK: marks are worked out on the flat list (3.3) and are its state: a generated cable keeps the mark it had in prev, then the editors' rule runs until it rests
-  if (prev) { const was = new Set(); for (const c of arr(prev.cables)) if (okCable(c) && c.fb === true && genCable(c)) was.add(cableKey(c)); for (const c of E.cables) if (was.has(cableKey(c))) c.fb = true; }
+  if (prev) { const was = new Set(); for (const c of arr(prev.cables)) if (okCable(c) && c.fb === true && genCable(c)) was.add(cableKey(c)); for (const c of made) if (was.has(cableKey(c))) c.fb = true; }
   fbSettle(cables);
   const macro = {}; for (const k of Object.keys(src.macro)) if (k !== '__proto__') macro[k] = k === 'v' ? V : k === 'xv' ? XV : clone(src.macro[k]);
   macro.v = V; macro.xv = XV; for (const k of ['defs', 'inst', 'cables']) if (!Array.isArray(macro[k])) macro[k] = [];
@@ -362,12 +363,22 @@ function pack(src, prev, o) {
    Ignored: position, folding, labels, groups, feedback marks (state of the flat list, kept as stored), the order of modules and cables, and a parameter the
    expander did not write when it holds its type's default (an editor adds those just by drawing a module). Without a table that last test cannot be made: such
    an instance is `unsure`, which is NOT a reason to detach; the editor, which has a table, decides before anything is ever expanded again.
-   Returns {status, ok, edited:[{inst, name, why}], unsure:[inst], orphans:[module id], bad:[{inst, code}]}. edited: the flat copy differs, so the instance
-   must be detached. orphans: generated modules that belong to no instance. ── */
+   Returns {status, ok, edited:[{inst, name, why}], unsure:[inst], orphans:[module id], bad:[{inst, code}], dropped:[index in macro.cables]}. edited: the flat
+   copy differs, so the instance must be detached. orphans: generated modules that belong to no instance. dropped: drawn cables taken away outside. ── */
+// A generated cable needs its ordinary end to be a module of the patch (an editor drops a cable to a module that is not there; so does pack)
+const ordinaryIds = d => { const s = new Set(); for (const m of arr(d && d.modules)) if (isObj(m) && !isGen(m.id)) s.add(m.id); return s; };
+const live = (c, own) => (isGen(c.from[0]) || own.has(c.from[0])) && (isGen(c.to[0]) || own.has(c.to[0]));
 function verify(doc, table) {
-  const st = status(doc), r = { status:st, ok:true, edited:[], unsure:[], orphans:[], bad:[] };
+  const st = status(doc), r = { status:st, ok:true, edited:[], unsure:[], orphans:[], bad:[], dropped:[] };
   if (st !== 'ok') return r;
-  const macro = doc.macro, E = expand(macro, xvOf(macro)), insts = arr(macro.inst).filter(isObj), known = new Set(insts.map(I => I.id));
+  let macro = doc.macro, E = expand(macro, xvOf(macro)); const insts = arr(macro.inst).filter(isObj), known = new Set(insts.map(I => I.id));
+  /* A drawn cable of which the flat copy holds NOTHING was taken away outside (an older build deletes the cables of a module it deletes, and a cable to a
+     collapsed group can be pulled out there). That is an edit to the sheet, not to the inside of a macro: the source is read without that drawn cable (migrate
+     takes it out), and the instances are judged on what is left. If the cable carried more than a cable (a knob's modulation), they will not match and are detached. */
+  const hc = new Set(); for (const c of arr(doc.cables)) if (okCable(c) && genCable(c)) hc.add(cableKey(c));
+  E.drawn.forEach((L, i) => { if (L.length && !L.some(c => hc.has(cableKey(c)))) r.dropped.push(i); });
+  if (r.dropped.length) { const out = new Set(r.dropped); macro = Object.assign({}, macro, { cables:macro.cables.filter((c, i) => !out.has(i)) }); E = expand(macro, xvOf(macro)); }
+  const own = ordinaryIds(doc), wcab = E.cables.filter(c => live(c, own));
   r.bad = E.bad.slice();
   const have = new Map(), why = new Map(), unsure = new Set(), mark = (id, w) => { if (known.has(id) && !why.has(id)) why.set(id, w); };
   for (const m of arr(doc.modules)) if (isObj(m) && isGen(m.id)) { const k = rootOf(m.id); if (!known.has(k)) { r.orphans.push(m.id); continue; } if (!have.has(k)) have.set(k, new Map()); have.get(k).set(m.id, m); }
@@ -393,11 +404,11 @@ function verify(doc, table) {
   }
   // Cables: a generated cable belongs to the instance(s) at its generated end(s)
   const owners = c => { const o = []; for (const e of [c.from[0], c.to[0]]) if (isGen(e) && !o.includes(rootOf(e))) o.push(rootOf(e)); return o; };
-  const wc = new Set(E.cables.map(cableKey)), hc = new Set();
-  for (const c of arr(doc.cables)) if (okCable(c) && genCable(c)) { const k = cableKey(c); hc.add(k); if (!wc.has(k)) for (const o of owners(c)) mark(o, 'cable'); }
+  const wc = new Set(wcab.map(cableKey));
+  for (const c of arr(doc.cables)) if (okCable(c) && genCable(c) && !wc.has(cableKey(c))) for (const o of owners(c)) mark(o, 'cable');
   // (a cable that is gone between two instances: one detached instance explains it, the one that was edited anyway (a module deleted with its cables), else
   //  the one it came out of. The other is not blamed; migrate verifies again after detaching, so if it does not add up after all, that one is detached then.)
-  for (const c of E.cables) if (!hc.has(cableKey(c))) { const o = owners(c), blamed = o.filter(x => why.has(x) && why.get(x) !== 'cable'); for (const x of blamed.length ? blamed : [o[0]]) mark(x, 'cable'); }
+  for (const c of wcab) if (!hc.has(cableKey(c))) { const o = owners(c), blamed = o.filter(x => why.has(x) && why.get(x) !== 'cable'); for (const x of blamed.length ? blamed : [o[0]]) mark(x, 'cable'); }
   const name = I => { const d = arr(macro.defs).find(x => isObj(x) && x.id === I.ref); return typeof I.label === 'string' && I.label ? I.label : d && typeof d.name === 'string' && d.name ? d.name : 'Macro'; };
   for (const I of insts) if (why.has(I.id)) r.edited.push({ inst:I.id, name:name(I), why:why.get(I.id) }); else if (unsure.has(I.id)) r.unsure.push(I.id);
   r.ok = !r.edited.length && !r.orphans.length;
@@ -448,11 +459,14 @@ function detach(doc, ids, orphans) {
   return ren;
 }
 /* ── migrate (2.7), the load hook: macro.v upgrades (none yet), then verify, then detach what was edited outside. In place. null: no macros, nothing read
-   further and nothing touched. Else {status, detached:[{inst, name, why}], orphans:n, unsure, bad, changed}. The page never expands over an outside edit. ── */
+   further and nothing touched. Else {status, detached:[{inst, name, why}], orphans:n, unsure, bad, dropped:n, changed}. The page never expands over an outside
+   edit: of the flat copy only ids ever change here. ── */
 function migrate(doc, table) {
   if (!hasMacro(doc)) return null;
-  const r = verify(doc, table), out = { status:r.status, detached:r.edited, orphans:r.orphans.length, unsure:r.unsure, bad:r.bad, changed:false };
-  if (r.status !== 'ok' || r.ok) return out;
+  const r = verify(doc, table), out = { status:r.status, detached:r.edited, orphans:r.orphans.length, unsure:r.unsure, bad:r.bad, dropped:r.dropped.length, changed:false };
+  if (r.status !== 'ok') return out;
+  if (r.dropped.length) { const gone = new Set(r.dropped); doc.macro.cables = doc.macro.cables.filter((c, i) => !gone.has(i)); out.changed = true; }   // (the source only: the flat copy never had them)
+  if (r.ok) return out;
   for (const k of ['defs', 'inst', 'cables']) if (!Array.isArray(doc.macro[k])) doc.macro[k] = [];
   // until it adds up: detaching one instance can show that a neighbour's cables no longer match either (each round detaches at least one, so it ends)
   let v = r; out.detached = [];

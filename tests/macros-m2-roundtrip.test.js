@@ -84,7 +84,7 @@ test('B3: export, import into a new song, render: the same samples', () => {
 test('B4: verify accepts a packed patch after a module type has gained a parameter (an editor adds it, at its default, just by drawing the module)', () => {
   const d = K.packed('chains', K.CASES.find(c => c.name === 'knobs, set by hand')), T2 = Object.assign({}, T(), { drive: Object.assign({}, T().drive, { params: Object.assign({ tone: [.5, 0, 1, .01] }, T().drive.params) }) });
   const drawn = copy(d); for (const m of drawn.modules) if (m.type === 'drive') m.params.tone = .5;
-  assert.deepEqual(TM.verify(drawn, T2), { status: 'ok', ok: true, edited: [], unsure: [], orphans: [], bad: [] });
+  assert.deepEqual(TM.verify(drawn, T2), { status: 'ok', ok: true, edited: [], unsure: [], orphans: [], bad: [], dropped: [] });
   // the editor also fills in every parameter the definition left out, and writes _byp 0
   const full = copy(d); for (const m of full.modules) if (T()[m.type]){ for (const [k, v] of Object.entries(T()[m.type].params)) if (!(k in m.params)) m.params[k] = v[0]; m.params._byp = 0; }
   assert.equal(TM.verify(full, T()).ok, true); const was = S(full); assert.equal(TM.migrate(full, T()).changed, false); assert.equal(S(full), was);
@@ -103,9 +103,10 @@ const OUTSIDE = {
   'a value inside': (d, r) => { const m = gens(d).find(m => Object.keys(m.params).some(k => k[0] !== '_')); if (!m) return null; const k = Object.keys(m.params).find(k => k[0] !== '_'); m.params[k] += .0625; return [root(m.id)]; },
   'a module inside deleted': (d) => { const m = gens(d)[0]; d.modules = d.modules.filter(x => x !== m); d.cables = d.cables.filter(c => c.from[0] !== m.id && c.to[0] !== m.id); const o = new Set([root(m.id)]); return [...o]; },
   'a module added to the group': (d) => { const g = d.groups.find(g => g.gen === 1), id = g.id.slice(1) + '/zz'; d.modules.push(M(id, 'drive')); g.modules.push(id); return [g.id.slice(1)]; },
-  'a cable inside removed': (d) => { const c = d.cables.find(c => TM.isGen(c.from[0]) && TM.isGen(c.to[0]) && root(c.from[0]) === root(c.to[0])); if (!c) return null; d.cables = d.cables.filter(x => x !== c); return [root(c.from[0])]; },
+  'a cable inside removed': (d) => { const drawn = new Set(TM.expand(d.macro).drawn.flat().map(c => S([c.from, c.to])));   // (not one that stands for a cable drawn on the sheet, from an instance back into itself)
+    const c = d.cables.find(c => TM.isGen(c.from[0]) && TM.isGen(c.to[0]) && root(c.from[0]) === root(c.to[0]) && !drawn.has(S([c.from, c.to]))); if (!c) return null; d.cables = d.cables.filter(x => x !== c); return [root(c.from[0])]; },
   'a cable drawn onto an inner module': (d) => { const m = gens(d).find(m => m.type !== 'send' && m.type !== 'recv' && m.type !== 'knob'); if (!m) return null; d.cables.push({ from: ['l', 'out'], to: [m.id, 'p:zz'], bend: 0 }); return [root(m.id)]; },
-  'a cable between two instances removed': (d) => { const c = d.cables.find(c => TM.isGen(c.from[0]) && TM.isGen(c.to[0]) && root(c.from[0]) !== root(c.to[0])); if (!c) return null; d.cables = d.cables.filter(x => x !== c); d._to = root(c.to[0]); return [root(c.from[0])]; },   // (one detached instance explains it: the one it came out of. The other stays when it still adds up)
+  'a cable between two instances removed': (d) => { const c = d.cables.find(c => TM.isGen(c.from[0]) && TM.isGen(c.to[0]) && root(c.from[0]) !== root(c.to[0])); if (!c) return null; d.cables = d.cables.filter(x => x !== c); d._to = root(c.to[0]); return [root(c.from[0])]; },   // (see below: nobody when the whole drawn cable is gone, else the one it came out of, and the other only when it no longer adds up)
   'a type changed': (d) => { const m = gens(d).find(m => m.type === 'drive'); if (!m) return null; m.type = 'utility'; return [root(m.id)]; },
   'a label changed': (d) => { const m = gens(d).find(m => m.type === 'send'); if (!m) return null; m.text = 'mine'; return [root(m.id)]; },
   'a module inside bypassed': (d) => { const m = gens(d).find(m => m.type === 'delay' || m.type === 'filter'); if (!m) return null; m.params._byp = 1; return [root(m.id)]; },
@@ -119,15 +120,19 @@ const gens = d => d.modules.filter(m => TM.isGen(m.id)), root = id => id.slice(0
 const flatOf = (d, ren) => { const nm = id => ren && ren.get(id) || id; return { m: d.modules.map(m => [nm(m.id), m.type, m.params, m.text]), c: d.cables.map(c => [nm(c.from[0]), c.from[1], nm(c.to[0]), c.to[1], c.fb === true]) }; };
 
 test('verify is strict: an edit made outside detaches exactly the instances it touched; values and cables stay as stored (the sound wins); the others stay linked', () => {
-  const seen = {}; let renders = 0, two = 0;
+  const seen = {}; let renders = 0, two = 0, pulled = 0;
   for (let s = 1; s <= 120; s++) for (const [name, edit] of Object.entries(OUTSIDE)){
     const d = TM.pack(K.randomSource(s)).doc, was = copy(d), hit = edit(d); if (hit === null) continue;
     const other = d._to; delete d._to; const edited = copy(d), all = d.macro.inst.map(I => I.id), what = `random ${s}, ${name}`;
-    const v = TM.verify(d, T()); assert.deepEqual(v.edited.map(e => e.inst).sort(), [...new Set(hit)].sort(), what + ': ' + S(v));
-    const rep = TM.migrate(d, T()); assert.equal(rep.changed, hit.length > 0, what); seen[name] = (seen[name] || 0) + 1;
+    const v = TM.verify(d, T());
+    // (a cable between two instances: when nothing of the drawn cable is left in the flat copy, it was simply pulled out: it leaves the source and nobody is detached)
+    if (other && v.dropped.length){ assert.deepEqual(v.edited, [], what); hit.length = 0; pulled++; }
+    assert.deepEqual(v.edited.map(e => e.inst).sort(), [...new Set(hit)].sort(), what + ': ' + S(v));
+    const rep = TM.migrate(d, T()); assert.equal(rep.changed, hit.length > 0 || rep.dropped > 0, what); seen[name] = (seen[name] || 0) + 1;
     // (the cable between two instances: when the one it went into has a bypass, that Switch still has its copy of the cable, so that instance does not add up either and goes too)
     const went = [...new Set(rep.detached.map(e => e.inst))].sort(); if (other && went.length > 1){ assert.deepEqual(went, [hit[0], other].sort(), what); hit.push(other); two++; } else assert.deepEqual(went, [...new Set(hit)].sort(), what);
-    if (!hit.length){ assert.equal(S(d), S(edited), what + ': the patch is not touched'); assert.deepEqual(d.macro.inst.map(I => I.id), all); continue; }
+    if (!hit.length){ const flat = x => S([x.modules, x.cables, x.groups, x.macro.defs, x.macro.inst]); assert.equal(flat(d), flat(edited), what + ': the patch is not touched'); assert.equal(d.macro.cables.length, edited.macro.cables.length - rep.dropped);
+      assert.equal(rep.dropped > 0, !!other, what); assert.equal(TM.verify(d, T()).ok, true); const t = S(d); TM.migrate(d, T()); assert.equal(S(d), t); continue; }
     // only names changed: module for module and cable for cable the patch is the edited one, in the same order
     const ren = new Map(); edited.modules.forEach((m, i) => { if (m.id !== d.modules[i].id) ren.set(m.id, d.modules[i].id); });
     assert.deepEqual(flatOf(d), flatOf(edited, ren), what); for (const [a, b] of ren){ assert.ok(hit.includes(root(a)), what + ': only the edited instance is renamed'); assert.ok(!TM.isGen(b)); }
@@ -144,7 +149,7 @@ test('verify is strict: an edit made outside detaches exactly the instances it t
     const now = TM.bnMap(re.doc, T()); for (const [id, n] of TM.bnMap(d, T())) if (!TM.isGen(id)) assert.equal(now.get(id), n, what + ': and no ordinary module\'s BYP number moves');
     if (s % 12 === 0 && renders < 40){ renders++; assert.deepEqual(K.render('chains', d, 12).hashes, K.render('chains', edited, 12).hashes, what + ': it sounds as the older build left it, bit for bit'); }
   }
-  for (const name in OUTSIDE) assert.ok(seen[name] >= 15, name + ' was tried ' + (seen[name] || 0) + ' times'); assert.ok(renders >= 20); assert.ok(two > 0 && two < seen['a cable between two instances removed'], 'both ways happen');
+  for (const name in OUTSIDE) assert.ok(seen[name] >= 15, name + ' was tried ' + (seen[name] || 0) + ' times'); assert.ok(renders >= 20); assert.ok(two > 0 && pulled > 0, `a cable between two instances: pulled out whole ${pulled} times, half of it left ${two} times`);
 });
 
 test('detach in words: the instance becomes a group of ordinary modules with the macro\'s name, its bottom-panel controls follow, a cable to an instance that stays is drawn again', () => {
@@ -168,7 +173,7 @@ test('detach in words: the instance becomes a group of ordinary modules with the
 test('a later build\'s macros (macro.v or macro.xv above this build\'s) are played from the flat copy and never verified, detached or expanded here', () => {
   for (const key of ['v', 'xv']){
     const d = K.packed('chains', K.CASES[0]); d.macro[key] = 2; d.modules.find(m => m.id === 'xA/c0').params.cutoff = 5; d.modules.push(M('xQ/c0', 'drive')); const was = S(d);
-    assert.equal(TM.status(d), 'newer'); assert.deepEqual(TM.verify(d, T()), { status: 'newer', ok: true, edited: [], unsure: [], orphans: [], bad: [] });
+    assert.equal(TM.status(d), 'newer'); assert.deepEqual(TM.verify(d, T()), { status: 'newer', ok: true, edited: [], unsure: [], orphans: [], bad: [], dropped: [] });
     assert.equal(TM.migrate(d, T()).changed, false); P.macroLoad(d); assert.equal(S(d), was); assert.deepEqual(P.toasts, []);
     assert.deepEqual(TM.pack(TM.unpack(d), d), { ok: false, errs: [{ code: 'xv' }] }); assert.equal(TM.knob(d, 'xA', 'k1', 1), null); assert.equal(TM.bypass(d, 'xA', 1), null); assert.equal(S(d), was);
   }
