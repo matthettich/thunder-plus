@@ -140,7 +140,7 @@ for (const [ed, src] of Object.entries(ED)) {
 const D = (x, y, m) => assert.equal(JSON.stringify(x), JSON.stringify(y), m);
 function hostFns() {
   const ctx = { chnClone: x => JSON.parse(JSON.stringify(x)), out: null }; vm.createContext(ctx);
-  vm.runInContext(X.extract('index.html', ['patchOp', 'chnDiff']) + '\nout = { patchOp, chnDiff };', ctx); return ctx.out;
+  vm.runInContext(X.extract('index.html', ['patchCopy', 'patchApply', 'patchOp', 'chnDiff']) + '\nout = { patchOp, chnDiff };', ctx); return ctx.out;
 }
 test('host patchOp: a connect op carries fb:true onto the cable; connecting again with another mark only changes the mark; no key when unmarked', () => {
   const { patchOp } = hostFns(), d = { modules: [], cables: [] };
@@ -171,10 +171,10 @@ test('host chnDiff: a new marked cable is connected with fb:true; a cable whose 
 test('host: the bottom-panel rail orders modules without the marked cable; the track-routing plan (plan.loop) is untouched', () => {
   const at = (id, x) => ({ id, type: 'atten', params: {}, pos: [x, 0] }), ti = (id, type, track) => ({ id, type, params: { track } });
   const S = { chainPatch: { modules: [at('a', 2), at('b', 1)], cables: [cab('a', 'b'), cab('b', 'a', true)] } };
-  const R = X.run('index.html', 'chainOrder', { S, Map, Set });
+  const R = X.run('index.html', ['srEdges', 'patchAdj', 'chainOrder'], { S, Map, Set });
   assert.equal(R.chainOrder(0, new Set(['a', 'b'])).map(m => m.id).join(), 'a,b', 'b is further left, but the marked cable b -> a does not decide the order');
   S.chainPatch = { format: 'chains.patch', modules: [ti('i1', 'trackIn', 1), ti('o2', 'chainOut', 2), ti('i2', 'trackIn', 2), ti('o1', 'chainOut', 1)], cables: [cab('i1', 'o2'), cab('i2', 'o1', true)] }; S.chainOn = [1, 1];
-  const P = X.run('index.html', ['srEdges', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan'], { S, NT: 2, int: (v, d) => Number.isFinite(+v) ? +v : d, Map, Set, Array, String }).busPlan();
+  const P = X.run('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan'], { S, NT: 2, int: (v, d) => Number.isFinite(+v) ? +v : d, Map, Set, Array, String }).busPlan();
   assert.equal(P.loop, true, 'a marked cable still counts for the track routing: 1 -> 2 -> 1 is a loop of buses');
 });
 

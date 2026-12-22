@@ -139,7 +139,7 @@ test('the text helpers: default, cut to 200, line breaks to spaces, the Compact 
 });
 
 // the host's document plumbing, run as it is in index.html
-const hostCtx = () => X.run('index.html', ['chnClone', 'patchOp', 'chnDiff']);
+const hostCtx = () => X.run('index.html', ['chnClone', 'patchCopy', 'patchApply', 'patchOp', 'chnDiff']);
 const plain = o => JSON.parse(JSON.stringify(o));
 test('host patchOp: an add op carries text (cut to 200, a non-string left out), a text op sets it on the module, and a bad value changes nothing', () => {
   const C = hostCtx(), d = { modules: [], cables: [] };
