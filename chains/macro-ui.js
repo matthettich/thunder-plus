@@ -493,7 +493,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
 .embed .mstrip, .mstrip{touch-action:pan-y}
 .mkbtn{display:none} body.mkable .mkbtn{display:inline-flex; border-color:var(--gate)!important; border-width:2px; font-weight:700}
 .mkchip{display:none}
-.inmac .hint:not(.min){margin-left:116px} .inmac .cablechip{top:auto; bottom:12px}
+.inmac .hint{margin-left:116px} .inmac .cablechip{top:auto; bottom:12px}
 .mksheet{width:min(520px, 94vw); max-height:min(760px, 92vh); display:flex; flex-direction:column; gap:0; padding:0; border:2px solid var(--edge)}
 .mksheet h2{margin:0; padding:10px 14px; font-size:16px; border-bottom:2px solid var(--gate)} .mksheet .mkb{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 14px; display:grid; gap:6px; align-content:start}
 .mksheet h3{margin:12px 0 0; font-size:13px} .mksheet .mks{font-size:12.5px; color:var(--muted); line-height:1.35} .mksheet .mks.warn{color:var(--ink); border-left:3px solid var(--gate); padding-left:8px}
@@ -512,7 +512,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkmany .mkchip{display:flex; position:absolute; left:50%; bottom:14px; width:max-content; max-width:calc(100% - 16px); transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
   .mkchip .tb{border-color:var(--gate)!important; border-width:2px; font-weight:700}
   .mcrumb{flex:0 1 auto} .mcrumb .up, .mcrumb .sl{display:none} .mcrumb .tb{max-width:150px; padding-left:9px; padding-right:9px}
-  .inmac .hint:not(.min), .inmac .hint{margin-left:28px}
+  .inmac .hint{margin-left:28px} body.inmac.armed #toast{left:calc(50% - 48px)}   /* (clear of the open strip's jacks) */
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
 @media (max-width:400px){ .inmac .bar #zoomfit{display:none} .mcrumb .tb.here{padding-left:6px; padding-right:6px} .bar{gap:5px} }   /* (the name of the open macro needs the room; Fit is in the menu of the background) */
