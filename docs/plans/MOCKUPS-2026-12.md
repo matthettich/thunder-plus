@@ -2,7 +2,7 @@
 
 **What these are.** Four static pictures made to react to, drawn from the two design drafts beside this file (`SONG-VIEW-DESIGN.md`, `MACROS-DESIGN.md`). Nothing in them is built, and nothing here is a decision. Where a mockup and its design document disagree, the document is right and the mockup needs redrawing.
 
-**Where to see them.** The canvas: https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (private to the owner; comments can be left on it). The source of each board is kept in `docs/plans/mockups/` (`*.dc.html` plus `canvas.json`): they are canvas files, not pages of the app, and are not shipped or loaded by anything.
+**Where to see them.** The canvas: https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (private to the owner; comments can be left on it). The source of each board is kept in `docs/plans/mockups/` (`*.dc.html` plus `canvas.json`): they are canvas files, not pages of the app, and are not shipped or loaded by anything. The repo copies leave out the canvas's web-font line, so opened on their own they fall back to the system monospace.
 
 **Owner's reaction so far (21 Dec):** "I like the macros." Building macros still waits for his OK on the design document. No reaction yet on the song view.
 
