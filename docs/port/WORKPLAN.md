@@ -51,8 +51,8 @@ use the REST form, for example `gh api repos/matthettich/thunder-plus/pulls -f t
 2. Read the status table (section 7). Take the first task that is not done and whose prerequisites are done. Never
    start a stage whose previous stage has not exited.
 3. If the task is marked **F** (Fable designs or builds): **owner's rule (10 Dec 2026): Opus and other models may build it
-   too; Fable reviews later and fixes as needed.** Build it (the manager, or a worker with the brief), mark the PR
-   title `[NEEDS FABLE REVIEW]`, list its audio-thread paths in the PR body, and add it to section 9 "For Fable".
+   too; the review comes later and fixes as needed.** (**22 Dec: the reviewer is Opus 5.6 or Fable**, a separate agent or session from the one that wrote the code; wherever this file says a Fable review, either one counts.) Build it (the manager, or a worker with the brief), mark the PR
+   title `[NEEDS REVIEW]` (older: `[NEEDS FABLE REVIEW]`), list its audio-thread paths in the PR body, and add it to section 9 "For Fable".
 4. Otherwise write the brief (units: the template in section 6; N0 tasks: the wrapper at the top of section 10 around
    the task's own text), spawn
    one Sonnet worker in its own worktree, and wait. One worker per unit; at most two units at a time, and only when
@@ -60,8 +60,8 @@ use the REST form, for example `gh api repos/matthettich/thunder-plus/pulls -f t
 5. When the worker reports: run the gate command yourself. PASS: open the PR into `native`, comment
    `@coderabbitai review`, and if the task is **F-review**, title it `[NEEDS FABLE REVIEW]` and add it to section 9 (step 3). FAIL:
    send the worker back once with the gate's output; a second fail goes to section 9 with what differs.
-6. Merge when the gate passes and CodeRabbit's real findings are fixed. An F / F-review PR may merge before Fable's review
-   (owner, 10 Dec); it stays in "For Fable" until Fable has read it and fixed what it finds.
+6. Merge when the gate passes and CodeRabbit's real findings are fixed. An F / F-review PR may merge before its review
+   (owner, 10 Dec); it stays in "For Fable" until Opus 5.6 or Fable has read it and fixed what it finds, and says which one did.
 7. Update the status table, add one dated line to `HANDOVER.md` on `beta` (what landed, what is next, what waits on
    the owner), and stop. Do not roll into the next task in the same session.
 
@@ -91,7 +91,7 @@ change a file outside `native/`.
 |---|---|---|---|
 | Manager | Opus (or Fable) | Keeps this plan's status table, writes briefs from the template (section 6), spawns workers, runs the gate commands, merges PRs into `native`, reports to the owner at stage exits | Judges audio quality or real-time safety by reading; changes a gate; skips a failed gate |
 | Worker | Sonnet | One unit per session: translate, build, make the gate pass. On `native`, inside `native/`, a Sonnet worker may write audio-thread code: the gate and, where marked, the Fable review are what make that safe. (The rule in `HANDOVER.md` that cheaper models never change audio code is about the app on `beta` and still holds there) | Touches anything outside its unit's folders; edits goldens to make a test pass |
-| Audio lead | Fable | Reviews every **F** / **F-review** PR line by line (real-time safety, timing, numerics) after it is built, and fixes what it finds; decides when a gate itself is wrong. Owner, 10 Dec 2026: Opus and other models may build F work; Fable reviews later | |
+| Audio lead | Fable or Opus 5.6 (22 Dec) | Reviews every **F** / **F-review** PR line by line (real-time safety, timing, numerics) after it is built, and fixes what it finds; decides when a gate itself is wrong. Owner, 10 Dec 2026: Opus and other models may build F work; Fable reviews later | |
 | Chores | Haiku | Branch sync, CI reruns, release notes, status table updates | |
 
 How the manager calls Fable: spawn an agent with `model: "fable"` if the session's agent tool offers it (untested from
@@ -423,7 +423,7 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 | N0's clock test fails on the Fold | Stop the port. Record the numbers. The decision returns to the owner and Fable |
 | CI minutes or a missing runner tool block a build | Report; do not move builds into the session's sandbox |
 
-## 9. For Fable (items waiting for the audio lead; kept last in the file so it is easy to find)
+## 9. For Fable (or Opus 5.6: owner, 22 Dec; items waiting for the audio lead; kept last in the file so it is easy to find)
 
 **Nothing waits for a review (cleared by Fable, 14 Dec 2026).** The 19 `n1/...` entries that stood here (hand-played notes, live swap, live fx swap, pad masks, CHN ramp, chains read-outs / show / Scope,
 …waves live and its edits, the scope taps, Link, Android output devices, live-pad note-on, the native render) were read at 1c3726b; the verdicts, the four findings (F1-F4) and what was fixed are in
@@ -432,6 +432,8 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 - (Reviewed 14 Dec night, no finding: #830 `Seq::settle` one row timeline under a loop; with beta #829, #823, #834. Second pass in the audit doc.)
 - **[NEEDS FABLE REVIEW] F2 live-swap tail release (14 Dec, branch n1/f2-tail-release).** Audio thread: `LiveHost::adoptLivePool` (live_host.cpp; new AUDIO-only `tailWaitF_` / `tailRelDone_` in live_host.h) and `Players::releaseTailHeld` (players.h, calls `LivePool::releaseHeld` on the tail). Test: `test_live_swap.cpp` section (2b). Diff read by the lead (Opus, 14 Dec night, Fable unavailable): frames counted on the audio thread only, one normal release, nothing freed, reset on adopt; time base `qFrame_ / sr_` = the quantum's t0.
 - **[NEEDS FABLE REVIEW] F4, native twin: the song owns the tempo (22 Dec, branch native-f4; the web half is beta build 862).** Engine paths: `WavesEngine::swapPatch` (waves/engine.cpp) and `ChainsEngine::swapPatch` (chains/cengine.cpp): with the new `EngineOptions::songTempo` (waves.h, chains.h; off by default, so the engines on their own, the goldens and `test_chains_host`'s reference node are as before) the patch's saved `transport.tempo` is not taken, the rest of its transport is. One `bool` read where the tempo was assigned: no allocation, no lock; both run on the audio thread when a live runner applies a Patch event (`WavesLive::apply`, `ChainsLive::apply`, `ChainsHost::commit`). On in: `liveOpts` of `WavesLive` (waves/live.cpp) and of `ChainsLive` (chains/clive.cpp), `waves_pre_render` / `waves_live_render` (waves/live.cpp; the second is `pad_filler.cpp`'s render of every …waves live pad's twin), `ChainsHost::planImpl` (chains/chost.cpp; belt and braces: `commit`'s `applyTransport` already put the song's tempo back). Tests: ctest `patch_tempo` (`native/tests/test_patch_tempo.cpp`: a Clock's gate period, patch 90 / 60 under song 140; 12 of its checks fail with the two conditions taken out), `waves_render.json` rows `pre/tempo90/*` and `live/tempo90/*` (the page's own renders through `waves-dump.mjs`). To look at: (1) a live runner that never got a Tempo event now sits at 120 (as the worklet's `bpm` parameter default), where it sat at the patch's saved tempo; the pool books a Bpm event with a lead's first note (`LivePool::startNote`, live_pool.cpp), so this is only a runner processed before any note. (2) `render_api.cpp`'s probe engine (`live_pad_config`) is left without the option: it only tests that the patch loads. (3) Not built: the shells' own pad render (`renderPads`, at the song's saved `bpm`) is not made again on a tempo change; the page's render replaces it (`install` -> `coreBuf` -> `NC.pad`), so only a shell with no page render for that pad would keep the old tempo.
+
+- (Reviewed 22 Dec by Opus 5.6, written by Fable, one finding outside it: FXS / FXV carry over to a start below the top, branch native-fxv-chase, web half beta build 869. Audio thread: `Seq::step`, one `if (fx0Pending_)` and two counters; `Seq::takeOver`, two stores; `SeqFx0` is made on the control thread. Finding, by reading only: `FxBank::ov_`, the FXV overrides, is cleared only in the constructor, so native may keep an FXV value over STOP and the next PLAY where the page gives the slot its own setting back.)
 
 **Backlog (work, not reviews; kept from the old list; the items settled on 16 Nov and `kSkipShipped`, which is gone, were removed):**
 

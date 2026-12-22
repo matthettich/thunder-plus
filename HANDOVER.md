@@ -586,6 +586,13 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: native, FXS / FXV carry over to a start in mid-song + sync of beta builds 869 to 871 (owner: yes, 22 Dec; branch `native-fxv-chase`; AUDIO-THREAD code, written by Fable, reviewed by Opus 5.6)
+- The native twin of build 869: `seq_chase_fx` hands the silent run's FXS selections and FXV values (`SeqFx0`) to the `Seq` that starts at the row (`SeqOpts::fx0` live, `Seq::fxIn` in the renderer). Native has no RESUME. The page's Render Part (871) and Arrange drag (870) come with the sync.
+- **AUDIO-THREAD PATHS:** `Seq::step` (the first step sends the values), `Seq::takeOver`. No allocation there.
+- **Tests:** ctest `seq_fxv_chase` (new), `live_chase_fx` E, `render_chase_fx` F, `seq_extra` x-fxv-* (the page's core against the native one).
+- **Probable bug found by reading, NOT fixed:** native may keep an FXV value over STOP and the next PLAY (`FxBank::ov_` is cleared only when it is made); the page gives the slot its own setting back.
+- [ ] **Native app (Android, Mac or Windows), the song of the 869 test:** PLAY from the later row: the effect is where the FXV of the earlier row left it, from the first note. Render song with RENDER FROM on that row: the same.
+
 ### 22 Dec: build 871, Render Part uses the song’s seed and chase (owner: yes, 22 Dec; branch `render-part-seed` into `build-871-part`; Opus-built, Opus-reviewed; page only)
 - RENDER PART: SEED AND CHASE. A part now uses the song's render seed (Settings > Render & export > SEED), so the same part renders the same every time; song rows start in the state the song has there (effects switched, FLX / GAT / RTG / BYP / KN, master VOL, TVL, TPN, engine commands, SED / TCH / SKP / CHD), as RENDER FROM does. A phrase has no place in the song: seed only.
 - How: the stand-in song keeps the rows at their own numbers with the real rows above them, and is walked from the part's first row (renderScope); chaseEvs reads the real song. makeSeq, chaseEvs, core: unchanged. Also put right by this: JMP inside a part, muted master blocks, block mutes on tracks past 32.
