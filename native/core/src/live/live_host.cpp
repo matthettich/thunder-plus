@@ -911,8 +911,10 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     spp = v;
   }
   std::vector<SeqEvent> chase;   // CHASE (the page's chaseFx): the commands of the rows above a middle start row of a song play, found by a silent run, control side, before anything is made; their time is set at the play
-  if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
+  std::shared_ptr<SeqFx0> fx0;   // (FXS / FXV, 22 Dec: what they left above the row goes to the session's Seqs in the opts; the first step sends the values: the page's o.fx0)
+  if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { fx0 = std::make_shared<SeqFx0>(); seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase, nullptr, fx0.get()); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
   SeqOpts so;
+  if (fx0 && fx0->any) so.fx0 = std::move(fx0);
   so.row = o.row; so.hasLoop = o.has_loop != 0; so.loopY0 = o.loop_y0; so.loopY1 = o.loop_y1;
   so.once = o.test_once != 0; so.live = false; so.wake = true; so.sim = o.test_sim != 0;   // live.h: the page's play loops the song (test_once / test_sim: TEST ONLY, the goldens' options)
   so.hasOnly = o.has_only != 0; so.only = o.only; so.track = o.track; so.sect = o.sect; so.phrase = o.phrase;

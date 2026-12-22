@@ -3,6 +3,7 @@
 //   A. FLX 05 on row 0, nothing on row 1: a PLAY from row 2 has the flx lane at 5 from the start;
 //   B. FLX 05 on row 0, FLX 09 on row 1: from row 2 the later command wins (9); from row 1 row 1's own command (its first step) overrides the chased 05; from row 0 the Seq plays row 0's own;
 //   C. a PLAY from row 0 is unchanged: the lane reads -1 (the slot's own setting) before any command is reached (B's row 1 command is two seconds away);
+//   E. (22 Dec) FXS 12 + FXV 80 on row 0: a PLAY from row 2 (a fresh host) has the Flex slot's second setting moved as a PLAY from row 0 moves it (the bank's FXV overrides);
 //   D. a PLAY from row 2 after a PLAY that had set the lane from row 0..1 starts from the chase, not from what the first play left (resetFxLanes, then the chase).
 #include <algorithm>
 #include <array>
@@ -82,5 +83,16 @@ int main() {
     H->stop(THUNDER_LIVE_NOW); H.run((int64_t)Q * 8, Q, fr);
     const double v3 = laneAfter(H, "", 3, 8, 0.2, fr, false);
     CHECK(v3 == 9, "C: PLAY from row 3: FLX 09 of row 1 chased (lane %g)", v3); }
+  { // E: FXS (44) 12 + FXV (45) 80 on row 0's first step. Two hosts: the bank's FXV overrides are per host, so the second one's can only come from the chase
+    std::string text = songText(-1, -1); const std::string plain = "[-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]", cmd = "[60,-1,-1,-1,-1,0,44,18,45,128,-1,-1]"; const size_t at = text.find(plain);
+    CHECK(at != std::string::npos, "E: the song text"); if (at != std::string::npos) text.replace(at, plain.size(), cmd);
+    unsigned mask[2] = {0, 0}; double val[2] = {0, 0};
+    for (int k = 0; k < 2; k++) { Host H(opts(THUNDER_LIVE_F_EFFECTS)); if (!H.h) return 1; int64_t fr; mk(H, fr);
+      CHECK(H.song(text) == 0, "E: song"); H.run(Q, Q, fr);
+      CHECK(H.h->fxBank_->ov_[0][0].mask == 0u, "E: nothing moved before PLAY");
+      thunder_live_play_opts po = playOpts(THUNDER_LIVE_NOW); po.row = k ? 2 : 0; CHECK(H->play(po) == 0, "E: play from row %d", po.row); H.run((int64_t)Q * 8, Q, fr);
+      mask[k] = H.h->fxBank_->ov_[0][0].mask; val[k] = H.h->fxBank_->ov_[0][0].v[1]; }
+    CHECK(mask[0] == 2u, "E: from row 0 the FXV moves the slot's second setting (mask %u)", mask[0]);
+    CHECK(mask[1] == 2u && val[1] == val[0], "E: PLAY from row 2: the FXV of row 0 is in force (mask %u, value %g, from the top %g)", mask[1], val[1], val[0]); }
   std::printf("%d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }

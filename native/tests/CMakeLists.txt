@@ -1872,6 +1872,11 @@ add_executable(test_render_chase_fx test_render_chase_fx.cpp)
 target_link_libraries(test_render_chase_fx PRIVATE thunder_core)
 target_include_directories(test_render_chase_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_chase_fx COMMAND test_render_chase_fx)
+# FXS / FXV carry over to a start below the top (22 Dec): the chase's hand-over (SeqFx0), the first step's values, the yardstick against a play from the top
+add_executable(test_seq_fxv_chase test_seq_fxv_chase.cpp)
+target_link_libraries(test_seq_fxv_chase PRIVATE thunder_core)
+target_include_directories(test_seq_fxv_chase PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME seq_fxv_chase COMMAND test_seq_fxv_chase)
 
 # n1/render-seed (caps2 bit 3): thunder_render_opts.has_seed / seed: the same seed twice is bit-identical, another differs, no seed is the unchanged render
 add_executable(test_render_seed test_render_seed.cpp)

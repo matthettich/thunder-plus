@@ -32,15 +32,15 @@
     "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed; build 862 (F4): the songTempo option (ThunderChains has it on: a patch load keeps the tempo) and the `tempo` flag on module definitions; native twin: chains::EngineOptions::songTempo, test_patch_tempo; build 864: the shared cores are generated from index.html (text moved, same numbers: 260 hashes equal), the unused BytebeatCore removed"
   },
   "core-processor.js": {
-    "root": "4100f9e50d79a9ca",
-    "why": "build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned"
+    "root": "bdf901ae6c5b7980",
+    "why": "build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned; FXS / FXV chase (22 Dec): makeSeq's fx0 / fxIn / fxOut and the first step's carried-over fxp, the core's RESUME replay keeps fxp; from the top no event changes (native twin: SeqFx0, ctest seq_fxv_chase with a fixture made from the root's core)"
   },
   "index-excerpt.js | function songBpm(){ try { const s = typeof S !== 'undefined' ? S : globalThis.tp": {
     "root": "62019af9f19cb8bc",
     "why": "a comment added after the line; same code"
   },
   "seq-core.js": {
-    "root": "21a5102c2c32c343",
-    "why": "build 833: SPACE cap 0.90; build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned; build 863: busPlan's cable walks are copies of the page's patch core (CORE_REV 57ey9s), same answers"
+    "root": "42e2c553915d94f8",
+    "why": "build 833: SPACE cap 0.90; build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned; build 863: busPlan's cable walks are copies of the page's patch core (CORE_REV 57ey9s), same answers; FXS / FXV chase (22 Dec): makeSeq's fx0 / fxIn / fxOut and the first step's carried-over fxp, the core's RESUME replay keeps fxp; from the top no event changes (native twin: SeqFx0, ctest seq_fxv_chase with a fixture made from the root's core)"
   }
 }

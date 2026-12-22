@@ -19,7 +19,7 @@ SongRenderer::SongRenderer(const Song& song, const SeqVars& vars, const RenderPa
   // the page's mixer as a render sets it (applyMix, live false) and the bus plan (no bus exists until a chains host is plugged in)
   mix_.setPlan(bus_plan(song.chainPatch, song.chainOn));
   mix_.load(song);
-  if (opts.row > 0) seq_chase_fx(song, vars, opts.row, 0.0, chase_, &opts);   // CHASE (index.html:26889): the effect commands above RENDER FROM, a silent run from the top; control thread, no audio
+  if (opts.row > 0) { auto fx = std::make_shared<SeqFx0>(); seq_chase_fx(song, vars, opts.row, 0.0, chase_, &opts, fx.get()); if (fx->any) seq_->fxIn(std::move(fx)); }   // (FXS / FXV, 22 Dec: the Seq starts with what they left and sends the values with its first step: renderPipe's w.seq.fxIn)   // CHASE (index.html:26889): the effect commands above RENDER FROM, a silent run from the top; control thread, no audio
 }
 SongRenderer::~SongRenderer() = default;
 int SongRenderer::voices() const { return players_->voices(); }
