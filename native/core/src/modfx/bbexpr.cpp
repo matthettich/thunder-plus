@@ -48,7 +48,7 @@ std::vector<Tok> tokens(const std::string& src, Err& E) {
         if (i - p > 10 || big > 4294967295ull) fail(p, "that number is too big (32 bits at most)");
         v = wrap((uint32_t)big);
       }
-      if (i < n && src[(size_t)i] == '.') fail(i, "only whole numbers work (the maths is 32-bit whole numbers, like the C original)");
+      if (i < n && src[(size_t)i] == '.') fail(i, "Only whole numbers work. Math uses 32-bit integers.");   // (the page's wording since build 864: one BBExpr source, generated into the worklets)
       if (i < n && (alpha(src[(size_t)i]) || dig(src[(size_t)i]))) fail(i, "a number runs into a name (put an operator between them)");
       T.push_back({Tok::Num, v, "", p}); continue;
     }
@@ -57,7 +57,7 @@ std::vector<Tok> tokens(const std::string& src, Err& E) {
     if (three == ">>>" || three == "===" || three == "!==") { T.push_back({Tok::Op, 0, three == "===" ? "==" : three == "!==" ? "!=" : three, i}); i += 3; continue; }
     if (two == "<<" || two == ">>" || two == "<=" || two == ">=" || two == "==" || two == "!=" || two == "&&" || two == "||") { T.push_back({Tok::Op, 0, two, i}); i += 2; continue; }
     if (std::strchr("+-*/%&|^~!<>?:(),", ch) && ch != 0) { T.push_back({Tok::Op, 0, std::string(1, ch), i}); i++; continue; }
-    if (ch == '=') fail(i, "'=' isn't allowed (a formula can't set anything; == compares)");
+    if (ch == '=') fail(i, "\xe2\x80\x99" "=" "\xe2\x80\x99" " isn" "\xe2\x80\x99" "t allowed here. Use == to compare values.");   // (typographic apostrophes, UTF-8 bytes spelled out: the text is hashed against the JS's)
     if (ch == '"' || ch == '\'' || ch == '`' || ch == '[' || ch == ']' || ch == '{' || ch == '}') fail(i, "text, [ ] and { } aren't part of a formula");
     if (ch == ';') fail(i, "';' isn't allowed: a formula is one expression");
     if (ch == '.') fail(i, "'.' isn't allowed (whole numbers only, and no methods)");
