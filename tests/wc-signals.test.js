@@ -84,9 +84,11 @@ for (const [ed, src] of Object.entries(ED)) {
   });
 }
 
+// MACROS M3, first part: only …chains has the macro editor yet, so its hooks are read out of the comparison (…waves gets the same ones in the next part, and this goes)
+const noMacros = s => s.replace(/^.*(?:\bMX\.(?:inside|sel)\b|n\.strip).*\n/gm, '').replace(' || MX.end(id)', '').replace(/learnRef\((learn\.map\[cc\])\)/g, '$1');
 test('the two editors keep the signal-kind and cable-state code in step', () => {
   for (const f of ['cableGroup', 'cableKind', 'selectCable', 'clearCableSel', 'paintRel', 'bendDrag', 'syncHandles', 'cableBendAt', 'placeCable', 'drawCables', 'jackPos'])
-    assert.equal(fn(ED.chains, f), fn(ED.waves, f), f + ' differs between chains and waves');
+    assert.equal(noMacros(fn(ED.chains, f)), fn(ED.waves, f), f + ' differs between chains and waves');
   const css = s => s.slice(s.indexOf('svg.cables .cln.ctl{'), s.indexOf('.node{position:absolute'));
   assert.equal(css(ED.chains), css(ED.waves), 'cable css differs');
   const jack = s => s.slice(s.indexOf('.jack[data-kind="audio"]'), s.indexOf('.jack.small{'));

@@ -586,6 +586,24 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 874, macros stage M3, first part: macros in the …chains editor, behind a setting that is OFF (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` section 5; branch `macros-m3a` into `build-874-macros3a`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
+- **Next in macros:** M3b the …waves editor (same `chains/macro-ui.js`), M3c copy / paste between patches and polish, then M4 library and modulated knobs, M5 native proof. The setting stays off by default until M5.
+- **What changed.**
+- New shared file `chains/macro-ui.js` (`ThunderMacroUI`), loaded by …chains, precached (`?v=1`). Make macro (top bar, menu, chip in Select on a phone), the box, Open with breadcrumb and In / Out strips, edit once for all copies, Make unique, Detach, Duplicate, delete, rename, jacks and knobs added inside, undo / redo, save and reload.
+- Setting: Patch tab of the settings menu while …chains shows, "Macros (being tested)"; on its own page, Settings. It shows Make macro; a patch that already has macros is always drawn as macros.
+- Host: `thunderChains.params(list, macro)` (new), `mod(op, after)`, `param()` on a macro's knob; a macro's knob in the bottom panel; `patchKey` ignores the view inside a macro. Two small hooks in the SHARED EDITOR block (textHook, escHook), so waves/index.html changed by sync-shared.
+- **Found, NOT fixed (not macros):** in …chains inside the app, a slider drag in a patch without macros is no undo step (measured: 0 steps, Undo leaves the value). `param()` puts the value in S.chainPatch, so the later save compares equal and `undoQuiet` drops the step. Fix: set `CH.moved = true` in `param()` always, not only when `d.macro`.
+- **Files.** chains/macro-ui.js, chains/index.html, waves/index.html (shared block), index.html, sw.js, eslint.config.mjs, tools/lint.mjs, docs/plans/MACROS-DESIGN.md, tests (macros-m3a, macros-m3a-browser, helpers/macro-editor, helpers/editor-page; text pins in 6 older tests).
+- **Audio-thread paths:** none.
+- Owner's tests:
+- [ ] **874:** Computer, Chrome: Settings, Patch, Macros on. In …chains Shift-click a delay and a reverb while the song plays, Make macro, Make. Pass: one box with a double pink top; the sound does not change or click.
+- [ ] **874:** Computer: Ctrl+D on the box, move the copy, Open one, turn a slider that is not dimmed. Pass: "2 places", and both copies have the new value.
+- [ ] **874:** Computer: Make this one unique, change a slider, go back, Detach. Pass: the other copy did not change; Detach leaves the modules in a group; the sound goes on.
+- [ ] **874:** Computer: Undo all the way back, Redo all the way. Pass: every step comes back, nothing is lost.
+- [ ] **874:** Phone, folded and open: ..., Select, tap two modules, Make macro at the bottom, Make; hold the box, Duplicate; Open; tap an output jack, tap New jack on the right. Pass: all reachable with a thumb, nothing cut off.
+- [ ] **874:** Phone: save the project, close the app, open it again. Pass: the macros are still boxes; no message about an older version.
+- [ ] **874:** Setting off, a song without macros. Pass: …chains looks and works as before.
+
 ### 22 Dec: build 873, macros stage M2, the expander (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` sections 2 and 3; branch `macros-m2` into `build-873-macros2`; written by Fable, reviewed by Opus 5.6; no audio-thread code, no screens)
 - **What changed**.
 - New file `core/patch-macro.js` (`ThunderMacro`), pure functions: `expand`, `pack`, `unpack`, `verify`, `migrate`, `detach`, `fan` / `knob` / `bypass`, `diff`, `fbFix`, `bnMap`, `check`. Loaded by the app page and both editors (`?v=1`), precached in `sw.js`. The editors do not call it yet (M3).
