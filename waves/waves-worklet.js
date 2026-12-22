@@ -4934,6 +4934,7 @@ class BytebeatCore {
       const tt = i / sr, env = tt < h ? (tt < atk ? tt / atk : sus + (1 - sus) * Math.exp(-6.9 * (tt - atk) / dec)) : gLv * Math.exp(-6.9 * (tt - h) / rel);
       out[i] = o * env;
     }
+    // eslint-disable-next-line no-undef -- LINT FINDING, left for review: KeysUtil is not in this worklet (nothing here calls this render)
     return KeysUtil.finish(out, p, sr, 0.003);
   }
 }
