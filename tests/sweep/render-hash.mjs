@@ -4,7 +4,7 @@
 // Two halves, because the browser's own mix is not repeatable to the last bit on a song of many tracks (the same code run twice differs there):
 //   EXACT: everything handed to pass() (events, tracks, length, rate, limiter, master effects, seed, every pad buffer), and the files made from a fixed stand-in for its audio; the MIDI file; the length readouts.
 //   AUDIO: the real pass(): the largest difference from the other run's file, in 24-bit steps (0: the same file). Compare it with that of two runs of the same code.
-// Math.random is a fixed sequence restarted before each render (RENDER PART has no seed). The results belong to one machine and browser: do not keep them in the repo. --song FILE: another project.
+// Math.random is a fixed sequence restarted before each render (RENDER PART had no seed before 22 Dec). The results belong to one machine and browser: do not keep them in the repo. --song FILE: another project.
 import fs from 'fs'; import path from 'path'; import { open, dismiss, ROOT } from './seq-lib.mjs';
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; }, DIR = process.argv[2]; if (!DIR || DIR.startsWith('--')) { console.error('usage: render-hash.mjs DIR [--check DIR] [--song FILE]'); process.exit(2); }
 const A = await open(), { page } = A, run = src => page.evaluate(s => window.__seqTest.ev(s), `(async()=>{${src}\n})()`);

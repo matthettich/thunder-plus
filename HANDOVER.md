@@ -586,6 +586,18 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 871, Render Part uses the song’s seed and chase (owner: yes, 22 Dec; branch `render-part-seed` into `build-871-part`; Opus-built, Opus-reviewed; page only)
+- RENDER PART: SEED AND CHASE. A part now uses the song's render seed (Settings > Render & export > SEED), so the same part renders the same every time; song rows start in the state the song has there (effects switched, FLX / GAT / RTG / BYP / KN, master VOL, TVL, TPN, engine commands, SED / TCH / SKP / CHD), as RENDER FROM does. A phrase has no place in the song: seed only.
+- How: the stand-in song keeps the rows at their own numbers with the real rows above them, and is walked from the part's first row (renderScope); chaseEvs reads the real song. makeSeq, chaseEvs, core: unchanged. Also put right by this: JMP inside a part, muted master blocks, block mutes on tracks past 32.
+- Proof: tests/walk-song.test.js (part = RENDER FROM on those rows, event for event; twice the same; off stays off; phrase seeded; JMP / mutes); golden render-walk: only part cases' asked / passes lines.
+- Files: index.html (renderScope, renderPart), tests/walk-song.test.js, tests/golden/render-walk.json, comment in tests/sweep/render-hash.mjs. Audio-thread paths: none.
+- Owner tests:
+- [ ] **871:** Computer or Fold: a song with FXO 10 (slot 1 off) on a row and notes further down; Arrange, select the later rows, Render part to WAV. Pass: the effect is off in the file, as in Render song with RENDER FROM on that row.
+- [ ] **871:** A phrase with CHA 80 on its notes: Render to WAV twice without opening Settings in between. Pass: both sound the same. Change SEED, close Settings, render again. Pass: other notes drop out.
+- Limits: only some columns selected: an SED / TPO / JMP or HUMAN draw on an unselected track inside the part's rows does not count; tracks of different lengths may drift from the full song in HUMAN / RND; as with RENDER FROM, pass counters start at the part.
+- SEED is redrawn each time Settings opens and at reload; a part does not store "Repeat last".
+- **Left as they were (not asked for):** Normalise with the mastering limiter on, the 600 s and step caps.
+
 ### 22 Dec: build 870, mouse copy and move in Arrange follow UNIQUE PER TRACK (owner: yes, 22 Dec; branch `arr-drag-unique` into `build-870-drag`; Sonnet-built, Opus-reviewed; page only)
 - **Arrange mouse move / copy follows UNIQUE PER TRACK** (owner, 22 Dec). Before: a block dragged or Alt-dragged onto another track stayed shared. Now, as copy / paste: on a track that does not have it, it gets its own copy (new numbers); one copy for all its repeats in that drag. Down its own track, and a block used nowhere else that is moved, keep their number. No free block: the block still lands, shared (as paste). UNIQUE PER TRACK off: as before. One undo step. One message says what moved and that a copy was made.
 - Files: index.html (sxApply, songSet o.quiet), tests/song-edit.test.js, tests/fixtures/song-edit.json, tests/toast-brief.test.js. Audio thread: none. Saved shape: unchanged.
