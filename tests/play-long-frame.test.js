@@ -23,7 +23,7 @@ test('source: tStart does not call songLenTab / songRemain itself', () => {
   assert.doesNotMatch(ts, /songLenTab\(|songRemain\(/);
 });
 test('the sliced build gives the same table as the synchronous one, in several slices, and an edit while it runs only makes it stale', async () => {
-  const body = [cut(/const lenTabOk = [^\n]*/, 'lenTabOk'), cut(/function songLenTab\([\s\S]*?\n\}\n/, 'songLenTab'), cut(/function songLenTabAsync\([\s\S]*?\n\}\n/, 'songLenTabAsync')].join('\n');
+  const body = require('./helpers/extract').extract('index.html', ['walkSong', 'lenWalk', 'lenMark', 'lenTabOk', 'songLenTab', 'songLenTabAsync']);
   let steps = 0, perfT = 0;
   const mk = () => { let i = 0; return { time: 10, alive: () => i < 60, step: () => { steps++; perfT += 3; const r = { t: 10 + i * 0.5, line: 0.5, pos: [{ row: Math.floor(i / 4) }, null, { row: Math.floor(i / 4) }] }; i++; return r; } }; };
   const c = { performance: { now: () => perfT }, makeSeq: mk, MT: 16, COARSE: false, tp: { on: false }, songVer: 1, S: {}, lenTab: null, setTimeout: (f) => { c.q.push(f); return 1; }, q: [] };

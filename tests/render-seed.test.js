@@ -50,8 +50,7 @@ test('source guards: the dialog, the render and the live path', () => {
   assert.match(html, /id="rsNew"/); assert.match(html, /id="rsLast"/);
   assert.match(html, /thunderplus-render-seed-v1/, 'the last seed is kept in localStorage');
   assert.match(html, /if \(open\) rsNew\(\);/, 'a fresh seed each time the menu opens');
-  assert.match(html, /makeSeq\(S, 'song', \{row:S\.renderFrom, once:true, seed\}\)/, 'Render song / stems seed the sequencer');
-  assert.match(html, /chaseEvs\(S\.renderFrom \| 0, seq\.time, seed\)/, 'and the CHASE pre-run');
+  assert.match(html, /renderPipe\(\{S, row:S\.renderFrom, seed, chase:true,/, 'Render song / stems seed the sequencer and the CHASE pre-run (run in tests/walk-song.test.js: what makeSeq is asked for)');
   assert.match(html, /rseed:live \? null : rsActive/, 'the waves worklet of a render gets the seed, a live one none');
   assert.match(html, /toast\('Rendered with seed ' \+ seed\)/);
   // live play: makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt})) and chaseFx get no seed
