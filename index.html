@@ -4418,9 +4418,9 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=57"></script>
+<script src="waves/waves-worklet.js?v=58"></script>
 <!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
-<script src="core/patch-macro.js?v=1"></script>
+<script src="core/patch-macro.js?v=2"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
 <script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
@@ -10371,7 +10371,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=57', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=58', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -21664,7 +21664,7 @@ window.thunderChains = {
   /* MACROS (M3): several values at once, [[id, name, value]]: a macro's knob, or a control of an open macro in every copy. The song's patch, and ONE 'params' message to
      each engine, so they all move in the same block. macro: the patch's macro source after the move, kept with its flat copy in the same call. */
   params(list, macro){
-    if (CH.dropping || !Array.isArray(list)) return; idleFadeWake();
+    if (CH.dropping || !Array.isArray(list)) return; list = list.filter(Array.isArray); idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
     const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro; CH.moved = true;
     if (NCON()) for (const [id, name, value] of list) NC().chainParam(id, name, value);
@@ -24062,7 +24062,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=66')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=67')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -24193,9 +24193,9 @@ function patchApply(d, op, o){
       else { const c = d.cables.find(same); if (c){ if (op.fb === true) c.fb = true; else delete c.fb; return true; } }
       const c = {from:end(op.a), to:end(op.b)}; if (op.fb === true) c.fb = true; d.cables.push(c); return true; }
     case 'disconnect': if (!ends()) return false; if (d.cables) d.cables = d.cables.filter(c => !same(c)); return true;
-    case 'rename': {   // RENAME (macros M1): the module keeps its place, its cables their order (the engines do the same: Graph.rename); refused as there (taken, missing, no name)
+    case 'rename': {   // RENAME (macros M1): the module keeps its place, its cables their order (the engines do the same: Graph.rename); refused as there (taken, missing, no name, a # in it)
       if (strict && (typeof op.from !== 'string' || typeof op.to !== 'string')) return false;
-      if (typeof op.to !== 'string' || !op.to || op.from === op.to || !find(op.from) || find(op.to)) return true;
+      if (typeof op.to !== 'string' || !op.to || op.to.includes('#') || op.from === op.to || !find(op.from) || find(op.to)) return true;
       const nm = e => Array.isArray(e) && e[0] === op.from ? [op.to].concat(e.slice(1)) : e;
       for (const m of d.modules) if (m.id === op.from) m.id = op.to;
       for (const c of d.cables || []){ c.from = nm(c.from); c.to = nm(c.to); }
@@ -27820,7 +27820,7 @@ const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), p
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
 const CL_WK = 'chiplive/chip-live-worklet.js?v=874', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=57', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
