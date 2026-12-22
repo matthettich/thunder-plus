@@ -240,7 +240,7 @@ const Clouds = effect('clouds', 1, { mode:[0,0,3,1], lofi:[0,0,1,1], freeze:[0,0
 
 /* ── control ──────────────────────────────────────────────────────────────── */
 const LFO = {
-  type:'lfo', scope:'mono', cost:.3,
+  type:'lfo', scope:'mono', cost:.3, tempo:'sync',
   inputs:{ reset:'gate' }, outputs:{ out:'cv' },
   params:{ rate:[1,.02,40,.01], sync:[0,0,1,1], shape:[0,0,4,1], depth:[.5,0,1,.01] },
   create:() => ({ phase:0, r:0, held:0, R:rng(nextSeed()) }),
@@ -357,7 +357,7 @@ const NoiseSrc = {
 /* Repeat: beat repeat, reverse and tape stop. It keeps the last 4 s; while Hold is on (or the Gate input is high)
    it loops the note-value slice it caught, each pass Decay quieter and Pitch lower, or slows to a stop. */
 const Repeat = {
-  type:'repeat', scope:'mono', cost:.15,
+  type:'repeat', scope:'mono', cost:.15, tempo:true,
   inputs:{ in:'audio', inR:'audio', gate:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:{ hold:[0,0,1,1], mode:[0,0,2,1], div:[3,0,9,1], decay:[0,0,1,.01], pitch:[0,-12,0,.1], mix:[1,0,1,.01] },
   create(sr){ const n = Math.round(sr * 4); return { L:new Float32Array(n), R:new Float32Array(n), w:0, on:false, at:0, len:1, pos:0, pass:0, sp:1, fade:0 }; },
@@ -417,7 +417,7 @@ const TrackIn = {
    Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo. */
 const RS_BARS = [1, 2, 4, 8], RS_SLICES = [0, 4, 8, 16, 32];
 const Resample = {
-  type:'resample', scope:'mono', cost:.03,
+  type:'resample', scope:'mono', cost:.03, tempo:true,
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ rec:[0,0,1,1], bars:[1,0,3,1], pad:[7,0,31,1], slices:[3,0,4,1] },
   create:() => ({ t:0, sn:-1, arm:false, done:false, L:null, R:null, n:0, len:0 }),
@@ -700,6 +700,7 @@ const TransientFx = effect('transient', 26, { att:[0.5,-1,1,.01], sus:[0,-1,1,.0
 /* Trance gate, original code. */
 const TgateFx = effect('tgate', 27, { div:[2,0,5,1], pat:[4,0,8,1], len:[0.6,0.05,1,.01], depth:[1,0,1,.01], smooth:[3,0.5,30,.01] },
   (p, ctx) => [(ctx.transport.tempo / 60 / [0.125,0.16666667,0.25,0.33333333,0.5,1][(p.div | 0)]), p.len, p.depth, p.smooth, [65535,21845,43690,18761,22235,54749,4879,4353,5193][(p.pat | 0)], 16, (ctx.transport.startN || 0), 0], 0.1);
+TgateFx.tempo = true;   // (TEMPO FLAG: its steps are note values)
 /* Multiband squash, original code. */
 const OttFx = effect('ott', 28, { depth:[0.5,0,1,.01], time:[0.4,0,1,.01], lo:[0,-12,12,.01], mid:[0,-12,12,.01], hi:[0,-12,12,.01], out:[0,-12,12,.01] },
   (p, ctx) => [p.depth, p.time, p.lo, p.mid, p.hi, p.out], 1.2);
@@ -938,7 +939,7 @@ const Meta = {
 
 /* Phaser: swept all-pass stages through an LFO or the CV input. */
 const Phaser = {
-  type:'phaser', scope:'mono', cost:.4,
+  type:'phaser', scope:'mono', cost:.4, tempo:'sync',
   inputs:{ in:'audio', inR:'audio', cv:'cv' }, outputs:{ out:'audio', outR:'audio' },   // stereo (owner, 19 Oct): In R optional, one sweep
   params:{ rate:[.3,0,1,.01], depth:[.5,0,1,.01], feedback:[.4,0,1,.01], stages:[4,2,8,2], mix:[.5,0,1,.01], sync:[0,0,1,1] },
   create:() => ({ ph:0, z:new Float32Array(8), fb:0, zR:new Float32Array(8), fbR:0 }),
@@ -965,6 +966,10 @@ const Phaser = {
    (the engine counts transport starts in transport.startN). */
 const DIV_BEATS = [.0625, .125, 1 / 6, .25, 1 / 3, .5, 1, 2, 4, 8];
 const divBeats = v => DIV_BEATS[clamp(v | 0, 0, DIV_BEATS.length - 1)];
+/* TEMPO FLAG (F4): a module whose sound follows the song's tempo says so on its definition, `tempo`: true (always: a clock, a sequencer, the beat effects), or the
+   name of the parameter that turns it on (above 0: 'sync' on an LFO or a delay, the Filter's LFO depth, the drum machine's delay). The host reads it to know
+   which rendered pads to render again when the tempo changes (index.html, wvTempoDoc); tests/patch-tempo.test.js renders every module at two tempos and
+   fails when one that differs has no flag. A new module that reads ctx.transport.tempo needs it. */
 const restarted = (st, ctx) => { const n = ctx.transport.startN || 0; if (st.sn !== n){ st.sn = n; return true; } return false; };
 
 /* Stereo width (mid/side) with a bass-mono control. In R is optional (mono up to stereo). */
@@ -988,7 +993,7 @@ const Width = {
 /* Tempo-synced ping-pong delay (or free time). In R is optional. */
 const PP_DIVS = [['1/16', .25], ['1/8T', 1 / 3], ['1/8', .5], ['1/4T', 2 / 3], ['1/4', 1], ['1/2', 2], ['1 bar', 4]];
 const PingPong = {
-  type:'pingpong', scope:'mono', cost:.7,
+  type:'pingpong', scope:'mono', cost:.7, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ div:[4,0,PP_DIVS.length - 1,1], sync:[1,0,1,1], time:[.3,.02,1.5,.001], fb:[.4,0,1,.01], tone:[.5,0,1,.01], mix:[.3,0,1,.01] },
   create(){
@@ -1407,7 +1412,7 @@ const Logic = {
 };
 
 const Steps = {
-  type:'steps', scope:'mono', cost:.05,
+  type:'steps', scope:'mono', cost:.05, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ out:'cv', gate:'gate' },
   params:{ div:[3,0,9,1], len:[8,1,8,1], glide:[0,0,1,.01], depth:[1,0,1,.01],
     s1:[0,-1,1,.01], s2:[0,-1,1,.01], s3:[0,-1,1,.01], s4:[0,-1,1,.01], s5:[0,-1,1,.01], s6:[0,-1,1,.01], s7:[0,-1,1,.01], s8:[0,-1,1,.01] },
@@ -1430,7 +1435,7 @@ const Steps = {
 /* Clock: a gate every note value (with swing on every second one) and a ramp that rises 0→1 across each one.
    The ramp, patched into a slider, scans it in time with the song: the tempo-synced ramp trick. */
 const Clock = {
-  type:'clock', scope:'mono', cost:.03,
+  type:'clock', scope:'mono', cost:.03, tempo:true,
   inputs:{ reset:'gate' }, outputs:{ gate:'gate', ramp:'cv', bar:'cv' },
   params:{ div:[3,0,9,1], swing:[0,0,.75,.01], width:[.5,.05,.95,.01], bars:[1,1,16,1] },
   create:() => ({ ph:0, n:0, bp:0, r:0, sn:-1 }),
@@ -2001,7 +2006,7 @@ const Divider = {
 function eucHit(k, rot, S, H){ const j = (((k - rot) % S) + S) % S; return H > 0 && ((j * H) % S) < H; }
 function eucFirst(k, rot, S, H){ for (let j = 0; j < S; j++) if (eucHit(j, rot, S, H)) return j === ((k % S) + S) % S; return false; }
 const Euclid = {
-  type:'euclid', scope:'mono', cost:.02,
+  type:'euclid', scope:'mono', cost:.02, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ gate:'gate', accent:'gate' },
   params:{ steps:[16,1,32,1], hits:[5,0,32,1], rot:[0,0,31,1], div:[3,0,9,1], len:[.5,.05,.95,.01] },
   create:() => ({ step:-1, ph:1, lc:0, lr:0, sn:undefined }),
@@ -2052,7 +2057,7 @@ const Dimension = {
    and wobble with Wow. Moving Time bends the pitch, as turning the knob on the pedal does. Age adds hiss and
    murk. Sync locks the time to a note value at the song tempo. */
 const BBD = {
-  type:'bbd', scope:'mono', cost:.15,
+  type:'bbd', scope:'mono', cost:.15, tempo:'sync',
   inputs:{ in:'audio', inR:'audio', time:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ time:[.3,.02,.9,.001], sync:[0,0,1,1], div:[2,0,6,1], fb:[.45,0,1.1,.01], tone:[.5,0,1,.01], wow:[.25,0,1,.01], age:[.2,0,1,.01], mix:[.35,0,1,.01] },
   create(sr){ return { b:new Float32Array(Math.ceil(sr * 1.3) + 4), w:0, d:-1, lp1:0, lp2:0, hp:0, ph:0, ph2:0, fb:0, r:rng(nextSeed()), nz:0 }; },
@@ -2207,7 +2212,7 @@ const bdParams = () => {
   return P;
 };
 const BlipDrum = {
-  type:'blipdrum', scope:'mono', cost:.25,
+  type:'blipdrum', scope:'mono', cost:.25, tempo:'dly',
   inputs:{ t1:'gate', t2:'gate', t3:'gate', t4:'gate', t5:'gate', t6:'gate', t7:'gate', t8:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:bdParams(),
   create(sr){ return { v:Array.from({length:8}, () => new BlipVoice(sr)), lg:new Uint8Array(8), buf:new Float32Array(128), d:new Float32Array(Math.ceil(sr * 2.2) + 4), dw:0, lp:[0, 0], lph:0, hit:new Float32Array(8) }; },
@@ -2268,7 +2273,7 @@ function lifeStep(st, p, W){
   st.fire = f; st.cnt = c;
 }
 const Life = {
-  type:'life', scope:'mono', cost:.02,
+  type:'life', scope:'mono', cost:.02, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ g1:'gate', g2:'gate', g3:'gate', g4:'gate', g5:'gate', g6:'gate', g7:'gate', g8:'gate', any:'gate', count:'cv' },
   params:lifeParams(),
   create:() => ({ cur:new Uint16Array(8), prev:new Uint16Array(8), x:-1, ph:1, gen:0, lc:0, lr:0, sn:undefined, sig:'', fire:0, cnt:0 }),
@@ -3222,7 +3227,7 @@ const fxPass = io => { io.out.out.set(io.in.in); io.out.outR.set(inR(io)); };
 /* Flex: re-sequences the last bar in time with the song (repeats, reverses, half speed, tape stops, scratches, gates,
    shuffles). Pattern picks the move; the Pattern input (0–1 across the 17 patterns) can switch it from a sequencer. */
 const FlexM = {
-  type:'flex', scope:'mono', cost:.15,
+  type:'flex', scope:'mono', cost:.15, tempo:true,
   inputs:{ in:'audio', inR:'audio', pat:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ pat:[1,0,16,1], mix:[1,0,1,.01], xf:[5,.5,20,.1] },
   create(sr){ return { c:new FlexCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{ pat:1, mix:1, xf:5 } }; },
@@ -3236,7 +3241,7 @@ const FlexM = {
 /* Step gate: a 16-step gate in time with the song. Pattern 0 is your own: Steps 1–8 and 9–16 are the two bytes (step 1
    the top bit). The Pattern input (0–1 across the 16 patterns) can switch it. */
 const StepGateM = {
-  type:'sgate', scope:'mono', cost:.05,
+  type:'sgate', scope:'mono', cost:.05, tempo:true,
   inputs:{ in:'audio', inR:'audio', pat:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ pat:[2,0,15,1], m1:[170,0,255,1], m2:[170,0,255,1], div:[1,0,4,1], len:[.75,.03,1,.01], depth:[1,0,1,.01], smooth:[2,.3,20,.1] },
   create(sr){ return { c:new StepGateCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{} }; },
@@ -3252,7 +3257,7 @@ const StepGateM = {
    (Pitch, semitones a repeat), cut to Gate of the slice. Mode Gate repeats while the Trig input is high (or a tracker
    RTG on a track); Always repeats all the time, so a hit stutters. */
 const RetrigM = {
-  type:'retrig', scope:'mono', cost:.08,
+  type:'retrig', scope:'mono', cost:.08, tempo:true,
   inputs:{ in:'audio', inR:'audio', trig:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[1,0,1,1], div:[2,0,7,1], decay:[.15,0,1,.01], pitch:[0,-24,24,1], gate:[1,.05,1,.01], mix:[1,0,1,.01] },
   create(sr){ return { c:new RetrigCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{} }; },
@@ -4596,7 +4601,7 @@ function gdSpawn(st, T, G, pitch, jit, spray, rev, spr, frz, N, sr){
   st.gl[k] = Math.cos(a) * Math.SQRT2; st.gr[k] = Math.sin(a) * Math.SQRT2;
 }
 const GrainDelay = {
-  type:'gdelay', scope:'mono', cost:.45,
+  type:'gdelay', scope:'mono', cost:.45, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ time:[.3,.02,2,.001], sync:[0,0,1,1], div:[4,0,PP_DIVS.length - 1,1], size:[.12,.01,.5,.001], density:[10,1,60,.1], pitch:[0,-24,24,1], jitter:[0,0,1,.01],
     spray:[.15,0,1,.01], reverse:[0,0,1,.01], spread:[.5,0,1,.01], fb:[.3,0,1,.01], freeze:[0,0,1,1], mix:[.4,0,1,.01] },
@@ -4660,7 +4665,7 @@ function reTank(st, x){
   st.ol = (s[0] + s[2] * .6) * RE_VG; st.or = (s[1] + s[3] * .6) * RE_VG;
 }
 const ReverseEcho = {
-  type:'reverse', scope:'mono', cost:.3,
+  type:'reverse', scope:'mono', cost:.3, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[0,0,1,1], time:[.4,.05,2,.001], sync:[0,0,1,1], div:[4,0,PP_DIVS.length - 1,1], fb:[.3,0,1,.01], size:[.5,0,1,.01], tone:[.6,0,1,.01], mix:[.5,0,1,.01] },
   create(sr){
@@ -5390,7 +5395,7 @@ function modsClock(st, IN, n, hz, sr, rs, off){   // off: write from IN[off] (Ti
    X out as Pitch: Marbles' volts as pitch CV, 1 V = one octave = 0.125, 0 V = C4 (0.40625, so 0.5 is still A4), plus
    X octave; as CV: volts / 5 (±5 → ±1, 0…+5 → 0…1). Y is volts / 5 too. */
 const MarblesM = {
-  type:'marbles', scope:'mono', cost:1,
+  type:'marbles', scope:'mono', cost:1, tempo:true,
   inputs:{ clock:'gate', reset:'gate', xclock:'gate', dejavu:'cv' },
   outputs:{ t1:'gate', t2:'gate', t3:'gate', x1:'cv', x2:'cv', x3:'cv', y:'cv' },
   params:{ div:[3,0,9,1], rate:[4,0,8,1], model:[0,0,6,1], bias:[.5,0,1,.01], jitter:[0,0,1,.01], dejavu:[0,0,1,.01], length:[8,1,16,1],
@@ -5428,7 +5433,7 @@ const MarblesM = {
    Clock, or Sync to tempo, locks it to pulses or to the song at Division, times Clock ratio (÷16 … ×16).
    Looping outputs are −1…1 (Tides' ±5 V), AD and AR 0…1 (0…8 V), gates 0/1. */
 const TidesM = {
-  type:'tides', scope:'mono', cost:1,
+  type:'tides', scope:'mono', cost:1, tempo:'sync',
   inputs:{ trig:'gate', clock:'gate', pitch:'cv' },
   outputs:{ out1:'cv', out2:'cv', out3:'cv', out4:'cv' },
   params:{ mode:[1,0,2,1], output:[0,0,3,1], range:[0,0,1,1], freq:[-105.38,-192,36,.01], shape:[.5,0,1,.01], slope:[.5,0,1,.01],
@@ -5480,7 +5485,7 @@ const bfTidy = s => { if (!(s.z1 > -1e4 && s.z1 < 1e4 && s.z2 > -1e4 && s.z2 < 1
    and darken the echoes (and so each repeat more than the last). Mix keeps the dry sound at full level up to 50%, then
    fades it, so 100% is echoes only. A new time glides over ~60 ms rather than clicking. */
 const SimpleDelay = {
-  type:'sdelay', scope:'mono', cost:.2,
+  type:'sdelay', scope:'mono', cost:.2, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ sync:[1,0,1,1], div:[8,0,SD_DIVS.length - 1,1], time:[.375,.01,2,.001], fb:[.35,0,1,.01], mode:[0,0,1,1], lowcut:[80,20,2000,1], highcut:[9000,1000,20000,1], mix:[.3,0,1,.01] },
   create(sr){ const N = 1 << Math.ceil(Math.log2(sr * 4.2)); return { L:new Float32Array(N), R:new Float32Array(N), M:N - 1, w:0, d:-1, ll:0, lr:0, hl:0, hr:0 }; },
@@ -5513,7 +5518,7 @@ const SimpleDelay = {
    cutoff up to ±4 octaves (Mod depth) at a note value of the song tempo, in one of six shapes; it restarts with the song.
    The cutoff moves smoothly (5 ms), so a square or random LFO never clicks. */
 const Filter = {
-  type:'filter', scope:'mono', cost:.25,
+  type:'filter', scope:'mono', cost:.25, tempo:'lfo',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[0,0,3,1], slope:[0,0,1,1], cutoff:[2000,20,20000,1], res:[.2,0,1,.01], drive:[0,0,1,.01], lfo:[0,0,1,.01], rate:[4,0,LFO_DIVS.length - 1,1], shape:[0,0,5,1], mix:[1,0,1,.01] },
   create:() => ({ a:bfSvf(), b:bfSvf(), c:bfSvf(), d:bfSvf(), lc:-1, ph:0, rv:0, sn:undefined, nr:rng(nextSeed()) }),
@@ -5742,7 +5747,7 @@ const NoiseGate = {
    far, Shape a sine, a triangle or a (rounded) square. A stereo sound keeps its own image: each side is only ever
    turned down, never up. Synced, it restarts with the song. */
 const AutoPan = {
-  type:'autopan', scope:'mono', cost:.05,
+  type:'autopan', scope:'mono', cost:.05, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ sync:[1,0,1,1], div:[2,0,LFO_DIVS.length - 1,1], rate:[2,.05,20,.01], depth:[.8,0,1,.01], shape:[0,0,2,1] },
   create:() => ({ ph:0, sn:undefined }),
@@ -5767,7 +5772,7 @@ const AutoPan = {
    and comes back over Release (a share of the note), Curve from a straight line to a fast early recovery: the pumping
    of a kick-ducked pad or bass, locked to the song. A 2 ms fade into each dip keeps it click-free. */
 const Pump = {
-  type:'pump', scope:'mono', cost:.03,
+  type:'pump', scope:'mono', cost:.03, tempo:true,
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ div:[1,0,PUMP_DIVS.length - 1,1], depth:[.8,0,1,.01], release:[.7,.05,1,.01], curve:[.5,0,1,.01] },
   create:() => ({ ph:0, g:1, sn:undefined }),
@@ -5921,7 +5926,7 @@ function pumpModule(key, d){
   const params = {}; for (const q of d.ps) params[q[0]] = [q[7], q[2] === 'n' ? 0 : q[3], q[2] === 'n' ? 1 : q[4], q[8]];
   const value = (q, raw) => { const v = +raw; if (!(v === v)) return q[7]; return q[2] === 'n' ? pumpCurve(q, v) : v; };
   return {
-    type:key, scope:'mono', cost:d.cost, effect:true,
+    type:key, scope:'mono', cost:d.cost, effect:true, tempo:true,   // (TEMPO FLAG: every …pump effect is handed the tempo and the song position)
     inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' }, params,
     create(){ return { h:-1, dead:false, last:new Float64Array(d.ps.length).fill(NaN), pos:0, sn:-1 }; },
     destroy(st){ const x = globalThis.__pumpX; if (x && st.h >= 0) try { x.pump_free(st.h); } catch (e){} st.h = -1; },
@@ -6157,6 +6162,9 @@ const bypOk = def => !!(def && def.inputs && def.inputs.in === 'audio' && def.ou
 class ChainsEngine {
   constructor(sampleRate, opts = {}){
     this.sr = sampleRate;
+    // SONG TEMPO (F4): the host owns the tempo (a track's chain in …Thunder Plus), so a patch's saved tempo is not taken on load: see loadPatch.
+    // Off (the standalone editor), the patch's own tempo is the tempo.
+    this.songTempo = !!opts.songTempo;
     this.transport = Object.assign({ tempo:120, lpb:4, ticks:6, ppq:0, playing:false }, opts.transport || {});
     this.quality = opts.quality || 'full';
     this.graph = new Graph();
@@ -6285,7 +6293,9 @@ class ChainsEngine {
     } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     for (const c of trackInStereoCables(doc)) this.connect(c.from, c.to);   // TRACK IN STEREO: the same for a Track In's right side
-    if (doc.transport) this.setTransport(doc.transport);
+    // SONG TEMPO (F4): under a host the patch's saved tempo is left out (after an undo, an import or a node made during play the chain's synced modules ran at the
+    // patch's tempo until the next PLAY or tempo change); whatever else a patch's transport carries is taken as before. (No object is made: audio thread.)
+    if (doc.transport){ const t = this.transport.tempo; this.setTransport(doc.transport); if (this.songTempo) this.transport.tempo = t; }
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
   }
   setTrackInputs(L, R){ this.trackInL = L; this.trackInR = R; }
@@ -6573,6 +6583,7 @@ class ThunderChains extends AudioWorkletProcessor {
     this.engine = new ChainsEngine(sampleRate, {
       focus:this.track,
       quality:o.quality ?? 'full',
+      songTempo:true,   // the song's tempo (processorOptions.transport, then 'transport' messages) is the tempo; a patch load never changes it
       transport:Object.assign({ tempo:120, lpb:4, ticks:6, playing:false }, o.transport || {})
     });
     if (o.patch && typeof o.patch === 'object'){

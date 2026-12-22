@@ -5412,12 +5412,12 @@ const pnameEl = document.getElementById('pname');
       patchSettings(){
         const sel = document.getElementById('setmidiin');
         const midiDevices = sel ? Array.from(sel.options).map(o => ({ id:o.value, name:o.textContent })) : [];
-        return { quality: doc.quality || 'full', tempo:(doc.transport && doc.transport.tempo) || 120,
+        return { quality: doc.quality || 'full', tempo:hostTempo() || (doc.transport && doc.transport.tempo) || 120, tempoHost: !!hostTempo(),   // (F4: inside Thunder Plus the song's tempo is the tempo, shown read-only)
           tips: settings.tips !== false, midi: sel ? sel.value : 'all', midiDevices };
       },
       setPatchSetting(k, v){
         if (k === 'quality'){ doc.quality = v; const q = document.getElementById('setquality'); if (q) q.value = v; if (bridge) bridge.setQuality(v); store.touch(); }
-        else if (k === 'tempo'){ const n = clamp(parseFloat(v) || 120, 20, 300); if (!doc.transport) doc.transport = {}; doc.transport.tempo = n; const t = document.getElementById('settempo'); if (t) t.value = n; if (bridge) bridge.setTransport({ tempo:n }); store.touch(); }
+        else if (k === 'tempo'){ if (hostTempo()) return; const n = clamp(parseFloat(v) || 120, 20, 300); if (!doc.transport) doc.transport = {}; doc.transport.tempo = n; const t = document.getElementById('settempo'); if (t) t.value = n; if (bridge) bridge.setTransport({ tempo:n }); store.touch(); }
         else if (k === 'tips'){ settings.tips = !!v; saveSettings(); const h = document.getElementById('hint'); if (h) h.hidden = !v; const b = document.getElementById('settips'); if (b) b.checked = !!v; }
         else if (k === 'midi'){ if (midi) midi.selected = v; const s = document.getElementById('setmidiin'); if (s) s.value = v; }
       },
@@ -5880,6 +5880,7 @@ function wireBridge(b){
   b.loadPatch(doc);
   if (doc.quality) b.setQuality(doc.quality);
 }
+function hostTempo(){ try { const t = EMBED && TW && TW.tempo ? +TW.tempo() : 0; return t > 0 ? t : 0; } catch (e) { return 0; } }   // SONG TEMPO (F4): thunderChains.tempo(); 0 on its own
 function startEngine(){
   return ChainsBridge.standalone({ quality: doc.quality || 'full', transport: doc.transport }).then(wireBridge)
     .catch(err => toast('The sound engine couldn’t start: ' + (err && err.message || err), 6000));

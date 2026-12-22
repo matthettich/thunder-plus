@@ -5289,7 +5289,7 @@ function wavesDoc(){ return WV.doc; }
 function wavesPre(L, V, dur, pA, ptau){
   const W = globalThis.WavesDSP, doc = wavesDoc(); if (!W || !doc) return null;
   const sr = 48000, N = Math.min(Math.ceil(dur * sr / 128) * 128, sr * 12), out = new Float32Array(N);
-  let tempo = 120; try { tempo = S.bpm || 120; } catch(e){}
+  const tempo = songBpm();   // (F4: this read S.bpm, which the page's copy of this function cannot see: 120 on the page, always; the render worker had the song's)
   // Renders use a fixed random sequence (seeded by the patch's layer), so oscillator start phases, noise and
   // random modules come out the same on every render, in every app; the live editor stays random.
   const rnd0 = Math.random; let seed = (0x9e3779b9 ^ ((L.wBus | 0) * 7919) ^ Math.round((L.tune + V.tune) * 131)) >>> 0;
@@ -5297,7 +5297,8 @@ function wavesPre(L, V, dur, pA, ptau){
   // costCeiling: Infinity: the engine's load shedding measures wall-clock time per block, meant for the live editor.
   // Here the render takes as long as it takes; shedding would cut voices, reset effects and finally kill the note
   // part-way through, differently each time depending on how busy the device was.
-  const e = new W.WavesEngine(sr, {maxVoices:4, transport:{tempo}, seed, costCeiling:Infinity});
+  // songTempo (F4): the song's tempo is the tempo; the patch's saved one (its editor's tempo box, 120 unless set) is not taken on load
+  const e = new W.WavesEngine(sr, {maxVoices:4, songTempo:true, transport:{tempo}, seed, costCeiling:Infinity});
   try {
     e.loadPatch(doc);
     const base = 36 + L.tune + V.tune + L.fine / 100 - 60, gateS = Math.max(0.002, V.gate / 1000), bus = Math.min(8, Math.max(1, L.wBus | 0));
@@ -5323,7 +5324,7 @@ function wavesLiveRender(P, sr, hold, V, bpm){
   const gateS = Math.max(0.01, hold || 0.5), N = Math.min(Math.ceil((gateS + 2.5) * sr / 128) * 128, sr * 10), out = new Float32Array(N);
   const rnd0 = Math.random; let seed = (0x9e3779b9 ^ ((P.bus | 0) * 7919) ^ Math.round((+P.tune || 0) * 131)) >>> 0;
   Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const e = new W.WavesEngine(sr, {maxVoices:4, transport:{tempo:bpm || 120}, seed, costCeiling:Infinity});
+  const e = new W.WavesEngine(sr, {maxVoices:4, songTempo:true, transport:{tempo:bpm || 120}, seed, costCeiling:Infinity});   // songTempo (F4): as wavesPre
   let last = 0;
   try {
     e.loadPatch(doc);
@@ -10408,8 +10409,23 @@ function lnTempo(){
     if (!near){ lnT.bpm = b; lnT.lpb = l; lnT.gen++; } }
   return lnT; }
 /* LN TEMPO END */
-setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
-const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
+/* WAVES PADS AND THE TEMPO (F4): a pad that plays the …waves patch (the waves live engine's render, a waves layer) is rendered at the song's tempo, so when the
+   patch has anything that follows the tempo the pad renders again after a tempo change, on the same quiet-time rule as the lines envelopes (lnTempo). What
+   follows the tempo is the module's own `tempo` flag (waves-worklet.js, TEMPO FLAG): true, or the parameter that turns it on (above 0, or with a cable into it).
+   A patch with nothing synced never re-renders for the tempo. Read from the patch each time (no cache to go stale; a patch is at most a few hundred modules). */
+function wvTempoDoc(doc){
+  const M = globalThis.WavesDSP && globalThis.WavesDSP.MODULES; if (!M || !doc || !Array.isArray(doc.modules)) return false;
+  for (const m of doc.modules){
+    const d = m && M[m.type], f = d && d.tempo; if (!f) continue;
+    if (f === true) return true;
+    const q = d.params && d.params[f], x = m.params && typeof m.params[f] === 'number' ? m.params[f] : q ? q[0] : 0; if (x > 0) return true;
+    if (Array.isArray(doc.cables) && doc.cables.some(c => c && Array.isArray(c.to) && c.to[0] === m.id && c.to[1] === 'p:' + f)) return true;
+  }
+  return false;
+}
+const wvTempoV = v => !!v && Array.isArray(v.layers) && usesWaves(v) && wvTempoDoc(WV.doc);
+setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(wvTempoV) && !kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
+const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } if (wvTempoV(v)) return lnTempo().bpm; return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
 function stale(i){ const c = slotAt(cache, i); return !c || slotAt(dirty, i) || c.sr !== padSR() || (c.bpm || 0) !== padBpm(i); }
 function install(i, c){ slotAt(padRev, i); padRev[i] = (padRev[i] || 0) + 1; cache[i] = c; dirty[i] = false; bufs[i] = null; if (typeof coreBuf === 'function') try { coreBuf(i); } catch(e){} }
 function bgRender(i){
@@ -21531,12 +21547,15 @@ function ncWavesEdit(m, d){ try { if (!tp.nc) return; const C = NCON() && NC(); 
 function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
   try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+// SONG TEMPO (F4): the tempo the embedded …waves / …chains editors show and (waves) play their preview at: the one playing now (a TPO command), else the song's TEMPO
+function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 120; } catch(e){ return 0; } }
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
   mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the editor's own preview engine follows it
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
@@ -21604,6 +21623,7 @@ function chainsAutoOn(before){
 }
 window.thunderChains = {
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the Patch tab shows it; the patch's own saved tempo is for …chains on its own
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   undo: dir => undoStep(dir), canUndo: () => undo.past.length > 0, canRedo: () => undo.future.length > 0,   // ONE UNDO: the song's history
   chainOn: () => Array.from({length:NT}, (_, t) => !!(S.chainOn && S.chainOn[t])),   // CHAIN OFF: which tracks' chains are heard
@@ -24236,7 +24256,7 @@ function chainsNode(ac, track, patch, tempo, cid){
   // Sidechain Outs, one channel per send. 'max' so the inputs arrive with all their channels.
   const n = new AudioWorkletNode(ac, 'thunder-chains', {numberOfInputs:6, numberOfOutputs:2, outputChannelCount:[2, 8], channelCount:2,
     channelCountMode:'max', channelInterpretation:'speakers',
-    processorOptions:Object.assign({cid:cid || null, track, patch, quality:'full', transport:{tempo:tempo || S.bpm || 120, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:tp.on}, irs:irsOpt(ac),
+    processorOptions:Object.assign({cid:cid || null, track, patch, quality:'full', transport:{tempo:tempo || S.bpm || 120, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:isOfflineAc(ac) ? true : tp.on}, irs:irsOpt(ac),   // (F4) a render plays from its first sample: tempo and "playing" are in the options, not left to a message that can land after block 0
       // BUS and SOURCE maps from the start (later changes go as messages): an offline render can finish before a message arrives.
       busMap:(busPlan().feeds.get(track) || []).slice(0, 32), tapMap:chnTapList(patch)}, tfxModOpt() ? {tfxModule:tfxModOpt()} : {bytes:chnBin()}, pumpModOpt() ? {pumpModule:pumpModOpt()} : {pump:pumpBin() || null})});
   n.load = 0; n._wasmGiven = !!(tfxModOpt() || chnBin()); n.onprocessorerror = () => { if (isOfflineAc(ac)) tfxErrAc.add(ac); };   /* a render whose chains node never started is not kept: pass() says so */
@@ -26578,6 +26598,9 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     const m = fxpMsg(ev.track, ev.slot, ov); if (!m) return;
     atTime(ev.t, () => { const n = fxNodeOf(ev.track); if (n && n.port) try { n.port.postMessage(m); } catch(e){} });
   }
+  // (F4) The song's TEMPO was changed with nothing playing (no tempo event comes then): the live engines made already, and those made next, take it.
+  // Before, a live waves pad or a WOB kept the tempo it was made at until a tempo change during play. While the song plays the sequencer's tempo events do this (tempoTo).
+  function tempoBase(bpm){ if (!(bpm > 0)) return; bpmNow = bpm; for (const b of bassN.values()) if (b.bpm) try { b.bpm.setValueAtTime(bpm, ac.currentTime); } catch(e){} }
   function tempoTo(ev){
     bpmNow = ev.bpm || bpmNow;
     for (const b of bassN.values()) if (b.bpm) try { b.bpm.setValueAtTime(ev.bpm, Math.max(ev.t, ac.currentTime)); } catch(e){}
@@ -26914,7 +26937,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     if (!wantFx && b.fx){ try { b.fx.port.postMessage(null); } catch(e){} oldFx = b.fx; b.fx = null; }
     if (wantChn && !b.chn){
       try {
-        b.chn = chainsNode(ac, t, S.chainPatch, S.bpm, live ? 'chn:' + t : null);
+        b.chn = chainsNode(ac, t, S.chainPatch, live && !tp.on ? S.bpm : bpmNow, live ? 'chn:' + t : null);   // (F4) made during play: the tempo playing now (a TPO command), not the song's setting
 
         if (!b.chn) chainsReady(ac).then(ok => { if (ok){ chnSync.add(ac); if (typeof rt !== 'undefined' && rt) rtFx(t); } });
       } catch(e){ b.chn = null; }
@@ -26968,7 +26991,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     made = bassN.size - n0; return made; }   // how many were new (they start up on the audio thread over the next moment)
   // PATCH KNOBS: the page keeps knSt for knobs the core took (it skips their events), so …waves nodes made later start right
   const knSet = (t, p, v) => { const K = knSt.get(t) || new Float32Array(9).fill(-1); K[+p.slice(1)] = v; knSt.set(t, K); };
-  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd};
+  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd, tempoBase};
 }
 
 /* ---------- live playback ---------- */
@@ -27945,6 +27968,7 @@ function unBus(t){
 function chainsReload(){ if (rt && rt.pl) for (const b of rt.pl.buses) if (b && b.chn) b.chn._sent = null; chainsPush(); }
 function chainsTempo(){
   if (!rt || !rt.pl || !rt.pl.buses) return;
+  if (!tp.on && rt.pl.tempoBase) try { rt.pl.tempoBase(S.bpm); } catch(e){ tpLog('tempo to the live engines', e); }   // (F4) stopped: the live engines too (playing, the sequencer tells them)
   const m = {target:'chains-host', op:'transport', value:{tempo:S.bpm, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:tp.on}};
   for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send(m);
 }
@@ -42956,6 +42980,7 @@ function buildPatch(){
   const q = el('select'); q.append(new Option('Full quality', 'full'), new Option('Draft (lighter on the CPU)', 'draft')); q.value = s.quality;
   q.addEventListener('change', () => a.setPatchSetting('quality', q.value));
   const tp = el('input'); tp.type = 'number'; tp.className = 'numsmall'; tp.min = 20; tp.max = 300; tp.step = 0.1; tp.value = s.tempo;
+  if (s.tempoHost){ tp.disabled = true; tp.title = 'The song’s tempo (Project, TEMPO). A patch follows it inside Thunder Plus.'; }   // (F4) host-owned: shown, not edited here
   tp.addEventListener('change', () => a.setPatchSetting('tempo', tp.value));
   const tips = el('label', 'cb'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!s.tips;
   cb.addEventListener('change', () => a.setPatchSetting('tips', cb.checked));
