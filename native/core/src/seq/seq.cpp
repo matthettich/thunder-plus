@@ -472,6 +472,10 @@ void Seq::chaseChance(int row) {
 }
 
 Seq::Seq(const Song& song, const SeqVars& vars, SeqMode mode, const SeqOpts& opts) : Seq(SeqSession::create(mode, opts), song, vars) {}
+SeqOpts::SeqOpts() = default;
+SeqOpts::SeqOpts(const SeqOpts&) = default;
+SeqOpts& SeqOpts::operator=(const SeqOpts&) = default;
+SeqOpts::~SeqOpts() = default;
 Seq::Seq(std::shared_ptr<SeqSession> own, const Song& song, const SeqVars& vars) : Seq(*own, song, vars, false) { ownSess_ = std::move(own); ownSess_->commit(); }
 Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool successor) : S_(song), V_(vars), mode_(session.mode()), o_(session.opts()), sess_(&session), successor_(successor), mrand_(session.opts().randomSeed) {
   if (o_.seedRand && o_.hasSeed) { uint32_t b = (uint32_t)(((o_.seed ^ 0x5EED1E57u) * 2654435761u)); rbase_ = Mulberry32(b ? b : 1u); hasRbase_ = true; }   // JS: rbase = {s: (Math.imul((seed>>>0) ^ 0x5EED1E57, 2654435761)>>>0) || 1}

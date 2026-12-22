@@ -863,6 +863,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(rt_harness PRIVATE -fno-sanitize=vptr)
   target_compile_options(test_hardening PRIVATE -fno-sanitize=vptr)
   target_compile_options(test_midiout_norecall PRIVATE -fno-sanitize=vptr)   # the Seq's shared_ptr<SeqSession>: as test_seq_takeover
+  target_compile_options(test_seq PRIVATE -fno-sanitize=vptr)   # makes a shared_ptr<SeqFx0> (rtti) and hands it to the -fno-rtti core: as test_seq_takeover
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
@@ -1877,6 +1878,9 @@ add_executable(test_seq_fxv_chase test_seq_fxv_chase.cpp)
 target_link_libraries(test_seq_fxv_chase PRIVATE thunder_core)
 target_include_directories(test_seq_fxv_chase PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME seq_fxv_chase COMMAND test_seq_fxv_chase)
+if(THUNDER_SANITIZE AND NOT MSVC)
+  target_compile_options(test_seq_fxv_chase PRIVATE -fno-sanitize=vptr)   # makes a shared_ptr<SeqFx0> (rtti) and hands it to the -fno-rtti core: as test_seq
+endif()
 
 # n1/render-seed (caps2 bit 3): thunder_render_opts.has_seed / seed: the same seed twice is bit-identical, another differs, no seed is the unchanged render
 add_executable(test_render_seed test_render_seed.cpp)
