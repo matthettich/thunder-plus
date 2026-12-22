@@ -30,9 +30,7 @@
 #include "rt/num.h"
 #include "waves/waves.h"   // n1/waves-live-edits: the runner sets an edit message carries are made and freed here
 
-#ifdef THUNDER_TEST_IDLE_SEAM
-void thunder_test_idle_seam();   // TEST ONLY: see quantum()
-#endif
+void (*thunder_test_idle_seam)() = nullptr;   // TEST ONLY (test_live_idle_fade sets it): called just after idleBegin in quantum(). Null in the apps: one pointer test a quantum.
 namespace thunder {
 
 static_assert(sizeof(thunder_live_ev_head) == 16 && sizeof(thunder_live_ev_clock) == 56 && sizeof(thunder_live_ev_pos) == 32 && sizeof(thunder_live_ev_rows) == 24 && sizeof(thunder_live_ev_rowent) == 8
@@ -1862,9 +1860,7 @@ void LiveHost::quantum() {
   const int64_t qStart = qFrame_;
   const double t0 = (double)qStart / sr_;
   idleBegin(t0);   // FADE OUT WHEN IDLE: before the commands, so that a note's own quantum already has the output back
-#ifdef THUNDER_TEST_IDLE_SEAM
-  thunder_test_idle_seam();   // TEST ONLY: compiled only into test_live_idle_fade's own copy of this file
-#endif
+  if (thunder_test_idle_seam) thunder_test_idle_seam();   // TEST ONLY: null in the apps
   // 1. APPLY COMMANDS
   const uint32_t nChainParams = chainParams_.avail();   // C2 L1: the snapshot of the edit ring BEFORE the command loop
   const uint32_t nFxValues = fxValues_.avail();         // PP: the same snapshot for thunder_live_fx_values

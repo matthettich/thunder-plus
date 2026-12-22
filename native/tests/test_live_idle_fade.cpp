@@ -15,11 +15,13 @@
 using namespace lt;
 
 static Host* g_seamHost = nullptr;   // set: the next quantum's seam plays a note on it, once
-void thunder_test_idle_seam() { if (Host* h = g_seamHost) { g_seamHost = nullptr; (*h)->noteOn(0, 0, 60, 1, 128, 0, 0, -1); } }
+extern void (*thunder_test_idle_seam)();   // live_host.cpp: called just after idleBegin
+static void idleSeam() { if (Host* h = g_seamHost) { g_seamHost = nullptr; (*h)->noteOn(0, 0, 60, 1, 128, 0, 0, -1); } }
 
 static double peakOf(const std::vector<float>& v, size_t a, size_t b) { double p = 0; for (size_t i = a; i < b && i < v.size(); i++) p = std::max(p, (double)std::fabs(v[i])); return p; }
 
 int main() {
+  thunder_test_idle_seam = idleSeam;
   PadSet ps;
   Host H(opts(THUNDER_LIVE_F_EFFECTS | THUNDER_LIVE_F_MASTER, 4096)); if (!H.h) return 1;
   CHECK(H.song(electro()) == 0 && H.loadPads(ps) == 0, "a song and pads");

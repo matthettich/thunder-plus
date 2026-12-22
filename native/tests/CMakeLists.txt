@@ -1621,9 +1621,6 @@ add_test(NAME live_fxvalues_alloc COMMAND test_live_fxvalues_alloc)
 # LOW LATENCY (thunder_live_low_latency): off = bit-identical, on = the latency the parts add up to, no sample over full scale, RESONANCE never moves it mid-song, renders unchanged, no allocation
 # FADE OUT WHEN IDLE: the master fades and the effect hosts rest after the idle time; a note brings it all back at once
 thunder_live_test(test_live_idle_fade test_live_idle_fade.cpp)
-# its own copy of live_host.cpp (used instead of the library's), built with a seam just after idleBegin: no cost in the library
-target_sources(test_live_idle_fade PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src/live/live_host.cpp)
-target_compile_definitions(test_live_idle_fade PRIVATE THUNDER_TEST_IDLE_SEAM=1)
 add_test(NAME live_idle_fade COMMAND test_live_idle_fade)
 set_tests_properties(live_idle_fade PROPERTIES SKIP_RETURN_CODE 77)
 thunder_live_test(test_live_lowlat test_live_lowlat.cpp)
