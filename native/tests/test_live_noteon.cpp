@@ -11,6 +11,7 @@
 //      NX_CHOP plays the window of the pad (the plain note's output from ofsSec on) and ends at durSec / rate; reversed from the far end; the SAME as the song's own chopped note (a SLICES
 //      instrument's slice 1, applyChop in the Seq) on the same frame; NX_OFS starts at ofs / 256 of the pad; NX_REL lets a synth pad go; a timed shaped note keeps its shape while it waits;
 //      NX_ST finds the pad's stretched buffer (notes_stretch_exact; the output is the stretched pad) and with no buffer plays it unstretched, counted.
+//  11. a hand-played note of a live pump synth twin and of a …waves live pad sounds, at the level of a note with no VOL column (it carries none).
 //  10. LIVE-ENGINE PADS BY HAND (n1/live-pad-note-on, thunder_live_live_ready, caps2 THUNDER_LIVE_CAP2_LIVE_PAD): the cap; the report follows the pool the AUDIO SIDE holds (nothing before the quantum that
 //      adopts an offer; a mask widened by pad_live_masks; 0 = all 33; NO_TRACKS = none; an offer replaced before adoption never shows; a parameter update moves nothing; a clear empties it); the checks (E_ARG);
 //      a hand-played note of a live bass pad on a READY track is the song's own note of that pad (same onset, correlation 1), on a track the report leaves out it is silent and counted; no allocation on the
@@ -46,6 +47,7 @@ static int g_on = 0; static unsigned long g_cnt = 0; static char g_first[1]; sta
 
 #include "live_common.h"
 #include "render/stretch.h"
+#include "engine/pumpsynth.h"
 using namespace lt;
 // The pads snapshot is adopted in step 2 of a quantum, AFTER the commands of step 1: a note sent in the very first quantum after pads_publish finds no pads (counted notes_no_pad). The page publishes its pads long before a key is played.
 static int loadW(Host& H, const PadSet& ps) { const int rc = H.loadPads(ps); std::vector<float> l, r; int64_t f = 0; H.run(l, r, 128, 128, f); return rc; }   // (the host's frame is 128 after this)
@@ -396,6 +398,22 @@ int main() {
     }
     { std::vector<float> hl, hr; int lv = 0, pl = 0; hand(2, 1, -1, hl, hr, &lv, &pl);
       CHECK(lv == 1 && pl == 0 && peakOf(hl, 0, hl.size()) == 0, "on a track the report leaves out: silent and counted (live %d, played %d, peak %g)", lv, pl, peakOf(hl, 0, hl.size()));
+    }
+  }
+  // 11. PUMP SYNTH TWINS AND …waves LIVE BY HAND ------------------------------------------------------------------------------------------------------------------------------------------------------
+  {
+    const char* kWaves = "{\"engine\":\"wavesl\",\"level\":0,\"tune\":0,\"drive\":0,\"wavesl\":{\"bus\":1,\"vel\":100},\"waves\":{\"modules\":[{\"id\":\"h\",\"type\":\"hostIn\",\"params\":{}},{\"id\":\"v\",\"type\":\"vco\",\"params\":{\"wave\":1}},"
+                         "{\"id\":\"e\",\"type\":\"adsr\",\"params\":{\"a\":0.005,\"d\":0.2,\"s\":0.6,\"r\":0.2}},{\"id\":\"g\",\"type\":\"vca\",\"params\":{}},{\"id\":\"o\",\"type\":\"out\",\"params\":{}}],\"cables\":[{\"from\":[\"h\",\"pitch\"],\"to\":[\"v\",\"pitch\"]},"
+                         "{\"from\":[\"h\",\"gate\"],\"to\":[\"e\",\"gate\"]},{\"from\":[\"v\",\"out\"],\"to\":[\"g\",\"in\"]},{\"from\":[\"e\",\"out\"],\"to\":[\"g\",\"cv\"]},{\"from\":[\"g\",\"out\"],\"to\":[\"o\",\"in\"]}]}}";
+    struct K { const char* name; int kind; const char* js; }; const K ks[] = {{"pump MONO twin", THUNDER_RENDER_LIVE_PSYN, "{\"engine\":\"pmonol\",\"level\":0,\"tune\":0,\"drive\":0,\"pmonol\":{}}"}, {"waves live", THUNDER_RENDER_LIVE_WAVES, kWaves}};
+    for (const K& k : ks) {
+      if (k.kind == THUNDER_RENDER_LIVE_PSYN && !psyn_live_available()) { std::printf("live_noteon 11: %s skipped (no pump library in this build)\n", k.name); continue; }
+      Host H(opts(0, 4096)); if (!H.h) return 1; loadW(H, ps); thunder_render_live_params q; std::memset(&q, 0, sizeof q); q.size = sizeof q; q.track_mask = 1;
+      CHECK(H->padLive(0, k.kind, (const uint8_t*)k.js, std::strlen(k.js), &q) == 0, "%s: pad_live", k.name);
+      int64_t fr = 0; H.run(512, 128, fr); uint64_t m[1] = {0}; H->liveReady(m, 1, nullptr); CHECK(m[0] == 1, "%s: reported ready, so the page sends its keys here (mask %llx)", k.name, (unsigned long long)m[0]);
+      std::vector<float> l, r; CHECK(H->noteOn(0, 0, 60, 1, 128, 0, 0, -1) == 0, "%s: note_on", k.name); H.run(l, r, 24000, 128, fr);
+      double pk = 0; for (float x : l) pk = std::max(pk, (double)std::fabs(x)); CHECK(pk > 0.02, "%s: a hand-played note sounds: peak %g", k.name, pk);
+      std::printf("live_noteon 11: %s: peak %g\n", k.name, pk);
     }
   }
   // 8. allocation --------------------------------------------------------------------------------------------------------------------------------------------------------------------------

@@ -40,6 +40,24 @@ int main() {
     const double after = run2(.5f)[kBlock - 1]; CHECK(after > .4 && after <= .5, "live: recovered after the service: %g", after); CHECK(L2.nanRemakes() == 1, "live: swapped once");
     L2.serviceSpares();   // frees the old object
   }
+  // live, NaN every time it runs: it rests a second after four bad RUNS (as offline and on the web), although each remake takes a block or more in between; not remade for as long as it plays
+  { EngineOptions o3; o3.focus = 0; ChainsEngine L3(48000, o3);
+    if (!L3.loadPatch(d.root())) { std::printf("patch refused (live rest)\n"); return 2; }
+    L3.setInlineService(false);
+    auto run3 = [&](float v) { for (int i = 0; i < kBlock; i++) { L[(size_t)i] = v; R[(size_t)i] = v; } L3.setTrackInputs(L.data(), R.data(), kChannels); L3.process(kBlock); return L3.bus(1); };
+    for (int i = 0; i < 40; i++) run3(.5f);
+    for (int i = 0; i < 2000; i++) { const float* c = run3(NAN); bool fin = true; for (int k = 0; k < kBlock; k++) fin = fin && std::isfinite(c[k]); CHECK(fin, "live rest: block %d finite", i); L3.serviceSpares(); }
+    CHECK(L3.nanRemakes() >= 16 && L3.nanRemakes() <= 28, "live: a module that is always NaN is remade about 4 times a rested second (2000 blocks = 5.3 s): %llu remakes", (unsigned long long)L3.nanRemakes());
+  }
+  // live, one bad block now and then (good runs in between): never a streak, so never a rest: sound again within a few blocks of each
+  { EngineOptions o4; o4.focus = 0; ChainsEngine L4(48000, o4);
+    if (!L4.loadPatch(d.root())) { std::printf("patch refused (live single)\n"); return 2; }
+    L4.setInlineService(false);
+    auto run4 = [&](float v) { for (int i = 0; i < kBlock; i++) { L[(size_t)i] = v; R[(size_t)i] = v; } L4.setTrackInputs(L.data(), R.data(), kChannels); L4.process(kBlock); L4.serviceSpares(); return L4.bus(1); };
+    for (int i = 0; i < 40; i++) run4(.5f);
+    for (int n = 0; n < 12; n++) { run4(NAN); double v = 0; for (int i = 0; i < 6; i++) v = run4(.5f)[kBlock - 1]; CHECK(v > .4 && v <= .5, "live: single bad block %d: back at once, no rest: %g", n, v); }
+    CHECK(L4.nanRemakes() == 12, "live: one remake for each single bad block: %llu", (unsigned long long)L4.nanRemakes());
+  }
   float l[4] = {.25f, NAN, -3, INFINITY}, r[4] = {NAN, -.5f, 7, 1}; const uint64_t n0 = E.stats().nanScrubs;
   E.scrubOut(l, r, 4); CHECK(l[0] == .25f && l[1] == 0 && l[2] == -3 && l[3] == 0, "scrubOut L"); CHECK(r[0] == 0 && r[1] == -.5f && r[2] == 7 && r[3] == 1, "scrubOut R");
   CHECK(E.stats().nanScrubs - n0 == 3, "scrubOut counts 3");

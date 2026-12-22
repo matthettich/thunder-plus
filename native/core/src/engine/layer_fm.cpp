@@ -109,9 +109,8 @@ const int kOplN[6] = {2, 2, 4, 4, 4, 4};
 const int kOplSrc[6][4] = {{-1, 0, 0, 0}, {-1, -1, 0, 0}, {-1, 0, 1, 2}, {-1, -1, 1, 2}, {-1, 0, -1, 2}, {-1, -1, 1, -1}};
 const int kOplOut[6][4] = {{0, 1, 0, 0}, {1, 1, 0, 0}, {0, 0, 0, 1}, {1, 0, 0, 1}, {0, 1, 0, 1}, {1, 0, 1, 1}};
 struct OplT { int ls[256], ex[256], ksl[16]; double dc[64], at[64]; };
-OplT g_oplT; bool g_oplBuilt = false;
-void oplBuild() {
-  OplT& T = g_oplT; const double PI = 3.141592653589793;
+OplT oplBuild() {
+  OplT T; const double PI = 3.141592653589793;
   for (int i = 0; i < 256; i++) { T.ls[i] = (int)js_round(-js_log2(js_sin((i + 0.5) * PI / 512)) * 256); T.ex[i] = (int)js_round(js_pow(2, (255 - i) / 256.0) * 1024); }
   T.ksl[0] = 0;
   for (int n = 1; n < 16; n++) T.ksl[n] = (int)js_round(32 + 8 * js_log2(n));
@@ -120,8 +119,9 @@ void oplBuild() {
     T.dc[R] = 511 * js_pow(2, (R - 4) / 4.0) / (39.28 * kOplRate);
     T.at[R] = R >= 60 ? 0 : js_exp(-6.24 / (2.826 * js_pow(2, -(R - 4) / 4.0) * kOplRate));
   }
+  return T;
 }
-inline const OplT& oplT() { if (!g_oplBuilt) { oplBuild(); g_oplBuilt = true; } return g_oplT; }   // after eng_init() this only reads
+inline const OplT& oplT() { static const OplT t = oplBuild(); return t; }   // thread-safe (a function-local static); after eng_init() this only reads
 inline int oplQS(const OplT& T, int p) { return T.ls[(p & 256) ? 255 - (p & 255) : p & 255]; }
 // One operator's output for a 10-bit phase p and an attenuation att (EG steps, 0..511)
 int oplOut(const OplT& T, int w, int p, int att) {

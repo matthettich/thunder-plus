@@ -318,10 +318,10 @@ bool ChainsEngine::render(int frames) {
   for (ModNode* mp : G.order) {
     ModNode& m = *mp; if (act && !act[(size_t)m.idx]) continue;
     Slot& s = m.slots[0];
-    // review (beta #910): a module that is non-finite block after block rests for a second (silent, not remade every 2.9 ms); the bypass path of the worklet still runs (and remakes) its state
+    // review (beta #910): a module that is non-finite block after block rests for a second (silent, not remade every 2.9 ms); the bypass path of the worklet still runs (and remakes) its state, also while a crossfade cut by an event goes on (carry, below)
     bool resting = m.nanHold > blk;
-    if (resting && m.bypOk) { const int bn = G.bn[(size_t)m.idx]; const double sw = bn ? bsw_[bn] : -1; const bool own = m.bypP >= .5; if (m.bypassed || (sw < -.5 ? own : sw >= 1.5 ? !own : sw >= .5)) resting = false; }
-    if (m.nanDead && !resting && !remakeNow(m)) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // W-3: live, waiting for its fresh state: silent
+    if (resting && m.bypOk) { const int bn = G.bn[(size_t)m.idx]; const double sw = bn ? bsw_[bn] : -1; const bool own = m.bypP >= .5; if (m.bypassed || (carryFade_ && m.fade > 0) || (sw < -.5 ? own : sw >= 1.5 ? !own : sw >= .5)) resting = false; }
+    if (m.nanDead && !resting && !remakeNow(m)) { m.nanAt = blk; for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); continue; }   // W-3: live, waiting for its fresh state: silent. nanAt: it did not run, so the wait is no good block and does not end the run of bad ones (else the rest below never starts live)
     G.gather(m, s, -1); G.arm(s);
     if (!s.mod) continue;
     IO io; for (int k = 0; k < m.wi->nin; k++) { io.in[k] = s.in[k]; io.linked[k] = m.linked[k]; } for (int k = 0; k < m.wi->nout; k++) io.out[k] = s.out[k]; io.p = s.p;
