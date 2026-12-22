@@ -470,7 +470,10 @@ function migrate(doc, table) {
   for (const k of ['defs', 'inst', 'cables']) if (!Array.isArray(doc.macro[k])) doc.macro[k] = [];
   // until it adds up: detaching one instance can show that a neighbour's cables no longer match either (each round detaches at least one, so it ends)
   let v = r; out.detached = [];
-  for (let n = arr(doc.macro.inst).length + 2; n > 0 && !v.ok; n--) { detach(doc, v.edited.map(e => e.inst), v.orphans); for (const e of v.edited) out.detached.push(e); out.changed = true; v = verify(doc, table); }
+  for (let n = arr(doc.macro.inst).length + 2; n > 0 && !v.ok; n--) {
+    detach(doc, v.edited.map(e => e.inst), v.orphans); for (const e of v.edited) out.detached.push(e); out.changed = true; v = verify(doc, table);
+    if (v.dropped.length) { const gone = new Set(v.dropped); doc.macro.cables = doc.macro.cables.filter((c, i) => !gone.has(i)); out.dropped += v.dropped.length; v = verify(doc, table); }
+  }
   out.unsure = v.unsure; out.bad = v.bad;
   return out;
 }
