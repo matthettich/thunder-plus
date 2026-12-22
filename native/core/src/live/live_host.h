@@ -97,7 +97,7 @@ struct LiveCmd {
 };
 static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 128, "LiveCmd is 128 bytes on a 64-bit host (56 before n1/note-on-chop's LiveNoteX; 256 of them are the ring)");
 constexpr uint32_t kLiveCmdRing = THUNDER_LIVE_CMD_RING;       // 256: Spsc needs a power of two
-constexpr int kLiveCmdWait = THUNDER_LIVE_CMD_WAIT;            // 64: timed commands waiting (audio only), ordered by `at`, equal `at` in ring order
+constexpr int kLiveCmdWait = THUNDER_LIVE_CMD_WAIT;            // 64: timed commands waiting (audio only), kept in RING order (not sorted by `at`): the due ones are applied in the order sent
 constexpr uint32_t kLiveFxParamRing = THUNDER_LIVE_FXPARAM_RING;   // 64
 constexpr int kLiveQuantum = kRenderQuantum;                   // 128
 constexpr double kDefaultLead = 0.25;                          // the runner's default look-ahead in seconds (thunder_live_lead sets it, 0.05 .. 2)

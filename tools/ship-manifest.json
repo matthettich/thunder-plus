@@ -1,0 +1,31 @@
+{
+  "comment": [
+    "What each app ships. web = the site (sw.js precache), shell = the desktop shell in electron/, native = the native Mac / Windows / Android apps.",
+    "tools/ship-check.mjs checks the hand-kept lists against this file; a new file the pages load must be listed here.",
+    "why = why a target leaves an entry out. notPrecached = files the service worker does not precache, nativeSkip = files a native app may leave out (both relative to the entry, * and ** allowed).",
+    "Not listed: the shells' own code (electron/*.js, its link/ and io/ addons, native/)."
+  ],
+  "entries": [
+    {"path": "index.html", "web": true, "shell": true, "native": true},
+    {"path": "manifest.webmanifest", "web": true, "shell": true, "native": true},
+    {"path": "sw.js", "web": true, "shell": false, "native": false, "why": {"shell": "No service worker inside the app shells (NATIVE_SHELL in index.html): the files are already local.", "native": "No service worker inside the app shells (NATIVE_SHELL in index.html): the files are already local."}, "notPrecached": {"sw.js": "The service worker itself; the browser keeps it."}},
+    {"path": "master-worklet.js", "web": true, "shell": true, "native": true},
+    {"path": "thunder-core-client.js", "web": true, "shell": true, "native": true},
+    {"path": "core", "web": true, "shell": true, "native": true, "notPrecached": {"core-processor.js": "Source that tools/make-core.mjs builds seq-core.js from; the page loads only seq-core.js."}},
+    {"path": "icons", "web": true, "shell": true, "native": true, "notPrecached": {"apple-touch-icon.png": "Older icon no page loads.", "icon-192.png": "Older icon no page loads.", "icon-512.png": "Older icon no page loads.", "icon-maskable-512.png": "Older icon no page loads."}},
+    {"path": "fonts", "web": true, "shell": true, "native": true, "notPrecached": {"OFL-*.txt": "Font licence text, not loaded by the page."}},
+    {"path": "waves", "web": true, "shell": true, "native": true},
+    {"path": "chains", "web": true, "shell": true, "native": true},
+    {"path": "pump", "web": true, "shell": true, "native": true},
+    {"path": "sounds", "web": true, "shell": true, "native": true, "notPrecached": {"FluidR3Mono_GM.sf3": "24 MB, downloaded on first use and kept in IndexedDB.", "FluidR3Mono_License.md": "Licence text, not loaded by the page."}},
+    {"path": "wavetables", "web": true, "shell": true, "native": true, "notPrecached": {"*.json": "Starter tables are fetched when picked (the song keeps its own copy); the service worker caches each one then.", "AKWF-LICENSE.md": "Licence text, not loaded by the page."}},
+    {"path": "lxr", "web": true, "shell": true, "native": true, "optional": true, "notPrecached": {"LICENSE": "Licence text.", "NOTICE.md": "Licence text.", "README.md": "Notes.", "build.sh": "Build script.", "src/**": "Source of lxr.wasm, not run."}, "nativeSkip": {"README.md": "Android leaves README.md and build scripts out: not needed to run the app.", "build.sh": "Build script, not run by the app.", "src/**": "Android leaves the lxr source out of the APK: not run by the app."}},
+    {"path": "nuked-opl3", "web": true, "shell": true, "native": true},
+    {"path": "nuked-opn2", "web": true, "shell": true, "native": true},
+    {"path": "nuked-opm", "web": true, "shell": true, "native": true},
+    {"path": "ymfm", "web": true, "shell": true, "native": true},
+    {"path": "chiplive", "web": true, "shell": true, "native": true},
+    {"path": "fm-import", "web": true, "shell": true, "native": true},
+    {"path": "THIRD_PARTY_NOTICES.md", "web": true, "shell": true, "native": true, "notPrecached": {"THIRD_PARTY_NOTICES.md": "Licence text, not loaded by the page."}}
+  ]
+}

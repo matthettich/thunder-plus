@@ -102,9 +102,9 @@ dependencies {
 // Copies the web app into build/webassets (the repo root is two folders above native/android).
 val copyWebAssets = tasks.register<Copy>("copyWebAssets") {
     from(repoRoot) {
-        include("index.html", "manifest.webmanifest", "*.js")
-        include("chains/**", "waves/**", "core/**", "fonts/**", "icons/**", "sounds/**", "wavetables/**", "pump/**", "lxr/**", "nuked-opl3/**", "nuked-opn2/**", "nuked-opm/**", "ymfm/**", "chiplive/**")   // chip engines (web 846-852)
-        exclude("lxr/src/**", "**/*.md", "**/node_modules/**")
+        include("index.html", "manifest.webmanifest", "*.js", "THIRD_PARTY_NOTICES.md")
+        include("chains/**", "waves/**", "core/**", "fonts/**", "icons/**", "sounds/**", "wavetables/**", "pump/**", "lxr/**", "nuked-opl3/**", "nuked-opn2/**", "nuked-opm/**", "ymfm/**", "chiplive/**", "fm-import/**")   // chip engines (web 846-852), FM patch import
+        exclude("lxr/src/**", "**/README.md", "**/node_modules/**")   // the other .md files are licence notices and ship
     }
     // the beta's art replaces the stable icons the shell shows (notification, media session): the later `from` wins
     if (channel == "beta") from(repoRoot.resolve("electron/icons-beta")) { include("plus-icon-192.png", "plus-icon-512.png"); into("icons") }

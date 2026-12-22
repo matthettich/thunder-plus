@@ -1,16 +1,16 @@
 // USED ON (build 609): the Synth page names the tracks that play the selected pad / synth slot (instrument column or INS, through the instruments on that slot); 'unused' when none.
-// padTracks / padUsedText are cut out of index.html and run in a vm with a small song.
+// padUseMap (the one scan) / padTracks / padUsedText are cut out of index.html and run in a vm with a small song.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const src = require('./helpers').read('index.html');
 const cut = re => { const m = src.match(re); assert.ok(m, String(re)); return m[0]; };
-const code = cut(/let padUseM = null;\nfunction padTracks\(\)[\s\S]*?\nfunction padUsedText\(i\)[^\n]*/);
+const code = [/function padTracks\(\)[\s\S]*?\nfunction padUsedText\(i\)[^\n]*/, /let padUseC = null;\nfunction padUseMap\(\)\{[\s\S]*?\n\}/].map(cut).join('\n');
 const mkW = () => { const S = { insts: [{ pad: 0 }, { pad: 8 }, { pad: 8 }, { pad: 3 }], phrases: [], mix: [] };
   const rowE = () => [-1, -1, -1, -1, -1, -1, -1, 0, -1, 0, -1, 0];
-  const ph = (inst, ins) => Array.from({ length: 4 }, (_, y) => { const r = rowE(); if (y === 0 && inst != null) r[5] = inst; if (y === 1 && ins != null){ r[6] = 9; r[7] = ins; } return r; });
+  const ph = (inst, ins) => Array.from({ length: 4 }, (_, y) => { const r = rowE(); if (y === 0 && inst != null){ r[0] = 48; r[5] = inst; } if (y === 1 && ins != null){ r[0] = 48; r[6] = 9; r[7] = ins; } return r; });
   S.phrases[0] = ph(1); S.phrases[1] = ph(null, 2); S.phrases[2] = ph(0);
   const m = new Map([[0, new Set([0])], [1, new Set([2, 5])], [2, new Set([1])]]);
-  const ctx = vm.createContext({ S, songVer: 1, IC: 5, FX0: 6, RW: 12, FXC: { 9: 'INS' }, Map, Set, Array, d2: n => String(n).padStart(2, '0'), plen: () => 4, phraseTracks: () => m, tName: t => t === 0 ? 'KICK' : '' });
+  const ctx = vm.createContext({ S, songVer: 1, NCOL: 1, NI: 64, isNoteV: v => v >= 0, vtrk: false, voiceForTrack: t => t, IC: 5, FX0: 6, RW: 12, FXC: { 9: 'INS' }, Map, Set, Array, d2: n => String(n).padStart(2, '0'), plen: () => 4, phraseTracks: () => m, tName: t => t === 0 ? 'KICK' : '' });
   vm.runInContext(code, ctx); return { S, ctx, T: i => vm.runInContext('padUsedText(' + i + ')', ctx) }; };
 test('tracks per slot: instrument column and INS, several instruments on one slot merge, names shown, unused otherwise', () => {
   const { T } = mkW();

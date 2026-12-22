@@ -304,6 +304,10 @@ else()
   add_test(NAME seq_takeover COMMAND test_seq_takeover)
 endif()
 add_test(NAME seq_takeover_threads COMMAND test_seq_takeover --threads 2)
+# C7: the pinned web copy the goldens below are made from (tests/web-ref) against the repository root's: new drift fails until the pin is moved or the drift recorded (KNOWN-DRIFT.json).
+if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_test(NAME web_ref_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/web-ref-check.mjs)
+endif()
 # The JS run fresh beside the C++ (Linux, where Node is installed): seq_dump_current proves the browser-less tool still gives the
 # committed goldens; seq_extra plays 21 cases the goldens do not reach (every command, PERFORM scenes / macros / locks / LFOs /
 # parts, sect and phrase modes, loops, JMP / END, the wrap, a hand-over) in both and compares every row, nested members included.
@@ -1059,6 +1063,8 @@ if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MA
   set_tests_properties(waves_vs_js PROPERTIES FIXTURES_REQUIRED waves_ref)
   add_test(NAME waves_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/waves-dump.mjs --check)
   add_test(NAME waves_table_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/waves-gen.mjs --check)
+  # the chains song golden against the pinned web copy (21 Dec: nothing ran this check; its header had kept the old pin's name through a re-pin)
+  add_test(NAME chains_song_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/chains-song-dump.mjs --check WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 endif()
 
 # U31: the …chains engine (core/src/chains) against chains/chains-worklet.js
