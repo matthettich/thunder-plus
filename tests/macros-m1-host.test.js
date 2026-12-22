@@ -92,6 +92,18 @@ test('thunderChains.mod with a batch: the song is changed and saved ONCE, each n
   assert.equal(e.c.saves, 0); assert.equal(e.nodes[0].sent.length, 0); assert.equal(JSON.stringify(e.S.chainPatch), JSON.stringify(CHAIN()));
 });
 
+test('thunderChains.mod with a batch (review, 22 Dec): params entries are taken, a malformed entry stops nothing, a Track In\'s pre re-routes the bus', () => {
+  const e = editorHost(CHAIN()); let bus = 0; e.c.rt.pl.busSync = () => { bus++; };
+  e.TC.mod({ op: 'batch', list: [{ op: 'params', list: [['d', 'mix', .1], ['o', 'level', .2]] }] });
+  assert.equal(e.S.chainPatch.modules[2].params.mix, .1); assert.equal(e.S.chainPatch.modules[3].params.level, .2); assert.equal(e.c.saves, 1); assert.equal(bus, 0);
+  for (const n of e.nodes){ assert.equal(n.sent.length, 1); assert.equal(JSON.stringify(n._sent), JSON.stringify(e.S.chainPatch)); }
+  const good1 = { op: 'param', id: 'd', name: 'mix', value: .7 }, good2 = { op: 'param', id: 'i', name: 'pre', value: 1 };
+  e.TC.mod({ op: 'batch', list: [good1, { op: 'connect', a: null, b: ['o', 'in'] }, { op: 'disconnect', a: ['i', 'out'] }, good2] });
+  assert.equal(e.S.chainPatch.modules[2].params.mix, .7); assert.equal(e.S.chainPatch.modules[0].params.pre, 1); assert.equal(e.c.saves, 2); assert.equal(bus, 1);
+  assert.equal(e.S.chainPatch.cables.length, CHAIN().cables.length);
+  for (const n of e.nodes){ assert.deepEqual(n.sent[1].list, [good1, good2]); assert.equal(JSON.stringify(n._sent), JSON.stringify(e.S.chainPatch)); }
+});
+
 // ----- the page and the engines agree -----
 const bytes = rel => new Uint8Array(fs.readFileSync(path.join(H.ROOT, rel)));
 const shape = E => copy({ ids: [...E.graph.mods.keys()], types: [...E.graph.mods.values()].map(m => m.def.type), params: [...E.graph.mods.values()].map(m => m.inst.params), cables: E.graph.cables.map(c => [c.a, c.b, c.fb === true]), order: E.graph.order });
