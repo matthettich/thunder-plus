@@ -1,14 +1,13 @@
 // Stage 0 page fixes (docs/audits/2026-12-code-quality.md): F2 (IMPORT CHAINS keeps every module type …chains has), F8 (one scan says which tracks use a pad) and
-// F9 (the preset picks are forgotten when the kit is replaced). The functions are cut out of index.html and run in a vm.
+// F9 (the preset picks are forgotten when the kit is replaced). The functions are taken out of index.html and run in a vm.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const acorn = require('acorn'), walk = require('acorn-walk');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const src = H.read('index.html');
-const cut = re => { const m = src.match(re); assert.ok(m, String(re)); return m[0]; };
 
 /* ---------- F2 ---------- */
-const chainsCode = [/const CHAINS_TYPES = [\s\S]*?\nfunction normalizeChainsImport\(d, info\)\{[\s\S]*?\n\}/, /async function importChainsFile\(f\)\{[\s\S]*?\n\}/].map(cut).join('\n');
+const chainsCode = X.extract('index.html', ['CHAINS_TYPES', 'normalizeChainsImport', 'importChainsFile']);
 function mkImport() {
   const toasts = [];
   const ctx = vm.createContext({ S: {}, CH: {}, view: 'synth', toast: m => toasts.push(m), chainsDropFrame() {}, showChains() {}, saveS() {}, chainsReload() {}, console });
@@ -56,7 +55,7 @@ test('types …chains does not have are dropped with their cables, and the toast
 });
 
 /* ---------- F8 ---------- */
-const useCode = [/function padTracks\(\)[\s\S]*?\nfunction padUsedText\(i\)[^\n]*/, /let padUseC = null;\nfunction padUseMap\(\)\{[\s\S]*?\n\}/, /function padUseState\(i\)[^\n]*/].map(cut).join('\n');
+const useCode = X.extract('index.html', ['padTracks', 'padUsedText', 'padUseC', 'padUseMap', 'padUseState']);
 // rows: [note, I column]; `on` says which tracks each phrase is on the song for
 function mkUse({ insts, phrases, on, vtrk = false, parts }) {
   const S = { insts, parts, phrases: phrases.map(p => p.map(([note, ic]) => [note, -1, -1, -1, -1, ic])) };
@@ -82,7 +81,7 @@ test('a PERFORM part\'s pad counts for both', () => {
 
 /* ---------- F9 ---------- */
 function mkKit() {
-  const code = [/const preAt = new Map\(\);/, /const preKey = [^\n]*/, /function prePick\(kind, i\)[^\n]*/, /const layAt = new Map\(\);[^\n]*/, /function forgetPresetPicks\(\)[^\n]*/, /function setKit\(k, noUndo\)\{[\s\S]*?\n\}?[^\n]*refreshAll\(\); save\(\);[^\n]*/].map(cut).join('\n');
+  const code = X.extract('index.html', ['preAt', 'preKey', 'prePick', 'layAt', 'forgetPresetPicks', 'setKit']);
   const nop = () => {};
   const ctx = vm.createContext({ engUserAt: new Map(), Map, undo: { past: [] }, WV: {}, cur: 0, dirty: [], cache: [], setTimeout: nop, markChange: nop, kitFlush: nop, kitUndoJSON: () => '', undoTrim: nop,
     kitUndoBase: nop, resolveSamples: nop, sfPrepare: nop, bassPush: nop,
