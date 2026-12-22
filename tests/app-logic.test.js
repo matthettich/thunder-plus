@@ -187,8 +187,8 @@ test('lazy worklets: the gate is phones only, every loader records itself, and e
   assert.match(src, /if \(!rt\.chnAsk && t < NT && chainsFeed\(t\)\) rtChnLoad\(\);/);
   assert.match(src, /\/\^sw\/\.test\(ev\.p\)\) wkFxAsk\(ev\.track, true\)/, 'the player asks when a pattern switches a slot');
   // live engines
-  assert.match(src, /function wkLiveEnsure\(now\)\{\n[^\n]*bassLoad\.has\(ctx\)/);
-  assert.match(src, /if \(wkLazy\(\) && !bassLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
+  assert.match(src, /function wkLiveEnsure\(now\)\{\n[^\n]*liveLoad\.has\(ctx\)/);
+  assert.match(src, /if \(wkLazy\(\) && !liveLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
   assert.match(src, /\(wkLazy\(\) \? wkLiveWanted\(\) : kit\.voices\.some\(\(v, i\) => v && isLivePad\(i\)\)\)/, 'tStart waits for the live engines only when the song plays a live pad');
   assert.match(src, /if \(ac === ctx && wkLazy\(\)\) wkLiveEnsure\(true\); return null;/, 'a live note without its module loads it and plays the render');
   assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\) \|\| isClV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');

@@ -52,7 +52,7 @@ remove cycles checked).
 plays the song in a loop in real time (not offline) and, every 5 s, samples: the JS heap (after a forced GC every 30 s, over CDP),
 DOM nodes, event listeners and documents (CDP `Performance.getMetrics` / `Memory.getDOMCounters`), renderer and browser RSS (from
 `/proc`), live AudioNode / AudioWorkletNode / AudioBuffer wrappers (`Runtime.queryObjects`, at the 30 s mark), the app's own counts
-(`rt.pl.aliveN()`, `bassLive`, `padSrcs`, `VAR.map` / `VAR.bytes`, `tp.q`, `MOB.q`, `MOLED`, `PB.log`, undo, localStorage size, live
+(`rt.pl.aliveN()`, `liveNodes`, `padSrcs`, `VAR.map` / `VAR.bytes`, `tp.q`, `MOB.q`, `MOLED`, `PB.log`, undo, localStorage size, live
 intervals and pending timeouts in the page and in the waves / chains frames) and the audio health (`ctx.currentTime` against the wall
 clock, `playbackStats`, the app's dropout counter, the CPU meter, `PB.late` / `PB.drop` / `PB.skips`, the page ticks' lead, moved-on
 and held counts, long tasks over 50 ms, rAF rate). Every sample also records `os.loadavg()`.

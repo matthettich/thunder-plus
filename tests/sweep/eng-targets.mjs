@@ -198,7 +198,7 @@ const NAMES = ['cCut', 'cRes', 'cDec', 'cAtk', 'cRel', 'oCut', 'oRes', 'oEnv', '
 const LIVE_JS = `
 globalThis.__live = {
   NAMES: ${JSON.stringify(NAMES)},
-  nodes(){ return [...bassLive].map(b => b.node).filter(n => n && n.parameters && n.parameters.get('oCut')); },
+  nodes(){ return [...liveNodes].map(b => b.node).filter(n => n && n.parameters && n.parameters.get('oCut')); },
   snap(){ return this.nodes().map(n => this.NAMES.map(k => n.parameters.get(k).value)); },
   async start(spec, core){
     try { resumeOn = false; } catch(e){}

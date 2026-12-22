@@ -84,7 +84,7 @@ function mkKit() {
   const code = X.extract('index.html', ['preAt', 'preKey', 'prePick', 'layAt', 'forgetPresetPicks', 'setKit']);
   const nop = () => {};
   const ctx = vm.createContext({ engUserAt: new Map(), Map, undo: { past: [] }, WV: {}, cur: 0, dirty: [], cache: [], setTimeout: nop, markChange: nop, kitFlush: nop, kitUndoJSON: () => '', undoTrim: nop,
-    kitUndoBase: nop, resolveSamples: nop, sfPrepare: nop, bassPush: nop,
+    kitUndoBase: nop, resolveSamples: nop, sfPrepare: nop, livePush: nop,
     kitSlots: () => 16, nslots: () => 16, syncHeld: nop, growKit: nop, instFit: nop, NCON: () => false, buildPads: nop, refreshAll: nop, saveKit: nop, slotsUI: nop, V: () => ({ engine: 'bass' }) });
   vm.runInContext('let kit = {voices:[]}, NSLOT = 16;\n' + code, ctx);
   const run = s => vm.runInContext(s, ctx);

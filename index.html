@@ -10699,7 +10699,7 @@ let rTimer = 0, sTimer = 0;
 function changed(i = cur, light){
   try { markChange(); } catch(e){}   // FILE SAFETY: a sound edit is an unsaved change too
   dirty[i] = true; kitSnap(i);
-  try { bassPush(i); } catch(e){}
+  try { livePush(i); } catch(e){}
   clearTimeout(rTimer); rTimer = setTimeout(showCur, 45);
   clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900);
   try { audition(i); } catch(e){}
@@ -17430,7 +17430,7 @@ function setKit(k, noUndo){
   try { markChange(); } catch(e){}   // (a project being opened sets it back to saved right after)
   if (!noUndo) try { kitFlush(); undoPush('K', kitUndoJSON()); } catch(e){}
   NSLOT = k.slots = kitSlots(k);   // SLOTS: the new kit's count
-  setTimeout(() => sfPrepare(null), 0); kit = k; syncHeld(); setTimeout(() => { for (let i = 0; i < kit.voices.length; i++) try { bassPush(i); } catch(e){} }, 0);
+  setTimeout(() => sfPrepare(null), 0); kit = k; syncHeld(); setTimeout(() => { for (let i = 0; i < kit.voices.length; i++) try { livePush(i); } catch(e){} }, 0);
   setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.frame.remove(); WV.frame = null; } cur = 0;
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
@@ -26384,12 +26384,12 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   }
   // Bass voices: one live node per track and voice (see bassReady), made when it first plays.
   const bassN = new Map(); let bpmNow = (S && S.bpm) || 120;
-  function bassDrop(k, b){ try { b.gate.value = 0; b.node.port.postMessage({dispose:true}); b.node.port.onmessage = null; b.node.disconnect(); b.g.disconnect(); b.pn.disconnect(); } catch(e){} bassLive.delete(b); bassN.delete(k); }
+  function liveDrop(k, b){ try { b.gate.value = 0; b.node.port.postMessage({dispose:true}); b.node.port.onmessage = null; b.node.disconnect(); b.g.disconnect(); b.pn.disconnect(); } catch(e){} liveNodes.delete(b); bassN.delete(k); }
   function bassNode(t, pad, j){
     if (!bassOK.has(ac)){ if (ac === ctx && wkLazy()) wkLiveEnsure(true); return null; }   // phones: a live pad is sounding without its module: load it, play the render now
     const V = kit.voices[pad], vx = isVoxV(V), lx = liveX(V), kind = vx ? 'vox' : lx ? V.engine : isClV(V) ? clKindOf(V) : 'bass', key = t + ':' + pad + ':' + kind + (j ? ':' + j : ''); let b = bassN.get(key); if (b) return b;
     // The pad's engine changed: drop this track's nodes of the old kind, or every engine switch would leave one running.
-    for (const [k, o] of bassN) if (k.startsWith(t + ':' + pad + ':') && o.kind !== kind) bassDrop(k, o);
+    for (const [k, o] of bassN) if (k.startsWith(t + ':' + pad + ':') && o.kind !== kind) liveDrop(k, o);
     if (isPsV(V)) return psNode(t, pad, V, kind, key);   // …PUMP SYNTHS live (null: play the render instead)
     if (isWlV(V)) return wlNode(t, pad, V, kind, key);   // …WAVES LIVE (null: play the render instead)
     if (isClV(V)) return clNode(t, pad, V, kind, key);   // CHIP LIVE (null: play the layer's render instead)
@@ -26403,7 +26403,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
         : {node, g, pn, pad, kind, rate:P('rate'), gate:P('gate'), trig:P('trig'), leg:P('leg'), bpm:P('bpm'), wob:P('wob'), n:0, lastOn:-1, cur:null};
       if (b.bpm) b.bpm.value = bpmNow;
     } catch(e){ return null; }
-    bassN.set(key, b); if (live) bassLive.add(b);
+    bassN.set(key, b); if (live) liveNodes.add(b);
     return b;
   }
   /* BUILT-IN SEQUENCER (ACID, BREAK; build 788): the song's start and stop go to every live pump node that has one, as its sq parameter (1 from the
@@ -26429,7 +26429,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
       const lanes = [0, 1, 2, 3].map(j => ({node, g, pn, pad, kind, ps:true, lane:j, rate:P('r' + j), gate:P('g' + j), trig:P('t' + j), leg:P('l' + j), vel:P('v' + j), n:0, lastOn:-1, cur:null}));
       const b = lanes[0]; b.lanes = lanes; b.fileRef = fileSamples(V); b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;   // the song's tempo (WOB's wobble; tempoTo moves it)
       if (sp.seqFree){ b.sq = P('sq'); b.sqAt = P('sqAt'); if (clk.on) sqGo(b, true, clk.at); }   // BUILT-IN SEQUENCER: a node made after PLAY starts its pattern where the song is (the worklet plays the time it is late)
-      bassN.set(key, b); if (live) bassLive.add(b);
+      bassN.set(key, b); if (live) liveNodes.add(b);
       return b;
     } catch(e){ tpLog('pump synth live node', e); return null; }
   }
@@ -26448,7 +26448,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
       const lanes = [0, 1, 2, 3].map(j => ({node, g, pn, pad, kind, ps:true, wl:true, lane:j, rate:P('r' + j), gate:P('g' + j), trig:P('t' + j), leg:P('l' + j), vel:P('v' + j), n:0, lastOn:-1, cur:null}));
       const b = lanes[0]; b.lanes = lanes; b.fileRef = null; b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;
       const K = knSt.get(t); if (K) for (let k = 1; k <= 8; k++) if (K[k] >= 0){ const q = P('k' + k); if (q) q.value = K[k]; }   // PATCH KNOBS: the knobs already set on this track
-      bassN.set(key, b); if (live) bassLive.add(b);
+      bassN.set(key, b); if (live) liveNodes.add(b);
       return b;
     } catch(e){ tpLog('waves live node', e); return null; }
   }
@@ -26469,7 +26469,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
         else if (d && d.nan && !node.psNan){ node.psNan = true; tpLog('chip live node', new Error('its output was not finite')); } };
       const lanes = CL_N(CL_LANES).map(j => ({node, g, pn, pad, kind, ps:true, cl:true, lane:j, rate:P('r' + j), gate:P('g' + j), trig:P('t' + j), leg:P('l' + j), vel:P('v' + j), n:0, lastOn:-1, cur:null}));
       const b = lanes[0]; b.lanes = lanes; b.fileRef = null; b.bpm = P('bpm'); if (b.bpm) b.bpm.value = bpmNow;
-      bassN.set(key, b); if (live) bassLive.add(b);
+      bassN.set(key, b); if (live) liveNodes.add(b);
       return b;
     } catch(e){ tpLog('chip live node', e); return null; }
   }
@@ -27002,7 +27002,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   // Reset audio engine: let go of every node this player made.
   function dispose(){
     try { clock.stop(); clock.disconnect(); clkBus.disconnect(); } catch(e){}
-    for (const [k, b] of bassN) bassDrop(k, b);
+    for (const [k, b] of bassN) liveDrop(k, b);
     bassN.clear();
     for (const b of buses){ if (!b) continue;
       try { if (b.fx){ b.fx.port.postMessage(null); b.fx.disconnect(); } } catch(e){}
@@ -27015,7 +27015,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   // …PUMP SYNTHS live: how much of the audio thread their nodes take (each reports ms of work per ms of sound), and
   // dropping them (the safety net: the next notes play the renders)
   const psLoad = () => { let l = 0, n = 0; for (const b of bassN.values()) if (b.ps){ l += b.node.load || 0; n++; } return {load:l, nodes:n}; };
-  const psDrop = () => { for (const [k, b] of [...bassN]) if (b.ps) bassDrop(k, b); };
+  const psDrop = () => { for (const [k, b] of [...bassN]) if (b.ps) liveDrop(k, b); };
   const clkReset = at => { clk.on = false; try { clock.offset.cancelScheduledValues(at); clock.offset.setValueAtTime(-1, at); sqGoAll(false, at); } catch(e){} };
   // LIVE WARM-UP: make the live engine nodes these notes will need, ahead of them ([track, pad, poly] each)
   function warm(list){ let made = 0; const n0 = bassN.size;
@@ -27713,7 +27713,7 @@ class XP_${name} extends AudioWorkletProcessor {
   }
 }
 registerProcessor('thunder-${name}', XP_${name});`;
-let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bassLive = new Set();
+let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), liveNodes = new Set();
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
@@ -27760,21 +27760,21 @@ function psFallback(why){
 // reaches bassNode without them (it plays its render meanwhile). A pump or waves pad on Render (Settings) doesn't count.
 function wkLiveWanted(max){ return liveUses(max || 512).some(u => { const v = kit.voices[u[1]]; return !((isPsV(v) || isWlV(v) || isClV(v)) && aset.psLive === 'render'); }); }
 function wkLiveEnsure(now){
-  if (!ctx || !rt || !wkLazy() || bassLoad.has(ctx) || !(now || wkLiveWanted())) return;
+  if (!ctx || !rt || !wkLazy() || liveLoad.has(ctx) || !(now || wkLiveWanted())) return;
   bassReady(ctx).then(ok => { if (ok) liveWarmSoon(200); });
 }
 function bassReady(ac){
   if (wkOff(ac)) return Promise.resolve(false);   // WORKLETS OFF (test)
-  if (!bassLoad.has(ac)){
+  if (!liveLoad.has(ac)){
     let pr = Promise.resolve(false);
-    try { if (ac.audioWorklet){ if (!bassURL) bassURL = URL.createObjectURL(new Blob([BassCore.toString() + BASS_PROC + '\n' + VoxCore.toString() + VOX_PROC + '\n' + AcidCore.toString() + XPROC('acid', 'AcidCore') + '\n' + MachCore.toString() + XPROC('mach', 'MachCore')], {type:'text/javascript'}));
-      wkNote(ac, 'bass'); pr = ac.audioWorklet.addModule(bassURL).then(() => { bassOK.add(ac); return true; }, () => false)
+    try { if (ac.audioWorklet){ if (!liveURL) liveURL = URL.createObjectURL(new Blob([BassCore.toString() + BASS_PROC + '\n' + VoxCore.toString() + VOX_PROC + '\n' + AcidCore.toString() + XPROC('acid', 'AcidCore') + '\n' + MachCore.toString() + XPROC('mach', 'MachCore')], {type:'text/javascript'}));
+      wkNote(ac, 'bass'); pr = ac.audioWorklet.addModule(liveURL).then(() => { bassOK.add(ac); return true; }, () => false)
         .then(ok => typeof PsynCore === 'undefined' ? ok : (wkNote(ac, 'psyn'), ac.audioWorklet.addModule(PSYN_WK)).then(() => { psOK.add(ac); return ok; }, e => { tpLog('pump synths live worklet (the live ones play their renders)', e); return ok; }))
         .then(ok => (wkNote(ac, 'waves'), ac.audioWorklet.addModule(WAVES_WK)).then(() => { wlOK.add(ac); return ok; }, e => { tpLog('waves live worklet (it plays its render)', e); return ok; }))
         .then(ok => (wkNote(ac, 'chip'), ac.audioWorklet.addModule(CL_WK)).then(() => { clOK.add(ac); return ok; }, e => { tpLog('chip live worklet (the live chips play their renders)', e); return ok; })); } } catch(e){ tpLog('waves live worklet setup', e); }
-    bassLoad.set(ac, pr);
+    liveLoad.set(ac, pr);
   }
-  return bassLoad.get(ac);
+  return liveLoad.get(ac);
 }
 /* LIVE WARM-UP (owner, 3 Nov: "when I start playback on one of my tracks, the first pad doesn't play right away - it's a
    polyphonic pad"). A live engine (bass, voice, acid / machine, pump synths) got its node when its first note came: that
@@ -27791,7 +27791,7 @@ function liveUses(max){ const out = new Map();
   return [...out.values()]; }
 let liveWarmKey = '';   // the song and kit the last full warm-up saw: PLAY skips its scan (~170 ms on a long song) when they haven't changed
 const liveKey = () => songVer + '|' + kit.voices.map(v => v ? v.engine || '' : '').join(',');
-function liveWarm(max){ if (!rt || !ctx) return 0; if (wkLazy() && !bassLoad.has(ctx)){ wkLiveEnsure(); return 0; } if (max && liveWarmKey === liveKey() && ctx && bassOK.has(ctx)) return 0;
+function liveWarm(max){ if (!rt || !ctx) return 0; if (wkLazy() && !liveLoad.has(ctx)){ wkLiveEnsure(); return 0; } if (max && liveWarmKey === liveKey() && ctx && bassOK.has(ctx)) return 0;
   const L = liveUses(max); if (!max && bassOK.has(ctx)) liveWarmKey = liveKey(); return L.length ? rt.pl.warm(L) : 0; }
 // The first touch or key press of a session starts the audio engine (a gesture is needed for it), so by the first PLAY its
 // worklets are loaded and the live engines' nodes made: PLAY needn't wait for them (BATTERY: hidden and idle, it suspends).
@@ -27804,9 +27804,9 @@ const liveX = v => !!(v && XENG[v.engine] && XENG[v.engine].live);
 // A bass voice was edited: the live nodes playing it hear the change at once.
 function clPush(i){   // CHIP LIVE: the layer's patch (and the pad's tune and level) to the pad's live nodes: heard at once, nothing is re-rendered
   const v = kit.voices[i], L = clLayer(v); if (!L) return; const kind = clKindOf(v); let cfg = null;
-  for (const b of bassLive) if (b.cl && b.pad === i && b.kind === kind) try { if (!cfg) cfg = clCfg(v, L); b.node.port.postMessage({cfg}); } catch(e){ tpLog('chip live patch to the worklet', e); }
+  for (const b of liveNodes) if (b.cl && b.pad === i && b.kind === kind) try { if (!cfg) cfg = clCfg(v, L); b.node.port.postMessage({cfg}); } catch(e){ tpLog('chip live patch to the worklet', e); }
 }
-function bassPush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (v && v.cl) clPush(i); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of bassLive) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
+function livePush(i){ const v = kit.voices[i], vx = isVoxV(v), lx = liveX(v); if (v && v.cl) clPush(i); if (!isBassV(v) && !vx && !lx) return; const kind = vx ? 'vox' : lx ? v.engine : 'bass', p = vx ? voxParams(v) : lx ? xParams(v) : bassParams(v); for (const b of liveNodes) if (b.pad === i && b.kind === kind) try { const fs = lx ? fileSamples(v) : [], was = b.fileRef || [], ch = [];
       if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
 const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
@@ -29002,7 +29002,7 @@ function panic(){
 }
 function tStop(quiet){
   loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
-  if (!quiet) try { for (const b of bassLive) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
+  if (!quiet) try { for (const b of liveNodes) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
   const G = (what, f) => { try { f(); } catch(e){ tpLog('STOP: ' + what, e); } };
@@ -40159,7 +40159,7 @@ function fxLoads(){
   rt.pl.buses.forEach((b, t) => { if (t < NT && b.chn) L.push([d2(t + 1) + ' chn', b.chn.load || 0]); });
   if (rt.mfx) L.push(['MST', rt.mfx.load || 0]);
   if (rt.mst && rt.mst.wk && mstM() && mstM().load) L.push(['MST dyn', mstM().load]);
-  let bl = 0; for (const b of bassLive) bl += (b.node && b.node.load) || 0;
+  let bl = 0; for (const b of liveNodes) bl += (b.node && b.node.load) || 0;
   if (bl) L.push(['Bass', bl]);
   return L;
 }
@@ -40340,7 +40340,7 @@ function cpuMeasured(){
   const tn = t => { const nm = S.mix && S.mix[t] && S.mix[t].nm; return 'Track ' + d2(t + 1) + (nm ? ' ' + nm : ''); }, parts = [];
   if (rt){ rt.pl.buses.forEach((b, t) => { if (t >= NT) return; if (b.fx && b.fx.load) parts.push({name:'Effects · ' + tn(t) + cpuFxTop(S.tfx[t], b.fx.sl, fxNameOf), v:b.fx.load}); if (b.chn && b.chn.load) parts.push({name:'Chains · ' + tn(t), v:b.chn.load}); });
     if (rt.mfx && rt.mfx.load) parts.push({name:'Master effects' + cpuFxTop(S.mfx, rt.mfx.sl, fxNameOf), v:rt.mfx.load}); if (rt.mst && rt.mst.wk && mstM() && mstM().load) parts.push({name:'Master dynamics', v:mstM().load}); }
-  let bl = 0; for (const b of bassLive) bl += (b.node && b.node.load) || 0; if (bl) parts.push({name:'Bass voices', v:bl});
+  let bl = 0; for (const b of liveNodes) bl += (b.node && b.node.load) || 0; if (bl) parts.push({name:'Bass voices', v:bl});
   const inMin = a => a.filter(t => now - (t.t || t) < 60000);
   const ev = inMin(PB.ev), stl = inMin(PB.stalls), dr = inMin(glitch.ts);
   return {total:cap ? cap.avg : pr ? pr.load : null, peak:cap ? cap.peak : null, parts, drops:dr.length, late:ev.length, worstLate:ev.reduce((a, e) => Math.max(a, e.late), 0), stalls:stl.length,
