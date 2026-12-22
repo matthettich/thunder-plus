@@ -5085,11 +5085,8 @@ class ChaosCore {
 
 
 /* ═══ Bytebeat + Chaos: shared modules for …chains / …waves (original code, Oct 2026) ═══
-   Paste into chains/chains-worklet.js inside the ===SHARED MODULES=== block, AFTER `class BBExpr` and `class ChaosCore`
-   (from engine.js, identical to the copies in index.html's ENGINE block) and after DIV_BEATS / restarted (it uses
-   restarted), e.g. just before `const SHARED_MODULES = {`. Then add to SHARED_MODULES:
-       bytebeat:Bytebeat, chaos:Chaos
-   and run tools/sync-shared.py to copy the block into …waves. Uses only clamp, linked, nextSeed and restarted from the block.
+   BBExpr and ChaosCore are the classes above (identical to the copies in index.html's ENGINE block).
+   Uses only clamp, linked, nextSeed and restarted from the block.
    Pitch CV is the shared modules' convention: 0.5 = A4 (440 Hz), 0.125 an octave. */
 
 /* Bytebeat: one of sixteen built-in formulas (classic bytebeat formulas, viznut 2011 and community, some reworked to
