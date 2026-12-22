@@ -4,6 +4,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const rule = cut(/const ARR_AHEADS = \[[\s\S]*?\nconst ARR_KEEP = 4;[\s\S]*?\nfunction arrPageTop\(top, VR, row, len, keep = -1, end = len - 1\)\{[\s\S]*?\n\}\n/, 'arrPageTop');
@@ -75,7 +76,7 @@ function rigFollow(o = {}) {
   let now = 1e6;
   const c = { clamp, performance: { now: () => now }, FOLLOW_HOLD: 4000, ARR_IDLE: 60000, arrHandT: -1e9, arrActT: -1e9, arrTouchT: -1e9, navT: -1e9, followMode: 2, apF: '', tv: 'phrase', tp: { mode: 'song' },
     cs: { song: { top: 0, y: 0, pg: false } }, asongOn: () => !!o.asong, apPanel: () => true, arrRows: () => 32, arrWrapRow: () => 255, ...o };
-  vm.createContext(c);
+  vm.createContext(arrView(c));
   vm.runInContext('const handsOn = (ms, ...ts) => performance.now() - Math.max(...ts) < ms;\n' + rule + '\narrAhead = 8;\n' + FP + '\nthis.go = own => arrFollowPage(own);', c); c.__dbg = () => c.__err;
   return { c, at: ms => { now += ms; }, go: row => c.go({ row }) };
 }
@@ -98,7 +99,7 @@ test('arrFollowPage: a wrap (loop, song) puts the playhead row first; the cursor
 });
 test('source: followPlay\'s page() (Song grid, Phrase, Pattern view) and Arrange use the one rule; the loop / song end is read, not asked of the sequencer', () => {
   assert.match(src, /const page = \(c, row, VR, len, end\) => \{ if \(row < 0 \|\| view !== 'tracker'\) return; const top = c\.top \|\| 0, nt = arrPageTop\(top, VR, row, len, -1, end\);/);
-  assert.match(src, /page\(cs\.song, own\.row, songRows\(\), 256, arrWrapRow\(\)\)/); assert.match(src, /page\(cs\.phrase, mine\.step, pvr, pvActive\(\) \? 256 : plen\(cPhrase\), plen\(cPhrase\) - 1\)/);
+  assert.match(src, /page\(arrV, own\.row, songRows\(\), 256, arrWrapRow\(\)\)/); assert.match(src, /page\(cs\.phrase, mine\.step, pvr, pvActive\(\) \? 256 : plen\(cPhrase\), plen\(cPhrase\) - 1\)/);
   const w = cut(/function arrWrapRow\(\)\{[\s\S]*?\n\}\n/, 'arrWrapRow'); assert.doesNotMatch(w, /tp\.seq|setLoop|patLoopRow|postMessage/);
 });
 

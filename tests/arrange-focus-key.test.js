@@ -5,6 +5,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const code = cut(/function arrSnap\(\)\{[\s\S]*?\nfunction arrKeyToggle\(\)\{[\s\S]*?\n\}\n/, 'arrSnap … arrKeyToggle');
@@ -113,7 +114,7 @@ function srig(tv, o = {}) {
     cs: { song: { x: 0, y: 4, top: 0, pg: true }, mixer: { x: 2, y: 0 } }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), log, draw: () => log.push('draw:' + c.apHost), apArrOk: () => true,
     apTop: () => log.push('apTop'), apFollow: () => { log.push('follow:' + c.apHost); return true; },
     songGridDir(d) { const y = c.cs.song.y + (d === 'down' ? 1 : -1); c.cs.song.y = y; log.push('grid:' + d + ':' + c.cs.song.x); } }, o);
-  vm.createContext(c); vm.runInContext(stepSrc.replace(/^const /gm, 'var '), c); vm.runInContext('this.step = otherPatStep; this.V = PATSTEP_V;', c); return c;
+  vm.createContext(arrView(c)); vm.runInContext(stepSrc.replace(/^const /gm, 'var '), c); vm.runInContext('this.step = otherPatStep; this.V = PATSTEP_V;', c); return c;
 }
 test('Alt+▲▼ on Mixer, FX, MOD and INST: the song position steps on this screen\'s track, the screen stays, Arrange and the followers update in the same redraw', () => {
   for (const v of ['mixer', 'fx', 'mod', 'inst']) {

@@ -57,5 +57,5 @@ test('STOP at the playhead setting, a quiet stop, and a stop that was not playin
   assert.ok(!homeOf(false, { on: false }, () => false, note(100), -1e9, -1e9), 'not playing');
 });
 test('followPlay notes the cursor again after a scroll as well as after a key or press', () => {
-  assert.match(src, /if \(!fpHome \|\| workT > fpHome\.t \|\| arrHandT > fpHome\.t\) fpHome = \{t:performance\.now\(\), y:cs\.song\.y, top:cs\.song\.top,/);
+  assert.match(src, /if \(!fpHome \|\| workT > fpHome\.t \|\| arrHandT > fpHome\.t\) fpHome = \{t:performance\.now\(\), y:cs\.song\.y, top:arrV\.top,/);
 });

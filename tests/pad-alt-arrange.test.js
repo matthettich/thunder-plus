@@ -5,6 +5,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what); return m[0]; };
 const stepSrc = cut(/\nfunction padArrStep\(dir\)\{[\s\S]*?\n\}\n/, 'padArrStep');
@@ -15,7 +16,7 @@ function rig(tv, o = {}) {
   const c = Object.assign({ tv, NT: 31, MT: 32, navT: 0, performance: { now: () => 5 }, ntr: () => 8, S: { song }, selA: { v: 'x' }, apHost: 'phrase', apLastKey: 'k', apF: null, cTrack: 2, cFxT: 2, cSect: 0,
     PATSTEP_V: new Set(['mixer', 'fx', 'mod', 'inst']), cs: { song: { x: 2, y: 4, top: 0, pg: true }, mixer: { x: 2, y: 0 } }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), log,
     songViewRows: () => 8, arrSideMst: () => false, draw: () => log.push('draw'), apArrOk: () => true, apTop: () => log.push('apTop'), apFollow: () => { log.push('follow:' + c.apHost); return true; } }, o);
-  vm.createContext(c); vm.runInContext(stepSrc, c); return c;
+  vm.createContext(arrView(c)); vm.runInContext(stepSrc, c); return c;
 }
 test('one cell at a time, empty cells included, on every screen; the screen follows (apFollow as that screen); at the edge it stays', () => {
   for (const v of ['song', 'mixer', 'fx', 'mod', 'inst', 'sect', 'project']) {

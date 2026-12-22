@@ -2,6 +2,7 @@
 // A track that played one stray block and then went quiet keeps its last position in tp.pos. FOLLOW and Arrange's paging must go
 // by the tracks still playing, not that frozen row. followPlay + arrFollowPage are cut out of index.html and run in a vm.
 const test = require('node:test'), assert = require('node:assert'), vm = require('node:vm'), H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const code = [cut(/const handsOn = [^\n]*\n/, 'handsOn'), cut(/let navT = -1e9;\n/, 'navT'), cut(/const ARR_AHEADS = \[[\s\S]*?\nfunction arrPageTop\([^\n]*\)\{[\s\S]*?\n\}\n/, 'arrPageTop'),
@@ -17,7 +18,7 @@ function rig(cursorTrack){
     fpHome: null, fpMem: null, workT: -1e9, arrHandT: -1e9, arrActT: -1e9, arrTouchT: -1e9, FOLLOW_HOLD: 4000, ARR_IDLE: 60000,
     S: { song: Array.from({ length: 256 }, (_, y) => { const r = new Array(17).fill(-1); if (y < 40) r[0] = 0; if (y === 0) r[5] = 1; return r; }), chains: [[[0, 0]], [[1, 0]]] },
     asongOn: () => true, apPanel: () => false, arrWrapRow: () => 255, pvFollow(){}, draw(){}, console, arrRows: () => 16, songRows: () => 16, songViewRows: () => 16, pvActive: () => false, plen: () => 32 };
-  vm.createContext(c); vm.runInContext(code.replace(/^let /gm, 'var ') + '\nthis.followPlay = followPlay;', c);
+  vm.createContext(arrView(c)); vm.runInContext(code.replace(/^let /gm, 'var ') + '\nthis.followPlay = followPlay;', c);
   return { c, at: s => { now = 1e6 + s * 1000; c.tp.st = s; } };
 }
 test('a stray block played early on another track does not freeze FOLLOW: Arrange pages with track 1', () => {

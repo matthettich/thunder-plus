@@ -5,6 +5,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const fnSong = cut(/function songToTop\(\)\{[\s\S]*?\n\}\n/, 'songToTop'), fnHands = cut(/const markHands = \(\) => \{[^\n]*\};/, 'markHands'), fnMoved = cut(/function arrCursorMoved\(c, y\)\{[\s\S]*?\n\}\n/, 'arrCursorMoved');
@@ -15,7 +16,7 @@ function rig(o = {}) {
     performance: { now: () => now }, tStart: () => calls.push('tStart'), tStop: () => calls.push('tStop'), tp: { on: false },
     songEndKey: last => calls.push('songEndKey:' + last), draw: () => calls.push('draw'), pvActive: () => false, pvGo: (...a) => calls.push('pvGo:' + a.join(',')),
     apFollow: () => calls.push('apFollow'), apTop: () => calls.push('apTop'), arrKeepRow: () => calls.push('arrKeepRow'), arrRows: () => 20, apLastKey: 'x', toast: () => {} }, o);
-  c.calls = calls; vm.createContext(c);
+  c.calls = calls; vm.createContext(arrView(c));
   vm.runInContext(fnHands.replace(/^const /, 'var '), c);
   vm.runInContext(fnMoved + '\n' + fnSong, c);
   return { c, calls, at: t => { now = t; } };
@@ -61,7 +62,7 @@ test('markHands sets every clock the follow / paging holds read', () => {
   assert.match(src, /const handsOn = \(ms, \.\.\.ts\) => performance\.now\(\) - Math\.max\(\.\.\.ts\) < ms;/);
 });
 test('the wheel still uses the same cursor-moved code (one place for "the phrase follows")', () => {
-  assert.match(src, /c\.y = y; arrUserT = -1e9; c\.pg = false; arrHandT = performance\.now\(\);\n  arrCursorMoved\(c, y\);\n  draw\(\);/);
+  assert.match(src, /c\.y = y; arrUserT = -1e9; arrV\.pg = false; arrHandT = performance\.now\(\);\n  arrCursorMoved\(c, y\);\n  draw\(\);/);
 });
 
 test('the Edit entry\'s shortcut hint: shown on the Song screen and with Arrange holding the keys, blank elsewhere (Ctrl/⌘+Home there is that screen\'s own first row)', () => {
