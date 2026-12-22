@@ -72,7 +72,10 @@ class Filter : public Module {
         lv = shape == 0 ? js_sin(2 * kPi * ph) : shape == 1 ? (ph < .5 ? 4 * ph - 1 : 3 - 4 * ph) : shape == 2 ? 2 * ph - 1 : shape == 3 ? 1 - 2 * ph : shape == 4 ? (ph < .5 ? 1 : -1) : rv_;
       }
       lc += (jmin(top, jmax(3.4, base + lv * dep)) - lc) * ks;
-      const double g = js_tan(kPi * js_pow(2, lc) / sr);
+      // The one-pole on `lc` comes to rest on one value while the cutoff stands still (no LFO), and the same `lc` gives the same `g`: the two transcendentals are only run when it moved.
+      // Bit for bit the same output (a NaN is never equal to itself, so it is worked out again each time, as before).
+      if (!(lc == gLc_) || sr != gSr_) { g_ = js_tan(kPi * js_pow(2, lc) / sr); gLc_ = lc; gSr_ = sr; }
+      const double g = g_;
       double xl = L[i], xr = R[i]; if (!(xl > -8 && xl < 8)) xl = 0; if (!(xr > -8 && xr < 8)) xr = 0;
       const double il = drv > .001 ? js_tanh(xl * dr) * dn : xl, ir = drv > .001 ? js_tanh(xr * dr) * dn : xr;
       double yl, yr;
@@ -93,6 +96,7 @@ class Filter : public Module {
   }
  private:
   Svf a_, b_, c_, d_; double lc_ = -1, ph_ = 0, rv_ = 0; Restart rs_; Rng nr_;
+  double g_ = 0, gLc_ = std::nan(""), gSr_ = 0;   // the last `lc`, sample rate and what they gave
 };
 
 // ---- Low and high cut ----------------------------------------------------------------------------------------------------------------
