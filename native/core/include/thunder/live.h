@@ -133,7 +133,9 @@ extern "C" {
 #define THUNDER_LIVE_F_PAGE_TIMING 32u    /* TEST ONLY: voices timed as the web page's player (VoicePool::setPageTiming, "never on in an app"), for the A/B against the JS engine */
 #define THUNDER_LIVE_F_CHAINS 64u         /* the host makes a chains host (ChainsHost, live; opts.chains_bytes is its memory budget): the song's chains play (see CHAINS below). create fails ("out of memory") when it cannot be made. Without it the host is as it was: no chain, no bus, thunder_live_chain_edit is E_STATE */
 
-/* caps (thunder_live_caps) */
+/* caps (thunder_live_caps)
+   BITS IN USE (all 32: the word is FULL, new caps go in caps2): 0 EFFECTS, 1 MASTER_SWAP, 2 LIVE_SWAP, 3 SF, 4 TAKE, 5-8 ENGINES, 9 CHAINS, 10 METERS2, 11 FXVALUES, 12 NOTES, 13 METRO, 14 FXHOLD, 15 COUNT_IN,
+   16 FXSTATE, 17 PSYN, 18 PADSET, 19 LXP, 20 LOWLAT, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH, 25 NOTE_ON, 26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL, 29 CHAINS_TEL, 30 WAVES_EDIT, 31 LINK_FOLLOW. */
 #define THUNDER_LIVE_CAP_EFFECTS 1u       /* tfx effects can be made (the effects library is linked); fx_plan does not answer E_UNSUPPORTED. Set by P5 when the core is built with THUNDER_HAVE_TFX */
 #define THUNDER_LIVE_CAP_MASTER_SWAP 2u   /* thunder_live_master_config works while a song plays (built in C++ by U37 P3, set by P5 in every build) */
 #define THUNDER_LIVE_CAP_LIVE_SWAP 4u     /* thunder_live_pad_live may be called while a song plays (a parameter-only change is applied at the top of the next quantum; a rebuild is swapped in by the audio thread at a quantum boundary, new notes play the new pool, notes already sounding ring out on the old one). Set by n1/live-swap */
@@ -180,7 +182,7 @@ uint32_t thunder_live_caps(void);
                      `live.ready` event; section "HAND-PLAYED NOTES", "LIVE-ENGINE PADS BY HAND"). Set in every build.
               bit 3  THUNDER_LIVE_CAP2_RENDER_SEED (n1/render-seed): thunder_render_opts.has_seed / seed exist; the shells' render.start takes `seed` (hello `caps.renderSeed`). Set in every build.
               bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
-              bits 3 .. 31: free. */
+              bits 4 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
@@ -536,7 +538,7 @@ int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, dou
    reads as not ready for that moment (the host plays the key itself), and one it REMOVES reads as ready (the shells' masks only widen while a song plays: pad_filler.h liveMaskFor). Parameter updates (same
    kind and mask) change nothing here. Not reported: a node whose core latched a failure (stats live_failed), and a fifth track playing a pump-synth / waves pad at once (four instances: live_pool.h kPsynInsts). */
 int thunder_live_live_ready(thunder_live* L, uint64_t* masks, int n, uint32_t* gen);
-#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build). The next free bit is 31 (26 CLOCK_FOLLOW, 27 SCOPE, 28 WAVESL, 29 CHAINS_TEL, 30 WAVES_EDIT) */
+#define THUNDER_LIVE_CAP_NOTE_ON 0x2000000u   /* bit 25: thunder_live_note_on / thunder_live_note_off exist (set in every build) */
 
 /* ---- 5. MIXER --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -575,7 +577,7 @@ int thunder_live_low_latency(thunder_live* L, int on);
 int thunder_live_idle_fade(thunder_live* L, int seconds);
 #define THUNDER_LIVE_CAP_PSYN 0x20000u   /* bit 17 (step C): thunder_live_pad_live takes THUNDER_RENDER_LIVE_PSYN (render.h: the …pump synths' live twins play live). Set where the pump library is built */
 #define THUNDER_LIVE_CAP_PADSET 0x40000u   /* bit 18 (per-pad live update): the shells' bridge message pad.set {slot, voice, rev} exists (hello caps.padSet): ONE pad's voice re-rendered and published through the calls above (pad_take, pad_kit, pads_publish, pad_live / pad_live_clear for that slot). Set in every build; no new core call */
-#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build). The bits in use after 10 Dec: 0..20, 21 CHAINS_SC, 22 FX_SC, 23 RESAMPLE, 24 STRETCH; the next free bit is 26 (25 NOTE_ON) */
+#define THUNDER_LIVE_CAP_LOWLAT 0x100000u   /* bit 20: thunder_live_low_latency exists (set in every build) */
 #define THUNDER_LIVE_CAP_CHAINS_SC 0x200000u   /* bit 21 (C3): the chains host plays a patch's sidechain: Sidechain In / Comp and every Source (sck) hear the tracks' own sounds (taps, same quantum) and the Sidechain Out sends (one quantum late), chost.h SIDECHAIN. Set in every build; SongFit no longer refuses a scin / scout song where it is set */
 #define THUNDER_LIVE_CAP_FX_SC 0x400000u   /* bit 22 (n1/fx-sidechain-sources): a track / master effect slot whose Source / SC FROM is a track (its own sound, the TRIM output, mono, the same quantum) or a chains send (one quantum late) hears it, as the page's fxKeySync wires it (fxbank.h FX SIDECHAIN SOURCES). Set in every build; SongFit no longer gives `fx-sidechain` where it is set */
 /* STRETCH (n1/live-stretch; render/stretch.h). A note of a SYNC GRANULAR / LOOP / OLDSCHOOL instrument (sync 2 / 3, sx) plays its pad STRETCHED, as the page's startNote (rtBuf): the
@@ -1029,7 +1031,7 @@ const char* thunder_fx_type_name(int type_id);
    without either, SONG from row 0 with the defaults. The song must be published (else the request is counted in `play_errors` and nothing plays). The ring holds 1024 records (a full ring drops the NEWEST and counts it: `dropped`).
    Thread rules: thunder_live_clock_in has ONE caller thread at a time (the shell's MIDI reader); it never allocates, locks or logs. enable / plan are CONTROL. status is ANY. Allocation-free on the audio side (rt_harness polices it). */
 #define THUNDER_LIVE_CAP_CLOCK_FOLLOW 0x4000000u   /* bit 26 (bit 25 is NOTE_ON): thunder_live_clock_* exist (set in every build) */
-#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* bit 28 (n1/waves-live): thunder_live_pad_live takes THUNDER_RENDER_LIVE_WAVES (render.h: …waves live plays live; docs/port/WAVES-LIVE-NOTES.md). Set in every build. The next free bit is 29 */
+#define THUNDER_LIVE_CAP_WAVESL 0x10000000u   /* bit 28 (n1/waves-live): thunder_live_pad_live takes THUNDER_RENDER_LIVE_WAVES (render.h: …waves live plays live; docs/port/WAVES-LIVE-NOTES.md). Set in every build */
 /* CONTROL. …WAVES LIVE EDITS (n1/waves-live-edits, parity row 88; THUNDER_LIVE_CAP_WAVES_EDIT; docs/port/WAVES-LIVE-NOTES.md "Live edits"). One edit of the waves screen, heard WHILE A SONG PLAYS on every waves live pad
    (thunder_live_pad_live kind 6), as the page's WavesLiveProc applies its {ed} message in place (waves-worklet.js "LIVE EDITS", index.html wvLiveMod). `ed_json` is the page's op object, its own shape:
      {"op":"param","id":"vcf1","name":"cutoff","value":0.4}   {"op":"params","list":[["vcf1","cutoff",0.4], ...]}   PARAMETER edits: no `doc` needed (it is ignored). Each runner of each waves pad gets the values IN PLACE
