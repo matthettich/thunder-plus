@@ -1,7 +1,7 @@
 # Reusable macros for …chains and …waves: design
 
 **Date:** 21 Dec 2026. **Status:** drafted by Opus, reviewed by the lead (Fable) the same day. Design only: nothing here is built, and **building waits for the owner's OK** (owner, 21 Dec: "Wait for my OK").
-**Mockups:** https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (an instance on the sheet, and a macro opened).
+**Mockups:** https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (an instance on the sheet, and a macro opened). Described board by board in `MOCKUPS-2026-12.md`. Owner, 21 Dec, on seeing them: "I like the macros" (building still waits for his OK).
 
 **Lead's review (21 Dec).**
 - **Agreed: store the flat copy.** This document overrules the gap audit's 3.2 ("expand in the engine's compile"). The deciding fact is that builds already installed cannot be taught a new module type, while a flat patch plays in all of them and in the native apps unchanged. The audit should be read with this correction; its S-5 note ("needs real nested modules") is corrected by section 7 here.

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Song view on a computer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #e9e8e3; color: #141414; font-family: 'JetBrains Mono', monospace; font-size: 12px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 0; height: 34px; border-bottom: 2px solid #141414; background: #f2f1ec">
+<span style="padding: 0 12px; font-weight: 700">…THUNDER PLUS</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414">PHRASE</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414; background: #141414; color: #ffffff">SONG</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414">INST</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414">MIXER</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414">FX</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414">MOD</span>
+<span style="padding: 9px 12px; border-left: 1px solid #141414; border-right: 1px solid #141414">PROJ</span>
+<span style="margin-left: auto; padding: 0 12px">124 BPM · LPB 4 · 3:12 LEFT</span>
+<span style="padding: 9px 12px; background: #ff4d00; font-weight: 700">▶ PLAY</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 12px; border-bottom: 1px solid #141414">
+<span style="font-weight: 700">SONG</span>
+<span style="display: flex; border: 1px solid #141414"><button style="font: inherit; border: 0; background: #f2f1ec; color: #141414; padding: 4px 10px">BLOCKS</button><button style="font: inherit; border: 0; background: #141414; color: #ffffff; padding: 4px 10px">TIMELINE</button></span>
+<span style="color: #505050">time runs left to right · one row per track</span>
+<span style="margin-left: auto; display: flex; gap: 6px; align-items: center">
+<button style="font: inherit; border: 1px solid #141414; background: #1f9e5a; color: #ffffff; padding: 4px 10px">FOLLOW</button>
+<button aria-label="Zoom out" style="font: inherit; border: 1px solid #141414; background: #f2f1ec; color: #141414; width: 28px; height: 24px">−</button>
+<button aria-label="Fit the whole song" style="font: inherit; border: 1px solid #141414; background: #f2f1ec; color: #141414; width: 28px; height: 24px">○</button>
+<button aria-label="Zoom in" style="font: inherit; border: 1px solid #141414; background: #f2f1ec; color: #141414; width: 28px; height: 24px">+</button>
+<span>16 BARS</span>
+<button style="font: inherit; border: 1px solid #141414; background: #f2f1ec; color: #141414; padding: 4px 10px">LANES</button>
+</span>
+</div>
+<div style="position: relative; height: 14px; margin: 6px 12px 0 12px; border: 1px solid #141414; background: #dddcd5">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: 12%; background: #bdbcb6"></div>
+<div style="position: absolute; left: 12%; top: 0; bottom: 0; width: 38%; background: #ff2d8a"></div>
+<div style="position: absolute; left: 50%; top: 0; bottom: 0; width: 30%; background: #1f9e5a"></div>
+<div style="position: absolute; left: 80%; top: 0; bottom: 0; width: 20%; background: #505050"></div>
+<div style="position: absolute; left: 12%; top: -3px; bottom: -3px; width: 25%; border: 2px solid #141414; box-sizing: border-box"></div>
+<div style="position: absolute; left: 21.5%; top: -3px; bottom: -3px; width: 2px; background: #ff4d00"></div>
+</div>
+<div style="display: flex; margin: 6px 12px 0 12px; height: 18px">
+<div style="width: 150px; flex: none; color: #505050">whole song ↑</div>
+<div style="width: 256px; flex: none; background: #bdbcb6; padding: 2px 6px; box-sizing: border-box; border-left: 2px solid #141414">INTRO</div>
+<div style="width: 512px; flex: none; background: #ffc2dc; padding: 2px 6px; box-sizing: border-box; border-left: 2px solid #141414">VERSE</div>
+<div style="width: 256px; flex: none; background: #a9dfc2; padding: 2px 6px; box-sizing: border-box; border-left: 2px solid #141414">DROP</div>
+</div>
+<div style="display: flex; margin: 0 12px; height: 20px; border-bottom: 1px solid #141414">
+<div style="width: 150px; flex: none"></div>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="16">
+<div style="width: 64px; flex: none; box-sizing: border-box; border-left: 1px solid #bdbcb6; padding: 3px 4px; background: {{b.bg}}">{{b.n}}</div>
+</sc-for>
+</div>
+<div style="position: relative; margin: 0 12px; flex: 1; overflow: hidden">
+<div style="position: absolute; left: 534px; top: 0; bottom: 0; width: 256px; background: rgba(42,108,255,0.10); border-left: 2px solid #2a6cff; border-right: 2px solid #2a6cff; box-sizing: border-box"></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+<div style="display: flex; height: {{r.h}}px; border-bottom: 1px solid #dddcd5">
+<div style="width: 150px; flex: none; box-sizing: border-box; border-left: 6px solid {{r.edge}}; padding: 0 6px; display: flex; align-items: center; gap: 6px; background: {{r.hbg}}">
+<span style="width: 18px; color: #505050">{{r.no}}</span><span style="flex: 1; font-weight: 700">{{r.name}}</span>
+<sc-if value="{{r.isTrack}}" hint-placeholder-val="{{true}}">
+<span style="border: 1px solid #141414; width: 18px; text-align: center; background: {{r.mbg}}; color: {{r.mfg}}">M</span><span style="border: 1px solid #141414; width: 18px; text-align: center">S</span><span>{{r.fold}}</span>
+</sc-if>
+</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{r.blocks}}" as="k" hint-placeholder-count="6">
+<div style="position: absolute; left: {{k.x}}px; top: 2px; width: {{k.w}}px; height: {{k.h}}px; box-sizing: border-box; border: {{k.bd}}; background: {{k.bg}}; color: {{k.fg}}; padding: 1px 4px; overflow: hidden; opacity: {{k.op}}">
+<span style="font-weight: 700">{{k.id}}</span> <span>{{k.rep}}</span>
+<sc-for list="{{k.ticks}}" as="t" hint-placeholder-count="5"><span style="position: absolute; left: {{t.x}}px; top: {{t.y}}px; width: 5px; height: 2px; background: {{k.fg}}"></span></sc-for>
+</div>
+</sc-for>
+<sc-if value="{{r.lane}}" hint-placeholder-val="{{false}}">
+<svg role="img" aria-label="Automation curve for filter cutoff" width="1024" height="44" viewBox="0 0 1024 44" style="position: absolute; left: 0; top: 2px">
+<polyline points="128,38 256,38 384,20 512,8 640,8 704,30 832,30 896,6 1024,6" fill="none" stroke="#1f9e5a" stroke-width="2"></polyline>
+<rect x="381" y="17" width="6" height="6" fill="#141414"></rect><rect x="509" y="5" width="6" height="6" fill="#141414"></rect><rect x="701" y="27" width="6" height="6" fill="#141414"></rect><rect x="893" y="3" width="6" height="6" fill="#ff2d8a"></rect>
+</svg>
+</sc-if>
+</div>
+</div>
+</sc-for>
+<div style="position: absolute; left: 634px; top: 0; bottom: 0; width: 2px; background: #ff4d00"></div>
+</div>
+<div style="height: 30px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-top: 2px solid #141414; background: #f2f1ec">
+<span style="font-weight: 700">TRACK 02 HAT · BAR 7 · PHRASE 001 (used 6 times)</span>
+<span style="color: #505050">LOOP: bars 7 to 10</span>
+<span style="margin-left: auto; color: #505050">arrows move · Alt-drag copies · Enter opens the phrase · U makes it unique</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = '#ff2d8a', G = '#1f9e5a', K = '#141414';
+    const bars = []; for (let i = 0; i < 16; i++) bars.push({ n: i + 1, bg: i < 4 ? '#dddcd5' : i < 12 ? '#ffe3ef' : '#d9f0e3' });
+    const seq = (ids) => ids.map((id, i) => id == null ? null : { bar: i, id });
+    const mk = (no, name, kind, ids, opt) => {
+      opt = opt || {}; const col = kind === 'poly' ? G : kind === 'bus' ? '#2a6cff' : kind === 'mst' ? K : P;
+      const count = {}; ids.forEach((id) => { if (id != null) count[id] = (count[id] || 0) + 1; });
+      const blocks = seq(ids).filter(Boolean).map((b, j) => {
+        const sel = opt.sel === b.bar, seed = parseInt(b.id, 16) + 3;
+        const ticks = []; for (let q = 0; q < 6; q++) ticks.push({ x: 4 + ((q * 9 + seed * 5) % 52), y: 22 + ((q * seed * 7) % (kind === 'mono' ? 4 : 11)) });
+        return { x: b.bar * 64 + 1, w: 62, h: 36, id: b.id, rep: count[b.id] > 1 ? 'x' + count[b.id] : '', ticks,
+          bg: opt.muted ? 'repeating-linear-gradient(135deg, #dddcd5 0 6px, #f2f1ec 6px 9px)' : sel ? K : col, fg: opt.muted ? K : '#ffffff', bd: sel ? '2px solid #ff4d00' : '1px solid ' + K, op: 1 };
+      });
+      return { no, name, isTrack: true, h: 40, edge: col, hbg: opt.cur ? '#ffffff' : '#f2f1ec', mbg: opt.muted ? K : 'transparent', mfg: opt.muted ? '#ffffff' : K, fold: opt.open ? '▾' : '▸', blocks, lane: false };
+    };
+    const rows = [
+      mk('01', 'KICK', 'mono', ['000', '000', '000', '000', '004', '004', '004', '004', '004', '004', '005', '005', '008', '008', '008', '008']),
+      mk('02', 'HAT', 'mono', [null, null, '001', '001', '001', '001', '001', '001', '009', '009', '009', '009', '00B', '00B', '00B', '00B'], { cur: true, open: true, sel: 6 }),
+      { no: '', name: '  ▾ CUTOFF', isTrack: false, h: 52, edge: G, hbg: '#e9e8e3', blocks: [], lane: true },
+      mk('03', 'SNARE', 'mono', [null, null, null, null, '002', '002', '002', '003', '002', '002', '002', '003', '00C', '00C', '00C', '00D']),
+      mk('04', 'PERC', 'mono', [null, null, null, null, null, null, '006', '006', '006', '006', '006', '006', '00E', '00E', '00E', '00E'], { muted: true }),
+      mk('09', 'BASS', 'poly', [null, null, null, null, '010', '010', '011', '011', '010', '010', '011', '012', '014', '014', '015', '015']),
+      mk('10', 'PAD', 'poly', ['018', '018', '018', '018', '019', '019', '019', '019', '019', '019', '019', '019', '01A', '01A', '01A', '01A']),
+      mk('11', 'LEAD', 'poly', [null, null, null, null, null, null, null, null, '01C', '01C', '01D', '01D', '01E', '01E', '01E', '01F']),
+      mk('12', 'CHIP', 'poly', [null, null, null, null, null, null, null, null, null, null, null, null, '020', '020', '021', '021']),
+      mk('B1', 'DRUM BUS', 'bus', [null, null, null, null, '030', null, null, null, null, null, null, null, '031', null, null, null]),
+      mk('MST', 'MASTER', 'mst', ['038', null, null, null, null, null, null, null, null, null, null, '039', '03A', null, null, null])
+    ];
+    return { bars, rows };
+  }
+}
+</script>
+</body>
+</html>

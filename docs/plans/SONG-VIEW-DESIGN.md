@@ -1,7 +1,7 @@
 # Song view: left to right, beside Arrange, with automation lanes
 
 **Status:** design only, 21 Dec 2026. Drafted by Opus, reviewed by the lead (Fable) the same day. Nothing is built. The owner decides section 9's list before any stage starts.
-**Mockups:** https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (computer and folded phone).
+**Mockups:** https://claude.ai/artifact/VeBR9YyhefEDqTEsNCbtv6 (computer and folded phone). Described board by board in `MOCKUPS-2026-12.md`.
 
 **Lead's review (21 Dec).**
 - **Agreed:** a second view of the same song, columns as song rows, command lanes before curves, canvas in its own file.
