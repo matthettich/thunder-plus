@@ -31387,12 +31387,13 @@ function masterShareWarn(p){
    a block new to this track, or shared between the master and the tracks, comes in as its own copy (blockMixed, masterUniq); a cell that empties loses its mute. Returns the block written, which may be the copy.
      o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
      o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
-     o.raw   no bus or unique check: the caller has made sure (rows moving within one track), or see sxApply */
+     o.raw   no bus or unique check: the caller has made sure (rows moving within one track; sxApply with UNIQUE PER TRACK off)
+     o.quiet no message about a copy: the caller says it in its own (sxApply) */
 function songSet(y, t, v, o = {}){
   if (v >= 0 && !o.raw){
     if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
     if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
-      setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
+      if (!o.quiet) setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
         : `Block ${hp(songShown(was))} is also used ${blockOnMaster(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMaster(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
   S.song[y][t] = v;
   if (typeof o.mute === 'boolean') setBlockMute(y, t, o.mute); else if (v < 0 && o.mute !== 'keep') setBlockMute(y, t, false);
@@ -39771,8 +39772,9 @@ function sxEnd(e){
   sxAim(d, e); sxApply(d);
 }
 function sxSelToast(){ const r = selRect(), n = sxCols(r).length * (r.y1 - r.y0 + 1); toast(`${n} cell${n > 1 ? 's' : ''} selected · drag to move, Alt-drag to copy, right-click for more`); }
-// Blocks land where they were dropped: a move takes them away from where they were, a copy leaves them (copies use the
-// same phrases, like paste; Clone in the menu makes new ones). Empty cells in the selection don't wipe what's there.
+// Blocks land where they were dropped: a move takes them away from where they were, a copy leaves them. UNIQUE PER TRACK as
+// in paste (owner, 22 Dec): on a track that does not have it a block gets its own copy (one for all its repeats in the drag);
+// down its own track it stays the same block. Clone in the menu always makes new ones. Empty cells in the selection don't wipe what's there.
 function sxApply(d){
   if (!d.du && !d.dy) return;
   const p = sxDrop(d); if (p.err) return toast(p.err);
@@ -39780,14 +39782,21 @@ function sxApply(d){
   let ref = 0; for (let y = r.y0; y <= r.y1; y++) for (const t of p.cols){ const v = S.song[y][t]; if (v < 0) continue; if (t !== MT && busNo(sxT(sxU(t) + d.du), v)){ ref++; continue; } src.push([t, y, v, bmu(y, t)]); }   // (12 Nov, owner: a block with notes stays out of a bus)
   if (ref && !d.copy) return;   // (12 Nov, review) a MOVE with a refused block changes nothing: the block kept back sat where a neighbour was about to land and was overwritten (busNo has said why). A copy leaves its sources, so the rest still copies
   if (!src.length) return toast('Nothing to move: the selection is empty.');
-  const x0 = sxT(p.u0), x1 = sxT(p.u1), vac = d.copy ? [] : src.filter(q => q[0] !== MT).map(([t, y, v]) => [y, t, v]);
+  // vac: what each track held before the drop. A copy too: it may write over a source cell before it gets to the next one
+  const x0 = sxT(p.u0), x1 = sxT(p.u1), vac = src.filter(q => q[0] !== MT).map(([t, y, v]) => [y, t, v]);
+  const made = new Map(), own = new Map();   // "track:block" → what went there; the copies made → the block each is of
   songEdit(() => {
     if (!d.copy) for (const [t, y] of src) songSet(y, t, -1);
-    // raw: owner decision pending (22 Dec). A block dragged or Alt-dragged here onto another track stays SHARED, with UNIQUE PER TRACK on too, unlike every other way to copy one. To make it unique: delete raw:true
-    for (const [t, y, v, mu] of src) songSet(y + d.dy, sxT(sxU(t) + d.du), v, {raw:true, vac, mute:!!mu});
+    for (const [t, y, v, mu] of src){ const to = sxT(sxU(t) + d.du), k = to + ':' + v, w = made.has(k) ? made.get(k) : v;
+      const r = songSet(y + d.dy, to, w, {raw:!SX.uniq, vac, mute:!!mu, quiet:true}); made.set(k, r); if (r !== w) own.set(r, v); }
     selA = {x:x0, y:r.y0 + d.dy, v:'song'}; cs.song.x = x1; cs.song.y = r.y1 + d.dy; cTrack = x1 === MT ? cTrack : x1;
   });
-  toast(`${d.copy ? 'Copied' : 'Moved'} ${src.length} block${src.length > 1 ? 's' : ''} to ${x0 === MT ? 'MST' : 'track ' + d2(sxU(x0) + 1)} · row ${rS(r.y0 + d.dy, 3)}`);
+  const msg = `${d.copy ? 'Copied' : 'Moved'} ${src.length} block${src.length > 1 ? 's' : ''} to ${x0 === MT ? 'MST' : 'track ' + d2(sxU(x0) + 1)} · row ${rS(r.y0 + d.dy, 3)}`;
+  if (!own.size) return toast(msg);
+  // one message for both: a second toast would take the place of the first at once
+  const num = hp(songShown(own.keys().next().value)), n = own.size;
+  toastBrief('uniq', msg + ' · ' + (x0 === MT ? `the master column got its own cop${n > 1 ? 'ies' : 'y, ' + num}` : (n > 1 ? `${n} got their own copies` : `1 got its own copy, ${num}`)
+    + ([...own.values()].some(blockOnMaster) ? '' : ' (Settings → Editing → Unique patterns per track)')));
 }
 arrGrid.addEventListener('pointermove', sxMove);
 arrGrid.addEventListener('pointerup', sxEnd); arrGrid.addEventListener('pointercancel', sxEnd);
