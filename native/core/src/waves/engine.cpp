@@ -60,7 +60,7 @@ void VoicePool::allOff() { for (VoiceRow& r : rows) if (r.gate != 0) { r.gate = 
 static bool srOk(double sr) { return sr == sr && sr >= 8000 && sr <= 384000; }
 
 WavesEngine::WavesEngine(double sampleRate, const EngineOptions& o, Host* host)
-    : sr_(sampleRate), valid_(srOk(sampleRate)), host_(host), transport_(o.transport), quality_(o.quality), hosted_(o.hosted), voices_(o.maxVoices) {
+    : sr_(sampleRate), valid_(srOk(sampleRate)), host_(host), transport_(o.transport), quality_(o.quality), hosted_(o.hosted), songTempo_(o.songTempo), voices_(o.maxVoices) {
   if (!host_) { ownHost_.reset(new Host()); host_ = ownHost_.get(); }
   if (o.hasSeed) host_->seedN = js_to_uint32(o.seed);
   std::memset(busesL_, 0, sizeof busesL_); std::memset(busesR_, 0, sizeof busesR_);
@@ -259,7 +259,7 @@ PatchImpl* WavesEngine::swapPatch(PatchImpl* n) {
   PatchImpl* old = p_.release();
   if (old) old->letGo();                      // _reset(): the sequencers let their notes go (the old patch is freed by the control thread)
   p_.reset(n); p_->eng = this; cullDirty_ = true;
-  if (p_->hasT) { if (p_->tTempo) transport_.tempo = p_->tpart.tempo; if (p_->tLpb) transport_.lpb = p_->tpart.lpb; if (p_->tTicks) transport_.ticks = p_->tpart.ticks;
+  if (p_->hasT) { if (p_->tTempo && !songTempo_) transport_.tempo = p_->tpart.tempo;   /* F4 (EngineOptions::songTempo): under a host the song's tempo stays */ if (p_->tLpb) transport_.lpb = p_->tpart.lpb; if (p_->tTicks) transport_.ticks = p_->tpart.ticks;
     if (p_->tPpq) transport_.ppq = p_->tpart.ppq; if (p_->tStart) transport_.startN = p_->tpart.startN; if (p_->tPlaying) transport_.playing = p_->tpart.playing; }
   return old;
 }

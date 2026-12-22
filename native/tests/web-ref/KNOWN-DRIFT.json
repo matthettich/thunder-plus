@@ -1,23 +1,35 @@
 {
-  "chains-wiring-excerpt.js | function busPlan(){": {
-    "root": "9acc3c86bb028f3c",
-    "why": "Send / Receive pairs count as cables; the text after the function changed too"
-  },
-  "chains-wiring-excerpt.js |   function planChanged(){": {
-    "root": "dfc7e00561451d10",
-    "why": "calls busOwnCheck (the toast when a bus stops being one)"
+  "chains-wiring-excerpt.js |     const keepT = []; for (let t = 0; t < NT; t++) if (audible(t) && notes.some(": {
+    "root": "e3b0c44298fc1c14",
+    "why": "build 865: the song and part renders share renderPipe(); this line of the old renderOut is now inside it in another form (same tracks kept: tests/walk-song.test.js, render-walk.json)"
   },
   "chains-wiring-excerpt.js |     if (ev.type === 'chc'){ const b = buses[ev.track], n = b && b.chn, q = n && ": {
     "root": "f907cef532b490f1",
     "why": "KN1-KN8 sent to the chain beside BYP"
   },
+  "chains-wiring-excerpt.js |   function planChanged(){": {
+    "root": "dfc7e00561451d10",
+    "why": "calls busOwnCheck (the toast when a bus stops being one)"
+  },
+  "chains-wiring-excerpt.js |   function routeTrack(t, chain, fxOk){": {
+    "root": "9d423df4f496725b",
+    "why": "build 862 (F4): a node made during play takes the tempo playing now (bpmNow), not S.bpm. Native: commit's applyTransport sends the host's current tempo"
+  },
   "chains-wiring-excerpt.js | async function pass(evs, keep, N, sr, getB, lim, masterFx){": {
     "root": "7aeb56cbd27da109",
     "why": "render progress and CANCEL, the limiter latency asked for renders, a failed effect stops the render"
   },
+  "chains-wiring-excerpt.js | function busPlan(){": {
+    "root": "7c7114d4979603c6",
+    "why": "Send / Receive pairs count as cables; the text after the function changed too; build 863: the cable walks are the shared patch core's (patchAdj / patchReachFrom / patchTrackOuts), same answers (tests/patch-core.test.js; the native bus fixture is byte-identical)"
+  },
+  "chains-wiring-excerpt.js | function chainsNode(ac, track, patch, tempo, cid){": {
+    "root": "37e68b8e7ead2c75",
+    "why": "build 862 (F4): an offline render's node gets tempo and playing in its processor options (the first transport message could land after block 0). Native: ChainsHost::commit applies the song's transport before the first block (test_patch_tempo (f))"
+  },
   "chains-worklet.js": {
-    "root": "13a1241ed995f93c",
-    "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed"
+    "root": "8d113d4e92f58d77",
+    "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed; build 862 (F4): the songTempo option (ThunderChains has it on: a patch load keeps the tempo) and the `tempo` flag on module definitions; native twin: chains::EngineOptions::songTempo, test_patch_tempo; build 864: the shared cores are generated from index.html (text moved, same numbers: 260 hashes equal), the unused BytebeatCore removed"
   },
   "core-processor.js": {
     "root": "4100f9e50d79a9ca",
@@ -28,7 +40,7 @@
     "why": "a comment added after the line; same code"
   },
   "seq-core.js": {
-    "root": "d91f1d5c85d83f5c",
-    "why": "build 833: SPACE cap 0.90; build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned"
+    "root": "21a5102c2c32c343",
+    "why": "build 833: SPACE cap 0.90; build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned; build 863: busPlan's cable walks are copies of the page's patch core (CORE_REV 57ey9s), same answers"
   }
 }

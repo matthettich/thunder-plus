@@ -3,12 +3,12 @@
 // index.html and run in a vm, with arrFollowPage (the rules about hands on Arrange, FOLLOW off, the minute) around it. Source pins: followPlay's page() uses the same rule.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const rule = cut(/const ARR_AHEADS = \[[\s\S]*?\nconst ARR_KEEP = 4;[\s\S]*?\nfunction arrPageTop\(top, VR, row, len, keep = -1, end = len - 1\)\{[\s\S]*?\n\}\n/, 'arrPageTop');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const P = (() => { const c = { clamp, localStorage: { getItem: () => null, setItem() {} }, arrSig: '', draw() {} }; vm.createContext(c); vm.runInContext(rule + '\nthis.f = arrPageTop; this.AH = () => arrAhead; this.KP = ARR_KEEP; this.set = i => setArrAhead(i);', c); return c; })();
+const P = (() => { const c = { clamp, localStorage: { getItem: () => null, setItem() {} }, arrSig: '', draw() {} }; vm.createContext(c); vm.runInContext(EDIT + rule + '\nthis.f = arrPageTop; this.AH = () => arrAhead; this.KP = ARR_KEEP; this.set = i => setArrAhead(i);', c); return c; })();
 const pt = (top, VR, row, len = 256, keep = -1, end = len - 1) => P.f(top, VR, row, len, keep, end);
 
 test('the setting: 16 rows look-ahead by default, 4 rows kept; the choices are 4 8 12 16 24 32', () => { assert.equal(P.AH(), 16); assert.equal(P.KP, 4); P.set(1); assert.equal(P.AH(), 8, 'index 1 is 8 rows (the rest of this file tests the old 8)'); P.set(99); assert.equal(P.AH(), 32); P.set(-5); assert.equal(P.AH(), 4); P.set(1); });

@@ -4,7 +4,7 @@
 // The end-to-end run in a real page (the key, both sequencers while playing, undo) is opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); assert.ok(i >= 0 && j > i, 'moved: ' + a); return src.slice(i, j); };
 const line = a => { const i = src.indexOf(a); assert.ok(i >= 0, 'moved: ' + a); return src.slice(i, src.indexOf('\n', i)); };
@@ -116,7 +116,7 @@ test('a track with nothing on it: nothing changes (changed is false), the song i
 });
 
 // ---------- resetTrack(): the real function, one undo step, the live calls ----------
-const undoCode = line('const undo = {past:[]') + '\n' + line('const UNDO_MAX = ') + '\n' + line('function undoTrim(){') + '\n' + cut('function snap(){', 'const vUndo = ');   // (undoTrim: the byte budget, build 695)
+const undoCode = line('const undo = {past:[]') + '\n' + line('const UNDO_MAX = ') + '\n' + line('function undoTrim(){') + '\n' + line('function undoPush(') + '\n' + cut('function snap(){', 'const vUndo = ');   // (undoTrim: the byte budget, build 695)
 const trkCode = line('const TRK_SCREENS = ');
 const liveCode = cut('function resetTrackFocus(){', '/* ---------- mastering on the master bus');
 function liveVm(S, o = {}) {
@@ -127,7 +127,7 @@ function liveVm(S, o = {}) {
     mixChanged: () => { log.mix++; c.saveS(); }, fxChanged: t => { log.fx.push(t); c.saveS(); }, chApi: () => null, chainsPush: () => { log.chains++; }, dkChnSig: 'x', perfLive: { init: true }, perfPush: () => { log.perf++; },
     saveS: () => { log.saves++; c.snap(); }, tp: { core: !!o.core }, core: { mir: {}, ready: !!o.core, sT: 7 }, coreOps: x => x, coreDiff: () => (o.core ? [['song', null, 1]] : []), corePost: m => log.core.push(plain(m)), arrSig: 'a', dkFbSig: 'b', draw: () => { log.draws++; } };
   vm.createContext(c);
-  vm.runInContext(trkCode + '\n' + freshMixCode + '\n' + undoCode + '\n' + dataCode + '\n' + liveCode + '\nthis.resetTrack = resetTrack; this.resetTrackHere = resetTrackHere; this.resetTrackFocus = resetTrackFocus; this.undo = undo; this.snap = snap;', c);
+  vm.runInContext(EDIT + trkCode + '\n' + freshMixCode + '\n' + undoCode + '\n' + dataCode + '\n' + liveCode + '\nthis.resetTrack = resetTrack; this.resetTrackHere = resetTrackHere; this.resetTrackFocus = resetTrackFocus; this.undo = undo; this.snap = snap;', c);
   c.undo.cur = JSON.stringify(c.S); c.log = log; return c;
 }
 const settle = () => new Promise(r => setTimeout(r, 0));

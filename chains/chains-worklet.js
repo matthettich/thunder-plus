@@ -240,7 +240,7 @@ const Clouds = effect('clouds', 1, { mode:[0,0,3,1], lofi:[0,0,1,1], freeze:[0,0
 
 /* ── control ──────────────────────────────────────────────────────────────── */
 const LFO = {
-  type:'lfo', scope:'mono', cost:.3,
+  type:'lfo', scope:'mono', cost:.3, tempo:'sync',
   inputs:{ reset:'gate' }, outputs:{ out:'cv' },
   params:{ rate:[1,.02,40,.01], sync:[0,0,1,1], shape:[0,0,4,1], depth:[.5,0,1,.01] },
   create:() => ({ phase:0, r:0, held:0, R:rng(nextSeed()) }),
@@ -357,7 +357,7 @@ const NoiseSrc = {
 /* Repeat: beat repeat, reverse and tape stop. It keeps the last 4 s; while Hold is on (or the Gate input is high)
    it loops the note-value slice it caught, each pass Decay quieter and Pitch lower, or slows to a stop. */
 const Repeat = {
-  type:'repeat', scope:'mono', cost:.15,
+  type:'repeat', scope:'mono', cost:.15, tempo:true,
   inputs:{ in:'audio', inR:'audio', gate:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:{ hold:[0,0,1,1], mode:[0,0,2,1], div:[3,0,9,1], decay:[0,0,1,.01], pitch:[0,-12,0,.1], mix:[1,0,1,.01] },
   create(sr){ const n = Math.round(sr * 4); return { L:new Float32Array(n), R:new Float32Array(n), w:0, on:false, at:0, len:1, pos:0, pass:0, sp:1, fade:0 }; },
@@ -417,7 +417,7 @@ const TrackIn = {
    Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo. */
 const RS_BARS = [1, 2, 4, 8], RS_SLICES = [0, 4, 8, 16, 32];
 const Resample = {
-  type:'resample', scope:'mono', cost:.03,
+  type:'resample', scope:'mono', cost:.03, tempo:true,
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ rec:[0,0,1,1], bars:[1,0,3,1], pad:[7,0,31,1], slices:[3,0,4,1] },
   create:() => ({ t:0, sn:-1, arm:false, done:false, L:null, R:null, n:0, len:0 }),
@@ -700,6 +700,7 @@ const TransientFx = effect('transient', 26, { att:[0.5,-1,1,.01], sus:[0,-1,1,.0
 /* Trance gate, original code. */
 const TgateFx = effect('tgate', 27, { div:[2,0,5,1], pat:[4,0,8,1], len:[0.6,0.05,1,.01], depth:[1,0,1,.01], smooth:[3,0.5,30,.01] },
   (p, ctx) => [(ctx.transport.tempo / 60 / [0.125,0.16666667,0.25,0.33333333,0.5,1][(p.div | 0)]), p.len, p.depth, p.smooth, [65535,21845,43690,18761,22235,54749,4879,4353,5193][(p.pat | 0)], 16, (ctx.transport.startN || 0), 0], 0.1);
+TgateFx.tempo = true;   // (TEMPO FLAG: its steps are note values)
 /* Multiband squash, original code. */
 const OttFx = effect('ott', 28, { depth:[0.5,0,1,.01], time:[0.4,0,1,.01], lo:[0,-12,12,.01], mid:[0,-12,12,.01], hi:[0,-12,12,.01], out:[0,-12,12,.01] },
   (p, ctx) => [p.depth, p.time, p.lo, p.mid, p.hi, p.out], 1.2);
@@ -938,7 +939,7 @@ const Meta = {
 
 /* Phaser: swept all-pass stages through an LFO or the CV input. */
 const Phaser = {
-  type:'phaser', scope:'mono', cost:.4,
+  type:'phaser', scope:'mono', cost:.4, tempo:'sync',
   inputs:{ in:'audio', inR:'audio', cv:'cv' }, outputs:{ out:'audio', outR:'audio' },   // stereo (owner, 19 Oct): In R optional, one sweep
   params:{ rate:[.3,0,1,.01], depth:[.5,0,1,.01], feedback:[.4,0,1,.01], stages:[4,2,8,2], mix:[.5,0,1,.01], sync:[0,0,1,1] },
   create:() => ({ ph:0, z:new Float32Array(8), fb:0, zR:new Float32Array(8), fbR:0 }),
@@ -965,6 +966,10 @@ const Phaser = {
    (the engine counts transport starts in transport.startN). */
 const DIV_BEATS = [.0625, .125, 1 / 6, .25, 1 / 3, .5, 1, 2, 4, 8];
 const divBeats = v => DIV_BEATS[clamp(v | 0, 0, DIV_BEATS.length - 1)];
+/* TEMPO FLAG (F4): a module whose sound follows the song's tempo says so on its definition, `tempo`: true (always: a clock, a sequencer, the beat effects), or the
+   name of the parameter that turns it on (above 0: 'sync' on an LFO or a delay, the Filter's LFO depth, the drum machine's delay). The host reads it to know
+   which rendered pads to render again when the tempo changes (index.html, wvTempoDoc); tests/patch-tempo.test.js renders every module at two tempos and
+   fails when one that differs has no flag. A new module that reads ctx.transport.tempo needs it. */
 const restarted = (st, ctx) => { const n = ctx.transport.startN || 0; if (st.sn !== n){ st.sn = n; return true; } return false; };
 
 /* Stereo width (mid/side) with a bass-mono control. In R is optional (mono up to stereo). */
@@ -988,7 +993,7 @@ const Width = {
 /* Tempo-synced ping-pong delay (or free time). In R is optional. */
 const PP_DIVS = [['1/16', .25], ['1/8T', 1 / 3], ['1/8', .5], ['1/4T', 2 / 3], ['1/4', 1], ['1/2', 2], ['1 bar', 4]];
 const PingPong = {
-  type:'pingpong', scope:'mono', cost:.7,
+  type:'pingpong', scope:'mono', cost:.7, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ div:[4,0,PP_DIVS.length - 1,1], sync:[1,0,1,1], time:[.3,.02,1.5,.001], fb:[.4,0,1,.01], tone:[.5,0,1,.01], mix:[.3,0,1,.01] },
   create(){
@@ -1407,7 +1412,7 @@ const Logic = {
 };
 
 const Steps = {
-  type:'steps', scope:'mono', cost:.05,
+  type:'steps', scope:'mono', cost:.05, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ out:'cv', gate:'gate' },
   params:{ div:[3,0,9,1], len:[8,1,8,1], glide:[0,0,1,.01], depth:[1,0,1,.01],
     s1:[0,-1,1,.01], s2:[0,-1,1,.01], s3:[0,-1,1,.01], s4:[0,-1,1,.01], s5:[0,-1,1,.01], s6:[0,-1,1,.01], s7:[0,-1,1,.01], s8:[0,-1,1,.01] },
@@ -1430,7 +1435,7 @@ const Steps = {
 /* Clock: a gate every note value (with swing on every second one) and a ramp that rises 0→1 across each one.
    The ramp, patched into a slider, scans it in time with the song: the tempo-synced ramp trick. */
 const Clock = {
-  type:'clock', scope:'mono', cost:.03,
+  type:'clock', scope:'mono', cost:.03, tempo:true,
   inputs:{ reset:'gate' }, outputs:{ gate:'gate', ramp:'cv', bar:'cv' },
   params:{ div:[3,0,9,1], swing:[0,0,.75,.01], width:[.5,.05,.95,.01], bars:[1,1,16,1] },
   create:() => ({ ph:0, n:0, bp:0, r:0, sn:-1 }),
@@ -2001,7 +2006,7 @@ const Divider = {
 function eucHit(k, rot, S, H){ const j = (((k - rot) % S) + S) % S; return H > 0 && ((j * H) % S) < H; }
 function eucFirst(k, rot, S, H){ for (let j = 0; j < S; j++) if (eucHit(j, rot, S, H)) return j === ((k % S) + S) % S; return false; }
 const Euclid = {
-  type:'euclid', scope:'mono', cost:.02,
+  type:'euclid', scope:'mono', cost:.02, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ gate:'gate', accent:'gate' },
   params:{ steps:[16,1,32,1], hits:[5,0,32,1], rot:[0,0,31,1], div:[3,0,9,1], len:[.5,.05,.95,.01] },
   create:() => ({ step:-1, ph:1, lc:0, lr:0, sn:undefined }),
@@ -2052,7 +2057,7 @@ const Dimension = {
    and wobble with Wow. Moving Time bends the pitch, as turning the knob on the pedal does. Age adds hiss and
    murk. Sync locks the time to a note value at the song tempo. */
 const BBD = {
-  type:'bbd', scope:'mono', cost:.15,
+  type:'bbd', scope:'mono', cost:.15, tempo:'sync',
   inputs:{ in:'audio', inR:'audio', time:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ time:[.3,.02,.9,.001], sync:[0,0,1,1], div:[2,0,6,1], fb:[.45,0,1.1,.01], tone:[.5,0,1,.01], wow:[.25,0,1,.01], age:[.2,0,1,.01], mix:[.35,0,1,.01] },
   create(sr){ return { b:new Float32Array(Math.ceil(sr * 1.3) + 4), w:0, d:-1, lp1:0, lp2:0, hp:0, ph:0, ph2:0, fb:0, r:rng(nextSeed()), nz:0 }; },
@@ -2135,62 +2140,6 @@ const Harmonizer = {
   }
 };
 
-/* ---------- Blip voice (original code) ----------
-   A minimal electronic drum voice in the spirit of the classic generative "blip" grooveboxes: a parabolic tone with
-   a kick (a fast pitch drop), FM, ring mod, a little noise and click, an exponential decay, drive, a bipolar filter
-   (left of centre low-pass, right high-pass) and a grain stutter (the hit repeated, each quieter). Self-contained:
-   it is copied as text into the pads' engine and into the …chains/…waves worklets. Mono. */
-class BlipVoice {
-  constructor(sr){ this.sr = sr; this.p = BlipVoice.defaults(); this.reset(); }
-  static defaults(){
-    return {pitch:180, kick:0.4, kickT:35, fm:0, fmR:1.5, ring:0, ringF:300, noise:0, click:0.2, atk:0.5, decay:220, drive:0, filt:0, res:0.2, grain:0, grainT:60, vel:1};
-  }
-  reset(){ this.on = false; this.t = 0; this.ph = 0; this.mph = 0; this.rph = 0; this.lp = 0; this.bp = 0; this.rnd = 7777; this.g = 0; this.rep = 0; this.rg = 1; }
-  set(o){ this.p = Object.assign(BlipVoice.defaults(), o || {}); }
-  trig(vel){ this.on = true; this.t = 0; this.ph = 0; this.mph = 0; this.rep = 0; this.rg = vel == null ? 1 : vel; this.v0 = this.rg; }
-  // Adds (does not write) samples [a, b) of the voice into out, times gain g.
-  render(out, a, b, g){
-    if (!this.on) return;
-    const p = this.p, sr = this.sr, inv = 1 / sr, kd = Math.exp(-inv * 1000 / Math.max(1, p.kickT)), ad = Math.exp(-inv * 1000 * 6.9 / Math.max(2, p.decay));
-    const atk = Math.max(1, p.atk / 1000 * sr), fmI = p.fm * 8, dr = p.drive * 8, dn = dr ? 1 / Math.tanh(dr) : 1;
-    const filt = Math.max(-1, Math.min(1, p.filt)), fc = filt < 0 ? 20000 * Math.pow(0.004, -filt) : 20 * Math.pow(400, filt);
-    const q = 2 - 1.95 * Math.max(0, Math.min(1, p.res)), gT = Math.max(5, p.grainT) / 1000 * sr, rc = Math.sqrt(q / 2);   // rc: resonance doesn't jump the level
-    // FIX (sweep, 4 Nov): the filter blew up (a crackle at ~8× full scale) with Filter near HP 8 kHz or a nearly open LP and
-    // little Resonance: this state-variable filter is only stable for f² + 2fq < 4, so f stops just under that
-    const f = Math.min(2 * Math.sin(Math.PI * Math.min(0.45, fc / sr)), 0.98 * (Math.sqrt(q * q + 4) - q));
-    for (let i = a; i < b; i++){
-      const t = this.t;
-      // grain: the hit starts again every Grain time, each repeat quieter
-      if (p.grain >= 1 && this.rep < (p.grain | 0) && t >= gT * (this.rep + 1)){ this.rep++; this.rg = this.v0 * Math.pow(0.72, this.rep); this.ke = 1; this.env = 0; this.ph = 0; }
-      if (t === 0){ this.ke = 1; this.env = 0; }
-      const tl = t - this.rep * gT;
-      // envelope: linear attack, then exponential decay
-      this.env = tl < atk ? tl / atk : this.env * ad;
-      this.ke *= kd;
-      const kk = p.kick * 5 * this.ke, hz = kk > 1e-4 ? p.pitch * Math.exp(kk * 0.6931471805599453) : p.pitch;
-      // FM: a sine at fmR × pitch modulates the phase
-      this.ph += hz * inv; if (this.ph >= 1) this.ph -= Math.floor(this.ph);
-      let pm = this.ph;
-      if (fmI > 0){ this.mph += hz * p.fmR * inv; if (this.mph >= 1) this.mph -= Math.floor(this.mph); pm += fmI * Math.sin(2 * Math.PI * this.mph) * this.env * 0.159; }
-      const x0 = pm - Math.floor(pm), u = x0 < 0.5 ? 2 * x0 : 2 * x0 - 1;
-      let y = (x0 < 0.5 ? 4 : -4) * u * (1 - u);   // parabolic arcs: a sine with a little more edge
-      // ring mod: depth from tremolo to metal
-      if (p.ring > 0){ this.rph += p.ringF * inv; if (this.rph >= 1) this.rph -= Math.floor(this.rph); y *= 1 - p.ring + p.ring * Math.sin(2 * Math.PI * this.rph); }
-      // noise and click
-      this.rnd = (this.rnd * 1664525 + 1013904223) >>> 0; const nz = this.rnd / 2147483648 - 1;
-      y = y * (1 - p.noise * 0.7) + nz * p.noise;
-      if (tl < sr * 0.0015) y += p.click * (1 - tl / (sr * 0.0015)) * (nz * 0.5 + 0.8);
-      y *= this.env * this.rg;
-      if (dr) y = Math.tanh(y * dr) * dn;
-      // bipolar state-variable filter
-      if (filt !== 0){ const hp = y - this.lp - q * this.bp; this.bp += f * hp; this.lp += f * this.bp; if (!(Math.abs(this.lp) < 1e3)){ this.lp = this.bp = 0; } y = (filt < 0 ? this.lp : hp) * rc; }
-      out[i] += y * g * 0.8;
-      this.t++;
-      if (this.env < 1e-5 && tl > atk && (p.grain < 1 || this.rep >= (p.grain | 0))){ this.on = false; break; }
-    }
-  }
-}
-
 /* ── Blip drum and Life (added Oct 2026, original code) ──────────────────────────────────────────────────────
    Blip drum: eight BlipVoices, one per trigger input, edited as bar charts (one bar per voice) in the editor.
    Life: Conway's Game of Life (and four relatives) on a 16 × 8 grid that wraps at its edges. A playhead sweeps the
@@ -2207,10 +2156,10 @@ const bdParams = () => {
   return P;
 };
 const BlipDrum = {
-  type:'blipdrum', scope:'mono', cost:.25,
+  type:'blipdrum', scope:'mono', cost:.25, tempo:'dly',
   inputs:{ t1:'gate', t2:'gate', t3:'gate', t4:'gate', t5:'gate', t6:'gate', t7:'gate', t8:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:bdParams(),
-  create(sr){ return { v:Array.from({length:8}, () => new BlipVoice(sr)), lg:new Uint8Array(8), buf:new Float32Array(128), d:new Float32Array(Math.ceil(sr * 2.2) + 4), dw:0, lp:[0, 0], lph:0, hit:new Float32Array(8) }; },
+  create(sr){ return { v:Array.from({length:8}, () => new BlipVoice(sr, 2)), lg:new Uint8Array(8), buf:new Float32Array(128), d:new Float32Array(Math.ceil(sr * 2.2) + 4), dw:0, lp:[0, 0], lph:0, hit:new Float32Array(8) }; },
   process(st, io, ctx){
     const p = io.p, n = ctx.block, sr = ctx.sr, oL = io.out.out, oR = io.out.outR, B = st.buf;
     oL.fill(0); oR.fill(0);
@@ -2268,7 +2217,7 @@ function lifeStep(st, p, W){
   st.fire = f; st.cnt = c;
 }
 const Life = {
-  type:'life', scope:'mono', cost:.02,
+  type:'life', scope:'mono', cost:.02, tempo:true,
   inputs:{ clock:'gate', reset:'gate' }, outputs:{ g1:'gate', g2:'gate', g3:'gate', g4:'gate', g5:'gate', g6:'gate', g7:'gate', g8:'gate', any:'gate', count:'cv' },
   params:lifeParams(),
   create:() => ({ cur:new Uint16Array(8), prev:new Uint16Array(8), x:-1, ph:1, gen:0, lc:0, lr:0, sn:undefined, sig:'', fire:0, cnt:0 }),
@@ -2305,11 +2254,97 @@ const Life = {
   show(st){ return [st.x, st.gen, ...st.cur]; }
 };
 
+/* Resonator: chord-tuned resonators (see ResonCore). */
+const Reson = {
+  type:'reson', scope:'mono', cost:.06,
+  inputs:{ in:'audio', inR:'audio', note:'cv' }, outputs:{ out:'audio', outR:'audio' },
+  params:{ note:[48, 24, 96, 1], chord:[3, 0, 11, 1], mode:[0, 0, 1, 1], decay:[.5, 0, 1, .01], bright:[.6, 0, 1, .01], spread:[.5, 0, 1, .01], mix:[.5, 0, 1, .01] },
+  create:sr => ({ r:new ResonCore(sr), pp:{} }),
+  process(st, io, ctx){
+    const L = io.out.out, R = io.out.outR, p = io.p, q = st.pp; L.set(io.in.in); R.set(inR(io));
+    // Note CV (0.5 = A4, 0.125 per octave) sets the pitch; then the knob transposes it from C3
+    q.note = linked(io, 'note') ? 69 + (io.in.note[0] - .5) * 96 + (p.note - 48) : p.note; q.chord = p.chord; q.mode = p.mode; q.decay = p.decay; q.bright = p.bright; q.spread = p.spread; q.mix = p.mix;
+    st.r.process(L, R, ctx.block, q);
+  }
+};
+
+/* Degrade: lo-fi crush and a noise floor (see DegradeCore). Rate is 0–1 here: 300 Hz × 160^rate, the top is off. */
+const Degrade = {
+  type:'degrade', scope:'mono', cost:.06,
+  inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
+  params:{ bits:[24, 1, 24, .1], rate:[1, 0, 1, .001], noise:[.15, 0, 1, .01], color:[.3, 0, 1, .01], follow:[.6, 0, 1, .01], dry:[0, 0, 1, .01], wet:[1, 0, 1, .01] },
+  create:sr => ({ d:new DegradeCore(sr), pp:{} }),
+  process(st, io, ctx){
+    const L = io.out.out, R = io.out.outR, p = io.p, q = st.pp; L.set(io.in.in); R.set(inR(io));
+    q.bits = p.bits; q.rate = p.rate >= .999 ? 48000 : 300 * Math.pow(160, p.rate); q.noise = p.noise; q.color = p.color; q.follow = p.follow; q.dry = p.dry; q.wet = p.wet;
+    st.d.process(L, R, ctx.block, q);
+  }
+};
+
+/* ---------- the DSP cores the page has too, so …chains, …waves and the pads get the same ones as modules (Blip drum, Degrade,
+   Resonator, Pitch delay / reverb, Flex, Step gate, Retrigger, Bytebeat, Chaos): generated, never edited here ---------- */
+// ===== BEGIN GENERATED by tools/make-fx-cores.mjs from index.html: do not edit here, edit index.html and run `node tools/make-fx-cores.mjs` =====
+/* ---------- Blip voice (original code) ----------
+   A minimal electronic drum voice in the spirit of the classic generative "blip" grooveboxes: a parabolic tone with
+   a kick (a fast pitch drop), FM, ring mod, a little noise and click, an exponential decay, drive, a bipolar filter
+   (left of centre low-pass, right high-pass) and a grain stutter (the hit repeated, each quieter). Self-contained:
+   it is copied as text into the pads' engine and into the chains/waves worklets. Mono.
+   decMin: the shortest Decay in ms. The pads go down to 1; the Blip drum module passes 2, the floor its patches were made with. */
+class BlipVoice {
+  constructor(sr, decMin = 1){ this.sr = sr; this.decMin = decMin; this.p = BlipVoice.defaults(); this.reset(); }
+  static defaults(){
+    return {pitch:180, kick:0.4, kickT:35, fm:0, fmR:1.5, ring:0, ringF:300, noise:0, click:0.2, atk:0.5, decay:220, drive:0, filt:0, res:0.2, grain:0, grainT:60, vel:1};
+  }
+  reset(){ this.on = false; this.t = 0; this.ph = 0; this.mph = 0; this.rph = 0; this.lp = 0; this.bp = 0; this.rnd = 7777; this.g = 0; this.rep = 0; this.rg = 1; }
+  set(o){ this.p = Object.assign(BlipVoice.defaults(), o || {}); }
+  trig(vel){ this.on = true; this.t = 0; this.ph = 0; this.mph = 0; this.rep = 0; this.rg = vel == null ? 1 : vel; this.v0 = this.rg; }
+  // Adds (does not write) samples [a, b) of the voice into out, times gain g.
+  render(out, a, b, g){
+    if (!this.on) return;
+    const p = this.p, sr = this.sr, inv = 1 / sr, kd = Math.exp(-inv * 1000 / Math.max(1, p.kickT)), ad = Math.exp(-inv * 1000 * 6.9 / Math.max(this.decMin, p.decay));
+    const atk = Math.max(1, p.atk / 1000 * sr), fmI = p.fm * 8, dr = p.drive * 8, dn = dr ? 1 / Math.tanh(dr) : 1;
+    const filt = Math.max(-1, Math.min(1, p.filt)), fc = filt < 0 ? 20000 * Math.pow(0.004, -filt) : 20 * Math.pow(400, filt);
+    const q = 2 - 1.95 * Math.max(0, Math.min(1, p.res)), gT = Math.max(5, p.grainT) / 1000 * sr, rc = Math.sqrt(q / 2);   // rc: resonance doesn't jump the level
+    // FIX (sweep, 4 Nov): the filter blew up (a crackle at ~8× full scale) with Filter near HP 8 kHz or a nearly open LP and
+    // little Resonance: this state-variable filter is only stable for f² + 2fq < 4, so f stops just under that
+    const f = Math.min(2 * Math.sin(Math.PI * Math.min(0.45, fc / sr)), 0.98 * (Math.sqrt(q * q + 4) - q));
+    for (let i = a; i < b; i++){
+      const t = this.t;
+      // grain: the hit starts again every Grain time, each repeat quieter
+      if (p.grain >= 1 && this.rep < (p.grain | 0) && t >= gT * (this.rep + 1)){ this.rep++; this.rg = this.v0 * Math.pow(0.72, this.rep); this.ke = 1; this.env = 0; this.ph = 0; }
+      if (t === 0){ this.ke = 1; this.env = 0; }
+      const tl = t - this.rep * gT;
+      // envelope: linear attack, then exponential decay
+      this.env = tl < atk ? tl / atk : this.env * ad;
+      this.ke *= kd;
+      const kk = p.kick * 5 * this.ke, hz = kk > 1e-4 ? p.pitch * Math.exp(kk * 0.6931471805599453) : p.pitch;
+      // FM: a sine at fmR × pitch modulates the phase
+      this.ph += hz * inv; if (this.ph >= 1) this.ph -= Math.floor(this.ph);
+      let pm = this.ph;
+      if (fmI > 0){ this.mph += hz * p.fmR * inv; if (this.mph >= 1) this.mph -= Math.floor(this.mph); pm += fmI * Math.sin(2 * Math.PI * this.mph) * this.env * 0.159; }
+      const x0 = pm - Math.floor(pm), u = x0 < 0.5 ? 2 * x0 : 2 * x0 - 1;
+      let y = (x0 < 0.5 ? 4 : -4) * u * (1 - u);   // parabolic arcs: a sine with a little more edge
+      // ring mod: depth from tremolo to metal
+      if (p.ring > 0){ this.rph += p.ringF * inv; if (this.rph >= 1) this.rph -= Math.floor(this.rph); y *= 1 - p.ring + p.ring * Math.sin(2 * Math.PI * this.rph); }
+      // noise and click
+      this.rnd = (this.rnd * 1664525 + 1013904223) >>> 0; const nz = this.rnd / 2147483648 - 1;
+      y = y * (1 - p.noise * 0.7) + nz * p.noise;
+      if (tl < sr * 0.0015) y += p.click * (1 - tl / (sr * 0.0015)) * (nz * 0.5 + 0.8);
+      y *= this.env * this.rg;
+      if (dr) y = Math.tanh(y * dr) * dn;
+      // bipolar state-variable filter
+      if (filt !== 0){ const hp = y - this.lp - q * this.bp; this.bp += f * hp; this.lp += f * this.bp; if (!(Math.abs(this.lp) < 1e3)){ this.lp = this.bp = 0; } y = (filt < 0 ? this.lp : hp) * rc; }
+      out[i] += y * g * 0.8;
+      this.t++;
+      if (this.env < 1e-5 && tl > atk && (p.grain < 1 || this.rep >= (p.grain | 0))){ this.on = false; break; }
+    }
+  }
+}
 /* ---------- Degrade (original code) ----------
    A lo-fi / degrade processor after the classic tracker "lofi" plugins: bit crush (Bits, continuous), sample-rate
    reduction (Rate, sample and hold), and a noise floor (Noise, Colour from white to dark, Follow: how much the hiss
    tracks the sound's level, so silence stays clean). Dry and Wet are separate. Self-contained: one copy each in the
-   pads' engine, the track-FX worklet and the …chains/…waves worklets. In place, stereo. */
+   pads' engine, the track-FX worklet and the chains/waves worklets. In place, stereo. */
 class DegradeCore {
   constructor(sr){ this.sr = sr; this.ph = 1; this.hl = 0; this.hr = 0; this.nl = 0; this.nr = 0; this.env = 0; this.s = 0x2545f491; }
   static defaults(){ return {bits:16, rate:48000, noise:0.15, color:0.3, follow:0.6, dry:0, wet:1}; }
@@ -2339,13 +2374,12 @@ class DegradeCore {
     }
   }
 }
-
 /* ---------- Resonator (original code) ----------
    Tuned resonators that ring at a note and a chord: up to five feedback delay lines (Karplus–Strong style), each
    tuned to a chord tone above Note, with a damping filter in the loop (Bright) and a decay time (Decay). String rings
    with every harmonic; Tube (negative feedback) only the odd ones, hollow like a pipe. Spread places the voices
    across the stereo field. The input excites them all; Mix blends with the dry sound. Self-contained: one copy each
-   in the pads' engine, the track-FX worklet and the …chains/…waves worklets. In place, stereo. */
+   in the pads' engine, the track-FX worklet and the chains/waves worklets. In place, stereo. */
 class ResonCore {
   constructor(sr){ this.sr = sr; this.v = []; for (let i = 0; i < 5; i++) this.v.push({ b:new Float32Array(Math.ceil(sr / 20) + 4), w:0, lp:0, dc:0, dx:0 }); this.sig = ''; }
   static defaults(){ return {note:48, chord:3, decay:0.5, bright:0.6, mode:0, spread:0.5, mix:0.5}; }
@@ -2379,36 +2413,6 @@ class ResonCore {
     }
   }
 }
-
-/* Resonator: chord-tuned resonators (see ResonCore). */
-const Reson = {
-  type:'reson', scope:'mono', cost:.06,
-  inputs:{ in:'audio', inR:'audio', note:'cv' }, outputs:{ out:'audio', outR:'audio' },
-  params:{ note:[48, 24, 96, 1], chord:[3, 0, 11, 1], mode:[0, 0, 1, 1], decay:[.5, 0, 1, .01], bright:[.6, 0, 1, .01], spread:[.5, 0, 1, .01], mix:[.5, 0, 1, .01] },
-  create:sr => ({ r:new ResonCore(sr), pp:{} }),
-  process(st, io, ctx){
-    const L = io.out.out, R = io.out.outR, p = io.p, q = st.pp; L.set(io.in.in); R.set(inR(io));
-    // Note CV (0.5 = A4, 0.125 per octave) sets the pitch; then the knob transposes it from C3
-    q.note = linked(io, 'note') ? 69 + (io.in.note[0] - .5) * 96 + (p.note - 48) : p.note; q.chord = p.chord; q.mode = p.mode; q.decay = p.decay; q.bright = p.bright; q.spread = p.spread; q.mix = p.mix;
-    st.r.process(L, R, ctx.block, q);
-  }
-};
-
-/* Degrade: lo-fi crush and a noise floor (see DegradeCore). Rate is 0–1 here: 300 Hz × 160^rate, the top is off. */
-const Degrade = {
-  type:'degrade', scope:'mono', cost:.06,
-  inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
-  params:{ bits:[24, 1, 24, .1], rate:[1, 0, 1, .001], noise:[.15, 0, 1, .01], color:[.3, 0, 1, .01], follow:[.6, 0, 1, .01], dry:[0, 0, 1, .01], wet:[1, 0, 1, .01] },
-  create:sr => ({ d:new DegradeCore(sr), pp:{} }),
-  process(st, io, ctx){
-    const L = io.out.out, R = io.out.outR, p = io.p, q = st.pp; L.set(io.in.in); R.set(inR(io));
-    q.bits = p.bits; q.rate = p.rate >= .999 ? 48000 : 300 * Math.pow(160, p.rate); q.noise = p.noise; q.color = p.color; q.follow = p.follow; q.dry = p.dry; q.wet = p.wet;
-    st.d.process(L, R, ctx.block, q);
-  }
-};
-
-/* ---------- copied from index.html (keep identical): Pitch delay / Pitch reverb, and the tempo-locked Flex, Step gate and
-   Retrigger of the track effects, so …chains, …waves and the pads get them as modules too ---------- */
 /* Pitch delay and Pitch reverb (original code), in the spirit of the pitch-shifting delay and reverb pedals.
    A two-head granular pitch shifter (each head a crossfaded window reading a short buffer), inside or after a delay
    or a reverb. Delay modes: Climb (every repeat shifts again, so repeats climb or fall), Shifted (every repeat at the
@@ -2441,7 +2445,7 @@ class PitchFxCore {
     let y = 0; const C = this.cb[ch];
     for (let k = 0; k < 4; k++){ const c = C[k], L = Math.max(16, Math.min(c.b.length, Math.floor((this.cbn[k] + ch * this.spread) * (0.45 + size * 1.7) * this.sr / 44100)));
       if (c.i >= L) c.i = 0; const o = c.b[c.i]; c.f = o * (1 - damp) + c.f * damp; c.b[c.i] = x + c.f * fb; c.i++; y += o; }
-    for (const a of this.ap[ch]){ const L = a.b.length - 8; if (a.i >= L) a.i = 0; const o = a.b[a.i]; a.b[a.i] = y + o * 0.5; a.i++; y = o - y * 0.5; }
+    const AP = this.ap[ch]; for (let q = 0; q < AP.length; q++){ const a = AP[q], L = a.b.length - 8; if (a.i >= L) a.i = 0; const o = a.b[a.i]; a.b[a.i] = y + o * 0.5; a.i++; y = o - y * 0.5; }
     return y * 0.25;
   }
   process(Lb, Rb, n, p){
@@ -2495,7 +2499,6 @@ class PitchFxCore {
     }
   }
 }
-// ===== BEGIN GENERATED by tools/make-fx-cores.mjs from index.html: do not edit here, edit index.html and run `node tools/make-fx-cores.mjs` =====
 /* Three tempo-locked effects (original code) for track and master FX. They follow the song through the player's beat
    clock (`tr.bp`: the song position in beats, wrapping every 16; below 0 or still = stopped), and the tracker commands
    FLX / GAT / RTG reach them as `tr.flx`, `tr.gat`, `tr.rtg` (−1 = use the effect's own setting). Self-contained: the
@@ -3202,6 +3205,386 @@ class RetrigCore {
     }
   }
 }
+/* ---------- Bytebeat and Chaos (Oct 2026, original code; BBExpr and ChaosCore are generated into the chains/waves worklets from here) ---------- */
+/* ---------- Bytebeat formulas (original code) ----------
+   A safe little compiler for one-line bytebeat formulas: the C-like expressions of viznut's 2011 "algorithmic
+   symphonies from one line of code", where a sample counter t is run through integer maths and the low 8 bits are
+   played as sound. Formulas arrive in song files other people share, so the text is NEVER run as code: it is split into
+   tokens, parsed, folded and compiled here to a short bytecode that one small loop runs on a 32-bit integer stack. Only
+   numbers, t, a, b, c, the operators below and a few functions exist; there are no loops, so every sample costs at most
+   a few hundred steps. Integer maths like the C original: 32-bit wrap-around, / and % round toward zero and give 0 when
+   dividing by 0, shift counts use their low 5 bits, comparisons, && || and ! give 1 or 0 (both sides are worked out:
+   nothing has side effects).
+   Operators, C precedence, lowest first:  ?:  ||  &&  |  ^  &  == !=  < <= > >=  << >> >>>  + -  * / %  then unary - + ~ !
+   Numbers: 123, 0x7f, 0b101 (whole numbers only). === and !== read as == and !=.
+   Functions: sin(x) cos(x) tri(x) (256 = one turn, −127…127), abs(x), min(x,y), max(x,y), sqrt(x) (of |x|, rounded
+   down), rnd(x) (0…255, a hash of x; rnd() = rnd(t); random() is the same), floor(x) and int(x) (whole already: they do
+   nothing, so formulas written for the JavaScript players read).
+   Limits: 512 characters, 400 parts, 40 levels of brackets.
+   BBExpr.compile(src) → {src, nodes, run(t, a, b, c) → the 32-bit value, s8(t, a, b, c, mode) → −128…127 (mode 0: the
+   low byte as 0…255, less 128; 1: the low byte signed; 2: the value clipped)}. s8 never allocates. A bad formula throws
+   an Error with .pos (0-based) and a plain message ("Formula: at character 9, expected ')' to close the '(' at
+   character 3 but the formula ended"). BBExpr.check(src) → null, or that message. */
+class BBExpr {
+  static get MAXLEN(){ return 512; }
+  static get MAXNODES(){ return 400; }
+  static get MAXDEPTH(){ return 40; }
+  static get FUNCS(){ return {sin:1, cos:1, tri:1, abs:1, min:2, max:2, sqrt:1, rnd:-1, random:-1, floor:1, int:1}; }
+  // opcodes: 0 const, 1–4 t a b c, 10–28 binary, 30–32 unary, 40–47 functions, 50 jump-if-zero, 51 jump; 60–78 binary with a constant
+  static get BIN(){ return {'+':10, '-':11, '*':12, '/':13, '%':14, '<<':15, '>>':16, '>>>':17, '<':18, '<=':19, '>':20, '>=':21, '==':22, '!=':23, '&':24, '^':25, '|':26, '&&':27, '||':28}; }
+  static fail(pos, msg){ const e = new Error('Formula: at character ' + (pos + 1) + ', ' + msg); e.pos = pos; e.bb = true; throw e; }
+  static check(src){ try { BBExpr.compile(src); return null; } catch (e){ return e && e.bb ? e.message : 'Formula: ' + String(e && e.message || e); } }
+  static sinTab(){
+    if (!BBExpr._sin){ const s = new Int32Array(256); for (let i = 0; i < 256; i++) s[i] = Math.round(127 * Math.sin(i / 256 * 2 * Math.PI)); BBExpr._sin = s; }
+    return BBExpr._sin;
+  }
+  static hash(x){ let h = Math.imul(x ^ (x >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return (h ^ (h >>> 16)) & 255; }
+  // one operation on whole numbers, exactly as the bytecode does it (the Int32Array store wraps to 32 bits; x/0 → 0)
+  static op(o, x, y){
+    const R = BBExpr._r || (BBExpr._r = new Int32Array(1)), S = BBExpr.sinTab();
+    switch (o){
+      case 10: R[0] = x + y; break; case 11: R[0] = x - y; break; case 12: R[0] = Math.imul(x, y); break;
+      case 13: R[0] = x / y; break; case 14: R[0] = x % y; break; case 15: R[0] = x << y; break; case 16: R[0] = x >> y; break; case 17: R[0] = x >>> y; break;
+      case 18: R[0] = x < y ? 1 : 0; break; case 19: R[0] = x <= y ? 1 : 0; break; case 20: R[0] = x > y ? 1 : 0; break; case 21: R[0] = x >= y ? 1 : 0; break;
+      case 22: R[0] = x === y ? 1 : 0; break; case 23: R[0] = x !== y ? 1 : 0; break; case 24: R[0] = x & y; break; case 25: R[0] = x ^ y; break; case 26: R[0] = x | y; break;
+      case 27: R[0] = x !== 0 && y !== 0 ? 1 : 0; break; case 28: R[0] = x !== 0 || y !== 0 ? 1 : 0; break;
+      case 30: R[0] = -x; break; case 31: R[0] = ~x; break; case 32: R[0] = x ? 0 : 1; break;
+      case 40: R[0] = S[x & 255]; break; case 41: R[0] = S[(x + 64) & 255]; break; case 42: R[0] = (127 * (64 - Math.abs(((x + 64) & 255) - 128))) >> 6; break;
+      case 43: R[0] = x < 0 ? -x : x; break; case 44: R[0] = Math.sqrt(Math.abs(x)); break; case 45: R[0] = BBExpr.hash(x); break;
+      case 46: R[0] = x < y ? x : y; break; case 47: R[0] = x > y ? x : y; break;
+    }
+    return R[0];
+  }
+  static tokens(src){
+    const T = [], n = src.length, dig = c => c >= '0' && c <= '9', hex = c => dig(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    const alpha = c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
+    let i = 0;
+    while (i < n){
+      const ch = src[i];
+      if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'){ i++; continue; }
+      if (dig(ch)){
+        const p = i; let v;
+        if (ch === '0' && (src[i + 1] === 'x' || src[i + 1] === 'X')){ i += 2; const q = i; while (i < n && hex(src[i])) i++;
+          if (i === q) BBExpr.fail(p, 'a hex number needs digits after 0x'); if (i - q > 8) BBExpr.fail(p, 'that number is too long (32 bits at most)'); v = parseInt(src.slice(q, i), 16) | 0; }
+        else if (ch === '0' && (src[i + 1] === 'b' || src[i + 1] === 'B')){ i += 2; const q = i; while (i < n && (src[i] === '0' || src[i] === '1')) i++;
+          if (i === q) BBExpr.fail(p, 'a binary number needs digits after 0b'); if (i - q > 32) BBExpr.fail(p, 'that number is too long (32 bits at most)'); v = parseInt(src.slice(q, i), 2) | 0; }
+        else { while (i < n && dig(src[i])) i++; if (i - p > 10 || Number(src.slice(p, i)) > 4294967295) BBExpr.fail(p, 'that number is too big (32 bits at most)'); v = Number(src.slice(p, i)) | 0; }
+        if (src[i] === '.') BBExpr.fail(i, 'Only whole numbers work. Math uses 32-bit integers.');
+        if (i < n && (alpha(src[i]) || dig(src[i]))) BBExpr.fail(i, 'a number runs into a name (put an operator between them)');
+        T.push({k:'num', v, p}); continue;
+      }
+      if (alpha(ch)){ const p = i; while (i < n && (alpha(src[i]) || dig(src[i]))) i++; T.push({k:'id', v:src.slice(p, i), p}); continue; }
+      const three = src.substr(i, 3), two = src.substr(i, 2);
+      if (three === '>>>' || three === '===' || three === '!=='){ T.push({k:'op', v:three === '===' ? '==' : three === '!==' ? '!=' : three, p:i}); i += 3; continue; }
+      if (two === '<<' || two === '>>' || two === '<=' || two === '>=' || two === '==' || two === '!=' || two === '&&' || two === '||'){ T.push({k:'op', v:two, p:i}); i += 2; continue; }
+      if ('+-*/%&|^~!<>?:(),'.includes(ch)){ T.push({k:'op', v:ch, p:i}); i++; continue; }
+      if (ch === '=') BBExpr.fail(i, "’=’ isn’t allowed here. Use == to compare values.");
+      if (ch === '"' || ch === "'" || ch === '`' || ch === '[' || ch === ']' || ch === '{' || ch === '}') BBExpr.fail(i, "text, [ ] and { } aren't part of a formula");
+      if (ch === ';') BBExpr.fail(i, "';' isn't allowed: a formula is one expression");
+      if (ch === '.') BBExpr.fail(i, "'.' isn't allowed (whole numbers only, and no methods)");
+      BBExpr.fail(i, "'" + (ch.codePointAt(0) > 126 || ch.codePointAt(0) < 32 ? 'that character' : ch) + "' isn't allowed here");
+    }
+    T.push({k:'end', v:'', p:n});
+    return T;
+  }
+  static compile(src){
+    if (typeof src !== 'string') BBExpr.fail(0, 'the formula is not text');
+    if (src.length > BBExpr.MAXLEN) BBExpr.fail(BBExpr.MAXLEN, 'the formula is too long (' + BBExpr.MAXLEN + ' characters at most)');
+    const T = BBExpr.tokens(src), F = BBExpr.FUNCS, BIN = BBExpr.BIN, op = BBExpr.op;
+    let k = 0, nodes = 0, depth = 0;
+    const peek = () => T[k], next = () => T[k++];
+    const what = t => t.k === 'end' ? 'the formula ended' : "found '" + t.v + "'";
+    const count = t => { if (++nodes > BBExpr.MAXNODES) BBExpr.fail(t.p, 'the formula is too complicated (' + BBExpr.MAXNODES + ' parts at most)'); };
+    const enter = t => { if (++depth > BBExpr.MAXDEPTH + 1) BBExpr.fail(t.p, 'it is nested too deep (' + BBExpr.MAXDEPTH + ' levels at most)'); };
+    // tree nodes: [0, value] a constant · [1..4] t a b c · [o, x] unary or a function of one · [o, x, y] binary · [50, c, x, y] ?:
+    // anything whose parts are all constants is worked out now
+    const mk = (o, x, y) => x[0] === 0 && (y === undefined || y[0] === 0) ? [0, op(o, x[1], y === undefined ? 0 : y[1])] : y === undefined ? [o, x] : [o, x, y];
+    const LEVELS = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '<=', '>', '>='], ['<<', '>>', '>>>'], ['+', '-'], ['*', '/', '%']];
+    const expr = () => {   // ?: (right to left)
+      const t0 = peek(); enter(t0);
+      const c = level(0);
+      if (peek().k === 'op' && peek().v === '?'){
+        next(); const a = expr(), t = next();
+        if (t.k !== 'op' || t.v !== ':') BBExpr.fail(t.p, "expected ':' for the '?' but " + what(t));
+        const b = expr(); count(t); depth--;
+        return c[0] === 0 ? (c[1] ? a : b) : [50, c, a, b];
+      }
+      depth--; return c;
+    };
+    const level = i => {
+      if (i >= LEVELS.length) return unary();
+      let L = level(i + 1);
+      for (;;){
+        const t = peek(); if (t.k !== 'op' || !LEVELS[i].includes(t.v)) return L;
+        next(); const R = level(i + 1); count(t); L = mk(BIN[t.v], L, R);
+      }
+    };
+    const unary = () => {
+      const t = peek();
+      if (t.k === 'op' && (t.v === '-' || t.v === '+' || t.v === '~' || t.v === '!')){
+        next(); enter(t); const a = unary(); depth--; count(t);
+        return t.v === '+' ? a : mk(t.v === '-' ? 30 : t.v === '~' ? 31 : 32, a);
+      }
+      return primary();
+    };
+    const primary = () => {
+      const t = next(); count(t);
+      if (t.k === 'num') return [0, t.v];
+      if (t.k === 'op' && t.v === '('){
+        const e = expr(), c = next();
+        if (c.k !== 'op' || c.v !== ')') BBExpr.fail(c.p, "expected ')' to close the '(' at character " + (t.p + 1) + ' but ' + what(c));
+        return e;
+      }
+      if (t.k === 'id'){
+        const nm = t.v, vi = ['t', 'a', 'b', 'c'].indexOf(nm);
+        if (vi >= 0) return [1 + vi];
+        if (!Object.prototype.hasOwnProperty.call(F, nm)) BBExpr.fail(t.p, "'" + nm + "' isn't known (use t, a, b, c, numbers, or sin cos tri abs min max sqrt rnd)");
+        const o = next(); if (o.k !== 'op' || o.v !== '(') BBExpr.fail(o.p, "expected '(' after " + nm + ' but ' + what(o));
+        const args = [];
+        if (!(peek().k === 'op' && peek().v === ')')){
+          for (;;){ args.push(expr()); const s = peek(); if (s.k === 'op' && s.v === ','){ next(); continue; } break; }
+        }
+        const c = next();
+        if (c.k !== 'op' || c.v !== ')') BBExpr.fail(c.p, "expected ')' or ',' in " + nm + '( ) but ' + what(c));
+        const want = F[nm];
+        if (want >= 0 && args.length !== want) BBExpr.fail(t.p, nm + ' takes ' + want + (want === 1 ? ' value' : ' values') + ', not ' + args.length);
+        if (want < 0 && args.length > 1) BBExpr.fail(t.p, nm + ' takes one value or none');
+        if (nm === 'floor' || nm === 'int') return args[0];
+        const fo = {sin:40, cos:41, tri:42, abs:43, sqrt:44, rnd:45, random:45, min:46, max:47}[nm];
+        return fo >= 46 ? mk(fo, args[0], args[1]) : mk(fo, args[0] || [1]);
+      }
+      if (t.k === 'end') BBExpr.fail(t.p, src.trim() ? 'the formula ended where a value was expected' : 'the formula is empty');
+      BBExpr.fail(t.p, "expected a number, t, a, b, c, a function or '(' but " + what(t));
+    };
+    const root = expr(), e = peek();
+    if (e.k !== 'end') BBExpr.fail(e.p, e.k === 'op' && e.v === ')' ? "there's a ')' with no '(' before it" : e.k === 'op' && (e.v === ',' || e.v === ':') ? "'" + e.v + "' isn't expected here" : 'expected an operator but ' + what(e));
+    // bytecode, and the deepest the stack gets
+    const code = []; let sp = 0, top = 1;
+    const push = () => { if (++sp > top) top = sp; };
+    const emit = n => {
+      const o = n[0];
+      if (o === 0){ code.push(0, n[1]); push(); return; }
+      if (o <= 4){ code.push(o); push(); return; }
+      if (o === 50){   // c ? a : b
+        emit(n[1]); code.push(50, 0); const j1 = code.length - 1; sp--;
+        emit(n[2]); code.push(51, 0); const j2 = code.length - 1; sp--;
+        code[j1] = code.length; emit(n[3]); code[j2] = code.length; return;
+      }
+      if (n.length === 2){ emit(n[1]); code.push(o); return; }
+      if (n[2][0] === 0 && o <= 28){ emit(n[1]); code.push(o + 50, n[2][1]); return; }   // x op constant: one step
+      emit(n[1]); emit(n[2]); code.push(o); sp--;
+    };
+    emit(root);
+    const C = Int32Array.from(code), N = C.length, St = new Int32Array(top + 2), S = BBExpr.sinTab(), H = BBExpr.hash;
+    const exec = (t, a, b, c) => {
+      let s = -1, i = 0, y = 0;
+      while (i < N){
+        switch (C[i++]){
+          case 0: St[++s] = C[i++]; break;
+          case 1: St[++s] = t; break; case 2: St[++s] = a; break; case 3: St[++s] = b; break; case 4: St[++s] = c; break;
+          case 10: y = St[s--]; St[s] = St[s] + y; break;
+          case 11: y = St[s--]; St[s] = St[s] - y; break;
+          case 12: y = St[s--]; St[s] = Math.imul(St[s], y); break;
+          case 13: y = St[s--]; St[s] = St[s] / y; break;          // the store truncates toward zero; x/0 (±Infinity, NaN) stores 0
+          case 14: y = St[s--]; St[s] = St[s] % y; break;
+          case 15: y = St[s--]; St[s] = St[s] << y; break;
+          case 16: y = St[s--]; St[s] = St[s] >> y; break;
+          case 17: y = St[s--]; St[s] = St[s] >>> y; break;
+          case 18: y = St[s--]; St[s] = St[s] < y ? 1 : 0; break;
+          case 19: y = St[s--]; St[s] = St[s] <= y ? 1 : 0; break;
+          case 20: y = St[s--]; St[s] = St[s] > y ? 1 : 0; break;
+          case 21: y = St[s--]; St[s] = St[s] >= y ? 1 : 0; break;
+          case 22: y = St[s--]; St[s] = St[s] === y ? 1 : 0; break;
+          case 23: y = St[s--]; St[s] = St[s] !== y ? 1 : 0; break;
+          case 24: y = St[s--]; St[s] = St[s] & y; break;
+          case 25: y = St[s--]; St[s] = St[s] ^ y; break;
+          case 26: y = St[s--]; St[s] = St[s] | y; break;
+          case 27: y = St[s--]; St[s] = St[s] !== 0 && y !== 0 ? 1 : 0; break;
+          case 28: y = St[s--]; St[s] = St[s] !== 0 || y !== 0 ? 1 : 0; break;
+          case 30: St[s] = -St[s]; break;
+          case 31: St[s] = ~St[s]; break;
+          case 32: St[s] = St[s] ? 0 : 1; break;
+          case 40: St[s] = S[St[s] & 255]; break;
+          case 41: St[s] = S[(St[s] + 64) & 255]; break;
+          case 42: St[s] = (127 * (64 - Math.abs(((St[s] + 64) & 255) - 128))) >> 6; break;
+          case 43: y = St[s]; St[s] = y < 0 ? -y : y; break;
+          case 44: St[s] = Math.sqrt(Math.abs(St[s])); break;
+          case 45: St[s] = H(St[s]); break;
+          case 46: y = St[s--]; if (y < St[s]) St[s] = y; break;
+          case 47: y = St[s--]; if (y > St[s]) St[s] = y; break;
+          case 50: if (St[s--] === 0) i = C[i]; else i++; break;
+          case 51: i = C[i]; break;
+          case 60: St[s] = St[s] + C[i++]; break;
+          case 61: St[s] = St[s] - C[i++]; break;
+          case 62: St[s] = Math.imul(St[s], C[i++]); break;
+          case 63: St[s] = St[s] / C[i++]; break;
+          case 64: St[s] = St[s] % C[i++]; break;
+          case 65: St[s] = St[s] << C[i++]; break;
+          case 66: St[s] = St[s] >> C[i++]; break;
+          case 67: St[s] = St[s] >>> C[i++]; break;
+          case 68: St[s] = St[s] < C[i++] ? 1 : 0; break;
+          case 69: St[s] = St[s] <= C[i++] ? 1 : 0; break;
+          case 70: St[s] = St[s] > C[i++] ? 1 : 0; break;
+          case 71: St[s] = St[s] >= C[i++] ? 1 : 0; break;
+          case 72: St[s] = St[s] === C[i++] ? 1 : 0; break;
+          case 73: St[s] = St[s] !== C[i++] ? 1 : 0; break;
+          case 74: St[s] = St[s] & C[i++]; break;
+          case 75: St[s] = St[s] ^ C[i++]; break;
+          case 76: St[s] = St[s] | C[i++]; break;
+          case 77: y = C[i++]; St[s] = St[s] !== 0 && y !== 0 ? 1 : 0; break;   // read the constant first: && and || skipped it when they short-circuited, and it then ran as a step (50 / 51 jumped: a hang)
+          case 78: y = C[i++]; St[s] = St[s] !== 0 || y !== 0 ? 1 : 0; break;
+          default: i = N;
+        }
+      }
+    };
+    return {src, nodes, size:N,
+      run(t, a, b, c){ exec(t | 0, a | 0, b | 0, c | 0); return St[0]; },
+      s8(t, a, b, c, mode){ exec(t, a, b, c); const v = St[0]; return mode === 1 ? (v << 24) >> 24 : mode === 2 ? (v < -128 ? -128 : v > 127 ? 127 : v) : (v & 255) - 128; }};
+  }
+}
+/* Chaos (original code, written from the published equations): chaotic systems as oscillators and modulation.
+   Flows, integrated with fourth-order Runge–Kutta (RK4) in fixed small steps, as many a sample as the rate needs:
+     Lorenz (1963)   x' = σ(y − x), y' = x(ρ − z) − y, z' = xy − βz               σ 10, β 8/3; Chaos: ρ 25…60
+     Rössler (1976)  x' = −y − z, y' = x + ay, z' = b + z(x − c)                 a = b = 0.2; Chaos: c 2.6…6 (period 1, 2, 4… chaos)
+     Chua (1983)     x' = α(y − x − f(x)), y' = x − y + z, z' = −βy                f the piecewise-linear diode, slopes −8/7 and −5/7,
+                     β 14.29; Chaos: α 8.2…10.2 (a cycle, the single scroll, the double scroll)
+     Thomas (1999)   x' = sin y − bx, y' = sin z − by, z' = sin x − bz             Chaos: b 0.32 (a cycle) … 0.13 (a wide strange attractor)
+     Duffing (1918)  x' = y, y' = −δy + x − x³ + γ cos ωτ                          δ 0.3, ω 1.2; Chaos: γ 0.20 (period 1) … 0.50
+   Maps, iterated twice per cycle of the rate (so a period-2 orbit sounds at the rate):
+     Logistic (May 1976)  x ← r x (1 − x)                                           Chaos: r 3.4 (period 2) … 4
+     Hénon (1976)         x ← 1 − a x² + y, y ← b x                                 b 0.3; Chaos: a 1.0 … 1.4
+   The z of Duffing is its energy (½y² − ½x² + ¼x⁴); a map's y and z are its x one and two steps back.
+   Rate is in cycles a second: each model's own time scale (the period of its main rotation, measured offline at each
+   Chaos setting, TAB.p) sets how much system time a sample covers, so at audio rates the sound has a pitch-like centre
+   near Rate (Lorenz: in z; its x mostly flips between the two lobes, see voice()); above a model's top rate
+   (4–13 kHz at 48 kHz, maxRate) the steps stop getting longer and the pitch stops
+   rising. Each output is centred and scaled by measured centres and ranges (TAB), with a peak follower (in cycles,
+   not seconds) that only ever turns it down, so ox, oy and oz stay within ±1 at any rate. Anything that runs away
+   (it shouldn't) restarts. Deterministic from the seed; reset() goes back to the same start. No allocation per sample.
+   Use: const C = new ChaosCore(model, seed); C.setChaos(0…1); each sample C.tick(rateHz, sr); read C.ox, C.oy, C.oz. */
+class ChaosCore {
+  constructor(model, seed){
+    this.seed0 = (seed >>> 0) || 0x2545f491; this.seed = this.seed0; this.model = -1; this.chaos = 0.5; this.P = 0;
+    this.x = 0; this.y = 0; this.z = 0; this.ph = 0; this.x1 = 0; this.x2 = 0; this.dx = 0; this.dy = 0; this.dz = 0;
+    this.tp = 1; this.cx = 0; this.cy = 0; this.cz = 0; this.rx = 1; this.ry = 1; this.rz = 1; this.kx = 1; this.ky = 1; this.kz = 1;
+    this.ox = 0; this.oy = 0; this.oz = 0;
+    this.setModel(model | 0);
+  }
+  static get MODELS(){ return ['Lorenz', 'Rössler', 'Chua', 'Thomas', 'Duffing', 'Logistic', 'Hénon']; }
+  // h: largest internal step; map: iterated, not integrated; p0: start; lim: |x|,|y|,|z| beyond this is a runaway
+  static get SPEC(){
+    return ChaosCore._spec || (ChaosCore._spec = [{h:0.02, map:false, p0:[1, 1, 20], lim:400}, {h:0.06, map:false, p0:[1, -3, 0.1], lim:400}, {h:0.03, map:false, p0:[0.1, 0, 0], lim:40},
+      {h:0.4, map:false, p0:[0.1, 0, -0.1], lim:400}, {h:0.08, map:false, p0:[0.5, 0, 0], lim:40}, {h:1, map:true, p0:[0.31, 0, 0], lim:4}, {h:1, map:true, p0:[0.1, 0, 0], lim:4}]);
+  }
+  static get MAXSUB(){ return 8; }
+  static get TAB(){ return ChaosCore._tab || (ChaosCore._tab = ChaosCore.TABLES()); }
+  static TABLES(){ return [
+      /* Lorenz */ {p:[0.806, 0.732, 0.681, 0.646, 0.607, 0.573, 0.547, 0.53, 0.506],
+        c:[[0.182, -0.0205, -0.0804, 0.00438, 0.0603, -0.104, 0.00806, -0.0476, -0.0106], [0.181, -0.0208, -0.0803, 0.0047, 0.0602, -0.103, 0.0089, -0.0477, -0.0102], [20.59, 24.93, 29.34, 33.71, 38, 42.23, 46.44, 50.64, 54.85]],
+        r:[[18.12, 20.4, 22.32, 24.15, 25.68, 27.65, 28.99, 30.55, 31.6], [24.16, 28.5, 32.24, 36, 39.11, 43.43, 46.66, 50.32, 52.96], [21.42, 25.36, 28.58, 32.13, 34.77, 39.25, 42.22, 45.92, 48.37]]},
+      /* Rössler */ {p:[5.755, 5.772, 5.764, 5.789, 5.806, 5.822, 5.839, 5.831, 5.848],
+        c:[[0.14, 0.15, 0.156, 0.161, 0.167, 0.173, 0.174, 0.164, 0.172], [-0.699, -0.744, -0.779, -0.807, -0.841, -0.864, -0.875, -0.833, -0.865], [0.699, 0.745, 0.778, 0.806, 0.837, 0.865, 0.876, 0.831, 0.867]],
+        r:[[4.85, 6.031, 6.955, 7.816, 8.708, 9.558, 10.4, 11.25, 12.07], [3.974, 5.031, 5.865, 6.645, 7.465, 8.26, 9.063, 9.919, 10.69], [2.678, 5.261, 7.411, 9.589, 12.33, 15.14, 18.17, 21.47, 24.85]]},
+      /* Chua */ {p:[2.282, 2.304, 2.305, 2.308, 2.136, 2.173, 2.323, 2.335, 2.442],
+        c:[[1.24, 1.218, 1.234, 0.0356, 0.0227, -0.00703, 0.000785, 0.0386, 0.0066], [0.0000348, 2.52e-7, 0.000016, -0.0000169, -0.0000035, -0.000038, 0.00000333, 0.0000115, -0.00000143], [-1.24, -1.218, -1.234, -0.0355, -0.0227, 0.00699, -0.00076, -0.0386, -0.00659]],
+        r:[[1.006, 1.231, 1.546, 2.32, 2.324, 2.326, 2.337, 2.393, 2.377], [0.372, 0.386, 0.395, 0.405, 0.415, 0.425, 0.435, 0.446, 0.458], [1.888, 1.984, 2.186, 3.28, 3.29, 3.297, 3.313, 3.375, 3.366]]},
+      /* Thomas */ {p:[11.7, 12.8, 14.52, 16.81, 20.67, 18.46, 22.42, 25.86, 23.14],
+        c:[[-2.282, -2.261, -2.24, -2.221, -2.198, -1.837, 0.00152, 0.0836, 0.49], [-2.282, -2.261, -2.241, -2.221, -2.198, -1.913, 0.00263, 0.084, -1.563], [-2.282, -2.26, -2.241, -2.222, -2.198, -1.856, 0.000789, 0.0831, 0.694]],
+        r:[[0.41, 0.812, 1.098, 1.344, 1.584, 3.199, 4.236, 4.796, 4.523], [0.41, 0.812, 1.099, 1.344, 1.585, 3.276, 4.238, 4.797, 3.979], [0.41, 0.812, 1.099, 1.345, 1.583, 3.218, 3.479, 4.796, 3.921]]},
+      /* Duffing */ {p:[5.236, 5.236, 5.236, 6.205, 8.727, 6.253, 6.705, 6.924, 6.359],
+        c:[[0.804, 0.777, 0.756, -0.0104, -0.00686, -0.025, -0.00262, 0.00539, -0.00454], [0.0000194, 0.0000254, 0.0000264, 0.0000931, -0.000135, 0.0000751, 0.0000798, -0.000122, -0.0000325], [-0.0659, -0.0472, -0.0415, -0.0548, -0.0916, -0.0431, -0.0372, -0.027, -0.00786]],
+        r:[[0.554, 0.586, 0.618, 1.489, 1.46, 1.539, 1.535, 1.555, 1.572], [0.647, 0.683, 0.705, 0.808, 0.713, 0.883, 0.925, 0.974, 1.072], [0.0243, 0.0336, 0.0701, 0.199, 0.202, 0.278, 0.334, 0.39, 0.442]]},
+      /* Logistic */ {p:[2, 2, 2, 2, 2, 2, 2, 2, 2],
+        c:[[0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503], [0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503], [0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503]],
+        r:[[0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513], [0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513], [0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513]]},
+      /* Hénon */ {p:[2, 2, 2, 2, 2, 2, 2, 2, 2],
+        c:[[0.367, 0.356, 0.343, 0.399, 0.384, 0.3, 0.289, 0.306, 0.256], [0.11, 0.107, 0.103, 0.12, 0.115, 0.0901, 0.0867, 0.0919, 0.0769], [0.367, 0.356, 0.343, 0.399, 0.384, 0.3, 0.289, 0.306, 0.256]],
+        r:[[1.044, 1.096, 1.149, 1.396, 1.445, 1.418, 1.347, 1.559, 1.572], [0.313, 0.329, 0.345, 0.419, 0.433, 0.425, 0.404, 0.468, 0.472], [1.044, 1.096, 1.149, 1.396, 1.445, 1.418, 1.347, 1.559, 1.572]]}]; }
+  rnd(){ let s = this.seed; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; this.seed = s; return s / 4294967296; }
+  setModel(m){
+    m = Math.max(0, Math.min(6, m | 0)); if (m === this.model) return;
+    this.model = m; this.sp = ChaosCore.SPEC[m]; this.T = ChaosCore.TAB[m]; this.chaos = -1; this.setChaos(0.5); this.reset();
+  }
+  setChaos(v){
+    const c = Math.max(0, Math.min(1, +v || 0)); if (c === this.chaos) return; this.chaos = c;
+    const P = ChaosCore.PR || (ChaosCore.PR = [[25, 35], [2.6, 3.4], [8.2, 2], [0.32, -0.19], [0.2, 0.3], [3.4, 0.5999], [1, 0.4]]);   // main parameter: start, span
+    this.P = P[this.model][0] + P[this.model][1] * c;
+    // the measured tables at 9 points across Chaos, read with linear interpolation
+    const T = this.T, q = c * 8, i = Math.min(7, q | 0), f = q - i, L = a => a[i] + (a[i + 1] - a[i]) * f;
+    this.tp = L(T.p); this.cx = L(T.c[0]); this.cy = L(T.c[1]); this.cz = L(T.c[2]); this.rx = L(T.r[0]); this.ry = L(T.r[1]); this.rz = L(T.r[2]);
+  }
+  // back to the seeded start, then on to the attractor (8 cycles), so the first cycles already sound like it
+  reset(){
+    const S = this.sp; this.seed = this.seed0;
+    this.x = S.p0[0] + (this.rnd() - 0.5) * 0.02; this.y = S.p0[1] + (this.rnd() - 0.5) * 0.02; this.z = S.p0[2] + (this.rnd() - 0.5) * 0.02;
+    this.x1 = this.x2 = this.x; this.ph = 0; this.kx = this.rx; this.ky = this.ry; this.kz = this.rz;
+    if (S.map) for (let i = 0; i < 64; i++) this.iter();
+    else { const h = S.h * 0.5, n = Math.ceil(8 * this.tp / h); for (let i = 0; i < n; i++) this.rk4(h); }
+    this.norm(0);
+  }
+  deriv(x, y, z){
+    const P = this.P;
+    switch (this.model){
+      case 0: this.dx = 10 * (y - x); this.dy = x * (P - z) - y; this.dz = x * y - 2.6666667 * z; return;
+      case 1: this.dx = -y - z; this.dy = x + 0.2 * y; this.dz = 0.2 + z * (x - P); return;
+      case 2: this.dx = P * (y - 0.2857143 * x + 0.2142857 * (Math.abs(x + 1) - Math.abs(x - 1))); this.dy = x - y + z; this.dz = -14.285714 * y; return;   // −x − f(x), f = −5/7 x − 3/14 (|x+1| − |x−1|)
+      case 3: this.dx = Math.sin(y) - P * x; this.dy = Math.sin(z) - P * y; this.dz = Math.sin(x) - P * z; return;
+      default: this.dx = y; this.dy = x - 0.3 * y - x * x * x + P * Math.cos(z); this.dz = 1.2; return;   // Duffing: z is the forcing phase ωτ
+    }
+  }
+  rk4(h){
+    const x = this.x, y = this.y, z = this.z, h2 = h * 0.5;
+    this.deriv(x, y, z); const ax = this.dx, ay = this.dy, az = this.dz;
+    this.deriv(x + h2 * ax, y + h2 * ay, z + h2 * az); const bx = this.dx, by = this.dy, bz = this.dz;
+    this.deriv(x + h2 * bx, y + h2 * by, z + h2 * bz); const cx = this.dx, cy = this.dy, cz = this.dz;
+    this.deriv(x + h * cx, y + h * cy, z + h * cz);
+    const h6 = h / 6;
+    this.x = x + h6 * (ax + 2 * (bx + cx) + this.dx); this.y = y + h6 * (ay + 2 * (by + cy) + this.dy); this.z = z + h6 * (az + 2 * (bz + cz) + this.dz);
+    if (this.model === 4 && this.z > 6.283185307179586) this.z -= 6.283185307179586;   // keep the forcing phase small
+    const L = this.sp.lim; if (!(this.x < L && this.x > -L && this.y < L && this.y > -L && this.z < L && this.z > -L)) this.restart();
+  }
+  iter(){
+    this.x2 = this.x1; this.x1 = this.x;
+    if (this.model === 5){
+      let x = this.P * this.x * (1 - this.x);
+      // rounding can land the orbit on 0 or a fixed point, where it would stay: nudge it back into play
+      if (!(x > 1e-6 && x < 0.999999) || (x - this.x < 1e-9 && this.x - x < 1e-9)) x = 0.1 + this.rnd() * 0.8;
+      this.x = x; this.y = this.x1; this.z = this.x2;
+    } else {
+      const x = 1 - this.P * this.x * this.x + this.y; this.y = 0.3 * this.x; this.x = x; this.z = this.x2;
+      if (!(x < 4 && x > -4)) this.restart();
+    }
+  }
+  restart(){ const S = this.sp; this.x = S.p0[0] + (this.rnd() - 0.5) * 0.02; this.y = S.p0[1]; this.z = S.p0[2]; this.x1 = this.x2 = this.x; }
+  // centre and scale; cyc = cycles just run. The follower jumps up to any larger value and relaxes back to the table
+  // range by about 2% a cycle, so a burst past the measured range is turned down, never clipped.
+  norm(cyc){
+    const kp = cyc > 0 ? 1 - Math.min(0.5, cyc * 0.02) : 1;
+    let v = this.x - this.cx, a = v < 0 ? -v : v, k = this.rx + (this.kx - this.rx) * kp; this.kx = a > k ? a : k; this.ox = v / this.kx;
+    v = this.y - this.cy; a = v < 0 ? -v : v; k = this.ry + (this.ky - this.ry) * kp; this.ky = a > k ? a : k; this.oy = v / this.ky;
+    const z = this.model === 4 ? 0.5 * this.y * this.y + this.x * this.x * (0.25 * this.x * this.x - 0.5) : this.z;
+    v = z - this.cz; a = v < 0 ? -v : v; k = this.rz + (this.kz - this.rz) * kp; this.kz = a > k ? a : k; this.oz = v / this.kz;
+  }
+  // one output sample at `rate` cycles a second (sample rate sr)
+  tick(rate, sr){
+    if (!(rate > 0)) return;
+    const S = this.sp;
+    if (S.map){
+      this.ph += rate * this.tp / sr; if (this.ph < 1) return;
+      let n = 0; while (this.ph >= 1 && n < 8){ this.ph -= 1; this.iter(); n++; } if (this.ph >= 1) this.ph -= Math.floor(this.ph);
+      this.norm(n / this.tp); return;
+    }
+    let dt = rate * this.tp / sr; const MX = S.h * ChaosCore.MAXSUB; if (dt > MX) dt = MX;
+    const n = Math.ceil(dt / S.h - 1e-9), h = dt / n;
+    for (let i = 0; i < n; i++) this.rk4(h);
+    this.norm(dt / this.tp);
+  }
+  // the output with the clearest pitch at audio rates: Lorenz's x mostly flips between its two lobes (a rough, slow
+  // square), its z follows the rotation; for every other model it is x
+  voice(){ return this.model === 0 ? this.oz : this.ox; }
+  // the highest rate (Hz) that still runs at full speed at sample rate sr (above it the pitch stops rising)
+  maxRate(sr){ return this.sp.map ? sr * 8 / this.tp : this.sp.h * ChaosCore.MAXSUB * sr / this.tp; }
+}
 // ===== END GENERATED (tools/make-fx-cores.mjs) =====
 
 
@@ -3222,7 +3605,7 @@ const fxPass = io => { io.out.out.set(io.in.in); io.out.outR.set(inR(io)); };
 /* Flex: re-sequences the last bar in time with the song (repeats, reverses, half speed, tape stops, scratches, gates,
    shuffles). Pattern picks the move; the Pattern input (0–1 across the 17 patterns) can switch it from a sequencer. */
 const FlexM = {
-  type:'flex', scope:'mono', cost:.15,
+  type:'flex', scope:'mono', cost:.15, tempo:true,
   inputs:{ in:'audio', inR:'audio', pat:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ pat:[1,0,16,1], mix:[1,0,1,.01], xf:[5,.5,20,.1] },
   create(sr){ return { c:new FlexCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{ pat:1, mix:1, xf:5 } }; },
@@ -3236,7 +3619,7 @@ const FlexM = {
 /* Step gate: a 16-step gate in time with the song. Pattern 0 is your own: Steps 1–8 and 9–16 are the two bytes (step 1
    the top bit). The Pattern input (0–1 across the 16 patterns) can switch it. */
 const StepGateM = {
-  type:'sgate', scope:'mono', cost:.05,
+  type:'sgate', scope:'mono', cost:.05, tempo:true,
   inputs:{ in:'audio', inR:'audio', pat:'cv' }, outputs:{ out:'audio', outR:'audio' },
   params:{ pat:[2,0,15,1], m1:[170,0,255,1], m2:[170,0,255,1], div:[1,0,4,1], len:[.75,.03,1,.01], depth:[1,0,1,.01], smooth:[2,.3,20,.1] },
   create(sr){ return { c:new StepGateCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{} }; },
@@ -3252,7 +3635,7 @@ const StepGateM = {
    (Pitch, semitones a repeat), cut to Gate of the slice. Mode Gate repeats while the Trig input is high (or a tracker
    RTG on a track); Always repeats all the time, so a hit stutters. */
 const RetrigM = {
-  type:'retrig', scope:'mono', cost:.08,
+  type:'retrig', scope:'mono', cost:.08, tempo:true,
   inputs:{ in:'audio', inR:'audio', trig:'gate' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[1,0,1,1], div:[2,0,7,1], decay:[.15,0,1,.01], pitch:[0,-24,24,1], gate:[1,.05,1,.01], mix:[1,0,1,.01] },
   create(sr){ return { c:new RetrigCore(sr), tr:{ bp:null, flx:-1, gat:-1, rtg:-1 }, dp:{} }; },
@@ -4596,7 +4979,7 @@ function gdSpawn(st, T, G, pitch, jit, spray, rev, spr, frz, N, sr){
   st.gl[k] = Math.cos(a) * Math.SQRT2; st.gr[k] = Math.sin(a) * Math.SQRT2;
 }
 const GrainDelay = {
-  type:'gdelay', scope:'mono', cost:.45,
+  type:'gdelay', scope:'mono', cost:.45, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ time:[.3,.02,2,.001], sync:[0,0,1,1], div:[4,0,PP_DIVS.length - 1,1], size:[.12,.01,.5,.001], density:[10,1,60,.1], pitch:[0,-24,24,1], jitter:[0,0,1,.01],
     spray:[.15,0,1,.01], reverse:[0,0,1,.01], spread:[.5,0,1,.01], fb:[.3,0,1,.01], freeze:[0,0,1,1], mix:[.4,0,1,.01] },
@@ -4660,7 +5043,7 @@ function reTank(st, x){
   st.ol = (s[0] + s[2] * .6) * RE_VG; st.or = (s[1] + s[3] * .6) * RE_VG;
 }
 const ReverseEcho = {
-  type:'reverse', scope:'mono', cost:.3,
+  type:'reverse', scope:'mono', cost:.3, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[0,0,1,1], time:[.4,.05,2,.001], sync:[0,0,1,1], div:[4,0,PP_DIVS.length - 1,1], fb:[.3,0,1,.01], size:[.5,0,1,.01], tone:[.6,0,1,.01], mix:[.5,0,1,.01] },
   create(sr){
@@ -4755,445 +5138,8 @@ const EnvFilter = {
   }
 };
 
-
-/* ── Bytebeat and Chaos: the formula compiler and the chaotic systems (the same classes are in index.html's ENGINE block; keep them identical) ── */
-/* ---------- Bytebeat formulas (original code) ----------
-   A safe little compiler for one-line bytebeat formulas: the C-like expressions of viznut's 2011 "algorithmic
-   symphonies from one line of code", where a sample counter t is run through integer maths and the low 8 bits are
-   played as sound. Formulas arrive in song files other people share, so the text is NEVER run as code: it is split into
-   tokens, parsed, folded and compiled here to a short bytecode that one small loop runs on a 32-bit integer stack. Only
-   numbers, t, a, b, c, the operators below and a few functions exist; there are no loops, so every sample costs at most
-   a few hundred steps. Integer maths like the C original: 32-bit wrap-around, / and % round toward zero and give 0 when
-   dividing by 0, shift counts use their low 5 bits, comparisons, && || and ! give 1 or 0 (both sides are worked out:
-   nothing has side effects).
-   Operators, C precedence, lowest first:  ?:  ||  &&  |  ^  &  == !=  < <= > >=  << >> >>>  + -  * / %  then unary - + ~ !
-   Numbers: 123, 0x7f, 0b101 (whole numbers only). === and !== read as == and !=.
-   Functions: sin(x) cos(x) tri(x) (256 = one turn, −127…127), abs(x), min(x,y), max(x,y), sqrt(x) (of |x|, rounded
-   down), rnd(x) (0…255, a hash of x; rnd() = rnd(t); random() is the same), floor(x) and int(x) (whole already: they do
-   nothing, so formulas written for the JavaScript players read).
-   Limits: 512 characters, 400 parts, 40 levels of brackets.
-   BBExpr.compile(src) → {src, nodes, run(t, a, b, c) → the 32-bit value, s8(t, a, b, c, mode) → −128…127 (mode 0: the
-   low byte as 0…255, less 128; 1: the low byte signed; 2: the value clipped)}. s8 never allocates. A bad formula throws
-   an Error with .pos (0-based) and a plain message ("Formula: at character 9, expected ')' to close the '(' at
-   character 3 but the formula ended"). BBExpr.check(src) → null, or that message. */
-class BBExpr {
-  static get MAXLEN(){ return 512; }
-  static get MAXNODES(){ return 400; }
-  static get MAXDEPTH(){ return 40; }
-  static get FUNCS(){ return {sin:1, cos:1, tri:1, abs:1, min:2, max:2, sqrt:1, rnd:-1, random:-1, floor:1, int:1}; }
-  // opcodes: 0 const, 1–4 t a b c, 10–28 binary, 30–32 unary, 40–47 functions, 50 jump-if-zero, 51 jump; 60–78 binary with a constant
-  static get BIN(){ return {'+':10, '-':11, '*':12, '/':13, '%':14, '<<':15, '>>':16, '>>>':17, '<':18, '<=':19, '>':20, '>=':21, '==':22, '!=':23, '&':24, '^':25, '|':26, '&&':27, '||':28}; }
-  static fail(pos, msg){ const e = new Error('Formula: at character ' + (pos + 1) + ', ' + msg); e.pos = pos; e.bb = true; throw e; }
-  static check(src){ try { BBExpr.compile(src); return null; } catch (e){ return e && e.bb ? e.message : 'Formula: ' + String(e && e.message || e); } }
-  static sinTab(){
-    if (!BBExpr._sin){ const s = new Int32Array(256); for (let i = 0; i < 256; i++) s[i] = Math.round(127 * Math.sin(i / 256 * 2 * Math.PI)); BBExpr._sin = s; }
-    return BBExpr._sin;
-  }
-  static hash(x){ let h = Math.imul(x ^ (x >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return (h ^ (h >>> 16)) & 255; }
-  // one operation on whole numbers, exactly as the bytecode does it (the Int32Array store wraps to 32 bits; x/0 → 0)
-  static op(o, x, y){
-    const R = BBExpr._r || (BBExpr._r = new Int32Array(1)), S = BBExpr.sinTab();
-    switch (o){
-      case 10: R[0] = x + y; break; case 11: R[0] = x - y; break; case 12: R[0] = Math.imul(x, y); break;
-      case 13: R[0] = x / y; break; case 14: R[0] = x % y; break; case 15: R[0] = x << y; break; case 16: R[0] = x >> y; break; case 17: R[0] = x >>> y; break;
-      case 18: R[0] = x < y ? 1 : 0; break; case 19: R[0] = x <= y ? 1 : 0; break; case 20: R[0] = x > y ? 1 : 0; break; case 21: R[0] = x >= y ? 1 : 0; break;
-      case 22: R[0] = x === y ? 1 : 0; break; case 23: R[0] = x !== y ? 1 : 0; break; case 24: R[0] = x & y; break; case 25: R[0] = x ^ y; break; case 26: R[0] = x | y; break;
-      case 27: R[0] = x !== 0 && y !== 0 ? 1 : 0; break; case 28: R[0] = x !== 0 || y !== 0 ? 1 : 0; break;
-      case 30: R[0] = -x; break; case 31: R[0] = ~x; break; case 32: R[0] = x ? 0 : 1; break;
-      case 40: R[0] = S[x & 255]; break; case 41: R[0] = S[(x + 64) & 255]; break; case 42: R[0] = (127 * (64 - Math.abs(((x + 64) & 255) - 128))) >> 6; break;
-      case 43: R[0] = x < 0 ? -x : x; break; case 44: R[0] = Math.sqrt(Math.abs(x)); break; case 45: R[0] = BBExpr.hash(x); break;
-      case 46: R[0] = x < y ? x : y; break; case 47: R[0] = x > y ? x : y; break;
-    }
-    return R[0];
-  }
-  static tokens(src){
-    const T = [], n = src.length, dig = c => c >= '0' && c <= '9', hex = c => dig(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-    const alpha = c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
-    let i = 0;
-    while (i < n){
-      const ch = src[i];
-      if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'){ i++; continue; }
-      if (dig(ch)){
-        const p = i; let v;
-        if (ch === '0' && (src[i + 1] === 'x' || src[i + 1] === 'X')){ i += 2; const q = i; while (i < n && hex(src[i])) i++;
-          if (i === q) BBExpr.fail(p, 'a hex number needs digits after 0x'); if (i - q > 8) BBExpr.fail(p, 'that number is too long (32 bits at most)'); v = parseInt(src.slice(q, i), 16) | 0; }
-        else if (ch === '0' && (src[i + 1] === 'b' || src[i + 1] === 'B')){ i += 2; const q = i; while (i < n && (src[i] === '0' || src[i] === '1')) i++;
-          if (i === q) BBExpr.fail(p, 'a binary number needs digits after 0b'); if (i - q > 32) BBExpr.fail(p, 'that number is too long (32 bits at most)'); v = parseInt(src.slice(q, i), 2) | 0; }
-        else { while (i < n && dig(src[i])) i++; if (i - p > 10 || Number(src.slice(p, i)) > 4294967295) BBExpr.fail(p, 'that number is too big (32 bits at most)'); v = Number(src.slice(p, i)) | 0; }
-        if (src[i] === '.') BBExpr.fail(i, 'only whole numbers work (the maths is 32-bit whole numbers, like the C original)');
-        if (i < n && (alpha(src[i]) || dig(src[i]))) BBExpr.fail(i, 'a number runs into a name (put an operator between them)');
-        T.push({k:'num', v, p}); continue;
-      }
-      if (alpha(ch)){ const p = i; while (i < n && (alpha(src[i]) || dig(src[i]))) i++; T.push({k:'id', v:src.slice(p, i), p}); continue; }
-      const three = src.substr(i, 3), two = src.substr(i, 2);
-      if (three === '>>>' || three === '===' || three === '!=='){ T.push({k:'op', v:three === '===' ? '==' : three === '!==' ? '!=' : three, p:i}); i += 3; continue; }
-      if (two === '<<' || two === '>>' || two === '<=' || two === '>=' || two === '==' || two === '!=' || two === '&&' || two === '||'){ T.push({k:'op', v:two, p:i}); i += 2; continue; }
-      if ('+-*/%&|^~!<>?:(),'.includes(ch)){ T.push({k:'op', v:ch, p:i}); i++; continue; }
-      if (ch === '=') BBExpr.fail(i, "'=' isn't allowed (a formula can't set anything; == compares)");
-      if (ch === '"' || ch === "'" || ch === '`' || ch === '[' || ch === ']' || ch === '{' || ch === '}') BBExpr.fail(i, "text, [ ] and { } aren't part of a formula");
-      if (ch === ';') BBExpr.fail(i, "';' isn't allowed: a formula is one expression");
-      if (ch === '.') BBExpr.fail(i, "'.' isn't allowed (whole numbers only, and no methods)");
-      BBExpr.fail(i, "'" + (ch.codePointAt(0) > 126 || ch.codePointAt(0) < 32 ? 'that character' : ch) + "' isn't allowed here");
-    }
-    T.push({k:'end', v:'', p:n});
-    return T;
-  }
-  static compile(src){
-    if (typeof src !== 'string') BBExpr.fail(0, 'the formula is not text');
-    if (src.length > BBExpr.MAXLEN) BBExpr.fail(BBExpr.MAXLEN, 'the formula is too long (' + BBExpr.MAXLEN + ' characters at most)');
-    const T = BBExpr.tokens(src), F = BBExpr.FUNCS, BIN = BBExpr.BIN, op = BBExpr.op;
-    let k = 0, nodes = 0, depth = 0;
-    const peek = () => T[k], next = () => T[k++];
-    const what = t => t.k === 'end' ? 'the formula ended' : "found '" + t.v + "'";
-    const count = t => { if (++nodes > BBExpr.MAXNODES) BBExpr.fail(t.p, 'the formula is too complicated (' + BBExpr.MAXNODES + ' parts at most)'); };
-    const enter = t => { if (++depth > BBExpr.MAXDEPTH + 1) BBExpr.fail(t.p, 'it is nested too deep (' + BBExpr.MAXDEPTH + ' levels at most)'); };
-    // tree nodes: [0, value] a constant · [1..4] t a b c · [o, x] unary or a function of one · [o, x, y] binary · [50, c, x, y] ?:
-    // anything whose parts are all constants is worked out now
-    const mk = (o, x, y) => x[0] === 0 && (y === undefined || y[0] === 0) ? [0, op(o, x[1], y === undefined ? 0 : y[1])] : y === undefined ? [o, x] : [o, x, y];
-    const LEVELS = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '<=', '>', '>='], ['<<', '>>', '>>>'], ['+', '-'], ['*', '/', '%']];
-    const expr = () => {   // ?: (right to left)
-      const t0 = peek(); enter(t0);
-      const c = level(0);
-      if (peek().k === 'op' && peek().v === '?'){
-        next(); const a = expr(), t = next();
-        if (t.k !== 'op' || t.v !== ':') BBExpr.fail(t.p, "expected ':' for the '?' but " + what(t));
-        const b = expr(); count(t); depth--;
-        return c[0] === 0 ? (c[1] ? a : b) : [50, c, a, b];
-      }
-      depth--; return c;
-    };
-    const level = i => {
-      if (i >= LEVELS.length) return unary();
-      let L = level(i + 1);
-      for (;;){
-        const t = peek(); if (t.k !== 'op' || !LEVELS[i].includes(t.v)) return L;
-        next(); const R = level(i + 1); count(t); L = mk(BIN[t.v], L, R);
-      }
-    };
-    const unary = () => {
-      const t = peek();
-      if (t.k === 'op' && (t.v === '-' || t.v === '+' || t.v === '~' || t.v === '!')){
-        next(); enter(t); const a = unary(); depth--; count(t);
-        return t.v === '+' ? a : mk(t.v === '-' ? 30 : t.v === '~' ? 31 : 32, a);
-      }
-      return primary();
-    };
-    const primary = () => {
-      const t = next(); count(t);
-      if (t.k === 'num') return [0, t.v];
-      if (t.k === 'op' && t.v === '('){
-        const e = expr(), c = next();
-        if (c.k !== 'op' || c.v !== ')') BBExpr.fail(c.p, "expected ')' to close the '(' at character " + (t.p + 1) + ' but ' + what(c));
-        return e;
-      }
-      if (t.k === 'id'){
-        const nm = t.v, vi = ['t', 'a', 'b', 'c'].indexOf(nm);
-        if (vi >= 0) return [1 + vi];
-        if (!Object.prototype.hasOwnProperty.call(F, nm)) BBExpr.fail(t.p, "'" + nm + "' isn't known (use t, a, b, c, numbers, or sin cos tri abs min max sqrt rnd)");
-        const o = next(); if (o.k !== 'op' || o.v !== '(') BBExpr.fail(o.p, "expected '(' after " + nm + ' but ' + what(o));
-        const args = [];
-        if (!(peek().k === 'op' && peek().v === ')')){
-          for (;;){ args.push(expr()); const s = peek(); if (s.k === 'op' && s.v === ','){ next(); continue; } break; }
-        }
-        const c = next();
-        if (c.k !== 'op' || c.v !== ')') BBExpr.fail(c.p, "expected ')' or ',' in " + nm + '( ) but ' + what(c));
-        const want = F[nm];
-        if (want >= 0 && args.length !== want) BBExpr.fail(t.p, nm + ' takes ' + want + (want === 1 ? ' value' : ' values') + ', not ' + args.length);
-        if (want < 0 && args.length > 1) BBExpr.fail(t.p, nm + ' takes one value or none');
-        if (nm === 'floor' || nm === 'int') return args[0];
-        const fo = {sin:40, cos:41, tri:42, abs:43, sqrt:44, rnd:45, random:45, min:46, max:47}[nm];
-        return fo >= 46 ? mk(fo, args[0], args[1]) : mk(fo, args[0] || [1]);
-      }
-      if (t.k === 'end') BBExpr.fail(t.p, src.trim() ? 'the formula ended where a value was expected' : 'the formula is empty');
-      BBExpr.fail(t.p, "expected a number, t, a, b, c, a function or '(' but " + what(t));
-    };
-    const root = expr(), e = peek();
-    if (e.k !== 'end') BBExpr.fail(e.p, e.k === 'op' && e.v === ')' ? "there's a ')' with no '(' before it" : e.k === 'op' && (e.v === ',' || e.v === ':') ? "'" + e.v + "' isn't expected here" : 'expected an operator but ' + what(e));
-    // bytecode, and the deepest the stack gets
-    const code = []; let sp = 0, top = 1;
-    const push = () => { if (++sp > top) top = sp; };
-    const emit = n => {
-      const o = n[0];
-      if (o === 0){ code.push(0, n[1]); push(); return; }
-      if (o <= 4){ code.push(o); push(); return; }
-      if (o === 50){   // c ? a : b
-        emit(n[1]); code.push(50, 0); const j1 = code.length - 1; sp--;
-        emit(n[2]); code.push(51, 0); const j2 = code.length - 1; sp--;
-        code[j1] = code.length; emit(n[3]); code[j2] = code.length; return;
-      }
-      if (n.length === 2){ emit(n[1]); code.push(o); return; }
-      if (n[2][0] === 0 && o <= 28){ emit(n[1]); code.push(o + 50, n[2][1]); return; }   // x op constant: one step
-      emit(n[1]); emit(n[2]); code.push(o); sp--;
-    };
-    emit(root);
-    const C = Int32Array.from(code), N = C.length, St = new Int32Array(top + 2), S = BBExpr.sinTab(), H = BBExpr.hash;
-    const exec = (t, a, b, c) => {
-      let s = -1, i = 0, y = 0;
-      while (i < N){
-        switch (C[i++]){
-          case 0: St[++s] = C[i++]; break;
-          case 1: St[++s] = t; break; case 2: St[++s] = a; break; case 3: St[++s] = b; break; case 4: St[++s] = c; break;
-          case 10: y = St[s--]; St[s] = St[s] + y; break;
-          case 11: y = St[s--]; St[s] = St[s] - y; break;
-          case 12: y = St[s--]; St[s] = Math.imul(St[s], y); break;
-          case 13: y = St[s--]; St[s] = St[s] / y; break;          // the store truncates toward zero; x/0 (±Infinity, NaN) stores 0
-          case 14: y = St[s--]; St[s] = St[s] % y; break;
-          case 15: y = St[s--]; St[s] = St[s] << y; break;
-          case 16: y = St[s--]; St[s] = St[s] >> y; break;
-          case 17: y = St[s--]; St[s] = St[s] >>> y; break;
-          case 18: y = St[s--]; St[s] = St[s] < y ? 1 : 0; break;
-          case 19: y = St[s--]; St[s] = St[s] <= y ? 1 : 0; break;
-          case 20: y = St[s--]; St[s] = St[s] > y ? 1 : 0; break;
-          case 21: y = St[s--]; St[s] = St[s] >= y ? 1 : 0; break;
-          case 22: y = St[s--]; St[s] = St[s] === y ? 1 : 0; break;
-          case 23: y = St[s--]; St[s] = St[s] !== y ? 1 : 0; break;
-          case 24: y = St[s--]; St[s] = St[s] & y; break;
-          case 25: y = St[s--]; St[s] = St[s] ^ y; break;
-          case 26: y = St[s--]; St[s] = St[s] | y; break;
-          case 27: y = St[s--]; St[s] = St[s] !== 0 && y !== 0 ? 1 : 0; break;
-          case 28: y = St[s--]; St[s] = St[s] !== 0 || y !== 0 ? 1 : 0; break;
-          case 30: St[s] = -St[s]; break;
-          case 31: St[s] = ~St[s]; break;
-          case 32: St[s] = St[s] ? 0 : 1; break;
-          case 40: St[s] = S[St[s] & 255]; break;
-          case 41: St[s] = S[(St[s] + 64) & 255]; break;
-          case 42: St[s] = (127 * (64 - Math.abs(((St[s] + 64) & 255) - 128))) >> 6; break;
-          case 43: y = St[s]; St[s] = y < 0 ? -y : y; break;
-          case 44: St[s] = Math.sqrt(Math.abs(St[s])); break;
-          case 45: St[s] = H(St[s]); break;
-          case 46: y = St[s--]; if (y < St[s]) St[s] = y; break;
-          case 47: y = St[s--]; if (y > St[s]) St[s] = y; break;
-          case 50: if (St[s--] === 0) i = C[i]; else i++; break;
-          case 51: i = C[i]; break;
-          case 60: St[s] = St[s] + C[i++]; break;
-          case 61: St[s] = St[s] - C[i++]; break;
-          case 62: St[s] = Math.imul(St[s], C[i++]); break;
-          case 63: St[s] = St[s] / C[i++]; break;
-          case 64: St[s] = St[s] % C[i++]; break;
-          case 65: St[s] = St[s] << C[i++]; break;
-          case 66: St[s] = St[s] >> C[i++]; break;
-          case 67: St[s] = St[s] >>> C[i++]; break;
-          case 68: St[s] = St[s] < C[i++] ? 1 : 0; break;
-          case 69: St[s] = St[s] <= C[i++] ? 1 : 0; break;
-          case 70: St[s] = St[s] > C[i++] ? 1 : 0; break;
-          case 71: St[s] = St[s] >= C[i++] ? 1 : 0; break;
-          case 72: St[s] = St[s] === C[i++] ? 1 : 0; break;
-          case 73: St[s] = St[s] !== C[i++] ? 1 : 0; break;
-          case 74: St[s] = St[s] & C[i++]; break;
-          case 75: St[s] = St[s] ^ C[i++]; break;
-          case 76: St[s] = St[s] | C[i++]; break;
-          case 77: y = C[i++]; St[s] = St[s] !== 0 && y !== 0 ? 1 : 0; break;   // read the constant first: && and || skipped it when they short-circuited, and it then ran as a step (50 / 51 jumped: a hang)
-          case 78: y = C[i++]; St[s] = St[s] !== 0 || y !== 0 ? 1 : 0; break;
-          default: i = N;
-        }
-      }
-    };
-    return {src, nodes, size:N,
-      run(t, a, b, c){ exec(t | 0, a | 0, b | 0, c | 0); return St[0]; },
-      s8(t, a, b, c, mode){ exec(t, a, b, c); const v = St[0]; return mode === 1 ? (v << 24) >> 24 : mode === 2 ? (v < -128 ? -128 : v > 127 ? 127 : v) : (v & 255) - 128; }};
-  }
-}
-
-/* Bytebeat: a pad engine around BBExpr. The formula runs at its own sample clock (Clock, 8 kHz like the originals);
-   with Pitch tracking at 100% that clock follows the pad's octave and tune, so it plays in tune-ish (Octave 2 = the
-   clock as set). Each step of the clock the formula's value becomes a sample: 8-bit (the classic: its low 8 bits,
-   0…255, around the middle), Signed 8-bit (the low byte as −128…127) or Linear (the value itself clipped to ±128, for
-   sin/tri formulas that don't wrap). a, b and c are three knobs the formula can read (0…255). Bits crushes the byte
-   further; Smoothing low-passes the stair steps; Start jumps into the formula (t starts there); Loop repeats a
-   power-of-two stretch of t (2^(n+7) steps). An amp envelope, drive, level. Above the output rate the clock's steps
-   in a sample are averaged. The formula text is not a number, so it lives on the pad (V.bbExpr) and arrives as the
-   fourth argument; a bad formula renders silence (the editor shows BBExpr.check's message). */
-class BytebeatCore {
-  static defaults(){ return {oct:2, rate:8000, track:1, a:128, b:128, c:128, mode:0, bits:8, smooth:0, start:0, loop:0, atk:1, dec:600, sus:1, rel:40, tune:0, drive:0, level:0}; }
-  static get MODES(){ return ['8-bit', 'Signed 8-bit', 'Linear']; }
-  static get DEFAULT_EXPR(){ return 't*(t>>5|t>>8)'; }
-  static smoothHz(s){ return 20000 * Math.pow(2, -7 * Math.max(0, Math.min(1, s))); }
-  static loopLen(v){ const k = Math.round(v); return k < 1 ? 0 : Math.pow(2, Math.min(13, k) + 7); }
-  // compiled formulas are kept (a few), so dragging a slider doesn't recompile the same text on every render
-  static prog(src){
-    const C = BytebeatCore._cache || (BytebeatCore._cache = new Map());
-    let p = C.get(src); if (p) return p;
-    p = BBExpr.compile(src); if (C.size >= 16) C.clear(); C.set(src, p); return p;
-  }
-  static render(o, sr, hold, extra){
-    const p = Object.assign(BytebeatCore.defaults(), o || {});
-    const src = typeof extra === 'string' && extra.trim() ? extra : BytebeatCore.DEFAULT_EXPR;
-    let P; try { P = BytebeatCore.prog(src); } catch (e){ return new Float32Array(1); }
-    const semis = 12 * (Math.round(p.oct) - 2) + (p.tune || 0), tr = Math.max(0, Math.min(1, p.track));
-    const clock = Math.max(250, Math.min(96000, Math.max(1000, Math.min(48000, p.rate)) * Math.pow(2, tr * semis / 12)));
-    const h = Math.max(0.02, hold || 1), atk = Math.max(0.0005, p.atk / 1000), dec = Math.max(0.001, p.dec / 1000), sus = Math.max(0, Math.min(1, p.sus)), rel = Math.max(0.002, p.rel / 1000);
-    const len = Math.min(12, h + rel * 5 + 0.01), N = Math.max(1, Math.ceil(len * sr)), out = new Float32Array(N);
-    const A = Math.round(Math.max(0, Math.min(255, p.a))), B = Math.round(Math.max(0, Math.min(255, p.b))), Cc = Math.round(Math.max(0, Math.min(255, p.c)));
-    const mode = Math.max(0, Math.min(2, Math.round(p.mode))), bits = Math.max(1, Math.min(8, Math.round(p.bits))), keep = ~((1 << (8 - bits)) - 1);
-    const t0 = Math.max(0, Math.min(1 << 30, Math.round(p.start))) | 0, L = BytebeatCore.loopLen(p.loop);
-    const step = clock / sr, sm = p.smooth > 0.005, g = sm ? 1 - Math.exp(-2 * Math.PI * Math.min(sr * 0.45, BytebeatCore.smoothHz(p.smooth)) / sr) : 1;
-    const dcR = 1 - 2 * Math.PI * 6 / sr, gLv = sus + (1 - sus) * Math.exp(-6.9 * Math.max(0, h - atk) / dec), s8 = P.s8;
-    let ph = 0, n = 0, held = (s8(t0, A, B, Cc, mode) & keep) / 128, s1 = 0, s2 = 0, dx = 0, dy = 0;
-    for (let i = 0; i < N; i++){
-      ph += step;
-      if (ph >= 1){
-        let acc = 0, k = 0;
-        while (ph >= 1){ ph -= 1; n++; if (L && n >= L) n -= L; acc += s8((t0 + n) | 0, A, B, Cc, mode) & keep; k++; }
-        held = acc / (k * 128);
-      }
-      let y = held;
-      if (sm){ s1 += (y - s1) * g; s2 += (s1 - s2) * g; y = s2; }
-      const o = y - dx + dcR * dy; dx = y; dy = o;   // DC blocker: an 8-bit output sits around its middle, not at 0
-      const tt = i / sr, env = tt < h ? (tt < atk ? tt / atk : sus + (1 - sus) * Math.exp(-6.9 * (tt - atk) / dec)) : gLv * Math.exp(-6.9 * (tt - h) / rel);
-      out[i] = o * env;
-    }
-    // eslint-disable-next-line no-undef -- LINT FINDING, left for review: KeysUtil is not in this worklet (nothing here calls this render)
-    return KeysUtil.finish(out, p, sr, 0.003);
-  }
-}
-
-/* Chaos (original code, written from the published equations): chaotic systems as oscillators and modulation.
-   Flows, integrated with fourth-order Runge–Kutta (RK4) in fixed small steps, as many a sample as the rate needs:
-     Lorenz (1963)   x' = σ(y − x), y' = x(ρ − z) − y, z' = xy − βz               σ 10, β 8/3; Chaos: ρ 25…60
-     Rössler (1976)  x' = −y − z, y' = x + ay, z' = b + z(x − c)                 a = b = 0.2; Chaos: c 2.6…6 (period 1, 2, 4… chaos)
-     Chua (1983)     x' = α(y − x − f(x)), y' = x − y + z, z' = −βy                f the piecewise-linear diode, slopes −8/7 and −5/7,
-                     β 14.29; Chaos: α 8.2…10.2 (a cycle, the single scroll, the double scroll)
-     Thomas (1999)   x' = sin y − bx, y' = sin z − by, z' = sin x − bz             Chaos: b 0.32 (a cycle) … 0.13 (a wide strange attractor)
-     Duffing (1918)  x' = y, y' = −δy + x − x³ + γ cos ωτ                          δ 0.3, ω 1.2; Chaos: γ 0.20 (period 1) … 0.50
-   Maps, iterated twice per cycle of the rate (so a period-2 orbit sounds at the rate):
-     Logistic (May 1976)  x ← r x (1 − x)                                           Chaos: r 3.4 (period 2) … 4
-     Hénon (1976)         x ← 1 − a x² + y, y ← b x                                 b 0.3; Chaos: a 1.0 … 1.4
-   The z of Duffing is its energy (½y² − ½x² + ¼x⁴); a map's y and z are its x one and two steps back.
-   Rate is in cycles a second: each model's own time scale (the period of its main rotation, measured offline at each
-   Chaos setting, TAB.p) sets how much system time a sample covers, so at audio rates the sound has a pitch-like centre
-   near Rate (Lorenz: in z; its x mostly flips between the two lobes, see voice()); above a model's top rate
-   (4–13 kHz at 48 kHz, maxRate) the steps stop getting longer and the pitch stops
-   rising. Each output is centred and scaled by measured centres and ranges (TAB), with a peak follower (in cycles,
-   not seconds) that only ever turns it down, so ox, oy and oz stay within ±1 at any rate. Anything that runs away
-   (it shouldn't) restarts. Deterministic from the seed; reset() goes back to the same start. No allocation per sample.
-   Use: const C = new ChaosCore(model, seed); C.setChaos(0…1); each sample C.tick(rateHz, sr); read C.ox, C.oy, C.oz. */
-class ChaosCore {
-  constructor(model, seed){
-    this.seed0 = (seed >>> 0) || 0x2545f491; this.seed = this.seed0; this.model = -1; this.chaos = 0.5; this.P = 0;
-    this.x = 0; this.y = 0; this.z = 0; this.ph = 0; this.x1 = 0; this.x2 = 0; this.dx = 0; this.dy = 0; this.dz = 0;
-    this.tp = 1; this.cx = 0; this.cy = 0; this.cz = 0; this.rx = 1; this.ry = 1; this.rz = 1; this.kx = 1; this.ky = 1; this.kz = 1;
-    this.ox = 0; this.oy = 0; this.oz = 0;
-    this.setModel(model | 0);
-  }
-  static get MODELS(){ return ['Lorenz', 'Rössler', 'Chua', 'Thomas', 'Duffing', 'Logistic', 'Hénon']; }
-  // h: largest internal step; map: iterated, not integrated; p0: start; lim: |x|,|y|,|z| beyond this is a runaway
-  static get SPEC(){
-    return ChaosCore._spec || (ChaosCore._spec = [{h:0.02, map:false, p0:[1, 1, 20], lim:400}, {h:0.06, map:false, p0:[1, -3, 0.1], lim:400}, {h:0.03, map:false, p0:[0.1, 0, 0], lim:40},
-      {h:0.4, map:false, p0:[0.1, 0, -0.1], lim:400}, {h:0.08, map:false, p0:[0.5, 0, 0], lim:40}, {h:1, map:true, p0:[0.31, 0, 0], lim:4}, {h:1, map:true, p0:[0.1, 0, 0], lim:4}]);
-  }
-  static get MAXSUB(){ return 8; }
-  static get TAB(){ return ChaosCore._tab || (ChaosCore._tab = ChaosCore.TABLES()); }
-  static TABLES(){ return [
-      /* Lorenz */ {p:[0.806, 0.732, 0.681, 0.646, 0.607, 0.573, 0.547, 0.53, 0.506],
-        c:[[0.182, -0.0205, -0.0804, 0.00438, 0.0603, -0.104, 0.00806, -0.0476, -0.0106], [0.181, -0.0208, -0.0803, 0.0047, 0.0602, -0.103, 0.0089, -0.0477, -0.0102], [20.59, 24.93, 29.34, 33.71, 38, 42.23, 46.44, 50.64, 54.85]],
-        r:[[18.12, 20.4, 22.32, 24.15, 25.68, 27.65, 28.99, 30.55, 31.6], [24.16, 28.5, 32.24, 36, 39.11, 43.43, 46.66, 50.32, 52.96], [21.42, 25.36, 28.58, 32.13, 34.77, 39.25, 42.22, 45.92, 48.37]]},
-      /* Rössler */ {p:[5.755, 5.772, 5.764, 5.789, 5.806, 5.822, 5.839, 5.831, 5.848],
-        c:[[0.14, 0.15, 0.156, 0.161, 0.167, 0.173, 0.174, 0.164, 0.172], [-0.699, -0.744, -0.779, -0.807, -0.841, -0.864, -0.875, -0.833, -0.865], [0.699, 0.745, 0.778, 0.806, 0.837, 0.865, 0.876, 0.831, 0.867]],
-        r:[[4.85, 6.031, 6.955, 7.816, 8.708, 9.558, 10.4, 11.25, 12.07], [3.974, 5.031, 5.865, 6.645, 7.465, 8.26, 9.063, 9.919, 10.69], [2.678, 5.261, 7.411, 9.589, 12.33, 15.14, 18.17, 21.47, 24.85]]},
-      /* Chua */ {p:[2.282, 2.304, 2.305, 2.308, 2.136, 2.173, 2.323, 2.335, 2.442],
-        c:[[1.24, 1.218, 1.234, 0.0356, 0.0227, -0.00703, 0.000785, 0.0386, 0.0066], [0.0000348, 2.52e-7, 0.000016, -0.0000169, -0.0000035, -0.000038, 0.00000333, 0.0000115, -0.00000143], [-1.24, -1.218, -1.234, -0.0355, -0.0227, 0.00699, -0.00076, -0.0386, -0.00659]],
-        r:[[1.006, 1.231, 1.546, 2.32, 2.324, 2.326, 2.337, 2.393, 2.377], [0.372, 0.386, 0.395, 0.405, 0.415, 0.425, 0.435, 0.446, 0.458], [1.888, 1.984, 2.186, 3.28, 3.29, 3.297, 3.313, 3.375, 3.366]]},
-      /* Thomas */ {p:[11.7, 12.8, 14.52, 16.81, 20.67, 18.46, 22.42, 25.86, 23.14],
-        c:[[-2.282, -2.261, -2.24, -2.221, -2.198, -1.837, 0.00152, 0.0836, 0.49], [-2.282, -2.261, -2.241, -2.221, -2.198, -1.913, 0.00263, 0.084, -1.563], [-2.282, -2.26, -2.241, -2.222, -2.198, -1.856, 0.000789, 0.0831, 0.694]],
-        r:[[0.41, 0.812, 1.098, 1.344, 1.584, 3.199, 4.236, 4.796, 4.523], [0.41, 0.812, 1.099, 1.344, 1.585, 3.276, 4.238, 4.797, 3.979], [0.41, 0.812, 1.099, 1.345, 1.583, 3.218, 3.479, 4.796, 3.921]]},
-      /* Duffing */ {p:[5.236, 5.236, 5.236, 6.205, 8.727, 6.253, 6.705, 6.924, 6.359],
-        c:[[0.804, 0.777, 0.756, -0.0104, -0.00686, -0.025, -0.00262, 0.00539, -0.00454], [0.0000194, 0.0000254, 0.0000264, 0.0000931, -0.000135, 0.0000751, 0.0000798, -0.000122, -0.0000325], [-0.0659, -0.0472, -0.0415, -0.0548, -0.0916, -0.0431, -0.0372, -0.027, -0.00786]],
-        r:[[0.554, 0.586, 0.618, 1.489, 1.46, 1.539, 1.535, 1.555, 1.572], [0.647, 0.683, 0.705, 0.808, 0.713, 0.883, 0.925, 0.974, 1.072], [0.0243, 0.0336, 0.0701, 0.199, 0.202, 0.278, 0.334, 0.39, 0.442]]},
-      /* Logistic */ {p:[2, 2, 2, 2, 2, 2, 2, 2, 2],
-        c:[[0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503], [0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503], [0.647, 0.646, 0.648, 0.651, 0.668, 0.634, 0.531, 0.596, 0.503]],
-        r:[[0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513], [0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513], [0.199, 0.252, 0.299, 0.35, 0.419, 0.442, 0.44, 0.535, 0.513]]},
-      /* Hénon */ {p:[2, 2, 2, 2, 2, 2, 2, 2, 2],
-        c:[[0.367, 0.356, 0.343, 0.399, 0.384, 0.3, 0.289, 0.306, 0.256], [0.11, 0.107, 0.103, 0.12, 0.115, 0.0901, 0.0867, 0.0919, 0.0769], [0.367, 0.356, 0.343, 0.399, 0.384, 0.3, 0.289, 0.306, 0.256]],
-        r:[[1.044, 1.096, 1.149, 1.396, 1.445, 1.418, 1.347, 1.559, 1.572], [0.313, 0.329, 0.345, 0.419, 0.433, 0.425, 0.404, 0.468, 0.472], [1.044, 1.096, 1.149, 1.396, 1.445, 1.418, 1.347, 1.559, 1.572]]}]; }
-  rnd(){ let s = this.seed; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; this.seed = s; return s / 4294967296; }
-  setModel(m){
-    m = Math.max(0, Math.min(6, m | 0)); if (m === this.model) return;
-    this.model = m; this.sp = ChaosCore.SPEC[m]; this.T = ChaosCore.TAB[m]; this.chaos = -1; this.setChaos(0.5); this.reset();
-  }
-  setChaos(v){
-    const c = Math.max(0, Math.min(1, +v || 0)); if (c === this.chaos) return; this.chaos = c;
-    const P = ChaosCore.PR || (ChaosCore.PR = [[25, 35], [2.6, 3.4], [8.2, 2], [0.32, -0.19], [0.2, 0.3], [3.4, 0.5999], [1, 0.4]]);   // main parameter: start, span
-    this.P = P[this.model][0] + P[this.model][1] * c;
-    // the measured tables at 9 points across Chaos, read with linear interpolation
-    const T = this.T, q = c * 8, i = Math.min(7, q | 0), f = q - i, L = a => a[i] + (a[i + 1] - a[i]) * f;
-    this.tp = L(T.p); this.cx = L(T.c[0]); this.cy = L(T.c[1]); this.cz = L(T.c[2]); this.rx = L(T.r[0]); this.ry = L(T.r[1]); this.rz = L(T.r[2]);
-  }
-  // back to the seeded start, then on to the attractor (8 cycles), so the first cycles already sound like it
-  reset(){
-    const S = this.sp; this.seed = this.seed0;
-    this.x = S.p0[0] + (this.rnd() - 0.5) * 0.02; this.y = S.p0[1] + (this.rnd() - 0.5) * 0.02; this.z = S.p0[2] + (this.rnd() - 0.5) * 0.02;
-    this.x1 = this.x2 = this.x; this.ph = 0; this.kx = this.rx; this.ky = this.ry; this.kz = this.rz;
-    if (S.map) for (let i = 0; i < 64; i++) this.iter();
-    else { const h = S.h * 0.5, n = Math.ceil(8 * this.tp / h); for (let i = 0; i < n; i++) this.rk4(h); }
-    this.norm(0);
-  }
-  deriv(x, y, z){
-    const P = this.P;
-    switch (this.model){
-      case 0: this.dx = 10 * (y - x); this.dy = x * (P - z) - y; this.dz = x * y - 2.6666667 * z; return;
-      case 1: this.dx = -y - z; this.dy = x + 0.2 * y; this.dz = 0.2 + z * (x - P); return;
-      case 2: this.dx = P * (y - 0.2857143 * x + 0.2142857 * (Math.abs(x + 1) - Math.abs(x - 1))); this.dy = x - y + z; this.dz = -14.285714 * y; return;   // −x − f(x), f = −5/7 x − 3/14 (|x+1| − |x−1|)
-      case 3: this.dx = Math.sin(y) - P * x; this.dy = Math.sin(z) - P * y; this.dz = Math.sin(x) - P * z; return;
-      default: this.dx = y; this.dy = x - 0.3 * y - x * x * x + P * Math.cos(z); this.dz = 1.2; return;   // Duffing: z is the forcing phase ωτ
-    }
-  }
-  rk4(h){
-    const x = this.x, y = this.y, z = this.z, h2 = h * 0.5;
-    this.deriv(x, y, z); const ax = this.dx, ay = this.dy, az = this.dz;
-    this.deriv(x + h2 * ax, y + h2 * ay, z + h2 * az); const bx = this.dx, by = this.dy, bz = this.dz;
-    this.deriv(x + h2 * bx, y + h2 * by, z + h2 * bz); const cx = this.dx, cy = this.dy, cz = this.dz;
-    this.deriv(x + h * cx, y + h * cy, z + h * cz);
-    const h6 = h / 6;
-    this.x = x + h6 * (ax + 2 * (bx + cx) + this.dx); this.y = y + h6 * (ay + 2 * (by + cy) + this.dy); this.z = z + h6 * (az + 2 * (bz + cz) + this.dz);
-    if (this.model === 4 && this.z > 6.283185307179586) this.z -= 6.283185307179586;   // keep the forcing phase small
-    const L = this.sp.lim; if (!(this.x < L && this.x > -L && this.y < L && this.y > -L && this.z < L && this.z > -L)) this.restart();
-  }
-  iter(){
-    this.x2 = this.x1; this.x1 = this.x;
-    if (this.model === 5){
-      let x = this.P * this.x * (1 - this.x);
-      // rounding can land the orbit on 0 or a fixed point, where it would stay: nudge it back into play
-      if (!(x > 1e-6 && x < 0.999999) || (x - this.x < 1e-9 && this.x - x < 1e-9)) x = 0.1 + this.rnd() * 0.8;
-      this.x = x; this.y = this.x1; this.z = this.x2;
-    } else {
-      const x = 1 - this.P * this.x * this.x + this.y; this.y = 0.3 * this.x; this.x = x; this.z = this.x2;
-      if (!(x < 4 && x > -4)) this.restart();
-    }
-  }
-  restart(){ const S = this.sp; this.x = S.p0[0] + (this.rnd() - 0.5) * 0.02; this.y = S.p0[1]; this.z = S.p0[2]; this.x1 = this.x2 = this.x; }
-  // centre and scale; cyc = cycles just run. The follower jumps up to any larger value and relaxes back to the table
-  // range by about 2% a cycle, so a burst past the measured range is turned down, never clipped.
-  norm(cyc){
-    const kp = cyc > 0 ? 1 - Math.min(0.5, cyc * 0.02) : 1;
-    let v = this.x - this.cx, a = v < 0 ? -v : v, k = this.rx + (this.kx - this.rx) * kp; this.kx = a > k ? a : k; this.ox = v / this.kx;
-    v = this.y - this.cy; a = v < 0 ? -v : v; k = this.ry + (this.ky - this.ry) * kp; this.ky = a > k ? a : k; this.oy = v / this.ky;
-    const z = this.model === 4 ? 0.5 * this.y * this.y + this.x * this.x * (0.25 * this.x * this.x - 0.5) : this.z;
-    v = z - this.cz; a = v < 0 ? -v : v; k = this.rz + (this.kz - this.rz) * kp; this.kz = a > k ? a : k; this.oz = v / this.kz;
-  }
-  // one output sample at `rate` cycles a second (sample rate sr)
-  tick(rate, sr){
-    if (!(rate > 0)) return;
-    const S = this.sp;
-    if (S.map){
-      this.ph += rate * this.tp / sr; if (this.ph < 1) return;
-      let n = 0; while (this.ph >= 1 && n < 8){ this.ph -= 1; this.iter(); n++; } if (this.ph >= 1) this.ph -= Math.floor(this.ph);
-      this.norm(n / this.tp); return;
-    }
-    let dt = rate * this.tp / sr; const MX = S.h * ChaosCore.MAXSUB; if (dt > MX) dt = MX;
-    const n = Math.ceil(dt / S.h - 1e-9), h = dt / n;
-    for (let i = 0; i < n; i++) this.rk4(h);
-    this.norm(dt / this.tp);
-  }
-  // the output with the clearest pitch at audio rates: Lorenz's x mostly flips between its two lobes (a rough, slow
-  // square), its z follows the rotation; for every other model it is x
-  voice(){ return this.model === 0 ? this.oz : this.ox; }
-  // the highest rate (Hz) that still runs at full speed at sample rate sr (above it the pitch stops rising)
-  maxRate(sr){ return this.sp.map ? sr * 8 / this.tp : this.sp.h * ChaosCore.MAXSUB * sr / this.tp; }
-}
-
-
 /* ═══ Bytebeat + Chaos: shared modules for …chains / …waves (original code, Oct 2026) ═══
-   BBExpr and ChaosCore are the classes above (identical to the copies in index.html's ENGINE block).
+   BBExpr and ChaosCore are in the generated block above (from index.html's ENGINE block).
    Uses only clamp, linked, nextSeed and restarted from the block.
    Pitch CV is the shared modules' convention: 0.5 = A4 (440 Hz), 0.125 an octave. */
 
@@ -5390,7 +5336,7 @@ function modsClock(st, IN, n, hz, sr, rs, off){   // off: write from IN[off] (Ti
    X out as Pitch: Marbles' volts as pitch CV, 1 V = one octave = 0.125, 0 V = C4 (0.40625, so 0.5 is still A4), plus
    X octave; as CV: volts / 5 (±5 → ±1, 0…+5 → 0…1). Y is volts / 5 too. */
 const MarblesM = {
-  type:'marbles', scope:'mono', cost:1,
+  type:'marbles', scope:'mono', cost:1, tempo:true,
   inputs:{ clock:'gate', reset:'gate', xclock:'gate', dejavu:'cv' },
   outputs:{ t1:'gate', t2:'gate', t3:'gate', x1:'cv', x2:'cv', x3:'cv', y:'cv' },
   params:{ div:[3,0,9,1], rate:[4,0,8,1], model:[0,0,6,1], bias:[.5,0,1,.01], jitter:[0,0,1,.01], dejavu:[0,0,1,.01], length:[8,1,16,1],
@@ -5428,7 +5374,7 @@ const MarblesM = {
    Clock, or Sync to tempo, locks it to pulses or to the song at Division, times Clock ratio (÷16 … ×16).
    Looping outputs are −1…1 (Tides' ±5 V), AD and AR 0…1 (0…8 V), gates 0/1. */
 const TidesM = {
-  type:'tides', scope:'mono', cost:1,
+  type:'tides', scope:'mono', cost:1, tempo:'sync',
   inputs:{ trig:'gate', clock:'gate', pitch:'cv' },
   outputs:{ out1:'cv', out2:'cv', out3:'cv', out4:'cv' },
   params:{ mode:[1,0,2,1], output:[0,0,3,1], range:[0,0,1,1], freq:[-105.38,-192,36,.01], shape:[.5,0,1,.01], slope:[.5,0,1,.01],
@@ -5480,7 +5426,7 @@ const bfTidy = s => { if (!(s.z1 > -1e4 && s.z1 < 1e4 && s.z2 > -1e4 && s.z2 < 1
    and darken the echoes (and so each repeat more than the last). Mix keeps the dry sound at full level up to 50%, then
    fades it, so 100% is echoes only. A new time glides over ~60 ms rather than clicking. */
 const SimpleDelay = {
-  type:'sdelay', scope:'mono', cost:.2,
+  type:'sdelay', scope:'mono', cost:.2, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ sync:[1,0,1,1], div:[8,0,SD_DIVS.length - 1,1], time:[.375,.01,2,.001], fb:[.35,0,1,.01], mode:[0,0,1,1], lowcut:[80,20,2000,1], highcut:[9000,1000,20000,1], mix:[.3,0,1,.01] },
   create(sr){ const N = 1 << Math.ceil(Math.log2(sr * 4.2)); return { L:new Float32Array(N), R:new Float32Array(N), M:N - 1, w:0, d:-1, ll:0, lr:0, hl:0, hr:0 }; },
@@ -5513,7 +5459,7 @@ const SimpleDelay = {
    cutoff up to ±4 octaves (Mod depth) at a note value of the song tempo, in one of six shapes; it restarts with the song.
    The cutoff moves smoothly (5 ms), so a square or random LFO never clicks. */
 const Filter = {
-  type:'filter', scope:'mono', cost:.25,
+  type:'filter', scope:'mono', cost:.25, tempo:'lfo',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ mode:[0,0,3,1], slope:[0,0,1,1], cutoff:[2000,20,20000,1], res:[.2,0,1,.01], drive:[0,0,1,.01], lfo:[0,0,1,.01], rate:[4,0,LFO_DIVS.length - 1,1], shape:[0,0,5,1], mix:[1,0,1,.01] },
   create:() => ({ a:bfSvf(), b:bfSvf(), c:bfSvf(), d:bfSvf(), lc:-1, ph:0, rv:0, sn:undefined, nr:rng(nextSeed()) }),
@@ -5742,7 +5688,7 @@ const NoiseGate = {
    far, Shape a sine, a triangle or a (rounded) square. A stereo sound keeps its own image: each side is only ever
    turned down, never up. Synced, it restarts with the song. */
 const AutoPan = {
-  type:'autopan', scope:'mono', cost:.05,
+  type:'autopan', scope:'mono', cost:.05, tempo:'sync',
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ sync:[1,0,1,1], div:[2,0,LFO_DIVS.length - 1,1], rate:[2,.05,20,.01], depth:[.8,0,1,.01], shape:[0,0,2,1] },
   create:() => ({ ph:0, sn:undefined }),
@@ -5767,7 +5713,7 @@ const AutoPan = {
    and comes back over Release (a share of the note), Curve from a straight line to a fast early recovery: the pumping
    of a kick-ducked pad or bass, locked to the song. A 2 ms fade into each dip keeps it click-free. */
 const Pump = {
-  type:'pump', scope:'mono', cost:.03,
+  type:'pump', scope:'mono', cost:.03, tempo:true,
   inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' },
   params:{ div:[1,0,PUMP_DIVS.length - 1,1], depth:[.8,0,1,.01], release:[.7,.05,1,.01], curve:[.5,0,1,.01] },
   create:() => ({ ph:0, g:1, sn:undefined }),
@@ -5921,7 +5867,7 @@ function pumpModule(key, d){
   const params = {}; for (const q of d.ps) params[q[0]] = [q[7], q[2] === 'n' ? 0 : q[3], q[2] === 'n' ? 1 : q[4], q[8]];
   const value = (q, raw) => { const v = +raw; if (!(v === v)) return q[7]; return q[2] === 'n' ? pumpCurve(q, v) : v; };
   return {
-    type:key, scope:'mono', cost:d.cost, effect:true,
+    type:key, scope:'mono', cost:d.cost, effect:true, tempo:true,   // (TEMPO FLAG: every …pump effect is handed the tempo and the song position)
     inputs:{ in:'audio', inR:'audio' }, outputs:{ out:'audio', outR:'audio' }, params,
     create(){ return { h:-1, dead:false, last:new Float64Array(d.ps.length).fill(NaN), pos:0, sn:-1 }; },
     destroy(st){ const x = globalThis.__pumpX; if (x && st.h >= 0) try { x.pump_free(st.h); } catch (e){} st.h = -1; },
@@ -6157,6 +6103,9 @@ const bypOk = def => !!(def && def.inputs && def.inputs.in === 'audio' && def.ou
 class ChainsEngine {
   constructor(sampleRate, opts = {}){
     this.sr = sampleRate;
+    // SONG TEMPO (F4): the host owns the tempo (a track's chain in …Thunder Plus), so a patch's saved tempo is not taken on load: see loadPatch.
+    // Off (the standalone editor), the patch's own tempo is the tempo.
+    this.songTempo = !!opts.songTempo;
     this.transport = Object.assign({ tempo:120, lpb:4, ticks:6, ppq:0, playing:false }, opts.transport || {});
     this.quality = opts.quality || 'full';
     this.graph = new Graph();
@@ -6285,7 +6234,9 @@ class ChainsEngine {
     } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     for (const c of trackInStereoCables(doc)) this.connect(c.from, c.to);   // TRACK IN STEREO: the same for a Track In's right side
-    if (doc.transport) this.setTransport(doc.transport);
+    // SONG TEMPO (F4): under a host the patch's saved tempo is left out (after an undo, an import or a node made during play the chain's synced modules ran at the
+    // patch's tempo until the next PLAY or tempo change); whatever else a patch's transport carries is taken as before. (No object is made: audio thread.)
+    if (doc.transport){ const t = this.transport.tempo; this.setTransport(doc.transport); if (this.songTempo) this.transport.tempo = t; }
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
   }
   setTrackInputs(L, R){ this.trackInL = L; this.trackInR = R; }
@@ -6573,6 +6524,7 @@ class ThunderChains extends AudioWorkletProcessor {
     this.engine = new ChainsEngine(sampleRate, {
       focus:this.track,
       quality:o.quality ?? 'full',
+      songTempo:true,   // the song's tempo (processorOptions.transport, then 'transport' messages) is the tempo; a patch load never changes it
       transport:Object.assign({ tempo:120, lpb:4, ticks:6, playing:false }, o.transport || {})
     });
     if (o.patch && typeof o.patch === 'object'){

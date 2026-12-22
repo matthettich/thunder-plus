@@ -89,7 +89,7 @@ struct TelMerge {
 void telBegin(TelMerge& M, thunder_live_chtel_frame* F, double sr, int track);   // clears the frame's counts and the merge's scratch (fixed sizes, no allocation)
 void telEnd(TelMerge& M);                    // writes the jack entries (the dense maxima, with the first node's port names) into the frame: call once after every node's telCollect
 
-struct EngineOptions { Transport transport; Quality quality = Quality::Full; int focus = -1; };
+struct EngineOptions { Transport transport; Quality quality = Quality::Full; int focus = -1; bool songTempo = false; };   // songTempo (web build 862, F4; waves::EngineOptions::songTempo): the host owns the tempo, a patch's saved transport.tempo is not taken on load / swap (the rest of its transport is)
 struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0, droppedTakes = 0, nanScrubs = 0; };   // nanScrubs: non-finite samples zeroed at the node output (scrubOut; the JS per-module _scrub is not ported yet)   // droppedTakes: a finished Resample take that found the 16-place take queue full (its buffers are marked free again in place: nothing is freed, nothing allocated)
 
 class ChainsEngine {
@@ -191,7 +191,7 @@ class ChainsEngine {
   void telJacks(waves::PatchImpl& G, waves::detail::ModNode& m, waves::detail::Slot& s, int frames, bool sc);   // AUDIO: the running jack peaks of one module after its run
   void prepareDerived(waves::PatchImpl& P) const;   // the run list and the bypass numbers of a patch (control thread; allocation-free after compile)
   double sr_; bool valid_ = true; Host* host_; std::unique_ptr<Host> ownHost_;
-  Transport transport_; Quality quality_; bool telemetryOn_ = false; int focus_ = -1; std::atomic<bool> telRt_{false};
+  Transport transport_; Quality quality_; bool telemetryOn_ = false; int focus_ = -1; bool songTempo_ = false; std::atomic<bool> telRt_{false};
   std::unique_ptr<waves::PatchImpl> p_;
   std::unique_ptr<float[]> busesL_, busesR_; uint8_t bw_[kChannels] = {}; int bwl_[kChannels] = {}; int nbw_ = 0;
   float sendPrev_[kSends * kBlock] = {}; bool standalone_ = false; const float* sendInExt_[kSends] = {}; bool sendInSet_ = false;

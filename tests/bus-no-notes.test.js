@@ -1,13 +1,14 @@
-// NO NOTES INTO A BUS (12 Nov, owner). The guard (busNo / busNoteNo / busRefFlush), setCell's head, paste, pasteMix, pastePicks and mselApply are cut out of index.html and run in a vm
+// NO NOTES INTO A BUS (12 Nov, owner). The guard (busNo / busNoteNo / busRefFlush), setCell and songSet, paste, pasteMix, pastePicks and mselApply are cut out of index.html and run in a vm
 // over a small song: a bus track takes commands only. A pattern with notes is refused on a bus (and said once), a notes-only paste changes nothing, a mixed paste leaves the notes out, and a
 // refusal writes nothing (no saveS, so no undo step). The Song's Alt-drag, clones and typing go through the same guard; those hooks are checked on the source.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
+const { extract } = require('./helpers/extract');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const guard = cut(/let busRef = null, busRefT = 0, busRefNotes = 0;[\s\S]*?\nconst pCols/, 'the bus guard').replace(/\nconst pCols$/, '');
-const setCellHead = cut(/function setCell\(v, x, y, val\)\{\n  if \(v === 'song' && x < NT[^\n]*\n[^\n]*\n/, 'setCell head') + "  if (v === 'song') S.song[y][x] = val; else S.phrases[cPhrase][y][x] = val;\n  saveS();\n}\n";
+const setCellHead = extract('index.html', ['setCell']) + '\n' + EDIT;
 const paste = cut(/function paste\(\)\{[\s\S]*?\n\}\n/, 'paste'), pasteMix = cut(/function pasteMix\(\)\{[\s\S]*?\n\}\n/, 'pasteMix'), pastePicks = cut(/function pastePicks\(\)\{[\s\S]*?\n\}\n/, 'pastePicks');
 const mselApply = cut(/function mselApply\(m, copy\)\{[\s\S]*?\n\}\n/, 'mselApply');
 const NT = 16, MT = 16, FX0 = 6, IC = 5, BUS = 3;
@@ -15,11 +16,11 @@ function rig({ tv = 'phrase', clip = null, cursor = { x: 0, y: 0 } } = {}) {
   const log = { toast: [], saves: 0 };
   const song = Array.from({ length: 256 }, () => new Array(MT + 1).fill(-1));
   const blank = () => Array.from({ length: 32 }, () => new Array(12).fill(-1));
-  const c = { setTimeout, clearTimeout, NT, MT, FX0, IC, S: { song, chains: {}, phrases: {} }, tv, clip, cTrack: BUS, cPhrase: 0, selA: null, uniqVac: [], cs: { song: cursor, phrase: cursor }, sxPicks: [], NCOL: 4,
+  const c = { setTimeout, clearTimeout, NT, MT, FX0, IC, S: { song, chains: {}, phrases: {} }, tv, clip, cTrack: BUS, cPhrase: 0, selA: null, cs: { song: cursor, phrase: cursor }, sxPicks: [], NCOL: 4,
     busPlan: () => ({ feeds: new Set([BUS]) }), isBusT: t => t === BUS, busTrack: t => t >= 0 && t < NT && t === BUS, sectsOn: false, firstPhrase: id => (c.S.chains[id] || [[-1]])[0][0], hp: n => n.toString(16).toUpperCase().padStart(2, '0'),
     songShown: v => c.firstPhrase(v), toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => {}, edBlock: () => false, inMode: 'keys', d2: n => String(n).padStart(2, '0'),
     dims: v => v === 'song' ? { w: 17, h: 256 } : { w: 12, h: 32 }, kindAt: () => 'cell', getCell: (v, x, y) => v === 'song' ? c.S.song[y][x] : c.S.phrases[c.cPhrase][y][x], sxU: x => x, sxT: u => u, ntr: () => NT,
-    setBlockMute: () => {}, blockMuted: () => false, bmu: () => false, selRect: () => ({ y0: 0 }), clamp: (v, a, b) => Math.max(a, Math.min(b, v)), VNAME: { phrase: 'Phrase', song: 'Song' }, MODK: '', mstUniqIn: false, mstShareWarn: () => {}, rS: n => n, mselN: () => 1, keyHint: s => s, uniqVac: [] };
+    setBlockMute: () => {}, blockMuted: () => false, bmu: () => false, selRect: () => ({ y0: 0 }), clamp: (v, a, b) => Math.max(a, Math.min(b, v)), VNAME: { phrase: 'Phrase', song: 'Song' }, MODK: '', blockMixed: () => false, mstShareWarn: () => {}, rS: n => n, mselN: () => 1, keyHint: s => s };
   c.S.phrases[0] = blank();
   vm.createContext(c);
   vm.runInContext('var hasNotes = p => !!p && p.some(r => { for (let x = 0; x <= IC; x++) if (r[x] >= 0) return true; return false; });\n' + guard + '\n' + setCellHead + '\n' + paste + '\n' + pasteMix + '\n' + pastePicks + '\n' + mselApply +

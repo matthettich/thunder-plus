@@ -21,6 +21,8 @@ device, so it runs in about 15 seconds.
 
 | `reset-track.test.js` | Reset track (build 650, `docs/RESET-TRACK-NOTES.md`): `resetTrackData` on ELECTRO and a shared-block song with the real `makeSeq` (other tracks' events unchanged), one undo step, mixer / effects / CHN / PERFORM / parts defaults, which track on which screen, the key mapping (Mac and not), text fields, menu rows; opt-in real-page run |
 
+| `patch-placeholders.test.js` | modules of a type this build does not know (build 861): both editors' real pages, run in Node with a stand-in DOM (`helpers/editor-page.js`), keep them with their cables through load, save, undo, setDoc, copy and custom modules and draw an inert box; known patches migrate as before (`fixtures/normalize-before-861.json`); the host's appliers; both engines; opt-in real page |
+
 | `startup-song.test.js` | the start-up song (build 674, 24 Nov): a guard that nothing `normSong` / `demoSong` / `freshSong` reach is a const / let / class declared below the saved-song load (the build-660 bug); the start-up block run on its own (saved / first run / unreadable song kept, never autosaved over, copied aside); wiring pins; opt-in real page with songs from older builds and odd fields |
 `tests/sweep/` holds slower headless-Chrome sweeps (every engine, preset and effect through the app itself), not run by
 `npm test`: see `tests/sweep/README.md`.

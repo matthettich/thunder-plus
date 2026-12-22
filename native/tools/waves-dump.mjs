@@ -154,7 +154,9 @@ for (const c of cases) {
 // ---- the page's own renders (index.html wavesPre / wavesLiveRender), run as they are ----
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const a0 = HTML.indexOf('function wavesDoc(){'), a1 = HTML.indexOf('/* PWM sampler'); if (a0 < 0 || a1 < a0) throw new Error('waves-dump: index.html no longer has wavesDoc / wavesPre / wavesLiveRender where this tool looks');
-const PAGE_SRC = HTML.slice(a0, a1);
+// songBpm (web build 862, F4): wavesPre asks it for the song's tempo (it read S.bpm itself before). The page's own line, with the `S` this tool sets as the render worker's glue does.
+const SONG_BPM = (HTML.match(/^function songBpm\(\)\{.*$/m) || [])[0]; if (!SONG_BPM) throw new Error('waves-dump: index.html no longer has songBpm() on one line');
+const PAGE_SRC = SONG_BPM + '\n' + HTML.slice(a0, a1);
 function pageRender(kind, patch, args) {
   const ctx = H.freezeClock(H.pageScope()); H.load(ctx, 'waves/waves-worklet.js'); ctx.WavesDSP.wasmInit({ dspModule: dspMod, tfxModule: tfxMod });
   ctx.console = { warn() {}, log() {} };
@@ -173,6 +175,17 @@ for (const [name, patch] of Object.entries(EXACT_PATCHES)) {
   for (const args of [{ bus, tune: 0, level: 0, drive: 0, vel: 100, hold: 0.4, bpm: 120, sr: 48000 }, { bus, tune: -5, level: -6, drive: .6, vel: 60, hold: 0, bpm: 90, sr: 44100 }, { bus, tune: 3, level: 3, drive: 0, vel: 127, hold: 0.2, bpm: 120, sr: 96000 }]) {
     const d = pageRender('live', patch, args); REND.push({ name: `live/${name}/${args.sr}/${args.tune}`, kind: 'live', patch, args, len: d.length, hash: H.hashFloats([d]) });
   }
+}
+// F4 (web build 862): THE SONG OWNS THE TEMPO. A patch that saved a tempo of its own (90: its editor's tempo box) with a Clock and a tempo-synced LFO, rendered under a song at 140 (and at 97 / 120): the page's renders
+// make their engine with `songTempo`, so the saved 90 is never the tempo. (Before 862 both renders came out at 90 whatever the song said, and so did native: waves_pre_render / waves_live_render.)
+{
+  const patch = { format: 'waves.patch', version: 1, transport: { tempo: 90, lpb: 4, ticks: 6, swing: 0 },
+    modules: [P('h', 'hostIn'), P('v', 'vco', { wave: 1 }), P('g', 'vca'), P('l', 'lfo', { rate: 4, sync: 1 }), P('k', 'clock', { div: 3 }), P('o', 'out')],
+    cables: [C(['h', 'pitch'], ['v', 'pitch']), C(['v', 'out'], ['g', 'in']), C(['l', 'out'], ['g', 'cv']), C(['g', 'out'], ['o', 'in']), C(['k', 'gate'], ['o', 'inR'])] };
+  for (const tempo of [140, 97]) { const args = { bus: 1, tune: 0, fine: 0, vtune: 0, gate: 400, dur: 2, pA: 0, ptau: .05, tempo };
+    const d = pageRender('pre', patch, args); REND.push({ name: `pre/tempo90/song${tempo}`, kind: 'pre', patch, args, len: d ? d.length : 0, hash: d ? H.hashFloats([d]) : 'none' }); }
+  for (const args of [{ bus: 1, tune: 0, level: 0, drive: 0, vel: 100, hold: 0.5, bpm: 140, sr: 48000 }, { bus: 1, tune: 2, level: -3, drive: 0, vel: 90, hold: 0.3, bpm: 120, sr: 44100 }]) {
+    const d = pageRender('live', patch, args); REND.push({ name: `live/tempo90/song${args.bpm}/${args.sr}`, kind: 'live', patch, args, len: d.length, hash: H.hashFloats([d]) }); }
 }
 const RGOLD = path.join(ROOT, 'native/tests/golden/waves_render.json'), rtext = JSON.stringify(REND) + '\n';
 if (process.argv.includes('--golden')) fs.writeFileSync(RGOLD, rtext);

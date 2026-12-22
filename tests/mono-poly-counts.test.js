@@ -2,7 +2,7 @@
 // cut out of index.html and run in a vm with stand-ins for the rest of the app (as perf-follows-tracks.test.js does).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const eq = (a, b, m) => assert.equal(JSON.stringify(a), JSON.stringify(b), m);   // the vm's arrays are from another realm
 const src = H.read('index.html');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, 'moved: ' + a); return src.slice(i, j); };
@@ -31,7 +31,7 @@ function rig(o = {}) {
     dirty: [], cache: [], arrSig: 'x', draw() {}, growKit() {}, saves: [], voiceToJSON: v => ({ name: v.name, x: v.x }),
     trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveS() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); } };
   vm.createContext(c);
-  vm.runInContext(line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.ntrPerm = ntrPerm; this.ntrPlan = ntrPlan; this.ntrPermOld = ntrPermOld; this.ntrRemap = ntrRemap; this.setTracks = setTracks; this.setNtr = setNtr; this.trackHolds = trackHolds; this.tracksHiddenBy = tracksHiddenBy; this.tracksCheck = tracksCheck; this.normSplit = normSplit; this.polyFrom = polyFrom;', c);
+  vm.runInContext(EDIT + line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.ntrPerm = ntrPerm; this.ntrPlan = ntrPlan; this.ntrPermOld = ntrPermOld; this.ntrRemap = ntrRemap; this.setTracks = setTracks; this.setNtr = setNtr; this.trackHolds = trackHolds; this.tracksHiddenBy = tracksHiddenBy; this.tracksCheck = tracksCheck; this.normSplit = normSplit; this.polyFrom = polyFrom;', c);
   const S = { ntr: o.ntr || 16, song: [], smute: [], tfx: Array.from({ length: NT }, () => []), mfx: [], chainOn: new Array(NT).fill(false), chains: [], phrases: [], chainPatch: null, perf: null, parts: [],
     mix: Array.from({ length: NT }, () => c.freshMix()) };
   // every slot t: a song block on row 0 holding a chain with one phrase whose first note is 40 + t, and a mixer volume of its own, unless o.empty names it

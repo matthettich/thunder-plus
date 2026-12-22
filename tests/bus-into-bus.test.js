@@ -1,12 +1,12 @@
 // BUS INTO BUS (19 Nov, build 651): a bus can feed another bus through chains; solo follows the chain; CHN labels are two characters.
-// Everything is cut out of index.html / core/seq-core.js and run in a vm (no browser, no audio device); the two chains nodes of the
+// Everything is taken out of index.html / core/seq-core.js and run in a vm (no browser, no audio device); the two chains nodes of the
 // "no block of delay" test are the real ThunderChains worklet. What only a browser can show is in the punch list (HANDOVER).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const src = H.read('index.html'), coreSrc = H.read('core/seq-core.js'), OLD = require('./fixtures/busplan-before-bus-into-bus.js');
 function cut(re, what, from = src){ const m = from.match(re); assert.ok(m, `could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
-const RE_PLAN = /let busPlanH = null, busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/, RE_PLAN_CORE = /let busPlanH = null;\nlet busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/;
+const PLAN = ['busPlanH', 'busPlanVal', 'busPlan'];
 const NT = 16;
 const INT = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
 const d2 = n => String(n).padStart(2, '0');
@@ -16,8 +16,8 @@ const mk = (S, extra) => {
   const c = vm.createContext(Object.assign({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, MT: NT, int: INT, d2, busPlanVal: null, busPlanH: 0 }, extra || {}));
   return c;
 };
-const BASE = () => cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut(/const chainsFeed = [^\n]*\n/, 'chainsFeed');
-function planCtx(S, planSrc = cut(RE_PLAN, 'busPlan')){
+const BASE = () => X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed']) + '\n';
+function planCtx(S, planSrc = X.extract('index.html', PLAN)){
   const c = mk(S); vm.runInContext(BASE() + planSrc + '\nthis.busPlan = busPlan;', c); return c;
 }
 const asArr = m => Array.from(m, ([k, v]) => [k + 1, Array.from(v, x => x + 1).sort((a, b) => a - b)]).sort((a, b) => a[0] - b[0]);   // (Map insertion order is not part of the plan)
@@ -49,17 +49,18 @@ test('owner\'s patch: the closures (everything upstream and downstream of a trac
   assert.equal(P.busAll.has(13), false);
 });
 test('the core\'s copy of the plan (audio-thread sequencer) gives the same plan, and both sequencers drop the notes of 08 and 14', () => {
-  const S = owner(), pg = view(planCtx(S).busPlan()), co = view(planCtx(S, cut(RE_PLAN_CORE, 'core busPlan', coreSrc)).busPlan());
+  const S = owner(), pg = view(planCtx(S).busPlan()), co = view(planCtx(S, X.extract('core/seq-core.js', PLAN)).busPlan());
   assert.deepEqual(co, pg);
   for (const [name, text] of [['page', src], ['core', coreSrc]]) assert.match(text, /const busT = new Set\(\); for \(let t = 0; t < NT; t\+\+\) if \(isBusT\(t\)\) busT\.add\(t\);/, name + ': makeSeq drops the notes of every track that is a bus');
-  assert.match(coreSrc, /const isBusT = t => t >= 0 && t < NT && busPlan\(\)\.feeds\.has\(t\);/);
+  const co2 = mk(owner()); vm.runInContext(X.extract('core/seq-core.js', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', ...PLAN, 'isBusT']) + '\nthis.isBusT = isBusT;', co2);
+  assert.deepEqual([-1, ...Array(NT + 1).keys()].filter(t => co2.isBusT(t)).map(t => t + 1), [8, 14], 'the core\'s isBusT, on the core\'s own plan');
   assert.deepEqual([...Array(NT).keys()].filter(t => planCtx(S).busPlan().feeds.has(t)).map(t => t + 1), [8, 14], 'busT = {08, 14}');
 });
 
 /* ---- labels and status lines ---- */
 function textCtx(S){
   const c = planCtx(S);
-  vm.runInContext(cut(/const isBusT = [^\n]*\n/, 'isBusT') + cut(/const busOf = [^\n]*\n/, 'busOf') + cut(/function chainOutTargetsOf\(t\)\{[\s\S]*?\n\}\n/, 'chainOutTargetsOf') + cut(/function chainInSourcesOf\(b\)\{[\s\S]*?\n\}\n/, 'chainInSourcesOf')
+  vm.runInContext(cut(/const isBusT = [^\n]*\n/, 'isBusT') + cut(/const busOf = [^\n]*\n/, 'busOf') + X.extract('index.html', ['chainOutTargetsOf', 'chainInSourcesOf']) + '\n'
     + cut(/function chnTx\(t, P, ct\)\{[\s\S]*?\n\}\n/, 'chnTx') + cut(/function chnSay\(t\)\{[\s\S]*?\n\}\n/, 'chnSay')
     + '\nconst trkLab = t => "TRACK " + d2(t + 1); const trkKind = t => isBusT(t) ? " BUS" : " MONO"; this.chnTx = chnTx; this.chnSay = chnSay;', c);
   return c;
@@ -228,7 +229,7 @@ test('stems: a muted middle bus does not pull in what only feeds it', () => {
   assert.deepEqual([...c.busClosure(new Set([13]))].map(t => t + 1), [14]);
 });
 test('stems: the render code uses the plan helpers (pass and renderOut)', () => {
-  assert.match(src, /keep = busClosure\(keep\);/); assert.match(src, /const inBus = busStemPlan\(keepT, BP, audible\);/);
+  assert.match(src, /keep = busClosure\(keep\);/); assert.match(src, /inBus = busStemPlan\(keepT, BP, audible\);/);
 });
 
 /* ---- latency ---- */
@@ -275,7 +276,7 @@ test('busGroups: a source that feeds two buses takes the same bus colour as befo
   const S = songOf([T('a', 'trackIn', 3), T('oa', 'chainOut', 6), T('b', 'trackIn', 1), T('ob5', 'chainOut', 5), T('ob6', 'chainOut', 6)], [Cb('a', 'oa'), Cb('b', 'ob5'), Cb('b', 'ob6')], [1, 3, 5, 6]);
   const groups = planSrc => { const c = planCtx(S, planSrc); vm.runInContext('const BUS_COLORS = ["c1","c2","c3","c4","c5","c6","c7","c8"];' + cut(/function busGroups\(\)\{[\s\S]*?\n\}\n/, 'busGroups') + '\nthis.busGroups = busGroups;', c); return Array.from(c.busGroups());
   };
-  const before = groups(OLD), after = groups(cut(RE_PLAN, 'busPlan'));
+  const before = groups(OLD), after = groups(X.extract('index.html', PLAN));
   assert.deepEqual(after, before, 'colours: ' + JSON.stringify(before));
   assert.deepEqual(before.find(([t]) => t === 0)[1], 'c2', 'track 01 has bus 06\'s colour, as on build 647');
 });

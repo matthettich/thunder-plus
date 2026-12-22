@@ -1,17 +1,17 @@
 // FEEDBACK, the editor side (audit finding M2; the engine is tests/feedback.test.js). Both editors now ALLOW a loop: the cable that would close one is
 // marked fb:true (saved on the cable in the patch), drawn as a long dash and a dot with a "1 blk" tag, and kept true after every change to the cables.
-// Source guards for both editors and the host page, plus logic tests that run the real fbReach / fbFix / patchOp / chnDiff text in node, and one
+// Source guards for both editors and the host page, plus logic tests that run the real fbReach / fbFix / patchOp / chnDiff in node, and one
 // engine round trip (an old patch with an unmarked loop is marked by fbFix and then runs as a marked loop does). The browser run is by script (see the lead's notes).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const ED = { chains: H.read('chains/index.html'), waves: H.read('waves/index.html') };
 const HOST = H.read('index.html');
 const block = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a + ' … ' + b + ' not found'); return src.slice(i, j); };
 
-/* the real functions, from the page text */
-function editorFns(src, doc) {
-  const code = block(src, 'const fbOk = ', '// Tell the engine a cable\'s mark') + 'function reaches(a, b){ return fbReach(doc.cables, a, b); }\n';
+/* the real functions, from the page */
+function editorFns(ed, doc) {
+  const code = X.extract(ed + '/index.html', ['fbOk', 'fbReach', 'fbFix', 'fbCyclic', 'reaches']);
   const ctx = { doc, out: null }; vm.createContext(ctx);
   vm.runInContext(code + '\nout = { fbReach, fbFix, fbCyclic, reaches };', ctx);
   return ctx.out;
@@ -29,7 +29,8 @@ for (const [ed, src] of Object.entries(ED)) {
     assert.match(src, /connect\(a, b, fb\)\{ this\._send\(fb === true \? \{ op:'connect', a, b, fb:true \} : \{ op:'connect', a, b \}\); \}/);
   });
   test(ed + ': the marks are made true after every change: load, undo, redo, import, delete, module delete, paste (normalize, disconnect, removeModule, pasteGraph)', () => {
-    assert.match(block(src, 'function normalize(d){', '/* ═══════════════ the patch'), /fbFix\(d\.cables\);[^\n]*\n  return d;\n\}/);
+    const c = X.runClosure(ed + '/index.html', 'normalize', { MODULES: { atten: { params: {}, inputs: { in: 'audio' }, outputs: { out: 'audio' } } } }, { stop: ['MODULES'] }), m = id => ({ id, type: 'atten', params: {}, pos: [0, 0] });
+    const d = c.normalize({ modules: [m('a'), m('b')], cables: [cab('a', 'b'), cab('b', 'a')] }); assert.equal(marks(d.cables), '01', 'normalize marks the cable that closes a loop');
     assert.match(block(src, 'function disconnect(c, quiet){', '/* ----- patching by dragging'), /normFeedback\(\);/);
     assert.match(block(src, 'function removeModule(id){', 'syncCableEls(); store.touch()'), /normFeedback\(\);/);
     const p = block(src, 'function pasteGraph(graph, pos){', 'function dupForDrag');
@@ -76,7 +77,7 @@ test('the cable code outside the shared block is the same text in both editors',
 /* ---------- logic: reaches / fbFix on small graphs, with the real text ---------- */
 for (const [ed, src] of Object.entries(ED)) {
   test(ed + ' logic: reaches ignores marked cables; a module reaches itself; a simple loop is detected and then marked', () => {
-    const doc = { cables: [cab('a', 'b'), cab('b', 'c')] }, f = editorFns(src, doc);
+    const doc = { cables: [cab('a', 'b'), cab('b', 'c')] }, f = editorFns(ed, doc);
     assert.equal(f.reaches('a', 'c'), true); assert.equal(f.reaches('c', 'a'), false); assert.equal(f.reaches('a', 'a'), true);
     doc.cables.push(cab('c', 'a'));   // the editor's connect(): reaches('a', 'c') says a loop, so the new cable is marked
     doc.cables[2].fb = true;
@@ -85,36 +86,36 @@ for (const [ed, src] of Object.entries(ED)) {
     assert.equal(JSON.stringify(f.fbFix(doc.cables)), '[]'); assert.equal(marks(doc.cables), '001');
   });
   test(ed + ' logic: a module patched into itself keeps its mark', () => {
-    const doc = { cables: [cab('a', 'a', true), cab('a', 'b')] }, f = editorFns(src, doc);
+    const doc = { cables: [cab('a', 'a', true), cab('a', 'b')] }, f = editorFns(ed, doc);
     assert.equal(JSON.stringify(f.fbFix(doc.cables)), '[]'); assert.equal(marks(doc.cables), '10');
-    const old = { cables: [cab('a', 'a')] }; assert.equal(editorFns(src, old).fbFix(old.cables).length, 1); assert.equal(marks(old.cables), '1', 'an old self-patch is marked');
+    const old = { cables: [cab('a', 'a')] }; assert.equal(editorFns(ed, old).fbFix(old.cables).length, 1); assert.equal(marks(old.cables), '1', 'an old self-patch is marked');
   });
   test(ed + ' logic: two nested loops are each closed by one marked cable (the latest cable on a cycle), until no cycle is left', () => {
     // a → b → c → d, d → c (inner), d → a (outer); neither marked (an old patch)
-    const doc = { cables: [cab('a', 'b'), cab('b', 'c'), cab('c', 'd'), cab('d', 'c'), cab('d', 'a')] }, f = editorFns(src, doc);
+    const doc = { cables: [cab('a', 'b'), cab('b', 'c'), cab('c', 'd'), cab('d', 'c'), cab('d', 'a')] }, f = editorFns(ed, doc);
     const ch = f.fbFix(doc.cables);
     assert.equal(ch.length, 2); assert.equal(marks(doc.cables), '00011', 'both late cables are marked');
     assert.equal(f.fbCyclic(doc.cables), false);
     assert.equal(JSON.stringify(f.fbFix(doc.cables)), '[]', 'a second pass changes nothing');
     // two loops that share a cable need only one mark: a → b → a and a → b → c → a: b → a and c → a are marked, a → b stays
-    const d2 = { cables: [cab('a', 'b'), cab('b', 'a'), cab('b', 'c'), cab('c', 'a')] }, g = editorFns(src, d2);
+    const d2 = { cables: [cab('a', 'b'), cab('b', 'a'), cab('b', 'c'), cab('c', 'a')] }, g = editorFns(ed, d2);
     g.fbFix(d2.cables); assert.equal(g.fbCyclic(d2.cables), false); assert.equal(marks(d2.cables), '0101');
   });
   test(ed + ' logic: a stale mark goes when the loop is cut; a mark that still closes a loop stays', () => {
-    const doc = { cables: [cab('a', 'b'), cab('b', 'c'), cab('c', 'a', true)] }, f = editorFns(src, doc);
+    const doc = { cables: [cab('a', 'b'), cab('b', 'c'), cab('c', 'a', true)] }, f = editorFns(ed, doc);
     assert.equal(JSON.stringify(f.fbFix(doc.cables)), '[]');
     const cut = doc.cables.filter(c => c.from[0] !== 'b');   // delete b → c
     const ch = f.fbFix(cut); assert.equal(ch.length, 1); assert.equal(ch[0].from[0], 'c'); assert.equal('fb' in cut[1], false, 'the key is gone, not false');
-    const two = { cables: [cab('a', 'b'), cab('b', 'a', true), cab('b', 'a', true, 'outR', 'inR')] }, g = editorFns(src, two);
+    const two = { cables: [cab('a', 'b'), cab('b', 'a', true), cab('b', 'a', true, 'outR', 'inR')] }, g = editorFns(ed, two);
     assert.equal(JSON.stringify(g.fbFix(two.cables)), '[]', 'a stereo pair of loop cables both stay marked');
   });
   test(ed + ' logic: an old loop with no marks is marked, the last cable of the list that lies on the cycle', () => {
-    const doc = { cables: [cab('in', 'x'), cab('x', 'y'), cab('y', 'x'), cab('x', 'out')] }, f = editorFns(src, doc);
+    const doc = { cables: [cab('in', 'x'), cab('x', 'y'), cab('y', 'x'), cab('x', 'out')] }, f = editorFns(ed, doc);
     const ch = f.fbFix(doc.cables); assert.equal(ch.length, 1); assert.equal(marks(doc.cables), '0010');
   });
   test(ed + ' logic: deterministic: the same marks for any order of the cables that are not in the loop; the loop cables keep their relative order', () => {
     const loop = [cab('x', 'y'), cab('y', 'z'), cab('z', 'x')], others = [cab('in', 'x'), cab('z', 'out'), cab('q', 'r'), cab('r', 's')];
-    const run = list => { const d = { cables: list.slice() }; editorFns(src, d).fbFix(d.cables); return d.cables.filter(c => c.fb).map(c => c.from[0] + '>' + c.to[0]).join(); };
+    const run = list => { const d = { cables: list.slice() }; editorFns(ed, d).fbFix(d.cables); return d.cables.filter(c => c.fb).map(c => c.from[0] + '>' + c.to[0]).join(); };
     const base = run([...others, ...loop]);
     assert.equal(base, 'z>x');
     assert.equal(run([...loop, ...others]), base); assert.equal(run([others[2], loop[0], others[0], loop[1], others[3], loop[2], others[1]]), base);
@@ -122,25 +123,24 @@ for (const [ed, src] of Object.entries(ED)) {
   });
   test(ed + ' logic: a patch with no loop is left as it was, byte for byte (no key added, nothing returned)', () => {
     const cables = [cab('m1', 'm2'), cab('m1', 'm2', false, 'outR', 'inR'), cab('m2', 'm3'), cab('m3', 'm4'), cab('m5', 'm2', false, 'out', 'p:time')], d = { cables }, before = JSON.stringify(cables);
-    assert.equal(JSON.stringify(editorFns(src, d).fbFix(cables)), '[]'); assert.equal(JSON.stringify(cables), before);
+    assert.equal(JSON.stringify(editorFns(ed, d).fbFix(cables)), '[]'); assert.equal(JSON.stringify(cables), before);
     // a marked cable is saved with the key, an unmarked one without it
     assert.ok(!/"fb"/.test(before)); const m = [cab('a', 'b'), cab('b', 'a', true)]; assert.ok(/"fb":true/.test(JSON.stringify(m)));
     // malformed cables do not throw
-    assert.equal(JSON.stringify(editorFns(src, { cables: [] }).fbFix([null, {}, { from: 1 }, cab('a', 'b')])), '[]');
+    assert.equal(JSON.stringify(editorFns(ed, { cables: [] }).fbFix([null, {}, { from: 1 }, cab('a', 'b')])), '[]');
   });
   test(ed + ' logic: many cables stay quick (a 60-module chain with 40 back cables)', () => {
     const cables = []; for (let i = 0; i < 59; i++) cables.push(cab('m' + i, 'm' + (i + 1)));
     for (let i = 0; i < 40; i++) cables.push(cab('m' + (59 - i), 'm' + i));
-    const d = { cables }, f = editorFns(src, d), t = Date.now(); f.fbFix(cables); assert.ok(Date.now() - t < 1500, 'took ' + (Date.now() - t) + ' ms'); assert.equal(f.fbCyclic(cables), false);
+    const d = { cables }, f = editorFns(ed, d), t = Date.now(); f.fbFix(cables); assert.ok(Date.now() - t < 1500, 'took ' + (Date.now() - t) + ' ms'); assert.equal(f.fbCyclic(cables), false);
   });
 }
 
 /* ---------- the host page: the song's copy of the patch and the live engines' ---------- */
 const D = (x, y, m) => assert.equal(JSON.stringify(x), JSON.stringify(y), m);
 function hostFns() {
-  const po = block(HOST, 'function patchOp(d, op){', '/* A track that gains a Chain Out'), cd = block(HOST, 'function chnDiff(prev, next){', 'function chainsNode(');
   const ctx = { chnClone: x => JSON.parse(JSON.stringify(x)), out: null }; vm.createContext(ctx);
-  vm.runInContext(po + '\n' + cd + '\nout = { patchOp, chnDiff };', ctx); return ctx.out;
+  vm.runInContext(X.extract('index.html', ['patchCopy', 'patchApply', 'patchOp', 'chnDiff']) + '\nout = { patchOp, chnDiff };', ctx); return ctx.out;
 }
 test('host patchOp: a connect op carries fb:true onto the cable; connecting again with another mark only changes the mark; no key when unmarked', () => {
   const { patchOp } = hostFns(), d = { modules: [], cables: [] };
@@ -169,9 +169,13 @@ test('host chnDiff: a new marked cable is connected with fb:true; a cable whose 
   assert.equal(chnDiff(null, next)[0].op, 'patch', 'a whole patch carries its cables (and their marks) as it is');
 });
 test('host: the bottom-panel rail orders modules without the marked cable; the track-routing plan (plan.loop) is untouched', () => {
-  assert.match(HOST, /by\.has\(c\.from\[0\]\) && by\.has\(c\.to\[0\]\) && c\.from\[0\] !== c\.to\[0\] && c\.fb !== true\)\{/);
-  const plan = block(HOST, 'for (const c of d.cables || []) if (c && c.from && c.to){ ms(c.from[0]); ms(c.from[1] || \'\'); mx(59);', 'if (busPlanVal && busPlanH === h)');
-  assert.doesNotMatch(plan, /\bfb\b/);
+  const at = (id, x) => ({ id, type: 'atten', params: {}, pos: [x, 0] }), ti = (id, type, track) => ({ id, type, params: { track } });
+  const S = { chainPatch: { modules: [at('a', 2), at('b', 1)], cables: [cab('a', 'b'), cab('b', 'a', true)] } };
+  const R = X.run('index.html', ['srEdges', 'patchAdj', 'chainOrder'], { S, Map, Set });
+  assert.equal(R.chainOrder(0, new Set(['a', 'b'])).map(m => m.id).join(), 'a,b', 'b is further left, but the marked cable b -> a does not decide the order');
+  S.chainPatch = { format: 'chains.patch', modules: [ti('i1', 'trackIn', 1), ti('o2', 'chainOut', 2), ti('i2', 'trackIn', 2), ti('o1', 'chainOut', 1)], cables: [cab('i1', 'o2'), cab('i2', 'o1', true)] }; S.chainOn = [1, 1];
+  const P = X.run('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan'], { S, NT: 2, int: (v, d) => Number.isFinite(+v) ? +v : d, Map, Set, Array, String }).busPlan();
+  assert.equal(P.loop, true, 'a marked cable still counts for the track routing: 1 -> 2 -> 1 is a loop of buses');
 });
 
 /* ---------- engine round trip (chains): an old patch with an unmarked loop, marked by fbFix, runs as a marked loop does ---------- */
@@ -183,7 +187,7 @@ test('chains engine: fbFix on an old unmarked loop gives the same audio as the m
   const render = patch => { const E = mk(); E.loadPatch(patch); const imp = new Float32Array(N * 6); imp[5] = 1; const out = new Float32Array(N * 6);
     for (let b = 0; b < 6; b++){ const s = imp.subarray(b * N, (b + 1) * N); E.setTrackInputs(s, s); E.process(N); out.set(E.bus(1), b * N); } return out; };
   const doc = src => ({ modules: ['y', 'c', 'x', 'a'].map(k => all[k]), cables: src });
-  const fixed = cables(); const ch = editorFns(ED.chains, { cables: fixed }).fbFix(fixed); assert.equal(ch.length, 1); assert.equal(marks(fixed), '0001');
+  const fixed = cables(); const ch = editorFns('chains', { cables: fixed }).fbFix(fixed); assert.equal(ch.length, 1); assert.equal(marks(fixed), '0001');
   const ref = cables(); ref[3].fb = true;
   const A = render(doc(fixed)), B = render(doc(ref));
   assert.deepEqual(A, B);

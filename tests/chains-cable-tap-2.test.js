@@ -8,13 +8,14 @@
 // The source checks run always; the run in a real page (collapsed modules, CDP touch, Fold-sized viewport) is opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), http = require('http');
-const H = require('./helpers');
+const H = require('./helpers'), { editorPage } = require('./helpers/editor-page');
 for (const ed of ['chains', 'waves']) {
   const src = H.read(ed + '/index.html');
   test(ed + ': the layout is held while a cable is in the hand', () => {
     assert.match(src, /let compactHold = false;/);
     assert.match(src, /function compactAll\(\)\{\s*if \(compactHold\) return;/);
-    assert.match(src, /if \(drag\) return; \/\/ already drawing a cable: this click finishes it\n\s*compactHold = true;/);
+    const E = editorPage(ed), jack = E.nodeEl('m1').querySelectorAll('.jack').find(j => j.dataset.dir === 'out'); assert.equal(E.ev('compactHold'), false);   // (run, not read: build 861)
+    E.fire(jack, 'pointerdown'); assert.equal(E.ev('!!drag && compactHold'), true, 'held from the press on a jack'); E.ev('drag.cancel()'); assert.equal(E.ev('drag || compactHold'), false, 'and let go with the cable');
     assert.match(src, /const d = drag; drag = null; d\.el\.g\.remove\(\); autoPanV = \[0, 0\];\n\s*try \{[^\n]*\n[\s\S]*?\} finally \{ compactHold = false; compactAll\(\); \}/);
     assert.ok(src.indexOf('let compactHold') < src.indexOf('function compactAll'), 'declared before use (no temporal dead zone at load)');
   });
