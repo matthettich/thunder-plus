@@ -1063,6 +1063,8 @@ if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MA
   set_tests_properties(waves_vs_js PROPERTIES FIXTURES_REQUIRED waves_ref)
   add_test(NAME waves_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/waves-dump.mjs --check)
   add_test(NAME waves_table_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/waves-gen.mjs --check)
+  # the chains song golden against the pinned web copy (21 Dec: nothing ran this check; its header had kept the old pin's name through a re-pin)
+  add_test(NAME chains_song_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/chains-song-dump.mjs --check WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 endif()
 
 # U31: the …chains engine (core/src/chains) against chains/chains-worklet.js
