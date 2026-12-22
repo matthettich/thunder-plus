@@ -355,8 +355,9 @@ class PatchImpl {
   void gather(ModNode& m, Slot& s, int v) {
     const WInfo& wi = *m.wi;
     for (int k = 0; k < wi.nin; k++) std::memset(s.in[k], 0, sizeof(float) * kBlock);
+    // (a buffer is cleared also when the cables changed and the set starts over: left as it was, a modulation that is still there was added to the last block's, twice as much for one block. Web: macros M1, _gather)
+    for (int k = 0; k < wi.np; k++) if (s.inMo[(size_t)k]) std::memset(s.mb.data() + (size_t)k * kBlock, 0, sizeof(float) * kBlock);
     if (s.moVer != (int)cables.size()) { std::fill(s.inMo.begin(), s.inMo.end(), 0); s.moVer = (int)cables.size(); }
-    else for (int k = 0; k < wi.np; k++) if (s.inMo[(size_t)k]) std::memset(s.mb.data() + (size_t)k * kBlock, 0, sizeof(float) * kBlock);
     bool mods_ = false;
     for (const GCable& c : m.inc) {
       ModNode* src = c.src; if (!src) continue;

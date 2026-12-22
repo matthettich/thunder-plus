@@ -345,7 +345,21 @@ static void testSortOrder() {
   { Doc d("{\"modules\":[" + mod("a", "atten") + "," + mod("b", "atten") + "],\"cables\":[" + cab("b", "out", "a", "in", true) + "]}"); WavesEngine e(48000, opts(2)); e.loadPatch(d.r);
     CHECK((e.order() == std::vector<std::string>{"a", "b"}), "the module a feedback cable feeds runs first (patch order), not after its source"); }
 }
-static void testBehaviours() { testSortOrder(); testFeedback(); testVoices(); testSetOnly(); testPatchLoading(); testLive(); }
+// macros M1 (the web's fix in _gather): the block after a cable edit ELSEWHERE in the patch, a modulated parameter must not get its modulation twice (the sum of the block before was left in the buffer when the set started over)
+static void testEditElsewhere() {
+  Doc d(patch({mod("h", "hostIn"), mod("v", "vco", "{\"wave\":1}"), mod("l", "lfo", "{\"rate\":0.7,\"depth\":0.3}"), mod("g", "vca", "{\"gain\":0.4}"), mod("x", "vca"), mod("o", "out")},
+    {cab("h", "pitch", "v", "pitch"), cab("v", "out", "g", "in"), cab("l", "out", "g", "p:gain"), cab("g", "out", "o", "in")}));
+  WavesEngine a(48000, opts(2)), b(48000, opts(2)); a.loadPatch(d.r); b.loadPatch(d.r); a.noteOn(60, 1); b.noteOn(60, 1); int first = -1; double en = 0;
+  for (int k = 0; k < 120; k++) {
+    if (k == 40) b.connect("v", "out", "x", "in");
+    if (k == 80) b.disconnect("v", "out", "x", "in");
+    a.process(128); b.process(128);
+    if (first < 0 && std::memcmp(a.bus(1), b.bus(1), 128 * sizeof(float))) first = k;
+    for (int i = 0; i < 128; i++) en += std::fabs(a.bus(1)[i]);
+  }
+  CHECK(en > 1 && first < 0, "a cable drawn and pulled elsewhere is not heard on a modulated gain (first block that differs: %d)", first);
+}
+static void testBehaviours() { testSortOrder(); testEditElsewhere(); testFeedback(); testVoices(); testSetOnly(); testPatchLoading(); testLive(); }
 // ---- the page's own offline renders (golden/waves_render.json: index.html wavesPre / wavesLiveRender run in Node) ----
 static void runRender(const std::string& file) {
   std::string txt; if (!readFile(file, &txt)) { CHECK(false, "cannot read %s", file.c_str()); return; }
