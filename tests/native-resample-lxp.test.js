@@ -56,7 +56,7 @@ test('bad chunks are ignored; at most 4 takes wait (the oldest goes); no host.re
 });
 test('page: host.resampleIn is the page\'s resampleIn; the client file is v=35 in the page and the service worker', () => {
   assert.match(src, /^  resampleIn:v => resampleIn\(v\),$/m);
-  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=49'") && H.read('sw.js').includes("'./thunder-core-client.js?v=49'"));
+  assert.ok(src.includes("s.src = 'thunder-core-client.js?v=50'") && H.read('sw.js').includes("'./thunder-core-client.js?v=50'"));
   assert.ok(/\bRS_MAX\b/.test(CLIENT) && !/resampleIn\(/.test(CLIENT.replace(/host\.resampleIn/g, '')), 'the client only calls the host');
 });
 
