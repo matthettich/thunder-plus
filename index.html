@@ -21547,12 +21547,15 @@ function ncWavesEdit(m, d){ try { if (!tp.nc) return; const C = NCON() && NC(); 
 function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
   try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+// SONG TEMPO (F4): the tempo the embedded …waves / …chains editors show and (waves) play their preview at: the one playing now (a TPO command), else the song's TEMPO
+function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 120; } catch(e){ return 0; } }
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
   mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the editor's own preview engine follows it
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
@@ -21620,6 +21623,7 @@ function chainsAutoOn(before){
 }
 window.thunderChains = {
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the Patch tab shows it; the patch's own saved tempo is for …chains on its own
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   undo: dir => undoStep(dir), canUndo: () => undo.past.length > 0, canRedo: () => undo.future.length > 0,   // ONE UNDO: the song's history
   chainOn: () => Array.from({length:NT}, (_, t) => !!(S.chainOn && S.chainOn[t])),   // CHAIN OFF: which tracks' chains are heard
@@ -42975,6 +42979,7 @@ function buildPatch(){
   const q = el('select'); q.append(new Option('Full quality', 'full'), new Option('Draft (lighter on the CPU)', 'draft')); q.value = s.quality;
   q.addEventListener('change', () => a.setPatchSetting('quality', q.value));
   const tp = el('input'); tp.type = 'number'; tp.className = 'numsmall'; tp.min = 20; tp.max = 300; tp.step = 0.1; tp.value = s.tempo;
+  if (s.tempoHost){ tp.disabled = true; tp.title = 'The song’s tempo (Project, TEMPO). A patch follows it inside Thunder Plus.'; }   // (F4) host-owned: shown, not edited here
   tp.addEventListener('change', () => a.setPatchSetting('tempo', tp.value));
   const tips = el('label', 'cb'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!s.tips;
   cb.addEventListener('change', () => a.setPatchSetting('tips', cb.checked));

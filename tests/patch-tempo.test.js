@@ -246,3 +246,24 @@ const WAVES_QUIET = new Set([]);
 const CHAINS_QUIET = new Set(['resample', 'ptube', 'psnap', 'pspring', 'pverb', 'pgrain', 'pvox', 'ptune', 'pcrush', 'ptwang']);
 /* Runs inside the engine's scope before every render: the same Math.random sequence each time, so two renders differ only by what they were given. */
 function reseed() { let s = 0x9e3779b9; Math.random = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+
+/* (f) THE …WAVES EDITOR INSIDE THE APP: its own preview engine follows the song's tempo (thunderWaves.tempo()), told through the bridge. */
+test('embedded waves editor: followTempo sends the host\'s tempo to its engine when it changes, and nothing on its own', () => {
+  let host = SONG; const sent = [], bridge = { setTransport: t => sent.push(t.tempo) };
+  const ed = X.run('waves/index.html', ['hostTempo', 'followTempo', 'sentTempo'], { EMBED: true, TW: { tempo: () => host }, bridge });
+  assert.equal(ed.hostTempo(), SONG); ed.followTempo(); ed.followTempo(); assert.deepEqual(sent, [SONG], 'once per tempo');
+  host = 150; ed.followTempo(); assert.deepEqual(sent, [SONG, 150]);
+  host = 0; ed.followTempo(); assert.deepEqual(sent, [SONG, 150], 'no tempo from the host: nothing sent');
+  const alone = X.run('waves/index.html', ['hostTempo', 'followTempo', 'sentTempo'], { EMBED: false, TW: null, bridge });
+  assert.equal(alone.hostTempo(), 0); alone.followTempo(); assert.deepEqual(sent, [SONG, 150], 'waves on its own keeps its tempo box');
+  const old = X.run('waves/index.html', ['hostTempo'], { EMBED: true, TW: {} }); assert.equal(old.hostTempo(), 0, 'a host without tempo(): as before');
+  assert.equal(X.run('chains/index.html', ['hostTempo'], { EMBED: true, TW: { tempo: () => SONG } }).hostTempo(), SONG, 'the chains editor reads it too (its Patch tab)');
+});
+test('embedded waves editor: the engine it starts is told the host owns the tempo (songTempo in the processor options), standalone is not', async () => {
+  const made = [];
+  class AudioContext { constructor() { this.audioWorklet = { addModule: () => Promise.resolve() }; this.destination = {}; } }
+  class AudioWorkletNode { constructor(c, name, o) { made.push(o.processorOptions); this.port = { postMessage() {}, onmessage: null }; } connect() {} }
+  const ed = X.run('waves/index.html', ['WavesBridge'], { window: { AudioContext }, AudioWorkletNode, PROTOCOL: 2, TARGET: 'waves', fetch: () => Promise.resolve({ ok: false }), Promise, Object });
+  await ed.WavesBridge.standalone({ transport: { tempo: SONG }, songTempo: true }); await ed.WavesBridge.standalone({ transport: { tempo: PATCH } });
+  assert.equal(made[0].songTempo, true); assert.equal(made[0].transport.tempo, SONG); assert.equal(made[1].songTempo, false);
+});
