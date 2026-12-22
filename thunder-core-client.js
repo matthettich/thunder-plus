@@ -243,18 +243,27 @@
      30 ms past is dropped (as the page's core-row loop does). Waits for the first good clock pair like the rows (at most 64 records). A shell without caps.notes is never asked and nothing is listened to. */
   function notesCap() { return !!(NC.on && NC.caps && NC.caps.notes === true); }
   function notesWish() { try { return !!(host && typeof host.note === 'function' && (typeof host.notesWant !== 'function' || host.notesWant())); } catch (e) { return false; } }
+  /* 2 Dec (owner, Fold beta 1113: no pad flashes until the app went to the background and back; Mac fine): per-run counts for the playback report, so one Fold PLAY says which link is broken (no records / held for the clock / dropped as late). */
+  var NT = { recs: 0, held: 0, sent: 0, late: 0, lateMax: 0, coreDropped: 0, wants: 0, wantNotes: 0, wantFx: 0, fxLvl: 0, fxDyn: 0 };
+  function ntReport() {
+    if (NT.recs || NT.late) try { if (host && host.pbLog) host.pbLog('native engine: pad notes this run: ' + NT.recs + ' records, ' + NT.held + ' held for the clock, ' + NT.sent + ' flashed, ' + NT.late + ' dropped late (worst ' + Math.round(NT.lateMax * 1000) + ' ms), core dropped ' + NT.coreDropped); } catch (e) { /* ignore */ }
+    if (NT.wants || NT.fxLvl || NT.fxDyn) try { if (host && host.pbLog) host.pbLog('native engine: meter wishes this run: ' + NT.wants + ' sent (' + NT.wantNotes + ' with notes, ' + NT.wantFx + ' with effects); effect records ' + NT.fxLvl + ' lvl, ' + NT.fxDyn + ' dyn'); } catch (e) { /* ignore */ }
+    NT.recs = NT.held = NT.sent = NT.late = NT.lateMax = NT.coreDropped = NT.wants = NT.wantNotes = NT.wantFx = NT.fxLvl = NT.fxDyn = 0;
+  }
   function phNotes(m) {
+    if (m && m.ev) { NT.recs++; if (+m.dropped > NT.coreDropped) NT.coreDropped = +m.dropped; }
     if (!playSent || !host || typeof host.note !== 'function' || !m || !m.ev || typeof m.ev.length !== 'number') return;
     var f = +m.f; if (!isFinite(f)) return;
     if (PH.have) return phNoteSend({ f: f, ev: m.ev });
-    PH.npend.push({ f: f, ev: m.ev }); if (PH.npend.length > 64) PH.npend.shift();
+    NT.held++; PH.npend.push({ f: f, ev: m.ev }); if (PH.npend.length > 64) PH.npend.shift();
   }
   function phNoteSend(r) {
     var now = nowMs() / 1000;
     for (var i = 0; i < r.ev.length && i < 12; i++) {
       var n = r.ev[i]; if (!n) continue;
       var df = +n.df; if (!isFinite(df)) df = 0;
-      var t = hostT(r.f + df); if (!isFinite(t) || t < now - 0.03) continue;
+      var t = hostT(r.f + df); if (!isFinite(t) || t < now - 0.03) { NT.late++; if (isFinite(t) && now - t > NT.lateMax) NT.lateMax = now - t; continue; }
+      NT.sent++;
       var fl = n.fl | 0, chop = (fl & 16) !== 0, e = { type: 'note', track: n.tr | 0, pad: n.pad == null ? -1 : n.pad | 0, ii: n.ii >= 0 ? n.ii | 0 : null, t: t, rate: +n.rate > 0 ? +n.rate : 1, rev: (fl & 1) !== 0, poly: (fl & 2) !== 0, acc: (fl & 4) !== 0, midi: (fl & 8) !== 0, vel: n.v | 0 };
       if (chop) { e.ofsSec = +n.ofs || 0; e.durSec = +n.dur || 0; } else e.ofs = +n.ofs || 0;
       try { host.note(e); } catch (x) { /* ignore */ }
@@ -408,7 +417,7 @@
 
   // While a native PLAY runs the engine's `clock` must keep coming; a fatal `err` or a silent engine stops the transport and says so (4.6, U37 D14: stop and tell).
   function watch(on) {
-    clearInterval(watchT); watchT = 0; clearInterval(kitFastT); kitFastT = 0; phReset();   // PC5: a stop, fall-back, engine change or new PLAY: rows waiting for the clock and the repeat list go
+    clearInterval(watchT); watchT = 0; clearInterval(kitFastT); kitFastT = 0; ntReport(); phReset();   // PC5: a stop, fall-back, engine change or new PLAY: rows waiting for the clock and the repeat list go
     lastTick = on ? nowMs() : 0;
     mtrNote(false);   // M5: every stop, fall-back, engine change and PLAY start passes here: the meter wish is looked at again (off when nothing plays natively)
     if (on && padSetCap()) kitFastT = setInterval(NC.kitWatch, PADSET_LOOK_MS);   // per-pad live update: a preset pick is looked for every ~80 ms, not every 500 ms
@@ -439,7 +448,7 @@
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
-    if (meters2()) { on('fx.lvl', onFxLvl); on('fx.dyn', onFxDyn); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
+    if (meters2()) { on('fx.lvl', function (m) { NT.fxLvl++; onFxLvl(m); }); on('fx.dyn', function (m) { NT.fxDyn++; onFxDyn(m); }); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     if (fxHoldCap()) on('fx.tel', onFxTel);   // ML: only with caps.fxHold
     on('chains.resample.chunk', onRsChunk); on('chains.resample', onResample);   // build 798: only the native engine sends these
     if (fxStateCap()) on('fx.state', onFxState);   // build 770: only with caps.fxState
@@ -1441,7 +1450,7 @@
     var frc = MTR.force; MTR.force = false;
     if (MTR.sent === sg) return;   // the core already has exactly this (a change that went back within the 100 ms)
     if (MTR.sent === null && !frc && !m.fx.length && !m.dyn.length && !m.chains.length && !m.master && !m.notes) return;   // nothing was ever asked and nothing is wanted: the shell's own hello state stands
-    MTR.sent = sg; send(m);
+    MTR.sent = sg; NT.wants++; if (m.notes) NT.wantNotes++; if (m.fx.length || m.dyn.length) NT.wantFx++; send(m);
   }
   function mtrReset() { noteReset(); scopeReset(); chTelDown(); WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; NO.refused = false; NO.errN = 0; MET.sent = null; LL.sent = null; IFD.sent = null; CK.sent = false; LF.sent = false; LF.keep = false; CK.fit = null; CK.pendAdopt = false; ckTimer(false); clearTimeout(MTR.t); MTR.t = 0; MTR.sig = null; MTR.sent = null; MTR.force = false; }   // detach: nothing pending, nothing remembered
   function want(list, tr, on) {
@@ -1695,7 +1704,7 @@
     if (!RV.put || RV.hold || !rcvPutOn() || down()) return;
     try { if (host.dirty()) return; } catch (e) { return; }
     RV.put = false; RV.last = '';
-    try { Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
+    try { Promise.resolve(tc.ask({ t: 'recovery.drop', clean: true }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
   }
   function rcvStart() { if (!RV.t && rcvPutOn()) RV.t = setTimeout(rcvTick, RCV_MS); }   // (no timer at all without caps.recoveryPut: nothing to put, and nothing keeps a test process alive)
   function rcvStop() { clearTimeout(RV.t); RV.t = 0; RV.put = false; RV.last = ''; RV.hold = false; RV.asked = false; }

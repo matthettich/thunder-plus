@@ -14487,6 +14487,8 @@ function preLabels(){ vPreLabel(); }
 const engKindOf = v => { const k = v && v.engine; if (!k || k === 'layers') return null; if (k === 'bass' || k === 'blip' || k === 'vox') return k; return XUI[k] && XUI[k].pre && XUI[k].pre.length ? 'x' : null; };
 const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : kind === 'kit' ? 'kit' : 'engine';
 const layAt = new Map();   // pad|layer -> the layer preset it last took {key, name}
+// A replaced kit (setKit: kit, project or preset load, factory, clear, undo of a kit swap): no pad has a picked preset any more
+function forgetPresetPicks(){ preAt.clear(); layAt.clear(); engUserAt.clear(); }
 function presetCurKey(scope, kind){
   if (scope === 'pad'){ const at = preAt.get(cur + '|voice'); return at ? at.key : null; }
   if (scope === 'layer'){ const at = layAt.get(cur + '|' + (V().sel || 0)); return at ? at.key : null; }
@@ -16787,19 +16789,13 @@ function buildPads(){
 }
 // DRUM NAME (owner, 1 Nov): a drum machine pad's drum (pump Strike / Boing / X0X / Life: its Drum), shown with its name
 const padDrum = v => { try { return v && typeof PsynCore !== 'undefined' && PsynCore.isKind(v.engine) && v[v.engine] ? PsynCore.drumName(v.engine, v[v.engine]) : ''; } catch(e){ return ''; } };
-/* USED ON (609, owner: "a display that lists the tracks each synth / pad is used on"): the tracks whose phrases play an instrument that sits on this slot
-   (the instrument column or INS, as IN USE on the Inst screen). One pass over the phrases, memoised on songVer and the instruments' pads, so a redraw or a
-   selection change costs nothing once it is worked out; set by refreshAll (selection) and setView (the song may have changed). */
-let padUseM = null;
+/* USED ON (609, owner: "a display that lists the tracks each synth / pad is used on"): the tracks whose phrases ON THE SONG play this slot, directly or through
+   a PERFORM part. padUseMap below is the one scan that says what uses a pad (the outline, the instrument words and this line), so they cannot disagree:
+   with a kit slot per track the track picks the pad, and a blank I column plays the instrument the phrase had last. */
 function padTracks(){
-  const sig = songVer + ':' + S.insts.map(I => I && I.pad).join(',');
-  if (padUseM && padUseM.sig === sig && padUseM.S === S) return padUseM.m;
-  const byInst = new Map(), m = new Map();
-  for (const [pid, ts] of phraseTracks()){ const p = S.phrases[pid]; if (!p) continue; const L = Math.min(plen(pid), p.length), seen = new Set();
-    for (let y = 0; y < L; y++){ const r = p[y]; if (!r) continue; if (r[IC] >= 0) seen.add(r[IC]); for (let k = FX0; k < RW; k += 2) if (FXC[r[k]] === 'INS' && r[k + 1] >= 0) seen.add(r[k + 1]); }
-    for (const i of seen){ let a = byInst.get(i); if (!a) byInst.set(i, a = new Set()); for (const t of ts) a.add(t); } }
-  S.insts.forEach((I, i) => { const a = byInst.get(i); if (!a || !I) return; let q = m.get(I.pad); if (!q) m.set(I.pad, q = new Set()); for (const t of a) q.add(t); });
-  padUseM = {sig, S, m}; return m;
+  const C = padUseMap();
+  if (!C.tracks){ C.tracks = new Map(); for (const [pad, u] of C.pads) if (u.tracks.size) C.tracks.set(pad, u.tracks); }
+  return C.tracks;
 }
 function padUsedText(i){ try { const a = padTracks().get(i); if (!a || !a.size) return 'unused'; return 'Track' + (a.size > 1 ? 's ' : ' ') + [...a].sort((x, y) => x - y).map(t => d2(t + 1) + (tName(t) ? ' ' + tName(t) : '')).join(' · '); } catch(e){ return ''; } }
 /* IN USE OUTLINE (19 Nov, owner: "lightly outline instruments that are in use in a song when viewing them on the synth page"). One pass over every phrase
@@ -16812,17 +16808,18 @@ function padUseMap(){
   const sig = songVer + ':' + (vtrk ? 1 : 0) + ':' + S.insts.map(I => I && I.pad).join(',') + ':' + (S.parts || []).map(q => q && q.insts ? q.insts.map(I => I ? I.pad : '').join(',') : '').join('|');
   if (padUseC && padUseC.sig === sig && padUseC.S === S) return padUseC;
   const pads = new Map(), insts = {on:new Map(), off:new Map()}, PT = phraseTracks(), parts = (S.parts || []).filter(q => q && Array.isArray(q.insts));
-  const slot = pad => { let u = pads.get(pad); if (!u) pads.set(pad, u = {on:new Map(), off:new Map(), part:new Set()}); return u; };
+  const slot = pad => { let u = pads.get(pad); if (!u) pads.set(pad, u = {on:new Map(), off:new Map(), part:new Set(), tracks:new Set()}); return u; };
   const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+  const onTracks = (u, ts) => { for (const t of ts) u.tracks.add(t); };
   S.phrases.forEach((p, pid) => {
     if (!p) return; const ts = PT.get(pid), onSong = !!ts, L = Math.min(plen(pid), p.length); let carry = 0;
     for (let y = 0; y < L; y++){ const r = p[y]; if (!r) continue;
       let n = 0; for (let c = 0; c < NCOL; c++) if (isNoteV(r[c])) n++; if (!n) continue;   // only a row with a note plays (and carries) an instrument
       let ii = r[IC] >= 0 ? r[IC] : carry; for (let m = FX0; m < RW; m += 2) if (FXC[r[m]] === 'INS' && r[m + 1] >= 0) ii = r[m + 1];
       ii = Math.min(ii, NI - 1); carry = ii; add(onSong ? insts.on : insts.off, ii, n);
-      if (vtrk){ if (onSong) for (const t of ts) add(slot(voiceForTrack(t)).on, ii, n); continue; }   // a kit slot per track: the track picks the pad, whatever the instrument
-      const I = S.insts[ii] || S.insts[0]; if (I) add(slot(I.pad)[onSong ? 'on' : 'off'], ii, n);
-      if (onSong) for (const q of parts){ const J = q.insts[ii] || q.insts[0]; if (J && J.pad >= 0 && (!I || J.pad !== I.pad)) slot(J.pad).part.add(ii); } } });
+      if (vtrk){ if (onSong) for (const t of ts){ const u = slot(voiceForTrack(t)); add(u.on, ii, n); u.tracks.add(t); } continue; }   // a kit slot per track: the track picks the pad, whatever the instrument
+      const I = S.insts[ii] || S.insts[0]; if (I){ const u = slot(I.pad); add(u[onSong ? 'on' : 'off'], ii, n); if (onSong) onTracks(u, ts); }
+      if (onSong) for (const q of parts){ const J = q.insts[ii] || q.insts[0]; if (J && J.pad >= 0 && (!I || J.pad !== I.pad)){ const u = slot(J.pad); u.part.add(ii); onTracks(u, ts); } } } });
   return padUseC = {sig, S, pads, insts};
 }
 // 0 free, 1 in use on the song (or through a PERFORM part), 2 only in phrases that are not on the song
@@ -17443,6 +17440,7 @@ function setKit(k, noUndo){
   setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.frame.remove(); WV.frame = null; } cur = 0;
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
+  forgetPresetPicks();   // the names on the Presets buttons belonged to the kit that just went
   for (let i = 0; i < nslots(); i++){ dirty[i] = true; cache[i] = null; } if (NCON()) NC().newKit(ncPadApi()); buildPads(); refreshAll(); save(); try { slotsUI(); } catch(e){} }
 // Before replacing the kit: when the current one has samples (recorded or imported) the new one doesn't, say so.
 async function kitReplaceOk(next, what){
@@ -21733,21 +21731,35 @@ async function importChainsFile(f){
   try {
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || (d.format !== 'chains.patch' && d.format !== 'waves.patch')) throw new Error('Not a chains patch');
-    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d);
+    const info = { dropped:0 };
+    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d, info);
     CH.doc = S.chainPatch; chainsDropFrame();
     if (view === 'chains') showChains();
-    saveS(); chainsReload(); toast('Loaded “' + (d.meta && d.meta.name || f.name) + '”');
+    saveS(); chainsReload();
+    const n = info.dropped;
+    if (n) toast('Loaded “' + (d.meta && d.meta.name || f.name) + '” · left out ' + n + (n === 1 ? ' module' : ' modules') + ' that …chains doesn’t have', 5000);
+    else toast('Loaded “' + (d.meta && d.meta.name || f.name) + '”');
     return true;
   } catch(err){ toast(err.message || 'Couldn’t read that chains file.'); return false; }
 }
-/* A waves patch opened as chains: keep FX/utils/IO, drop synth-only modules, Out becomes Chain Out. */
-function normalizeChainsImport(d){
-  const keep = new Set(['trackIn','vcf','vca','mixer','eq','comp','saturation','tape','chorus','crush','delay','reverb','rings','clouds','lfo','adsr','random','atten','chainOut']);
-  const ids = new Set();
+/* A waves patch opened as chains: every module type …chains has is kept, with its cables; only types it doesn't have are
+   dropped (and counted, for the toast). Out becomes Chain Out. */
+// Every module type …chains knows: the editor (MODULES, chains/index.html) and the engine (ChainsDSP.MODULES) live where the
+// page can't read them, so the list is written out here; tests/stage0-page.test.js fails when it differs from either one.
+const CHAINS_TYPES = new Set(('beads flanger tremolo odrive folder autowah pshift ladder xmod space lofi drive air room comb transient tgate ott fshift vinyl dub cab tube envfol ' +
+  'gateex pitchfol pitchtrk slew snh quant blades meta phaser width pingpong meter limiter utility ringmod spring plate lverb ensemble math logic divider ' +
+  'euclid rect scale compare switch xfade const knob steps clock clkmul chance counter stepsw burst gatedly flipflop scope onepole allpass dcblock ' +
+  'midside dline expr dimension bbd harm blipdrum life degrade reson flex sgate retrig pdelay preverb spectral stretch convolve autotune vowel rotary ' +
+  'gdelay reverse envfilt bytebeat chaos marbles tides sdelay filter cut compressor ngate autopan pump buscomp glue send recv ptube psnap pgate pecho ' +
+  'pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang trackIn vocoder morph vcf vca mixer smixer eq comp saturation tape chorus crush delay ' +
+  'reverb rings clouds scin sccomp scout lfo adsr random atten osc wnoise repeat resample chainOut').split(' '));
+function normalizeChainsImport(d, info){
+  const ids = new Set(), all = d.modules || [];
   d.format = 'chains.patch';
   // Out becomes Chain Out BEFORE the filter (it used to be filtered out first, so a waves patch lost its output and cables).
-  for (const m of (d.modules || [])) if (m && m.type === 'out'){ m.type = 'chainOut'; const p0 = m.params || {}; m.params = Object.assign({ track: p0.slot || 1, level:1 }, p0); delete m.params.slot; }
-  d.modules = (d.modules || []).filter(m => { const ok = m && keep.has(m.type); if (ok) ids.add(m.id); return ok; });
+  for (const m of all) if (m && m.type === 'out'){ m.type = 'chainOut'; const p0 = m.params || {}; m.params = Object.assign({ track: p0.slot || 1, level:1 }, p0); delete m.params.slot; }
+  d.modules = all.filter(m => { const ok = m && CHAINS_TYPES.has(m.type); if (ok) ids.add(m.id); return ok; });
+  if (info) info.dropped = all.filter(m => m && !CHAINS_TYPES.has(m.type)).length;
   d.cables = (d.cables || []).filter(c => c && ids.has(c.from[0]) && ids.has(c.to[0]));
   return d;
 }
@@ -31853,7 +31865,7 @@ function projRows(){
     {l:'SONG MOUSE', get ck(){ return touchUi() ? 'Song: drag to select, move, copy (mouse and pen)' : 'Song: drag to select, move, copy; right-click menu'; }, get:() => SX.mouse ? 1 : 0, set:v => sxSet('mouse', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => touchUi() ? 'With a mouse or pen on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it. A finger taps and holds as usual. Off: clicks only, as before' : 'With a mouse on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it, right-click for a menu (copy, paste, clone, mute, loop, open, name a section, clear). Off: clicks only, as before'},
     {l:'SECTIONS', ck:'Show section names', get:() => SX.secs ? 1 : 0, set:v => sxSet('secs', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen. Off hides the lane; the names stay in the song'},
+      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen and Sect screen shown (with it hidden there is no lane). Off hides the lane; the names stay in the song'},
     {l:'SECTIONS BESIDE PHRASE', ck:'Show section names in Arrange', get:() => SX.side ? 1 : 0, set:v => sxSet('side', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'With SECTIONS on: the SECT lane also shows in Arrange beside the phrase (it takes a little of Arrange’s width), so section names are there while you edit. Off: only on the Song screen'},
     {l:'ROW COLOR IN PATTERN', get ck(){ return touchUi() ? 'Press and hold to color song row' : 'Right-click to color song row'; }, get:() => SX.pvcol ? 1 : 0, set:v => sxSet('pvcol', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
@@ -39912,7 +39924,9 @@ async function sxSecEdit(y){
 }
 function sxSecRemove(y){ S.secs = (S.secs || []).filter(q => q.y !== y); saveS(); draw(); toast('Section removed'); }
 let sxLane = null, sxLaneKey = '';
-const sxLaneOn = () => SX.secs && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
+// (owner, 2 Dec, Fold beta 1113: "SECT is showing on the phone although it is turned off") the lane is the SECT page's companion: with Settings → SECT on HIDDEN
+// (the default) there is no lane either, so nothing called SECT shows; SECTIONS (the lane's own switch) still has to be on too.
+const sxLaneOn = () => SX.secs && sectsOn && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
 // SECTIONS LANE WIDTH: run by drawArr before it measures anything, so the columns and the boxes are laid out once at the
 // right width. The lane is as wide as its longest name needs (the label's width while there are none).
 let sxWKey = '', sxMeas = null;
