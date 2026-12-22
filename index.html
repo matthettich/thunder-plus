@@ -25885,14 +25885,17 @@ function makeSeq(S, mode, o){
   if (mode === 'song' && o && (o.row | 0) > 0) chaseChance(o.row | 0);
   /* CHASE (FXS / FXV, 22 Dec): a song started below the top takes what the FXS and FXV of the rows above left, found by the page's
      silent run from the top (chaseEvs: its sequencer's fxOut(), handed to this one as o.fx0 or by fxIn): [track, the FXS selection
-     [slot, setting] or null, the last FXV value of each slot and setting [['slot:setting', value], ...]]. The track starts with the
-     selection and the sweep starts (fxvv), and the first step sends each value ahead of its own events, so a player on the page or
-     on the audio thread adds them up as it would have. Played from the top nothing changes (a JMP keeps what it kept). */
+     [slot, setting] or null, the last value SENT for each slot and setting [['slot:setting', value], ...], the sweep starts the same
+     way]. The two differ: a muted block's FXV is not sent but moves the sweep start (fxvv); a wake after a gap and a JMP forget the
+     sweep starts, while the effect stays where it was last sent (fxvh; as fxs, not in fresh()). The track starts with the selection and
+     the sweep starts, and the first step sends each value ahead of its own events, so a player on the page or on the audio thread adds
+     them up as it would have. Played from the top nothing changes. api.fxTap: given the state each step starts from (after a wake or a JMP). */
   let fx0 = null;
-  api.fxOut = () => { let a = null; for (let t = 0; t <= MT; t++){ const T = tr[t]; if (T.fxs || T.fxvv.size) (a || (a = [])).push([t, T.fxs ? [T.fxs.s, T.fxs.p] : null, [...T.fxvv].sort((x, y) => { const p = x[0].split(':'), q = y[0].split(':'); return (p[0] - q[0]) || (p[1] - q[1]); })]); } return a; };   // (by slot, then setting: the native sequencer keeps them in a table)
+  const fxvL = m => [...m].sort((x, y) => { const p = x[0].split(':'), q = y[0].split(':'); return (p[0] - q[0]) || (p[1] - q[1]); });   // (by slot, then setting: the native sequencer keeps them in a table)
+  api.fxOut = () => { let a = null; for (let t = 0; t <= MT; t++){ const T = tr[t], h = T.fxvh || new Map(), w = T.on ? T.fxvv : new Map(); if (T.fxs || h.size || w.size) (a || (a = [])).push([t, T.fxs ? [T.fxs.s, T.fxs.p] : null, fxvL(h), fxvL(w)]); } return a; };   // (T.on: a silent track wakes with none)
   api.fxIn = st => { fx0 = null; if (mode !== 'song' || !o || !((o.row | 0) > 0) || !Array.isArray(st)) return;
     fx0 = st.filter(q => Array.isArray(q) && tr[q[0]] && Array.isArray(q[2]));
-    for (const [t, f, vv] of fx0){ const T = tr[t]; if (Array.isArray(f)) T.fxs = {s:f[0] | 0, p:f[1] | 0}; for (const q of vv) if (Array.isArray(q)) T.fxvv.set(String(q[0]), q[1] | 0); } };
+    for (const [t, f, vv, sw] of fx0){ const T = tr[t], put = (m, L) => { for (const q of L) if (Array.isArray(q)) m.set(String(q[0]), q[1] | 0); }; if (Array.isArray(f)) T.fxs = {s:f[0] | 0, p:f[1] | 0}; put(T.fxvh || (T.fxvh = new Map()), vv); if (Array.isArray(sw)) put(T.fxvv, sw); } };
   if (o && o.fx0) api.fxIn(o.fx0);
   // SPK 02: the commands a "no" takes off a row that still plays its note (the note's own shaping and the step components)
   const STEP_CMDS = ['VOL','PAN','PIT','FIN','STA','PLY','KIL','OFF','ARP','PBN','PVB','PSL','RET','RTV','MUL','RUP','RDN','DEL','NUD','INS','SLC','MUT','GEN','FDI','TRM','APN','WOB','ONE','PUL','HLD','GTO'];
@@ -25926,6 +25929,7 @@ function makeSeq(S, mode, o){
             if ((t < (S.ntr || 16) || t === MT) && S.song[y] && S.song[y][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } }
           chaseChance(y); } } }   /* (CHANCE: the seeds and track chances as a PLAY from that row would have them) */
     const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
+    if (api.fxTap) api.fxTap(api.fxOut());
     if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
     let nb = api.bpm, ngrv = api.grv, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
@@ -26158,7 +26162,7 @@ function makeSeq(S, mode, o){
         if (fx.GTO != null && cOn) gto = Math.min(fx.GTO, PROWS - 1);
         if (cOn) fxEvs(t, fx, at, line);
         if (cOn && !muted && (fx.RLF != null || fx.LD1 != null || fx.LD2 != null || fx.LD3 != null || fx.LD4 != null || fx.LD5 != null || fx.LD6 != null || fx.LD7 != null || fx.LD8 != null || fx.LS1 != null || fx.LS2 != null || fx.LS3 != null || fx.LS4 != null || fx.LS5 != null || fx.LS6 != null || fx.LS7 != null || fx.LS8 != null)) lfCmd(t, fx, at);   // MOD build 2
-        if (cOn && fx.FXV != null){ const sel = T.fxs || {s:0, p:0}, sk = sel.s + ':' + sel.p; sweep(T.fxvv.get(sk), fx.FXV, at, (tt, v) => evs.push({type:'fxp', t:tt, track:t, slot:sel.s, pi:sel.p, v})); T.fxvv.set(sk, fx.FXV); }   // FXV   // momentary lengths count rows (a row averages one line)
+        if (cOn && fx.FXV != null){ const sel = T.fxs || {s:0, p:0}, sk = sel.s + ':' + sel.p; sweep(T.fxvv.get(sk), fx.FXV, at, (tt, v) => evs.push({type:'fxp', t:tt, track:t, slot:sel.s, pi:sel.p, v})); T.fxvv.set(sk, fx.FXV); if (!muted) (T.fxvh || (T.fxvh = new Map())).set(sk, fx.FXV); }   // FXV (fxvh: what the player was sent; see CHASE above)  // momentary lengths count rows (a row averages one line)
         // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes.
         if (cOn && t < MT){
           let mi = -1;
@@ -28347,13 +28351,13 @@ const CHN_RESET = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 
 const CHASE_T = new Set(['fxc', 'chc', 'mvol', 'tvl', 'tpn', 'eng']);   // (eng: a live engine's commanded / modulated state, 10 Nov)
 function chaseEvs(row, at, seed, fx){
   const pre = makeSeq(S, 'song', {row:0, once:true, seed}); if (!pre.alive()) return [];
-  const last = new Map(); let guard = 0;
+  const last = new Map(); let guard = 0, st = null, hit = false; if (fx) pre.fxTap = v => { st = v; };
   while (pre.alive() && guard++ < 20000){
     const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
-    if (rows.length && Math.min(...rows) >= row) break;
+    if (rows.length && Math.min(...rows) >= row){ hit = true; break; }
     for (const e of r.evs) if (CHASE_T.has(e.type)) last.set(e.type + ':' + e.track + ':' + (e.p || ''), e);
-    if (fx && pre.fxOut){ const st = pre.fxOut(); if (st) fx.fx0 = st; }   // FXS / FXV (22 Dec): the sequencer's own state after the last step above the row (the step that reaches the row is not counted), for the sequencer that starts there (makeSeq: o.fx0 / fxIn)
   }
+  if (fx){ if (!hit) st = pre.fxOut(); if (st) fx.fx0 = st; }   // FXS / FXV (22 Dec): the sequencer's own state as the step that reaches the row begins (its own commands are not counted, a wake or a JMP onto the row is), for the sequencer that starts there (makeSeq: o.fx0 / fxIn)
   return [...last.values()].map(e => Object.assign({}, e, {t:at}));
 }
 // RESUME and the hand-over (tStart) keep the last of each of these that their replay passes, and (22 Dec) the last fxp of each track, slot and setting (FXV, and what the replay's first step carried over)
@@ -28676,7 +28680,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1e2bir8';
+const CORE_REV = 'i7zuat';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
