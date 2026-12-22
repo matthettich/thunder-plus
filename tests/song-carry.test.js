@@ -33,7 +33,12 @@ test('a known field with a bad value is still cleaned, not carried', () => {
   const s = load(Object.assign(copy(P.freshSong()), { bpm: 'fast', mix: 'no', secs: 7 })); assert.equal(s.bpm, 120); assert.ok(Array.isArray(s.mix)); assert.deepEqual(s.secs, []);
 });
 test('more than the limit is refused, with a line in the log; the rest still comes along', () => {
-  const Q = page(), s = Q.normSong({ big: 'x'.repeat(Q.SONG_CARRY_MAX), small: 1 }); assert.ok(!('big' in s)); assert.equal(s.small, 1); assert.match(Q.logs.join('\n'), /too big to keep: big/);
+  const Q = page(), s = Q.normSong({ big: 'x'.repeat(Q.SONG_CARRY_MAX), small: 1 }); assert.ok(!('big' in s)); assert.equal(s.small, 1); assert.match(Q.logs.join('\n'), /could not be kept \(too big\): big/);
+});
+test('a long field NAME counts towards the limit, and a value too deep to write out is left behind without stopping the load', () => {
+  const Q = page(), s = Q.normSong({ ['k'.repeat(Q.SONG_CARRY_MAX)]: 0, ok: 1 }); assert.deepEqual(Object.keys(s).filter(k => k.length > 99), []); assert.equal(s.ok, 1);
+  let deep = []; for (let i = 0, a = deep; i < 20000; i++){ const b = []; a.push(b); a = b; }
+  const d = Q.normSong({ deep, ok: 2, bpm: 77 }); assert.ok(!('deep' in d)); assert.equal(d.ok, 2); assert.equal(d.bpm, 77);
 });
 test('a field named like an object internal cannot change the song object', () => {
   const s = P.normSong(JSON.parse('{"__proto__": {"polluted": 1}, "toString": "text"}')); assert.equal(s.polluted, undefined); assert.equal(({}).polluted, undefined); assert.equal(s.toString, 'text');
@@ -45,6 +50,13 @@ test('undo and redo keep it (the real undoStep)', () => {
     undoHeld: false, undoWant: false, undoQuiet: false, undoTrim: nop, recEndTake: nop, kitFlush: nop, snap: nop, vUndo: { t: [] }, recTake: null, clearTimeout: nop, undoFlush: nop, vUndoFlush: nop });
   U.undoStep(-1); assert.equal(S0.bpm, 120); assert.deepEqual(copy(S0.lanes), LANES);
   U.undoStep(1); assert.equal(S0.bpm, 99); assert.deepEqual(copy(S0.lanes), LANES);
+});
+test('undo into a song without the field removes it, also when it is named like something every object has', () => {
+  const blank = JSON.stringify(P.normSong(copy(P.freshSong()))), S0 = P.normSong(Object.assign(copy(P.freshSong()), { toString: 'text', lanes: LANES })), nop = () => {};
+  const U = X.run('index.html', ['undoStep'], { console, JSON, Object, S: S0, undo: { past: [{ k: 'S', j: blank }], future: [], cur: JSON.stringify(S0), busy: false, pend: false }, normSong: P.normSong,
+    CH: {}, chApi: () => null, chainsDropFrame: nop, saveS: nop, rt: null, cs: { song: { top: 0 } }, arrKeepOff: 0, arrGrid: {}, arrRows: () => 8, clamp: Math.min, draw: nop, toast: nop, toastErr: nop, tpLog: nop, PumpFX: { _notifyAll: nop },
+    undoHeld: false, undoWant: false, undoQuiet: false, undoTrim: nop, recEndTake: nop, kitFlush: nop, snap: nop, vUndo: { t: [] }, recTake: null, clearTimeout: nop });
+  U.undoStep(-1); assert.ok(!Object.hasOwn(S0, 'toString')); assert.ok(!Object.hasOwn(S0, 'lanes')); assert.equal(JSON.stringify(S0), blank);
 });
 test('a project file carries it', () => {
   const S = P.normSong(Object.assign(copy(P.freshSong()), { lanes: LANES }));

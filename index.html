@@ -24742,11 +24742,11 @@ function songCarry(j, S){
   let room = SONG_CARRY_MAX; const lost = [];
   for (const k of Object.keys(j)){
     if (Object.hasOwn(S, k) || SONG_OPT.has(k) || k === '__proto__') continue;
-    const n = (JSON.stringify(j[k]) || '').length; if (!n) continue;
-    if (n > room){ lost.push(k); continue; }
+    let n = 0; try { const t = JSON.stringify(j[k]); if (t === undefined) continue; n = t.length + k.length + 4; } catch(e){ lost.push(k.slice(0, 40)); continue; }   // (a value too deeply nested to write out is left behind, the song still opens)
+    if (n > room){ lost.push(k.slice(0, 40)); continue; }
     room -= n; S[k] = j[k];
   }
-  if (lost.length) try { tpLog('song load', 'fields from a newer version were too big to keep: ' + lost.join(', ')); } catch(e){}
+  if (lost.length) try { tpLog('song load', 'fields from a newer version could not be kept (too big): ' + lost.join(', ')); } catch(e){}
 }
 function normSong(j){
   const S = freshSong(); if (!j || typeof j !== 'object') return S;
@@ -25071,7 +25071,7 @@ function undoStep(dir){
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
   // ONE UNDO: an open chains editor is shown the patch put back (it was thrown away and reloaded, losing its view)
   const chWas = JSON.stringify(S.chainPatch || null);
-  for (const k of Object.keys(S)) if (!(k in n)) delete S[k];
+  for (const k of Object.keys(S)) if (!Object.hasOwn(n, k)) delete S[k];
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}   // CHAIN OFF: CHN may have changed
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){ tpLog('undo: chains editor', err); } if (!ok) chainsDropFrame(); }
@@ -28611,7 +28611,7 @@ function coreDiff(){
       for (let i = 0; i < v.length; i++){ const j = JSON.stringify(v[i] === undefined ? null : v[i]); if (A[i] !== j){ A[i] = j; ops.push([k, i, v[i] === undefined ? null : v[i]]); } }
       if (A.length !== v.length){ A.length = v.length; ops.push([k, 'len', v.length]); } }
     else { const j = JSON.stringify(v === undefined ? null : v); if (M.get(k) !== j){ M.set(k, j); ops.push([k, null, v]); } } }
-  for (const k of [...M.keys()]) if (!(k in S)){ M.delete(k); ops.push([k, 'del']); }
+  for (const k of [...M.keys()]) if (!Object.hasOwn(S, k)){ M.delete(k); ops.push([k, 'del']); }
   return ops;
 }
 function coreSyncAll(){ if (!core.ready) return;
@@ -36884,7 +36884,7 @@ function perfSetMac(i, v){ if (!perfLive.init) perfLiveInit(); perfLive.mac[i] =
 // The song in place, as Undo does (the running sequencer keeps the same S object), as one undoable step.
 function perfSongIn(txt){
   const n = normSong(JSON.parse(txt)), chWas = JSON.stringify(S.chainPatch || null);
-  for (const k of Object.keys(S)) if (!(k in n)) delete S[k];
+  for (const k of Object.keys(S)) if (!Object.hasOwn(n, k)) delete S[k];
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){} if (!ok) chainsDropFrame(); }
