@@ -665,6 +665,14 @@ Staged path: (1) the block-1 test and the flag; (2) the web engine, …chains th
 
 ## 9. Build plan
 
+> **Status, 22 Dec 2026: M1 is built on the web (build after 868).** What differs from the text above, which was written before builds 859 to 868:
+> - There is no `core/patch.js`. Build 863 put the shared patch functions in `index.html` between `===PATCH CORE START===` and `END` (`patchApply`, `srEdges`, …). M1 added `rename` and `batch` to `patchApply`, plus `patchBatch` and `corePatch`, in that block. M2's `expand`, `pack` and the rest belong there too.
+> - `batch` and `rename` are in both worklets (`ChainsEngine.batch` / `rename`, `WavesEngine.batch` / `rename`, `Graph.rename`). A rename keeps the module's place in the patch, so run order and cable order do not change at all and the sound is bit-identical; the limit in 3.6 about the last bits of a sum applies only if M2's `diff` moves modules, not to `rename` itself.
+> - A batch runs only patch edits (`add remove connect disconnect param params text rename`). A bad entry is skipped and the rest apply; the first error is thrown after the single compile.
+> - The core gets `corePatch(S.chainPatch)` (3.11). `core/seq-core.js` did not change, so `CORE_REV` did not either, and a cached older core reads the smaller patch correctly.
+> - Measured again (Node, shared machine, median of 15, 57 edits): into 50 modules 4 to 6 ms one by one, 0.11 to 0.15 ms as a batch; into 200 modules 13 to 18 ms one by one, 0.3 ms as a batch.
+> - **Native half of M1 is not built.** `waves.edit` refuses `batch` and `rename` (`E_ARG`) until `LiveHost::wavesEdit` and `kitWithWavesEdit` know them. Until then a macro knob move must go as `params`, never as a batch.
+
 Days are working days for the lead plus agents, for web and native, with tests. They are estimates from reading the code. Each stage can ship alone.
 
 **First, from the code-quality plan:** the Stage 1 test helper for the files touched, and Stage 2 items B4 and B2 (3 to 5 days, already counted there). B2 delivers `core/patch.js` without macros. F4 (the patch's tempo overriding the song's) is already approved and independent. Stage 4 (one descriptor, one editor) is not needed first.
