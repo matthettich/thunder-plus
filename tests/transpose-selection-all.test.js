@@ -3,7 +3,7 @@
 // and bus tracks were not skipped (a block on a bus track, the other tracks of a Pattern view selection). xposeScope / transposeSel are cut out of index.html and run in a vm.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find xposeScope / transposeSel: the code moved, this test needs updating');
@@ -20,7 +20,7 @@ function rig({ tv = 'sect', chains = {}, phrases = {}, cSect = 1, sel = null, cu
     busTrack: t => t === BUS, busSay: () => { log.bus++; return true; }, patParts: () => parts, songCells: () => [[0, 0]],
     selRect: () => ({ x0: Math.min(selX, curX), x1: Math.max(selX, curX), y0: Math.min(sel, cursorY), y1: Math.max(sel, cursorY) }),
     toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => {} };
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.transposeSel = transposeSel;', c);
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.transposeSel = transposeSel;', c);
   return { c, log, notes: p => c.S.phrases[p].map(r => r[0]), click: d => c.transposeSel(d, true) };   // the TRANSP. buttons: transposeSel(±1, true)
 }
 

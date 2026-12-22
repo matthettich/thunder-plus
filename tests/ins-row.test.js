@@ -1,7 +1,7 @@
 // INS (12 Nov, owner: "Add an 'ins' button to the control bar that inserts an empty row below it ... Add menu command for the same on desktop").
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const eqj = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const grab = re => { const m = src.match(re); assert.ok(m, 'not found: ' + re); return m[0]; };
@@ -13,7 +13,7 @@ function rig(tv) {
   const c = { S, NT, tv, cs: { song: { x: 0, y: 1 } }, loopArm: null, log, onPset: () => false, saveS: () => log.push('save'), draw() {}, toast: m => log.push(m), rS: n => 'r' + n, hx: n => n.toString(16), selA: null,
     edBlock: () => false, rowOp: o => log.push('rowOp ' + o + ' at ' + c.cs.phrase.y), rowsArr: () => new Array(32).fill(0), plen: () => 16, cPhrase: 0, cs2: 0 };
   c.cs.phrase = { x: 0, y: 3 }; c.cs.sect = { x: 0, y: 0 };
-  vm.createContext(c); vm.runInContext(code + '\nthis.insRowBelow = insRowBelow;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + code + '\nthis.insRowBelow = insRowBelow;', c); return c;
 }
 test('Song: an empty row goes in BELOW the cursor row, every track; the rows below, the sections and the row colours move down; the cursor stays', () => {
   const c = rig('song'); c.insRowBelow();

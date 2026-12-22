@@ -4,7 +4,9 @@
 //   const p = page({uniq:true});  p.go('newBlock({x:1, y:4}, 0)')  →  what changed: cells, blocks, phrases, mutes, the cursor, the undo steps, what was said
 'use strict';
 const vm = require('vm'), crypto = require('crypto');
-const { parse, free } = require('./extract');
+const { parse, free, extract } = require('./extract');
+// The edit API as source text, for the tests that run one editing function in a vm of their own (they supply S, saveS and draw)
+const EDIT = extract('index.html', ['songSet', 'songEdN', 'songEdDraw', 'songEdArr', 'songEdit', 'arrInvalidate']) + '\n';
 
 // Run for real. A name that is not in the page is left out, so a function may be split without this list being the reason a test breaks.
 const REAL = `setCell songSet songEdit undoPush undoTake arrInvalidate setSongPhrase newBlock masterDrop makeUnique cloneHere copyPicks insertPaste pastePicks pasteClone dupPattern dupTrack cloneDown
@@ -76,4 +78,4 @@ function page(o = {}) {
     return out;
   } };
 }
-module.exports = { page };
+module.exports = { page, EDIT };

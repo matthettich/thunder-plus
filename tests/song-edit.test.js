@@ -161,3 +161,39 @@ for (const uniq of [true, false]) for (const [name, [setup, run]] of Object.entr
 });
 if (REC) test('write the fixture', () => { fs.writeFileSync(FILE, '{\n' + Object.entries(fix).map(([k, v]) => JSON.stringify(k) + ': ' + JSON.stringify(v)).join(',\n') + '\n}\n'); });
 else test('nothing recorded is left out', () => assert.equal(Object.keys(fix).length, 2 * Object.keys(C).length));
+
+// THE API ITSELF
+const J = x => JSON.parse(JSON.stringify(x));
+test('songSet: writes and says what it wrote; it neither saves nor draws', () => {
+  const p = page(); assert.equal(p.ev('songSet(8, 0, 0)'), 0); assert.equal(p.ev('songSet(8, 4, 0)'), 3, 'the copy\'s number'); assert.equal(p.ev('songSet(4, 3, 1)'), false); assert.equal(p.ev('S.song[4][3]'), -1);
+  assert.deepEqual(J(p.ev('[saves, draws]')), [0, 0]);
+});
+test('songSet: mute', () => {
+  const p = page(); p.ev('songSet(1, 0, -1)'); assert.equal(p.ev('bmu(1, 0)'), false, 'an emptied cell loses it');
+  p.ev("songSet(5, 0, -1, {mute:'keep'})"); assert.equal(p.ev('bmu(5, 0)'), true); p.ev('songSet(8, 0, 0, {mute:true})'); assert.equal(p.ev('bmu(8, 0)'), true);
+  p.ev('songSet(8, 0, 0x10)'); assert.equal(p.ev('bmu(8, 0)'), true, 'left alone when a filled cell gets another block'); p.ev('songSet(8, 0, 0, {mute:false})'); assert.equal(p.ev('bmu(8, 0)'), false);
+  p.ev('songSet(4, 3, 1, {mute:true})'); assert.equal(p.ev('bmu(4, 3)'), false, 'refused: nothing written');
+});
+test('songSet: a move down its own track is no copy (vac), raw checks nothing', () => {
+  let p = page(); p.ev('songSet(3, 1, -1)'); assert.equal(p.ev('songSet(8, 1, 0, {vac:[[3, 1, 0]]})'), 0);
+  p = page(); p.ev('songSet(3, 1, -1)'); assert.equal(p.ev('songSet(8, 1, 0)'), 3); assert.equal(p.ev('songSet(8, 4, 0, {raw:true})'), 0); assert.equal(p.ev('songSet(8, 3, 1, {raw:true})'), 1);
+});
+test('songEdit: one save, one draw, one undo step for a group; edits inside it join', () => {
+  const p = page(); assert.equal(p.ev("songEdit(() => { songSet(8, 0, 0); setCell('song', 0, 9, 0); songEdit(() => songSet(10, 0, 0)); return 7; })"), 7);
+  assert.deepEqual(J(p.ev('flush(); [saves, draws, undo.past.length, arrSig]')), [1, 1, 1, 'x']);
+});
+test('songEdit: false saves and draws nothing; draw:false leaves the draw to the caller, unless an edit inside asks; arr', () => {
+  const p = page(); p.ev('songEdit(() => false)'); assert.deepEqual(J(p.ev('[saves, draws]')), [0, 0]);
+  p.ev('songEdit(() => {}, {draw:false})'); assert.deepEqual(J(p.ev('[saves, draws]')), [1, 0]); p.ev('songEdit(() => { songEdit(() => {}); }, {draw:false})'); assert.deepEqual(J(p.ev('[saves, draws]')), [2, 1]);
+  p.ev('songEdit(null, {arr:true})'); assert.deepEqual(J(p.ev('[saves, draws, arrSig]')), [3, 2, '']);
+});
+test('songEdit: a throw goes on, what was written is saved and undoable, and the next edit is a new one', () => {
+  const p = page(); assert.throws(() => p.ev("songEdit(() => { songSet(8, 0, 0); throw new Error('x'); })"), /x/); assert.deepEqual(J(p.ev('flush(); [saves, undo.past.length, songEdN]')), [1, 1, 0]);
+  p.ev('undoStep(-1)'); assert.equal(p.ev('S.song[8][0]'), -1);
+});
+// The rules live once: nothing else writes a cell of the open song. A new line here needs a reason.
+test('only songSet writes a song cell', () => {
+  const L = require('./helpers').read('index.html').split('\n').filter(l => /\bS\.song\[[^\]]+\]\[[^\]]+\] *=[^=]/.test(l)).map(l => l.trim());
+  const ok = [/^S\.song\[y\]\[t\] = v;$/, /cell\(/, /^for \(let i = 0; i < 3; i\+\+\)\{ S\.chains\[i\] = freshSect/, /^edits\(\)\{/];   // songSet, normSong (loading a file), demoSong, the self-test's edits
+  assert.deepEqual(L.filter(l => !ok.some(r => r.test(l))), []); assert.equal(L.filter(l => ok[0].test(l)).length, 1);
+});

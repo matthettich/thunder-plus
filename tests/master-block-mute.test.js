@@ -22,5 +22,5 @@ test('wiring: the sequencer\'s blockMuted still has no master; load reads and cl
   assert.match(src, /if \(!Sx\.smute \|\| !\(y >= 0 && y < 256 && t >= 0 && t < MT\)\) return false;/);
   assert.match(src, /if \(Array\.isArray\(j\.smuteM\)\)\{ const M = \[\.\.\.new Set\(j\.smuteM\.map\(v => int\(v, -1\)\)\.filter\(v => v >= 0 && v < 256\)\)\]\.sort/);
   assert.doesNotMatch(src, /The master column can’t be muted/); assert.match(src, /const cols = sxCols\(r\), cells = \[\];/);
-  assert.match(src, /if \(t === MT \|\| t < NT\) setBlockMute\(y, t, !!p\.mu\)/);
+  assert.match(src, /songSet\(y, t, p\.id, \{mute:!!p\.mu\}\)/);   // (what a paste does to the master's mute: song-edit.test.js, 'copy with the master column')
 });

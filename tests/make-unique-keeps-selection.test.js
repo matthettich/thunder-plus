@@ -2,13 +2,13 @@
 // in a vm with stand-ins; the selection, the picks and the cursor must stand after it runs, and the blocks still get their new numbers.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const m = H.read('index.html').match(/function makeUnique\(\)\{[\s\S]*?\n\}\n/); assert.ok(m, 'makeUnique moved');
 function rig(o) {
   const song = Array.from({ length: 8 }, () => new Array(9).fill(-1)); for (let y = 0; y < 8; y++) song[y][1] = 10 + y;
   const c = Object.assign({ tv: 'song', S: { song }, cs: { song: { x: 1, y: 2, top: 0 } }, selA: { x: 1, y: 5, v: 'song' }, sxPicks: [], toasts: [], toast: t => c.toasts.push(t), saveS() {}, draw() { c.drew = true; },
     selRect: () => ({ x0: 1, x1: 1, y0: 2, y1: 5 }), sxCols: r => [1], getCell: (v, t, y) => c.S.song[y][t], newBlock: (p, v) => { c.S.song[p.y][p.x] = 100 + p.y; } }, o || {});
-  vm.createContext(c); vm.runInContext(m[0] + '\nthis.f = makeUnique;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.f = makeUnique;', c); return c;
 }
 test('a selection (upward: cursor above the anchor) stays, with the cursor, and its blocks are made unique', () => {
   const c = rig(); c.f();

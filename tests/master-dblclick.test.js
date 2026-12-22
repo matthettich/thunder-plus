@@ -3,7 +3,7 @@
 // emptiness tests are cut out of index.html and run in a vm with stand-ins; the wiring (Arrange's double-click, the Song's Enter / EDIT) is checked in the source.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const cut = re => { const m = src.match(re); assert.ok(m, 'moved: ' + re); return m[0]; };
 const code = [
@@ -14,11 +14,11 @@ const NT = 32, MT = NT, NPH = 64;
 function rig(o) {
   o = o || {};
   const S = { song: Array.from({ length: 12 }, () => new Array(MT + 1).fill(-1)), chains: new Array(NPH).fill(null), phrases: new Array(NPH).fill(null), plen: new Array(NPH).fill(0), plpb: new Array(NPH).fill(0), dlen: 16 };
-  const c = { S, NPH, MT, NA: o.NA || 19, cs: { song: { x: 0, y: 0 } }, pendPlace: null, sectPicked: 5, MODK: 'Ctrl', toasts: [], saves: 0, draws: 0, newBlocks: [],
+  const c = { S, NPH, MT, NT, busNo: () => false, blockMixed: () => false, NA: o.NA || 19, cs: { song: { x: 0, y: 0 } }, pendPlace: null, sectPicked: 5, MODK: 'Ctrl', toasts: [], saves: 0, draws: 0, newBlocks: [],
     ntr: () => c.NA, rS: (y, n) => String(y).padStart(n, '0'), freshSect: () => Array.from({ length: 16 }, () => [-1, 0]), freshPhrase: () => [[-1, -1], [-1, -1]],
     toast: t => c.toasts.push(t), saveS: () => { c.saves++; }, draw: () => { c.draws++; },
     newBlock: (p) => { c.newBlocks.push(p); const [cid, pid] = c.freePair(); c.S.chains[cid] = c.freshSect(); c.S.chains[cid][0][0] = pid; c.S.phrases[pid] = c.freshPhrase(); c.S.song[p.y][p.x] = cid; } };
-  vm.createContext(c); vm.runInContext(code + '\nthis.f = masterDrop; this.freePair = freePair;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + code + '\nthis.f = masterDrop; this.freePair = freePair;', c); return c;
 }
 const filledBlock = (c, id) => { c.S.chains[id] = c.freshSect(); c.S.chains[id][0][0] = id; c.S.phrases[id] = [[60, 0], [-1, -1]]; };
 
