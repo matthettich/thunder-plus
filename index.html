@@ -21599,7 +21599,7 @@ function chainsChanged(){ CH.doc = S.chainPatch || null; saveSong(); chainsPush(
 /* Apply one editor op to a patch document in place. Both the song's copy and each live engine's record of
    what it was last sent go through this, so a structural edit can be pushed on its own without the engines
    and the song drifting apart. The op shapes are the engine protocol's (add / remove / connect / disconnect). */
-function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200}); }   // (text: the engine keeps a string cut to 200)
+function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200, list:true}); }   // (text: the engine keeps a string cut to 200)
 /* A track that gains a Chain Out (a new I/O pair, or a pair moved to it) turns its CHN on in the Mixer, so the chain is
    heard straight away; switching CHN off later still sticks, as only a NEW pair turns it on. This runs on every kind
    of edit: before, only the editor's autosave checked, and by then the edit (made through mod / param) was already
@@ -21668,7 +21668,7 @@ window.thunderChains = {
     const before = chainsAutoPairs(chainsTracks());
     // BATCH (macros M1): many edits as one: the song's patch takes them, is saved once, and each engine gets ONE message (it compiles once, between two blocks).
     // What is forwarded is the list the patch took (patchBatch), so the engines and the song cannot differ; a batch with nothing in it is not sent.
-    if (op.op === 'batch'){ const list = patchBatch(S.chainPatch, op, {text:200}); if (!list || !list.length) return; op = {op:'batch', list}; }
+    if (op.op === 'batch'){ const list = patchBatch(S.chainPatch, op, {text:200, list:true}); if (!list || !list.length) return; op = {op:'batch', list}; }
     else patchOp(S.chainPatch, op);
     CH.doc = S.chainPatch; saveSong();
     if (rt && rt.pl){
@@ -21679,6 +21679,7 @@ window.thunderChains = {
         patchOp(b.chn._sent, op);
       }
       if (rt.pl.tapsSync) rt.pl.tapsSync();   // a Sidechain In set to a track came or went
+      if (rt.pl.busSync && (op.op === 'batch' ? op.list : [op]).some(e => e.op === 'param' && e.name === 'pre' || e.op === 'params' && e.list.some(q => Array.isArray(q) && q[1] === 'pre'))) rt.pl.busSync();   // PRE SENDS in a batch: as param() does for one
     }
     chainsAutoOn(before);   // a new Chain Out (or a pair added with ⌘V / the palette) turns its track's CHN on
   },
@@ -24196,7 +24197,9 @@ function patchApply(d, op, o){
 function patchBatch(d, op, o){
   if (!op || op.op !== 'batch' || !Array.isArray(op.list)) return null;
   const oo = Object.assign({}, o, {inBatch:true}), done = [];
-  for (const e of op.list) if (e && typeof e.op === 'string' && patchApply(d, e, oo)) done.push(e);
+  // (a malformed entry that throws, a connect with no ends say, is left out like any other bad one: it must not stop the rest, the save and the message, as in the engines)
+  const bad = e => (e.op === 'connect' || e.op === 'disconnect') && !(Array.isArray(e.a) && Array.isArray(e.b));
+  for (const e of op.list) try { if (e && typeof e.op === 'string' && !bad(e) && patchApply(d, e, oo)) done.push(e); } catch(err){}
   return done;
 }
 /* THE PATCH FOR THE AUDIO-THREAD CORE (macros M1, 3.11): the core reads S.chainPatch only for the bus plan (busPlan, chainsTracks), yet it was sent the whole
@@ -43816,7 +43819,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   // late, the worst, the smallest lead) since the last call.
   async coreOn(on){ aset.core = on ? 'core' : 'page'; aset.corePick = true; rtInit(); if (on){ const ok = await coreLoad(); return !!ok; } return true; },
   // Does the core's song equal this one? (after edits: the patch sync)
-  coreSig(){ return new Promise(ok => { if (!core.ready) return ok(null); const f = e => { if (e.data && e.data.op === 'sig'){ core.node.port.removeEventListener('message', f); const j = JSON.stringify(S); let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; ok({same:e.data.h === h && e.data.len === j.length, core:e.data.len, page:j.length}); } };
+  coreSig(){ return new Promise(ok => { if (!core.ready) return ok(null); const f = e => { if (e.data && e.data.op === 'sig'){ core.node.port.removeEventListener('message', f); const j = JSON.stringify(coreS()); let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; ok({same:e.data.h === h && e.data.len === j.length, core:e.data.len, page:j.length}); } };
     core.node.port.addEventListener('message', f); corePost({op:'sig'}); setTimeout(() => ok(null), 1000); }); },
   // A few edits as the tracker makes them (a note, a phrase, a song cell, a new phrase), each saved
   edits(){ const p = S.phrases.findIndex(Boolean); S.phrases[p][1][0] = 50; saveSong(); S.song[3][2] = -1; saveSong(); S.phrases.push(freshPhrase()); saveSong(); S.bpm = 133; saveSong(); return p; },
