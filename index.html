@@ -29748,40 +29748,41 @@ async function renderNative(stems, o){
 }
 /* ===== RENDER PART (21 Oct): render a phrase selection (or the whole phrase), or song rows (the selection, else the
    cursor's row), into a slot as a sample, or save it as a WAV. Renoise's Render To Sample, for making one-shots and loops.
-   It builds a stand-in song that holds only that part (row 0 of the song, sect and phrase 255 in a copy of the lists), plays
-   it once through the same offline render as RENDER SONG, and stops when the part ends (plus effect tails). A phrase
+   It builds a stand-in song that ends with that part (song rows: the song with only the chosen blocks on the rows of the part
+   and nothing below; a phrase: row 0 of an empty song, sect and phrase 255 in a copy of the lists), plays it once from the
+   part's first row through the same offline render as RENDER SONG, and stops when the part ends (plus effect tails). A phrase
    renders its track alone, without the master's effects; song rows render their tracks (and the master column) with them.
+   SEED AND CHASE (22 Dec, owner): a part uses the song's render seed, and song rows start as RENDER FROM their first row does:
+   the rows keep their numbers (a chance roll is a hash of the row's place in the song; JMP and the block mutes name rows too)
+   and the rows above are there, only to be read (the effect commands: chaseEvs; SED, TCH, SKP, CHD: makeSeq).
    To take it out: delete this block and the items marked RENDER PART in cmdItems and fileItems. */
 function renderScope(){
   if (view !== 'tracker' || (tv !== 'phrase' && tv !== 'song')){ toast('Render a part from a phrase, or from the Song screen (Arrange).'); return null; }
   const blankSong = () => Array.from({length:256}, () => new Array(NT + 1).fill(-1));
-  const base = () => Object.assign({}, S, {song:blankSong(), chains:S.chains.slice(), phrases:S.phrases.slice(), plen:S.plen.slice(), plpb:S.plpb.slice(),
-    smute:new Array(256).fill(0), smuteX:null});
   if (tv === 'phrase'){
     if (cTrack === MT){ toast('Master phrase holds commands only: select song rows in Arrange to render'); return null; }
     const P = S.phrases[cPhrase], L = plen(cPhrase), sel = !!(selA && selA.v === 'phrase'), r = sel ? selRect() : {y0:0, y1:L - 1};
     const y0 = clamp(r.y0, 0, L - 1), y1 = clamp(r.y1, y0, L - 1);
     if (!P || !P.slice(y0, y1 + 1).some(rowNote)){ toast('Nothing to render: no notes in ' + (sel ? 'the selection.' : 'this phrase.')); return null; }
-    const S2 = base(), ph = freshPhrase();
+    const S2 = Object.assign({}, S, {song:blankSong(), chains:S.chains.slice(), phrases:S.phrases.slice(), plen:S.plen.slice(), plpb:S.plpb.slice(), smute:new Array(256).fill(0), smuteX:null}), ph = freshPhrase();
     for (let y = y0; y <= y1; y++) ph[y - y0] = P[y].slice();
     S2.song[0][cTrack] = 255; S2.chains[255] = Array.from({length:16}, (_, k) => k ? [-1, 0] : [255, 0]);
     S2.phrases[255] = ph; S2.plen[255] = y1 - y0 + 1; S2.plpb[255] = S.plpb[cPhrase] || 0;
     const nm = tName(cTrack);
-    return {S:S2, tracks:[cTrack], master:false, label:`phrase ${hp(cPhrase)}` + (sel ? ` rows ${hx(y0)}–${hx(y1)}` : ''), name:(nm ? nm + ' ' : '') + 'PH' + hp(cPhrase) + (sel ? ' ' + hx(y0) + '-' + hx(y1) : '')};
+    return {S:S2, row:0, chase:false, tracks:[cTrack], master:false, label:`phrase ${hp(cPhrase)}` + (sel ? ` rows ${hx(y0)}–${hx(y1)}` : ''), name:(nm ? nm + ' ' : '') + 'PH' + hp(cPhrase) + (sel ? ' ' + hx(y0) + '-' + hx(y1) : '')};
   }
   const sel = !!(selA && selA.v === 'song'), r = sel ? selRect() : {x0:0, x1:MT, y0:cs.song.y, y1:cs.song.y};
-  const S2 = base(), tracks = [];
+  const S2 = Object.assign({}, S, {song:blankSong()}), tracks = [];
+  for (let y = 0; y < r.y0; y++) S2.song[y] = S.song[y];   // the rows above the part, whole: read for the chase, never played (a render doesn't jump back)
   for (let y = r.y0; y <= r.y1; y++){
-    for (let t = 0; t < ntr(); t++) if (t >= r.x0 && t <= r.x1 && S.song[y][t] >= 0){ S2.song[y - r.y0][t] = S.song[y][t]; if (blockMuted(S, y, t)) setBlockMuteIn(S2, y - r.y0, t); if (!tracks.includes(t)) tracks.push(t); }
-    if (S.song[y][MT] >= 0) S2.song[y - r.y0][MT] = S.song[y][MT];
+    for (let t = 0; t < ntr(); t++) if (t >= r.x0 && t <= r.x1 && S.song[y][t] >= 0){ S2.song[y][t] = S.song[y][t]; if (!tracks.includes(t)) tracks.push(t); }
+    if (S.song[y][MT] >= 0) S2.song[y][MT] = S.song[y][MT];
   }
   if (!tracks.length){ toast('Nothing to render: ' + (sel ? 'the selected blocks are empty.' : `song row ${rS(r.y0, 3)} is empty.`)); return null; }
   const heard = tracks.filter(t => audible(t)); if (!heard.length){ toast('Every track there is muted (or another is soloed)'); return null; }
-  return {S:S2, tracks:heard.sort((a, b) => a - b), master:true, label:r.y1 > r.y0 ? `song rows ${rS(r.y0, 3)}–${rS(r.y1, 3)}` : `song row ${rS(r.y0, 3)}`,
+  return {S:S2, row:r.y0, chase:true, tracks:heard.sort((a, b) => a - b), master:true, label:r.y1 > r.y0 ? `song rows ${rS(r.y0, 3)}–${rS(r.y1, 3)}` : `song row ${rS(r.y0, 3)}`,
     name:'Song ' + rS(r.y0, 3) + (r.y1 > r.y0 ? '-' + rS(r.y1, 3) : '')};
 }
-// A block mute on the stand-in song (the low tracks' mute word; tracks past 32 aren't muted in a part render).
-function setBlockMuteIn(Sx, y, t){ if (t < 32) Sx.smute[y] |= (1 << t); }
 // The slot a render goes into when you take "the next free slot": one no note in the song plays and that still has its
 // factory name (Pad n / Synth n), drum slots first; else any slot no note plays; -1 when every slot is in use.
 function freeSlot(){
@@ -29805,8 +29806,9 @@ async function renderPart(dest){
   }
   rendering = true; tStop();
   try {
-    // (seed and chase: not given, as this always was; so is Normalise with the mastering limiter on, which RENDER SONG leaves alone)
-    const R = await renderPipe({S:part.S, row:0, seed:undefined, chase:false, maxTime:600, only:part.tracks, master:part.master, keepMastered:false, progress:false, plan:async notes => {
+    const seed = rsActive = rsGet();   // RENDER SEED: the song's, as in renderOut (a phrase has no place in the song: no chase)
+    // (Normalise with the mastering limiter on, as this always was: RENDER SONG leaves that alone)
+    const R = await renderPipe({S:part.S, row:part.row, seed, chase:part.chase, maxTime:600, only:part.tracks, master:part.master, keepMastered:false, progress:false, plan:async notes => {
       if (!notes.length) return void toast('Nothing to render: ' + part.label + ' plays no notes.');
       toast('Rendering ' + part.label + '…'); await idle(); return part.tracks;
     }});
@@ -29829,7 +29831,7 @@ async function renderPart(dest){
     draw();
     toast(`Rendered ${part.label} (${secs} s) into slot ${hx(pad)}` + (ins >= 0 ? ` · instrument ${hx(ins)} plays it` : ''), 6000);
   } catch(err){ toastErr('Render failed: ' + ((err && err.message) || err)); }
-  finally { rendering = false; draw(); }
+  finally { rendering = false; rsActive = null; draw(); }
 }
 /* ===== RENDER PART end ===== */
 async function shareLast(){

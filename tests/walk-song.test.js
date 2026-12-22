@@ -69,7 +69,7 @@ test('MIDI export: 1200 s of the sequencer\'s time, or 200000 steps, from RENDER
 
 /* ---- 2. the renders ---- */
 const E = JSON.parse(H.read('sounds/ELECTRO.thunder'));
-const PURE = ['clamp', 'int', 'hx', 'hp', 'd2', 'rS', 'curve', 'safe', 'isNote', 'rowNote', 'isSyn', 'NPAD', 'NCOL', 'IC', 'ntr', 'plen', 'PROWS', 'tName', 'audible', 'freshPhrase', 'blankRow', 'blockMuted', 'setBlockMuteIn', 'stemName', 'busStemPlan', 'wavN', 'RENDER_CANCEL'];
+const PURE = ['clamp', 'int', 'hx', 'hp', 'd2', 'rS', 'curve', 'safe', 'isNote', 'rowNote', 'isSyn', 'NPAD', 'NCOL', 'IC', 'ntr', 'plen', 'PROWS', 'tName', 'audible', 'freshPhrase', 'blankRow', 'blockMuted', 'stemName', 'busStemPlan', 'wavN', 'RENDER_CANCEL'];
 let SONG = null;
 function song() {
   if (!SONG) { const P = X.runClosure('index.html', ['normSong'], { console, setTimeout() {}, clearTimeout() {}, Float32Array, localStorage: { getItem: () => null, setItem() {} }, tpLog() {}, document: { addEventListener() {} } }, { stop: ['S', 'localStorage', 'tpLog'] });
@@ -84,8 +84,8 @@ function renderRig(o = {}) {
   const ctx = H.workletScope({ Math: Object.assign(Object.create(Math), {}) }); let s = 0x2545F491;
   ctx.Math.random = () => { let x = s += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; };
   vm.runInContext(H.read('core/seq-core.js'), ctx, { filename: 'seq-core.js' });
-  const S = song(); if (o.edit) o.edit(S);
-  const log = { toasts: [], files: [], passes: [], prog: [], seeds: [], asked: [], native: 0, rest: [] };
+  renderRig.ctx = ctx; const S = song(); if (o.edit) o.edit(S);
+  const log = { toasts: [], files: [], passes: [], prog: [], seeds: [], asked: [], native: 0, rest: [], evs: [] };
   const kit = { voices: E.kit.voices.map(v => ({ name: v.name, len: v.len || 0.5, layers: [{ on: true }], sel: 0 })) };
   ctx.__S = S; ctx.__kit = kit; vm.runInContext('S = __S; kit = __kit; TFX = {}; globalThis.__makeSeq = makeSeq;', ctx);
   const real = ctx.__makeSeq;
@@ -97,7 +97,7 @@ function renderRig(o = {}) {
     rsGet: () => 4242, rsLastPut: v => log.seeds.push(v), renderNative: async () => { log.native++; return !!o.native; }, busPlan: () => o.bus || { pure: new Set(), feeds: new Map(), targets: new Map() },
     hasTailAny: A => (A || []).some(f => f && f.type === 'delay'), chainsFeed: t => !!(S.chainOn && S.chainOn[t]), padRender: async (v, sr, hold) => ({ d: new Float32Array(Math.round(sr * (0.2 + (v.name.length % 5) * 0.3 + (hold || 0) * 0.1))), d2: null }), renderGetB: () => () => null,
     askPick: async () => 0, askText: async () => null, freeSlot: () => -1, nslots: () => 40, assignSample: (pad, d, sr, name, d2) => log.files.push(['slot ' + pad + ' ' + name, [sha(Buffer.from(d.buffer)), sha(Buffer.from(d2.buffer))]]),
-    pass: async (evs, keep, N, sr, getB, lim, mfx) => { log.passes.push({ n: evs.length, evs: sha(flat(evs)), keep: [...keep].join(), N, sr, lim: !!lim, mfx: !!mfx, seed: f.ev('rsActive'), types: [...new Set(evs.map(e => e.type))].sort().join(), t0: evs.filter(e => e.t === 0).length }); if (f.ev('passProg')) f.ev('passProg')(0.5); return (o.pass || noise)(N, keep); } });
+    pass: async (evs, keep, N, sr, getB, lim, mfx) => { log.evs.push(evs); log.passes.push({ n: evs.length, evs: sha(flat(evs)), keep: [...keep].join(), N, sr, lim: !!lim, mfx: !!mfx, seed: f.ev('rsActive'), types: [...new Set(evs.map(e => e.type))].sort().join(), t0: evs.filter(e => e.t === 0).length }); if (f.ev('passProg')) f.ev('passProg')(0.5); return (o.pass || noise)(N, keep); } });
   // (the sequencer's own copy keeps its scope; the page's functions get theirs, and __mk as makeSeq so what they ask for is seen)
   const f = take(ctx, ['renderOut', 'renderPart', 'renderScope', 'chaseEvs', 'CHASE_T', 'selRect', ...PURE], 'let rendering = false, lastR = null, rsActive = null, passProg = null; const makeSeq = __mk;');
   return { f, S, log, ctx, kit };
@@ -121,20 +121,68 @@ test('RENDER SONG: an empty start row, no notes, all muted, handed to the native
     const r = renderRig(o); await r.f.renderOut(false); const g = G('song: ' + k, r); assert.equal(g.files.length, 0, k); assert.equal(g.passes.length, 0, k); assert.equal(r.log.native, k === 'native' || k === 'cancelled' ? 1 : 0, k); assert.equal(r.f.ev('rendering'), false); assert.equal(r.f.ev('passProg'), null);
   }
 });
-test('RENDER PART: a phrase, song rows and to a slot: no seed and no chase as it stands, only its tracks', async () => {
+test('RENDER PART: a phrase, song rows and to a slot: seeded, song rows chased from the rows above, only its tracks', async () => {
   const at = (r, o) => Object.assign(r.ctx, o);
   let r = renderRig(); at(r, { tv: 'phrase', cPhrase: r.S.chains[r.S.song[5][0]][0][0], cTrack: 0 }); await r.f.renderPart('wav'); let g = G('part: phrase', r);
-  assert.equal(g.asked.length, 1, 'no CHASE run'); assert.deepEqual(g.asked[0], { part: true, mode: 'song', o: { row: 0, once: true } }); assert.equal(g.passes.length, 1); assert.equal(g.passes[0].seed, null); assert.equal(g.passes[0].keep, '0'); assert.equal(g.passes[0].mfx, false); assert.equal(g.passes[0].lim, false); assert.equal(g.files.length, 1);
+  assert.equal(g.asked.length, 1, 'no CHASE run: a phrase has no song position'); assert.deepEqual(g.asked[0], { part: true, mode: 'song', o: { row: 0, once: true, seed: 4242 } }); assert.equal(g.passes.length, 1); assert.equal(g.passes[0].seed, 4242); assert.equal(r.f.ev('rsActive'), null); assert.equal(g.passes[0].keep, '0'); assert.equal(g.passes[0].mfx, false); assert.equal(g.passes[0].lim, false); assert.equal(g.files.length, 1);
   assert.deepEqual(r.log.prog, [], 'no progress window');
-  r = renderRig(); at(r, { cs: { song: { x: 0, y: 30 } } }); await r.f.renderPart('wav'); g = G('part: song row', r); assert.equal(g.passes[0].mfx, true); assert.equal(g.passes[0].lim, !!r.S.limiter); assert.ok(g.passes[0].keep.split(',').length > 3);
+  r = renderRig(); at(r, { cs: { song: { x: 0, y: 30 } } }); await r.f.renderPart('wav'); g = G('part: song row', r); assert.deepEqual(g.asked, [{ part: true, mode: 'song', o: { row: 30, once: true, seed: 4242 } }, { part: false, mode: 'song', o: { row: 0, once: true, seed: 4242 } }], 'its own row, then the CHASE run over the real song'); assert.equal(g.passes[0].mfx, true); assert.equal(g.passes[0].lim, !!r.S.limiter); assert.ok(g.passes[0].keep.split(',').length > 3);
   r = renderRig({ edit: S => { S.mst.on = true; S.mst.lim.on = true; S.mix[1].mute = true; } }); at(r, { cs: { song: { x: 2, y: 31 } }, selA: { v: 'song', x: 0, y: 30 } }); await r.f.renderPart('pad'); g = G('part: rows to a slot, mastered', r); assert.equal(g.files.length, 1); assert.equal(g.passes[0].keep, '0,2');
   r = renderRig({ pass: N => [new Float32Array(N), new Float32Array(N)] }); at(r, { cs: { song: { x: 0, y: 30 } } }); await r.f.renderPart('wav'); g = G('part: silent', r); assert.equal(g.files.length, 0); assert.match(g.toasts.at(-1), /silent/);
-  r = renderRig({ pass: () => { throw new Error('boom'); } }); await r.f.renderPart('wav'); g = G('part: failed', r); assert.match(g.toasts.at(-1), /^ERR Render failed: boom/); assert.equal(r.f.ev('rendering'), false);
+  r = renderRig({ pass: () => { throw new Error('boom'); } }); await r.f.renderPart('wav'); g = G('part: failed', r); assert.match(g.toasts.at(-1), /^ERR Render failed: boom/); assert.equal(r.f.ev('rendering'), false); assert.equal(r.f.ev('rsActive'), null);
+});
+/* RENDER PART is seeded and chased (22 Dec). A song made for it: HUMAN on every instrument, a CHA on every note, and above the part (row 29) an SED and a FXO that turns slot 1 off on track 0, a TVL on
+   track 1, a VOL and a TCH in the master column, SKP on track 2 and a muted block. The yardstick is RENDER SONG with RENDER FROM = the part's first row. */
+function partSong(more) {
+  return S => {
+    const X = vm.runInContext('({FXC, FX0, RW, MT})', renderRig.ctx), I = n => X.FXC.indexOf(n), blank = () => Array.from({ length: 256 }, () => new Array(X.RW).fill(-1));
+    S.insts.forEach(i => { if (i) { i.hut = 30; i.huv = 50; } });
+    S.phrases = S.phrases.map(p => p && p.map(r => { r = r.slice(); if (r[0] >= 0 && r[X.FX0] < 0) { r[X.FX0] = I('CHA'); r[X.FX0 + 1] = 160; } return r; }));
+    let next = Math.max(S.chains.length, S.phrases.length);   // (ELECTRO uses every chain and phrase: new ones go after its lists)
+    const put = (row, t, cmds) => { const id = next++, p = blank(); cmds.forEach(([n, v], i) => { p[i >> 1][X.FX0 + (i & 1) * 2] = I(n); p[i >> 1][X.FX0 + (i & 1) * 2 + 1] = v; assert.ok(I(n) >= 0, n); });
+      S.phrases[id] = p; S.plen[id] = S.plen[S.chains[S.song[row].find(v => v >= 0)][0][0]] || 16; S.chains[id] = Array.from({ length: 16 }, (_, k) => k ? [-1, 0] : [id, 0]); S.song[row][t] = id; };
+    put(29, 0, [['SED', 0x21], ['FXO', 0x10], ['GAT', 0x03]]); put(29, 1, [['TVL', 0x40]]); put(29, X.MT, [['VOL', 0x70], ['TCH', 0xC0]]); put(29, 2, [['SKP', 1]]);
+    S.smute[30] |= 1 << 4;
+    if (more) more(S, put);
+  };
+}
+const partRun = async (at, edit, fn = f => f.renderPart('wav')) => { const r = renderRig({ edit: partSong(edit) }); Object.assign(r.ctx, at); await fn(r.f); assert.equal(r.log.evs.length, 1, r.log.toasts.join()); return r; };
+const rows = (y0, y1, x0 = 0, x1 = 32) => ({ cs: { song: { x: x1, y: y1 } }, selA: { v: 'song', x: x0, y: y0 } });
+test('RENDER PART: the same part twice is the same render, song rows and a phrase, with HUMAN and chance in it; another seed is another one', async () => {
+  for (const [k, at] of [['rows', rows(30, 31)], ['phrase', { tv: 'phrase', cPhrase: song().chains[song().song[5][0]][0][0], cTrack: 0 }]]) {
+    // Math.random is moved on before the second one: nothing of the render may come from it
+    const go = async (seed, skip) => { const r = renderRig({ edit: partSong() }); Object.assign(r.ctx, at, { rsGet: () => seed }); for (let i = 0; i < skip; i++) r.ctx.Math.random(); await r.f.renderPart('wav'); assert.equal(r.log.passes[0].seed, seed, k + ': rsActive while it renders'); assert.equal(r.f.ev('rsActive'), null, k + ': and not after');
+      return [flat(r.log.evs[0]), fileSum(r.log.files)]; };
+    const a = await go(5, 0); assert.deepEqual(await go(5, 7), a, k); assert.notEqual((await go(6, 0))[0], a[0], k);
+  }
+});
+test('RENDER PART of song rows plays what RENDER SONG plays there from RENDER FROM: notes, chance, HUMAN and the effect state', async () => {
+  const p = await partRun(rows(30, 31)), s = await partRun({}, S => { S.renderFrom = 30; }, f => f.renderOut(false));
+  const P = p.log.evs[0], end = Math.max(...P.filter(e => e.type === 'beat').map(e => e.t)) + 1e-9, S = s.log.evs[0].filter(e => e.t <= end);
+  const kept = new Set(p.log.passes[0].keep.split(',').map(Number)), mine = L => L.filter(e => e.track == null || e.track === 32 || kept.has(e.track));
+  assert.ok(P.filter(e => e.type === 'note').length > 20); assert.equal(flat(P.filter(e => e.t <= end)), flat(mine(S)));
+  // and it is the chase that gives it: the state above the part is there
+  const at0 = (type, track) => P.filter(e => e.type === type && e.track === track && e.t === 0);
+  for (const x of ['sw0=0', 'gat=3']) assert.ok(at0('fxc', 0).some(e => e.p + '=' + e.v === x), x); assert.equal(at0('tvl', 1).length, 1); assert.ok(P.some(e => e.type === 'mvol' && e.t === 0));
+});
+test('RENDER PART: an effect switched off above the part is off in it; only the part\'s tracks and the master are chased; the top row has nothing to chase', async () => {
+  let r = await partRun(rows(30, 30, 0, 0)); let e = r.log.evs[0];
+  assert.equal(r.log.passes[0].keep, '0'); assert.ok(e.some(x => x.type === 'fxc' && x.track === 0 && x.p === 'sw0' && x.v === 0 && x.t === 0), 'slot 1 is off from the start'); assert.ok(e.some(x => x.type === 'mvol'), 'the master VOL'); assert.ok(!e.some(x => x.type === 'tvl'), 'track 1 is not in the part');
+  r = await partRun({ cs: { song: { x: 0, y: 0 } } }); assert.deepEqual(r.log.asked.map(a => a.o.row), [0], 'no CHASE run from the top row');
+  r = await partRun({ tv: 'phrase', cPhrase: song().chains[song().song[5][0]][0][0], cTrack: 0 }); assert.equal(r.log.asked.length, 1); assert.ok(!r.log.evs[0].some(x => x.type === 'fxc' || x.type === 'mvol'), 'a phrase has no song position: no chase');
+});
+test('RENDER PART: JMP and block mutes are read at the rows\' own numbers', async () => {
+  // JMP 1F on row 1E goes to row 1F (row numbers in the stand-in used to start at 0, so it went to an empty row and the part ended there)
+  const j = (S, put) => put(30, 32, [['JMP', 31]]), notes = r => flat(r.log.evs[0].filter(e => e.type === 'note'));
+  assert.equal(notes(await partRun(rows(30, 31), j)), notes(await partRun(rows(31, 31), j)));
+  const m = await partRun(rows(30, 30), (S, put) => { put(30, 32, [['VOL', 0x11]]); S.smuteM = [30]; }), u = await partRun(rows(30, 30), (S, put) => { put(30, 32, [['VOL', 0x11]]); S.smuteM = [0]; });
+  assert.equal(m.log.evs[0].filter(e => e.type === 'mvol').length, 1, 'muted: only the chased VOL'); assert.equal(u.log.evs[0].filter(e => e.type === 'mvol').length, 2);
 });
 test('the caps of the renders: 1200 s for the song, 600 s for a part, 100000 steps for both', async () => {
   const note = t => t === 0 ? [{ type: 'note', t: 0, pad: 0, track: 0, rate: 1, vel: 1, ii: 0 }] : [];
   for (const [fn, dt, steps] of [['renderOut', 100, 12], ['renderPart', 100, 6], ['renderOut', 0.001, 100000], ['renderPart', 0.001, 100000]]) {
-    const m = endless(dt, dt, note), r = renderRig({ makeSeq: m, pass: () => [new Float32Array(64).fill(0.5), new Float32Array(64)] }); r.ctx.ex.sr = 10; await r.f[fn](fn === 'renderOut' ? false : 'wav');
+    const m = endless(dt, dt, note), r = renderRig({ makeSeq: m, pass: () => [new Float32Array(64).fill(0.5), new Float32Array(64)] }); r.ctx.ex.sr = 10; r.ctx.cs.song.y = 0;   // (a part from the top row: this stand-in never gets past a row, so a CHASE run would go to its own cap)
+    await r.f[fn](fn === 'renderOut' ? false : 'wav');
     assert.equal(m.n, steps, fn + ' ' + dt); assert.equal(r.log.passes.length, 1);
   }
 });
