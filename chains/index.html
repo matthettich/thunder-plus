@@ -3182,7 +3182,7 @@ const busPeaks = new Array(CHAN_COUNT).fill(0);
    editor below runs exactly as it did; `send` is the only place where a patch with macros reaches the sound. */
 const MX_LEARN = 'MIDI learn works on the macro’s own knobs. Go back to the patch and pick one there.';
 const MX = ThunderMacroUI.make({ M:ThunderMacro, MODULES, format:'chains.patch', leave:{ trackIn:'Track In', chainOut:'Chain Out', resample:'Resample' }, doc:() => doc, store:() => store, nodes, ws,
-  bar:document.querySelector('.bar'), split:document.getElementById('split'), selected:() => selected, play:() => playMode, playBlocked, setting:() => !!settings.macros, h, toast:(...a) => toast(...a), ask:askDialog, showMenu:(...a) => showMenu(...a),
+  bar:document.querySelector('.bar'), split:document.getElementById('split'), selected:() => selected, play:() => playMode, picking:() => selMode, playBlocked, setting:() => !!settings.macros, h, toast:(...a) => toast(...a), ask:askDialog, showMenu:(...a) => showMenu(...a),
   modName, plabel, portName:(...a) => portName(...a), deckDesc, deckKeys, summaryKeys, namedFmt:k => { for (const [f, n] of DECK_FMT) if (n === k) return f; return null; }, newId, srKey:srKeyOf, learn:() => learn, learned:t => learnRef(t), kind:k => KIND[k] || 'mod', kindWord:KIND_WORD, finger:e => fingerNow(e),
   jackDown:(e, j) => onJackDown(e, j), renderAll:() => renderAll(), syncCables:() => syncCableEls(), clearSel:() => clearSel(), setSel:(id, on) => setSel(id, on), fitAll:z => fitAll(z), paintByp:() => paintByp(), addItem:(t, x, y) => addItem(t, x, y),
   groupBox:g => { const b = groupBounds(g); if (b){ g.bounds = b; renderGroups(); } },
@@ -4517,7 +4517,7 @@ function onJackDown(e, jack){
     if (ex){ if (intoCount(anchor.id, anchor.port) > 1) toast('This input has ' + intoCount(anchor.id, anchor.port) + ' cables: you picked up the newest.'); store.snapshot(); snapped = true; disconnect(ex); anchor = { id: ex.from[0], port: ex.from[1], dir:'out', kind: cableKind(ex) }; }
   }
   const el = cableGroup(anchor.kind); el.g.style.opacity = .8; svg.append(el.g);
-  drag = { anchor, el, x: e.clientX, y: e.clientY, pts: [] }; MX.cable(true);
+  drag = { anchor, el, x: e.clientX, y: e.clientY, pts: [] }; MX.cable(anchor.dir);
   const gt = { n:0, multi:false, moved:false, sx:0, sy:0 };   // TOUCH: what the fingers do while the cable stays armed (a pan or a pinch keeps it)
   const gdown = ev => { if (ev.pointerType === 'mouse' || !drag || !drag.armed) return; if (gt.n === 0){ gt.multi = false; gt.moved = false; gt.sx = ev.clientX; gt.sy = ev.clientY; } gt.n++; if (gt.n > 1) gt.multi = true; };
   window.addEventListener('pointerdown', gdown, true);
@@ -5870,7 +5870,7 @@ window.addEventListener('keydown', e => {
 const selBtn = document.getElementById('selbtn');
 function setSelMode(on, quiet){
   on = !!on && !playMode; selMode = on; document.body.classList.toggle('selmode', on);
-  selBtn.classList.toggle('on', on); selBtn.setAttribute('aria-pressed', String(on));
+  selBtn.classList.toggle('on', on); selBtn.setAttribute('aria-pressed', String(on)); MX.sel();
   if (!quiet) toast(on ? 'Select: tap modules, or drag a box. Hold a module for Group, Copy, Delete.' : 'Select off');
 }
 selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!selMode); });

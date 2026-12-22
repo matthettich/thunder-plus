@@ -21634,7 +21634,9 @@ window.thunderChains = {
     if (CH.dropping) return;
     idleFadeWake();   // an edit in the editor is input (fade out when idle)
     // ONE UNDO: a hand-off that only moved the view (or saved its time), or the first (the starter patch), is no step
-    if (!S.chainPatch || patchKey(S.chainPatch) === patchKey(d) || (CH.born && performance.now() - CH.born < 3000)) undoQuiet = true;
+    // (CH.moved, macros M3: a control moved by param / params is in the song's patch already, so the hand-off that follows looks like no change; in a patch with macros it is a step. In one without, it is still none, as before)
+    if (!S.chainPatch || (patchKey(S.chainPatch) === patchKey(d) && !CH.moved) || (CH.born && performance.now() - CH.born < 3000)) undoQuiet = true;
+    CH.moved = false;
     const had = !!S.chainPatch, before = chainsAutoTracks(); S.chainPatch = d;
     if (had) chainsAutoOn(before);   // not on the very first save, which is the editor's starter patch
     chainsChanged();
@@ -21644,7 +21646,7 @@ window.thunderChains = {
   param(id, name, value){
     idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
-    { const list = macroKnob(d, id, name, value); if (list) return this.params(list); }   // MACROS (M3): a macro's own knob (the bottom panel moved it): the modules inside that it sets
+    { const list = macroKnob(d, id, name, value); if (list) return this.params(list); if (d.macro) CH.moved = true; }   // MACROS (M3): a macro's own knob (the bottom panel moved it): the modules inside that it sets
     const before = name === 'track' ? chainsAutoTracks() : null;
     const op = {op:'param', id, name, value}; patchOp(d, op);
     if (before){ chainsAutoOn(before); chainsPush(); }   // a Track In / Chain Out moved: re-route the tracks either way
@@ -21664,7 +21666,7 @@ window.thunderChains = {
   params(list, macro){
     if (CH.dropping || !Array.isArray(list)) return; idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
-    const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro;
+    const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro; CH.moved = true;
     if (NCON()) for (const [id, name, value] of list) NC().chainParam(id, name, value);
     if (!rt || !rt.pl) return;
     for (const b of rt.pl.buses){ if (!b || !b.chn || !b.chn._send) continue; b.chn._send({target:'chains-host', op:'params', list}); patchOp(b.chn._sent, op); }

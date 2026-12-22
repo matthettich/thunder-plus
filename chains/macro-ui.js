@@ -11,7 +11,7 @@
    doc and call MX.edit() (a commit at the end of the event), MX.commit() (now) or MX.param() (one control; a knob of an instance is one 'params').
 
    ed, what an editor gives (the seams): M (ThunderMacro), MODULES, format, leave (type -> name: stays outside a macro), doc(), store(), nodes, ws, bar, split, selected(),
-   play(), playBlocked(), setting(), h, toast, ask, showMenu, modName, plabel, portName, deckDesc, deckKeys, summaryKeys, namedFmt(fk), newId, srKey(m), learn(), learned(),
+   play(), picking() (Select is on), playBlocked(), setting(), h, toast, ask, showMenu, modName, plabel, portName, deckDesc, deckKeys, summaryKeys, namedFmt(fk), newId, srKey(m), learn(), learned(),
    jackDown(e, jack), renderAll, syncCables, clearSel, setSel, fitAll, applyPan, paintByp, groupBox(g), kindWord, send: {param, params, op, deck}. */
 (function (root) {
 'use strict';
@@ -483,9 +483,10 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .mstrip.in.shut .msh{border-right:0!important}
   .mstrip .msh{cursor:pointer; min-height:32px} }
 @media (max-width:640px), (pointer:coarse) and (max-width:1100px){
-  .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkable .mkchip{display:flex; position:absolute; left:50%; bottom:14px; width:max-content; max-width:calc(100% - 16px); transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
+  .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkmany .mkchip{display:flex; position:absolute; left:50%; bottom:14px; width:max-content; max-width:calc(100% - 16px); transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
   .mkchip .tb{border-color:var(--gate)!important; border-width:2px; font-weight:700}
   .mcrumb{flex:0 1 auto} .mcrumb .up, .mcrumb .sl{display:none} .mcrumb .tb{max-width:150px; padding-left:9px; padding-right:9px}
+  .inmac .hint:not(.min), .inmac .hint{margin-left:28px}
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
 @media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100vh; height:100dvh; border:0} }`;
@@ -503,9 +504,9 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
       strips[side] = { strip:true, m:{ id:side === 'in' ? IN : OUT, type:'@' + side }, el, head, jacks:{}, title:side === 'in' ? 'the In side' : 'the Out side' }; ed.ws.append(el);
     }
   }
-  const narrow = () => ed.ws.clientWidth < 760; let handling = false;
-  function fold() { if (!strips.in) return; for (const s of ['in', 'out']) { const shut = narrow() && !handling && handOpen !== s; strips[s].el.classList.toggle('shut', shut); strips[s].head.setAttribute('aria-expanded', String(!shut)); } }
-  const cable = on => { if (handling === on) return; handling = on; if (inside()) fold(); };   // (a cable is in the hand: the strips open)
+  const narrow = () => ed.ws.clientWidth < 760; let handling = '';
+  function fold() { if (!strips.in) return; for (const s of ['in', 'out']) { const shut = narrow() && handling !== s && handOpen !== s; strips[s].el.classList.toggle('shut', shut); strips[s].head.setAttribute('aria-expanded', String(!shut)); } }
+  const cable = dir => { handling = dir || ''; if (inside()) fold(); };   // (a cable is in the hand: from an output, the Out strip opens; from an input, In)
   function drawStrip(side) {
     const s = strips[side], id = s.m.id, dir = side === 'in' ? 'out' : 'in', L = curDef().ports[side]; for (const r of s.el.querySelectorAll('.port')) r.remove(); s.jacks = {};
     const row = (port, name, kind, isNew) => { const k = ed.kind(kind), j = H('span', { class:'jack', 'data-id':id, 'data-port':port, 'data-dir':dir, 'data-kind':k, role:'img', 'aria-label':(isNew ? 'New jack' : name) + ', ' + (side === 'in' ? 'into' : 'out of') + ' the macro', title:isNew ? 'Join a jack of a module to this to make a new jack on the macro' : name + ': ' + ed.kindWord[k] });
@@ -528,7 +529,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
     drawStrip('in'); drawStrip('out'); fold();
   }
   // The selection changed: is there something to make a macro from?
-  function sel() { const n = ed.selected().size, can = n > 0 && ed.setting() && !ed.play(); document.body.classList.toggle('mkable', can); if (chip && can) chip.firstChild.textContent = n + ' picked'; if (can && !crumb) { shell(); sel(); } }
+  function sel() { const n = ed.selected().size, can = n > 0 && ed.setting() && !ed.play(); document.body.classList.toggle('mkable', can); document.body.classList.toggle('mkmany', can && (n > 1 || ed.picking())); if (chip && can) chip.firstChild.textContent = n + ' picked'; if (can && !crumb) { shell(); sel(); } }
   // A box on the sheet: buildNode asks for its title-bar parts, and hands the finished node over
   function head(m) {
     if (!isMac(m.type)) return []; const D = ed.MODULES[m.type], cnt = H('span', { class:'mcnt', title:'How many copies of this macro the patch has' });
