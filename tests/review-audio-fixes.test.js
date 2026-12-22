@@ -30,8 +30,12 @@ test('waves live: a held note survives the engine shedding a voice and getting i
   e._shed(); assert.equal(e.voices.max, top, 'one voice shed');
   assert.doesNotThrow(() => run(4));
   assert.ok(run(20) > 1e-4, 'the held note is struck again on the new pool');
-  e.voicesMax0 = e.voices.max + 1; e._calm = 99; e._recover(0);
-  assert.doesNotThrow(() => run(20));
+  // back up: the pool only grows with no gate on, so the note is let go of first, then held again on the new pool
+  P.g0 = [0]; run(10);
+  const small = e.voices; e.voicesMax0 = e.voices.max + 1; e._calm = 99; e._recover(0);
+  assert.notEqual(e.voices, small, 'the pool was swapped'); assert.equal(e.voices.max, top + 1);
+  assert.doesNotThrow(() => run(4));
+  P.g0 = [1]; P.t0 = [2]; assert.ok(run(20) > 1e-4, 'a note sounds on the grown pool');
 });
 
 function coreScope() {
@@ -39,7 +43,7 @@ function coreScope() {
   const ctx = { console, Math, Float32Array, Float64Array, Int32Array, Uint32Array, Uint8Array, Map, Set, JSON, Date, Number, String, Object, Array, isFinite, parseInt, parseFloat,
     AudioWorkletProcessor: class { constructor() { this.port = { postMessage: m => posts.push(m), onmessage: null }; } }, registerProcessor: (n, c) => { reg[n] = c; }, sampleRate: 48000 };
   Object.defineProperty(ctx, 'currentTime', { get: () => time }); ctx.globalThis = ctx; vm.createContext(ctx); vm.runInContext(H.read('core/seq-core.js'), ctx, { filename: 'seq-core.js' });
-  return { proc: new reg['thunder-core']({}), posts, setTime: t => { time = t; } };
+  return { ctx, proc: new reg['thunder-core']({}), posts, setTime: t => { time = t; } };
 }
 const outsFor = () => Array.from({ length: 40 }, () => [new Float32Array(128), new Float32Array(128)]);
 
@@ -61,9 +65,17 @@ test('core: one event that throws is skipped (reported once), the rows still go 
   assert.ok(posts.some(m => m.op === 'rows'));
 });
 test('core: a live node the page dropped is let go of', () => {
-  const src = H.read('core/core-processor.js');
-  assert.match(src, /if \(!proc\)\{ const o = this\.lnodes\.get\(key\); if \(o\)\{ this\.lnodes\.delete\(key\);/);
-  assert.match(src, /ov\.p\.forEach\(\(A, k\) => \{ if \(!\(k in P\)\) A\.prune\(currentTime\); \}\)/, 'undeclared override timelines are pruned');
+  const { ctx, proc } = coreScope(), node = { port: { postMessage() {} } };
+  ctx.__tcNodes = new Map([['0:0:bass', node]]); proc.kv[0] = { lk: { kind: 'bass' } };
+  const L = proc.lnode(0, 0, 0); assert.equal(L.proc, node); assert.equal(proc.lnodes.size, 1); assert.ok(proc.engL[0].has(L));
+  ctx.__tcNodes.delete('0:0:bass');
+  assert.equal(proc.lnode(0, 0, 0), null); assert.equal(proc.lnodes.size, 0, 'its entry is gone'); assert.equal(proc.engL[0].size, 0, 'and from the engine targets');
+});
+test('core: an override timeline the node never declares is pruned', () => {
+  const { ctx, setTime } = coreScope(), node = {}, ov = ctx.tcOver(node), A = ctx.tcParam(ov, 'cCut', 0), P = { bpm: [120] };
+  for (let i = 0; i < 500; i++) A.set(i, i * 0.001);
+  setTime(1); for (let b = 0; b < 64; b++) ctx.__tcOv(node, P, 128);
+  assert.ok(A.ev.length <= 1, 'events left: ' + A.ev.length); assert.equal(A.v0 === 499 || A.ev[0].v === 499, true, 'the last value is kept');
 });
 test('page: a dead core processor is noticed (processorerror)', () => {
   assert.match(H.read('index.html'), /n\.onprocessorerror = \(\) => \{ tpLog\('core processor'[^\n]*coreFail\(\{why:'processor error'\}\); else coreDrop\(\); \};/);
@@ -98,10 +110,15 @@ for (const file of ['chains/chains-worklet.js', 'waves/waves-worklet.js']) test(
   assert.ok(n <= 3, 'compiled ' + n + ' times');
 });
 test('chains: a module NaN block after block rests a second instead of being re-created every block', () => {
-  const src = H.read('chains/chains-worklet.js');
-  assert.match(src, /if \(io\.nanN > 3\)\{ io\.nanHold = b \+ Math\.ceil\(this\.sr \/ BLOCK\); io\.nanN = 0; \}/);
-  assert.match(src, /if \(io\.nanHold > blk\)\{ for \(const k in io\.out\) io\.out\[k\]\.fill\(0, 0, frames\); continue; \}/);
-  assert.match(src, /if \(!st\.bp \|\| st\.bp\.length < ctx\.block\)\{ st\.bp = new Float32Array\(Math\.max\(ctx\.block, BLOCK\)\)/, 'fxBeats grows with the block');
+  const ctx = H.freezeClock(H.workletScope()); vm.runInContext(H.read('chains/chains-worklet.js'), ctx, { filename: 'chains-worklet.js' });
+  const E = new ctx.__registered.chains({ processorOptions: {} }).engine, def = ctx.ChainsDSP.MODULES.vca, create = def.create, process = def.process;
+  let made = 0; def.create = sr => { made++; return create.call(def, sr); }; def.process = (st, io) => { for (const k in io.out) io.out[k].fill(NaN); };
+  E.addModule('v', 'vca'); for (let b = 0; b < 2000; b++) E.process(128);
+  def.create = create; def.process = process;
+  assert.ok(made >= 8 && made <= 28, 'made ' + made + ' times in 2000 blocks (4 a rested second)');
+});
+test('chains: the tempo effects\' beat buffer grows with the block', () => {   // (source only: no engine here runs a block over 128)
+  assert.match(H.read('chains/chains-worklet.js'), /if \(!st\.bp \|\| st\.bp\.length < ctx\.block\)\{ st\.bp = new Float32Array\(Math\.max\(ctx\.block, BLOCK\)\)/);
 });
 test('native client: a late answer to a superseded song ask does not overwrite the fit', () => {
   assert.match(H.read('thunder-core-client.js'), /if \(v === verdict && !\(reasons\[0\] === 'no-verdict'/);
