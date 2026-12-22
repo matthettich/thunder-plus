@@ -21599,7 +21599,7 @@ function chainsChanged(){ CH.doc = S.chainPatch || null; saveSong(); chainsPush(
 /* Apply one editor op to a patch document in place. Both the song's copy and each live engine's record of
    what it was last sent go through this, so a structural edit can be pushed on its own without the engines
    and the song drifting apart. The op shapes are the engine protocol's (add / remove / connect / disconnect). */
-function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200, list:true}); }   // (text: the engine keeps a string cut to 200)
+function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200, list:op.op === 'batch'}); }   // (text: the engine keeps a string cut to 200)
 /* A track that gains a Chain Out (a new I/O pair, or a pair moved to it) turns its CHN on in the Mixer, so the chain is
    heard straight away; switching CHN off later still sticks, as only a NEW pair turns it on. This runs on every kind
    of edit: before, only the editor's autosave checked, and by then the edit (made through mod / param) was already
