@@ -586,6 +586,26 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+- **What changed**. Nothing to see: the engines and the page are ready for macros.
+- `{op:'batch', list}` in …chains and …waves: many edits, one compile, heard as one change between two blocks. A 25-module insert into 200 modules: about 15 ms of audio thread one by one, 0.3 ms as a batch (Node; a block is 2.7 ms).
+- `{op:'rename', from, to}`: a module gets a new id and keeps its state, cables and place. A ringing reverb goes on bit for bit.
+- Compile and connect no longer search lists (a patch load of C cables was C squared). Run order and cable order are the same: every golden is unchanged.
+- The page: `thunderChains.mod` and `wvLiveMod` take a batch and a rename through the patch core (`patchApply`, new `patchBatch`): saved once, one message to each engine, holding exactly the edits the patch took. No editor sends one yet (that is M3).
+- The audio-thread core is sent only the part of the chains patch its bus plan reads (`corePatch`): a knob drag in …chains sends it nothing. `core/seq-core.js` and `CORE_REV` did not change.
+- A bug found on the way and fixed: the block after ANY module or cable edit, a modulated parameter got its modulation twice (…chains: every edit; …waves: when the number of cables changed). An edit elsewhere in the patch is now not heard.
+- **Proof**. tests/macros-m1-engine.test.js (14: batch = one by one in graph and in every module's samples on 30 random patches per engine; rename against an untouched engine for 150 blocks; 29 hostile batches; run order against the old compile on 60 random patches; timing), tests/macros-m1-host.test.js (10: 400 random op lists with renames, the real engines given the forwarded message, the core's plan from the part = from the whole patch on 1200 random songs on the page, in core/seq-core.js and in the pre-862 rules, coreDiff). Existing goldens unchanged (chains.test, waves.test, engine-golden).
+- **Files**. chains/chains-worklet.js, waves/waves-worklet.js, index.html, docs/plans/MACROS-DESIGN.md (status note in section 9), the two tests.
+- **AUDIO-THREAD PATHS** (both worklets, `?v=66` / `?v=57`): `Graph.remove / rename / _ckey / _find / connect / disconnect / compile`, the engines' `batch`, `rename`, `_sync`, `handleMessage`, `_gather`, and `WavesLiveProc` onmessage. `core/seq-core.js` unchanged.
+- **Native half, not started:** `LiveHost::wavesEdit` (live_host.cpp) must take `batch` and `rename` as structural edits (they arrive with the whole patch); `chains_diff` and the bus plan need nothing; re-pin `chains-worklet.js` in `native/tests/web-ref` and move the line ranges of `web-pin-chains.mjs`. **A macro knob must be sent as `params`, never as a batch** (a batch swaps the whole patch on native, with a crossfade).
+- **Found, not fixed (all older):** …waves decides per-voice or shared in a loop with no feedback mark from the previous compile, so many edits one by one and one batch can disagree there; …waves can keep an empty modulation entry after a disconnect and a connect between two blocks; a module id with `#` in it loses its state in …waves.
+- Owner's tests (nothing new to see; these check nothing got worse):
+- [ ] **872:** Computer, Chrome, a song with a …chains patch where an LFO moves a delay's Mix or a filter's cutoff: while it plays, add a module somewhere else in the patch and draw a cable to it. Pass: the modulated sound does not jump or click at the moment of the edit (before this build it could tick once per edit).
+- [ ] **872:** Computer, Chrome, …chains while the song plays: add a delay after a Track In, cable it, turn its Mix, delete it. Pass: each step is heard at once, as before; no drop-out.
+- [ ] **872:** Computer, Chrome, …waves pad held while editing: add a filter, cable it, remove a cable. Pass: heard at once, the held note keeps sounding.
+- [ ] **872:** Computer, Chrome, …chains: change a Track In's track so tracks feed a bus, then back. Pass: the Mixer shows the bus and the sound follows within a moment, as before (the core now gets a smaller patch).
+- [ ] **872:** Phone (folded and open), the same song: drag a knob in …chains for ten seconds while it plays. Pass: no stutter; ideally smoother than 868 in a big patch.
+- [ ] **872:** Native app (after the next sync, no native code changed): open a song with …chains and …waves, edit both while playing. Pass: as before.
+
 ### 22 Dec: build 871, Render Part uses the song’s seed and chase (owner: yes, 22 Dec; branch `render-part-seed` into `build-871-part`; Opus-built, Opus-reviewed; page only)
 - RENDER PART: SEED AND CHASE. A part now uses the song's render seed (Settings > Render & export > SEED), so the same part renders the same every time; song rows start in the state the song has there (effects switched, FLX / GAT / RTG / BYP / KN, master VOL, TVL, TPN, engine commands, SED / TCH / SKP / CHD), as RENDER FROM does. A phrase has no place in the song: seed only.
 - How: the stand-in song keeps the rows at their own numbers with the real rows above them, and is walked from the part's first row (renderScope); chaseEvs reads the real song. makeSeq, chaseEvs, core: unchanged. Also put right by this: JMP inside a part, muted master blocks, block mutes on tracks past 32.
