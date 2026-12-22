@@ -24,6 +24,11 @@ uint64_t live_waves_hash(std::string_view doc);
 // n1/waves-live-edits: the patch text with the waves screen's `param` edits written in (the page's wvLiveMod setP: modules[id].params[name] = v; a module not there: nothing; a new name: added last), as JSON text.
 // false: `doc` does not parse as an object. Control thread.
 struct WavesDocParam { std::string id, name; double v = 0; };
+// Reads one edit of the waves screen (thunder_live_waves_edit's `ed`), ONE reader for the live host and the shells' kit text (pad_filler kitWithWavesEdit), so the two copies of the patch can never be edited differently.
+// *structural false: a parameter edit, its usable values in *ops (in order; may be empty: no edit). true: the patch after the edit is needed. A `batch` (macros M1) holding only `param` / `params` entries is a parameter
+// edit; the first other patch edit in it (or a `lab`, or more than `maxOps` values) makes it structural and *ops is left empty. Entries a batch may not hold are skipped (BATCH_OPS in waves-worklet.js).
+// false: not a patch edit, or a `params` / `batch` without a list. Control thread.
+bool live_waves_edit_read(Json ed, size_t maxOps, std::vector<WavesDocParam>* ops, bool* structural);
 bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam>& ops, std::string* out);   // FNV-1a of the patch text (LivePadConfig::wavesHash)
 // The bytes the nodes of such a pad will hold, judged before they are made (the budget check): per track bass 72000, vox 5 x 66000, acid / mach 53000; a pump synth (psynType, sr) 4 lane nodes a track
 // (kLivePsynTrackBytes) and its instances (min(tracks, kPsynInsts) x psyn_live_inst_bytes).

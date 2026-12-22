@@ -8,6 +8,8 @@
 //   (3) the live host (thunder_live_waves_edit): param and structural edits while a song plays (applied, no rebuild, the old runners counted until collected), the refusals, a later pad_live of the edited voice
 //       is a parameter update (the patch text the host keeps matches); a pool offered while playing is rebuilt from the edited patch
 //   (4) NO ALLOCATION on the audio path for both kinds of edit, where glibc is used without a sanitizer
+//   (5) macros M1: `batch` and `rename`. A batch of `param` / `params` entries only is a PARAMETER edit (in place: no doc read, no swap), bit for bit the same as one `params`; any other entry makes the whole batch one
+//       structural edit; a rename is structural. Malformed and hostile batches are refused with nothing changed, or are no edit; the song plays on
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -113,6 +115,11 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
     CHECK(n == 6 && cut == 0.125 && res == 0.7 && gain == 2 && wave == 1, "the values written in (the last of two for one name, a new name added), the rest untouched (%zu, %g %g %g %g)", n, cut, res, gain, wave);
     CHECK(d.root().arr("cables").size() == 6, "the cables kept");
     std::string same; live_waves_set_params(kPlain, {{"zz", "x", 1}}, &same); JsonDoc a; a.parse(kPlain); CHECK(same == json_write(a.root()), "no module of that id: the text unchanged (json_write's)"); }
+  // macros M1: the `macro` key beside the flat modules (ids with a '/') is kept by both ways the host keeps a patch: read whole (live_waves_patch) and edited (live_waves_set_params). (That such a patch SOUNDS as on the web: ctest waves, macro/loops; chains_song, m/macro-loops)
+  { std::string m = kPlain; for (size_t at; (at = m.find("\"f\"")) != std::string::npos;) m.replace(at, 3, "\"xA/c0\"");
+    const std::string mac = "\"macro\":{\"v\":1,\"xv\":1,\"defs\":[{\"id\":\"d1\",\"name\":\"Tone\"}],\"inst\":[{\"id\":\"xA\",\"ref\":\"d1\"}],\"cables\":[]}"; m.pop_back(); m += "," + mac + "}";
+    JsonDoc d; LivePadConfig c; std::string out; CHECK(d.parse(m) && live_waves_patch(d.root(), &c) == LiveCfgErr::Ok && c.wavesIds.size() == 6 && c.wavesDoc.find(mac) != std::string::npos, "a patch with a macro loads and keeps its `macro` key");
+    CHECK(live_waves_set_params(c.wavesDoc, {{"xA/c0", "cutoff", 0.25}}, &out) && out.find(mac) != std::string::npos && out.find("\"cutoff\":0.25") != std::string::npos, "and so does a knob edit of a module inside it"); }
 
   // ---- (1) a parameter edit on a held note
   { LivePadConfig c; CHECK(cfgOf(voiceJson(kPlain), &c) && c.wavesIds.size() == 6, "config (%zu modules)", c.wavesIds.size());
@@ -237,6 +244,55 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
       CHECK(edit(H, "{\"op\":\"add\",\"id\":\"s\",\"type\":\"space\"}", heavy) == THUNDER_LIVE_E_LIMIT && H->wavesInflightForTest() == 0, "a structural edit over the budget: E_LIMIT, nothing changed"); }
   }
 
+  // ---- (5) macros M1: batch and rename
+  { const std::string text = songOf(16), j0 = voiceJson(kPlain);
+    const std::string pBatch = "{\"op\":\"batch\",\"list\":[{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":0.9},{\"op\":\"params\",\"list\":[[\"f\",\"cutoff\",0.3],[\"g\",\"gain\",0.25]]},{\"op\":\"param\",\"id\":\"zz\",\"name\":\"x\",\"value\":1}]}";
+    const std::string pFlat = "{\"op\":\"params\",\"list\":[[\"g\",\"gain\",0.9],[\"f\",\"cutoff\",0.3],[\"g\",\"gain\",0.25],[\"zz\",\"x\",1]]}";
+    const std::string sBatch = "{\"op\":\"batch\",\"list\":[{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":1},{\"op\":\"remove\",\"id\":\"f\"},{\"op\":\"connect\",\"from\":[\"v\",\"out\"],\"to\":[\"g\",\"in\"]}]}";
+    std::string renamed = kPlain; for (size_t at; (at = renamed.find("\"f\"")) != std::string::npos;) renamed.replace(at, 3, "\"xA/c0\"");
+    const std::string ren = "{\"op\":\"rename\",\"from\":\"f\",\"to\":\"xA/c0\"}";
+    auto play = [&](const std::string& ed, const std::string& doc, std::vector<float>& l, uint32_t wantApplied) {   // a second of song, the edit, a second more
+      Host H(opts(0, 4096)); int64_t fr = 0; std::vector<float> r;
+      CHECK(H.song(text) == 0 && H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0 && H->play(playOpts(0)) == 0, "(5) song, pad_live wavesl, play");
+      H.run(l, r, (int64_t)SR, 128, fr); CHECK(edit(H, ed, doc) == 0 && !H->livePendingForTest(), "(5) taken, no rebuild: %.60s", ed.c_str());
+      const unsigned long long inflight = (unsigned long long)H->wavesInflightForTest();
+      H.run(l, r, (int64_t)SR, 128, fr); CHECK(H->wavesEditsAppliedForTest() == wantApplied, "(5) applied as one edit (%u)", H->wavesEditsAppliedForTest());
+      return inflight; };
+    std::vector<float> lb, lf, lr, l0, ls;
+    CHECK(play(pBatch, "", lb, 1) == 0, "a batch of parameter entries needs no doc and makes no new runners");
+    play(pFlat, "", lf, 1); CHECK(firstDiff(lb, lf) < 0 && lb.size() == lf.size() && peak(lb) > 1e-3, "it sounds bit for bit as the same values in one `params` (first difference %lld)", (long long)firstDiff(lb, lf));
+    CHECK(play(pBatch, kNoFilter, l0, 1) == 0 && firstDiff(lb, l0) < 0, "the doc that comes with it (the page sends one with every batch) is not read: no swap");
+    std::vector<float> ln; play("{\"op\":\"params\",\"list\":[]}", "", ln, 0); CHECK(firstDiff(ln, lb) >= (int64_t)SR - 128, "(and the batch is heard)");
+    CHECK(play(sBatch, kNoFilter, ls, 1) > 0 && peak(ls) > 1e-3, "a batch with a structural entry: one swap of the runner set for all of it");
+    std::vector<float> lo; play("{\"op\":\"remove\",\"id\":\"f\"}", kNoFilter, lo, 1); CHECK(firstDiff(ls, lo) < 0, "the same as the plain structural edit with that doc");
+    CHECK(play(ren, renamed, lr, 1) > 0 && peak(lr) > 1e-3, "a rename (an id with a '/', as a macro's): structural, the song plays on");
+    std::vector<float> same; play("{\"op\":\"text\",\"id\":\"h\",\"text\":\"\"}", kPlain, same, 1); CHECK(firstDiff(lr, same) < 0, "and the renamed patch sounds as the same patch under the old id");
+
+    Host H(opts(0, 4096)); int64_t fr = 0; std::vector<float> l, r;
+    CHECK(H.song(text) == 0 && H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0 && H->play(playOpts(0)) == 0, "(5) song, pad_live wavesl, play");
+    H.run(l, r, 9600, 480, fr);
+    for (const char* bad : {"{\"op\":\"batch\"}", "{\"op\":\"batch\",\"list\":5}", "{\"op\":\"batch\",\"list\":{\"0\":{\"op\":\"remove\",\"id\":\"f\"}}}", "{\"op\":\"batch\",\"list\":null}", "{\"op\":[\"batch\"],\"list\":[]}", "{\"op\":\"Batch\",\"list\":[]}",
+                            "{\"op\":\"batch\",\"list\":[{\"op\":\"add\"", "{\"op\":\"rename\"}"})
+      CHECK(edit(H, bad) == THUNDER_LIVE_E_ARG, "refused: %s", bad);
+    for (const std::string& ed : {sBatch, ren}) for (const char* d : {"", "5", "[]", "{", "{\"modules\":5}"}) CHECK(edit(H, ed, d) == THUNDER_LIVE_E_ARG, "structural without a patch the engine takes (doc '%s'): refused", d);
+    // no edit in it: entries that are not edits, ops a batch may not hold (as BATCH_OPS in waves-worklet.js), values that are not numbers
+    for (const char* none : {"{\"op\":\"batch\",\"list\":[]}", "{\"op\":\"batch\",\"list\":[null,5,\"remove\",[],[[]],{},true,{\"op\":5},{\"op\":null},{\"op\":\"constructor\"},{\"op\":\"__proto__\"}]}",
+                             "{\"op\":\"batch\",\"list\":[{\"op\":\"batch\",\"list\":[{\"op\":\"remove\",\"id\":\"f\"}]},{\"op\":\"patch\",\"patch\":{}},{\"op\":\"transport\",\"tempo\":1},{\"op\":\"noteOn\",\"p\":60}]}",
+                             "{\"op\":\"batch\",\"list\":[{\"op\":\"params\"},{\"op\":\"params\",\"list\":7},{\"op\":\"params\",\"list\":[1,null,[],[\"g\"],[\"g\",\"gain\",\"1\"]]},{\"op\":\"param\",\"id\":5,\"name\":\"gain\",\"value\":1},{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":null}]}"})
+      CHECK(edit(H, none) == 0 && edit(H, none, kNoFilter) == 0 && H->wavesInflightForTest() == 0, "no edit in it: 0, nothing done: %.70s", none);
+    H.run(l, r, 4800, 480, fr); CHECK(H->wavesEditsAppliedForTest() == 0, "none of these reached the audio side (%u)", H->wavesEditsAppliedForTest());
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0 && !H->livePendingForTest(), "and the patch text the host keeps is the old one");
+    // a SEND / RECEIVE label inside a batch is another cable set: structural, as alone
+    CHECK(edit(H, "{\"op\":\"batch\",\"list\":[{\"op\":\"param\",\"id\":\"f\",\"name\":\"lab\",\"value\":2}]}") == THUNDER_LIVE_E_ARG, "`lab` in a batch needs the doc");
+    // more parameter entries than one message holds: `params` is refused (as before); a batch has its doc, so it goes as a structural edit
+    { std::string many; for (int i = 0; i <= THUNDER_LIVE_WAVES_EDIT_OPS; i++) many += std::string(i ? "," : "") + "[\"g\",\"gain\",1]";
+      const std::string big = "{\"op\":\"params\",\"list\":[" + many + "]}", bigB = "{\"op\":\"batch\",\"list\":[" + big + "]}";
+      CHECK(edit(H, big, kPlain) == THUNDER_LIVE_E_LIMIT && edit(H, bigB) == THUNDER_LIVE_E_ARG && edit(H, bigB, kPlain) == 0 && H->wavesInflightForTest() > 0, "past the entry limit: `params` E_LIMIT, a batch swaps the patch in"); }
+    H.run(l, r, 9600, 480, fr); H->collect(); CHECK(H->wavesEditsAppliedForTest() == 1 && H->wavesInflightForTest() == 0 && peak(l) > 1e-3 && peak(l) < 100, "the song plays on (peak %g)", peak(l));
+    // the shell's pad_live after a batch: the kit text is edited by the same reader (kitWithWavesEdit: test_android_live_engine), so the texts match and nothing is rebuilt
+    std::string edited; live_waves_set_params(kPlain, {{"g", "gain", 0.25}, {"f", "cutoff", 0.3}}, &edited); const std::string j1 = voiceJson(edited);
+    CHECK(edit(H, pBatch, "{\"modules\":[]}") == 0 && H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j1.data(), j1.size(), nullptr) == 0 && !H->livePendingForTest(), "pad_live with the batch's values written in: no rebuild"); }
+
   // ---- (4) the audio path allocates nothing
 #ifdef ALLOC_AUDIT
   { Host H(opts(0, 4096)); H.song(songOf(16));
@@ -250,9 +306,12 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
     for (int k = 0; k < 6; k++) { char e[160]; std::snprintf(e, sizeof e, "{\"op\":\"params\",\"list\":[[\"f\",\"cutoff\",%g],[\"g\",\"gain\",%g],[\"o\",\"slot\",1]]}", 0.2 + 0.1 * k, 1.0 - 0.1 * k); edit(H, e); quanta(40); H.poll(); }
     edit(H, "{\"op\":\"remove\",\"id\":\"f\"}", kNoFilter); quanta(200); H.poll();
     edit(H, "{\"op\":\"add\",\"id\":\"f\",\"type\":\"vcf\"}", kPlain); quanta(200); H.poll();
+    edit(H, "{\"op\":\"batch\",\"list\":[{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":0.5},{\"op\":\"params\",\"list\":[[\"f\",\"cutoff\",0.4]]}]}", kPlain); quanta(40); H.poll();   // macros M1: a parameter batch, a structural batch, a rename
+    edit(H, "{\"op\":\"batch\",\"list\":[{\"op\":\"remove\",\"id\":\"f\"}]}", kNoFilter); quanta(200); H.poll();
+    edit(H, "{\"op\":\"rename\",\"from\":\"e\",\"to\":\"xA/e\"}", kPlain); quanta(200); H.poll();
     H->stop(THUNDER_LIVE_NOW); quanta(1500); H.poll();
     const unsigned long n = g_cnt; const thunder_live_stats s = stats(H.h);
-    CHECK(H->wavesEditsAppliedForTest() == 8 && s.notes_live > 4, "six parameter edits and two structural edits applied inside the counted run (%u), live notes (%d)", H->wavesEditsAppliedForTest(), s.notes_live);
+    CHECK(H->wavesEditsAppliedForTest() == 11 && s.notes_live > 4, "six parameter edits, two structural edits, two batches and a rename applied inside the counted run (%u), live notes (%d)", H->wavesEditsAppliedForTest(), s.notes_live);
     CHECK(n == 0, "%lu allocator calls on the audio path; first: %s", n, g_first);
     H->collect(); CHECK(H->wavesInflightForTest() == 0, "the old sets freed on the control thread");
   }

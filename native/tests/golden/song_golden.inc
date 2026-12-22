@@ -31,13 +31,14 @@ static const unsigned long long kSong_instHash = 0x0b495332ededd2c5ull;
 static const unsigned long long kSong_tuneHash = 0x0243cfa845185aa5ull;
 static const int kSong_mix[32][5] = {{224, 128, 128, 0, 0}, {208, 128, 112, 0, 0}, {160, 128, 160, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {181, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {164, 128, 128, 0, 0}, {224, 128, 128, 1, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}, {224, 128, 128, 0, 0}};
 static const int kSong_pads[64] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-static const int kSongRoundTripN = 14;
+static const int kSongRoundTripN = 15;
 static const struct { const char* file; unsigned long long len, hash; } kSongRoundTrip[] = {
   {"sounds/ELECTRO.thunder", 856625ull, 0xb2d1568ccbbc0321ull},
   {"tests/golden/chains-modules.json", 13084ull, 0x5536fa2c0f63b053ull},
   {"tests/golden/chains-processor.json", 37ull, 0xee120d595cb98566ull},
   {"tests/golden/chains-thunder-node.json", 37ull, 0x04f48a32e80bfe27ull},
   {"tests/golden/engines.json", 521175ull, 0x71af270f0056f6c6ull},
+  {"tests/golden/macros-xv1.json", 119060ull, 0x3f59303a24562513ull},
   {"tests/golden/master.json", 439ull, 0xd3b9beae66244515ull},
   {"tests/golden/pump-synth.json", 410ull, 0x2f3cb94eb7f8fb85ull},
   {"tests/golden/render-walk.json", 8729ull, 0x06ec79550045ed2eull},

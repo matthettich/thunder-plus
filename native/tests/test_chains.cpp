@@ -269,12 +269,27 @@ static void testRefusals() {
     CHECK(ok == t.loads, "%s: loadPatch %s, the JS %s", t.what, ok ? "loaded" : "refused", t.loads ? "plays it" : "throws");
   }
 }
+// macros M1 (the web's fix in _gather; the engines share waves/graph.h): a cable drawn and pulled ELSEWHERE in the patch is not heard on a modulated parameter (it was summed twice in the block after the edit)
+static void testEditElsewhere() {
+  JsonDoc d; CHECK(d.parse("{\"modules\":[{\"id\":\"a\",\"type\":\"trackIn\",\"params\":{\"track\":1}},{\"id\":\"l\",\"type\":\"lfo\",\"params\":{\"rate\":0.7,\"depth\":0.3}},{\"id\":\"g\",\"type\":\"vca\",\"params\":{\"gain\":0.4}},{\"id\":\"x\",\"type\":\"vca\"},{\"id\":\"c\",\"type\":\"chainOut\",\"params\":{\"track\":1}}],"
+    "\"cables\":[{\"from\":[\"a\",\"out\"],\"to\":[\"g\",\"in\"]},{\"from\":[\"l\",\"out\"],\"to\":[\"g\",\"p:gain\"]},{\"from\":[\"g\",\"out\"],\"to\":[\"c\",\"in\"]}]}"), "edit elsewhere: the patch parses");
+  Host ha, hb; newHost(ha); newHost(hb); ChainsEngine a(48000, opts(0, true), &ha), b(48000, opts(0, true), &hb); a.loadPatch(d.root()); b.loadPatch(d.root());
+  const std::vector<float> sig = signalOf(128 * 120); int first = -1; double en = 0;
+  for (int k = 0; k < 120; k++) {
+    if (k == 40) b.connect("a", "out", "x", "in");
+    if (k == 80) b.disconnect("a", "out", "x", "in");
+    const float* s = &sig[(size_t)k * 128]; a.setTrackInputs(s, s, 1); b.setTrackInputs(s, s, 1); a.process(128); b.process(128);
+    if (first < 0 && std::memcmp(a.bus(1), b.bus(1), 128 * sizeof(float))) first = k;
+    for (int i = 0; i < 128; i++) en += std::fabs(a.bus(1)[i]);
+  }
+  CHECK(en > 1 && first < 0, "a cable drawn and pulled elsewhere is not heard on a modulated gain (first block that differs: %d)", first);
+}
 int main(int argc, char** argv) {
   std::string golden, effectsFile, refDir, filter, dumpDir, writeEffects;
   for (int i = 1; i < argc; i++) { const std::string a = argv[i]; if (a == "--ref" && i + 1 < argc) refDir = argv[++i]; else if (a == "--effects" && i + 1 < argc) effectsFile = argv[++i]; else if (a == "--write-effects" && i + 1 < argc) writeEffects = argv[++i];
     else if (a == "--filter" && i + 1 < argc) filter = argv[++i]; else if (a == "--dump" && i + 1 < argc) dumpDir = argv[++i]; else golden = a; }
   if (golden.empty()) CHECK(false, "no golden file given"); else runGolden(golden, effectsFile, refDir, filter, dumpDir, writeEffects);
-  testRefusals();
+  testRefusals(); testEditElsewhere();
   std::printf(fails ? "test_chains: %d FAILED\n" : "test_chains: ok\n", fails);
   return fails ? 1 : 0;
 }

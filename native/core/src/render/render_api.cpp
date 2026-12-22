@@ -623,6 +623,24 @@ LiveCfgErr live_waves_patch(Json W, LivePadConfig* cfg) {
   probe->moduleList(&cfg->wavesIds, &cfg->wavesTypes);   // (the order a runner loading the same doc has: a `param` edit's module index)
   return LiveCfgErr::Ok;
 }
+bool live_waves_edit_read(Json E, size_t maxOps, std::vector<WavesDocParam>* ops, bool* structural) {
+  ops->clear(); *structural = false;
+  if (!E.isObj()) return false;
+  auto addP = [&](Json id, Json name, Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") *structural = true; ops->push_back(std::move(q)); } };   // (the page's setP: anything else is no edit)
+  auto one = [&](Json e) -> bool {   // one edit that is not a batch
+    const std::string_view op = e.str("op");
+    if (op == "param") addP(e.get("id"), e.get("name"), e.get("value"));
+    else if (op == "params") { const Json l = e.get("list"); if (!l.isArr()) return false; for (size_t i = 0; i < l.size(); i++) { const Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+    else if (op == "text" || op == "add" || op == "remove" || op == "connect" || op == "disconnect" || op == "rename") *structural = true;
+    else return false;
+    return true;
+  };
+  if (E.str("op") != "batch") return one(E);
+  const Json l = E.get("list"); if (!l.isArr()) return false;
+  for (size_t i = 0; i < l.size() && !*structural; i++) { const Json e = l.at(i); if (e.isObj()) one(e); if (ops->size() > maxOps) *structural = true; }   // (stops at the first structural one: the doc has the rest)
+  if (*structural) ops->clear();
+  return true;
+}
 bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam>& ops, std::string* out) {
   JsonDoc d; if (!d.parse(doc) || !d.root().isObj()) return false;
   const Json root = d.root(); std::string& o = *out; o.clear(); o.reserve(doc.size() + 64 * ops.size());

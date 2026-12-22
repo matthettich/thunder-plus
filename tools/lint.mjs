@@ -24,7 +24,7 @@ const sources = {};   // .lint file -> the name its messages are shown under
 for (const p of pagePrograms()){ const f = p.env + '__' + p.name + '.js'; fs.writeFileSync(path.join(OUT, f), p.code); sources[f] = 'index.html (' + p.name + ' source)'; }
 const core = coreProgram(); fs.writeFileSync(path.join(OUT, 'worklet__core.js'), core.code);
 const eslint = new ESLint({ cwd: ROOT });
-const res = await eslint.lintFiles(['.lint/*.js', '.lint/*.mjs', 'electron/*.js', 'sw.js', 'thunder-core-client.js', ...WORKLET_FILES]);
+const res = await eslint.lintFiles(['.lint/*.js', '.lint/*.mjs', 'electron/*.js', 'sw.js', 'thunder-core-client.js', 'core/patch-macro.js', ...WORKLET_FILES]);
 for (const r of res) if (r.filePath.startsWith(OUT)){
   const f = path.relative(OUT, r.filePath);
   if (sources[f]) r.filePath = sources[f];

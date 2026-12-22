@@ -534,9 +534,10 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
 //   param / params (no SEND / RECEIVE label): resolved here against the pad's module list (LivePadConfig::wavesIds, the probe's order = every runner's), one message a pad through liveParams_; the audio side sets
 //     the values on each runner in place (WavesEngine::setParamAt): no reset, a held note goes on, heard from the runner's next block. The wanted patch text is edited here too (live_waves_set_params), so a rebuild
 //     and the Level / Bus updates (the hash) carry it.
-//   text / add / remove / connect / disconnect (and a `lab` edit): STRUCTURAL. `doc` (the page's WV.live: the patch after the edit) is probed and loaded HERE into a new runner set a pad (min(tracks, 4) runners), sent
+//   text / add / remove / connect / disconnect / rename (and a `lab` edit): STRUCTURAL. `doc` (the page's WV.live: the patch after the edit) is probed and loaded HERE into a new runner set a pad (min(tracks, 4) runners), sent
 //     through the same ring; the audio side swaps the sets by pointer at the top of a quantum and a bound lead crossfades from its old runner to the new one over kWavesSwapFadeS, its held lanes re-sounded on
 //     the new one (a fresh patch: its voices start again, as the page's own node restarts what it adds). The old set comes back and is freed in collect(). The budget counts it until then (wavesInflight_).
+//   batch (macros M1): only param / params entries: a parameter edit, as those values in one `params`; else ONE structural edit for the whole list (live_waves_edit_read, live_cfg.h).
 // All or nothing: every message is made before any is sent. A pool built and offered but not adopted yet (a rebuild while playing) is built again from the edited patch, as padLive does.
 int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
   if (!ed || n == 0 || (dn && !doc)) return THUNDER_LIVE_E_ARG;
@@ -546,13 +547,8 @@ int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t 
     JsonDoc ej; JsonError je;
     if (!ej.parse((const char*)ed, n, &je)) return je.msg && !std::strcmp(je.msg, "out of memory") ? THUNDER_LIVE_E_MEMORY : THUNDER_LIVE_E_ARG;
     const Json E = ej.root(); if (!E.isObj()) return THUNDER_LIVE_E_ARG;
-    const std::string_view op = E.str("op");
     std::vector<WavesDocParam> ps; bool structural = false;
-    auto addP = [&](Json id, Json name, Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };   // (the page's setP: anything else is no edit)
-    if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
-    else if (op == "params") { const Json l = E.get("list"); if (!l.isArr()) return THUNDER_LIVE_E_ARG; for (size_t i = 0; i < l.size(); i++) { const Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
-    else if (op == "text" || op == "add" || op == "remove" || op == "connect" || op == "disconnect") structural = true;
-    else return THUNDER_LIVE_E_ARG;   // (not a patch edit: the page's wvLiveMod sends nothing for it)
+    if (!live_waves_edit_read(E, (size_t)THUNDER_LIVE_WAVES_EDIT_OPS, &ps, &structural)) return THUNDER_LIVE_E_ARG;   // (not a patch edit: the page's wvLiveMod sends nothing for it)
     if (ps.size() > (size_t)THUNDER_LIVE_WAVES_EDIT_OPS) return THUNDER_LIVE_E_LIMIT;
     std::vector<int> pads; for (int i = 0; i < kRenderPads; i++) if (liveWant_[i] && liveWant_[i]->kind == THUNDER_RENDER_LIVE_WAVES) pads.push_back(i);
     if (pads.empty()) return THUNDER_LIVE_OK;   // no waves live pad: nothing to edit (the pads that take the patch later get it from the shell's pad_live)

@@ -102,6 +102,8 @@ for (const g of [.5, 1, .9]) add({ name: `fb/loop${g}`, patch: fbPatch(g), block
 add({ name: 'fb/mono-to-voice', patch: { modules: [P('h', 'hostIn'), P('v', 'vco'), P('e', 'adsr'), P('g', 'vca'), P('m', 'mixer'), P('o', 'out')], cables: [C(['h', 'pitch'], ['v', 'pitch']), C(['h', 'gate'], ['e', 'gate']), C(['v', 'out'], ['g', 'in']), C(['e', 'out'], ['g', 'cv']), C(['g', 'out'], ['m', 'in1']), C(['m', 'out'], ['o', 'in']), C(['m', 'out'], ['g', 'in'], true)] }, blocks: 80 });
 // patch edits while playing (add / connect / param / disconnect events)
 add({ name: 'edit/live', patch: FACT['sub-delay'], blocks: 160, events: [[0, 'noteOn', 60, 1], [20, 'param', 'v', 'wave', 2], [30, 'connect', 'e', 'out', 'v', 'p:fine'], [50, 'disconnect', 'e', 'out', 'f', 'cutoff'], [60, 'param', 'o', 'slot', 2], [80, 'noteOn', 62, 1], [100, 'allOff']] });
+// macros (M1): a patch saved with a macro, the flat modules (ids with a '/') and the `macro` key no engine reads: a frozen xv 1 expansion
+add({ name: 'macro/loops', patch: JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/golden/macros-xv1.json'), 'utf8'))['waves: feedback inside'] });
 
 // ---- run one case in a fresh context ----
 function run(c) {
