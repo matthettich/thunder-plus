@@ -586,6 +586,26 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 873, macros stage M2, the expander (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` sections 2 and 3; branch `macros-m2` into `build-873-macros2`; written by Fable, reviewed by Opus 5.6; no audio-thread code, no screens)
+- **What changed**.
+- New file `core/patch-macro.js` (`ThunderMacro`), pure functions: `expand`, `pack`, `unpack`, `verify`, `migrate`, `detach`, `fan` / `knob` / `bypass`, `diff`, `fbFix`, `bnMap`, `check`. Loaded by the app page and both editors (`?v=1`), precached in `sw.js`. The editors do not call it yet (M3).
+- A macro patch holds its source in `patch.macro` and a flat copy (ordinary modules and cables with `/` in their ids) that every build and native plays.
+- The page: a song, a kit's …waves patch and a patch file pass through `macroLoad` on load. If an older build changed the inside of a macro, that one instance becomes ordinary modules (only ids change, the sound is kept) and a message says so. A patch with no `macro` key is not read at all.
+- Decisions and the places where the design was wrong or unclear are in the status note in section 9 of the design (M2). The one to know: Bypass on a …waves macro is not exact when a shared module sits inside and the input is per voice; M4 must not offer it there.
+- **Proof**. `tests/macros-m2-expand.test.js` (10: 15 definitions by hand in both products, both engines bit for bit against the hand-built patch, knob helpers within 1e-6, private labels, refusals, the editors' feedback rule, frozen goldens), `tests/macros-m2-roundtrip.test.js` (12: pack/unpack on the test songs and 300 random macro patches, no new key without macros, export / import, a new default parameter, 13 kinds of outside edit on 120 random patches, later-build macros left alone, knob moves, diff, BYP numbers, the file in all three pages and the cache), `tests/macros-m2-old-builds.test.js` (6: the recorded real build 857: same sound on 33 patches, `macro` survives its open and save, an edit inside a group detaches that instance only, an ordinary module added or removed keeps every macro, its bottom panel ignores and keeps knob entries; today's editors keep `macro` through edit, undo and save).
+- **Files**. core/patch-macro.js (new), index.html (macroLoad + 3 call sites + script tag), chains/index.html and waves/index.html (script tag), sw.js (FILES entry; the cache name is the lead's), eslint.config.mjs, tools/lint.mjs, docs/plans/MACROS-DESIGN.md, tests/helpers/macro-cases.js, tests/golden/macros-xv1.json (FROZEN), tests/fixtures/macros-857.json + make-macros-857.js, the three tests.
+- **Audio-thread paths**: none.
+- **Frozen**: `tests/golden/macros-xv1.json`. The expander's output for a source may never change within xv 1; a new algorithm is xv 2 with `expand1` kept.
+- **Found in review and fixed:** a crafted song file of a few KB could nest definitions into millions of modules and hang or crash the page on opening. Sizes are now added up before anything is built, and jacks and cables are counted.
+- **From the 869 work, found, NOT fixed:** A start in mid-song still does not carry: the sweep start of TVL / TPN (the first SWP after the start glides from the wrong value), and MAC / XFD / PRT / LK / LD state.
+- **From the 869 work, found, NOT fixed:** RESUME on the audio-thread sequencer: page and core both send the replayed FXV values at the start; same content, but a new FXV within the page timer's lateness could be overwritten (unsure, by reading).
+- Owner's tests (nothing new to see; these check nothing got worse):
+- [ ] **873:** Computer, Chrome: open a song that has a …chains patch, play it, open …chains, move a module, close, save the project, reload the page, open the project. Pass: it sounds and looks as before; no message about macros.
+- [ ] **873:** Computer, Chrome: Settings or the file menu, export the chains patch to a file, then import that file into a new song. Pass: the patch loads and plays the same.
+- [ ] **873:** Phone (folded and open): open a song with …chains and a kit with a …waves pad, play both, edit a knob in each editor, undo. Pass: as before, no stutter on opening the editors (one small extra file is loaded).
+- [ ] **873:** Phone, offline (airplane mode, after one online visit to this build): open the app, open …chains and …waves. Pass: both editors open (the new file is in the offline cache).
+- [ ] **873:** Native app (after the next sync; no native code changed): open the same song. Pass: opens and plays as before.
+
 - **What changed**. Nothing to see: the engines and the page are ready for macros.
 - `{op:'batch', list}` in …chains and …waves: many edits, one compile, heard as one change between two blocks. A 25-module insert into 200 modules: about 15 ms of audio thread one by one, 0.3 ms as a batch (Node; a block is 2.7 ms).
 - `{op:'rename', from, to}`: a module gets a new id and keeps its state, cables and place. A ringing reverb goes on bit for bit.
