@@ -3,7 +3,7 @@
 // change that undoes any of it fails here. The live audio itself was checked in headless Chromium (see HANDOVER.md).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 
 function cut(rel, re, what) { const m = H.read(rel).match(re); assert.ok(m, `${rel}: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 function run(src, extra) { const c = Object.assign({ Math, JSON, String, Number, Array, Object, Set, Map, console: { warn() {}, log() {} } }, extra); vm.createContext(c); vm.runInContext(src, c); return c; }
@@ -88,7 +88,7 @@ test('CHN switch: off fades the chain out over 20 ms, then lets its node go; a r
 
 /* ───────── PRE SENDS: busPlan learns them from the Track In ───────── */
 test('PRE sends: busPlan lists the sources whose Track In says "Before its fader", and its cache notices the switch', () => {
-  const blk = cut('index.html', /function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut('index.html', /let busPlanH = null, busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/, 'busPlan');
+  const blk = X.extract('index.html', ['srEdges', 'busPlanH', 'busPlanVal', 'busPlan']);
   const S = { chainOn: [true, true, true, false], chainPatch: { format: 'chains.patch', cables: [], modules: [
     { id: 'a', type: 'trackIn', params: { track: 1, pre: 1 } }, { id: 'b', type: 'trackIn', params: { track: 2 } },
     { id: 'c', type: 'chainOut', bus: 1, params: { track: 3 } }, { id: 'd', type: 'chainOut', params: { track: 2 } }] } };
