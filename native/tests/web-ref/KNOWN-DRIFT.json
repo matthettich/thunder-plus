@@ -28,8 +28,8 @@
     "why": "build 862 (F4): an offline render's node gets tempo and playing in its processor options (the first transport message could land after block 0). Native: ChainsHost::commit applies the song's transport before the first block (test_patch_tempo (f))"
   },
   "chains-worklet.js": {
-    "root": "8d113d4e92f58d77",
-    "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed; build 862 (F4): the songTempo option (ThunderChains has it on: a patch load keeps the tempo) and the `tempo` flag on module definitions; native twin: chains::EngineOptions::songTempo, test_patch_tempo; build 864: the shared cores are generated from index.html (text moved, same numbers: 260 hashes equal), the unused BytebeatCore removed"
+    "root": "a5f34d990cb0afa9",
+    "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed; build 862 (F4): the songTempo option (ThunderChains has it on: a patch load keeps the tempo) and the `tempo` flag on module definitions; native twin: chains::EngineOptions::songTempo, test_patch_tempo; build 864: the shared cores are generated from index.html (text moved, same numbers: 260 hashes equal), the unused BytebeatCore removed; build 872 (macros M1): batch and rename, compile and connect without list searches, a modulation buffer cleared when it leaves the set (run order and cable order the same: the song golden is identical when made with this file)"
   },
   "core-processor.js": {
     "root": "bdf901ae6c5b7980",
