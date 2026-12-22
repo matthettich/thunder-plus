@@ -140,8 +140,10 @@ for (const kind of Object.keys(KINDS)){
     assert.ok(loud(a.E) > 0, 'still ringing at the end');
     // refused: onto an id that is taken, from a module that is not there, to something that is no id. Nothing changes.
     const was = shape(b.E);
-    for (const op of [{ op: 'rename', from: 'xA/c0', to: 'xA/c1' }, { op: 'rename', from: 'nobody', to: 'z' }, { op: 'rename', from: 'xA/c0', to: '' }, { op: 'rename', from: 'xA/c0', to: 7 }, { op: 'rename', from: 'xA/c0' }, { op: 'rename', from: 'xA/c0', to: 'xA/c0' }]) b.E.handleMessage(op);
+    for (const op of [{ op: 'rename', from: 'xA/c0', to: 'xA/c1' }, { op: 'rename', from: 'nobody', to: 'z' }, { op: 'rename', from: 'xA/c0', to: '' }, { op: 'rename', from: 'xA/c0', to: 7 }, { op: 'rename', from: 'xA/c0' }, { op: 'rename', from: 'xA/c0', to: 'xA/c0' }, { op: 'rename', from: 'xA/c0', to: 'z#x' }]) b.E.handleMessage(op);
     assert.deepEqual(shape(b.E), was);
+    // (review of #980) a params entry that is no list is left out; the ones after it are set, alone and in a batch
+    for (const [v, wrap] of [[.31, o => o], [.62, o => ({ op: 'batch', list: [o] })]]){ b.E.handleMessage(wrap({ op: 'params', list: [null, 5, ['xA/c1', 'mix', v]] })); assert.equal(b.E.graph.mods.get('xA/c1').inst.params.mix, v); }
   });
 
   // Found on the way (it made a rename audible): the block after ANY cable or module edit, a modulated parameter got its cable's values twice (this block's added onto the

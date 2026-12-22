@@ -192,7 +192,7 @@ function make(ed) {
     if (pin(prev, r.doc, !!(ren && ren.size))) { src = source(); r = M.pack(src, prev, o); if (!r.ok) return refuse(r.errs); }
     { const L = new Map((inside() ? S.root.modules : doc().modules).map(m => [m.id, m])); for (const m of r.doc.modules) if (m.params && num(m.params._bn) && L.has(m.id) && !isMac(L.get(m.id).type)) L.get(m.id).params._bn = m.params._bn; }   // (numbers pack itself wrote down: the host put a module after the generated ones)
     const ops = []; if (ren) for (const [from, to] of ren) ops.push({ op:'rename', from, to });
-    for (const e of M.diff(prev, r.doc)) ops.push(e);
+    for (const e of M.diff(prev, r.doc, ed.MODULES)) ops.push(e);
     S.flat = r.doc;
     if (ops.length) { if (ops.every(e => e.op === 'param')) ed.send.params(ops.map(e => [e.id, e.name, e.value]), clone(S.flat.macro)); else ed.send.op(ops.length === 1 ? ops[0] : { op:'batch', list:ops }, clone(S.flat)); }
     if (!ops.length || !ops.every(e => e.op === 'param')) { survey(); marks(); badges(); }

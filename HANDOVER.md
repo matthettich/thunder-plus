@@ -586,6 +586,14 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 875, repairs after the automated review of 869 to 873 (branch `review-fixes` into `build-875-review`; written by Opus, reviewed by Opus 5.6 as a separate session; AUDIO-THREAD code)
+- **FXS / FXV from mid-song (869):** two things are now carried apart: the last value SENT for each slot and setting (`fxvh`; a muted block's FXV is not sent), and the sweep starts (`fxvv`; a track that wakes after a gap, or a JMP, starts them afresh). Read as the step that reaches the row begins (`api.fxTap`). Played from the top no event changes. CORE_REV zm9xj5.
+- **RESUME:** the resumed sequencer is in place before the replayed FXV are mapped, so a tempo-locked setting uses the tempo at that point (was the song's saved tempo).
+- **Macros (872, 873):** a chain of nested definitions of any length is refused without recursion; nested instances are counted before they are made (a small file could still ask for millions of empty ones); a value that a removed knob alone had set goes back to its default; an entry of a `params` edit that is no list stops nothing; no module id may have a `#`.
+- **AUDIO-THREAD PATHS:** `core/seq-core.js` `makeSeq` (FXV, `fxTap`), `core/core-processor.js` PLAY, `setParams` and `Graph.rename` in both worklets (`?v=67` / `?v=58`).
+- **From the 869 work, found, NOT fixed:** a start in mid-song does not carry the sweep start of TVL / TPN, nor MAC / XFD / PRT / LK / LD state. **Waiting on the owner:** RESUME plays the chased commands of the rows above after its own replay's newer ones (869 entry); native keeps an FXV value over STOP; in …chains inside the app a slider drag in a patch without macros makes no undo step (measured; fix: `CH.moved = true` always in `thunderChains.param`).
+- [ ] **875, computer or Fold:** row 1 FXV 20 on a track, row 2 the same track's block MUTED with FXV E0 in it, row 3 notes without FXV. Play from row 3: the effect is at 20, as from the top.
+
 ### 22 Dec: build 874, macros stage M3, first part: macros in the …chains editor, behind a setting that is OFF (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` section 5; branch `macros-m3a` into `build-874-macros3a`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
 - **Next in macros:** M3b the …waves editor (same `chains/macro-ui.js`), M3c copy / paste between patches and polish, then M4 library and modulated knobs, M5 native proof. The setting stays off by default until M5.
 - **What changed.**

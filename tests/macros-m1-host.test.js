@@ -62,6 +62,14 @@ test('a batch is not a way round the rules: no batch in a batch, nothing that is
   const d = startDoc(); page.f.patchOp(d, { op: 'batch', list: [inner, { op: 'batch', list: 5 }, { op: 'patch', value: { modules: [] } }, { op: 'remove', id: 'b' }] }); assert.deepEqual(K.plain(d.modules.map(m => m.id)), ['a', 'c']);
 });
 
+test('thunderChains.params with a malformed entry (review of #980): the others are taken, by the song and by each engine', () => {
+  const e = editorHost(CHAIN()); e.TC.params([null, ['d', 'mix', .2]]);
+  for (const n of e.nodes){ assert.deepEqual(n.sent.map(m => m.list), [[['d', 'mix', .2]]]); assert.equal(JSON.stringify(n._sent), JSON.stringify(e.S.chainPatch)); }
+});
+test('rename to an id with a # in it is refused, as in the engines (…waves keeps a voice\'s state under id#voice)', () => {
+  const d = startDoc(), was = JSON.stringify(d); page.f.patchOp(d, { op: 'rename', from: 'a', to: 'z#x' }); assert.equal(JSON.stringify(d), was);
+});
+
 // window.thunderChains itself, over a song and two playing chains nodes (as tests/patch-core.test.js does)
 function editorHost(patch){
   const f = X.parse('index.html'), st = f.asts.flatMap(a => a.ast.body.flatMap(n => (n.type === 'ExpressionStatement' && n.expression.type === 'CallExpression' && n.expression.callee.body ? n.expression.callee.body.body : [n])).map(n => ({ n, src: a.src })))

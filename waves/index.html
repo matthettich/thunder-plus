@@ -586,7 +586,7 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
 <div class="learnbar" id="learnbar" hidden><span id="learntext"></span><button class="tb" id="learndone">Done</button></div>
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <!-- PATCH MACROS (macros M2): the same file the app loads (ThunderMacro). Nothing here calls it yet: the macro editor is stage M3. -->
-<script src="../core/patch-macro.js?v=1"></script>
+<script src="../core/patch-macro.js?v=2"></script>
 <script type="module">
 /* ═══ waves ═══
    The patch page works like the Patch page of Seeds (Minimal skin): module list on the
@@ -2988,7 +2988,7 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=57';
+    const url = opts.url || './waves-worklet.js?v=58';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
