@@ -25038,7 +25038,7 @@ let sT = 0, sPend = false;   // sPend (12 Nov): a change is waiting for its auto
 const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false};
 globalThis.tpSongNow = () => S;   // (build 699) the ENGINE block's songBpm / songLpb sit outside this IIFE and cannot see S: they ask here
 var recTake = false;   // REC: a live take is under way; its notes become one undo step when it ends (recEndTake)
-let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use cs.song.top as set */   /* UNDO KEEPS ARRANGE'S VIEW (build 609): undoStep's redraw does not scroll Arrange back to the selection / cursor */
+let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use arrV.top as set */   /* UNDO KEEPS ARRANGE'S VIEW (build 609): undoStep's redraw does not scroll Arrange back to the selection / cursor */
 const UNDO_MAX = 200, UNDO_BYTES = 32e6;   /* UNDO BYTE BUDGET: the 200-step count cap stays; also drop the oldest steps while the past stack's JSON is over ~32 MB (always keeping the newest) */
 function undoTrim(){ const p = undo.past; while (p.length > UNDO_MAX) p.shift(); let n = 0; for (const e of p) n += e && e.j ? e.j.length : 0; while (p.length > 1 && n > UNDO_BYTES){ const e = p.shift(); n -= e && e.j ? e.j.length : 0; } }
 // One step onto the history (build 865, D1): k is the kind (S song, K kit, V pad i, W waves patch), j the state to go back to. A new step ends what could be redone.
@@ -25134,8 +25134,8 @@ function undoStep(dir){
   saveS(); } finally { undo.busy = false; }
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
-  try { arrKeepOff = 1; let top = cs.song.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
-    if (ch.length && !ch.some(y => y >= top && y < top + VR)){ cs.song.top = clamp(ch[0] - 2, 0, Math.max(0, 256 - VR)); arrKeepOff = 2; } } catch(_){}
+  try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
+    if (ch.length && !ch.some(y => y >= top && y < top + VR)){ arrV.top = clamp(ch[0] - 2, 0, Math.max(0, 256 - VR)); arrKeepOff = 2; } } catch(_){}
   try { draw(); } finally { arrKeepOff = 0; } toast(dir < 0 ? 'Undo' : 'Redo');
   try { PumpFX._notifyAll('undo'); } catch(e){}   // …PUMP: open pop-up windows read their slot again
 }
@@ -27717,7 +27717,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=866', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=867', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=56', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29042,7 +29042,7 @@ function tStop(quiet){
   G('chains tempo', chainsTempo);
   if (!handing){ bgPlay(false); wakeLock(false); }   // BACKGROUND PLAY, KEEP SCREEN ON (a hand-over plays on)
   if (stopP) try { if (curToPlay(stopP.P, stopP.mode) && tp.paused) tp.paused.key = curKey(); } catch(e){ tpLog('stop cursor', e); }
-  else if (home) try { cs.song.y = home.y; cs.song.top = home.top; cPhrase = home.p; cSect = home.s; cs.phrase.y = home.py; cs.phrase.top = home.ptop; cs.song.pg = cs.phrase.pg = false; if (tp.paused) tp.paused.key = curKey(); } catch(e){ tpLog('stop cursor', e); }
+  else if (home) try { cs.song.y = home.y; arrV.top = home.top; cPhrase = home.p; cSect = home.s; cs.phrase.y = home.py; cs.phrase.top = home.ptop; arrV.pg = cs.phrase.pg = false; if (tp.paused) tp.paused.key = curKey(); } catch(e){ tpLog('stop cursor', e); }
   // ARRANGE ON STOP beside another screen (14 Nov, owner: ARRANGE ON STOP = PLAYHEAD, yet the Arrange cursor went back to where it was): with the Phrase (or the Mixer…) holding
   // the keys, stopToPlayhead() reads PHRASE ON STOP, which moves or restores the phrase side AND Arrange's cursor. Arrange's own cursor and view now follow ARRANGE ON STOP alone.
   if (arrP) G('arrange cursor', () => { if (tv === 'phrase' && pvActive()){ pvArrToPlay(arrP); if (tp.paused) tp.paused.key = curKey(); } else { arrCurToPlay(arrP); if (tp.paused) tp.paused.key = curKey(); } });   // Pattern view draws the song row's pattern, so the pattern goes with the row (pvGo); else only Arrange's cursor moves
@@ -29056,8 +29056,8 @@ function pvArrToPlay(P){
 // Arrange's cursor onto the row playing on its own track (the track column stays), and that row in view. For the Arrange beside another screen only: nothing of the phrase moves.
 function arrCurToPlay(P){
   const want = cs.song.x, t = P[want] && P[want].row >= 0 && want !== MT ? want : P.findIndex((q, i) => q && q.row >= 0 && i !== MT); if (t < 0) return false;
-  const row = P[t].row, VR = Math.max(2, arrRows()), top = cs.song.top || 0;
-  cs.song.y = row; cs.song.pg = false; if (row < top || row > top + VR - 1) cs.song.top = clamp(row - 2, 0, Math.max(0, 256 - VR));
+  const row = P[t].row, VR = Math.max(2, arrRows()), top = arrV.top || 0;
+  cs.song.y = row; arrV.pg = false; if (row < top || row > top + VR - 1) arrV.top = clamp(row - 2, 0, Math.max(0, 256 - VR));
   return true;
 }
 /* ===== REC, METRONOME AND COUNT-IN (20 Oct) =====
@@ -30712,7 +30712,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 866;
+const BUILD = 867;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -30762,16 +30762,16 @@ const stopToPlayhead = () => (tv === 'song' || (typeof apReady !== 'undefined' &
 // The edit cursor onto a playing (or stopped) position: P = per-track positions, mode = the sequencer's mode. Returns true when it moved.
 function curToPlay(P, mode){
   if (!P || !P.some(Boolean)) return false;
-  cs.song.pg = false; cs.phrase.pg = false;   // (9 Nov, owner: phrase / playhead on stop) rows the playhead paged no longer hide the cursor
+  arrV.pg = false; cs.phrase.pg = false;   // (9 Nov, owner: phrase / playhead on stop) rows the playhead paged no longer hide the cursor
   if (mode === 'song'){
     const want = tv === 'song' ? cs.song.x : cTrack, t = P[want] && P[want].row >= 0 && want !== MT ? want : P.findIndex((q, i) => q && q.row >= 0 && i !== MT); if (t < 0) return false;
     const q = P[t], own = t === want;
     // AN EMPTY TRACK (owner, 3 Nov: "in an empty track in Arrange, stopping moves the cursor back to track 1"): the row comes
     // from a track that played, the cursor stays on its own track
-    if (!own){ cs.song.y = q.row; const VR = songViewRows(), top = cs.song.top || 0; if (q.row < top || q.row > top + VR - 1) cs.song.top = clamp(q.row - 2, 0, 256 - VR); return true; }
+    if (!own){ cs.song.y = q.row; const VR = songViewRows(), top = arrV.top || 0; if (q.row < top || q.row > top + VR - 1) arrV.top = clamp(q.row - 2, 0, 256 - VR); return true; }
     if (tv === 'phrase' && typeof pvActive === 'function' && pvActive()){ pvGo(t, q.row, null, q.step); return true; }
     cs.song.y = q.row; if (tv === 'song') cs.song.x = t;
-    const VR = songViewRows(), top = cs.song.top || 0; if (q.row < top || q.row > top + VR - 1) cs.song.top = clamp(q.row - 2, 0, 256 - VR);
+    const VR = songViewRows(), top = arrV.top || 0; if (q.row < top || q.row > top + VR - 1) arrV.top = clamp(q.row - 2, 0, 256 - VR);
     if (q.phrase >= 0){ cTrack = t; cPhrase = q.phrase; if (q.sect >= 0) cSect = q.sect; cs.phrase.y = clamp(q.step, 0, plen(q.phrase) - 1); if (cs.sect && q.cr != null) cs.sect.y = q.cr; }
     return true; }
   const q = P.find(x => x && x.phrase === cPhrase) || P.find(Boolean); if (!q || q.step == null) return false;
@@ -30863,7 +30863,7 @@ function followPlay(){
   /* (build 624, owner: selecting upward in Arrange, then PLAY, undid the selection a row at a time) beside Phrase the selection lives in apSel, not selA, so this guard did not see it and FOLLOW PATTERN pulled the cursor (the selection's moving end) down with the playhead: playback never changes a selection */
   if (selA || (apF && apSel)){ arrFollowPage(own); return; }
   if (performance.now() - workT < FOLLOW_HOLD){ arrFollowPage(own); return; }
-  if (!fpHome || workT > fpHome.t || arrHandT > fpHome.t) fpHome = {t:performance.now(), y:cs.song.y, top:cs.song.top, p:cPhrase, s:cSect, py:cs.phrase.y, ptop:cs.phrase.top};   // EDITING: it catches up when you've let go (a change made meanwhile still shows then)
+  if (!fpHome || workT > fpHome.t || arrHandT > fpHome.t) fpHome = {t:performance.now(), y:cs.song.y, top:arrV.top, p:cPhrase, s:cSect, py:cs.phrase.y, ptop:cs.phrase.top};   // EDITING: it catches up when you've let go (a change made meanwhile still shows then)
   if (followMode === 1){   // FOLLOW PATTERN: only which phrase / sect is shown follows the cursor's track; nothing scrolls
     // ON A CHANGE ONLY (owner, 7 Nov: "a single phrase on a track, I can't move the cursor off of that phrase"): it jumps when
     // what the track plays changes, not on every step, so with one phrase (or one block) playing you can move away from it.
@@ -30888,7 +30888,7 @@ function followPlay(){
   // moving the cursor brings it back into view).
   /* (build 609, owner: after the Synth page and back, Arrange scrolled up only one pattern with LOOP on) the tracker isn't shown on the Synth page: its rows are measured for a hidden grid (asongOn is false there), so paging them left c.top / c.pg stuck on the loop's row */
   const page = (c, row, VR, len, end) => { if (row < 0 || view !== 'tracker') return; const top = c.top || 0, nt = arrPageTop(top, VR, row, len, -1, end); if (nt !== top){ c.top = nt; c.pg = true; } };   // the same early page turn as Arrange's (arrPageTop)
-  if (tv === 'song'){ if (tp.mode === 'song' && !asongOn()) page(cs.song, own.row, songRows(), 256, arrWrapRow()); }
+  if (tv === 'song'){ if (tp.mode === 'song' && !asongOn()) page(arrV, own.row, songRows(), 256, arrWrapRow()); }
   else if (tv === 'sect'){ if (tp.mode !== 'phrase' && own.sect >= 0) cSect = own.sect; }
   else if (tv === 'phrase'){
     // The screen stays on the cursor's own track (owner, 30 Oct): when that track isn't playing on this row (an empty cell,
@@ -30961,14 +30961,14 @@ function arrFollowPage(own){
   // A follow mode that's on pages again after the short hold; FOLLOW OFF keeps the owner's minute (3 Nov)
   // LOOP BACK (owner, 27 Nov: "I'd like loop to loop back with follow off after a wait"): when the playhead has wrapped or jumped back above the view, FOLLOW OFF waits the short
   // hold, not the minute: you are not working on rows that the playhead has left behind. Paging down past the view's bottom still keeps the minute.
-  const above = !!(own && own.row >= 0 && tp.mode === 'song' && own.row < (cs.song.top || 0)), idle = followMode || above ? FOLLOW_HOLD : ARR_IDLE;
+  const above = !!(own && own.row >= 0 && tp.mode === 'song' && own.row < (arrV.top || 0)), idle = followMode || above ? FOLLOW_HOLD : ARR_IDLE;
   if ((apF === 'arr' || asongOn()) && handsOn(idle, arrActT, arrHandT)) return;
   if (handsOn(idle, navT)) return;
   try { if (tp.mode === 'song' && own && own.row >= 0 && (asongOn() || (tv !== 'song' && apPanel()))){
-    const VR = Math.max(2, arrRows()), top = cs.song.top || 0;
+    const VR = Math.max(2, arrRows()), top = arrV.top || 0;
     // The cursor's row stays in view when both fit (12 Nov): the page starts at the higher of the two rows, so the playhead does not hide the cursor the user moved past it
     const cy = cs.song.y, nt = arrPageTop(top, VR, own.row, 256, tv !== 'song' && cy >= 0 && cy !== own.row && Math.abs(cy - own.row) < VR ? cy : -1, arrWrapRow());
-    if (nt !== top){ cs.song.top = nt; cs.song.pg = true; } } } catch(e){}
+    if (nt !== top){ arrV.top = nt; arrV.pg = true; } } } catch(e){}
 }
 // TRACKS (Song): how many tracks this song uses (8–32, but 24 at most with a voice per track, so every
 // track keeps its own voice within 40 kit voices). Song and Mixer show as many as fit and scroll sideways.
@@ -31287,7 +31287,11 @@ function setStepDec(on){ stepDec = on; try { localStorage.setItem(SDK, on ? '1' 
 function setTScale(v){ tScale = clamp(Math.round(v / 10) * 10, 60, 200); try { localStorage.setItem(TSK, String(tScale)); } catch(e){} fit(); draw(); }
 function setMixScale(v){ mixScale = clamp(Math.round(v / 10) * 10, 60, 200); try { localStorage.setItem(MSK, String(mixScale)); } catch(e){} fit(); draw(); }
 function setArr(m){ arrMode = m; try { localStorage.setItem(ARK, String(m)); } catch(e){} arrBody(); arrInvalidate(); draw(); fit(); draw(); }
-const cs = {song:{x:0, y:0, top:0}, sect:{x:0, y:0}, phrase:{x:0, y:0, top:0}, inst:{x:0, y:0}, mixer:{x:0, y:0}, fx:{x:0, y:0}, mod:{x:0, y:0}, project:{x:0, y:0}};
+// THE CURSOR AND THE VIEW (build 867, audit D2): cs.song is where edits go (x the track, y the song row), one for every view of the song. What Arrange (and the plain Song grid) shows is arrV: top its
+// first song row, pg the playhead turned this page. cs.song.top / .pg read and write arrV: the stored cursor (saveCur), Alt+A's snapshot, plStamp and the c = cs[tv] code treat every screen alike.
+// Another view of the song keeps its own object. The song row the Pattern view shows is phShown. The whole map: docs/plans/SONG-VIEW-STATE-MAP.md
+const arrV = {top:0, pg:undefined};
+const cs = {song:{x:0, y:0, get top(){ return arrV.top; }, set top(v){ arrV.top = v; }, get pg(){ return arrV.pg; }, set pg(v){ arrV.pg = v; }}, sect:{x:0, y:0}, phrase:{x:0, y:0, top:0}, inst:{x:0, y:0}, mixer:{x:0, y:0}, fx:{x:0, y:0}, mod:{x:0, y:0}, project:{x:0, y:0}};
 let fxOpenedOnce = false;   // not saved: has FX been opened since the session / the last new song or load
 let cSect = 0, cPhrase = 0, cInst = 0, cTrack = 0, cFxT = 0, cFxS = 0, lastFxType = 'eq', selA = null, clip = null;
 const last = {sect:0, phrase:0, note:ROOT, vol:255, inst:0, fxc:0, fxv:0};
@@ -32977,8 +32981,8 @@ function insertPaste(){
   if (at > 255) return toast('No room below the last row.');
   if (!songRowsInsert(at, h)) return toast(`No room: the song’s last ${h > 1 ? h + ' rows aren’t' : 'row isn’t'} empty`);
   if (r) c.x = r.x0; selA = null; sxPicks = []; c.y = at;
-  if (clip.picks) pastePicks(); else if (clip.uniq) pasteClone(); else paste();   // (an edit of its own, not inside the one below: its draw settles c.top, which the next line reads)
-  songEdit(() => { const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (c.top || 0) + VR - 1) c.top = Math.min(256 - VR, c.y - VR + 1); });
+  if (clip.picks) pastePicks(); else if (clip.uniq) pasteClone(); else paste();   // (an edit of its own, not inside the one below: its draw settles arrV.top, which the next line reads)
+  songEdit(() => { const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (arrV.top || 0) + VR - 1) arrV.top = Math.min(256 - VR, c.y - VR + 1); });
   toast(`Inserted ${h} row${h > 1 ? 's' : ''} at ${rS(at, 3)}${h > 1 ? '–' + rS(at + h - 1, 3) : ''} and pasted · the rows below moved down`);
 }
 function pastePicks(){
@@ -33023,7 +33027,7 @@ function dupPattern(){
   songEdit(() => {
   for (const [x, y, v, mu] of src){ const ny = y + h; newBlock({x, y:ny}, v); const id = S.song[ny][x]; if (id >= 0 && id !== v){ made++; last = id; if (mu) setBlockMute(ny, x, true); } }
   c.y += h; if (sel) selA.y += h; if (pk) for (const q of sxPicks) q.y += h;
-  const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (c.top || 0) + VR - 1) c.top = Math.min(256 - VR, c.y - VR + 1);
+  const VR = asongOn() || (apReady && apF) ? arrRows() : songRows(); if (c.y > (arrV.top || 0) + VR - 1) arrV.top = Math.min(256 - VR, c.y - VR + 1);
   });
   if (made < src.length) return toast(`Duplicated ${made} of ${src.length} blocks: no free sects or phrases left.`);
   toast(`Duplicated ${made} block${made > 1 ? 's' : ''} as unique copies, row${h > 1 ? 's ' + rS(at, 3) + '–' + rS(at + h - 1, 3) : ' ' + rS(at, 3)} · rows below moved down`);
@@ -33298,7 +33302,7 @@ function playPatLoop(){
   if (tp.on){ tStopUser(); return; }   // the restore is in draw(), which tStop runs
   const r = S.song[cs.song.y], full = !!(r && r.some(v => v >= 0)), at = full ? cs.song.y : songRow();
   /* (build 626, owner: "pressing loop paged down the bottom of the song on song mode") on an empty row the loop used to start at the next row with a block, or row 0, and the view paged there, far from the cursor: now (on the Song screen) only when that row is in view; else nothing starts and a toast says so */
-  if (!full && tv === 'song'){ const top = cs.song.top || 0, VR = Math.max(2, asongOn() ? arrRows() : songRows()); if (at < top || at >= top + VR) return toast(`Nothing on row ${rS(cs.song.y, 3)} to loop: move onto a block, or press PLAY`, 2600); }
+  if (!full && tv === 'song'){ const top = arrV.top || 0, VR = Math.max(2, asongOn() ? arrRows() : songRows()); if (at < top || at >= top + VR) return toast(`Nothing on row ${rS(cs.song.y, 3)} to loop: move onto a block, or press PLAY`, 2600); }
   lpW = {was:loopPat, seen:false};
   if (!loopPat) toggleLoopPat();
   tStart('song', {row:at});
@@ -33558,7 +33562,7 @@ function playRowKey(all){
 // view: that song row; a phrase: the track's first / last block on the song; elsewhere Home / End.
 function songEndKey(last){
   let ly = 0; for (let y = 255; y >= 0; y--) if (S.song[y] && S.song[y].some((v, t) => v >= 0 && (t < ntr() || t === MT))){ ly = y; break; }
-  const go1 = y => { const VR = songViewRows(); if (y < (cs.song.top || 0) || y > (cs.song.top || 0) + VR - 1) cs.song.top = clamp(last ? y - VR + 1 : y, 0, 256 - VR); };
+  const go1 = y => { const VR = songViewRows(); if (y < (arrV.top || 0) || y > (arrV.top || 0) + VR - 1) arrV.top = clamp(last ? y - VR + 1 : y, 0, 256 - VR); };
   if (tv === 'song'){ selA = null; cs.song.y = last ? ly : 0; go1(cs.song.y); return draw(); }
   if (tv === 'phrase' && pvActive()){ const y = last ? ly : 0; if (y === cs.song.y) return toast(last ? 'That’s the last song row.' : 'That’s the first song row.'); pvGo(cTrack, y, null, null); return; }
   if (tv === 'phrase' && cTrack !== MT){ let y = -1; for (let i = 0; i < 256; i++){ const yy = last ? 255 - i : i; if (S.song[yy] && S.song[yy][cTrack] >= 0){ y = yy; break; } }
@@ -33573,10 +33577,10 @@ function songEndKey(last){
 // it is Ctrl/⌘+Home's songEndKey itself (which drops a selection, as that key does), so the two cannot drift; beside another
 // screen the cursor moves as the wheel's does (arrCursorMoved), a selection stays.
 function songToTop(){
-  const c = cs.song; markHands(); arrUserT = -1e9; c.pg = false;
-  if (tv === 'song'){ c.top = 0; return songEndKey(false); }
+  const c = cs.song; markHands(); arrUserT = -1e9; arrV.pg = false;
+  if (tv === 'song'){ arrV.top = 0; return songEndKey(false); }
   c.y = 0; arrCursorMoved(c, 0);
-  c.top = 0; c.pg = false; draw();
+  arrV.top = 0; arrV.pg = false; draw();
 }
 $('tArrTop').addEventListener('click', e => { e.preventDefault(); songToTop(); });
 // A line selection (selA.line) always spans every column, so it copies whole rows.
@@ -34045,11 +34049,11 @@ function phraseGrid(dir){
   let p = cid >= 0 ? firstPhrase(cid) : -1;
   if (p >= 0){ cSect = cid; pendPlace = null; }
   else { const fp = freePhrase(); if (fp < 0){ toast('No free phrases left'); return true; } p = fp; pendPlace = {x, y, p:fp}; }
-  cs.song.x = x; cs.song.y = y; cTrack = x; cPhrase = p; selA = null; cs.song.pg = cs.phrase.pg = false;   // (12 Nov) the playhead's page no longer hides the cursor you moved
+  cs.song.x = x; cs.song.y = y; cTrack = x; cPhrase = p; selA = null; arrV.pg = cs.phrase.pg = false;   // (12 Nov) the playhead's page no longer hides the cursor you moved
   if (cs.phrase.y >= 0) cs.phrase.y = clamp(cs.phrase.y, 0, plen(p) - 1);
-  const VR = songViewRows(), top = cs.song.top || 0;
-  if (y < top) cs.song.top = y; else if (y > top + VR - 1) cs.song.top = y - VR + 1;
-  cs.song.top = clamp(cs.song.top, 0, 256 - VR);
+  const VR = songViewRows(), top = arrV.top || 0;
+  if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
   draw(); return true;
 }
 // SHIFT + ALT + arrows: move around the Song grid, block by block, and let the phrase editor follow.
@@ -34069,9 +34073,9 @@ function shiftAltArrow(dir){
   }
   cs.song.x = x; cs.song.y = y; selA = null;
   const cid = S.song[y] && S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (p >= 0) cPhrase = p;
-  const VR = songViewRows(), top = cs.song.top || 0;   // keep the row in view on Song and Arrange
-  if (y < top) cs.song.top = y; else if (y > top + VR - 1) cs.song.top = y - VR + 1;
-  cs.song.top = clamp(cs.song.top, 0, 256 - VR);
+  const VR = songViewRows(), top = arrV.top || 0;   // keep the row in view on Song and Arrange
+  if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
   return draw();
 }
 // PAD mode's ALT+arrows on the Song screen (PATTERN NAV on), and in Arrange when it has the keys on Phrase: the
@@ -34102,7 +34106,7 @@ function songGridDir(dir){
 const PATSTEP_V = new Set(['mixer', 'fx', 'mod', 'inst']);
 function otherPatStep(dir){
   const x = tv === 'mixer' ? (cs.mixer.y === 7 ? MT : cs.mixer.x) : tv === 'inst' ? cTrack : (cFxT >= NT ? MT : cFxT), c = cs.song;
-  navT = performance.now(); c.pg = false;
+  navT = performance.now(); arrV.pg = false;
   if (x === MT || (x >= 0 && x < ntr())) c.x = x;
   if (patNavOn) songGridDir(dir); else c.y = clamp(c.y + (dir === 'down' ? 16 : -16), 0, 255);
   selA = null;
@@ -34116,14 +34120,14 @@ function otherPatStep(dir){
 function padArrStep(dir){
   const c = cs.song, n = ntr(), mst = apF !== 'arr' || arrSideMst();
   if (PATSTEP_V.has(tv)){ const x = tv === 'mixer' ? (cs.mixer.y === 7 ? MT : cs.mixer.x) : tv === 'inst' ? cTrack : (cFxT >= NT ? MT : cFxT); if (x === MT || (x >= 0 && x < n)) c.x = x; }
-  navT = performance.now(); c.pg = false;
+  navT = performance.now(); arrV.pg = false;
   if (dir === 'left' || dir === 'right'){ const u = (c.x === MT ? n : c.x) + (dir === 'right' ? 1 : -1), last = mst ? n : n - 1;
     if (u >= 0 && u <= last) c.x = u === n ? MT : u; }
   else { const y = c.y + (dir === 'down' ? 1 : -1); if (y >= 0 && y <= 255) c.y = y; }
   selA = null;
-  const VR = songViewRows(), top = c.top || 0;
-  if (c.y < top) c.top = c.y; else if (c.y > top + VR - 1) c.top = c.y - VR + 1;
-  c.top = clamp(c.top, 0, 256 - VR);
+  const VR = songViewRows(), top = arrV.top || 0;
+  if (c.y < top) arrV.top = c.y; else if (c.y > top + VR - 1) arrV.top = c.y - VR + 1;
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
   if (tv === 'sect'){ const cid = S.song[c.y] ? S.song[c.y][c.x] : -1; if (cid >= 0) cSect = cid; }
   if (apArrOk()) try { apTop(); } catch(_){}
   const h = apHost; apHost = tv; apLastKey = ''; try { apFollow(); } finally { apHost = h; }
@@ -34157,9 +34161,9 @@ function newPhraseRight(){
   toast(`Phrase ${hp(p)} on track ${d2(t + 1)} · song row ${rS(y, 3)}`);
   draw();
 }
-function followPhraseBlock(){
+function followPhraseBlock(s = cs.song){   // s: the place to move (build 867): the song cursor, or the Pattern view's own while Arrange has the keys (pvShowSync)
   if (tv !== 'phrase' || cPhrase < 0) return;
-  const cur = cs.song.y || 0;
+  const cur = s.y || 0;
   const hit = (y, t) => { const cid = S.song[y] && S.song[y][t]; if (cid < 0) return false;
     const ch = S.chains[cid]; return !!ch && ch.some(r => r[0] === cPhrase); };
   const scan = t => { for (let d = 0; d < 256; d++){
@@ -34168,11 +34172,11 @@ function followPhraseBlock(){
   let t = cTrack, y = scan(t);
   if (y < 0) for (let i = 0; i < ntr(); i++){ if (i === cTrack) continue; y = scan(i); if (y >= 0){ t = i; break; } }
   if (y < 0) return;
-  cs.song.x = t; cs.song.y = y;
+  s.x = t; s.y = y; if (s !== cs.song) return;
   const VR = songViewRows();                  // keep the row in view on the Song screen and Arrange
-  const top = cs.song.top || 0;
-  if (y < top) cs.song.top = y; else if (y > top + VR - 1) cs.song.top = y - VR + 1;
-  cs.song.top = clamp(cs.song.top, 0, 256 - VR);
+  const top = arrV.top || 0;
+  if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
 }
 // BUS PLAY (owner, 22 Oct): PLAY on a bus (its phrase, in Pattern view or not, or its sect) plays the bus's song row on a
 // loop with every track that feeds it (and every track feeding those), so the bus is heard working; the rest stay
@@ -35541,6 +35545,16 @@ function arrHostSync(){
    draw() (a non-repeat key, keyup, a click, the frame loop) draws at once and cancels the booked one. */
 var keyCo = false, keyRaf = 0, keyFast = false;
 function keyCoDraw(){ keyRaf = 0; const f = keyFast; keyFast = false; if (f) arrFast = true; try { draw(); } finally { if (f) arrFast = false; } }
+/* WHAT EACH SONG VIEW SHOWS, SETTLED BEFORE IT IS DRAWN (build 867, audit D2): draw() calls this once, just before it builds the lines, and the lines only read. pv: the Pattern view is up.
+   (Arrange beside another screen is scrolled by the moves and the playhead, not here.) The writes still made while drawing, and why: docs/plans/SONG-VIEW-STATE-MAP.md, section 5. */
+function viewSync(pv){
+  if (pv) return pvShowSync();
+  if (tv !== 'song') return;
+  const c = cs.song, arr = asongOn(), VR = arr ? arrRows() : songRows();
+  if (!(arrV.pg && tp.on && (arr || followOn))){ arrV.pg = false;   // (pg: EDIT WHILE FOLLOWING, the playhead's page stands)
+    if (arr) arrKeepRow(c, VR); else { if (c.y < arrV.top) arrV.top = c.y; if (c.y > arrV.top + VR - 1) arrV.top = c.y - VR + 1; } }
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
+}
 function draw(){
   if (keyCo){ if (arrFast) keyFast = true; if (!keyRaf) keyRaf = requestAnimationFrame(keyCoDraw); return; }
   if (keyRaf){ cancelAnimationFrame(keyRaf); keyRaf = 0; keyFast = false; }
@@ -35580,21 +35594,21 @@ function draw(){
   // Sect and Phrase light the playing row in place after the grid is built (see below), so the grid's text does
   // not change every row and is not rebuilt (innerHTML + layout, ~20 ms on a phone) 16 times a bar.
   let prLit = null;
+  const pv = tv === 'phrase' && pvActive(); viewSync(pv);
   if (tv === 'song' && asongOn()){
-    // Arrange is the Song screen: no text to build, just keep the cursor's row in Arrange's view (drawArr draws it).
+    // Arrange is the Song screen: no text to build (viewSync kept the cursor's row in its view, drawArr draws it).
     sub = S.name;
-    const VR = arrRows(); if (!(c.pg && tp.on)){ c.pg = false; arrKeepRow(c, VR); } c.top = clamp(c.top, 0, 256 - VR);
   } else if (tv === 'song'){
     const [T0, T1] = trackWin(c, stepDec ? 4 : 3, 1, 4), ts = trkSub(T0, T1); sub = ts ? ts + '  ' + S.name : S.name;
-    const VR = songRows(); if (!(c.pg && followOn && tp.on)){ c.pg = false; if (c.y < c.top) c.top = c.y; if (c.y > c.top + VR - 1) c.top = c.y - VR + 1; } c.top = clamp(c.top, 0, 256 - VR);   // (c.pg: EDIT WHILE FOLLOWING)
+    const VR = songRows();
     const hd = [stepDec ? '    ' : '   ']; for (let t = T0; t < T1; t++) hd.push({t:' ' + d2(t + 1), cls:'th' + mc(t) + tk(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' ');
     hd.push(' ', {t:' MS', cls:'th gx gt', x:MT, y:-1}); L.push(hd);   // the master column, in its own box after the poly tracks
-    for (let y = c.top; y < c.top + VR; y++){
+    for (let y = arrV.top; y < arrV.top + VR; y++){
       const rc = rowCol(y), ln = [{t:rS(y, 3), cls:'rn' + (y % 4 ? '' : ' rn4') + (rc ? ' rnc' : '') + rsel(y), r:y, st:rc ? '--rnc:' + rc : ''}, ' '];
       for (let t = T0; t < T1; t++){ const v = S.song[y][t], pl = PH && PH[t] === y;
-        ln.push({t:h3(songShown(v)), cls:cc(t, y, (v < 0 ? 'e' : 'v') + (pl ? ' pl' : '') + (v >= 0 && blockMuted(S, y, t) ? ' sm' : '')) + tk(t) + (y === c.top + VR - 1 ? ' gb' : ''), x:t, y}, ' '); }
+        ln.push({t:h3(songShown(v)), cls:cc(t, y, (v < 0 ? 'e' : 'v') + (pl ? ' pl' : '') + (v >= 0 && blockMuted(S, y, t) ? ' sm' : '')) + tk(t) + (y === arrV.top + VR - 1 ? ' gb' : ''), x:t, y}, ' '); }
       { const v = S.song[y][MT], pl = PH && PH[MT] === y;
-        ln.push(' ', {t:h3(songShown(v)), cls:cc(MT, y, (v < 0 ? 'e' : 'v') + (pl ? ' pl' : '')) + ' gx' + (y === c.top + VR - 1 ? ' gb' : ''), x:MT, y}); }
+        ln.push(' ', {t:h3(songShown(v)), cls:cc(MT, y, (v < 0 ? 'e' : 'v') + (pl ? ' pl' : '')) + ' gx' + (y === arrV.top + VR - 1 ? ' gb' : ''), x:MT, y}); }
       L.push(ln);
     }
   } else if (tv === 'sect'){
@@ -35603,7 +35617,7 @@ function draw(){
     L.push([stepDec ? '   ' : '  ', {t:'PH ', cls:'th'}, ' ', {t:'TP', cls:'th'}]);
     for (let y = 0; y < 16; y++){ const r = sectRow(cSect, y) || [-1, 0];
       L.push([{t:stepDec ? d2(y) : hx(y, 1), cls:'rn' + (y % 4 ? '' : ' rn4') + rsel(y), r:y}, ' ', {t:h3(r[0]), cls:cc(0, y, r[0] < 0 ? 'e' : 'v'), x:0, y}, ' ', {t:hx(r[1]), cls:cc(1, y, r[1] ? 'v' : 'e'), x:1, y}]); }
-  } else if (tv === 'phrase' && pvActive()){ ({title, sub, pset, prLit} = pvLines(c, L, cc, rsel, playRows));   // PATTERN VIEW
+  } else if (pv){ ({title, sub, pset, prLit} = pvLines(c, L, cc, rsel, playRows));   // PATTERN VIEW
   } else if (tv === 'phrase'){
     title = 'PHRASE ' + hp(cPhrase); sub = cTrack === MT ? 'MASTER' : trkLab(cTrack) + ' ·' + trkKind(cTrack);
     const poly = polyView(), mst = mstView(); if ((mst || busFxView()) && c.y >= 0 && c.x < FX0) c.x = FX0; else if (!poly && c.x >= 1 && c.x < NCOL) c.x = 0;
@@ -38710,7 +38724,7 @@ function arrSideMst(){ return true; }
 // How many song rows Arrange shows at once, for keeping the cursor's row in view when it is the Song screen.
 // ROWS IN VIEW (3 Nov): the rows that fit from the top row down, measured (every 4th row has a gap above it, EVERY 4 ROWS,
 // so a fixed row height overcounted and the cursor could go under the bottom edge without Arrange following it)
-function arrRows(top = cs.song.top || 0){ const rh = arrRowH(); if (!(rh > 0)) return 16;
+function arrRows(top = arrV.top || 0){ const rh = arrRowH(); if (!(rh > 0)) return 16;
   const h = arrGrid.clientHeight - 3, t0 = arrRowTop(top); let n = 0; while (top + n < 256 && arrRowTop(top + n) - t0 + rh - 1 <= h) n++; return clamp(n, 2, 256); }   // (was 96: zoomed right out a tall panel shows more, and paging read the cap as the bottom; review, #131)
 // The panel's width: 0 is the default for the screen size, otherwise what the grip was dragged to.
 const AWK = 'thunderplus-arrange-w-v1';
@@ -39215,11 +39229,11 @@ function drawArr0(PH){
   const arRH = arrSize();
   // (12 Nov, owner: scrolling Arrange while a song plays lagged it) a cursor move can't change the song: it keeps the blocks built by the last full draw (the
   // string below is ~100 KB and its compare cost ~5 ms a press on a phone) while nothing that sizes them changed and the cursor's row is inside them
-  const fkey = NA + ':' + ms + ':' + mx + ':' + arRH + ':' + polyFrom(), fast = arrFast && arrSig && fkey === arrFastKey && arrFastN >= Math.max(cs.song.y + 1, (cs.song.top || 0) + 40);
+  const fkey = NA + ':' + ms + ':' + mx + ':' + arRH + ':' + polyFrom(), fast = arrFast && arrSig && fkey === arrFastKey && arrFastN >= Math.max(cs.song.y + 1, (arrV.top || 0) + 40);
   let lastR = fast ? arrFastR : -1; if (!fast) for (let y = 255; y >= 0; y--) if (S.song[y].some(v => v >= 0)){ lastR = y; break; }
   // (owner, 31 Oct) a steady length, so the scrollbar's thumb doesn't shrink under the mouse as it is dragged: the song and
   // 32 empty rows past its end (at least 64), more only when the cursor or the view goes further
-  const N = fast ? arrFastN : clamp(Math.max(lastR + 33, 64, cs.song.y + 1, (cs.song.top || 0) + 40), 1, 256);   // room to line up with the Song screen's top row
+  const N = fast ? arrFastN : clamp(Math.max(lastR + 33, 64, cs.song.y + 1, (arrV.top || 0) + 40), 1, 256);   // room to line up with the Song screen's top row
   const play = PH || new Array(NT).fill(-1);   // the shared playhead, so Arrange lights the same rows as Song
   if (!fast){
   const anySolo = S.mix.some(m => m.solo);
@@ -39360,7 +39374,7 @@ function arrAlign(){
   // SCROLLBAR (owner, 31 Oct: dragging Arrange's scrollbar was hard): while the user is scrolling it, the grid isn't pulled
   // back to whole rows under the mouse
   if (performance.now() - arrUserT < 450) return;
-  const st = Math.max(0, Math.min(Math.round(arrRowTop(cs.song.top || 0)), arrGrid.scrollHeight - arrGrid.clientHeight));
+  const st = Math.max(0, Math.min(Math.round(arrRowTop(arrV.top || 0)), arrGrid.scrollHeight - arrGrid.clientHeight));
   if (Math.abs(arrGrid.scrollTop - st) > 1){ arrIgnore = st; arrGrid.scrollTop = st; }
 }
 arrGrid.addEventListener('scroll', () => {
@@ -39369,8 +39383,8 @@ arrGrid.addEventListener('scroll', () => {
   arrIgnore = -1; arrUserT = performance.now(); arrHandT = arrUserT; arrLookY = -1;
   const rh = arrRowH(); if (!(rh > 0)) return;
   const c = cs.song, top = arrRowAt(arrGrid.scrollTop);
-  if (top === c.top) return;
-  c.top = top;
+  if (top === arrV.top) return;
+  arrV.top = top;
   if (tv === 'song'){ const VR = asongOn() ? arrRows() : songRows(); if (c.y < top) c.y = top; else if (c.y > top + VR - 1) c.y = Math.min(255, top + VR - 1); }
   draw();
 }, {passive:true});
@@ -39519,7 +39533,7 @@ arrGrid.addEventListener('wheel', e => {
   const dy = (e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY) * wheelSign; let n;
   if (Math.abs(dy) >= 50){ n = Math.sign(dy); arrWAcc = 0; } else { arrWAcc += dy; n = Math.trunc(arrWAcc / 100); if (!n) return; arrWAcc -= n * 100; }
   const c = cs.song, y = clamp(c.y + n, 0, 255); if (y === c.y) return;
-  c.y = y; arrUserT = -1e9; c.pg = false; arrHandT = performance.now();
+  c.y = y; arrUserT = -1e9; arrV.pg = false; arrHandT = performance.now();
   arrCursorMoved(c, y);
   draw();
 }, {passive:false});
@@ -40010,7 +40024,7 @@ function sxLaneDraw(){
   if (!on){ if (sxLane) sxLane.hidden = true; sxLaneKey = ''; return; }
   if (!sxLane) sxLaneSize();
   sxLane.hidden = false;
-  const a = arrEl.getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), th = $('tArrTh').getBoundingClientRect(), rh = arrRowH() || 22, top = cs.song.top || 0, VR = arrRows();
+  const a = arrEl.getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), th = $('tArrTh').getBoundingClientRect(), rh = arrRowH() || 22, top = arrV.top || 0, VR = arrRows();
   // The + on the cursor's row when that row isn't in a section yet (so the lane says what it's for: owner, 21 Oct)
   // (owner, 27 Nov: "impossible to add more than one") the + shows on any cursor row that doesn't start a section; inside one it splits it
   const L = sxSecs(), cy = cs.song.y, cur = songSecAt(cy), add = cy >= top && cy < top + VR && !(cur && cur.y === cy) ? cy : -1;
@@ -40045,7 +40059,7 @@ function sxLaneWire(){
     const ad = e.target.closest('.sxadd'); if (ad){ sxSecEdit(+ad.dataset.ay); return; }
     const b = e.target.closest('.sxsec');
     if (!b) return;   // touch: a tap on the empty lane names a section there
-    const y = +b.dataset.sy; cs.song.y = y; if (y < (cs.song.top || 0) || y >= (cs.song.top || 0) + arrRows()) cs.song.top = y; if (tv !== 'song') go('song'); else draw();
+    const y = +b.dataset.sy; cs.song.y = y; if (y < (arrV.top || 0) || y >= (arrV.top || 0) + arrRows()) arrV.top = y; if (tv !== 'song') go('song'); else draw();
   });
   // double-click on a section's first row renames it; anywhere else starts a new section at that row (the + and a
   // touch tap already asked)
@@ -40053,7 +40067,7 @@ function sxLaneWire(){
   sxLane.addEventListener('contextmenu', e => {
     e.preventDefault(); const y = sxLaneRow(e.clientY), s = songSecAt(y);
     const items = [{l:'Name a section from row ' + rS(y, 3) + '…', f:() => sxSecEdit(y), off:!!(s && s.y === y)}];
-    if (s) items.push({l:`Rename ${s.n}…`, f:() => sxSecEdit(s.y)}, {l:`Go to ${s.n}`, f:() => { cs.song.y = s.y; cs.song.top = s.y; draw(); }}, {l:`Loop ${s.n}`, f:() => { const L = sxSecs(), i = L.indexOf(L.find(q => q.y === s.y)), end = i + 1 < L.length ? L[i + 1].y - 1 : lastSongRow(); sxLoopRows(s.y, Math.max(end, s.y + 1)); }}, null, {l:`Remove ${s.n}`, f:() => sxSecRemove(s.y)});
+    if (s) items.push({l:`Rename ${s.n}…`, f:() => sxSecEdit(s.y)}, {l:`Go to ${s.n}`, f:() => { cs.song.y = s.y; arrV.top = s.y; draw(); }}, {l:`Loop ${s.n}`, f:() => { const L = sxSecs(), i = L.indexOf(L.find(q => q.y === s.y)), end = i + 1 < L.length ? L[i + 1].y - 1 : lastSongRow(); sxLoopRows(s.y, Math.max(end, s.y + 1)); }}, null, {l:`Remove ${s.n}`, f:() => sxSecRemove(s.y)});
     sxMenu(e.clientX, e.clientY, s ? s.n + ' · FROM ' + rS(s.y, 3) : 'ROW ' + rS(y, 3), items);
   });
   // touch: a long press opens the same menu
@@ -41567,12 +41581,12 @@ const apArrOk = () => apOn && view === 'tracker' && tv !== 'song' && !asongOn() 
 const apStripOk = () => ssOn && !spOn /* SIMPLE PHRASE */ && view === 'tracker' && tv === 'phrase' && !apPanel() && (isMobile() || innerWidth < 600);
 const apOk = f => f === 'arr' ? apArrOk() : f === 'strip' ? apStripOk() : false;
 const apKey = () => { const r = S.song[cs.song.y]; return cs.song.x + ':' + cs.song.y + ':' + (r ? r[cs.song.x] : -1); };
-// Keep the song cursor's row in the panel's view (Arrange shows the rows from cs.song.top down).
+// Keep the song cursor's row in the panel's view (Arrange shows the rows from arrV.top down).
 function apTop(){
-  const c = cs.song, VR = Math.max(2, arrRows()); c.top = c.top || 0;
-  if (c.pg && tp.on) return;   // EDIT WHILE FOLLOWING: the playhead paged it (every FOLLOW mode, 3 Nov)
+  const c = cs.song, VR = Math.max(2, arrRows()); arrV.top = arrV.top || 0;
+  if (arrV.pg && tp.on) return;   // EDIT WHILE FOLLOWING: the playhead paged it (every FOLLOW mode, 3 Nov)
   arrKeepRow(c, VR);
-  c.top = clamp(c.top, 0, 256 - VR);
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
 }
 /* ARRANGE KEEPS ITS PLACE (owner, 31 Oct: a click on a block sometimes jumped it to the bottom of Arrange). The row Arrange
    really shows first is read from the grid's scroll (the remembered top could lag behind it), so a block already on screen
@@ -41580,18 +41594,18 @@ function apTop(){
    window (not the bottom edge). */
 let arrLastY = -1, arrLookY = -1;   /* arrLookY: the cursor row a look-ahead page turn was made for; until the grid has scrolled, the real scroll is not read back over it */
 function arrKeepRow(c, VR){
-  try { const rh = arrRowH(); if (arrKeepOff !== 2 && arrLookY !== c.y && rh > 0 && arrGrid.offsetParent && arrIgnore < 0){ const real = arrRowAt(arrGrid.scrollTop); if (real !== c.top) c.top = real; } } catch(e){}
+  try { const rh = arrRowH(); if (arrKeepOff !== 2 && arrLookY !== c.y && rh > 0 && arrGrid.offsetParent && arrIgnore < 0){ const real = arrRowAt(arrGrid.scrollTop); if (real !== arrV.top) arrV.top = real; } } catch(e){}
   if (arrKeepOff) return;
-  const top = c.top || 0; VR = arrRows(top);
+  const top = arrV.top || 0; VR = arrRows(top);
   /* LOOK-AHEAD for the cursor (build 609): moved down by key or wheel (not a click) into the last arrAhead rows of the view, with song below it: one page turn puts it ARR_KEEP rows from the top */
   const dn = c.y > arrLastY && c.y - arrLastY <= 16 && performance.now() - arrTouchT > 600; arrLastY = c.y;
-  if (dn && c.y >= top && c.y <= top + VR - 1 && top + VR < 256 && c.y >= top + VR - arrAheadFor(VR)){ c.top = clamp(c.y - Math.min(ARR_KEEP, Math.max(1, VR >> 3)), 0, Math.max(0, 256 - VR)); arrLookY = c.y; return; }
+  if (dn && c.y >= top && c.y <= top + VR - 1 && top + VR < 256 && c.y >= top + VR - arrAheadFor(VR)){ arrV.top = clamp(c.y - Math.min(ARR_KEEP, Math.max(1, VR >> 3)), 0, Math.max(0, 256 - VR)); arrLookY = c.y; return; }
   if (c.y >= top && c.y <= top + VR - 1) return;
   // PAGES (owner, 3 Nov: "moving the cursor below the screen break should page the screen down"): just past the bottom, the
   // cursor's row becomes the first one shown; just past the top, the last
-  if (c.y === top + VR) c.top = c.y;
-  else if (c.y === top - 1) c.top = Math.max(0, c.y - VR + 1);
-  else c.top = Math.max(0, c.y - Math.floor((VR - 1) / 2));
+  if (c.y === top + VR) arrV.top = c.y;
+  else if (c.y === top - 1) arrV.top = Math.max(0, c.y - VR + 1);
+  else arrV.top = Math.max(0, c.y - Math.floor((VR - 1) / 2));
 }
 // f: 'arr', 'strip' or null (the phrase has the keys). sync: start on the block that plays the phrase being edited
 // (SHIFT+◀, a tap on the strip); a tap in the panel puts the cursor where the finger is instead.
@@ -41603,7 +41617,7 @@ function arrKeepRow(c, VR){
    the focus), or any other way the keys leave Arrange, drops the snapshot: apAfterDraw checks. kind 'side': Arrange beside
    the screen; kind 'screen': no room beside it, so the Song screen itself (Arrange there) was opened. */
 function arrSnap(){
-  const c = {}; for (const k in cs) c[k] = Object.assign({}, cs[k]);
+  const c = {}; for (const k in cs) c[k] = Object.assign({}, cs[k]); if (c.song.pg === undefined) delete c.song.pg;   // (no page was turned yet: as before build 867 the flag is not in the snapshot, so going back leaves it as it is)
   let st = null; try { st = [grid.scrollTop, grid.scrollLeft]; } catch(_){}
   return {view, tv, cs:c, cSect, cPhrase, cInst, cTrack, cFxT, cFxS, selA:selA ? Object.assign({}, selA) : null, pendPlace:pendPlace ? Object.assign({}, pendPlace) : null, arrMode, st};
 }
@@ -42045,6 +42059,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [867, '22 Dec', ['Housekeeping, no change you should notice: where Arrange is scrolled to, and which song row the Pattern view shows, are now kept apart from the song cursor (groundwork for a second view of the song).']],
   [866, '22 Dec', ['Housekeeping, no change you should notice: every edit of the song\'s blocks (Arrange, the Song grid, paste, clone, insert and delete, the generators) now goes through one piece of code that knows the rules, with one undo step and one save for each edit.']],
   [865, '22 Dec', ['Housekeeping, no change you should notice: Render song, Render part, MIDI export and the song length readouts now walk the song with one shared piece of code.']],
   [864, '22 Dec', ['Housekeeping, no change in sound: the effect cores that …chains and …waves share with the app (Degrade, Resonator, Chaos, the pitch effects, the Blip drum voice, the formula reader) are now made from one copy.']],
@@ -43187,16 +43202,25 @@ function pvNav(dir){
 }
 // Song row y, track t plays phrase p (on any row of its sect).
 const pvHas = (y, t, p) => { const cid = S.song[y] ? S.song[y][t] : -1; return cid >= 0 && !!S.chains[cid] && S.chains[cid].some(q => q[0] === p); };
-const pvPend = () => !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === cTrack && pendPlace.y === cs.song.y;
+const pvPend = (y = cs.song.y) => !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === cTrack && pendPlace.y === y;
 // The song row shown is the one whose block plays the open phrase: find it (the open track first) when it isn't.
-function pvAlign(){
-  if (pvHas(cs.song.y, cTrack, cPhrase)){ cs.song.x = cTrack; return; }
-  if (pendPlace && pendPlace.p === cPhrase){ cs.song.x = cTrack = pendPlace.x; cs.song.y = pendPlace.y; return; }
-  followPhraseBlock();
-  if (pvHas(cs.song.y, cs.song.x, cPhrase)) cTrack = cs.song.x;
+function pvAlign(s = cs.song){
+  if (pvHas(s.y, cTrack, cPhrase)){ s.x = cTrack; return; }
+  if (pendPlace && pendPlace.p === cPhrase){ s.x = cTrack = pendPlace.x; s.y = pendPlace.y; return; }
+  followPhraseBlock(s);
+  if (pvHas(s.y, s.x, cPhrase)) cTrack = s.x;
+}
+// THE ROW THIS VIEW SHOWS (build 867): settled once before the lines are built (viewSync), kept in phShown. The song cursor goes along while the phrase side has the keys. With Arrange (or the
+// song strip) holding them the cursor is Arrange's, not the pattern's: the view looks for the open phrase's row from there and leaves the cursor alone (owner, 20 Oct: the pattern used to
+// pull it back onto the open phrase's block, so the arrows could only reach filled blocks, never an empty cell to start a new one).
+function pvShowSync(){
+  const s = apReady && apF ? {x:cs.song.x, y:cs.song.y} : cs.song;
+  if (!pvHas(s.y, cTrack, cPhrase) && !pvPend(s.y)) pvAlign(s);
+  if (pvHas(s.y, cTrack, cPhrase)) s.x = cTrack;
+  phShown = {x:cTrack, y:s.y, p:cPhrase};   // SHOWN PATTERN (also while Arrange holds the keys)
 }
 // With sects shown a block can hold several phrases: the other tracks show the one on the open phrase's sect row.
-function pvSectRow(){ const cid = S.song[cs.song.y] ? S.song[cs.song.y][cTrack] : -1, ch = cid >= 0 ? S.chains[cid] : null; return ch ? Math.max(0, ch.findIndex(q => q[0] === cPhrase)) : 0; }
+function pvSectRow(y = cs.song.y){ const cid = S.song[y] ? S.song[y][cTrack] : -1, ch = cid >= 0 ? S.chains[cid] : null; return ch ? Math.max(0, ch.findIndex(q => q[0] === cPhrase)) : 0; }
 function pvPhraseIn(cid, k){ const ch = S.chains[cid]; if (!ch) return -1; return ch[k] && ch[k][0] >= 0 ? ch[k][0] : firstPhrase(cid); }
 // How long a block plays: its sect's phrases up to the first empty row (an empty sect plays one empty pattern).
 function pvBlock(cid){
@@ -43266,10 +43290,10 @@ function pvGo(t, y, x, prow){
   if (cid >= 0){ ensureSectPhrase(cid); p = pvPhraseIn(cid, k); }
   if (p >= 0){ cSect = cid; pendPlace = null; }
   else { const fp = freePhrase(); if (fp < 0){ toast('No free phrases left'); return false; } p = fp; pendPlace = {x:t, y, p:fp}; }
-  cTrack = t; cPhrase = p; cs.song.x = t; cs.song.y = y; selA = null; cs.song.pg = false;   // (12 Nov) as phraseGrid
-  const VR = songViewRows(), top = cs.song.top || 0;   // ARRANGE keeps the row in view
-  if (y < top) cs.song.top = y; else if (y > top + VR - 1) cs.song.top = y - VR + 1;
-  cs.song.top = clamp(cs.song.top, 0, 256 - VR);
+  cTrack = t; cPhrase = p; cs.song.x = t; cs.song.y = y; selA = null; arrV.pg = false;   // (12 Nov) as phraseGrid
+  const VR = songViewRows(), top = arrV.top || 0;   // ARRANGE keeps the row in view
+  if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
   if (prow != null) c.y = clamp(prow, 0, plen(p) - 1); else if (c.y >= 0) c.y = clamp(c.y, 0, plen(p) - 1);
   const C = pvColsOf(t, S.phrases[p], plen(p), true);
   c.x = x === 'first' ? C[0] : x === 'last' ? C[C.length - 1] : pvNear(C, x == null ? c.x : x);
@@ -43372,19 +43396,11 @@ function pvBarDraw(y, rows, lpb, warn, warnT){
   pvB.zout.title = 'Smaller pattern text (' + MODK + '+Alt+−, or ' + MODK + '+wheel over the pattern)'; pvB.zin.title = 'Bigger pattern text (' + MODK + '+Alt+=, or ' + MODK + '+wheel over the pattern)';
 }
 // The pattern's lines for draw(): header bands, column names, then the rows. Returns what draw() shows around them.
-// With Arrange (or the song strip) holding the keys the song cursor is Arrange's, not the pattern's: the pattern still
-// shows the open phrase's row, but the cursor is put back where Arrange had it (owner, 20 Oct: the pattern used to pull it
-// back onto the open phrase's block, so the arrows could only reach filled blocks, never an empty cell to start a new one).
-var pvLinesIn = false;
+// The song row is phShown's (pvShowSync, just before): nothing here reads or moves the song cursor.
 function pvLines(c, L, cc, rsel, playRows){
-  if (apReady && apF && !pvLinesIn){ const s = cs.song, k = {x:s.x, y:s.y, top:s.top}; pvLinesIn = true;
-    try { return pvLines(c, L, cc, rsel, playRows); } finally { pvLinesIn = false; s.x = k.x; s.y = k.y; s.top = k.top; } }
-  if (!pvHas(cs.song.y, cTrack, cPhrase) && !pvPend()) pvAlign();
-  const Y = cs.song.y, row = S.song[Y] || [], uses = pvUsesLast = pvUses(), k = pvSectRow(), sn = pvSongNotes();
-  phShown = {x:cTrack, y:Y, p:cPhrase};   // SHOWN PATTERN (also while Arrange holds the keys: the row this view shows)
+  const Y = phShown.y, row = S.song[Y] || [], uses = pvUsesLast = pvUses(), k = pvSectRow(Y), sn = pvSongNotes();
   const psr = selA && selA.v === 'phrase' && selA.pat ? selRect() : null;   // TRACKER KEYS: a pattern selection shows on every track
-  const onRow = pvHas(Y, cTrack, cPhrase), pend = !onRow && pvPend();
-  if (onRow) cs.song.x = cTrack;
+  const onRow = pvHas(Y, cTrack, cPhrase), pend = !onRow && pvPend(Y);
   // The groups, left to right: tracks 1… then the master. Runs of empty tracks fold into one narrow strip.
   const G = [];
   for (const t of pvOrder()){
@@ -43770,7 +43786,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   nav(o){ if (o.view) setView(o.view); if (o.tv) go(o.tv); if (o.pv != null && typeof pvSetMode === 'function') pvSetMode(!!o.pv); if (o.track != null) cTrack = o.track; if (o.phrase != null) cPhrase = o.phrase; if (o.songY != null){ cs.song.y = o.songY; } if (o.songX != null) cs.song.x = o.songX;
     const c = cs[tv]; if (o.x != null) c.x = o.x; if (o.y != null) c.y = o.y; selA = null; draw(); return this.ui(); },
   notes(p){ return (S.phrases[p] || []).map(r => r.slice(0, 4)); },
-  state(){ const own = tp.pos ? tp.pos.find(Boolean) : null; return {on:!!tp.on, row:own ? own.row : null, top:cs.song.top || 0, y:cs.song.y, rows:arrRows(), sel:!!selA, tv, follow:followMode, apF, hand:Math.round(performance.now() - arrHandT)}; },
+  state(){ const own = tp.pos ? tp.pos.find(Boolean) : null; return {on:!!tp.on, row:own ? own.row : null, top:arrV.top || 0, y:cs.song.y, rows:arrRows(), sel:!!selA, tv, follow:followMode, apF, hand:Math.round(performance.now() - arrHandT)}; },
   /* TIMING PROBE (plan phase 0, section 12): plays the loaded song for `ms` and records, for every sound event the pump
      books, how far ahead of the audio clock it was booked (negative: late), and the same for every MIDI message (ahead of
      performance.now()). `stall` blocks the main thread for that many ms every `every` ms, to show what a busy screen does. */
