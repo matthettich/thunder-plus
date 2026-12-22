@@ -22,4 +22,4 @@
 - **Percent complete** for the native port comes from `python3 native/tools/parity-score.py` on `native` (scores `docs/port/PARITY-AUDIT.md`), never estimated by hand; update the audit's rows first.
 - Day-to-day work goes on the `beta` branch; `main` only by merging `beta` when the owner asks. Keep `HANDOVER.md` up to
   date at the end of a session.
-- `FlexCore`, `StepGateCore`, `RetrigCore`, `clkSpb` in `chains/` and `waves/` worklets are generated from `index.html`: after changing one, run `node tools/make-fx-cores.mjs` (as `node tools/make-core.mjs` for `makeSeq`).
+- The DSP cores the worklets share with the page (`BlipVoice`, `DegradeCore`, `ResonCore`, `PitchFxCore`, `clkSpb`, `FlexCore`, `StepGateCore`, `RetrigCore`, `BBExpr`, `ChaosCore`; `KSString` in …waves) are generated from `index.html` into `chains/` and `waves/`: after changing one, run `node tools/make-fx-cores.mjs` (as `node tools/make-core.mjs` for `makeSeq`).
