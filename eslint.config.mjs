@@ -7,10 +7,19 @@ const pageGlobals = { ...globals.browser,
   PsynCore: 'readonly', LxrCore: 'readonly', WavesDSP: 'readonly', FMI: 'readonly',   // classic scripts the page loads before the app (pump synth, lxr, waves)
   S: 'readonly',   // the ENGINE block also runs in the render worker, whose glue declares S; on the page those reads are try-guarded
   PAGE_USE: 'readonly', PAGE_EXAMPLES: 'readonly', TRK_N: 'readonly' };   // waves / chains: optional per-page names, read behind typeof checks
+// Audio worklets (tools/lint-files.mjs): only what an AudioWorkletGlobalScope has, plus the names each file looks up behind a guard.
+const workletGlobals = { sampleRate: 'readonly', currentTime: 'readonly', currentFrame: 'readonly', registerProcessor: 'readonly',
+  AudioWorkletProcessor: 'readonly', globalThis: 'readonly', WebAssembly: 'readonly', console: 'readonly' };
+const workletFiles = ['.lint/worklet__*.js', 'master-worklet.js', 'chiplive/chip-live-worklet.js', 'pump/synth/pump-synth-worklet.js', 'chains/chains-worklet.js', 'waves/waves-worklet.js'];
 export default [
   { ignores: ['beta/**', 'stable/**', '**/node_modules/**', 'electron/dist/**', 'electron/app/**'] },
-  { files: ['.lint/**/*.js', 'thunder-core-client.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: pageGlobals }, rules },
+  { files: ['.lint/**/*.js', 'thunder-core-client.js'], ignores: ['.lint/worklet__*.js', '.lint/renderWorker__*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: pageGlobals }, rules },
   { files: ['.lint/**/*.mjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: pageGlobals }, rules },
+  { files: workletFiles, languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: workletGlobals }, rules },
+  { files: ['chiplive/chip-live-worklet.js'], languageOptions: { globals: { module: 'readonly' } } },   // its Node export for the tests, behind typeof
+  // the pad render Worker: the ENGINE block plus its glue; importScripts brings the three engines; localStorage is read inside a try (false there)
+  { files: ['.lint/renderWorker__*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.worker, WavesDSP: 'readonly', LxrCore: 'readonly', PsynCore: 'readonly',
+    localStorage: 'readonly' } }, rules },
   { files: ['electron/preload.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } }, rules },   // runs in the page's renderer
   { files: ['sw.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.serviceworker } }, rules },
   { files: ['electron/*.js'], ignores: ['electron/preload.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node } }, rules },
