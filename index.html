@@ -27729,7 +27729,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=869', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=870', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=56', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30728,7 +30728,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 869;
+const BUILD = 870;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42084,6 +42084,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [870, '22 Dec', ['Arrange: dragging a block (or Alt-dragging a copy) to another track now follows Unique patterns per track, as paste does: it gets its own number there unless nothing else uses it, and one message says so. Up or down its own track it stays the same block.']],
   [869, '22 Dec', ['Playing or rendering from the middle of a song now carries over FXS and FXV from the rows above: the effect setting they moved is where it would be if you had played from the top (PLAY from a row, a loop, resume after STOP, and Render song with RENDER FROM).']],
   [868, '22 Dec', ['Housekeeping, no change you should notice: names inside the app\'s code were tidied so each says which thing it means.']],
   [867, '22 Dec', ['Housekeeping, no change you should notice: where Arrange is scrolled to, and which song row the Pattern view shows, are now kept apart from the song cursor (groundwork for a second view of the song).']],
