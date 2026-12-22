@@ -22,7 +22,10 @@
 (function (root) {
 'use strict';
 const V = 1, XV = 1;
-const LIMITS = { depth:4, idBytes:47, ports:16, knobs:16, targets:8, modules:512, warn:256, hard:4096 };
+const LIMITS = { depth:4, idBytes:47, ports:16, knobs:16, targets:8, modules:512, warn:256, hard:4096, work:200000 };
+// A crafted file can nest small definitions into millions of modules or cables. Sizes are added up BEFORE anything is built (defState), and jacks and cables made are counted (work):
+// past either limit nothing is made ('huge'), so opening a song can neither hang nor run out of memory. Both are far above what pack accepts (512 modules).
+const HUGE = {};
 const HELPER_COLOR = '#8a73c9';
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = v => Array.isArray(v) ? v : [];
@@ -116,7 +119,7 @@ function expand1(macro) {
   const state = new Map();
   const defState = (id, stack) => {
     if (state.has(id)) return state.get(id);
-    const d = defs.get(id); let st = { ok:true, h:1 };
+    const d = defs.get(id); let st = { ok:true, h:1, n:0 };
     if (!d) st = { ok:false, code:'ref' };
     else if (stack.includes(id)) return { ok:false, code:'cycle' };   // (not kept: the definitions on the stack get it as they finish)
     else if (!Array.isArray(d.modules)) st = { ok:false, code:'def' };
@@ -124,9 +127,10 @@ function expand1(macro) {
       for (const m of d.modules) {
         if (!isObj(m) || !okLocal(m.id) || typeof m.type !== 'string' || seen.has(m.id.toLowerCase())) { st = { ok:false, code:'def' }; break; }
         seen.add(m.id.toLowerCase());
-        if (m.type === 'macro') { const c = defState(m.ref, stack.concat(id)); if (!c.ok) { st = { ok:false, code:c.code }; break; } if (c.h + 1 > st.h) st.h = c.h + 1; }
+        if (m.type === 'macro') { const c = defState(m.ref, stack.concat(id)); if (!c.ok) { st = { ok:false, code:c.code }; break; } if (c.h + 1 > st.h) st.h = c.h + 1; st.n += c.n; } else st.n++;
       }
       if (st.ok && st.h > LIMITS.depth) st = { ok:false, code:'depth' };
+      else if (st.ok && st.n > LIMITS.hard) st = { ok:false, code:'huge' };
     }
     state.set(id, st); return st;
   };
@@ -188,21 +192,22 @@ function expand1(macro) {
     if (seenInst.has(I.id.toLowerCase())) { out.bad.push({ inst:I.id, code:'dup' }); continue; }   // (case: a private label is not case sensitive)
     seenInst.add(I.id.toLowerCase()); instIds.add(I.id);
     const st = defState(I.ref, []); if (!st.ok) { out.bad.push({ inst:I.id, code:st.code }); continue; }
-    const at = nodes.length, n = build(defs.get(I.ref), I.id, I, posOf(I.pos), null);
-    if (out.modules.length + n.all.length > LIMITS.hard) { nodes.length = at; out.bad.push({ inst:I.id, code:'huge' }); continue; }   // (a hostile file cannot make this run away)
+    if (out.modules.length + st.n > LIMITS.hard) { out.bad.push({ inst:I.id, code:'huge' }); continue; }
+    const n = build(defs.get(I.ref), I.id, I, posOf(I.pos), null);
     n.inst = I; roots.set(I.id, n); for (const f of n.all) out.modules.push(f);   // (helpers are put in after their instance below: the list is rebuilt)
   }
 
   // Cables. A source is [id, jack, tag]: tag = the index in macro.cables of the drawn cable it came by (-1: none), kept beside the output, never in it.
-  let list = null;
-  const emit = (s, to, bend) => { list.push({ c:{ from:[s[0], s[1]], to:[to[0], to[1]], bend:num(bend) ? bend : 0 }, tag:s[2] }); };
-  const rawOut = (n, port) => { const o = []; for (const [loc, j] of n.pout.get(port) || []) { const e = n.mods.get(loc); if (!e) continue; if (e.node) for (const x of outJacks(e.node, j)) o.push(x); else o.push([e.id, j]); } return o; };
+  let list = null, work = 0; const spend = n => { if ((work += n) > LIMITS.work) throw HUGE; };
+  const emit = (s, to, bend) => { spend(1); list.push({ c:{ from:[s[0], s[1]], to:[to[0], to[1]], bend:num(bend) ? bend : 0 }, tag:s[2] }); };
+  const rawOut = (n, port) => { const o = []; for (const [loc, j] of n.pout.get(port) || []) { spend(1); const e = n.mods.get(loc); if (!e) continue; if (e.node) for (const x of outJacks(e.node, j)){ spend(1); o.push(x); } else o.push([e.id, j]); } return o; };
   function outJacks(n, port) {   // (the macro's bypass sits on its main outputs)
     if (n.byp && port === 'out') return [[n.prefix + '/_bL', 'out']];
     if (n.byp && port === 'outR' && n.pout.has('outR')) return [[n.prefix + '/_bR', 'out']];
     return rawOut(n, port);
   }
   function into(n, port, S, bend) {
+    spend(1 + S.length);
     if (port.slice(0, 2) === 'p:') { const b = n.kb.get(port.slice(2)); if (b) for (const s of S) b.srcs.push(s); return; }
     const T = n.pin.get(port); if (!T) return;
     if (n.byp && (port === 'in' || port === 'inR')) for (const s of S) n.feed[port].push(s);
@@ -253,6 +258,7 @@ function expand1(macro) {
         return m;
       };
       to.forEach((t, i) => {
+        spend(1 + b.srcs.length);
         const e = n.mods.get(t.id); if (!e || typeof t.p !== 'string') return;
         if (e.node) {   // a nested macro's knob
           const nb = e.node.kb.get(t.p); if (!nb) return; const T = [nb.lo, nb.hi, arr(nb.knob.r)[2]];
@@ -304,7 +310,11 @@ function expand1(macro) {
 }
 const EXPANDERS = { 1:expand1 };
 const xvOf = macro => { const v = macro && macro.xv; return num(v) && EXPANDERS[v] ? v : 1; };   // (no xv, or one that is no version: the first)
-function expand(macro, xv) { return (EXPANDERS[xv] || EXPANDERS[XV])(macro); }
+function expand(macro, xv) {
+  try { return (EXPANDERS[xv] || EXPANDERS[XV])(macro); }
+  catch (e) { if (e !== HUGE) throw e;   // (too much work: every instance gives nothing; on load the flat copy then wins, as for any instance that cannot be expanded)
+    const I = arr(macro && macro.inst); return { modules:[], cables:[], groups:[], bad:I.map(i => ({ inst:isObj(i) ? i.id : undefined, code:'huge' })), errs:[], inst:new Map(), drawn:arr(macro && macro.cables).map(() => []) }; }
+}
 
 // ── unpack / pack (3.1) ──
 const genGroup = g => isObj(g) && g.gen === 1;

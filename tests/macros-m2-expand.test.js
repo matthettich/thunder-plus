@@ -157,3 +157,19 @@ test('A6: frozen goldens, xv 1. The packed patch of every case and of 6 random s
   // and from the goldens alone, with no case code: the stored source still expands to the stored flat copy
   for (const k in want){ assert.equal(JSON.stringify(TM.pack(TM.unpack(want[k]), want[k], { lenient: true }).doc), JSON.stringify(want[k]), k); assert.equal(TM.verify(want[k]).ok, true, k); }
 });
+
+test('a crafted file cannot hang the app: nested definitions are sized before anything is built, and jacks and cables are counted', () => {
+  const t0 = Date.now(), nest = (w, inner) => { const d = [inner(w)]; for (let k = 1; k < 4; k++) d.push({ id: 'd' + k, name: 'x', cables: [], ports: { in: [{ id: 'in', to: Array.from({ length: w }, (_, i) => ['n' + i, 'in']) }], out: [{ id: 'out', to: Array.from({ length: w }, (_, i) => ['n' + i, 'out']) }] },
+    modules: Array.from({ length: w }, (_, i) => ({ id: 'n' + i, type: 'macro', ref: 'd' + (k - 1) })) }); return d; };
+  const leaf = w => ({ id: 'd0', name: 'x', cables: [], ports: { in: [{ id: 'in', to: [['m0', 'in']] }], out: [{ id: 'out', to: [['m0', 'out']] }] }, modules: Array.from({ length: w }, (_, i) => ({ id: 'm' + i, type: 'gain' })) });
+  const big = TM.expand({ v: 1, xv: 1, defs: nest(200, leaf), inst: [{ id: 'xA', ref: 'd3' }], cables: [] });   // 1.6 thousand million modules, were they made
+  assert.equal(big.modules.length, 0); assert.deepEqual(big.bad, [{ inst: 'xA', code: 'huge' }]);
+  // few modules, but ports that repeat their jacks: the cables multiply instead
+  const many = [{ id: 'd0', name: 'x', cables: [], ports: { in: [{ id: 'in', to: Array.from({ length: 300 }, () => ['m0', 'in']) }], out: [{ id: 'out', to: Array.from({ length: 300 }, () => ['m0', 'out']) }] }, modules: [{ id: 'm0', type: 'gain' }] }];
+  for (let k = 1; k < 4; k++) many.push({ id: 'd' + k, name: 'x', cables: [], ports: { in: [{ id: 'in', to: Array.from({ length: 300 }, () => ['n', 'in']) }], out: [{ id: 'out', to: Array.from({ length: 300 }, () => ['n', 'out']) }] }, modules: [{ id: 'n', type: 'macro', ref: 'd' + (k - 1) }] });
+  const doc = { format: 'chains.patch', version: 2, modules: [{ id: 'm9', type: 'gain', params: {} }, { id: 'xA/n_m0', type: 'gain', params: {} }], cables: [], groups: [],
+    macro: { v: 1, xv: 1, defs: many, inst: [{ id: 'xA', ref: 'd3' }, { id: 'xB', ref: 'd3' }], cables: [{ from: ['xA', 'out'], to: ['xB', 'in'] }] } };
+  const E = TM.expand(doc.macro); assert.equal(E.modules.length, 0); assert.ok(E.bad.length === 2 && E.bad.every(b => b.code === 'huge'));
+  const r = TM.migrate(doc); assert.ok(r.changed); assert.ok(!doc.modules.some(m => m.id.includes('/')), 'the flat copy stays, as ordinary modules'); assert.equal(doc.modules.length, 2);
+  assert.ok(Date.now() - t0 < 3000, 'quick');
+});
