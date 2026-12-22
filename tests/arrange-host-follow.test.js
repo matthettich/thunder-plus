@@ -2,14 +2,14 @@
 // moves Arrange's cursor column (cs.song.x) to it; the row stays. arrHostSync is cut out of index.html and run in a vm.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const i = src.indexOf('let arrHostSeen'), j = src.indexOf('function draw(){', i);
 assert.ok(i >= 0 && j > i, 'arrHostSync moved');
 function rig(tv) {
   const c = { MT: 22, NT: 22, tv, apHold: false, apReady: true, apF: null, arrSig: 'x', apHost: null, apLastKey: 'k', apFollow: () => { c.followed = (c.followed || 0) + 1; return true; }, cTrack: 3, cFxT: 3, cs: { song: { x: 3, y: 7 }, mixer: { x: 3, y: 0 } },
     ntr: () => 22, focusT: () => c.tv === 'mixer' ? (c.cs.mixer.y === 7 ? 22 : c.cs.mixer.x) : c.tv === 'fx' || c.tv === 'mod' ? (c.cFxT >= 22 ? 22 : c.cFxT) : c.cTrack };
-  vm.createContext(c); vm.runInContext(src.slice(i, j) + '\nthis.sync = arrHostSync;', c); return c;
+  vm.createContext(c); vm.runInContext(EDIT + src.slice(i, j) + '\nthis.sync = arrHostSync;', c); return c;
 }
 test('Mixer: moving to another track moves the Arrange cursor column, not its row', () => {
   const c = rig('mixer'); c.sync();
