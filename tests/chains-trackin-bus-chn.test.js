@@ -12,7 +12,7 @@ function rig(){
   const S = { chainOn: new Array(NT).fill(false), chainPatch: { format: 'chains.patch', modules: [T('m1', 'trackIn', 1), T('m4', 'chainOut', 1)], cables: [Cb('m1', 'm4')] } };
   const timers = [], toasts = [], pushes = [];
   const c = vm.createContext({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, int: INT, view: 'chains', toast: m => toasts.push(m), saveS(){}, chainsPush: () => pushes.push(1), draw(){}, setTimeout: f => timers.push(f), chainAutoBefore: null });
-  vm.runInContext(X.extract('index.html', ['srEdges', 'chainsTracks', 'chainOutTargetsOf', 'chainsAutoTracks', 'chainsAutoPairs', 'chainAutoBefore', 'chainsAutoOn'])
+  vm.runInContext(X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainOutTargetsOf', 'chainsAutoTracks', 'chainsAutoPairs', 'chainAutoBefore', 'chainsAutoOn'])
     + '\nthis.chainsAutoOn = chainsAutoOn; this.chainsAutoTracks = chainsAutoTracks; this.chainsAutoPairs = chainsAutoPairs; this.chainsTracks = chainsTracks;', c);
   return { S, c, toasts, flush(){ while (timers.length) timers.shift()(); } };
 }

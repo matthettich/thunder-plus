@@ -16,7 +16,7 @@ const mk = (S, extra) => {
   const c = vm.createContext(Object.assign({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, MT: NT, int: INT, d2, busPlanVal: null, busPlanH: 0 }, extra || {}));
   return c;
 };
-const BASE = () => X.extract('index.html', ['srEdges', 'chainsTracks', 'chainsFeed']) + '\n';
+const BASE = () => X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed']) + '\n';
 function planCtx(S, planSrc = X.extract('index.html', PLAN)){
   const c = mk(S); vm.runInContext(BASE() + planSrc + '\nthis.busPlan = busPlan;', c); return c;
 }
@@ -52,7 +52,7 @@ test('the core\'s copy of the plan (audio-thread sequencer) gives the same plan,
   const S = owner(), pg = view(planCtx(S).busPlan()), co = view(planCtx(S, X.extract('core/seq-core.js', PLAN)).busPlan());
   assert.deepEqual(co, pg);
   for (const [name, text] of [['page', src], ['core', coreSrc]]) assert.match(text, /const busT = new Set\(\); for \(let t = 0; t < NT; t\+\+\) if \(isBusT\(t\)\) busT\.add\(t\);/, name + ': makeSeq drops the notes of every track that is a bus');
-  const co2 = mk(owner()); vm.runInContext(X.extract('core/seq-core.js', ['srEdges', 'chainsTracks', 'chainsFeed', ...PLAN, 'isBusT']) + '\nthis.isBusT = isBusT;', co2);
+  const co2 = mk(owner()); vm.runInContext(X.extract('core/seq-core.js', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', ...PLAN, 'isBusT']) + '\nthis.isBusT = isBusT;', co2);
   assert.deepEqual([-1, ...Array(NT + 1).keys()].filter(t => co2.isBusT(t)).map(t => t + 1), [8, 14], 'the core\'s isBusT, on the core\'s own plan');
   assert.deepEqual([...Array(NT).keys()].filter(t => planCtx(S).busPlan().feeds.has(t)).map(t => t + 1), [8, 14], 'busT = {08, 14}');
 });

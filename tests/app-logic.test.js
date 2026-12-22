@@ -271,7 +271,7 @@ function planOf(mods, cables, onTracks, NT = 16) {
   const S = { chainPatch: { format: 'chains.patch', modules: mods, cables }, chainOn: new Array(NT).fill(0) };
   for (const t of onTracks) S.chainOn[t - 1] = 1;
   const c = sandbox({ S, NT, int: (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }, busPlanVal: null, busPlanH: 0 });
-  vm.runInContext(X.extract('index.html', ['srEdges', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan']) + '\nthis.plan=busPlan;', c);
+  vm.runInContext(X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan']) + '\nthis.plan=busPlan;', c);
   const P = c.plan();
   // Host-realm copies (Array.from), not the vm's arrays: deepStrictEqual also compares prototypes, and a cross-realm array
   // has a different Array.prototype, which fails even when the contents are identical.

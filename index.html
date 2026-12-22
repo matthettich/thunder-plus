@@ -21507,19 +21507,8 @@ function wvLiveMod(m){
   if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect')) return;   // (not a patch edit: nothing is copied or sent)
   const fresh = !WV.live || WV.liveOf !== WV.doc, d = wvLiveDoc(); if (!d) return;
   if (fresh){ try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){} }
-  const mods = d.modules || (d.modules = []), cabs = d.cables || (d.cables = []), find = id => mods.find(x => x.id === id), same = (c, a, b) => c.from[0] === a[0] && c.from[1] === a[1] && c.to[0] === b[0] && c.to[1] === b[1];
-  const setP = (id, name, v) => { const x = find(id); if (x && typeof name === 'string' && typeof v === 'number'){ (x.params || (x.params = {}))[name] = v; } };
-  switch (m.op){
-    case 'param': setP(m.id, m.name, m.value); break;
-    case 'params': if (!Array.isArray(m.list)) return; for (const q of m.list) if (Array.isArray(q)) setP(q[0], q[1], q[2]); break;
-    case 'text': { const x = find(m.id); if (x && typeof m.value === 'string') x.text = m.value; } break;
-    case 'add': { if (typeof m.id !== 'string' || typeof m.type !== 'string') return; const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1);
-      const x = {id:m.id, type:m.type, params:Object.assign({}, m.params || {})}; if (typeof m.text === 'string') x.text = m.text; if (Array.isArray(m.pos)) x.pos = m.pos.slice(0, 2); mods.push(x); } break;
-    case 'remove': { const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1); d.cables = cabs.filter(c => c.from[0] !== m.id && c.to[0] !== m.id); } break;
-    case 'connect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); const c = {from:m.a.slice(0, 2), to:m.b.slice(0, 2)}; if (m.fb === true) c.fb = true; d.cables.push(c); } break;
-    case 'disconnect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); } break;
-    default: return;   // (anything else is not a patch edit: not forwarded)
-  }
+  if (!d.modules) d.modules = []; if (!d.cables) d.cables = [];
+  if (!patchApply(d, m, {strict:true, list:true, replace:true, again:'move'})) return;   // (a malformed edit: neither applied nor forwarded)
   if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
   ncWavesEdit(m, d);
 }
@@ -21571,15 +21560,7 @@ function chainsChanged(){ CH.doc = S.chainPatch || null; saveS(); chainsPush(); 
 /* Apply one editor op to a patch document in place. Both the song's copy and each live engine's record of
    what it was last sent go through this, so a structural edit can be pushed on its own without the engines
    and the song drifting apart. The op shapes are the engine protocol's (add / remove / connect / disconnect). */
-function patchOp(d, op){
-  if (!d || !op || !op.op) return;
-  if (op.op === 'add'){ const ms = d.modules = d.modules || []; if (!ms.some(m => m.id === op.id)){ const nm = { id:op.id, type:op.type, params:op.params || {}, pos:op.pos || [0, 0] }; if (typeof op.text === 'string') nm.text = op.text.slice(0, 200); ms.push(nm); } }   // TEXT: a module's formula (Expression) travels with its add; the engine keeps a string cut to 200 and ignores anything else
-  else if (op.op === 'remove'){ if (d.modules) d.modules = d.modules.filter(m => m.id !== op.id); if (d.cables) d.cables = d.cables.filter(c => c.from[0] !== op.id && c.to[0] !== op.id); }
-  else if (op.op === 'connect'){ const cs = d.cables = d.cables || [], same = c => c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1]; const ex = cs.find(same); if (!ex) cs.push(op.fb === true ? { from:op.a, to:op.b, fb:true } : { from:op.a, to:op.b }); else if (op.fb === true) ex.fb = true; else delete ex.fb; }   // FEEDBACK: the mark travels with the cable; connecting a cable again with another mark only changes its mark (the engine does the same)
-  else if (op.op === 'disconnect'){ if (d.cables) d.cables = d.cables.filter(c => !(c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1])); }
-  else if (op.op === 'param'){ const m = (d.modules || []).find(x => x.id === op.id); if (m) (m.params = m.params || {})[op.name] = op.value; }
-  else if (op.op === 'text'){ const m = (d.modules || []).find(x => x.id === op.id); if (m && typeof op.value === 'string') m.text = op.value.slice(0, 200); }   // TEXT: a live change of a module's formula (a value that is not a string is ignored, as the engine does)
-}
+function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200}); }   // (text: the engine keeps a string cut to 200)
 /* A track that gains a Chain Out (a new I/O pair, or a pair moved to it) turns its CHN on in the Mixer, so the chain is
    heard straight away; switching CHN off later still sticks, as only a NEW pair turns it on. This runs on every kind
    of edit: before, only the editor's autosave checked, and by then the edit (made through mod / param) was already
@@ -21624,18 +21605,17 @@ window.thunderChains = {
     idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
     const before = name === 'track' ? chainsAutoTracks() : null;
-    const m = d.modules.find(x => x.id === id); if (m) (m.params = m.params || {})[name] = value;
+    const op = {op:'param', id, name, value}; patchOp(d, op);
     if (before){ chainsAutoOn(before); chainsPush(); }   // a Track In / Chain Out moved: re-route the tracks either way
     if (NCON()) NC().chainParam(id, name, value);   // NATIVE CORE (PC4): one chain.edit while the native engine plays; the song carries the value too. NO return: a song that fell back plays on the page's own graph, which the lines below feed (lead's read, 25 Nov)
     if (!rt || !rt.pl) return;
     if (name === 'src' && rt.pl.tapsSync) rt.pl.tapsSync();   // a Sidechain In switched between the bus and a track
     if (name === 'pre' && rt.pl.busSync){ rt.pl.busSync(); if (view === 'tracker') draw(); }   // PRE SENDS: a Track In's Bus send before / after its fader
-    const msg = { target:'chains-host', op:'param', id, name, value };
+    const msg = Object.assign({ target:'chains-host' }, op);
     for (const b of rt.pl.buses){
       if (!b || !b.chn || !b.chn._send) continue;
       b.chn._send(msg);
-      const s = b.chn._sent && (b.chn._sent.modules || []).find(x => x.id === id);
-      if (s) (s.params = s.params || {})[name] = value;   // keep _sent in step so the next diff is empty
+      patchOp(b.chn._sent, op);   // keep _sent in step so the next diff is empty
     }
   },
   /* One structural edit (add, remove, connect, disconnect): fold it into the song's patch and push just
@@ -24073,15 +24053,11 @@ const chnSends = d => !!(d && Array.isArray(d.modules) && (d.modules.some(m => m
 // What a track is a source for (the Mixer's SC light and its Enter).
 const sckUsesOf = t => sckUses().filter(u => sckTrack(u.v) === t);
 function scSay(t){ const U = sckUsesOf(t); toast(U.length ? `Track ${d2(t + 1)} is the sidechain source for ${U.map(u => u.where).join(', ')}.` : `Nothing listens to track ${d2(t + 1)} as a sidechain. Pick it as Source on a compressor, gate, envelope filter or Sidechain In.`, 5000); }
-/* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
-   → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
-   Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
-   there after its own effects, fader and pan (as a DAW's bus); t is pure when its sound doesn't come back out on t too, and
-   then plays only through the bus. Only tracks with CHN on take part, and a bus only while its own track runs through
-   chains (chainsFeed), so a source is never silenced by a bus that isn't there. A loop (1 into 4 and 4 into 1) can't play:
-   the cable that closes it is left out (plan.loop). Cached on a cheap fingerprint of the patch's tracks and cables.
-   PRE SENDS (owner, 27 Oct): plan.pre holds the sources whose Track In has Bus send "Before its fader": their buses hear them
-   after their chain and effects but before their fader and pan (mute and solo still silence them). */
+/* ===PATCH CORE START=== */
+/* ONE SET OF PATCH RULES ON THE PAGE (code-quality audit B2, build 862): how one edit changes a patch (patchApply: …chains' patchOp and …waves' wvLiveMod) and
+   how sound gets through it (srEdges, patchAdj, patchReachFrom, patchTrackOuts: the bus plan, the Mixer's CHN row, the Arrange dock). Pure top-level functions:
+   no page state, no DOM, what they need is passed in, because tools/make-core.mjs copies the ones busPlan uses into the audio thread's core/seq-core.js.
+   tests/patch-core.test.js holds every caller to its answers from before. */
 /* SEND / RECEIVE IN THE BUS PLAN (3 Dec, owner): the chains engine treats a Send and the Receive(s) with the same label as a cable (srResolve), so every walk of the patch's
    cables must too. srEdges(mods, cables) = the extra [Send id, Receive id] edges: lab 1-8 is A-H, 0 is the module's text (trimmed, lower case, the first 200 characters, as the
    engine keeps it); an empty key pairs nothing; a Send feeds every Receive of its label. Same key rule as srKey in the chains worklet. */
@@ -24100,6 +24076,76 @@ function srEdges(mods, cables){
   for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) if (carries(sId, r)) out.push([sId, r]);
   return out;
 }
+/* patchAdj(mods, cables, o): module id -> the ids its cables go to, a Send / Receive pair counted as a cable, in the patch's order (cables first, then pairs; a
+   double cable is there twice). Control cables (p: ports) and feedback cables count, bypassed modules pass. o.back: the other way (what feeds a module).
+   o.from (a Map or Set of ids): only cables out of these. o.plain: only the cables that decide an order, no feedback cables and no pairs. */
+function patchAdj(mods, cables, o){
+  const nx = new Map(), back = !!(o && o.back), from = o && o.from, plain = !!(o && o.plain);
+  const put = (a, b) => { if (from && !from.has(a)) return; const k = back ? b : a; if (!nx.has(k)) nx.set(k, []); nx.get(k).push(back ? a : b); };
+  for (const c of cables || []) if (c && c.from && c.to && !(plain && c.fb === true)) put(c.from[0], c.to[0]);
+  if (!plain) for (const e of srEdges(mods, cables)) put(e[0], e[1]);
+  return nx;
+}
+// Everything reached from some ids over such a map, the ids themselves included (safe in a loop).
+function patchReachFrom(adj, ids){
+  const seen = new Set(ids), w = [...ids];
+  while (w.length) for (const y of adj.get(w.pop()) || []) if (!seen.has(y)){ seen.add(y); w.push(y); }
+  return seen;
+}
+// Each Track In on one of the nt tracks, in the patch's order: {mod, t, outs}, outs = the tracks whose Chain Out its sound reaches (t and outs from 0; a track out of range is left out).
+function patchTrackOuts(mods, cables, nt){
+  const by = new Map(), nx = patchAdj(mods, cables), L = [], trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= nt ? k - 1 : -1; };
+  for (const m of mods) if (m && m.id != null) by.set(m.id, m);
+  for (const m of by.values()) if (m.type === 'trackIn' && trk(m) >= 0){ const outs = new Set();
+    for (const id of patchReachFrom(nx, [m.id])){ const x = by.get(id); if (x && x.type === 'chainOut' && trk(x) >= 0) outs.add(trk(x)); }
+    L.push({mod:m, t:trk(m), outs}); }
+  return L;
+}
+// A copy of a value out of an op: a patch never shares an object with the op, the editor or another copy of the patch (chnDiff compares the copies).
+function patchCopy(v){
+  if (Array.isArray(v)) return v.map(patchCopy); if (!v || typeof v !== 'object') return v;
+  const o = {}; for (const k of Object.keys(v)) o[k] = patchCopy(v[k]); return o;
+}
+/* patchApply(d, op, o): one editor op applied to the patch d in place; true when it was a well-formed patch edit. The op shapes are the engine protocol's (add /
+   remove / connect / disconnect / param / params / text). Where …chains and …waves differ today, o says which (each kept as it was: a change is the owner's call):
+   strict: a malformed op is refused, a value must be a number, a cable end is two long, a new module without a pos gets none, and one module goes per id;
+   list: 'params' (many values at once) is known; text: the longest text kept; replace: an add of an id that is there replaces the module (else it is ignored);
+   again 'move': a cable connected again is made anew at the end (else it stays as it is, only its feedback mark changes, as in the engine). */
+function patchApply(d, op, o){
+  const strict = !!o.strict, find = id => (d.modules || []).find(x => x.id === id), txt = s => o.text ? s.slice(0, o.text) : s, end = e => patchCopy(strict ? e.slice(0, 2) : e);
+  const same = c => c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1], ends = () => !strict || (Array.isArray(op.a) && Array.isArray(op.b));
+  const drop = id => { let n = 0; if (d.modules) d.modules = d.modules.filter(m => m.id !== id || (strict && n++ > 0)); };
+  const set = (id, name, v) => { if (strict && !(typeof name === 'string' && typeof v === 'number')) return; const m = find(id); if (m) (m.params = m.params || {})[name] = patchCopy(v); };
+  switch (op.op){
+    case 'param': set(op.id, op.name, op.value); return true;
+    case 'params': if (!o.list || !Array.isArray(op.list)) return false; for (const q of op.list) if (Array.isArray(q)) set(q[0], q[1], q[2]); return true;
+    case 'text': { const m = find(op.id); if (m && typeof op.value === 'string') m.text = txt(op.value); return true; }   // TEXT: a module's formula (Expression); a value that is not a string is ignored, as the engine does
+    case 'add': {
+      if (strict && (typeof op.id !== 'string' || typeof op.type !== 'string')) return false;
+      if (!d.modules) d.modules = []; if (find(op.id)){ if (!o.replace) return true; drop(op.id); }
+      const m = {id:op.id, type:op.type, params:patchCopy(op.params || {})};
+      if (strict){ if (Array.isArray(op.pos)) m.pos = op.pos.slice(0, 2); } else m.pos = patchCopy(op.pos || [0, 0]);
+      if (typeof op.text === 'string') m.text = txt(op.text); d.modules.push(m); return true; }
+    case 'remove': drop(op.id); if (d.cables) d.cables = d.cables.filter(c => c.from[0] !== op.id && c.to[0] !== op.id); return true;   // (its cables go with it)
+    case 'connect': {   // FEEDBACK: the mark travels with the cable
+      if (!ends()) return false; if (!d.cables) d.cables = [];
+      if (o.again === 'move') d.cables = d.cables.filter(c => !same(c));
+      else { const c = d.cables.find(same); if (c){ if (op.fb === true) c.fb = true; else delete c.fb; return true; } }
+      const c = {from:end(op.a), to:end(op.b)}; if (op.fb === true) c.fb = true; d.cables.push(c); return true; }
+    case 'disconnect': if (!ends()) return false; if (d.cables) d.cables = d.cables.filter(c => !same(c)); return true;
+  }
+  return false;
+}
+/* ===PATCH CORE END=== */
+/* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
+   → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
+   Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
+   there after its own effects, fader and pan (as a DAW's bus); t is pure when its sound doesn't come back out on t too, and
+   then plays only through the bus. Only tracks with CHN on take part, and a bus only while its own track runs through
+   chains (chainsFeed), so a source is never silenced by a bus that isn't there. A loop (1 into 4 and 4 into 1) can't play:
+   the cable that closes it is left out (plan.loop). Cached on a cheap fingerprint of the patch's tracks and cables.
+   PRE SENDS (owner, 27 Oct): plan.pre holds the sources whose Track In has Bus send "Before its fader": their buses hear them
+   after their chain and effects but before their fader and pan (mute and solo still silence them). */
 let busPlanH = null, busPlanVal = null;
 function busPlan(){
   const d = S.chainPatch, ok = !!(d && d.format === 'chains.patch' && Array.isArray(d.modules));
@@ -24111,10 +24157,6 @@ function busPlan(){
   busPlanH = h;
   const feeds = new Map(), targets = new Map(), pure = new Set(), pre = new Set(), P = busPlanVal = {feeds, targets, pure, pre, loop:false, loopEdges:[], srcAll:new Map(), busAll:new Map()};   // pre: PRE SENDS; loopEdges: [source, bus] cables left out to keep the plan acyclic
   if (!ok) return P;
-  const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
-  const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
-  const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; };
   // OWNER (25 Oct): a Chain Out for a track that brings its own sound in (its Track In reaches its own Chain Out) is that track's
   // own output, not a bus. A bus is a track the patch feeds from elsewhere. Without this, a send (4 and 5 keep their outs and also
   // feed 6) read the other track's out as a bus, which the loop check then skipped, so the mixer showed a bus that only half worked.
@@ -24123,24 +24165,16 @@ function busPlan(){
   // that other tracks feed (-> mixer -> Chain Out 8) is a bus that feeds a bus; its Track In reads its own output, after its chain
   // and FX, fader and pan. The edges are added in (source track, bus track) order, so a cable that would close a loop is always
   // the higher-numbered source's (P.loopEdges), whatever order the modules were made in.
-  const ti = [];
-  for (const m of by.values()){
-    if (m.type !== 'trackIn') continue; const t = trk(m); if (t < 0) continue;
-    const seen = new Set([m.id]), w = [m.id], outs = new Set();
-    while (w.length){ const id = w.pop(), x = by.get(id); if (x && x.type === 'chainOut'){ const o = trk(x); if (o >= 0) outs.add(o); }
-      for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-    ti.push({mod:m, t, outs, fed:false});
-  }
+  const ti = patchTrackOuts(d.modules, d.cables, NT);
   const ownRet = new Set(); for (const q of ti) if (q.outs.has(q.t)) ownRet.add(q.t);
-  const adj = new Map(), reaches = (a, b) => { const seen = new Set([a]), w = [a]; while (w.length){ const x = w.pop(); if (x === b) return true; for (const y of adj.get(x) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } } return false; };
-  const cand = [];
+  const adj = new Map(), cand = [];   // adj: source -> buses kept so far
   for (const q of ti){ if (!(S.chainOn && S.chainOn[q.t])) continue;
     for (const b of [...q.outs].sort((a, c) => a - c)){
       if (b === q.t || ownRet.has(b) || !chainsFeed(b)) continue;   // its own out, or not a bus (see ownRet above)
       cand.push({t:q.t, b, q, ok:false}); } }
   // which edges are kept: decided in (source, bus) order, so a loop always leaves out the same cable ...
   for (const e of cand.slice().sort((x, y) => x.t - y.t || x.b - y.b)){
-    if (reaches(e.b, e.t)){ P.loop = true; P.loopEdges.push([e.t, e.b]); continue; }
+    if (patchReachFrom(adj, [e.b]).has(e.t)){ P.loop = true; P.loopEdges.push([e.t, e.b]); continue; }
     if (!adj.has(e.t)) adj.set(e.t, []); adj.get(e.t).push(e.b); e.ok = true; e.q.fed = true; }
   // ... but the Maps are filled in the patch's own (module, bus) order, as before this change: busGroups gives a track that feeds two buses the first one's colour
   for (const e of cand) if (e.ok){
@@ -24153,7 +24187,7 @@ function busPlan(){
   for (const v of feeds.values()) v.sort((a, b) => a - b);
   // CLOSURES (19 Nov, owner: solo follows the chain through any depth): srcAll.get(t) = every track upstream of t (what feeds it, and what
   // feeds those), busAll.get(t) = every bus downstream of t. Sorted arrays; the plan is acyclic, so the walks end.
-  const clo = mp => { const out = new Map(); for (const t of mp.keys()){ const seen = new Set(), w = Array.from(mp.get(t)); while (w.length){ const x = w.pop(); if (seen.has(x)) continue; seen.add(x); for (const y of mp.get(x) || []) w.push(y); } out.set(t, [...seen].sort((a, b) => a - b)); } return out; };
+  const clo = mp => { const out = new Map(); for (const [t, L] of mp) out.set(t, [...patchReachFrom(mp, L)].sort((a, b) => a - b)); return out; };
   P.srcAll = clo(feeds); P.busAll = clo(targets);
   return P;
 }
@@ -24184,14 +24218,7 @@ const busPlanM = () => busPlan();
 let busOwnWarned = '';
 function busOwnCheck(){
   const d = S.chainPatch; if (!(d && d.format === 'chains.patch' && Array.isArray(d.modules))){ busOwnWarned = ''; return; }
-  const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
-  const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
-  const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; }, ti = [];
-  for (const m of by.values()){ if (m.type !== 'trackIn') continue; const t = trk(m); if (t < 0) continue;
-    const seen = new Set([m.id]), w = [m.id], outs = new Set();
-    while (w.length){ const id = w.pop(), x = by.get(id); if (x && x.type === 'chainOut'){ const o = trk(x); if (o >= 0) outs.add(o); } for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-    ti.push({t, outs}); }
+  const ti = patchTrackOuts(d.modules, d.cables, NT);
   const own = new Set(); for (const q of ti) if (q.outs.has(q.t)) own.add(q.t);
   const lost = new Map(); for (const q of ti) if (S.chainOn && S.chainOn[q.t]) for (const b of q.outs) if (b !== q.t && own.has(b)){ if (!lost.has(b)) lost.set(b, new Set()); lost.get(b).add(q.t); }
   const key = [...lost].map(([b, v]) => b + ':' + [...v].sort((x, y) => x - y).join(',')).sort().join(';'), was = busOwnWarned; busOwnWarned = key;
@@ -24316,31 +24343,20 @@ const chainsFeed = t => !!(S.chainOn && S.chainOn[t] && chainsTracks().has(t));
 // and its target simply switched off in the Mixer, which is not the same problem as a Chain Out that does not exist.
 function chainOutTargetsOf(t){
   const P = S.chainPatch, ms = (P && Array.isArray(P.modules)) ? P.modules : [];
-  const byId = new Map(), nx = new Map();
-  for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
-  for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
-  const seen = new Set(), w = [], out = new Set();
-  for (const m of ms) if (m && m.type === 'trackIn' && (((m.params && m.params.track) | 0) === t + 1) && !seen.has(m.id)){ seen.add(m.id); w.push(m.id); }
-  while (w.length){
-    const id = w.pop(), x = byId.get(id);
-    if (x && x.type === 'chainOut'){ const k = int(x.params && x.params.track, 1); if (k >= 1 && k <= NT) out.add(k - 1); }
-    for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); }
-  }
+  const byId = new Map(ms.filter(m => m && m.id != null).map(m => [m.id, m])), out = new Set();
+  const starts = ms.filter(m => m && m.type === 'trackIn' && ((m.params && m.params.track) | 0) === t + 1).map(m => m.id);
+  for (const id of patchReachFrom(patchAdj(ms, P && P.cables, {from:byId}), starts)){ const x = byId.get(id);   // (from: only through modules that are there; busPlan also walks through a missing id)
+    if (x && x.type === 'chainOut'){ const k = int(x.params && x.params.track, 1); if (k >= 1 && k <= NT) out.add(k - 1); } }
   return [...out].sort((a, b) => a - b);
 }
 // BUS INTO BUS (19 Nov): the Track In tracks (other than b) whose sound reaches a Chain Out of track b, ignoring CHN and the bus rule; and whether b's own
 // Track In reaches b's own Chain Out (an own return: such a track is never a bus). Used to say why a bus hears nothing.
 function chainInSourcesOf(b){
   const P = S.chainPatch, ms = (P && Array.isArray(P.modules)) ? P.modules : [], src = new Set(); let own = false;
-  const nx = new Map(), byId = new Map(); for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
-  for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
+  const byId = new Map(ms.filter(m => m && m.id != null).map(m => [m.id, m])), nx = patchAdj(ms, P && P.cables, {from:byId});
   for (const m of ms) if (m && m.type === 'trackIn'){ const k = int(m.params && m.params.track, 1); if (!(k >= 1 && k <= NT)) continue;
-    const seen = new Set([m.id]), w = [m.id];
-    while (w.length){ const id = w.pop(), x = byId.get(id);
-      if (x && x.type === 'chainOut' && int(x.params && x.params.track, 1) === b + 1){ if (k - 1 === b) own = true; else src.add(k - 1); }
-      for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } } }
+    for (const id of patchReachFrom(nx, [m.id])){ const x = byId.get(id);
+      if (x && x.type === 'chainOut' && int(x.params && x.params.track, 1) === b + 1){ if (k - 1 === b) own = true; else src.add(k - 1); } } }
   return {src:[...src].sort((a, c) => a - c), own};
 }
 // The CHN row's label for track t (Mixer): ON, BS, MS (MISS), LP (LOOP) or --: always TWO characters (the cells are two wide); the status line says the full word. ct: chainsTracks(); P: busPlan().
@@ -28510,7 +28526,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '16hcsy6';
+const CORE_REV = '57ey9s';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -38295,25 +38311,15 @@ dkDrag($('dkFx').querySelector('.dkw'), (dx, dy, st) => { deck.wf = clamp(Math.r
    track's Chain Out (or modulates something that does). Sliders change the patch and the sound live, as in the editor. */
 let dkChnSig = '', dkChnRows = [], dkChnT = 0;
 function chainMods(t){
-  const d = S.chainPatch, act = new Set(); if (!d || !Array.isArray(d.modules)) return act;
-  const q = [], inc = new Map();
-  for (const c of d.cables || []) if (c && c.from && c.to){ if (!inc.has(c.to[0])) inc.set(c.to[0], []); inc.get(c.to[0]).push(c.from[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!inc.has(e[1])) inc.set(e[1], []); inc.get(e[1]).push(e[0]); }   // Send -> Receive pair
-  for (const m of d.modules) if (m && m.type === 'chainOut' && clamp(int(m.params && m.params.track, 1), 1, NT) - 1 === t){ act.add(m.id); q.push(m.id); }
-  while (q.length) for (const a of inc.get(q.pop()) || []) if (!act.has(a)){ act.add(a); q.push(a); }
-  return act;
+  const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return new Set();
+  const outs = d.modules.filter(m => m && m.type === 'chainOut' && clamp(int(m.params && m.params.track, 1), 1, NT) - 1 === t).map(m => m.id);
+  return patchReachFrom(patchAdj(d.modules, d.cables, {back:true}), outs);
 }
 /* FEED VIEW (9 Nov): a track with no chain of its own that is the source of a Track In module shows the chain that Track In feeds.
    chainReach is the walk (pure, cycle-safe: every module reached going forward over the cables from some modules). chainFeed(t)
    finds the output track(s) the Track In(s) of track t reach (the first in the bench's order is shown) and takes that track's module
    set the way chainMods does; path is what this track's signal passes through on its way to that Chain Out. null when it feeds nothing. */
-function chainReach(d, ids){
-  const nx = new Map(), seen = new Set(ids), w = [...ids];
-  for (const c of (d && d.cables) || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)){ if (!nx.has(c.from[0])) nx.set(c.from[0], []); nx.get(c.from[0]).push(c.to[0]); }
-  for (const e of srEdges(d && d.modules, d && d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // Send -> Receive pair
-  while (w.length) for (const b of nx.get(w.pop()) || []) if (!seen.has(b)){ seen.add(b); w.push(b); }
-  return seen;
-}
+function chainReach(d, ids){ return patchReachFrom(patchAdj(d && d.modules, d && d.cables), ids); }
 function chainFeed(t){
   const d = S.chainPatch; if (!d || !Array.isArray(d.modules) || !(t >= 0 && t < NT)) return null;
   const trk = m => clamp(int(m.params && m.params.track, 1), 1, NT) - 1;
@@ -38378,8 +38384,8 @@ const dkcLab = m => m.label || DKC_LAB[m.type] || (MODFX[m.type] && MODFX[m.type
 function chainOrder(t, act){
   const d = S.chainPatch; if (!d || !act.size) return [];
   const by = new Map(d.modules.filter(m => m && act.has(m.id)).map(m => [m.id, m])), indeg = new Map([...by.keys()].map(k => [k, 0])), out = new Map();
-  for (const c of d.cables || []) if (c && c.from && c.to && by.has(c.from[0]) && by.has(c.to[0]) && c.from[0] !== c.to[0] && c.fb !== true){   // (FEEDBACK: a feedback cable does not decide who comes first)
-    const a = c.from[0], b = c.to[0]; if (!out.has(a)) out.set(a, new Set()); if (out.get(a).has(b)) continue; out.get(a).add(b); indeg.set(b, indeg.get(b) + 1); }
+  for (const [a, L] of patchAdj(d.modules, d.cables, {plain:true, from:by})){   // (FEEDBACK: a feedback cable does not decide who comes first)
+    const to = new Set(L.filter(b => b !== a && by.has(b))); out.set(a, to); for (const b of to) indeg.set(b, indeg.get(b) + 1); }
   const pos = id => { const p = by.get(id).pos || [0, 0]; return (+p[0] || 0) * 1e4 + (+p[1] || 0); };
   const ready = [...indeg].filter(([, n]) => !n).map(([k]) => k), res = [];
   while (ready.length || res.length < by.size){

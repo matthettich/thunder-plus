@@ -104,13 +104,13 @@ test('a waves file opened in the …chains editor keeps the modules chains does 
 
 /* ---------- the host page ---------- */
 test('host: patchOp, wvLiveMod and chnDiff keep an unknown module; the Arrange dock names it', () => {
-  const h = X.run('index.html', ['patchOp', 'chnClone', 'chnDiff', 'patchKey']), d = PATCH.chains(2), src = clone(d);
+  const h = X.run('index.html', ['patchCopy', 'patchApply', 'patchOp', 'chnClone', 'chnDiff', 'patchKey']), d = PATCH.chains(2), src = clone(d);
   for (const op of [{ op: 'param', id: 'd', name: 'mix', value: .3 }, { op: 'connect', a: ['d', 'outR'], b: ['o', 'inR'] }, { op: 'disconnect', a: ['i', 'out'], b: ['d', 'in'] }, { op: 'add', id: 'n', type: 'delay', params: {} }, { op: 'remove', id: 'n' }]) h.patchOp(d, op);
   kept(d, src, 'patchOp');
   h.patchOp(d, { op: 'add', id: 'u2', type: 'other', params: { s: 'x' }, pos: [1, 2] }); assert.deepEqual(clone(by(d, 'u2')), { id: 'u2', type: 'other', params: { s: 'x' }, pos: [1, 2] });
   assert.equal(h.chnDiff(src, clone(src)).filter(o => o.op !== 'param').length, 0); assert.equal(h.chnDiff({ ...src, modules: src.modules.filter(m => m.id !== 'u'), cables: src.cables.filter(c => !touching(src, 'u').includes(c)) }, src).filter(o => o.op === 'add' && o.type === T).length, 1);
   assert.equal(h.patchKey(PATCH.chains(1)), h.patchKey(PATCH.chains(2)), 'the editor’s version number is not an edit'); assert.equal(h.patchKey(PATCH.chains(undefined)), h.patchKey(PATCH.chains(2))); assert.notEqual(h.patchKey(d), h.patchKey(src));
-  const w = PATCH.waves(2), sent = [], W = X.run('index.html', ['wvLiveDoc', 'wvLiveMod'], { WV: { doc: w }, rt: { pl: { wlDoc() {}, wlEd: m => sent.push(m) } }, ncWavesEdit() {} });
+  const w = PATCH.waves(2), sent = [], W = X.run('index.html', ['patchCopy', 'patchApply', 'wvLiveDoc', 'wvLiveMod'], { WV: { doc: w }, rt: { pl: { wlDoc() {}, wlEd: m => sent.push(m) } }, ncWavesEdit() {} });
   for (const op of [{ op: 'params', list: [['d', 'fine', 3], ['u', 'a', 2]] }, { op: 'connect', a: ['i', 'gate'], b: ['l', 'reset'] }, { op: 'remove', id: 'l' }]) W.wvLiveMod(op);
   const live = clone(W.WV.live), want = clone(by(w, 'u')); want.params.a = 2; assert.deepEqual(by(live, 'u'), want); assert.equal(touching(live, 'u').length, 3); assert.equal(sent.length, 3);
   const S = { chainPatch: src }, D = X.runClosure('index.html', ['dkcLab', 'chainOrder'], { S, MODFX: {}, TFX: {} }, { stop: ['S', 'MODFX', 'TFX'] });
