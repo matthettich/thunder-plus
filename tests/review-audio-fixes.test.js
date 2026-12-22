@@ -101,7 +101,7 @@ for (const file of ['chains/chains-worklet.js', 'waves/waves-worklet.js']) test(
   const src = H.read(file);
   assert.match(src, /for \(const c of doc\.cables \|\| \[\]\) if \(c && Array\.isArray\(c\.from\) && Array\.isArray\(c\.to\)\) this\.connect/);
   assert.match(src, /\} finally \{ this\.graph\.hold = false; this\.graph\.compile\(\); \}/);
-  assert.match(src, /compile\(\)\{\n    if \(this\.hold\) return;/);
+  assert.match(src, /compile\(\)\{\n    if \(this\.hold\)\{ this\.dirty = true; return; \}/);   // (macros M1: a held compile is noted, so a batch compiles only when an edit asked)
   const ctx = H.freezeClock(H.workletScope()); vm.runInContext(src, ctx, { filename: file });
   const name = file.startsWith('chains') ? 'chains' : 'waves', P = new ctx.__registered[name]({ processorOptions: {} }), E = P.engine, Graph = E.graph.constructor; let n = 0; const c0 = Graph.prototype.compile; Graph.prototype.compile = function () { if (!this.hold) n++; return c0.call(this); };
   const doc = JSON.parse(JSON.stringify(wdoc)); doc.cables.unshift(null, { from: ['h', 'gate'] });
