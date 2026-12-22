@@ -24731,6 +24731,23 @@ function normSplit(j, Sx){
   if (m != null){ const c = clamp(m, 1, n - 1); if (c !== Math.ceil(n / 2)) Sx.nmono = c; }
   if (h != null) Sx.hmono = clamp(h, 0, NT - n);
 }
+/* UNKNOWN FIELDS ARE KEPT (build 860; docs/plans/SONG-VIEW-DESIGN.md section 8). normSong builds a fresh song and copies the fields it knows, so a field a NEWER
+   build added was dropped as the file opened, and the next save (or one undo) wrote the song without it. Now every top-level field that this build does not know is
+   carried along as it is: saving, autosave, backups, undo and project files all pass the song object through. Nothing here reads a carried field.
+   SONG_OPT: the fields this build knows that freshSong() does not make (optional ones, and old ones normSong converts). A field added to the song goes into
+   freshSong() or here; tests/song-carry.test.js fails when it is in neither, so a real field never takes this path and skips its checks. */
+const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
+const SONG_CARRY_MAX = 2e6;   // characters of JSON, all carried fields together
+function songCarry(j, S){
+  let room = SONG_CARRY_MAX; const lost = [];
+  for (const k of Object.keys(j)){
+    if (Object.hasOwn(S, k) || SONG_OPT.has(k) || k === '__proto__') continue;
+    const n = (JSON.stringify(j[k]) || '').length; if (!n) continue;
+    if (n > room){ lost.push(k); continue; }
+    room -= n; S[k] = j[k];
+  }
+  if (lost.length) try { tpLog('song load', 'fields from a newer version were too big to keep: ' + lost.join(', ')); } catch(e){}
+}
 function normSong(j){
   const S = freshSong(); if (!j || typeof j !== 'object') return S;
   try { scMigrate(j); } catch(e){}
@@ -24782,7 +24799,9 @@ function normSong(j){
   // (only the ones still on that old default) at the synth slots 08–0F they're numbered for.
   const old8 = !(int(j.v, 1) >= 4);
   if (Array.isArray(j.insts)) j.insts.slice(0, NI).forEach((o, i) => { if (o && typeof o === 'object'){ const I = S.insts[i];
-    I.pad = clamp(int(o.pad, I.pad), 0, MAXSLOT - 1);   // any slot: SLOTS and the kit say which exist (a hidden one keeps its sound) if (old8 && i >= NPAD && I.pad === i - NPAD) I.pad = i; I.tsp = clamp(int(o.tsp, 0), -48, 48); I.vol = clamp(int(o.vol, 255), 0, 255);
+    I.pad = clamp(int(o.pad, I.pad), 0, MAXSLOT - 1);   // any slot: SLOTS and the kit say which exist (a hidden one keeps its sound)
+    if (old8 && i >= NPAD && I.pad === i - NPAD) I.pad = i;   // (own line since build 860: from 20 Oct to 859 this and the next line were inside the comment above, so TRANSPOSE and VOL were lost on every load and undo)
+    I.tsp = clamp(int(o.tsp, 0), -48, 48); I.vol = clamp(int(o.vol, 255), 0, 255);
     I.pan = clamp(int(o.pan, 128), 0, 255); I.rev = o.rev ? 1 : 0; I.ofs = clamp(int(o.ofs, 0), 0, 255);
     I.slc = clamp(int(o.slc, 0), 0, 64); I.smode = o.smode ? 1 : 0; I.sync = clamp(int(o.sync, 0), 0, 3); I.beats = clamp(int(o.beats, 4), 1, 64); I.grain = clamp(int(o.grain, 1), 0, 4);
     if (int(o.lines, 0) > 0) I.lines = clamp(int(o.lines, 0), 1, 1024); else delete I.lines;   // SYNC TO LINES (build 655): optional, absent in older songs
@@ -24866,6 +24885,7 @@ function normSong(j){
     for (const ph of S.phrases) if (ph) for (const r of ph) for (let m = FX0; m < RW; m += 2) if (r[m] === GI && r[m + 1] === 0){ r[m + 1] = 16; n++; }
     if (n) setTimeout(() => { try { toastOnce('gat-' + (S.name || ''), `${n} GAT 00 ${n === 1 ? 'command was' : 'commands were'} changed to GAT 10 (the slot’s custom steps). GAT 00 stops the step gate.`, 6000); } catch(e){} }, 1700); }
   S.gat00 = true;
+  songCarry(j, S);
   return S;
 }
 // FLX value → pattern: an old song (S.flxOld) keeps 11–FF on pattern 10
@@ -27641,7 +27661,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=859', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=860', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=54', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30630,7 +30650,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 859;
+const BUILD = 860;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -34474,7 +34494,8 @@ async function euclidFill(){
   if (busTrack(cTrack)) return busSay();   // BUS FX ONLY
   const a = await askText({title:'Euclidean fill', body:'HITS STEPS ROTATE INSTRUMENT, e.g. 5 16, 3 8 2, or 5 16 0 0A for instrument 0A. It fills the note column under the cursor across the selected rows, or from the cursor down. It uses the note already there, or the last one. Without an instrument, it uses the row\u2019s own, or the last one used.'}, eucLast, 12, 'Fill');
   if (a == null) return;
-  const tk = a.trim().split(/[\s,/:]+/), v = tk.map(x => parseInt(x, 10)), insPick = tk[3] != null && /^[0-9a-f]{1,2}$/i.test(tk[3]) ? clamp(parseInt(tk[3], 16), 0, S.insts.length - 1) : null;   // INSTRUMENT (owner, 2 Nov) if (!(v[0] >= 0 && v[1] >= 1)) return toast('Type the hits and steps, like 5 16.');
+  const tk = a.trim().split(/[\s,/:]+/), v = tk.map(x => parseInt(x, 10)), insPick = tk[3] != null && /^[0-9a-f]{1,2}$/i.test(tk[3]) ? clamp(parseInt(tk[3], 16), 0, S.insts.length - 1) : null;   // INSTRUMENT (owner, 2 Nov)
+  if (!(v[0] >= 0 && v[1] >= 1)) return toast('Type the hits and steps, like 5 16.');
   const n = clamp(v[1], 1, PROWS), k = clamp(v[0], 0, n), rot = Number.isFinite(v[2]) ? v[2] : 0; eucLast = `${k} ${n} ${rot}` + (insPick != null ? ' ' + hx(insPick) : '');
   if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
   const P = S.phrases[cPhrase], c = cs.phrase, col = PK[c.x] === 'note' ? c.x : 0, L = plen(cPhrase);
@@ -41957,6 +41978,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [860, '21 Dec', ['Songs keep what this version does not know. A song saved by a newer version of the app used to lose anything new in it as soon as an older version opened and saved it (or after one undo). From this build on, such parts are kept as they are. Fixed: an instrument\'s TRANSPOSE and VOL (INST page) were reset every time a song was opened and on every undo (since 20 Oct). Fixed: Euclidean fill with nothing usable typed says so again.']],
   [859, '21 Dec', ['Housekeeping, first round. IMPORT CHAINS of a …waves patch keeps every module …chains has (it kept 20 kinds and dropped the rest with their cables). The Synth page\'s "used on" line and the in-use outline now come from one scan, so they agree. The Presets button no longer shows the last project\'s preset name after a kit change. Sections off now also hides their lanes in the native apps. The older desktop shell\'s package list has the chip engines again.']],
   [858, '21 Dec', ['Fixes from a review of the last week of audio work. Live chips: OPZ chords release (they rang on, also after STOP); slides, vibrato and arpeggios on OPN2 live and OPM live stay in tune and no longer click; an OPM or OPZ patch with Noise on plays noise on every note (one voice, as the chip has one noise channel); STOP silences a live chip patch that never dies away; a held note survives a Feedback, Algorithm or 2-op / 4-op change. Idle: an effect that is still loud (a frozen reverb, a Hold, a delay kept ringing) is no longer cut after 20 seconds, only the hiss and hum effects leave behind; a pump effect played from NOTES FROM is no longer cut 10 ms into each note; Fade out when idle waits for a take, a sample audition or a preset preview to finish, and counts work in the …chains and …waves screens as input. SPACE reverb dies away at 88.2 and 96 kHz (it rang for good). A …waves pad no longer drones after a patch reload while a note is held. Preset previews play in stereo.']],
   [857, '21 Dec', ['…chains and …waves on a touch screen: a cable you have picked up stays in your hand while you pan and zoom (a Cancel chip lets go), tap any module for a list of its jacks, a one-finger drag moves a selected module from anywhere on it (an unselected one pans the view), modules are wider so sliders have more travel, new modules land in free space, Fit stops at 50%, and the Flat grip gets the one-row bar.']],
