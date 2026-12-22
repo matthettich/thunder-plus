@@ -2,12 +2,11 @@
 // (patterns 0..15) from a source text (index.html, or a generated copy in chains/ or waves/) and hashes the output.
 'use strict';
 const crypto = require('node:crypto');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const SR = 48000, BLOCKS = 22;
 const SIG = H.testSignal(128 * 700);
 function cores(src) {
-  const cut = re => { const m = src.match(re); if (!m) throw new Error('cut ' + re); return m[0]; };
-  return new Function(cut(/function clkSpb\(o, bp, n\)\{[\s\S]*?\n\}\n/) + cut(/class FlexCore \{[\s\S]*?\n\}\n/) + cut(/class StepGateCore \{[\s\S]*?\n\}\n/) + 'return {FlexCore, StepGateCore};')();
+  return new Function(X.extract({ text: src, name: 'flex cores' }, ['clkSpb', 'FlexCore', 'StepGateCore']) + '\nreturn {FlexCore, StepGateCore};')();
 }
 function render(C, kind, k) {
   const f = kind === 'flex' ? new C.FlexCore(SR) : new C.StepGateCore(SR), out = [];

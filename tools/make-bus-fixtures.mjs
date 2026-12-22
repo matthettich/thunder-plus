@@ -1,12 +1,12 @@
 // BUS INTO BUS (build 651): the fixtures a native test reads (docs/BUS-INTO-BUS-NATIVE.md). Cases in the shape native/tests/test_busplan.cpp reads
 // ({id, S:{chainPatch, chainOn, mix:[{mute, solo}]}, want:{...}}), with the new fields: loopEdges, srcAll / busAll (masks), labels, stems.
-// The answers are the web app's own functions, cut out of index.html and run in a vm, so they are the reference.
+// The answers are the web app's own functions, taken out of index.html and run in a vm, so they are the reference.
 //   node tools/make-bus-fixtures.mjs           write tests/fixtures/bus-into-bus-native.json
 //   node tools/make-bus-fixtures.mjs --check   exit 1 if the file is out of date (tests/bus-into-bus.test.js runs this)
-import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { fileURLToPath } from 'url';
+import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { fileURLToPath } from 'url'; import { createRequire } from 'module';
+const X = createRequire(import.meta.url)('../tests/helpers/extract.js');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.join(ROOT, 'tests/fixtures/bus-into-bus-native.json');
-const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), NT = 16;
-const cut = re => { const m = src.match(re); if (!m) throw new Error('not found: ' + re); return m[0]; };
+const NT = 16;
 const T = (id, type, track, extra) => ({ id, type, scope: 'mono', params: track == null ? {} : Object.assign({ track }, extra || {}) });
 const Cb = (a, b) => ({ from: [a, 'out'], to: [b, 'in'] });
 const SRC = [1, 2, 3, 4, 5, 6, 9, 13];
@@ -22,14 +22,13 @@ add('owner solo 14 mute 03', owner(), { solo: [14], mute: [3] }); add('owner sol
 add('owner, CHN off on 08', owner(), { on: [...SRC, 14] }); add('owner, CHN off on 14', owner(), { on: [...SRC, 8] }); add('owner, notes on 14 too', owner(), { notes: [...SRC, 14] });
 add('chain 1-2-3-4', chain4(), { notes: [1] }); add('chain solo 04', chain4(), { solo: [4] }); add('chain solo 02', chain4(), { solo: [2] }); add('chain solo 01', chain4(), { solo: [1] });
 add('send 4, 5 -> 6 (own outs)', send(), { notes: [4, 5] }); add('loop 08 <-> 14', loop2(false)); add('loop 08 <-> 14, modules reversed', loop2(true));
-const BASE = () => cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/) + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/) + cut(/const chainsFeed = [^\n]*\n/);
+const CODE = () => X.extract('index.html', ['srEdges', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan', 'audible', 'chnTx', 'busStemPlan']);
 export function build(){
   const out = [], mask = L => L.reduce((a, t) => a | (1 << t), 0);
   for (const c of cases){
     const S = { chainPatch: { format: 'chains.patch', modules: c.p.mods, cables: c.p.cables }, chainOn: Array.from({ length: NT }, (_, t) => c.on.includes(t + 1)), mix: Array.from({ length: NT }, (_, t) => ({ mute: c.mute.includes(t + 1), solo: c.solo.includes(t + 1) })) };
     const ctx = vm.createContext({ Math, Map, Set, Array, Object, Number, String, JSON, S, NT, MT: NT, int: (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }, d2: n => String(n).padStart(2, '0'), busPlanVal: null, busPlanH: 0 });
-    vm.runInContext(BASE() + cut(/let busPlanH = null, busPlanVal = null;\nfunction busPlan\(\)\{[\s\S]*?\n  return P;\n\}\n/) + cut(/const audible = t => \{[\s\S]*?return false; \};\n/) + cut(/function chnTx\(t, P, ct\)\{[\s\S]*?\n\}\n/)
-      + cut(/function busStemPlan\(keepT, BP, aud\)\{[\s\S]*?\n\}\n/) + '\nthis.f = {busPlan, audible, chnTx, chainsFeed, chainsTracks, busStemPlan};', ctx);
+    vm.runInContext(CODE() + '\nthis.f = {busPlan, audible, chnTx, chainsFeed, chainsTracks, busStemPlan};', ctx);
     const f = ctx.f, P = f.busPlan(), A = (m, t) => Array.from(m.get(t) || []), ct = f.chainsTracks();
     const per = fn => Array.from({ length: NT }, (_, t) => fn(t));
     const want = {
